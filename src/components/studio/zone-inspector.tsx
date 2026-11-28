@@ -22,7 +22,7 @@ import { InspectorNote, InspectorView, type SectionParts } from "./inspector/ins
 import { ItemInspector } from "./item-inspector";
 import { cardsBySection, panelState } from "./inspector/panel-cards";
 import { useZoneData } from "./inspector/use-zone-data";
-import { useVariantLooks, withDerivedFor } from "./use-variant-looks";
+import { useVariantLooks, withKnobOnView } from "./use-variant-looks";
 import { customised, shownValue, shownValues, withKnob, withKnobReset, withoutOwnLookCard, withoutSettings, withSettings, zoneDefs, zoneLookValues } from "./inspector/zone-fields";
 import { zoneMeta, zoneName } from "./inspector/zone-meta";
 import {
@@ -460,7 +460,7 @@ export function ZoneInspector({
         <WidgetLookKnobs
           values={values}
           appearance={appearance}
-          onSet={(patch) => update((p) => withKnob(p, appearance, defs, withDerivedFor(variantLooks, p.settings, patch)), `knob:${Object.keys(patch).join()}`)}
+          onSet={(patch) => updateProfile((v) => withKnobOnView(v, new Set([zone.id]), variantLooks, patch, (p, pt) => withKnob(p, appearance, defs, pt)), `${zone.id}:knob:${Object.keys(patch).join()}`)}
           onClear={(keys) => update((p) => withKnobReset(p, appearance, defs, keys))}
         />
       </div>
