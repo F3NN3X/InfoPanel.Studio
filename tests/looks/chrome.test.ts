@@ -1,11 +1,11 @@
 // The colours a worn pack gives the island's pill and the alerts' cards (L25): readable on every built-in pack, and the black tint only.
 import type { CSSProperties } from "react";
 import { describe, expect, it } from "vitest";
-import { resolveT1 } from "@/looks/look";
+import { resolveT1, resolveVariants } from "@/looks/look";
 import { PACK_IDS } from "@/looks/pack";
 import { loadPack } from "@/looks/pack-load";
 import { contrastOf } from "@/looks/status";
-import { chromeOf, overlayCss } from "@/looks/chrome";
+import { bannerTone, chromeOf, overlayCss } from "@/looks/chrome";
 import { ISLAND_DEFAULTS } from "@/lib/island/config";
 import { islandSkin } from "@/components/island/island-look";
 
@@ -76,7 +76,8 @@ describe("a pack's chrome", () => {
   it("only the black tint takes it: a tint someone chose, and Classic's black, stay as they were", async () => {
     const chrome = (await loadPack("paper"))!.chrome!;
     expect(islandSkin({ ...ISLAND_DEFAULTS, tint: "black" })).toMatchObject({ background: "#000000", color: "#ffffff" });
-    for (const tint of ["theme", "skin"] as const) expect(islandSkin({ ...ISLAND_DEFAULTS, tint }, undefined, chrome)).toEqual(islandSkin({ ...ISLAND_DEFAULTS, tint }));
+    // the colours stay; the pack's font is every tint's (decision 1, below)
+    for (const tint of ["theme", "skin"] as const) expect(islandSkin({ ...ISLAND_DEFAULTS, tint }, undefined, chrome)).toEqual({ ...islandSkin({ ...ISLAND_DEFAULTS, tint }), fontFamily: chrome.font });
     expect(islandSkin({ ...ISLAND_DEFAULTS, tint: "custom", bgColor: "#123456", fgColor: "#ffffff" }, undefined, chrome).background).toBe("#123456");
     expect(islandSkin({ ...ISLAND_DEFAULTS, tint: "black", border: "accent" }, undefined, chrome).border).toBe("1px solid hsl(var(--primary))");
   });
@@ -130,5 +131,65 @@ describe("the slab tones", () => {
     const chrome = chromeOf(look);
     expect(chrome.tones.warning.tone).toBe("#FFF6CC");
     expect(chrome.tones.warning.title).toBe(chrome.ink);
+  });
+});
+
+// Owner call 2026-11-28 (1): the alerts, the island and the toasts are set in the worn pack's font; an island font the user picked wins.
+describe("the pack's font", () => {
+  it("is the Look's body font over the system stack, its display font over that", async () => {
+    const cyberspec = (await loadPack("cyberspec"))!.chrome!;
+    expect(cyberspec.font).toBe("pack-cyberspec, system-ui, sans-serif");
+    expect(cyberspec.display).toBe("pack-cyberspec-mono, pack-cyberspec, system-ui, sans-serif");
+    // a Look with no display font of its own shows its body font
+    expect((await loadPack("black-and-gold"))!.chrome!.display).toBe((await loadPack("black-and-gold"))!.chrome!.font);
+  });
+
+  it("sets the island in the pack's font unless the island has a font of its own; without a pack the pill keeps the page's", async () => {
+    const chrome = (await loadPack("term"))!.chrome!;
+    for (const tint of ["black", "theme", "skin", "custom"] as const) expect(islandSkin({ ...ISLAND_DEFAULTS, tint }, undefined, chrome).fontFamily).toBe(chrome.font);
+    const own = islandSkin({ ...ISLAND_DEFAULTS, font: "serif" }, undefined, chrome).fontFamily;
+    expect(own).toBe(islandSkin({ ...ISLAND_DEFAULTS, font: "serif" }).fontFamily);
+    expect(own).not.toBe(chrome.font);
+    expect(own).toMatch(/Georgia/);
+    expect(islandSkin({ ...ISLAND_DEFAULTS }).fontFamily).toBeUndefined();
+  });
+});
+
+// Owner call 2026-11-28 (2): the warning banner takes the Look's warn tone where the pack's text holds on it, else the app's amber.
+describe("the warning banner's tone", () => {
+  /** index.css mixes the muted alert text 78 % ink over the fill (the banner sets the fill to its tint). */
+  const muted = (ink: string, fill: string) => {
+    const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const [a, b] = [rgb(ink), rgb(fill)];
+    return `#${a.map((v, i) => Math.round(v * 0.78 + b[i] * 0.22).toString(16).padStart(2, "0")).join("")}`;
+  };
+
+  it("holds the text and the muted text at 4.5:1 on every built-in pack and each of its variants", async () => {
+    for (const id of IDS) {
+      const pack = (await loadPack(id))!;
+      const warns = [undefined, ...resolveVariants(pack.look).map((v) => v.values.warn)];
+      for (const warn of warns) {
+        const tone = bannerTone(pack.chrome!, warn);
+        expect(tone, `${id} ${warn ?? "the Look's warn"}`).toBeDefined();
+        expect(tone!.fill).toMatch(/^#[0-9a-f]{6}$/i);
+        expect(contrastOf(tone!.title, tone!.fill) ?? 0, `${id} ${warn}`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastOf(muted(tone!.title, tone!.fill), tone!.fill) ?? 0, `${id} ${warn}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("is the Look's warn, or the screen's variant's, and the loader's chrome draws it", async () => {
+    const chrome = (await loadPack("cyberspec"))!.chrome!;
+    expect(bannerTone(chrome)!.tone.toLowerCase()).toBe(chrome.tones.warning.tone.toLowerCase());
+    expect(bannerTone(chrome, "#E3E3E3")!.tone.toLowerCase()).toBe("#e3e3e3");
+    expect(chrome.banner("#E3E3E3")).toEqual(bannerTone(chrome, "#E3E3E3"));
+  });
+
+  it("falls back (unset: the app's amber on the pack's card) where the warn cannot be read or the text does not hold on it", async () => {
+    const chrome = (await loadPack("cyberspec"))!.chrome!;
+    expect(bannerTone(chrome, "var(--nope)")).toBeUndefined();
+    expect(bannerTone(chrome, "not a colour")).toBeUndefined();
+    // a white warn tints a near-black card so far that its light text no longer holds
+    expect(bannerTone({ ...chrome, fill: "#777777", ink: "#ffffff" }, "#ffffff")).toBeUndefined();
   });
 });

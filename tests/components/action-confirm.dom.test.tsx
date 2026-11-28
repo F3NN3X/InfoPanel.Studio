@@ -68,4 +68,12 @@ describe("the hold-to-confirm card", () => {
     act(() => vi.advanceTimersByTime(NOTE_MS));
     expect(done).toHaveBeenCalledOnce();
   });
+
+  it("sets a note in the worn pack's font, and in the page's without one", () => {
+    const { unmount } = render(<ActionLayer confirm={null} note="Started" room={ROOM} font="pack-term-mono, system-ui, sans-serif" onCancel={vi.fn()} onNoteDone={vi.fn()} />);
+    expect(screen.getByRole("status").style.fontFamily).toContain("pack-term-mono");
+    unmount();
+    render(<ActionLayer confirm={null} note="Started" room={ROOM} onCancel={vi.fn()} onNoteDone={vi.fn()} />);
+    expect(screen.getByRole("status").style.fontFamily).toBe("");
+  });
 });

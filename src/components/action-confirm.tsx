@@ -18,6 +18,8 @@ export interface ActionLayerProps {
   note: string | null;
   /** The page area: the room the pinned items take on each edge, px. */
   room: { left: number; right: number; top: number; bottom: number };
+  /** The worn pack's font (`PackChrome.font`): the note is set in it, as the alerts are; unset, the page's. */
+  font?: string;
   onCancel: () => void;
   onNoteDone: () => void;
 }
@@ -36,7 +38,7 @@ export function confirmCopy(action: TouchAction): { title: string; text: string;
   return { title: "Run this action?", text: "", hold: "Hold to run" };
 }
 
-export default function ActionLayer({ confirm, note, room, onCancel, onNoteDone }: ActionLayerProps) {
+export default function ActionLayer({ confirm, note, room, font, onCancel, onNoteDone }: ActionLayerProps) {
   const area: CSSProperties = { left: room.left, right: room.right, top: room.top, bottom: room.bottom };
   const done = useRef(onNoteDone);
   done.current = onNoteDone;
@@ -100,7 +102,7 @@ export default function ActionLayer({ confirm, note, room, onCancel, onNoteDone 
       )}
       {note && (
         <div className="pointer-events-none fixed z-(--z-dialog) flex items-end justify-center p-4" style={area}>
-          <p role="status" data-action-note="" className="max-w-160 rounded-xl border bg-card px-4 py-2 text-lead text-card-foreground shadow-lg">
+          <p role="status" data-action-note="" className="max-w-160 rounded-xl border bg-card px-4 py-2 text-lead text-card-foreground shadow-lg" style={font ? { fontFamily: font } : undefined}>
             {note}
           </p>
         </div>

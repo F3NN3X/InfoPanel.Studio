@@ -1059,11 +1059,11 @@ export default function App({ fixture }: AppProps = {}) {
 
         {kiosk && <DimOverlay level={control?.profiles[stored.id]?.dim ?? 0} />}
 
-        {kiosk && <AlertLayer alerts={splitAlerts.layer} onAck={ackAlert} lookId={pageSkin.lookId} />}
+        {kiosk && <AlertLayer alerts={splitAlerts.layer} onAck={ackAlert} lookId={pageSkin.lookId} warn={pageSkin.warn} />}
 
         {(confirming || actionNote) && (
           <Suspense fallback={null}>
-            <ActionLayer confirm={confirming} note={actionNote} room={room} onCancel={() => setConfirming(null)} onNoteDone={() => setActionNote(null)} />
+            <ActionLayer confirm={confirming} note={actionNote} room={room} font={pack?.chrome?.font} onCancel={() => setConfirming(null)} onNoteDone={() => setActionNote(null)} />
           </Suspense>
         )}
 
