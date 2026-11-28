@@ -34,6 +34,21 @@ describe("the Variant knob", () => {
     expect(group).toBeTruthy();
   });
 
+  it("with onVariant, a pick is one change: the variants' keys and the values picked (none for the theme's own)", async () => {
+    loadLook.mockResolvedValue(NIGHT);
+    const onSet = vi.fn();
+    const onClear = vi.fn();
+    const onVariant = vi.fn();
+    render(<LookKnobs values={{ own: { accent: "#5fa7ff", surface: "matte-dark" }, inherited: { lookId: "night-test" } }} from="Desk" onSet={onSet} onClear={onClear} onVariant={onVariant} />);
+    await screen.findByRole("radiogroup", { name: "Variant" });
+    fireEvent.click(screen.getByRole("radio", { name: "Dusk" }));
+    expect(onVariant).toHaveBeenLastCalledWith(["accent", "surface"], { accent: "#da950b" });
+    fireEvent.click(screen.getByRole("radio", { name: "Theme's own" }));
+    expect(onVariant).toHaveBeenLastCalledWith(["accent", "surface"], {});
+    expect(onSet).not.toHaveBeenCalled();
+    expect(onClear).not.toHaveBeenCalled();
+  });
+
   it("is a dropdown once the choices outgrow a segmented row (v3: Cyberspec's six cut the row off), and it writes the same", async () => {
     const SIX: Look = { ...NIGHT, id: "six-test", variants: ["Crimson", "Voltage", "Toxin", "Ice", "Ultraviolet", "Monochrome"].map((name, i) => ({ id: name.toLowerCase(), name, values: { accent: `#00000${i}` } })) };
     loadLook.mockResolvedValue(SIX);

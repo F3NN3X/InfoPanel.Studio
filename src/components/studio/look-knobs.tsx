@@ -63,6 +63,8 @@ export interface LookKnobsProps {
   corners?: CornersControl;
   /** The knobs drawn (unset: every one, Variant for a theme that has variants); a panel item has only Accent. */
   knobs?: readonly KnobId[];
+  /** A Variant pick or Reset as one change: the variants' keys and the values picked (none for the theme's own); unset, Clear then Set. */
+  onVariant?: (keys: readonly string[], values: ModuleSettings) => void;
 }
 
 /** The inline controls' height: 32 px (rules §3). */
@@ -146,7 +148,7 @@ function useLookInfo(lookId: unknown): LookInfo {
  * filled while the level holds a value of its own and resets it when pressed. Mode shows for a theme that supports light
  * (D3), Variant for a theme that has variants.
  */
-export function LookKnobs({ values, from, onSet, onClear, title, locked = {}, accentNote, corners, knobs }: LookKnobsProps) {
+export function LookKnobs({ values, from, onSet, onClear, title, locked = {}, accentNote, corners, knobs, onVariant }: LookKnobsProps) {
   const custom = (id: KnobId) => knobCustom(values, id);
   const reset = (id: KnobId) => () => onClear(KNOB_KEYS[id]);
   const accent = knobValue(values, "accent");
@@ -295,9 +297,10 @@ export function LookKnobs({ values, from, onSet, onClear, title, locked = {}, ac
         </Knob>
       )}
       {variants.length > 0 && knobs === undefined && (
-        <Knob label="Variant" custom={variantCustom(values, variants)} from={from} onReset={() => onClear(variantKeys(variants))} locked={variantLock}>
+        <Knob label="Variant" custom={variantCustom(values, variants)} from={from} onReset={() => (onVariant ? onVariant(variantKeys(variants), {}) : onClear(variantKeys(variants)))} locked={variantLock}>
           <VariantChoice variants={variants} variant={variant} onPick={(v) => {
             // The theme's own is no value of the level's; a variant replaces the keys of the others it does not set.
+            if (onVariant) return onVariant(variantKeys(variants), v.values);
             const stale = variantKeys(variants).filter((key) => !(key in v.values));
             if (stale.length > 0) onClear(stale);
             if (v.id !== "") onSet(v.values);

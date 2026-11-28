@@ -129,6 +129,16 @@ describe("a pick adds to the look (a screen)", () => {
     expect(p1(kept).appliedTheme?.background).toBeUndefined();
     expect(p1(applyThemeToLevel(c, night, P1)).background).toEqual(p1(c).background);
   });
+
+  it("takes the last theme's background away when the next has none, unless the screen changed it or keeps its own", () => {
+    const withDesk = applyThemeToLevel(config(), desk, P1);
+    const out = applyThemeToLevel(withDesk, night, P1);
+    expect(p1(out)).not.toHaveProperty("background");
+    expect(p1(out).appliedTheme?.background).toBeUndefined();
+    expect(p1(applyThemeToLevel(withDesk, night, P1, { keepBackground: true })).background).toEqual(desk.background);
+    const mine = withP(withDesk, "p1", (p) => ({ ...p, background: { type: "color", color: "#000000" } }));
+    expect(p1(applyThemeToLevel(mine, night, P1)).background).toEqual({ type: "color", color: "#000000" });
+  });
 });
 
 describe("picking a Look (the gallery): its id, the level's own kept", () => {
@@ -150,6 +160,15 @@ describe("picking a Look (the gallery): its id, the level's own kept", () => {
     expect(p1(picked).widgetTheme?.values).toEqual({ lookId: "hud" });
     expect([p1(picked).theme, p1(picked).radius]).toEqual([presetTokens(hud), hud.radius]);
     expect(themeState(picked, P1).changed).toEqual([]);
+  });
+
+  it("takes the last Look's page away when the next has none (Term → Classic), and keeps one the screen set itself", () => {
+    const classic = lookPreset({ id: "classic", name: "Classic", description: "" });
+    const termed = applyLookToLevel(config(), lookPreset({ id: "term", name: "Term", description: "" }, desk), P1);
+    expect(p1(termed).background).toEqual(desk.background);
+    expect(p1(applyLookToLevel(termed, classic, P1))).not.toHaveProperty("background");
+    const mine = withP(termed, "p1", (p) => ({ ...p, background: { type: "color", color: "#000000" } }));
+    expect(p1(applyLookToLevel(mine, classic, P1)).background).toEqual({ type: "color", color: "#000000" });
   });
 
   it("keeps a page's own values with no snapshot", () => {
@@ -228,6 +247,12 @@ describe("a template variant's writes into the widgets", () => {
   it("takes its writes back when the next theme writes nothing there, and Reset does too", () => {
     expect(settingsOf(p1(applyThemeToLevel(screen(smoke), night, P1)))).toEqual(settingsOf(dark.profile));
     expect(settingsOf(p1(resetToTheme(screen(smoke), night, P1)))).toEqual(settingsOf(dark.profile));
+  });
+
+  it("takes its writes back when a Look is picked from the gallery (they are the last theme's, not the widgets')", () => {
+    const out = applyLookToLevel(screen(smoke), lookPreset({ id: "hud", name: "HUD", description: "" }), P1);
+    expect(settingsOf(p1(out))).toEqual(settingsOf(dark.profile));
+    expect(p1(out).appliedTheme?.zones).toBeUndefined();
   });
 
   it("keeps a widget value the user changed since", () => {

@@ -201,6 +201,23 @@ export function withLookAt(config: DashboardConfig, at: ThemeAt, settings: Modul
     .reduce((c, sec) => withPageFollow(c, at.profileId, at.pageId, sec, false), written);
 }
 
+/**
+ * A Variant pick at a level (the Variant knob): the variants' keys it does not set cleared (all of them for the theme's
+ * own, as Reset does) and its values written. A variant is a part of the Look, like the palette's accent (`withTokens`),
+ * so the level's snapshot takes the same values: the next Look picked replaces them rather than keeping them as the
+ * level's own, and a value changed since stays the level's. One config, so one undo step.
+ */
+export function withVariantAt(config: DashboardConfig, at: ThemeAt, keys: readonly string[], values: ModuleSettings): DashboardConfig {
+  const stale = keys.filter((key) => !(key in values));
+  const cleared = stale.length > 0 ? withKnobReset(config, at, stale) : config;
+  const written = Object.keys(values).length > 0 ? withLookAt(cleared, at, values) : cleared;
+  const recorded = <T extends Pick<ProfilePage, "appliedTheme">>(holder: T): T =>
+    holder.appliedTheme ? { ...holder, appliedTheme: { ...holder.appliedTheme, values: { ...dropKeys(holder.appliedTheme.values, new Set(keys)), ...values } } } : holder;
+  return withProfile(written, at.profileId, (p) =>
+    at.level === "screen" ? recorded(p) : { ...p, pages: p.pages.map((pg) => (pg.id === at.pageId ? recorded(pg) : pg)) }
+  );
+}
+
 type TwoLevelAt = Exclude<ThemeAt, { level: "page" }>;
 
 /** One color token: the screen's own set (starting from what it shows). */
