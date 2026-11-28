@@ -16,6 +16,7 @@ import { usesSampleCards, userLookIds } from "@/looks/sample-cards";
 import { normalizePerformance, type ScreenPerformance } from "./performance";
 import type { LegacyDashboardFields } from "./screen-look-migrate";
 import { namesMergedWidget } from "./merged-widget-ids";
+import { snapshotLooks, withVariantSnapshots } from "./theme-variant-snapshots";
 import {
   normalizePanelPlacement,
   normalizePanelPresets,
@@ -715,15 +716,29 @@ async function withMergedWidgets(config: DashboardConfig): Promise<DashboardConf
 }
 
 /**
+ * A config with each level's Look variant in its snapshot (`theme-variant-snapshots.ts`), for one saved before the Variant
+ * knob recorded it there. The Looks it wears load first (chunks of their own); a config whose themed levels wear Classic
+ * only loads nothing. Nothing is written here: the next save carries it.
+ */
+async function withVariantSnapshotsRead(config: DashboardConfig): Promise<DashboardConfig> {
+  const ids = snapshotLooks(config);
+  if (ids.length === 0) return config;
+  const [{ loadLook }, { resolveVariants }] = await Promise.all([import("@/looks"), import("@/looks/look")]);
+  const looks = await Promise.all(ids.map(async (id) => [id, await loadLook(id).catch(() => undefined)] as const));
+  const variants = new Map(looks.map(([id, look]) => [id, look ? resolveVariants(look) : undefined]));
+  return withVariantSnapshots(config, (id) => variants.get(id));
+}
+
+/**
  * A stored config of any version as this build's: a current one merged (`mergeConfig`), an older one upgraded first
- * (`upgradeConfig`, in a chunk of its own: only an older config loads it). `log` takes a line per change the v15 step
- * makes.
+ * (`upgradeConfig`, in a chunk of its own: only an older config loads it), then its levels' variants recorded
+ * (`withVariantSnapshotsRead`). `log` takes a line per change the v15 step makes.
  */
 export async function readConfig(input: StoredConfig, log?: string[]): Promise<DashboardConfig> {
   await withSampleCards(input);
-  if (isCurrentConfig(input)) return withMergedWidgets(mergeConfig(input));
+  if (isCurrentConfig(input)) return withVariantSnapshotsRead(await withMergedWidgets(mergeConfig(input)));
   const { upgradeConfig } = await import("./config-upgrade");
-  return upgradeConfig(input, log);
+  return withVariantSnapshotsRead(await upgradeConfig(input, log));
 }
 
 /** Loads the sample themes' cards (a chunk of their own) before a config that picks one is drawn, and the user packs it names (a chunk of their own, read from the app data folder). */
@@ -741,7 +756,7 @@ async function withSampleCards(input: unknown): Promise<void> {
 export async function readImportedConfig(input: StoredConfig): Promise<DashboardConfig> {
   await withSampleCards(input);
   const { upgradeConfig } = await import("./config-upgrade");
-  return upgradeConfig(input);
+  return withVariantSnapshotsRead(await upgradeConfig(input));
 }
 
 /** Saved palettes, guarded: an id and a name required, the tokens over the defaults; none kept = undefined. */
