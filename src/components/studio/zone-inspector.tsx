@@ -22,6 +22,7 @@ import { InspectorNote, InspectorView, type SectionParts } from "./inspector/ins
 import { ItemInspector } from "./item-inspector";
 import { cardsBySection, panelState } from "./inspector/panel-cards";
 import { useZoneData } from "./inspector/use-zone-data";
+import { useVariantLooks, withDerivedFor } from "./use-variant-looks";
 import { customised, shownValue, shownValues, withKnob, withKnobReset, withoutOwnLookCard, withoutSettings, withSettings, zoneDefs, zoneLookValues } from "./inspector/zone-fields";
 import { zoneMeta, zoneName } from "./inspector/zone-meta";
 import {
@@ -451,13 +452,15 @@ export function ZoneInspector({
       askName={styleName}
     />
   );
+  // an accent picked takes along the colours a variant the widget holds of its own derived from the old one
+  const variantLooks = useVariantLooks();
   const knobs = (context.kind === "widget" || context.kind === "panel") && (
     <Suspense key="look-knobs" fallback={null}>
       <div className="pt-3">
         <WidgetLookKnobs
           values={values}
           appearance={appearance}
-          onSet={(patch) => update((p) => withKnob(p, appearance, defs, patch), `knob:${Object.keys(patch).join()}`)}
+          onSet={(patch) => update((p) => withKnob(p, appearance, defs, withDerivedFor(variantLooks, p.settings, patch)), `knob:${Object.keys(patch).join()}`)}
           onClear={(keys) => update((p) => withKnobReset(p, appearance, defs, keys))}
         />
       </div>

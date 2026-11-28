@@ -164,11 +164,12 @@ test("the rail's icons follow the screen's accent where a variant's derived text
   await expect.poll(bar).toBe("rgb(83, 190, 112)");
   // the page shown in the text colour, the others in the secondary text, both the green's
   await expect.poll(() => icon("One")).toBe("rgb(222, 241, 225)");
-  expect(await icon("Two")).toBe("rgb(119, 166, 128)");
+  await expect.poll(() => icon("Two")).toBe("rgb(119, 166, 128)");
 
   await save("#2dd4bf");
   await expect.poll(bar, { timeout: 3000 }).toBe("rgb(45, 212, 191)");
   await expect.poll(() => icon("One"), { timeout: 3000 }).toBe("rgb(214, 242, 236)");
-  expect(await icon("Two")).toBe("rgb(104, 166, 155)");
+  // polled: the slot's colour eases over (transition-colors)
+  await expect.poll(() => icon("Two"), { timeout: 3000 }).toBe("rgb(104, 166, 155)");
   expect(errors).toEqual([]);
 });

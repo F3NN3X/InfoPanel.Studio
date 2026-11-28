@@ -28,3 +28,9 @@ export function derivedFor(looks: readonly Look[], values: ModuleSettings, to: u
   }
   return undefined;
 }
+
+/** A knob's patch for one widget, with the colours a variant of its own derived from its old accent derived from the new one (`derivedFor` over its own values). */
+export const withDerivedFor = (looks: readonly Look[], own: ModuleSettings | undefined, patch: ModuleSettings): ModuleSettings => {
+  const derived = derivedFor(looks, own ?? {}, patch.accent);
+  return derived ? { ...patch, ...derived } : patch;
+};

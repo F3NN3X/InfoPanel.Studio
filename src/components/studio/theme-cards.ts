@@ -246,15 +246,16 @@ const ACCENT_FOLLOWERS = ["glowColor", "numGlowColor", "borderColor"] as const;
  * A palette from the Palette picker: every color token, and its accent (when it has one) as the screen's, with the
  * glow, number glow and border colors that were the old accent. The accent is part of the palette, a theme part, so
  * the snapshot of the theme applied here takes it too: the next theme picked replaces it rather than keeping it as a
- * fine-tune change of the screen's own.
+ * fine-tune change of the screen's own. `derive` gives the colours a Look variant derived from the old accent worked out from
+ * the new one (`derivedFor`, use-variant-looks.ts): they go along with it, as the Accent knob takes them.
  */
-export function withTokens(config: DashboardConfig, at: TwoLevelAt, tokens: ThemeTokens, accent?: string): DashboardConfig {
+export function withTokens(config: DashboardConfig, at: TwoLevelAt, tokens: ThemeTokens, accent?: string, derive?: (values: ModuleSettings, to: string) => Record<string, string> | undefined): DashboardConfig {
   return withProfile(config, at.profileId, (p) => {
     const values = p.widgetTheme?.values ?? {};
     const old = values.accent;
     if (accent === undefined || accent === old) return { ...p, theme: { ...tokens } };
     const was = (v: unknown) => typeof v === "string" && typeof old === "string" && old !== "" && v.toLowerCase() === old.toLowerCase();
-    const written = { accent, ...Object.fromEntries(ACCENT_FOLLOWERS.filter((k) => was(values[k])).map((k) => [k, accent])) };
+    const written = { accent, ...Object.fromEntries(ACCENT_FOLLOWERS.filter((k) => was(values[k])).map((k) => [k, accent])), ...derive?.(values, accent) };
     const applied = p.appliedTheme ? { appliedTheme: { ...p.appliedTheme, values: { ...p.appliedTheme.values, ...written } } } : {};
     return { ...p, theme: { ...tokens }, widgetTheme: withThemeValues(p.widgetTheme, { ...values, ...written }), ...applied };
   });

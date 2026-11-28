@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { withAccentAt, type ThemeAt } from "@/components/studio/theme-cards";
-import { derivedFor } from "@/components/studio/use-variant-looks";
-import { CONFIG_VERSION, readConfig, type DashboardConfig, type MonitorProfile, type StoredConfig } from "@/lib/layout";
+import { withKnob } from "@/components/studio/inspector/zone-fields";
+import { withAccentAt, withTokens, type ThemeAt } from "@/components/studio/theme-cards";
+import { derivedFor, withDerivedFor } from "@/components/studio/use-variant-looks";
+import { CONFIG_VERSION, readConfig, type DashboardConfig, type MonitorProfile, type Placement, type StoredConfig } from "@/lib/layout";
+import { resolveTheme } from "@/lib/theme";
+import { modules } from "@/modules";
 import { mainPage } from "@/lib/pages";
 import { DERIVED_KEYS, holdsDerived, withDerivedColours, type Derive } from "@/lib/theme-derived-colours";
 import { deriveColour, rederived, VARIANT_COLOURS } from "@/looks/look";
@@ -101,5 +104,44 @@ describe("an accent picked over a variant (the Theme editor's Accent knob and ro
     expect(derivedFor(looks, { accent: CRIMSON, textColor: "#ffffff" }, GREEN)).toBeUndefined();
     expect(derivedFor(looks, { textColor: crimson.textColor }, GREEN)).toBeUndefined();
     expect(derivedFor([], p.widgetTheme!.values!, GREEN)).toBeUndefined();
+  });
+});
+
+describe("a palette's accent picked over a variant (withTokens)", () => {
+  const SCREEN = { level: "screen", profileId: "desk" } as const;
+  const p = screen({ lookId: "cyberspec", ...crimson }, { appliedTheme: { id: "builtin:look-cyberspec", name: "Cyberspec", values: { lookId: "cyberspec", ...crimson } } });
+  const tokens = resolveTheme(p).tokens;
+  const derivePalette = (v: ModuleSettings, to: string) => derivedFor(looks, v, to);
+
+  it("takes the variant's derived colours along with the accent, in the snapshot too", () => {
+    const out = withTokens(config(p), SCREEN, tokens, GREEN, derivePalette).profiles[0];
+    const want = { textColor: deriveColour(GREEN, TEXT), mutedColor: deriveColour(GREEN, MUTED) };
+    expect(out.widgetTheme?.values).toMatchObject({ accent: GREEN, ...want, crit: "#FF3B45" });
+    expect(out.appliedTheme?.values).toMatchObject({ accent: GREEN, ...want });
+  });
+
+  it("leaves a colour the user changed since (the secondary text still follows, as Monochrome derives it alone), and writes as before without a variant's colours", () => {
+    const own = screen({ lookId: "cyberspec", ...crimson, textColor: "#ffffff" });
+    expect(withTokens(config(own), SCREEN, tokens, GREEN, derivePalette).profiles[0].widgetTheme?.values).toMatchObject({ accent: GREEN, textColor: "#ffffff", mutedColor: deriveColour(GREEN, MUTED) });
+    const plain = screen({ accent: CRIMSON });
+    expect(withTokens(config(plain), SCREEN, tokens, GREEN, derivePalette).profiles[0].widgetTheme?.values).toEqual({ accent: GREEN });
+  });
+});
+
+describe("a widget's Accent knob over a variant of its own (withDerivedFor)", () => {
+  const zone: Placement = { id: "z1", module: "SensorValue", colStart: 1, rowStart: 1, colSpan: 1, rowSpan: 1, visible: true, settings: { ...crimson } };
+
+  it("takes the variant's derived colours along into the widget's own values", () => {
+    const patch = withDerivedFor(looks, zone.settings, { accent: GREEN });
+    expect(patch).toEqual({ accent: GREEN, textColor: deriveColour(GREEN, TEXT), mutedColor: deriveColour(GREEN, MUTED) });
+    const mod = modules.find((m) => m.id === "SensorValue")!;
+    expect(withKnob(zone, {}, mod.settings ?? [], patch).settings).toMatchObject(patch);
+  });
+
+  it("is the knob's patch as it was for a widget that holds no variant of its own, a changed colour, or another knob", () => {
+    expect(withDerivedFor(looks, { accent: CRIMSON }, { accent: GREEN })).toEqual({ accent: GREEN });
+    expect(withDerivedFor(looks, undefined, { accent: GREEN })).toEqual({ accent: GREEN });
+    expect(withDerivedFor(looks, { ...crimson, mutedColor: "#123456" }, { accent: GREEN })).toEqual({ accent: GREEN });
+    expect(withDerivedFor(looks, zone.settings, { radius: "8" })).toEqual({ radius: "8" });
   });
 });

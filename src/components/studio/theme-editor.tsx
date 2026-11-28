@@ -602,7 +602,7 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
             onBack={toMain}
             onPick={(paletteLabel, colors) => {
               if (!twoLevel) return;
-              setConfig((c) => withTokens(c, twoLevel, colors.tokens, colors.accent));
+              setConfig((c) => withTokens(c, twoLevel, colors.tokens, colors.accent, (v, to) => derivedFor(variantLooks, v, to)));
               toMain();
               show(paletteToast(paletteLabel));
             }}

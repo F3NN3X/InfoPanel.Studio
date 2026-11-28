@@ -11,6 +11,7 @@ import { MultiHeader } from "../zone-inspector-parts";
 import { quickDefsFor } from "../quick-sets";
 import { useQuickPins } from "./inspector-prefs";
 import { InspectorView } from "./inspector-view";
+import { useVariantLooks, withDerivedFor } from "../use-variant-looks";
 import { readOnlyFields, shownValue, shownValues, withKnob, withKnobReset, withoutSettings, withSettings, zoneDefs, zoneLookValues } from "./zone-fields";
 import { zoneName } from "./zone-meta";
 
@@ -89,13 +90,15 @@ export function MultiInspector({
   };
   const effective = shownValues(values, defs);
   // A knob edits each zone as on its own: that knob detached, Reset following again (L46). Blank space has none.
+  // each zone's accent takes along the colours a variant it holds of its own derived from its old one
+  const variantLooks = useVariantLooks();
   const knobs = zones.every((z) => z.module !== BLANK_MODULE) && (
     <Suspense key="look-knobs" fallback={null}>
       <div className="pt-3">
         <WidgetLookKnobs
           values={values}
           appearance={appearance}
-          onSet={(patch) => each((z) => withKnob(z, appearance, zoneDefs(z), patch), `multi-knob:${Object.keys(patch).join()}`)}
+          onSet={(patch) => each((z) => withKnob(z, appearance, zoneDefs(z), withDerivedFor(variantLooks, z.settings, patch)), `multi-knob:${Object.keys(patch).join()}`)}
           onClear={(keys) => each((z) => withKnobReset(z, appearance, zoneDefs(z), keys))}
         />
       </div>
