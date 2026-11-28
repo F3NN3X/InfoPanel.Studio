@@ -12,6 +12,7 @@ import { ISLAND_DEFAULTS, type IslandConfig } from "@/lib/island/config";
 import type { Placement } from "@/lib/layout";
 import type { RailSlot } from "@/lib/pinned";
 import type { Appearance } from "@/lib/style-resolve";
+import { usePack } from "@/looks/pack";
 import { modules } from "@/modules";
 import { checkAdoption, type CheckOptions, type Flag } from "./adoption";
 import { SENSORS } from "./Frame";
@@ -186,7 +187,8 @@ export function Surfaces({ view }: { view: SurfaceView }) {
   const slots = useMemo(() => qaRailSlots(widgets), [widgets]);
   // the rail a kiosk draws for a screen of these pages with the battery slot: one slot per page, then the device status
   const kiosk = useMemo(() => [...qaRailSlots([]).filter((s) => s.group === "pages"), ...slots.filter((s) => s.target.kind === "widget" && s.target.module === "DeviceBatteries").slice(0, 1)], [slots]);
-  const lookId = pageSkinOf(view.appearance).lookId;
+  const { lookId, warn } = pageSkinOf(view.appearance);
+  const font = usePack(lookId)?.chrome?.font;
   return (
     <div className="flex flex-col gap-4 pt-2">
       <div className="flex flex-wrap items-start gap-6">
@@ -198,10 +200,10 @@ export function Surfaces({ view }: { view: SurfaceView }) {
         </SurfaceFigure>
         <div className="flex flex-col gap-4">
           <SurfaceFigure name="alerts" view={view} caption="alerts · info, warning, critical and the banner" style={contained(960, 380)}>
-            <AlertLayer alerts={ALERTS} onAck={() => {}} lookId={lookId} />
+            <AlertLayer alerts={ALERTS} onAck={() => {}} lookId={lookId} warn={warn} />
           </SurfaceFigure>
           <SurfaceFigure name="toast" view={view} caption="toast · the action note" style={contained(560, 140)}>
-            <ActionLayer confirm={null} note="Command started: backup.ps1" room={{ left: 0, right: 0, top: 0, bottom: 0 }} onCancel={() => {}} onNoteDone={() => {}} />
+            <ActionLayer confirm={null} note="Command started: backup.ps1" room={{ left: 0, right: 0, top: 0, bottom: 0 }} font={font} onCancel={() => {}} onNoteDone={() => {}} />
           </SurfaceFigure>
         </div>
       </div>

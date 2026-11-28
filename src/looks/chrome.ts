@@ -32,6 +32,12 @@ export interface PackChrome {
   page?: CSSProperties;
   /** Per severity, the alert and island `slab` layouts' colours (look.json `layouts`). */
   tones: Record<"info" | "warning" | "critical", SlabTone>;
+  /** The Look's body font as a stack (look.json `fonts.body`): what the alerts, the island and the toasts are set in, unless the island has a font of its own. */
+  font: string;
+  /** The Look's display font over its body font (`fonts.display`; unset, the body font). */
+  display: string;
+  /** The warning banner's tone for the screen's warn (`bannerTone`), here so the kiosk entry carries none of it. */
+  banner: (warn?: string) => SlabTone | undefined;
 }
 
 /** A severity as the `slab` layouts draw it: the Look's info, warn or crit as the slab, the card tinted with it, the title in it where it holds 4.5:1 on that tint (else the pack's text). */
@@ -43,6 +49,8 @@ export interface SlabTone {
 
 /** How much of the tone the card takes: a critical alert reads as a red card, the others as a tinted one. */
 const SLAB_TINT = { info: 0.08, warning: 0.08, critical: 0.22 } as const;
+/** How much of the warn tone the warning banner's strip takes: a band across the page reads as a warning before its text is read. */
+const BANNER_TINT = 0.22;
 
 const HEX6 = /^#[0-9a-f]{6}$/i;
 const HEX8 = /^(#[0-9a-f]{6})[0-9a-f]{2}$/i;
@@ -89,5 +97,21 @@ export function chromeOf(look: Look): PackChrome {
     return { tone: hex, fill, title: (contrastOf(hex, fill) ?? 0) >= TEXT_MIN ? hex : ink };
   };
   const tones = { info: tone(t1.info, SLAB_TINT.info), warning: tone(t1.warn, SLAB_TINT.warning), critical: tone(t1.crit, SLAB_TINT.critical) };
-  return { fill: t1.surface, ink, edge, muted, accent: cssColour(t1.accent), panel, page: holds(pageInk) && holds(pageMuted) ? { ...panel.vars, color: pageInk } : undefined, tones };
+  const body = `${look.fonts.body}, system-ui, sans-serif`;
+  const display = look.fonts.display && look.fonts.display !== "{body}" ? `${look.fonts.display}, ${body}` : body;
+  const fill = t1.surface;
+  return { fill, ink, edge, muted, accent: cssColour(t1.accent), panel, page: holds(pageInk) && holds(pageMuted) ? { ...panel.vars, color: pageInk } : undefined, tones, font: body, display, banner: (warn) => bannerTone({ fill, ink, tones }, warn) };
+}
+
+/**
+ * The warning banner under a pack: the strip tinted with the Look's warn (`warn`: the screen's variant's, else the Look's) and edged
+ * and marked in it, its text the pack's where that holds 4.5:1 on the tint, its muted text too (index.css mixes it 78 % text over the
+ * fill). Unset where the warn or the text cannot be read or does not hold, and the banner keeps the app's amber on the pack's card.
+ */
+export function bannerTone(chrome: Pick<PackChrome, "fill" | "ink" | "tones">, warn: string = chrome.tones.warning.tone): SlabTone | undefined {
+  const [own, card, ink] = [parseColour(flatOver(warn, chrome.fill))?.hex, parseColour(chrome.fill)?.hex, parseColour(chrome.ink)?.hex];
+  if (!own || !card || !ink) return undefined;
+  const fill = over(own, BANNER_TINT, card);
+  const holds = [ink, over(ink, 0.78, fill)].every((text) => (contrastOf(text, fill) ?? 0) >= TEXT_MIN);
+  return holds ? { tone: own, fill, title: ink } : undefined;
 }

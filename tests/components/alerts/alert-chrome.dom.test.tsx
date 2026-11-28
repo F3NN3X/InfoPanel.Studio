@@ -2,7 +2,15 @@
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { AlertLayer } from "@/components/alerts/alert-layer";
+import { WARNING_COLOR } from "@/components/alerts/alert-model";
 import type { ActiveAlert } from "@/lib/alerts";
+import { loadPack } from "@/looks/pack-load";
+
+/** A colour as the DOM reads it back (`rgb(r, g, b)`, or the hex as set) in `#rrggbb`. */
+const hex = (value: string) => {
+  const m = /rgb\((\d+), (\d+), (\d+)\)/.exec(value);
+  return m ? `#${m.slice(1).map((v) => Number(v).toString(16).padStart(2, "0")).join("")}` : value.toLowerCase();
+};
 
 // L25: the alert cards wear the screen's pack colours through the layer's vars (index.css draws them); Classic's layer has none.
 const alert: ActiveAlert = {
@@ -57,5 +65,43 @@ describe("the alert layout", () => {
     render(<AlertLayer alerts={[alert]} onAck={() => {}} lookId="paper" />);
     await waitFor(() => expect(document.querySelector("[data-alert-layer]")!.hasAttribute("data-pack-chrome")).toBe(true));
     expect(document.querySelector("[data-part=alert]")!.hasAttribute("data-layout")).toBe(false);
+  });
+});
+
+// Owner call 2026-11-28: the layer is set in the pack's font, and the warning banner wears the Look's warn tone (else the app's amber).
+describe("the alert layer under a pack", () => {
+  const banner: ActiveAlert = { ...alert, id: "w", display: { ...alert.display, style: "banner", position: "top" } };
+
+  it("sets the cards in the pack's font, and Classic's layer in the page's", async () => {
+    render(<AlertLayer alerts={[alert]} onAck={() => {}} lookId="paper" />);
+    const layer = document.querySelector<HTMLElement>("[data-alert-layer]")!;
+    await waitFor(() => expect(layer.style.fontFamily).toContain("pack-paper"));
+    cleanup();
+    render(<AlertLayer alerts={[alert]} onAck={() => {}} />);
+    expect(document.querySelector<HTMLElement>("[data-alert-layer]")!.style.fontFamily).toBe("");
+  });
+
+  it("draws the warning banner in the Look's warn tone, or the screen's variant's, its text the pack's", async () => {
+    const pack = (await loadPack("cyberspec"))!;
+    const want = pack.chrome!.banner()!;
+    render(<AlertLayer alerts={[banner]} onAck={() => {}} lookId="cyberspec" />);
+    await waitFor(() => expect(document.querySelector("[data-alert-layer]")!.hasAttribute("data-pack-chrome")).toBe(true));
+    const card = document.querySelector<HTMLElement>("[data-part=alert]")!;
+    expect(hex(card.style.background)).toBe(want.fill.toLowerCase());
+    expect(hex(card.style.borderColor)).toBe(want.tone.toLowerCase());
+    expect(hex(card.style.color)).toBe(want.title.toLowerCase());
+    cleanup();
+    render(<AlertLayer alerts={[banner]} onAck={() => {}} lookId="cyberspec" warn="#E3E3E3" />);
+    await waitFor(() => expect(hex(document.querySelector<HTMLElement>("[data-part=alert]")!.style.borderColor)).toBe("#e3e3e3"));
+  });
+
+  it("keeps the app's amber without a pack, and on a banner that is not a warning", async () => {
+    render(<AlertLayer alerts={[banner]} onAck={() => {}} />);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(document.querySelector<HTMLElement>("[data-part=alert]")!.style.borderColor).toBe(WARNING_COLOR);
+    cleanup();
+    render(<AlertLayer alerts={[{ ...banner, severity: "info" }]} onAck={() => {}} lookId="cyberspec" />);
+    await waitFor(() => expect(document.querySelector("[data-alert-layer]")!.hasAttribute("data-pack-chrome")).toBe(true));
+    expect(document.querySelector<HTMLElement>("[data-part=alert]")!.style.background).toBe("");
   });
 });

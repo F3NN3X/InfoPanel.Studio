@@ -43,4 +43,9 @@ describe("pageSkinOf", () => {
     expect(pageSkinOf({ profile: { values: { lookId: "classic" } } }).lookId).toBeUndefined();
     expect(pageSkinOf(undefined)).toEqual({ lookId: undefined, surface: undefined, accent: undefined });
   });
+
+  it("reads the screen's warn tone (a Look variant's), which the warning banner wears under a pack", () => {
+    expect(pageSkinOf({ profile: { values: { lookId: "cyberspec", warn: "#E3E3E3" } } }).warn).toBe("#E3E3E3");
+    expect(pageSkinOf({ profile: { values: { lookId: "cyberspec", warn: "auto" } } })).not.toHaveProperty("warn");
+  });
 });

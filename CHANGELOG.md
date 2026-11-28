@@ -32,6 +32,7 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ### Changed
 
+- **Theme packs reach alerts.** Alerts, the dynamic island and toasts are set in the worn pack's font (a font chosen for the island still wins), and a warning banner takes the Look's warn colour where its text stays readable, amber otherwise.
 - **One look across the studio.** Buttons, icon buttons, toggles, segmented controls, menus, right-click menus, popovers, tooltips, tabs, toasts and sliders are now one shared set, each with clear hover, focus, disabled and selected states. Primary actions are off-white everywhere (two were blue); blue marks only selection, focus and links. Labels use sentence case.
 - **Tips where you need them.** The Quick tips card is gone: each tip now shows beside the thing it explains, and closes for good once dismissed. The editor's left panel starts collapsed the first time you open a screen and then remembers how you left it.
 - **Add panel view options.** The Add panel has its own **View options** (list density, preview on hover); the same settings stay in Settings › Studio.

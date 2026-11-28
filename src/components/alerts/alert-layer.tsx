@@ -9,7 +9,7 @@ import { modules } from "@/modules";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { cn } from "@/lib/utils";
 import { usePack } from "@/looks/pack";
-import type { PackChrome } from "@/looks/chrome";
+import type { PackChrome, SlabTone } from "@/looks/chrome";
 import { layoutOf } from "@/widgets/layouts";
 import { SlabAlertCard } from "./alert-slab";
 import {
@@ -91,17 +91,20 @@ function useNow(active: boolean): number {
 interface AlertLayerProps {
   alerts: readonly ActiveAlert[];
   onAck: (id: string) => void;
-  /** The screen's Look: a pack's colours dress the cards (index.css `data-pack-chrome`, L25). */
+  /** The screen's Look: a pack's colours and font dress the cards (index.css `data-pack-chrome`, L25). */
   lookId?: string;
+  /** The screen's warn tone (a Look variant's `warn`): the warning banner's under a pack (`PackChrome.banner`); unset, the Look's. */
+  warn?: string;
 }
 
 /** The kiosk's alert display: toasts, banners and overlays over the grid, with an optional backdrop. */
-export function AlertLayer({ alerts, onAck, lookId }: AlertLayerProps) {
+export function AlertLayer({ alerts, onAck, lookId, warn }: AlertLayerProps) {
   const reduced = useReducedMotion();
   const pack = usePack(lookId);
   const chrome = pack?.chrome;
   // the pack Look's alert layout (look.json `layouts.alert`): `slab` draws the kit's tone slab cards
   const slab = chrome && layoutOf("alert", pack?.look.layouts) === "slab" ? chrome.tones : undefined;
+  const banner = useMemo(() => chrome?.banner(warn), [chrome, warn]);
   const { items, leavingIds } = useWithExiting(alerts, !reduced);
   const now = useNow(items.length > 0);
   const slots = useMemo(() => groupBySlot(items), [items]);
@@ -113,7 +116,7 @@ export function AlertLayer({ alerts, onAck, lookId }: AlertLayerProps) {
       className="pointer-events-none fixed inset-0 z-(--z-dialog)"
       data-alert-layer
       data-pack-chrome={chrome ? "" : undefined}
-      style={chrome ? ({ "--pack-chrome-fill": chrome.fill, "--pack-chrome-ink": chrome.ink, "--pack-chrome-edge": chrome.edge } as CSSProperties) : undefined}
+      style={chrome ? ({ "--pack-chrome-fill": chrome.fill, "--pack-chrome-ink": chrome.ink, "--pack-chrome-edge": chrome.edge, fontFamily: chrome.font } as CSSProperties) : undefined}
     >
       {backdrop !== "none" && (
         // Swallows touches so the dashboard under it is not interactive.
@@ -138,7 +141,7 @@ export function AlertLayer({ alerts, onAck, lookId }: AlertLayerProps) {
       {slots
         .filter((s) => s.key === "banner-top" || s.key === "banner-bottom")
         .map((slot) => (
-          <SlotStack key={slot.id} slot={slot} now={now} leavingIds={leavingIds} reduced={reduced} onAck={onAck} />
+          <SlotStack key={slot.id} slot={slot} now={now} leavingIds={leavingIds} reduced={reduced} onAck={onAck} banner={banner} />
         ))}
     </div>
   );
@@ -152,9 +155,11 @@ interface SlotStackProps {
   onAck: (id: string) => void;
   /** The `slab` layout's tones, when the pack Look names it. */
   slab?: PackChrome["tones"];
+  /** The warning banner's tone under a pack (`PackChrome.banner`); unset, the app's amber. */
+  banner?: SlabTone;
 }
 
-function SlotStack({ slot, now, leavingIds, reduced, onAck, slab }: SlotStackProps) {
+function SlotStack({ slot, now, leavingIds, reduced, onAck, slab, banner }: SlotStackProps) {
   const edge = slot.key === "banner-top" || slot.key === "banner-bottom";
   const cell = edge ? null : gridCell(slot.key as Parameters<typeof gridCell>[0]);
   const col = cell?.col ?? 2;
@@ -187,6 +192,7 @@ function SlotStack({ slot, now, leavingIds, reduced, onAck, slab }: SlotStackPro
           reduced={reduced}
           onAck={onAck}
           slab={slab}
+          banner={banner}
         />
       ))}
       {/* Only a count: tapping the card shown moves the queue on, and an alert nobody saw is never acknowledged. */}
@@ -203,11 +209,14 @@ interface AlertCardProps {
   reduced: boolean;
   onAck: (id: string) => void;
   slab?: PackChrome["tones"];
+  banner?: SlabTone;
 }
 
-function AlertCard({ alert, now, from, leaving, reduced, onAck, slab }: AlertCardProps) {
+function AlertCard({ alert, now, from, leaving, reduced, onAck, slab, banner }: AlertCardProps) {
   const Icon = ICONS[alert.severity];
-  const color = severityColor(alert.severity);
+  // a warning banner under a pack: the strip in the Look's warn tone, its text the pack's
+  const tone = banner && alert.severity === "warning" && alert.display.style === "banner" ? banner : undefined;
+  const color = tone?.tone ?? severityColor(alert.severity);
   const fraction = countdownFraction(alert, now);
   if (slab) return <SlabAlertCard alert={alert} now={now} tone={slab[alert.severity]} motion={reduced ? undefined : leaving ? "alert-out" : `alert-in-${from}`} fraction={fraction} reduced={reduced} onAck={onAck} />;
   const overlay = alert.display.style === "overlay";
@@ -221,7 +230,7 @@ function AlertCard({ alert, now, from, leaving, reduced, onAck, slab }: AlertCar
         cardClasses(alert),
         !reduced && (leaving ? "alert-out" : `alert-in-${from}`)
       )}
-      style={{ borderColor: color, boxShadow: `0 8px 30px -8px ${color}` }}
+      style={{ borderColor: color, boxShadow: `0 8px 30px -8px ${color}`, ...(tone ? ({ "--pack-chrome-fill": tone.fill, background: tone.fill, color: tone.title } as CSSProperties) : null) }}
     >
       <div className={cn("flex items-start gap-3", overlay && "gap-5")}>
         <Icon className={cn("mt-0.5 shrink-0", overlay ? "h-10 w-10" : "h-[1.4em] w-[1.4em]")} style={{ color }} aria-hidden />
