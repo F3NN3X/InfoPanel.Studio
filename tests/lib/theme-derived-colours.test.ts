@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { withKnob } from "@/components/studio/inspector/zone-fields";
 import { withAccentAt, withTokens, type ThemeAt } from "@/components/studio/theme-cards";
-import { derivedFor, withDerivedFor } from "@/components/studio/use-variant-looks";
-import { CONFIG_VERSION, readConfig, type DashboardConfig, type MonitorProfile, type Placement, type StoredConfig } from "@/lib/layout";
+import { derivedFor, withKnobOnView } from "@/components/studio/use-variant-looks";
+import { CONFIG_VERSION, readConfig, type DashboardConfig, type MonitorProfile, type Placement, type ProfileView, type StoredConfig } from "@/lib/layout";
 import { resolveTheme } from "@/lib/theme";
 import { modules } from "@/modules";
-import { mainPage } from "@/lib/pages";
-import { DERIVED_KEYS, holdsDerived, withDerivedColours, type Derive } from "@/lib/theme-derived-colours";
+import { mainPage, profileWithPage } from "@/lib/pages";
+import { DERIVED_KEYS, followedZoneSnapshot, holdsDerived, withDerivedColours, type Derive } from "@/lib/theme-derived-colours";
 import { deriveColour, rederived, VARIANT_COLOURS } from "@/looks/look";
 import { SAMPLE_LOOKS } from "@/looks/samples";
 import type { ModuleSettings } from "@/modules/types";
@@ -128,20 +128,50 @@ describe("a palette's accent picked over a variant (withTokens)", () => {
   });
 });
 
-describe("a widget's Accent knob over a variant of its own (withDerivedFor)", () => {
-  const zone: Placement = { id: "z1", module: "SensorValue", colStart: 1, rowStart: 1, colSpan: 1, rowSpan: 1, visible: true, settings: { ...crimson } };
+describe("a widget's Accent knob over a variant of its own (withKnobOnView)", () => {
+  // its colours its own (Colors custom), so its variant's values apply
+  const z1: Placement = { id: "z1", module: "SensorValue", colStart: 1, rowStart: 1, colSpan: 1, rowSpan: 1, visible: true, settings: { ...crimson }, follow: { colors: false } };
+  const z2: Placement = { ...z1, id: "z2", settings: { accent: CRIMSON } };
+  const mod = modules.find((m) => m.id === "SensorValue")!;
+  const knob = (z: Placement, patch: ModuleSettings) => withKnob(z, {}, mod.settings ?? [], patch);
+  const want = { textColor: deriveColour(GREEN, TEXT)!, mutedColor: deriveColour(GREEN, MUTED)! };
+  // a theme's writes into the widgets (#411): what it wrote into z1, and z2's accent
+  const snapshot = { id: "builtin:look-cyberspec", name: "Cyberspec", values: { lookId: "cyberspec" }, zones: { z1: { was: {}, now: { ...crimson } }, z2: { was: {}, now: { accent: CRIMSON } } } };
+  const view = (zones: Placement[]): ProfileView => ({ ...profileWithPage(screen({ lookId: "cyberspec" }, { appliedTheme: snapshot, pages: [mainPage(zones)] })) });
 
-  it("takes the variant's derived colours along into the widget's own values", () => {
-    const patch = withDerivedFor(looks, zone.settings, { accent: GREEN });
-    expect(patch).toEqual({ accent: GREEN, textColor: deriveColour(GREEN, TEXT), mutedColor: deriveColour(GREEN, MUTED) });
-    const mod = modules.find((m) => m.id === "SensorValue")!;
-    expect(withKnob(zone, {}, mod.settings ?? [], patch).settings).toMatchObject(patch);
+  it("takes the variant's derived colours along into the widget's own values and into the screen's snapshot of them", () => {
+    const out = withKnobOnView(view([z1, z2]), new Set(["z1", "z2"]), looks, { accent: GREEN }, knob);
+    expect(out.placements[0].settings).toMatchObject({ accent: GREEN, ...want, crit: "#FF3B45" });
+    // a widget with no variant of its own takes the accent alone
+    expect(out.placements[1].settings).toEqual({ accent: GREEN });
+    // the snapshot follows the derived colours only: the accent, the user's, stays the theme's as it wrote it
+    expect(out.appliedTheme?.zones?.z1.now).toEqual({ ...crimson, ...want });
+    expect(out.appliedTheme?.zones?.z2).toEqual(snapshot.zones.z2);
+    expect(out.appliedTheme?.values).toBe(snapshot.values);
   });
 
-  it("is the knob's patch as it was for a widget that holds no variant of its own, a changed colour, or another knob", () => {
-    expect(withDerivedFor(looks, { accent: CRIMSON }, { accent: GREEN })).toEqual({ accent: GREEN });
-    expect(withDerivedFor(looks, undefined, { accent: GREEN })).toEqual({ accent: GREEN });
-    expect(withDerivedFor(looks, { ...crimson, mutedColor: "#123456" }, { accent: GREEN })).toEqual({ accent: GREEN });
-    expect(withDerivedFor(looks, zone.settings, { radius: "8" })).toEqual({ radius: "8" });
+  it("leaves a colour changed since, the snapshot where it holds none of them, the widgets it does not edit, and another knob", () => {
+    const changed = { ...z1, settings: { ...crimson, mutedColor: "#123456" } };
+    const out = withKnobOnView(view([changed, z2]), new Set(["z1"]), looks, { accent: GREEN }, knob);
+    expect(out.placements[0].settings).toMatchObject({ accent: GREEN, textColor: crimson.textColor, mutedColor: "#123456" });
+    expect(out.appliedTheme).toBe(snapshot);
+    expect(out.placements[1]).toBe(z2);
+    const radius = withKnobOnView(view([z1]), new Set(["z1"]), looks, { radius: "8" }, knob);
+    expect(radius.placements[0].settings).toMatchObject({ ...crimson, radius: "8" });
+    expect(radius.appliedTheme).toBe(snapshot);
+  });
+
+  it("writes the derived colours without a snapshot to follow (a screen no theme was applied to)", () => {
+    const plain = { ...profileWithPage(screen({ lookId: "cyberspec" }, { pages: [mainPage([z1])] })) };
+    const out = withKnobOnView(plain, new Set(["z1"]), looks, { accent: GREEN }, knob);
+    expect(out.placements[0].settings).toMatchObject(want);
+    expect(out.appliedTheme).toBeUndefined();
+  });
+});
+
+describe("followedZoneSnapshot", () => {
+  it("is the same snapshot for a widget it wrote nothing into", () => {
+    const applied = { id: "t", name: "T", values: {} };
+    expect(followedZoneSnapshot(applied, "z1", crimson, { textColor: "#ffffff" })).toBe(applied);
   });
 });

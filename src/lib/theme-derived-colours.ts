@@ -28,6 +28,17 @@ export function followedSnapshot(applied: AppliedTheme, was: ModuleSettings, now
   return keys.length === 0 ? applied : { ...applied, values: { ...applied.values, ...Object.fromEntries(keys.map((k) => [k, now[k]])) } };
 }
 
+/**
+ * A snapshot whose write into widget `zoneId` held its colours as they were (`was`) holding them as they are now (`now`), so the
+ * next Look picked still takes them back; the same snapshot when its write held none of them.
+ */
+export function followedZoneSnapshot(applied: AppliedTheme, zoneId: string, was: ModuleSettings, now: Record<string, string>): AppliedTheme {
+  const write = applied.zones?.[zoneId];
+  const keys = write ? Object.keys(now).filter((k) => write.now[k] !== undefined && write.now[k] === was[k]) : [];
+  if (!write || keys.length === 0) return applied;
+  return { ...applied, zones: { ...applied.zones, [zoneId]: { ...write, now: { ...write.now, ...Object.fromEntries(keys.map((k) => [k, now[k]])) } } } };
+}
+
 /** A level (a screen or a page) with its derived colours from its own accent; the same level when it needs none. */
 function levelWith<T extends Pick<MonitorProfile, "widgetTheme" | "appliedTheme"> | Pick<ProfilePage, "widgetTheme" | "appliedTheme">>(level: T, derive: Derive): T {
   const values = level.widgetTheme?.values;
