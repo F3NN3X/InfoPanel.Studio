@@ -20,12 +20,19 @@ import {
   withToken,
   withTokens,
   withKnobReset,
+  withLookAt,
   withValuesAt,
+  withVariantAt,
   type ThemeAt,
 } from "@/components/studio/theme-cards";
+import { lookPreset } from "@/components/studio/look-gallery-model";
+import { variantKeys } from "@/components/studio/look-knobs-model";
+import { SAMPLE_PRESET_GROUPS } from "@/lib/screen-templates/sample-presets";
+import { resolveVariants } from "@/looks/look";
+import { SAMPLE_LOOKS } from "@/looks/samples";
 import { scopeLookValues, withPageFollow, withScopeValues } from "@/components/studio/theme-editor-model";
 import { TEMPLATE_PRESETS } from "@/lib/screen-templates/template-presets";
-import { applyThemeToLevel, themeState } from "@/lib/theme-apply";
+import { applyLookToLevel, applyThemeToLevel, themeState } from "@/lib/theme-apply";
 import { registerSampleCards } from "@/looks/sample-materials";
 
 const zone = (id: string, extra: Partial<Placement> = {}): Placement => ({
@@ -181,6 +188,58 @@ describe("withTokens (a palette picked)", () => {
 
   it("a screen with no accent of its own takes the palette's", () => {
     expect(desk(withTokens(setup(), SCREEN, blue, "#ffb000")).widgetTheme?.values).toEqual({ accent: "#ffb000" });
+  });
+});
+
+describe("withVariantAt (a Look's variant picked)", () => {
+  const SAMPLES = SAMPLE_PRESET_GROUPS.flatMap((g) => g.presets);
+  /** A gallery Look as Browse themes picks it (a sample brings its colours, corners and page). */
+  const look = (id: string) => lookPreset({ id, name: id, description: "" }, SAMPLES.find((p) => p.id === `builtin:look-${id}`));
+  const TARGET = { kind: "profile" as const, profileId: "desk" };
+  const variants = resolveVariants(SAMPLE_LOOKS.cyberspec);
+  const voltage = variants.find((v) => v.id === "voltage")!;
+  const keys = variantKeys(variants);
+  const cyberspec = () => withVariantAt(applyLookToLevel(setup(), look("cyberspec"), TARGET), SCREEN, keys, voltage.values);
+
+  it("writes the variant at the level and in its snapshot: it is the Look's, not the level's own", () => {
+    const c = cyberspec();
+    expect(desk(c).widgetTheme?.values).toEqual({ lookId: "cyberspec", ...voltage.values });
+    expect(desk(c).appliedTheme?.values).toEqual({ lookId: "cyberspec", ...voltage.values });
+    expect(themeState(c, TARGET).own).toEqual([]);
+  });
+
+  it("leaves nothing behind: Classic → Cyberspec · Voltage → Term → Classic is the screen a fresh Classic pick makes (owner, 2026-11-24)", () => {
+    const fresh = applyLookToLevel(setup(), look("classic"), TARGET);
+    const back = applyLookToLevel(applyLookToLevel(cyberspec(), look("term"), TARGET), look("classic"), TARGET);
+    expect(desk(back)).toEqual(desk(fresh));
+  });
+
+  it("keeps a value the user changed since as the level's own", () => {
+    const violet = withLookAt(cyberspec(), SCREEN, { accent: "#ac8ff8" });
+    expect(desk(applyLookToLevel(violet, look("classic"), TARGET)).widgetTheme?.values).toEqual({ lookId: "classic", accent: "#ac8ff8" });
+  });
+
+  it("the theme's own (or Reset) clears the variant's keys at the level and in its snapshot", () => {
+    const own = withVariantAt(cyberspec(), SCREEN, keys, {});
+    expect(desk(own).widgetTheme?.values).toEqual({ lookId: "cyberspec" });
+    expect(desk(own).appliedTheme?.values).toEqual({ lookId: "cyberspec" });
+  });
+
+  it("another variant replaces the keys of the last one it does not set", () => {
+    const c = withVariantAt(withVariantAt(cyberspec(), SCREEN, ["accent", "glowColor"], { glowColor: "#ffffff" }), SCREEN, ["accent", "glowColor"], { accent: "#00ff00" });
+    expect(desk(c).widgetTheme?.values).toMatchObject({ accent: "#00ff00" });
+    expect(desk(c).widgetTheme?.values).not.toHaveProperty("glowColor");
+    expect(desk(c).appliedTheme?.values).not.toHaveProperty("glowColor");
+  });
+
+  it("at a page: its own colours and its snapshot", () => {
+    const page = { kind: "page" as const, profileId: "desk", pageId: "gaming" };
+    const c = withVariantAt(applyLookToLevel(setup(), look("cyberspec"), page), GAMING, keys, voltage.values);
+    const gaming = desk(c).pages[1];
+    expect(gaming.widgetTheme?.values).toMatchObject(voltage.values);
+    expect(gaming.widgetTheme?.follow?.colors).toBe(false);
+    expect(gaming.appliedTheme?.values).toMatchObject(voltage.values);
+    expect(desk(applyLookToLevel(c, look("classic"), page)).pages[1].widgetTheme?.values).toEqual({ lookId: "classic" });
   });
 });
 

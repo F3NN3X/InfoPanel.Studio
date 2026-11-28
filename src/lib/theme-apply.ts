@@ -20,9 +20,10 @@ export { levelApplied, themeState, type ThemePart, type ThemeState } from "./the
  * the level still holds what the last theme wrote. What it wrote is stored at the level as its snapshot (`AppliedTheme`):
  * a value that still equals the snapshot is the theme's, one that differs is the level's own and stays. A level with
  * no snapshot (saved before snapshots, or never themed) has nothing of its own: the first pick replaces its look, as
- * Reset does, except that a theme without a background leaves the level's. A template
+ * Reset does, except that a theme without a background leaves the level's; a background the last theme wrote goes
+ * with it. A template
  * variant also writes into the widgets' own settings (its colour swaps and card opacity); the snapshot keeps what
- * those were, so the next theme or Reset puts them back.
+ * those were, so the next theme, Look or Reset puts them back.
  *
  * Update (`updateThemeEverywhere`) saves the theme, then refreshes every level that last applied it: the same merge,
  * with the parts also replaced only where they still equal the snapshot.
@@ -36,7 +37,7 @@ export interface ApplyThemeOptions {
 /**
  * A pick writes its parts; a refresh (Update) only where the level still shows what the theme wrote; a Look (the
  * gallery) its Look, and its other parts only where the level still shows the last theme's: what the level holds of
- * its own stays, a level with no snapshot keeping all of it, and the widgets are left alone.
+ * its own stays, a level with no snapshot keeping all of it, and the widgets get back what the last theme wrote there.
  */
 type Mode = "pick" | "refresh" | "look";
 
@@ -142,9 +143,16 @@ const withProfile = (config: DashboardConfig, profileId: string, fn: (p: Monitor
 /** A profile without a key (absent, not undefined). */
 const without = <T extends object>(holder: T, key: keyof T): T => Object.fromEntries(Object.entries(holder).filter(([k]) => k !== key)) as T;
 
-/** The background a level gets: a pick's theme's unless kept, a refresh's where the level still shows the theme's old one. */
+/**
+ * The background a level gets: a pick's theme's unless kept (a theme without one takes the last theme's away, the page
+ * colour showing again), a refresh's where the level still shows the theme's old one.
+ */
 function nextBackground(current: PageBackground | undefined, preset: AppearancePreset, last: AppliedTheme | undefined, mode: Mode, keep: boolean) {
-  if (mode !== "refresh") return !keep && preset.background ? { value: { ...preset.background }, written: true } : { value: current, written: false };
+  if (mode !== "refresh") {
+    if (keep) return { value: current, written: false };
+    if (preset.background) return { value: { ...preset.background }, written: true };
+    return { value: last?.background !== undefined && sameBackground(current, last.background) ? undefined : current, written: false };
+  }
   const theirs = last?.background !== undefined && sameBackground(current, last.background);
   return theirs && preset.background ? { value: { ...preset.background }, written: true } : { value: current, written: theirs };
 }
@@ -160,7 +168,7 @@ function atScreen(config: DashboardConfig, profileId: string, preset: Appearance
     const bg = nextBackground(p.background, preset, last, mode, keep);
     const own = p.widgetTheme?.values ?? {};
     const values = merged(own, writtenAt(last, own, mode), next, mode === "refresh" ? NONE : PART_KEYS);
-    const { pages, zones } = mode === "pick" ? rezonedPages(p.pages, preset.zoneLook, last?.zones) : { pages: p.pages, zones: last?.zones };
+    const { pages, zones } = mode === "refresh" ? { pages: p.pages, zones: last?.zones } : rezonedPages(p.pages, mode === "pick" ? preset.zoneLook : undefined, last?.zones);
     const out: MonitorProfile = {
       ...p,
       theme: keepTokens ? p.theme : { ...tokens },
@@ -209,7 +217,8 @@ function atPage(config: DashboardConfig, profileId: string, pageId: string, pres
     if (!page) return p;
     const last = page.appliedTheme;
     const { theme, written } = mergedPage(page.widgetTheme, p.widgetTheme?.locks, preset, last, mode);
-    const { pages, zones } = mode === "pick" ? rezonedPages(p.pages, preset.zoneLook, last?.zones, pageId) : { pages: p.pages, zones: last?.zones };
+    const { pages, zones } =
+      mode === "refresh" ? { pages: p.pages, zones: last?.zones } : rezonedPages(p.pages, mode === "pick" ? preset.zoneLook : undefined, last?.zones, pageId);
     return {
       ...p,
       pages: pages.map((pg) => {

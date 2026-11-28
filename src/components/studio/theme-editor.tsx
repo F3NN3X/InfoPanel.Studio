@@ -45,6 +45,7 @@ import {
   withCorners,
   withKnobReset,
   withLookAt,
+  withVariantAt,
   withPageFont,
   resetCard,
   resetCorners,
@@ -659,6 +660,7 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
               locked={at.level === "page" ? lockedKnobs(appearance, profile.name) : undefined}
               onSet={(patch) => setConfig((c) => withLookAt(c, at, patch), key(`knob:${Object.keys(patch).join()}`))}
               onClear={(keys) => setConfig((c) => withKnobReset(c, at, keys), key(`knob-reset:${keys.join()}`))}
+              onVariant={(keys, values) => setConfig((c) => withVariantAt(c, at, keys, values), key("knob:variant"))}
               corners={corners}
               accentNote={
                 readout && (
