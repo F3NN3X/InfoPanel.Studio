@@ -44,6 +44,7 @@ import {
   withCardLock,
   withCorners,
   withKnobReset,
+  withAccentAt,
   withLookAt,
   withVariantAt,
   withPageFont,
@@ -65,6 +66,7 @@ import { fineTuneChip, fineTuneSummary, resetFineTune } from "./theme-fine-tune-
 import { lookUses, withoutLookId } from "@/looks/user-pack-config";
 import { GALLERY_IDS, lookName as lookNameOf, lookPreset, lookPresetId } from "./look-gallery-model";
 import { LookKnobs } from "./look-knobs";
+import { derivedFor, useVariantLooks } from "./use-variant-looks";
 import { MotionKnobs } from "./motion-knobs";
 import { useStablePreset } from "./look-thumb";
 import { knobCustom, knobValue, lockedKnobs, modeOf } from "./look-knobs-model";
@@ -276,10 +278,21 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
   const values = scopeLookValues(appearance, scope.kind);
   const key = (what: string) => `theme:${profile.id}:${scopeId(scope)}:${what}`;
   const edit = (fn: (v: ModuleSettings) => ModuleSettings, what: string) => setConfig((c) => withValuesAt(c, at, fn), key(what));
+  // an accent picked takes along the colours a Look variant derived from the old one (its text and secondary text)
+  const variantLooks = useVariantLooks();
+  const shownAt: ModuleSettings = { ...values.inherited, ...values.own };
+  const writeLook = (patch: ModuleSettings, what: string) => {
+    const derived = derivedFor(variantLooks, shownAt, patch.accent);
+    setConfig((c) => (derived ? withAccentAt(c, at, patch, shownAt, derived) : withLookAt(c, at, patch)), key(what));
+  };
   const fields: FieldsApi = {
     values,
     shown: (k, def) => shownValue(values, k, def),
-    onChange: (k, v, editKey) => edit((s) => ({ ...s, [k]: v }), editKey ?? k),
+    onChange: (k, v, editKey) => {
+      const derived = k === "accent" ? derivedFor(variantLooks, shownAt, v) : undefined;
+      if (!derived) return edit((s) => ({ ...s, [k]: v }), editKey ?? k);
+      setConfig((c) => withAccentAt(c, at, { accent: v }, shownAt, derived, (c2, a, patch) => withValuesAt(c2, a, (s) => ({ ...s, ...patch }))), key(editKey ?? k));
+    },
     onPatch: (patch) => edit((s) => ({ ...s, ...patch }), Object.keys(patch).join()),
     onClear: (keys) => edit((s) => dropKeys(s, new Set(keys)) ?? {}, "clear"),
     // A page edits only the sections it changes (a following Widget colors inside a changed Colors is the screen's).
@@ -658,7 +671,7 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
               values={values}
               from={fromName}
               locked={at.level === "page" ? lockedKnobs(appearance, profile.name) : undefined}
-              onSet={(patch) => setConfig((c) => withLookAt(c, at, patch), key(`knob:${Object.keys(patch).join()}`))}
+              onSet={(patch) => writeLook(patch, `knob:${Object.keys(patch).join()}`)}
               onClear={(keys) => setConfig((c) => withKnobReset(c, at, keys), key(`knob-reset:${keys.join()}`))}
               onVariant={(keys, values) => setConfig((c) => withVariantAt(c, at, keys, values), key("knob:variant"))}
               corners={corners}

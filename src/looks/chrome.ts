@@ -31,15 +31,15 @@ export interface PackChrome {
   /** The page header (title, muted text) in the pack's text; unset when that text does not hold on the pack's page (a light card on a dark page), and the theme's stays. */
   page?: CSSProperties;
   /** Per severity, the alert and island `slab` layouts' colours (look.json `layouts`). */
-  tones: Record<"info" | "warning" | "critical", SlabTone>;
+  tones: Record<Severity, SlabTone>;
   /** The Look's body font as a stack (look.json `fonts.body`): what the alerts, the island and the toasts are set in, unless the island has a font of its own. */
   font: string;
   /** The Look's display font over its body font (`fonts.display`; unset, the body font). */
   display: string;
   /** The warning banner's tone for the screen's warn (`bannerTone`), here so the kiosk entry carries none of it. */
   banner: (warn?: string) => SlabTone | undefined;
-  /** A warning toast's tone (a card that is not the banner), as the banner's on a lighter tint; unset, the app's amber. */
-  toast: (warn?: string) => SlabTone | undefined;
+  /** An alert card's tone that is not a slab nor the banner (a toast, an overlay, the island's notice): the severity's tone as the banner's, on a lighter tint; unset, the app's colour. */
+  card: (severity: Severity) => SlabTone | undefined;
   /** The chrome as a screen wears it: its accent and tones from the screen's own colours over the Look's (`ChromeScreen`); the same chrome when it sets none. */
   at: (screen: ChromeScreen) => PackChrome;
 }
@@ -56,6 +56,8 @@ export interface ChromeScreen {
 
 const SCREEN_KEYS = ["accent", "warn", "crit"] as const;
 
+type Severity = "info" | "warning" | "critical";
+
 /** A severity as the `slab` layouts draw it: the Look's info, warn or crit as the slab, the card tinted with it, the title in it where it holds 4.5:1 on that tint (else the pack's text). */
 export interface SlabTone {
   tone: string;
@@ -67,8 +69,8 @@ export interface SlabTone {
 const SLAB_TINT = { info: 0.08, warning: 0.08, critical: 0.22 } as const;
 /** How much of the warn tone the warning banner's strip takes: a band across the page reads as a warning before its text is read. */
 const BANNER_TINT = 0.22;
-/** A warning toast's card: tinted as the slab's warning card is, not banded as the banner. */
-const TOAST_TINT = SLAB_TINT.warning;
+/** A card in a severity's tone (a toast, an overlay): tinted as the slab's info and warning cards are, not banded as the banner. */
+const CARD_TINT = SLAB_TINT.warning;
 
 const HEX6 = /^#[0-9a-f]{6}$/i;
 const HEX8 = /^(#[0-9a-f]{6})[0-9a-f]{2}$/i;
@@ -142,7 +144,7 @@ export function chromeOf(look: Look, screen: ChromeScreen = {}): PackChrome {
     font: body,
     display,
     banner: (warn) => bannerTone({ fill, ink, tones }, warn),
-    toast: (warn) => bannerTone({ fill, ink, tones }, warn, TOAST_TINT),
+    card: (severity) => bannerTone({ fill, ink, tones }, tones[severity].tone, CARD_TINT),
     at: (s) => (same(s) ? chrome : chromeOf(look, s)),
   };
   return chrome;
@@ -152,7 +154,7 @@ export function chromeOf(look: Look, screen: ChromeScreen = {}): PackChrome {
  * The warning banner under a pack: the strip tinted with the Look's warn (`warn`: the screen's variant's, else the Look's) and edged
  * and marked in it, its text the pack's where that holds 4.5:1 on the tint, its muted text too (index.css mixes it 78 % text over the
  * fill). Unset where the warn or the text cannot be read or does not hold, and the banner keeps the app's amber on the pack's card.
- * `tint`: how much of the warn the card takes (a warning toast's is lighter).
+ * `tint`: how much of the tone the card takes (a toast's is lighter); `warn` may be any severity's tone (`PackChrome.card`).
  */
 export function bannerTone(chrome: Pick<PackChrome, "fill" | "ink" | "tones">, warn: string = chrome.tones.warning.tone, tint: number = BANNER_TINT): SlabTone | undefined {
   const [own, card, ink] = [parseColour(flatOver(warn, chrome.fill))?.hex, parseColour(chrome.fill)?.hex, parseColour(chrome.ink)?.hex];

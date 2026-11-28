@@ -200,33 +200,47 @@ describe("the chrome as a screen wears it", () => {
   });
 });
 
-// Owner call 2026-11-28 (chrome follows the worn theme, 3): a warning toast under a pack takes the Look's warn as the banner does, on a lighter tint.
-describe("a warning toast's tone", () => {
-  it("holds the text and the muted text at 4.5:1 on every built-in pack and each of its variants", async () => {
+// Owner call 2026-11-28 (chrome follows the worn theme, 3): a toast, an overlay and the island's notice under a pack take their
+// severity's tone (the screen's) as the warning banner takes the warn, on a lighter tint, with the same check and the app's colour else.
+describe("an alert card's tone", () => {
+  it("holds the text and the muted text at 4.5:1 where it is drawn, on every built-in pack and each of its variants, and a warning always is", async () => {
+    let drawn = 0;
+    let all = 0;
     for (const id of IDS) {
       const pack = (await loadPack(id))!;
-      for (const warn of [undefined, ...resolveVariants(pack.look).map((v) => v.values.warn)]) {
-        const tone = pack.chrome!.toast(warn);
-        const at = `${id} ${warn ?? "the Look's warn"}`;
-        expect(tone, at).toBeDefined();
-        expect(tone!.fill).toMatch(/^#[0-9a-f]{6}$/i);
-        expect(contrastOf(tone!.title, tone!.fill) ?? 0, at).toBeGreaterThanOrEqual(4.5);
-        expect(contrastOf(mix(tone!.title, tone!.fill), tone!.fill) ?? 0, at).toBeGreaterThanOrEqual(4.5);
+      for (const values of [{}, ...resolveVariants(pack.look).map((v) => v.values)]) {
+        const chrome = pack.chrome!.at({ accent: values.accent, warn: values.warn, crit: values.crit });
+        for (const severity of ["info", "warning", "critical"] as const) {
+          const tone = chrome.card(severity);
+          const at = `${id} ${values.accent ?? "the Look's"} ${severity}`;
+          all++;
+          if (severity === "warning") expect(tone, at).toBeDefined();
+          if (!tone) continue;
+          drawn++;
+          expect(tone.tone.toLowerCase(), at).toBe(chrome.tones[severity].tone.toLowerCase());
+          expect(tone.fill).toMatch(/^#[0-9a-f]{6}$/i);
+          expect(contrastOf(tone.title, tone.fill) ?? 0, at).toBeGreaterThanOrEqual(4.5);
+          expect(contrastOf(mix(tone.title, tone.fill), tone.fill) ?? 0, at).toBeGreaterThanOrEqual(4.5);
+        }
       }
     }
+    expect(drawn).toBe(all);
   });
 
-  it("is the warn tone on a lighter tint than the banner's", async () => {
+  it("is the severity's tone on a lighter tint than the banner's, and the screen's where it sets one", async () => {
     const chrome = (await loadPack("paper"))!.chrome!;
-    const [toast, banner] = [chrome.toast()!, chrome.banner()!];
+    const [toast, banner] = [chrome.card("warning")!, chrome.banner()!];
     expect(toast.tone).toBe(banner.tone);
     expect(toast.fill).not.toBe(banner.fill);
     expect(toast).toEqual(bannerTone(chrome, undefined, 0.08));
+    const cyberspec = (await loadPack("cyberspec"))!.chrome!;
+    expect(cyberspec.at({ accent: "#41D9F8" }).card("info")!.tone.toLowerCase()).toBe("#41d9f8");
+    expect(cyberspec.at({ crit: "#DDDDDD" }).card("critical")!.tone.toLowerCase()).toBe("#dddddd");
   });
 
-  it("falls back (unset: the app's amber) where the warn cannot be read or the text does not hold on it", async () => {
+  it("falls back (unset: the app's colour) where the tone cannot be read or the text does not hold on it", async () => {
     const chrome = (await loadPack("cyberspec"))!.chrome!;
-    expect(chrome.toast("var(--nope)")).toBeUndefined();
+    expect(bannerTone(chrome, "var(--nope)", 0.08)).toBeUndefined();
     expect(bannerTone({ ...chrome, fill: "#777777", ink: "#ffffff" }, "#ffffff", 0.08)).toBeUndefined();
   });
 });

@@ -1,0 +1,105 @@
+import { describe, expect, it } from "vitest";
+import { withAccentAt, type ThemeAt } from "@/components/studio/theme-cards";
+import { derivedFor } from "@/components/studio/use-variant-looks";
+import { CONFIG_VERSION, readConfig, type DashboardConfig, type MonitorProfile, type StoredConfig } from "@/lib/layout";
+import { mainPage } from "@/lib/pages";
+import { DERIVED_KEYS, holdsDerived, withDerivedColours, type Derive } from "@/lib/theme-derived-colours";
+import { deriveColour, rederived, VARIANT_COLOURS } from "@/looks/look";
+import { SAMPLE_LOOKS } from "@/looks/samples";
+import type { ModuleSettings } from "@/modules/types";
+
+// Owner call 2026-11-28 (the page rail ignores the theme's accent): a screen that once wore Cyberspec Crimson, its accent
+// changed to green since and its Look set back to Classic, kept Crimson's text and secondary text (derived from Crimson's
+// red), so its rail's icons were pink beside a green active bar. A variant's derived colours follow the level's accent.
+
+const CRIMSON = "#FF3B45";
+const GREEN = "#53be70";
+const TEXT = { from: "accent", l: 0.94, c: 0.03 } as const;
+const MUTED = { from: "accent", l: 0.68, cMul: 0.5 } as const;
+/** Crimson's values as the Variant knob writes them. */
+const crimson = { accent: CRIMSON, textColor: deriveColour(CRIMSON, TEXT)!, mutedColor: deriveColour(CRIMSON, MUTED)!, ok: "#2BF59A", warn: "#FFD23F", crit: "#FF3B45" };
+const cyberspec = SAMPLE_LOOKS.cyberspec;
+const looks = Object.values(SAMPLE_LOOKS);
+const derive: Derive = (values, to, from) => looks.reduce<Record<string, string> | undefined>((hit, look) => hit ?? rederived(look, values, to, from), undefined);
+
+const screen = (values: ModuleSettings, extra: Partial<MonitorProfile> = {}): MonitorProfile => ({
+  id: "desk",
+  name: "Desk",
+  width: 1920,
+  height: 550,
+  cols: 12,
+  rows: 4,
+  fit: "fill",
+  pages: [mainPage([])],
+  widgetTheme: { values },
+  ...extra,
+});
+const config = (p: MonitorProfile): DashboardConfig => ({ version: CONFIG_VERSION, activeProfile: "auto", profiles: [p] });
+
+describe("rederived (a variant's derived colours from another accent)", () => {
+  it("works Crimson's text and secondary text out again from the level's accent", () => {
+    expect(rederived(cyberspec, { ...crimson, accent: GREEN }, GREEN)).toEqual({ textColor: deriveColour(GREEN, TEXT), mutedColor: deriveColour(GREEN, MUTED) });
+  });
+
+  it("from the accent as it was, for an accent picked over a variant", () => {
+    const now = { ...crimson, accent: GREEN, textColor: deriveColour(GREEN, TEXT)!, mutedColor: deriveColour(GREEN, MUTED)! };
+    expect(rederived(cyberspec, now, "#2dd4bf", GREEN)).toEqual({ textColor: deriveColour("#2dd4bf", TEXT), mutedColor: deriveColour("#2dd4bf", MUTED) });
+  });
+
+  it("leaves a level whose colours follow its accent already, one that changed one of them, and a Look without derived colours", () => {
+    expect(rederived(cyberspec, crimson, CRIMSON)).toBeUndefined();
+    expect(rederived(cyberspec, { ...crimson, accent: GREEN, textColor: "#ffffff" }, GREEN)).toBeUndefined();
+    expect(rederived(SAMPLE_LOOKS.paper, { ...crimson, accent: GREEN }, GREEN)).toBeUndefined();
+  });
+
+  it("knows every key a variant may derive", () => {
+    expect([...DERIVED_KEYS].sort()).toEqual(VARIANT_COLOURS.filter((k) => k !== "accent").sort());
+  });
+});
+
+describe("withDerivedColours (a config read)", () => {
+  it("gives a Classic screen left with Crimson's text its accent's text, in its snapshot too, and keeps its status colours", () => {
+    const p = screen({ ...crimson, accent: GREEN }, { appliedTheme: { id: "builtin:look-cyberspec", name: "Cyberspec", values: { textColor: crimson.textColor, radius: "5" } } });
+    const out = withDerivedColours(config(p), derive).profiles[0];
+    expect(out.widgetTheme?.values).toMatchObject({ accent: GREEN, textColor: deriveColour(GREEN, TEXT), mutedColor: deriveColour(GREEN, MUTED), ok: "#2BF59A", warn: "#FFD23F", crit: "#FF3B45" });
+    expect(out.appliedTheme?.values).toEqual({ textColor: deriveColour(GREEN, TEXT), radius: "5" });
+  });
+
+  it("does the same for a page's own theme", () => {
+    const page = { ...mainPage([]), widgetTheme: { values: { ...crimson, accent: GREEN } } };
+    const out = withDerivedColours(config(screen({}, { pages: [page] })), derive).profiles[0].pages[0];
+    expect(out.widgetTheme?.values?.textColor).toBe(deriveColour(GREEN, TEXT));
+  });
+
+  it("is the same config where nothing needs it", () => {
+    const c = config(screen({ ...crimson }));
+    expect(withDerivedColours(c, derive)).toBe(c);
+    const plain = config(screen({ accent: GREEN }));
+    expect(holdsDerived(plain)).toBe(false);
+    expect(withDerivedColours(plain, derive)).toBe(plain);
+  });
+
+  it("runs on read, so the kiosk and the studio draw the text in the accent's hue", async () => {
+    const read = await readConfig(config(screen({ ...crimson, accent: GREEN })) as unknown as StoredConfig);
+    expect(read.profiles[0].widgetTheme?.values?.textColor).toBe(deriveColour(GREEN, TEXT));
+  });
+});
+
+describe("an accent picked over a variant (the Theme editor's Accent knob and row)", () => {
+  const SCREEN: ThemeAt = { level: "screen", profileId: "desk" };
+  const p = screen({ lookId: "cyberspec", ...crimson }, { appliedTheme: { id: "builtin:look-cyberspec", name: "Cyberspec", values: { lookId: "cyberspec", ...crimson } } });
+
+  it("takes the variant's derived colours along, in the snapshot too", () => {
+    const derived = derivedFor(looks, p.widgetTheme!.values!, GREEN);
+    expect(derived).toEqual({ textColor: deriveColour(GREEN, TEXT), mutedColor: deriveColour(GREEN, MUTED) });
+    const out = withAccentAt(config(p), SCREEN, { accent: GREEN }, p.widgetTheme!.values!, derived).profiles[0];
+    expect(out.widgetTheme?.values).toMatchObject({ accent: GREEN, ...derived });
+    expect(out.appliedTheme?.values).toMatchObject({ accent: CRIMSON, ...derived });
+  });
+
+  it("takes nothing along where the level shows no variant's derived colours", () => {
+    expect(derivedFor(looks, { accent: CRIMSON, textColor: "#ffffff" }, GREEN)).toBeUndefined();
+    expect(derivedFor(looks, { textColor: crimson.textColor }, GREEN)).toBeUndefined();
+    expect(derivedFor([], p.widgetTheme!.values!, GREEN)).toBeUndefined();
+  });
+});

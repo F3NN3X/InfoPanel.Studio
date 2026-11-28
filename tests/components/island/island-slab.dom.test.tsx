@@ -41,6 +41,18 @@ describe("the island layout", () => {
     expect(mark.style.getPropertyValue("--wp-slab-accent").toLowerCase()).toBe("#dddddd");
   });
 
+  it("draws the standard pill's notice in the screen's crit where the pill wears the pack's card (the black tint), and in the app's colour under Classic", async () => {
+    const mark = () => document.querySelector<HTMLElement>(".island span.shrink-0.rounded-full");
+    render(<DynamicIsland config={{ ...ISLAND_DEFAULTS, tint: "black", motion: "off" }} alerts={[alert]} placement="absolute" page={{ width: 1920, height: 1080 }} skin={{ lookId: "paper", crit: "#B91C1C" }} bus={createIslandBus()} />);
+    // the pill's accent, which its edge, badge and notice read (happy-dom keeps a colour property that was a var() when it changes)
+    await waitFor(() => expect(document.querySelector<HTMLElement>(".island")!.style.getPropertyValue("--island-accent").toLowerCase()).toBe("#b91c1c"));
+    expect(mark()).not.toBeNull();
+    cleanup();
+    draw("classic");
+    await waitFor(() => expect(mark()).not.toBeNull());
+    expect(mark()!.style.color).toBe("var(--alert-critical)");
+  });
+
   it("stays the standard pill under a pack that names none", async () => {
     draw("paper");
     await new Promise((r) => setTimeout(r, 50));

@@ -2,7 +2,7 @@
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { AlertLayer } from "@/components/alerts/alert-layer";
-import { WARNING_COLOR } from "@/components/alerts/alert-model";
+import { severityColor, WARNING_COLOR } from "@/components/alerts/alert-model";
 import type { ActiveAlert } from "@/lib/alerts";
 import { loadPack } from "@/looks/pack-load";
 
@@ -129,7 +129,7 @@ describe("the alert layer as the screen wears its pack", () => {
 
   it("draws a warning toast in the Look's warn on its tint under a pack without slabs, and the screen's warn when it sets one", async () => {
     const chrome = (await loadPack("paper"))!.chrome!;
-    const want = chrome.toast()!;
+    const want = chrome.card("warning")!;
     render(<AlertLayer alerts={[alert]} onAck={() => {}} lookId="paper" />);
     await waitFor(() => expect(document.querySelector("[data-alert-layer]")!.hasAttribute("data-pack-chrome")).toBe(true));
     const toast = document.querySelector<HTMLElement>("[data-part=alert]")!;
@@ -137,16 +137,33 @@ describe("the alert layer as the screen wears its pack", () => {
     expect(hex(toast.style.background)).toBe(want.fill.toLowerCase());
     expect(hex(toast.style.color)).toBe(want.title.toLowerCase());
     cleanup();
-    const own = chrome.at({ warn: "#B45309" }).toast()!;
+    const own = chrome.at({ warn: "#B45309" }).card("warning")!;
     render(<AlertLayer alerts={[alert]} onAck={() => {}} lookId="paper" screen={{ warn: "#B45309" }} />);
     await waitFor(() => expect(hex(document.querySelector<HTMLElement>("[data-part=alert]")!.style.borderColor)).toBe(own.tone.toLowerCase()));
   });
 
-  it("keeps the app's amber on a warning toast under Classic, its card the theme's", async () => {
-    render(<AlertLayer alerts={[alert]} onAck={() => {}} screen={{ warn: "#B45309" }} />);
+  it("draws an info and a critical toast in the screen's accent and crit on their tints under a pack without slabs", async () => {
+    const chrome = (await loadPack("paper"))!.chrome!.at({ accent: "#1D4ED8", crit: "#B91C1C" });
+    const two = [{ ...alert, id: "i", severity: "info" as const }, { ...alert, id: "c", severity: "critical" as const, display: { ...alert.display, position: "bottom-left" as const } }];
+    render(<AlertLayer alerts={two} onAck={() => {}} lookId="paper" screen={{ accent: "#1D4ED8", crit: "#B91C1C" }} />);
+    await waitFor(() => expect(document.querySelector("[data-alert-layer]")!.hasAttribute("data-pack-chrome")).toBe(true));
+    for (const severity of ["info", "critical"] as const) {
+      const want = chrome.card(severity)!;
+      const card = document.querySelector<HTMLElement>(`[data-alert-id=${severity[0]}]`)!;
+      // the edge and its glow (happy-dom keeps a border colour that was a var() when it changes; the glow reads the same colour)
+      expect(card.style.boxShadow.toLowerCase(), severity).toContain(want.tone.toLowerCase());
+      expect(hex(card.style.background), severity).toBe(want.fill.toLowerCase());
+    }
+  });
+
+  it("keeps the app's colours on every toast under Classic, its card the theme's", async () => {
+    render(<AlertLayer alerts={[alert, { ...alert, id: "i", severity: "info", display: { ...alert.display, position: "bottom-left" } }]} onAck={() => {}} screen={{ warn: "#B45309", accent: "#1D4ED8" }} />);
     await new Promise((r) => setTimeout(r, 20));
-    const classic = document.querySelector<HTMLElement>("[data-part=alert]")!;
+    const classic = document.querySelector<HTMLElement>("[data-alert-id=a]")!;
     expect(classic.style.borderColor).toBe(WARNING_COLOR);
     expect(classic.style.background).toBe("");
+    const info = document.querySelector<HTMLElement>("[data-alert-id=i]")!;
+    expect(info.style.borderColor).toBe(severityColor("info"));
+    expect(info.style.background).toBe("");
   });
 });

@@ -106,8 +106,8 @@ export function AlertLayer({ alerts, onAck, lookId, screen }: AlertLayerProps) {
   const chrome = useMemo(() => pack?.chrome?.at({ accent, warn, crit }), [pack, accent, warn, crit]);
   // the pack Look's alert layout (look.json `layouts.alert`): `slab` draws the kit's tone slab cards
   const slab = chrome && layoutOf("alert", pack?.look.layouts) === "slab" ? chrome.tones : undefined;
-  // a warning card that is not a slab: the banner banded in the warn tone, a toast or an overlay tinted with it
-  const warning = useMemo(() => chrome && { banner: chrome.banner(), card: chrome.toast() }, [chrome]);
+  // a card that is not a slab: the warning banner banded in the warn tone, a toast or an overlay tinted with its severity's
+  const cards = useMemo(() => chrome && { banner: chrome.banner(), info: chrome.card("info"), warning: chrome.card("warning"), critical: chrome.card("critical") }, [chrome]);
   const { items, leavingIds } = useWithExiting(alerts, !reduced);
   const now = useNow(items.length > 0);
   const slots = useMemo(() => groupBySlot(items), [items]);
@@ -138,13 +138,13 @@ export function AlertLayer({ alerts, onAck, lookId, screen }: AlertLayerProps) {
         {slots
           .filter((s) => s.key !== "banner-top" && s.key !== "banner-bottom")
           .map((slot) => (
-            <SlotStack key={slot.id} slot={slot} now={now} leavingIds={leavingIds} reduced={reduced} onAck={onAck} slab={slab} warning={warning} />
+            <SlotStack key={slot.id} slot={slot} now={now} leavingIds={leavingIds} reduced={reduced} onAck={onAck} slab={slab} cards={cards} />
           ))}
       </div>
       {slots
         .filter((s) => s.key === "banner-top" || s.key === "banner-bottom")
         .map((slot) => (
-          <SlotStack key={slot.id} slot={slot} now={now} leavingIds={leavingIds} reduced={reduced} onAck={onAck} warning={warning} />
+          <SlotStack key={slot.id} slot={slot} now={now} leavingIds={leavingIds} reduced={reduced} onAck={onAck} cards={cards} />
         ))}
     </div>
   );
@@ -158,17 +158,17 @@ interface SlotStackProps {
   onAck: (id: string) => void;
   /** The `slab` layout's tones, when the pack Look names it. */
   slab?: PackChrome["tones"];
-  /** A warning card's tones under a pack; unset, the app's amber. */
-  warning?: WarningTones;
+  /** The cards' tones under a pack; unset, the app's colours. */
+  cards?: CardTones;
 }
 
-/** A warning card's tones under a pack (`PackChrome.banner`, `PackChrome.toast`): each unset where the pack's text does not hold on it, and that card keeps the app's amber. */
-interface WarningTones {
-  banner?: SlabTone;
-  card?: SlabTone;
-}
+/**
+ * The cards' tones under a pack: the warning banner's (`PackChrome.banner`) and a toast's or an overlay's per severity
+ * (`PackChrome.card`), each unset where the pack's text does not hold on it, and that card keeps the app's colour.
+ */
+type CardTones = { banner?: SlabTone } & Partial<Record<Severity, SlabTone>>;
 
-function SlotStack({ slot, now, leavingIds, reduced, onAck, slab, warning }: SlotStackProps) {
+function SlotStack({ slot, now, leavingIds, reduced, onAck, slab, cards }: SlotStackProps) {
   const edge = slot.key === "banner-top" || slot.key === "banner-bottom";
   const cell = edge ? null : gridCell(slot.key as Parameters<typeof gridCell>[0]);
   const col = cell?.col ?? 2;
@@ -201,7 +201,7 @@ function SlotStack({ slot, now, leavingIds, reduced, onAck, slab, warning }: Slo
           reduced={reduced}
           onAck={onAck}
           slab={slab}
-          warning={warning}
+          cards={cards}
         />
       ))}
       {/* Only a count: tapping the card shown moves the queue on, and an alert nobody saw is never acknowledged. */}
@@ -218,13 +218,13 @@ interface AlertCardProps {
   reduced: boolean;
   onAck: (id: string) => void;
   slab?: PackChrome["tones"];
-  warning?: WarningTones;
+  cards?: CardTones;
 }
 
-function AlertCard({ alert, now, from, leaving, reduced, onAck, slab, warning }: AlertCardProps) {
+function AlertCard({ alert, now, from, leaving, reduced, onAck, slab, cards }: AlertCardProps) {
   const Icon = ICONS[alert.severity];
-  // a warning under a pack: the banner's strip or the card in the Look's warn tone, its text the pack's
-  const tone = alert.severity === "warning" ? (alert.display.style === "banner" ? warning?.banner : warning?.card) : undefined;
+  // under a pack: the warning banner's strip in the Look's warn tone, a toast or an overlay in its severity's, its text the pack's
+  const tone = alert.display.style === "banner" ? (alert.severity === "warning" ? cards?.banner : undefined) : cards?.[alert.severity];
   const color = tone?.tone ?? severityColor(alert.severity);
   const fraction = countdownFraction(alert, now);
   if (slab) return <SlabAlertCard alert={alert} now={now} tone={slab[alert.severity]} motion={reduced ? undefined : leaving ? "alert-out" : `alert-in-${from}`} fraction={fraction} reduced={reduced} onAck={onAck} />;

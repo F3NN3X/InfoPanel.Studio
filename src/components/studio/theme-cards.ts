@@ -3,6 +3,7 @@ import type { GeneralFont } from "@/lib/general";
 import type { InheritLevel, InheritState } from "@/lib/inheritance";
 import type { DashboardConfig, MonitorProfile, ProfilePage } from "@/lib/layout";
 import { resolveTheme, type ThemeTokens } from "@/lib/theme";
+import { followedSnapshot } from "@/lib/theme-derived-colours";
 import { SECTION_KEYS, sectionOfKey, sectionsWithValues, withoutOwnCard, withThemeValues, type SectionId } from "@/lib/theme-model";
 import type { ModuleSettings } from "@/modules/types";
 import { resetInheritance } from "./inheritance-actions";
@@ -216,6 +217,19 @@ export function withVariantAt(config: DashboardConfig, at: ThemeAt, keys: readon
   return withProfile(written, at.profileId, (p) =>
     at.level === "screen" ? recorded(p) : { ...p, pages: p.pages.map((pg) => (pg.id === at.pageId ? recorded(pg) : pg)) }
   );
+}
+
+/**
+ * An accent written at a level (the Accent knob, the Accent row) with the colours a Look variant derived from the old one
+ * (`derived`: `rederived` from the values as they were, `was`) derived again from it, in the level's snapshot too where it holds
+ * them, so the text follows the accent and the next Look picked still takes them back. `write` writes the values (the knob's
+ * `withLookAt`, the row's plain write). One config, so one undo step.
+ */
+export function withAccentAt(config: DashboardConfig, at: ThemeAt, patch: ModuleSettings, was: ModuleSettings, derived?: Record<string, string>, write: typeof withLookAt = withLookAt): DashboardConfig {
+  const written = write(config, at, derived ? { ...patch, ...derived } : patch);
+  if (!derived) return written;
+  const followed = <T extends Pick<ProfilePage, "appliedTheme">>(holder: T): T => (holder.appliedTheme ? { ...holder, appliedTheme: followedSnapshot(holder.appliedTheme, was, derived) } : holder);
+  return withProfile(written, at.profileId, (p) => (at.level === "screen" ? followed(p) : { ...p, pages: p.pages.map((pg) => (pg.id === at.pageId ? followed(pg) : pg)) }));
 }
 
 type TwoLevelAt = Exclude<ThemeAt, { level: "page" }>;
