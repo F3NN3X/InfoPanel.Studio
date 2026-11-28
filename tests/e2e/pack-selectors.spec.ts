@@ -13,8 +13,10 @@ const measures = (look: string) => ({ look, alphaMax: 0.4, minOpacity: 0.5 });
 /** `measurePack` after `readMaskImages` decoded the page's url() masks, as the studio's render check runs them. */
 const measured = async (page: import("@playwright/test").Page, options: MeasureOptions) => page.evaluate(measurePack, { ...options, maskImages: await page.evaluate(readMaskImages, { look: options.look }) });
 
-// Read-only against the scratch server, so its tests spread over the workers (one server per worker, from beforeAll).
-test.describe.configure({ mode: "parallel" });
+// Read-only against the scratch server, so its tests spread over the workers (one server per worker, from beforeAll). Each test
+// mounts every Widget QA frame and measures them all (about 19 s alone), so 30 s ran out beside the full suite and the cargo lane:
+// 90 s, as pack-decor allows its page-wide reads. The assertions are unchanged.
+test.describe.configure({ mode: "parallel", timeout: 90_000 });
 
 let qa: Scratch;
 test.beforeAll(async () => {
