@@ -34,6 +34,13 @@ describe("the island layout", () => {
     expect(island.getAttribute("role")).toBe("alert");
   });
 
+  it("draws the notice's slab in the screen's own crit (a variant's), not the Look's", async () => {
+    render(<DynamicIsland config={{ ...ISLAND_DEFAULTS, motion: "off" }} alerts={[alert]} placement="absolute" page={{ width: 1920, height: 1080 }} skin={{ lookId: "cyberspec", crit: "#DDDDDD" }} bus={createIslandBus()} />);
+    await waitFor(() => expect(document.querySelector(".island [data-severity=critical]")).not.toBeNull());
+    const mark = document.querySelector<HTMLElement>(".island [data-severity=critical] [data-wp-slab=accent]")!;
+    expect(mark.style.getPropertyValue("--wp-slab-accent").toLowerCase()).toBe("#dddddd");
+  });
+
   it("stays the standard pill under a pack that names none", async () => {
     draw("paper");
     await new Promise((r) => setTimeout(r, 50));

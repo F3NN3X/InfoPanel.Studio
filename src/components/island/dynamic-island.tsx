@@ -164,7 +164,9 @@ function IslandPill({ mode, snap, config, size, placement, onAck, bus, pageSkin 
   const pack = usePack(pageSkin?.lookId);
   const skin = islandSkin(config, worn, pack?.chrome);
   // the pack Look's island layout (look.json `layouts.island`): `slab` squares the pill, cuts a corner, edges it and gives a notice the tone slab
-  const slab = pack?.chrome && layoutOf("island", pack.look.layouts) === "slab" ? pack.chrome : undefined;
+  // in the screen's own accent, warn and crit (a variant's, the user's) over the Look's
+  const { accent: own, warn, crit } = pageSkin ?? {};
+  const slab = useMemo(() => (pack?.chrome && layoutOf("island", pack.look.layouts) === "slab" ? pack.chrome.at({ accent: own, warn, crit }) : undefined), [pack, own, warn, crit]);
   const notch = config.shape === "notch";
   const bottom = config.edge === "bottom";
   const animate = config.motion !== "off" && !reduced;

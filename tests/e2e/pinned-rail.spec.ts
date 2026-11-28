@@ -107,3 +107,38 @@ test("with reduced motion a swipe switches at once, with no page following the f
   await expect(page.locator("main")).toHaveAttribute("aria-label", "Two");
   expect(errors).toEqual([]);
 });
+
+// Owner call 2026-11-28 (chrome follows the worn theme): the rail's accent is the screen's, whatever sets it. The page shown's bar
+// follows a Look variant picked (the values the Variant knob writes) and then the user's own accent, on the open kiosk, without a reload.
+test("the page shown's bar takes the screen's accent from a variant and from the user's accent, live", async ({ page, scratch }) => {
+  const { errors } = watchErrors(page);
+  const save = async (values: Record<string, string>) => {
+    const profile = { ...config.profiles[0], widgetTheme: { values } };
+    expect((await saveConfig(scratch.base, { ...config, profiles: [profile], dataApiUrl: scratch.dataApi })).status).toBe(200);
+  };
+  await save({ lookId: "cyberspec" });
+  await page.setViewportSize({ width: W, height: H });
+  await page.goto(`${scratch.base}/?kiosk=1&profile=desk`);
+  await settled(page, '[data-page-grid] > *, [data-pinned-item] [data-rail-slot]');
+  await page.evaluate(() => {
+    (window as unknown as { __notReloaded: boolean }).__notReloaded = true;
+  });
+  const bar = page.locator('[data-pinned-item="rail"] [aria-current="page"] > span[aria-hidden]').last();
+  const colour = () => bar.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await expect.poll(colour).toBe("rgb(255, 59, 69)");
+
+  // Cyberspec Ice, as the Variant knob writes it
+  await save({ lookId: "cyberspec", accent: "#41D9F8", ok: "#2BF59A", warn: "#FFD23F", crit: "#FF3B45" });
+  await expect.poll(colour, { timeout: 3000 }).toBe("rgb(65, 217, 248)");
+  // Toxin
+  await save({ lookId: "cyberspec", accent: "#40EF7C", ok: "#2BF59A", warn: "#FFD23F", crit: "#FF3B45" });
+  await expect.poll(colour, { timeout: 3000 }).toBe("rgb(64, 239, 124)");
+  // the user's own accent over the Look
+  await save({ lookId: "cyberspec", accent: "#ac8ff8" });
+  await expect.poll(colour, { timeout: 3000 }).toBe("rgb(172, 143, 248)");
+  // Classic with the user's accent
+  await save({ accent: "#f97316" });
+  await expect.poll(colour, { timeout: 3000 }).toBe("rgb(249, 115, 22)");
+  expect(await page.evaluate(() => (window as unknown as { __notReloaded?: boolean }).__notReloaded)).toBe(true);
+  expect(errors).toEqual([]);
+});

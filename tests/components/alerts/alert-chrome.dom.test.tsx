@@ -91,7 +91,7 @@ describe("the alert layer under a pack", () => {
     expect(hex(card.style.borderColor)).toBe(want.tone.toLowerCase());
     expect(hex(card.style.color)).toBe(want.title.toLowerCase());
     cleanup();
-    render(<AlertLayer alerts={[banner]} onAck={() => {}} lookId="cyberspec" warn="#E3E3E3" />);
+    render(<AlertLayer alerts={[banner]} onAck={() => {}} lookId="cyberspec" screen={{ warn: "#E3E3E3" }} />);
     await waitFor(() => expect(hex(document.querySelector<HTMLElement>("[data-part=alert]")!.style.borderColor)).toBe("#e3e3e3"));
   });
 
@@ -103,5 +103,50 @@ describe("the alert layer under a pack", () => {
     render(<AlertLayer alerts={[{ ...banner, severity: "info" }]} onAck={() => {}} lookId="cyberspec" />);
     await waitFor(() => expect(document.querySelector("[data-alert-layer]")!.hasAttribute("data-pack-chrome")).toBe(true));
     expect(document.querySelector<HTMLElement>("[data-part=alert]")!.style.background).toBe("");
+  });
+});
+
+// Owner call 2026-11-28 (chrome follows the worn theme): the cards take the screen's accent, warn and crit (a variant's, the user's)
+// over the Look's, and a warning toast under a pack takes the warn tone as the banner does, else the app's amber.
+describe("the alert layer as the screen wears its pack", () => {
+  const card = (severity: string) => document.querySelector<HTMLElement>(`[data-part=alert][data-severity=${severity}]`)!;
+
+  it("draws Cyberspec's info slab in the screen's accent (Ice), not the Look's crimson", async () => {
+    const chrome = (await loadPack("cyberspec"))!.chrome!;
+    const ice = chrome.at({ accent: "#41D9F8" });
+    render(<AlertLayer alerts={[{ ...alert, severity: "info" }]} onAck={() => {}} lookId="cyberspec" screen={{ accent: "#41D9F8" }} />);
+    await waitFor(() => expect(card("info")).not.toBeNull());
+    expect(hex(card("info").style.background)).toBe(ice.tones.info.fill.toLowerCase());
+    expect(hex(card("info").style.background)).not.toBe(chrome.tones.info.fill.toLowerCase());
+    expect(card("info").style.boxShadow.toLowerCase()).toContain("#41d9f8");
+  });
+
+  it("draws the critical slab in the screen's crit", async () => {
+    render(<AlertLayer alerts={[{ ...alert, severity: "critical" }]} onAck={() => {}} lookId="cyberspec" screen={{ crit: "#DDDDDD" }} />);
+    await waitFor(() => expect(card("critical")).not.toBeNull());
+    expect(card("critical").style.boxShadow.toLowerCase()).toContain("#dddddd");
+  });
+
+  it("draws a warning toast in the Look's warn on its tint under a pack without slabs, and the screen's warn when it sets one", async () => {
+    const chrome = (await loadPack("paper"))!.chrome!;
+    const want = chrome.toast()!;
+    render(<AlertLayer alerts={[alert]} onAck={() => {}} lookId="paper" />);
+    await waitFor(() => expect(document.querySelector("[data-alert-layer]")!.hasAttribute("data-pack-chrome")).toBe(true));
+    const toast = document.querySelector<HTMLElement>("[data-part=alert]")!;
+    expect(hex(toast.style.borderColor)).toBe(want.tone.toLowerCase());
+    expect(hex(toast.style.background)).toBe(want.fill.toLowerCase());
+    expect(hex(toast.style.color)).toBe(want.title.toLowerCase());
+    cleanup();
+    const own = chrome.at({ warn: "#B45309" }).toast()!;
+    render(<AlertLayer alerts={[alert]} onAck={() => {}} lookId="paper" screen={{ warn: "#B45309" }} />);
+    await waitFor(() => expect(hex(document.querySelector<HTMLElement>("[data-part=alert]")!.style.borderColor)).toBe(own.tone.toLowerCase()));
+  });
+
+  it("keeps the app's amber on a warning toast under Classic, its card the theme's", async () => {
+    render(<AlertLayer alerts={[alert]} onAck={() => {}} screen={{ warn: "#B45309" }} />);
+    await new Promise((r) => setTimeout(r, 20));
+    const classic = document.querySelector<HTMLElement>("[data-part=alert]")!;
+    expect(classic.style.borderColor).toBe(WARNING_COLOR);
+    expect(classic.style.background).toBe("");
   });
 });

@@ -25,7 +25,7 @@ export interface PackChrome {
   edge: string;
   /** The Look's muted text (the panels' secondary text, L67). */
   muted: string;
-  /** The Look's accent: the colour of the stage's glow (L81). */
+  /** The Look's accent (the screen's, through `at`): the colour of the stage's glow (L81) and the island slab's edge. */
   accent: string;
   panel: PackPanel;
   /** The page header (title, muted text) in the pack's text; unset when that text does not hold on the pack's page (a light card on a dark page), and the theme's stays. */
@@ -38,7 +38,23 @@ export interface PackChrome {
   display: string;
   /** The warning banner's tone for the screen's warn (`bannerTone`), here so the kiosk entry carries none of it. */
   banner: (warn?: string) => SlabTone | undefined;
+  /** A warning toast's tone (a card that is not the banner), as the banner's on a lighter tint; unset, the app's amber. */
+  toast: (warn?: string) => SlabTone | undefined;
+  /** The chrome as a screen wears it: its accent and tones from the screen's own colours over the Look's (`ChromeScreen`); the same chrome when it sets none. */
+  at: (screen: ChromeScreen) => PackChrome;
 }
+
+/**
+ * The screen's own accent and status colours, as its theme level resolves them (a Look variant's, the user's; `pageSkinOf`): they
+ * replace the Look's before its aliases are read, so a tone the Look aliases to its accent (Cyberspec's info) follows the screen's.
+ */
+export interface ChromeScreen {
+  accent?: string;
+  warn?: string;
+  crit?: string;
+}
+
+const SCREEN_KEYS = ["accent", "warn", "crit"] as const;
 
 /** A severity as the `slab` layouts draw it: the Look's info, warn or crit as the slab, the card tinted with it, the title in it where it holds 4.5:1 on that tint (else the pack's text). */
 export interface SlabTone {
@@ -51,6 +67,8 @@ export interface SlabTone {
 const SLAB_TINT = { info: 0.08, warning: 0.08, critical: 0.22 } as const;
 /** How much of the warn tone the warning banner's strip takes: a band across the page reads as a warning before its text is read. */
 const BANNER_TINT = 0.22;
+/** A warning toast's card: tinted as the slab's warning card is, not banded as the banner. */
+const TOAST_TINT = SLAB_TINT.warning;
 
 const HEX6 = /^#[0-9a-f]{6}$/i;
 const HEX8 = /^(#[0-9a-f]{6})[0-9a-f]{2}$/i;
@@ -80,9 +98,20 @@ export const overlayCss = (id: string): string => {
   return `${panel} .wp-panel-scrim{background:hsl(var(--card)/.5)}${panel} .wp-band{background:hsl(var(--card));border-radius:calc(var(--radius)/2);padding:2px 6px}`;
 };
 
-/** A pack's chrome from its Look's first supported mode. The loader sets it (`Pack.chrome`), so the kiosk entry never loads `resolveT1` for it; without a pack (Classic, a skin or a sample) the app keeps its own. */
-export function chromeOf(look: Look): PackChrome {
-  const t1 = resolveT1(look, look.modes.supported[0]);
+/** The Look's T1 values in `mode` with the screen's own colours (those that can be read) in place of its accent, warn and crit. */
+function screenT1(look: Look, mode: Look["modes"]["supported"][number], screen: ChromeScreen) {
+  const own = SCREEN_KEYS.flatMap((k) => (screen[k] && parseColour(screen[k]) ? [[k, { value: screen[k] }] as const] : []));
+  const block = look.t1[mode] ?? Object.values(look.t1)[0];
+  return resolveT1(own.length > 0 && block ? { ...look, t1: { [mode]: { ...block, ...Object.fromEntries(own) } } } : look, mode);
+}
+
+/**
+ * A pack's chrome from its Look's first supported mode, under the screen's own colours (`screen`; unset, the Look's). The loader sets
+ * the Look's (`Pack.chrome`) and a screen takes its own through `at`, so the kiosk entry never loads `resolveT1` for it; without a pack
+ * (Classic, a skin or a sample) the app keeps its own.
+ */
+export function chromeOf(look: Look, screen: ChromeScreen = {}): PackChrome {
+  const t1 = screenT1(look, look.modes.supported[0], screen);
   // The text and edge as drawn (L-8): an rgb() or hsl() is a hex, an alpha is laid over the card, so the panels and the contrast read the colour on screen.
   const [ink, muted, edge] = [t1.fg, t1.muted, t1.border].map((c) => flatOver(c, t1.surface));
   const panel = panelOf(t1.surface, ink, edge, muted);
@@ -100,18 +129,35 @@ export function chromeOf(look: Look): PackChrome {
   const body = `${look.fonts.body}, system-ui, sans-serif`;
   const display = look.fonts.display && look.fonts.display !== "{body}" ? `${look.fonts.display}, ${body}` : body;
   const fill = t1.surface;
-  return { fill, ink, edge, muted, accent: cssColour(t1.accent), panel, page: holds(pageInk) && holds(pageMuted) ? { ...panel.vars, color: pageInk } : undefined, tones, font: body, display, banner: (warn) => bannerTone({ fill, ink, tones }, warn) };
+  const same = (s: ChromeScreen) => SCREEN_KEYS.every((k) => (s[k] || undefined) === (screen[k] || undefined));
+  const chrome: PackChrome = {
+    fill,
+    ink,
+    edge,
+    muted,
+    accent: cssColour(t1.accent),
+    panel,
+    page: holds(pageInk) && holds(pageMuted) ? { ...panel.vars, color: pageInk } : undefined,
+    tones,
+    font: body,
+    display,
+    banner: (warn) => bannerTone({ fill, ink, tones }, warn),
+    toast: (warn) => bannerTone({ fill, ink, tones }, warn, TOAST_TINT),
+    at: (s) => (same(s) ? chrome : chromeOf(look, s)),
+  };
+  return chrome;
 }
 
 /**
  * The warning banner under a pack: the strip tinted with the Look's warn (`warn`: the screen's variant's, else the Look's) and edged
  * and marked in it, its text the pack's where that holds 4.5:1 on the tint, its muted text too (index.css mixes it 78 % text over the
  * fill). Unset where the warn or the text cannot be read or does not hold, and the banner keeps the app's amber on the pack's card.
+ * `tint`: how much of the warn the card takes (a warning toast's is lighter).
  */
-export function bannerTone(chrome: Pick<PackChrome, "fill" | "ink" | "tones">, warn: string = chrome.tones.warning.tone): SlabTone | undefined {
+export function bannerTone(chrome: Pick<PackChrome, "fill" | "ink" | "tones">, warn: string = chrome.tones.warning.tone, tint: number = BANNER_TINT): SlabTone | undefined {
   const [own, card, ink] = [parseColour(flatOver(warn, chrome.fill))?.hex, parseColour(chrome.fill)?.hex, parseColour(chrome.ink)?.hex];
   if (!own || !card || !ink) return undefined;
-  const fill = over(own, BANNER_TINT, card);
+  const fill = over(own, tint, card);
   const holds = [ink, over(ink, 0.78, fill)].every((text) => (contrastOf(text, fill) ?? 0) >= TEXT_MIN);
   return holds ? { tone: own, fill, title: ink } : undefined;
 }
