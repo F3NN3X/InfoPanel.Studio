@@ -107,3 +107,69 @@ test("with reduced motion a swipe switches at once, with no page following the f
   await expect(page.locator("main")).toHaveAttribute("aria-label", "Two");
   expect(errors).toEqual([]);
 });
+
+// Owner call 2026-11-28 (chrome follows the worn theme): the rail's accent is the screen's, whatever sets it. The page shown's bar
+// follows a Look variant picked (the values the Variant knob writes) and then the user's own accent, on the open kiosk, without a reload.
+test("the page shown's bar takes the screen's accent from a variant and from the user's accent, live", async ({ page, scratch }) => {
+  const { errors } = watchErrors(page);
+  const save = async (values: Record<string, string>) => {
+    const profile = { ...config.profiles[0], widgetTheme: { values } };
+    expect((await saveConfig(scratch.base, { ...config, profiles: [profile], dataApiUrl: scratch.dataApi })).status).toBe(200);
+  };
+  await save({ lookId: "cyberspec" });
+  await page.setViewportSize({ width: W, height: H });
+  await page.goto(`${scratch.base}/?kiosk=1&profile=desk`);
+  await settled(page, '[data-page-grid] > *, [data-pinned-item] [data-rail-slot]');
+  await page.evaluate(() => {
+    (window as unknown as { __notReloaded: boolean }).__notReloaded = true;
+  });
+  const bar = page.locator('[data-pinned-item="rail"] [aria-current="page"] > span[aria-hidden]').last();
+  const colour = () => bar.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await expect.poll(colour).toBe("rgb(255, 59, 69)");
+
+  // Cyberspec Ice, as the Variant knob writes it
+  await save({ lookId: "cyberspec", accent: "#41D9F8", ok: "#2BF59A", warn: "#FFD23F", crit: "#FF3B45" });
+  await expect.poll(colour, { timeout: 3000 }).toBe("rgb(65, 217, 248)");
+  // Toxin
+  await save({ lookId: "cyberspec", accent: "#40EF7C", ok: "#2BF59A", warn: "#FFD23F", crit: "#FF3B45" });
+  await expect.poll(colour, { timeout: 3000 }).toBe("rgb(64, 239, 124)");
+  // the user's own accent over the Look
+  await save({ lookId: "cyberspec", accent: "#ac8ff8" });
+  await expect.poll(colour, { timeout: 3000 }).toBe("rgb(172, 143, 248)");
+  // Classic with the user's accent
+  await save({ accent: "#f97316" });
+  await expect.poll(colour, { timeout: 3000 }).toBe("rgb(249, 115, 22)");
+  expect(await page.evaluate(() => (window as unknown as { __notReloaded?: boolean }).__notReloaded)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+// The owner's screen (2026-11-28): it once wore Cyberspec Crimson, then took a green accent and went back to Classic, and kept
+// Crimson's text and secondary text (derived from Crimson's red), so the rail's icons were pink beside its green bar. A variant's
+// derived colours follow the screen's accent: the icons are the green's text and secondary text, and a teal picked since, live.
+test("the rail's icons follow the screen's accent where a variant's derived text was left from another one", async ({ page, scratch }) => {
+  const { errors } = watchErrors(page);
+  // Cyberspec Crimson's values as the Variant knob wrote them, the accent changed since
+  const crimson = { textColor: "#ffe4e1", mutedColor: "#d67a75", ok: "#2BF59A", warn: "#FFD23F", crit: "#FF3B45" };
+  const save = async (accent: string) => {
+    const profile = { ...config.profiles[0], widgetTheme: { values: { ...crimson, accent } } };
+    expect((await saveConfig(scratch.base, { ...config, profiles: [profile], dataApiUrl: scratch.dataApi })).status).toBe(200);
+  };
+  await save("#53be70");
+  await page.setViewportSize({ width: W, height: H });
+  await page.goto(`${scratch.base}/?kiosk=1&profile=desk`);
+  await settled(page, '[data-page-grid] > *, [data-pinned-item] [data-rail-slot]');
+  const rail = page.locator('[data-pinned-item="rail"]');
+  const icon = (name: string) => rail.getByRole("button", { name, exact: true }).locator("svg").evaluate((el) => getComputedStyle(el).color);
+  const bar = () => rail.locator('[aria-current="page"] > span[aria-hidden]').last().evaluate((el) => getComputedStyle(el).backgroundColor);
+  await expect.poll(bar).toBe("rgb(83, 190, 112)");
+  // the page shown in the text colour, the others in the secondary text, both the green's
+  await expect.poll(() => icon("One")).toBe("rgb(222, 241, 225)");
+  await expect.poll(() => icon("Two")).toBe("rgb(119, 166, 128)");
+
+  await save("#2dd4bf");
+  await expect.poll(bar, { timeout: 3000 }).toBe("rgb(45, 212, 191)");
+  await expect.poll(() => icon("One"), { timeout: 3000 }).toBe("rgb(214, 242, 236)");
+  // polled: the slot's colour eases over (transition-colors)
+  await expect.poll(() => icon("Two"), { timeout: 3000 }).toBe("rgb(104, 166, 155)");
+  expect(errors).toEqual([]);
+});

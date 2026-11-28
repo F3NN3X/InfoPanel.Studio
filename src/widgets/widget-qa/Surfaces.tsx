@@ -187,7 +187,8 @@ export function Surfaces({ view }: { view: SurfaceView }) {
   const slots = useMemo(() => qaRailSlots(widgets), [widgets]);
   // the rail a kiosk draws for a screen of these pages with the battery slot: one slot per page, then the device status
   const kiosk = useMemo(() => [...qaRailSlots([]).filter((s) => s.group === "pages"), ...slots.filter((s) => s.target.kind === "widget" && s.target.module === "DeviceBatteries").slice(0, 1)], [slots]);
-  const { lookId, warn } = pageSkinOf(view.appearance);
+  const skin = pageSkinOf(view.appearance);
+  const { lookId } = skin;
   const font = usePack(lookId)?.chrome?.font;
   return (
     <div className="flex flex-col gap-4 pt-2">
@@ -200,7 +201,7 @@ export function Surfaces({ view }: { view: SurfaceView }) {
         </SurfaceFigure>
         <div className="flex flex-col gap-4">
           <SurfaceFigure name="alerts" view={view} caption="alerts · info, warning, critical and the banner" style={contained(960, 380)}>
-            <AlertLayer alerts={ALERTS} onAck={() => {}} lookId={lookId} warn={warn} />
+            <AlertLayer alerts={ALERTS} onAck={() => {}} lookId={lookId} screen={skin} />
           </SurfaceFigure>
           <SurfaceFigure name="toast" view={view} caption="toast · the action note" style={contained(560, 140)}>
             <ActionLayer confirm={null} note="Command started: backup.ps1" room={{ left: 0, right: 0, top: 0, bottom: 0 }} font={font} onCancel={() => {}} onNoteDone={() => {}} />

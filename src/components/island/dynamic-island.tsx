@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { PulseDot } from "@/components/pulse-dot";
 import { OctagonAlert, TriangleAlert } from "lucide-react";
-import type { ActiveAlert, QuietHours } from "@/lib/alerts";
+import type { ActiveAlert, QuietHours, Severity } from "@/lib/alerts";
 import { statLevel, type IslandConfig, type IslandSize, type IslandStat } from "@/lib/island/config";
 import { islandBus, useIsland, type IslandBus } from "@/lib/island/bus";
 import { ALERTS_SOURCE, noticeFromAlert } from "@/lib/island/from-alerts";
@@ -157,14 +157,19 @@ function IslandPill({ mode, snap, config, size, placement, onAck, bus, pageSkin 
   const box = islandBox(mode, size, config, mode === "compact" && snap.activity !== null);
   const item = snap.expanded;
   const strongest = item ?? snap.pending[0];
-  const accent = strongest ? severityColor(strongest.severity) : undefined;
   const interactive = onAck !== undefined;
   const tappable = interactive && mode !== "idle" && mode !== "line";
   const worn = useWornSurface(config.placement === "skin" ? pageSkin : undefined);
   const pack = usePack(pageSkin?.lookId);
   const skin = islandSkin(config, worn, pack?.chrome);
+  // the pack's chrome in the screen's own accent, warn and crit (a variant's, the user's) over the Look's
+  const { accent: own, warn, crit } = pageSkin ?? {};
+  const chrome = useMemo(() => pack?.chrome?.at({ accent: own, warn, crit }), [pack, own, warn, crit]);
   // the pack Look's island layout (look.json `layouts.island`): `slab` squares the pill, cuts a corner, edges it and gives a notice the tone slab
-  const slab = pack?.chrome && layoutOf("island", pack.look.layouts) === "slab" ? pack.chrome : undefined;
+  const slab = chrome && pack && layoutOf("island", pack.look.layouts) === "slab" ? chrome : undefined;
+  // the standard pill on the pack's card: a notice in its severity's tone where the pack's text holds on it (`PackChrome.card`), else the app's
+  const noticeColor = (severity: Severity) => (!slab && chrome && skin.background === chrome.fill ? chrome.card(severity)?.tone : undefined) ?? severityColor(severity);
+  const accent = strongest ? noticeColor(strongest.severity) : undefined;
   const notch = config.shape === "notch";
   const bottom = config.edge === "bottom";
   const animate = config.motion !== "off" && !reduced;
@@ -189,7 +194,7 @@ function IslandPill({ mode, snap, config, size, placement, onAck, bus, pageSkin 
   const key = item ? `x:${item.key}` : mode === "compact" && snap.activity ? `c:${snap.activity.source}:${snap.activity.id}` : mode === "activity" && snap.activity ? `a:${snap.activity.source}:${snap.activity.id}` : mode;
   const content =
     mode === "line" ? null : item ? (
-      <Expanded item={item} slab={slab && { ...slab.tones[item.severity], title: skin.background === slab.fill ? slab.tones[item.severity].title : skin.color }} />
+      <Expanded item={item} slab={slab && { ...slab.tones[item.severity], title: skin.background === slab.fill ? slab.tones[item.severity].title : skin.color }} color={noticeColor(item.severity)} />
     ) : mode === "activity" && snap.activity ? (
       <Activity activity={snap.activity} config={config} />
     ) : mode === "compact" && snap.activity ? (
@@ -485,9 +490,8 @@ function Activity({ activity, config, pending = 0, accent }: { activity: IslandA
 /** The `slab` island's cut corner, in the pill's own em. */
 const SLAB_CUT = "0.55em";
 
-function Expanded({ item, slab }: { item: IslandItem; slab?: PackChrome["tones"]["info"] }) {
+function Expanded({ item, slab, color }: { item: IslandItem; slab?: PackChrome["tones"]["info"]; color: string }) {
   const Icon = ICONS[item.severity];
-  const color = severityColor(item.severity);
   if (slab) return <SlabExpanded item={item} tone={slab} />;
   return (
     <div className="flex w-full min-w-0 items-center gap-[0.8em] px-[1.1em]">

@@ -48,4 +48,9 @@ describe("pageSkinOf", () => {
     expect(pageSkinOf({ profile: { values: { lookId: "cyberspec", warn: "#E3E3E3" } } }).warn).toBe("#E3E3E3");
     expect(pageSkinOf({ profile: { values: { lookId: "cyberspec", warn: "auto" } } })).not.toHaveProperty("warn");
   });
+
+  it("reads the screen's crit tone, which the critical alert and island notice wear under a pack", () => {
+    expect(pageSkinOf({ profile: { values: { lookId: "cyberspec", crit: "#DDDDDD" } } }).crit).toBe("#DDDDDD");
+    expect(pageSkinOf({ profile: { values: { lookId: "cyberspec", crit: "auto" } } })).not.toHaveProperty("crit");
+  });
 });

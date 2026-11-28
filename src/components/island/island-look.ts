@@ -17,8 +17,10 @@ export interface PageSkin {
   accent?: string;
   /** The screen's Motion switches (`motionEffects`): whether a pack's page art moves (`artMoves`). */
   motionEffects?: string;
-  /** The screen's warn tone (a Look variant's `warn`): the warning banner's under a pack. */
+  /** The screen's warn tone (a Look variant's `warn`): the warning alerts' under a pack (`PackChrome.at`). */
   warn?: string;
+  /** The screen's crit tone (a Look variant's `crit`): the critical alert's and island notice's under a pack. */
+  crit?: string;
 }
 
 const WEIGHTS: Record<IslandWeight, number> = { regular: 400, medium: 500, semibold: 600, bold: 700 };
@@ -28,9 +30,9 @@ const SHADOW = "0 6px 24px -6px rgb(0 0 0 / 0.55)";
 
 /** The skin a screen's widgets wear under `appearance` (a value left unset or "auto", and the Classic Look, stay unset). */
 export function pageSkinOf(appearance: Appearance | undefined): PageSkin {
-  const { lookId, surface, accent, motionEffects, warn } = resolveStyle({ levels: appearance }).settings;
+  const { lookId, surface, accent, motionEffects, warn, crit } = resolveStyle({ levels: appearance }).settings;
   const named = (v: unknown) => (typeof v === "string" && v !== "" && v !== "auto" ? v : undefined);
-  return { lookId: lookId === CLASSIC_LOOK_ID ? undefined : named(lookId), surface: named(surface), accent: named(accent), ...(named(motionEffects) ? { motionEffects: named(motionEffects) } : null), ...(named(warn) ? { warn: named(warn) } : null) };
+  return { lookId: lookId === CLASSIC_LOOK_ID ? undefined : named(lookId), surface: named(surface), accent: named(accent), ...(named(motionEffects) ? { motionEffects: named(motionEffects) } : null), ...(named(warn) ? { warn: named(warn) } : null), ...(named(crit) ? { crit: named(crit) } : null) };
 }
 
 /** The pill's colours, border, shadow and type from the island's settings. */

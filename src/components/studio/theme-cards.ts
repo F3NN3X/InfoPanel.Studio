@@ -3,6 +3,7 @@ import type { GeneralFont } from "@/lib/general";
 import type { InheritLevel, InheritState } from "@/lib/inheritance";
 import type { DashboardConfig, MonitorProfile, ProfilePage } from "@/lib/layout";
 import { resolveTheme, type ThemeTokens } from "@/lib/theme";
+import { followedSnapshot } from "@/lib/theme-derived-colours";
 import { SECTION_KEYS, sectionOfKey, sectionsWithValues, withoutOwnCard, withThemeValues, type SectionId } from "@/lib/theme-model";
 import type { ModuleSettings } from "@/modules/types";
 import { resetInheritance } from "./inheritance-actions";
@@ -218,6 +219,19 @@ export function withVariantAt(config: DashboardConfig, at: ThemeAt, keys: readon
   );
 }
 
+/**
+ * An accent written at a level (the Accent knob, the Accent row) with the colours a Look variant derived from the old one
+ * (`derived`: `rederived` from the values as they were, `was`) derived again from it, in the level's snapshot too where it holds
+ * them, so the text follows the accent and the next Look picked still takes them back. `write` writes the values (the knob's
+ * `withLookAt`, the row's plain write). One config, so one undo step.
+ */
+export function withAccentAt(config: DashboardConfig, at: ThemeAt, patch: ModuleSettings, was: ModuleSettings, derived?: Record<string, string>, write: typeof withLookAt = withLookAt): DashboardConfig {
+  const written = write(config, at, derived ? { ...patch, ...derived } : patch);
+  if (!derived) return written;
+  const followed = <T extends Pick<ProfilePage, "appliedTheme">>(holder: T): T => (holder.appliedTheme ? { ...holder, appliedTheme: followedSnapshot(holder.appliedTheme, was, derived) } : holder);
+  return withProfile(written, at.profileId, (p) => (at.level === "screen" ? followed(p) : { ...p, pages: p.pages.map((pg) => (pg.id === at.pageId ? followed(pg) : pg)) }));
+}
+
 type TwoLevelAt = Exclude<ThemeAt, { level: "page" }>;
 
 /** One color token: the screen's own set (starting from what it shows). */
@@ -232,15 +246,16 @@ const ACCENT_FOLLOWERS = ["glowColor", "numGlowColor", "borderColor"] as const;
  * A palette from the Palette picker: every color token, and its accent (when it has one) as the screen's, with the
  * glow, number glow and border colors that were the old accent. The accent is part of the palette, a theme part, so
  * the snapshot of the theme applied here takes it too: the next theme picked replaces it rather than keeping it as a
- * fine-tune change of the screen's own.
+ * fine-tune change of the screen's own. `derive` gives the colours a Look variant derived from the old accent worked out from
+ * the new one (`derivedFor`, use-variant-looks.ts): they go along with it, as the Accent knob takes them.
  */
-export function withTokens(config: DashboardConfig, at: TwoLevelAt, tokens: ThemeTokens, accent?: string): DashboardConfig {
+export function withTokens(config: DashboardConfig, at: TwoLevelAt, tokens: ThemeTokens, accent?: string, derive?: (values: ModuleSettings, to: string) => Record<string, string> | undefined): DashboardConfig {
   return withProfile(config, at.profileId, (p) => {
     const values = p.widgetTheme?.values ?? {};
     const old = values.accent;
     if (accent === undefined || accent === old) return { ...p, theme: { ...tokens } };
     const was = (v: unknown) => typeof v === "string" && typeof old === "string" && old !== "" && v.toLowerCase() === old.toLowerCase();
-    const written = { accent, ...Object.fromEntries(ACCENT_FOLLOWERS.filter((k) => was(values[k])).map((k) => [k, accent])) };
+    const written = { accent, ...Object.fromEntries(ACCENT_FOLLOWERS.filter((k) => was(values[k])).map((k) => [k, accent])), ...derive?.(values, accent) };
     const applied = p.appliedTheme ? { appliedTheme: { ...p.appliedTheme, values: { ...p.appliedTheme.values, ...written } } } : {};
     return { ...p, theme: { ...tokens }, widgetTheme: withThemeValues(p.widgetTheme, { ...values, ...written }), ...applied };
   });

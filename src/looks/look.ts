@@ -167,3 +167,26 @@ export function resolveVariant(look: Pick<Look, "t0" | "t1" | "modes">, variant:
 
 /** A Look's variants as the knob writes them, resolved in its first mode. */
 export const resolveVariants = (look: Pick<Look, "t0" | "t1" | "modes" | "variants">): ResolvedVariant[] => (look.variants ?? []).map((v) => resolveVariant(look, v));
+
+/**
+ * The colours a variant derives from its accent (Cyberspec's text and secondary text), worked out again from `to`, for a level whose
+ * values still show them derived from `from` (unset: the variant's own accent): the knob writes them as colours, so an accent picked
+ * since would leave them in the old one's hue. The first variant whose every derived colour the values show; none when no variant's
+ * are all there (a colour changed since is the level's own) or they are `to`'s already.
+ */
+export function rederived(look: Pick<Look, "t0" | "t1" | "modes" | "variants">, values: Readonly<Record<string, unknown>>, to: string, from?: string): Record<string, string> | undefined {
+  const same = (a: unknown, b: string | undefined) => typeof a === "string" && b !== undefined && a.toLowerCase() === b.toLowerCase();
+  for (const variant of look.variants ?? []) {
+    const rules = Object.entries(variant.values).filter((e): e is [string, VariantDerive] => typeof e[1] !== "string");
+    const source = from ?? resolveVariant(look, variant).values.accent;
+    if (rules.length === 0 || source === undefined || !rules.every(([key, rule]) => same(values[key], deriveColour(source, rule)))) continue;
+    const next = Object.fromEntries(
+      rules.flatMap(([key, rule]) => {
+        const c = deriveColour(to, rule);
+        return c === undefined ? [] : [[key, c] as const];
+      })
+    );
+    return Object.entries(next).some(([key, c]) => !same(values[key], c)) ? next : undefined;
+  }
+  return undefined;
+}

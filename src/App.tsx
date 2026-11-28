@@ -1059,7 +1059,7 @@ export default function App({ fixture }: AppProps = {}) {
 
         {kiosk && <DimOverlay level={control?.profiles[stored.id]?.dim ?? 0} />}
 
-        {kiosk && <AlertLayer alerts={splitAlerts.layer} onAck={ackAlert} lookId={pageSkin.lookId} warn={pageSkin.warn} />}
+        {kiosk && <AlertLayer alerts={splitAlerts.layer} onAck={ackAlert} lookId={pageSkin.lookId} screen={pageSkin} />}
 
         {(confirming || actionNote) && (
           <Suspense fallback={null}>

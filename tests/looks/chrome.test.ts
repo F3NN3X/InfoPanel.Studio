@@ -134,6 +134,117 @@ describe("the slab tones", () => {
   });
 });
 
+// Owner call 2026-11-28 (chrome follows the worn theme): the chrome's accent and tones are the screen's (a variant's, the user's) over
+// the Look's, read before the Look's aliases, so Cyberspec's info (its accent) is Ice's cyan under Ice, not the base crimson.
+describe("the chrome as a screen wears it", () => {
+  /** The Look's own T1 entry in its first mode, as written (an alias or a literal). */
+  const written = (look: { modes: { supported: string[] }; t1: Record<string, Record<string, { value: string }> | undefined> }, name: string) =>
+    (look.t1[look.modes.supported[0]] ?? Object.values(look.t1)[0])![name].value;
+
+  it("takes each variant's accent, warn and crit on every built-in pack, its info too where the Look aliases info to its accent", async () => {
+    let followed = 0;
+    for (const id of IDS) {
+      const pack = (await loadPack(id))!;
+      const base = pack.chrome!;
+      for (const v of resolveVariants(pack.look)) {
+        const { accent, warn, crit } = v.values;
+        const chrome = base.at({ accent, warn, crit });
+        const at = `${id}/${v.id}`;
+        if (accent) expect(chrome.accent.toLowerCase(), at).toBe(accent.toLowerCase());
+        if (warn) expect(chrome.tones.warning.tone.toLowerCase(), at).toBe(warn.toLowerCase());
+        if (crit) expect(chrome.tones.critical.tone.toLowerCase(), at).toBe(crit.toLowerCase());
+        const info = written(pack.look as never, "info");
+        if (accent && info === "{accent}") {
+          expect(chrome.tones.info.tone.toLowerCase(), at).toBe(accent.toLowerCase());
+          followed++;
+        } else if (!info.startsWith("{")) expect(chrome.tones.info.tone, at).toBe(base.tones.info.tone);
+        // what the Look draws besides stays the Look's
+        expect([chrome.fill, chrome.ink, chrome.edge, chrome.font], at).toEqual([base.fill, base.ink, base.edge, base.font]);
+        for (const [severity, t] of Object.entries(chrome.tones)) expect(contrastOf(t.title, t.fill) ?? 0, `${at} ${severity}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    // Cyberspec's six variants at least
+    expect(followed).toBeGreaterThanOrEqual(6);
+  });
+
+  it("Cyberspec Ice's info slab is Ice's cyan, not the base crimson", async () => {
+    const chrome = (await loadPack("cyberspec"))!.chrome!;
+    expect(chrome.tones.info.tone.toLowerCase()).toBe("#ff3b45");
+    const ice = chrome.at({ accent: "#41D9F8" });
+    expect(ice.tones.info.tone.toLowerCase()).toBe("#41d9f8");
+    expect(ice.tones.info.fill).not.toBe(chrome.tones.info.fill);
+    expect(ice.accent.toLowerCase()).toBe("#41d9f8");
+  });
+
+  it("takes a user's accent the same way, and keeps the Look's for a colour it cannot read", async () => {
+    const chrome = (await loadPack("cyberspec"))!.chrome!;
+    const violet = chrome.at({ accent: "#ac8ff8" });
+    expect(violet.accent).toBe("#ac8ff8");
+    expect(violet.tones.info.tone.toLowerCase()).toBe("#ac8ff8");
+    expect(chrome.at({ accent: "var(--nope)" }).accent).toBe(chrome.accent);
+    expect(chrome.at({ accent: "not a colour", warn: "" }).tones).toEqual(chrome.tones);
+  });
+
+  it("is the same chrome when the screen sets nothing of its own, or what it was made with", async () => {
+    const chrome = (await loadPack("paper"))!.chrome!;
+    expect(chrome.at({})).toBe(chrome);
+    expect(chrome.at({ accent: undefined, warn: "" })).toBe(chrome);
+    const ice = chrome.at({ accent: "#41D9F8" });
+    expect(ice.at({ accent: "#41D9F8" })).toBe(ice);
+    expect(ice.at({}).accent).toBe(chrome.accent);
+  });
+
+  it("draws the warning banner in the screen's warn", async () => {
+    const chrome = (await loadPack("cyberspec"))!.chrome!.at({ warn: "#E3E3E3" });
+    expect(chrome.banner()!.tone.toLowerCase()).toBe("#e3e3e3");
+  });
+});
+
+// Owner call 2026-11-28 (chrome follows the worn theme, 3): a toast, an overlay and the island's notice under a pack take their
+// severity's tone (the screen's) as the warning banner takes the warn, on a lighter tint, with the same check and the app's colour else.
+describe("an alert card's tone", () => {
+  it("holds the text and the muted text at 4.5:1 where it is drawn, on every built-in pack and each of its variants, and a warning always is", async () => {
+    let drawn = 0;
+    let all = 0;
+    for (const id of IDS) {
+      const pack = (await loadPack(id))!;
+      for (const values of [{}, ...resolveVariants(pack.look).map((v) => v.values)]) {
+        const chrome = pack.chrome!.at({ accent: values.accent, warn: values.warn, crit: values.crit });
+        for (const severity of ["info", "warning", "critical"] as const) {
+          const tone = chrome.card(severity);
+          const at = `${id} ${values.accent ?? "the Look's"} ${severity}`;
+          all++;
+          if (severity === "warning") expect(tone, at).toBeDefined();
+          if (!tone) continue;
+          drawn++;
+          expect(tone.tone.toLowerCase(), at).toBe(chrome.tones[severity].tone.toLowerCase());
+          expect(tone.fill).toMatch(/^#[0-9a-f]{6}$/i);
+          expect(contrastOf(tone.title, tone.fill) ?? 0, at).toBeGreaterThanOrEqual(4.5);
+          expect(contrastOf(mix(tone.title, tone.fill), tone.fill) ?? 0, at).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+    expect(drawn).toBe(all);
+  });
+
+  it("is the severity's tone on a lighter tint than the banner's, and the screen's where it sets one", async () => {
+    const chrome = (await loadPack("paper"))!.chrome!;
+    const [toast, banner] = [chrome.card("warning")!, chrome.banner()!];
+    expect(toast.tone).toBe(banner.tone);
+    expect(toast.fill).not.toBe(banner.fill);
+    expect(toast).toEqual(bannerTone(chrome, undefined, 0.08));
+    const cyberspec = (await loadPack("cyberspec"))!.chrome!;
+    expect(cyberspec.at({ accent: "#41D9F8" }).card("info")!.tone.toLowerCase()).toBe("#41d9f8");
+    expect(cyberspec.at({ crit: "#DDDDDD" }).card("critical")!.tone.toLowerCase()).toBe("#dddddd");
+  });
+
+  it("falls back (unset: the app's colour) where the tone cannot be read or the text does not hold on it", async () => {
+    const chrome = (await loadPack("cyberspec"))!.chrome!;
+    expect(bannerTone(chrome, "var(--nope)", 0.08)).toBeUndefined();
+    expect(bannerTone({ ...chrome, fill: "#777777", ink: "#ffffff" }, "#ffffff", 0.08)).toBeUndefined();
+  });
+});
+
 // Owner call 2026-11-28 (1): the alerts, the island and the toasts are set in the worn pack's font; an island font the user picked wins.
 describe("the pack's font", () => {
   it("is the Look's body font over the system stack, its display font over that", async () => {
