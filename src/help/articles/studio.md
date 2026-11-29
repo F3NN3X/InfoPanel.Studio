@@ -13,7 +13,7 @@ The editor window: a sidebar of views on the left, the work area in the middle, 
 | View | What it holds |
 |---|---|
 | **Screens** | Your screens: which one opens, sizes, pages, rotation and each screen's own frame rate. **New** opens the New page, where you start from Blank or a template. See [Screens and the grid](profiles). |
-| **Edit** | The canvas, the page tabs and the inspector, for a grid screen or an InfoPanel profile. The left panel switches between **Layers** (every part of the page in one tree, see [Layers](studio#layers)) and **Add** (see [Add](studio#add)), which has tabs for **Widgets**, **Items** (InfoPanel's items and Studio's elements, where the page takes them), **Panels** (yours and the presets) and **Layouts** (starters). See [InfoPanel profiles in Edit](infopanel-editor) for profiles. |
+| **Edit** | The canvas, the page bar and the inspector, for a grid screen or an InfoPanel profile. The left panel switches between **Layers** (every part of the page in one tree, see [Layers](studio#layers)) and **Add** (see [Add](studio#add)), which has tabs for **Widgets**, **Items** (InfoPanel's items and Studio's elements, where the page takes them), **Panels** (yours and the presets) and **Layouts** (starters). See [InfoPanel profiles in Edit](infopanel-editor) for profiles. |
 | **Theme** | One editor for the theme at every level: Browse themes, its quick changes, your saved themes and colors. See [Themes](themes). |
 | **Library** | Your Styles, Panels, gauges, media, fonts and canvases. See [Library](library). |
 | **Widgets** | Every widget, your recipe widgets and imported ones, and the builder. See [The Widgets page](widgets-page). |
@@ -33,18 +33,20 @@ Edit's top bar is the window's title bar in the desktop app. Every other view ha
 
 - The breadcrumb names the screen (with a pencil to rename it) and its page; the screen name opens a list of your screens, each with its size, and the pages of the current one. Pick one to edit it. **Manage screens…** opens **Screens**, and **Screen settings…** opens **Screens** on the screen you are editing. Which screen your displays open is set in **Settings › Dashboard › Startup screen**. See [Screens and the grid](profiles#which-screen-opens).
 - The top of that list says what the screen is: **Imported from InfoPanel** for a profile brought in from an .infopanel file or the InfoPanel app, otherwise **Screen**.
-- The search box in the middle opens the command palette (`Ctrl+K`). Besides actions it lists every setting and one entry for each view.
-- **Undo** and **Redo**, which say what they change, and the saved state, **Preview** (the kiosk view) and **File**: **Import** and **Export & back up**. See [Importing and exporting](import).
+- At the right, the saved state, **Undo** and **Redo** (which say what they change), the command palette button (**Ctrl K**), **Preview** (the kiosk view) and **File**: **Import** and **Export & back up**. See [Importing and exporting](import). The palette (`Ctrl+K`) lists actions, every setting and one entry for each view, and has an entry for each control that lives in a menu, such as **Rename screen**, **Page icon…**, **Move page left**, **Pause rotation**, **Snap to grid off**, **Edit the pinned layer**, **All pages** and **Preview**.
+- The page tabs are not in this bar: they are the page bar over the canvas.
 - **Live**, the first section of the sidebar's status card (the **Live** button in the bar on a phone), holds the controls for the kiosks: show a page now, pause rotation, dim, mute alerts for an hour, switch the Dynamic Island and reload every kiosk. None of it is part of your design, so saving doesn't change it. **Open kiosk view** shows the kiosk in the Studio; in the desktop app it resizes the window to the screen's exact size, and moving the pointer to the top edge brings a strip with **Back to studio**, **Minimize** and **Close**.
 - Under 600 px a **⋯** menu holds Undo, Redo, Save now, Import and Export. From 600 to 960 px the saved state is a dot; hover it for the words.
 
-Whether your edits are saved shows in the saved state: **Saved · live on N displays**, **Unsaved changes**, or, when the server can't be reached, **Offline · edits kept locally**.
+Whether your edits are saved shows in the saved state: **Saved** (green while a display is showing the screen; hover it for how many), **Unsaved changes**, or, when the server can't be reached, **Offline · edits kept locally**. A phone has no saved state in its bar: the line at the bottom says it.
 
 ## Canvas
 
 Shows the selected screen at its real size, scaled to fit the window. Grid lines appear while you drag. Click a widget to select it; click empty space to select nothing and see the page's settings. Right-click a widget for its menu (change widget, edit style, bind data, duplicate, hide, move to page, copy and paste style, make this the theme for…, size steps, delete) or empty canvas for **Add widget…**, **Select all**, **Zoom to fit** and **Edit theme**.
 
-The bar under the canvas toggles the left panel, the grid and rulers, zooms in and out, and has **Fit** and the resolution button.
+The bar under the canvas has **Select** and **Pan**, zoom out and in with the zoom value between them (press the value to fit the page and keep it fitted), the grid and **Snap to grid** toggles (hover **Snap to grid** for "hold Alt to place freely"), and a menu with rulers, **Show at 100%**, **Zoom to selection** and the resolution. The last button says **Live data** or **Frozen · 14:05**; see [Design preview data](studio#design-preview-data). Add a widget from **Layers** (the **Add** tab), the right-click menu, `/` or the command palette.
+
+The first time you open Edit, a tip over the canvas, above the bar under it, says **Click to select · drag to move · hold Space to pan**. It goes away with your first edit, or when you dismiss it.
 
 An empty page shows **Drop widgets or InfoPanel items here**, with **Add** and **Import .infopanel**, and **Use sample layout** as a link under them. A widget this version doesn't have, saved by a newer or older one, shows as a gray box that says **Widget not available in this version**; it's kept as it is when you save. A page whose InfoPanel content didn't load says *This page's content isn't loaded yet.* and can't be moved until it does.
 
@@ -60,7 +62,7 @@ The Edit canvas can show live sensor values or a snapshot of them. A snapshot us
 | **Frozen** | A snapshot, all the time |
 | **Frozen when unfocused** | Live values while you work, and a snapshot from a minute after the studio loses focus (the default) |
 
-While the canvas is frozen, the bar under it shows **Frozen · 14:05** with the time of the snapshot. Press the refresh button beside it (`Shift+F`) for a new snapshot, or **Go live for this session** to see live values until the page reloads; the setting stays as it is. `F` switches between frozen and live.
+The button at the end of the bar under the canvas says **Live data**, or, while the canvas is frozen, **Frozen · 14:05** with the time of the snapshot. Its menu has **Refresh the snapshot** (`Shift+F`) for a new snapshot and **Go live for this session** to see live values until the page reloads (or **Freeze for this session**); the setting stays as it is. `F` switches between frozen and live.
 
 Only the Edit canvas and the Add list freeze. Kiosks, Kiosk view, the Data view, the sensor picker and alert previews always show live values.
 
@@ -68,9 +70,11 @@ The setting follows you: the app window and a studio in a browser read the same 
 
 ## Pages
 
-A screen can have several pages. The strip above the canvas shows them: press **+** to add a page, double-click a tab to rename it, drag a tab to reorder. A tab's menu has Rename, Icon…, Duplicate, Delete and Page settings. The last page can't be deleted.
+A screen can have several pages. The page bar floats at the top of the canvas and shows them: press **+** to add a page, double-click a tab to rename it, drag a tab to reorder (or `Alt+←` and `Alt+→` on a focused tab). The arrow keys move between tabs. With more pages than fit, the tabs scroll sideways with a fade at the edge, and the page you are on is kept in view. A tab's menu (its **⋯**, or right-click) has Rename, Icon…, Duplicate, Move left, Move right, Delete and Page settings. The last page can't be deleted. The page the kiosks show has a small screen icon, "Shown on" the display's name; a page where a widget pinned in place covers one of the page's widgets has an amber dot.
 
-With two or more pages, the kiosk can rotate them. Set it up in **Screens**, under **Rotation**: turn on **Rotate pages** and type **Every** (3 to 3600 seconds; the default is 15). In **Pages · order & rotation**, switch each page in or out of the rotation and drag them into order. A touch or remote switch pauses rotation for 30 seconds. The status bar at the bottom shows which page the kiosks show and how often they switch; click it to open **Live**. Pause or resume rotation from **Live**.
+**All pages**, in the page bar, opens every page as a thumbnail: click one to go there, drag to reorder, and use each page's **⋯** for the same menu as the tabs. **Show the pinned layer on thumbnails** draws the pinned layer on them and on the tabs' hover thumbnails. It also says what the kiosks do (**Kiosks show Main · rotation paused**) with **Pause rotation** or **Resume rotation**, and **Rotation settings** takes you to Screens. Pause and Resume are for now only: they don't change your saved rotation.
+
+With two or more pages, the kiosk can rotate them. Set it up in **Screens**, under **Rotation**: turn on **Rotate pages** and type **Every** (3 to 3600 seconds; the default is 15). In **Pages · order & rotation**, switch each page in or out of the rotation and drag them into order. A touch or remote switch pauses rotation for 30 seconds. **All pages** shows which page the kiosks show and how often they switch. Pause or resume rotation there or from **Live**.
 
 ## Page settings
 
@@ -94,7 +98,7 @@ A page can hold InfoPanel items and elements on top of its widgets. Add puts the
 - Widgets always sit on the cells and never on another widget. With `Alt` held, a widget's drag says **Widgets always sit on the grid**.
 - On Linux, use `Ctrl+Alt` if the window manager takes `Alt`+drag. On a Mac, `Alt` is `Option`.
 
-On a grid page the bar under the canvas says how parts snap. A drag is one undo step.
+On a grid page the **Snap to grid** button in the bar under the canvas (and the page inspector's **Snap items to grid**) says how parts snap; hold `Alt` while dragging to place a part freely. A drag is one undo step.
 
 With one item selected, the inspector shows its name, **InfoPanel item** or **Element**, and Hide, Duplicate and Delete. Under them is where it sits. Its **C**, **R**, **W** and **H** boxes give its column, row, width and height in cells. **POSITION AND SIZE (PX)** with **Placed freely** gives X, Y, W and H in pixels, and **Snap to grid** moves it to the nearest cells. Type into a box and press Enter. Then come the tabs **Item**, **Sensor** and **Theme**. Order, group, lock and hide are in the Layers right-click menu and on keys; **Move to group › Move out of group** (`Ctrl+Shift+O`) takes it out of its group. A new Image or Sensor image asks for its picture first, and a Sensor image then asks for its sensor.
 
@@ -157,11 +161,11 @@ Each row has the part's icon, its name and what it is (*widget*, *item*, *elemen
 
 ## The pinned layer
 
-**Page** and **Pinned** in the top bar switch Edit between the page and the screen's pinned layer: the widgets pinned to its edges or in place, the same on every page. With **Pinned** on, the page is dimmed under the layer and Layers lists the pinned widgets, top first. **+** pins a page rail, a now-playing bar, an agents panel or a status bar; the arrows change the order (several widgets on one edge stack outwards in that order) and the eye hides one. An agent prompt the Island shows is listed too, for reference: it comes and goes with the agent and is set in **Alerts & Island**.
+**Page** and **Pinned** at the right end of the page bar switch Edit between the page and the screen's pinned layer: the widgets pinned to its edges or in place, the same on every page. With **Pinned** on, the page is dimmed under the layer and Layers lists the pinned widgets, top first. **+** pins a page rail, a now-playing bar, an agents panel or a status bar; the arrows change the order (several widgets on one edge stack outwards in that order) and the eye hides one. An agent prompt the Island shows is listed too, for reference: it comes and goes with the agent and is set in **Alerts & Island**.
 
 Right-click a widget on the page, or its row in Layers, to pin it:
 
-- **Pin here** keeps it on the cells it is on, on every page. Select several widgets first to pin them all in one step, such as three in a row along the top. On every page those cells are taken: a widget you add, move or resize goes around them. A widget that was already on them on another page is drawn under the pinned one until you move it: the pinned widget's inspector lists it with **Move**, which puts it in the next free spot, and the page's thumbnail under the canvas carries a warning mark. With **Page** on, a widget pinned in place shows a pin badge and a dashed edge and can't be dragged; click it to select it in the pinned layer. With **Pinned** on, drag it to move it and drag its corner to resize it.
+- **Pin here** keeps it on the cells it is on, on every page. Select several widgets first to pin them all in one step, such as three in a row along the top. On every page those cells are taken: a widget you add, move or resize goes around them. A widget that was already on them on another page is drawn under the pinned one until you move it: the pinned widget's inspector lists it with **Move**, which puts it in the next free spot, and the page's tab and its thumbnail in **All pages** carry an amber dot. With **Page** on, a widget pinned in place shows a pin badge and a dashed edge and can't be dragged; click it to select it in the pinned layer. With **Pinned** on, drag it to move it and drag its corner to resize it.
 - **Pin to edge** puts it on the top, bottom, left or right edge.
 
 Select a pinned widget, on the canvas or in the list, to set it in the inspector. A widget pinned in place shows its cells, **Show on** and what it covers. **Unpin**, here, on its row in the list or in its right-click menu, puts the widget back on the page, at the same cells if they are free and otherwise in the next free spot; it never deletes it. **Delete** (or the Delete key) removes it. A page rail has no page form, so it can only be deleted. One on an edge has:
@@ -173,7 +177,7 @@ Select a pinned widget, on the canvas or in the list, to set it in the inspector
 - **Hide the pinned layer on** this page gives the page its whole screen back.
 - **Use on every profile of this size** copies the layer to the other profiles of the same size, replacing theirs; a page it shows on goes to the page in the same place there.
 
-**Edit rail items** opens a rail's items: its pages, actions, the profile and small widgets such as the clock, in groups. Pick one to set its page or action, its icon (from the icon set, an image, a program or text), its shape, tint and label, what a tap, a hold and a double tap do, and its badge. An image can be a PNG, WebP, GIF or SVG. For a program, type its file name, such as Chat.exe: InfoPanel Studio reads its icon on this computer, from a program that is running, installed or on PATH. A logo (the profile with an image) sits on a plate: **Auto** picks none, the card colour or the text colour from the image, so a light logo stays visible on a light Look. A screen reader hears an image as the item's name and what a tap does. A rail warns when its items are taller than the screen, since the last ones would scroll. The pages under the canvas, and the page tabs' thumbnails, show the pinned layer until you turn **Show the pinned layer on thumbnails** off. Every change is one undo step.
+**Edit rail items** opens a rail's items: its pages, actions, the profile and small widgets such as the clock, in groups. Pick one to set its page or action, its icon (from the icon set, an image, a program or text), its shape, tint and label, what a tap, a hold and a double tap do, and its badge. An image can be a PNG, WebP, GIF or SVG. For a program, type its file name, such as Chat.exe: InfoPanel Studio reads its icon on this computer, from a program that is running, installed or on PATH. A logo (the profile with an image) sits on a plate: **Auto** picks none, the card colour or the text colour from the image, so a light logo stays visible on a light Look. A screen reader hears an image as the item's name and what a tap does. A rail warns when its items are taller than the screen, since the last ones would scroll. The thumbnails in **All pages**, and the page tabs' thumbnails, show the pinned layer until you turn **Show the pinned layer on thumbnails** off. Every change is one undo step.
 
 ## Inspector
 

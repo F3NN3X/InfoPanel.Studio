@@ -1,4 +1,5 @@
 import type { MonitorProfile, Placement, Widget } from "@/lib/layout";
+import { canvasCommands, type CanvasCommandState, type CanvasOp } from "./canvas-commands";
 import { allSections, type InspectorContext } from "./inspector-model";
 import type { NavTarget } from "./studio-nav";
 import { placementTitle } from "./studio-modules";
@@ -78,7 +79,9 @@ export type CommandAction =
   | { type: "page-duplicate" }
   | { type: "page-delete" }
   | { type: "page-rename" }
-  | { type: "move-to-page"; id: string };
+  | { type: "move-to-page"; id: string }
+  /** A canvas control that sits in a menu or on a bar (Rename screen, Preview, snap, All pages…). */
+  | { type: "canvas"; op: CanvasOp };
 
 export interface Command {
   id: string;
@@ -122,6 +125,8 @@ export interface CommandState {
   /** The favourite themes that name a theme, in order, and the theme that level wears. */
   favourites?: { id: string; name: string; saved: boolean }[];
   appliedTheme?: { id: string; name: string; favourite: boolean };
+  /** What the canvas entries (Rename screen, snap, Page / Pinned…) depend on; unset outside Edit. */
+  canvas?: CanvasCommandState;
 }
 
 /** The Design left panel's two tabs. */
@@ -417,6 +422,7 @@ export function buildCommands(s: CommandState): Command[] {
     ...selectWidgetCommands(widgets),
     ...generalCommands(s),
     ...pageCommands(s),
+    ...(s.canvas ? canvasCommands(s.canvas) : []),
     ...s.appearancePresets.flatMap((p): Command[] => [
       { id: `appearance:${p.id}`, label: `Apply theme: ${p.name}`, group: "Themes", hint: s.themeLevel ?? "This screen", action: { type: "apply-appearance", id: p.id, keepBackground: false } },
       {

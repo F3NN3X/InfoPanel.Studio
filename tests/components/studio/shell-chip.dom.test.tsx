@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The kiosk chip in the status bar opens Live; the breadcrumb's dropdown carries Screen settings…
+// The status bar keeps the save state (a phone's) and no editor hints; the breadcrumb's dropdown carries Screen settings….
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ScreenSwitcher } from "@/components/studio/screen-switcher";
@@ -15,28 +15,19 @@ const bar = {
   onNavigate: vi.fn(),
 };
 
-describe("the status bar's kiosk chip", () => {
-  it("shows what the kiosks show and opens Live", () => {
-    const onOpenLive = vi.fn();
-    render(<StatusBar {...bar} kioskChip="Kiosks show Main · rotation paused" onOpenLive={onOpenLive} />);
-    fireEvent.click(screen.getByRole("button", { name: "Kiosks show Main · rotation paused" }));
-    expect(onOpenLive).toHaveBeenCalledTimes(1);
-  });
-
-  it("takes the amber dot from the paused flag, not from the chip text", () => {
-    const dot = (paused: boolean) => {
-      const { container, unmount } = render(<StatusBar {...bar} kioskChip="Kiosks show Main" paused={paused} onOpenLive={vi.fn()} />);
-      const cls = container.querySelector('button[title="Open Live control"] > span')?.className ?? "";
-      unmount();
-      return cls;
-    };
-    expect(dot(true)).toContain("bg-ui-warn");
-    expect(dot(false)).toContain("bg-ui-ok");
-  });
-
-  it("is absent outside Edit", () => {
-    render(<StatusBar {...bar} onOpenLive={vi.fn()} />);
+describe("the status bar", () => {
+  it("says the save state, and nothing of the kiosks or the canvas's gestures (the page bar, All pages and the tips have those)", () => {
+    render(<StatusBar {...bar} sidebar save="unsaved" />);
+    expect(screen.getByRole("status").textContent).toBe("Unsaved changes");
     expect(screen.queryByText(/Kiosks show/)).toBeNull();
+    expect(screen.queryByText(/Click to select/)).toBeNull();
+    expect(screen.queryByTestId("snap-label")).toBeNull();
+  });
+
+  it("keeps the Data API and the server when no sidebar carries them", () => {
+    render(<StatusBar {...bar} />);
+    expect(screen.getByRole("button", { name: /Data API · connected/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Served by localhost/ })).toBeTruthy();
   });
 });
 

@@ -196,3 +196,13 @@ describe("buildCommands page commands", () => {
   });
 
 });
+
+describe("the canvas entries", () => {
+  it("are in the palette in Edit and absent outside it", () => {
+    expect(ids(base)).not.toContain("canvas:preview");
+    const canvas = { showRulers: false, snap: true, hasSelection: false, layer: "page" as const, pageIndex: 0, pageCount: 1, rotation: null, thumbsPinned: true };
+    const list = buildCommands({ ...base, canvas });
+    expect(list.find((c) => c.id === "canvas:preview")?.action).toEqual({ type: "canvas", op: "preview" });
+    expect(list.map((c) => c.id)).toContain("canvas:rename-screen");
+  });
+});

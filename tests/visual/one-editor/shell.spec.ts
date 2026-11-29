@@ -1,19 +1,16 @@
-import type { Page } from "@playwright/test";
 import { expect, openFixture, shoot, test } from "./harness";
 
-// The shell after phase 1: the kiosk chip lives in the status bar and opens Live, the sliders button is gone with its
-// job in the breadcrumb's dropdown.
+// The shell after Declutter D2: the status bar is gone from the desktop editor, and what the kiosks show is the screen icon
+// of the page bar's tab and the line in All pages. The sliders button is gone with its job in the breadcrumb's dropdown.
 
-const chip = (page: Page) => page.locator("footer").getByRole("button", { name: /^(Kiosks show|No kiosk shows)/ });
-
-test("the kiosk chip is in the status bar, not the page tab row, and opens Live", async ({ page, scratch }) => {
+test("the kiosk line is in All pages, not in a status bar, and there is no status bar", async ({ page, scratch }) => {
   await openFixture(page, scratch.base, "screen");
-  await expect(page.getByRole("tablist", { name: "Pages" }).locator("xpath=..").getByText(/Kiosks show|No kiosk shows/)).toHaveCount(0);
-  await expect(chip(page)).toBeVisible();
-  await shoot(page, "status-chip");
-  await chip(page).click();
-  await expect(page.getByRole("button", { name: "Open kiosk view" })).toBeVisible();
-  await shoot(page, "status-chip-live");
+  await expect(page.locator("footer")).toHaveCount(0);
+  await expect(page.getByTestId("page-bar")).toBeVisible();
+  await shoot(page, "page-bar");
+  await page.getByRole("button", { name: "All pages" }).click();
+  await expect(page.getByRole("dialog", { name: /^All pages in/ }).getByRole("status")).toHaveText(/Kiosks show|No kiosk shows/);
+  await shoot(page, "all-pages");
 });
 
 test("the breadcrumb has Screen settings… and no sliders button", async ({ page, scratch }) => {

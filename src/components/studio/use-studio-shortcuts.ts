@@ -291,6 +291,7 @@ export const SHORTCUT_GROUPS: { title: string; items: { keys: string; label: str
       { keys: KEYS.prevPage, label: "Previous page (wraps)" },
       { keys: "Double-click a tab", label: "Rename the page" },
       { keys: "Drag a tab", label: "Reorder the pages" },
+      { keys: "Alt+← / →", label: "Move the focused tab" },
     ],
   },
   {

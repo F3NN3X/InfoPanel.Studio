@@ -201,12 +201,12 @@ function Gallery() {
           {STATIC_BARS.map((bar) => (
             <div key={bar.title} className="space-y-1">
               <p className="text-micro text-ui-4">{bar.title}</p>
-              <StatusBar {...bar.data} onNavigate={go} onOpenLive={() => toast("Open Live")} />
+              <StatusBar {...bar.data} onNavigate={go} />
             </div>
           ))}
           <div className="space-y-1">
             <p className="text-micro text-ui-4">Live (this page's Data API ping, server and kiosks)</p>
-            <StatusBar {...live} onNavigate={go} onOpenLive={() => toast(`Kiosks: ${JSON.stringify(control?.kiosks ?? [])}`)} />
+            <StatusBar {...live} onNavigate={go} />
           </div>
         </Section>
       </div>

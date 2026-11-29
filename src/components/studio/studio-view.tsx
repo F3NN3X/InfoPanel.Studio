@@ -37,7 +37,7 @@ import { AddToast } from "./add-toast";
 import { useAddListDensity, useAddPreviewOnHover } from "./add-prefs";
 import { useAddPanel } from "./use-add-panel";
 import { fontStack, resolveFont } from "@/lib/general";
-import { importedFromInfoPanel, screenKind } from "@/lib/screens/list";
+import { screenKind } from "@/lib/screens/list";
 import { ELEMENT_TILES, ITEM_TILES, partKey } from "./add-tiles";
 import { placeForAdd, placesFreely } from "@/lib/page-model/gesture";
 import type { StoredItem } from "@/lib/infopanel/import/stored";
@@ -77,7 +77,11 @@ import { dialogArticle, focusedSection, studioHelpTarget } from "@/help/context"
 import { useHelpKey } from "@/help/use-help-key";
 import { isIslandAlert } from "@/lib/island/from-alerts";
 import { visibleAlerts } from "@/components/alerts/alert-model";
-import { cycleLabel, PageTabs } from "./page-tabs";
+import { PageStrip } from "./page-strip";
+import { kioskFacts } from "./page-strip-model";
+import type { CanvasCommandState } from "./canvas-commands";
+import { CanvasTip } from "./canvas-tip";
+import { runCanvasOp } from "./canvas-ops";
 import { PageIconDialog } from "./page-icon-dialog";
 import { islandSectionId } from "./island-panel-model";
 import { ISLAND_SETTING } from "@/lib/island/sources";
@@ -102,9 +106,8 @@ import { findCanvasUse } from "@/lib/my-library/canvas-use";
 import type { StoredCanvas } from "@/lib/infopanel/import/stored";
 import type { FixtureStart } from "@/dev/fixtures/types";
 import { isEdgePin, isGridPin, pinnedOnPage, pinnedRoom } from "@/lib/pinned";
+import { allPinConflicts } from "@/lib/pinned-edit";
 import { profilePadding } from "@/lib/profile-grid";
-import { Segmented } from "@/components/ui/segmented";
-import { Pin } from "lucide-react";
 import { useStoredFlag } from "./use-stored-flag";
 import type { PinnedView } from "./pinned/pinned-workspace";
 import { NO_PIN, usePinnedActions } from "./pinned/use-pinned-actions";
@@ -301,7 +304,7 @@ function StudioViewBody({
     },
   });
   const stepHistory = { ...history, undo: stepUndo.undo, redo: stepUndo.redo };
-  const { runCommand, commands, focusZone } = useStudioCommands({
+  const { runCommand, commandsFor, focusZone } = useStudioCommands({
     config,
     profile,
     setConfig,
@@ -316,6 +319,26 @@ function StudioViewBody({
     onSelectProfile: selectProfile,
     onHelp: () => void openHelp(helpTarget()).catch(() => {}),
     removePinned: () => pinnedShown && pins.removeSelected(),
+    onCanvasOp: (op) =>
+      runCanvasOp(
+        {
+          stored: storedProfile,
+          pageId: currentPageId,
+          renameScreen: () => ui.setRenamingScreen(true),
+          preview: onExitStudio,
+          allPages: () => ui.setAllPagesOpen(true),
+          zoomTo100: () => ui.setZoom(1),
+          toggleRulers: () => ui.setShowRulers((on) => !on),
+          iconPage: ui.setIconPage,
+          movePage: edit.movePageTo,
+          pageSettings: showPageSettings,
+          setSnap: pageSettings.onSnapItems,
+          setPinned: setPinnedOn,
+          thumbsPinned,
+          setThumbsPinned,
+        },
+        op
+      ),
   });
   /** Sensor names for widget names (toolbar crumb, palette). */
   const catalog = useSensorCatalog();
@@ -1038,55 +1061,67 @@ function StudioViewBody({
 
   const { mode: inspectorMode, floatOpen } = studioLayout;
 
-  // The kiosks' rotation as the page tabs' chip and Live's toggle read it: the runtime state, else the saved setting.
-  const rotateEntry = control?.profiles[storedProfile.id];
-  const rotating = (rotateEntry?.rotating ?? storedProfile.rotate?.enabled === true) && storedProfile.pages.length >= 2;
-
-  // The page tabs sit above the canvas in Edit, a grid page's or a Free page's.
-  const kioskPageId = control?.profiles[storedProfile.id]?.page;
-  const kioskChip = kioskPageId
-    ? `Kiosks show ${storedProfile.pages.find((p) => p.id === kioskPageId)?.name ?? "a page"} · rotation ${rotating ? `every ${cycleLabel(storedProfile.rotate?.seconds ?? 0)}` : "paused"}`
-    : "No kiosk shows this screen";
-  /** From 960 px the page tabs sit in the top bar; a narrower window keeps their row, with the left panel's toggle. */
+  /** From 960 px the page tabs float over the canvas's top as the page bar; a narrower window keeps their row, with the left panel's toggle. */
   const tabsInBar = windowWidth >= DOCKED_MIN_WIDTH;
-  const pageTabs = (
-      <PageTabs
-        inBar={tabsInBar}
-        leftOpen={ui.leftOpen}
-        onToggleLeft={ui.toggleLeft}
-        pages={storedProfile.pages}
-        current={profile.pageId ?? storedProfile.pages[0].id}
-        onSelect={onPageChange}
-        onAdd={addPage}
-        onRename={edit.renamePageTo}
-        onMove={edit.movePageTo}
-        onDuplicate={edit.duplicateCurrentPage}
-        onDelete={edit.deletePage}
-        onIcon={ui.setIconPage}
-        onPageSettings={(pageId) => {
-          // Show the page and deselect, so the Page inspector shows (SPEC §6.2).
-          if (pageId !== (profile.pageId ?? storedProfile.pages[0].id)) onPageChange(pageId);
-          sel.select(null);
-          studioLayout.showInspector();
-        }}
-        renamingId={ui.renamingPage}
-        onRenamingChange={ui.setRenamingPage}
-        deletingId={ui.deletingPage}
-        onDeletingChange={ui.setDeletingPage}
-        kioskPage={control?.profiles[storedProfile.id]?.page}
-        imported={importedFromInfoPanel(storedProfile)}
-        thumbProfile={screenKind(storedProfile) === "infopanel" ? undefined : storedProfile}
-        thumbPinned={thumbsPinned}
-      />
+  /** Show a page and deselect, so the Page inspector shows (SPEC §6.2). */
+  const showPageSettings = (pageId: string) => {
+    if (pageId !== currentPageId) onPageChange(pageId);
+    sel.select(null);
+    studioLayout.showInspector();
+  };
+  const warnedPages = useMemo(() => new Set(allPinConflicts(storedProfile).map((c) => c.pageId)), [storedProfile]);
+  /** Page / Pinned, in Edit on a grid page (an imported profile's canvas has no pinned layer to edit). */
+  const layerToggle = ui.mode === "design" && !fullPage && !activeCanvas && !phone ? { pinned: pinnedShown, onChange: setPinnedOn } : undefined;
+  const pageStrip = (
+    <PageStrip
+      mode={tabsInBar ? "bar" : "row"}
+      stored={storedProfile}
+      pageId={currentPageId}
+      control={control}
+      leftOpen={ui.leftOpen}
+      onToggleLeft={ui.toggleLeft}
+      onSelect={onPageChange}
+      onAdd={addPage}
+      onRename={edit.renamePageTo}
+      onMove={edit.movePageTo}
+      onDuplicate={edit.duplicateCurrentPage}
+      onDelete={edit.deletePage}
+      onIcon={ui.setIconPage}
+      onPageSettings={showPageSettings}
+      renamingId={ui.renamingPage}
+      onRenamingChange={ui.setRenamingPage}
+      deletingId={ui.deletingPage}
+      onDeletingChange={ui.setDeletingPage}
+      thumbPinned={thumbsPinned}
+      onThumbPinned={setThumbsPinned}
+      warned={warnedPages}
+      layer={layerToggle}
+      allPagesOpen={ui.allPagesOpen}
+      onAllPagesOpenChange={ui.setAllPagesOpen}
+      onRotationSettings={() => ui.navigateTo({ view: "screens", profileId: storedProfile.id })}
+    />
   );
-  // What sits over the canvas's top: the tabs' row on a narrow window.
-  const pageTabsEl = !tabsInBar && pageTabs;
+  /** What the palette's canvas entries (Rename screen, snap, Page / Pinned…) read. */
+  const kiosk = kioskFacts(storedProfile, control);
+  const canvasCommandState: CanvasCommandState = {
+    showRulers: ui.showRulers,
+    snap: activeCanvas ? undefined : storedPage.snapItems !== false,
+    hasSelection: sel.selected?.visible === true,
+    layer: layerToggle ? (pinnedShown ? "pinned" : "page") : undefined,
+    pageIndex: storedProfile.pages.findIndex((p) => p.id === currentPageId),
+    pageCount: storedProfile.pages.length,
+    rotation: kiosk.canRotate && !kiosk.offline ? kiosk.rotating : null,
+    thumbsPinned,
+  };
   const mainEl = showSources ? (
     canvasEl
   ) : (
     <>
-      {pageTabsEl}
-      <div className="relative flex min-h-0 flex-1 flex-col">{canvasEl}</div>
+      {pageStrip}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        {canvasEl}
+        {!phone && <CanvasTip edited={history.canUndo} />}
+      </div>
     </>
   );
 
@@ -1112,7 +1147,7 @@ function StudioViewBody({
           leftTab: ui.leftTab,
           onLeftTab: ui.setLeftTab,
           leftWidth: ui.leftWidth,
-          pageTabs: () => pageTabsEl,
+          pageTabs: () => pageStrip,
         }}
         addStart={fixture && { segment: fixture.addSegment, hoverTile: fixture.hoverTile, recent: fixture.recent, added: fixture.added }}
         initialSelection={canvasSelection}
@@ -1322,7 +1357,7 @@ function StudioViewBody({
       onOpenProfile={() => ui.navigateTo({ view: "screens", profileId: storedProfile.id })}
       preview={showSources ? undefined : preview}
       tool={showSources ? undefined : { hand: ui.handTool, onHand: ui.setHandTool }}
-      onAdd={showSources ? undefined : () => ui.openDrawer("add")}
+      snap={showSources || activeCanvas ? undefined : { on: storedPage.snapItems !== false, onToggle: () => pageSettings.onSnapItems(storedPage.snapItems === false) }}
       inspector={!showSources && inspectorMode === "floating" ? { open: floatOpen, onToggle: () => studioLayout.setFloatOpen(!floatOpen) } : undefined}
       bottom={barBottom}
     />
@@ -1386,30 +1421,8 @@ function StudioViewBody({
         onManageScreens={() => ui.navigateTo({ view: "screens" })}
         onScreenSettings={() => ui.navigateTo({ view: "screens", profileId: storedProfile.id })}
         onRename={(name) => edit.updateStored((p) => ({ ...p, name }))}
-        tabs={tabsInBar && !fullPage ? pageTabs : undefined}
-        layerToggle={
-          ui.mode === "design" && !fullPage && !activeCanvas && !phone ? (
-            <Segmented
-              size="bar"
-              label="Edit the page or the pinned layer"
-              className="shrink-0 flex-nowrap"
-              value={pinnedShown ? "pinned" : "page"}
-              onChange={(v) => setPinnedOn(v === "pinned")}
-              options={[
-                { value: "page", label: "Page" },
-                {
-                  value: "pinned",
-                  label: (
-                    <span className="flex items-center gap-1.5">
-                      <Pin aria-hidden size={14} />
-                      Pinned
-                    </span>
-                  ),
-                },
-              ]}
-            />
-          ) : undefined
-        }
+        renaming={ui.renamingScreen}
+        onRenamingChange={ui.setRenamingScreen}
         phone={phone}
         liveOpen={ui.liveOpen}
         onLiveOpenChange={ui.setLiveOpen}
@@ -1453,15 +1466,12 @@ function StudioViewBody({
             leftWidth={ui.leftWidth}
             leftStrip={ui.leftOpen ? null : leftStripEl}
             canvas={canvasEl}
-            pageTabs={pageTabsEl}
+            pageTabs={pageStrip}
             bar={bar}
             view={pinView}
             onView={setPinView}
             updateStored={edit.updateStored}
             setConfig={setConfig}
-            onPageChange={onPageChange}
-            thumbsPinned={thumbsPinned}
-            onThumbsPinned={setThumbsPinned}
             toast={toast}
             actions={pins}
           />
@@ -1476,18 +1486,8 @@ function StudioViewBody({
           inspector={fullPage ? null : inspectorAside}
         />
       )}
-      {(!fullPage || phone) && (
-        <StatusBar
-          {...statusBar}
-          sidebar={!phone}
-          kioskChip={kioskChip}
-          paused={kioskPageId ? !rotating : false}
-          saveInBar={tabsInBar && !phone}
-          hints={tabsInBar && !fullPage ? { snap: activeCanvas ? undefined : storedPage.snapItems !== false ? "Snap to cells · hold Alt to place freely" : "Items go free · widgets stay on cells", canvas: "Click to select · drag to move · Space to pan" } : undefined}
-          onNavigate={ui.navigateTo}
-          onOpenLive={() => ui.setLiveOpen(true)}
-        />
-      )}
+      {/* The desktop editor has no status bar (its saved state is the top bar's, its hints the bars' tooltips); a phone's keeps the save state. */}
+      {phone && <StatusBar {...statusBar} sidebar={false} onNavigate={ui.navigateTo} />}
       </div>
       </div>
       {phone && <PhoneTabBar active={railActive} onSelect={onRail} onHelp={openHelpWindow} />}
@@ -1506,7 +1506,7 @@ function StudioViewBody({
       <CommandPalette
         open={ui.paletteOpen}
         onOpenChange={ui.setPaletteOpen}
-        commands={commands}
+        commands={commandsFor(ui.mode === "design" && !fullPage ? canvasCommandState : undefined)}
         onRun={(command) => runCommand(command.action)}
       />
       {pickSensor && (

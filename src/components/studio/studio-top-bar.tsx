@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { ChevronRight, Pencil, Play, Redo2, Search, Undo2 } from "lucide-react";
 import { FOCUS_RING } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -32,10 +32,9 @@ export interface StudioTopBarProps {
   onScreenSettings: () => void;
   /** The pencil: a new name for the screen (one undo step). */
   onRename: (name: string) => void;
-  /** The page tabs, in the bar from 960 px; a narrow window keeps them in their own row. */
-  tabs?: ReactNode;
-  /** Edit's Page / Pinned toggle (P3), after the tabs; unset where there is no pinned layer to edit. */
-  layerToggle?: ReactNode;
+  /** The screen's name is being renamed inline (the pencil, and the palette's "Rename screen"). */
+  renaming: boolean;
+  onRenamingChange: (renaming: boolean) => void;
   /** A phone: the bar has no room for the file actions, and no sidebar holds Live. */
   phone: boolean;
   /** The Live popover, on a phone (the sidebar holds it elsewhere). */
@@ -77,8 +76,8 @@ const historyLabel = (verb: string, name: string | undefined, keys: string) => `
 
 /** The breadcrumb's Screens › name and pencil (Q27): the name switches screen and page, the pencil renames it where it stands. */
 function Breadcrumb(props: StudioTopBarProps) {
-  const { profiles, profile, pageId, phone, onRename } = props;
-  const [renaming, setRenaming] = useState(false);
+  const { profiles, profile, pageId, phone, onRename, renaming } = props;
+  const setRenaming = props.onRenamingChange;
   return (
     <div className="flex min-w-0 shrink items-center gap-1">
       {!phone && (
@@ -106,7 +105,7 @@ function Breadcrumb(props: StudioTopBarProps) {
           profiles={profiles}
           profile={profile}
           pageId={pageId}
-          compact={props.tabs === undefined}
+          compact={phone}
           onSelect={props.onSelectScreen}
           onManage={props.onManageScreens}
           onScreenSettings={props.onScreenSettings}
@@ -123,11 +122,12 @@ function Breadcrumb(props: StudioTopBarProps) {
 
 /**
  * The editor's top bar (56 px; the window's title bar on desktop, and on a phone on every page, where it is 40 px and
- * keeps the screen, search, Live and "⋯"): the breadcrumb, the page tabs, search, undo and redo that say what they
- * change, the saved state, Preview and File.
+ * keeps the screen, search, Live and "⋯"): the breadcrumb (back to Screens, the screen's name with its size and grid), the
+ * saved state, undo and redo that say what they change, the command palette, Preview and File. The page tabs are the
+ * canvas's page bar.
  */
 export function StudioTopBar(props: StudioTopBarProps) {
-  const { profiles, profile, saved, onSave, canUndo, canRedo, undoName, redoName, onUndo, onRedo, onPalette, phone, tabs } = props;
+  const { profiles, profile, saved, onSave, canUndo, canRedo, undoName, redoName, onUndo, onRedo, onPalette, phone } = props;
   return (
     // In the desktop app this bar is the window's title bar: its empty space drags the window
     // (data-tauri-drag-region only acts on the element itself) and the caption buttons sit at the end.
@@ -139,35 +139,20 @@ export function StudioTopBar(props: StudioTopBarProps) {
       )}
     >
       <Breadcrumb {...props} />
-      {tabs}
-      {props.layerToggle}
-      <div data-tauri-drag-region className="flex min-w-8 flex-1 justify-center">
+      <div data-tauri-drag-region className="min-w-8 flex-1" />
+      {phone && (
         <button
           type="button"
           onClick={onPalette}
           title={`Search or run a command (${KEYS.palette})`}
           aria-label="Search or run a command"
-          className={cn(
-            "flex h-8 min-w-8 max-w-75 flex-1 items-center gap-2 rounded-ui-md border border-ui-strong bg-ui-panel px-2.5 text-body text-ui-3 transition-colors hover:text-ui-1 max-xl:w-8 max-xl:flex-none max-xl:justify-center max-xl:px-0",
-            FOCUS_RING
-          )}
+          className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-ui-md border border-ui-strong bg-ui-panel text-ui-3 transition-colors hover:text-ui-1", FOCUS_RING)}
         >
-          <Search className="h-4 w-4 shrink-0" aria-hidden />
-          <span className="min-w-0 flex-1 truncate text-left max-xl:sr-only">Search or run a command</span>
-          <kbd className="rounded-ui-sm border border-ui-strong px-1.5 font-ui-mono text-micro text-ui-hint max-xl:hidden">{KEYS.palette}</kbd>
+          <Search className="h-4 w-4" aria-hidden />
         </button>
-      </div>
+      )}
       {!phone && (
         <>
-          <span className="flex shrink-0 items-center gap-0.5">
-            <IconButton label={historyLabel("Undo", undoName, KEYS.undo)} size={32} className={HISTORY_BUTTON} disabled={!canUndo} onClick={onUndo}>
-              <Undo2 className="h-4 w-4" />
-            </IconButton>
-            <IconButton label={historyLabel("Redo", redoName, KEYS.redo)} size={32} className={HISTORY_BUTTON} disabled={!canRedo} onClick={onRedo}>
-              <Redo2 className="h-4 w-4" />
-            </IconButton>
-          </span>
-          <div className="h-5 w-px shrink-0 bg-ui-strong" />
           <button
             type="button"
             data-testid="save-chip"
@@ -185,6 +170,25 @@ export function StudioTopBar(props: StudioTopBarProps) {
             <span role="status" className="min-w-0 truncate max-xl:sr-only">
               {saved.text}
             </span>
+          </button>
+          <span className="flex shrink-0 items-center gap-0.5">
+            <IconButton label={historyLabel("Undo", undoName, KEYS.undo)} size={32} className={HISTORY_BUTTON} disabled={!canUndo} onClick={onUndo}>
+              <Undo2 className="h-4 w-4" />
+            </IconButton>
+            <IconButton label={historyLabel("Redo", redoName, KEYS.redo)} size={32} className={HISTORY_BUTTON} disabled={!canRedo} onClick={onRedo}>
+              <Redo2 className="h-4 w-4" />
+            </IconButton>
+          </span>
+          <div className="h-5 w-px shrink-0 bg-ui-strong" />
+          <button
+            type="button"
+            onClick={onPalette}
+            title={`Search or run a command (${KEYS.palette})`}
+            aria-label="Search or run a command"
+            className={cn("flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-ui-md border border-ui-strong bg-ui-panel px-2.5 text-body text-ui-3 transition-colors hover:text-ui-1", FOCUS_RING)}
+          >
+            <Search className="h-4 w-4 shrink-0" aria-hidden />
+            <kbd className="font-ui-mono text-micro text-ui-hint">{KEYS.palette}</kbd>
           </button>
           <button
             type="button"

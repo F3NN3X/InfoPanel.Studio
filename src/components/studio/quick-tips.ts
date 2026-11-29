@@ -1,21 +1,23 @@
 /** Browser preference: the contextual tips were dismissed (one flag, so one dismissal hides them all). */
 export const TIPS_KEY = "studio.tipDismissed";
+/** The canvas's first-edit tip has a key of its own: dismissing the others does not hide it. */
+export const CANVAS_TIP_KEY = "studio.canvasTipDismissed";
 
 type TipStorage = Pick<Storage, "getItem" | "setItem">;
 
-/** Whether the tips were dismissed (storage that throws counts as not dismissed). */
-export function tipsDismissed(storage?: TipStorage): boolean {
+/** Whether the tips (or the one under `key`) were dismissed (storage that throws counts as not dismissed). */
+export function tipsDismissed(storage?: TipStorage, key = TIPS_KEY): boolean {
   try {
-    return (storage ?? localStorage).getItem(TIPS_KEY) === "1";
+    return (storage ?? localStorage).getItem(key) === "1";
   } catch {
     return false;
   }
 }
 
 /** Remember the dismissal (best effort). */
-export function dismissTips(storage?: TipStorage): void {
+export function dismissTips(storage?: TipStorage, key = TIPS_KEY): void {
   try {
-    (storage ?? localStorage).setItem(TIPS_KEY, "1");
+    (storage ?? localStorage).setItem(key, "1");
   } catch {
     // Private mode / blocked storage: the tip just comes back next time.
   }
@@ -27,4 +29,6 @@ export const TIPS = {
   move: "Drag to move · corner to resize · Shift-click to multi-select",
   /** Under the Layers header. */
   menu: "Right-click for more · ? for shortcuts",
+  /** Over the canvas until the first edit. */
+  canvas: "Click to select · drag to move · hold Space to pan",
 } as const;

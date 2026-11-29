@@ -140,7 +140,9 @@ const BUILT: Partial<Record<FixtureName, Record<string, (page: Page) => Promise<
     // The grid's lines are on; a widget dragged onto another stays where it was (Q3: refuse).
     [CHECKS.screen[1].text]: async (page) => {
       await expect(page.locator("[data-cell-lines]")).toBeVisible();
-      await expect(page.getByTestId("snap-label")).toHaveText("Snap to cells · hold Alt to place freely");
+      const snap = page.getByRole("button", { name: "Snap to grid" });
+      await expect(snap).toHaveAttribute("aria-pressed", "true");
+      await expect(snap).toHaveAttribute("title", /hold Alt to place freely/);
       const weather = page.locator('[data-zone-id="weather"]');
       const before = (await weather.boundingBox())!;
       await page.mouse.move(before.x + before.width / 2, before.y + 20);
@@ -722,7 +724,7 @@ test("one-editor/layersG: Edit's toasts sit at the bottom centre of the canvas, 
   await dragBy(page, box, 0, ((await page.locator('[data-zone-id="cpu"]').boundingBox())!.height) / 2);
   const toast = page.getByRole("status").filter({ hasText: "Not enough room to move the group." });
   await expect(toast).toBeVisible();
-  const [t, canvas, tabs, zoom] = await Promise.all([toast, page.locator("[data-toast-anchor]"), page.getByRole("tab", { name: /Main/ }).first(), page.getByRole("button", { name: "Fit" })].map(async (l) => (await l.boundingBox())!));
+  const [t, canvas, tabs, zoom] = await Promise.all([toast, page.locator("[data-toast-anchor]"), page.getByRole("tab", { name: /Main/ }).first(), page.getByRole("button", { name: /^Fit to the canvas/ })].map(async (l) => (await l.boundingBox())!));
   expect(t.y + t.height).toBeCloseTo(canvas.y + canvas.height - 76, 0);
   expect(t.x + t.width / 2).toBeCloseTo(canvas.x + canvas.width / 2, 0);
   expect(t.y).toBeGreaterThan(tabs.y + tabs.height);
