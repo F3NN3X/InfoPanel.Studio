@@ -24,11 +24,11 @@ export function spanText(ms: number): string {
   return min < 60 ? `${min} min` : `${Math.round(min / 60)} h`;
 }
 
-/** The Data API card's second line. */
-export function cardLine(link: ApiLink, latencyMs: number | null | undefined, downMs: number): string {
-  if (link === "reconnecting") return `Reconnecting · ${spanText(downMs)}`;
-  if (link === "offline") return `Offline · ${spanText(downMs)}`;
-  return typeof latencyMs === "number" ? `Connected · ${latencyMs} ms` : "Connected";
+/** The status card's two lines: the displays live now, and the Data API in the fewest words ("Data API · 4 ms"). */
+export function statusLines(kiosks: number, link: ApiLink, latencyMs: number | null | undefined, downMs: number): { live: string; api: string } {
+  const live = kiosks === 0 ? "No displays live" : `Live on ${kiosks} ${kiosks === 1 ? "display" : "displays"}`;
+  const api = link === "reconnecting" ? `reconnecting ${spanText(downMs)}` : link === "offline" ? `offline ${spanText(downMs)}` : typeof latencyMs === "number" ? `${latencyMs} ms` : "connected";
+  return { live, api: `Data API · ${api}` };
 }
 
 /** The popover's Last drop row: "4 min ago · back in 1.2 s", "now", "None". */

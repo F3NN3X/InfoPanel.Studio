@@ -20,7 +20,7 @@ The data checks also show your kiosk address, with a QR code for a tablet or pho
 
 ## 1. Check the server is running
 
-The **Data API** card at the foot of the sidebar opens a list that names the studio server and the port it is serving on. If the server is stopped, open Settings › App › Server and press **Start server**.
+The status card at the foot of the sidebar opens a popover whose **Data API** section names the studio server and the port it is serving on. If the server is stopped, open Settings › App › Server and press **Start server**.
 
 :::open settings/server Settings › App › Server
 

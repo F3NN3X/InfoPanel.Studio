@@ -91,10 +91,13 @@ export function useStudioUi(
   const [screensFilter, setScreensFilter] = useState<{ filter: "infopanel"; seq: number }>();
   /** A link that opens a screen in Edit (the old InfoPanel view naming a profile): the studio opens it as Screens' Open does. */
   const [editRequest, setEditRequest] = useState<{ id: string; seq: number }>();
-  /** The Live popover (the sidebar's row, a phone's top bar, the status bar's Kiosks item). */
-  const [liveOpen, setLiveOpen] = useState(false);
-  /** The sidebar's Data API popover (the palette's Data › Connection opens it). */
-  const [dataApiOpen, setDataApiOpen] = useState(false);
+  /**
+   * The status popover's open section: the sidebar's card holds Live and the Data API in one popover, and a phone's
+   * top bar opens Live alone (the palette's Open Live and Data › Connection, the status bar's Kiosks item open one each).
+   */
+  const [statusAt, setStatusAt] = useState<"live" | "data-api" | null>(null);
+  const setLiveOpen = (open: boolean) => setStatusAt((at) => (open ? "live" : at === "live" ? null : at));
+  const setDataApiOpen = (open: boolean) => setStatusAt((at) => (open ? "data-api" : at === "data-api" ? null : at));
   const [showGrid, setShowGrid] = useStoredFlag(GRID_KEY, true);
   const [showRulers, setShowRulers] = useStoredFlag(RULERS_KEY, false);
   /** A request to scroll the zone inspector to a card (`seq` makes repeats count); `quiet` lights the row instead of focusing it (an undo's). */
@@ -283,9 +286,9 @@ export function useStudioUi(
     clearScreenRequest: () => setScreenRequest(undefined),
     screensFilter,
     editRequest,
-    liveOpen,
+    liveOpen: statusAt === "live",
     setLiveOpen,
-    dataApiOpen,
+    dataApiOpen: statusAt === "data-api",
     setDataApiOpen,
     windowWidth,
     onRail,

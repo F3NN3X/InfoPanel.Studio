@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactElement, type ReactNode } from "react";
+import { lazy, Suspense, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Menu } from "@/components/ui/menu";
 import { PopoverParts } from "@/components/ui/popover";
 import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
@@ -11,18 +11,19 @@ import { isTauri } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
 import { StudioLogo } from "../studio-logo";
 import type { NavTarget, RailItem } from "../studio-nav";
-import { useStoredFlag } from "../use-stored-flag";
+import { useStorageKey, useStoredFlag } from "../use-stored-flag";
 import type { StudioStatus } from "../use-status-bar";
 import { KEYS } from "../use-studio-shortcuts";
 import { useDownMs } from "../use-data-api-grace";
-import { attentionItems, cardLine, LINK_CHIP } from "./data-api-model";
+import { attentionItems, LINK_CHIP, statusLines } from "./data-api-model";
+import type { LiveSectionProps, StatusSection } from "./status-popover";
 
-/** The Data API popover's content comes with the first open. */
-const DataApiPanel = lazy(() => import("./data-api-panel"));
+/** The status popover's content (Live and the Data API) comes with the first open. */
+const StatusPopover = lazy(() => import("./status-popover"));
 
 /**
  * Whether the user collapsed the sidebar to the rail, the same on every page: a local flag, no config key. Only a
- * choice made with the toggle is stored. The name is from when Edit had a flag of its own (`studio.sidebar.editor`,
+ * choice made with the toggle is stored; until then Edit opens on the rail and every other page expanded. The name is from when Edit had a flag of its own (`studio.sidebar.editor`,
  * which opened on the rail); that one is no longer read, nor removed.
  */
 export const SIDEBAR_KEY = "studio.sidebar.workspace";
@@ -52,14 +53,16 @@ interface StudioSidebarProps {
   /** Write the Data API address (`config.dataApiUrl`, one undo step). */
   onAddress: (url: string) => void;
   onNavigate: (target: NavTarget) => void;
-  /** The Data API popover's open state (the palette opens it). */
+  /** The status popover opened at its Live section, or at its Data API section (the palette opens either). */
+  liveOpen: boolean;
+  onLiveOpenChange: (open: boolean) => void;
   dataApiOpen: boolean;
   onDataApiOpenChange: (open: boolean) => void;
   onHelp: () => void;
   onShortcuts: () => void;
   onPalette: () => void;
-  /** The Live control's trigger, on a workspace page (no top bar there); a function of the rail state. */
-  live?: (rail: boolean, tip: (trigger: ReactElement<Record<string, unknown>>, label: string) => ReactElement) => ReactNode;
+  /** What the status card's Live section controls. */
+  live: LiveSectionProps;
 }
 
 /** A nav row: 36 px, an 18 px icon; a square of the same height on the rail. */
@@ -152,29 +155,56 @@ function AttentionRows({ status, rail, onNavigate }: { status: StudioStatus; rai
   ));
 }
 
-/** The Data API card and its popover: a dot and two lines, the dot alone on the rail. */
-function DataApiCard({ rail, status, config, onAddress, onNavigate, open, setOpen }: Pick<StudioSidebarProps, "status" | "config" | "onAddress" | "onNavigate"> & { rail: boolean; open: boolean; setOpen: (open: boolean) => void }) {
+/** Whether the user has stored a collapse choice (a "1" or a "0"). */
+const hasChoice = (raw: string | null) => raw === "1" || raw === "0";
+
+/**
+ * The status card and its popover: two lines (the displays live, the Data API) and a dot, the Data API's alone on the
+ * rail. One popover holds both sections; a click on a line opens it at that line's section.
+ */
+function StatusCard({ rail, status, live, config, onAddress, onNavigate, liveOpen, onLiveOpenChange, dataApiOpen, onDataApiOpenChange }: Pick<StudioSidebarProps, "status" | "live" | "config" | "onAddress" | "onNavigate" | "liveOpen" | "onLiveOpenChange" | "dataApiOpen" | "onDataApiOpenChange"> & { rail: boolean }) {
   const { apiHealth, dataApi } = status;
-  const line = cardLine(apiHealth.link, dataApi.latencyMs, useDownMs(apiHealth));
+  const lines = statusLines(live.kiosks.length, apiHealth.link, dataApi.latencyMs, useDownMs(apiHealth));
+  const name = `${lines.live}. ${lines.api}`;
+  // The line the click landed on; the trigger's own handler runs the open.
+  const clicked = useRef<StatusSection>("live");
+  const open = liveOpen || dataApiOpen;
+  const section: StatusSection = dataApiOpen ? "data-api" : "live";
+  const openAt = (at: StatusSection) => {
+    onLiveOpenChange(at === "live");
+    onDataApiOpenChange(at === "data-api");
+  };
+  const close = () => {
+    onLiveOpenChange(false);
+    onDataApiOpenChange(false);
+  };
   return (
-    <PopoverParts.Root open={open} onOpenChange={setOpen}>
-      <RailTip label={`Data API: ${line}`} rail={rail}>
+    <PopoverParts.Root open={open} onOpenChange={(next) => (next ? openAt(clicked.current) : close())}>
+      <RailTip label={name} rail={rail}>
         <PopoverParts.Trigger
-          aria-label={`Data API: ${line}`}
+          aria-label={name}
+          onClick={(e) => void (clicked.current = (e.target as Element).closest("[data-line]")?.getAttribute("data-line") === "data-api" ? "data-api" : "live")}
           className={cn(
             "flex shrink-0 items-center rounded-ui-lg border border-ui-subtle bg-ui-panel text-left hover:border-ui-strong data-popup-open:border-ui-strong",
             FOCUS_RING,
             CONTROL_MOTION,
             "active:scale-100",
-            rail ? "h-11 w-9 justify-center self-center" : "h-13.5 w-full gap-2 px-3",
+            rail ? "h-11 w-9 justify-center self-center" : "w-full gap-2 px-3 py-2",
           )}
         >
-          <StatusDot tone={LINK_CHIP[apiHealth.link].tone} />
-          {!rail && (
+          {rail ? (
+            <StatusDot tone={LINK_CHIP[apiHealth.link].tone} />
+          ) : (
             <>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-body text-ui-1">Data API</span>
-                <span className={cn("block truncate text-caption", apiHealth.link === "slow" ? "text-ui-warn" : "text-ui-3")}>{line}</span>
+                <span data-line="live" className="flex items-center gap-2 text-body text-ui-1">
+                  <span aria-hidden className={cn("h-1.5 w-1.5 shrink-0 rounded-full", live.kiosks.length > 0 ? "bg-ui-live" : "border border-ui-hint")} />
+                  <span className="min-w-0 truncate">{lines.live}</span>
+                </span>
+                <span data-line="data-api" className={cn("mt-0.5 flex items-center gap-2 text-caption", apiHealth.link === "slow" ? "text-ui-warn" : "text-ui-3")}>
+                  <StatusDot tone={LINK_CHIP[apiHealth.link].tone} />
+                  <span className="min-w-0 truncate">{lines.api}</span>
+                </span>
               </span>
               <ChevronRight className="h-4 w-4 shrink-0 text-ui-hint" strokeWidth={1.5} aria-hidden />
             </>
@@ -183,16 +213,19 @@ function DataApiCard({ rail, status, config, onAddress, onNavigate, open, setOpe
       </RailTip>
       <PopoverParts.Content
         side="right" align="end" sideOffset={25} collisionPadding={12}
-        className="w-92 rounded-ui-lg bg-ui-panel p-4 text-body transition-opacity duration-(--ui-dur-menu) ease-ui data-ending-style:opacity-0 data-starting-style:opacity-0"
-        data-help-article="sensors"
+        aria-label="Live and Data API"
+        className="max-h-(--available-height) w-92 overflow-y-auto rounded-ui-lg bg-ui-panel p-4 text-body transition-opacity duration-(--ui-dur-menu) ease-ui data-ending-style:opacity-0 data-starting-style:opacity-0"
       >
         <Suspense fallback={<div className="h-105" />}>
-          <DataApiPanel
+          <StatusPopover
+            section={section}
+            live={live}
             status={status}
             config={config}
             onAddress={onAddress}
+            onClose={close}
             onOpenData={() => {
-              setOpen(false);
+              close();
               onNavigate({ view: "data" });
             }}
           />
@@ -204,16 +237,28 @@ function DataApiCard({ rail, status, config, onAddress, onNavigate, open, setOpe
 
 /**
  * The app sidebar on every page but a phone's (232 px, a 60 px rail when collapsed): the Frame mark, the views, then
- * Settings, Help and shortcuts, what needs attention and the Data API card. Collapse is the user's choice, kept
- * across every page and open by default. Below 960 px it stays a rail. A lazy chunk, so the studio's entry does not carry it.
+ * Settings, Help and shortcuts, what needs attention and the status card (Live and the Data API). Collapse is the
+ * user's choice, kept across every page; until it is made, Edit opens on the rail and the other pages open expanded. Below 960 px it stays a rail. A lazy chunk, so the studio's entry does not carry it.
  */
 export default function StudioSidebar(props: StudioSidebarProps) {
   const { active, onSelect, screenName, alerts, windowWidth, status, onHelp, onShortcuts, onPalette, onNavigate, live } = props;
-  const [collapsed, setCollapsed] = useStoredFlag(SIDEBAR_KEY, false);
+  const [stored, setStored] = useStoredFlag(SIDEBAR_KEY, false);
+  const [chosen, setChosen] = useState(() => {
+    try {
+      return hasChoice(localStorage.getItem(SIDEBAR_KEY));
+    } catch {
+      return false;
+    }
+  });
+  useStorageKey(SIDEBAR_KEY, (raw) => setChosen(hasChoice(raw)));
+  const collapsed = chosen ? stored : active === "design";
   const narrow = windowWidth < RAIL_MAX;
   const rail = narrow || collapsed;
   const drag = isTauri();
-  const toggle = () => setCollapsed(!collapsed);
+  const toggle = () => {
+    setStored(!collapsed);
+    setChosen(true);
+  };
   const collapseButton = !narrow && (
     <IconButton label={rail ? "Expand sidebar" : "Collapse sidebar"} size={30} aria-expanded={!rail} onClick={toggle} className={rail ? "self-center" : undefined}>
       <PanelLeft className="h-4 w-4" strokeWidth={1.5} />
@@ -238,14 +283,20 @@ export default function StudioSidebar(props: StudioSidebarProps) {
         <div className="mt-auto flex flex-col gap-0.5">
           <NavRow label="Settings" icon={Settings} rail={rail} title={status.server.kind === "browser" ? "App settings live in the desktop app" : undefined} onClick={() => onSelect("settings")} />
           <HelpMenu rail={rail} onHelp={onHelp} onShortcuts={onShortcuts} onPalette={onPalette} onSettings={() => onSelect("settings")} />
-          {live?.(rail, (trigger, label) => (
-            <RailTip label={label} rail={rail}>
-              {trigger}
-            </RailTip>
-          ))}
           <AttentionRows status={status} rail={rail} onNavigate={onNavigate} />
           <div className="mt-2 flex flex-col">
-            <DataApiCard rail={rail} status={status} config={props.config} onAddress={props.onAddress} onNavigate={onNavigate} open={props.dataApiOpen} setOpen={props.onDataApiOpenChange} />
+            <StatusCard
+              rail={rail}
+              status={status}
+              live={live}
+              config={props.config}
+              onAddress={props.onAddress}
+              onNavigate={onNavigate}
+              liveOpen={props.liveOpen}
+              onLiveOpenChange={props.onLiveOpenChange}
+              dataApiOpen={props.dataApiOpen}
+              onDataApiOpenChange={props.onDataApiOpenChange}
+            />
           </div>
         </div>
       </aside>

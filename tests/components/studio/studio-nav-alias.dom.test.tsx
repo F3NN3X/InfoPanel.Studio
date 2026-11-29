@@ -9,7 +9,7 @@ import StudioSidebar from "@/components/studio/sidebar/studio-sidebar";
 import { PhoneTabBar } from "@/components/studio/phone-tab-bar";
 import { useStudioUi } from "@/components/studio/use-studio-ui";
 import { studioHelpTarget } from "@/help/context";
-import type { DashboardConfig, ProfileView } from "@/lib/layout";
+import type { DashboardConfig, MonitorProfile, ProfileView } from "@/lib/layout";
 import { sidebarStatus } from "./sidebar/status";
 
 const profile = { id: "p1", name: "Desk", width: 800, height: 480, cols: 2, rows: 1, fit: "fill", pages: [{ id: "pg", name: "Page 1", placements: [] }], pageId: "pg", placements: [] } as unknown as ProfileView;
@@ -30,8 +30,11 @@ describe("the sidebar", () => {
         config={config}
         onAddress={vi.fn()}
         onNavigate={vi.fn()}
+        liveOpen={false}
+        onLiveOpenChange={vi.fn()}
         dataApiOpen={false}
         onDataApiOpenChange={vi.fn()}
+        live={{ profiles: [], screen: profile as unknown as MonitorProfile, control: null, kiosks: [], onOpenKioskView: vi.fn() }}
         onHelp={vi.fn()}
         onShortcuts={vi.fn()}
         onPalette={vi.fn()}
