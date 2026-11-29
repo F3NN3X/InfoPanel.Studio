@@ -1,5 +1,5 @@
-/** The Gauges view's main area (spec §5): what is on your screens, then Presets and Saved in your library, each a grid of live square thumbnails. */
-import { useState, type ReactNode } from "react";
+/** The Gauges tab's main area (spec §5): Your gauges, then Start from a preset (one row, "All N" for the rest), each a grid of live square thumbnails, and the placed-gauges line under them. */
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { cn } from "@/lib/utils";
 import { previewScale, type GaugeEntry } from "@/lib/gauge-studio/model";
 import { draggableGauge } from "./gauge-drag";
@@ -10,15 +10,19 @@ export interface GaugeSection {
   title: string;
   note?: string;
   entries: GaugeEntry[];
-  /** Show this many at first, with "Show all": the rest are one click away. */
-  limit?: number;
+  /** One row at first, with "All N": the rest are one click away. */
+  row?: boolean;
+  /** Beside the title: a link the page adds ("2 older versions"). */
+  trailing?: ReactNode;
   /** The one quiet line when there is nothing. */
   empty: string;
 }
 
 export interface GaugesBrowseProps {
-  /** Above the grids: "On your screens". */
-  head?: ReactNode;
+  /** Under the grids: the placed-gauges line. */
+  foot?: ReactNode;
+  /** Above them: the page's one-time tip. */
+  tip?: ReactNode;
   sections: GaugeSection[];
   selectedKey: string | null;
   /** The slow value every thumbnail shows. */
@@ -38,39 +42,64 @@ export interface GaugesBrowseProps {
   onRenamed: (entry: GaugeEntry, name: string | null) => void;
 }
 
-export function GaugesBrowse({ head, sections, selectedKey, p, scope, onSelect, onOpen, onDragStart, onMenu, onRemove, renamingKey, onRenamed }: GaugesBrowseProps) {
+const MIN_CARD = 132;
+const GAP = 12;
+/** The browse area's padding on both sides (`p-6`). */
+const PAD = 48;
+
+/** How many cards fit one row of the grid (it is `auto-fill`, minmax(132px, 1fr)); a row's worth before the grid is measured. */
+function useColumns(ref: RefObject<HTMLElement | null>): number {
+  const [columns, setColumns] = useState(6);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const measure = () => setColumns(Math.max(1, Math.floor((el.clientWidth - PAD + GAP) / (MIN_CARD + GAP))));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return columns;
+}
+
+export function GaugesBrowse({ foot, tip, sections, selectedKey, p, scope, onSelect, onOpen, onDragStart, onMenu, onRemove, renamingKey, onRenamed }: GaugesBrowseProps) {
   const [all, setAll] = useState<ReadonlySet<string>>(new Set());
+  const box = useRef<HTMLDivElement>(null);
+  const columns = useColumns(box);
   return (
-    <div className="min-w-0 flex-1 overflow-y-auto p-6 font-ui">
-      {head}
+    <div ref={box} className="min-w-0 flex-1 overflow-y-auto p-6 font-ui">
+      {tip}
       {sections.map((s) => {
-        const more = s.limit !== undefined && s.entries.length > s.limit && !all.has(s.id);
-        // A selected card past the limit stays on screen.
-        const shown = more ? s.entries.filter((e, i) => i < s.limit! || e.key === selectedKey) : s.entries;
+        const more = s.row && s.entries.length > columns && !all.has(s.id);
+        // A selected card past the row stays on screen.
+        const shown = more ? s.entries.filter((e, i) => i < columns || e.key === selectedKey) : s.entries;
         return (
-        <section key={s.id} aria-label={s.title} className="mb-8">
-          <div className="flex items-baseline gap-2">
-            <h2 className="text-body font-medium text-ui-1">{s.title}</h2>
-            {s.entries.length > 0 && <span className="text-caption text-ui-3">{s.entries.length}</span>}
-            {s.note && <span className="text-caption text-ui-3">· {s.note}</span>}
-            {more && (
-              <button type="button" onClick={() => setAll((cur) => new Set(cur).add(s.id))} className="ml-auto rounded-ui-sm text-caption text-ui-3 hover:text-ui-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent">
-                Show all {s.entries.length}
-              </button>
-            )}
-          </div>
-          {s.entries.length === 0 ? (
-            <p className="mt-3 rounded-ui-lg border border-dashed border-ui-strong px-4 py-5 text-center text-caption text-ui-3">{s.empty}</p>
-          ) : (
-            <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-3">
-              {shown.map((e) => (
-                <Thumb key={e.key} entry={e} selected={e.key === selectedKey} p={p} scope={scope} renaming={e.key === renamingKey} onSelect={onSelect} onOpen={onOpen} onDragStart={onDragStart} onMenu={onMenu} onRemove={onRemove} onRenamed={onRenamed} />
-              ))}
+          <section key={s.id} aria-label={s.title} className="mb-8">
+            <div className="flex items-baseline gap-2">
+              <h2 className="text-body font-medium text-ui-1">{s.title}</h2>
+              {s.note && <span className="text-caption text-ui-3">· {s.note}</span>}
+              <span className="ml-auto flex items-baseline gap-3">
+                {s.trailing}
+                {s.row && s.entries.length > columns && (
+                  <button type="button" aria-expanded={!more} onClick={() => setAll((cur) => (more ? new Set(cur).add(s.id) : new Set([...cur].filter((x) => x !== s.id))))} className="rounded-ui-sm text-caption text-ui-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent">
+                    {more ? `All ${s.entries.length}` : "Fewer"}
+                  </button>
+                )}
+              </span>
             </div>
-          )}
-        </section>
+            {s.entries.length === 0 ? (
+              <p className="mt-3 rounded-ui-lg border border-dashed border-ui-strong px-4 py-5 text-center text-caption text-ui-3">{s.empty}</p>
+            ) : (
+              <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-3">
+                {shown.map((e) => (
+                  <Thumb key={e.key} entry={e} selected={e.key === selectedKey} p={p} scope={scope} renaming={e.key === renamingKey} onSelect={onSelect} onOpen={onOpen} onDragStart={onDragStart} onMenu={onMenu} onRemove={onRemove} onRenamed={onRenamed} />
+                ))}
+              </div>
+            )}
+          </section>
         );
       })}
+      {foot}
     </div>
   );
 }
