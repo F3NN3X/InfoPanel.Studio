@@ -5,10 +5,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import type { LibraryItem } from "@/lib/library";
-import { KIND_LABEL, metaLine } from "@/lib/my-library/model";
+import { detailLine } from "@/lib/my-library/model";
 import type { UserWidgetPreset } from "@/lib/widget-presets";
 import type { ModuleSettings } from "@/modules/types";
 import { AssetThumb } from "./asset-thumb";
+import { DetailMenu } from "./detail-menu";
 import type { DetailAction } from "./library-detail";
 import { isUserPreset } from "./preset-actions";
 import { styleRows, widgetPresetRows } from "./preset-summary";
@@ -70,7 +71,7 @@ export function PresetDetail(p: PresetDetailProps) {
       onClick={a.run}
       disabled={a.disabled}
       title={a.title}
-      className={cn(BUTTON, primary ? "w-full bg-ui-inverse font-medium text-ui-inverse-fg hover:opacity-90" : "border border-ui-default text-ui-1 hover:bg-ui-hover")}
+      className={cn(BUTTON, primary ? "flex-1 bg-ui-inverse font-medium text-ui-inverse-fg hover:opacity-90" : "border border-ui-default text-ui-1 hover:bg-ui-hover")}
     >
       <a.icon className="h-4 w-4" strokeWidth={1.75} />
       {a.label}
@@ -90,11 +91,11 @@ export function PresetDetail(p: PresetDetailProps) {
           onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
           className="-mx-1 w-full rounded-ui-sm border border-transparent bg-transparent px-1 py-0.5 text-lead font-medium text-ui-1 outline-none hover:border-ui-default focus:border-ui-accent disabled:hover:border-transparent"
         />
-        <div className="font-ui-mono text-micro text-ui-4">{metaLine(item) || KIND_LABEL[item.kind]}</div>
+        <div className="font-ui-mono text-micro text-ui-4">{detailLine(item)}</div>
       </div>
-      <div className="flex flex-col gap-2">
+      <div className="flex gap-2">
         {p.primary && button(p.primary, true)}
-        {p.secondary.length > 0 && <div className="grid grid-cols-2 gap-2 [&>*:last-child:nth-child(odd)]:col-span-2">{p.secondary.map((a) => button(a))}</div>}
+        <DetailMenu actions={p.secondary} />
       </div>
       <Section title="Settings">
         {rows.length > 0 ? <Rows rows={rows} /> : <span className="text-caption text-ui-4">{item.kind === "wpreset" ? "No settings: only its view and size" : "No settings: it clears the widget’s own style"}</span>}

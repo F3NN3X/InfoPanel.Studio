@@ -1,34 +1,14 @@
 /**
- * The Library page (spec §3, §10.4), opened from the rail: a 56 px header (title and tagline, search
- * everything, [Grid | Shelves], the "Used by" screen filter, Add files…) over the collections
- * sidebar (smart collections, then Styles · Panels · Gauges · Media · Fonts (and the built-in ones) ·
- * Components · InfoPanel profiles · Screen templates · InfoPanel templates, and a row to Theme, where Themes, palettes and skins are), the grid or shelves, and the detail pane. Fonts are a collection with
- * its own view; a gauge opens in the Gauges view; a screen template opens the New screen page (Duplicate adds the screen at once), an InfoPanel template the New profile
- * page; ticked cards (Select, Ctrl, Shift) are deleted together; the edited
- * screen's canvas files are one button away. Every upload is an item (`useAdoptUploads`). Lazy-loaded.
+ * The Library page (spec §3, §10.4), opened from the rail: a header (title, search everything, Add files…) over the tree
+ * (Smart, Yours and Built-in, each folding shut; a row to Theme, where themes, palettes and skins are) and, beside it, the
+ * toolbar (the node's name and count, Grid / Shelves, Filter, Canvas files, Clean up, Sort, Select) over the grid or
+ * shelves, and the detail pane when a card is selected. Opens on All yours, then on the node last used. Fonts are a node
+ * with its own view; a gauge opens in the Gauges view; a screen template opens the New screen page (Duplicate adds the
+ * screen at once), an InfoPanel template the New profile page; ticked cards (Select, Ctrl, Shift) are deleted together;
+ * the edited screen's canvas files are one button away. Every upload is an item (`useAdoptUploads`). Lazy-loaded.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Copy,
-  Download,
-  Eye,
-  FolderInput,
-  Gauge,
-  ImageDown,
-  ListChecks,
-  LayoutGrid,
-  MonitorPlay,
-  Pencil,
-  Plus,
-  Rows3,
-  Search,
-  Trash2,
-  Type,
-  Wallpaper,
-  X,
-} from "lucide-react";
-import { Segmented } from "@/components/ui/segmented";
-import { cn } from "@/lib/utils";
+import { ListChecks, MonitorPlay, Pencil, Search, Trash2, X } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { ContextMenu, type ContextMenuEntry } from "@/components/ui/context-menu";
 import { formatBytes } from "@/lib/assets";
@@ -40,10 +20,10 @@ import {
   cleanupCounts,
   collectionCounts,
   collectionItems,
-  COLLECTIONS,
   hintOf,
   isConfigItem,
   isUsed,
+  labelOf,
   search,
   sortItems,
   tagsOf,
@@ -51,50 +31,49 @@ import {
   usedByScreen,
   usedHashes,
   type CollectionId,
+  type LibraryAction,
   type SortId,
 } from "@/lib/my-library/model";
+import { readNode, writeNode } from "@/lib/my-library/tree-state";
 import { suggestBackgrounds } from "@/lib/my-library/theme-suggest";
-import { downloadSpec } from "@/components/gauges/gauge-files";
-import { gaugeDataOf } from "@/lib/gauge-studio/model";
-import { pickedAfterClick, planDelete, deleteConfigItems, isSavedInConfig, type ClickMod, type DeletePlan } from "./multi-delete";
+import { pickedAfterClick, type ClickMod } from "./multi-delete";
 import { useSensorCatalog } from "@/lib/catalog";
-import { instantiate as instantiateScreen } from "@/lib/screen-templates/instantiate";
 import type { NewScreen } from "@/components/templates/new-page";
-import type { Template } from "@/lib/infopanel/templates/kit";
-import type { DataApiValue } from "@/lib/infopanel/sensors";
-import { addToProfile, dataOf, duplicatePanel, isSavedPanel, setAsBackground, useForSelection, useForSelectionBlocked, type StudioBridge } from "./library-actions";
+import { duplicatePanel, isSavedPanel, useForSelection, useForSelectionBlocked, type StudioBridge } from "./library-actions";
 import { LibraryDetail, type DetailAction } from "./library-detail";
 import { PresetDetail } from "./preset-detail";
-import { isPresetItem, presetPrimary, presetSecondary, renamePreset, type PresetContext } from "./preset-actions";
-import { GridView, LibrarySidebar, ShelvesView } from "./library-views";
+import { isPresetItem, renamePreset, type PresetContext } from "./preset-actions";
+import { GridView, ShelvesView } from "./library-views";
+import { LibraryTree } from "./library-tree";
+import { LibraryToolbar } from "./library-toolbar";
+import { primaryOf as primaryFor, secondaryOf as secondaryFor, type ItemActionsContext } from "./item-actions";
 import { openImportDoor } from "@/components/studio/file-doors";
 import { AddFilesButton } from "./add-files-button";
-import { optimiseItem } from "./optimise";
 import { FontsView } from "./fonts-view";
 import { ProfileAssets, type ProfileAssetsProps } from "./profile-assets";
 import { UploadTray } from "./upload-tray";
 import { useAdoptUploads } from "./adopt-uploads";
 import { DeleteSelectedDialog, RemoveItemDialog, RemoveManyDialog } from "./remove-item-dialog";
-import { FILE_KINDS, type RemoveBlock } from "./remove-item";
+import { FILE_KINDS } from "./remove-item";
 import { useMyLibrary } from "./use-my-library";
-import { isComponent } from "@/lib/my-library/component-meta";
+import { useLibraryRemoval } from "./use-library-removal";
 import { isOlderItem } from "@/lib/my-library/item-format";
 import { CONFIG_PANEL, isBuiltinItem } from "@/lib/my-library/config-items";
-import type { ScreenTemplate } from "@/lib/screen-templates/kit";
 import { uid } from "@/lib/layout";
-import { deletePanelPreset, renamePanelPreset } from "@/components/studio/panel-preset-actions";
+import { renamePanelPreset } from "@/components/studio/panel-preset-actions";
 import { LIBRARY_MIME, setActiveLibraryDrag } from "@/lib/my-library/drag";
-import { addComponentZone } from "./library-drop";
 import { useViewportBelow } from "@/hooks/use-viewport-below";
 import { BarFill, BarTitle, PageBar } from "@/components/studio/page-bar";
 import { PaneSheet } from "@/components/studio/pane-sheet";
 import { NARROW_PAGE_WIDTH } from "@/components/studio/studio-layout";
+import { ContextTip } from "@/components/studio/context-tip";
+import { LIBRARY_TIP_KEY } from "@/components/studio/quick-tips";
 import { useHoldZoneShortcuts } from "./use-hold-zone-shortcuts";
 
 export interface LibraryPageProps {
   bridge: StudioBridge;
-  /** A link to a collection ("Edit gauge…"); `seq` makes a repeat count. */
-  request?: { collection: CollectionId; seq: number };
+  /** A link to a node ("Edit gauge…") and/or an action (the palette's Clean up); `seq` makes a repeat count. */
+  request?: { collection?: CollectionId; action?: LibraryAction; seq: number };
   /** The look the selected widget has of its own (a Style's "Update from selection"); null = nothing selected. */
   selectionStyle: ModuleSettings | null;
   /** The "Themes, palettes and skins are in Theme" row. */
@@ -124,29 +103,31 @@ export interface LibraryPageProps {
   assets: Omit<ProfileAssetsProps, "onSaveToLibrary" | "onUse" | "useBlocked" | "tiledSrc">;
 }
 
+/** The nodes whose grid starts with the upload tile: what you added yourself. */
+const UPLOAD_NODES: readonly CollectionId[] = ["yours", "images", "videos"];
+
 export default function LibraryPage(p: LibraryPageProps) {
   const toast = useToast();
   const lib = useMyLibrary(p.bridge.config);
   const sensors = useSensorCatalog().sensors;
-  /** The edited screen's canvas files, in place of the collections (a button in the header). */
+  /** The edited screen's canvas files, in place of the grid (a button in the toolbar). */
   const [showFiles, setShowFiles] = useState(false);
   /** The "Used by" filter: a screen id, "" = any screen. */
   const [usedBy, setUsedBy] = useState("");
   const [view, setView] = useState<"grid" | "shelves">("grid");
-  const [collection, setCollection] = useState<CollectionId>("all");
+  // A link's node wins; else the node last used (All yours the first time).
+  const [collection, setCollection] = useState<CollectionId>(() => p.request?.collection ?? readNode());
   const [query, setQuery] = useState("");
   const [tag, setTag] = useState<string | null>(null);
   const [sort, setSort] = useState<SortId>("recent");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ item: LibraryItem; x: number; y: number } | null>(null);
-  const [confirmRemove, setConfirmRemove] = useState<LibraryItem | null>(null);
-  /** The Not used collection's "Remove all…", waiting for its confirm. */
-  const [confirmMany, setConfirmMany] = useState<LibraryItem[] | null>(null);
   /** The cards ticked for a multi-delete (in the order ticked), and Select mode, where a click ticks. */
   const [picked, setPicked] = useState<string[]>([]);
   const [selectMode, setSelectMode] = useState(false);
-  /** The multi-delete waiting for its confirm. */
-  const [confirmPicked, setConfirmPicked] = useState<DeletePlan | null>(null);
+  const [cleanupOpen, setCleanupOpen] = useState(false);
+  /** An action a link asked for, waiting for the items to load. */
+  const [pending, setPending] = useState<LibraryAction>();
   /** The item whose name field takes focus (Rename from the menu). */
   const [renameId, setRenameId] = useState<string | null>(null);
   // The studio's config as it is now, read when a removal decides which files to delete.
@@ -185,16 +166,19 @@ export default function LibraryPage(p: LibraryPageProps) {
   const shown = sortItems(tag ? base.filter((i) => tagsOf(i).includes(tag)) : base, sort);
   const selected = lib.items.find((i) => i.id === selectedId) ?? null;
 
-  const pickCollection = (id: CollectionId) => {
+  const pickCollection = (id: CollectionId, remember = true) => {
     setShowFiles(false);
     setCollection(id);
     setPicked([]);
     setQuery("");
     setTag(null);
     if (id !== "all") setView("grid");
+    if (remember) writeNode(id);
   };
   useEffect(() => {
-    if (p.request) pickCollection(p.request.collection);
+    if (!p.request) return;
+    if (p.request.collection) pickCollection(p.request.collection, false);
+    setPending(p.request.action);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.request?.seq]);
   /** Files chosen on the grid's upload tile: the Import door detects them. */
@@ -207,14 +191,6 @@ export default function LibraryPage(p: LibraryPageProps) {
     if (next.length === 0 || !mod.range) setSelectedId(item.id);
   };
 
-  const open = (item: LibraryItem) => {
-    setSelectedId(item.id);
-    if (item.kind === "font" && !isBuiltinItem(item)) return pickCollection("fonts");
-    if (item.kind === "font") return;
-    const primary = primaryOf(item);
-    if (primary && !primary.disabled) primary.run();
-  };
-
   const presetCtx: PresetContext = {
     bridge,
     selectionStyle: p.selectionStyle,
@@ -225,39 +201,6 @@ export default function LibraryPage(p: LibraryPageProps) {
     },
   };
 
-  function primaryOf(item: LibraryItem): DetailAction | null {
-    switch (item.kind) {
-      case "image":
-      case "video":
-        return { label: "Set as background", icon: Wallpaper, run: () => setAsBackground(bridge, item) };
-      case "gauge":
-        return { label: "Open in editor", icon: Gauge, run: () => p.onOpenGauge(item.id) };
-      case "canvas":
-        return isComponent(item)
-          ? { label: "Place on this page", icon: Plus, run: () => void addComponentZone(bridge, item) }
-          : { label: "Edit profile", icon: MonitorPlay, run: () => p.onEditCanvas(item) };
-      case "style":
-      case "wpreset":
-        return presetPrimary(item, presetCtx);
-      case "template": {
-        const t = item.data as ScreenTemplate;
-        return { label: "New screen from this", icon: MonitorPlay, run: () => p.onNewScreen(t.id, t.variants?.[0]?.id ?? ""), title: "Opens the New screen page on this template" };
-      }
-      case "panel":
-        return { label: "Add to screen", icon: Plus, run: () => void addToProfile(bridge, item) };
-      case "font":
-        return isBuiltinItem(item) ? null : { label: "Show font", icon: Type, run: () => pickCollection("fonts") };
-      case "ptemplate": {
-        const t = item.data as Template;
-        return { label: "New InfoPanel profile from this", icon: MonitorPlay, run: () => p.onNewProfile(t.id, t.variants[0]?.id ?? ""), title: "Opens the New page on this template" };
-      }
-      case "svg":
-        return { label: "Add to canvas", icon: Plus, run: () => void addToProfile(bridge, item) };
-      default:
-        return null;
-    }
-  }
-
   /** A built-in or saved panel's copy: a new saved panel in the config (one undo step), selected. */
   const duplicateConfigPanel = (item: LibraryItem) => {
     const id = uid("panel");
@@ -266,165 +209,76 @@ export default function LibraryPage(p: LibraryPageProps) {
     toast(`Saved ${item.name} copy to your panels`);
   };
 
-  function secondaryOf(item: LibraryItem): DetailAction[] {
-    if (isPresetItem(item)) return presetSecondary(item, presetCtx);
-    // There is no store of your own templates: a screen template's copy is a new screen in Screens.
-    if (item.kind === "template") {
-      const t = item.data as ScreenTemplate;
-      return [
-        {
-          label: "Duplicate",
-          icon: Copy,
-          title: "Adds a new screen made from this template to Screens. The template itself stays as it is.",
-          run: () => p.onAddScreen(instantiateScreen(t, { name: `${t.name} copy`, width: t.size.width, height: t.size.height, variant: t.variants?.[0]?.id, sensors: sensors as unknown as Record<string, DataApiValue> })),
-        },
-      ];
-    }
-    if (isBuiltinItem(item) && (item.kind === "ptemplate" || item.kind === "font")) return [];
-    if (item.kind === "panel" && isConfigItem(item)) return [{ label: "Duplicate", icon: Copy, run: () => duplicateConfigPanel(item), title: "A saved copy to change" }];
-    const out: DetailAction[] = [];
-    if (item.kind === "image") out.push({ label: "Add to canvas", icon: Plus, run: () => void addToProfile(bridge, item) });
-    if (item.kind === "video") out.push({ label: "Add to canvas", icon: Plus, run: () => {}, disabled: true, title: "A video plays as the background, or in a canvas zone (drag it into the canvas editor)" });
-    out.push({
-      label: "Duplicate",
-      icon: Copy,
-      run: () =>
-        void lib.duplicate(item).then(
-          (copy) => copy && setSelectedId(copy.id),
-          (e: Error) => toast(`Not duplicated: ${e.message}`),
-        ),
-      title: "Duplicate as variant: an independent copy to change",
-    });
-    if (item.kind === "image" && !["svg", "gif"].includes(String((item.meta as { type?: string }).type)))
-      out.push({
-        label: "Optimize",
-        icon: ImageDown,
-        run: () =>
-          void optimiseItem(item).then(
-            (r) => {
-              if (!r) return toast("Already as small as it gets: kept as is");
-              void lib.update(item, { files: [r.id], meta: { ...item.meta, ...r.meta } }).then(() => toast(`Optimized: saved ${formatBytes(r.saved)}`));
-            },
-            (e: Error) => toast(`Not optimized: ${e.message}`),
-          ),
-      });
-    if (item.kind === "gauge")
-      out.push({
-        label: "Export .gauge.json",
-        icon: Download,
-        run: () =>
-          void dataOf(item).then(
-            (raw) => {
-              const spec = gaugeDataOf(raw)?.vector;
-              if (spec) downloadSpec(item.name, spec);
-              else toast("An image sequence has no spec to export");
-            },
-            (e: Error) => toast(`Not exported: ${e.message}`),
-          ),
-      });
-    if (item.kind === "canvas") {
-      out.push({ label: "Export…", icon: Download, run: () => p.onExportCanvas(item) });
-      if (!isComponent(item)) out.push({ label: "Add to this page…", icon: FolderInput, run: () => p.onImport({ canvasId: item.id }, "zone") });
-    }
-    return out;
-  }
+  const actions: ItemActionsContext = {
+    bridge,
+    lib,
+    toast,
+    sensors,
+    presetCtx,
+    pickCollection,
+    select: setSelectedId,
+    duplicateConfigPanel,
+    onOpenGauge: p.onOpenGauge,
+    onEditCanvas: p.onEditCanvas,
+    onNewScreen: p.onNewScreen,
+    onNewProfile: p.onNewProfile,
+    onAddScreen: p.onAddScreen,
+    onExportCanvas: p.onExportCanvas,
+    onImport: p.onImport,
+  };
+  const primaryOf = (item: LibraryItem) => primaryFor(item, actions);
+  const secondaryOf = (item: LibraryItem) => secondaryFor(item, actions);
 
-  /** A saved panel goes from the config (one undo step); copies already placed stay. */
-  const deleteSavedPanel = (item: LibraryItem) => {
-    if (selectedId === item.id) setSelectedId(null);
-    p.bridge.setConfig((c) => deletePanelPreset(c, (item.data as { id: string }).id));
-    const undo = p.bridge.undo;
-    toast(`Deleted ${item.name}`, undo ? { action: { label: "Undo", onClick: undo }, ms: 8000 } : undefined);
+  const open = (item: LibraryItem) => {
+    setSelectedId(item.id);
+    if (item.kind === "font" && !isBuiltinItem(item)) return pickCollection("fonts");
+    if (item.kind === "font") return;
+    const primary = primaryOf(item);
+    if (primary && !primary.disabled) primary.run();
   };
-  const askRemove = (item: LibraryItem) => {
-    // Delete on a ticked card deletes the whole ticked set.
-    if (picked.length > 1 && picked.includes(item.id)) return askDeletePicked();
-    if (isSavedPanel(item)) return deleteSavedPanel(item);
-    if (!isConfigItem(item)) setConfirmRemove(item);
-  };
-  const keptWhy = (_why: RemoveBlock) => "a screen uses its file. Take it off the screen first";
-  const remove = (item: LibraryItem) => {
-    // The live config: it may hold a file the saved config doesn't yet.
-    lib.remove(item, () => JSON.stringify(configRef.current)).then(
-      ({ deleted, kept, refused }) => {
-        if (refused) return toast(`Kept ${item.name}: ${keptWhy(refused)}`);
-        if (selectedId === item.id) setSelectedId(null);
-        toast(
-          kept > 0
-            ? `Removed ${item.name}; ${kept} of its files could not be deleted`
-            : `Removed ${item.name}${deleted === 0 ? "" : deleted === 1 ? " and its file" : ` and its ${deleted} files`}`,
-        );
-      },
-      (e: Error) => toast(`Not removed: ${e.message}`),
-    );
-  };
-  /** Remove each in turn; one whose file a screen uses stays (checked again here, on the live config). */
-  const removeEach = async (items: readonly LibraryItem[]) => {
-    let removed = 0;
-    let stayed = 0;
-    let failed = 0;
-    for (const item of items) {
-      try {
-        const r = await lib.remove(item, () => JSON.stringify(configRef.current));
-        if (r.refused) stayed++;
-        else removed++;
-      } catch {
-        failed++;
-      }
-    }
-    if (selectedId && items.some((i) => i.id === selectedId)) setSelectedId(null);
-    return { removed, stayed, failed };
-  };
-  const summary = (verb: string, r: { removed: number; stayed: number; failed: number }) =>
-    [`${verb} ${r.removed} item${r.removed === 1 ? "" : "s"}`, r.stayed && `${r.stayed} kept: a screen uses ${r.stayed === 1 ? "its file" : "their files"}`, r.failed && `${r.failed} could not be removed; try again`].filter(Boolean).join("; ");
-  const removeMany = async (items: readonly LibraryItem[]) => toast(summary("Removed", await removeEach(items)));
-  /** The multi-delete: saved Styles and panels from the config in one edit, the rest through the Library's remove. */
-  const deletePicked = async (items: readonly LibraryItem[]) => {
-    const own = items.filter(isSavedInConfig);
-    if (own.length > 0) p.bridge.setConfig((c) => deleteConfigItems(c, own));
-    const r = await removeEach(items.filter((i) => !isSavedInConfig(i)));
-    setPicked([]);
-    toast(summary("Deleted", { ...r, removed: r.removed + own.length }));
-  };
-  const askDeletePicked = () => setConfirmPicked(planDelete(picked.map((id) => index.items.find((i) => i.id === id)).filter((i): i is LibraryItem => !!i), used));
+
+  const removal = useLibraryRemoval({
+    lib,
+    toast,
+    setConfig: p.bridge.setConfig,
+    undo: p.bridge.undo,
+    configRef,
+    items: index.items,
+    used,
+    selectedId,
+    setSelectedId,
+    picked,
+    setPicked,
+  });
+  const { askRemove, askDeletePicked, deleteSavedPanel } = removal;
 
   function menuEntries(item: LibraryItem): ContextMenuEntry[] {
     const entry = (a: DetailAction): ContextMenuEntry => ({ id: a.label, label: a.label, icon: <a.icon />, disabled: a.disabled, onSelect: a.run });
     const primary = primaryOf(item);
-    const actions = [...(primary ? [entry(primary)] : []), ...secondaryOf(item).map(entry)];
-    if (isSavedPanel(item))
-      return [
-        ...actions,
-        "separator" as const,
-        {
-          id: "rename",
-          label: "Rename",
-          icon: <Pencil />,
-          onSelect: () => {
-            setSelectedId(item.id);
-            setRenameId(item.id);
-          },
-        },
-        { id: "remove", label: "Delete", icon: <Trash2 />, hint: "Del", danger: true, onSelect: () => deleteSavedPanel(item) },
-      ];
-    if (isConfigItem(item)) return actions;
-    return [
-      ...actions,
-      ...(actions.length ? ["separator" as const] : []),
-      {
-        id: "rename",
-        label: "Rename",
-        icon: <Pencil />,
-        onSelect: () => {
-          setSelectedId(item.id);
-          setRenameId(item.id);
-        },
+    const list = [...(primary ? [entry(primary)] : []), ...secondaryOf(item).map(entry)];
+    const rename: ContextMenuEntry = {
+      id: "rename",
+      label: "Rename",
+      icon: <Pencil />,
+      onSelect: () => {
+        setSelectedId(item.id);
+        setRenameId(item.id);
       },
+    };
+    if (isSavedPanel(item)) return [...list, "separator" as const, rename, { id: "remove", label: "Delete", icon: <Trash2 />, hint: "Del", danger: true, onSelect: () => deleteSavedPanel(item) }];
+    if (isConfigItem(item)) return list;
+    return [
+      ...list,
+      ...(list.length ? ["separator" as const] : []),
+      rename,
       { id: "remove", label: "Remove from library…", icon: <Trash2 />, hint: "Del", danger: true, onSelect: () => askRemove(item) },
     ];
   }
 
   const c = cleanupCounts(index);
+  const older = lib.items.filter(isOlderItem);
+  /** Every unused image, video and SVG; the remove rechecks each file, and a used one stays. */
+  const unusedFiles = index.items.filter((i) => FILE_KINDS.has(i.kind) && !isUsed(i, index));
   const firstGroup = index.duplicates[0];
   const attention = [
     ...(firstGroup
@@ -484,7 +338,6 @@ export default function LibraryPage(p: LibraryPageProps) {
     );
   };
 
-  const older = lib.items.filter(isOlderItem);
   /** Rewrite older items in today's format, each backed up first. */
   const updateFormat = (items: readonly LibraryItem[]) =>
     void lib.updateFormat(items).then(({ updated, failed }) => {
@@ -493,16 +346,29 @@ export default function LibraryPage(p: LibraryPageProps) {
       else toast(`${updated > 0 ? `${done}. ` : ""}Not updated, as ${failed.length === 1 ? "it" : "they"} couldn’t be read: ${failed.join(", ")}`);
     });
 
-  const title = searching ? `Results for “${query.trim()}”` : (COLLECTIONS.find((x) => x.id === collection)?.label ?? "All items");
+  // What a link or the palette asked for beside a node, once the items are in.
+  useEffect(() => {
+    if (!pending || lib.loading) return;
+    setPending(undefined);
+    if (pending === "cleanup") setCleanupOpen(true);
+    else if (pending === "select") setSelectMode(true);
+    else if (pending === "update-older") {
+      if (older.length > 0) updateFormat(older);
+      else toast("No older versions to update");
+    } else if (unusedFiles.length > 0) removal.askRemoveMany(unusedFiles);
+    else toast("No unused files to remove");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending, lib.loading]);
+
+  const title = searching ? `Results for “${query.trim()}”` : labelOf(collection);
   // First run: the grid's wide upload tile fills the page; the view choice is kept for when items exist.
   const empty = !lib.loading && lib.items.every(isConfigItem);
   const fonts = !searching && collection === "fonts" && !showFiles;
-  const uploads = collection === "all" || collection === "media" || COLLECTIONS.some((c) => c.id === collection && c.parent === "media");
-  // Not used: the files shown (images, videos, SVGs) can go together; the remove rechecks each file, and a used one stays.
+  // Not used: the files shown can go together; the remove rechecks each file, and a used one stays.
   const removable = !searching && collection === "unused" ? shown.filter((i) => FILE_KINDS.has(i.kind) && !isUsed(i, index)) : [];
   const notUsedAction =
     !searching && collection === "unused"
-      ? { label: "Remove these files…", disabled: removable.length === 0, title: "Remove the images, videos and SVGs shown here: a file a screen uses stays", onRun: () => setConfirmMany(removable) }
+      ? { label: "Remove these files…", disabled: removable.length === 0, title: "Remove the images, videos and SVGs shown here: a file a screen uses stays", onRun: () => removal.askRemoveMany(removable) }
       : undefined;
 
   return (
@@ -536,181 +402,133 @@ export default function LibraryPage(p: LibraryPageProps) {
             </button>
           )}
         </label>
-        {!empty && !showFiles && (
-          <Segmented
-            label="View"
-            value={view}
-            onChange={(id) => {
-              setView(id);
-              if (id === "shelves") setCollection("all");
-            }}
-            options={(
-              [
-                ["grid", "Grid", LayoutGrid],
-                ["shelves", "Shelves", Rows3],
-              ] as const
-            ).map(([id, label, Icon]) => ({
-              value: id,
-              title: label,
-              label: (
-                <span className="flex items-center gap-1.5">
-                  <Icon className="h-3.5 w-3.5" />
-                  <span className="max-xl:sr-only">{label}</span>
-                </span>
-              ),
-            }))}
-            className="h-(--ui-h-field) items-center"
-          />
-        )}
-        <select
-          aria-label="Used by"
-          value={usedBy}
-          onChange={(e) => {
-            setUsedBy(e.target.value);
-            setShowFiles(false);
-          }}
-          className="h-(--ui-h-field) min-w-26 max-w-50 shrink truncate whitespace-nowrap rounded-ui-md border border-ui-default bg-ui-panel px-2.5 text-body text-ui-2"
-        >
-          <option value="">Used by any screen</option>
-          {p.bridge.config.profiles.map((s) => (
-            <option key={s.id} value={s.id}>
-              Used by {s.name}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          aria-pressed={showFiles}
-          onClick={() => setShowFiles((on) => !on)}
-          title="The files its canvases use: replace and optimize them"
-          className={cn("flex h-(--ui-h-field) min-w-22 max-w-55 shrink items-center gap-1.5 rounded-ui-md border border-ui-default px-3 text-body text-ui-1 hover:bg-ui-hover", showFiles && "bg-ui-active")}
-        >
-          <FolderInput className="h-4 w-4 shrink-0" />
-          <span className="truncate">Canvas files<span className="max-xl:hidden"> · {p.profileName}</span></span>
-        </button>
         <BarFill />
         <AddFilesButton />
       </PageBar>
       <div className="relative flex min-h-0 flex-1 max-sm:flex-col">
-        {showFiles ? (
-          <ProfileAssets
-            {...p.assets}
-            onSaveToLibrary={(files) => lib.addFiles(files)}
-            tiledSrc={tiledSrc}
-            onUse={(file) => file.url && useForSelection(bridge, file.name, file.url)}
-            useBlocked={useForSelectionBlocked(p.bridge.selection)}
+        {!showFiles && <LibraryTree active={searching ? null : collection} counts={counts} onPick={pickCollection} onOpenTheme={p.onOpenTheme} />}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <LibraryToolbar
+            mode={showFiles ? "files" : fonts ? "fonts" : "items"}
+            title={showFiles ? "Canvas files" : title}
+            count={shown.length}
+            hint={searching || showFiles ? undefined : hintOf(collection)}
+            view={view}
+            onView={(id) => {
+              setView(id);
+              if (id === "shelves") setCollection("all");
+            }}
+            filter={{ tags, tag, onTag: setTag, usedBy, onUsedBy: setUsedBy, screens: p.bridge.config.profiles.map((s) => ({ id: s.id, name: s.name })) }}
+            cleanup={{
+              model: { ...c, older: older.length, removable: unusedFiles.length },
+              open: cleanupOpen,
+              onOpenChange: setCleanupOpen,
+              onPick: pickCollection,
+              onUpdateOlder: () => updateFormat(older),
+              onRemoveUnused: () => removal.askRemoveMany(unusedFiles),
+            }}
+            showFiles={showFiles}
+            onToggleFiles={() => setShowFiles((on) => !on)}
+            profileName={p.profileName}
+            sort={sort}
+            onSort={setSort}
+            selectMode={selectMode}
+            onSelectMode={(on) => {
+              setSelectMode(on);
+              if (!on) setPicked([]);
+            }}
+            picked={picked.length}
+            onPickAll={() => setPicked(shown.map((i) => i.id))}
+            onClearPicked={() => setPicked([])}
+            onDeletePicked={askDeletePicked}
+            action={notUsedAction}
           />
-        ) : (
-          <>
-            <LibrarySidebar active={searching || showFiles ? null : collection} counts={counts} onPick={pickCollection} onOpenTheme={p.onOpenTheme} />
-            {fonts ? (
+          {showFiles ? (
+            <div className="flex min-h-0 flex-1">
+              <ProfileAssets
+                {...p.assets}
+                onSaveToLibrary={(files) => lib.addFiles(files)}
+                tiledSrc={tiledSrc}
+                onUse={(file) => file.url && useForSelection(bridge, file.name, file.url)}
+                useBlocked={useForSelectionBlocked(p.bridge.selection)}
+              />
+            </div>
+          ) : fonts ? (
+            <div className="flex min-h-0 flex-1">
               <FontsView fonts={collectionItems("fonts", index)} library={lib} zones={p.assets.zones} setConfig={p.assets.setConfig} onSelectItems={p.assets.onSelectUses} />
-            ) : (
-              <>
-                <div className="flex min-w-0 flex-1 flex-col">
-                  {lib.error && (
-                    <div role="alert" className="m-4 rounded-lg border border-ui-danger/40 bg-ui-danger/10 px-3 py-2 text-body text-ui-2">
-                      {lib.error}
-                    </div>
-                  )}
-                  {older.length > 0 && (
-                    <div role="status" className="mx-4 mt-4 flex items-center gap-3 rounded-lg border border-ui-warn/40 bg-ui-warn/10 px-3 py-2 text-body text-ui-2">
-                      <span className="min-w-0 flex-1">
-                        {older.length === 1 ? "1 item was" : `${older.length} items were`} saved by an older version. {older.length === 1 ? "It works" : "They work"} as{" "}
-                        {older.length === 1 ? "it is" : "they are"}; Update saves {older.length === 1 ? "it" : "them"} in today&rsquo;s format and keeps a copy of {older.length === 1 ? "it" : "each"} as it was.
-                      </span>
-                      <button type="button" onClick={() => updateFormat(older)} className="h-(--ui-h-control) shrink-0 rounded-ui-md border border-ui-default px-2.5 text-caption text-ui-1 hover:bg-ui-hover">
-                        {older.length === 1 ? "Update" : "Update all"}
-                      </button>
-                    </div>
-                  )}
-                  {view === "shelves" && !searching && !empty ? (
-                    <ShelvesView
-                      index={index}
-                      shelves={shelves}
-                      attention={attention}
-                      selectedId={selectedId}
-                      onSelect={(i) => setSelectedId(i.id)}
-                      onOpen={open}
-                      onMenu={(item, x, y) => setMenu({ item, x, y })}
-                      onRemove={askRemove}
-                      onSeeAll={pickCollection}
-                    />
-                  ) : (
-                    <GridView
-                      title={title}
-                      items={shown}
-                      index={index}
-                      tags={tags}
-                      tag={tag}
-                      onTag={setTag}
-                      sort={sort}
-                      onSort={setSort}
-                      showCleanup={!searching && collection === "all"}
-                      onCollection={pickCollection}
-                      selectedId={selectedId}
-                      picked={picked}
-                      selectMode={selectMode}
-                      onSelectMode={(on) => {
-                        setSelectMode(on);
-                        if (!on) setPicked([]);
-                      }}
-                      onPickAll={() => setPicked(shown.map((i) => i.id))}
-                      onClearPicked={() => setPicked([])}
-                      onDeletePicked={askDeletePicked}
-                      onSelect={clickCard}
-                      onOpen={open}
-                      onMenu={(item, x, y) => setMenu({ item, x, y })}
-                      onRemove={askRemove}
-                      onFiles={addFiles}
-                      searching={searching}
-                      empty={empty}
-                      uploadTile={uploads && !usedBy}
-                      hint={searching ? undefined : hintOf(collection)}
-                      action={notUsedAction}
-                    />
-                  )}
-                </div>
-                {picked.length > 1 ? (
-                  <aside aria-label="Selection" className="flex w-80 shrink-0 flex-col items-center justify-center gap-3 border-l border-ui-subtle bg-ui-panel p-6 text-center text-body text-ui-3 max-sm:w-full">
-                    <ListChecks className="h-5 w-5" />
-                    {picked.length} items selected
-                    <button
-                      type="button"
-                      onClick={askDeletePicked}
-                      className="flex h-(--ui-h-field) items-center gap-1.5 rounded-ui-md border border-ui-danger/50 px-3 text-ui-danger hover:bg-ui-danger/10"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                      Delete…
-                    </button>
-                    <button type="button" onClick={() => setPicked([])} className="text-caption text-ui-4 hover:text-ui-1">
-                      Clear selection
-                    </button>
-                  </aside>
-                ) : selected ? (
-                  narrow ? (
-                    <PaneSheet label="Item details" onClose={() => setSelectedId(null)}>
-                      {detail(selected, true)}
-                    </PaneSheet>
-                  ) : (
-                    detail(selected, false)
-                  )
-                ) : (
-                  !narrow && (
-                    <aside className="flex w-80 shrink-0 flex-col items-center justify-center gap-2 border-l border-ui-subtle bg-ui-panel p-6 text-center text-body text-ui-4">
-                      <Eye className="h-5 w-5" />
-                      Select an item to see it here. Drag a card onto the canvas to place a copy.
-                    </aside>
-                  )
+            </div>
+          ) : (
+            <div className="flex min-h-0 flex-1">
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                {lib.error && (
+                  <div role="alert" className="m-4 rounded-lg border border-ui-danger/40 bg-ui-danger/10 px-3 py-2 text-body text-ui-2">
+                    {lib.error}
+                  </div>
                 )}
-              </>
-            )}
-          </>
-        )}
+                {!searching && <ContextTip text="Drag a card onto the canvas to place a copy." storageKey={LIBRARY_TIP_KEY} />}
+                {view === "shelves" && !searching && !empty ? (
+                  <ShelvesView
+                    index={index}
+                    shelves={shelves}
+                    attention={attention}
+                    selectedId={selectedId}
+                    onSelect={(i) => setSelectedId(i.id)}
+                    onOpen={open}
+                    onMenu={(item, x, y) => setMenu({ item, x, y })}
+                    onRemove={askRemove}
+                    onSeeAll={pickCollection}
+                  />
+                ) : (
+                  <GridView
+                    title={title}
+                    items={shown}
+                    index={index}
+                    selectedId={selectedId}
+                    picked={picked}
+                    selectMode={selectMode}
+                    onSelect={clickCard}
+                    onOpen={open}
+                    onMenu={(item, x, y) => setMenu({ item, x, y })}
+                    onRemove={askRemove}
+                    onFiles={addFiles}
+                    searching={searching}
+                    empty={empty}
+                    uploadTile={UPLOAD_NODES.includes(collection) && !usedBy}
+                  />
+                )}
+              </div>
+              {picked.length > 1 ? (
+                <aside aria-label="Selection" className="flex w-80 shrink-0 flex-col items-center justify-center gap-3 border-l border-ui-subtle bg-ui-panel p-6 text-center text-body text-ui-3 max-sm:w-full">
+                  <ListChecks className="h-5 w-5" />
+                  {picked.length} items selected
+                  <button
+                    type="button"
+                    onClick={askDeletePicked}
+                    className="flex h-(--ui-h-field) items-center gap-1.5 rounded-ui-md border border-ui-danger/50 px-3 text-ui-danger hover:bg-ui-danger/10"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    Delete…
+                  </button>
+                  <button type="button" onClick={() => setPicked([])} className="text-caption text-ui-4 hover:text-ui-1">
+                    Clear selection
+                  </button>
+                </aside>
+              ) : selected ? (
+                narrow ? (
+                  <PaneSheet label="Item details" onClose={() => setSelectedId(null)}>
+                    {detail(selected, true)}
+                  </PaneSheet>
+                ) : (
+                  detail(selected, false)
+                )
+              ) : null}
+            </div>
+          )}
+        </div>
         {menu && <ContextMenu x={menu.x} y={menu.y} entries={menuEntries(menu.item)} onClose={() => setMenu(null)} />}
-        <RemoveItemDialog item={confirmRemove} onClose={() => setConfirmRemove(null)} onRemove={remove} />
-        <DeleteSelectedDialog plan={confirmPicked} onClose={() => setConfirmPicked(null)} onDelete={(items) => void deletePicked(items)} />
-        <RemoveManyDialog items={confirmMany} onClose={() => setConfirmMany(null)} onRemove={(items) => void removeMany(items)} />
+        <RemoveItemDialog item={removal.confirmRemove} onClose={removal.closeRemove} onRemove={removal.remove} />
+        <DeleteSelectedDialog plan={removal.confirmPicked} onClose={removal.closePicked} onDelete={(items) => void removal.deletePicked(items)} />
+        <RemoveManyDialog items={removal.confirmMany} onClose={removal.closeMany} onRemove={(items) => void removal.removeMany(items)} />
         <UploadTray rows={lib.uploads} onClear={lib.clearUploads} onShow={(id) => setSelectedId(id)} />
         {dragging && (
           <div
