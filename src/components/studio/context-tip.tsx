@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import { Kbd } from "@/components/ui/kbd";
-import { dismissTips, tipsDismissed } from "./quick-tips";
+import { dismissTips, TIPS_KEY, tipsDismissed } from "./quick-tips";
+import { useTipTurn } from "./tip-turn";
 
 /** A tip line; a lone `?` becomes a keycap. */
 function TipLine({ text }: { text: string }) {
@@ -17,10 +18,14 @@ function TipLine({ text }: { text: string }) {
   );
 }
 
-/** A hint beside the control it explains; dismissing it is remembered, once, for every tip (or under its own `storageKey`). */
+/**
+ * A hint beside the control it explains; dismissing it is remembered under its `storageKey` (else the shared key). Only one tip
+ * shows at a time (`useTipTurn`): the next waits until this one is dismissed or its panel closes.
+ */
 export function ContextTip({ text, storageKey }: { text: string; storageKey?: string }) {
   const [open, setOpen] = useState(() => !tipsDismissed(undefined, storageKey));
-  if (!open) return null;
+  const turn = useTipTurn(storageKey ?? TIPS_KEY, open);
+  if (!turn) return null;
   return (
     <div data-testid="context-tip" className="mx-3.5 my-2 flex items-start gap-2 font-ui text-micro leading-[1.6] text-ui-soft">
       <span className="min-w-0 flex-1">

@@ -44,13 +44,11 @@ export function PageHeader({ name, entries }: { name: string; entries?: ContextM
   );
 }
 
-/** The help under Snap items to grid, as it is on or off. */
+/** The one line under Snap items to grid, as it is on or off (widgets always snap; Alt flips it while dragging). */
 export const snapNote = (on: boolean) =>
-  on
-    ? "Widgets always snap to cells and never overlap. Items and elements snap too; hold Alt to place them freely, on top of widgets if you like."
-    : "Items and elements move to the pixel; hold Alt to snap one to cells. Widgets still always snap.";
+  on ? "Widgets always snap. Hold Alt while dragging to place an item freely." : "Items move to the pixel. Hold Alt while dragging to snap one.";
 
-/** GRID: the Snap items to grid switch (one undo step), the Alt hint and what it means. */
+/** GRID: the Snap items to grid switch (one undo step) and one line on what it means. */
 export function SnapSection({ snapItems, onSnapItems }: { snapItems: boolean; onSnapItems: (on: boolean) => void }) {
   return (
     <section className="flex flex-col gap-2 border-b border-ui-subtle px-3.5 py-3">
@@ -59,10 +57,6 @@ export function SnapSection({ snapItems, onSnapItems }: { snapItems: boolean; on
         <Grid3x3 className="h-4.25 w-4.25 shrink-0 text-ui-3" strokeWidth={1.75} />
         <span className="flex-1 text-caption font-medium text-ui-1">Snap items to grid</span>
         <Toggle checked={snapItems} onChange={onSnapItems} label="Snap items to grid" />
-      </div>
-      <div className="flex items-center gap-1.5 text-micro text-ui-3">
-        <kbd className="rounded-4 border border-b-2 border-ui-strong px-1.5 py-px font-ui-mono text-nano text-ui-1">Alt</kbd>
-        <span>hold while dragging an item or element to place it freely</span>
       </div>
       <p className="text-pretty text-micro leading-[1.5] text-ui-4">{snapNote(snapItems)}</p>
     </section>
