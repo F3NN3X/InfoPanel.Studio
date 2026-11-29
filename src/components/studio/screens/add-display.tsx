@@ -1,11 +1,13 @@
 import { Copy, Maximize, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PopoverParts } from "@/components/ui/popover";
-import { kioskAddress, serverOrigin, useCopyKioskAddress } from "./kiosk-address";
+import { useToast } from "@/components/ui/toast";
+import { kioskAddress, serverOrigin } from "./kiosk-address";
+import { copyKioskAddress } from "./palette-actions";
 
 /** "Add display": a button that opens a popover with the kiosk address, a Copy button, the other-device hint and Open kiosk view. */
 export function AddDisplay({ onOpenKioskView }: { onOpenKioskView: () => void }) {
-  const copy = useCopyKioskAddress();
+  const toast = useToast();
   const address = kioskAddress(serverOrigin());
   return (
     <PopoverParts.Root>
@@ -17,7 +19,7 @@ export function AddDisplay({ onOpenKioskView }: { onOpenKioskView: () => void })
           <span className="min-w-0 flex-1 truncate font-ui-mono text-caption text-ui-2" title={address}>
             {address.replace(/^https?:\/\//, "")}
           </span>
-          <Button small icon={<Copy strokeWidth={1.5} />} onClick={copy}>
+          <Button small icon={<Copy strokeWidth={1.5} />} onClick={() => copyKioskAddress(toast)}>
             Copy
           </Button>
         </div>

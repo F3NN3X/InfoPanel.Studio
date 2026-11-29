@@ -6,7 +6,6 @@ import { previewSnapshot } from "@/lib/preview-data";
 import { BLANK_MODULE } from "@/lib/layout";
 import { blankSensorRule } from "@/lib/alert-presets";
 import { useToast } from "@/components/ui/toast";
-import { moveProfile } from "@/lib/screens/order";
 import { allLocked, lookIdOf } from "@/lib/theme-model";
 import { useFavouriteThemes } from "@/hooks/use-favourite-themes";
 import { appliedThemeId } from "@/lib/theme-favourites";
@@ -21,8 +20,6 @@ import { openExportSheet, openImportDoor, openNewInfoPanel } from "./file-doors"
 import { insertables } from "./insert-panel";
 import { widgetContext, type InspectorContext } from "./inspector-model";
 import { toggleAdvanced } from "./inspector/inspector-prefs";
-import { useCopyKioskAddress } from "./screens/kiosk-address";
-import { withLaunch } from "./screens-model";
 import { zoneDefs } from "./inspector/zone-fields";
 import { panelWidgetActions } from "./panel-widget-actions";
 import { ownStyle } from "./studio-actions";
@@ -84,7 +81,6 @@ export function useStudioCommands({
 }: CommandDeps) {
   const { selected, selectedWidget } = sel;
   const toast = useToast();
-  const copyKioskAddress = useCopyKioskAddress();
   const pages = (config.profiles.find((p) => p.id === profile.id) ?? config.profiles[0]).pages;
   const currentPage = profile.pageId ?? pages[0].id;
   // "Apply theme": at the level Theme is set to, on its screen and page (the current screen until Theme is opened).
@@ -213,14 +209,11 @@ export function useStudioCommands({
       case "import":
         return openImportDoor(action.prefer ? { prefer: action.prefer } : undefined);
       case "copy-kiosk-link":
-        return copyKioskAddress();
-      case "screen-always-open": {
-        const name = config.profiles.find((p) => p.id === action.id)?.name;
-        setConfig((c) => withLaunch(c, action.id));
-        return toast(`The app now always opens ${name ?? "it"}`);
-      }
+        return void import("./screens/palette-actions").then((m) => m.copyKioskAddress(toast));
+      case "screen-always-open":
+        return void import("./screens/palette-actions").then((m) => m.alwaysOpen(setConfig, config, action.id, toast));
       case "screen-move":
-        return setConfig((c) => moveProfile(c, action.id, action.by));
+        return void import("./screens/palette-actions").then((m) => m.moveScreen(setConfig, action.id, action.by));
       case "new-infopanel":
         return openNewInfoPanel();
       case "undo":
