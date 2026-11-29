@@ -8,7 +8,13 @@ describe("saveChip", () => {
   it("is green only while a display shows the screen", () => {
     expect(saveChip(base).tone).toBe("neutral");
     expect(saveChip({ ...base, displays: 1 }).tone).toBe("ok");
-    expect(saveChip({ ...base, displays: 2 }).text).not.toBe(saveChip({ ...base, displays: 1 }).text);
+  });
+
+  it("says only Saved: the live count is in the status card and the page bar, and the tip", () => {
+    expect(saveChip({ ...base, displays: 2 }).text).toBe("Saved");
+    expect(saveChip({ ...base, displays: 1 }).text).toBe("Saved");
+    expect(saveChip({ ...base, displays: 2 }).tip).toContain("live on 2 displays");
+    expect(saveChip({ ...base, displays: 1 }).tip).toContain("live on 1 display.");
   });
 
   it("warns while edits are on their way, whoever is watching", () => {

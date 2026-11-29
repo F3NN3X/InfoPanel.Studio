@@ -51,6 +51,11 @@ const FROZEN_MS = 3500;
 
 // biome-ignore lint/performance/useDomNodeTextContent: Playwright locator.innerText(), the rendered text the user sees, not the DOM property
 const cpuText = (page: Page) => page.locator(`[data-zone-id="${cpuZone}"]`).innerText();
+/** The bottom bar's Live / Frozen button opens its menu; `item` is the entry to pick. */
+const liveMenu = async (page: Page, item: RegExp) => {
+  await page.getByRole("button", { name: /^(Live data|Frozen · )/ }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+};
 const streams = (page: Page) => page.evaluate(() => (window as unknown as { __dataStreams: () => number }).__dataStreams());
 
 test("frozen: the canvas holds still, Refresh moves it, and the studio opens no stream of its own", async ({ page, scratch }) => {
@@ -65,7 +70,7 @@ test("frozen: the canvas holds still, Refresh moves it, and the studio opens no 
 
   // The fake values move every second: some refresh within a few lands on a new one.
   const refreshed = async () => {
-    await page.getByRole("button", { name: /Refresh the snapshot/ }).click();
+    await liveMenu(page, /Refresh the snapshot/);
     return expect.poll(() => cpuText(page), { timeout: 1500 }).not.toBe(held).then(() => true, () => false);
   };
   await expect.poll(refreshed, { timeout: 15_000, intervals: [0] }).toBe(true);
@@ -97,8 +102,9 @@ test("frozen in the studio: a kiosk on the same profile keeps updating", async (
 test("the setting survives a reload; Go live lasts the session only", async ({ page, scratch }) => {
   await openStudio(page, scratch, "frozen");
   await expect(page.getByText(/^Frozen · /)).toBeVisible();
-  await page.getByRole("button", { name: "Go live for this session" }).click();
+  await liveMenu(page, /Go live for this session/);
   await expect(page.getByText(/^Frozen · /)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Live data/ })).toBeVisible();
   await expect.poll(() => streams(page), { timeout: 10_000 }).toBeGreaterThan(0);
   await page.reload();
   await page.getByRole("navigation", { name: "Studio views" }).getByRole("button", { name: /^Edit / }).click();
