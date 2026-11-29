@@ -66,6 +66,8 @@ describe("the inspector's tab row", () => {
 describe("Advanced and the changed dots", () => {
   it("shows Advanced under Style only", () => {
     render(<Host />);
+    // the tab chosen last is remembered across tests: start on Content
+    fireEvent.click(screen.getByRole("tab", { name: /Content/ }));
     expect(screen.queryByRole("button", { name: /^Advanced/ })).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: /Style/ }));
     expect(screen.getByRole("button", { name: /^Advanced/ })).toBeTruthy();
