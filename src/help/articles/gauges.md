@@ -8,20 +8,21 @@ verified: 1.3.0-beta.33
 
 Browse, edit and build gauges: vector gauges that need no frames, image sequences and SVG templates.
 
-## The Gauges view
+## The Gauges tab
 
-Open **Gauges** in the sidebar (your own gauges are also in Library › Gauges, and opening one there brings you here). The header has two tabs, **Gauges** and **Editor**, and the buttons **Import…** (the Import door, which takes `.gauge.json`, SVG and frames `.zip` files) and **New gauge**.
+Open **Widgets** in the sidebar and pick the **Gauges** tab (your own gauges are also in Library › Gauges, and opening one there brings you here). Widgets remembers the tab you used last. The header has the tab pair, **Widgets** and **Gauges**, each with a count; **⋯**, whose **Import a gauge…** opens the Import door (it takes `.gauge.json`, SVG and frames `.zip` files) and whose **Import a widget package…** is for widgets; and **New gauge**. `Ctrl+K` has an entry for each.
 
-The list is in three sections: **Presets**, **In** the current screen, and **My library**. Select a gauge to see its detail pane:
+The tab has three parts:
 
-- **Customize a copy** on a preset, or **Edit** on your own gauge.
-- **Add to canvas**.
-- **Duplicate**.
-- **Export** as `.gauge.json` (or `.gauge-frames.zip` for an image sequence); **Export & back up** has a gauge row too.
+- **Your gauges**, the ones saved in your library. The copies the app kept before it updated a gauge ("(before update)") are not cards: they are behind the **Older versions** link, which opens a short list. **Open** one in the editor, or **Duplicate as a new gauge** to get it back; nothing is overwritten. A gauge whose original is gone is listed too.
+- **Start from a preset**: one row of presets, and **All N** for the rest.
+- A line at the bottom, "N gauges and rings on your screens", with **View where they are**. It opens the list of every gauge and widget ring on every screen and page, each with **Edit gauge** (or **Open widget** for a ring).
+
+Select a gauge to see its details on the right: the preview with play and a slider (or a live sensor), its name, what it is and where it is, and **Placed N times**. **Edit** (**Customize a copy** on a preset) is the main button, then **Add to canvas**. The **⋯** menu holds **Duplicate**, **Export** as `.gauge.json` (or `.gauge-frames.zip` for an image sequence; **Export & back up** has a gauge row too) and, on your own gauges, **Rename** and **Delete from library…**. **Preview with** picks a sensor to look at the gauge with; it is not saved.
 
 ## The editor
 
-The header has **Back to Gauges**, the name, Undo and Redo, Import (the Import door, which saves the file with your gauges and opens it here), Export, **Save as new** (saves a copy named after the gauge) and **Save to library**. A **Start from** strip offers presets.
+The header has **Back to Gauges** (the tab pair is not shown while the editor is open, and the editor stays open when you leave the page), the name, Undo and Redo, Import (the Import door, which saves the file with your gauges and opens it here), Export, **Save as new** (saves a copy named after the gauge) and **Save to library**. A **Start from** strip offers presets.
 
 Vector gauges are built from these parts:
 
