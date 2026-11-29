@@ -1,5 +1,9 @@
-import { Grid3x3, Hand, LayoutPanelLeft, Pin, TriangleAlert, Trash2, Undo2 } from "lucide-react";
+import { useState } from "react";
+import { Copy, Grid3x3, Hand, LayoutPanelLeft, MoreHorizontal, Pin, TriangleAlert, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ContextMenu } from "@/components/ui/context-menu";
+import { IconButton } from "@/components/ui/icon-button";
+import { Tabs } from "@/components/ui/tabs";
 import { SettingRow as UiSettingRow } from "@/components/ui/setting-row";
 import { Toggle } from "@/components/ui/toggle";
 import type { DashboardConfig, MonitorProfile, ProfilePage } from "@/lib/layout";
@@ -30,6 +34,8 @@ interface PinnedInspectorProps {
   /** A grid pin's conflicts: the page widgets under its cells, each with its Move fix. */
   conflicts: readonly PinConflictRow[];
   onFix: (c: PinConflictRow) => void;
+  /** Move every covered widget out from under the pin: one undo step. */
+  onFixAll: (conflicts: readonly PinConflictRow[]) => void;
   /** A grid pin back to the page as a widget, at its cells when they are free. */
   onMoveToPage: () => void;
 }
@@ -49,11 +55,12 @@ const listed = (def: ModuleSetting, values: Record<string, ModuleSettingValue>) 
   !def.hidden && !def.section && !def.optionsFrom && ["boolean", "select", "number", "text"].includes(def.type) && (def.visibleIf?.(values) ?? true);
 
 /**
- * The inspector for a pinned item (mockup 08, the `editor` fixture): Pin (the pages it shows on, its edge, make room or
- * float, its size and inset, the page's own "hide", the copy to the other profiles of its size), the widget's settings,
- * and for a rail its items and what a touch does. Every change is one undo step and saves into the profile's `pinned`.
+ * The inspector for a pinned item (mockup 08, the `editor` fixture; Pin / Widget tabs since declutter D3). Pin: the name, the
+ * pages it shows on, its edge, make room or float, its size and inset, the page's own "hide", and the covered widgets with
+ * Move and Move all; its ⋯ holds Unpin, Use on every profile of this size and Delete. Widget: the widget's settings, and for a
+ * rail its items and what a touch does. Every change is one undo step and saves into the profile's `pinned`.
  */
-export function PinnedInspector({ config, profile, page, item, update, onHidePinned, onCopy, onRemove, onEditRail, conflicts, onFix, onMoveToPage }: PinnedInspectorProps) {
+export function PinnedInspector({ config, profile, page, item, update, onHidePinned, onCopy, onRemove, onEditRail, conflicts, onFix, onFixAll, onMoveToPage }: PinnedInspectorProps) {
   const mod = modules.find((m) => m.id === item.placement.module);
   const values: Record<string, ModuleSettingValue> = Object.fromEntries((mod?.settings ?? []).map((d) => [d.key, item.placement.settings?.[d.key] ?? d.default]));
   const rail = item.placement.module === RAIL_MODULE && isEdgePin(item);
@@ -63,15 +70,59 @@ export function PinnedInspector({ config, profile, page, item, update, onHidePin
   const others = sameSizeProfiles(config, profile).length;
   const setSetting = (key: string, value: ModuleSettingValue) =>
     update((it) => ({ ...it, placement: { ...it.placement, settings: { ...it.placement.settings, [key]: value } } }), `pinned:${item.id}:${key}`);
+  const [tab, setTab] = useState<"pin" | "widget">("pin");
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const hasWidget = mod !== undefined;
+  const shown = tab === "widget" && hasWidget ? "widget" : "pin";
+  const noCopy = others === 0 ? `No other profile is ${profile.width} × ${profile.height}` : undefined;
   return (
     <div className="flex flex-col">
-      <div className="px-4 py-3">
-        <h2 className="truncate text-title font-semibold text-ui-1">{item.name ?? mod?.title ?? item.placement.module}</h2>
-        <p className="text-caption text-ui-3">
-          {mod?.title ?? item.placement.module} · {isEdgePin(item) ? `${item.thickness} px ${item.edge === "left" || item.edge === "right" ? "wide" : "high"}` : `in place · ${cellsText(clampCells(item.at, profile.cols, profile.rows))}`}
-        </p>
+      <div className="flex items-start gap-2 px-4 py-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-title font-semibold text-ui-1">{item.name ?? mod?.title ?? item.placement.module}</h2>
+          <p className="text-caption text-ui-3">
+            {mod?.title ?? item.placement.module} · {isEdgePin(item) ? `${item.thickness} px ${item.edge === "left" || item.edge === "right" ? "wide" : "high"}` : `in place · ${cellsText(clampCells(item.at, profile.cols, profile.rows))}`}
+          </p>
+        </div>
+        <IconButton
+          label="More"
+          aria-haspopup="menu"
+          aria-expanded={menu !== null}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setMenu({ x: r.right - 220, y: r.bottom + 4 });
+          }}
+        >
+          <MoreHorizontal className="h-4 w-4" />
+        </IconButton>
+        {menu && (
+          <ContextMenu
+            x={menu.x}
+            y={menu.y}
+            testId="pinned-inspector-menu"
+            // Unpin puts the widget back on the page; only Delete removes it (the owner: an unpinned widget must not vanish).
+            entries={[
+              { id: "unpin", label: "Unpin", icon: <Undo2 />, disabled: unpinBlocked(item) !== null, title: unpinBlocked(item) ?? "Back on this page, where it fits", onSelect: onMoveToPage },
+              { id: "copy", label: "Use on every profile of this size", icon: <Copy />, disabled: others === 0, title: noCopy, onSelect: onCopy },
+              "separator",
+              { id: "delete", label: "Delete", icon: <Trash2 />, danger: true, onSelect: onRemove },
+            ]}
+            onClose={() => setMenu(null)}
+          />
+        )}
       </div>
-      <PanelSection id="pinned-pin" title="Pin" icon={Pin}>
+      <Tabs
+        label="Pinned widget"
+        value={shown}
+        onChange={setTab}
+        className="mx-4 gap-3.5"
+        tabClassName="h-8 text-caption"
+        tabs={[
+          { value: "pin", label: "Pin" },
+          { value: "widget", label: "Widget", disabled: !hasWidget, title: hasWidget ? undefined : "This widget has no settings of its own" },
+        ]}
+      />
+      {shown === "pin" && <PanelSection id="pinned-pin" title="Pin" icon={Pin}>
         <TextRow label="Name" value={item.name ?? ""} placeholder={mod?.title} onChange={(name) => update((it) => (name ? { ...it, name } : withoutName(it)), `pinned:${item.id}:name`)} />
         <SegmentedRow
           label="Show on"
@@ -107,6 +158,11 @@ export function PinnedInspector({ config, profile, page, item, update, onHidePin
                   <TriangleAlert aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   {`It covers ${conflicts.length === 1 ? "a widget" : `${conflicts.length} widgets`} on ${conflicts.length === 1 ? "a page" : "its pages"}, drawn under it until moved.`}
                 </p>
+                {conflicts.length > 1 && (
+                  <Button small onClick={() => onFixAll(conflicts)}>
+                    Move all
+                  </Button>
+                )}
                 <ul className="space-y-1">
                   {conflicts.map((c) => (
                     <li key={`${c.pageId}:${c.placementId}`} className="flex items-center justify-between gap-2 text-body">
@@ -124,20 +180,8 @@ export function PinnedInspector({ config, profile, page, item, update, onHidePin
         <UiSettingRow label={`Hide the pinned layer on ${page.name}`}>
           <Toggle checked={page.hidePinned === true} onChange={onHidePinned} label={`Hide the pinned layer on ${page.name}`} />
         </UiSettingRow>
-        <div className="flex flex-wrap gap-2 pt-1">
-          <Button small disabled={others === 0} title={others === 0 ? `No other profile is ${profile.width} × ${profile.height}` : undefined} onClick={onCopy}>
-            Use on every profile of this size
-          </Button>
-          {/* Unpin puts the widget back on the page; only Delete removes it (the owner: an unpinned widget must not vanish). */}
-          <Button small variant="ghost" icon={<Undo2 />} disabled={unpinBlocked(item) !== null} title={unpinBlocked(item) ?? "Back on this page, where it fits"} onClick={onMoveToPage}>
-            Unpin
-          </Button>
-          <Button small variant="ghost" icon={<Trash2 />} onClick={onRemove}>
-            Delete
-          </Button>
-        </div>
-      </PanelSection>
-      {mod && (
+      </PanelSection>}
+      {shown === "widget" && mod && (
         <PanelSection id="pinned-widget" title={rail ? "Rail" : mod.title} icon={LayoutPanelLeft}>
           {(mod.settings ?? []).filter((d) => listed(d, values)).map((def) => (
             <SettingRow key={def.key} def={def} value={values[def.key]} onChange={(v) => setSetting(def.key, v)} sources={null} />
@@ -157,7 +201,7 @@ export function PinnedInspector({ config, profile, page, item, update, onHidePin
           )}
         </PanelSection>
       )}
-      {rail && (
+      {shown === "widget" && rail && (
         <PanelSection id="pinned-touch" title="Touch" icon={Hand}>
           <TouchLine gesture="Tap a page icon" action="Open the page" />
           <TouchLine gesture="Tap Auto or Locked" action="Rotate pages, or stay" />
@@ -165,7 +209,7 @@ export function PinnedInspector({ config, profile, page, item, update, onHidePin
           <p className="text-caption text-ui-3">An item's own tap, hold and double tap are set in Edit rail items.</p>
         </PanelSection>
       )}
-      {item.placement.module === "Keys" && (
+      {shown === "widget" && item.placement.module === "Keys" && (
         <PanelSection id="pinned-keys" title="Keys" icon={Grid3x3}>
           <KeysEditor
             keys={item.placement.keys}
@@ -179,7 +223,7 @@ export function PinnedInspector({ config, profile, page, item, update, onHidePin
           />
         </PanelSection>
       )}
-      {mod && !rail && (
+      {shown === "widget" && mod && !rail && (
         <PanelSection id="pinned-touch" title="Touch" icon={Hand}>
           <TouchRows
             touch={item.placement.touch}

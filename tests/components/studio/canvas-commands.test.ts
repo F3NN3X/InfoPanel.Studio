@@ -50,6 +50,23 @@ describe("canvasCommands", () => {
   });
 });
 
+describe("canvasCommands, declutter D3", () => {
+  it("has Add widget, a Pin a widget entry per kind, and the pinned layer's hide or show on this page", () => {
+    const label = (s: CanvasCommandState, id: string) => canvasCommands(s).find((c) => c.id === id)?.label;
+    expect(label(base, "canvas:add-widget")).toBe("Add widget");
+    expect(label(base, "canvas:pin:rail")).toBe("Pin a widget: Page rail");
+    expect(label(base, "canvas:pinned-hidden")).toBe("Hide the pinned layer on this page");
+    expect(label({ ...base, pinnedHidden: true }, "canvas:pinned-hidden")).toBe("Show the pinned layer on this page");
+    expect(ids({ ...base, layer: undefined })).not.toContain("canvas:pin:rail");
+  });
+
+  it("offers Reset page only where the page sets sections itself, with the count", () => {
+    expect(ids(base)).not.toContain("canvas:reset-page");
+    const reset = canvasCommands({ ...base, pageSections: 3 }).find((c) => c.id === "canvas:reset-page");
+    expect(reset?.hint).toBe("3 sections set on this page");
+  });
+});
+
 describe("runCanvasOp", () => {
   const stored = { id: "p1", rotate: { enabled: false }, pages: [{ id: "a" }, { id: "b" }, { id: "c" }] } as unknown as MonitorProfile;
   const deps = (): CanvasOpDeps => ({
@@ -67,6 +84,10 @@ describe("runCanvasOp", () => {
     setPinned: vi.fn(),
     thumbsPinned: true,
     setThumbsPinned: vi.fn(),
+    addWidget: vi.fn(),
+    pinNew: vi.fn(),
+    hidePinned: vi.fn(),
+    resetPage: vi.fn(),
   });
 
   it("runs each entry as the control it stands for", () => {
@@ -91,6 +112,22 @@ describe("runCanvasOp", () => {
     expect(d.setSnap).toHaveBeenCalledWith(false);
     expect(d.setPinned).toHaveBeenCalledWith(true);
     expect(d.setThumbsPinned).toHaveBeenCalledWith(false);
+  });
+
+  it("runs the declutter D3 entries: Add widget, Pin a widget by kind, hide or show the pinned layer, Reset page", () => {
+    const d = deps();
+    runCanvasOp(d, "add-widget");
+    runCanvasOp(d, "pin:now-playing");
+    runCanvasOp(d, "pin:nothing-like-this");
+    runCanvasOp(d, "hide-pinned");
+    runCanvasOp(d, "show-pinned");
+    runCanvasOp(d, "reset-page");
+    expect(d.addWidget).toHaveBeenCalledTimes(1);
+    expect(d.pinNew).toHaveBeenCalledTimes(1);
+    expect(d.pinNew).toHaveBeenCalledWith(expect.objectContaining({ id: "now-playing" }));
+    expect(d.hidePinned).toHaveBeenNthCalledWith(1, true);
+    expect(d.hidePinned).toHaveBeenNthCalledWith(2, false);
+    expect(d.resetPage).toHaveBeenCalledTimes(1);
   });
 
   it("moves the page on the canvas one place, and not past the ends", () => {

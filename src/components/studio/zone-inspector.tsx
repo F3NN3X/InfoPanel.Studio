@@ -48,8 +48,9 @@ import type { InheritanceContext } from "./use-inheritance";import { widgetName 
 import { ZoneFrameFields, zoneFrameSet } from "./zone-design-section";
 import type { ZoneRect } from "./zone-geometry";
 import { moduleIcon } from "./zone-icons";
-import { WidgetPicker, ZoneHeader, changedLabel } from "./zone-inspector-parts";
+import { WidgetPicker, ZoneHeader } from "./zone-inspector-parts";
 import { PlaceRow } from "./place-row";
+import { SizePositionSection } from "./size-position-section";
 import { pinsOf, useQuickPins } from "./inspector/inspector-prefs";
 import { defaultQuickKeys } from "./quick-sets";
 
@@ -482,15 +483,15 @@ export function ZoneInspector({
   const Icon = moduleIcon(zone.module);
 
   const typeName = blank ? "Blank space" : item ? "Panel item" : zone.panel ? "Panel" : (mod?.title ?? zone.module);
-  const header = (changed: number) => (
+  const header = (
     <>
       <ZoneHeader
           icon={<Icon />}
           name={zone.panel ? zoneName(zone) : hasLabel ? String(zone.settings?.label ?? "") : zoneName(zone)}
           placeholder={mod?.title}
           onName={onName}
-          meta={`${typeName} · ${changedLabel(changed)}`}
-          kind={blank || item ? undefined : `${zone.panel ? "Panel" : "Widget"} · col ${zone.colStart}, row ${zone.rowStart}`}
+          meta={typeName}
+          kind={blank || item ? undefined : `${zone.panel ? "Panel · " : ""}${zone.colSpan} × ${zone.rowSpan} · column ${zone.colStart}, row ${zone.rowStart}`}
           details={zoneMeta(zone, { dataPoints: data.usage.byZone.get(zone.id)?.length ?? 0, min: zoneMinSize(zone) })}
           visible={zone.visible}
           widget={selectedWidget && widgetName(selectedWidget, catalog)}
@@ -506,16 +507,21 @@ export function ZoneInspector({
   );
   // a recipe past its Largest (B28, D5): said here, never clamped
   const largest = pastLargest(zone);
-  const placeRow = place ?? (
-    <>
-      <PlaceRow cell={{ col: zone.colStart, row: zone.rowStart, cols: zone.colSpan, rows: zone.rowSpan }} onCells={(patch) => onZoneBox(patch)} />
-      {largest && (
-        <p role="status" data-past-largest="" className="border-b border-ui-subtle px-4 py-2 text-micro leading-snug text-ui-warn">
-          Past the largest size this widget is made for ({largest.cols}×{largest.rows}): it may look stretched or sparse
-        </p>
-      )}
-    </>
-  );
+  const placeCell = { col: zone.colStart, row: zone.rowStart, cols: zone.colSpan, rows: zone.rowSpan };
+  // A panel item keeps its Place row under the header (the panel's cells); a grid widget's is a section at the bottom of Content.
+  const placeRow =
+    place ??
+    (item ? (
+      <>
+        <PlaceRow cell={placeCell} onCells={(patch) => onZoneBox(patch)} />
+        {largest && (
+          <p role="status" data-past-largest="" className="border-b border-ui-subtle px-4 py-2 text-micro leading-snug text-ui-warn">
+            Past the largest size this widget is made for ({largest.cols}×{largest.rows}): it may look stretched or sparse
+          </p>
+        )}
+      </>
+    ) : undefined);
+  const sizeSection = !place && !item ? <SizePositionSection cell={placeCell} onCells={(patch) => onZoneBox(patch)} largest={largest ?? undefined} /> : undefined;
   // The widget's views: tiles in place of the view select, which stays for the phone sheet's tools.
   const presetMod = !item && mod ? mod : undefined;
   const viewKey = presetMod && viewsOf(presetMod).length > 1 ? viewKeyOf(presetMod) : undefined;
@@ -565,7 +571,7 @@ export function ZoneInspector({
         identity={{
           icon: <Icon />,
           name: widgetName(item, catalog),
-          meta: (changed) => `Panel item · ${changedLabel(changed)}`,
+          meta: () => "Panel item",
           hidden: !item.visible,
           onToggleVisible,
         }}
@@ -590,7 +596,7 @@ export function ZoneInspector({
       identity={{
         icon: <Icon />,
         name: zoneName(zone),
-        meta: (changed) => `${typeName} · ${changedLabel(changed)}`,
+        meta: () => typeName,
         hidden: !zone.visible,
         onToggleVisible,
       }}
@@ -601,6 +607,7 @@ export function ZoneInspector({
           {presets}
         </>
       }
+      contentEnd={sizeSection}
       underline
       searchLabel="Search this widget's settings"
     />

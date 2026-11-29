@@ -101,7 +101,10 @@ test("pin a page widget from its right-click menu, take it off with Delete, undo
   await expect(canvasPage.locator("[data-pinned-item]")).toHaveCount(1);
   const list = page.getByRole("complementary", { name: "Pinned layer" });
   await expect(list.getByRole("button", { name: "Unpin" })).toHaveCount(1);
-  await expect(page.getByRole("complementary", { name: "Inspector" }).getByRole("button", { name: "Unpin" })).toBeVisible();
+  // the inspector's Unpin is in its ⋯ menu (declutter D3)
+  await page.getByRole("complementary", { name: "Inspector" }).getByRole("button", { name: "More" }).click();
+  await expect(page.getByRole("menuitem", { name: "Unpin" })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   // Delete on the selected item deletes it; one Undo brings it back
   await canvasPage.locator("[data-pinned-item] button").click();
@@ -216,7 +219,7 @@ test("pin three widgets in a row with Pin here: they stay on their cells across 
   expect(await boxes()).toEqual(before);
 
   // a widget added on that page goes around the pinned cells: into the second row
-  await page.getByRole("tab", { name: "Add" }).click();
+  await page.getByRole("button", { name: "Add widget" }).click();
   await page.getByRole("combobox", { name: /^Search widgets/ }).fill("clock");
   await page.getByTestId("add-tile").filter({ hasText: "Clock" }).first().click();
   await expect(page.locator("[data-zone-id]")).toHaveCount(1);

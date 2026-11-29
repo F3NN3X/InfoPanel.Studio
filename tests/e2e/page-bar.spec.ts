@@ -178,8 +178,9 @@ test("the bottom bar: snap toggle, zoom value fits, Live / Frozen menu", async (
   await fit.click();
   await expect(fit).toHaveAttribute("aria-pressed", "true");
 
-  // no Add widget on this bar
-  await expect(page.getByRole("button", { name: "Add widget" })).toHaveCount(0);
+  // no Add widget on this bar: the only one is the left panel's header button (declutter D3)
+  await expect(page.getByRole("button", { name: "Add widget" })).toHaveCount(1);
+  await expect(page.getByRole("complementary").filter({ has: page.getByRole("region", { name: "Layers" }) }).getByRole("button", { name: "Add widget" })).toHaveCount(1);
 
   // Live data, Freeze for this session, then Go live for this session
   await page.getByRole("button", { name: /^Live data/ }).click();

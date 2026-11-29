@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import { uid, type MonitorProfile, type Placement, type ProfilePage } from "@/lib/layout";
 import { pinBlocked } from "@/lib/pin-blocked";
+import type { PinKind } from "@/lib/pinned-edit";
 import type { PinnedCells, PinnedEdge } from "@/lib/pinned";
 import { zoneName } from "../inspector/zone-meta";
 import type { PinnedView } from "./pinned-workspace";
@@ -109,10 +110,47 @@ export function usePinnedActions({ stored, page, updateStored, view, setView, se
     });
   };
 
+  /** Move every page widget in `conflicts` out from under a grid pin: one undo step; one that finds no free spot stays. */
+  const fixAll = (conflicts: readonly { pageId: string; placementId: string }[]) => {
+    void Promise.all([placing(), edits()]).then(([where, m]) => {
+      let stuck = 0;
+      updateStored((p) =>
+        conflicts.reduce((cur, c) => {
+          const zone = cur.pages.find((x) => x.id === c.pageId)?.placements.find((z) => z.id === c.placementId);
+          const rect = zone && where.conflictSpot(cur, c.pageId, zone);
+          if (!rect) {
+            stuck += 1;
+            return cur;
+          }
+          return m.moveZoneTo(cur, c.pageId, c.placementId, rect);
+        }, p)
+      );
+      toast(stuck ? `Moved ${conflicts.length - stuck} of ${conflicts.length} widgets; ${stuck} found no free space` : `Moved ${conflicts.length} ${conflicts.length === 1 ? "widget" : "widgets"} out from under the pin`);
+    });
+  };
+
+  /** Pinned mode with the item selected (a Layers row, the palette). */
+  const open = (id: string) => {
+    setPinnedOn(true);
+    setView({ id, rail: false, slot: null });
+  };
+
+  /** A new pinned item of `kind` on every page, opened in Pinned mode. */
+  const pinNew = (kind: PinKind) => {
+    void edits().then((m) => {
+      const made = m.newPinnedItem(kind);
+      updateStored((p) => m.addPinnedItem(p, made));
+      open(made.id);
+    });
+  };
+
+  /** Hide the pinned layer on the page on the canvas, or show it again. */
+  const hideOnPage = (hide: boolean) => void edits().then((m) => updateStored((p) => m.withHidePinned(p, page.id, hide)));
+
   /** A grid pin moved or sized on the canvas. */
   const setCells = (id: string, at: PinnedCells) => void edits().then((m) => updateStored((p) => m.withCells(p, id, at)));
 
-  return { pin, pinHere, remove, removeSelected, moveToPage, fixConflict, setCells };
+  return { pin, pinHere, remove, removeSelected, moveToPage, fixConflict, fixAll, open, pinNew, hideOnPage, setCells };
 }
 
 export type PinnedActions = ReturnType<typeof usePinnedActions>;

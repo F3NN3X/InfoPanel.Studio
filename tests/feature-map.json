@@ -795,6 +795,7 @@
         "tests/e2e/widget-presets.spec.ts",
         "tests/e2e/frozen-preview.spec.ts",
         "tests/e2e/page-bar.spec.ts",
+        "tests/e2e/editor-panels.spec.ts",
         "tests/e2e/theme-switch.spec.ts",
         "tests/e2e/look-gallery.spec.ts",
         "tests/e2e/theme-round-trip.spec.ts",

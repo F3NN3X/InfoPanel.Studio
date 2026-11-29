@@ -2,6 +2,7 @@ import { Menu } from "@/components/ui/menu";
 import { Box, ChevronRight, Link2, Lock, Palette, Pencil, type LucideIcon } from "lucide-react";
 import { LEVEL_LABELS, type InheritLevel, type InheritState } from "@/lib/inheritance";
 import { cn } from "@/lib/utils";
+import { DOT_MARK } from "./changed-dot";
 
 /** Where "Make this the theme for… ▸" writes a widget's custom sections. */
 export type MakeThemeTarget = "screen" | "page";
@@ -22,7 +23,7 @@ export interface InheritChipProps {
   onCustomise?: () => void;
   /** Widget only: "Make this the theme for… ▸". */
   onMakeTheme?: (target: MakeThemeTarget) => void;
-  /** A dot in place of the words (a section of the editor's inspector, rules §4): hollow follows, filled is set here. */
+  /** A dot in place of the words (a section of the editor's inspector): filled is changed here, its menu behind it; a section that follows shows the dot only on hover. */
   dot?: boolean;
   className?: string;
 }
@@ -123,13 +124,15 @@ export function InheritChip({ state, from, fromName, parentText, onReset, onJump
         className={cn(
           "inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-transparent font-ui text-micro font-normal leading-none transition-[filter] hover:brightness-[1.3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent",
           asDot ? "w-5 justify-center" : "px-1",
+          // An unchanged section shows no dot at rest: its menu (Change here, Edit ‹level› ↗) appears with the header's hover or focus.
+          asDot && !changedHere && "opacity-0 focus-visible:opacity-100 data-[popup-open]:opacity-100 group-focus-within/head:opacity-100 group-hover/head:opacity-100",
           look.className,
           state === "locked" && "px-2 font-medium",
           className
         )}
       >
         {asDot ? (
-          <span className={cn("h-1.75 w-1.75 shrink-0 rounded-full", changedHere ? "bg-ui-accent" : "border border-ui-source")} aria-hidden />
+          <span className={changedHere ? DOT_MARK : "block h-1.75 w-1.75 shrink-0 rounded-full border border-ui-source"} aria-hidden />
         ) : (
           <>
             {changedHere ? <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-ui-blue" aria-hidden /> : <Icon className="h-3 w-3" strokeWidth={1.5} aria-hidden />}

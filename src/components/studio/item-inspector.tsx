@@ -19,7 +19,7 @@ interface ItemInspectorProps {
   widget: Widget;
   appearance: Appearance;
   /** The zone's header (name, actions, the Panel › widget crumbs). */
-  header: (changed: number) => ReactNode;
+  header: ReactNode;
   /** The zone's Place row. */
   place?: ReactNode;
   /** The panel's Bound data block (its picker binds the widget; "Bind data…" opens it). */

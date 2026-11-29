@@ -4,15 +4,18 @@
  * hint, what snapping means) and the label-value rows under it, `Columns × rows` among them.
  */
 import { useEffect, useState, type ReactNode } from "react";
-import { Grid3x3, Monitor } from "lucide-react";
+import { Grid3x3, MoreHorizontal, Monitor } from "lucide-react";
+import { ContextMenu, type ContextMenuEntry } from "@/components/ui/context-menu";
+import { IconButton } from "@/components/ui/icon-button";
 import { Toggle } from "@/components/ui/toggle";
 import { GRID_LIMITS } from "@/lib/page-model/model";
 import { cn } from "@/lib/utils";
 import { SECTION_LABEL } from "./place-row";
 import { CloseButton } from "./zone-inspector-parts";
 
-/** `Page · {name}` over `Nothing selected`, with the 30 px Monitor tile. */
-export function PageHeader({ name }: { name: string }) {
+/** `Page · {name}` over `Nothing selected`, with the 30 px Monitor tile and, when given, a ⋯ menu of `entries`. */
+export function PageHeader({ name, entries }: { name: string; entries?: ContextMenuEntry[] }) {
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   return (
     <div data-inspector-header="" className="flex shrink-0 items-center gap-2.5 border-b border-ui-subtle px-3.5 py-3">
       <span className="grid h-7.5 w-7.5 shrink-0 place-items-center rounded-lg border border-ui-default bg-ui-raised text-ui-3">
@@ -22,18 +25,30 @@ export function PageHeader({ name }: { name: string }) {
         <span className="truncate text-body font-medium text-ui-1">Page · {name}</span>
         <span className="truncate text-micro text-ui-4">Nothing selected</span>
       </span>
+      {entries && (
+        <IconButton
+          label="More"
+          aria-haspopup="menu"
+          aria-expanded={menu !== null}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setMenu({ x: r.right - 200, y: r.bottom + 4 });
+          }}
+        >
+          <MoreHorizontal className="h-4 w-4" />
+        </IconButton>
+      )}
+      {entries && menu && <ContextMenu x={menu.x} y={menu.y} entries={entries} onClose={() => setMenu(null)} />}
       <CloseButton />
     </div>
   );
 }
 
-/** The help under Snap items to grid, as it is on or off. */
+/** The one line under Snap items to grid, as it is on or off (widgets always snap; Alt flips it while dragging). */
 export const snapNote = (on: boolean) =>
-  on
-    ? "Widgets always snap to cells and never overlap. Items and elements snap too; hold Alt to place them freely, on top of widgets if you like."
-    : "Items and elements move to the pixel; hold Alt to snap one to cells. Widgets still always snap.";
+  on ? "Widgets always snap. Hold Alt while dragging to place an item freely." : "Items move to the pixel. Hold Alt while dragging to snap one.";
 
-/** GRID: the Snap items to grid switch (one undo step), the Alt hint and what it means. */
+/** GRID: the Snap items to grid switch (one undo step) and one line on what it means. */
 export function SnapSection({ snapItems, onSnapItems }: { snapItems: boolean; onSnapItems: (on: boolean) => void }) {
   return (
     <section className="flex flex-col gap-2 border-b border-ui-subtle px-3.5 py-3">
@@ -42,10 +57,6 @@ export function SnapSection({ snapItems, onSnapItems }: { snapItems: boolean; on
         <Grid3x3 className="h-4.25 w-4.25 shrink-0 text-ui-3" strokeWidth={1.75} />
         <span className="flex-1 text-caption font-medium text-ui-1">Snap items to grid</span>
         <Toggle checked={snapItems} onChange={onSnapItems} label="Snap items to grid" />
-      </div>
-      <div className="flex items-center gap-1.5 text-micro text-ui-3">
-        <kbd className="rounded-4 border border-b-2 border-ui-strong px-1.5 py-px font-ui-mono text-nano text-ui-1">Alt</kbd>
-        <span>hold while dragging an item or element to place it freely</span>
       </div>
       <p className="text-pretty text-micro leading-[1.5] text-ui-4">{snapNote(snapItems)}</p>
     </section>

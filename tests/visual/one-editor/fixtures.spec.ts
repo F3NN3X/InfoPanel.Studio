@@ -12,8 +12,9 @@ test.describe.configure({ mode: "parallel" });
 /** The fixtures on Desk panel (src/dev/fixtures/one-editor.ts); the others are on Neon Rig. */
 const DESK = new Set<string>(["screen", "alt", "layersG"]);
 
-const fixtureTab = (name: string) => (["addw", "hover"].includes(name) ? "Add" : "Layers");
-const WIDGET_KIND = /^Widget · col \d+, row \d+$/;
+/** Whether the fixture opens with the Add picker (a popover over Layers) open. */
+const fixtureAddOpen = (name: string) => ["addw", "hover"].includes(name);
+const WIDGET_KIND = /^\d+ × \d+ · column \d+, row \d+$/;
 
 /** A box on Neon Rig's canvas in its own px (800 wide), from the canvas editor's layer. */
 async function profileBox(page: Page, part: Locator) {
@@ -51,9 +52,11 @@ async function openPageSettings(page: Page, name = "Main") {
   return labels;
 }
 
-/** The inspector's Place row: its mode, and each box's value by its label. */
+/** The inspector's Place row (a widget's is the collapsed Size & position section, opened here): its mode, and each box's value by its label. */
 async function placeRow(page: Page) {
   const row = page.getByTestId("inspector-place");
+  const section = page.getByRole("button", { name: /^Size & position/ });
+  if (!(await row.isVisible()) && (await section.count()) > 0) await section.click();
   await expect(row).toBeVisible();
   const boxes = await row.locator("label").evaluateAll((els) => els.map((e) => [e.querySelector("input")?.getAttribute("aria-label"), (e.querySelector("input") as HTMLInputElement | null)?.value ?? e.querySelectorAll("span")[1]?.textContent]));
   return { row, mode: await row.getAttribute("data-mode"), boxes: Object.fromEntries(boxes) as Record<string, string> };
@@ -107,12 +110,14 @@ const BUILT: Partial<Record<FixtureName, Record<string, (page: Page) => Promise<
       const toggle = page.getByTestId("page-snap-toggle");
       await expect(toggle).toContainText("Snap items to grid");
       await expect(toggle.getByRole("switch")).toHaveAttribute("aria-checked", "true");
-      await expect(toggle.locator("xpath=..").locator("kbd")).toHaveText("Alt");
+      // The Alt hint is the section's one-line note (the keycap row folded into it).
+      await expect(toggle.locator("xpath=..")).toContainText("Hold Alt while dragging to place an item freely");
       await shoot(page, "screen-page");
     },
     [CHECKS.screen[2].text]: async (page) => {
-      const tabs = page.getByRole("tablist", { name: "Left panel" });
-      await expect(tabs.getByRole("tab")).toHaveText(["Layers", "Add"]);
+      // D3: Layers is the panel, Add widget opens the picker as a popover (no tabs).
+      await expect(page.getByRole("tablist", { name: "Left panel" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Add widget" })).toBeVisible();
       const layers = page.getByRole("region", { name: "Layers" });
       await expect(layers.locator("> div").first()).toHaveText(/^Layerstop first/);
     },
@@ -223,7 +228,8 @@ const BUILT: Partial<Record<FixtureName, Record<string, (page: Page) => Promise<
       await shoot(page, "addw-tiles");
     },
     [CHECKS.addw[3].text]: async (page) => {
-      await page.getByRole("tab", { name: "Layers" }).click();
+      // D3: Layers is the panel; closing the Add popover shows it.
+      await page.getByRole("region", { name: "Add widget" }).getByRole("button", { name: "Close" }).click();
       const first = page.getByTestId("layers-row").first();
       await expect(first).toHaveText(/Weather/);
       await expect(first).toHaveAttribute("data-kind", "widget");
@@ -523,7 +529,7 @@ const BUILT: Partial<Record<FixtureName, Record<string, (page: Page) => Promise<
       expect(delay).toBeLessThanOrEqual(300);
       // Where it is placed (its box slides in 4 px as it appears, so its style, not its box).
       const c = await card.evaluate((e) => ({ x: Number.parseFloat(e.style.left), y: Number.parseFloat(e.style.top) }));
-      const panel = (await page.locator("aside", { has: page.getByRole("tablist", { name: "Left panel" }) }).boundingBox())!;
+      const panel = (await page.locator("[data-add-popover]").boundingBox())!;
       expect(c.x).toBeCloseTo(panel.x + panel.width + 8, 1);
       expect(c.y).toBeCloseTo(t.y - 4, 1);
       await recent.nth(0).hover();
@@ -578,7 +584,7 @@ const BUILT: Partial<Record<FixtureName, Record<string, (page: Page) => Promise<
 // and an InfoPanel item from Add, clicked or dropped, becomes an item placement on the page (no free area), selected.
 test("one-editor/screen: Add puts InfoPanel items on the page as item placements", async ({ page, scratch }) => {
   await openFixture(page, scratch.base, "screen");
-  await page.getByRole("tab", { name: "Add" }).click();
+  await page.getByRole("button", { name: "Add widget" }).click();
   const sections = () => page.getByRole("listbox").locator("> section").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
   // Add is its own chunk: wait for it to arrive.
   await expect.poll(sections).toEqual(["Studio widgets"]);
@@ -589,7 +595,9 @@ test("one-editor/screen: Add puts InfoPanel items on the page as item placements
   await expect(items).toHaveCount(1);
   await expect(items.first()).toHaveAttribute("data-selected", "");
   await expect(items.first()).not.toHaveAttribute("data-free");
-  await page.getByRole("option", { name: "Card", exact: true }).dragTo(page.locator("[data-studio-page]"), { targetPosition: { x: 100, y: 100 } });
+  // dropped on the right of the page: the picker, a popover, covers the page's left edge
+  const stage = (await page.locator("[data-studio-page]").boundingBox())!;
+  await page.getByRole("option", { name: "Card", exact: true }).dragTo(page.locator("[data-studio-page]"), { targetPosition: { x: stage.width * 0.8, y: 100 } });
   await expect(page.locator('[data-testid="canvas-part"][data-kind="element"]')).toHaveCount(1);
   await expect(page.locator("[data-zone-id]")).toHaveCount(5);
   // Recently used now leads, with both.
@@ -661,11 +669,9 @@ test("one-editor/profile: keyboard only, from Add to Group", async ({ page, scra
   // Alt+Arrow nudges the item 1 px: it is placed freely.
   await page.keyboard.press("Alt+ArrowRight");
   expect((await placeRow(page)).mode).toBe("free");
-  // Layers by its radio (one tab stop, the checked one; an arrow key moves and selects), then the tree: the new item is the top row and its tab stop; Shift+Down takes the widget too.
-  const checkedTab = page.getByRole("tablist", { name: "Left panel" }).getByRole("tab", { selected: true });
-  await tabTo(page, checkedTab);
-  if ((await checkedTab.textContent()) !== "Layers") await page.keyboard.press("ArrowLeft");
-  await expect(page.getByRole("tab", { name: "Layers" })).toHaveAttribute("aria-selected", "true");
+  // The Add picker closed by its Close button, then the tree: the new item is the top row and its tab stop; Shift+Down takes the widget too.
+  await page.getByRole("region", { name: "Add widget" }).getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("region", { name: "Add widget" })).toHaveCount(0);
   const top = page.getByTestId("layers-row").first();
   await tabTo(page, top);
   await expect(top).toHaveAttribute("data-selected", "");
@@ -797,8 +803,8 @@ for (const name of FIXTURE_NAMES) {
       await openFixture(page, scratch.base, name);
       // Desk panel (a grid page) draws a zone per widget; Neon Rig (a Free page) opens its canvas editor, with the left panel on the fixture's tab.
       if (DESK.has(name)) await expect(page.locator("[data-zone-id]")).toHaveCount(5);
-      else await expect(page.getByRole("tablist", { name: "Left panel" })).toBeVisible();
-      await expect(page.getByRole("tab", { name: fixtureTab(name) })).toHaveAttribute("aria-selected", "true");
+      else await expect(page.getByRole("button", { name: "Add widget" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Add widget" })).toHaveCount(fixtureAddOpen(name) ? 1 : 0);
       await page.waitForTimeout(500);
       await shoot(page, name);
       expect(errors).toEqual([]);

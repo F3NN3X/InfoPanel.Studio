@@ -19,7 +19,7 @@ const profile = [status, rail].reduce(addPinnedItem, { id: "s", name: "S", width
 
 function mount() {
   const actions = { remove: vi.fn(), moveToPage: vi.fn() };
-  render(<PinnedPanel profile={profile} page={page} width={280} selectedId={null} onSelect={vi.fn()} onAdd={vi.fn()} onToggleVisible={vi.fn()} onMove={vi.fn()} actions={actions} />);
+  render(<PinnedPanel profile={profile} page={page} width={280} selectedId={null} onSelect={vi.fn()} onAdd={vi.fn()} onToggleVisible={vi.fn()} onMove={vi.fn()} onHide={vi.fn()} actions={actions} />);
   return actions;
 }
 

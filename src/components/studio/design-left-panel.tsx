@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect, useRef, type ComponentProps, type ReactNode } from "react";
-import { Layers, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
+import { Layers, PanelLeftClose, PanelLeftOpen, Plus, X } from "lucide-react";
 import { IconButton } from "@/components/ui/icon-button";
-import { Tabs } from "@/components/ui/tabs";
+import { FOCUS_RING } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { LEFT_STRIP_PX } from "./add-prefs";
-import { focusSoon, LEFT_STRIP_TOGGLE, LEFT_TAB } from "./focus-soon";
+import { focusSoon, LEFT_STRIP_TOGGLE } from "./focus-soon";
 import type { AddPanel as AddPanelView } from "./add-panel";
 import type { LayersHost } from "./layers-tree";
 import { isTyping } from "./use-studio-shortcuts";
@@ -12,7 +13,7 @@ import { isTyping } from "./use-studio-shortcuts";
 const LayersTree = lazy(() => import("./layers-tree").then((m) => ({ default: m.LayersTree })));
 const AddPanel = lazy(() => import("./add-panel").then((m) => ({ default: m.AddPanel })));
 
-/** The left panel's tabs: Layers or the Add panel. */
+/** The left panel's state: Layers, or Layers with the Add picker open over the canvas. */
 export type LeftTab = "layers" | "add";
 
 interface DesignLeftPanelProps {
@@ -35,14 +36,22 @@ export function takeSearchRequest(): boolean {
   return wanted;
 }
 
-/** The left panel's frame: the Layers | Add tabs over the tab's body. A grid page's and a Free page's share it. */
-export function LeftPanelFrame({ tab, onTab, width, onCollapse, children }: Pick<DesignLeftPanelProps, "tab" | "onTab" | "width" | "onCollapse"> & { children: ReactNode }) {
-  // "/" anywhere in Edit opens Add with its search focused; on the Add tab the panel's own key does it.
-  const latest = useRef({ tab, onTab });
-  latest.current = { tab, onTab };
+/** The Add widget button: what focus returns to as the picker closes. */
+const ADD_BUTTON = 'button[aria-label="Add widget"]';
+
+/**
+ * The left panel's frame: the Layers body under a header with Add widget, which opens the picker (`add`) as a popover over the
+ * canvas. The picker stays open while the canvas is worked on (a tile drags onto it), so a click outside does not close it:
+ * its Close, the button again or Esc do. A grid page's and a Free page's share it; `tab` "add" means the picker is open.
+ */
+export function LeftPanelFrame({ tab, onTab, width, onCollapse, add, children }: Pick<DesignLeftPanelProps, "tab" | "onTab" | "width" | "onCollapse"> & { add: ReactNode; children: ReactNode }) {
+  const open = tab === "add";
+  // "/" anywhere in Edit opens the picker with its search focused; while it is open the picker's own key does it.
+  const latest = useRef({ open, onTab });
+  latest.current = { open, onTab };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || latest.current.tab === "add" || isTyping(e.target as Element | null) || document.querySelector("[role=dialog]")) return;
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || latest.current.open || isTyping(e.target as Element | null) || document.querySelector("[role=dialog]")) return;
       e.preventDefault();
       searchWanted = true;
       latest.current.onTab("add");
@@ -50,23 +59,46 @@ export function LeftPanelFrame({ tab, onTab, width, onCollapse, children }: Pick
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  // Esc with nothing in the picker to step back (its own keys stop the event first) closes it.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("[role=dialog]")) return;
+      latest.current.onTab("layers");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+  const toggle = () => {
+    if (open) {
+      onTab("layers");
+      focusSoon(ADD_BUTTON);
+    } else {
+      searchWanted = true;
+      onTab("add");
+    }
+  };
   return (
     <aside className="relative flex shrink-0 flex-col border-r border-ui-subtle bg-ui-panel font-ui" style={{ width }}>
-      <div className="flex shrink-0 items-end justify-between border-b border-ui-subtle px-4 pt-1.5">
-        <Tabs
-          label="Left panel"
-          className="border-b-0 [&>button]:h-10"
-          value={tab}
-          onChange={onTab}
-          tabs={[
-            { value: "layers", label: "Layers" },
-            { value: "add", label: "Add" },
-          ]}
-        />
+      <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-ui-subtle px-3">
+        <button
+          type="button"
+          aria-label="Add widget"
+          aria-expanded={open}
+          aria-controls="add-widget-popover"
+          onClick={toggle}
+          className={cn(
+            "inline-flex h-8 items-center gap-1.5 rounded-ui-md border border-ui-strong px-2.5 text-caption font-medium transition-colors hover:bg-ui-hover hover:text-ui-1",
+            FOCUS_RING,
+            open ? "bg-ui-hover text-ui-1" : "text-ui-2"
+          )}
+        >
+          <Plus className="h-4 w-4" aria-hidden />
+          Add widget
+        </button>
         {onCollapse && (
           <IconButton
             label="Hide the left panel"
-            className="mb-1.5"
             onClick={() => {
               onCollapse();
               focusSoon(LEFT_STRIP_TOGGLE);
@@ -77,6 +109,29 @@ export function LeftPanelFrame({ tab, onTab, width, onCollapse, children }: Pick
         )}
       </div>
       {children}
+      {open && (
+        <section
+          id="add-widget-popover"
+          data-add-popover=""
+          aria-label="Add widget"
+          className="absolute left-2 top-13 z-30 flex w-[min(26rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-ui-lg border border-ui-strong bg-ui-panel shadow-xl"
+          style={{ height: "min(40rem, calc(100vh - 8rem))" }}
+        >
+          <div className="flex h-9 shrink-0 items-center justify-between border-b border-ui-subtle pl-3 pr-1.5">
+            <span className="text-caption font-medium text-ui-1">Add widget</span>
+            <IconButton
+              label="Close"
+              onClick={() => {
+                onTab("layers");
+                focusSoon(ADD_BUTTON);
+              }}
+            >
+              <X className="h-4 w-4" />
+            </IconButton>
+          </div>
+          {add}
+        </section>
+      )}
     </aside>
   );
 }
@@ -90,7 +145,7 @@ export function LeftPanelStrip({ onOpen, onToggle }: { onOpen: (tab: LeftTab) =>
         size={32}
         onClick={() => {
           onToggle();
-          focusSoon(LEFT_TAB);
+          focusSoon(ADD_BUTTON);
         }}
       >
         <PanelLeftOpen className="h-4 w-4" />
@@ -100,18 +155,15 @@ export function LeftPanelStrip({ onOpen, onToggle }: { onOpen: (tab: LeftTab) =>
         size={32}
         onClick={() => {
           onOpen("layers");
-          focusSoon(LEFT_TAB);
+          focusSoon(ADD_BUTTON);
         }}
       >
         <Layers className="h-4 w-4" />
       </IconButton>
       <IconButton
-        label="Add"
+        label="Add widget"
         size={32}
-        onClick={() => {
-          onOpen("add");
-          focusSoon(LEFT_TAB);
-        }}
+        onClick={() => onOpen("add")}
       >
         <Plus className="h-4 w-4" />
       </IconButton>
@@ -119,19 +171,23 @@ export function LeftPanelStrip({ onOpen, onToggle }: { onOpen: (tab: LeftTab) =>
   );
 }
 
-/** Edit's left panel on a grid page (SPEC §6.1): Layers | Add, beside the rail. */
+/** Edit's left panel on a grid page (SPEC §6.1): Layers, with the Add picker as a popover over the canvas. */
 export function DesignLeftPanel({ tab, onTab, width, onCollapse, layers, add }: DesignLeftPanelProps) {
   return (
-    <LeftPanelFrame tab={tab} onTab={onTab} width={width} onCollapse={onCollapse}>
-      {tab === "layers" ? (
-        <Suspense fallback={<div className="flex-1" />}>
-          <LayersTree host={layers} />
-        </Suspense>
-      ) : (
+    <LeftPanelFrame
+      tab={tab}
+      onTab={onTab}
+      width={width}
+      onCollapse={onCollapse}
+      add={
         <Suspense fallback={<div className="flex-1" />}>
           <AddPanel {...add} />
         </Suspense>
-      )}
+      }
+    >
+      <Suspense fallback={<div className="flex-1" />}>
+        <LayersTree host={layers} />
+      </Suspense>
     </LeftPanelFrame>
   );
 }

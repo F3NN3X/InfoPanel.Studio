@@ -29,7 +29,7 @@ interface StudioInspectorProps {
   /** Open a Custom gauge zone's spec in Gauges. */
   onEditGauge?: (zoneId: string) => void;
   /** The Page inspector's GRID and screen rows (Edit v3 SPEC §10.1). */
-  pageSettings: Pick<Parameters<typeof PageInspector>[0], "onSnapItems" | "onSize" | "onGrid" | "onGap">;
+  pageSettings: Pick<Parameters<typeof PageInspector>[0], "onSnapItems" | "onGrid" | "onGap">;
 }
 
 /**

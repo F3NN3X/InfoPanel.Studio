@@ -44,7 +44,7 @@ With several widgets selected, the inspector shows the Style settings they share
 
 ## Widget actions
 
-The inspector header has **Hide**, **Duplicate** and **Delete**. A hidden widget keeps its cells but isn't drawn in Edit, Preview or the kiosk; its row in Layers is dimmed, and the eye there brings it back. Use the **Widget type** row (or **Change widget…** in the right-click menu) to swap the widget while keeping its place and its look.
+The inspector header's **⋯** menu has **Hide**, **Duplicate**, **Change widget…**, **Help** and **Delete**. A hidden widget keeps its cells but isn't drawn in Edit, Preview or the kiosk; its row in Layers is dimmed, and the eye there brings it back. Use the **Widget type** row (or **Change widget…** in the right-click menu) to swap the widget while keeping its place and its look.
 
 Right-click also offers **Move to page** when the screen has more than one page, **Copy style** and **Paste style**, and **Save as Panel** on a panel.
 

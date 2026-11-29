@@ -1,6 +1,7 @@
 import type { KeyboardEvent, ReactNode } from "react";
 import { ChevronDown, RotateCcw, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ChangedDot } from "./changed-dot";
 import { useInspectorChrome } from "./inspector-layout";
 
 /** Attribute carrying a section's id (jump-to finds sections by it). */
@@ -12,7 +13,7 @@ interface SettingSectionProps {
   icon: LucideIcon;
   /** The tab the section is in (shown while filtering: results come from every tab). */
   tabLabel?: string;
-  /** Own values in the section; 0 hides the count and the reset. */
+  /** Own values in the section; 0 hides the dot and the reset. */
   changed: number;
   /** After the title (a followable section's Theme / Custom / Locked pill). */
   pill?: ReactNode;
@@ -37,7 +38,7 @@ interface SettingSectionProps {
 
 /**
  * An inspector section: an accordion header that stays at the top while
- * its fields scroll (icon, title, the tab while filtering, "N changed", the
+ * its fields scroll (icon, title, the tab while filtering, the changed dot, the
  * inheritance chip and the chevron), a reset of just this section beside it, then
  * the field rows when open. One column, so collapsing never reflows sideways.
  */
@@ -68,7 +69,7 @@ export function SettingSection({
       onKeyDown={onKeyDown}
       className={cn("border-b border-s-divider transition-shadow duration-500", flash && "shadow-[inset_0_0_0_1.5px_var(--ui-accent)]")}
     >
-      <header className="sticky top-0 z-[1] flex items-center gap-0.5 bg-ui-panel px-2">
+      <header className="group/head sticky top-0 z-[1] flex items-center gap-0.5 bg-ui-panel px-2">
         <button
           type="button"
           aria-expanded={shown}
@@ -83,7 +84,7 @@ export function SettingSection({
           <span className="truncate text-body font-medium">{title}</span>
           {filtering && tabLabel && <span className="shrink-0 whitespace-nowrap text-micro text-ui-hint">{tabLabel}</span>}
           {pill}
-          {changed > 0 && <span className="min-w-0 shrink-[100] overflow-hidden whitespace-nowrap text-micro text-ui-hint">{changed} changed</span>}
+          {!chip && <ChangedDot changed={changed > 0} label={title} />}
         </button>
         {chip}
         {!filtering && (

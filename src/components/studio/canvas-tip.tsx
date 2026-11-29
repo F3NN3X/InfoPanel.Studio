@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { CANVAS_TIP_KEY, dismissTips, TIPS, tipsDismissed } from "./quick-tips";
+import { useTipTurn } from "./tip-turn";
 
 /**
  * The canvas's gestures as a point-of-use tip (it was the status bar's line): over the canvas, above the bottom bar, until the
@@ -13,7 +14,9 @@ export function CanvasTip({ edited }: { edited: boolean }) {
     dismissTips(undefined, CANVAS_TIP_KEY);
     setOpen(false);
   }, [edited, open]);
-  if (!open) return null;
+  // It waits its turn behind the panel tips: one tip at a time.
+  const turn = useTipTurn(CANVAS_TIP_KEY, open);
+  if (!turn) return null;
   return (
     <div
       data-testid="canvas-tip"

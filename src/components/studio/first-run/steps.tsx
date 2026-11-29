@@ -461,7 +461,7 @@ export function StartStep({ headRef, rerun, size, start, onStart, pick, onPick, 
 
       {start === "blank" && (
         <p className="m-0 rounded-ui-menu border border-ui-subtle bg-ui-panel px-3 py-2.5 text-caption text-ui-2">
-          An empty {size.width} × {size.height} grid. Add widgets from the Add panel: it suggests the ones your sensors can fill.
+          An empty {size.width} × {size.height} grid. Add widgets with Add widget, at the top of the left panel: it suggests the ones your sensors can fill.
         </p>
       )}
     </div>

@@ -3,6 +3,12 @@ export const TIPS_KEY = "studio.tipDismissed";
 /** The canvas's first-edit tip has a key of its own: dismissing the others does not hide it. */
 export const CANVAS_TIP_KEY = "studio.canvasTipDismissed";
 
+/** The page inspector's move and resize tip, and the Add picker's presets tip, each dismissed on its own. */
+export const PAGE_TIP_KEY = "studio.pageTipDismissed";
+export const ADD_TIP_KEY = "studio.addTipDismissed";
+/** The inspector's changed-dot tip. */
+export const DOTS_TIP_KEY = "studio.dotsTipDismissed";
+
 type TipStorage = Pick<Storage, "getItem" | "setItem">;
 
 /** Whether the tips (or the one under `key`) were dismissed (storage that throws counts as not dismissed). */
@@ -29,6 +35,10 @@ export const TIPS = {
   move: "Drag to move · corner to resize · Shift-click to multi-select",
   /** Under the Layers header. */
   menu: "Right-click for more · ? for shortcuts",
+  /** In the Add picker's Widgets list. */
+  presets: "Styles are presets inside each widget",
+  /** Under the inspector's tabs. */
+  dots: "A blue dot means this differs from the theme. Hover it to reset.",
   /** Over the canvas until the first edit. */
   canvas: "Click to select · drag to move · hold Space to pan",
 } as const;

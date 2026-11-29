@@ -77,7 +77,6 @@ describe("no Grid / Free anywhere (acceptance 5)", () => {
         onDelete={vi.fn()}
         onShowOnKiosks={vi.fn()}
         onSnapItems={onSnapItems}
-        onSize={vi.fn()}
         onGrid={onGrid}
         onGap={vi.fn()}
       />,
@@ -86,7 +85,7 @@ describe("no Grid / Free anywhere (acceptance 5)", () => {
     expect(screen.getByText("Nothing selected")).toBeTruthy();
     const snap = screen.getByRole("switch", { name: "Snap items to grid" });
     expect(snap.getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByText(/Widgets always snap to cells and never overlap/)).toBeTruthy();
+    expect(screen.getByText(/Widgets always snap\. Hold Alt while dragging/)).toBeTruthy();
     fireEvent.click(snap);
     expect(onSnapItems).toHaveBeenCalledWith(false);
     expect(screen.queryByRole("radio", { name: /Grid|Free/ })).toBeNull();

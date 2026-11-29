@@ -17,14 +17,18 @@ test("Save as preset, find it in Add, add it: the placement is the preset", asyn
   // The fixture's Weather zone, on its Minimal preset.
   await page.locator('[data-zone-id="perf-weather"]').click();
   const row = page.getByTestId("inspector-presets");
-  await row.getByRole("radio", { name: "Minimal" }).click();
+  await row.getByRole("button", { name: /^Preset: / }).click();
+  await page.getByRole("radio", { name: "Minimal" }).click();
   await row.getByTestId("preset-save").click();
   const name = row.getByLabel("Preset name");
   await name.fill("Desk weather");
   await name.press("Enter");
-  await expect(row.getByTestId("saved-preset")).toContainText("Desk weather");
-  // The saved preset holds all the zone's settings, more than Minimal's bundle, so it is the one the zone is on.
-  await expect(row.getByTestId("saved-preset").getByRole("button", { name: /^Desk weather\s*\d/ })).toHaveAttribute("aria-pressed", "true");
+  // The saved preset holds all the zone's settings, more than Minimal's bundle, so it is the one the zone is on: the dropdown names it.
+  await expect(row.getByRole("button", { name: "Preset: Desk weather" })).toBeVisible();
+  await row.getByRole("button", { name: /^Preset: / }).click();
+  await expect(page.getByTestId("saved-preset")).toContainText("Desk weather");
+  await expect(page.getByTestId("saved-preset").getByRole("button", { name: /^Desk weather\s*\d/ })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Control+s");
 
   const saved = async () => (await (await fetch(`${scratch.base}/api/config`)).json()) as { widgetPresets?: Record<string, unknown>[]; profiles: { pages: { placements: Record<string, unknown>[] }[] }[] };
@@ -33,7 +37,7 @@ test("Save as preset, find it in Add, add it: the placement is the preset", asyn
   expect(preset).toMatchObject({ widget: "Weather", name: "Desk weather", view: "minimal", size: [2, 3] });
 
   // It is a further row of Weather in Add; adding it places a Weather zone that is exactly the preset.
-  await page.getByRole("tab", { name: "Add" }).click();
+  await page.getByRole("button", { name: "Add widget" }).click();
   await page.getByRole("combobox", { name: /^Search widgets/ }).fill("weather");
   const tile = page.getByTestId("add-tile").filter({ hasText: "Weather" }).first();
   await tile.getByTestId("add-presets-toggle").click();

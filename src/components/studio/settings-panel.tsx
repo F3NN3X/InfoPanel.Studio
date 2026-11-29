@@ -116,7 +116,7 @@ export function SettingField({
               : undefined
         }
         changed={SET_HERE.has(state)}
-        lead={<SourceDot state={state} onReset={() => fields.onClear(settingKeys(def))} />}
+        lead={<SourceDot state={state} label={def.label} onReset={() => fields.onClear(settingKeys(def))} />}
         trail={
           mixed ? (
             <span

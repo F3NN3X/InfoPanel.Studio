@@ -82,6 +82,7 @@ import { kioskFacts } from "./page-strip-model";
 import type { CanvasCommandState } from "./canvas-commands";
 import { CanvasTip } from "./canvas-tip";
 import { runCanvasOp } from "./canvas-ops";
+import { customSections, resetPageLook } from "./page-inspector";
 import { PageIconDialog } from "./page-icon-dialog";
 import { islandSectionId } from "./island-panel-model";
 import { ISLAND_SETTING } from "@/lib/island/sources";
@@ -336,6 +337,10 @@ function StudioViewBody({
           setPinned: setPinnedOn,
           thumbsPinned,
           setThumbsPinned,
+          addWidget: () => ui.openDrawer("add"),
+          pinNew: pins.pinNew,
+          hidePinned: pins.hideOnPage,
+          resetPage: () => setConfig((c) => resetPageLook(c, storedProfile.id, storedPage.id, customSections(storedPage))),
         },
         op
       ),
@@ -633,7 +638,6 @@ function StudioViewBody({
   /** The page inspector's GRID and screen rows (Edit v3 SPEC §10.1): each one undo step; a grid widgets don't fit in is refused (Q5). */
   const pageSettings = {
     onSnapItems: (on: boolean) => edit.applyPageOps([{ type: "setSnapItems", snapItems: on }]),
-    onSize: (width: number, height: number) => edit.updateStored((p) => ({ ...p, width, height }), "profile:size"),
     // Loaded on use: its canvas adapter and widget-item model stay out of the studio's first download.
     onGrid: (cols: number, rows: number) =>
       void import("@/lib/page-model/regrid").then(({ regrid }) => {
@@ -796,7 +800,7 @@ function StudioViewBody({
         pageStyle: { ...themeScope, fontFamily: pageFont },
         start: fixture && { segment: fixture.addSegment, hoverTile: fixture.hoverTile, added: fixture.added },
       }}
-      layers={layers.host}
+      layers={{ ...layers.host, pinned: { profile: storedProfile, page: storedPage, onOpen: pins.open, onHide: pins.hideOnPage, onAdd: pins.pinNew } }}
     />
     </PreviewDataProvider>
   );
@@ -939,7 +943,7 @@ function StudioViewBody({
         }
         sel.select(id, how);
         // A blank zone picked on the canvas is the Add panel's target: the panel shows, its search takes the cursor.
-        if (how !== "toggle" && profile.placements.find((p) => p.id === id)?.module === BLANK_MODULE) ui.setLeftTab("add");
+        if (how !== "toggle" && profile.placements.find((p) => p.id === id)?.module === BLANK_MODULE) ui.openLeft("add");
       }}
       onOpenSettings={() => studioLayout.showInspector()}
       inset={studioLayout.layout.inset}
@@ -1112,6 +1116,8 @@ function StudioViewBody({
     pageCount: storedProfile.pages.length,
     rotation: kiosk.canRotate && !kiosk.offline ? kiosk.rotating : null,
     thumbsPinned,
+    pinnedHidden: layerToggle ? storedPage.hidePinned === true : undefined,
+    pageSections: activeCanvas ? undefined : customSections(storedPage).length,
   };
   const mainEl = showSources ? (
     canvasEl
