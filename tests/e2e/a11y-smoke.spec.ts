@@ -13,7 +13,7 @@ const KNOWN: Record<string, string[]> = {
   Screens: ["label-content-name-mismatch", "target-size"],
   Edit: ["aria-required-children", "aria-required-parent", "label-content-name-mismatch", "nested-interactive", "target-size"],
   Theme: ["label-content-name-mismatch"],
-  Library: ["aria-required-children", "label-content-name-mismatch", "target-size"],
+  Library: ["label-content-name-mismatch"],
   Widgets: ["label-content-name-mismatch"],
   "Alerts & Island": ["label-content-name-mismatch"],
   "Data sources": ["label-content-name-mismatch", "nested-interactive", "target-size"],

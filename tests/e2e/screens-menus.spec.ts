@@ -162,7 +162,7 @@ test("the card menu has four groups, and More holds Always open, Move earlier an
   await expect(page.getByRole("dialog", { name: "Screen settings" })).toBeVisible();
 });
 
-test("the Backups row counts the saved profiles and opens them in the Library", async ({ page, scratch }) => {
+test("the Backups row counts the saved profiles and opens the Library on Screen backups", async ({ page, scratch }) => {
   const item = { kind: "canvas", name: "Desk (before update)", data: {}, files: [], meta: { width: 800, height: 480, backupOf: "gone" } };
   const made = await fetch(`${scratch.base}/api/library`, { method: "POST", headers: { "Content-Type": "application/json", "X-Dashboard-Library": "1" }, body: JSON.stringify(item) });
   expect(made.ok).toBe(true);
@@ -171,5 +171,6 @@ test("the Backups row counts the saved profiles and opens them in the Library", 
   await expect(row).toContainText("1 saved (1 backup)");
   await row.click();
   await expect(page.getByRole("navigation", { name: "Studio views" }).getByRole("button", { name: /^Library/ })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("navigation", { name: "Collections" }).getByRole("button", { name: /^Screen backups/ })).toHaveAttribute("aria-current", "page");
   await expect(page.getByText("Desk (before update)").first()).toBeVisible();
 });

@@ -817,8 +817,8 @@
       "critical": true,
       "summary": "My library: items, loose files, drops, remove safety.",
       "paths": ["src/components/library/**", "src/lib/my-library/**"],
-      "tests": ["tests/components/library/**", "tests/lib/my-library/**"],
-      "checks": ["typecheck", "unit"]
+      "tests": ["tests/components/library/**", "tests/lib/my-library/**", "tests/e2e/library-declutter.spec.ts"],
+      "checks": ["typecheck", "unit", "e2e"]
     },
     {
       "id": "looks",
