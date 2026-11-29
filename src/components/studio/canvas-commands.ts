@@ -1,3 +1,4 @@
+import { PIN_KINDS } from "@/lib/pinned-edit";
 import type { Command } from "./commands";
 import { KEYS } from "./use-studio-shortcuts";
 
@@ -19,7 +20,13 @@ export type CanvasOp =
   | "layer-page"
   | "layer-pinned"
   | "all-pages"
-  | "thumbs-pinned";
+  | "thumbs-pinned"
+  | "add-widget"
+  | "hide-pinned"
+  | "show-pinned"
+  | "reset-page"
+  /** Pin a new widget of a kind (`pin:<kind id>`). */
+  | `pin:${string}`;
 
 /** What the canvas entries depend on. */
 export interface CanvasCommandState {
@@ -37,6 +44,10 @@ export interface CanvasCommandState {
   rotation: boolean | null;
   /** The thumbnails draw the pinned layer. */
   thumbsPinned: boolean;
+  /** The pinned layer is hidden on the page on the canvas; unset where there is no pinned layer to edit. */
+  pinnedHidden?: boolean;
+  /** How many sections the page on the canvas sets itself over its screen's theme (Reset page); unset where there is no such page. */
+  pageSections?: number;
 }
 
 /** Rename screen, Preview, the page's icon, order and settings, rotation, the view's zoom and rulers, snap, Page / Pinned and All pages. */
@@ -67,6 +78,14 @@ export function canvasCommands(s: CanvasCommandState): Command[] {
     ...(s.layer === undefined
       ? []
       : [s.layer === "page" ? entry("layer", "Edit the pinned layer", "layer-pinned", "Page / Pinned") : entry("layer", "Edit the page", "layer-page", "Page / Pinned")]),
+    entry("add-widget", "Add widget", "add-widget", "opens the picker"),
+    ...(s.layer === undefined
+      ? []
+      : [
+          ...PIN_KINDS.map((k) => entry(`pin:${k.id}`, `Pin a widget: ${k.name}`, `pin:${k.id}`, "every page", "Pinned layer")),
+          s.pinnedHidden ? entry("pinned-hidden", "Show the pinned layer on this page", "show-pinned", undefined, "Pinned layer") : entry("pinned-hidden", "Hide the pinned layer on this page", "hide-pinned", undefined, "Pinned layer"),
+        ]),
+    ...(s.pageSections ? [entry("reset-page", "Reset page to the screen's look", "reset-page", `${s.pageSections} ${s.pageSections === 1 ? "section" : "sections"} set on this page`, "Pages")] : []),
     entry("thumbs-pinned", s.thumbsPinned ? "Hide the pinned layer on thumbnails" : "Show the pinned layer on thumbnails", "thumbs-pinned", undefined, "Pages"),
   ];
 }

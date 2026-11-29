@@ -82,6 +82,7 @@ import { kioskFacts } from "./page-strip-model";
 import type { CanvasCommandState } from "./canvas-commands";
 import { CanvasTip } from "./canvas-tip";
 import { runCanvasOp } from "./canvas-ops";
+import { customSections, resetPageLook } from "./page-inspector";
 import { PageIconDialog } from "./page-icon-dialog";
 import { islandSectionId } from "./island-panel-model";
 import { ISLAND_SETTING } from "@/lib/island/sources";
@@ -336,6 +337,10 @@ function StudioViewBody({
           setPinned: setPinnedOn,
           thumbsPinned,
           setThumbsPinned,
+          addWidget: () => ui.openDrawer("add"),
+          pinNew: pins.pinNew,
+          hidePinned: pins.hideOnPage,
+          resetPage: () => setConfig((c) => resetPageLook(c, storedProfile.id, storedPage.id, customSections(storedPage))),
         },
         op
       ),
@@ -1111,6 +1116,8 @@ function StudioViewBody({
     pageCount: storedProfile.pages.length,
     rotation: kiosk.canRotate && !kiosk.offline ? kiosk.rotating : null,
     thumbsPinned,
+    pinnedHidden: layerToggle ? storedPage.hidePinned === true : undefined,
+    pageSections: activeCanvas ? undefined : customSections(storedPage).length,
   };
   const mainEl = showSources ? (
     canvasEl

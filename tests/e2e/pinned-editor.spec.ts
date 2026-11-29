@@ -101,7 +101,10 @@ test("pin a page widget from its right-click menu, take it off with Delete, undo
   await expect(canvasPage.locator("[data-pinned-item]")).toHaveCount(1);
   const list = page.getByRole("complementary", { name: "Pinned layer" });
   await expect(list.getByRole("button", { name: "Unpin" })).toHaveCount(1);
-  await expect(page.getByRole("complementary", { name: "Inspector" }).getByRole("button", { name: "Unpin" })).toBeVisible();
+  // the inspector's Unpin is in its ⋯ menu (declutter D3)
+  await page.getByRole("complementary", { name: "Inspector" }).getByRole("button", { name: "More" }).click();
+  await expect(page.getByRole("menuitem", { name: "Unpin" })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   // Delete on the selected item deletes it; one Undo brings it back
   await canvasPage.locator("[data-pinned-item] button").click();

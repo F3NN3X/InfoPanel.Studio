@@ -190,6 +190,7 @@ export default function PinnedWorkspace(p: PinnedWorkspaceProps) {
         onEditRail={() => onView({ id: item.id, rail: true, slot: null })}
         conflicts={conflicts}
         onFix={(c) => p.actions.fixConflict(c.pageId, c.placementId)}
+        onFixAll={p.actions.fixAll}
         onMoveToPage={() => p.actions.moveToPage(item.id)}
       />
     )
