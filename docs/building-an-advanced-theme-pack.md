@@ -467,7 +467,6 @@ solid tone slab. A widget can offer such **layout variants**, and a Look names o
     "Notifications": "feed",
     "SensorValue": "readout",
     "SteamFriends": "crew",
-    "SystemOverview": "power",
     "Visualizer": "spectrum",
     "Weather": "quote",
     "alert": "slab",
