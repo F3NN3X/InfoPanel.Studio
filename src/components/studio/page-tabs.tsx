@@ -1,10 +1,11 @@
-import { Fragment, lazy, Suspense, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Fragment, lazy, Suspense, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { AlertDialogParts } from "@/components/ui/dialog";
-import { ArrowLeft, ArrowRight, Cast, Copy, File, LayoutDashboard, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Settings2, Shapes, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Copy, File, LayoutDashboard, Monitor, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Settings2, Shapes, Trash2 } from "lucide-react";
 import { ContextMenu, type ContextMenuEntry } from "@/components/ui/context-menu";
 import { IconButton } from "@/components/ui/icon-button";
 import type { MonitorProfile, ProfilePage } from "@/lib/layout";
 import { onRovingKeyDown } from "@/lib/roving";
+import { scrollBehavior } from "@/lib/scroll-behavior";
 import { cn } from "@/lib/utils";
 import { pageIcon } from "./page-icons";
 import { ThumbBoundary, usePageThumb } from "./page-thumb";
@@ -46,6 +47,27 @@ interface PageTabsProps {
   thumbProfile?: MonitorProfile;
   /** The thumbnails draw the screen's pinned layer too. */
   thumbPinned?: boolean;
+  /** What the kiosk icon says, "Shown on <screen> kiosks" (default: the kiosk). */
+  kioskLabel?: string;
+  /** The pages that carry the amber dot: a widget pinned in place covers one of theirs. */
+  warned?: ReadonlySet<string>;
+  /** After "+", in the narrow row: the Page / Pinned toggle and All pages. */
+  trailing?: ReactNode;
+}
+
+/** Room at each end of the tab row the edge fades take; a tab scrolled into view clears it. */
+export const FADE_PX = 24;
+
+/** Which ends of a scrolling row hide more (a pixel of slack for fractional scroll positions). */
+export function scrollEdges(scrollLeft: number, clientWidth: number, scrollWidth: number): { start: boolean; end: boolean } {
+  return { start: scrollLeft > 1, end: scrollLeft + clientWidth < scrollWidth - 1 };
+}
+
+/** How far the row scrolls to bring a tab fully into view, clear of the fades; 0 when it already is. */
+export function scrollDelta(row: { left: number; right: number }, tab: { left: number; right: number }, pad = FADE_PX): number {
+  if (tab.left < row.left + pad) return tab.left - row.left - pad;
+  if (tab.right > row.right - pad) return tab.right - row.right + pad;
+  return 0;
 }
 
 /** An interval for the chip: `30 s`, then minutes from 60 s (`1 min`, `1.5 min`). */
@@ -61,6 +83,9 @@ export function cycleLabel(seconds: number): string {
 export function dropIndex(rects: { left: number; width: number }[], from: number, x: number): number {
   return rects.filter((r, i) => i !== from && r.left + r.width / 2 < x).length;
 }
+
+/** What the amber dot on a page says (a widget pinned in place sits over one of the page's). */
+export const PIN_WARNING = "A widget pinned in place covers a widget on this page";
 
 /** The rows of a page's menu (Edit v3 SPEC §1: every page is one kind, so no layout to pick); Delete is off on the only page. */
 export function pageMenuEntries(
@@ -86,6 +111,31 @@ export function pageMenuEntries(
     "separator",
     { id: "settings", label: "Page settings", icon: <Settings2 />, onSelect: actions.settings },
   ];
+}
+
+/** The menu of the page `id` as the tabs and All pages show it: Move left / right drop out at the ends. */
+export function pageEntriesFor(
+  pages: ProfilePage[],
+  id: string,
+  a: {
+    onMove: (id: string, toIndex: number) => void;
+    onRename: () => void;
+    onDuplicate: (id: string) => void;
+    onDelete: (id: string) => void;
+    onIcon: (id: string) => void;
+    onPageSettings: (id: string) => void;
+  },
+): ContextMenuEntry[] {
+  const at = pages.findIndex((p) => p.id === id);
+  return pageMenuEntries(pages, {
+    moveLeft: at > 0 ? () => a.onMove(id, at - 1) : undefined,
+    moveRight: at >= 0 && at < pages.length - 1 ? () => a.onMove(id, at + 1) : undefined,
+    rename: a.onRename,
+    icon: () => a.onIcon(id),
+    duplicate: () => a.onDuplicate(id),
+    remove: () => a.onDelete(id),
+    settings: () => a.onPageSettings(id),
+  });
 }
 
 // Loaded on the first hover: it draws a Screens schematic, which the studio entry does not otherwise carry.
@@ -137,10 +187,11 @@ function DeleteDialog({
 }
 
 /**
- * The page tabs (Edit v3 SPEC §6.2), in the top bar: one tab per page of the profile with
+ * The page tabs (Edit v3 SPEC §6.2), in the floating page bar over the canvas: one tab per page of the profile with
  * its icon (click to switch, double-click to rename, drag to reorder; the page the kiosk
- * shows has a green cast icon), "+" to add one, and a "⋯" / right-click menu (rename, icon,
- * duplicate, delete, page settings). A narrow window keeps them in a 40 px row with the left-panel toggle.
+ * shows has a green screen icon, a page a pinned widget covers one of has an amber dot), "+" to add one, and a
+ * "⋯" / right-click menu (rename, icon, duplicate, delete, page settings). The row scrolls with edge fades and keeps
+ * the page on the canvas in view. A narrow window keeps them in a 40 px row with the left-panel toggle.
  */
 export function PageTabs({
   pages,
@@ -164,12 +215,39 @@ export function PageTabs({
   imported = false,
   thumbProfile,
   thumbPinned,
+  kioskLabel = "Shown on the kiosk",
+  warned,
+  trailing,
 }: PageTabsProps) {
   const thumb = usePageThumb();
   const thumbPage = thumbProfile && thumb.anchor ? pages.find((p) => p.id === thumb.anchor?.id) : undefined;
   const rowRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [drag, setDrag] = useState<{ id: string; to: number } | null>(null);
+  // Tabs past the row's ends fade out there; the page on the canvas is kept in view.
+  const [edges, setEdges] = useState({ start: false, end: false });
+  const measure = () => {
+    const row = rowRef.current;
+    if (row) setEdges((was) => {
+      const next = scrollEdges(row.scrollLeft, row.clientWidth, row.scrollWidth);
+      return next.start === was.start && next.end === was.end ? was : next;
+    });
+  };
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!row) return;
+    const tab = row.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+    if (tab) {
+      const delta = scrollDelta(row.getBoundingClientRect(), tab.getBoundingClientRect());
+      if (delta !== 0) row.scrollBy({ left: delta, behavior: scrollBehavior() });
+    }
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    return () => observer.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current, pages.length]);
   // A drag ends in a click on the tab; it must not switch pages.
   const dragged = useRef(false);
   const stopDrag = useRef<() => void>(undefined);
@@ -200,18 +278,8 @@ export function PageTabs({
   };
 
   const openMenu = (id: string, x: number, y: number) => setMenu({ id, x, y });
-  const menuEntries = (id: string) => {
-    const at = pages.findIndex((p) => p.id === id);
-    return pageMenuEntries(pages, {
-      moveLeft: at > 0 ? () => onMove(id, at - 1) : undefined,
-      moveRight: at >= 0 && at < pages.length - 1 ? () => onMove(id, at + 1) : undefined,
-      rename: () => onRenamingChange(id),
-      icon: () => onIcon(id),
-      duplicate: () => onDuplicate(id),
-      remove: () => onDeletingChange(id),
-      settings: () => onPageSettings(id),
-    });
-  };
+  const menuEntries = (id: string) =>
+    pageEntriesFor(pages, id, { onMove, onRename: () => onRenamingChange(id), onDuplicate, onDelete: onDeletingChange, onIcon, onPageSettings });
 
   // The slot the dragged tab would drop into, among the tabs without it.
   const others = drag ? pages.filter((p) => p.id !== drag.id) : pages;
@@ -229,12 +297,15 @@ export function PageTabs({
           {leftOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
         </IconButton>
       )}
+      <div className="relative flex min-w-0 items-center">
+      {edges.start && <span aria-hidden data-testid="tabs-fade-start" className={cn("pointer-events-none absolute inset-y-0 left-0 z-10 w-6 bg-linear-to-r to-transparent", inBar ? "from-ui-raised" : "from-ui-panel")} />}
       <div
         ref={rowRef}
         role="tablist"
         aria-label="Pages"
         onKeyDown={(e) => onRovingKeyDown(e, '[role="tab"]')}
-        className="flex min-w-0 items-center gap-0.5 overflow-x-auto"
+        onScroll={measure}
+        className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]"
       >
         {pages.map((page) => {
           const Icon = pageIcon(page.icon) ?? (imported ? File : LayoutDashboard);
@@ -302,9 +373,12 @@ export function PageTabs({
                       <Icon className="h-3.75 w-3.75 shrink-0" />
                       <span className="truncate">{page.name}</span>
                       {kioskPage === page.id && (
-                        <Cast aria-label="Shown on the kiosk" className="h-3.5 w-3.5 shrink-0 text-ui-live">
-                          <title>Shown on the kiosk</title>
-                        </Cast>
+                        <Monitor aria-label={kioskLabel} className="h-3.5 w-3.5 shrink-0 text-ui-live">
+                          <title>{kioskLabel}</title>
+                        </Monitor>
+                      )}
+                      {warned?.has(page.id) && (
+                        <span role="img" aria-label={PIN_WARNING} title={PIN_WARNING} className="h-1.5 w-1.5 shrink-0 rounded-full bg-ui-warn" />
                       )}
                     </button>
                     <button
@@ -328,9 +402,12 @@ export function PageTabs({
         })}
         {drag && drag.to === others.length && marker}
       </div>
+      {edges.end && <span aria-hidden data-testid="tabs-fade-end" className={cn("pointer-events-none absolute inset-y-0 right-0 z-10 w-6 bg-linear-to-l to-transparent", inBar ? "from-ui-raised" : "from-ui-panel")} />}
+      </div>
       <IconButton label="Add page" className="h-7 w-7" onClick={onAdd}>
         <Plus className="h-4 w-4" />
       </IconButton>
+      {trailing}
       {thumbProfile && thumbPage && thumb.anchor && (
         <ThumbBoundary key={thumb.anchor.id} onFail={resetThumb}>
           <Suspense fallback={null}>

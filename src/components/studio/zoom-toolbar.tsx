@@ -1,5 +1,5 @@
 import { Menu } from "@/components/ui/menu";
-import { ChevronUp, Grid3x3, Hand, Maximize, Minus, MousePointer2, PanelRight, Plus, RefreshCw, Snowflake } from "lucide-react";
+import { ChevronUp, Grid3x3, Hand, Magnet, Minus, MousePointer2, PanelRight, Plus, Radio, Snowflake } from "lucide-react";
 import type { PreviewDataState } from "@/hooks/use-preview-data";
 import { openSettings } from "@/lib/desktop";
 import { IconButton } from "@/components/ui/icon-button";
@@ -31,14 +31,14 @@ interface ZoomToolbarProps {
   sizeTitle?: string;
   /** Distance from the canvas bottom (above the phone's sheet); 16 px by default. */
   bottom?: number;
-  /** The Design preview data (a `Frozen` chip while frozen); none outside Design. */
+  /** The Design preview data (the Live / Frozen button); none outside Design. */
   preview?: PreviewDataState;
-  /** The bar says how parts snap (the InfoPanel editor's; on a grid page the status bar does). */
+  /** The bar says how parts snap (the InfoPanel editor's). */
   snapItems?: boolean;
+  /** The page's "Snap items to grid": a toggle on the bar (Alt places freely); unset outside a grid page. */
+  snap?: { on: boolean; onToggle: () => void };
   /** Select and Pan: Pan keeps the hand tool on (Space and the middle button still hold it); unset outside the studio canvas. */
   tool?: { hand: boolean; onHand: (hand: boolean) => void };
-  /** Add widget: the left panel's Add tab. */
-  onAdd?: () => void;
   /** A floating inspector's opener (a narrow window: it starts closed). */
   inspector?: { open: boolean; onToggle: () => void };
 }
@@ -51,9 +51,9 @@ function Divider() {
 }
 
 /**
- * The bottom toolbar over the canvas (16 px from the bottom, centred): Select and Pan, Add widget, zoom, Fit and the
- * grid with its menu (rulers, 100%, Zoom to selection and the size link). The Frozen chip
- * follows while it applies.
+ * The bottom toolbar over the canvas (16 px from the bottom, centred): Select and Pan, zoom (the value fits the page),
+ * the grid and snap toggles with the view menu (rulers, 100%, Zoom to selection and the size link), then the
+ * Live / Frozen button.
  */
 export function ZoomToolbar({
   zoom,
@@ -73,8 +73,8 @@ export function ZoomToolbar({
   bottom,
   preview,
   snapItems,
+  snap,
   tool,
-  onAdd,
   inspector,
 }: ZoomToolbarProps) {
   const actual = !fitting && Math.abs(zoom - 1) < 0.005;
@@ -99,35 +99,32 @@ export function ZoomToolbar({
             <Divider />
           </>
         )}
-        {onAdd && (
-          <>
-            <button type="button" onClick={onAdd} className="flex h-7 items-center gap-1.5 rounded-ui-md border border-ui-strong px-2.5 text-caption font-medium text-ui-1 transition-colors hover:bg-ui-hover">
-              <Plus className="h-4 w-4" aria-hidden /> Add widget
-            </button>
-            <Divider />
-          </>
-        )}
         <IconButton label={`Zoom out (${KEYS.zoomOut})`} className={BAR_BUTTON} onClick={() => onZoomStep(-1)}>
           <Minus className="h-4 w-4" />
         </IconButton>
-        <span className="min-w-11 text-center font-ui-mono text-caption tabular-nums text-ui-1">{Math.round(zoom * 100)}%</span>
-        <IconButton label={`Zoom in (${KEYS.zoomIn})`} className={BAR_BUTTON} onClick={() => onZoomStep(1)}>
-          <Plus className="h-4 w-4" />
-        </IconButton>
+        {/* The value is the Fit button: pressed while the page stays fitted. */}
         <button
           type="button"
           onClick={onFit}
-          aria-label="Fit"
+          aria-label={`Fit to the canvas, zoom ${Math.round(zoom * 100)}%`}
           aria-pressed={fitting}
           title={`Fit the page to the canvas and keep it fitted (${KEYS.fit})`}
-          className={cn("grid h-7 w-7 place-items-center rounded-ui-md transition-colors", fitting ? "bg-ui-active text-ui-1" : "text-ui-3 hover:bg-ui-hover hover:text-ui-1")}
+          className={cn("h-7 min-w-12 rounded-ui-md px-1.5 text-center font-ui-mono text-caption tabular-nums transition-colors", fitting ? "bg-ui-active text-ui-1" : "text-ui-2 hover:bg-ui-hover hover:text-ui-1")}
         >
-          <Maximize className="h-4 w-4" aria-hidden />
+          {Math.round(zoom * 100)}%
         </button>
+        <IconButton label={`Zoom in (${KEYS.zoomIn})`} className={BAR_BUTTON} onClick={() => onZoomStep(1)}>
+          <Plus className="h-4 w-4" />
+        </IconButton>
         <Divider />
         {onToggleGrid && (
           <IconButton label="Toggle grid" className={BAR_BUTTON} active={showGrid} aria-pressed={showGrid} onClick={onToggleGrid}>
             <Grid3x3 className="h-4 w-4" />
+          </IconButton>
+        )}
+        {snap && (
+          <IconButton label="Snap to grid" title="Snap to grid · hold Alt to place freely" className={BAR_BUTTON} active={snap.on} aria-pressed={snap.on} onClick={snap.onToggle}>
+            <Magnet className="h-4 w-4" />
           </IconButton>
         )}
         <Menu.Root>
@@ -164,7 +161,7 @@ export function ZoomToolbar({
             </span>
           </>
         )}
-        {preview?.frozen && <FrozenChip preview={preview} />}
+        {preview && <LiveFrozen preview={preview} />}
       </div>
       {inspector && (
         <>
@@ -180,33 +177,53 @@ export function ZoomToolbar({
 
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-/** `Frozen · HH:MM` while the Design preview shows a snapshot: Refresh, and Go live for this session. */
-function FrozenChip({ preview }: { preview: PreviewDataState }) {
+/** "Live data", or "Frozen · 13:46" (and while the snapshot is being taken or came back empty). */
+export function liveFrozenLabel(preview: PreviewDataState): string {
+  if (!preview.frozen) return "Live data";
   const { snapshot } = preview;
-  const label =
-    snapshot.status === "loading" && snapshot.takenAt === null
-      ? "Freezing…"
-      : snapshot.status === "empty"
-        ? "Frozen · No data yet"
-        : `Frozen · ${snapshot.takenAt === null ? "" : clock(snapshot.takenAt)}`;
+  if (snapshot.status === "loading" && snapshot.takenAt === null) return "Freezing…";
+  if (snapshot.status === "empty") return "Frozen · No data yet";
+  return `Frozen · ${snapshot.takenAt === null ? "" : clock(snapshot.takenAt)}`;
+}
+
+/** One button, "Live data" or "Frozen · HH:MM", with a menu: go live or freeze for this session, refresh the snapshot, the setting. */
+function LiveFrozen({ preview }: { preview: PreviewDataState }) {
   return (
     <>
       <Divider />
-      <button
-        type="button"
-        onClick={() => void openSettings("studio")}
-        title={`The canvas shows a snapshot of the sensor values, with weather, visualisers and other effects still (Design preview data: ${preview.mode === "frozenWhenUnfocused" ? "frozen when unfocused" : "frozen"}). Clocks still tick. The Data view, sensor pickers, kiosks and Kiosk view stay live. Click to change it in Settings › Studio.`}
-        className={cn(TEXT_BUTTON, "text-ui-2")}
-      >
-        <Snowflake className="h-3.5 w-3.5" aria-hidden />
-        {label}
-      </button>
-      <IconButton label={`Refresh the snapshot (${KEYS.refreshPreview})`} className={BAR_BUTTON} onClick={preview.refresh}>
-        <RefreshCw className="h-4 w-4" />
-      </IconButton>
-      <button type="button" onClick={() => preview.setSession("live")} title={`Show live data until the page reloads; the setting stays (${KEYS.togglePreview})`} className={TEXT_BUTTON}>
-        Go live for this session
-      </button>
+      <Menu.Root>
+        <Menu.Trigger
+          title={
+            preview.frozen
+              ? `The canvas shows a snapshot of the sensor values, with weather, visualisers and other effects still (Design preview data: ${preview.mode === "frozenWhenUnfocused" ? "frozen when unfocused" : "frozen"}). Clocks still tick. The Data view, sensor pickers, kiosks and Kiosk view stay live.`
+              : "The canvas shows live sensor values"
+          }
+          className={cn(TEXT_BUTTON, "data-popup-open:bg-ui-hover")}
+        >
+          {preview.frozen ? <Snowflake className="h-3.5 w-3.5" aria-hidden /> : <Radio className="h-3.5 w-3.5 text-ui-live" aria-hidden />}
+          {liveFrozenLabel(preview)}
+          <ChevronUp className="h-3.5 w-3.5 text-ui-3" aria-hidden />
+        </Menu.Trigger>
+        <Menu.Content side="top" sideOffset={8} align="end">
+          {preview.frozen ? (
+            <Menu.Item onClick={() => preview.setSession("live")} title="Show live data until the page reloads; the setting stays">
+              Go live for this session <span className="text-micro text-ui-hint">{KEYS.togglePreview}</span>
+            </Menu.Item>
+          ) : (
+            <Menu.Item onClick={() => preview.setSession("frozen")} title="Freeze the canvas on a snapshot until the page reloads; the setting stays">
+              Freeze for this session <span className="text-micro text-ui-hint">{KEYS.togglePreview}</span>
+            </Menu.Item>
+          )}
+          {preview.frozen && (
+            <Menu.Item onClick={preview.refresh}>
+              Refresh the snapshot <span className="text-micro text-ui-hint">{KEYS.refreshPreview}</span>
+            </Menu.Item>
+          )}
+          <Menu.Item onClick={() => void openSettings("studio")} title="Design preview data, in Settings › Studio">
+            Preview data settings…
+          </Menu.Item>
+        </Menu.Content>
+      </Menu.Root>
     </>
   );
 }

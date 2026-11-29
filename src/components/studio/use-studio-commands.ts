@@ -14,6 +14,7 @@ import type { HistorySetter } from "@/hooks/use-config-history";
 import type { Appearance } from "@/lib/style-resolve";
 import { addRule, alertsKey } from "./alerts-model";
 import { followAll, toggleEnforce } from "./appearance-actions";
+import type { CanvasCommandState, CanvasOp } from "./canvas-commands";
 import { buildCommands, type CommandAction } from "./commands";
 import { openExportSheet, openImportDoor, openNewInfoPanel } from "./file-doors";
 import { insertables } from "./insert-panel";
@@ -52,6 +53,8 @@ interface CommandDeps {
   onHelp: () => void;
   /** Delete with a pinned item selected in Edit's pinned layer: unpins it, true when it did. */
   removePinned: () => boolean;
+  /** How the studio carries out a canvas entry (Rename screen, Preview, snap, All pages…). */
+  onCanvasOp: (op: CanvasOp) => void;
 }
 
 /**
@@ -74,6 +77,7 @@ export function useStudioCommands({
   onSelectProfile,
   onHelp,
   removePinned,
+  onCanvasOp,
 }: CommandDeps) {
   const { selected, selectedWidget } = sel;
   const toast = useToast();
@@ -267,6 +271,9 @@ export function useStudioCommands({
         return ui.setRenamingPage(currentPage);
       case "move-to-page":
         return edit.moveSelectionToPage(action.id);
+      case "canvas":
+        ui.setMode("design");
+        return onCanvasOp(action.op);
       case "apply-appearance": {
         const preset = appearancePresets.presets.find((p) => p.id === action.id);
         return preset && appearancePresets.apply(preset, themeAt, action.keepBackground);
@@ -361,7 +368,8 @@ export function useStudioCommands({
     if (mod) return widgetContext(mod, selected.settings);
     return { kind: selected.panel ? "panel" : "widget", defs: zoneDefs(selected) } as InspectorContext;
   };
-  const commands = ui.paletteOpen
+  /** The palette's list; `canvas` is what the canvas entries depend on (unset outside Edit), known only once the studio has them. */
+  const commandsFor = (canvas?: CanvasCommandState) => ui.paletteOpen
     ? buildCommands({
         insertables: insertables(config.panelPresets),
         profiles: config.profiles,
@@ -376,6 +384,7 @@ export function useStudioCommands({
         canUndo: history.canUndo,
         canRedo: history.canRedo,
         showGrid: ui.showGrid,
+        canvas,
         enforced: allLocked(appearance.profile),
         appearancePresets: appearancePresets.presets,
         themeLevel,
@@ -390,5 +399,5 @@ export function useStudioCommands({
       })
     : [];
 
-  return { runCommand, commands, focusZone };
+  return { runCommand, commandsFor, focusZone };
 }

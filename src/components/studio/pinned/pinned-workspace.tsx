@@ -4,7 +4,6 @@ import type { HistorySetter } from "@/hooks/use-config-history";
 import type { DashboardConfig, MonitorProfile, ProfilePage, ProfileView } from "@/lib/layout";
 import {
   addPinnedItem,
-  allPinConflicts,
   copyPinnedToSameSize,
   movePinnedItem,
   newPinnedItem,
@@ -23,7 +22,6 @@ import { zoneName } from "../inspector/zone-meta";
 import { StudioShell } from "../studio-shell";
 import type { useStudioLayout } from "../use-studio-layout";
 import { PinnedInspector, type ItemUpdate } from "./pinned-inspector";
-import { PinnedPages } from "./pinned-pages";
 import { PinnedPanel } from "./pinned-panel";
 import { RailEditor, useRailWidgets } from "./rail-editor";
 import { RailSlotInspector } from "./rail-slot-inspector";
@@ -49,6 +47,7 @@ interface PinnedWorkspaceProps {
   leftStrip: ReactNode;
   /** The canvas, drawing the pinned layer over the dimmed page. */
   canvas: ReactNode;
+  /** The page bar (or a narrow window's row of tabs), over the canvas. */
   pageTabs: ReactNode;
   bar: ReactNode;
   view: PinnedView;
@@ -56,9 +55,6 @@ interface PinnedWorkspaceProps {
   /** A change to the stored profile: one undo step, `key` coalescing a field's. */
   updateStored: (fn: (p: MonitorProfile) => MonitorProfile, key?: string) => void;
   setConfig: HistorySetter;
-  onPageChange: (pageId: string) => void;
-  thumbsPinned: boolean;
-  onThumbsPinned: (on: boolean) => void;
   toast: (text: string) => void;
   /** Unpin, move to the page (the list's buttons and menus) and a grid pin's conflict fixes. */
   actions: Pick<PinnedActions, "remove" | "moveToPage" | "fixConflict">;
@@ -66,7 +62,7 @@ interface PinnedWorkspaceProps {
 
 /**
  * Edit with Pinned on (P3; mockup 08 and 13, the `editor` and `rail-editor` fixtures), in the studio's shell: the pinned
- * layer's list on the left, the canvas with the page dimmed under the layer and the pages under it, and the selected item's
+ * layer's list on the left, the canvas with the page dimmed under the layer (the pages are the page bar's, above it), and the selected item's
  * inspector; or, for a rail, its item editor. Every change goes through `updateStored`, so it is one undo step and saves
  * into the profile's `pinned` (config v20).
  */
@@ -97,7 +93,7 @@ export default function PinnedWorkspace(p: PinnedWorkspaceProps) {
   // the rail editor edits a rail on an edge; one pinned in place draws one slot per page, as on a page
   const railItem = view.rail && item && isEdgePin(item) && item.placement.module === RAIL_MODULE ? item : undefined;
   const railOpen = railItem !== undefined;
-  // a grid pin's conflicts (the page widgets under its cells), and the pages that have any (their thumbnails' marker)
+  // a grid pin's conflicts (the page widgets under its cells)
   const conflicts = item
     ? pinConflicts(stored, item).flatMap((c) => {
         const pg = stored.pages.find((x) => x.id === c.pageId);
@@ -105,7 +101,6 @@ export default function PinnedWorkspace(p: PinnedWorkspaceProps) {
         return pg && z ? [{ ...c, pageName: pg.name, name: zoneName(z) }] : [];
       })
     : [];
-  const conflicted = new Set(allPinConflicts(stored).map((c) => c.pageId));
   // a rail with no items stored lists one per page (`railSlots`); they are stored with the first change
   const chipOpen = railItem !== undefined && view.slot === CHIP_SLOT_ID;
   const shownSlot = railItem && view.slot ? (chipOpen ? chipSlot(railItem.placement.settings) : railSlots(railItem.rail, stored.pages).find((s) => s.id === view.slot)) : undefined;
@@ -149,12 +144,11 @@ export default function PinnedWorkspace(p: PinnedWorkspaceProps) {
         {item && <span className="inline-flex h-6 items-center rounded-ui-sm border border-ui-blue bg-ui-blue-bg px-2 text-ui-blue-text">{`${item.name ?? "Pinned widget"} · ${isEdgePin(item) ? `pinned ${item.edge}` : "pinned in place"}`}</span>}
         <span className="inline-flex h-6 items-center rounded-ui-sm border border-dashed border-ui-strong px-2 text-ui-3">{`Page area · ${page.name} · ${area.width}×${area.height} after pins`}</span>
       </div>
-      {/* the zoom bar sits over the canvas, above the pages */}
+      {/* the zoom bar sits over the canvas; the pages are the page bar's, above it */}
       <div className="relative flex min-h-0 flex-1 flex-col">
         {p.canvas}
         {p.bar}
       </div>
-      <PinnedPages profile={stored} current={page.id} onSelect={p.onPageChange} showPinned={p.thumbsPinned} onShowPinned={p.onThumbsPinned} conflicted={conflicted} />
     </>
   );
   const aside = (children: ReactNode) => (

@@ -23,18 +23,9 @@ export interface StatusBarData {
 }
 
 export interface StatusBarProps extends StatusBarData {
-  /** Edit: what the kiosks show ("Kiosks show Main · rotation paused"), a button that opens Live. */
-  kioskChip?: string;
-  /** The kiosks' rotation is paused: the chip's dot is amber. */
-  paused?: boolean;
-  /** The sidebar carries the Data API, the server, the update and the restart: only the kiosks and the save state stay here. */
+  /** The sidebar carries the Data API, the server, the update and the restart: only the save state stays here. */
   sidebar?: boolean;
-  /** The editor's hints, from 960 px: how parts snap at the start, the canvas's gestures at the end. */
-  hints?: { snap?: string; canvas: string };
-  /** The top bar shows the saved state (from 960 px). */
-  saveInBar?: boolean;
   onNavigate: (target: NavTarget) => void;
-  onOpenLive: () => void;
 }
 
 export type Tone = "ok" | "warn" | "bad" | "idle";
@@ -103,12 +94,12 @@ const SAVE_TEXT: Readonly<Record<SaveState, string>> = {
 };
 
 /**
- * The 28 px status bar (SPEC §3.4): Data API, server, kiosks, an update
+ * The 28 px status bar (SPEC §3.4): Data API, server, an update
  * and a pending restart, each a button to its home; the save state at the
  * end. Narrow windows show the dots only. Beside the sidebar it keeps the
- * kiosks and the save state, and the editor's snap and gesture hints. Pure: `useStatusBar` feeds it.
+ * save state alone. The desktop editor has none: a phone's is where "Unsaved changes" shows. Pure: `useStatusBar` feeds it.
  */
-export function StatusBar({ dataApi, server, kiosks, update, restartNeeded, save, kioskChip, paused, sidebar, hints, saveInBar, onNavigate, onOpenLive }: StatusBarProps) {
+export function StatusBar({ dataApi, server, update, restartNeeded, save, sidebar, onNavigate }: StatusBarProps) {
   const latency = typeof dataApi.latencyMs === "number" ? ` · ${dataApi.latencyMs} ms` : "";
   const items: Item[] = sidebar ? [] : [
     {
@@ -124,11 +115,6 @@ export function StatusBar({ dataApi, server, kiosks, update, restartNeeded, save
   ];
   return (
     <footer className="flex h-7 shrink-0 items-center gap-0.5 border-t border-ui-subtle bg-ui-chrome px-2 font-ui text-micro text-ui-3">
-      {hints?.snap && (
-        <span data-testid="snap-label" className="whitespace-nowrap px-2">
-          {hints.snap}
-        </span>
-      )}
       {items.map((item) => (
         <button
           key={item.id}
@@ -145,28 +131,10 @@ export function StatusBar({ dataApi, server, kiosks, update, restartNeeded, save
           <span className="max-bar:sr-only">{item.label}</span>
         </button>
       ))}
-      {kioskChip && (
-        // Plain text with a dot like its neighbours: green while a kiosk is attached, amber when the rotation is paused, hollow with none.
-        <button
-          type="button"
-          title="Open Live control"
-          onClick={onOpenLive}
-          className={cn(
-            "flex h-5.5 min-w-0 items-center gap-1.5 whitespace-nowrap rounded-6 px-2 hover:bg-ui-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent",
-            TEXT[kiosks > 0 ? "ok" : "idle"]
-          )}
-        >
-          <span aria-hidden className={cn("h-1.75 w-1.75 shrink-0", DOT[kiosks === 0 ? "idle" : paused ? "warn" : "ok"])} />
-          <span className="truncate max-bar:sr-only">{kioskChip}</span>
-        </button>
-      )}
       <div className="flex-1" />
-      {hints && <span className="truncate px-2">{hints.canvas}</span>}
-      {!saveInBar && (
-        <span role="status" className="whitespace-nowrap px-2">
-          {SAVE_TEXT[save]}
-        </span>
-      )}
+      <span role="status" className="whitespace-nowrap px-2">
+        {SAVE_TEXT[save]}
+      </span>
     </footer>
   );
 }

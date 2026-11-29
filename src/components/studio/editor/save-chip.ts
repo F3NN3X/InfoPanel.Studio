@@ -31,6 +31,7 @@ export function saveChip({ pending, offline, refused, readOnly, displays }: Save
   if (readOnly) return { tone: "warn", text: "Read only · edits refused", tip: "This server takes edits from its own computer only. Change it in Settings › Server." };
   if (offline) return { tone: "warn", text: "Offline · edits kept locally", tip: `The server can't be reached. Edits stay here and go out when it is back. ${NOW}` };
   if (pending) return { tone: "warn", text: "Unsaved changes", tip: `Saving to the dashboard server. ${NOW}` };
-  if (displays > 0) return { tone: "ok", text: `Saved · live on ${displays} ${displays === 1 ? "display" : "displays"}`, tip: `All changes saved. ${NOW}` };
+  // The count lives in the status card and the page bar's screen icon: the chip says Saved, green while a display is showing it.
+  if (displays > 0) return { tone: "ok", text: "Saved", tip: `All changes saved, live on ${displays} ${displays === 1 ? "display" : "displays"}. ${NOW}` };
   return { tone: "neutral", text: "Saved", tip: `All changes saved. ${NOW}` };
 }

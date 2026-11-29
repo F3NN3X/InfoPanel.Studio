@@ -138,6 +138,9 @@ export function useStudioUi(
   /** The page tab being renamed inline, and the page its delete confirm is open for. */
   const [renamingPage, setRenamingPage] = useState<string | null>(null);
   const [deletingPage, setDeletingPage] = useState<string | null>(null);
+  /** The screen's name being renamed in the top bar (the pencil and the palette), and the page bar's All pages popover. */
+  const [renamingScreen, setRenamingScreen] = useState(false);
+  const [allPagesOpen, setAllPagesOpen] = useState(false);
   /** The panel inspector's "Save as Panel" name input is open. */
   const [presetNaming, setPresetNaming] = useState(false);
   /** The alert rule open in the Alerts view's editor (null = the rules list). */
@@ -321,6 +324,10 @@ export function useStudioUi(
     setRenamingPage,
     deletingPage,
     setDeletingPage,
+    renamingScreen,
+    setRenamingScreen,
+    allPagesOpen,
+    setAllPagesOpen,
     presetNaming,
     setPresetNaming,
     alertRule,
