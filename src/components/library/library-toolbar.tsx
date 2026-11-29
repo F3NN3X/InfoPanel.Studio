@@ -45,7 +45,7 @@ export function LibraryToolbar(p: LibraryToolbarProps) {
   const items = p.mode === "items";
   const grid = items && p.view === "grid";
   return (
-    <div className="sticky top-0 z-10 shrink-0 border-b border-ui-subtle bg-ui-app/95 px-5 py-2 backdrop-blur">
+    <div className="sticky top-0 z-10 shrink-0 border-b border-ui-subtle bg-ui-app px-5 py-2">
       <div className="flex min-h-9 flex-wrap items-center gap-2">
         {p.mode !== "fonts" && (
           <>
