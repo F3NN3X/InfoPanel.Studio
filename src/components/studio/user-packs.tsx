@@ -18,7 +18,12 @@ export interface UserPacksProps {
   onChange: () => void;
   /** Takes the pack off every level that wears it (Classic is drawn there) and says how many there were. */
   onRemove: (id: string) => number;
+  /** Compact (Customise): no script switch, and the report and notice go after a few seconds. Browse shows all of it. */
+  compact?: boolean;
 }
+
+/** How long a compact importer keeps its report. */
+const COMPACT_REPORT_MS = 8000;
 
 /**
  * The pack importer (lazy, with the validator and the zip reader): a pack comes in as a folder or a zip, is checked by the
@@ -57,7 +62,7 @@ function ScriptSwitchRow() {
   );
 }
 
-export function UserPacks({ ref, onChange, onRemove }: UserPacksProps) {
+export function UserPacks({ ref, onChange, onRemove, compact = false }: UserPacksProps) {
   const [report, setReport] = useState<(ImportReport & { stored?: boolean; trust?: PackTrust }) | undefined>();
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -94,6 +99,15 @@ export function UserPacks({ ref, onChange, onRemove }: UserPacksProps) {
     onChange();
   };
 
+  useEffect(() => {
+    if (!compact || (!report && !notice)) return;
+    const t = setTimeout(() => {
+      setReport(undefined);
+      setNotice("");
+    }, COMPACT_REPORT_MS);
+    return () => clearTimeout(t);
+  }, [compact, report, notice]);
+
   useImperativeHandle(ref, () => ({ pick: (what) => (what === "folder" ? folder : zip).current?.click(), remove }));
 
   const errors = report?.issues.filter((i) => i.severity === "error") ?? [];
@@ -102,7 +116,7 @@ export function UserPacks({ ref, onChange, onRemove }: UserPacksProps) {
     <section aria-label="Import a pack" data-user-packs className="flex flex-col gap-2">
       <input ref={folder} type="file" multiple hidden disabled={busy} data-pack-folder aria-label="Pack folder" {...{ webkitdirectory: "" }} onChange={(e) => void take(e.currentTarget.files)} />
       <input ref={zip} type="file" accept=".zip,application/zip" hidden disabled={busy} data-pack-zip aria-label="Pack zip" onChange={(e) => void take(e.currentTarget.files)} />
-      <ScriptSwitchRow />
+      {!compact && <ScriptSwitchRow />}
       {busy && (
         <p role="status" data-pack-checking className="text-caption text-ui-1">
           Checking the pack. One with a style sheet is tried on every widget first, which can take a minute.

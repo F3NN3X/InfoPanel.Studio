@@ -488,12 +488,14 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
       return (
         <>
           {twoLevel && (
-            <InlineRow label="Palette">
-              <span className="min-w-0 truncate text-caption text-ui-3">{palette}</span>
-              <Button small onClick={() => setDrill("palette")}>
-                Change
-              </Button>
-            </InlineRow>
+            <div className="px-5">
+              <InlineRow label="Palette">
+                <span className="min-w-0 truncate text-caption text-ui-3">{palette}</span>
+                <Button small onClick={() => setDrill("palette")}>
+                  Change
+                </Button>
+              </InlineRow>
+            </div>
           )}
           <ColourRoles
             rows={roleRows}
@@ -793,7 +795,7 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
       {(packsOn || view === "browse") && !imported.off && (
         <div className="shrink-0 px-7 pt-3 empty:hidden max-sm:px-3">
           <Suspense fallback={null}>
-            <UserPacks ref={importer} onChange={() => void imported.refresh()} onRemove={removePack} />
+            <UserPacks ref={importer} onChange={() => void imported.refresh()} onRemove={removePack} compact={view !== "browse"} />
           </Suspense>
         </div>
       )}

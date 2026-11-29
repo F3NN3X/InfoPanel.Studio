@@ -2,7 +2,6 @@ import { useState, type ComponentType } from "react";
 import { ChevronDown, Frame, LayoutTemplate, Mountain, Shapes, Sparkles, Type } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { ChangedDot } from "./changed-dot";
 import type { PartText } from "./theme-pack-model";
 
 const ICON: Readonly<Record<PartText["id"], ComponentType<{ className?: string; strokeWidth?: number }>>> = {
@@ -75,7 +74,8 @@ export function BurnInRow({ burnIn, needsCare, protection, onChangeProtection }:
   return (
     <section data-nav-section="burnin" className="border-t border-ui-raised">
       <header className="flex items-center gap-2 px-5 py-2.5">
-        <ChangedDot changed={false} reserve label="Burn-in care" />
+        {/* the width of the other rows' chip, so the names line up */}
+        <span aria-hidden className="block h-5 w-5 shrink-0" />
         <button
           type="button"
           aria-expanded={open}

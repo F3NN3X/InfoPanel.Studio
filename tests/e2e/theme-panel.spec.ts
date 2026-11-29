@@ -73,6 +73,10 @@ test("⋯ › Import a pack works from Customise, and shows the report there", a
     await expect(page.getByRole("region", { name: "Import a pack" }).locator("[data-pack-report]")).toContainText("can't be imported");
     // still on Customise
     await expect(page.getByRole("region", { name: "Preview" })).toBeVisible();
+    // the importer's chrome (the script switch) is Browse's, not Customise's
+    await expect(page.locator("[data-pack-scripts]")).toHaveCount(0);
+    await page.getByRole("button", { name: /^Browse themes/ }).click();
+    await expect(page.locator("[data-pack-scripts]")).toBeVisible();
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
