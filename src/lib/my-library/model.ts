@@ -11,6 +11,7 @@ import type { LibraryItem, LibraryKind } from "@/lib/library";
 import { aspectTag, hamming, type PixelStats } from "./analyse";
 import { isComponent, isProfileItem } from "./component-meta";
 import { CONFIG_PREFIXES, isBuiltinItem } from "./config-items";
+import { backupOf } from "./item-format";
 
 export type Licence = Verdict;
 
@@ -120,7 +121,7 @@ export type CollectionId =
   | "large"
   | "duplicates"
   | "suggested"
-  | "media"
+  | "yours"
   | "images"
   | "videos"
   | "backgrounds"
@@ -132,51 +133,60 @@ export type CollectionId =
   | "styles"
   | "wpresets"
   | "canvases"
+  | "backups"
   | "components"
   | "templates"
   | "ptemplates"
   | "builtinfonts";
 
+export type CollectionGroup = "Smart" | "Yours" | "Built-in";
+
+/** The tree's groups, in order. */
+export const GROUPS: readonly CollectionGroup[] = ["Smart", "Yours", "Built-in"];
+
 export interface Collection {
   id: CollectionId;
   label: string;
-  section: "Smart" | "Library";
-  /** The type collection this one sits under in the sidebar (Media's sub-kinds). */
-  parent?: CollectionId;
-  /** The hint line under the header (SPEC §10.4); a child shows its parent's. */
+  group: CollectionGroup;
+  /** The one muted line under the toolbar's title (SPEC §10.4); none for the smart ones. */
   hint?: string;
 }
 
+/**
+ * Every node, in tree order. A node sits in the group that holds most of its items: Panels (10 built in) and Widget styles
+ * (6 built in) mix the app's and yours, so they are Built-in, and what you saved shows in All yours too.
+ */
 export const COLLECTIONS: Collection[] = [
-  { id: "all", label: "All items", section: "Smart" },
-  { id: "recent", label: "Recent", section: "Smart" },
-  { id: "unused", label: "Not used", section: "Smart" },
-  { id: "large", label: "Large files", section: "Smart" },
-  { id: "duplicates", label: "Duplicates", section: "Smart" },
-  { id: "suggested", label: "Suggested for theme", section: "Smart" },
-  { id: "styles", label: "Widget styles", section: "Library", hint: "A widget style is one widget’s saved style. Apply from a widget’s Style tab." },
-  { id: "wpresets", label: "Widget presets", section: "Library", hint: "One widget’s view, settings and size, also a row of it in Add." },
-  { id: "panels", label: "Panels", section: "Library", hint: "Reusable widget groups. Drag onto the canvas from Design › Add." },
-  { id: "gauges", label: "Gauges", section: "Library", hint: "Open a gauge to edit it in Gauges." },
-  { id: "media", label: "Media", section: "Library", hint: "Images and videos. Use one as a background from Theme › Background." },
-  { id: "images", label: "Images", section: "Library", parent: "media" },
-  { id: "videos", label: "Videos", section: "Library", parent: "media" },
-  { id: "backgrounds", label: "Backgrounds", section: "Library", parent: "media" },
-  { id: "icons", label: "Icons", section: "Library", parent: "media" },
-  { id: "svg", label: "SVG templates", section: "Library", parent: "media" },
-  { id: "fonts", label: "Fonts", section: "Library", hint: "Fonts appear in every Typography picker." },
-  { id: "builtinfonts", label: "Built-in fonts", section: "Library", parent: "fonts", hint: "The fonts every Typography picker offers. Google fonts load when used; offline a system font stands in." },
-  { id: "components", label: "Components", section: "Library", hint: "Pieces of a page saved from a selection in Edit. Drag one onto a screen or onto an InfoPanel profile." },
-  { id: "canvases", label: "InfoPanel profiles", section: "Library", hint: "Profiles for the InfoPanel app. Edit opens one in Edit; a new profile can start from one." },
-  { id: "templates", label: "Screen templates", section: "Library", hint: "Ready-made screens. New screen from this opens the New screen page on it; Duplicate adds one to Screens at once." },
-  { id: "ptemplates", label: "InfoPanel templates", section: "Library", hint: "Ready-made InfoPanel profiles. New InfoPanel profile from this opens the New page on one." },
+  { id: "all", label: "Everything", group: "Smart" },
+  { id: "recent", label: "Recent", group: "Smart" },
+  { id: "unused", label: "Not used", group: "Smart" },
+  { id: "large", label: "Large files", group: "Smart" },
+  { id: "suggested", label: "Suggested for theme", group: "Smart" },
+  { id: "duplicates", label: "Duplicates", group: "Smart" },
+  { id: "yours", label: "All yours", group: "Yours", hint: "Everything you added or saved, without what ships with the app." },
+  { id: "images", label: "Images", group: "Yours" },
+  { id: "videos", label: "Videos", group: "Yours" },
+  { id: "backgrounds", label: "Backgrounds", group: "Yours", hint: "Wide images that fill a page. Set one as the background from its details." },
+  { id: "icons", label: "Icons", group: "Yours", hint: "Small images and SVGs, sized for an icon." },
+  { id: "svg", label: "SVG templates", group: "Yours" },
+  { id: "gauges", label: "Gauges", group: "Yours", hint: "Open a gauge to edit it in Gauges." },
+  { id: "wpresets", label: "Widget presets", group: "Yours", hint: "One widget’s view, settings and size, also a row of it in Add." },
+  { id: "components", label: "Components", group: "Yours", hint: "Pieces of a page saved from a selection in Edit. Drag one onto a screen or onto an InfoPanel profile." },
+  { id: "canvases", label: "InfoPanel profiles", group: "Yours", hint: "Profiles for the InfoPanel app. Edit opens one in Edit; a new profile can start from one." },
+  { id: "backups", label: "Screen backups", group: "Yours", hint: "Copies the app kept of a profile before it updated it. Edit one, or duplicate it to bring it back." },
+  { id: "fonts", label: "Fonts", group: "Yours", hint: "Fonts appear in every Typography picker." },
+  { id: "styles", label: "Widget styles", group: "Built-in", hint: "A widget style is one widget’s saved style. Apply from a widget’s Style tab." },
+  { id: "panels", label: "Panels", group: "Built-in", hint: "Reusable widget groups. Add one to the screen, or drag it onto the canvas." },
+  { id: "templates", label: "Screen templates", group: "Built-in", hint: "Ready-made screens. New screen from this opens the New screen page on it; Duplicate adds one to Screens at once." },
+  { id: "ptemplates", label: "InfoPanel templates", group: "Built-in", hint: "Ready-made InfoPanel profiles. New InfoPanel profile from this opens the New page on one." },
+  { id: "builtinfonts", label: "Built-in fonts", group: "Built-in", hint: "The fonts every Typography picker offers. Google fonts load when used; offline a system font stands in." },
 ];
 
-/** The hint line of a collection (a sub-kind of Media shows Media's); none for the smart ones. */
-export function hintOf(id: CollectionId): string | undefined {
-  const c = COLLECTIONS.find((x) => x.id === id);
-  return c?.hint ?? (c?.parent ? hintOf(c.parent) : undefined);
-}
+/** The hint line of a node; none for the smart ones. */
+export const hintOf = (id: CollectionId): string | undefined => COLLECTIONS.find((x) => x.id === id)?.hint;
+
+/** A node's name in the tree. */
+export const labelOf = (id: CollectionId): string => COLLECTIONS.find((x) => x.id === id)?.label ?? "Everything";
 
 /** Large: over 1 MB (the profile assets tab also flags files stored bigger than drawn). */
 export const LARGE_BYTES = 1024 * 1024;
@@ -210,8 +220,12 @@ const KIND_OF: Partial<Record<CollectionId, LibraryKind>> = {
 };
 
 export function inCollection(item: LibraryItem, id: CollectionId, index: LibraryIndex, now = Date.now()): boolean {
-  if (id === "canvases") return isProfileItem(item);
-  if (id === "components") return isComponent(item);
+  // A backup Update kept (`meta.backupOf`) is a Screen backup (a profile) and nowhere else among the canvases.
+  const backup = backupOf(item) !== undefined;
+  if (id === "backups") return item.kind === "canvas" && backup;
+  if (id === "canvases") return isProfileItem(item) && !backup;
+  if (id === "components") return isComponent(item) && !backup;
+  if (id === "yours") return !isBuiltinItem(item);
   // The font catalog is its own collection: Fonts is the files you added.
   if (id === "fonts") return item.kind === "font" && !isBuiltinItem(item);
   if (id === "builtinfonts") return item.kind === "font" && isBuiltinItem(item);
@@ -221,8 +235,6 @@ export function inCollection(item: LibraryItem, id: CollectionId, index: Library
   switch (id) {
     case "all":
       return true;
-    case "media":
-      return MEDIA.has(item.kind);
     case "recent":
       return now - Date.parse(item.updatedAt || item.createdAt) <= RECENT_MS;
     case "unused":
@@ -312,7 +324,7 @@ export function isUsed(item: LibraryItem, index: Pick<LibraryIndex, "used">): bo
   return hash !== undefined && index.used.has(hash);
 }
 
-/** The banner and "Needs attention" counts: extra copies, unused items, large files. */
+/** The Clean up chip's count and the "Needs attention" counts: extra copies, unused items, large files. */
 export function cleanupCounts(index: LibraryIndex): { duplicates: number; unused: number; large: number; largeBytes: number } {
   const large = index.items.filter((i) => (metaOf(i).size ?? 0) > LARGE_BYTES);
   return {
@@ -323,11 +335,11 @@ export function cleanupCounts(index: LibraryIndex): { duplicates: number; unused
   };
 }
 
-/** A card's flag chip. */
-export function flagOf(item: LibraryItem, index: LibraryIndex): "Duplicate" | "Not used" | null {
-  if (index.groupOf.has(item.id)) return "Duplicate";
-  return isUsed(item, index) ? null : "Not used";
-}
+/** What the Clean up chip counts: duplicates, unused items and large files. */
+export const cleanupTotal = (c: Pick<ReturnType<typeof cleanupCounts>, "duplicates" | "unused" | "large">): number => c.duplicates + c.unused + c.large;
+
+/** A card's flag chip. Not used shows in the detail, the Not used node and Clean up, not on the card. */
+export const flagOf = (item: LibraryItem, index: LibraryIndex): "Duplicate" | null => (index.groupOf.has(item.id) ? "Duplicate" : null);
 
 /* ---- search, tags, sort ---- */
 
@@ -433,31 +445,37 @@ export function metaLine(item: LibraryItem): string {
   }
 }
 
+const TYPE_LABEL: Record<string, string> = { jpeg: "JPEG", png: "PNG", gif: "GIF", webp: "WebP", avif: "AVIF", bmp: "BMP", ico: "ICO", svg: "SVG", mp4: "MP4", webm: "WebM" };
+
+/** A file's format ("PNG", "MP4"), else what the item is ("Gauge", "Panel"). */
+export const typeLabel = (item: Pick<LibraryItem, "kind" | "meta">): string => {
+  const type = metaOf(item).type;
+  return type ? (TYPE_LABEL[type] ?? type.toUpperCase()) : KIND_LABEL[item.kind];
+};
+
+/** A card's line under the name: "PNG · 1.8 MB", "MP4 · 0:12 · 8.4 MB", "Panel · 4 × 3 cells". */
+export function cardLine(item: LibraryItem): string {
+  const m = metaOf(item);
+  const tail = m.size ? formatBytes(m.size) : item.kind === "panel" && m.cols && m.rows ? `${m.cols} × ${m.rows} cells` : item.kind === "canvas" && m.items !== undefined ? `${m.items} items` : null;
+  return [typeLabel(item), item.kind === "video" && m.duration ? clock(m.duration) : null, tail].filter(Boolean).join(" · ");
+}
+
+/** The detail's line under the name: format · dimensions · file size ("PNG · 1920 × 550 · 1.8 MB"). */
+export function detailLine(item: LibraryItem): string {
+  const m = metaOf(item);
+  if (item.kind === "image" || item.kind === "video" || item.kind === "svg") {
+    const px = m.width && m.height ? `${m.width} × ${m.height}` : null;
+    return [typeLabel(item), item.kind === "video" && m.duration ? clock(m.duration) : null, px, m.size ? formatBytes(m.size) : null].filter(Boolean).join(" · ");
+  }
+  return metaLine(item) || KIND_LABEL[item.kind];
+}
+
 /** An item the config or the app supplies (saved Themes, Styles and Panels, the built-ins): kept in the config, never on the server. */
 export const isConfigItem = (item: Pick<LibraryItem, "id">): boolean => CONFIG_PREFIXES.some((p) => item.id.startsWith(p));
 
 /** Whether a card can be dragged onto the canvas: the built-ins that are applied or started from, not placed, can't. */
 export const isDraggable = (item: Pick<LibraryItem, "id" | "kind">): boolean =>
   !["template", "ptemplate"].includes(item.kind) && !(item.kind === "font" && isBuiltinItem(item));
-
-/** A card's tag: Built-in (muted) for what ships with the app, else what the item is (accent). */
-export function cardTag(item: Pick<LibraryItem, "id" | "kind" | "meta">): { text: string; builtin: boolean } {
-  if (isBuiltinItem(item)) return { text: "Built-in", builtin: true };
-  const m = metaOf(item);
-  switch (item.kind) {
-    case "image":
-    case "video":
-      return { text: KIND_LABEL[item.kind], builtin: false };
-    case "svg":
-      return { text: roleOf("svg", m) === "icon" ? "Icon" : "SVG template", builtin: false };
-    case "font":
-      return { text: m.origin ?? "Added", builtin: false };
-    case "canvas":
-      return { text: isComponent(item) ? "Component" : "Imported", builtin: false };
-    default:
-      return { text: "Saved", builtin: false };
-  }
-}
 
 /** The items a screen uses: those with a placed copy in it (the config stand-ins count none). */
 export const usedByScreen = (items: readonly LibraryItem[], profileId: string): LibraryItem[] =>
@@ -481,3 +499,6 @@ export function droppedFileOf(item: LibraryItem): DroppedFile | null {
   if (!id || !type) return null;
   return { name: item.name, hash: id.slice(0, 64), type, size: m.size ?? 0, ext: id.slice(65), width: m.width, height: m.height };
 }
+
+/** What a link or a palette entry can ask the open Library to do besides showing a node. */
+export type LibraryAction = "cleanup" | "remove-unused" | "update-older" | "select";
