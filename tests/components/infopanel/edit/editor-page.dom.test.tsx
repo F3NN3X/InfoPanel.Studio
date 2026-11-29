@@ -16,7 +16,7 @@ const zone = { id: "z", module: CANVAS_ID, colStart: 1, rowStart: 1, colSpan: 2,
 const config = { profiles: [{ id: "p1", name: "Main", pages: [{ id: "pg", name: "Page 1", placements: [zone] }] }] } as unknown as DashboardConfig;
 
 describe("the canvas editor in Edit", () => {
-  it("renders the palette and layers as the left panel's tabs, the profile's settings, and a palette click adds the item", () => {
+  it("renders Layers with the palette as the Add widget popover, the profile's settings, and a palette click adds the item", () => {
     const setConfig = vi.fn();
     render(
       <ToastProvider>
@@ -36,10 +36,12 @@ describe("the canvas editor in Edit", () => {
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ kind: "Text", Name: "Custom Text", Font: "Segoe UI", Color: "#FFFFFFFF" });
 
-    // Layers is the other tab of the same panel.
-    fireEvent.click(within(screen.getByRole("tablist", { name: "Left panel" })).getByRole("tab", { name: "Layers" }));
+    // Layers is the panel's body; the palette is a popover over it, closed by its Close button and opened again by Add widget.
     expect(screen.getByRole("region", { name: "Layers" })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("region", { name: "Add widget" })).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("region", { name: "Add" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add widget" }));
+    expect(screen.getByRole("region", { name: "Add" })).toBeTruthy();
   });
 
   it("a palette entry drags its kind, and shows the hint line under the canvas", () => {

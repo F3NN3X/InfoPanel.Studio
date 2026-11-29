@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import type { LayerMenuHost } from "./layer-menu";
 import { ContextTip } from "./context-tip";
 import { TIPS } from "./quick-tips";
+import { PinnedGroup, type PinnedGroupHost } from "./pinned/layers-pinned-group";
 
 const LayerMenu = lazy(() => import("./layer-menu").then((m) => ({ default: m.LayerMenu })));
 
@@ -54,6 +55,8 @@ export interface LayersHost {
   iconOf: (node: TreeNode) => LucideIcon;
   /** Each new value starts renaming the primary node (F2). */
   renameRequest?: number;
+  /** The screen's pinned layer, listed above the page's widgets (a screen's page only). */
+  pinned?: PinnedGroupHost;
 }
 
 interface Row {
@@ -260,6 +263,11 @@ export function LayersTree({ host }: { host: LayersHost }) {
         </IconButton>
       </div>
       <ContextTip text={TIPS.menu} />
+      {host.pinned && (
+        <div className="px-2">
+          <PinnedGroup host={host.pinned} />
+        </div>
+      )}
       <div
         ref={listRef}
         role="tree"
@@ -269,7 +277,7 @@ export function LayersTree({ host }: { host: LayersHost }) {
         onDragLeave={(e) => e.currentTarget === e.target && clear()}
         className="relative flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2 pb-2"
       >
-        {rows.length === 0 && <p className="px-2 py-5 text-center text-xs text-ui-4">Nothing on this page yet. Use the Add tab to place a widget.</p>}
+        {rows.length === 0 && <p className="px-2 py-5 text-center text-xs text-ui-4">Nothing on this page yet. Use Add widget to place one.</p>}
         {rows.map((row) => {
           const { node, depth } = row;
           const group = node.type === "group";

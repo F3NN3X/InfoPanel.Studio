@@ -1,6 +1,6 @@
 /**
  * The canvas editor (A5, spec §7), Edit's body on an imported profile's page (one canvas filling the screen, Edit v3
- * SPEC §3.4). It sits in the studio's own shell, with Design's slots and widths: the left panel's Layers | Add tabs
+ * SPEC §3.4). It sits in the studio's own shell, with Design's slots and widths: the left panel's Layers, with Add as a popover
  * hold the item tree and the Add tiles, the page tabs, the canvas's view strip and the canvas fill the middle, and
  * the inspector column shows the part or the page's settings with nothing selected. It edits the
  * canvas zone's stored form, and every edit goes through the studio's one history, so undo, redo and auto-save work
@@ -521,29 +521,35 @@ export default function CanvasEditorView({ zone, setConfig, shell, hidden = fals
     </aside>
   );
   const drawer = !shell.leftOpen ? shell.leftStrip : (
-    <LeftPanelFrame tab={shell.leftTab} onTab={shell.onLeftTab} width={shell.leftWidth} onCollapse={shell.onToggleLeft}>
-      {shell.leftTab === "layers" ? (
-        <LayersTree host={{ ...layers, menu: { ...layers.menu, saveToLibrary: editor.selection.length ? openSave : undefined } }} />
-      ) : freePage && widgetHost ? (
-        <AddPanel
-          catalog={catalog}
-          recent={addStart?.recent ?? recent}
-          onClearTarget={() => {}}
-          onAdd={(row) => addWidget(row)}
-          onRenamePreset={(id, to) => setConfig((c) => renamePanelPreset(c, id, to))}
-          onDeletePreset={(id) => setConfig((c) => deletePanelPreset(c, id))}
-          density={addDensity}
-          previewOnHover={addPreview}
-          onDensityChange={setAddDensity}
-          onPreviewOnHoverChange={setAddPreview}
-          appearance={widgetHost.appearance}
-          onAddPart={(data) => addPart(data)}
-          layoutsOff="Layouts add Studio panel areas. Imported profiles keep InfoPanel's layout."
-          start={addStart && { segment: addStart.segment, hoverTile: addStart.hoverTile, added: addStart.added }}
-        />
-      ) : (
-        <AddPalette onAdd={onAdd} />
-      )}
+    <LeftPanelFrame
+      tab={shell.leftTab}
+      onTab={shell.onLeftTab}
+      width={shell.leftWidth}
+      onCollapse={shell.onToggleLeft}
+      add={
+        freePage && widgetHost ? (
+          <AddPanel
+            catalog={catalog}
+            recent={addStart?.recent ?? recent}
+            onClearTarget={() => {}}
+            onAdd={(row) => addWidget(row)}
+            onRenamePreset={(id, to) => setConfig((c) => renamePanelPreset(c, id, to))}
+            onDeletePreset={(id) => setConfig((c) => deletePanelPreset(c, id))}
+            density={addDensity}
+            previewOnHover={addPreview}
+            onDensityChange={setAddDensity}
+            onPreviewOnHoverChange={setAddPreview}
+            appearance={widgetHost.appearance}
+            onAddPart={(data) => addPart(data)}
+            layoutsOff="Layouts add Studio panel areas. Imported profiles keep InfoPanel's layout."
+            start={addStart && { segment: addStart.segment, hoverTile: addStart.hoverTile, added: addStart.added }}
+          />
+        ) : (
+          <AddPalette onAdd={onAdd} />
+        )
+      }
+    >
+      <LayersTree host={{ ...layers, menu: { ...layers.menu, saveToLibrary: editor.selection.length ? openSave : undefined } }} />
     </LeftPanelFrame>
   );
   const main = (

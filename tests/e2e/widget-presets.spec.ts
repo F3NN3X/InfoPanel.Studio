@@ -33,7 +33,7 @@ test("Save as preset, find it in Add, add it: the placement is the preset", asyn
   expect(preset).toMatchObject({ widget: "Weather", name: "Desk weather", view: "minimal", size: [2, 3] });
 
   // It is a further row of Weather in Add; adding it places a Weather zone that is exactly the preset.
-  await page.getByRole("tab", { name: "Add" }).click();
+  await page.getByRole("button", { name: "Add widget" }).click();
   await page.getByRole("combobox", { name: /^Search widgets/ }).fill("weather");
   const tile = page.getByTestId("add-tile").filter({ hasText: "Weather" }).first();
   await tile.getByTestId("add-presets-toggle").click();

@@ -216,7 +216,7 @@ test("pin three widgets in a row with Pin here: they stay on their cells across 
   expect(await boxes()).toEqual(before);
 
   // a widget added on that page goes around the pinned cells: into the second row
-  await page.getByRole("tab", { name: "Add" }).click();
+  await page.getByRole("button", { name: "Add widget" }).click();
   await page.getByRole("combobox", { name: /^Search widgets/ }).fill("clock");
   await page.getByTestId("add-tile").filter({ hasText: "Clock" }).first().click();
   await expect(page.locator("[data-zone-id]")).toHaveCount(1);

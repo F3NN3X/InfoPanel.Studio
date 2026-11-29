@@ -16,7 +16,9 @@ import { AddPreview, previewTop } from "./add-preview";
 import { AddRow, type RowTag } from "./add-row";
 import { TileCard, cardTop } from "./add-tile-card";
 import { AddTileGrid, TILE_COLS, tileId } from "./add-tile-grid";
+import { ContextTip } from "./context-tip";
 import { takeSearchRequest } from "./design-left-panel";
+import { ADD_TIP_KEY, TIPS } from "./quick-tips";
 import { addSections, chipsFor, ELEMENT_TILES, ITEM_TILES, moveInGrid, tileRows, widgetTile, type AddTile } from "./add-tiles";
 
 /**
@@ -266,7 +268,7 @@ export function AddPanel({
 
   /** The card beside the element `el` (a tile's row, or a list row). */
   const place = (el: HTMLElement) => {
-    const panel = rootRef.current?.closest("aside") ?? rootRef.current;
+    const panel = rootRef.current?.closest("[data-add-popover], aside") ?? rootRef.current;
     if (!panel) return;
     const top = el.getBoundingClientRect().top;
     setCard(tiles ? { left: panel.getBoundingClientRect().right + 8, top: cardTop(top, window.innerHeight) } : { left: panel.getBoundingClientRect().right + 10, top: previewTop(top, window.innerHeight) });
@@ -616,16 +618,11 @@ export function AddPanel({
         )}
       </div>
 
+      {tab === "widget" && <ContextTip text={TIPS.presets} storageKey={ADD_TIP_KEY} />}
       <div className="flex h-7 shrink-0 items-center gap-2.5 overflow-hidden whitespace-nowrap border-t border-ui-subtle px-3 text-micro text-ui-3">
-        {tab === "widget" ? (
-          <span>Styles are presets inside each widget</span>
-        ) : (
-          <>
-            <span>Hover for details</span>
-            <span>↑↓ browse</span>
-            <span>Enter add</span>
-          </>
-        )}
+        <span>Hover for details</span>
+        <span>↑↓ browse</span>
+        <span>Enter add</span>
       </div>
 
       {currentTile && card && <TileCard tile={currentTile} left={card.left} top={card.top} appearance={appearance} pageStyle={pageStyle} />}

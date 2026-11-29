@@ -17,9 +17,9 @@ function TipLine({ text }: { text: string }) {
   );
 }
 
-/** A hint beside the control it explains; dismissing it is remembered, once, for every tip. */
-export function ContextTip({ text }: { text: string }) {
-  const [open, setOpen] = useState(() => !tipsDismissed());
+/** A hint beside the control it explains; dismissing it is remembered, once, for every tip (or under its own `storageKey`). */
+export function ContextTip({ text, storageKey }: { text: string; storageKey?: string }) {
+  const [open, setOpen] = useState(() => !tipsDismissed(undefined, storageKey));
   if (!open) return null;
   return (
     <div data-testid="context-tip" className="mx-3.5 my-2 flex items-start gap-2 font-ui text-micro leading-[1.6] text-ui-soft">
@@ -31,7 +31,7 @@ export function ContextTip({ text }: { text: string }) {
         title="Dismiss tip"
         aria-label="Dismiss tip"
         onClick={() => {
-          dismissTips();
+          dismissTips(undefined, storageKey);
           setOpen(false);
         }}
         className="mt-0.5 shrink-0 text-ui-3 transition-colors hover:text-ui-1"

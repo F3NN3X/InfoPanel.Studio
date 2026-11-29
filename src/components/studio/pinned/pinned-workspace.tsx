@@ -57,7 +57,7 @@ interface PinnedWorkspaceProps {
   setConfig: HistorySetter;
   toast: (text: string) => void;
   /** Unpin, move to the page (the list's buttons and menus) and a grid pin's conflict fixes. */
-  actions: Pick<PinnedActions, "remove" | "moveToPage" | "fixConflict">;
+  actions: Pick<PinnedActions, "remove" | "moveToPage" | "fixConflict" | "fixAll">;
 }
 
 /**
@@ -117,6 +117,7 @@ export default function PinnedWorkspace(p: PinnedWorkspaceProps) {
       onAdd={add}
       onToggleVisible={(id) => updateStored((s) => updatePinnedItem(s, id, (it) => ({ ...it, visible: !it.visible })))}
       onMove={(id, by) => updateStored((s) => movePinnedItem(s, id, by))}
+      onHide={(hide) => updateStored((s) => withHidePinned(s, page.id, hide))}
       actions={p.actions}
     />
   ));

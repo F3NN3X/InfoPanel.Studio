@@ -5,11 +5,12 @@ import { Menu } from "@/components/ui/menu";
 import { IconButton } from "@/components/ui/icon-button";
 import { FOCUS_RING } from "@/components/ui/button";
 import type { MonitorProfile, ProfilePage } from "@/lib/layout";
-import { cellsText, PIN_KINDS, type PinKind, unpinBlocked } from "@/lib/pinned-edit";
-import { clampCells, isGridPin, type PinnedItem } from "@/lib/pinned";
+import { PIN_KINDS, type PinKind, unpinBlocked } from "@/lib/pinned-edit";
+import type { PinnedItem } from "@/lib/pinned";
 import { cn } from "@/lib/utils";
 import { zoneName } from "../inspector/zone-meta";
 import { pinnedItemMenu } from "./pinned-menu";
+import { lineOf } from "./pinned-line";
 import type { PinnedActions } from "./use-pinned-actions";
 
 interface PinnedPanelProps {
@@ -21,17 +22,10 @@ interface PinnedPanelProps {
   onAdd: (kind: PinKind) => void;
   onToggleVisible: (id: string) => void;
   onMove: (id: string, by: -1 | 1) => void;
+  /** Hide the pinned layer on this page, or show it (the group's eye, as in Layers). */
+  onHide: (hide: boolean) => void;
   /** Unpin back to the page or Delete (the row's button), and the row's menu. */
   actions: Pick<PinnedActions, "remove" | "moveToPage">;
-}
-
-const EDGE_NAMES = { left: "Left edge", right: "Right edge", top: "Top", bottom: "Bottom" } as const;
-
-/** A row's line: its edge (or its cells, pinned in place), and the pages it shows on. */
-function lineOf(it: PinnedItem, profile: MonitorProfile): string {
-  const on = it.show === "all" ? "all pages" : it.show.pages.map((id) => profile.pages.find((p) => p.id === id)?.name).filter(Boolean).join(", ") || "no page";
-  if (isGridPin(it)) return `In place · ${cellsText(clampCells(it.at, profile.cols, profile.rows))} · ${on}`;
-  return `${EDGE_NAMES[it.edge]} · ${it.mode === "float" ? "floats · " : ""}${on}`;
 }
 
 /**
@@ -39,7 +33,7 @@ function lineOf(it: PinnedItem, profile: MonitorProfile): string {
  * with its edge and pages, its eye and its place in the list; Add pins another; the Island's agent prompt is listed
  * read-only (decision 1: it is the Island's, not stored here); the page's widgets under it, dimmed as on the canvas.
  */
-export function PinnedPanel({ profile, page, width, selectedId, onSelect, onAdd, onToggleVisible, onMove, actions }: PinnedPanelProps) {
+export function PinnedPanel({ profile, page, width, selectedId, onSelect, onAdd, onToggleVisible, onMove, onHide, actions }: PinnedPanelProps) {
   const [menu, setMenu] = useState<{ x: number; y: number; item: PinnedItem } | null>(null);
   const items = profile.pinned?.items ?? [];
   const agentPrompt = profile.island?.enabled === true && profile.island.notices.agents;
@@ -50,6 +44,9 @@ export function PinnedPanel({ profile, page, width, selectedId, onSelect, onAdd,
           <Pin aria-hidden size={14} />
           Pinned layer
           <span className="ml-auto text-caption font-normal text-ui-3">{items.length}</span>
+          <IconButton label={page.hidePinned ? `Show the pinned layer on ${page.name}` : `Hide the pinned layer on ${page.name}`} size={28} onClick={() => onHide(!page.hidePinned)}>
+            {page.hidePinned ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+          </IconButton>
           <Menu.Root>
             <Menu.Trigger aria-label="Pin a widget" title="Pin a widget" className={cn("inline-flex h-7 w-7 items-center justify-center rounded-ui-md text-ui-3 hover:bg-ui-hover hover:text-ui-1", FOCUS_RING)}>
               <Plus aria-hidden size={16} />

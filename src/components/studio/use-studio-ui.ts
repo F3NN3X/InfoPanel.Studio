@@ -74,7 +74,7 @@ export function useStudioUi(
   // "/", Add widget, the palette and the strip's tabs open the panel for now; only its toggle changes what later sessions open with.
   const [openNow, setOpenNow] = useState(false);
   const leftOpen = storedOpen || openNow;
-  const [leftTab, setLeftTab] = useState<LeftTab>("add");
+  const [leftTab, setLeftTab] = useState<LeftTab>("layers");
   const [leftPanelWidth] = useLeftPanelWidth();
   const leftWidth = LEFT_PANEL_PX[leftPanelWidth];
   /** Alerts & Island's tab. */

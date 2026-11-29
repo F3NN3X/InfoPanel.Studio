@@ -796,7 +796,7 @@ function StudioViewBody({
         pageStyle: { ...themeScope, fontFamily: pageFont },
         start: fixture && { segment: fixture.addSegment, hoverTile: fixture.hoverTile, added: fixture.added },
       }}
-      layers={layers.host}
+      layers={{ ...layers.host, pinned: { profile: storedProfile, page: storedPage, onOpen: pins.open, onHide: pins.hideOnPage, onAdd: pins.pinNew } }}
     />
     </PreviewDataProvider>
   );
@@ -939,7 +939,7 @@ function StudioViewBody({
         }
         sel.select(id, how);
         // A blank zone picked on the canvas is the Add panel's target: the panel shows, its search takes the cursor.
-        if (how !== "toggle" && profile.placements.find((p) => p.id === id)?.module === BLANK_MODULE) ui.setLeftTab("add");
+        if (how !== "toggle" && profile.placements.find((p) => p.id === id)?.module === BLANK_MODULE) ui.openLeft("add");
       }}
       onOpenSettings={() => studioLayout.showInspector()}
       inset={studioLayout.layout.inset}
