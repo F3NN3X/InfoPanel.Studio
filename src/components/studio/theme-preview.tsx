@@ -7,11 +7,13 @@ import { useElementSize } from "@/hooks/use-element-size";
 import type { DashboardConfig, MonitorProfile, ProfilePage as Page } from "@/lib/layout";
 import { cn } from "@/lib/utils";
 import { zoneName } from "./inspector/zone-meta";
+import { ContextTip } from "./context-tip";
 import { ProfilePage } from "./profile-page";
+import { THEME_TIP_KEY } from "./quick-tips";
 import { stepZoom } from "./studio-layout";
 import { PageCanvas } from "./theme-page-canvas";
 import type { ThemeAt } from "./theme-cards";
-import { differenceSummary, differencesPill, pageDifferences, type WidgetDifference } from "./theme-differences";
+import { differenceSummary, differencesLine, pageDifferences, type WidgetDifference } from "./theme-differences";
 import { previewProfile, type ThemeException } from "./theme-exceptions";
 import { previewFit } from "./theme-view-model";
 
@@ -144,17 +146,6 @@ export function ThemePreview({ config, at, profile, page, onPage, levelName, dif
         </div>
         <p className="min-w-0 truncate text-caption text-ui-3 max-sm:hidden">As the kiosk draws it, scenery and effects included</p>
         <span className="ml-auto" />
-        {(foreign || diffs.size > 0 || !tags) && (
-          <button
-            type="button"
-            aria-pressed={tags}
-            onClick={() => setTags((t) => !t)}
-            className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-ui-accent/40 bg-ui-accent-soft px-2.25 py-1 text-caption text-ui-accent-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent"
-          >
-            <span className="h-1.75 w-1.75 rounded-full bg-ui-blue" aria-hidden />
-            {foreign ? "Differences show on the page you edit" : differencesPill(diffs.size, tags)}
-          </button>
-        )}
         <span className="text-caption text-ui-3">Show as</span>
         <Segmented
           label="Show as"
@@ -165,35 +156,9 @@ export function ThemePreview({ config, at, profile, page, onPage, levelName, dif
           value={lite ? "lite" : "full"}
           onChange={(v) => onLite(v === "lite")}
         />
-        <div role="group" aria-label="Preview zoom" className="flex items-center gap-0.5">
-          <IconButton label="Zoom out" className={ZOOM_BUTTON} onClick={() => setZoom(stepZoom(scale, -1))}>
-            <Minus className="h-4 w-4" />
-          </IconButton>
-          <span className="min-w-11 text-center font-ui-mono text-micro text-ui-1">{Math.round(scale * 100)}%</span>
-          <IconButton label="Zoom in" className={ZOOM_BUTTON} onClick={() => setZoom(stepZoom(scale, 1))}>
-            <Plus className="h-4 w-4" />
-          </IconButton>
-          <button
-            type="button"
-            aria-pressed={zoom === "fit"}
-            title="Fit the whole screen, at most its real size"
-            onClick={() => setZoom("fit")}
-            className={cn(ZOOM_TEXT, zoom === "fit" ? "bg-ui-active text-ui-1" : "text-ui-4 hover:bg-ui-default")}
-          >
-            Fit
-          </button>
-          <button
-            type="button"
-            aria-pressed={zoom === 1}
-            title="The screen at its real size"
-            onClick={() => setZoom(1)}
-            className={cn(ZOOM_TEXT, zoom === 1 ? "bg-ui-active text-ui-1" : "text-ui-4 hover:bg-ui-default")}
-          >
-            100%
-          </button>
-        </div>
       </div>
       {toast}
+      <div className="relative">
       <div ref={ref} className="w-full overflow-auto p-px" style={{ maxHeight }} onClick={() => setSelected(undefined)}>
         {scale > 0 && (
           <div data-compare={compare ? (sideBySide ? "side" : "stacked") : undefined} className={cn(compare && "flex justify-center", compare && (sideBySide ? "items-start gap-3" : "flex-col items-center gap-3"))}>
@@ -249,6 +214,33 @@ export function ThemePreview({ config, at, profile, page, onPage, levelName, dif
           </div>
         )}
       </div>
+        <div role="group" aria-label="Preview zoom" className="absolute bottom-2 right-2 flex items-center gap-0.5 rounded-8 border border-ui-strong bg-ui-chrome p-0.5">
+          <IconButton label="Zoom out" className={ZOOM_BUTTON} onClick={() => setZoom(stepZoom(scale, -1))}>
+            <Minus className="h-4 w-4" />
+          </IconButton>
+          <button
+            type="button"
+            aria-pressed={zoom === 1}
+            title="The screen at its real size"
+            onClick={() => setZoom(1)}
+            className={cn(ZOOM_TEXT, "min-w-11 font-ui-mono", zoom === 1 ? "bg-ui-active text-ui-1" : "text-ui-1 hover:bg-ui-default")}
+          >
+            {Math.round(scale * 100)}%
+          </button>
+          <IconButton label="Zoom in" className={ZOOM_BUTTON} onClick={() => setZoom(stepZoom(scale, 1))}>
+            <Plus className="h-4 w-4" />
+          </IconButton>
+          <button
+            type="button"
+            aria-pressed={zoom === "fit"}
+            title="Fit the whole screen, at most its real size"
+            onClick={() => setZoom("fit")}
+            className={cn(ZOOM_TEXT, zoom === "fit" ? "bg-ui-active text-ui-1" : "text-ui-3 hover:bg-ui-default")}
+          >
+            Fit
+          </button>
+        </div>
+      </div>
       {zone ? (
         <div className="flex flex-wrap items-center gap-4 rounded-10 border border-ui-strong bg-ui-panel px-4 py-3.5">
           <div className="flex min-w-0 flex-1 flex-col gap-0.75">
@@ -267,14 +259,27 @@ export function ThemePreview({ config, at, profile, page, onPage, levelName, dif
           </button>
         </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-4 text-body text-ui-hint">
-          <span>Click a widget to see what it changes.</span>
-          {diffs.size > 0 && (
-            <button type="button" className={`${LINK} text-ui-soft`} onClick={() => onFollow([...diffs.values()].flatMap((d) => d.exceptions))}>
-              Make all follow
-            </button>
+        <>
+          {(foreign || diffs.size > 0) && (
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body text-ui-soft">
+              <span className="flex items-center gap-1.5">
+                <span className="h-1.75 w-1.75 rounded-full bg-ui-accent" aria-hidden />
+                {foreign ? "Differences show on the page you edit" : differencesLine(diffs.size)}
+              </span>
+              {!foreign && (
+                <>
+                  <button type="button" className={`${LINK} text-ui-accent`} onClick={() => onFollow([...diffs.values()].flatMap((d) => d.exceptions))}>
+                    Make it follow
+                  </button>
+                  <button type="button" aria-pressed={tags} className={`${LINK} text-ui-3`} onClick={() => setTags((t) => !t)}>
+                    {tags ? "hide tags" : "show tags"}
+                  </button>
+                </>
+              )}
+            </p>
           )}
-        </div>
+          <ContextTip text="Click a widget to see what it changes." storageKey={THEME_TIP_KEY} />
+        </>
       )}
       {footer}
     </section>

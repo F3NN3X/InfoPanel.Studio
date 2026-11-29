@@ -79,10 +79,9 @@ export function pageDifferences(differences: readonly ThemeException[], pageId: 
   return out;
 }
 
-/** The differences pill: "2 widgets differ · hide tags", or "Show what differs" while the tags are hidden. */
-export function differencesPill(count: number, shown: boolean): string {
-  if (!shown) return "Show what differs";
-  return `${count} ${count === 1 ? "widget differs" : "widgets differ"} · hide tags`;
+/** The line under the preview: "2 widgets set their own look" (Make it follow and the tags toggle sit beside it). */
+export function differencesLine(count: number): string {
+  return `${count} ${count === 1 ? "widget sets its own look" : "widgets set their own look"}`;
 }
 
 const DEFS = new Map<string, ModuleSetting>(THEME_EDITOR_SETTINGS.map((d) => [d.key, d]));

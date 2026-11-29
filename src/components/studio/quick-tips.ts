@@ -8,6 +8,8 @@ export const PAGE_TIP_KEY = "studio.pageTipDismissed";
 export const ADD_TIP_KEY = "studio.addTipDismissed";
 /** The inspector's changed-dot tip. */
 export const DOTS_TIP_KEY = "studio.dotsTipDismissed";
+/** Theme's preview tip ("Click a widget to see what it changes"). */
+export const THEME_TIP_KEY = "studio.themeTipDismissed";
 
 type TipStorage = Pick<Storage, "getItem" | "setItem">;
 
