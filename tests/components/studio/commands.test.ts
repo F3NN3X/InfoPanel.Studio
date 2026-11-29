@@ -62,6 +62,20 @@ describe("buildCommands", () => {
     expect(list.filter((id) => id.startsWith("drawer:"))).toEqual(["drawer:add", "drawer:layers"]);
   });
 
+  it("keeps what moved into Screens menus in the palette: Import .infopanel, the kiosk link, Always open and Move per screen", () => {
+    const three = { ...base, profiles: ["p1", "p2", "p3"].map((id) => ({ id, name: id.toUpperCase(), width: 800, height: 480 })) };
+    const list = buildCommands(three);
+    const action = (id: string) => list.find((c) => c.id === id)?.action;
+    expect(action("import-infopanel")).toEqual({ type: "import", prefer: "canvas-zone" });
+    expect(action("add-display")).toEqual({ type: "copy-kiosk-link" });
+    expect(action("always-open:p2")).toEqual({ type: "screen-always-open", id: "p2" });
+    // The first can't move earlier and the last can't move later.
+    expect(action("screen-earlier:p1")).toBeUndefined();
+    expect(action("screen-later:p1")).toEqual({ type: "screen-move", id: "p1", by: 1 });
+    expect(action("screen-earlier:p3")).toEqual({ type: "screen-move", id: "p3", by: -1 });
+    expect(action("screen-later:p3")).toBeUndefined();
+  });
+
   it("offers each saved theme with its background, keeping the level's, and on all screens, at the level Theme is set to", () => {
     const themes = buildCommands({ ...base, appearancePresets: [{ id: "t1", name: "Desk" }], themeLevel: "Gaming" }).filter((c) => c.group === "Themes");
     expect(themes.map((c) => [c.label, c.hint, c.action])).toEqual([

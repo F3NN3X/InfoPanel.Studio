@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { PanelsTopLeft } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { StatusChip } from "@/components/ui/status-chip";
 import { useToast } from "@/components/ui/toast";
 import { postControl, type ControlState } from "@/lib/control";
@@ -17,7 +16,7 @@ import { BackupsRow } from "./screens/backups-row";
 import { DeleteDialog } from "./screens/delete-dialog";
 import { DisplayCard } from "./screens/display-card";
 import { displayEntries, distinctDisplays, onNoDisplay, screenPlaces, screensCountLine, screenSize, screenSummary, showOnTargets } from "./screens/display-model";
-import { CARD_GRID, ListEmpty } from "./screens/list-frame";
+import { CARD_GRID, ListEmpty, ScreensEmpty } from "./screens/list-frame";
 import { aspectOf, Badge, ProfileCard } from "./screens/profile-card";
 import { ScreenRow } from "./screens/screen-row";
 import { screenActions, showOnRows } from "./screens/screen-menu";
@@ -360,25 +359,7 @@ export function ScreensView({
             </div>
           </div>
 
-          {screens.length === 0 &&
-            (query || filter !== "all" ? (
-              <ListEmpty>{query ? `Nothing matches “${query}”.` : "No screens of this kind."}</ListEmpty>
-            ) : (
-              <ListEmpty
-                actions={
-                  <>
-                    <Button variant="primary" onClick={onNew}>
-                      New screen
-                    </Button>
-                    <Button title="Import an InfoPanel profile (.infopanel); it opens in Edit" onClick={importInfoPanel}>
-                      Import .infopanel
-                    </Button>
-                  </>
-                }
-              >
-                No screens yet. Use New screen to start one.
-              </ListEmpty>
-            ))}
+          {screens.length === 0 && <ScreensEmpty query={query} filter={filter} onNew={onNew} onImportInfoPanel={importInfoPanel} />}
 
           <ul aria-label="Your screens" className={list ? "flex flex-col gap-2" : CARD_GRID}>
             {screens.map(screenItem)}
