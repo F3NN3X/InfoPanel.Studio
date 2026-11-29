@@ -20,6 +20,15 @@ const SELECT = cn("h-8 min-w-0 cursor-pointer bg-transparent px-2 text-body text
 /** A dim level the row's menu switches to; the Live popover's slider takes any step. */
 const DIM_LEVEL = 0.5;
 
+/** The touch part of the row's line keeps its state's tone (a panel that needs a driver or is gone stands out). */
+const TOUCH_TONE: Record<PanelState, string> = {
+  off: "text-ui-3",
+  "needs-driver": "text-ui-warn",
+  "not-paired": "text-ui-warn",
+  "not-connected": "text-ui-danger",
+  ready: "text-ui-ok",
+};
+
 /** The preview well's height (px): a screen's own shape, as wide as fits. */
 const PREVIEW_HEIGHT = 44;
 
@@ -127,7 +136,8 @@ export function DisplayCard({ entry, profiles, control, touch, now, highlighted,
     ...(display ? [{ id: "forget", label: "Forget display", icon: X, run: () => void postControl("display", { action: "forget", display: display.name }), danger: true }] : []),
   ];
 
-  const detail = displayDetail({ touch: touchState && touchText(touchState), connection: connectionText(entry, now), cycling: live ? rotation?.status : undefined });
+  const touchLine = touchState && touchText(touchState);
+  const detail = displayDetail({ touch: touchLine, connection: connectionText(entry, now), cycling: live ? rotation?.status : undefined });
   const shape = screen ? aspectOf(screen.width, screen.height) : 1;
   return (
     <li
@@ -160,7 +170,16 @@ export function DisplayCard({ entry, profiles, control, touch, now, highlighted,
           </span>
         </div>
         <div className="truncate text-caption text-ui-3" title={tip}>
-          {detail}
+          {touchState && touchLine && detail.startsWith(touchLine) ? (
+            <>
+              <span data-touch-state={touchState} className={TOUCH_TONE[touchState]}>
+                {touchLine}
+              </span>
+              {detail.slice(touchLine.length)}
+            </>
+          ) : (
+            detail
+          )}
         </div>
         <Shows entry={entry} title={title} profiles={profiles} page={page} />
         {pinnedTo && (

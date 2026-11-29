@@ -195,6 +195,8 @@ describe("Displays", () => {
     view({ kiosks: [kiosk({ address: "127.0.0.1", display: "panel-1" })], displays: [{ ...display, name: "panel-1", address: "127.0.0.1" }] });
     const card = within(live()).getAllByRole("listitem")[0];
     await waitFor(() => expect(card.textContent).toContain("Touch panel not connected"));
+    // The touch part of the line keeps its state's tone: a panel that is gone reads as danger.
+    expect(card.querySelector('[data-touch-state="not-connected"]')?.className).toContain("text-ui-danger");
     expect(card.textContent).toContain("Left bar");
     fireEvent.click(within(card).getByRole("button", { name: "Display actions, Left bar" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Set up touch" }));
