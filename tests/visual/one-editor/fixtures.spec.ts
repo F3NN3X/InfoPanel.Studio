@@ -110,7 +110,8 @@ const BUILT: Partial<Record<FixtureName, Record<string, (page: Page) => Promise<
       const toggle = page.getByTestId("page-snap-toggle");
       await expect(toggle).toContainText("Snap items to grid");
       await expect(toggle.getByRole("switch")).toHaveAttribute("aria-checked", "true");
-      await expect(toggle.locator("xpath=..").locator("kbd")).toHaveText("Alt");
+      // The Alt hint is the section's one-line note (the keycap row folded into it).
+      await expect(toggle.locator("xpath=..")).toContainText("Hold Alt while dragging to place an item freely");
       await shoot(page, "screen-page");
     },
     [CHECKS.screen[2].text]: async (page) => {
