@@ -227,7 +227,8 @@ const BUILT: Partial<Record<FixtureName, Record<string, (page: Page) => Promise<
       await shoot(page, "addw-tiles");
     },
     [CHECKS.addw[3].text]: async (page) => {
-      await page.getByRole("tab", { name: "Layers" }).click();
+      // D3: Layers is the panel; closing the Add popover shows it.
+      await page.getByRole("region", { name: "Add widget" }).getByRole("button", { name: "Close" }).click();
       const first = page.getByTestId("layers-row").first();
       await expect(first).toHaveText(/Weather/);
       await expect(first).toHaveAttribute("data-kind", "widget");
@@ -593,7 +594,9 @@ test("one-editor/screen: Add puts InfoPanel items on the page as item placements
   await expect(items).toHaveCount(1);
   await expect(items.first()).toHaveAttribute("data-selected", "");
   await expect(items.first()).not.toHaveAttribute("data-free");
-  await page.getByRole("option", { name: "Card", exact: true }).dragTo(page.locator("[data-studio-page]"), { targetPosition: { x: 100, y: 100 } });
+  // dropped on the right of the page: the picker, a popover, covers the page's left edge
+  const stage = (await page.locator("[data-studio-page]").boundingBox())!;
+  await page.getByRole("option", { name: "Card", exact: true }).dragTo(page.locator("[data-studio-page]"), { targetPosition: { x: stage.width * 0.8, y: 100 } });
   await expect(page.locator('[data-testid="canvas-part"][data-kind="element"]')).toHaveCount(1);
   await expect(page.locator("[data-zone-id]")).toHaveCount(5);
   // Recently used now leads, with both.
