@@ -1,7 +1,9 @@
 import type { KeyboardEvent, ReactNode } from "react";
 import { ChevronDown, Lock, LockOpen } from "lucide-react";
 import { THEME_CARD_HELP } from "@/help/context";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { DOT_MARK } from "./changed-dot";
 import { InheritChip, InheritLockNote, LOCKED } from "./inherit-chip";
 import type { ThemeCard } from "./theme-cards";
 import { changedHere, type FineTuneChip } from "./theme-fine-tune-model";
@@ -17,7 +19,7 @@ export function RowsLabel({ children }: { children: ReactNode }) {
   return <h4 className="px-5 pb-0.5 pt-2 text-caption font-medium text-ui-3 first:pt-0">{children}</h4>;
 }
 
-/** A section's lock at Screen level (SPEC §4.6): "Lock" off, the Locked colors on. */
+/** A section's lock at Screen level (SPEC §4.6): shown on hover and focus of its row while off, always with the Locked colors on. */
 function LockToggle({ on, screen, onToggle }: { on: boolean; screen: string; onToggle: () => void }) {
   const Icon = on ? Lock : LockOpen;
   return (
@@ -31,7 +33,7 @@ function LockToggle({ on, screen, onToggle }: { on: boolean; screen: string; onT
         "flex shrink-0 items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent",
         on
           ? cn("h-5 gap-0.75 rounded-full border px-2 text-micro font-medium", LOCKED)
-          : "h-6 w-6 rounded-md text-ui-hint opacity-60 hover:bg-ui-hover hover:text-ui-1 hover:opacity-100 focus-visible:opacity-100 group-hover/row:opacity-100"
+          : "h-6 w-6 rounded-md text-ui-hint opacity-0 hover:bg-ui-hover hover:text-ui-1 hover:opacity-100 focus-visible:opacity-100 group-hover/row:opacity-100"
       )}
     >
       <Icon className="h-3 w-3" strokeWidth={1.75} aria-hidden />
@@ -98,7 +100,7 @@ export function FineTuneRow({ card, chip, summary, parentText, open, onToggle, l
         >
           <span className="flex items-baseline gap-2 text-body font-medium text-ui-1">
             {card.title}
-            {changed && <span className="text-caption font-normal text-ui-accent-text">{Math.max(1, changedCount ?? 0)} changed</span>}
+            {changed && <span className="text-caption font-normal text-ui-accent-text">{Math.max(1, changedCount ?? 0) === 1 ? "1 change" : `${Math.max(1, changedCount ?? 0)} changes`}</span>}
           </span>
           <span className="w-full truncate text-caption text-ui-3">{summary}</span>
         </button>
@@ -146,19 +148,37 @@ export function FineTuneRow({ card, chip, summary, parentText, open, onToggle, l
   );
 }
 
-/** The fine-tune header: its name and the legend's two dots (what the level above gives, and what is set here). */
-export function FineTuneHeader({ heading, from }: { heading: string; from: string }) {
+interface AdvancedHeaderProps {
+  heading: string;
+  /** What the level above gives ("Desk look", or the screen at a page). */
+  from: string;
+  /** How many rows follow it, and how many hold a value set here. */
+  fromCount: number;
+  setCount: number;
+  /** A page: the one switch over every row (Give ‹page› its own theme / Follow ‹screen› again), in place of the legend. */
+  follow?: { own: boolean; page: string; screen: string; onToggle: () => void };
+}
+
+/** The Advanced header: its name and, as a legend with counts, what the level above gives and what is set here; at a page, the follow / own switch. */
+export function AdvancedHeader({ heading, from, fromCount, setCount, follow }: AdvancedHeaderProps) {
   return (
     <div className="flex items-center gap-3 border-t border-ui-subtle px-5 pb-1.5 pt-4">
       <h3 className="flex-1 text-caption font-medium text-ui-3">{heading}</h3>
-      <span className="flex items-center gap-1.5 text-caption text-ui-3">
-        <span className="h-1.75 w-1.75 rounded-full border border-ui-hint" aria-hidden />
-        From {from}
-      </span>
-      <span className="flex items-center gap-1.5 text-caption text-ui-3">
-        <span className="h-1.75 w-1.75 rounded-full bg-ui-accent" aria-hidden />
-        Set here
-      </span>
+      {follow ? (
+        <Button small onClick={follow.onToggle}>
+          {follow.own ? `Follow ${follow.screen} again` : `Give ${follow.page} its own theme`}
+        </Button>
+      ) : (
+        <>
+          <span className="text-caption text-ui-3">
+            From {from} · {fromCount}
+          </span>
+          <span className="flex items-center gap-1.5 text-caption text-ui-3">
+            <span className={DOT_MARK} aria-hidden />
+            Set here · {setCount}
+          </span>
+        </>
+      )}
     </div>
   );
 }

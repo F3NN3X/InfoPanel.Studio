@@ -1,86 +1,86 @@
-import { useState } from "react";
-import { Menu } from "@/components/ui/menu";
+import { useRef, useState } from "react";
 import { PopoverParts } from "@/components/ui/popover";
-import { Bookmark, Copy, MoreHorizontal } from "lucide-react";
-import { Button, FOCUS_RING } from "@/components/ui/button";
+import { Copy } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { AppearancePreset } from "@/lib/appearance-presets";
-import { cn } from "@/lib/utils";
 import { LookThumb } from "./look-thumb";
 import ScreensList from "./theme-screens-list";
-import { ThemeNameInput } from "./theme-name-input";
-import type { CardKind } from "./theme-view-model";
+import { ChangedDot } from "./changed-dot";
+import type { PartText } from "./theme-pack-model";
+import { ThemeBrings } from "./theme-parts";
 
 interface ThemeLookCardProps {
   /** The level's theme as a preset, for the thumbnail. */
   preview: AppearancePreset;
   name: string;
-  /** "Theme pack · 1 change". */
+  /** "Theme pack", "Saved · used on 2 screens", "Theme · not saved". */
   kindLine: string;
+  /** What changed from the theme: how many, and which ("Colors · Corners"). */
+  changes: { count: number; what: string };
   /** Change opens Browse themes. */
   onChange: () => void;
-  /** A page: what it follows ("Main follows it"), in place of Change's neighbour. */
+  /** A page: what it follows ("Main follows it"), in place of the kind line. */
   note?: string;
+  /** Reset to the theme (none without a theme to go back to). */
+  reset?: { name: string; onReset: () => void };
+  /** Update ‹name›: a saved theme with changes. */
+  update?: { name: string; text: string; onUpdate: () => void };
+  /** What the theme brings (a pack's parts), read-only in the expander; none for a plain theme. */
+  brings: readonly PartText[];
 }
 
-/** The theme card (inspector top): the real-render thumbnail, the name, what it is and how much changed, and Change. */
-export function ThemeLookCard({ preview, name, kindLine, onChange, note }: ThemeLookCardProps) {
+/**
+ * The theme card (panel top): the real-render thumbnail, the name, what it is and how many changes it has, Change (opens
+ * Browse), Reset and Update ‹name› while it has changes, and What this theme brings.
+ */
+export function ThemeLookCard({ preview, name, kindLine, changes, onChange, note, reset, update, brings }: ThemeLookCardProps) {
+  const title = useRef<HTMLHeadingElement>(null);
+  const changed = changes.count > 0;
   return (
     <section data-nav-section="theme" className="flex flex-col gap-3 px-5 pb-3 pt-5">
       <div className="flex items-center gap-3">
         <LookThumb preset={preview} width={64} className="rounded-ui-sm border border-ui-subtle" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h2 className="truncate text-head font-medium text-ui-1">{name}</h2>
-          <p className="truncate text-caption text-ui-3" title={note ?? kindLine}>
-            {note ?? kindLine}
+          <h2 ref={title} tabIndex={-1} className="truncate text-head font-medium text-ui-1 outline-none">
+            {name}
+          </h2>
+          <p className="flex min-w-0 items-center gap-2 text-caption text-ui-3">
+            <span className="truncate" title={note ?? kindLine}>
+              {note ?? kindLine}
+            </span>
+            {changed && !note && (
+              <span className="flex shrink-0 items-center gap-1.5 text-ui-2" title={changes.what}>
+                <ChangedDot changed label={name} />
+                {changes.count} {changes.count === 1 ? "change" : "changes"}
+              </span>
+            )}
           </p>
         </div>
         <Button onClick={onChange}>Change</Button>
       </div>
-    </section>
-  );
-}
-
-export interface ThemeSaveProps {
-  name: string;
-  kind: CardKind;
-  /** What changed since the theme was applied, and Update ‹name› for a saved theme. */
-  update?: { text: string; onUpdate?: () => void };
-  /** Save as a new theme named as typed; `saveName` is the name it offers. */
-  onSave: (name: string) => void;
-  saveName: string;
-}
-
-/**
- * Save as my theme, in the header: a name field in place of the button, Enter saves. A saved theme with changes also
- * offers Update ‹name›; a saved theme that did not change offers nothing.
- */
-export function ThemeSave({ name, kind, update, onSave, saveName }: ThemeSaveProps) {
-  const [saving, setSaving] = useState(false);
-  if (!(saving || update !== undefined || kind !== "saved")) return null;
-  if (saving)
-    return (
-      <div className="flex w-56 items-center">
-        <ThemeNameInput
-          initial={saveName}
-          label="Theme name"
-          onDone={(n) => {
-            setSaving(false);
-            if (n) onSave(n);
-          }}
-        />
-      </div>
-    );
-  return (
-    <div className="flex items-center gap-2">
-      {update?.onUpdate && (
-        <Button className="max-w-50 truncate" onClick={update.onUpdate} title={update.text}>
-          Update {name}
-        </Button>
+      {changed && (reset || update) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {reset && (
+            <Button
+              title={`Reset to ${reset.name}`}
+              onClick={() => {
+                reset.onReset();
+                // Reset goes away with the change: focus goes to the name.
+                requestAnimationFrame(() => title.current?.focus());
+              }}
+            >
+              Reset
+            </Button>
+          )}
+          {update && (
+            <Button className="max-w-50 truncate" title={update.text} onClick={update.onUpdate}>
+              Update {update.name}
+            </Button>
+          )}
+        </div>
       )}
-      <Button title="Save as my theme" icon={<Bookmark aria-hidden />} onClick={() => setSaving(true)}>
-        <span className="max-xl:sr-only">Save as my theme</span>
-      </Button>
-    </div>
+      <ThemeBrings parts={brings} />
+    </section>
   );
 }
 
@@ -91,14 +91,21 @@ export interface ThemeApplyScreensProps {
   screens: readonly { id: string; name: string; size: string }[];
   /** Apply the theme to this screen and the ticked ones (one undo step). */
   onApply: (ids: string[]) => void;
+  /** Open at once (the ⋯ menu's item asked for it), and told when it closes. */
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 /**
- * Apply to other screens…, beside Save as my theme (L47): a popover with a checkbox per screen and Apply, so saving a
- * look and wearing it on another screen is Theme, Save (Enter), Apply to other screens, a tick and Apply.
+ * Apply to other screens…, from the header's ⋯ menu (L47): a popover with a checkbox per screen and Apply, so saving a
+ * look and wearing it on another screen is Theme, ⋯, Save as new theme (Enter), Apply to other screens, a tick and Apply.
  */
-export function ThemeApplyScreens({ name, screens, onApply }: ThemeApplyScreensProps) {
-  const [open, setOpen] = useState(false);
+export function ThemeApplyScreens({ name, screens, onApply, defaultOpen = false, onOpenChange }: ThemeApplyScreensProps) {
+  const [open, setOpenNow] = useState(defaultOpen);
+  const setOpen = (o: boolean) => {
+    setOpenNow(o);
+    onOpenChange?.(o);
+  };
   return (
     <PopoverParts.Root open={open} onOpenChange={setOpen}>
       <PopoverParts.Trigger render={<Button title={`Apply ${name} to other screens`} icon={<Copy aria-hidden />} />}>
@@ -115,68 +122,5 @@ export function ThemeApplyScreens({ name, screens, onApply }: ThemeApplyScreensP
         />
       </PopoverParts.Content>
     </PopoverParts.Root>
-  );
-}
-
-interface ThemeActionsProps {
-  /** Reset to ‹name› and its sub-text; none without a theme to go back to. */
-  reset?: { name: string; text: string; onReset: () => void };
-  /** Saved themes only. */
-  onRename?: (name: string) => void;
-  onDuplicate?: () => void;
-  onDelete?: () => void;
-  /** Lock all / Unlock all at Screen level. */
-  lock?: { on: boolean; screen: string; onToggle: () => void };
-}
-
-/** The header's ⋯ menu: Reset to the theme, Rename, Duplicate, Delete, and Lock all. */
-export function ThemeActions({ reset, onRename, onDuplicate, onDelete, lock }: ThemeActionsProps) {
-  const [renaming, setRenaming] = useState(false);
-  if (renaming && onRename)
-    return (
-      <div className="flex w-56 items-center">
-        <ThemeNameInput
-          initial=""
-          label="Theme name"
-          onDone={(n) => {
-            setRenaming(false);
-            if (n) onRename(n);
-          }}
-        />
-      </div>
-    );
-  return (
-    <Menu.Root>
-      <Menu.Trigger aria-label="Theme actions" title="Theme actions" className={cn("inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-ui-md text-ui-3 hover:bg-ui-raised hover:text-ui-1 data-popup-open:bg-ui-raised data-popup-open:text-ui-1", FOCUS_RING)}>
-        <MoreHorizontal className="h-4 w-4" strokeWidth={1.5} />
-      </Menu.Trigger>
-      <Menu.Content sideOffset={4} align="end" className="w-70">
-        <Menu.Item className="h-auto flex-col items-start gap-0.5 py-1.5" disabled={!reset} onClick={reset?.onReset}>
-          <span>Reset to {reset ? reset.name : "a theme"}</span>
-          <span className="text-caption leading-snug text-ui-3">{reset?.text ?? "This was not applied from a theme. Save it first."}</span>
-        </Menu.Item>
-        <Menu.Separator />
-        <Menu.Item disabled={!onRename} onClick={() => setRenaming(true)}>
-          Rename
-        </Menu.Item>
-        <Menu.Item disabled={!onDuplicate} onClick={onDuplicate}>
-          Duplicate
-        </Menu.Item>
-        {lock && (
-          <Menu.Item onClick={lock.onToggle}>
-            {lock.on ? "Unlock all" : "Lock all"}
-            <span className="text-caption text-ui-3">{lock.on ? `Unlock every section of ${lock.screen}` : `Force every section on ${lock.screen}`}</span>
-          </Menu.Item>
-        )}
-        {onDelete && (
-          <>
-            <Menu.Separator />
-            <Menu.Item danger onClick={onDelete}>
-              Delete
-            </Menu.Item>
-          </>
-        )}
-      </Menu.Content>
-    </Menu.Root>
   );
 }

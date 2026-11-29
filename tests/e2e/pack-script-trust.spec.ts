@@ -57,7 +57,7 @@ const canvas = (k: Page) => k.locator("canvas[data-pack-script-canvas]");
 async function importAndWear(page: Page, base: string, dir: string) {
   await page.goto(`${base}/?studio=1&profile=${light}`);
   await page.getByRole("button", { name: "Theme", exact: true }).click();
-  await page.getByRole("tab", { name: /Browse themes/ }).click();
+  await page.getByRole("button", { name: /Browse themes/ }).click();
   const section = page.getByRole("region", { name: "Import a pack" });
   await section.locator("[data-pack-folder]").setInputFiles(dir);
   await expect(section.locator("[data-pack-report]")).toContainText("Imported Mine");

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // Browse themes loads each theme on its own: one that fails is named with Retry, the rest still list.
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ThemeBrowse } from "@/components/studio/theme-browse";
@@ -22,7 +23,6 @@ function mount(over: Partial<React.ComponentProps<typeof ThemeBrowse>> = {}) {
       packs={[]}
       packsOff={false}
       importer={createRef<PackImporterHandle>()}
-      onPacksChange={() => {}}
       keepBackground={false}
       onApply={() => {}}
       onPreview={() => {}}
@@ -30,7 +30,6 @@ function mount(over: Partial<React.ComponentProps<typeof ThemeBrowse>> = {}) {
       onDuplicate={() => {}}
       onRename={() => {}}
       onDelete={() => {}}
-      onRemovePack={() => 0}
       onTemplates={() => {}}
       templatesText=""
       {...over}
@@ -110,5 +109,28 @@ describe("ThemeBrowse", () => {
     mount({ favourites: ["hud"], onFavourite: () => {}, openFilter: { filter: "favourites", seq: 1 } });
     await act(async () => {});
     expect(screen.getByRole("radio", { name: /^Favourites/ }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("has one filter row: the kind filter and a Style dropdown, All styles first, that narrows the cards", async () => {
+    loadLook.mockImplementation((id: string) => Promise.resolve(id === "classic" || id === "hud" ? { ...CLASSIC, id, name: id === "hud" ? "Hud" : "Classic" } : undefined));
+    mount();
+    await act(async () => {});
+    // no row of tag chips any more
+    expect(screen.queryByRole("group", { name: "Filter by tag" })).toBeNull();
+    expect(screen.getByRole("radiogroup", { name: "Filter themes" })).toBeTruthy();
+    const user = userEvent.setup();
+    const style = screen.getByRole("combobox", { name: "Style" });
+    expect(style.textContent).toContain("All styles");
+    await user.click(style);
+    const options = await screen.findAllByRole("option");
+    expect(options[0].textContent).toBe("All styles");
+    expect(options.map((o) => o.textContent)).toEqual(["All styles", "Minimal", "Technical", "Retro", "Neon", "Gaming", "Glass", "Light"]);
+    await user.click(screen.getByRole("option", { name: "Gaming" }));
+    expect(document.querySelector('[data-look-card="hud"]')).not.toBeNull();
+    expect(document.querySelector('[data-look-card="classic"]')).toBeNull();
+    // back to All styles
+    await user.click(screen.getByRole("combobox", { name: "Style" }));
+    await user.click(await screen.findByRole("option", { name: "All styles" }));
+    expect(document.querySelector('[data-look-card="classic"]')).not.toBeNull();
   });
 });

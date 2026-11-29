@@ -18,10 +18,10 @@ const previewCard = (page: Page, zone: string) =>
 const accentOf = (card: ReturnType<typeof previewCard>) => card.evaluate((el) => getComputedStyle(el).getPropertyValue("--w-accent").trim().toLowerCase());
 /** Browse themes: select a theme's card, Apply to the screen, then back to Customise where the preview and the quick changes are. */
 const pick = async (page: Page, id: string) => {
-  await page.getByRole("tab", { name: /Browse themes/ }).click();
+  await page.getByRole("button", { name: /Browse themes/ }).click();
   await page.locator(`[data-look-card="${id}"]`).click();
   await page.getByRole("complementary", { name: "Theme detail" }).getByRole("button", { name: /^Apply to/ }).click();
-  await page.getByRole("tab", { name: "Customise" }).click();
+  await page.getByRole("button", { name: "Back to Customise" }).click();
 };
 const storedScreen = async (base: string) => {
   const config = await (await fetch(`${base}/api/config`)).json();
@@ -41,15 +41,15 @@ test("pick a Look, change its accent, reset it to the Look, and give one widget 
   await expect.poll(async () => (await storedScreen(scratch.base))?.widgetTheme?.values).toEqual({ lookId: "term" });
 
   // Accent knob: a swatch, and the knob says Custom.
-  const knobs = page.getByRole("region", { name: "Quick changes" });
+  const knobs = page.getByRole("region", { name: "Basics" });
   const accent = knobs.getByRole("group", { name: "Accent" });
   await accent.getByRole("button", { name: "Violet" }).click();
   await expect.poll(() => accentOf(card)).toBe(VIOLET);
   await expect(accent.getByRole("button", { name: /^Set here, reset to/ })).toBeVisible();
 
-  // Reset to the Look: its accent again, and the level stores only the Look.
+  // The dot's Reset (in its popover; the theme card has a Reset of its own): its accent again, and the level stores only the Look.
   await accent.getByRole("button", { name: /^Set here, reset to/ }).click();
-  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Reset", exact: true }).click();
   await expect.poll(() => accentOf(card)).toBe(TERM_ACCENT.toLowerCase());
   await expect(accent.getByRole("button", { name: /^Set here, reset to/ })).toHaveCount(0);
   await expect.poll(async () => (await storedScreen(scratch.base))?.widgetTheme?.values).toEqual({ lookId: "term" });
@@ -81,7 +81,7 @@ test("a Look pick keeps the screen's own accent and Undo puts the last Look back
   const card = previewCard(page, first);
   await pick(page, "term");
   await expect.poll(async () => (await storedScreen(scratch.base))?.widgetTheme?.values).toEqual({ lookId: "term" });
-  const knobs = page.getByRole("region", { name: "Quick changes" });
+  const knobs = page.getByRole("region", { name: "Basics" });
   const accent = knobs.getByRole("group", { name: "Accent" });
   await accent.getByRole("button", { name: "Violet" }).click();
   await expect.poll(() => accentOf(card)).toBe(VIOLET);
@@ -101,7 +101,7 @@ test("a Look pick keeps the screen's own accent and Undo puts the last Look back
   const reset = accent.getByRole("button", { name: /^Set here, reset to/ });
   await reset.focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: "Reset", exact: true }).press("Enter");
+  await page.getByRole("dialog").getByRole("button", { name: "Reset", exact: true }).press("Enter");
   await expect(accent.getByRole("button", { name: /^Set here, reset to/ })).toHaveCount(0);
   await expect.poll(() => accent.evaluate((el) => el.contains(document.activeElement))).toBe(true);
 

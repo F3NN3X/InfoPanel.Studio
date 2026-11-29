@@ -83,7 +83,7 @@ Select a screen's card in **Screens**. The panel on the right holds the settings
 | **Performance** | The frame-rate cap, **Animations** and the rendering switches (**Ring glides**, **Limit blur**, **Blur inside widgets**, **Live graph glow**) for this screen. The chip says whether they are the built-in values or changed here. |
 | **Pages · order & rotation** | **Add page**, drag a page's handle to reorder it (the page tabs follow), switch it in or out of the rotation, or **Open** it in Edit. |
 
-The theme, colors and background are in **Theme**: pick the screen at the top and pick a theme, turn a quick change or change a fine-tune section to give this screen its own. See [Themes](themes#the-theme-view).
+The theme, colors and background are in **Theme**: pick the screen at the top and pick a theme, turn a basic or change an advanced group to give this screen its own. See [Themes](themes#the-theme-view).
 
 ## Pages
 

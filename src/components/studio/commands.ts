@@ -186,7 +186,8 @@ function generalCommands(s: CommandState): Command[] {
     general("alert-new", "New alert rule", { type: "alert-new" }),
     general("theme", "Theme", { type: "open-theme" }, "Theme gallery, colors, saved themes, look, skins, locks"),
     general("background", "Theme › Background", { type: "open-theme", section: "background" }),
-    general("font", "Theme › Text", { type: "open-theme", section: "type" }, "page font, type, typography"),
+    general("font", "Theme › Font", { type: "open-theme", section: "font" }, "page font, typography"),
+    general("text", "Theme › Text", { type: "open-theme", section: "type" }, "type, weight, glow"),
     general(
       "settings",
       "Settings › Dashboard",
@@ -194,6 +195,11 @@ function generalCommands(s: CommandState): Command[] {
       "performance, clock, locale, cursor, page dots"
     ),
     general("connection", "Data › Connection", { type: "data-api" }, "Data API URL"),
+    general("browse-themes", "Browse themes", { type: "open-theme", section: "browse" }, "theme gallery, packs, styles"),
+    general("import-pack", "Theme: Import a pack", { type: "open-theme", section: "import" }, "folder, zip"),
+    general("save-theme-new", "Theme: Save as new theme", { type: "open-theme", section: "save-new" }),
+    general("update-theme", "Theme: Update the saved theme", { type: "open-theme", section: "update" }, "a saved theme with changes"),
+    general("apply-theme-screens", "Theme: Apply to other screens", { type: "open-theme", section: "apply-screens" }),
     general("browse-favourites", "Browse themes: favourites", { type: "open-theme", section: "favourites" }),
     ...(s.appliedTheme
       ? [

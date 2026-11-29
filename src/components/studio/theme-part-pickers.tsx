@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Toggle } from "@/components/ui/toggle";
 import { BACKGROUND_DEFAULTS, withBackgroundType, type BackgroundType, type PageBackground } from "@/lib/appearance";
 import type { ThemeTokens } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -43,13 +44,16 @@ interface BackgroundPickerProps {
   profileId: string;
   onOpenLibrary: () => void;
   onBack: () => void;
+  /** Keep my background, for this screen: a theme applied later leaves the background alone. */
+  keep: boolean;
+  onKeep: (keep: boolean) => void;
 }
 
 /**
  * The Background picker (SPEC §4.3.3): This theme's · Solid · Gradient · Image, then today's background editor for
- * the kind chosen (a video is picked there too).
+ * the kind chosen (a video is picked there too), and Keep my background.
  */
-export function BackgroundPicker({ value, themes, tokens, onChange, copyLabel, profileId, onOpenLibrary, onBack }: BackgroundPickerProps) {
+export function BackgroundPicker({ value, themes, tokens, onChange, copyLabel, profileId, onOpenLibrary, onBack, keep, onKeep }: BackgroundPickerProps) {
   const bg = value ?? { type: "none" as const };
   const sample = (type: BackgroundType): PageBackground =>
     type === "color" ? { type, color: BACKGROUND_DEFAULTS.color } : type === "gradient" ? { type, gradient: { ...BACKGROUND_DEFAULTS.gradient } } : { type, color: BACKGROUND_DEFAULTS.color };
@@ -70,6 +74,13 @@ export function BackgroundPicker({ value, themes, tokens, onChange, copyLabel, p
             <BackgroundSwatch bg={bg.type === k.type ? bg : sample(k.type)} tokens={tokens} className="relative block h-full w-full" />
           </Tile>
         ))}
+      </div>
+      <div className="flex items-center justify-between gap-3 px-4 pb-4">
+        <span className="flex min-w-0 flex-col">
+          <span className="text-body text-ui-1">Keep my background</span>
+          <span className="text-caption text-ui-3">{keep ? "On: a theme you apply leaves your background" : "Off: a theme with a background replaces yours"}</span>
+        </span>
+        <Toggle checked={keep} label="Keep my background" onChange={onKeep} />
       </div>
       {bg.type !== "none" && (
         <div className="px-1 pb-4">

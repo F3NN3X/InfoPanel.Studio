@@ -4,7 +4,7 @@ import { defaultConfig, type DashboardConfig, type MonitorProfile } from "@/lib/
 import { applyThemeToLevel, themeState } from "@/lib/theme-apply";
 import { themeCard, withCardLock, withPageFont, type ThemeAt } from "@/components/studio/theme-cards";
 import { withPageFollow, withScopeValues } from "@/components/studio/theme-editor-model";
-import { fineTuneChip, fineTuneHeading, fineTuneSummary, resetFineTune } from "@/components/studio/theme-fine-tune-model";
+import { advancedCounts, fineTuneChip, fineTuneHeading, fineTuneSummary, resetFineTune } from "@/components/studio/theme-fine-tune-model";
 import { themeTarget } from "@/components/studio/use-appearance-presets";
 
 const DESK: AppearancePreset = { id: "look-desk", name: "Desk", description: "", theme: "slate", radius: 0.75, style: { skin: "hud", surface: "glass", accent: "#38bdf8" } };
@@ -71,5 +71,10 @@ describe("summaries", () => {
   it("the header counts the changes, or says just Fine-tune", () => {
     expect(fineTuneHeading(0)).toBe("Fine-tune");
     expect(fineTuneHeading(2)).toBe("Fine-tune · 2 changes here");
+  });
+
+  it("Advanced's legend counts the rows set here and the rows that show what is above", () => {
+    expect(advancedCounts([])).toEqual({ set: 0, from: 0 });
+    expect(advancedCounts([{ state: "custom" }, { state: "base" }, { state: "theme" }, { state: "inherited" }, { state: "locked" }])).toEqual({ set: 2, from: 3 });
   });
 });

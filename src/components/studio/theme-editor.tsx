@@ -1,10 +1,8 @@
 import { scrollBehavior } from "@/lib/scroll-behavior";
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Download, FileArchive, FolderOpen, Info } from "lucide-react";
-import { Menu } from "@/components/ui/menu";
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Tabs } from "@/components/ui/tabs";
 import type { HistorySetter } from "@/hooks/use-config-history";
 import type { AppearancePreset } from "@/lib/appearance-presets";
 import { useSensorCatalog } from "@/lib/catalog";
@@ -29,7 +27,7 @@ import { loadLook } from "@/looks";
 import type { Look } from "@/looks/look";
 import { PACK_IDS } from "@/looks/pack";
 import { smoothOffScreens, withScreenPerformance } from "./screens-model";
-import { InlineRow, SelectRow } from "./setting-rows";
+import { InlineRow } from "./setting-rows";
 import { dropKeys } from "./settings-model";
 import { SettingField, type FieldsApi } from "./settings-panel";
 import { SmoothOffNote } from "./smooth-off-note";
@@ -60,9 +58,9 @@ import { scopeAppearance, scopeId, scopeLookValues, validScope, withLockAll, typ
 import { THEME_EDITOR_SETTINGS } from "./theme-editor-settings";
 import { differencesOf, followAll, widgetsKeeping, widgetsKeepingAfter } from "./theme-differences";
 import { exceptionsOf, widgetOverrides } from "./theme-exceptions";
-import { FineTuneHeader, FineTuneRow, RowsLabel } from "./theme-fine-tune";
+import { AdvancedHeader, FineTuneRow, RowsLabel } from "./theme-fine-tune";
 import { BarFill, BarTitle, PageBar } from "./page-bar";
-import { fineTuneChip, fineTuneSummary, resetFineTune } from "./theme-fine-tune-model";
+import { advancedCounts, fineTuneChip, fineTuneSummary, resetFineTune } from "./theme-fine-tune-model";
 import { lookUses, withoutLookId } from "@/looks/user-pack-config";
 import { GALLERY_IDS, lookName as lookNameOf } from "./look-gallery-model";
 import { LookKnobs } from "./look-knobs";
@@ -70,7 +68,9 @@ import { derivedFor, useVariantLooks } from "./use-variant-looks";
 import { MotionKnobs } from "./motion-knobs";
 import { useStablePreset } from "./look-thumb";
 import { knobCustom, knobValue, lockedKnobs, modeOf } from "./look-knobs-model";
-import { ThemeActions, ThemeApplyScreens, ThemeLookCard, ThemeSave } from "./theme-look-card";
+import { ThemeLookCard } from "./theme-look-card";
+import { ThemeMenu, type ThemeMenuRequest } from "./theme-menu";
+import { ThemeBasicsRows } from "./theme-basics";
 import { SAMPLE_PRESET_GROUPS } from "@/lib/screen-templates/sample-presets";
 import { ThemeBrowse } from "./theme-browse";
 import type { BrowseItem } from "./theme-browse-model";
@@ -79,8 +79,7 @@ import { PageCanvas } from "./theme-page-canvas";
 import { ThemePreviewBar } from "./theme-preview-bar";
 import { useThemeLivePreview } from "./use-theme-live-preview";
 import { applyPreview, type ThemePreview as LivePreviewOf } from "@/lib/theme-preview";
-import { changeSummary, changesLine } from "./theme-change-summary";
-import { ThemeChanges } from "./theme-changes";
+import { changeSummary } from "./theme-change-summary";
 import { ThemeStrip } from "./theme-strip";
 import { stripItems } from "./theme-strip-model";
 import type { BrowseFilter } from "./theme-browse-model";
@@ -89,11 +88,13 @@ import { appliedThemeId } from "@/lib/theme-favourites";
 import { accentReadout, cardColour, colourRoles } from "./theme-contrast";
 import { getKeepBackground, setKeepBackground } from "./theme-keep-background";
 import { burnInOf, packParts, protectionMissing, protectionText } from "./theme-pack-model";
-import { ThemeParts } from "./theme-parts";
+import { BurnInRow } from "./theme-parts";
 import { ColourRoles } from "./theme-roles";
 import { useImportedPacks } from "./use-imported-packs";
 import { usePackWithFonts } from "./use-pack-fonts";
 import type { PackImporterHandle } from "./user-packs";
+
+const UserPacks = lazy(() => import("./user-packs"));
 import { appliedToast, appliedToScreensToast, lookToast, paletteToast, paletteUsedBy, resetToast, savedToast } from "./theme-messages";
 import { PalettePicker } from "./theme-palette-picker";
 import { BackgroundPicker } from "./theme-part-pickers";
@@ -109,7 +110,6 @@ import {
   cornersPx,
   kindLine,
   otherUses,
-  pageParts,
   radiusPx,
   resetText,
   themeCounts,
@@ -147,7 +147,11 @@ const FONTS = FONT_CATALOG.map((f) => ({ value: f.id, label: f.label }));
 
 const SAMPLES = SAMPLE_PRESET_GROUPS.flatMap((g) => g.presets);
 
-type ThemeTab = "customise" | "browse";
+/** Customise is the page; Browse is a view the header's Browse themes opens (Back to Customise returns). */
+type ThemeView = "customise" | "browse";
+
+/** How long an Import waits for the importer's chunk to load. */
+const IMPORTER_WAIT_MS = 4000;
 
 /** How long a section a link opened stays outlined. */
 const FLASH_MS = 1200;
@@ -160,7 +164,7 @@ let handledJump: ThemeEditorProps["jumpTo"];
 /** Each section's help text under its rows (SPEC §4.3.2). */
 const HELP: Partial<Record<ThemeCard["id"], string>> = {
   colors: "These come from the theme's palette. Change one and the theme counts as edited.",
-  type: "Page font is used for titles and labels. It isn't part of a theme, so switching themes keeps it.",
+  type: "Text of the widgets. The page font is under Basics: it isn't part of a theme, so switching themes keeps it.",
   spacing: "Corners and density are quick changes of the theme, above.",
   surface: "The theme and its cards are chosen above.",
 };
@@ -172,11 +176,10 @@ const PART_KEYS = new Set(["lookId"]);
 const DataRow = ({ children }: { children: ReactNode }) => <div className="py-0.75 pl-4 pr-2.5">{children}</div>;
 
 /**
- * Theme: the theme of a level. The header holds the title, the level picker (‹screen› · whole screen, or a page),
- * the Customise and Browse themes tabs, Save as my theme and the actions menu. Customise: the preview of the screen's
- * pages as the kiosk draws them, with what changed from the theme and a quick switch under it, and on the right the
- * theme card, Quick changes, In this theme and Fine-tune (or a picker drilled into: template themes, Palette,
- * Background). Browse themes: the filters, the groups of cards and the detail pane.
+ * Theme: the theme of a level. The header holds the title, the level picker (‹screen› · whole screen, or a page), Browse
+ * themes (Back to Customise while it is open) and the ⋯ menu. Customise: the preview of the screen's pages as the kiosk
+ * draws them with a quick switch under it, and on the right the theme card, Basics and Advanced (or a picker drilled into:
+ * template themes, Palette, Background). Browse themes: the filters, the groups of cards and the detail pane.
  */
 export function ThemeEditor({ config, scope: requested, profileId, pageId, onPick, setConfig, navigateTo, navRequest, jumpTo, presets, onUndo, onOpenZone }: ThemeEditorProps) {
   const profile = config.profiles.find((p) => p.id === profileId) ?? config.profiles[0];
@@ -188,7 +191,15 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
   const { sources } = useSensorCatalog();
   const [drill, setDrill] = useState<ThemeDrill>("main");
   const [open, setOpen] = useState<string | null>(null);
-  const [tab, setTab] = useState<ThemeTab>("customise");
+  const [view, setView] = useState<ThemeView>("customise");
+  // The pack importer mounts with the first Browse or Import, and stays (its report outlives the view).
+  const [packsOn, setPacksOn] = useState(false);
+  const openBrowse = () => {
+    setPacksOn(true);
+    setView("browse");
+  };
+  // Ctrl K's Import a pack, Save as new theme and Apply to other screens…: the ⋯ menu opens what they name.
+  const [menuRequest, setMenuRequest] = useState<ThemeMenuRequest>();
   // Ctrl K's "Browse themes: favourites": Browse opens on that filter.
   const [openFilter, setOpenFilter] = useState<{ filter: BrowseFilter; seq: number }>();
   const favourites = useFavouriteThemes();
@@ -237,7 +248,7 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
     timer.current = setTimeout(() => setFlash(null), FLASH_MS);
   };
   const follow = (link: ThemeLink | undefined) => {
-    if (link) setTab("customise");
+    if (link) setView("customise");
     if (link?.drill) setDrill(link.drill);
     else if (link?.section) openSection(link.section);
     const anchor = link?.anchor;
@@ -248,11 +259,20 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
   useEffect(() => {
     if (!navRequest || navRequest.seq <= handledNav || navRequest.target.view !== "theme") return;
     handledNav = navRequest.seq;
-    if (navRequest.target.section === "favourites") {
+    const asked = navRequest.target.section;
+    if (asked === "favourites") {
       setOpenFilter({ filter: "favourites", seq: navRequest.seq });
-      setTab("browse");
+      openBrowse();
       return;
     }
+    if (asked === "browse") return openBrowse();
+    if (asked === "import" || asked === "save-new" || asked === "apply-screens") {
+      setView("customise");
+      if (asked === "import") setPacksOn(true);
+      setMenuRequest({ what: asked === "import" ? "import" : asked === "save-new" ? "save" : "apply", seq: navRequest.seq });
+      return;
+    }
+    if (asked === "update") return void (saved && presets.update(saved.id, at));
     follow(themeLinkOf(navRequest.target.section));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navRequest?.seq]);
@@ -352,7 +372,6 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
   const { count: changeCount, what: changeWhat } = changeSummary(state);
   const isPack = PACK_IDS.has(lookId);
   const kindLabel = kind === "saved" ? kindLine(state, others, levelName) : `${isPack ? "Theme pack" : "Theme"}${kind === "custom" || kind === "deleted" ? " · not saved" : ""}`;
-  const cardLine = `${kindLabel}${changeCount > 0 ? ` · ${changeCount} ${changeCount === 1 ? "change" : "changes"}` : ""}`;
   const fromName = at.level === "page" ? profile.name : name;
   // The theme's cards and the colours the level shows on them: the readout and the roles.
   const nativeMode = look?.modes.supported[0];
@@ -469,12 +488,14 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
       return (
         <>
           {twoLevel && (
-            <InlineRow label="Palette">
-              <span className="min-w-0 truncate text-caption text-ui-3">{palette}</span>
-              <Button small onClick={() => setDrill("palette")}>
-                Change
-              </Button>
-            </InlineRow>
+            <div className="px-5">
+              <InlineRow label="Palette">
+                <span className="min-w-0 truncate text-caption text-ui-3">{palette}</span>
+                <Button small onClick={() => setDrill("palette")}>
+                  Change
+                </Button>
+              </InlineRow>
+            </div>
           )}
           <ColourRoles
             rows={roleRows}
@@ -507,23 +528,19 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
     }
     return (
       <>
-        {card.data === "font" &&
-          (twoLevel ? (
-            <DataRow>
-              <SelectRow
-                label="Page font"
-                hint="Every widget whose Font is Theme uses it; a Font set on the widget or in the widget theme still wins"
-                options={FONTS}
-                previewFonts
-                value={font}
-                onChange={(v) => setConfig((c) => withPageFont(c, twoLevel, v as GeneralFont), key("font"))}
-              />
-            </DataRow>
-          ) : (
-            <p className="px-4 pb-1 text-caption text-ui-hint">
-              Page font: <span className="text-ui-1">{fontLabel}</span>, from {profile.name}
-            </p>
-          ))}
+        {card.id === "motion" && pack?.motion && (
+          <MotionKnobs
+            motion={pack.motion}
+            values={values}
+            from={fromName}
+            fx={profile.performance?.fx}
+            screen={profile.name}
+            locked={at.level === "page" && isLocked(appearance, "motion") ? `Locked by ${profile.name}` : undefined}
+            onSet={(patch) => setConfig((c) => withLookAt(c, at, patch), key(`knob:${Object.keys(patch).join()}`))}
+            onClear={(keys) => setConfig((c) => withKnobReset(c, at, keys), key(`knob-reset:${keys.join()}`))}
+            onLevel={(fx) => setConfig((c) => withScreenPerformance(c, profile.id, { fx }), key("motion-level"))}
+          />
+        )}
         {card.id === "motion" && effective.smoothing === "smooth" && (
           <SmoothOffNote
             screens={smoothOffScreens(config).filter((s) => s.id === profile.id)}
@@ -541,6 +558,7 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
   };
 
   const chips = THEME_CARDS.map((card) => fineTuneChip(config, at, card, state));
+  const advanced = advancedCounts(chips);
 
   const renderSection = (card: ThemeCard, i: number) => {
     const chip = chips[i];
@@ -635,6 +653,8 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
             profileId={profile.id}
             onOpenLibrary={() => navigateTo({ view: "library", tab: "media" })}
             onBack={toMain}
+            keep={keep}
+            onKeep={setKeep}
           />
         );
       case "main": {
@@ -655,28 +675,24 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
               reset: () => setConfig((c) => withKnobReset(c, at, ["radius"]), key("corners-reset")),
             };
         const pageCustom = at.level === "page" && THEME_CARDS.some((card) => cardSet(config, at, card));
+        const toggleFollow = () =>
+          setConfig((c) => THEME_CARDS.reduce((acc, card) => (pageCustom ? resetCard(acc, at, card) : customiseCard(acc, at, card)), c), key(pageCustom ? "follow-again" : "own-theme"));
         return (
           <>
-            <ThemeLookCard preview={preview} name={name} kindLine={cardLine} note={at.level === "page" ? `From ${profile.name} · ${page.name} ${pageCustom ? "has its own sections" : "follows it"}` : undefined} onChange={() => setTab("browse")} />
-            {at.level === "page" && (
-              <section aria-label={`${page.name} and ${profile.name}`} className="mx-5 mb-3 flex flex-col gap-2 rounded-ui-lg border border-ui-subtle p-3.5">
-                <h2 className="flex items-center gap-2 text-body text-ui-1">
-                  <span aria-hidden className={cn("h-1.75 w-1.75 rounded-full", pageCustom ? "bg-ui-accent" : "border border-ui-hint")} />
-                  {pageCustom ? `${page.name} has its own settings` : `${page.name} follows ${profile.name}`}
-                </h2>
-                <p className="text-caption text-ui-3">Change any setting below to set it for {page.name} only. {pageParts(profile.name)}</p>
-                {pageCustom ? (
-                  <Button className="self-start" onClick={() => setConfig((c) => THEME_CARDS.reduce((acc, card) => resetCard(acc, at, card), c), key("follow-again"))}>
-                    Follow {profile.name} again
-                  </Button>
-                ) : (
-                  <Button className="self-start" onClick={() => setConfig((c) => THEME_CARDS.reduce((acc, card) => customiseCard(acc, at, card), c), key("own-theme"))}>
-                    Give {page.name} its own theme
-                  </Button>
-                )}
-              </section>
-            )}
+            <ThemeLookCard
+              preview={preview}
+              name={name}
+              kindLine={kindLabel}
+              changes={{ count: changeCount, what: changeWhat }}
+              note={at.level === "page" ? `From ${profile.name} · ${page.name} ${pageCustom ? "has its own sections" : "follows it"}` : undefined}
+              onChange={openBrowse}
+              reset={state.theme ? { name, onReset: () => resetTo(state.theme!, name) } : undefined}
+              update={updateText && saved ? { name, text: updateText, onUpdate: () => presets.update(saved.id, at) } : undefined}
+              brings={isPack ? parts : []}
+            />
             <LookKnobs
+              title="Basics"
+              region="Basics"
               values={values}
               from={fromName}
               locked={at.level === "page" ? lockedKnobs(appearance, profile.name) : undefined}
@@ -694,117 +710,95 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
                   </p>
                 )
               }
+              extra={
+                <ThemeBasicsRows
+                  own={twoLevel !== undefined}
+                  screen={profile.name}
+                  font={font}
+                  fontLabel={fontLabel}
+                  fonts={FONTS}
+                  onFont={(v) => twoLevel && setConfig((c) => withPageFont(c, twoLevel, v as GeneralFont), key("font"))}
+                  background={backgroundLabel(background)}
+                  onChangeBackground={() => setDrill("background")}
+                />
+              }
             />
-            {pack?.motion && (
-              <MotionKnobs
-                motion={pack.motion}
-                values={values}
-                from={fromName}
-                fx={profile.performance?.fx}
-                screen={profile.name}
-                locked={at.level === "page" && isLocked(appearance, "motion") ? `Locked by ${profile.name}` : undefined}
-                onSet={(patch) => setConfig((c) => withLookAt(c, at, patch), key(`knob:${Object.keys(patch).join()}`))}
-                onClear={(keys) => setConfig((c) => withKnobReset(c, at, keys), key(`knob-reset:${keys.join()}`))}
-                onLevel={(fx) => setConfig((c) => withScreenPerformance(c, profile.id, { fx }), key("motion-level"))}
-              />
-            )}
-            <ThemeParts
-              summary={isPack ? `Theme pack · ${parts.length} parts` : "Plain theme"}
-              parts={isPack ? parts : parts.filter((p) => p.id === "font")}
-              keepBackground={keep}
-              onKeepBackground={setKeep}
-              backgroundOwn={at.level !== "page"}
-              background={backgroundLabel(background)}
-              onChangeBackground={() => setDrill("background")}
-              burnIn={burnInOf(pack)}
-              needsCare={protectionMissing(pack, general) || (pack?.burnIn !== undefined && pack.burnIn !== "static-safe")}
-              protection={protectionText(general)}
-              onChangeFont={() => openSection("type")}
-              onChangeProtection={() => navigateTo({ view: "screens", profileId: profile.id, section: "performance" })}
+            <AdvancedHeader
+              heading="Advanced"
+              from={fromName}
+              fromCount={advanced.from}
+              setCount={advanced.set}
+              follow={at.level === "page" ? { own: pageCustom, page: page.name, screen: profile.name, onToggle: toggleFollow } : undefined}
             />
-            <FineTuneHeader heading="Fine-tune" from={fromName} />
-            {THEME_CARDS.map(renderSection)}
+            {THEME_CARDS.flatMap((card, i) => [
+              renderSection(card, i),
+              ...(card.id === "motion"
+                ? [
+                    <BurnInRow
+                      key="burnin"
+                      burnIn={burnInOf(pack)}
+                      needsCare={protectionMissing(pack, general) || (pack?.burnIn !== undefined && pack.burnIn !== "static-safe")}
+                      protection={protectionText(general)}
+                      onChangeProtection={() => navigateTo({ view: "screens", profileId: profile.id, section: "performance" })}
+                    />,
+                  ]
+                : []),
+            ])}
           </>
         );
       }
     }
   };
 
-  // The importer is a lazy chunk inside Browse: a click before it has loaded waits for it (a few seconds at most) rather than doing nothing.
-  const pickPack = (what: "folder" | "zip", tries = 120) => {
+  // The importer is a lazy chunk the editor mounts on the first Import or Browse: a click before it has loaded waits for it (a few seconds at most) rather than doing nothing.
+  const pickPack = (what: "folder" | "zip", until = performance.now() + IMPORTER_WAIT_MS) => {
+    setPacksOn(true);
     if (importer.current) importer.current.pick(what);
-    else if (tries > 0) requestAnimationFrame(() => pickPack(what, tries - 1));
+    else if (performance.now() < until) requestAnimationFrame(() => pickPack(what, until));
   };
-  const importMenu = (
-    <Menu.Root>
-      <Menu.Trigger render={<Button icon={<Download aria-hidden />} />} disabled={imported.off}>
-        Import a pack
-      </Menu.Trigger>
-      <Menu.Content sideOffset={4} align="end" className="w-52">
-        <Menu.Item onClick={() => pickPack("folder")}>
-          <span className="flex items-center gap-2">
-            <FolderOpen className="h-4 w-4 text-ui-hint" aria-hidden />
-            Import a folder
-          </span>
-        </Menu.Item>
-        <Menu.Item onClick={() => pickPack("zip")}>
-          <span className="flex items-center gap-2">
-            <FileArchive className="h-4 w-4 text-ui-hint" aria-hidden />
-            Import a zip
-          </span>
-        </Menu.Item>
-      </Menu.Content>
-    </Menu.Root>
-  );
+  const removePack = (id: string) => {
+    const worn = lookUses(config, id);
+    if (worn > 0) setConfig((c) => withoutLookId(c, id), key("remove-pack"));
+    return worn;
+  };
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-ui-app font-ui">
       <PageBar>
         <BarTitle title="Theme" />
         <ThemeScopeBar config={config} at={at} profile={profile} page={page} onPick={pick} />
-        <Tabs
-          label="Theme"
-          tabs={[
-            { value: "customise" as const, label: "Customise" },
-            {
-              value: "browse" as const,
-              label: (
-                <span className="flex items-center gap-2">
-                  Browse themes <span className="text-ui-hint">{allCount}</span>
-                </span>
-              ),
-            },
-          ]}
-          value={tab}
-          onChange={setTab}
-          className="shrink-0 gap-5 self-stretch border-b-0 max-sm:order-last max-sm:w-full [&>button]:h-auto"
-        />
         <BarFill />
-        {tab === "browse" ? (
-          importMenu
+        {view === "browse" ? (
+          <Button icon={<ArrowLeft aria-hidden />} onClick={() => setView("customise")}>
+            Back to Customise
+          </Button>
         ) : (
-          <div className="flex items-center gap-2">
-            <ThemeSave
-              name={name}
-              kind={kind}
-              update={updateText ? { text: updateText, onUpdate: saved ? () => presets.update(saved.id, at) : undefined } : undefined}
-              onSave={saveTheme}
-              saveName={kind === "template" ? `${name} copy` : `My ${lookName}`}
-            />
-            {/* Saved and template themes has its own (one control on the page at a time). */}
-            {drill !== "themes" && state.theme && otherScreens && otherScreens.length > 0 && (
-              <ThemeApplyScreens name={state.theme.name} screens={otherScreens} onApply={(ids) => applyToScreens(ids, keep)} />
-            )}
-            <ThemeActions
-              reset={state.theme ? { name, text: resetText(name, state.own.length, at.level, levelName), onReset: () => resetTo(state.theme!, name) } : undefined}
-              onRename={saved ? (n) => presets.rename(saved.id, n) : undefined}
-              onDuplicate={saved ? () => presets.duplicate(saved.id) : state.theme ? () => presets.saveCopy(state.theme!) : undefined}
-              onDelete={saved ? () => presets.remove(saved.id) : undefined}
-              lock={at.level === "screen" ? { on: lockedAll, screen: profile.name, onToggle: () => setConfig((c) => withLockAll(c, profile.id, !lockedAll), key("lock-all")) } : undefined}
-            />
-          </div>
+          <Button onClick={openBrowse}>
+            Browse themes <span className="text-ui-hint">{allCount}</span>
+          </Button>
         )}
+        <ThemeMenu
+          saveName={kind === "template" ? `${name} copy` : `My ${lookName}`}
+          onSave={saveTheme}
+          update={updateText && saved ? { name, text: updateText, onUpdate: () => presets.update(saved.id, at) } : undefined}
+          reset={state.theme ? { name, text: resetText(name, state.own.length, at.level, levelName), onReset: () => resetTo(state.theme!, name) } : undefined}
+          importOff={imported.off}
+          onImport={pickPack}
+          onRename={saved ? (n) => presets.rename(saved.id, n) : undefined}
+          onDuplicate={saved ? () => presets.duplicate(saved.id) : state.theme ? () => presets.saveCopy(state.theme!) : undefined}
+          onDelete={saved ? () => presets.remove(saved.id) : undefined}
+          apply={state.theme && otherScreens && otherScreens.length > 0 ? { name: state.theme.name, screens: otherScreens, onApply: (ids) => applyToScreens(ids, keep) } : undefined}
+          lock={at.level === "screen" ? { on: lockedAll, screen: profile.name, onToggle: () => setConfig((c) => withLockAll(c, profile.id, !lockedAll), key("lock-all")) } : undefined}
+          request={menuRequest}
+        />
       </PageBar>
+      {(packsOn || view === "browse") && !imported.off && (
+        <div className="shrink-0 px-7 pt-3 empty:hidden max-sm:px-3">
+          <Suspense fallback={null}>
+            <UserPacks ref={importer} onChange={() => void imported.refresh()} onRemove={removePack} compact={view !== "browse"} />
+          </Suspense>
+        </div>
+      )}
       {toast && (
         <div className="shrink-0 px-7 pt-3 max-sm:px-3">
           <ThemeToastRow toast={toast} onUndo={onUndo} onDismiss={dismiss} />
@@ -820,7 +814,7 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
           onLevel={(level) => pick(level, profile.id, page.id)}
         />
       </div>
-      {tab === "browse" ? (
+      {view === "browse" ? (
         <ThemeBrowse
           levelName={levelName}
           currentLookId={lookId}
@@ -829,12 +823,11 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
           packs={imported.packs}
           packsOff={imported.off}
           importer={importer}
-          onPacksChange={() => void imported.refresh()}
           keepBackground={keep}
           onApply={(p, keepBackground, isLook) => (isLook ? pickLook(p, keepBackground) : applyPreset(p, keepBackground))}
           onPreview={(p, isLook) => {
             live.preview(order.find((o) => o.preset.id === p.id) ?? { id: p.id, name: p.name, preset: p, look: isLook });
-            setTab("customise");
+            setView("customise");
           }}
           previewId={live.shown?.id}
           onPreviewCard={(i) => live.preview(itemOf(i))}
@@ -851,17 +844,12 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
               </div>
             )
           }
-          onCustomise={() => setTab("customise")}
+          onCustomise={() => setView("customise")}
           onDuplicate={(item) => (item.kind === "saved" ? presets.duplicate(item.id) : presets.saveCopy(item.preset))}
           onRename={presets.rename}
           onDelete={presets.remove}
-          onRemovePack={(id) => {
-            const worn = lookUses(config, id);
-            if (worn > 0) setConfig((c) => withoutLookId(c, id), key("remove-pack"));
-            return worn;
-          }}
           onTemplates={() => {
-            setTab("customise");
+            setView("customise");
             setDrill("themes");
           }}
           templatesText={themeCounts(presets.presets.length, rows ?? [])}
@@ -882,27 +870,19 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
               lite={lite}
               onLite={setLite}
               footer={
-                <>
-                  <ThemeChanges
-                    line={changesLine(changeCount, name)}
-                    what={changeWhat}
-                    changed={changeCount > 0}
-                    reset={state.theme ? { name, onReset: () => resetTo(state.theme!, name) } : undefined}
-                  />
-                  <ThemeStrip
-                    items={strip}
-                    appliedId={appliedId}
-                    previewId={live.shown?.id}
-                    favourites={favourites.ids}
-                    onFavourite={favourites.toggle}
-                    onPreview={(t) => live.preview(t)}
-                    onApply={(t) => (t.look ? pickLook(t.preset, keep) : applyPreset(t.preset, keep))}
-                    onHover={(t) => live.hover(t)}
-                    onVisible={live.setVisible}
-                    allCount={allCount}
-                    onAll={() => setTab("browse")}
-                  />
-                </>
+                <ThemeStrip
+                  items={strip}
+                  appliedId={appliedId}
+                  previewId={live.shown?.id}
+                  favourites={favourites.ids}
+                  onFavourite={favourites.toggle}
+                  onPreview={(t) => live.preview(t)}
+                  onApply={(t) => (t.look ? pickLook(t.preset, keep) : applyPreset(t.preset, keep))}
+                  onHover={(t) => live.hover(t)}
+                  onVisible={live.setVisible}
+                  allCount={allCount}
+                  onAll={openBrowse}
+                />
               }
               onFollow={(list) => setConfig((c) => followAll(c, list))}
               onOpenInEdit={(pageId, zoneId) => onOpenZone(profile.id, pageId, zoneId)}

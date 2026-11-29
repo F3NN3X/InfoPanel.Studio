@@ -10,7 +10,7 @@ const BLACK = "rgb(0, 0, 0)";
 
 /** Browse themes ends with Saved and template themes. */
 const openSaved = async (page: import("@playwright/test").Page) => {
-  await page.getByRole("tab", { name: /Browse themes/ }).click();
+  await page.getByRole("button", { name: /Browse themes/ }).click();
   await page.getByRole("button", { name: /Saved and template themes/ }).click();
 };
 
@@ -43,7 +43,6 @@ test("Template looks › Paper · Ink makes a screen with no snapshot look like 
 
   await openSaved(page);
   await page.getByRole("button", { name: "Apply Paper · Ink" }).click();
-  await page.getByRole("tab", { name: "Customise" }).click();
   const toast = page.getByRole("status").filter({ has: page.getByRole("button", { name: "Undo" }) });
   await expect(toast).toContainText("Replaced this screen's theme, background included.");
   await expect(background).toHaveCSS("background-color", PAPER_BG);
@@ -69,7 +68,6 @@ test("Template looks › Apply to other screens gives the ticked screen the them
   const background = preview.locator("[data-page-background]").first();
   await openSaved(page);
   await page.getByRole("button", { name: "Apply Paper · Ink" }).click();
-  await page.getByRole("tab", { name: "Customise" }).click();
   await expect(background).toHaveCSS("background-color", PAPER_BG);
 
   await openSaved(page);

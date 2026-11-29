@@ -14,7 +14,7 @@ The editor window: a sidebar of views on the left, the work area in the middle, 
 |---|---|
 | **Screens** | Your screens: which one opens, sizes, pages, rotation and each screen's own frame rate. **New** opens the New page, where you start from Blank or a template. See [Screens and the grid](profiles). |
 | **Edit** | The canvas, the page bar and the inspector, for a grid screen or an InfoPanel profile. The left panel is **Layers** (every part of the page in one tree, see [Layers](studio#layers)); its **Add widget** button opens the picker over the canvas (see [Add](studio#add)), which has tabs for **Widgets**, **Items** (InfoPanel's items and Studio's elements, where the page takes them), **Panels** (yours and the presets) and **Layouts** (starters). See [InfoPanel profiles in Edit](infopanel-editor) for profiles. |
-| **Theme** | One editor for the theme at every level: Browse themes, its quick changes, your saved themes and colors. See [Themes](themes). |
+| **Theme** | One editor for the theme at every level: Browse themes, its basics, your saved themes and colors. See [Themes](themes). |
 | **Library** | Your Styles, Panels, gauges, media, fonts and canvases. See [Library](library). |
 | **Widgets** | Every widget, your recipe widgets and imported ones, and the builder. See [The Widgets page](widgets-page). |
 | **Gauges** | Browse, edit and build gauges. See [Gauges](gauges). |

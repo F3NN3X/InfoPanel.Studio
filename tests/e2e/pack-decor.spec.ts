@@ -42,7 +42,7 @@ test.describe("a CyberSpec-style user pack", () => {
   test("is imported, signed and render-checked, then worn at two screen sizes and three FX levels", async ({ page, scratch }) => {
     await page.goto(`${scratch.base}/?studio=1&profile=${light}`);
     await page.getByRole("button", { name: "Theme", exact: true }).click();
-    await page.getByRole("tab", { name: /Browse themes/ }).click();
+    await page.getByRole("button", { name: /Browse themes/ }).click();
     const section = page.getByRole("region", { name: "Import a pack" });
     await expect(section).toBeAttached();
     await section.locator("[data-pack-folder]").setInputFiles(makePack(tmp, ID, cyberspec));

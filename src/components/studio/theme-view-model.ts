@@ -173,6 +173,8 @@ export function themeLinkOf(id: string | undefined): ThemeLink | undefined {
   if (id === "background") return { drill: "background" };
   // The Look (formerly the Skin picker): its knobs, with the gallery under them, on Main.
   if (id === "skin") return { drill: "main", anchor: "knobs" };
+  // Basics' Font row: Main, focused on it.
+  if (id === "font") return { drill: "main", anchor: "font" };
   if (id === "tokens") return { section: "colors" };
   // The page inspector's "Change a section…": the first section, each with its Change here.
   if (id === "customise") return { section: "colors" };

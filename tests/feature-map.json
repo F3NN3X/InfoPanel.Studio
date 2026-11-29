@@ -667,6 +667,7 @@
         "tests/e2e/theme-round-trip.spec.ts",
         "tests/e2e/theme-preview.spec.ts",
         "tests/e2e/theme-strip.spec.ts",
+        "tests/e2e/theme-panel.spec.ts",
         "tests/e2e/dark-variant.spec.ts"
       ],
       "checks": ["typecheck", "unit", "ui-usage", "e2e"]
@@ -802,6 +803,11 @@
         "tests/e2e/theme-round-trip.spec.ts",
         "tests/e2e/theme-preview.spec.ts",
         "tests/e2e/theme-strip.spec.ts",
+        "tests/e2e/theme-panel.spec.ts",
+        "tests/e2e/user-packs.spec.ts",
+        "tests/e2e/user-pack-css.spec.ts",
+        "tests/e2e/pack-decor.spec.ts",
+        "tests/e2e/pack-script-trust.spec.ts",
         "tests/e2e/dark-variant.spec.ts"
       ],
       "checks": ["typecheck", "unit", "build", "budgets", "e2e", "ui-usage"]

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AppearancePreset } from "@/lib/appearance-presets";
 import { defaultConfig, type DashboardConfig, type MonitorProfile, type Placement } from "@/lib/layout";
 import type { ThemeAt } from "@/components/studio/theme-cards";
-import { differenceSummary, differencesOf, differencesPill, followAll, pageDifferences, widgetCount, widgetsKeeping, widgetsKeepingAfter } from "@/components/studio/theme-differences";
+import { differenceSummary, differencesOf, differencesLine, followAll, pageDifferences, widgetCount, widgetsKeeping, widgetsKeepingAfter } from "@/components/studio/theme-differences";
 import { applyThemeToLevel } from "@/lib/theme-apply";
 import { exceptionsOf } from "@/components/studio/theme-exceptions";
 
@@ -75,10 +75,9 @@ describe("the preview", () => {
     expect(pageDifferences(diffsOf(setup()), "other").size).toBe(0);
   });
 
-  it("the pill counts the widgets, or offers to show them", () => {
-    expect(differencesPill(2, true)).toBe("2 widgets differ · hide tags");
-    expect(differencesPill(1, true)).toBe("1 widget differs · hide tags");
-    expect(differencesPill(2, false)).toBe("Show what differs");
+  it("the line counts the widgets that set their own look", () => {
+    expect(differencesLine(2)).toBe("2 widgets set their own look");
+    expect(differencesLine(1)).toBe("1 widget sets its own look");
   });
 
   it("the summary names what the widget uses of its own, never a theme's write", () => {

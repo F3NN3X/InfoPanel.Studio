@@ -29,7 +29,7 @@ test("a valid pack is imported, worn and drawn from the route with no request pa
     await classic.close();
     await page.goto(`${scratch.base}/?studio=1&profile=${light}`);
     await page.getByRole("button", { name: "Theme", exact: true }).click();
-    await page.getByRole("tab", { name: /Browse themes/ }).click();
+    await page.getByRole("button", { name: /Browse themes/ }).click();
     const section = page.getByRole("region", { name: "Import a pack" });
     await expect(section).toBeAttached();
 

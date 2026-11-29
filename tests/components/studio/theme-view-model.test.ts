@@ -115,6 +115,8 @@ describe("links into Theme", () => {
     expect(themeLinkOf("background")).toEqual({ drill: "background" });
     // The Look (formerly the Skin picker): Main, at the knobs over the gallery.
     expect(themeLinkOf("skin")).toEqual({ drill: "main", anchor: "knobs" });
+    // Basics' Font row (Ctrl K "Theme › Font")
+    expect(themeLinkOf("font")).toEqual({ drill: "main", anchor: "font" });
     expect(themeLinkOf("border")).toEqual({ section: "surface" });
     expect(themeLinkOf("type")).toEqual({ section: "type" });
     expect(themeLinkOf("palette")).toEqual({ section: "colors" });
