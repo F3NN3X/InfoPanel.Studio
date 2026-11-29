@@ -1,6 +1,6 @@
 import type { ControlDisplay, ControlKiosk, ControlProfile } from "@/lib/control";
 import type { MonitorProfile } from "@/lib/layout";
-import { displayOfPanel, linkPin, panelDisplayName, panelOfDisplay } from "@/lib/touch/panels";
+import { displayOfPanel, linkPin, PANEL_STATE_TEXT, panelDisplayName, panelOfDisplay, type PanelState } from "@/lib/touch/panels";
 import type { TouchPanelEntry } from "@/settings/types";
 import { cycleLabel } from "../page-tabs";
 
@@ -84,13 +84,30 @@ export function connectedFor(since: number, now: number): string {
   return `${Math.floor(minutes / 1440)} d`;
 }
 
-/** The line under a card's title: Live with the address (unless the title is it) and for how long, or when it was last seen. */
-export function displaySubtitle(entry: Pick<DisplayEntry, "kiosk" | "display" | "online" | "thisPc" | "panel">, now: number): string {
+/** How a display is connected: for how long, or when it was last seen. */
+export function connectionText(entry: Pick<DisplayEntry, "kiosk" | "display" | "online">, now: number): string {
   const { kiosk, display } = entry;
-  if (!kiosk) return entry.online ? "Live" : `Offline · seen ${seenAgo(display?.lastSeen ?? now, now)}`;
+  if (!kiosk) return entry.online ? "connected" : `last seen ${seenAgo(display?.lastSeen ?? now, now)}`;
   const age = connectedFor(kiosk.since, now);
-  const since = age === "now" ? "connected just now" : `connected ${age}`;
-  return kiosk.address && displayTitle(entry) !== `Kiosk · ${kiosk.address}` ? `Live · ${kiosk.address} · ${since}` : `Live · ${since}`;
+  return age === "now" ? "connected just now" : `connected ${age}`;
+}
+
+/** The touch part of a row's line: `Touch ready`, `Touch off`, `Touch panel not connected`. */
+export const touchText = (state: PanelState): string => (state === "not-connected" ? "Touch panel not connected" : `Touch ${PANEL_STATE_TEXT[state].toLowerCase()}`);
+
+/**
+ * The line under a display row's name: its touch state, how long it has been connected and whether its pages cycle
+ * (`Touch ready · connected 9 h · cycling paused`). Each part is left out when the display has nothing to say of it.
+ */
+export function displayDetail(parts: { touch?: string; connection: string; cycling?: string }): string {
+  const line = [parts.touch, parts.connection, parts.cycling].filter(Boolean).join(" · ");
+  return line.charAt(0).toUpperCase() + line.slice(1);
+}
+
+/** A row's tooltip: where its kiosk is (the address), when the title doesn't already say it. */
+export function displayAddress(entry: Pick<DisplayEntry, "kiosk" | "display" | "thisPc" | "panel">): string | undefined {
+  const address = entry.kiosk?.address ?? entry.display?.address;
+  return address && displayTitle(entry) !== `Kiosk · ${address}` ? address : undefined;
 }
 
 /** The screen a named display's link pins, when it beats the one chosen here: the choice and what it shows then differ. */
@@ -99,18 +116,19 @@ export function pinnedScreen(display: ControlDisplay | undefined, profiles: read
   return pin === undefined ? undefined : profiles.find((p) => p.id === pin);
 }
 
-/** The page-cycling button's state for the screen a card shows: what it says and what a click does. */
+/** The page cycling of the screen a row shows: the words for its line, the menu item that toggles it, and what a click does. */
 export function rotationButton(
   screen: Pick<MonitorProfile, "name" | "pages" | "rotate">,
   entry: Pick<ControlProfile, "rotating"> | undefined,
-): { label: string; running: boolean; toggles: boolean; title: string } {
-  if (screen.pages.length < 2) return { label: "One page", running: false, toggles: false, title: `${screen.name} has one page: there is nothing to cycle.` };
+): { status: string | undefined; action: string; running: boolean; toggles: boolean; title: string } {
+  if (screen.pages.length < 2) return { status: undefined, action: "Pause cycling", running: false, toggles: false, title: `${screen.name} has one page: there is nothing to cycle.` };
   const running = entry?.rotating ?? screen.rotate?.enabled === true;
   // A screen with no saved rotation has no interval to state: say it cycles, not how often.
   const seconds = screen.rotate?.seconds;
   const every = seconds === undefined ? undefined : cycleLabel(seconds);
   return {
-    label: running ? `Cycling pages: ${every ? `every ${every}` : "on"}` : "Cycling pages: paused",
+    status: running ? `cycling${every ? ` every ${every}` : ""}` : "cycling paused",
+    action: running ? "Pause cycling" : "Resume cycling",
     running,
     toggles: true,
     title: running
@@ -166,11 +184,15 @@ export const displaysText = (n: number): string => `${n} ${n === 1 ? "display" :
 /** Placements across every page: the "widgets" of a card's size line. */
 export const widgetCount = (p: Pick<MonitorProfile, "pages">): number => p.pages.reduce((n, pg) => n + pg.placements.length, 0);
 
-/** A card's size line: `1600 × 900 · 1 page · 7 widgets`. */
+const pagesText = (p: Pick<MonitorProfile, "pages">) => `${p.pages.length} ${p.pages.length === 1 ? "page" : "pages"}`;
+
+/** A grid card's size line: `1600 × 900 · 1 page`. */
+export const screenSize = (p: Pick<MonitorProfile, "width" | "height" | "pages">): string => `${p.width} × ${p.height} · ${pagesText(p)}`;
+
+/** A list row's size line: `1600 × 900 · 1 page · 7 widgets`. */
 export function screenSummary(p: Pick<MonitorProfile, "width" | "height" | "pages">): string {
-  const pages = `${p.pages.length} ${p.pages.length === 1 ? "page" : "pages"}`;
   const widgets = widgetCount(p);
-  return `${p.width} × ${p.height} · ${pages} · ${widgets} ${widgets === 1 ? "widget" : "widgets"}`;
+  return `${screenSize(p)} · ${widgets} ${widgets === 1 ? "widget" : "widgets"}`;
 }
 
 /** The header's count line: `4 screens · 2 displays live`. */
