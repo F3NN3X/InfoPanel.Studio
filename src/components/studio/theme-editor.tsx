@@ -800,8 +800,11 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
         </div>
       )}
       {toast && (
-        <div className="shrink-0 px-7 pt-3 max-sm:px-3">
-          <ThemeToastRow toast={toast} onUndo={onUndo} onDismiss={dismiss} />
+        // No height of its own: the bar floats over the top of the preview column (the panel is 95 wide) instead of pushing it and the panel down.
+        <div className="relative z-20 h-0 shrink-0">
+          <div className="absolute left-7 right-102 top-3 max-sm:inset-x-3">
+            <ThemeToastRow toast={toast} onUndo={onUndo} onDismiss={dismiss} />
+          </div>
         </div>
       )}
       <div className={cn("shrink-0 px-7 max-sm:px-3", live.shown && "pt-3")}>
