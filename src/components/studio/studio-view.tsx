@@ -26,7 +26,6 @@ import { ProfileShots } from "./profile-shots";
 import { StudioCanvas } from "./studio-canvas";
 import { FOCUS_RING } from "@/components/ui/button";
 import { StudioTopBar, type StudioMode } from "./studio-top-bar";
-import { LiveControl } from "./live-popover";
 import type { RailItem } from "./studio-nav";
 import { PageLoading } from "./page-bar";
 import { PhoneTabBar } from "./phone-tab-bar";
@@ -1369,19 +1368,9 @@ function StudioViewBody({
             onHelp={openHelpWindow}
             onShortcuts={() => ui.setShortcutsOpen(true)}
             onPalette={() => ui.setPaletteOpen(true)}
-            live={(rail, tip) => (
-              <LiveControl
-                open={ui.liveOpen}
-                onOpenChange={ui.setLiveOpen}
-                profiles={config.profiles}
-                kiosks={kiosksOf(control)}
-                screen={storedProfile}
-                control={control}
-                onOpenKioskView={onExitStudio}
-                place={rail ? "rail" : "sidebar"}
-                tip={tip}
-              />
-            )}
+            liveOpen={ui.liveOpen}
+            onLiveOpenChange={ui.setLiveOpen}
+            live={{ profiles: config.profiles, screen: storedProfile, control, kiosks: kiosksOf(control), onOpenKioskView: onExitStudio }}
           />
         </Suspense>
       )}

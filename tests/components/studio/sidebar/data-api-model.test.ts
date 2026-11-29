@@ -1,6 +1,6 @@
-// The wording of the Data API card and popover (rules section 5, B4).
+// The wording of the status card and the Data API popover (rules section 5, B4).
 import { describe, expect, it } from "vitest";
-import { attentionItems, cardLine, chipNote, dropText, serverLine, showsLive, sourceTone, spanText } from "@/components/studio/sidebar/data-api-model";
+import { attentionItems, chipNote, dropText, serverLine, showsLive, sourceTone, spanText, statusLines } from "@/components/studio/sidebar/data-api-model";
 
 describe("showsLive", () => {
   it("keeps the table live in the grace, while the last values are held, and not once offline (L3)", () => {
@@ -14,15 +14,22 @@ describe("spanText", () => {
   });
 });
 
-describe("cardLine", () => {
+describe("statusLines", () => {
+  it("counts the displays live, and says plainly when there are none", () => {
+    expect(statusLines(0, "connected", 4, 0).live).toBe("No displays live");
+    expect(statusLines(1, "connected", 4, 0).live).toBe("Live on 1 display");
+    expect(statusLines(3, "connected", 4, 0).live).toBe("Live on 3 displays");
+  });
+
   it("keeps slow a connected state with its latency (Q8)", () => {
-    expect(cardLine("slow", 640, 0)).toBe("Connected · 640 ms");
-    expect(cardLine("connected", undefined, 0)).toBe("Connected");
+    expect(statusLines(0, "slow", 640, 0).api).toBe("Data API · 640 ms");
+    expect(statusLines(0, "connected", 4, 0).api).toBe("Data API · 4 ms");
+    expect(statusLines(0, "connected", undefined, 0).api).toBe("Data API · connected");
   });
 
   it("counts the drop, with no try counter", () => {
-    expect(cardLine("reconnecting", null, 3000)).toBe("Reconnecting · 3 s");
-    expect(cardLine("offline", null, 120_000)).toBe("Offline · 2 min");
+    expect(statusLines(0, "reconnecting", null, 3000).api).toBe("Data API · reconnecting 3 s");
+    expect(statusLines(0, "offline", null, 120_000).api).toBe("Data API · offline 2 min");
   });
 });
 

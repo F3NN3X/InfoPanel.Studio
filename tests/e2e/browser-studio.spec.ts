@@ -73,7 +73,8 @@ test("hiding the tab saves the pending edit at once, and leaving after that does
 
 test("Kiosk view opens the kiosk in a window of its own and the studio stays", async ({ page, scratch, context }) => {
   await openStudio(page, scratch);
-  await page.getByRole("button", { name: /^Live control/ }).click();
+  // The sidebar's status card holds Live and the Data API in one popover.
+  await page.getByRole("complementary", { name: "Studio sidebar" }).getByRole("button", { name: /Data API · /i }).click();
   const button = page.getByRole("button", { name: "Open kiosk view" });
   await expect(button).toHaveAttribute("title", "Opens the kiosk in a separate window");
   const [popup] = await Promise.all([context.waitForEvent("page"), button.click()]);

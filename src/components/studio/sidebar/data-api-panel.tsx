@@ -1,6 +1,5 @@
-import type { ReactNode } from "react";
-import { PopoverParts } from "@/components/ui/popover";
-import { ArrowRight, ClipboardCopy, X } from "lucide-react";
+import type { ReactNode, Ref } from "react";
+import { ArrowRight, ClipboardCopy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FIELD_BOX } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
@@ -24,6 +23,7 @@ interface DataApiPanelProps {
   onAddress: (url: string) => void;
   /** Leave for the Data sources page. */
   onOpenData: () => void;
+  headingRef?: Ref<HTMLHeadingElement>;
 }
 
 const NOTE = {
@@ -43,11 +43,11 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /**
- * The Data API popover's content, in the sidebar's lazy chunk: the state, the address (the same key, setter and
+ * The Data API section of the status card's popover, in the sidebar's lazy chunk: the state, the address (the same key, setter and
  * normalizer as Data's Connection card), latency, points, the last drop, the server, the sources with a dot each,
  * Test connection or Retry, the troubleshooting report and the way to Data sources.
  */
-export default function DataApiPanel({ status, config, onAddress, onOpenData }: DataApiPanelProps) {
+export default function DataApiPanel({ status, config, onAddress, onOpenData, headingRef }: DataApiPanelProps) {
   const toast = useToast();
   const { dataApi, apiHealth, server, retryApi } = status;
   const { link } = apiHealth;
@@ -72,16 +72,9 @@ export default function DataApiPanel({ status, config, onAddress, onOpenData }: 
 
   return (
     <>
-      <div className="flex items-center justify-between">
-        <PopoverParts.Title className="text-lead font-medium text-ui-1">Data API</PopoverParts.Title>
-        <PopoverParts.Close
-          render={
-            <IconButton label="Close" size={26}>
-              <X className="h-4 w-4" />
-            </IconButton>
-          }
-        />
-      </div>
+      <h2 id="status-api-heading" ref={headingRef} tabIndex={-1} className="text-lead font-medium text-ui-1 outline-none">
+        Data API
+      </h2>
       <div className="mt-2 flex items-center gap-2">
         <StatusChip tone={chip.tone}>{chip.word}</StatusChip>
         <span className="text-caption text-ui-3">{chipNote({ ...apiHealth, downMs }, model.sources, now)}</span>
