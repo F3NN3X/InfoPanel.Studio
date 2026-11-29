@@ -46,7 +46,7 @@ Shows the selected screen at its real size, scaled to fit the window. Grid lines
 
 The bar under the canvas has **Select** and **Pan**, zoom out and in with the zoom value between them (press the value to fit the page and keep it fitted), the grid and **Snap to grid** toggles (hover **Snap to grid** for "hold Alt to place freely"), and a menu with rulers, **Show at 100%**, **Zoom to selection** and the resolution. The last button says **Live data** or **Frozen · 14:05**; see [Design preview data](studio#design-preview-data). Add a widget from **Layers** (the **Add** tab), the right-click menu, `/` or the command palette.
 
-The first time you open Edit, a tip over the canvas's bottom left says **Click to select · drag to move · hold Space to pan**. It goes away with your first edit, or when you dismiss it.
+The first time you open Edit, a tip over the canvas, above the bar under it, says **Click to select · drag to move · hold Space to pan**. It goes away with your first edit, or when you dismiss it.
 
 An empty page shows **Drop widgets or InfoPanel items here**, with **Add** and **Import .infopanel**, and **Use sample layout** as a link under them. A widget this version doesn't have, saved by a newer or older one, shows as a gray box that says **Widget not available in this version**; it's kept as it is when you save. A page whose InfoPanel content didn't load says *This page's content isn't loaded yet.* and can't be moved until it does.
 
