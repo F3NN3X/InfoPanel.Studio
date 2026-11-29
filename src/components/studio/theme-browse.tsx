@@ -64,13 +64,18 @@ export interface ThemeBrowseProps {
   onVisible?: (ids: readonly string[]) => void;
   /** While previewing, the detail shows this (the page as it would look) instead of the theme's thumbnail. */
   canvas?: ReactNode;
+  /** The favourite themes' ids, and the star that adds a card to them or takes it out. */
+  favourites?: readonly string[];
+  onFavourite?: (id: string) => void;
+  /** A request to show one filter (Ctrl K's "Browse themes: favourites"); `seq` makes a repeat count. */
+  openFilter?: { filter: BrowseFilter; seq: number };
 }
 
 /** One group of cards under its heading. */
-function Group({ title, note, count, children }: { title: string; note: string; count: number; children: ReactNode }) {
+function Group({ title, note, count, navSection, children }: { title: string; note: string; count: number; navSection?: string; children: ReactNode }) {
   if (count === 0) return null;
   return (
-    <section aria-label={title} className="flex flex-col gap-3">
+    <section aria-label={title} data-nav-section={navSection} className="flex flex-col gap-3">
       <h2 className="flex items-baseline gap-2 text-body font-medium text-ui-1">
         {title}
         <span className="text-caption font-normal text-ui-3">{count}</span>
@@ -188,7 +193,10 @@ function Detail({ item, look, applied, warnings, trust, p }: DetailProps) {
 export function ThemeBrowse(p: ThemeBrowseProps) {
   // Each theme loads on its own: one whose chunk fails is left out, the rest still list.
   const [loaded, setLoaded] = useState<Readonly<Record<string, Look>>>({});
-  const [filter, setFilter] = useState<BrowseFilter>("all");
+  const [filter, setFilter] = useState<BrowseFilter>(p.openFilter?.filter ?? "all");
+  useEffect(() => {
+    if (p.openFilter) setFilter(p.openFilter.filter);
+  }, [p.openFilter?.seq]);
   const [tag, setTag] = useState<string>();
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<string>();
@@ -217,11 +225,12 @@ export function ThemeBrowse(p: ThemeBrowseProps) {
     () => browseItems(galleryLooks(looks, SAMPLES), p.saved, p.packs.filter((k) => !LOOK_IDS.includes(k.id)), (pk) => lookPreset({ id: pk.id, name: pk.name, description: "" })),
     [looks, p.saved, p.packs]
   );
-  const counts = browseCounts(items);
-  const groups = browseGroups(items, filter, tag, query);
+  const favourites = p.favourites ?? [];
+  const counts = browseCounts(items, favourites);
+  const groups = browseGroups(items, filter, tag, query, favourites);
   const appliedId = p.saved.some((s) => s.id === p.currentPresetId) ? p.currentPresetId : p.currentLookId;
   const selected = items.find((i) => i.id === p.previewId) ?? items.find((i) => i.id === picked) ?? items.find((i) => i.id === appliedId) ?? items[0];
-  const visibleKey = [...groups.yours, ...groups.packs, ...groups.plain].map((i) => i.id).join("\n");
+  const visibleKey = [...groups.favourites, ...groups.yours, ...groups.packs, ...groups.plain].map((i) => i.id).join("\n");
   useEffect(() => {
     p.onVisible?.(visibleKey ? visibleKey.split("\n") : []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -248,9 +257,11 @@ export function ThemeBrowse(p: ThemeBrowseProps) {
       }}
       onApply={() => p.onApply(i.preset, p.keepBackground, i.kind !== "saved")}
       onHover={p.onHoverCard && ((on) => p.onHoverCard?.(on ? i : undefined))}
+      favourite={favourites.includes(i.id)}
+      onFavourite={p.onFavourite && (() => p.onFavourite?.(i.id))}
     />
   );
-  const none = groups.yours.length + groups.packs.length + groups.plain.length === 0;
+  const none = groups.favourites.length + groups.yours.length + groups.packs.length + groups.plain.length === 0;
   return (
     <div className="flex min-h-0 flex-1 max-sm:flex-col max-sm:overflow-y-auto">
       <div className="flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-7 py-5 max-sm:overflow-visible max-sm:px-3">
@@ -293,6 +304,9 @@ export function ThemeBrowse(p: ThemeBrowseProps) {
         )}
         {/* While previewing, the arrows step the preview: the card they move to is shown. */}
         <div onKeyDown={(e) => onRovingKeyDown(e, "[data-look-card]", p.previewId !== undefined)} className="flex flex-col gap-7">
+          <Group title="Favourites" note="Starred themes, first in the strip on Theme" count={groups.favourites.length} navSection="favourites">
+            {groups.favourites.map(card)}
+          </Group>
           <Group title="Yours" note="Saved themes and imported packs" count={groups.yours.length}>
             {groups.yours.map(card)}
           </Group>
@@ -319,7 +333,7 @@ export function ThemeBrowse(p: ThemeBrowseProps) {
             </Button>
           </p>
         ))}
-        {none && failed.length === 0 && <p className="text-caption text-ui-3">{items.length === 0 ? "Loading…" : "No theme matches."}</p>}
+        {none && failed.length === 0 && <p className="text-caption text-ui-3">{items.length === 0 ? "Loading…" : filter === "favourites" && favourites.length === 0 ? "No favourites yet. Star a theme to keep it here." : "No theme matches."}</p>}
         <button
           type="button"
           onClick={p.onTemplates}

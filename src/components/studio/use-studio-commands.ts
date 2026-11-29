@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { scrollBehavior } from "@/lib/scroll-behavior";
 import { modules } from "@/modules";
 import { togglePreviewFrozen } from "@/hooks/use-preview-data";
@@ -5,7 +6,9 @@ import { previewSnapshot } from "@/lib/preview-data";
 import { BLANK_MODULE } from "@/lib/layout";
 import { blankSensorRule } from "@/lib/alert-presets";
 import { useToast } from "@/components/ui/toast";
-import { allLocked } from "@/lib/theme-model";
+import { allLocked, lookIdOf } from "@/lib/theme-model";
+import { useFavouriteThemes } from "@/hooks/use-favourite-themes";
+import { appliedThemeId } from "@/lib/theme-favourites";
 import type { DashboardConfig, ProfileView } from "@/lib/layout";
 import type { HistorySetter } from "@/hooks/use-config-history";
 import type { Appearance } from "@/lib/style-resolve";
@@ -25,7 +28,8 @@ import type { StudioSelection } from "./use-studio-selection";
 import { useStudioShortcuts, type ShortcutAction } from "./use-studio-shortcuts";
 import type { StudioUi } from "./use-studio-ui";
 import { isPhone } from "./use-studio-layout";
-import { validScope } from "./theme-editor-model";
+import { scopeAppearance, validScope } from "./theme-editor-model";
+import type { NamedTheme } from "./theme-favourite-themes";
 import { getKeepBackground } from "./theme-keep-background";
 import { commandThemeAt } from "./theme-view-model";
 
@@ -81,6 +85,22 @@ export function useStudioCommands({
   const themeAt = commandThemeAt(ui.themeOpened ? themeScope : undefined, themeProfile.id);
   const themeLevel =
     themeAt.level === "screen" ? themeProfile.name : (themeProfile.pages.find((pg) => pg.id === themeAt.pageId)?.name ?? themeProfile.name);
+
+  // The theme that level wears and the favourites, named for the palette (the names load with it).
+  const favourites = useFavouriteThemes();
+  const themePage = themeAt.level === "page" ? themeProfile.pages.find((pg) => pg.id === themeAt.pageId) : undefined;
+  const appliedId = appliedThemeId((themePage ?? themeProfile).appliedTheme?.id, appearancePresets.presets.map((p) => p.id), lookIdOf(scopeAppearance(config, themeProfile, themeScope)));
+  const [named, setNamed] = useState<NamedTheme[]>([]);
+  const wanted = [...favourites.ids, appliedId];
+  useEffect(() => {
+    if (!ui.paletteOpen) return;
+    let live = true;
+    void import("./theme-favourite-themes").then((m) => m.namedThemes(wanted, appearancePresets.presets)).then((list) => live && setNamed(list));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ui.paletteOpen, wanted.join(","), appearancePresets.presets]);
 
   /** Select a zone (Layers drawer, palette) and bring it into view on the canvas. */
   const focusZone = (id: string) => {
@@ -251,6 +271,12 @@ export function useStudioCommands({
         const preset = appearancePresets.presets.find((p) => p.id === action.id);
         return preset && appearancePresets.apply(preset, themeAt, action.keepBackground);
       }
+      case "apply-favourite": {
+        const theme = named.find((t) => t.id === action.id);
+        return theme && (theme.look ? appearancePresets.applyLook : appearancePresets.apply)(theme.preset, themeAt, false);
+      }
+      case "toggle-favourite":
+        return favourites.toggle(action.id);
       case "apply-appearance-all": {
         const preset = appearancePresets.presets.find((p) => p.id === action.id);
         return preset && appearancePresets.applyToScreens(preset, config.profiles.map((p) => p.id), getKeepBackground(themeAt.profileId));
@@ -353,6 +379,14 @@ export function useStudioCommands({
         enforced: allLocked(appearance.profile),
         appearancePresets: appearancePresets.presets,
         themeLevel,
+        favourites: favourites.ids.flatMap((id) => {
+          const theme = named.find((t) => t.id === id);
+          return theme ? [{ id, name: theme.name, saved: !theme.look }] : [];
+        }),
+        appliedTheme: (() => {
+          const theme = named.find((t) => t.id === appliedId);
+          return theme && { id: theme.id, name: theme.name, favourite: favourites.has(theme.id) };
+        })(),
       })
     : [];
 

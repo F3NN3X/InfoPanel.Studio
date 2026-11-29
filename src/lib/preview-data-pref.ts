@@ -19,7 +19,7 @@ export const PREVIEW_DATA_OPTIONS: { value: PreviewData; label: string }[] = [
 export const PREVIEW_DATA_HINT =
   "Frozen shows a snapshot of the sensor values on the Design canvas with effects still, and uses less CPU. Frozen when unfocused: live while you work, frozen a minute after the studio loses focus. Kiosks, Kiosk view and the Data view stay live.";
 
-export function parsePreviewData(raw: string | null): PreviewData {
+export function parsePreviewData(raw: unknown): PreviewData {
   return PREVIEW_DATA_CHOICES.includes(raw as PreviewData) ? (raw as PreviewData) : PREVIEW_DATA_DEFAULT;
 }
 

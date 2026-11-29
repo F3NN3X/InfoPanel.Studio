@@ -23,10 +23,11 @@ export interface BrowseItem {
   lookId?: string;
 }
 
-export type BrowseFilter = "all" | "packs" | "plain" | "yours";
+export type BrowseFilter = "all" | "favourites" | "packs" | "plain" | "yours";
 
 export const BROWSE_FILTERS: readonly { id: BrowseFilter; label: string }[] = [
   { id: "all", label: "All" },
+  { id: "favourites", label: "Favourites" },
   { id: "packs", label: "Packs" },
   { id: "plain", label: "Plain" },
   { id: "yours", label: "Yours" },
@@ -50,26 +51,35 @@ export function browseItems(
 }
 
 export interface BrowseGroups {
+  /** The favourites, which are in no other group while they show (under All and Favourites). */
+  favourites: BrowseItem[];
   yours: BrowseItem[];
   packs: BrowseItem[];
   plain: BrowseItem[];
 }
 
-/** The groups a kind filter, a tag chip and the search leave (the search matches the name, description and tags). */
-export function browseGroups(items: readonly BrowseItem[], filter: BrowseFilter, tag: string | undefined, query: string): BrowseGroups {
+/**
+ * The groups a kind filter, a tag chip and the search leave (the search matches the name, description and tags). The
+ * favourites (ids in the order they were starred; ids that name no card are ignored) head the list under All and are
+ * all of it under Favourites; under Packs, Plain and Yours the cards stay in their own groups.
+ */
+export function browseGroups(items: readonly BrowseItem[], filter: BrowseFilter, tag: string | undefined, query: string, favourites: readonly string[] = []): BrowseGroups {
   const q = query.trim().toLowerCase();
   const keep = (i: BrowseItem) =>
     (tag === undefined || i.tags.includes(tag)) && (q === "" || i.name.toLowerCase().includes(q) || i.description.toLowerCase().includes(q) || i.tags.some((t) => t.includes(q)));
-  const group = (kinds: readonly BrowseKind[], on: boolean) => (on ? items.filter((i) => kinds.includes(i.kind) && keep(i)) : []);
+  const starred = filter === "all" || filter === "favourites" ? favourites.flatMap((id) => items.filter((i) => i.id === id && keep(i))) : [];
+  const starredIds = new Set(starred.map((i) => i.id));
+  const group = (kinds: readonly BrowseKind[], on: boolean) => (on ? items.filter((i) => kinds.includes(i.kind) && keep(i) && !starredIds.has(i.id)) : []);
   return {
+    favourites: starred,
     yours: group(["saved", "yours"], filter === "all" || filter === "yours"),
     packs: group(["pack"], filter === "all" || filter === "packs"),
     plain: group(["plain"], filter === "all" || filter === "plain"),
   };
 }
 
-/** The counts the filters and the tab show. */
-export function browseCounts(items: readonly BrowseItem[]): Record<BrowseFilter, number> {
+/** The counts the filters and the tab show (the favourites that name a card). */
+export function browseCounts(items: readonly BrowseItem[], favourites: readonly string[] = []): Record<BrowseFilter, number> {
   const n = (kinds: readonly BrowseKind[]) => items.filter((i) => kinds.includes(i.kind)).length;
-  return { all: items.length, packs: n(["pack"]), plain: n(["plain"]), yours: n(["saved", "yours"]) };
+  return { all: items.length, favourites: items.filter((i) => favourites.includes(i.id)).length, packs: n(["pack"]), plain: n(["plain"]), yours: n(["saved", "yours"]) };
 }

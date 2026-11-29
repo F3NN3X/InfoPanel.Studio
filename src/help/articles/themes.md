@@ -23,11 +23,23 @@ Each layer overrides the one before it. Content settings (sensors, what to show)
 
 **Theme** in the sidebar is the one place for the theme, and you always edit what is live: a change shows on the screen at once. The header holds the **level picker**, which reads "‹screen› · whole screen" or "‹screen› › ‹page› page" and opens a menu of every screen and its pages, then two tabs, **Customise** and **Browse themes**, and **Save as my theme**, **Apply to other screens…** (at a screen that wears a theme, with other screens) and a **⋯** menu. Each screen owns its theme; nothing above it is shared. At a screen the **⋯** menu has **Lock all** and **Unlock all**, **Reset to ‹name›**, **Rename**, **Duplicate** and **Delete**.
 
-**Customise** draws the screen as the kiosk draws it, with a theme pack's scenery and effects. **Show as** switches between **Full** and **Lite mode**, which is the screen with no motion and the pack's effects cut back, as a display that saves work draws it. Under the preview a line says how many things changed from the theme, for example "1 change from Field Kit" and what, with **Reset to ‹name›**, and **Try another** applies one of a few theme packs with one click; **All** opens **Browse themes**. On the right is the theme card, **Quick changes**, **In this theme** and **Fine-tune**.
+**Customise** draws the screen as the kiosk draws it, with a theme pack's scenery and effects. **Show as** switches between **Full** and **Lite mode**, which is the screen with no motion and the pack's effects cut back, as a display that saves work draws it. Under the preview a line says how many things changed from the theme, for example "1 change from Field Kit" and what, with **Reset to ‹name›**, and under it a row of themes to scroll along (see The theme strip, below). On the right is the theme card, **Quick changes**, **In this theme** and **Fine-tune**.
+
+## The theme strip
+
+Under the preview, **Theme** shows a row of themes to scroll along, so you can try one and switch fast. It starts with your favourites, then the theme the level wears (tagged **Applied**), then the theme packs, the plain themes and your saved themes; **Browse all** at the end opens **Browse themes**.
+
+A click **previews** a theme: the preview draws it without changing anything, and the bar above it offers **Apply** and **Cancel**. Press **Enter** on the previewed card, or **Apply**, to keep it; **Esc** or **Cancel** drops it, and **Previous** and **Next** (or the arrow keys) step along the row. After you apply, the toast has **Undo**. With **Preview on hover** turned on in the preview options, resting the pointer on a card previews it too. Use the arrow keys to move between the cards.
+
+## Favourites
+
+Each theme card, in the strip and in Browse themes, has a star at its top right: it shows when you point at the card or focus it, and stays shown when the theme is a favourite. Starred themes come first in the strip, and **Favourites** in Browse themes shows only them, at the top of the list. You can keep up to 50.
+
+Favourites are yours, not the screen's: they are kept with the studio's own preferences (not in the screen, the config or an export), so the app window and a studio opened in a browser share them, and no kiosk ever sees them. In the command palette (**Ctrl K**), **Favourite this theme** stars the theme the level wears (and **Remove ‹name› from favourites** takes it back), **Browse themes: favourites** opens that filter, and **Apply theme: ‹name›** applies a favourite.
 
 ## Browse themes
 
-**Browse themes** shows every theme as a card drawn by the real widgets, in three groups: **Yours** (saved themes and imported packs), **Theme packs** (themes with scenery, effects, card details or their own fonts, tagged **Pack**) and **Plain themes**. The filters narrow by kind (**All**, **Packs**, **Plain**, **Yours**), by tag (minimal, technical, retro, neon, gaming, glass, light) and by the search. The card of the theme the level wears is tagged **Applied**.
+**Browse themes** shows every theme as a card drawn by the real widgets, in groups: **Favourites** (the themes you starred, first), **Yours** (saved themes and imported packs), **Theme packs** (themes with scenery, effects, card details or their own fonts, tagged **Pack**) and **Plain themes**. The filters narrow by kind (**All**, **Favourites**, **Packs**, **Plain**, **Yours**), by tag (minimal, technical, retro, neon, gaming, glass, light) and by the search. The card of the theme the level wears is tagged **Applied**.
 
 Select a card for its detail: a larger picture, what it is, **Apply to ‹screen›**, **Preview on screen** (Customise draws it without applying it; nothing changes until you apply), **Duplicate** (a saved copy) and **What it brings**: scenery, effects, card details, icons, font and its licence, modes and burn-in need. The applied theme's card offers **Customise ‹name›** instead.
 
