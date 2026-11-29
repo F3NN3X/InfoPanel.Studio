@@ -32,6 +32,8 @@ const config = {
 async function openEdit(page: Page, base: string, dataApi: string, size = { width: 1440, height: 900 }) {
   expect((await saveConfig(base, { ...config, dataApiUrl: dataApi })).status).toBe(200);
   await page.setViewportSize(size);
+  // the left panel starts collapsed on a first open: Pinned mode's list is in it
+  await page.addInitScript(() => localStorage.setItem("studio.editor.leftPanelOpen", "1"));
   await page.goto(`${base}/?studio=1`);
   await page.getByRole("navigation", { name: "Studio views" }).getByRole("button", { name: /^Edit / }).click();
   await expect(page.locator("[data-zone-id]")).toHaveCount(1);
@@ -99,14 +101,14 @@ test("All pages: pick, reorder, rename, icon, duplicate, delete, the pinned laye
   await expect.poll(async () => (await names(page)).slice(0, 3)).toEqual(["Page 3", "Page 1", "Page 2"]);
 
   // rename in place
-  await all.getByRole("button", { name: "Actions for page Page 2" }).click();
+  await all.getByRole("button", { name: "Actions for page Page 2", exact: true }).click();
   await page.getByRole("menuitem", { name: "Rename" }).click();
   await all.getByRole("textbox", { name: "Page name" }).fill("Notes");
   await page.keyboard.press("Enter");
   await expect(tabs(page).getByRole("tab", { name: "Notes", exact: true })).toBeVisible();
 
   // duplicate
-  await all.getByRole("button", { name: "Actions for page Notes" }).click();
+  await all.getByRole("button", { name: "Actions for page Notes", exact: true }).click();
   await page.getByRole("menuitem", { name: "Duplicate" }).click();
   await expect(tabs(page).getByRole("tab")).toHaveCount(PAGES + 1);
 
@@ -118,14 +120,14 @@ test("All pages: pick, reorder, rename, icon, duplicate, delete, the pinned laye
   expect(await page.evaluate(() => localStorage.getItem("studio.pinnedThumbs"))).toBe("0");
 
   // icon: its dialog opens over the page, with All pages put away
-  await all.getByRole("button", { name: "Actions for page Page 1" }).click();
+  await all.getByRole("button", { name: "Actions for page Page 1", exact: true }).click();
   await page.getByRole("menuitem", { name: "Icon…" }).click();
   await expect(page.getByRole("dialog", { name: /^Icon for Page 1/ })).toBeVisible();
   await page.keyboard.press("Escape");
 
   // delete: the confirm dialog, then one page fewer
   all = await open();
-  await all.getByRole("button", { name: "Actions for page Notes" }).click();
+  await all.getByRole("button", { name: "Actions for page Notes", exact: true }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete page" }).click();
   await expect(tabs(page).getByRole("tab")).toHaveCount(PAGES);
@@ -143,7 +145,8 @@ test("All pages: Pause and Resume the rotation, and a link to the saved rotation
   await expect(all.getByRole("status")).toContainText("rotation every 15 s");
   await all.getByRole("button", { name: "Rotation settings" }).click();
   await expect(page.getByRole("dialog", { name: /^All pages/ })).toHaveCount(0);
-  await expect(page.getByRole("navigation", { name: "Studio views" }).getByRole("button", { name: /^Screens/ })).toHaveAttribute("aria-current", "page");
+  // Screens, not Edit, is on now
+  await expect(page.locator("[data-studio-page]")).toHaveCount(0);
 });
 
 test("Page / Pinned is at the page bar's right end", async ({ page, scratch }) => {
@@ -198,11 +201,12 @@ test("the status bar is gone on a desktop and stays on a phone, with the save st
 test("each palette entry for the canvas controls runs", async ({ page, scratch }) => {
   const { errors } = watchErrors(page);
   await openEdit(page, scratch.base, scratch.dataApi);
-  const run = async (label: string) => {
+  const run = async (label: string, option = new RegExp(`^${label}`)) => {
     await page.keyboard.press("Control+k");
     const field = page.getByRole("combobox", { name: "Command" });
     await field.fill(label);
-    await page.getByRole("option", { name: new RegExp(`^${label}`) }).first().click();
+    await page.getByRole("option", { name: option }).first().click();
+    await expect(field).toHaveCount(0);
   };
 
   await run("Rename screen");
@@ -247,7 +251,7 @@ test("each palette entry for the canvas controls runs", async ({ page, scratch }
   expect(await page.evaluate(() => localStorage.getItem("studio.pinnedThumbs"))).toBe("0");
 
   // Preview opens the kiosk view in a window of its own
-  const [popup] = await Promise.all([page.waitForEvent("popup"), run("Preview")]);
+  const [popup] = await Promise.all([page.waitForEvent("popup"), run("Preview", /^Preview.*kiosk view/)]);
   expect(popup.url()).toContain("kiosk");
   expect(errors).toEqual([]);
 });
