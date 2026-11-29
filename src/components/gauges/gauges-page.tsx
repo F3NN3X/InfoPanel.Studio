@@ -33,7 +33,7 @@ import { GaugeDetail } from "./gauge-detail";
 import { GaugeEditor, type EditorHandle } from "./gauge-editor";
 import { downloadFrames, downloadSpec } from "./gauge-files";
 import { GaugesBrowse, type GaugeSection } from "./gauges-browse";
-import { groupGauges, olderOf } from "./older-versions";
+import { groupGauges, olderName, olderOf } from "./older-versions";
 import { OlderVersionsDialog } from "./older-versions-dialog";
 import { OnScreens, opensOnCanvas, PlacedLine } from "./on-screens";
 import { saveGauge } from "./save-gauge";
@@ -160,6 +160,21 @@ export default function GaugesPage({ bridge: studio, theme, initial, onOpened, o
     const failed = (err: Error) => toast(`Not duplicated: ${err.message}`);
     if (item) return void lib.duplicate(item).then((copy) => copy && done(`library:${copy.id}`), failed);
     if (e.gauge || e.files) void saveGauge({ name: `${e.name} copy`, gauge: e.gauge, from: e }).then((copy) => done(`library:${copy.id}`), failed);
+  };
+
+  // An older version duplicated is the way back: the copy is a gauge of its own, not one more older version (no `backupOf`).
+  const restore = (e: GaugeEntry) => {
+    const item = library.itemOf(e.key);
+    if (!item) return;
+    const failed = (err: Error) => toast(`Not restored: ${err.message}`);
+    void lib.duplicate(item).then(async (copy) => {
+      if (!copy) return;
+      const { backupOf: _kept, ...meta } = copy.meta ?? {};
+      await lib.update(copy, { name: `${olderName(e.name)} (restored)`, meta });
+      lib.refresh();
+      setSelectedKey(`library:${copy.id}`);
+      toast(`Saved ${olderName(e.name)} as a new gauge`);
+    }, failed);
   };
 
   const exportEntry = (e: GaugeEntry) => {
@@ -310,7 +325,7 @@ export default function GaugesPage({ bridge: studio, theme, initial, onOpened, o
               detail(selected, false)
             ))}
           {menu && <ContextMenu x={menu.x} y={menu.y} entries={menuEntries(menu.entry)} onClose={() => setMenu(null)} />}
-          <OlderVersionsDialog open={olderFor !== undefined} onClose={() => setOlderFor(undefined)} versions={olderOf(groups.older, olderEntry)} forName={olderEntry?.name} onOpen={(e) => openEditor(editorOpenOf(e))} onDuplicate={duplicate} />
+          <OlderVersionsDialog open={olderFor !== undefined} onClose={() => setOlderFor(undefined)} versions={olderOf(groups.older, olderEntry)} forName={olderEntry?.name} onOpen={(e) => openEditor(editorOpenOf(e))} onDuplicate={restore} />
           <RemoveItemDialog item={confirmRemove} onClose={() => setConfirmRemove(null)} onRemove={remove} verb="Delete" />
           {dragging && <CanvasDropPill onShowCanvas={onShowCanvas} />}
         </div>
