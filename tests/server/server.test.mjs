@@ -211,6 +211,20 @@ describe("server", () => {
     expect(await (await fetch(`${plain.base}/api/config`)).text()).not.toContain("previewData");
   });
 
+  it("keeps the theme favourites as a short list of ids, beside the other preferences", async () => {
+    const put = (body) =>
+      fetch(`${plain.base}/api/studio-prefs`, { method: "PUT", headers: { "Content-Type": "application/json", "X-Dashboard-Config": "1" }, body: JSON.stringify(body) });
+    const key = "studio.themeFavourites";
+    expect((await put({ [key]: ["cyberspec", "preset-1"] })).status).toBe(200);
+    expect((await (await fetch(`${plain.base}/api/studio-prefs`)).json())[key]).toEqual(["cyberspec", "preset-1"]);
+    for (const bad of ["cyberspec", [1], Array.from({ length: 51 }, (_, i) => `t${i}`), ["x".repeat(201)]]) expect((await put({ [key]: bad })).status).toBe(400);
+    expect((await (await fetch(`${plain.base}/api/studio-prefs`)).json())[key]).toEqual(["cyberspec", "preset-1"]);
+    // A write of the other preference keeps them; they are never in the config.
+    expect((await put({ "studio.previewData": "live" })).status).toBe(200);
+    expect((await (await fetch(`${plain.base}/api/studio-prefs`)).json())[key]).toEqual(["cyberspec", "preset-1"]);
+    expect(await (await fetch(`${plain.base}/api/config`)).text()).not.toContain("themeFavourites");
+  });
+
   it("serves /api/server/stats in any mode with the open SSE clients", async () => {
     const sse = await fetch(`${plain.base}/events/config`);
     const res = await fetch(`${plain.base}/api/server/stats`);

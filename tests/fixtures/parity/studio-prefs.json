@@ -50,5 +50,10 @@
 {"input":{"fn":"applyPrefs","prefs":null,"patch":null},"output":{"error":"expected a JSON object"}},
 {"input":{"fn":"applyPrefs","prefs":null,"patch":5},"output":{"error":"expected a JSON object"}},
 {"input":{"fn":"applyPrefs","prefs":null,"patch":{"studio.previewData":null}},"output":{"error":"studio.previewData takes live, frozen, frozenWhenUnfocused"}},
-{"input":{"fn":"applyPrefs","prefs":null,"patch":{"studio.previewData":"frozenWhenUnfocused"}},"output":{"prefs":{"studio.previewData":"frozenWhenUnfocused"}}}
+{"input":{"fn":"applyPrefs","prefs":null,"patch":{"studio.previewData":"frozenWhenUnfocused"}},"output":{"prefs":{"studio.previewData":"frozenWhenUnfocused"}}},
+{"input":{"fn":"normalizePrefs","raw":{"studio.themeFavourites":["cyberspec","t1"],"studio.previewData":"frozen"}},"output":{"studio.previewData":"frozen","studio.themeFavourites":["cyberspec","t1"]}},
+{"input":{"fn":"normalizePrefs","raw":{"studio.themeFavourites":[1]}},"output":{}},
+{"input":{"fn":"applyPrefs","prefs":{},"patch":{"studio.themeFavourites":["a","b"]}},"output":{"prefs":{"studio.themeFavourites":["a","b"]}}},
+{"input":{"fn":"applyPrefs","prefs":{"studio.themeFavourites":["a"]},"patch":{"studio.previewData":"live"}},"output":{"prefs":{"studio.themeFavourites":["a"],"studio.previewData":"live"}}},
+{"input":{"fn":"applyPrefs","prefs":{},"patch":{"studio.themeFavourites":"a"}},"output":{"error":"studio.themeFavourites takes a list of at most 50 theme ids of at most 200 characters"}}
 ]

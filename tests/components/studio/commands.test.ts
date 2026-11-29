@@ -72,6 +72,28 @@ describe("buildCommands", () => {
     expect(buildCommands({ ...base, appearancePresets: [{ id: "t1", name: "Desk" }] }).find((c) => c.id === "appearance:t1")?.hint).toBe("This screen");
   });
 
+  it("offers favourites: browse them, favourite or unfavourite the applied theme, and apply each built-in favourite", () => {
+    const list = (state: Partial<CommandState>) => buildCommands({ ...base, ...state });
+    const browse = list({}).find((c) => c.id === "browse-favourites");
+    expect(browse?.label).toBe("Browse themes: favourites");
+    expect(browse?.action).toEqual({ type: "open-theme", section: "favourites" });
+    expect(list({}).some((c) => c.id === "favourite-applied")).toBe(false);
+    const add = list({ appliedTheme: { id: "cyberspec", name: "Cyberspec", favourite: false } }).find((c) => c.id === "favourite-applied");
+    expect([add?.label, add?.action]).toEqual(["Favourite this theme", { type: "toggle-favourite", id: "cyberspec" }]);
+    const remove = list({ appliedTheme: { id: "cyberspec", name: "Cyberspec", favourite: true } }).find((c) => c.id === "favourite-applied");
+    expect(remove?.label).toBe("Remove Cyberspec from favourites");
+    // A saved favourite already has its "Apply theme" entry; a built-in one gets its own.
+    const themes = list({
+      appearancePresets: [{ id: "t1", name: "Desk" }],
+      favourites: [{ id: "t1", name: "Desk", saved: true }, { id: "cyberspec", name: "Cyberspec", saved: false }],
+      themeLevel: "Gaming",
+    }).filter((c) => c.group === "Themes" && c.label.startsWith("Apply theme:"));
+    expect(themes.map((c) => [c.label, c.hint, c.action])).toEqual([
+      ["Apply theme: Desk", "Gaming", { type: "apply-appearance", id: "t1", keepBackground: false }],
+      ["Apply theme: Cyberspec", "Gaming", { type: "apply-favourite", id: "cyberspec" }],
+    ]);
+  });
+
   it("lists undo / redo only when there is something to undo / redo", () => {
     expect(ids(base)).not.toContain("undo");
     expect(ids(base)).not.toContain("redo");

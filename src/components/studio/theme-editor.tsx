@@ -64,7 +64,7 @@ import { FineTuneHeader, FineTuneRow, RowsLabel } from "./theme-fine-tune";
 import { BarFill, BarTitle, PageBar } from "./page-bar";
 import { fineTuneChip, fineTuneSummary, resetFineTune } from "./theme-fine-tune-model";
 import { lookUses, withoutLookId } from "@/looks/user-pack-config";
-import { GALLERY_IDS, lookName as lookNameOf, lookPreset, lookPresetId } from "./look-gallery-model";
+import { GALLERY_IDS, lookName as lookNameOf } from "./look-gallery-model";
 import { LookKnobs } from "./look-knobs";
 import { derivedFor, useVariantLooks } from "./use-variant-looks";
 import { MotionKnobs } from "./motion-knobs";
@@ -80,7 +80,12 @@ import { ThemePreviewBar } from "./theme-preview-bar";
 import { useThemeLivePreview } from "./use-theme-live-preview";
 import { applyPreview, type ThemePreview as LivePreviewOf } from "@/lib/theme-preview";
 import { changeSummary, changesLine } from "./theme-change-summary";
-import { ThemeChanges, type QuickTheme } from "./theme-changes";
+import { ThemeChanges } from "./theme-changes";
+import { ThemeStrip } from "./theme-strip";
+import { stripItems } from "./theme-strip-model";
+import type { BrowseFilter } from "./theme-browse-model";
+import { useFavouriteThemes } from "@/hooks/use-favourite-themes";
+import { appliedThemeId } from "@/lib/theme-favourites";
 import { accentReadout, cardColour, colourRoles } from "./theme-contrast";
 import { getKeepBackground, setKeepBackground } from "./theme-keep-background";
 import { burnInOf, packParts, protectionMissing, protectionText } from "./theme-pack-model";
@@ -141,8 +146,6 @@ interface ThemeEditorProps {
 const FONTS = FONT_CATALOG.map((f) => ({ value: f.id, label: f.label }));
 
 const SAMPLES = SAMPLE_PRESET_GROUPS.flatMap((g) => g.presets);
-/** The themes the quick switch offers: the first few theme packs. */
-const QUICK_IDS = GALLERY_IDS.filter((id) => PACK_IDS.has(id));
 
 type ThemeTab = "customise" | "browse";
 
@@ -186,6 +189,9 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
   const [drill, setDrill] = useState<ThemeDrill>("main");
   const [open, setOpen] = useState<string | null>(null);
   const [tab, setTab] = useState<ThemeTab>("customise");
+  // Ctrl K's "Browse themes: favourites": Browse opens on that filter.
+  const [openFilter, setOpenFilter] = useState<{ filter: BrowseFilter; seq: number }>();
+  const favourites = useFavouriteThemes();
   const [lite, setLite] = useState(false);
   // Keep my background: remembered per screen on this PC, not saved with it.
   const [keep, setKeepNow] = useState(() => getKeepBackground(profile.id));
@@ -242,6 +248,11 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
   useEffect(() => {
     if (!navRequest || navRequest.seq <= handledNav || navRequest.target.view !== "theme") return;
     handledNav = navRequest.seq;
+    if (navRequest.target.section === "favourites") {
+      setOpenFilter({ filter: "favourites", seq: navRequest.seq });
+      setTab("browse");
+      return;
+    }
     follow(themeLinkOf(navRequest.target.section));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navRequest?.seq]);
@@ -415,13 +426,11 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
   const shownPage = shownProfile.pages.find((pg) => pg.id === previewPage.id) ?? previewPage;
   // Browse's detail draws the previewed page across its width (with Compare, the two frames one above the other).
   const detailScale = previewFit(338, live.compare ? 190 : 380, profile);
-  // The quick switch: a few theme packs to try, each drawn as it would apply.
-  const quick = useMemo<QuickTheme[]>(
-    () =>
-      QUICK_IDS.filter((id) => id !== lookId)
-        .slice(0, 4)
-        .map((id) => ({ id, name: lookNameOf(id), preset: lookPreset({ id, name: lookNameOf(id), description: "" }, SAMPLES.find((p) => p.id === lookPresetId(id))) })),
-    [lookId]
+  // The strip under the preview: favourites, the applied theme, packs, plain and saved themes.
+  const appliedId = appliedThemeId(state.applied?.id, presets.presets.map((p) => p.id), lookId);
+  const strip = useMemo(
+    () => stripItems(order, imported.packs.map((k) => k.id), favourites.ids, appliedId),
+    [order, imported.packs, favourites.ids, appliedId]
   );
   const allCount = GALLERY_IDS.length + presets.presets.length + imported.packs.length;
 
@@ -831,6 +840,9 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
           onPreviewCard={(i) => live.preview(itemOf(i))}
           onHoverCard={(i) => live.hover(i && itemOf(i))}
           onVisible={live.setVisible}
+          favourites={favourites.ids}
+          onFavourite={favourites.toggle}
+          openFilter={openFilter}
           canvas={
             live.config && (
               <div className="flex flex-col gap-3">
@@ -870,17 +882,27 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
               lite={lite}
               onLite={setLite}
               footer={
-                <ThemeChanges
-                  line={changesLine(changeCount, name)}
-                  what={changeWhat}
-                  changed={changeCount > 0}
-                  reset={state.theme ? { name, onReset: () => resetTo(state.theme!, name) } : undefined}
-                  quick={quick}
-                  onQuick={(t) => live.preview({ ...t, look: true })}
-                  onHover={(t) => live.hover(t && { ...t, look: true })}
-                  allCount={allCount}
-                  onAll={() => setTab("browse")}
-                />
+                <>
+                  <ThemeChanges
+                    line={changesLine(changeCount, name)}
+                    what={changeWhat}
+                    changed={changeCount > 0}
+                    reset={state.theme ? { name, onReset: () => resetTo(state.theme!, name) } : undefined}
+                  />
+                  <ThemeStrip
+                    items={strip}
+                    appliedId={appliedId}
+                    previewId={live.shown?.id}
+                    favourites={favourites.ids}
+                    onFavourite={favourites.toggle}
+                    onPreview={(t) => live.preview(t)}
+                    onApply={(t) => (t.look ? pickLook(t.preset, keep) : applyPreset(t.preset, keep))}
+                    onHover={(t) => live.hover(t)}
+                    onVisible={live.setVisible}
+                    allCount={allCount}
+                    onAll={() => setTab("browse")}
+                  />
+                </>
               }
               onFollow={(list) => setConfig((c) => followAll(c, list))}
               onOpenInEdit={(pageId, zoneId) => onOpenZone(profile.id, pageId, zoneId)}

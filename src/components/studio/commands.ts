@@ -53,6 +53,9 @@ export type CommandAction =
   | { type: "toggle-enforce" }
   | { type: "apply-appearance"; id: string; keepBackground: boolean }
   | { type: "apply-appearance-all"; id: string }
+  /** A built-in theme or imported pack from the favourites (a saved theme has `apply-appearance`). */
+  | { type: "apply-favourite"; id: string }
+  | { type: "toggle-favourite"; id: string }
   | { type: "goto-setting"; section: string; key?: string }
   /** A theme editor row: Studio › Theme at its current scope, that section and row. */
   | { type: "goto-theme-setting"; section: string; key: string }
@@ -116,6 +119,9 @@ export interface CommandState {
   appearancePresets: { id: string; name: string }[];
   /** That level's name, the themes' hint (This screen when unset). */
   themeLevel?: string;
+  /** The favourite themes that name a theme, in order, and the theme that level wears. */
+  favourites?: { id: string; name: string; saved: boolean }[];
+  appliedTheme?: { id: string; name: string; favourite: boolean };
 }
 
 /** The Design left panel's two tabs. */
@@ -177,6 +183,17 @@ function generalCommands(s: CommandState): Command[] {
       "performance, clock, locale, cursor, page dots"
     ),
     general("connection", "Data › Connection", { type: "data-api" }, "Data API URL"),
+    general("browse-favourites", "Browse themes: favourites", { type: "open-theme", section: "favourites" }),
+    ...(s.appliedTheme
+      ? [
+          general(
+            "favourite-applied",
+            s.appliedTheme.favourite ? `Remove ${s.appliedTheme.name} from favourites` : "Favourite this theme",
+            { type: "toggle-favourite", id: s.appliedTheme.id },
+            s.appliedTheme.favourite ? undefined : s.appliedTheme.name
+          ),
+        ]
+      : []),
     general("follow-all", "Make all widgets follow the theme", { type: "follow-all" }, "this screen"),
     general(
       "toggle-enforce",
@@ -411,6 +428,9 @@ export function buildCommands(s: CommandState): Command[] {
       },
       { id: `appearance-all:${p.id}`, label: `Apply theme to all screens: ${p.name}`, group: "Themes", action: { type: "apply-appearance-all", id: p.id } },
     ]),
+    ...(s.favourites ?? [])
+      .filter((f) => !f.saved)
+      .map((f): Command => ({ id: `favourite:${f.id}`, label: `Apply theme: ${f.name}`, group: "Themes", hint: s.themeLevel ?? "This screen", action: { type: "apply-favourite", id: f.id } })),
     ...s.insertables.map(
       (item): Command => ({
         id: `add:${item.kind}:${item.id}`,

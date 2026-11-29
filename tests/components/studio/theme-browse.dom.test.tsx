@@ -88,4 +88,27 @@ describe("ThemeBrowse", () => {
     expect(document.querySelector("[data-pack-folder]")).toBeNull();
     expect(document.querySelector("[data-packs-off]")).not.toBeNull();
   });
+
+  it("stars a card, heads the list with the favourites, and the Favourites filter shows only them", async () => {
+    loadLook.mockImplementation((id: string) => Promise.resolve(id === "classic" || id === "hud" ? { ...CLASSIC, id, name: id === "hud" ? "Hud" : "Classic" } : undefined));
+    const onFavourite = vi.fn();
+    mount({ favourites: ["hud"], onFavourite });
+    await act(async () => {});
+    const favourites = screen.getByRole("region", { name: "Favourites" });
+    expect(favourites.querySelector('[data-look-card="hud"]')).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Favourite HUD" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Favourite Classic" }).getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: "Favourite Classic" }));
+    expect(onFavourite).toHaveBeenCalledWith("classic");
+    fireEvent.click(screen.getByRole("radio", { name: /^Favourites/ }));
+    expect(screen.queryByRole("region", { name: "Plain themes" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Favourites" }).querySelectorAll("[data-look-card]")).toHaveLength(1);
+  });
+
+  it("opens on the Favourites filter when asked to", async () => {
+    loadLook.mockImplementation((id: string) => Promise.resolve(id === "hud" ? { ...CLASSIC, id, name: "Hud" } : undefined));
+    mount({ favourites: ["hud"], onFavourite: () => {}, openFilter: { filter: "favourites", seq: 1 } });
+    await act(async () => {});
+    expect(screen.getByRole("radio", { name: /^Favourites/ }).getAttribute("aria-checked")).toBe("true");
+  });
 });
