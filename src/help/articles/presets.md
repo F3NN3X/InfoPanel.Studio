@@ -16,7 +16,7 @@ Starting points you can drop in and adjust: whole pages, single panels, widget v
 | Widget presets | One widget's view, settings and size | **Add** (the "N presets" on a widget's row), the **Preset** row of a placed widget, **Library › Widget presets** |
 | Widget looks | One widget's look | Style tab, **Start from a saved look**, **Library › Widget looks** |
 | Themes, saved themes and template themes | A whole theme for a screen or a page | **Theme**: **Browse themes** and **Saved and template themes** |
-| Colors | One part of a theme | The **Colors** section of **Fine-tune** in **Theme** |
+| Colors | One part of a theme | The **Colors** row of **Advanced** in **Theme** |
 
 ## Layout starters
 
@@ -46,6 +46,6 @@ A widget style is how every widget is drawn (a skin in saved files). Pick one on
 
 ## Saved themes and palettes
 
-**Save as my theme** in Theme, or **+ Save current look** in **Saved and template themes**, keeps the level's colors, theme, corners, background and fine-tune. **Browse themes** and **Saved and template themes** apply a theme, a saved theme or a template's theme to a screen or a page; it brings its background unless **Keep my background** is on. On a page a theme brings its look and fine-tune only. Rename, duplicate or delete a saved theme from its **⋯** there.
+**Save as new theme** in the **⋯** menu of Theme, or **+ Save current look** in **Saved and template themes**, keeps the level's colors, theme, corners, background and fine-tune. **Browse themes** and **Saved and template themes** apply a theme, a saved theme or a template's theme to a screen or a page; it brings its background unless **Keep my background** is on. On a page a theme brings its look and fine-tune only. Rename, duplicate or delete a saved theme from its **⋯** there.
 
 **+ Save current colors as a palette** in the Colors picker keeps the 19 color tokens as a palette of your own. See [Themes](themes).

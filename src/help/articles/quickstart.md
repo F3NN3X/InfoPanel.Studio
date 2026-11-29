@@ -50,7 +50,7 @@ Not sure where to start? Open the **Layouts** tab, add a layout starter such as 
 
 ## 4. Choose a look
 
-Open **Theme** in the sidebar and pick a theme in **Browse themes**, turn a quick change (**Accent**, **Mode**, **Cards**, **Corners**, **Density**) in **Customise**, or open **Saved and template themes** for a saved theme or the theme of a screen template. The level at the top decides where it applies: a screen or a page. See [Themes](themes).
+Open **Theme** in the sidebar and pick a theme with **Browse themes**, turn a basic (**Accent**, **Mode**, **Cards**, **Corners**, **Density**, **Font**, **Background**) in **Customise**, or open **Saved and template themes** for a saved theme or the theme of a screen template. The level at the top decides where it applies: a screen or a page. See [Themes](themes).
 
 ## 5. Put it on the display
 
