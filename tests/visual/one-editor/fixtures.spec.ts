@@ -14,7 +14,7 @@ const DESK = new Set<string>(["screen", "alt", "layersG"]);
 
 /** Whether the fixture opens with the Add picker (a popover over Layers) open. */
 const fixtureAddOpen = (name: string) => ["addw", "hover"].includes(name);
-const WIDGET_KIND = /^Widget · col \d+, row \d+$/;
+const WIDGET_KIND = /^\d+ × \d+ · column \d+, row \d+$/;
 
 /** A box on Neon Rig's canvas in its own px (800 wide), from the canvas editor's layer. */
 async function profileBox(page: Page, part: Locator) {
@@ -52,9 +52,11 @@ async function openPageSettings(page: Page, name = "Main") {
   return labels;
 }
 
-/** The inspector's Place row: its mode, and each box's value by its label. */
+/** The inspector's Place row (a widget's is the collapsed Size & position section, opened here): its mode, and each box's value by its label. */
 async function placeRow(page: Page) {
   const row = page.getByTestId("inspector-place");
+  const section = page.getByRole("button", { name: /^Size & position/ });
+  if (!(await row.isVisible()) && (await section.count()) > 0) await section.click();
   await expect(row).toBeVisible();
   const boxes = await row.locator("label").evaluateAll((els) => els.map((e) => [e.querySelector("input")?.getAttribute("aria-label"), (e.querySelector("input") as HTMLInputElement | null)?.value ?? e.querySelectorAll("span")[1]?.textContent]));
   return { row, mode: await row.getAttribute("data-mode"), boxes: Object.fromEntries(boxes) as Record<string, string> };

@@ -34,9 +34,6 @@ export function HeaderIcon({ children }: { children: ReactNode }) {
 
 const META = "truncate text-micro text-ui-hint";
 
-/** The sub line's count: "3 changed", or "defaults" when nothing is set here. */
-export const changedLabel = (changed: number) => (changed > 0 ? `${changed} changed` : "defaults");
-
 /** Close the floating inspector, or collapse the phone sheet to half; nothing when docked. */
 export function CloseButton() {
   const { mode, onClose } = useInspectorChrome();
@@ -52,7 +49,7 @@ export function CloseButton() {
 const TOUCH = "h-11 w-11";
 const TITLE = "truncate text-lead font-medium leading-4 text-ui-1";
 
-/** Hide, Duplicate and "⋯" (02a): Change widget, Help and Delete, last and in red. */
+/** "⋯": Hide, Duplicate, Change widget, Help and Delete, last and in red. The phone sheet keeps Hide and Duplicate as icons too (touch targets). */
 function ZoneActions({
   hidden,
   onToggleVisible,
@@ -79,7 +76,15 @@ function ZoneActions({
 }) {
   const touch = useInspectorChrome().mode === "sheet" ? TOUCH : undefined;
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const sheet = useInspectorChrome().mode === "sheet";
   const entries: ContextMenuEntry[] = [
+    ...(sheet
+      ? []
+      : [
+          { id: "hide", label: hidden ? "Show" : "Hide", hint: KEYS.hide, icon: hidden && stateIcon ? <EyeOff /> : <Eye />, onSelect: onToggleVisible },
+          { id: "duplicate", label: zoneKeys ? "Duplicate" : "Duplicate widget", hint: zoneKeys ? KEYS.duplicate : undefined, icon: <Copy />, onSelect: onDuplicate },
+          "separator" as const,
+        ]),
     ...(onChangeWidget ? [{ id: "change", label: "Change widget…", icon: <Replace />, onSelect: onChangeWidget }] : []),
     ...(onHelp ? [{ id: "help", label: "Help (F1)", icon: <CircleHelp />, onSelect: onHelp }] : []),
     ...(onChangeWidget || onHelp ? (["separator"] as const) : []),
@@ -87,12 +92,16 @@ function ZoneActions({
   ];
   return (
     <span className="flex shrink-0 items-center">
-      <IconButton label={`${hidden ? "Show" : "Hide"} (${KEYS.hide})`} onClick={onToggleVisible} className={touch}>
-        {hidden && stateIcon ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-      </IconButton>
-      <IconButton label={zoneKeys ? `Duplicate (${KEYS.duplicate})` : "Duplicate widget"} onClick={onDuplicate} className={touch}>
-        <Copy className="h-4 w-4" />
-      </IconButton>
+      {sheet && (
+        <>
+          <IconButton label={`${hidden ? "Show" : "Hide"} (${KEYS.hide})`} onClick={onToggleVisible} className={touch}>
+            {hidden && stateIcon ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </IconButton>
+          <IconButton label={zoneKeys ? `Duplicate (${KEYS.duplicate})` : "Duplicate widget"} onClick={onDuplicate} className={touch}>
+            <Copy className="h-4 w-4" />
+          </IconButton>
+        </>
+      )}
       <IconButton
         label="More"
         aria-haspopup="menu"
@@ -145,7 +154,7 @@ function Breadcrumb({
   );
 }
 
-/** The single-zone header: icon, editable name, meta line, zone actions, panel crumbs. */
+/** The single-zone header: icon, editable name, size and place line, the ⋯ menu, panel crumbs. */
 export function ZoneHeader({
   icon,
   name,
@@ -170,9 +179,9 @@ export function ZoneHeader({
   placeholder?: string;
   /** Rename; omitted when the zone has no name of its own (a blank zone). */
   onName?: (name: string) => void;
-  /** The sub line: the widget type and its count of values set here. */
+  /** The sub line: the widget type (a blank zone's or a panel item's). */
   meta: string;
-  /** The sub line as the part's kind and place (02a, `Widget · col 5, row 5`) in place of `meta`. */
+  /** The sub line as the part's size and place (`3 × 5 · column 1, row 3`) in place of `meta`. */
   kind?: string;
   /** Shown on hover over the sub line (size, minimum, data points). */
   details?: string;
@@ -315,19 +324,26 @@ export function WidgetPicker({ placement, onPickWidget }: { placement: Placement
   );
 }
 
-/** The settings search box; Esc clears it. */
-export function SettingsSearch({ query, onQuery, placeholder = "Search all settings" }: { query: string; onQuery: (query: string) => void; placeholder?: string }) {
+/** The settings search box; Esc clears it. In the tab row (`autoFocus`) it takes the cursor, and Esc on an empty box or leaving it empty (`onDone`) puts the icon back. */
+export function SettingsSearch({ query, onQuery, placeholder = "Search all settings", autoFocus, onDone }: { query: string; onQuery: (query: string) => void; placeholder?: string; autoFocus?: boolean; onDone?: () => void }) {
   return (
     <div className="relative">
       <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-ui-4" />
       <input
         type="text"
         value={query}
+        autoFocus={autoFocus}
         onChange={(e) => onQuery(e.target.value)}
+        onBlur={() => query === "" && onDone?.()}
         onKeyDown={(e) => {
-          if (e.key !== "Escape" || query === "") return;
-          e.stopPropagation();
-          onQuery("");
+          if (e.key !== "Escape") return;
+          if (query !== "") {
+            e.stopPropagation();
+            onQuery("");
+          } else if (onDone) {
+            e.stopPropagation();
+            onDone();
+          }
         }}
         placeholder={placeholder}
         aria-label="Search settings"

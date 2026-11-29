@@ -23,6 +23,8 @@ interface PlaceRowProps {
   /** Snap to grid (a part placed freely); none for widgets, which are always on cells. */
   onSnap?: () => void;
   disabled?: boolean;
+  /** Inside a section that brings its own padding and rule (the widget inspector's Size & position). */
+  bare?: boolean;
 }
 
 /** One box: its label, then the number, typed and committed on Enter or leaving. */
@@ -72,10 +74,10 @@ function Box({ label, name = label, value, onCommit, disabled }: { label: string
   );
 }
 
-export function PlaceRow({ cell, px, onCells, onPx, onSnap, disabled }: PlaceRowProps) {
+export function PlaceRow({ cell, px, onCells, onPx, onSnap, disabled, bare }: PlaceRowProps) {
   const onGrid = cell !== undefined;
   return (
-    <section data-testid="inspector-place" data-mode={onGrid ? "grid" : "free"} aria-label={onGrid ? "Place on grid" : "Position and size"} className="flex flex-col gap-2 border-b border-ui-subtle px-4 pb-3">
+    <section data-testid="inspector-place" data-mode={onGrid ? "grid" : "free"} aria-label={onGrid ? "Place on grid" : "Position and size"} className={cn("flex flex-col gap-2", bare ? "px-4" : "border-b border-ui-subtle px-4 pb-3")}>
       {!onGrid && (
         <div className="flex items-center justify-between gap-2">
           <span className={SECTION_LABEL}>Position and size (px)</span>

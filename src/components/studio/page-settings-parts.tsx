@@ -4,15 +4,18 @@
  * hint, what snapping means) and the label-value rows under it, `Columns × rows` among them.
  */
 import { useEffect, useState, type ReactNode } from "react";
-import { Grid3x3, Monitor } from "lucide-react";
+import { Grid3x3, MoreHorizontal, Monitor } from "lucide-react";
+import { ContextMenu, type ContextMenuEntry } from "@/components/ui/context-menu";
+import { IconButton } from "@/components/ui/icon-button";
 import { Toggle } from "@/components/ui/toggle";
 import { GRID_LIMITS } from "@/lib/page-model/model";
 import { cn } from "@/lib/utils";
 import { SECTION_LABEL } from "./place-row";
 import { CloseButton } from "./zone-inspector-parts";
 
-/** `Page · {name}` over `Nothing selected`, with the 30 px Monitor tile. */
-export function PageHeader({ name }: { name: string }) {
+/** `Page · {name}` over `Nothing selected`, with the 30 px Monitor tile and, when given, a ⋯ menu of `entries`. */
+export function PageHeader({ name, entries }: { name: string; entries?: ContextMenuEntry[] }) {
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   return (
     <div data-inspector-header="" className="flex shrink-0 items-center gap-2.5 border-b border-ui-subtle px-3.5 py-3">
       <span className="grid h-7.5 w-7.5 shrink-0 place-items-center rounded-lg border border-ui-default bg-ui-raised text-ui-3">
@@ -22,6 +25,20 @@ export function PageHeader({ name }: { name: string }) {
         <span className="truncate text-body font-medium text-ui-1">Page · {name}</span>
         <span className="truncate text-micro text-ui-4">Nothing selected</span>
       </span>
+      {entries && (
+        <IconButton
+          label="More"
+          aria-haspopup="menu"
+          aria-expanded={menu !== null}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setMenu({ x: r.right - 200, y: r.bottom + 4 });
+          }}
+        >
+          <MoreHorizontal className="h-4 w-4" />
+        </IconButton>
+      )}
+      {entries && menu && <ContextMenu x={menu.x} y={menu.y} entries={entries} onClose={() => setMenu(null)} />}
       <CloseButton />
     </div>
   );

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// The inspector's Preset row: the zone's match, Custom, applying a preset (the size only on request) and the saved list's
-// save, rename and delete.
+// The inspector's Preset row (a dropdown since declutter D3): the zone's match on the trigger, Custom, applying a preset
+// (the size only on request) and the saved list's save, rename and delete, all inside the dropdown.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import PresetRow from "@/components/studio/editor/preset-row";
@@ -17,6 +17,11 @@ const mine: UserWidgetPreset = { id: "my-1", widget: "Weather", name: "Tiny", vi
 
 afterEach(cleanup);
 
+/** The dropdown's trigger opens its menu. */
+function open() {
+  fireEvent.click(screen.getByRole("button", { name: /^Preset: / }));
+}
+
 function row(settings: ModuleSettings | undefined, saved: UserWidgetPreset[] = []) {
   const on = { onPick: vi.fn(), onSave: vi.fn(), onRename: vi.fn(), onDelete: vi.fn() };
   render(<PresetRow mod={weather} builtin={builtin} saved={saved} settings={settings} size={[3, 2]} {...on} />);
@@ -24,20 +29,26 @@ function row(settings: ModuleSettings | undefined, saved: UserWidgetPreset[] = [
 }
 
 describe("PresetRow", () => {
-  it("marks the built-in preset the zone is on, and says Custom when none is", () => {
+  it("shows the preset the zone is on as the dropdown's name, marks it inside, and says Custom when none is", () => {
     row({ view: "minimal", showForecast: false, showStats: false, showFeels: false });
+    expect(screen.getByRole("button", { name: "Preset: Minimal" })).toBeTruthy();
+    open();
     expect(screen.getByRole("radio", { name: "Minimal" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.queryByTestId("preset-custom")).toBeNull();
     cleanup();
     row({ view: "minimal", showForecast: true, showStats: false, showFeels: false });
     expect(screen.getByTestId("preset-custom")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Preset: Custom" })).toBeTruthy();
+    open();
     expect(screen.getAllByRole("radio").every((r) => r.getAttribute("aria-checked") === "false")).toBe(true);
   });
 
   it("applies a preset's view and settings, and its size only when asked", () => {
     const on = row(undefined);
+    open();
     fireEvent.click(screen.getByRole("radio", { name: "Week" }));
     expect(on.onPick).toHaveBeenLastCalledWith({ view: "week", showForecast: true, showStats: false, showFeels: false }, expect.any(Array), undefined);
+    open();
     fireEvent.click(screen.getByLabelText("Also use the preset's size"));
     fireEvent.click(screen.getByRole("radio", { name: "Week" }));
     expect(on.onPick).toHaveBeenLastCalledWith(expect.objectContaining({ view: "week" }), expect.any(Array), [5, 2]);
@@ -60,6 +71,7 @@ describe("PresetRow", () => {
 
   it("lists the saved ones after the built-in ones, applies, renames and deletes them", () => {
     const on = row(undefined, [mine]);
+    open();
     expect(screen.getByTestId("saved-preset").textContent).toContain("Tiny");
     fireEvent.click(screen.getByText("Tiny"));
     expect(on.onPick).toHaveBeenLastCalledWith({ view: "minimal", showStats: false }, expect.any(Array), undefined);
@@ -71,5 +83,17 @@ describe("PresetRow", () => {
     expect(on.onRename).toHaveBeenCalledWith("my-1", "Smaller");
     fireEvent.click(screen.getByLabelText("Delete Tiny"));
     expect(on.onDelete).toHaveBeenCalledWith("my-1");
+  });
+
+  it("Save as preset is also inside the dropdown, and Save as style when the widget has a style", () => {
+    const onSaveStyle = vi.fn();
+    const on = { onPick: vi.fn(), onSave: vi.fn(), onRename: vi.fn(), onDelete: vi.fn() };
+    render(<PresetRow mod={weather} builtin={builtin} saved={[]} settings={undefined} size={[3, 2]} onSaveStyle={onSaveStyle} {...on} />);
+    open();
+    fireEvent.click(screen.getByTestId("preset-save-menu"));
+    expect(screen.getByLabelText("Preset name")).toBeTruthy();
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Save as style" }));
+    expect(onSaveStyle).toHaveBeenCalledTimes(1);
   });
 });

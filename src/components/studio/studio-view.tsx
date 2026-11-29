@@ -633,7 +633,6 @@ function StudioViewBody({
   /** The page inspector's GRID and screen rows (Edit v3 SPEC §10.1): each one undo step; a grid widgets don't fit in is refused (Q5). */
   const pageSettings = {
     onSnapItems: (on: boolean) => edit.applyPageOps([{ type: "setSnapItems", snapItems: on }]),
-    onSize: (width: number, height: number) => edit.updateStored((p) => ({ ...p, width, height }), "profile:size"),
     // Loaded on use: its canvas adapter and widget-item model stay out of the studio's first download.
     onGrid: (cols: number, rows: number) =>
       void import("@/lib/page-model/regrid").then(({ regrid }) => {

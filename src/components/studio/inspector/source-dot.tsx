@@ -1,58 +1,14 @@
-import { cn } from "@/lib/utils";
+import { ChangedDot } from "../changed-dot";
 import { SET_HERE, type SettingState } from "../settings-model";
 
-/** The mark of each source state (rules §4): hollow follows the level above, whichever it is (the tooltip names it), filled accent is set here, a ringed dot overrides. */
-const DOT: Record<SettingState, string> = {
-  default: "rounded-full border border-ui-source",
-  app: "rounded-full border border-ui-source",
-  profile: "rounded-full border border-ui-source",
-  here: "rounded-full bg-ui-accent",
-  overriding: "rounded-full bg-ui-accent shadow-[0_0_0_2px_var(--ui-bg-panel),0_0_0_3px_var(--ui-accent)]",
-  ignored: "rounded-full shadow-[inset_0_0_0_1.5px_var(--ui-warn)]",
-};
+/** The tooltip of a value its section does not use: it is stored, but the section follows the theme. */
+const IGNORED = "Changed here but not used (its section follows the theme)";
 
-/** What each dot means (its tooltip, and the footer's legend). */
-export const DOT_MEANING: Record<SettingState, string> = {
-  default: "Default",
-  app: "From the app settings",
-  profile: "From the screen's theme",
-  here: "Changed here",
-  overriding: "Changed here, overriding a global value",
-  ignored: "Changed here but not used (its section follows the theme)",
-};
-
-/** The legend order (a zone's own values that don't apply show no dot: their section follows the theme). */
-export const DOT_LEGEND: readonly SettingState[] = ["default", "here", "overriding"];
-
-/** The 7 px source dot before a field's label; a "changed here" dot is a reset button. */
-export function SourceDot({ state, onReset }: { state: SettingState; onReset?: () => void }) {
-  const dot = cn("block h-1.75 w-1.75 shrink-0", DOT[state]);
-  if (!SET_HERE.has(state) || !onReset) {
-    if (state === "default") return <span aria-hidden="true" className={dot} />;
-    return <span role="img" aria-label={DOT_MEANING[state]} title={DOT_MEANING[state]} className={dot} />;
-  }
-  return (
-    <button
-      type="button"
-      onClick={onReset}
-      title={`${DOT_MEANING[state]} — click to reset`}
-      aria-label={`${DOT_MEANING[state]} — reset`}
-      className={cn(dot, "relative cursor-pointer transition-transform before:absolute before:-inset-2 before:content-[''] hover:scale-125")}
-    />
-  );
-}
-
-/** The dot legend (the footer's help tooltip). */
-export function DotLegend() {
-  return (
-    <ul className="space-y-1.5 text-caption text-ui-2">
-      {DOT_LEGEND.map((state) => (
-        <li key={state} className="flex items-center gap-2">
-          <span aria-hidden="true" className={cn("block h-1.75 w-1.75 shrink-0", DOT[state])} />
-          {state === "default" ? "Follows the level above" : DOT_MEANING[state]}
-        </li>
-      ))}
-      <li className="pt-1 text-micro text-ui-4">Click a dot set here to reset it.</li>
-    </ul>
-  );
+/**
+ * A row's mark before its label: a filled dot where the widget's own value differs from the theme (Reset on hover; a value
+ * the screen overrides counts too), nothing otherwise, in a slot of the same width so the labels stay aligned.
+ */
+export function SourceDot({ state, onReset, label }: { state: SettingState; onReset?: () => void; label: string }) {
+  if (state === "ignored") return <span role="img" aria-label={IGNORED} title={IGNORED} className="block h-1.75 w-1.75 shrink-0 rounded-full shadow-[inset_0_0_0_1.5px_var(--ui-warn)]" />;
+  return <ChangedDot reserve changed={SET_HERE.has(state)} label={label} onReset={onReset} />;
 }

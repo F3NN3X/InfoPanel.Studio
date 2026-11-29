@@ -1,11 +1,12 @@
 import { scrollBehavior } from "@/lib/scroll-behavior";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ChevronDown, CircleHelp } from "lucide-react";
-import { Popover } from "@/components/ui/popover";
+import { ChevronDown, Search } from "lucide-react";
+import { IconButton } from "@/components/ui/icon-button";
 import { Tabs as TabBar } from "@/components/ui/tabs";
 import { useSensorCatalog } from "@/lib/catalog";
 import { cn } from "@/lib/utils";
 import type { ModuleSetting } from "@/modules/types";
+import { ChangedDot } from "../changed-dot";
 import { FollowsTheme } from "./follows-theme";
 import { INSPECTOR_SCROLL, useInspectorChrome } from "../inspector-layout";
 import {
@@ -30,10 +31,11 @@ import { SectionPad } from "../panel-section";
 import { SETTING_CARD, SettingSection } from "../setting-card";
 import { SettingField, type FieldsApi } from "../settings-panel";
 import { SettingsSearch } from "../zone-inspector-parts";
+import { ContextTip } from "../context-tip";
+import { DOTS_TIP_KEY, TIPS } from "../quick-tips";
 import { pickTab, showAdvanced, useAccordionPref, useAdvancedPref, useInspectorTab } from "./inspector-prefs";
 import { sectionIcon } from "./section-icons";
 import { SheetView, type SheetIdentity } from "./sheet-view";
-import { DotLegend } from "./source-dot";
 
 /** A section card's inheritance chip and what goes with it (`sectionInherit`). */
 export interface SectionInherit {
@@ -108,6 +110,8 @@ interface InspectorViewProps {
   tabInfo?: Partial<Record<TabId, { icon: ReactNode; description: string }>>;
   /** A part's Place row, edge to edge under the header (Edit v3 SPEC §10.2). */
   place?: ReactNode;
+  /** After the Content tab's sections (the widget's Size & position). */
+  contentEnd?: ReactNode;
   /** The tabs as a row of words with the active one underlined (SPEC §10.2), not a segmented pill. */
   underline?: boolean;
   /** The tabs' words, where the context names them its own way (an item's Item · Sensor · Look). */
@@ -130,12 +134,7 @@ export function InspectorNote({ children }: { children: ReactNode }) {
   );
 }
 
-/** A changed-count pill (tabs, the Changed toggle). */
-function Count({ n }: { n: number }) {
-  return <span className="rounded-lg bg-ui-accent/[.18] px-1.25 py-px font-ui-mono text-nano text-ui-accent-text">{n}</span>;
-}
-
-/** The tabs as a segmented pill, each with its changed count; an empty tab is dimmed and disabled. */
+/** The tabs as a segmented pill or a row of words, each with a dot where something in it differs from the theme; an empty tab is dimmed and disabled. */
 function Tabs({
   tabs,
   active,
@@ -161,7 +160,7 @@ function Tabs({
         <>
           {!underline && info?.[t.id]?.icon}
           {t.label}
-          {n > 0 && <Count n={n} />}
+          <ChangedDot changed={n > 0} label={`${t.label} tab`} />
         </>
       ),
     };
@@ -172,21 +171,6 @@ function Tabs({
       <TabBar tabs={items} value={active as TabId} onChange={onTab} variant="pill" className="flex-wrap rounded-lg border border-ui-default" tabClassName="rounded-md py-1.5" />
       {description && <p className="px-0.5 pt-2 text-micro leading-snug text-ui-hint">{description}</p>}
     </div>
-  );
-}
-
-/** The dot legend, behind an icon beside the search. */
-function DotsHelp() {
-  return (
-    <Popover
-      trigger={<CircleHelp className="h-4 w-4" />}
-      triggerLabel="What the dots mean"
-      triggerClassName="flex h-8 w-7 shrink-0 items-center justify-center rounded-ui-md text-ui-3 hover:bg-ui-hover hover:text-ui-1"
-      side="bottom"
-      className="w-64"
-    >
-      <DotLegend />
-    </Popover>
   );
 }
 
@@ -239,6 +223,7 @@ export function InspectorView({
   searchLabel,
   tabInfo,
   place,
+  contentEnd,
   underline = false,
   tabLabels,
 }: InspectorViewProps) {
@@ -249,6 +234,7 @@ export function InspectorView({
   const [storedTab, setTab] = useInspectorTab(contextKey);
   const root = useRef<HTMLDivElement>(null);
   const [flash, setFlash] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
   /** Sections opened or closed by hand (the rest follow the default), kept over a remount. */
   const [openMap, setOpenState] = useState<Record<string, boolean>>(() => handOpened.get(contextKey) ?? {});
   const setOpenMap = (fn: (m: Record<string, boolean>) => Record<string, boolean>) =>
@@ -430,18 +416,37 @@ export function InspectorView({
         {typeof header === "function" ? header(ownAll) : header}
       </div>
       {place}
-      {searchable && (
-        <>
-          {!filtering && tabs.length > 0 && <Tabs tabs={tabs} active={tab} counts={counts} onTab={setTab} info={tabInfo} underline={underline} />}
-          <div className="flex shrink-0 gap-1 pb-2.5 pl-4 pr-3 pt-3">
-            <div className="min-w-0 flex-1">
-              <SettingsSearch query={query} onQuery={onQuery} placeholder={searchLabel} />
-            </div>
-            <DotsHelp />
+      {searchable && underline && tabs.length > 0 ? (
+        // The tab row ends in a search icon that expands into the field (a search in progress keeps it open).
+        <div className="flex shrink-0 items-center pr-2">
+          <div className="min-w-0 flex-1">
+            {searchOpen || filtering ? (
+              <div className="py-1 pl-3.5 pr-1">
+                <SettingsSearch query={query} onQuery={onQuery} placeholder={searchLabel} autoFocus onDone={() => setSearchOpen(false)} />
+              </div>
+            ) : (
+              <Tabs tabs={tabs} active={tab} counts={counts} onTab={setTab} info={tabInfo} underline />
+            )}
           </div>
-        </>
+          {!searchOpen && !filtering && (
+            <IconButton label="Search settings" size={28} onClick={() => setSearchOpen(true)}>
+              <Search className="h-4 w-4" />
+            </IconButton>
+          )}
+        </div>
+      ) : (
+        searchable && (
+          <>
+            {!filtering && tabs.length > 0 && <Tabs tabs={tabs} active={tab} counts={counts} onTab={setTab} info={tabInfo} underline={underline} />}
+            <div className="flex shrink-0 gap-1 pb-2.5 pl-4 pr-3 pt-3">
+              <div className="min-w-0 flex-1">
+                <SettingsSearch query={query} onQuery={onQuery} placeholder={searchLabel} />
+              </div>
+            </div>
+          </>
+        )
       )}
-      {!searchable && tabs.length > 0 && <Tabs tabs={tabs} active={tab} counts={counts} onTab={setTab} info={tabInfo} underline={underline} />}
+      {searchable && !filtering && <ContextTip text={TIPS.dots} storageKey={DOTS_TIP_KEY} />}
       {filtering && (
         <div className="flex shrink-0 items-center gap-2 pb-2 pl-4 pr-3 text-micro text-ui-hint">
           <span className="flex-1">{`${shownCount} matching setting${shownCount === 1 ? "" : "s"}`}</span>
@@ -452,7 +457,8 @@ export function InspectorView({
         {!filtering && notes?.(tab)}
         {empty && <p className="px-4 py-6 text-body text-ui-hint">{empty}</p>}
         {sections.map(renderSection)}
-        {searchable && !filtering && <AdvancedRow open={advanced} onToggle={() => setAdvanced(!advanced)} />}
+        {!filtering && (tabs.length === 0 || tab === "show") && contentEnd}
+        {searchable && !filtering && (tabs.length === 0 || tab === "style") && <AdvancedRow open={advanced} onToggle={() => setAdvanced(!advanced)} />}
       </div>
     </div>
   );

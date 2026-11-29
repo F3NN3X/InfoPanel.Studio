@@ -17,14 +17,18 @@ test("Save as preset, find it in Add, add it: the placement is the preset", asyn
   // The fixture's Weather zone, on its Minimal preset.
   await page.locator('[data-zone-id="perf-weather"]').click();
   const row = page.getByTestId("inspector-presets");
-  await row.getByRole("radio", { name: "Minimal" }).click();
+  await row.getByRole("button", { name: /^Preset: / }).click();
+  await page.getByRole("radio", { name: "Minimal" }).click();
   await row.getByTestId("preset-save").click();
   const name = row.getByLabel("Preset name");
   await name.fill("Desk weather");
   await name.press("Enter");
-  await expect(row.getByTestId("saved-preset")).toContainText("Desk weather");
-  // The saved preset holds all the zone's settings, more than Minimal's bundle, so it is the one the zone is on.
-  await expect(row.getByTestId("saved-preset").getByRole("button", { name: /^Desk weather\s*\d/ })).toHaveAttribute("aria-pressed", "true");
+  // The saved preset holds all the zone's settings, more than Minimal's bundle, so it is the one the zone is on: the dropdown names it.
+  await expect(row.getByRole("button", { name: "Preset: Desk weather" })).toBeVisible();
+  await row.getByRole("button", { name: /^Preset: / }).click();
+  await expect(page.getByTestId("saved-preset")).toContainText("Desk weather");
+  await expect(page.getByTestId("saved-preset").getByRole("button", { name: /^Desk weather\s*\d/ })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Control+s");
 
   const saved = async () => (await (await fetch(`${scratch.base}/api/config`)).json()) as { widgetPresets?: Record<string, unknown>[]; profiles: { pages: { placements: Record<string, unknown>[] }[] }[] };

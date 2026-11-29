@@ -24,7 +24,7 @@ function mount(zone: Placement, update: (fn: (p: Placement) => Placement) => voi
       zone={zone}
       widget={zone.panel!.widgets[0]}
       appearance={{ profile: { values: { accent: "#00ff00" } }, profileName: "Desk" }}
-      header={() => null}
+      header={null}
       bound={null}
       update={update}
       onChangeKind={() => {}}
@@ -52,7 +52,7 @@ describe("a panel widget's knob row", () => {
         zone={zone}
         widget={zone.panel!.widgets[0]}
         appearance={{ profile: { values: { accent: "#00ff00" } }, profileName: "Desk" }}
-        header={() => null}
+        header={null}
         bound={null}
         update={update}
         onChangeKind={() => {}}

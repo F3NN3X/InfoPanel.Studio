@@ -77,7 +77,6 @@ describe("no Grid / Free anywhere (acceptance 5)", () => {
         onDelete={vi.fn()}
         onShowOnKiosks={vi.fn()}
         onSnapItems={onSnapItems}
-        onSize={vi.fn()}
         onGrid={onGrid}
         onGap={vi.fn()}
       />,
