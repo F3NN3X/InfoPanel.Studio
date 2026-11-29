@@ -3,15 +3,16 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { CanvasTip } from "@/components/studio/canvas-tip";
 import { ContextTip } from "@/components/studio/context-tip";
-import { ADD_TIP_KEY, DOTS_TIP_KEY, PAGE_TIP_KEY, TIPS, TIPS_KEY } from "@/components/studio/quick-tips";
+import { ADD_TIP_KEY, CANVAS_TIP_KEY, DOTS_TIP_KEY, PAGE_TIP_KEY, TIPS, TIPS_KEY } from "@/components/studio/quick-tips";
 import { tipInTurn } from "@/components/studio/tip-turn";
 
 describe("one tip at a time", () => {
   beforeEach(() => localStorage.clear());
   afterEach(cleanup);
 
-  it("ranks the panel tips before the page, canvas and Layers tips", () => {
+  it("ranks the panel tips, then the canvas's, then the page's and Layers'", () => {
     expect(tipInTurn([TIPS_KEY, PAGE_TIP_KEY, DOTS_TIP_KEY])).toBe(DOTS_TIP_KEY);
+    expect(tipInTurn([TIPS_KEY, PAGE_TIP_KEY, CANVAS_TIP_KEY])).toBe(CANVAS_TIP_KEY);
     expect(tipInTurn([TIPS_KEY, "unknown"])).toBe(TIPS_KEY);
     expect(tipInTurn([])).toBeUndefined();
   });
@@ -24,14 +25,14 @@ describe("one tip at a time", () => {
         <CanvasTip edited={false} />
       </>,
     );
+    expect(screen.getByTestId("canvas-tip")).toBeTruthy();
+    expect(screen.queryByTestId("context-tip")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss tip" }));
+    expect(screen.queryByTestId("canvas-tip")).toBeNull();
     expect(screen.getAllByTestId("context-tip")).toHaveLength(1);
     expect(screen.getByTestId("context-tip").textContent).toContain("Drag to move");
-    expect(screen.queryByTestId("canvas-tip")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Dismiss tip" }));
     expect(localStorage.getItem(PAGE_TIP_KEY)).toBe("1");
-    expect(screen.queryByTestId("context-tip")).toBeNull();
-    expect(screen.getByTestId("canvas-tip")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss tip" }));
     expect(screen.getByTestId("context-tip").textContent).toContain("Right-click for more");
   });
 
