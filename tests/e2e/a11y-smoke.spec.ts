@@ -12,13 +12,13 @@ import { expect, manifest, test } from "./fixtures";
 /** The serious and critical rules each view fails today: accessibility debt, to shrink. */
 const KNOWN: Record<string, string[]> = {
   Screens: ["label-content-name-mismatch", "target-size"],
-  Edit: ["aria-required-children", "aria-required-parent", "label-content-name-mismatch", "nested-interactive", "target-size"],
+  Edit: ["aria-required-children", "label-content-name-mismatch"],
   Theme: ["label-content-name-mismatch"],
   Library: ["label-content-name-mismatch"],
   Widgets: ["label-content-name-mismatch"],
   "Widgets › Gauges": ["label-content-name-mismatch"],
   "Alerts & Island": ["label-content-name-mismatch"],
-  "Data sources": ["label-content-name-mismatch", "nested-interactive", "target-size"],
+  "Data sources": ["label-content-name-mismatch"],
 };
 
 /** What shows once a view has loaded: its lazy parts (the Theme's Font row, the editor's canvas) are in before axe looks. */
