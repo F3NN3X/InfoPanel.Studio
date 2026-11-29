@@ -113,7 +113,7 @@ test("a Look pick keeps the screen's own accent and Undo puts the last Look back
   expect(errors).toEqual([]);
 });
 
-test("the theme-changed message floats over the preview instead of pushing it down", async ({ page, scratch }) => {
+test("the theme-changed message floats at the foot of the preview, moving nothing and covering none of its controls", async ({ page, scratch }) => {
   await page.goto(`${scratch.base}/?studio=1&profile=${light}`);
   await page.getByRole("button", { name: "Theme", exact: true }).click();
   const preview = page.getByRole("region", { name: "Preview" });
@@ -123,6 +123,9 @@ test("the theme-changed message floats over the preview instead of pushing it do
   await expect(toast).toContainText("Theme changed to Term.");
   await expect(toast.getByRole("button", { name: /^Reset to / })).toBeVisible();
   const withToast = await preview.boundingBox();
+  // It covers none of the preview's controls: a trial click fails if another element would receive it.
+  await page.getByText("Lite mode", { exact: true }).click({ trial: true, timeout: 2000 });
+  await page.getByRole("button", { name: "Fit", exact: true }).first().click({ trial: true, timeout: 2000 });
   await toast.getByRole("button", { name: "Dismiss" }).click();
   await expect(toast).toHaveCount(0);
   expect(await preview.boundingBox()).toEqual(withToast);

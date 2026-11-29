@@ -763,7 +763,7 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
   };
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-ui-app font-ui">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-ui-app font-ui">
       <PageBar>
         <BarTitle title="Theme" />
         <ThemeScopeBar config={config} at={at} profile={profile} page={page} onPick={pick} />
@@ -800,11 +800,10 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
         </div>
       )}
       {toast && (
-        // No height of its own: the bar floats over the top of the preview column (the panel is 95 wide) instead of pushing it and the panel down.
-        <div className="relative z-20 h-0 shrink-0">
-          <div className="absolute left-7 right-102 top-3 max-sm:inset-x-3">
-            <ThemeToastRow toast={toast} onUndo={onUndo} onDismiss={dismiss} />
-          </div>
+        // Out of the flow, at the foot of the preview column (the panel is 95 wide), like a toast: it moves nothing and covers
+        // none of the preview's controls (page tabs, Full / Lite, zoom) or the theme strip above it.
+        <div className="absolute bottom-4 left-7 right-102 z-20 max-sm:inset-x-3">
+          <ThemeToastRow toast={toast} onUndo={onUndo} onDismiss={dismiss} />
         </div>
       )}
       <div className={cn("shrink-0 px-7 max-sm:px-3", live.shown && "pt-3")}>
