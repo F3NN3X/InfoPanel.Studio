@@ -329,9 +329,9 @@ export function treeKey(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "
   return (e.ctrlKey || e.metaKey) && !e.altKey && /^[lh]$/i.test(e.key) && el.getAttribute("aria-selected") !== "true";
 }
 
-/** Whether a dialog or menu is open over the studio. */
+/** Whether a dialog or menu is open over the studio. One whose close animation runs (`data-ending-style`) is no longer interactive. */
 export function hasOverlay(): boolean {
-  return document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]') !== null;
+  return document.querySelector(':is([role="dialog"], [role="alertdialog"], [role="menu"]):not([data-ending-style])') !== null;
 }
 
 /**

@@ -172,8 +172,6 @@ test("the detail shows when a card is selected, renames in place, and its ⋯ me
 test("Ctrl K reaches Clean up, Select mode and the Screen backups node", async ({ page, scratch }) => {
   await openLibrary(page, scratch);
   const run = async (query: string) => {
-    // A popover still closing keeps the page inert, and Ctrl+K with it.
-    await expect(page.locator('[role="dialog"], [role="alertdialog"]')).toHaveCount(0);
     await page.keyboard.press("Control+K");
     await page.getByRole("combobox", { name: /command/i }).fill(query);
     await page.keyboard.press("Enter");

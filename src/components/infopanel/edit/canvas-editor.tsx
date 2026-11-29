@@ -63,7 +63,7 @@ import { widgetRecordFor } from "./widget-add";
 import { WidgetItemInspector, type WidgetHost } from "./widget-item-inspector";
 import type { WidgetDrop } from "./edit-canvas";
 import { canvasKeyAction } from "./canvas-keys";
-import { treeKey } from "@/components/studio/use-studio-shortcuts";
+import { hasOverlay, treeKey } from "@/components/studio/use-studio-shortcuts";
 import { CanvasViewSection } from "./canvas-toolbar";
 import { EditCanvas, type Compare } from "./edit-canvas";
 import { ImagePicker } from "./image-picker";
@@ -136,8 +136,6 @@ function canvasContents(items: readonly DisplayItem[]): string {
   walk(items);
   return contentsLine(n);
 }
-
-const hasOverlay = () => document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]') !== null;
 
 /** The selection moved by whole cells (SPEC §14): widget items onto free cells (refused when they aren't), the rest by the cells' pitch. */
 function byCells(ed: CanvasEditor, grid: PageGrid, dc: number, dr: number) {

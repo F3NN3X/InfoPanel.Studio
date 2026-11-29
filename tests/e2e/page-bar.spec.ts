@@ -203,8 +203,6 @@ test("each palette entry for the canvas controls runs", async ({ page, scratch }
   const { errors } = watchErrors(page);
   await openEdit(page, scratch.base, scratch.dataApi);
   const run = async (label: string, option = new RegExp(`^${label}`)) => {
-    // a dialog still closing keeps the page inert, and Ctrl+K with it
-    await expect(page.locator('[role="dialog"], [role="alertdialog"]')).toHaveCount(0);
     await page.keyboard.press("Control+k");
     const field = page.getByRole("combobox", { name: "Command" });
     await field.fill(label);
