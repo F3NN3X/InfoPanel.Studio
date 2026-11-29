@@ -47,6 +47,12 @@ export function fineTuneChip(config: DashboardConfig, at: ThemeAt, card: ThemeCa
 /** Whether a chip says Changed here. */
 export const changedHere = (chip: FineTuneChip): boolean => chip.state === "custom" || chip.state === "base";
 
+/** The Advanced header's legend: how many rows hold a value set here, and how many show what the level above gives. */
+export const advancedCounts = (chips: readonly FineTuneChip[]): { set: number; from: number } => {
+  const set = chips.filter(changedHere).length;
+  return { set, from: chips.length - set };
+};
+
 /**
  * Reset to inherited: the card back to what the level inherits (see `resetCard`). At a screen with a theme applied,
  * its values go back to the theme's, so the section reads From look again.

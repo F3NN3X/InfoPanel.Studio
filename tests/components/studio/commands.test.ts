@@ -86,6 +86,18 @@ describe("buildCommands", () => {
     expect(buildCommands({ ...base, appearancePresets: [{ id: "t1", name: "Desk" }] }).find((c) => c.id === "appearance:t1")?.hint).toBe("This screen");
   });
 
+  it("keeps what left the header reachable: Browse themes, Import a pack, Save as new theme, Update, Apply to other screens, Font", () => {
+    const list = buildCommands(base);
+    const of = (id: string) => list.find((c) => c.id === id);
+    expect(of("browse-themes")?.action).toEqual({ type: "open-theme", section: "browse" });
+    expect(of("import-pack")?.action).toEqual({ type: "open-theme", section: "import" });
+    expect(of("save-theme-new")?.action).toEqual({ type: "open-theme", section: "save-new" });
+    expect(of("update-theme")?.action).toEqual({ type: "open-theme", section: "update" });
+    expect(of("apply-theme-screens")?.action).toEqual({ type: "open-theme", section: "apply-screens" });
+    expect([of("font")?.label, of("font")?.action]).toEqual(["Theme › Font", { type: "open-theme", section: "font" }]);
+    expect(of("text")?.action).toEqual({ type: "open-theme", section: "type" });
+  });
+
   it("offers favourites: browse them, favourite or unfavourite the applied theme, and apply each built-in favourite", () => {
     const list = (state: Partial<CommandState>) => buildCommands({ ...base, ...state });
     const browse = list({}).find((c) => c.id === "browse-favourites");

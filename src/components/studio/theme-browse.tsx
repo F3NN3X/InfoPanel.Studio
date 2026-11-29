@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ChevronRight, Eye, RotateCcw, Search, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Tag } from "@/components/ui/tag";
+import { Select } from "@/components/ui/select";
 import type { AppearancePreset } from "@/lib/appearance-presets";
 import { onRovingKeyDown } from "@/lib/roving";
 import { SAMPLE_PRESET_GROUPS } from "@/lib/screen-templates/sample-presets";
@@ -21,7 +21,8 @@ import type { ImportedPack } from "./use-imported-packs";
 import { usePackWithFonts } from "./use-pack-fonts";
 import { PackTrustNote } from "./pack-trust-badge";
 
-const UserPacks = lazy(() => import("./user-packs"));
+/** The Style dropdown's first option: no style filter. */
+const ALL_STYLES = "all";
 
 const SAMPLES = SAMPLE_PRESET_GROUPS.flatMap((g) => g.presets);
 
@@ -36,8 +37,8 @@ export interface ThemeBrowseProps {
   packs: readonly ImportedPack[];
   /** Packs are turned off on this server. */
   packsOff: boolean;
+  /** The pack importer the editor mounts: Remove this pack goes through it. */
   importer: RefObject<PackImporterHandle | null>;
-  onPacksChange: () => void;
   /** The level's "Keep my background" choice, which an apply carries. */
   keepBackground: boolean;
   /** Apply a card: a Look or an imported pack (`look`: it keeps the level's own values) or a saved theme. */
@@ -49,8 +50,6 @@ export interface ThemeBrowseProps {
   onDuplicate: (item: BrowseItem) => void;
   onRename: (id: string, name: string) => void;
   onDelete: (id: string) => void;
-  /** An imported pack is being removed: take it off every level that wears it (Classic is drawn there) and return how many there were. */
-  onRemovePack: (id: string) => number;
   /** The template themes (the older Saved and template themes picker) and its count line. */
   onTemplates: () => void;
   templatesText: string;
@@ -186,9 +185,9 @@ function Detail({ item, look, applied, warnings, trust, p }: DetailProps) {
 }
 
 /**
- * Browse themes: the filters (kind, tag, search), the groups (Yours, Theme packs, Plain themes) as cards drawn by the real
- * renderer, and the detail pane of the one selected. Apply writes to the level; the pack importer sits behind the
- * header's Import a pack and shows what the validator said.
+ * Browse themes: one filter row (search, kind, Style), the groups (Yours, Theme packs, Plain themes) as cards drawn by the real
+ * renderer, and the detail pane of the one selected. Apply writes to the level; the pack importer (the editor's, behind
+ * the header's ⋯ Import a pack) shows what the validator said above it.
  */
 export function ThemeBrowse(p: ThemeBrowseProps) {
   // Each theme loads on its own: one whose chunk fails is left out, the rest still list.
@@ -284,19 +283,14 @@ export function ThemeBrowse(p: ThemeBrowseProps) {
               ),
             }))}
           />
-          <div role="group" aria-label="Filter by tag" className="flex flex-wrap gap-1.5">
-            {TAG_FILTERS.map((t) => (
-              <Tag key={t.id} selected={tag === t.id} onClick={() => setTag(tag === t.id ? undefined : t.id)}>
-                {t.label}
-              </Tag>
-            ))}
-          </div>
+          <Select
+            label="Style"
+            className="h-8 w-40"
+            value={tag ?? ALL_STYLES}
+            onChange={(v) => setTag(v === ALL_STYLES ? undefined : v)}
+            options={[{ value: ALL_STYLES, label: "All styles" }, ...TAG_FILTERS.map((t) => ({ value: t.id, label: t.label }))]}
+          />
         </div>
-        {!p.packsOff && (
-          <Suspense fallback={null}>
-            <UserPacks ref={p.importer} onChange={p.onPacksChange} onRemove={p.onRemovePack} />
-          </Suspense>
-        )}
         {p.packsOff && (
           <p data-packs-off className="text-caption text-ui-3">
             Packs are turned off on this server.

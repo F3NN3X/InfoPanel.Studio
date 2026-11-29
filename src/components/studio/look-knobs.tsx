@@ -65,6 +65,10 @@ export interface LookKnobsProps {
   knobs?: readonly KnobId[];
   /** A Variant pick or Reset as one change: the variants' keys and the values picked (none for the theme's own); unset, Clear then Set. */
   onVariant?: (keys: readonly string[], values: ModuleSettings) => void;
+  /** The region's name (default Quick changes; Theme's page calls it Basics). */
+  region?: string;
+  /** More rows after the knobs (Theme's Font and Background). */
+  extra?: ReactNode;
 }
 
 /** The inline controls' height: 32 px (rules §3). */
@@ -148,7 +152,7 @@ function useLookInfo(lookId: unknown): LookInfo {
  * filled while the level holds a value of its own and resets it when pressed. Mode shows for a theme that supports light
  * (D3), Variant for a theme that has variants.
  */
-export function LookKnobs({ values, from, onSet, onClear, title, locked = {}, accentNote, corners, knobs, onVariant }: LookKnobsProps) {
+export function LookKnobs({ values, from, onSet, onClear, title, locked = {}, accentNote, corners, knobs, onVariant, region, extra }: LookKnobsProps) {
   const custom = (id: KnobId) => knobCustom(values, id);
   const reset = (id: KnobId) => () => onClear(KNOB_KEYS[id]);
   const accent = knobValue(values, "accent");
@@ -165,7 +169,7 @@ export function LookKnobs({ values, from, onSet, onClear, title, locked = {}, ac
     .find((reason) => reason !== undefined);
   const customAccent = typeof accent === "string" && accent !== "" && !ACCENTS.some((a) => same(accent, a.value));
   return (
-    <section aria-label="Quick changes" data-nav-section="knobs" className="flex flex-col gap-1 px-5 pb-4">
+    <section aria-label={region ?? "Quick changes"} data-nav-section="knobs" className="flex flex-col gap-1 px-5 pb-4">
       <h2 className="pb-1 text-caption font-medium text-ui-3">{title ?? "Quick changes"}</h2>
       {shows("accent") && (
         <Knob label="Accent" custom={custom("accent")} from={from} onReset={reset("accent")} locked={locked.accent} note={accentNote}>
@@ -307,6 +311,7 @@ export function LookKnobs({ values, from, onSet, onClear, title, locked = {}, ac
           }} />
         </Knob>
       )}
+      {extra}
     </section>
   );
 }

@@ -8,6 +8,3 @@ export function changeSummary(state: ThemeState): { count: number; what: string 
   const all = [...new Set([...state.changed.map((p) => PART_NAME[p]), ...state.own.map((sec) => cardOfSection(sec).title)])];
   return { count: all.length, what: all.join(" · ") };
 }
-
-/** "1 change from Field Kit", "3 changes from Field Kit", or "Matches Field Kit". */
-export const changesLine = (count: number, name: string): string => (count === 0 ? `Matches ${name}` : `${count} ${count === 1 ? "change" : "changes"} from ${name}`);
