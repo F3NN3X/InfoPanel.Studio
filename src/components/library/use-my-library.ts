@@ -9,7 +9,7 @@ import type { Asset } from "@/lib/assets";
 import type { DashboardConfig } from "@/lib/layout";
 import { createLibraryItem, deleteLibraryItem, getLibraryItem, listLibrary, updateLibraryItem, type LibraryCopy, type LibraryItem } from "@/lib/library";
 import { builtinItems, configItems, type BuiltinSources } from "@/lib/my-library/config-items";
-import { updateItemFormat } from "@/lib/my-library/item-format";
+import { duplicateOf, updateItemFormat } from "@/lib/my-library/item-format";
 import { isConfigItem } from "@/lib/my-library/model";
 import { ALL_MODULES } from "@/components/studio/studio-modules";
 import { addFileToLibrary } from "./add-file";
@@ -175,11 +175,12 @@ export function useMyLibrary(config: Pick<DashboardConfig, "panelPresets" | "sty
     },
     duplicate: async (item) => {
       const data = item.data ?? (item.dataSize ? (await getLibraryItem(item.id)).data : undefined);
+      const own = duplicateOf(item);
       const copy = await createLibraryItem({
         kind: item.kind,
-        name: `${item.name} variant`,
+        name: own.name,
         files: item.files,
-        meta: item.meta,
+        meta: own.meta,
         ...(data !== undefined ? { data } : {}),
       });
       upsert(copy);

@@ -162,15 +162,13 @@ export default function GaugesPage({ bridge: studio, theme, initial, onOpened, o
     if (e.gauge || e.files) void saveGauge({ name: `${e.name} copy`, gauge: e.gauge, from: e }).then((copy) => done(`library:${copy.id}`), failed);
   };
 
-  // An older version duplicated is the way back: the copy is a gauge of its own, not one more older version (no `backupOf`).
+  // An older version duplicated is the way back: `duplicate` makes it a gauge of its own, not one more older version.
   const restore = (e: GaugeEntry) => {
     const item = library.itemOf(e.key);
     if (!item) return;
     const failed = (err: Error) => toast(`Not restored: ${err.message}`);
-    void lib.duplicate(item).then(async (copy) => {
+    void lib.duplicate(item).then((copy) => {
       if (!copy) return;
-      const { backupOf: _kept, ...meta } = copy.meta ?? {};
-      await lib.update(copy, { name: `${olderName(e.name)} (restored)`, meta });
       lib.refresh();
       setSelectedKey(`library:${copy.id}`);
       toast(`Saved ${olderName(e.name)} as a new gauge`);

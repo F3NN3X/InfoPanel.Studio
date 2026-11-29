@@ -18,10 +18,7 @@ export interface GaugeGroups {
   older: OlderVersion[];
 }
 
-const SUFFIX = / \(before update\)$/;
-
-/** A copy's name without the "(before update)" the app gave it. */
-export const olderName = (name: string): string => name.replace(SUFFIX, "");
+export { olderName } from "@/lib/my-library/item-format";
 
 export function groupGauges(entries: readonly GaugeEntry[], itemOf: (key: string) => LibraryItem | undefined): GaugeGroups {
   const yours: GaugeEntry[] = [];

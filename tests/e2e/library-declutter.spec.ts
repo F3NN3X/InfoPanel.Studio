@@ -172,8 +172,6 @@ test("the detail shows when a card is selected, renames in place, and its ⋯ me
 test("Ctrl K reaches Clean up, Select mode and the Screen backups node", async ({ page, scratch }) => {
   await openLibrary(page, scratch);
   const run = async (query: string) => {
-    // A popover still closing keeps the page inert, and Ctrl+K with it.
-    await expect(page.locator('[role="dialog"], [role="alertdialog"]')).toHaveCount(0);
     await page.keyboard.press("Control+K");
     await page.getByRole("combobox", { name: /command/i }).fill(query);
     await page.keyboard.press("Enter");
@@ -203,4 +201,17 @@ test("Screens' Backups row lands on Screen backups", async ({ page, scratch }) =
   await expect(node(page, "Screen backups")).toHaveAttribute("aria-current", "page");
   await expect(card(page, "Desk (before update)")).toBeVisible();
   await expect(card(page, "Old profile")).toHaveCount(0);
+});
+
+test("a duplicated Screen backup becomes an InfoPanel profile, not one more backup", async ({ page, scratch }) => {
+  await openLibrary(page, scratch);
+  await node(page, "Screen backups").click();
+  await card(page, "Desk (before update)").click();
+  const detail = page.getByRole("complementary", { name: "Item details" });
+  await detail.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Duplicate" }).click();
+  await expect(node(page, "Screen backups")).toContainText("1");
+  await expect(card(page, "Desk (restored)")).toHaveCount(0);
+  await node(page, "InfoPanel profiles").click();
+  await expect(card(page, "Desk (restored)")).toBeVisible();
 });
