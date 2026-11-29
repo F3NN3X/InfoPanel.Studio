@@ -15,21 +15,21 @@ Every widget and panel has the same four tabs, filed by the question they answer
 | **Data** | Where do values come from? | Values, device and sources, Units & format |
 | **Behaviour** | How does it react? | Thresholds, the widget's own behavior, Motion, Send to island |
 
-Widget-specific sections come first in each tab, shared ones after. With nothing selected, the inspector shows the **Page** you are on: its name and icon, the sections it customizes, **Show on kiosks now**, and links to the screen's layout, Theme and behavior. Theme lists the same sections in one ordered column.
+Widget-specific sections come first in each tab, shared ones after. With nothing selected, the inspector shows the **Page** you are on: its name and icon, a **Look** card with the sections it customizes, **Show on kiosks now**, and links to the screen's layout, Theme and behavior. Theme lists the same sections in one ordered column.
 
 Every Style section has a chip that says where its value comes from: **From ‹screen›**, **From theme**, **Changed here**, **Built-in** or **Locked** (see [Themes](themes#fine-tune)). Editing a row changes the section here. Click the chip, or the links under the rows, to **Reset to inherited**, **Change here** or open the level it comes from. With a section focused, Backspace resets it.
 
-A widget with presets also has a **Preset** row under the header and the place row, above the tabs and the search box; it picks a view and its settings in one step (see [Layouts and presets](presets#widget-presets)).
+A widget with presets also has a **Preset** dropdown under the header, above the tabs; it picks a view and its settings in one step (see [Layouts and presets](presets#widget-presets)).
 
 ## Finding a setting
 
-- Type in the inspector's search box. Results name the tab and section.
-- A section's header counts what you changed in it. The reset button beside it clears those values.
+- Press the search icon at the end of the tab row and type. Results name the tab and section.
+- A section with changes has a blue dot in its header. The reset button beside it clears those values.
 - Open **More** at the end of a section for less common rows.
 
 ## Setting dots
 
-A dot beside a row shows where its value comes from. No dot means the default. Other dots mean it comes from the app settings (the clock), from the screen's theme, is set on this widget, or is set here and overrides an inherited value. Click a set dot to reset only that row. The inspector footer has **What the dots mean**.
+A blue dot beside a row means its value differs from the theme: it is set on this widget. A row with no dot follows the theme. Hover the dot and it becomes a reset button for that row. A section and a tab show the same dot when something in them is set here; a section's dot opens a menu with the parent value, **Reset to inherited** and **Edit ‹level› ↗**.
 
 ## Common controls
 

@@ -13,7 +13,7 @@ The editor window: a sidebar of views on the left, the work area in the middle, 
 | View | What it holds |
 |---|---|
 | **Screens** | Your screens: which one opens, sizes, pages, rotation and each screen's own frame rate. **New** opens the New page, where you start from Blank or a template. See [Screens and the grid](profiles). |
-| **Edit** | The canvas, the page bar and the inspector, for a grid screen or an InfoPanel profile. The left panel switches between **Layers** (every part of the page in one tree, see [Layers](studio#layers)) and **Add** (see [Add](studio#add)), which has tabs for **Widgets**, **Items** (InfoPanel's items and Studio's elements, where the page takes them), **Panels** (yours and the presets) and **Layouts** (starters). See [InfoPanel profiles in Edit](infopanel-editor) for profiles. |
+| **Edit** | The canvas, the page bar and the inspector, for a grid screen or an InfoPanel profile. The left panel is **Layers** (every part of the page in one tree, see [Layers](studio#layers)); its **Add widget** button opens the picker over the canvas (see [Add](studio#add)), which has tabs for **Widgets**, **Items** (InfoPanel's items and Studio's elements, where the page takes them), **Panels** (yours and the presets) and **Layouts** (starters). See [InfoPanel profiles in Edit](infopanel-editor) for profiles. |
 | **Theme** | One editor for the theme at every level: Browse themes, its quick changes, your saved themes and colors. See [Themes](themes). |
 | **Library** | Your Styles, Panels, gauges, media, fonts and canvases. See [Library](library). |
 | **Widgets** | Every widget, your recipe widgets and imported ones, and the builder. See [The Widgets page](widgets-page). |
@@ -83,8 +83,9 @@ Every page works the same way. Widgets sit on the grid's cells, and InfoPanel it
 Click an empty part of the canvas, or choose **Page settings** in a tab's menu, and the inspector shows the page as **Page · {name}**:
 
 - **GRID** has **Snap items to grid**. With it on, items and elements snap to the cells and `Alt` places one freely. With it off they move to the pixel and `Alt` snaps one to the cells. Widgets always snap. Each change is one undo step.
-- **Name**, **Size** and **Columns × rows**, then **Gap**, **Theme** and **Rotation**. Columns × rows reflows everything on the cells; items placed freely keep their pixels. If a widget wouldn't fit in the new grid, the change is refused with a message naming it, for example *CPU gauge and Weather don't fit in 3 × 2. Make room first.* Past three widgets it counts the rest: *CPU gauge, GPU gauge, Clock and 15 more don't fit in 2 × 1.*
-- **Icon**, the sections this page sets apart from its screen's theme, **Show on kiosks now**, and **Duplicate page** and **Delete page**.
+- **Name**, **Icon**, **Columns × rows**, **Gap**, **Size** and **Rotation**. **Size** is the screen's: it reads here, and **Screen settings ↗** changes it. Columns × rows reflows everything on the cells; items placed freely keep their pixels. If a widget wouldn't fit in the new grid, the change is refused with a message naming it, for example *CPU gauge and Weather don't fit in 3 × 2. Make room first.* Past three widgets it counts the rest: *CPU gauge, GPU gauge, Clock and 15 more don't fit in 2 × 1.*
+- **Look** shows the screen's theme and how many sections this page sets apart from it. **Edit in Theme ↗** opens Theme for this page; **Reset page** makes the page follow its screen again in one undo step (its values stay stored). **Show on kiosks now** sends the kiosks to this page.
+- **⋯** in the header has **Duplicate page** and **Delete page**.
 
 The rest of the screen's settings (fit, padding, performance, the island and which displays show it) are under **Screen settings…** in the title bar's screen menu.
 
@@ -121,7 +122,7 @@ Esc — Clear the selection
 
 ## Add
 
-**Add** shows what you can put on the page as rows, each with an icon, a name and one line of what it is. Its tabs are **Widgets**, **Items** (when the page takes InfoPanel items), **Panels** and **Layouts**.
+**Add widget**, at the top of the left panel, opens the picker as a card over the canvas. It stays open while you add and drag; **Close**, the button again or `Esc` (with nothing in its search) closes it. It shows what you can put on the page as rows, each with an icon, a name and one line of what it is. Its tabs are **Widgets**, **Items** (when the page takes InfoPanel items), **Panels** and **Layouts**.
 
 - On **Widgets**, the chips under the tabs narrow the list to one category, and the search covers every tab. **Items** has its own chips: InfoPanel's groups and Studio's elements. Your recipe and code widgets (see [The Widgets page](widgets-page)) are listed after the built-in ones.
 - **Recently used**, at the top, holds the last four things you added. It hides while you search.
@@ -129,13 +130,14 @@ Esc — Clear the selection
 - Rest the pointer on a row, or move to it with the arrow keys, and a card opens beside the panel after a moment: a preview, what it is, and its size. Scrolling, leaving the list or `Esc` closes it.
 - Click a row or press `Enter` to add it. A widget takes the first free cells, or fills the selected blank zone. An InfoPanel item or element goes in the middle of the page, on the cells, into the selected group if there is one. An item that reads a sensor asks for it next.
 - Drag a row onto the canvas to put it where you drop it. Hold `Alt` as you drop an item to place it to the pixel. A widget dropped where it has no free cells isn't added, and a message says "No free cells here."
-- `/` opens Add from anywhere in Edit and puts the cursor in its search.
+- `/` opens the picker from anywhere in Edit and puts the cursor in its search. So do **Edit › Add** and **Add widget** in `Ctrl+K`.
+- **Styles are presets inside each widget** is a tip in the Widgets list; dismiss it and it stays away.
 - A message at the top of the canvas says what you added, with **Undo**.
 - **Panels** and **Layouts** keep their lists. On an imported InfoPanel profile **Layouts** is greyed out. A layout adds Studio panel areas, and an imported profile keeps the layout it came with from InfoPanel.
 
 ## Layers
 
-**Layers** lists every part of the page, the top one first: widgets, InfoPanel items, elements and groups. A group can hold any mix of them, and groups can hold groups. A screen's page and an InfoPanel profile use the same tree.
+**Layers** lists every part of the page, the top one first: widgets, InfoPanel items, elements and groups. Above them, a **Pinned · every page** group lists the screen's pinned widgets (see [The pinned layer](studio#the-pinned-layer)): a row opens Pinned mode with that widget selected, the eye on its header hides the pinned layer on this page, and **+** pins another. A group can hold any mix of them, and groups can hold groups. A screen's page and an InfoPanel profile use the same tree.
 
 Each row has the part's icon, its name and what it is (*widget*, *item*, *element* or *group* with its count). An item placed freely has a move mark. Every row ends with a lock and an eye, and a hidden row is dimmed. A hidden part isn't drawn in Edit, Preview or the kiosk. Select it in Layers and the canvas shows a dashed outline where it sits.
 
@@ -161,7 +163,7 @@ Each row has the part's icon, its name and what it is (*widget*, *item*, *elemen
 
 ## The pinned layer
 
-**Page** and **Pinned** at the right end of the page bar switch Edit between the page and the screen's pinned layer: the widgets pinned to its edges or in place, the same on every page. With **Pinned** on, the page is dimmed under the layer and Layers lists the pinned widgets, top first. **+** pins a page rail, a now-playing bar, an agents panel or a status bar; the arrows change the order (several widgets on one edge stack outwards in that order) and the eye hides one. An agent prompt the Island shows is listed too, for reference: it comes and goes with the agent and is set in **Alerts & Island**.
+**Page** and **Pinned** at the right end of the page bar switch Edit between the page and the screen's pinned layer: the widgets pinned to its edges or in place, the same on every page. With **Pinned** on, the page is dimmed under the layer and the left panel lists the pinned widgets, top first (**Layers** has the same list as its **Pinned · every page** group, whose rows switch Edit to Pinned). **+** pins a page rail, a now-playing bar, an agents panel or a status bar; the arrows change the order (several widgets on one edge stack outwards in that order) and the eye hides one. An agent prompt the Island shows is listed too, for reference: it comes and goes with the agent and is set in **Alerts & Island**.
 
 Right-click a widget on the page, or its row in Layers, to pin it:
 
@@ -189,7 +191,9 @@ The settings for whatever is selected. Where it sits depends on the width of the
 | 600 to 959 px | A floating card. Open it with **All settings**, by double-clicking a widget, or with `Ctrl+\`. |
 | Under 600 px | A bottom sheet that you can pull to peek, half or full height. |
 
-A selected widget's inspector starts with **Widget** and where it sits under its name, then its column (**C**), row (**R**), width and height in cells. Type a value and press Enter; a box turns red when the widget can't go there because another widget is in the way. The tabs **Content**, **Style**, **Data** and **Behaviour** follow.
+A selected widget's inspector starts with its name and, under it, its size and cell (*3 × 5 · column 1, row 3*). **⋯** holds **Hide**, **Duplicate**, **Change widget…**, **Help** and **Delete**. Then the **Preset** dropdown, and the tabs **Content**, **Style**, **Data** and **Behaviour**, with a search icon at the end of the tab row. At the bottom of **Content**, a collapsed **Size & position** section has the column (**C**), row (**R**), width and height in cells. Type a value and press Enter; a box turns red when the widget can't go there because another widget is in the way. **Advanced** (border, glow, CSS) is at the bottom of **Style**.
+
+A blue dot on a row, a section or a tab means it differs from the theme. Hover the dot to reset it; a section's dot opens the menu that says where the value comes from.
 
 **Behaviour › Touch** sets what a tap, a hold (about half a second) and a double tap on the widget do on the kiosk: open a page, the next or previous page, the page lock, profiles, play or pause, the next or previous track, mute or unmute one of this computer's audio devices, an OBS scene or the OBS mic. Two more are listed after them, and run only once they're turned on in Settings › Actions: **Run a command…**, with **Hold to confirm**, **Approve** and **Test** (it checks the command and says what would start, starting nothing), and **OBS: go live or stop**, which always asks for a hold. A press on the widget's own buttons and sliders still does what they do, and a drag still swipes the page. With a double tap set, a tap waits a moment before it runs. Nothing runs in the studio. A pinned widget has the same **Touch** rows, and a rail item has them in **Edit rail items**.
 

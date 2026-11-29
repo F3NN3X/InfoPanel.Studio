@@ -73,6 +73,8 @@ test("B28: a recipe's zone resizes down to the recipe's Smallest and no further,
   await page.keyboard.press("Control+s");
   await expect.poll(spans, { timeout: 5000 }).toEqual([2, 2]);
   await placed.click();
+  // C / R / W / H are the collapsed Size & position section at the bottom of Content (declutter D3)
+  await page.getByRole("button", { name: /^Size & position/ }).click();
   await expect(page.getByRole("region", { name: "Place on grid" }).getByRole("textbox", { name: "W", exact: true })).toHaveValue("2");
   await expect(page.locator("[data-past-largest]")).toHaveCount(0);
   // dragged out to 5×4, past its Largest (4×3): it follows, and the inspector says so
