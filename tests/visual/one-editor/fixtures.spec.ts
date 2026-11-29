@@ -200,9 +200,7 @@ const BUILT: Partial<Record<FixtureName, Record<string, (page: Page) => Promise<
       const drawn = (await profileBox(page, page.locator(`[data-path="${await selection.first().getAttribute("data-selected-path")}"]`)))!;
       expect(h).toBeGreaterThan(0);
       expect(h).toBe(drawn.h);
-      const snap = page.getByRole("button", { name: "Snap to grid" });
-      await expect(snap).toHaveAttribute("aria-pressed", "true");
-      await expect(snap).toHaveAttribute("title", /hold Alt to place freely/);
+      await expect(page.getByTestId("snap-label")).toHaveText("Snap to cells · hold Alt to place freely");
     },
   },
   addw: {
