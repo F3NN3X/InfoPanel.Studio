@@ -118,7 +118,7 @@ export function LibraryToolbar(p: LibraryToolbarProps) {
               <select
                 value={p.sort}
                 onChange={(e) => p.onSort(e.target.value as SortId)}
-                className="h-(--ui-h-control) rounded-ui-md border border-ui-default bg-ui-panel px-2 text-caption text-ui-2"
+                className="h-(--ui-h-control) rounded-ui-md border border-ui-default bg-ui-panel pl-2 pr-3 text-caption text-ui-2"
               >
                 {SORTS.map((s) => (
                   <option key={s.id} value={s.id}>

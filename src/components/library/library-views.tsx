@@ -41,23 +41,26 @@ export function GridView(p: GridViewProps) {
       {p.searching && p.items.length === 0 ? (
         <p className="py-16 text-center text-body text-ui-4">Nothing matches. Every word must match a name, tag, type or size.</p>
       ) : (
-        <div role="listbox" aria-label={p.title} onKeyDown={(e) => onRovingKeyDown(e, '[role="option"]', false)} className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3">
+          {/* The upload tile is a button, which a listbox may not hold: the cards' listbox is laid out as part of the grid. */}
           {!p.searching && p.uploadTile && <UploadTile onFiles={p.onFiles} wide={p.empty} />}
-          {p.items.map((item) => (
-            <LibraryCard
-              key={item.id}
-              item={item}
-              index={p.index}
-              selected={p.selectedId === item.id}
-              checked={p.picked.includes(item.id)}
-              tabStop={item.id === stopId(p.items, p.selectedId)}
-              selectMode={p.selectMode}
-              onSelect={(mod) => p.onSelect(item, mod)}
-              onOpen={() => p.onOpen(item)}
-              onMenu={p.onMenu && ((x, y) => p.onMenu?.(item, x, y))}
-              onRemove={p.onRemove && (() => p.onRemove?.(item))}
-            />
-          ))}
+          <div role="listbox" aria-label={p.title} onKeyDown={(e) => onRovingKeyDown(e, '[role="option"]', false)} className="contents">
+            {p.items.map((item) => (
+              <LibraryCard
+                key={item.id}
+                item={item}
+                index={p.index}
+                selected={p.selectedId === item.id}
+                checked={p.picked.includes(item.id)}
+                tabStop={item.id === stopId(p.items, p.selectedId)}
+                selectMode={p.selectMode}
+                onSelect={(mod) => p.onSelect(item, mod)}
+                onOpen={() => p.onOpen(item)}
+                onMenu={p.onMenu && ((x, y) => p.onMenu?.(item, x, y))}
+                onRemove={p.onRemove && (() => p.onRemove?.(item))}
+              />
+            ))}
+          </div>
         </div>
       )}
     </div>

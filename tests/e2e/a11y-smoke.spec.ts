@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import type { Locator, Page } from "@playwright/test";
 import type AxeBuilder from "@axe-core/playwright";
 import { expect, manifest, test } from "./fixtures";
 
@@ -20,9 +21,22 @@ const KNOWN: Record<string, string[]> = {
   "Data sources": ["label-content-name-mismatch", "nested-interactive", "target-size"],
 };
 
+/** What shows once a view has loaded: its lazy parts (the Theme's Font row, the editor's canvas) are in before axe looks. */
+const READY: Record<string, (page: Page) => Locator> = {
+  Screens: (page) => page.getByRole("heading", { name: "Your screens" }),
+  Edit: (page) => page.locator("[data-zone-id]").first(),
+  Theme: (page) => page.getByRole("combobox", { name: "Font", exact: true }),
+  Library: (page) => page.getByRole("button", { name: "Filter", exact: true }),
+  Widgets: (page) => page.getByRole("tab", { name: /^Widgets/, selected: true }),
+  "Widgets › Gauges": (page) => page.getByRole("tab", { name: /^Gauges/, selected: true }),
+  "Alerts & Island": (page) => page.getByRole("heading", { level: 1, name: "Alerts & Island" }),
+  "Data sources": (page) => page.getByRole("heading", { level: 1, name: "Data sources" }),
+};
+
 /** The ids of the serious and critical rules the page fails now. */
 async function seriousRules(makeAxeBuilder: () => AxeBuilder): Promise<string[]> {
-  const { violations } = await makeAxeBuilder().analyze();
+  // The gauge thumbnails are sandboxed blob: iframes (tabindex -1, a picture of the gauge): axe's run through them fails in Playwright's newPage, not on a rule.
+  const { violations } = await makeAxeBuilder().exclude('iframe[title="SVG gauge"]').analyze();
   return violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id);
 }
 
@@ -43,6 +57,7 @@ for (const [view, known] of Object.entries(KNOWN)) {
     await button.click();
     if (tab) await page.getByRole("tablist", { name: "Widgets or gauges" }).getByRole("tab", { name: new RegExp(`^${tab}`) }).click();
     await expect(button).toHaveAttribute("aria-current", "page");
+    await expect(READY[view](page)).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     expect((await seriousRules(makeAxeBuilder)).filter((id) => !known.includes(id))).toEqual([]);
   });
