@@ -20,6 +20,8 @@ select > button {
   all: unset;
   display: flex;
   flex: 1 1 0;
+  /* As tall as the box, so the whole select is the hit area (axe target-size), not just its line of text. */
+  align-self: stretch;
   align-items: center;
   gap: 6px;
   min-width: 0;

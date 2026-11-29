@@ -44,7 +44,8 @@ export function ThemeBasicsRows({ own, screen, font, fontLabel, fonts, onFont, b
               onFocus={() => ensureAllFonts()}
               aria-label="Font"
               title={fontLabel}
-              className={cn(SELECT, "min-w-0 shrink")}
+              // pr-3: the arrow's strip beside the inner button stays a 24 px target (axe target-size).
+              className={cn(SELECT, "min-w-0 shrink pr-3")}
             >
               {fonts.map((f) => (
                 <option key={f.value} value={f.value} style={{ fontFamily: fontById(f.value)?.stack }}>
