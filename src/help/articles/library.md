@@ -15,8 +15,8 @@ Open **Library** in the sidebar. It opens on **All yours**, then on the collecti
 The tree has three groups, and each folds shut (the Library remembers which). A collection with nothing in it is dimmed, not hidden.
 
 - **Smart**: Everything, Recent, Not used, Large files, Suggested for theme and Duplicates.
-- **Yours**: All yours (everything that isn't built in, saved Styles, panels and presets included), Images, Videos, Backgrounds, Icons, SVG templates, Gauges, Widget presets, Components, InfoPanel profiles, **Screen backups** and Fonts.
-- **Built-in**: Widget styles, Panels, Screen templates, InfoPanel templates and Built-in fonts. Widget styles and Panels also hold what you saved, since most of what is in them ships with the app; your own show in All yours too.
+- **Yours**: All yours (everything that isn't built in, saved Styles, panels and presets included), Images, Videos, Backgrounds, Icons, SVG templates, Gauges, Widget styles, Widget presets, Components, InfoPanel profiles, **Screen backups** and Fonts.
+- **Built-in**: Panels, Screen templates, InfoPanel templates and Built-in fonts. Panels also holds what you saved, since most of what is in it ships with the app; your own show in All yours too.
 
 **Screen backups** are the copies the app keeps of a profile before it updates it. Place one, edit it or duplicate it to bring it back. A gauge's backup is with the gauges.
 

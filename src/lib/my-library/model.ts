@@ -153,8 +153,9 @@ export interface Collection {
 }
 
 /**
- * Every node, in tree order. A node sits in the group that holds most of its items: Panels (10 built in) and Widget styles
- * (6 built in) mix the app's and yours, so they are Built-in, and what you saved shows in All yours too.
+ * Every node, in tree order. A node sits in the group that holds most of its items: Panels (10 built in) mixes the app's and
+ * yours, so it is Built-in, and what you saved shows in All yours too. Widget styles (6 built in) are Yours: saved styles are
+ * what people look for there.
  */
 export const COLLECTIONS: Collection[] = [
   { id: "all", label: "Everything", group: "Smart" },
@@ -170,12 +171,12 @@ export const COLLECTIONS: Collection[] = [
   { id: "icons", label: "Icons", group: "Yours", hint: "Small images and SVGs, sized for an icon." },
   { id: "svg", label: "SVG templates", group: "Yours" },
   { id: "gauges", label: "Gauges", group: "Yours", hint: "Open a gauge to edit it in Gauges." },
+  { id: "styles", label: "Widget styles", group: "Yours", hint: "A widget style is one widget’s saved style. Apply from a widget’s Style tab." },
   { id: "wpresets", label: "Widget presets", group: "Yours", hint: "One widget’s view, settings and size, also a row of it in Add." },
   { id: "components", label: "Components", group: "Yours", hint: "Pieces of a page saved from a selection in Edit. Drag one onto a screen or onto an InfoPanel profile." },
   { id: "canvases", label: "InfoPanel profiles", group: "Yours", hint: "Profiles for the InfoPanel app. Edit opens one in Edit; a new profile can start from one." },
   { id: "backups", label: "Screen backups", group: "Yours", hint: "Copies the app kept of a profile before it updated it. Edit one, or duplicate it to bring it back." },
   { id: "fonts", label: "Fonts", group: "Yours", hint: "Fonts appear in every Typography picker." },
-  { id: "styles", label: "Widget styles", group: "Built-in", hint: "A widget style is one widget’s saved style. Apply from a widget’s Style tab." },
   { id: "panels", label: "Panels", group: "Built-in", hint: "Reusable widget groups. Add one to the screen, or drag it onto the canvas." },
   { id: "templates", label: "Screen templates", group: "Built-in", hint: "Ready-made screens. New screen from this opens the New screen page on it; Duplicate adds one to Screens at once." },
   { id: "ptemplates", label: "InfoPanel templates", group: "Built-in", hint: "Ready-made InfoPanel profiles. New InfoPanel profile from this opens the New page on one." },

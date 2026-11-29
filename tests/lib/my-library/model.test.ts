@@ -322,8 +322,8 @@ describe("the tree", () => {
 
   it("keeps what you made under Yours, what ships with the app under Built-in", () => {
     const group = (id: string) => COLLECTIONS.find((c) => c.id === id)?.group;
-    for (const id of ["wpresets", "components", "canvases", "backups", "svg", "backgrounds", "icons", "fonts", "gauges"]) expect(group(id)).toBe("Yours");
-    for (const id of ["templates", "ptemplates", "builtinfonts", "panels", "styles"]) expect(group(id)).toBe("Built-in");
+    for (const id of ["wpresets", "components", "canvases", "backups", "svg", "backgrounds", "icons", "fonts", "gauges", "styles"]) expect(group(id)).toBe("Yours");
+    for (const id of ["templates", "ptemplates", "builtinfonts", "panels"]) expect(group(id)).toBe("Built-in");
   });
 
   it("names no place that has moved in a hint", () => {
