@@ -14,6 +14,8 @@ Shortcuts never fire while you are typing in a field.
 
 `Ctrl+K` opens the command palette in the studio, and the search box in Settings.
 
+In the page bar the arrow keys move between page tabs, `Home` and `End` go to the first and last, and `Alt+←` or `Alt+→` moves the focused tab. Hold `Space` and drag, or drag with the middle mouse button, to pan the canvas; hold `Alt` while dragging a part to place it freely.
+
 The **InfoPanel profiles** group works in Edit on an imported InfoPanel profile.
 
 ## Settings window
