@@ -204,3 +204,16 @@ test("Screens' Backups row lands on Screen backups", async ({ page, scratch }) =
   await expect(card(page, "Desk (before update)")).toBeVisible();
   await expect(card(page, "Old profile")).toHaveCount(0);
 });
+
+test("a duplicated Screen backup becomes an InfoPanel profile, not one more backup", async ({ page, scratch }) => {
+  await openLibrary(page, scratch);
+  await node(page, "Screen backups").click();
+  await card(page, "Desk (before update)").click();
+  const detail = page.getByRole("complementary", { name: "Item details" });
+  await detail.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Duplicate" }).click();
+  await expect(node(page, "Screen backups")).toContainText("1");
+  await expect(card(page, "Desk (restored)")).toHaveCount(0);
+  await node(page, "InfoPanel profiles").click();
+  await expect(card(page, "Desk (restored)")).toBeVisible();
+});

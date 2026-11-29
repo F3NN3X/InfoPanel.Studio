@@ -24,6 +24,21 @@ export const backupOf = (item: Pick<LibraryItem, "meta">): string | undefined =>
   return typeof id === "string" ? id : undefined;
 };
 
+const BEFORE_UPDATE = / \(before update\)$/;
+
+/** A backup's name without the "(before update)" the app gave it. */
+export const olderName = (name: string): string => name.replace(BEFORE_UPDATE, "");
+
+/**
+ * The name and meta a duplicate of `item` is saved with. A duplicated backup is the way back: the copy is an item of its
+ * own ("<name> (restored)", no `backupOf`), not one more backup.
+ */
+export function duplicateOf(item: Pick<LibraryItem, "name" | "meta">): { name: string; meta: LibraryItem["meta"] } {
+  if (backupOf(item) === undefined) return { name: `${item.name} variant`, meta: item.meta };
+  const { backupOf: _kept, ...meta } = item.meta ?? {};
+  return { name: `${olderName(item.name)} (restored)`, meta };
+}
+
 /** The item was saved by an older version and can be updated. */
 export function isOlderItem(item: Pick<LibraryItem, "id" | "kind" | "meta">): boolean {
   if (!FORMATTED.has(item.kind) || NOT_STORED.test(item.id) || backupOf(item) !== undefined) return false;

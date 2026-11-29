@@ -3,7 +3,7 @@ import { STARTERS } from "@/lib/infopanel/gauges/presets";
 import { newStored } from "@/lib/infopanel/import/stored";
 import type { LibraryItem, NewLibraryItem } from "@/lib/library";
 import { canvasItem, canvasUpdate } from "@/lib/my-library/canvas-link";
-import { ITEM_FORMAT, isOlderItem, stampFormat, updateItemFormat, upgradedData, type FormatStore } from "@/lib/my-library/item-format";
+import { ITEM_FORMAT, duplicateOf, isOlderItem, olderName, stampFormat, updateItemFormat, upgradedData, type FormatStore } from "@/lib/my-library/item-format";
 
 const stored = newStored({ name: "Arc", width: 800, height: 480, now: new Date("2026-10-26T00:00:00Z") });
 const gaugeData = { vector: STARTERS[0].gauge, min: 0, max: 100, animationSpeed: 0 };
@@ -98,5 +98,22 @@ describe("updateItemFormat", () => {
     vi.mocked(store.create).mockRejectedValueOnce(new Error("full"));
     await expect(updateItemFormat(old, store)).rejects.toThrow("full");
     expect(store.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("duplicateOf", () => {
+  it("names a plain item's copy a variant and keeps its meta", () => {
+    expect(duplicateOf({ name: "Arc", meta: { width: 800 } })).toEqual({ name: "Arc variant", meta: { width: 800 } });
+  });
+
+  it("makes a copy of a backup an item of its own: restored, without backupOf", () => {
+    const copy = duplicateOf({ name: "Arc (before update)", meta: { width: 800, backupOf: "i1", formatVersion: 1 } });
+    expect(copy).toEqual({ name: "Arc (restored)", meta: { width: 800, formatVersion: 1 } });
+    expect(copy.meta).not.toHaveProperty("backupOf");
+  });
+
+  it("strips the (before update) suffix", () => {
+    expect(olderName("Arc (before update)")).toBe("Arc");
+    expect(olderName("Arc")).toBe("Arc");
   });
 });
