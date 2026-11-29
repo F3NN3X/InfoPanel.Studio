@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FONT_CATALOG } from "@/lib/fonts";
 import { TEMPLATES } from "@/lib/infopanel/templates/catalog";
 import { builtinItems, isBuiltinItem } from "@/lib/my-library/config-items";
-import { buildIndex, cardTag, collectionCounts, collectionItems, flagOf, isDraggable } from "@/lib/my-library/model";
+import { buildIndex, collectionCounts, collectionItems, flagOf, isDraggable } from "@/lib/my-library/model";
 
 describe("the InfoPanel templates and built-in fonts", () => {
   const items = builtinItems({ profileTemplates: TEMPLATES });
@@ -15,7 +15,6 @@ describe("the InfoPanel templates and built-in fonts", () => {
     expect(counts.unused).toBe(0);
     for (const item of items.filter((i) => ["ptemplate", "font"].includes(i.kind))) {
       expect(isBuiltinItem(item)).toBe(true);
-      expect(cardTag(item)).toEqual({ text: "Built-in", builtin: true });
       expect(flagOf(item, index)).toBeNull();
     }
   });

@@ -25,6 +25,7 @@ import { PageStrip } from "./screens/page-strip";
 import { ScreenThumb } from "./screens/screen-thumb";
 import { ScreensBar, ScreensHeader } from "./screens/screens-toolbar";
 import { useCopyKioskLink } from "./screens/shown-on";
+import { backupOf } from "@/lib/my-library/item-format";
 import { useSavedProfiles } from "./screens/use-saved-profiles";
 import { useTouchPanels } from "./screens/use-touch-panels";
 import { launchTag, withLaunch } from "./screens-model";
@@ -365,7 +366,7 @@ export function ScreensView({
             {screens.map(screenItem)}
           </ul>
 
-          <BackupsRow saved={savedApi.saved} onOpenLibrary={(node) => navigateTo({ view: "library", tab: node })} />
+          <BackupsRow saved={savedApi.saved} node={savedApi.saved.some((i) => backupOf(i) !== undefined) ? "backups" : "canvases"} onOpenLibrary={(node) => navigateTo({ view: "library", tab: node })} />
         </section>
       </div>
 

@@ -651,7 +651,7 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
             onChange={(bg) => twoLevel && setConfig((c) => withBackgroundAt(c, twoLevel, bg), key("background"))}
             copyLabel={`${profile.name} › Background`}
             profileId={profile.id}
-            onOpenLibrary={() => navigateTo({ view: "library", tab: "media" })}
+            onOpenLibrary={() => navigateTo({ view: "library", tab: "yours" })}
             onBack={toMain}
             keep={keep}
             onKeep={setKeep}

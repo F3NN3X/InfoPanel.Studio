@@ -7,7 +7,7 @@ import { useToast } from "@/components/ui/toast";
 import type { Drawer } from "./commands";
 import type { LeftTab } from "./design-left-panel";
 import { LEFT_OPEN_KEY, LEFT_PANEL_PX, LEFT_STRIP_PX, useLeftPanelWidth } from "./add-prefs";
-import { COLLECTIONS, type CollectionId } from "@/lib/my-library/model";
+import { COLLECTIONS, type CollectionId, type LibraryAction } from "@/lib/my-library/model";
 import type { AlertsTab } from "./alerts-view";
 import { revealWidgetEditor, scrollInspectorToTop } from "./inspector-scroll";
 import { useCanvasZoom } from "./use-canvas-zoom";
@@ -79,10 +79,10 @@ export function useStudioUi(
   const leftWidth = LEFT_PANEL_PX[leftPanelWidth];
   /** Alerts & Island's tab. */
   const [alertsTab, setAlertsTab] = useState<AlertsTab>("rules");
-  /** A link to a Library collection (`seq` makes a repeat count); the Library page reads it when it mounts or it changes. */
-  const [libraryRequest, setLibraryRequest] = useState<{ collection: CollectionId; seq: number }>();
-  const openLibrary = (collection: CollectionId) => {
-    setLibraryRequest((r) => ({ collection, seq: (r?.seq ?? 0) + 1 }));
+  /** A link to a Library node and/or an action (`seq` makes a repeat count); the Library page reads it when it mounts or it changes. */
+  const [libraryRequest, setLibraryRequest] = useState<{ collection?: CollectionId; action?: LibraryAction; seq: number }>();
+  const openLibrary = (collection?: CollectionId, action?: LibraryAction) => {
+    setLibraryRequest((r) => ({ collection, action, seq: (r?.seq ?? 0) + 1 }));
     setMode("library");
   };
   /** A link to Screens named a screen to select (the studio selects it: `selectProfile` needs the fit zoom). */
@@ -218,7 +218,7 @@ export function useStudioUi(
         break;
       case "library": {
         const collection = COLLECTIONS.find((c) => c.id === target.tab)?.id;
-        if (collection) openLibrary(collection);
+        if (collection || target.libraryAction) openLibrary(collection, target.libraryAction);
         else setMode("library");
         break;
       }

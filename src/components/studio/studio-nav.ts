@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import type { LibraryAction } from "@/lib/my-library/model";
 import type { ThemeScope } from "./theme-editor-model";
 
 /**
@@ -32,6 +33,8 @@ export interface NavTarget {
   sensorKey?: string;
   /** Theme or Screens: the screen (profile) to open with. */
   profileId?: string;
+  /** Library: what to do once it is open (Clean up, Remove unused files…, Update all older versions, Select mode). */
+  libraryAction?: LibraryAction;
 }
 
 /**

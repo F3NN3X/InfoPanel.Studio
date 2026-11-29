@@ -139,7 +139,13 @@ export type Drawer = "add" | "layers";
 /** One entry per destination (SPEC §13): the views, the tabs of Alerts & Island, and the Settings window's pages. */
 const DESTINATIONS: { id: string; label: string; target: NavTarget; hint?: string }[] = [
   { id: "design", label: "Edit", target: { view: "design" }, hint: "the canvas: screens and InfoPanel profiles" },
-  { id: "library", label: "Library", target: { view: "library" }, hint: "themes, styles, panels, media, fonts, canvases" },
+  { id: "library", label: "Library", target: { view: "library" }, hint: "your files, styles, panels, gauges, fonts, profiles" },
+  { id: "library:yours", label: "Library › All yours", target: { view: "library", tab: "yours" }, hint: "everything but the built-ins" },
+  { id: "library:backups", label: "Library › Screen backups", target: { view: "library", tab: "backups" }, hint: "profiles kept before an update" },
+  { id: "library:cleanup", label: "Library › Clean up", target: { view: "library", libraryAction: "cleanup" }, hint: "not used, large files, duplicates, older versions" },
+  { id: "library:remove-unused", label: "Library › Remove unused files…", target: { view: "library", libraryAction: "remove-unused" }, hint: "images, videos and SVGs no screen uses" },
+  { id: "library:update-older", label: "Library › Update all older versions", target: { view: "library", libraryAction: "update-older" }, hint: "a backup of each is kept" },
+  { id: "library:select", label: "Library › Select mode", target: { view: "library", libraryAction: "select" }, hint: "tick cards to delete them together" },
   { id: "widgets", label: "Widgets", target: { view: "widgets" }, hint: "your recipe widgets, imports and the builder" },
   { id: "gauges", label: "Gauges", target: { view: "gauges" }, hint: "build and edit gauges" },
   { id: "infopanel", label: "InfoPanel profiles", target: { view: "infopanel" }, hint: "Screens, filtered to InfoPanel" },

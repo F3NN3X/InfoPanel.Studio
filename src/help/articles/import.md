@@ -18,7 +18,7 @@ Press **Import** in the title bar, or drop files anywhere in the window. The doo
 | A screen (profile) file | Becomes a new screen. |
 | An `.infopanel` file or a stored canvas | The InfoPanel steps below, landing as a new screen or a group on the current page, whichever you chose in the door. |
 | A gauge file, SVG template or frames `.zip` | Saved in Library › Gauges and opened in the gauge editor. |
-| An image, video, font or font pack | Saved in Library › Media or Fonts, with "Also use it as the background for ‹screen›". |
+| An image, video, font or font pack | Saved in Library › All yours (Images, Videos) or Fonts, with "Also use it as the background for ‹screen›". |
 
 With no file chosen, **From InfoPanel on this PC…** lists the profiles InfoPanel has installed here, and **No file? New
 InfoPanel profile…** starts an empty one.

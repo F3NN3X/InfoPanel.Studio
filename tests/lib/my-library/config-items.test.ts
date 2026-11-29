@@ -5,7 +5,7 @@ import { builtinItems, configItems, isBuiltinItem } from "@/lib/my-library/confi
 import { panelPresets } from "@/lib/panelPresets";
 import {
   buildIndex,
-  cardTag,
+  cardLine,
   collectionCounts,
   collectionItems,
   flagOf,
@@ -52,11 +52,10 @@ describe("configItems", () => {
     expect(isConfigItem(file({}))).toBe(false);
   });
 
-  it("tags the built-ins muted and the rest by what they are", () => {
-    expect(cardTag(items.find((i) => i.name === "Frosted")!)).toEqual({ text: "Built-in", builtin: true });
-    expect(cardTag(items.find((i) => i.name === "Hot readout")!)).toEqual({ text: "Saved", builtin: false });
-    expect(cardTag(file({ kind: "video" }))).toEqual({ text: "Video", builtin: false });
-    expect(cardTag(file({ kind: "canvas" }))).toEqual({ text: "Imported", builtin: false });
+  it("says what an item is on its card: format, duration and size", () => {
+    expect(cardLine(items.find((i) => i.name === "Frosted")!)).toBe("Widget style");
+    expect(cardLine(file({ kind: "video", meta: { type: "mp4", duration: 12, size: 2048 } }))).toBe("MP4 · 0:12 · 2.0 KB");
+    expect(cardLine(file({ meta: { type: "png", size: 1_800_000 } }))).toMatch(/^PNG · 1\.\d MB$/);
   });
 });
 
@@ -77,7 +76,6 @@ describe("builtinItems", () => {
     for (const item of items) {
       expect(isBuiltinItem(item)).toBe(true);
       expect(isConfigItem(item)).toBe(true);
-      expect(cardTag(item)).toEqual({ text: "Built-in", builtin: true });
       expect(flagOf(item, index)).toBeNull();
     }
     const counts = collectionCounts(index);
@@ -91,17 +89,16 @@ describe("type collections", () => {
   const items = [...configItems(config), file({ id: "i", kind: "image" }), file({ id: "v", kind: "video" }), file({ id: "s", kind: "svg" }), file({ id: "f", kind: "font" })];
   const index = buildIndex(items);
 
-  it("counts Styles, and Media as every image, video and SVG", () => {
+  it("counts Styles, and All yours as everything but the built-ins", () => {
     const counts = collectionCounts(index);
     expect(counts.styles).toBe(1 + BUILTIN_STYLES.length);
-    expect(counts.media).toBe(3);
+    expect(counts.yours).toBe(items.length - BUILTIN_STYLES.length);
     expect(counts.fonts).toBe(1);
-    expect(collectionItems("media", index).map((i) => i.id)).toEqual(["i", "v", "s"]);
+    expect(collectionItems("yours", index).map((i) => i.id)).toEqual(expect.arrayContaining(["i", "v", "s", "f", "cfg-style:s1"]));
   });
 
-  it("gives each type collection its hint, and a Media sub-kind Media's", () => {
+  it("gives each type collection its hint, and none to the smart ones", () => {
     expect(hintOf("styles")).toBe("A widget style is one widget’s saved style. Apply from a widget’s Style tab.");
-    expect(hintOf("videos")).toBe(hintOf("media"));
     expect(hintOf("recent")).toBeUndefined();
   });
 });

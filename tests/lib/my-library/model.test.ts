@@ -6,6 +6,10 @@ import {
   autoTags,
   buildIndex,
   cleanupCounts,
+  cleanupTotal,
+  COLLECTIONS,
+  detailLine,
+  GROUPS,
   collectionCounts,
   collectionItems,
   copiesLine,
@@ -142,10 +146,12 @@ describe("collections", () => {
     expect(collectionItems("backgrounds", index).map((i) => i.name)).toEqual(["Aurora blue.jpg"]);
   });
 
-  it("counts the cleanup banner and flags cards", () => {
-    expect(cleanupCounts(index)).toMatchObject({ duplicates: 2, unused: 4, large: 2 });
+  it("counts the Clean up chip and flags cards (Not used is no card flag)", () => {
+    const counts = cleanupCounts(index);
+    expect(counts).toMatchObject({ duplicates: 2, unused: 4, large: 2 });
+    expect(cleanupTotal(counts)).toBe(8);
     expect(flagOf(b, index)).toBe("Duplicate");
-    expect(flagOf(g, index)).toBe("Not used");
+    expect(flagOf(g, index)).toBeNull();
     expect(flagOf(buildIndex([a]).items[0], buildIndex([a]))).toBeNull();
   });
 
@@ -302,3 +308,52 @@ describe("near-duplicate images (G15)", () => {
 });
 
 const metaPhash = (i: LibraryItem) => String((i.meta as { phash?: string }).phash);
+
+describe("the tree", () => {
+  it("puts every node in one group, in the three groups' order, with no media parent", () => {
+    expect(GROUPS).toEqual(["Smart", "Yours", "Built-in"]);
+    expect(COLLECTIONS.every((c) => GROUPS.includes(c.group))).toBe(true);
+    expect(new Set(COLLECTIONS.map((c) => c.id)).size).toBe(COLLECTIONS.length);
+    expect(COLLECTIONS.map((c) => c.id)).not.toContain("media");
+    const order = COLLECTIONS.map((c) => GROUPS.indexOf(c.group));
+    expect(order).toEqual([...order].sort());
+    expect(COLLECTIONS.filter((c) => c.group === "Smart").map((c) => c.label)).toEqual(["Everything", "Recent", "Not used", "Large files", "Suggested for theme", "Duplicates"]);
+  });
+
+  it("keeps what you made under Yours, what ships with the app under Built-in", () => {
+    const group = (id: string) => COLLECTIONS.find((c) => c.id === id)?.group;
+    for (const id of ["wpresets", "components", "canvases", "backups", "svg", "backgrounds", "icons", "fonts", "gauges"]) expect(group(id)).toBe("Yours");
+    for (const id of ["templates", "ptemplates", "builtinfonts", "panels", "styles"]) expect(group(id)).toBe("Built-in");
+  });
+
+  it("names no place that has moved in a hint", () => {
+    expect(COLLECTIONS.map((c) => c.hint ?? "").join(" ")).not.toMatch(/Design › Add|Theme › Background/);
+  });
+});
+
+describe("All yours and Screen backups", () => {
+  const profile = item({ kind: "canvas", name: "Desk" });
+  const backup = item({ kind: "canvas", name: "Desk (before update)", meta: { backupOf: profile.id } as MediaMeta & Record<string, unknown> });
+  const part = item({ kind: "canvas", name: "Clock", meta: { component: true } as MediaMeta & Record<string, unknown> });
+  const gaugeBackup = item({ kind: "gauge", name: "Arc (before update)", meta: { backupOf: "x" } as MediaMeta & Record<string, unknown> });
+  const built = item({ id: "builtin-panel:cpu", kind: "panel", name: "CPU" });
+  const index = buildIndex([profile, backup, part, gaugeBackup, built]);
+
+  it("holds every item that is not built in", () => {
+    expect(collectionItems("yours", index).map((i) => i.name)).toEqual(["Desk", "Desk (before update)", "Clock", "Arc (before update)"]);
+    expect(collectionCounts(index).yours).toBe(4);
+  });
+
+  it("holds the profiles the app kept before an update, apart from the saved ones and from gauge backups", () => {
+    expect(collectionItems("backups", index).map((i) => i.name)).toEqual(["Desk (before update)"]);
+    expect(collectionItems("canvases", index).map((i) => i.name)).toEqual(["Desk"]);
+    expect(collectionItems("gauges", index).map((i) => i.name)).toEqual(["Arc (before update)"]);
+  });
+});
+
+describe("a detail's line", () => {
+  it("reads format, dimensions and file size", () => {
+    expect(detailLine(item({ meta: { type: "png", width: 1920, height: 550, size: 2048 } }))).toBe("PNG · 1920 × 550 · 2.0 KB");
+    expect(detailLine(item({ kind: "video", meta: { type: "mp4", duration: 75, width: 1280, height: 720, size: 2048 } }))).toBe("MP4 · 1:15 · 1280 × 720 · 2.0 KB");
+  });
+});
