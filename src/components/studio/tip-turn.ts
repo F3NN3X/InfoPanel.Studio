@@ -1,12 +1,12 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { ADD_TIP_KEY, CANVAS_TIP_KEY, DOTS_TIP_KEY, LIBRARY_TIP_KEY, PAGE_TIP_KEY, THEME_TIP_KEY, TIPS_KEY } from "./quick-tips";
+import { ADD_TIP_KEY, CANVAS_TIP_KEY, DOTS_TIP_KEY, GAUGES_TIP_KEY, LIBRARY_TIP_KEY, PAGE_TIP_KEY, THEME_TIP_KEY, TIPS_KEY } from "./quick-tips";
 
 /**
  * Which tip is shown when several are waiting: one at a time, the one for where the user is first. The Add picker's and the
  * inspector's tips only mount while that panel shows, so they lead; then the canvas's first-edit tip, then the page's and
  * Layers', and Theme's preview tip and the Library's drag tip, which are always there and wait their turn. Dismissing one lets the next show.
  */
-export const TIP_ORDER: readonly string[] = [ADD_TIP_KEY, DOTS_TIP_KEY, CANVAS_TIP_KEY, PAGE_TIP_KEY, THEME_TIP_KEY, LIBRARY_TIP_KEY, TIPS_KEY];
+export const TIP_ORDER: readonly string[] = [ADD_TIP_KEY, DOTS_TIP_KEY, CANVAS_TIP_KEY, PAGE_TIP_KEY, THEME_TIP_KEY, LIBRARY_TIP_KEY, GAUGES_TIP_KEY, TIPS_KEY];
 
 const waiting = new Set<string>();
 const subs = new Set<() => void>();

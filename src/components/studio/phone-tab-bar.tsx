@@ -1,5 +1,5 @@
 import { Menu } from "@/components/ui/menu";
-import { Bell, Blocks, CircleHelp, Database, Ellipsis, Gauge, Images, LayoutDashboard, Monitor, Palette, Settings, type LucideIcon } from "lucide-react";
+import { Bell, Blocks, CircleHelp, Database, Ellipsis, Images, LayoutDashboard, Monitor, Palette, Settings, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { RailItem } from "./studio-nav";
 
@@ -14,7 +14,6 @@ const TABS: { id: RailItem; label: string; icon: LucideIcon }[] = [
 const MORE: { id: RailItem | "help"; label: string; icon: LucideIcon }[] = [
   { id: "screens", label: "Screens", icon: Monitor },
   { id: "widgets", label: "Widgets", icon: Blocks },
-  { id: "gauges", label: "Gauges", icon: Gauge },
   { id: "data", label: "Data sources", icon: Database },
   { id: "alerts", label: "Alerts & Island", icon: Bell },
   { id: "settings", label: "Settings", icon: Settings },
@@ -31,7 +30,7 @@ interface PhoneTabBarProps {
 const TAB =
   "flex flex-1 flex-col items-center justify-center gap-0.5 text-micro font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ui-accent/60";
 
-/** The phone's rail: a 52 px bottom bar, Edit · Theme · Library · More (Screens, Widgets, Gauges, Data sources, Alerts & Island, Settings, Help). */
+/** The phone's rail: a 52 px bottom bar, Edit · Theme · Library · More (Screens, Widgets, Data sources, Alerts & Island, Settings, Help). */
 export function PhoneTabBar({ active, onSelect, onHelp }: PhoneTabBarProps) {
   const inMore = MORE.some((m) => m.id === active);
   return (

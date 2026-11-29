@@ -142,8 +142,6 @@ const ScreensView = lazy(() => import("./screens-view").then((m) => ({ default: 
 const LibraryPage = lazy(() => import("@/components/library/library-page"));
 /** Theme, its own chunk (the theme card, the pickers and the apply rule). */
 const ThemeEditor = lazy(() => import("./theme-editor").then((m) => ({ default: m.ThemeEditor })));
-/** The Gauges view (A7), loaded when the rail first opens it. */
-const GaugesPage = lazy(() => import("@/components/gauges/gauges-page"));
 /** The Widgets page and its builder (Phase 5b), loaded when the rail first opens it. */
 const WidgetsPage = lazy(() => import("@/components/widgets-page/widgets-page"));
 /** Edit with Pinned on (P3), and the pinned layer on the canvas: one chunk, loaded by a profile that pins something or by Pinned. */
@@ -348,7 +346,7 @@ function StudioViewBody({
   /** Sensor names for widget names (toolbar crumb, palette). */
   const catalog = useSensorCatalog();
   const dataPoints = useDataModel().points;
-  const { studioLayout, showSources, showLibrary, showWidgets, showGauges, showTheme, showAlerts, showScreens, fullPage } = ui;
+  const { studioLayout, showSources, showLibrary, showWidgets, showTheme, showAlerts, showScreens, fullPage } = ui;
   // A phone's sheet lifts the bottom toolbar, and the toasts over it, by its height.
   const barBottom = studioLayout.mode === "sheet" ? Math.min(studioLayout.sheet.height, sheetHeight("half", studioLayout.sheet.area, true)) + 8 : undefined;
   const phone = isPhone(windowWidth);
@@ -358,8 +356,6 @@ function StudioViewBody({
       ? "library"
       : showWidgets
         ? "widgets"
-      : showGauges
-        ? "gauges"
         : showTheme
           ? "theme"
           : showAlerts
@@ -373,7 +369,7 @@ function StudioViewBody({
     studioHelpTarget({
       dialog: dialogArticle(),
       section: focusedSection(),
-      view: ui.mode === "design" && activeCanvas ? "infopanel" : ui.mode,
+      view: ui.mode === "design" && activeCanvas ? "infopanel" : ui.mode === "widgets" && ui.widgetsTab === "gauges" ? "gauges" : ui.mode,
       zone: helpZoneKind(selected),
     });
   useHelpKey(helpTarget, (target) => void openHelp(target).catch(() => {}));
@@ -1295,24 +1291,28 @@ function StudioViewBody({
 
   const widgetsEl = showWidgets && (
     <Suspense fallback={<PageLoading title="Widgets" />}>
-      <WidgetsPage bridge={libraryBridge} appearance={appearance} pageStyle={{ ...themeScope, fontFamily: pageFont }} onShowEdit={() => ui.setMode("design")} onOpenSources={() => ui.setMode("sources")} home={widgetsHome} />
-    </Suspense>
-  );
-
-  const gaugesEl = showGauges && (
-    <Suspense fallback={<PageLoading title="Gauges" />}>
-      <GaugesPage
+      <WidgetsPage
         bridge={libraryBridge}
-        theme={resolveTheme(profile).tokens}
-        initial={gaugeToOpen}
-        onOpened={() => setGaugeToOpen(null)}
-        onShowCanvas={() => ui.setMode("design")}
-        onOpenZone={openZone}
-        onOpenRule={(id) => {
-          ui.navigateTo({ view: "alerts", tab: "rules" });
-          ui.setAlertRule(id);
-        }}
+        appearance={appearance}
+        pageStyle={{ ...themeScope, fontFamily: pageFont }}
+        onShowEdit={() => ui.setMode("design")}
         onOpenSources={() => ui.setMode("sources")}
+        home={widgetsHome}
+        tab={ui.widgetsTab}
+        onTab={ui.setWidgetsTab}
+        request={ui.widgetsRequest}
+        onRequestHandled={ui.clearWidgetsRequest}
+        gauges={{
+          theme: resolveTheme(profile).tokens,
+          initial: gaugeToOpen,
+          onOpened: () => setGaugeToOpen(null),
+          onShowCanvas: () => ui.setMode("design"),
+          onOpenZone: openZone,
+          onOpenRule: (id) => {
+            ui.navigateTo({ view: "alerts", tab: "rules" });
+            ui.setAlertRule(id);
+          },
+        }}
       />
     </Suspense>
   );
@@ -1486,7 +1486,7 @@ function StudioViewBody({
         <StudioShell
           layout={studioLayout}
           drawer={!fullPage && (ui.leftOpen ? leftPanelEl : leftStripEl)}
-          main={newPageEl || alertsEl || screensEl || widgetsEl || gaugesEl || themeEl || libraryEl || mainEl}
+          main={newPageEl || alertsEl || screensEl || widgetsEl || themeEl || libraryEl || mainEl}
           bar={bar}
           inspector={fullPage ? null : inspectorAside}
         />

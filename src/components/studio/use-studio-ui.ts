@@ -15,6 +15,7 @@ import { GRID_KEY, RULERS_KEY, useStoredFlag } from "./use-stored-flag";
 import type { StudioMode } from "./studio-top-bar";
 import { settingsPageOf, useNavFocus, type NavRequest, type NavTarget, type RailItem } from "./studio-nav";
 import type { ThemeScope } from "./theme-editor-model";
+import { readWidgetsTab, writeWidgetsTab, type WidgetsAction, type WidgetsTab } from "./widgets-tab";
 import { DOCKED_MIN_WIDTH } from "./studio-layout";
 import { pageSize, useStudioLayout } from "./use-studio-layout";
 
@@ -38,11 +39,27 @@ export function useStudioUi(
 ) {
   const toast = useToast();
   // The Studio opens on Screens: pick the screen and page, then design it (a Widgets dev fixture opens on Widgets).
-  const [mode, setMode] = useState<StudioMode>(FIXTURE_VIEW);
+  const [mode, setModeRaw] = useState<StudioMode>(FIXTURE_VIEW);
+  /** Widgets' tab, the one last used; `gauges` is no view of its own any more, so a request for it lands on Widgets' Gauges tab (one place, as `infopanel`). */
+  const [widgetsTab, setWidgetsTabState] = useState<WidgetsTab>(readWidgetsTab);
+  const setWidgetsTab = (tab: WidgetsTab) => {
+    writeWidgetsTab(tab);
+    setWidgetsTabState(tab);
+  };
+  const setMode = (next: StudioMode) => {
+    if (next === "gauges") setWidgetsTab("gauges");
+    setModeRaw(next === "gauges" ? "widgets" : next);
+  };
+  /** A link to a Widgets tab and/or an action (`seq` makes a repeat count); the page reads it when it mounts or it changes. */
+  const [widgetsRequest, setWidgetsRequest] = useState<{ action?: WidgetsAction; seq: number }>();
+  const openWidgets = (tab: WidgetsTab, action?: WidgetsAction) => {
+    setWidgetsTab(tab);
+    if (action) setWidgetsRequest((r) => ({ action, seq: (r?.seq ?? 0) + 1 }));
+    setModeRaw("widgets");
+  };
   const showSources = mode === "sources";
   const showLibrary = mode === "library";
   const showWidgets = mode === "widgets";
-  const showGauges = mode === "gauges";
   const showTheme = mode === "theme";
   const showAlerts = mode === "alerts";
   const showScreens = mode === "screens";
@@ -223,8 +240,10 @@ export function useStudioUi(
         break;
       }
       case "widgets":
+        openWidgets(target.tab === "gauges" ? "gauges" : target.tab === "widgets" ? "widgets" : widgetsTab, target.widgetsAction);
+        break;
       case "gauges":
-        setMode(target.view);
+        openWidgets("gauges", target.widgetsAction);
         break;
       // The old InfoPanel view (one-editor SPEC §4.1): a profile opens in Edit, else Screens shows the InfoPanel ones.
       case "infopanel":
@@ -265,7 +284,10 @@ export function useStudioUi(
     showSources,
     showLibrary,
     showWidgets,
-    showGauges,
+    widgetsTab,
+    setWidgetsTab,
+    widgetsRequest,
+    clearWidgetsRequest: () => setWidgetsRequest(undefined),
     showTheme,
     showAlerts,
     showScreens,
