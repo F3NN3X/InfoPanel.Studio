@@ -9,7 +9,7 @@ import type { ImportKind } from "@/lib/import-sniff";
 import { listLibrary, type LibraryItem } from "@/lib/library";
 
 /** Where the door goes once the files are in: the gauge to open, or a Library collection. */
-export type DoorGoto = { to: "gauge"; itemId: string } | { to: "library"; collection: "media" | "fonts" };
+export type DoorGoto = { to: "gauge"; itemId: string } | { to: "library"; collection: "yours" | "fonts" };
 
 export interface LibraryOutcome {
   done: string[];
@@ -39,7 +39,7 @@ export async function importToLibrary(files: readonly { file: File; kind: Import
       out.done.push(`Added ${r.item.name} to the Library`);
     } else out.done.push(`${r.item.name} is already in your library`);
     if (kind === "image" || kind === "video") out.media ??= r.item;
-    goto({ to: "library", collection: kind === "font" ? "fonts" : "media" });
+    goto({ to: "library", collection: kind === "font" ? "fonts" : "yours" });
   };
 
   for (const { file, kind } of files) {

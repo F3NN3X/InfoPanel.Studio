@@ -14,7 +14,7 @@ export function backupsText(saved: readonly Pick<LibraryItem, "meta">[]): string
 interface BackupsRowProps {
   /** The InfoPanel profiles saved in the Library that no screen uses. */
   saved: readonly Pick<LibraryItem, "meta">[];
-  /** The Library node it opens: every saved profile lives in InfoPanel profiles today. */
+  /** The Library node it opens: Screen backups when the Library has any, else InfoPanel profiles. */
   node?: CollectionId;
   onOpenLibrary: (node: CollectionId) => void;
 }
@@ -29,7 +29,7 @@ export function BackupsRow({ saved, node = "canvases", onOpenLibrary }: BackupsR
     <button
       type="button"
       onClick={() => onOpenLibrary(node)}
-      title="Open the InfoPanel profiles in your Library: place, duplicate, rename or delete them there"
+      title={`Open ${node === "backups" ? "the Screen backups" : "the InfoPanel profiles"} in your Library: place, duplicate, rename or delete them there`}
       className={cn(
         "flex w-full min-w-0 items-center gap-3 rounded-ui-lg border border-ui-default bg-ui-panel px-3 py-2.5 text-left transition-colors duration-(--ui-dur-fast) ease-ui hover:border-ui-hover-edge",
         FOCUS_RING,

@@ -10,6 +10,8 @@ export const ADD_TIP_KEY = "studio.addTipDismissed";
 export const DOTS_TIP_KEY = "studio.dotsTipDismissed";
 /** Theme's preview tip ("Click a widget to see what it changes"). */
 export const THEME_TIP_KEY = "studio.themeTipDismissed";
+/** The Library's drag tip ("Drag a card onto the canvas to place a copy"). */
+export const LIBRARY_TIP_KEY = "studio.libraryTipDismissed";
 
 type TipStorage = Pick<Storage, "getItem" | "setItem">;
 
