@@ -3,7 +3,7 @@
 // names; the old InfoPanel view is a route alias that lands on Screens' InfoPanel filter, or opens a named profile in Edit.
 import { act, render, renderHook, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast-provider";
 import StudioSidebar from "@/components/studio/sidebar/studio-sidebar";
 import { PhoneTabBar } from "@/components/studio/phone-tab-bar";
@@ -41,13 +41,55 @@ describe("the sidebar", () => {
       />,
     );
     const nav = within(screen.getByRole("navigation", { name: "Studio views" }));
-    expect(nav.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Screens", "Edit Desk", "Theme", "Library", "Widgets", "Gauges", "Alerts & Island", "Data sources"]);
+    expect(nav.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Screens", "Edit Desk", "Theme", "Library", "Widgets", "Alerts & Island", "Data sources"]);
   });
 
   it("has Edit on the phone's bar too", () => {
     render(<PhoneTabBar active="design" onSelect={vi.fn()} onHelp={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "InfoPanel" })).toBeNull();
+  });
+});
+
+describe("the gauges route alias", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("opens Widgets on its Gauges tab, from a link, the palette's target or setMode", () => {
+    const { result } = renderHook(useUi, { wrapper });
+    act(() => result.current.navigateTo({ view: "gauges" }));
+    expect(result.current.mode).toBe("widgets");
+    expect(result.current.widgetsTab).toBe("gauges");
+    act(() => result.current.setMode("design"));
+    act(() => result.current.navigateTo({ view: "widgets", tab: "widgets" }));
+    expect(result.current.widgetsTab).toBe("widgets");
+    act(() => result.current.setMode("gauges"));
+    expect(result.current.mode).toBe("widgets");
+    expect(result.current.widgetsTab).toBe("gauges");
+  });
+
+  it("shows the tab last used when Widgets is picked in the rail, and keeps it across a reload", () => {
+    const first = renderHook(useUi, { wrapper });
+    act(() => first.result.current.navigateTo({ view: "gauges" }));
+    act(() => first.result.current.setMode("design"));
+    act(() => first.result.current.onRail("widgets"));
+    expect(first.result.current.mode).toBe("widgets");
+    expect(first.result.current.widgetsTab).toBe("gauges");
+    first.unmount();
+    expect(renderHook(useUi, { wrapper }).result.current.widgetsTab).toBe("gauges");
+  });
+
+  it("carries an action for the page, a new request each time", () => {
+    const { result } = renderHook(useUi, { wrapper });
+    act(() => result.current.navigateTo({ view: "gauges", widgetsAction: "where" }));
+    expect(result.current.widgetsRequest).toMatchObject({ action: "where", seq: 1 });
+    act(() => result.current.navigateTo({ view: "gauges", widgetsAction: "where" }));
+    expect(result.current.widgetsRequest?.seq).toBe(2);
+    act(() => result.current.clearWidgetsRequest());
+    expect(result.current.widgetsRequest).toBeUndefined();
+  });
+
+  it("opens Help's Gauges article for the view alias", () => {
+    expect(studioHelpTarget({ dialog: null, view: "gauges", zone: null })).toEqual({ article: "gauges" });
   });
 });
 

@@ -1,9 +1,9 @@
 /**
- * "On your screens" (spec §5, B3): every gauge on every screen and page by kind, with what it reads and the way
+ * "On your screens" (spec §5, B3), behind "View where they are": every gauge on every screen and page by kind, with what it reads and the way
  * in: Edit gauge for a canvas gauge or a Custom gauge widget, Open widget for widget rings (they are part of the
  * widget's own settings). A gauge row selects into the detail pane, opens on a double click and drags like a card.
  */
-import { ArrowUpRight, Donut } from "lucide-react";
+import { ArrowUpRight, Donut, Monitor } from "lucide-react";
 import { FOCUS } from "@/components/studio/menu-styles";
 import { cn } from "@/lib/utils";
 import type { GaugeEntry } from "@/lib/gauge-studio/model";
@@ -42,6 +42,22 @@ function readsOf(e: GaugeEntry): string {
   const unit = e.gauge?.scale?.unit;
   const range = `${e.min}–${e.max}${unit ? ` ${unit}` : ""}`;
   return e.reads ? `${e.reads} · ${range}` : range;
+}
+
+/** The placed gauges as one line, with the link that opens the table under it. Widget rings count: they are rows of the table. */
+export function PlacedLine({ count, open, onToggle }: { count: number; open: boolean; onToggle: () => void }) {
+  if (count === 0) return <p className="rounded-ui-lg border border-dashed border-ui-strong px-4 py-5 text-center text-caption text-ui-3">No gauges on your screens yet. Pick one above and use Add to canvas.</p>;
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-ui-lg border border-ui-subtle px-4 py-3">
+      <Monitor className="h-4 w-4 shrink-0 text-ui-3" strokeWidth={1.5} aria-hidden />
+      <span className="min-w-50 flex-1 text-body text-ui-2">
+        {count === 1 ? "1 gauge or ring" : `${count} gauges and rings`} on your screens
+      </span>
+      <button type="button" aria-expanded={open} onClick={onToggle} className={LINK}>
+        {open ? "Hide the list" : "View where they are"}
+      </button>
+    </div>
+  );
 }
 
 export function OnScreens({ gauges, rings, selectedKey, p, scope, onSelect, onOpen, onDragStart, onMenu, onOpenWidget }: OnScreensProps) {

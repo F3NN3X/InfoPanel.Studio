@@ -12,6 +12,8 @@ export const DOTS_TIP_KEY = "studio.dotsTipDismissed";
 export const THEME_TIP_KEY = "studio.themeTipDismissed";
 /** The Library's drag tip ("Drag a card onto the canvas to place a copy"). */
 export const LIBRARY_TIP_KEY = "studio.libraryTipDismissed";
+/** The Gauges tab's select-and-edit tip ("Select a gauge to see it here"). */
+export const GAUGES_TIP_KEY = "studio.gaugesTipDismissed";
 
 type TipStorage = Pick<Storage, "getItem" | "setItem">;
 

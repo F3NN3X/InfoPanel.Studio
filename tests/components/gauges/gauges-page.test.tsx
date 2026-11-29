@@ -64,6 +64,8 @@ function Host({ b, initial, onOpened }: { b: StudioBridge; initial: GaugeSource 
       onOpenZone={vi.fn()}
       onOpenRule={vi.fn()}
       onOpenSources={vi.fn()}
+      chrome={{ widgets: 68, onTab: vi.fn(), onImportWidget: vi.fn() }}
+      onRequestHandled={vi.fn()}
     />
   );
 }
@@ -187,7 +189,7 @@ describe("Gauges page", () => {
       saved.data.vector = undefined;
       saved.data.frames = [{ id: `${"a".repeat(64)}.png`, name: "1.png" }, { id: `${"b".repeat(64)}.png`, name: "2.png" }];
       renderPage(b);
-      const mine = await screen.findByRole("region", { name: "Saved in your library" });
+      const mine = await screen.findByRole("region", { name: "Your gauges" });
       await user.click(await within(mine).findByRole("button", { name: /Saved ring/ }));
       const details = await screen.findByRole("complementary", { name: "Gauge details" });
       return { user, add: within(details).getByRole("button", { name: "Add to canvas" }) as HTMLButtonElement, details };

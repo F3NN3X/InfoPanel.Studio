@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import type { LibraryAction } from "@/lib/my-library/model";
 import type { ThemeScope } from "./theme-editor-model";
+import type { WidgetsAction } from "./widgets-tab";
 
 /**
  * Where a `↗` link, an inheritance chip's "Edit … ↗" or a status bar item
@@ -35,6 +36,8 @@ export interface NavTarget {
   profileId?: string;
   /** Library: what to do once it is open (Clean up, Remove unused files…, Update all older versions, Select mode). */
   libraryAction?: LibraryAction;
+  /** Widgets: what to do once the tab is open (the palette's Import a gauge, Older versions, View where they are). `gauges` is an alias for the Gauges tab. */
+  widgetsAction?: WidgetsAction;
 }
 
 /**

@@ -1,10 +1,9 @@
 /**
- * The Gauges page (spec §5): browse what is on your screens, the presets and My library's gauges, and edit
- * one (the editor's own header carries the way back); lazily loaded by studio-view.
+ * The Gauges tab of the Widgets page (spec §5): your gauges (the older versions folded under a link), the presets, the
+ * placed-gauges line and its table, and the editor for one (its own header carries the way back, and the tab pair is not there
+ * while it is open); a lazy chunk inside the Widgets page.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Upload } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { addGaugeZone, type StudioBridge } from "@/components/library/library-actions";
 import { dropLibraryItem } from "@/components/library/library-drop";
 import { useMyLibrary } from "@/components/library/use-my-library";
@@ -21,17 +20,22 @@ import type { ThemeTokens } from "@/lib/theme";
 import { useViewportBelow } from "@/hooks/use-viewport-below";
 import { PaneSheet } from "@/components/studio/pane-sheet";
 import { NARROW_PAGE_WIDTH } from "@/components/studio/studio-layout";
+import { ContextTip } from "@/components/studio/context-tip";
+import { GAUGES_TIP_KEY } from "@/components/studio/quick-tips";
+import { openImportDoor } from "@/components/studio/file-doors";
+import type { WidgetsAction, WidgetsTab } from "@/components/studio/widgets-tab";
+import { WidgetsHeader } from "@/components/widgets-page/widgets-header";
 import { LIBRARY_MIME, setActiveLibraryDrag } from "@/lib/my-library/drag";
 import { CanvasDropPill } from "./canvas-drop-pill";
 import { gaugeDragItem, startGaugeDrag } from "./gauge-drag";
 import { gaugeActions, gaugeMenuEntries, libraryMenuHandlers } from "./gauge-actions";
-import { GaugeDetail, EmptyDetail } from "./gauge-detail";
+import { GaugeDetail } from "./gauge-detail";
 import { GaugeEditor, type EditorHandle } from "./gauge-editor";
-import { openImportDoor } from "@/components/studio/file-doors";
-import { BarFill, BarTitle, PageBar } from "@/components/studio/page-bar";
 import { downloadFrames, downloadSpec } from "./gauge-files";
 import { GaugesBrowse, type GaugeSection } from "./gauges-browse";
-import { OnScreens, opensOnCanvas } from "./on-screens";
+import { groupGauges, olderName, olderOf } from "./older-versions";
+import { OlderVersionsDialog } from "./older-versions-dialog";
+import { OnScreens, opensOnCanvas, PlacedLine } from "./on-screens";
 import { saveGauge } from "./save-gauge";
 import { useGaugeKeys } from "./use-gauge-keys";
 import { useLibraryGauges } from "./use-library-gauges";
@@ -52,12 +56,14 @@ export interface GaugesPageProps {
   onOpenRule: (ruleId: string) => void;
   /** The preview sensor picker's "Open data explorer". */
   onOpenSources: () => void;
+  /** What the shared header needs from the Widgets page: its count, the tab switch and its package import. */
+  chrome: { widgets: number; onTab: (tab: WidgetsTab) => void; onImportWidget: () => void };
+  /** A link's action for this tab (Older versions, View where they are); `onRequestHandled` clears it. */
+  request?: { action?: WidgetsAction; seq: number };
+  onRequestHandled: () => void;
 }
 
-/** Presets shown before "Show all". */
-const PRESETS_AT_FIRST = 12;
-
-export default function GaugesPage({ bridge: studio, theme, initial, onOpened, onShowCanvas, onOpenZone, onOpenRule, onOpenSources }: GaugesPageProps) {
+export default function GaugesPage({ bridge: studio, theme, initial, onOpened, onShowCanvas, onOpenZone, onOpenRule, onOpenSources, chrome, request, onRequestHandled }: GaugesPageProps) {
   const toast = useToast();
   const lib = useMyLibrary(studio.config);
   const library = useLibraryGauges(lib.items);
@@ -86,8 +92,20 @@ export default function GaugesPage({ bridge: studio, theme, initial, onOpened, o
   // Every screen and page, not only the one on the canvas (B3).
   const onScreens = useMemo(() => configGauges(studio.config), [studio.config]);
   const rings = useMemo(() => configRings(studio.config), [studio.config]);
-  const all = useMemo(() => [...presets, ...onScreens, ...library.entries], [presets, onScreens, library.entries]);
+  // The library's older versions are not gauges of their own: they fold under a link (and stay findable by key, for a link to one).
+  const groups = useMemo(() => groupGauges(library.entries, library.itemOf), [library]);
+  const all = useMemo(() => [...presets, ...onScreens, ...groups.yours, ...groups.older.map((o) => o.entry)], [presets, onScreens, groups]);
   const selected = all.find((e) => e.key === selectedKey) ?? null;
+  /** The placed gauges' table is behind "View where they are". */
+  const [whereOpen, setWhereOpen] = useState(false);
+  /** The older versions list: every gauge's (null) or one gauge's (its key); undefined = closed. */
+  const [olderFor, setOlderFor] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (request?.action === "where") setWhereOpen(true);
+    else if (request?.action === "older-versions") setOlderFor(null);
+    else return;
+    onRequestHandled();
+  }, [request?.seq]);
 
   const openEditor = (open: EditorOpen) => setEditor(openSession(open));
   // An image sequence placed on a page is edited on the canvas, not here.
@@ -109,8 +127,18 @@ export default function GaugesPage({ bridge: studio, theme, initial, onOpened, o
   }, [initial, all, lib.loading, lib.items]);
 
   const sections: GaugeSection[] = [
-    { id: "presets", title: "Presets", note: "customizing one makes your own copy", entries: presets, limit: PRESETS_AT_FIRST, empty: "No presets." },
-    { id: "library", title: "Saved in your library", entries: library.entries, empty: "Nothing saved yet. Customize a preset, or save a gauge from the editor." },
+    {
+      id: "library",
+      title: "Your gauges",
+      entries: groups.yours,
+      trailing: groups.older.length > 0 && (
+        <button type="button" onClick={() => setOlderFor(null)} className="rounded-ui-sm text-caption text-ui-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent">
+          {groups.older.length} older version{groups.older.length === 1 ? "" : "s"}
+        </button>
+      ),
+      empty: "Nothing saved yet. Customize a preset, or save a gauge from the editor.",
+    },
+    { id: "presets", title: "Start from a preset", note: "customizing one makes your own copy", entries: presets, row: true, empty: "No presets." },
   ];
 
   const addToCanvas = (e: GaugeEntry) => {
@@ -132,6 +160,21 @@ export default function GaugesPage({ bridge: studio, theme, initial, onOpened, o
     const failed = (err: Error) => toast(`Not duplicated: ${err.message}`);
     if (item) return void lib.duplicate(item).then((copy) => copy && done(`library:${copy.id}`), failed);
     if (e.gauge || e.files) void saveGauge({ name: `${e.name} copy`, gauge: e.gauge, from: e }).then((copy) => done(`library:${copy.id}`), failed);
+  };
+
+  // An older version duplicated is the way back: the copy is a gauge of its own, not one more older version (no `backupOf`).
+  const restore = (e: GaugeEntry) => {
+    const item = library.itemOf(e.key);
+    if (!item) return;
+    const failed = (err: Error) => toast(`Not restored: ${err.message}`);
+    void lib.duplicate(item).then(async (copy) => {
+      if (!copy) return;
+      const { backupOf: _kept, ...meta } = copy.meta ?? {};
+      await lib.update(copy, { name: `${olderName(e.name)} (restored)`, meta });
+      lib.refresh();
+      setSelectedKey(`library:${copy.id}`);
+      toast(`Saved ${olderName(e.name)} as a new gauge`);
+    }, failed);
   };
 
   const exportEntry = (e: GaugeEntry) => {
@@ -181,22 +224,32 @@ export default function GaugesPage({ bridge: studio, theme, initial, onOpened, o
     const next = name?.trim();
     if (item && next && next !== item.name) lib.rename(item, next);
   };
-  const menuEntries = (e: GaugeEntry) =>
-    gaugeMenuEntries(actionsOf(e), libraryMenuHandlers(library.itemOf(e.key), { onRename: () => startRename(e), onDelete: () => askRemove(e) }));
+  const ownHandlers = (e: GaugeEntry) => libraryMenuHandlers(library.itemOf(e.key), { onRename: () => startRename(e), onDelete: () => askRemove(e) });
+  const menuEntries = (e: GaugeEntry) => gaugeMenuEntries(actionsOf(e), ownHandlers(e));
 
-  const detail = (entry: GaugeEntry, sheet: boolean) => (
-    <GaugeDetail key={entry.key} entry={entry} sheet={sheet} copies={library.itemOf(entry.key)?.copies.length} scope={scope} actions={actionsOf(entry)} onOpenSources={onOpenSources} />
-  );
+  const detail = (entry: GaugeEntry, sheet: boolean) => {
+    const own = ownHandlers(entry);
+    return (
+      <GaugeDetail
+        key={entry.key}
+        entry={entry}
+        sheet={sheet}
+        copies={library.itemOf(entry.key)?.copies.length}
+        older={{ count: olderOf(groups.older, entry).length, onOpen: () => setOlderFor(entry.key) }}
+        scope={scope}
+        actions={actionsOf(entry)}
+        onRename={own.onRename}
+        onDelete={own.onDelete}
+        onOpenSources={onOpenSources}
+      />
+    );
+  };
 
+  const placed = onScreens.length + rings.length;
   const onYourScreens = (
     <section aria-label="On your screens" className="mb-8">
-      <div className="flex items-baseline gap-2">
-        <h2 className="text-body font-medium text-ui-1">On your screens</h2>
-        {onScreens.length + rings.length > 0 && <span className="text-caption text-ui-3">{onScreens.length + rings.length}</span>}
-      </div>
-      {onScreens.length + rings.length === 0 ? (
-        <p className="mt-3 rounded-ui-lg border border-dashed border-ui-strong px-4 py-5 text-center text-caption text-ui-3">No gauges on your screens yet. Pick one below and use Add to canvas.</p>
-      ) : (
+      <PlacedLine count={placed} open={whereOpen} onToggle={() => setWhereOpen((o) => !o)} />
+      {placed > 0 && whereOpen && (
         <div className="mt-3">
           <OnScreens
             gauges={onScreens}
@@ -216,6 +269,8 @@ export default function GaugesPage({ bridge: studio, theme, initial, onOpened, o
     </section>
   );
 
+  const olderEntry = olderFor ? all.find((e) => e.key === olderFor) : undefined;
+
   return (
     <div
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-ui-app font-ui"
@@ -226,18 +281,14 @@ export default function GaugesPage({ bridge: studio, theme, initial, onOpened, o
       }}
     >
       {!editor && (
-        <PageBar>
-          <BarTitle title="Gauges" note={`${presets.length} presets · ${onScreens.length + rings.length} on your screens · ${library.entries.length} saved`} />
-          <BarFill />
-          <div className="flex items-center gap-2">
-            <Button icon={<Upload strokeWidth={1.5} />} onClick={() => openImportDoor()}>
-              Import
-            </Button>
-            <Button variant="primary" icon={<Plus strokeWidth={1.5} />} onClick={() => openEditor(newGaugeOpen())}>
-              New gauge
-            </Button>
-          </div>
-        </PageBar>
+        <WidgetsHeader
+          tab="gauges"
+          onTab={chrome.onTab}
+          counts={{ widgets: chrome.widgets, gauges: presets.length + groups.yours.length }}
+          onImportWidget={chrome.onImportWidget}
+          onImportGauge={() => openImportDoor()}
+          onNew={() => openEditor(newGaugeOpen())}
+        />
       )}
       {editor ? (
         <GaugeEditor key={editor.id} ref={editorRef} bridge={bridge} open={editor.open} editorId={editor.id} theme={theme} onBack={closeEditor} onSaved={lib.refresh} onOpenRule={onOpenRule} onOpenSources={onOpenSources} />
@@ -249,20 +300,32 @@ export default function GaugesPage({ bridge: studio, theme, initial, onOpened, o
                 {lib.error}
               </div>
             )}
-            <GaugesBrowse head={onYourScreens} sections={sections} selectedKey={selected?.key ?? null} p={clock} scope={scope} onSelect={(e) => setSelectedKey(e.key)} onOpen={(e) => openEditor(editorOpenOf(e))} onDragStart={(e, dt) => startGaugeDrag(dt, e, library.itemOf(e.key))} onMenu={(entry, x, y) => setMenu({ entry, x, y })} onRemove={askRemove} renamingKey={renameKey} onRenamed={renamed} />
+            <GaugesBrowse
+              foot={onYourScreens}
+              tip={<ContextTip text="Select a gauge to see it here. Double-click one to edit it." storageKey={GAUGES_TIP_KEY} />}
+              sections={sections}
+              selectedKey={selected?.key ?? null}
+              p={clock}
+              scope={scope}
+              onSelect={(e) => setSelectedKey(e.key)}
+              onOpen={(e) => openEditor(editorOpenOf(e))}
+              onDragStart={(e, dt) => startGaugeDrag(dt, e, library.itemOf(e.key))}
+              onMenu={(entry, x, y) => setMenu({ entry, x, y })}
+              onRemove={askRemove}
+              renamingKey={renameKey}
+              onRenamed={renamed}
+            />
           </div>
-          {selected ? (
-            narrow ? (
+          {selected &&
+            (narrow ? (
               <PaneSheet label="Gauge details" onClose={() => setSelectedKey(null)}>
                 {detail(selected, true)}
               </PaneSheet>
             ) : (
               detail(selected, false)
-            )
-          ) : (
-            !narrow && <EmptyDetail />
-          )}
+            ))}
           {menu && <ContextMenu x={menu.x} y={menu.y} entries={menuEntries(menu.entry)} onClose={() => setMenu(null)} />}
+          <OlderVersionsDialog open={olderFor !== undefined} onClose={() => setOlderFor(undefined)} versions={olderOf(groups.older, olderEntry)} forName={olderEntry?.name} onOpen={(e) => openEditor(editorOpenOf(e))} onDuplicate={restore} />
           <RemoveItemDialog item={confirmRemove} onClose={() => setConfirmRemove(null)} onRemove={remove} verb="Delete" />
           {dragging && <CanvasDropPill onShowCanvas={onShowCanvas} />}
         </div>

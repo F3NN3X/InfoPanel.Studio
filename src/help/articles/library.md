@@ -6,7 +6,7 @@ related: [assets, gauges, import, themes]
 verified: 1.3.1-beta.8
 ---
 
-Everything you can reuse is here, yours and the built-in ones: Widget styles, Panels, gauges, images, videos, fonts, components, InfoPanel profiles, screen templates and InfoPanel templates. Gauges are built and edited in their own view, **Gauges** on the rail. Themes, saved themes and colors are in **Theme** (see [Themes](themes)), and the island's theme in the island settings (see [Dynamic Island and alerts](island-alerts)); the sidebar ends with a row, **Themes, saved themes and colors are in Theme →**, that opens Theme.
+Everything you can reuse is here, yours and the built-in ones: Widget styles, Panels, gauges, images, videos, fonts, components, InfoPanel profiles, screen templates and InfoPanel templates. Gauges are built and edited on the **Gauges** tab of **Widgets**. Themes, saved themes and colors are in **Theme** (see [Themes](themes)), and the island's theme in the island settings (see [Dynamic Island and alerts](island-alerts)); the sidebar ends with a row, **Themes, saved themes and colors are in Theme →**, that opens Theme.
 
 Open **Library** in the sidebar. It opens on **All yours**, then on the collection you used last. The header has search and **Add files…**, which opens the Import door (see [Importing and exporting](import)). Under it the toolbar shows the collection's name and count, **Grid** and **Shelves**, **Filter**, **Canvas files**, **Clean up**, a sort and **Select**, with a line about the collection beneath.
 

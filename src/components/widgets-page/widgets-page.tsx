@@ -1,4 +1,4 @@
-// The Widgets page (Phase 5b; sidebar between Library and Gauges, built like Gauges: browse and a builder view). Browse lists the
+// The Widgets page (Phase 5b; sidebar between Library and Alerts, with a Widgets / Gauges tab pair: browse and a builder view). Browse lists the
 // user widgets the server holds (/api/widgets: Yours, saved from the builder here; Imported, from a package file) and the
 // built-ins; Import reads a package (.zip), the validator's errors shown in plain words before anything is stored; Export writes
 // one. The builder edits recipes and stores them through the same route. A lazy studio chunk: nothing here is in the kiosk entry.
@@ -7,9 +7,12 @@
 // asks this server obeys them, kiosks on other devices included.
 // An open recipe closes, and its unsaved changes are discarded, only after the page has asked (Phase B1, G13).
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Plus, Download, X } from "lucide-react";
+import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { BarFill, BarTitle, PageBar } from "@/components/studio/page-bar";
+import { openImportDoor } from "@/components/studio/file-doors";
+import type { WidgetsAction, WidgetsTab } from "@/components/studio/widgets-tab";
+import type { GaugesPageProps } from "@/components/gauges/gauges-page";
+import { useGaugeCount } from "@/components/gauges/use-gauge-count";
 import { WidgetStage } from "@/components/studio/add-preview";
 import { moduleItem } from "@/components/studio/add-catalog";
 import { ALL_MODULES, type ModuleMeta } from "@/components/studio/studio-modules";
@@ -44,8 +47,12 @@ import { amend, commit, historyOf, redo, undo } from "./history";
 import { START, whyNoStart } from "./start-points";
 import { storedValues } from "./recipe-preview";
 import { WidgetDetail, type WidgetDetailProps } from "./widget-detail";
+import { WidgetsHeader } from "./widgets-header";
 import { WidgetsBrowse, type BuiltInEntry } from "./widgets-browse";
 import { counts, isUnsaved, kindLine, screensLine, shown, trustOf, usesOf, type UserWidget, type WidgetFilter } from "./widgets-model";
+
+/** The Gauges tab (A7), loaded when the page first shows it: a lazy chunk inside the Widgets page, not part of the studio entry. */
+const GaugesPage = lazy(() => import("@/components/gauges/gauges-page"));
 
 /** The builder comes with its first open. */
 const Builder = lazy(() => import("./builder").then((m) => ({ default: m.Builder })));
@@ -92,6 +99,14 @@ export interface WidgetsPageProps {
   onOpenSources: () => void;
   /** Bumped when the sidebar's Widgets is picked again: the page goes back to browse (open recipes stay open). */
   home?: number;
+  /** The tab on show (the one last used), and the tab pair's way to change it. */
+  tab: WidgetsTab;
+  onTab: (tab: WidgetsTab) => void;
+  /** A link's action for this page (the palette's Import a widget package…, Import a gauge…, Older versions, View where they are); cleared once taken. */
+  request?: { action?: WidgetsAction; seq: number };
+  onRequestHandled: () => void;
+  /** What the Gauges tab needs from the studio. */
+  gauges: Pick<GaugesPageProps, "theme" | "initial" | "onOpened" | "onShowCanvas" | "onOpenZone" | "onOpenRule">;
 }
 
 /** A recipe's card line: its description's first words. */
@@ -150,7 +165,7 @@ interface Replacing {
   incoming: { name: string; version: string };
 }
 
-export default function WidgetsPage({ bridge, appearance, pageStyle, onShowEdit, onOpenSources, home }: WidgetsPageProps) {
+export default function WidgetsPage({ bridge, appearance, pageStyle, onShowEdit, onOpenSources, home, tab, onTab, request, onRequestHandled, gauges }: WidgetsPageProps) {
   const presetMap = useWidgetPresets();
   const [user, setUser] = useState<UserWidget[]>([]);
   const [notice, setNotice] = useState<string>();
@@ -168,6 +183,9 @@ export default function WidgetsPage({ bridge, appearance, pageStyle, onShowEdit,
   const [active, setActive] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const gaugeCount = useGaugeCount(tab === "widgets");
+  /** "Import a widget package…" asked for from the Gauges tab: the Widgets tab holds the file input, so it opens once that tab shows. */
+  const [pickPackage, setPickPackage] = useState(false);
   const toast = bridge.toast;
   // the studio's zone keys (Del, Ctrl+D, arrows …) would act on the screen hidden behind this page, as on Library and Gauges (B17)
   useHoldZoneShortcuts();
@@ -207,6 +225,8 @@ export default function WidgetsPage({ bridge, appearance, pageStyle, onShowEdit,
   const visible = user.filter((w) => (thirdParty || w.kind !== "code") && shown(w, filter, query));
   const builtIns: BuiltInEntry[] = BUILT_INS.filter((m) => shown({ kind: "recipe", yours: false, name: m.title }, "all", query)).map((m) => ({ id: m.id, name: m.title, icon: m.icon, presets: builtinPresets(m, presetMap).length }));
   const c = counts(user.filter((w) => thirdParty || w.kind !== "code"), BUILT_INS.length);
+  /** The Widgets tab's count: built-ins, yours and imported. */
+  const widgetCount = BUILT_INS.length + c.yours + user.filter((w) => !w.yours && (thirdParty || w.kind !== "code")).length;
   const setThirdParty = (on: boolean) =>
     void writeSwitches({ on }).then(async (why) => {
       if (why) return toast(`Not switched: ${why}`);
@@ -389,6 +409,38 @@ export default function WidgetsPage({ bridge, appearance, pageStyle, onShowEdit,
     }
   };
 
+  // What a link asked of this page: a widget package picked, or one of the Gauges tab's (it takes the same request when it mounts).
+  useEffect(() => {
+    if (!request?.action) return;
+    if (request.action === "import-widget") {
+      fileInput.current?.click();
+      onRequestHandled();
+    } else if (request.action === "import-gauge") {
+      openImportDoor();
+      onRequestHandled();
+    }
+  }, [request?.seq]);
+  useEffect(() => {
+    if (pickPackage && tab === "widgets" && !draft) {
+      setPickPackage(false);
+      fileInput.current?.click();
+    }
+  }, [pickPackage, tab, draft]);
+
+  if (tab === "gauges")
+    return (
+      <Suspense fallback={<div className="flex-1 bg-ui-app" />}>
+        <GaugesPage
+          {...gauges}
+          bridge={bridge}
+          onOpenSources={onOpenSources}
+          chrome={{ widgets: widgetCount, onTab, onImportWidget: () => (setPickPackage(true), onTab("widgets")) }}
+          request={request}
+          onRequestHandled={onRequestHandled}
+        />
+      </Suspense>
+    );
+
   if (draft)
     return (
       <Suspense fallback={<div className="flex-1 bg-ui-app" />}>
@@ -506,28 +558,26 @@ export default function WidgetsPage({ bridge, appearance, pageStyle, onShowEdit,
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-ui-app font-ui">
-      <PageBar>
-        <BarTitle title="Widgets" note={`${BUILT_INS.length} built-in · ${c.yours} yours · ${user.filter((w) => !w.yours && (thirdParty || w.kind !== "code")).length} imported`} />
-        <BarFill />
-        <Button icon={<Download strokeWidth={1.5} />} onClick={() => fileInput.current?.click()}>
-          Import
-        </Button>
-        <input
-          ref={fileInput}
-          type="file"
-          accept=".zip,application/zip"
-          aria-label="Import a widget package"
-          className="sr-only"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = "";
-            if (f) void importFile(f);
-          }}
-        />
-        <Button variant="primary" icon={<Plus strokeWidth={1.5} />} onClick={() => open(newRecipe("New widget", taken()))}>
-          New widget
-        </Button>
-      </PageBar>
+      <WidgetsHeader
+        tab="widgets"
+        onTab={onTab}
+        counts={{ widgets: widgetCount, gauges: gaugeCount }}
+        onImportWidget={() => fileInput.current?.click()}
+        onImportGauge={() => openImportDoor()}
+        onNew={() => open(newRecipe("New widget", taken()))}
+      />
+      <input
+        ref={fileInput}
+        type="file"
+        accept=".zip,application/zip"
+        aria-label="Import a widget package"
+        className="sr-only"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) void importFile(f);
+        }}
+      />
       <div className="relative flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           {unsaved.length > 0 && (

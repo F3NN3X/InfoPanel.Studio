@@ -10,7 +10,7 @@ Browse every widget, build your own from Studio's blocks, and bring in widgets o
 
 ## What the page shows
 
-**Widgets** in the sidebar opens the page. Its title counts the built-in widgets, the ones that are yours and the imported ones. **Search** matches names, and the chips **All**, **Recipes**, **Code** and **Yours** narrow the list. It has three sections:
+**Widgets** in the sidebar opens the page. It has two tabs, **Widgets** and **Gauges** (see [Gauges](gauges)), each with a count; the page opens on the one you used last. The Widgets count is the built-in widgets, the ones that are yours and the imported ones. The **⋯** menu next to **New widget** has **Import a widget package…** and **Import a gauge…**. **Search** matches names, and the chips **All**, **Recipes**, **Code** and **Yours** narrow the list. It has three sections:
 
 - **Yours**: recipes you built here.
 - **Imported**: widget packages you brought in from a file.
@@ -29,7 +29,7 @@ Both kinds are rows in [Add](studio#add) after the built-in ones, with their pre
 
 ## Import and export
 
-**Import** takes a widget package, a `.zip`. Studio checks it before it stores anything and, if it is refused, lists what is wrong in plain words and which file. When the widget is already installed, Studio asks first and shows both versions: **Replace** or **Keep the installed one**. The same files again change nothing, a signed package is never replaced by another of the same version, and a replaced recipe stays in **Yours** if you made it. **Export** in a widget's details (or in the builder) writes the package back out as `<name>-<version>.widget.zip`, to share or to keep; in the builder it saves your edits first. A package is at most 512 KB.
+**Import a widget package…**, in the header's **⋯** menu, takes a widget package, a `.zip`. Studio checks it before it stores anything and, if it is refused, lists what is wrong in plain words and which file. When the widget is already installed, Studio asks first and shows both versions: **Replace** or **Keep the installed one**. The same files again change nothing, a signed package is never replaced by another of the same version, and a replaced recipe stays in **Yours** if you made it. **Export** in a widget's details (or in the builder) writes the package back out as `<name>-<version>.widget.zip`, to share or to keep; in the builder it saves your edits first. A package is at most 512 KB.
 
 ## The builder
 
