@@ -10,7 +10,7 @@ Build profiles for InfoPanel itself: its own item kinds and sensor bindings, ope
 
 ## Finding a profile
 
-InfoPanel profiles are listed in [Screens](profiles#managing-screens) with your other screens, and each card has an **InfoPanel** tag. **InfoPanel** in the **Show** filter lists only them. **Import .infopanel** in the Screens toolbar brings in an .infopanel file as a new screen. **Open** on a profile's card opens it in **Edit**, the same view that edits a grid screen, with the same rail, left panel and inspector.
+InfoPanel profiles are listed in [Screens](profiles#managing-screens) with your other screens, and each card has an **InfoPanel** tag. **InfoPanel** in the **Show** menu lists only them. **Import .infopanel** in the **⋯** menu of the Screens bar brings in an .infopanel file as a new screen. **Open** on a profile's card opens it in **Edit**, the same view that edits a grid screen, with the same rail, left panel and inspector.
 
 Profiles you saved to the [Library](library) that aren't on a screen yet are in the Library's **InfoPanel profiles**. **Edit profile** there brings one in as a new screen and opens it.
 

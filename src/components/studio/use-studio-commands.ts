@@ -207,7 +207,13 @@ export function useStudioCommands({
       case "export":
         return openExportSheet();
       case "import":
-        return openImportDoor();
+        return openImportDoor(action.prefer ? { prefer: action.prefer } : undefined);
+      case "copy-kiosk-link":
+        return void import("./screens/palette-actions").then((m) => m.copyKioskAddress(toast));
+      case "screen-always-open":
+        return void import("./screens/palette-actions").then((m) => m.alwaysOpen(setConfig, config, action.id, toast));
+      case "screen-move":
+        return void import("./screens/palette-actions").then((m) => m.moveScreen(setConfig, action.id, action.by));
       case "new-infopanel":
         return openNewInfoPanel();
       case "undo":

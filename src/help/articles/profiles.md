@@ -12,23 +12,21 @@ A screen (profile) is a design for one display size. Its grid decides where widg
 
 Open **Screens** from the sidebar, from **Manage screens…** or **Screen settings…** (Screens on the screen you are editing) in the screen name's list, or from a size link.
 
-- Each screen is a card: a small picture of it, its name, a kind badge and a line such as `1920×550 · 3 pages · grid 12 × 6`. The badge says **Studio**, **InfoPanel** (the screen is one InfoPanel profile) or **Mixed** (both). An InfoPanel screen is drawn live; the others show a screenshot of the first page. The screenshot of the screen you are editing updates a couple of seconds after you stop editing and when you save. The others are drawn in the background the first time. Screenshots are kept in this browser only, so a new browser draws them again.
+- Each screen is a card: a small picture of it, its name, any badges and a line such as `1920 × 550 · 3 pages`. A screen made here has no kind badge; **InfoPanel** marks a screen that is one InfoPanel profile and **Mixed** one that has both kinds of page. An InfoPanel screen is drawn live; the others show a screenshot of the first page. The screenshot of the screen you are editing updates a couple of seconds after you stop editing and when you save. The others are drawn in the background the first time. Screenshots are kept in this browser only, so a new browser draws them again.
 - Click a card to select it; its details open on the right. Clicking a card doesn't change which screen your displays show. **Open** on a card (or in the panel) opens the screen in Edit, whether it is a grid or one InfoPanel profile.
-- **Search** finds a screen by name, kind or size (`1920x480` works). **All**, **Studio** and **InfoPanel** narrow the list; a Mixed screen shows under both, and the profiles saved in your Library show under InfoPanel. **Sort** by last edited (the default), name, size or your own order. Last edited starts counting from the first edit you make in this version, so older screens come last until you change them.
+- **Search** finds a screen by name, kind or size (`1920x480` works). The **Show** menu next to the sort narrows the list to **All**, **Studio** or **InfoPanel** screens; a Mixed screen shows under both. It appears once you have an InfoPanel screen. **Sort** by last edited (the default), name, size or your own order. Last edited starts counting from the first edit you make in this version, so older screens come last until you change them.
 - Badges: **Default** marks the screen the app opens on and **Default · best fit** the one the window picks when no screen is chosen (see [Which screen opens](profiles#which-screen-opens)). **On 2 displays** means displays show that screen right now, and leads to their card. Default is what you chose; On is what is on the displays at this moment.
-- **New** opens the **New screen** page in place of the cards: the screen templates beside a panel with the preview, size, variant and name (see [Screen templates](profiles#screen-templates)), and above them **Blank grid**, **The sample layout**, **An InfoPanel profile** and **Import a file**.
-- **Import .infopanel** brings in an InfoPanel profile file as a new screen and opens it.
-- **Import…** opens the Import door (see [Importing and exporting](import)); a `.json` file saved with **Export screen** becomes a new screen with a name of its own if one is already taken.
-- **Saved in your Library** lists InfoPanel profiles saved in My library that no screen uses yet. **Place** makes one a new screen and opens it. A saved card can also be duplicated, renamed or removed, from its footer or its **⋯** menu. Removing asks first and can't be undone with Ctrl+Z, but a file that any screen still uses is kept.
-- Right-click a card for the same menu as its **⋯** button. A screen card's menu has:
-  - **Open**, the same as the card's **Open** button;
-  - **Rename**;
-  - **Duplicate**, which adds "‹name› copy" below it;
-  - **Always open this one**;
-  - **Move earlier** and **Move later**, which set the order that **Your order** sorts by;
-  - **Copy kiosk link**;
-  - **Export screen**, which opens the Export & back up sheet on that screen;
+- The list is a grid of cards or, with the **List** button, rows. A row also shows the widget count and a small map of each page (two pages or more) that opens Edit on that page, and the grid cards leave both out.
+- **New screen**, the one button in the bar, opens the **New screen** page in place of the cards: the screen templates beside a panel with the preview, size, variant and name (see [Screen templates](profiles#screen-templates)), and above them **Blank grid**, **The sample layout**, **An InfoPanel profile** and **Import a file**.
+- The **⋯** next to it in the bar has **Import**, **Import .infopanel** and **Export & back up…**. **Import .infopanel** brings in an InfoPanel profile file as a new screen and opens it. **Import** opens the Import door (see [Importing and exporting](import)); a `.json` file saved with **Export** on a screen becomes a new screen with a name of its own if one is already taken. All three are also in Ctrl K. A screen list with no screens has **New screen** and **Import .infopanel** buttons.
+- **Backups**, under the list, says how many InfoPanel profiles saved in My library no screen uses yet, and how many of those are backups (`2 saved (1 backup)`). It opens them in **Library › InfoPanel profiles**, where you place one as a new screen, duplicate it, rename it (its name field) or remove it. Removing asks first and can't be undone with Ctrl+Z, but a file that any screen still uses is kept.
+- Right-click a card for the same menu as its **⋯** button. A screen card's menu, in four groups, has:
+  - **Open**, the same as the card's **Open** button, and **Show on display**;
+  - **Rename**, **Duplicate**, which adds "‹name› copy" below it, and **Export**, which opens the Export & back up sheet on that screen;
+  - **Screen settings…** and **More**: **Use on touch panel** in the desktop app, **Always open this one**, **Move earlier** and **Move later** (which set the order that **Your order** sorts by) and **Copy kiosk link**;
   - **Delete**, which is off for your last screen.
+
+  **Always open this one**, **Move earlier**, **Move later** and **Copy kiosk link** are in Ctrl K too, for each screen.
 
   Delete asks first and says what goes with the screen: its pages, widgets and InfoPanel canvases, and whether the app opens on it or kiosks show it. Deleting the screen the app opens on makes the app open on the best fit. Afterwards the **Undo** in the message, or Ctrl+Z, brings the screen back with its InfoPanel canvases.
 
@@ -112,20 +110,18 @@ To set up a display on InfoPanel, add a web page profile and paste the link as i
 
 ## Displays
 
-**Displays**, on the left of **Screens**, has one card per display, online or not. A named display shows up the first time its link opens. Each card has:
+**Displays**, on the left of **Screens**, has one row per display, online or not. A named display shows up the first time its link opens. Each row has:
 
-- Its name. The kiosk on this PC with no display name is **This PC**; another one without a name is **Kiosk · its address**. A touch panel's display has the panel's name.
-- Its state: **Live** with its address and how long it has been connected, or **Offline · seen 3 h ago**.
+- A small picture of the screen it shows, and its name with a **Live** or **Offline** badge. The kiosk on this PC with no display name is **This PC**; another one without a name is **Kiosk · its address**. A touch panel's display has the panel's name. Hover a row to see the kiosk's address.
+- One line under the name, such as `Touch ready · connected 9 h · cycling paused`: its touch panel's state (**Touch off**, **Touch needs driver**, **Touch not paired**, **Touch panel not connected** or **Touch ready**; a display on another device has none), how long it has been connected (or `last seen 3 h ago`), and whether the screen's pages cycle (`cycling every 30 s` or `cycling paused`, on every display showing it).
 - **Shows**: the screen, and while it's live the page. **Follow default** shows what **When the app opens** says; a screen from the list always shows that screen. If you delete the screen, the display goes back to following. Only a named display can be given a screen here.
-- **Cycling pages: every 30 s** or **Cycling pages: paused**: the screen's page cycling, on every display showing it.
-- **Touch**: its touch panel's state (**Off**, **Needs driver**, **Not paired**, **Panel not connected** or **Ready**) and **Set up touch**. See [Touch panels](touch). Displays on another device have no touch row.
-- **⋯**: the screen's rotation settings, dim, Dynamic Island, reload, and **Forget display**, which removes the card until its link opens again.
+- **⋯**: **Pause cycling** or **Resume cycling**, the screen's rotation settings, **Set up touch** (or **Identify** and **Calibrate…** for a ready panel; see [Touch panels](touch)), dim, Dynamic Island, reload, **Open kiosk view**, **Remove…** for a touch panel and **Forget display**, which removes the row until its link opens again.
 
-**Add a display** at the end has the kiosk address to open on a new display.
+**Add display**, beside the **Displays** heading, opens the kiosk address to open on a new display, with **Copy**, a note for using this PC's address from another device, and **Open kiosk view**. **Add display: copy the kiosk link** is in Ctrl K too.
 
 ## Show a screen on a display
 
-A screen's **⋯** menu has **Show on**, with every named display, and **Use on touch panel** in the desktop app. **On 1 display** on a screen's card leads to that display's card and lights it. A screen no display shows says **Not on a display · Show on…**. A screen's **Shown on** panel lists the displays set to it and has **Show on…** too. Only a kiosk on this PC shows its address.
+A screen's **⋯** menu has **Show on display**, with every named display, and **Use on touch panel** under **More** in the desktop app. **On 1 display** on a screen's card leads to that display's card and lights it. A screen no display shows says **Not on a display · Show on…**. A screen's **Shown on** panel lists the displays set to it and has **Show on…** too. Only a kiosk on this PC shows its address.
 
 A `?profile=` pin in a link still wins over everything else, then the display's screen, then a screen switched from **Live**, then **When the app opens**.
 

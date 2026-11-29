@@ -74,7 +74,6 @@ function view(over: Record<string, unknown> = {}) {
     onDuplicateProfile: vi.fn(),
     onRemoveProfile: vi.fn(),
     onUndo: vi.fn(),
-    onOpenSaved: vi.fn(),
     onNew: vi.fn(),
     updateProfile: vi.fn(),
     setConfig: vi.fn(),
@@ -102,9 +101,19 @@ function view(over: Record<string, unknown> = {}) {
 const live = () => screen.getByRole("region", { name: "Displays" });
 
 describe("Displays", () => {
-  it("still offers the kiosk address when no display is connected", () => {
-    view();
-    expect(within(live()).getByRole("region", { name: "Add a display" }).textContent).toContain("?kiosk=1");
+  it("still offers the kiosk address, from the Add display popover, when no display is connected", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    const props = view();
+    expect(within(live()).queryByRole("region", { name: "Add a display" })).toBeNull();
+    fireEvent.click(within(live()).getByRole("button", { name: "Add display" }));
+    const popover = await screen.findByRole("dialog");
+    expect(popover.textContent).toContain("?kiosk=1");
+    expect(popover.textContent).toContain("Open this address in a browser on the display");
+    fireEvent.click(within(popover).getByRole("button", { name: "Copy" }));
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining("/?kiosk=1"));
+    fireEvent.click(within(popover).getByRole("button", { name: "Open kiosk view" }));
+    expect(props.onOpenKioskView).toHaveBeenCalled();
   });
 
   it("has a card per kiosk and states only what the server reports", () => {
@@ -112,7 +121,7 @@ describe("Displays", () => {
     const cards = within(live()).getAllByRole("listitem");
     expect(cards).toHaveLength(2);
     expect(cards[0].textContent).toContain("Kiosk · 192.168.1.24");
-    expect(cards[0].textContent).toContain("Live · connected 2 h");
+    expect(cards[0].textContent).toContain("Connected 2 h · cycling every 30 s");
     expect(cards[1].textContent).toContain("wall");
     expect(live().textContent).not.toMatch(/browser|ethernet|wi-?fi/i);
   });
@@ -126,12 +135,27 @@ describe("Displays", () => {
     expect(api.postControl).toHaveBeenCalledWith("display", { action: "assign", display: "wall", screen: "p2" });
   });
 
-  it("pauses the screen's page cycling from the card, and can't on a one-page screen", () => {
+  it("pauses the screen's page cycling from the display's menu, and can't on a one-page screen", async () => {
     const state = { profiles: { p1: { rotating: true } } } as unknown as ControlState;
     view({ kiosks: [kiosk({}), kiosk({ id: "k2", profile: "p2", page: "c" })], control: state });
-    fireEvent.click(screen.getByRole("button", { name: "Cycling pages: every 30 s (Main)" }));
+    const [first, second] = within(live()).getAllByRole("listitem");
+    fireEvent.click(within(first).getByRole("button", { name: /^Display actions/ }));
+    expect(screen.getAllByRole("menuitem")[0].textContent).toBe("Pause cycling");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Pause cycling" }));
     expect(api.postControl).toHaveBeenCalledWith("rotate", { profile: "p1", state: "off" });
-    expect((screen.getByRole("button", { name: "One page (Desk)" }) as HTMLButtonElement).disabled).toBe(true);
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    fireEvent.click(within(second).getByRole("button", { name: /^Display actions/ }));
+    expect(screen.getByRole("menuitem", { name: "Pause cycling" }).getAttribute("aria-disabled")).toBe("true");
+    expect(second.textContent).not.toContain("cycling");
+  });
+
+  it("says in the line that the pages are paused, and offers Resume cycling", () => {
+    const state = { profiles: { p1: { rotating: false } } } as unknown as ControlState;
+    view({ kiosks: [kiosk({})], control: state });
+    expect(within(live()).getAllByRole("listitem")[0].textContent).toContain("Connected 2 h · cycling paused");
+    fireEvent.click(screen.getByRole("button", { name: /^Display actions/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Resume cycling" }));
+    expect(api.postControl).toHaveBeenCalledWith("rotate", { profile: "p1", state: "saved" });
   });
 
   it("opens the screen's settings on Rotation from the card menu, and keeps Forget display for a named one", () => {
@@ -147,7 +171,7 @@ describe("Displays", () => {
   it("gives an offline named display a card of its own: when it was seen, its screen and Forget in its menu", () => {
     view({ displays: [{ ...display, online: false, lastSeen: Date.now() - 3 * 3_600_000 }] });
     const card = within(live()).getAllByRole("listitem")[0];
-    expect(card.textContent).toContain("Offline · seen 3 h ago");
+    expect(card.textContent).toContain("Touch off · last seen 3 h ago");
     fireEvent.change(screen.getByLabelText("Screen for wall"), { target: { value: "p2" } });
     expect(api.postControl).toHaveBeenCalledWith("display", { action: "assign", display: "wall", screen: "p2" });
     fireEvent.click(screen.getByRole("button", { name: "Display actions, wall" }));
@@ -159,8 +183,9 @@ describe("Displays", () => {
     view({ kiosks: [kiosk({ address: "127.0.0.1" })] });
     const card = within(live()).getAllByRole("listitem")[0];
     expect(card.textContent).toContain("This PC");
-    fireEvent.click(within(card).getByRole("button", { name: "Set up touch" }));
-    expect(card.textContent).toContain("Touch panels need the InfoPanel Studio desktop app");
+    fireEvent.click(within(card).getByRole("button", { name: "Display actions, This PC" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Set up touch" }));
+    expect(screen.getByText(/Touch panels need the InfoPanel Studio desktop app/)).toBeTruthy();
     expect(desktop.openSettings).not.toHaveBeenCalled();
   });
 
@@ -169,9 +194,12 @@ describe("Displays", () => {
     desktop.view = touchView({ status: { status: "Disconnected" } });
     view({ kiosks: [kiosk({ address: "127.0.0.1", display: "panel-1" })], displays: [{ ...display, name: "panel-1", address: "127.0.0.1" }] });
     const card = within(live()).getAllByRole("listitem")[0];
-    await waitFor(() => expect(card.textContent).toContain("Panel not connected"));
+    await waitFor(() => expect(card.textContent).toContain("Touch panel not connected"));
+    // The touch part of the line keeps its state's tone: a panel that is gone reads as danger.
+    expect(card.querySelector('[data-touch-state="not-connected"]')?.className).toContain("text-ui-danger");
     expect(card.textContent).toContain("Left bar");
-    fireEvent.click(within(card).getByRole("button", { name: "Set up touch" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Display actions, Left bar" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Set up touch" }));
     expect(desktop.openSettings).toHaveBeenCalledWith("touch/setup");
     expect(JSON.parse(localStorage.getItem("infopanel.touch-intent") ?? "{}")).toMatchObject({ action: "setup", panel: "panel-1" });
   });
@@ -181,10 +209,17 @@ describe("Displays", () => {
     desktop.view = touchView({ status: { status: "Connected", interface: 0, report_len: 64, port: "USB-4.2" }, port: "USB-4.2" });
     view({ kiosks: [kiosk({ address: "127.0.0.1", display: "panel-1" })], displays: [{ ...display, name: "panel-1", address: "127.0.0.1" }] });
     const card = within(live()).getAllByRole("listitem")[0];
-    await waitFor(() => expect(card.textContent).toContain("Ready"));
-    fireEvent.click(within(card).getByRole("button", { name: "Touch panel actions, Left bar" }));
+    await waitFor(() => expect(card.textContent).toContain("Touch ready"));
+    fireEvent.click(within(card).getByRole("button", { name: "Display actions, Left bar" }));
+    expect(screen.queryByRole("menuitem", { name: "Set up touch" })).toBeNull();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Identify" }));
+    expect(desktop.openSettings).toHaveBeenCalledWith("touch/identify");
+    fireEvent.click(within(card).getByRole("button", { name: "Display actions, Left bar" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Calibrate…" }));
     expect(desktop.openSettings).toHaveBeenCalledWith("touch/calibrate");
+    fireEvent.click(within(card).getByRole("button", { name: "Display actions, Left bar" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove…" }));
+    expect(desktop.openSettings).toHaveBeenCalledWith("touch/remove");
   });
 
   it("counts a named display once however many browser tabs it has open", () => {
@@ -213,7 +248,7 @@ describe("Show on, from a screen", () => {
     localStorage.setItem("screens.list", "1");
     view({ kiosks: [kiosk({ display: "wall" })], displays: [display] });
     fireEvent.contextMenu(rowOf("Desk"), { clientX: 5, clientY: 5 });
-    fireEvent.click(screen.getByRole("menuitem", { name: "Show on" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Show on display" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "wall" }));
     expect(api.postControl).toHaveBeenCalledWith("display", { action: "assign", display: "wall", screen: "p2" });
   });
@@ -224,6 +259,7 @@ describe("Show on, from a screen", () => {
     view({ displays: [{ ...display, name: "panel-1", online: false, screen: "follow", shows: null }] });
     await waitFor(() => expect(within(live()).getAllByRole("listitem")[0].textContent).toContain("Left bar"));
     fireEvent.contextMenu(rowOf("Desk"), { clientX: 5, clientY: 5 });
+    fireEvent.click(screen.getByRole("menuitem", { name: "More" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Use on touch panel" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Left bar (touch)" }));
     expect(api.postControl).toHaveBeenCalledWith("display", { action: "assign", display: "panel-1", screen: "p2" });
@@ -234,7 +270,8 @@ describe("Show on, from a screen", () => {
     desktop.view = touchView({ status: { status: "Disconnected" } });
     view({ displays: [display] });
     fireEvent.contextMenu(rowOf("Desk"), { clientX: 5, clientY: 5 });
-    await waitFor(() => expect(screen.getByRole("menuitem", { name: "Use on touch panel" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: "More" })).toBeTruthy());
+    fireEvent.click(screen.getByRole("menuitem", { name: "More" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Use on touch panel" }));
     expect(screen.getByRole("menuitem", { name: "Left bar (touch)" }).getAttribute("aria-disabled")).toBe("true");
   });

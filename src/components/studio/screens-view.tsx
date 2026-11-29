@@ -1,26 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
-import { Maximize, PanelsTopLeft } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { PanelsTopLeft } from "lucide-react";
 import { StatusChip } from "@/components/ui/status-chip";
 import { useToast } from "@/components/ui/toast";
 import { postControl, type ControlState } from "@/lib/control";
 import { deleteLines, deletePlan } from "@/lib/screens/delete-plan";
-import { FILTERS, filterEntries, KIND_LABEL, savedEntries, screenEntries, screenKind, sortEntries, type ListFilter, type ListSort } from "@/lib/screens/list";
+import { FILTERS, filterEntries, screenEntries, screenKind, sortEntries, type ListFilter, type ListSort } from "@/lib/screens/list";
 import { moveProfile } from "@/lib/screens/order";
 import { withPlaceName } from "@/components/infopanel/edit/place-actions";
-import type { LibraryItem } from "@/lib/library";
 import { openExportSheet, openImportDoor } from "./file-doors";
 import { RenameInput } from "./rename-input";
 import { ScreenDetail } from "./screen-detail";
-import { AddDisplayCard } from "./screens/add-display-card";
+import { AddDisplay } from "./screens/add-display";
+import { BackupsRow } from "./screens/backups-row";
 import { DeleteDialog } from "./screens/delete-dialog";
 import { DisplayCard } from "./screens/display-card";
-import { displayEntries, distinctDisplays, onNoDisplay, screenPlaces, screensCountLine, screenSummary, showOnTargets } from "./screens/display-model";
-import { CARD_GRID, ListEmpty, ListSection } from "./screens/list-frame";
-import { NewScreenCard } from "./screens/new-screen-card";
+import { displayEntries, distinctDisplays, onNoDisplay, screenPlaces, screensCountLine, screenSize, screenSummary, showOnTargets } from "./screens/display-model";
+import { CARD_GRID, ListEmpty, ScreensEmpty } from "./screens/list-frame";
 import { aspectOf, Badge, ProfileCard } from "./screens/profile-card";
-import { SavedCard } from "./screens/saved-card";
 import { ScreenRow } from "./screens/screen-row";
 import { screenActions, showOnRows } from "./screens/screen-menu";
 import { ShowOnHint } from "./screens/show-on-hint";
@@ -64,8 +61,6 @@ interface ScreensViewProps
   onRemoveProfile: (id: string) => void;
   /** Undo the last step (the Undo on the delete toast). */
   onUndo: () => void;
-  /** A saved Library profile: place it as a screen and open it in Edit. */
-  onOpenSaved: (item: LibraryItem) => void;
   /** "+ New": the New page, on the screen kind. */
   onNew: () => void;
   /** A link to Screens that names a filter (the old InfoPanel view lands on InfoPanel); `seq` makes a repeat count. */
@@ -89,12 +84,13 @@ const TAGS = {
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
 /**
- * Screens (SPEC §8): the manager for every screen and InfoPanel profile, placed or saved in the Library. "Displays"
- * has a card for each display, online or not, with its touch panel; "Your screens" is a grid or a list you can search, filter (Show),
- * sort and reorder, with a card to start a new one. A card opens its screen in Edit; its menu has Screen settings…
- * (a drawer with size and fit, rotation, performance and the pages), Rename, Duplicate, Always open this one,
- * Move earlier and later, Show on a display or touch panel, Copy kiosk link, Export, Convert and Delete (a confirm that
- * names what goes, then an Undo).
+ * Screens (SPEC §8): the manager for every screen and InfoPanel profile. "Displays" has a compact row for each display,
+ * online or not, with its touch panel, and an Add display popover; "Your screens" is a grid or a list you can search, filter (Show),
+ * sort and reorder, with one Backups row for the profiles saved in the Library. The header has New screen and a ⋯ menu for
+ * Import, Import .infopanel and Export & back up. A card opens its screen in Edit; its menu has Open and Show on display,
+ * Rename, Duplicate and Export, Screen settings… (a drawer with size and fit, rotation, performance and the pages) and More
+ * (Use on touch panel, Always open this one, Move earlier and later, Copy kiosk link), then Delete (a confirm that names
+ * what goes, then an Undo).
  * The default screen is chosen in Settings › Dashboard.
  */
 export function ScreensView({
@@ -113,7 +109,6 @@ export function ScreensView({
   onDuplicateProfile,
   onRemoveProfile,
   onUndo,
-  onOpenSaved,
   onNew,
   filterRequest,
   ...detail
@@ -199,10 +194,6 @@ export function ScreensView({
     () => sortEntries(filterEntries(screenEntries(config.profiles), query, filter), sort).flatMap((e) => config.profiles.find((p) => p.id === e.id) ?? []),
     [config.profiles, query, filter, sort],
   );
-  const saved = useMemo(
-    () => sortEntries(filterEntries(savedEntries(savedApi.saved), query, filter), sort).flatMap((e) => savedApi.saved.find((i) => i.id === e.id) ?? []),
-    [savedApi.saved, query, filter, sort],
-  );
   const touch = useTouchPanels();
   const panels = touch.view?.effective.panels;
   const entries = useMemo(() => displayEntries(kiosks, displays, config.profiles, panels), [kiosks, displays, config.profiles, panels]);
@@ -237,8 +228,8 @@ export function ScreensView({
     onRemoveProfile(id);
     toast(`Deleted ${name}`, { action: { label: "Undo", onClick: onUndo }, ms: 8000 });
   };
-  const empty = screens.length === 0 && saved.length === 0;
   const now = Date.now();
+  const importInfoPanel = () => openImportDoor({ prefer: "canvas-zone" });
 
   /** One screen's card (grid) or row (list): the same name, size, chip and actions. */
   const screenItem = (p: (typeof screens)[number]) => {
@@ -257,9 +248,9 @@ export function ScreensView({
               <PanelsTopLeft className="mr-1 h-3 w-3" />
               InfoPanel
             </Badge>
-          ) : (
-            <Badge>{KIND_LABEL[kind]}</Badge>
-          )}
+          ) : kind === "mixed" ? (
+            <Badge>Mixed</Badge>
+          ) : null}
           {tag && (
             <Badge tone="accent" title={TAGS[tag].title}>
               {TAGS[tag].text}
@@ -267,7 +258,7 @@ export function ScreensView({
           )}
         </>
       ),
-      meta: screenSummary(p),
+      meta: list ? screenSummary(p) : screenSize(p),
       aspect: aspectOf(p.width, p.height),
       thumb: <ScreenThumb profile={p} />,
       chip: places ? (
@@ -312,7 +303,7 @@ export function ScreensView({
         touchPanels: rows.touchPanels,
       }),
     };
-    return list ? <ScreenRow key={p.id} {...common} pages={<PageStrip profile={p} onOpen={openPage} inline />} /> : <ProfileCard key={p.id} {...common} strip={<PageStrip profile={p} onOpen={openPage} />} actionsLabel="Screen actions" />;
+    return list ? <ScreenRow key={p.id} {...common} pages={<PageStrip profile={p} onOpen={openPage} inline />} /> : <ProfileCard key={p.id} {...common} actionsLabel="Screen actions" />;
   };
 
   return (
@@ -323,6 +314,7 @@ export function ScreensView({
         onQuery={setQuery}
         searchRef={searchRef}
         onImport={() => openImportDoor()}
+        onImportInfoPanel={importInfoPanel}
         onExportAll={() => openExportSheet()}
         onNew={onNew}
       />
@@ -334,9 +326,9 @@ export function ScreensView({
           <div className="flex min-h-8 items-center gap-2">
             <h2 className="m-0 text-body font-medium text-ui-1">Displays</h2>
             <span className="text-caption text-ui-3">{entries.length}</span>
-            <Button small variant="ghost" className="ml-auto" icon={<Maximize strokeWidth={1.5} />} title="Show the kiosk in this window" onClick={onOpenKioskView}>
-              Open kiosk view
-            </Button>
+            <span className="ml-auto">
+              <AddDisplay onOpenKioskView={onOpenKioskView} />
+            </span>
           </div>
           {entries.length === 0 && <ListEmpty>No display yet.</ListEmpty>}
           {entries.length > 0 && (
@@ -351,11 +343,11 @@ export function ScreensView({
                   now={now}
                   highlighted={lit === d.key}
                   onRotationSettings={(id) => openSettings(id, "rotation")}
+                  onOpenKioskView={onOpenKioskView}
                 />
               ))}
             </ul>
           )}
-          <AddDisplayCard />
         </section>
 
         <section aria-label="Your screens" className="flex min-w-0 flex-1 flex-col gap-3 max-narrow:w-full">
@@ -367,37 +359,13 @@ export function ScreensView({
             </div>
           </div>
 
-          {empty && <ListEmpty>{query ? `Nothing matches “${query}”.` : "No screens yet. Use New screen to start one."}</ListEmpty>}
+          {screens.length === 0 && <ScreensEmpty query={query} filter={filter} onNew={onNew} onImportInfoPanel={importInfoPanel} />}
 
-          {list ? (
-            <ul aria-label="Your screens" className="flex flex-col gap-2">
-              {screens.map(screenItem)}
-            </ul>
-          ) : (
-            <ul aria-label="Your screens" className={CARD_GRID}>
-              {screens.map(screenItem)}
-              <NewScreenCard onNew={onNew} onImportInfoPanel={() => openImportDoor({ prefer: "canvas-zone" })} />
-            </ul>
-          )}
-          {list && (
-            <div className="flex items-center gap-2 self-start">
-              <Button onClick={onNew}>New screen</Button>
-              <Button variant="ghost" title="Import an InfoPanel profile (.infopanel); it opens in Edit" onClick={() => openImportDoor({ prefer: "canvas-zone" })}>
-                Import .infopanel
-              </Button>
-            </div>
-          )}
+          <ul aria-label="Your screens" className={list ? "flex flex-col gap-2" : CARD_GRID}>
+            {screens.map(screenItem)}
+          </ul>
 
-          {saved.length > 0 && (
-            <>
-              <ListSection title="Saved in your Library" />
-              <ul aria-label="Saved InfoPanel profiles" className={CARD_GRID}>
-                {saved.map((item) => (
-                  <SavedCard key={item.id} item={item} api={savedApi} action="Place" detail="Becomes a new screen" renamable onOpen={() => onOpenSaved(item)} />
-                ))}
-              </ul>
-            </>
-          )}
+          <BackupsRow saved={savedApi.saved} onOpenLibrary={(node) => navigateTo({ view: "library", tab: node })} />
         </section>
       </div>
 

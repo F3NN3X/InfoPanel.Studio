@@ -4,18 +4,22 @@ import type { MonitorProfile } from "@/lib/layout";
 import type { TouchPanelEntry } from "@/settings/types";
 import {
   connectedFor,
+  connectionText,
   displayEntries,
-  displaySubtitle,
+  displayAddress,
+  displayDetail,
   displayTitle,
   offersTouch,
   onNoDisplay,
   pinnedScreen,
   rotationButton,
   screenPlaces,
+  screenSize,
   screenSummary,
   screensCountLine,
   seenAgo,
   showOnTargets,
+  touchText,
 } from "@/components/studio/screens/display-model";
 
 const kiosk = (over: Partial<ControlKiosk>): ControlKiosk => ({ id: "k1", profile: "a", page: "p1", address: "192.168.1.24", since: 0, ...over });
@@ -69,11 +73,26 @@ describe("a card's words", () => {
     expect(displayTitle({ kiosk: kiosk({ display: "panel-1" }), thisPc: true, panel: panel("panel-1", "Left bar") })).toBe("Left bar");
   });
 
-  it("says Live with the address and how long, or Offline with when it was last seen", () => {
-    const live = { online: true, thisPc: false };
-    expect(displaySubtitle({ ...live, kiosk: kiosk({ since: 0 }) }, 2 * 3_600_000)).toBe("Live · connected 2 h");
-    expect(displaySubtitle({ ...live, kiosk: kiosk({ display: "desk", since: 0 }) }, 30_000)).toBe("Live · 192.168.1.24 · connected just now");
-    expect(displaySubtitle({ online: false, thisPc: false, display: display({ online: false, lastSeen: 0 }) }, 3 * 3_600_000)).toBe("Offline · seen 3 h ago");
+  it("says how long a kiosk has been connected, or when a display was last seen", () => {
+    const live = { online: true };
+    expect(connectionText({ ...live, kiosk: kiosk({ since: 0 }) }, 2 * 3_600_000)).toBe("connected 2 h");
+    expect(connectionText({ ...live, kiosk: kiosk({ since: 0 }) }, 30_000)).toBe("connected just now");
+    expect(connectionText({ online: false, display: display({ online: false, lastSeen: 0 }) }, 3 * 3_600_000)).toBe("last seen 3 h ago");
+  });
+
+  it("composes one line from touch, connection and cycling, leaving out what is missing", () => {
+    expect(displayDetail({ touch: "Touch ready", connection: "connected 9 h", cycling: "cycling paused" })).toBe("Touch ready · connected 9 h · cycling paused");
+    expect(displayDetail({ connection: "connected 9 h", cycling: "cycling every 30 s" })).toBe("Connected 9 h · cycling every 30 s");
+    expect(displayDetail({ touch: "Touch off", connection: "last seen 3 d ago" })).toBe("Touch off · last seen 3 d ago");
+    expect(touchText("ready")).toBe("Touch ready");
+    expect(touchText("not-connected")).toBe("Touch panel not connected");
+    expect(touchText("needs-driver")).toBe("Touch needs driver");
+  });
+
+  it("keeps the kiosk address for the tooltip, unless the title already is it", () => {
+    expect(displayAddress({ kiosk: kiosk({ display: "desk" }), thisPc: false })).toBe("192.168.1.24");
+    expect(displayAddress({ kiosk: kiosk({}), thisPc: false })).toBeUndefined();
+    expect(displayAddress({ display: display({ online: false }), thisPc: false })).toBeUndefined();
   });
 
   it("offers touch on this PC and on a display not seen anywhere else, never on a kiosk on another device", () => {
@@ -96,6 +115,7 @@ describe("a card's words", () => {
 
   it("summarises a screen and the header's count", () => {
     expect(screenSummary(screen())).toBe("1600 × 900 · 1 page · 2 widgets");
+    expect(screenSize(screen())).toBe("1600 × 900 · 1 page");
     expect(screensCountLine(4, 2)).toBe("4 screens · 2 displays live");
     expect(screensCountLine(1, 0)).toBe("1 screen");
   });
@@ -130,18 +150,18 @@ describe("where a screen shows", () => {
 describe("rotationButton", () => {
   const two = screen({ pages: [{ id: "p1", name: "A", placements: [] }, { id: "p2", name: "B", placements: [] }], rotate: { enabled: false, seconds: 30 } } as Partial<MonitorProfile>);
   it("follows the server's state, else the saved setting, and names the screen", () => {
-    expect(rotationButton(two, { rotating: true })).toMatchObject({ label: "Cycling pages: every 30 s", running: true, toggles: true });
-    expect(rotationButton(two, undefined)).toMatchObject({ label: "Cycling pages: paused", running: false });
+    expect(rotationButton(two, { rotating: true })).toMatchObject({ status: "cycling every 30 s", action: "Pause cycling", running: true, toggles: true });
+    expect(rotationButton(two, undefined)).toMatchObject({ status: "cycling paused", action: "Resume cycling", running: false });
     expect(rotationButton(two, undefined).title).toContain("Main");
   });
   it("states no interval for a screen with no saved rotation, never 0 s", () => {
     const unsaved = { ...two, rotate: undefined } as typeof two;
     const button = rotationButton(unsaved, { rotating: true });
-    expect(button).toMatchObject({ label: "Cycling pages: on", running: true });
+    expect(button).toMatchObject({ status: "cycling", running: true });
     expect(button.title).not.toContain("0 s");
     expect(button.title).not.toContain("pages every");
   });
   it("cannot be toggled on a one-page screen", () => {
-    expect(rotationButton(screen(), undefined)).toMatchObject({ label: "One page", toggles: false });
+    expect(rotationButton(screen(), undefined)).toMatchObject({ status: undefined, toggles: false });
   });
 });

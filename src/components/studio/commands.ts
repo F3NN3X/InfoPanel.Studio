@@ -29,7 +29,11 @@ export type CommandAction =
   | { type: "zoom-out" }
   | { type: "save" }
   | { type: "export" }
-  | { type: "import" }
+  | { type: "import"; prefer?: "canvas-zone" }
+  | { type: "copy-kiosk-link" }
+  /** Screens' ⋯ menu: the app always opens this screen; move it in the list by `by` places. */
+  | { type: "screen-always-open"; id: string }
+  | { type: "screen-move"; id: string; by: -1 | 1 }
   | { type: "new-infopanel" }
   | { type: "undo" }
   | { type: "redo" }
@@ -167,6 +171,8 @@ function generalCommands(s: CommandState): Command[] {
     ...(s.canRedo ? [general("redo", "Redo", { type: "redo" }, KEYS.redo)] : []),
     general("export", "Export & back up…", { type: "export" }),
     general("import", "Import…", { type: "import" }),
+    general("import-infopanel", "Import .infopanel…", { type: "import", prefer: "canvas-zone" }, "an InfoPanel profile; it opens in Edit"),
+    general("add-display", "Add display: copy the kiosk link", { type: "copy-kiosk-link" }, "open it on another screen"),
     general("new-infopanel", "New InfoPanel profile…", { type: "new-infopanel" }, "blank or from a template"),
     general("shortcuts", "Keyboard shortcuts", { type: "shortcuts" }, KEYS.cheatsheet),
     general("live", "Open Live", { type: "live" }, "kiosk control"),
@@ -463,6 +469,11 @@ export function buildCommands(s: CommandState): Command[] {
         action: { type: "profile", id: p.id },
       })
     ),
+    ...s.profiles.flatMap((p, i): Command[] => [
+      { id: `always-open:${p.id}`, label: `Always open screen: ${p.name}`, group: "Screens", action: { type: "screen-always-open", id: p.id } },
+      ...(i > 0 ? [{ id: `screen-earlier:${p.id}`, label: `Move screen earlier: ${p.name}`, group: "Screens", action: { type: "screen-move", id: p.id, by: -1 } } satisfies Command] : []),
+      ...(i < s.profiles.length - 1 ? [{ id: `screen-later:${p.id}`, label: `Move screen later: ${p.name}`, group: "Screens", action: { type: "screen-move", id: p.id, by: 1 } } satisfies Command] : []),
+    ]),
     ...sortZones(s.placements).map(
       (p): Command => ({
         id: `select:${p.id}`,

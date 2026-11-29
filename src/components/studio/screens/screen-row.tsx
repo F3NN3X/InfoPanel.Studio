@@ -37,7 +37,7 @@ export function ScreenRow({ name, nameField, badges, meta, aspect, thumb, chip, 
         </div>
       </button>
       <div className="min-w-0 flex-1 text-body font-medium text-ui-1">{nameField ?? <span className="block truncate">{name}</span>}</div>
-      {pages && <div className="max-lg:hidden">{pages}</div>}
+      {pages && <div className="max-md:hidden">{pages}</div>}
       {/* On a phone the badges and the chip drop to a second line under the name, so the Default marker stays. */}
       <div className="flex shrink-0 flex-wrap items-center gap-1 max-md:order-last max-md:basis-full">{badges}</div>
       <span className="hidden shrink-0 font-ui-mono text-micro text-ui-3 sm:block">{meta}</span>

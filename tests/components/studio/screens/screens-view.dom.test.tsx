@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // Screens lists InfoPanel profiles with Studio screens (one-editor SPEC §4.2, acceptance 4): an InfoPanel tag, the
-// All · Studio · InfoPanel filter, Import .infopanel, a link's filter, and Rename carrying the name into the canvas.
-import { fireEvent, render, screen, within } from "@testing-library/react";
+// All · Studio · InfoPanel filter (a dropdown), the header menu's Import .infopanel, a link's filter, grid and list cards,
+// the empty state, the Backups row, and Rename carrying the name into the canvas.
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast-provider";
 import { newStored } from "@/lib/infopanel/import/stored";
@@ -13,6 +14,8 @@ vi.mock("@/components/studio/screen-detail", () => ({ ScreenDetail: () => null }
 vi.mock("@/components/studio/screens/screen-thumb", () => ({ ScreenThumb: () => null }));
 
 import { ScreensView } from "@/components/studio/screens-view";
+import { BackupsRow, backupsText } from "@/components/studio/screens/backups-row";
+import { ScreensEmpty } from "@/components/studio/screens/list-frame";
 
 beforeEach(() => {
   localStorage.clear();
@@ -39,7 +42,6 @@ function view(over: Record<string, unknown> = {}) {
     onDuplicateProfile: vi.fn(),
     onRemoveProfile: vi.fn(),
     onUndo: vi.fn(),
-    onOpenSaved: vi.fn(),
     onNew: vi.fn(),
     updateProfile: vi.fn(),
     setConfig: vi.fn(),
@@ -62,35 +64,90 @@ function view(over: Record<string, unknown> = {}) {
   return props;
 }
 
-// The grid ends with the New screen card, which is no screen.
-const cards = () => within(screen.getByRole("list", { name: "Your screens" })).getAllByRole("listitem").filter((c) => !c.textContent?.startsWith("New screen"));
+const cards = () => within(screen.getByRole("list", { name: "Your screens" })).getAllByRole("listitem");
+/** The header's ⋯ menu, opened. */
+const openHeaderMenu = () => fireEvent.click(screen.getByRole("button", { name: "Import, export and back up" }));
 const names = () => cards().map((c) => (c.textContent?.includes("Desk") ? "Desk" : "Main"));
 
 describe("Screens with InfoPanel profiles", () => {
-  it("tags an InfoPanel profile, and the filter shows only them or only Studio screens", () => {
+  it("tags an InfoPanel profile, and the filter shows only them or only Studio screens", async () => {
     view();
     const deskCard = cards().find((c) => c.textContent?.includes("Desk"))!;
     expect(within(deskCard).getByTitle(/An InfoPanel profile/).textContent).toBe("InfoPanel");
     expect(names()).toHaveLength(2);
-    const show = screen.getByRole("radiogroup", { name: "Show" });
-    expect(within(show).getAllByRole("radio").map((b) => b.textContent)).toEqual(["All", "Studio", "InfoPanel"]);
-    fireEvent.click(within(show).getByRole("radio", { name: "InfoPanel" }));
+    const show = () => screen.getByRole("combobox", { name: "Show" });
+    const choose = async (name: string, opened = false) => {
+      if (!opened) fireEvent.click(show());
+      const option = await within(await screen.findByRole("listbox")).findByRole("option", { name });
+      await act(async () => {
+        fireEvent.pointerDown(option);
+        fireEvent.click(option);
+      });
+    };
+    expect(show().textContent).toBe("All");
+    fireEvent.click(show());
+    expect(within(await screen.findByRole("listbox")).getAllByRole("option").map((o) => o.textContent)).toEqual(["All", "Studio", "InfoPanel"]);
+    await choose("InfoPanel", true);
     expect(names()).toEqual(["Desk"]);
-    fireEvent.click(within(show).getByRole("radio", { name: "Studio" }));
+    await choose("Studio");
     expect(names()).toEqual(["Main"]);
   });
 
-  it("imports an .infopanel through the import flow", () => {
+  it("drops the Studio kind badge and keeps InfoPanel", () => {
     view();
-    fireEvent.click(screen.getByRole("button", { name: "Import .infopanel" }));
+    const mainCard = cards().find((c) => c.textContent?.includes("Main"))!;
+    expect(within(mainCard).queryByText("Studio")).toBeNull();
+    expect(screen.queryByText("Studio")).toBeNull();
+  });
+
+  it("imports an .infopanel through the import flow, from the header menu", () => {
+    view();
+    expect(screen.queryByRole("button", { name: "Import .infopanel" })).toBeNull();
+    openHeaderMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Import .infopanel" }));
     expect(doors.openImportDoor).toHaveBeenCalledWith({ prefer: "canvas-zone" });
   });
 
-  it("keeps the .infopanel import in the list layout, with the canvas choice selected", () => {
-    localStorage.setItem("screens.list", "1");
+  it("imports a screen or profile from the header menu", () => {
     view();
-    fireEvent.click(screen.getByRole("button", { name: "Import .infopanel" }));
-    expect(doors.openImportDoor).toHaveBeenCalledWith({ prefer: "canvas-zone" });
+    openHeaderMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Import" }));
+    expect(doors.openImportDoor).toHaveBeenCalledWith();
+  });
+
+  it("has New screen as the one primary header button, and no New screen card or buttons under the list", () => {
+    localStorage.setItem("screens.list", "1");
+    const props = view();
+    expect(screen.getAllByRole("button", { name: "New screen" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "New screen" }));
+    expect(props.onNew).toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Import .infopanel" })).toBeNull();
+  });
+
+  it("shows size and pages on a grid card, and the widget count and page strip in the list", () => {
+    const two = { ...main, pages: [{ id: "pg2", name: "Page 1", placements: [] }, { id: "pg3", name: "Page 2", placements: [] }] };
+    const withTwo = { config: { profiles: [desk, two] } as unknown as DashboardConfig };
+    view(withTwo);
+    const mainCard = cards().find((c) => c.textContent?.includes("Main"))!;
+    expect(mainCard.textContent).toContain("1920 × 1080 · 2 pages");
+    expect(mainCard.textContent).not.toContain("widgets");
+    expect(screen.queryByRole("button", { name: "Open Main, Page 2" })).toBeNull();
+  });
+
+  it("keeps the widget count and the page strip in the list layout", () => {
+    localStorage.setItem("screens.list", "1");
+    const two = { ...main, pages: [{ id: "pg2", name: "Page 1", placements: [] }, { id: "pg3", name: "Page 2", placements: [] }] };
+    view({ config: { profiles: [desk, two] } as unknown as DashboardConfig });
+    const row = cards().find((c) => c.textContent?.includes("Main"))!;
+    expect(row.textContent).toContain("1920 × 1080 · 2 pages · 0 widgets");
+    expect(within(row).getByRole("button", { name: "Open Main, Page 2" })).toBeTruthy();
+  });
+
+  it("says nothing matches a search, with no buttons to start", () => {
+    view();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search screens" }), { target: { value: "zzz" } });
+    expect(screen.getByText("Nothing matches “zzz”.")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "New screen" })).toHaveLength(1);
   });
 
   it("opens one page of a screen from its row in the list layout", () => {
@@ -103,7 +160,8 @@ describe("Screens with InfoPanel profiles", () => {
 
   it("reaches the whole-dashboard export from the toolbar", () => {
     view();
-    fireEvent.click(screen.getByRole("button", { name: "Export & back up…" }));
+    openHeaderMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Export & back up…" }));
     expect(doors.openExportSheet).toHaveBeenCalledWith();
   });
 
@@ -126,5 +184,42 @@ describe("Screens with InfoPanel profiles", () => {
     expect(next.profiles[0].name).toBe("Bench");
     expect(next.profiles[0].pages[0].placements[0].canvas?.profile.Name).toBe("Bench");
     expect(next.profiles[1]).toBe(config.profiles[1]);
+  });
+});
+
+describe("the empty state", () => {
+  it("offers New screen and Import .infopanel when there are no screens, and only its words for a search", () => {
+    const onNew = vi.fn();
+    const onImport = vi.fn();
+    const { rerender } = render(<ScreensEmpty query="" filter="all" onNew={onNew} onImportInfoPanel={onImport} />);
+    expect(screen.getByText("No screens yet. Use New screen to start one.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "New screen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import .infopanel" }));
+    expect(onNew).toHaveBeenCalled();
+    expect(onImport).toHaveBeenCalled();
+    rerender(<ScreensEmpty query="xyz" filter="all" onNew={onNew} onImportInfoPanel={onImport} />);
+    expect(screen.getByText("Nothing matches “xyz”.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "New screen" })).toBeNull();
+  });
+});
+
+describe("the Backups row", () => {
+  it("counts the saved profiles and the backups among them, and opens the Library's InfoPanel profiles", () => {
+    expect(backupsText([{ meta: {} }, { meta: { backupOf: "x" } }, { meta: { backupOf: "y" } }])).toBe("3 saved (2 backups)");
+    expect(backupsText([{ meta: {} }])).toBe("1 saved (0 backups)");
+    expect(backupsText([{ meta: { backupOf: "x" } }])).toBe("1 saved (1 backup)");
+    const open = vi.fn();
+    render(<BackupsRow saved={[{ meta: {} }]} onOpenLibrary={open} />);
+    fireEvent.click(screen.getByRole("button", { name: /Backups/ }));
+    expect(open).toHaveBeenCalledWith("canvases");
+  });
+
+  it("takes the node it opens, and is not there without saved profiles", () => {
+    const open = vi.fn();
+    const { container, rerender } = render(<BackupsRow saved={[{ meta: {} }]} node="ptemplates" onOpenLibrary={open} />);
+    fireEvent.click(screen.getByRole("button"));
+    expect(open).toHaveBeenCalledWith("ptemplates");
+    rerender(<BackupsRow saved={[]} onOpenLibrary={open} />);
+    expect(container.textContent).toBe("");
   });
 });

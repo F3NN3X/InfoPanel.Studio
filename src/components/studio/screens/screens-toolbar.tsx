@@ -1,9 +1,10 @@
 import type { Ref } from "react";
-import { Download, LayoutGrid, List, Plus, Search, Upload, X } from "lucide-react";
+import { Download, LayoutGrid, List, MoreHorizontal, PanelsTopLeft, Plus, Search, Upload, X } from "lucide-react";
 import { Button, FOCUS_RING } from "@/components/ui/button";
 import { FIELD_BOX } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
-import { Segmented } from "@/components/ui/segmented";
+import { Menu } from "@/components/ui/menu";
+import { Select } from "@/components/ui/select";
 import { SORTS, type ListFilter, type ListSort } from "@/lib/screens/list";
 import { cn } from "@/lib/utils";
 import { BarFill, BarTitle, PageBar } from "../page-bar";
@@ -16,14 +17,16 @@ interface ScreensHeaderProps {
   /** The search field, so `/` and Ctrl+F can focus it. */
   searchRef: Ref<HTMLInputElement>;
   onImport: () => void;
+  /** Import .infopanel: the import flow, with its "canvas from an .infopanel file" choice selected. */
+  onImportInfoPanel: () => void;
   /** "Export & back up": the whole dashboard, reachable from a workspace page (no top bar there). */
   onExportAll: () => void;
   /** The New page: Blank, the templates and every other way to start. */
   onNew: () => void;
 }
 
-/** The page's bar: Screens and its count line, the search, Import, Export & back up and New screen. */
-export function ScreensHeader({ count, query, onQuery, searchRef, onImport, onExportAll, onNew }: ScreensHeaderProps) {
+/** The page's bar: Screens and its count line, the search, a ⋯ menu (Import, Import .infopanel, Export & back up) and New screen. */
+export function ScreensHeader({ count, query, onQuery, searchRef, onImport, onImportInfoPanel, onExportAll, onNew }: ScreensHeaderProps) {
   return (
     <PageBar>
       <BarTitle title="Screens" note={count} />
@@ -53,12 +56,38 @@ export function ScreensHeader({ count, query, onQuery, searchRef, onImport, onEx
             </button>
           )}
         </label>
-        <Button title="Import a screen or an InfoPanel profile from a file" icon={<Upload strokeWidth={1.5} />} onClick={onImport}>
-          <span className="max-xl:sr-only">Import</span>
-        </Button>
-        <Button title="Export or back up the whole dashboard" aria-label="Export & back up…" icon={<Download strokeWidth={1.5} />} onClick={onExportAll}>
-          <span className="max-xl:sr-only">Export &amp; back up</span>
-        </Button>
+        <Menu.Root>
+          <Menu.Trigger
+            title="Import, export and back up"
+            aria-label="Import, export and back up"
+            className={cn(
+              "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-ui-md border border-ui-strong bg-ui-raised text-ui-2 hover:border-ui-hover-edge hover:text-ui-1 data-popup-open:text-ui-1",
+              FOCUS_RING,
+            )}
+          >
+            <MoreHorizontal className="h-4 w-4" strokeWidth={1.5} />
+          </Menu.Trigger>
+          <Menu.Content align="end">
+            <Menu.Item title="Import a screen or an InfoPanel profile from a file" onClick={onImport}>
+              <span className="flex items-center gap-2">
+                <Upload className="h-3.5 w-3.5 text-ui-3" strokeWidth={1.5} />
+                Import
+              </span>
+            </Menu.Item>
+            <Menu.Item title="Import an InfoPanel profile (.infopanel); it opens in Edit" onClick={onImportInfoPanel}>
+              <span className="flex items-center gap-2">
+                <PanelsTopLeft className="h-3.5 w-3.5 text-ui-3" strokeWidth={1.5} />
+                Import .infopanel
+              </span>
+            </Menu.Item>
+            <Menu.Item title="Export or back up the whole dashboard" onClick={onExportAll}>
+              <span className="flex items-center gap-2">
+                <Download className="h-3.5 w-3.5 text-ui-3" strokeWidth={1.5} />
+                Export &amp; back up…
+              </span>
+            </Menu.Item>
+          </Menu.Content>
+        </Menu.Root>
         <Button variant="primary" icon={<Plus strokeWidth={1.75} />} onClick={onNew}>
           New screen
         </Button>
@@ -80,11 +109,10 @@ interface ScreensBarProps {
   filters: readonly { id: ListFilter; label: string }[];
 }
 
-/** The controls over "Your screens": the Show filter (when it has something to say), the grid or list toggle and the sort. */
+/** The controls over "Your screens": the grid or list toggle, the sort and the Show filter beside it (when it has something to say). */
 export function ScreensBar({ layout, onLayout, sort, onSort, showFilter, filter, onFilter, filters }: ScreensBarProps) {
   return (
     <div className="flex items-center gap-2">
-      {showFilter && <Segmented label="Show" value={filter} options={filters.map((f) => ({ value: f.id, label: f.label }))} onChange={onFilter} />}
       <div role="group" aria-label="Layout" className="flex gap-0.5 rounded-ui-md border border-ui-strong bg-ui-chrome p-0.5">
         <IconButton label="Grid" size={26} active={layout === "grid"} aria-pressed={layout === "grid"} onClick={() => onLayout("grid")}>
           <LayoutGrid className="h-4 w-4" strokeWidth={1.5} />
@@ -108,6 +136,7 @@ export function ScreensBar({ layout, onLayout, sort, onSort, showFilter, filter,
           ))}
         </select>
       </label>
+      {showFilter && <Select label="Show" className="w-28" value={filter} options={filters.map((f) => ({ value: f.id, label: f.label }))} onChange={onFilter} />}
     </div>
   );
 }

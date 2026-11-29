@@ -786,6 +786,7 @@
         "tests/lib/screen-templates/**",
         "tests/components/templates/**",
         "tests/e2e/screens-manager.spec.ts",
+        "tests/e2e/screens-menus.spec.ts",
         "tests/e2e/browser-studio.spec.ts",
         "tests/e2e/studio-basics.spec.ts",
         "tests/e2e/studio-status-card.spec.ts",

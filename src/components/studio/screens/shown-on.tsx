@@ -1,15 +1,12 @@
 import { useState } from "react";
 import { ExternalLink, Link as LinkIcon } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
-import { DEFAULT_SERVER_PORT } from "@/lib/dashboard-server";
-import { isTauri } from "@/lib/desktop";
 import { postControl, type ControlDisplay, type ControlKiosk } from "@/lib/control";
 import { DISPLAY_NAME_MAX, isDisplayName } from "@/lib/screens/display-name";
 import { kioskLink } from "@/lib/screens/kiosk-link";
 import type { ShowOnTarget } from "./display-model";
+import { serverOrigin } from "./kiosk-address";
 
-/** The address kiosks reach this dashboard at: this page's own in a browser, the local server from the desktop app. */
-export const serverOrigin = () => (isTauri() ? `http://127.0.0.1:${DEFAULT_SERVER_PORT}` : window.location.origin);
 
 /** Copy the link that pins a kiosk to screen `id` (or names a display); the toast says if the clipboard refused. */
 export function useCopyKioskLink(): (id: string, display?: string) => void {

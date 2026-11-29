@@ -884,7 +884,6 @@ function StudioViewBody({
       onDuplicateProfile={edit.duplicateProfile}
       onRemoveProfile={edit.removeProfile}
       onUndo={history.undo}
-      onOpenSaved={(item) => void editCanvas(item)}
       onNew={openNewScreen}
       filterRequest={ui.screensFilter}
     />
