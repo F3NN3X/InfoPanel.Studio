@@ -21,15 +21,20 @@ export interface CardAction {
   focusesField?: boolean;
   /** A disabled row's reason. */
   title?: string;
-  /** Rows of a flyout beside this one ("Show on ▸"); the row itself then runs nothing. */
+  /** A separator goes before this row, opening a new group (unless it is the first). */
+  startsGroup?: boolean;
+  /** Rows of a flyout beside this one ("Show on display ▸"); the row itself then runs nothing. A flyout's rows may have one of their own. */
   submenu?: readonly CardAction[];
 }
 
-/** The right-click menu's rows: the same actions, the danger ones after a separator. */
+/** Whether a separator sits before row `i`: the first danger row, or the start of a group. */
+const separated = (actions: readonly CardAction[], i: number): boolean => i > 0 && (Boolean(actions[i].startsGroup) || (Boolean(actions[i].danger) && !actions[i - 1].danger));
+
+/** The right-click menu's rows: the same actions, the groups and the danger ones after a separator. */
 export function contextEntries(actions: readonly CardAction[]): ContextMenuEntry[] {
   return actions.flatMap((a, i): ContextMenuEntry[] => {
     const row: ContextMenuEntry = { id: a.id, label: a.label, icon: <a.icon />, disabled: a.disabled, danger: a.danger, title: a.title, onSelect: a.run, submenu: a.submenu && contextEntries(a.submenu) };
-    return a.danger && i > 0 && !actions[i - 1].danger ? ["separator", row] : [row];
+    return separated(actions, i) ? ["separator", row] : [row];
   });
 }
 
@@ -77,41 +82,42 @@ export function CardMenu({ actions, label }: { actions: readonly CardAction[]; l
           return !skip;
         }}
       >
-        {actions.map((a, i) => (
-          <Fragment key={a.id}>
-            {a.danger && i > 0 && !actions[i - 1].danger && <Menu.Separator />}
-            {a.submenu ? (
-              <Menu.SubmenuRoot>
-                <Menu.SubmenuTrigger disabled={a.disabled} title={a.title}>
-                  <ActionLabel action={a} />
-                  <ChevronRight className="h-3 w-3 text-ui-4" />
-                </Menu.SubmenuTrigger>
-                <Menu.Content alignOffset={-4} onClick={(e) => e.stopPropagation()}>
-                  {a.submenu.map((sub) => (
-                    <Menu.Item key={sub.id} disabled={sub.disabled} title={sub.title} onClick={sub.run}>
-                      <ActionLabel action={sub} />
-                    </Menu.Item>
-                  ))}
-                </Menu.Content>
-              </Menu.SubmenuRoot>
-            ) : (
-              <Menu.Item
-                danger={a.danger}
-                disabled={a.disabled}
-                title={a.title}
-                onClick={() => {
-                  toField.current = Boolean(a.focusesField);
-                  a.run();
-                }}
-              >
-                <ActionLabel action={a} />
-              </Menu.Item>
-            )}
-          </Fragment>
-        ))}
+        <ActionRows actions={actions} onRun={(a) => (toField.current = Boolean(a.focusesField))} />
       </Menu.Content>
     </Menu.Root>
   );
+}
+
+/** One level of the ⋯ menu: its rows, the separators between groups and a flyout for a row with `submenu` (to any depth). */
+function ActionRows({ actions, onRun }: { actions: readonly CardAction[]; onRun: (a: CardAction) => void }) {
+  return actions.map((a, i) => (
+    <Fragment key={a.id}>
+      {separated(actions, i) && <Menu.Separator />}
+      {a.submenu ? (
+        <Menu.SubmenuRoot>
+          <Menu.SubmenuTrigger disabled={a.disabled} title={a.title}>
+            <ActionLabel action={a} />
+            <ChevronRight className="h-3 w-3 text-ui-4" />
+          </Menu.SubmenuTrigger>
+          <Menu.Content alignOffset={-4} onClick={(e) => e.stopPropagation()}>
+            <ActionRows actions={a.submenu} onRun={onRun} />
+          </Menu.Content>
+        </Menu.SubmenuRoot>
+      ) : (
+        <Menu.Item
+          danger={a.danger}
+          disabled={a.disabled}
+          title={a.title}
+          onClick={() => {
+            onRun(a);
+            a.run();
+          }}
+        >
+          <ActionLabel action={a} />
+        </Menu.Item>
+      )}
+    </Fragment>
+  ));
 }
 
 /** A menu row's icon and words. */
