@@ -42,10 +42,12 @@ test("Browse themes opens Browse, Back to Customise returns, and the theme card'
 
 test("Browse has one filter row: the kind filter and a Style dropdown, All styles first", async ({ page, scratch }) => {
   await openTheme(page, scratch.base);
+  // every theme loads on its own: the Browse themes button counts them all, so wait for that many cards
+  const all = Number((await page.getByRole("button", { name: /^Browse themes/ }).innerText()).replace(/\D/g, ""));
   await page.getByRole("button", { name: /^Browse themes/ }).click();
   await expect(page.getByRole("radiogroup", { name: "Filter themes" })).toBeVisible();
   await expect(page.getByRole("group", { name: "Filter by tag" })).toHaveCount(0);
-  const all = await page.locator("[data-look-card]").count();
+  await expect(page.locator("[data-look-card]")).toHaveCount(all);
   await page.getByRole("combobox", { name: "Style" }).click();
   await expect(page.getByRole("option").first()).toHaveText("All styles");
   await page.getByRole("option", { name: "Gaming" }).click();
