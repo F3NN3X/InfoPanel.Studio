@@ -23,10 +23,10 @@ const drawn = (screen: { appliedTheme?: unknown; updatedAt?: unknown; widgetThem
 
 /** Browse themes: select a theme's card, Apply to the screen, then back to Customise where the quick changes are. */
 const pick = async (page: Page, id: string) => {
-  await page.getByRole("tab", { name: /Browse themes/ }).click();
+  await page.getByRole("button", { name: /Browse themes/ }).click();
   await page.locator(`[data-look-card="${id}"]`).click();
   await page.getByRole("complementary", { name: "Theme detail" }).getByRole("button", { name: /^Apply to/ }).click();
-  await page.getByRole("tab", { name: "Customise" }).click();
+  await page.getByRole("button", { name: "Back to Customise" }).click();
   await expect.poll(() => lookOf(new URL(page.url()).origin)).toBe(id);
 };
 
@@ -87,7 +87,7 @@ test("a fresh Classic → Cyberspec (a variant, knobs touched) → Term → Clas
 
   // Cyberspec with its Voltage variant, and two knobs touched and set back.
   await pick(page, "cyberspec");
-  const knobs = page.getByRole("region", { name: "Quick changes" });
+  const knobs = page.getByRole("region", { name: "Basics" });
   await knobs.getByRole("combobox", { name: "Variant" }).click();
   await page.getByRole("option", { name: "Voltage" }).click();
   await expect.poll(async () => (await storedScreen(scratch.base))?.widgetTheme?.values?.accent).toBe("#F4CE23");
@@ -95,6 +95,8 @@ test("a fresh Classic → Cyberspec (a variant, knobs touched) → Term → Clas
   await density.getByRole("radio", { name: "Roomy" }).click();
   await expect.poll(async () => (await storedScreen(scratch.base))?.widgetTheme?.values?.padding).toBe("16");
   await density.getByRole("radio", { name: "Normal" }).click();
+  // the pack's motion knobs are at the top of the Motion row of Advanced
+  await page.locator('[data-nav-section="motion"] header').getByText("Motion", { exact: true }).click();
   const intensity = page.getByRole("region", { name: "Motion" }).getByRole("radiogroup", { name: "Intensity" });
   await intensity.getByRole("radio", { name: "High" }).click();
   await expect.poll(async () => (await storedScreen(scratch.base))?.widgetTheme?.values?.motionIntensity).toBe("high");

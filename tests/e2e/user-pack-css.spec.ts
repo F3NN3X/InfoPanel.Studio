@@ -43,7 +43,7 @@ const packsOf = async (base: string) => (await (await fetch(`${base}/api/packs`)
 async function openPacks(page: import("@playwright/test").Page, base: string) {
   await page.goto(`${base}/?studio=1&profile=${light}`);
   await page.getByRole("button", { name: "Theme", exact: true }).click();
-  await page.getByRole("tab", { name: /Browse themes/ }).click();
+  await page.getByRole("button", { name: /Browse themes/ }).click();
   const section = page.getByRole("region", { name: "Import a pack" });
   await expect(section).toBeAttached();
   return section;

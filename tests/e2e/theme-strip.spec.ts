@@ -67,7 +67,7 @@ test("Esc cancels a strip preview, and Browse all opens Browse themes", async ({
   await page.keyboard.press("Escape");
   await expect(bar).toHaveCount(0);
   await strip(page).getByRole("button", { name: /^Browse all/ }).click();
-  await expect(page.getByRole("tab", { name: /Browse themes/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: "Back to Customise" })).toBeVisible();
 });
 
 test("a starred theme is first in the strip and under Browse > Favourites, and stays after a reload", async ({ page, scratch }) => {
@@ -85,7 +85,7 @@ test("a starred theme is first in the strip and under Browse > Favourites, and s
   expect(JSON.stringify(await (await fetch(`${scratch.base}/api/config`)).json())).not.toContain("themeFavourites");
 
   // Browse: a Favourites filter and group.
-  await page.getByRole("tab", { name: /Browse themes/ }).click();
+  await page.getByRole("button", { name: /Browse themes/ }).click();
   await page.getByRole("radio", { name: /^Favourites/ }).click();
   await expect(page.getByRole("region", { name: "Favourites" }).locator('[data-look-card="term"]')).toBeVisible();
   await expect(page.locator("[data-look-card]")).toHaveCount(1);

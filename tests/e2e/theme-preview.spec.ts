@@ -27,12 +27,12 @@ test("preview a theme: Cancel leaves the config as it was, Apply writes it in on
   const before = JSON.stringify(await storedScreen(scratch.base));
 
   // A click previews: the bar says so, Browse's detail and the canvas draw Term.
-  await page.getByRole("tab", { name: /Browse themes/ }).click();
+  await page.getByRole("button", { name: /Browse themes/ }).click();
   await page.locator('[data-look-card="term"]').click();
   const bar = page.getByRole("region", { name: "Theme preview" });
   await expect(bar).toContainText("Previewing Term on");
   await expect(page.getByRole("complementary", { name: "Theme detail" }).locator('[data-mat="look-term"]').first()).toBeVisible();
-  await page.getByRole("tab", { name: "Customise" }).click();
+  await page.getByRole("button", { name: "Back to Customise" }).click();
   await expect(card).toHaveAttribute("data-mat", "look-term");
 
   // Esc cancels: the canvas is the saved theme again, and the server's config never changed.
@@ -43,7 +43,7 @@ test("preview a theme: Cancel leaves the config as it was, Apply writes it in on
   expect(JSON.stringify(await storedScreen(scratch.base))).toBe(before);
 
   // Preview again, step on and back with the arrows, then Apply.
-  await page.getByRole("tab", { name: /Browse themes/ }).click();
+  await page.getByRole("button", { name: /Browse themes/ }).click();
   await page.locator('[data-look-card="term"]').click();
   await page.keyboard.press("ArrowRight");
   await expect(bar).not.toContainText("Previewing Term on");
@@ -52,7 +52,7 @@ test("preview a theme: Cancel leaves the config as it was, Apply writes it in on
   await bar.getByRole("button", { name: "Apply" }).click();
   await expect(bar).toHaveCount(0);
   await expect.poll(async () => (await storedScreen(scratch.base))?.widgetTheme?.values?.lookId).toBe("term");
-  await page.getByRole("tab", { name: "Customise" }).click();
+  await page.getByRole("button", { name: "Back to Customise" }).click();
   await expect(card).toHaveAttribute("data-mat", "look-term");
 
   // One Undo takes the whole apply back.
@@ -74,7 +74,7 @@ test("Show on the kiosks too: a kiosk draws the preview, with its countdown, unt
 
   await page.goto(`${scratch.base}/?studio=1&profile=${light}`);
   await page.getByRole("button", { name: "Theme", exact: true }).click();
-  await page.getByRole("tab", { name: /Browse themes/ }).click();
+  await page.getByRole("button", { name: /Browse themes/ }).click();
   await page.locator('[data-look-card="term"]').click();
   const bar = page.getByRole("region", { name: "Theme preview" });
   await bar.getByRole("button", { name: "Preview options" }).click();
@@ -99,7 +99,7 @@ test("Apply with Show on the kiosks too: the kiosk goes from the preview to the 
 
   await page.goto(`${scratch.base}/?studio=1&profile=${light}`);
   await page.getByRole("button", { name: "Theme", exact: true }).click();
-  await page.getByRole("tab", { name: /Browse themes/ }).click();
+  await page.getByRole("button", { name: /Browse themes/ }).click();
   await page.locator('[data-look-card="term"]').click();
   const bar = page.getByRole("region", { name: "Theme preview" });
   await bar.getByRole("button", { name: "Preview options" }).click();
