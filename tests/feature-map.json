@@ -993,7 +993,8 @@
         "tools/verify/**",
         ".githooks/**",
         ".gitignore",
-        ".gitattributes"
+        ".gitattributes",
+        ".git-blame-ignore-revs"
       ],
       "tests": ["tests/feature-map.test.ts", "tests/tools/verify*.test.mjs", "tests/tools/stop-hook.test.mjs"],
       "checks": ["full"]
