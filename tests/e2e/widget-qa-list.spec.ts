@@ -131,7 +131,8 @@ test("App surfaces and Skins & surfaces: drawn after the widgets, reached from t
   // the surfaces stay first in the DOM (the adoption reports keep document order) and are painted after the widgets
   const y = (sel: string) => page.locator(sel).first().evaluate((e) => e.getBoundingClientRect().top + window.scrollY);
   const lastSection = await page.locator("section[id]").last().evaluate((e) => e.getBoundingClientRect().bottom + window.scrollY);
-  expect(await y("#surfaces")).toBeGreaterThanOrEqual(lastSection);
+  // positions are fractional: a pixel of rounding is no overlap
+  expect(await y("#surfaces")).toBeGreaterThanOrEqual(lastSection - 1);
   expect(await page.evaluate(() => !!(document.querySelector("#surfaces")!.compareDocumentPosition(document.querySelector("section[id]")!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
   await list(page).getByRole("link", { name: /^App surfaces/ }).click();
   await expect(page.locator("#surfaces")).toBeInViewport();
