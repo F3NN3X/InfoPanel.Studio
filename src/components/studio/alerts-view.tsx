@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
-import { Download, SlidersHorizontal } from "lucide-react";
+import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { StatusChip } from "@/components/ui/status-chip";
 import { Tabs } from "@/components/ui/tabs";
-import { Toggle } from "@/components/ui/toggle";
 import type { HistorySetter } from "@/hooks/use-config-history";
 import type { ActiveAlert, AlertRule } from "@/lib/alerts";
 import type { ControlState } from "@/lib/control";
 import type { DataPoint } from "@/lib/data-points";
 import type { DashboardConfig, MonitorProfile } from "@/lib/layout";
 import { AlertDefaults } from "./alerts-defaults";
+import { AlertsMenu } from "./alerts-menu";
 import { AlertsHistory } from "./alerts-history";
 import { historyCsv, filterHistory, type HistoryFilter } from "./alerts-history-model";
 import { useAlertHistory } from "./alerts-live";
@@ -55,17 +56,8 @@ interface AlertsViewProps {
 /** The last link Alerts acted on (it outlives a remount, so a stale one is not replayed). */
 let handledNav = 0;
 
-/** The mute (moved here from the sidebar's Live popover): an hour of no alerts on the kiosks, the time it ends in its place. */
-function MuteToggle({ control }: { control: ControlState | null }) {
-  const muted = isMuted(control, Date.now());
-  const until = muted && control?.mutedUntil ? new Date(control.mutedUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
-  return (
-    <label className="flex items-center gap-2 whitespace-nowrap text-body text-ui-2" title="Mute alerts for 1 h">
-      <span className={until ? undefined : "max-xl:sr-only"}>{until ? `Muted until ${until}` : "Mute for 1 h"}</span>
-      <Toggle checked={muted} disabled={control === null} label="Mute alerts for 1 h" onChange={(next) => void liveActions.mute(next)} />
-    </label>
-  );
-}
+/** The time the mute ends, as the bar shows it. */
+const untilText = (mutedUntil: number) => new Date(mutedUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 /**
  * Alerts & Island: the rules with what is active now, the island's settings and the history. Rules are config, so each
@@ -74,6 +66,7 @@ function MuteToggle({ control }: { control: ControlState | null }) {
 export function AlertsView({ tab, onTab, config, setConfig, active, control, points, screen, page, pushPending, editingId, onEdit, navRequest, onOpenSources, onOpenZone, navigateTo }: AlertsViewProps) {
   const alerts = alertsOf(config);
   const history = useAlertHistory(active);
+  const muted = isMuted(control, Date.now());
   const [defaultsOpen, setDefaultsOpen] = useState(false);
   const [filter, setFilter] = useState<HistoryFilter>({ severity: "all", tests: true });
   // Create alert on a Data point: a rule on that sensor opens in the editor, held here until its first edit puts it in the config.
@@ -126,19 +119,20 @@ export function AlertsView({ tab, onTab, config, setConfig, active, control, poi
         <BarTitle title="Alerts & Island" />
         <Tabs label="Alerts & Island" tabs={tabs} value={tab === "defaults" ? "rules" : tab} onChange={onTab} className="shrink-0 gap-5 self-stretch border-b-0 max-sm:order-last max-sm:w-full [&>button]:h-auto" />
         <BarFill />
-        <MuteToggle control={control} />
         {tab === "rules" && (
-          <div className="flex items-center gap-3 max-sm:flex-wrap">
-            <label className="flex items-center gap-2 whitespace-nowrap text-body text-ui-2" title="Alerts on">
-              <span className="max-xl:sr-only">Alerts on</span>
-              <Toggle checked={alerts.enabled} label="Alerts on" onChange={(on) => setConfig((c) => setAlertsEnabled(c, on), alertsKey("enabled"))} />
-            </label>
-            <span aria-hidden className="h-5 w-px bg-ui-subtle" />
-            <Button variant="ghost" title="Defaults" icon={<SlidersHorizontal aria-hidden />} onClick={() => setDefaultsOpen(true)}>
-              <span className="max-xl:sr-only">Defaults</span>
-            </Button>
+          <>
+            {muted && control?.mutedUntil != null && <StatusChip tone="warn">Muted until {untilText(control.mutedUntil)}</StatusChip>}
+            {!alerts.enabled && <StatusChip tone="neutral">Alerts off</StatusChip>}
+            <AlertsMenu
+              enabled={alerts.enabled}
+              onEnabled={(on) => setConfig((c) => setAlertsEnabled(c, on), alertsKey("enabled"))}
+              muted={muted}
+              canMute={control !== null}
+              onMute={(on) => void liveActions.mute(on)}
+              onDefaults={() => setDefaultsOpen(true)}
+            />
             <NewRuleMenu onAdd={add} points={points} />
-          </div>
+          </>
         )}
         {tab === "history" && (
           <Button variant="ghost" icon={<Download aria-hidden />} onClick={exportCsv}>Export CSV</Button>

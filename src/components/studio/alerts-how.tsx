@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FlaskConical } from "lucide-react";
+import { FlaskConical, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { Tag } from "@/components/ui/tag";
@@ -20,11 +20,12 @@ import {
 import { postControl } from "@/lib/control";
 import type { DashboardConfig, MonitorProfile } from "@/lib/layout";
 import { cn } from "@/lib/utils";
+import { AlertFold } from "./alerts-fold";
 import { ISLAND_HINT, NumField, PositionGrid, SeverityDot, TextField } from "./alerts-fields";
 import { targetsOf } from "./alerts-history-model";
 import { fillAlertText } from "./alerts-model";
 import { AlertPreview, type Landing } from "./alerts-preview";
-import { InlineRow, SegmentedRow, StackRow } from "./setting-rows";
+import { InfoTip, InlineRow, SegmentedRow, StackRow } from "./setting-rows";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const SIZE_LABEL = { s: "S", m: "M", l: "L" } as const;
@@ -83,6 +84,12 @@ function AutoTable({ severity }: { severity: Severity }) {
   );
 }
 
+/** What the Override defaults fold holds, in a line: which of its settings the rule sets itself. */
+function overrideSummary(display: NonNullable<AlertRule["outputs"]["display"]>): string {
+  const own = [display.position && "position", display.size && "size", display.backdrop && "backdrop", display.seconds !== undefined && "show for"].filter(Boolean);
+  return own.length > 0 ? `Own ${own.join(", ")}` : "Same as the defaults";
+}
+
 interface AlertHowProps {
   rule: AlertRule;
   config: DashboardConfig;
@@ -96,7 +103,7 @@ interface AlertHowProps {
   edit: (field: string, fn: (rule: AlertRule) => AlertRule) => void;
 }
 
-/** How it shows: the style with a preview per screen, the Auto table, the display's settings and the test. */
+/** How it shows: the style with a preview per screen, its text, the settings that override the defaults and the test. */
 export function AlertHow({ rule, config, defaults, sample, testBlocked, edit }: AlertHowProps) {
   const toast = useToast();
   const display = rule.outputs.display ?? {};
@@ -120,7 +127,19 @@ export function AlertHow({ rule, config, defaults, sample, testBlocked, edit }: 
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <h2 className="text-lead font-medium text-ui-1">How it shows</h2>
+      <div className="flex items-center gap-2">
+        <h2 className="text-lead font-medium text-ui-1">How it shows</h2>
+        <InfoTip
+          label="How it shows"
+          className={style === "auto" ? "max-w-96" : undefined}
+          text={
+            <div className="flex flex-col gap-2">
+              <p>{NOTE[style]}</p>
+              {style === "auto" && <AutoTable severity={rule.severity} />}
+            </div>
+          }
+        />
+      </div>
       <Segmented
         label="How it shows"
         className="[&>button]:flex-1"
@@ -128,7 +147,6 @@ export function AlertHow({ rule, config, defaults, sample, testBlocked, edit }: 
         onChange={(next) => setDisplay("style", { style: next })}
         options={ALERT_STYLES.map((s) => ({ value: s, label: cap(s) }))}
       />
-      <p className="text-caption text-ui-3">{NOTE[style]}</p>
       <div role="group" aria-label="Preview on" className="flex flex-wrap gap-1.5">
         {screens.map((p) => (
           <Tag key={p.id} selected={p.id === screen.id} onClick={() => setScreenId(p.id)}>
@@ -139,32 +157,7 @@ export function AlertHow({ rule, config, defaults, sample, testBlocked, edit }: 
       </div>
       <AlertPreview profile={screen} landing={landing} name={rule.name} text={shown} severity={rule.severity} position={display.position ?? defaults.position} small={quiet || size === "s"} />
       <p className="text-caption text-ui-3">{screen.name} shows it as {SAYS[landing]}</p>
-      {style === "auto" && <AutoTable severity={rule.severity} />}
-      <div className="flex flex-col border-t border-ui-subtle pt-2 [&>*]:min-h-9">
-        {style !== "island" && (
-          <InlineRow label="Position">
-            <PositionGrid value={display.position ?? defaults.position} onChange={(position) => setDisplay("position", { position })} />
-          </InlineRow>
-        )}
-        {!quiet && (
-          <SegmentedRow
-            label="Size"
-            value={size}
-            onChange={(next) => setDisplay("size", { size: next as AlertSize })}
-            options={ALERT_SIZES.map((s) => ({ value: s, label: SIZE_LABEL[s] }))}
-          />
-        )}
-        {style !== "island" && (
-          <SegmentedRow
-            label="Backdrop"
-            value={display.backdrop ?? defaults.backdrop}
-            onChange={(backdrop) => setDisplay("backdrop", { backdrop: backdrop as AlertBackdrop })}
-            options={ALERT_BACKDROPS.map((b) => ({ value: b, label: cap(b) }))}
-          />
-        )}
-        <InlineRow label="Show for" hint="0 = stays until acknowledged">
-          <NumField label="Display seconds" unit="s" min={0} max={DISPLAY_SECONDS_MAX} value={display.seconds ?? defaults.seconds} onChange={(n) => setDisplay("seconds", { seconds: n ?? 0 })} />
-        </InlineRow>
+      <div className="flex flex-col [&>*]:min-h-9">
         <StackRow label="Text" hint={`Tokens: ${TOKENS}`}>
           <TextField
             label="Alert text"
@@ -181,16 +174,46 @@ export function AlertHow({ rule, config, defaults, sample, testBlocked, edit }: 
           {shown && <p className="text-right text-caption text-ui-3">Shows as <span className="font-ui-mono text-ui-2">{shown}</span></p>}
         </StackRow>
       </div>
-      <Button className="w-full" icon={<FlaskConical aria-hidden />} disabled={testBlocked !== undefined} onClick={test}>
-        Send a test to displays
-      </Button>
-      {testBlocked ? (
-        <p className="text-caption text-ui-warn">{testBlocked}</p>
-      ) : (
-        <p className="text-pretty text-caption leading-[1.45] text-ui-3">
-          Replaces this rule's alert if it's already showing, and is marked as a test on the screen and in History. A screen shows one alert at a time; others wait in the island.
-        </p>
-      )}
+      <div className="-mx-1 border-t border-ui-subtle [&>section]:border-b-0">
+        <AlertFold id="override" title="Override defaults" icon={SlidersHorizontal} summary={overrideSummary(display)}>
+          <div className="flex flex-col px-3 [&>*]:min-h-9">
+            {style !== "island" && (
+              <InlineRow label="Position">
+                <PositionGrid value={display.position ?? defaults.position} onChange={(position) => setDisplay("position", { position })} />
+              </InlineRow>
+            )}
+            {!quiet && (
+              <SegmentedRow
+                label="Size"
+                value={size}
+                onChange={(next) => setDisplay("size", { size: next as AlertSize })}
+                options={ALERT_SIZES.map((s) => ({ value: s, label: SIZE_LABEL[s] }))}
+              />
+            )}
+            {style !== "island" && (
+              <SegmentedRow
+                label="Backdrop"
+                value={display.backdrop ?? defaults.backdrop}
+                onChange={(backdrop) => setDisplay("backdrop", { backdrop: backdrop as AlertBackdrop })}
+                options={ALERT_BACKDROPS.map((b) => ({ value: b, label: cap(b) }))}
+              />
+            )}
+            <InlineRow label="Show for" hint="0 = stays until acknowledged">
+              <NumField label="Display seconds" unit="s" min={0} max={DISPLAY_SECONDS_MAX} value={display.seconds ?? defaults.seconds} onChange={(n) => setDisplay("seconds", { seconds: n ?? 0 })} />
+            </InlineRow>
+          </div>
+        </AlertFold>
+      </div>
+      <div className="flex items-center gap-2">
+        <Button className="min-w-0 flex-1" icon={<FlaskConical aria-hidden />} disabled={testBlocked !== undefined} onClick={test}>
+          Send a test to displays
+        </Button>
+        <InfoTip
+          label="the test"
+          text="Replaces this rule's alert if it's already showing, and is marked as a test on the screen and in History. A screen shows one alert at a time; others wait in the island."
+        />
+      </div>
+      {testBlocked && <p className="text-caption text-ui-warn">{testBlocked}</p>}
     </div>
   );
 }

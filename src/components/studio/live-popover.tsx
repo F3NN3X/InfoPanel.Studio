@@ -167,7 +167,7 @@ export function LiveContent({ profiles, screen, control, kiosks, onOpenKioskView
           <Toggle label="Rotation" checked={rotating} disabled={offline || !canRotate} onChange={(next) => void liveActions.setRotation(screen.id, next, savedRotation)} />
         </Control>
         <DimSlider level={entry?.dim ?? 0} disabled={offline} onSet={(level) => void liveActions.setDim(screen.id, level)} />
-        <Control label="Dynamic Island">
+        <Control label="Dynamic Island" note="For now only. The saved setting is in Alerts & Island › Island.">
           <Toggle
             label="Dynamic Island"
             checked={islandEffective(control, screen)}

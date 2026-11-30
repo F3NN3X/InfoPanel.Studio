@@ -54,11 +54,11 @@ export function AlertDefaults({ open, onOpenChange, alerts, setConfig }: AlertDe
         </div>
         <SegmentedRow
           label="Default style"
+          hint={island ? ISLAND_HINT : undefined}
           value={d.style}
           onChange={(style) => setDefaults("style", { style: style as AlertStyle })}
           options={ALERT_STYLES.map((s) => ({ value: s, label: cap(s) }))}
         />
-        {island && <p className="text-caption leading-snug text-ui-3">{ISLAND_HINT}</p>}
         {!island && (
           <InlineRow label="Position">
             <PositionGrid value={d.position} onChange={(position) => setDefaults("position", { position })} />
@@ -81,8 +81,9 @@ export function AlertDefaults({ open, onOpenChange, alerts, setConfig }: AlertDe
         <InlineRow label="Show for" hint="0 = stays until acknowledged">
           <NumField label="Show for (seconds)" unit="s" min={0} max={DISPLAY_SECONDS_MAX} value={d.seconds} onChange={(n) => setDefaults("seconds", { seconds: n ?? 0 })} />
         </InlineRow>
+        <h3 className="mt-2 border-t border-ui-subtle pt-3 text-caption font-medium text-ui-3">Quiet hours</h3>
         <ToggleRow
-          label="Quiet hours"
+          label="Quiet hours on"
           value={quiet !== undefined}
           onChange={(on) => (on ? setQuiet({}) : setConfig((c) => setQuietHours(c, undefined), alertsKey("quiet")))}
         />

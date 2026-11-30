@@ -318,6 +318,7 @@ function StudioViewBody({
     onSelectProfile: selectProfile,
     onHelp: () => void openHelp(helpTarget()).catch(() => {}),
     removePinned: () => pinnedShown && pins.removeSelected(),
+    control,
     onCanvasOp: (op) =>
       runCanvasOp(
         {

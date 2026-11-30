@@ -145,6 +145,21 @@ export function ageText(since: number, now: number): string {
 export const clearLabel = (op: string): "Clears below" | "Clears above" | null =>
   op === ">" || op === ">=" ? "Clears below" : op === "<" || op === "<=" ? "Clears above" : null;
 
+/** What the Timing fold holds (it also has where a condition clears), in a line: how long a condition must last and how long a rule waits to fire again. */
+export function timingSummary(rule: AlertRule): string {
+  const sensor = rule.source.kind === "sensor" ? rule.source : undefined;
+  const lasts = sensor && sensor.forSeconds > 0 ? `after ${sensor.forSeconds} s` : "at once";
+  const wait = rule.cooldownSeconds > 0 ? `waits ${rule.cooldownSeconds} s to fire again` : "no wait to fire again";
+  return `Fires ${lasts}, ${wait}`;
+}
+
+/** What the Also do fold holds, in a line: the page it switches to and the widgets it highlights. */
+export function alsoDoSummary(pageName: string | undefined, highlight: "none" | "sensor" | "chosen"): string {
+  const page = pageName ? `switches to ${pageName}` : "no page switch";
+  const lit = highlight === "none" ? "no highlight" : highlight === "sensor" ? "highlights the sensor's widgets" : "highlights chosen widgets";
+  return `${page[0].toUpperCase()}${page.slice(1)}, ${lit}`;
+}
+
 /* ---------------- live preview ---------------- */
 
 const numeric = (r: SensorValue): number | undefined => {

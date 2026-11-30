@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import {
   ISLAND_COLLAPSE_MAX,
   ISLAND_DEFAULTS,
@@ -19,6 +19,7 @@ import {
 import { ISLAND_LOOKS, showsLook, type IslandLookFields } from "@/lib/island/looks";
 import { openSettings } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
+import { AlertFold } from "../alerts-fold";
 import { FIELD, SegmentedRow, SelectRow, SliderRow, ColorRow, TextRow, ToggleRow } from "../setting-rows";
 import { SensorField } from "../widget-editor/sensor-field";
 
@@ -193,37 +194,23 @@ function withoutEmpty(s: IslandStat): IslandStat {
 export function IslandSection({ island, onChange, onLook, onOpenExplorer, links, lead, aside }: IslandSectionProps) {
   const v = island ?? { ...ISLAND_DEFAULTS, enabled: false };
   const rotatable = v.idle === "time-date" || v.idle === "sensor" || v.notices.calendar;
+  const own = [
+    v.scale !== ISLAND_DEFAULTS.scale,
+    v.shape === "pill" && v.offsetY !== ISLAND_DEFAULTS.offsetY,
+    rotatable && v.rotate !== 0,
+    v.placement === "overlay" && v.opacity !== 100,
+    v.weight !== ISLAND_DEFAULTS.weight,
+    v.collapseAfter !== 0,
+  ].filter(Boolean).length;
   const groups: { id: string; title: string; body: ReactNode }[] = [
     {
-      id: "island-shape",
-      title: "Shape",
+      id: "island-layout",
+      title: "Layout",
       body: (
         <>
           <SegmentedRow label="Style" options={SHAPE_OPTIONS} value={v.shape} onChange={(shape) => onChange({ shape: shape as IslandConfig["shape"] })} />
           <SegmentedRow label="Edge" options={EDGE_OPTIONS} value={v.edge ?? "auto"} onChange={(edge) => onChange({ edge: edge === "auto" ? undefined : (edge as IslandEdge) })} />
           <SegmentedRow label="Size" options={SIZE_OPTIONS} value={v.size} onChange={(size) => onChange({ size: size as IslandConfig["size"] })} />
-          <SliderRow
-            label="Scale"
-            hint="Fine size on top of S, M or L; the island still shrinks to fit a short screen"
-            value={v.scale}
-            min={ISLAND_SCALE_MIN}
-            max={ISLAND_SCALE_MAX}
-            step={5}
-            unit="%"
-            fallback={ISLAND_DEFAULTS.scale}
-            onChange={(scale) => onChange({ scale })}
-          />
-          {v.shape === "pill" && (
-            <SliderRow
-              label="Offset from edge"
-              value={v.offsetY}
-              min={0}
-              max={ISLAND_OFFSET_MAX}
-              unit="px"
-              fallback={ISLAND_DEFAULTS.offsetY}
-              onChange={(offsetY) => onChange({ offsetY })}
-            />
-          )}
           <ToggleRow
             label="Reserve space"
             hint="Start the widgets under the island instead of overlaying the top row"
@@ -235,7 +222,7 @@ export function IslandSection({ island, onChange, onLook, onOpenExplorer, links,
     },
     {
       id: "island-idle",
-      title: "When nothing is happening",
+      title: "When idle",
       body: (
         <>
           <SelectRow
@@ -246,25 +233,12 @@ export function IslandSection({ island, onChange, onLook, onOpenExplorer, links,
             onChange={(idle) => onChange({ idle: idle as IslandConfig["idle"] })}
           />
           {v.idle === "sensor" && <StatsEditor stats={v.stats} onChange={(stats) => onChange({ stats })} onOpenExplorer={onOpenExplorer} />}
-          {rotatable && (
-            <SliderRow
-              label="Rotate every"
-              hint="Show the date, each value and the next calendar event in turn beside the time, instead of side by side. 0 = side by side."
-              value={v.rotate}
-              min={0}
-              max={ISLAND_ROTATE_MAX}
-              step={1}
-              unit="s"
-              fallback={0}
-              onChange={(rotate) => onChange({ rotate })}
-            />
-          )}
         </>
       ),
     },
     {
       id: "island-notices",
-      title: "Dashboard notices",
+      title: "Notices",
       body: (
         <>
           {NOTICE_ROWS.map((row) => (
@@ -302,10 +276,10 @@ export function IslandSection({ island, onChange, onLook, onOpenExplorer, links,
     },
     {
       id: "island-look",
-      title: "Theme",
+      title: "Look",
       body: (
         <>
-          <div role="group" aria-label="Start from a theme" className="grid grid-cols-2 gap-1.5">
+          <div role="group" aria-label="Start from a look" className="grid grid-cols-2 gap-1.5">
             {ISLAND_LOOKS.map((l) => (
               <button
                 key={l.id}
@@ -338,66 +312,99 @@ export function IslandSection({ island, onChange, onLook, onOpenExplorer, links,
                   <ColorRow label="Text" value={v.fgColor} onChange={(fgColor) => onChange({ fgColor: fgColor || ISLAND_DEFAULTS.fgColor })} />
                 </>
               )}
-              <SliderRow
-                label="Opacity"
-                hint="Below 100% the page shows through, blurred"
-                value={v.opacity}
-                min={ISLAND_OPACITY_MIN}
-                max={100}
-                step={5}
-                unit="%"
-                fallback={100}
-                onChange={(opacity) => onChange({ opacity })}
-              />
             </>
           )}
           <SegmentedRow label="Border" options={BORDER_OPTIONS} value={v.border} onChange={(border) => onChange({ border: border as IslandConfig["border"] })} />
           <ToggleRow label="Shadow" value={v.shadow} onChange={(shadow) => onChange({ shadow })} />
           {links.font}
-          <SelectRow label="Weight" options={WEIGHT_OPTIONS} value={v.weight} onChange={(weight) => onChange({ weight: weight as IslandConfig["weight"] })} />
+          {links.clock}
+          <SegmentedRow label="Animation" options={MOTION_OPTIONS} value={v.motion} onChange={(motion) => onChange({ motion: motion as IslandConfig["motion"] })} />
         </>
       ),
-    },
-    {
-      id: "island-clock",
-      title: "Clock",
-      body: links.clock,
-    },
-    {
-      id: "island-motion",
-      title: "Motion",
-      body: <SegmentedRow label="Animation" options={MOTION_OPTIONS} value={v.motion} onChange={(motion) => onChange({ motion: motion as IslandConfig["motion"] })} />,
     },
     {
       id: "island-alerts",
-      title: "Alerts",
+      title: "Alerts on the island",
       body: (
-        <>
-          <SliderRow
-            label="Collapse alerts after"
-            hint="For screens without touch: alerts that stay until tapped shrink to a badge after this many seconds. 0 = stay open until tapped."
-            value={v.collapseAfter}
-            min={0}
-            max={120}
-            step={5}
-            unit="s"
-            fallback={0}
-            onChange={(collapseAfter) => onChange({ collapseAfter: Math.min(ISLAND_COLLAPSE_MAX, collapseAfter) })}
-          />
-          <ToggleRow
-            label="Group notices"
-            hint="A new notification from the same app (or achievement from the same game) replaces the one shown and counts up, instead of queueing"
-            value={v.group}
-            onChange={(group) => onChange({ group })}
-          />
-        </>
+        <ToggleRow
+          label="Group notices"
+          hint="A new notification from the same app (or achievement from the same game) replaces the one shown and counts up, instead of queueing"
+          value={v.group}
+          onChange={(group) => onChange({ group })}
+        />
       ),
     },
   ];
+  const advanced = (
+    <AlertFold id="island-advanced" title="Advanced" icon={SlidersHorizontal} summary={own === 0 ? "All at their defaults" : `${own} changed`}>
+      <div className="flex flex-col gap-2 px-4 pt-1">
+        <SliderRow
+          label="Scale"
+          hint="Fine size on top of S, M or L; the island still shrinks to fit a short screen"
+          value={v.scale}
+          min={ISLAND_SCALE_MIN}
+          max={ISLAND_SCALE_MAX}
+          step={5}
+          unit="%"
+          fallback={ISLAND_DEFAULTS.scale}
+          onChange={(scale) => onChange({ scale })}
+        />
+        {v.shape === "pill" && (
+          <SliderRow
+            label="Offset from edge"
+            value={v.offsetY}
+            min={0}
+            max={ISLAND_OFFSET_MAX}
+            unit="px"
+            fallback={ISLAND_DEFAULTS.offsetY}
+            onChange={(offsetY) => onChange({ offsetY })}
+          />
+        )}
+        {rotatable && (
+          <SliderRow
+            label="Rotate every"
+            hint="Show the date, each value and the next calendar event in turn beside the time, instead of side by side. 0 = side by side."
+            value={v.rotate}
+            min={0}
+            max={ISLAND_ROTATE_MAX}
+            step={1}
+            unit="s"
+            fallback={0}
+            onChange={(rotate) => onChange({ rotate })}
+          />
+        )}
+        {v.placement === "overlay" && (
+          <SliderRow
+            label="Opacity"
+            hint="Below 100% the page shows through, blurred"
+            value={v.opacity}
+            min={ISLAND_OPACITY_MIN}
+            max={100}
+            step={5}
+            unit="%"
+            fallback={100}
+            onChange={(opacity) => onChange({ opacity })}
+          />
+        )}
+        <SelectRow label="Weight" options={WEIGHT_OPTIONS} value={v.weight} onChange={(weight) => onChange({ weight: weight as IslandConfig["weight"] })} />
+        <SliderRow
+          label="Collapse alerts after"
+          hint="For screens without touch: alerts that stay until tapped shrink to a badge after this many seconds. 0 = stay open until tapped."
+          value={v.collapseAfter}
+          min={0}
+          max={120}
+          step={5}
+          unit="s"
+          fallback={0}
+          onChange={(collapseAfter) => onChange({ collapseAfter: Math.min(ISLAND_COLLAPSE_MAX, collapseAfter) })}
+        />
+      </div>
+    </AlertFold>
+  );
   const enable = (
     <ToggleRow
       label="Show the island on this screen"
-      hint="A pill at the top center of the screen with the time, alerts and live activities"
+      hint="A pill at the top center of the screen with the time, alerts and live activities. This is the saved setting; the Live popover's Dynamic Island switch changes it for now only."
       value={v.enabled}
       onChange={(enabled) => onChange({ enabled })}
     />
@@ -414,6 +421,7 @@ export function IslandSection({ island, onChange, onLook, onOpenExplorer, links,
               {g.body}
             </div>
           ))}
+        {v.enabled && advanced}
       </div>
       <div className="flex min-w-0 flex-col gap-4 overflow-y-auto px-7 py-5 max-sm:px-3">{aside}</div>
     </div>

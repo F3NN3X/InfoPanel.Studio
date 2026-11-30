@@ -17,6 +17,8 @@ export type CommandAction =
   | { type: "profile"; id: string }
   | { type: "drawer"; drawer: Drawer }
   | { type: "alert-new" }
+  | { type: "alerts-mute" }
+  | { type: "alerts-toggle" }
   | { type: "live" }
   | { type: "data-api" }
   | { type: "help" }
@@ -157,7 +159,7 @@ const DESTINATIONS: { id: string; label: string; target: NavTarget; hint?: strin
   { id: "alerts", label: "Alerts & Island", target: { view: "alerts" } },
   { id: "alerts:rules", label: "Alerts & Island › Alerts", target: { view: "alerts", tab: "rules" } },
   { id: "alerts:island", label: "Alerts & Island › Island", target: { view: "alerts", tab: "island" }, hint: "Dynamic Island" },
-  { id: "alerts:defaults", label: "Alerts & Island › Defaults", target: { view: "alerts", tab: "defaults" } },
+  { id: "alerts:defaults", label: "Alerts & Island › Alert defaults", target: { view: "alerts", tab: "defaults" } },
   { id: "alerts:history", label: "Alerts & Island › History", target: { view: "alerts", tab: "history" } },
   { id: "settings:window", label: "Settings", target: { view: "settings" }, hint: KEYS.settings },
   { id: "settings:studio", label: "Settings › Studio", target: { view: "settings", tab: "studio" }, hint: "editor preferences" },
@@ -194,6 +196,8 @@ function generalCommands(s: CommandState): Command[] {
     ...DESTINATIONS.map(({ id, label, target, hint }) => general(`go:${id}`, label, { type: "navigate", target }, hint)),
     general("help", "Help", { type: "help" }, "F1"),
     general("alert-new", "New alert rule", { type: "alert-new" }),
+    general("alerts-mute", "Mute alerts for 1 h", { type: "alerts-mute" }, "or unmute them"),
+    general("alerts-toggle", "Alerts on / off", { type: "alerts-toggle" }, "the master switch"),
     general("theme", "Theme", { type: "open-theme" }, "Theme gallery, colors, saved themes, look, skins, locks"),
     general("background", "Theme › Background", { type: "open-theme", section: "background" }),
     general("font", "Theme › Font", { type: "open-theme", section: "font" }, "page font, typography"),

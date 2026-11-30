@@ -29,6 +29,7 @@ import {
   type IslandLink,
 } from "./island-panel-model";
 import { LinkRow } from "./link-row";
+import { InfoTip } from "./setting-rows";
 import type { NavTarget } from "./studio-nav";
 
 export interface IslandTabProps {
@@ -159,7 +160,10 @@ export function IslandTab({ config, setConfig, current, onOpenZone, onOpenExplor
           <IslandPreview profile={profile} skin={pageSkinOf(appearanceOf(config, profile))} bus={previewBus} />
           <div className="flex flex-wrap gap-4">
             <div className={CARD}>
-              <h3 className="text-body font-medium text-ui-1">Widgets sent to the island</h3>
+              <div className="flex items-center gap-2">
+                <h3 className="text-body font-medium text-ui-1">Widgets sent to the island</h3>
+                <InfoTip label="widgets sent to the island" text="Turn this on per widget: Behaviour › Send to island" />
+              </div>
               {widgets.length === 0 ? (
                 <p className="text-pretty text-caption leading-[1.45] text-ui-3">No widget on this screen sends to the island yet</p>
               ) : (
@@ -187,7 +191,6 @@ export function IslandTab({ config, setConfig, current, onOpenZone, onOpenExplor
                 </ul>
               )}
               {unplaced.length > 0 && <p className="text-pretty text-caption leading-snug text-ui-3">Add one of these to send more: {unplaced.join(", ")}</p>}
-              <span className="text-caption text-ui-3">Turn this on per widget: Behaviour › Send to island</span>
             </div>
             <div className={CARD}>
               <h3 className="text-body font-medium text-ui-1">Alerts that show here</h3>

@@ -11,13 +11,15 @@ import { useFavouriteThemes } from "@/hooks/use-favourite-themes";
 import { appliedThemeId } from "@/lib/theme-favourites";
 import type { DashboardConfig, ProfileView } from "@/lib/layout";
 import type { HistorySetter } from "@/hooks/use-config-history";
+import type { ControlState } from "@/lib/control";
 import type { Appearance } from "@/lib/style-resolve";
-import { addRule, alertsKey } from "./alerts-model";
+import { addRule, alertsKey, alertsOf, setAlertsEnabled } from "./alerts-model";
 import { followAll, toggleEnforce } from "./appearance-actions";
 import type { CanvasCommandState, CanvasOp } from "./canvas-commands";
 import { buildCommands, type CommandAction } from "./commands";
 import { openExportSheet, openImportDoor, openNewInfoPanel } from "./file-doors";
 import { insertables } from "./insert-panel";
+import { isMuted, liveActions } from "./live-model";
 import { widgetContext, type InspectorContext } from "./inspector-model";
 import { toggleAdvanced } from "./inspector/inspector-prefs";
 import { zoneDefs } from "./inspector/zone-fields";
@@ -53,6 +55,8 @@ interface CommandDeps {
   onHelp: () => void;
   /** Delete with a pinned item selected in Edit's pinned layer: unpins it, true when it did. */
   removePinned: () => boolean;
+  /** The runtime state (null while the server is unreachable): Mute alerts reads it. */
+  control: ControlState | null;
   /** How the studio carries out a canvas entry (Rename screen, Preview, snap, All pages…). */
   onCanvasOp: (op: CanvasOp) => void;
 }
@@ -77,6 +81,7 @@ export function useStudioCommands({
   onSelectProfile,
   onHelp,
   removePinned,
+  control,
   onCanvasOp,
 }: CommandDeps) {
   const { selected, selectedWidget } = sel;
@@ -170,6 +175,10 @@ export function useStudioCommands({
         ui.setAlertRule(rule.id);
         return setConfig((c) => addRule(c, rule), alertsKey(`add:${rule.id}`));
       }
+      case "alerts-mute":
+        return void liveActions.mute(!isMuted(control, Date.now()));
+      case "alerts-toggle":
+        return setConfig((c) => setAlertsEnabled(c, !alertsOf(c).enabled), alertsKey("enabled"));
       case "profile":
         // "auto" is the app-opens rule; a profile id selects it for editing.
         return action.id === "auto" ? edit.activateProfile("auto") : onSelectProfile(action.id);

@@ -1,4 +1,4 @@
-import { ArrowLeft, Plus } from "lucide-react";
+import { ArrowLeft, Plus, Timer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { StatusChip, type StatusTone } from "@/components/ui/status-chip";
@@ -18,10 +18,11 @@ import type { DataPoint } from "@/lib/data-points";
 import type { DashboardConfig } from "@/lib/layout";
 import { parseNameList } from "@/lib/name-list";
 import { sensorAt } from "@/lib/sensors";
-import { AlertCondition } from "./alerts-condition";
+import { AlertCondition, ClearRow } from "./alerts-condition";
+import { AlertFold } from "./alerts-fold";
 import { ChipsField, NumField, SeverityDot, TextField } from "./alerts-fields";
 import { AlertHow } from "./alerts-how";
-import { alertsOf, patchRule, previewSensor, previewText, ruleKey, type SensorPreview } from "./alerts-model";
+import { alertsOf, patchRule, previewSensor, previewText, ruleKey, timingSummary, type SensorPreview } from "./alerts-model";
 import { AlertOutputs } from "./alerts-outputs";
 import { InlineRow, StackRow } from "./setting-rows";
 import { sensorName } from "./widget-kinds";
@@ -122,10 +123,13 @@ export function AlertRuleEditor({ rule, config, setConfig, active, points, curre
             onChange={(e) => edit("name", (r) => ({ ...r, name: e.target.value }))}
             className="-ml-2 h-8 min-w-0 flex-1 rounded-ui-sm bg-transparent px-2 text-head font-medium text-ui-1 hover:bg-ui-raised focus:bg-ui-raised focus-visible:outline-2 focus-visible:outline-ui-accent"
           />
-          <label className="flex items-center gap-2 text-body text-ui-2">
-            Enabled
-            <Toggle checked={rule.enabled} label="Enabled" onChange={(enabled) => edit("enabled", (r) => ({ ...r, enabled }))} />
-          </label>
+          {/* Beside the list the row's toggle is the one; on its own (narrow) the editor needs it. */}
+          {onBack && (
+            <label className="flex items-center gap-2 text-body text-ui-2">
+              Enabled
+              <Toggle checked={rule.enabled} label="Enabled" onChange={(enabled) => edit("enabled", (r) => ({ ...r, enabled }))} />
+            </label>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <span className="flex-1 text-body text-ui-2">Severity</span>
@@ -199,22 +203,30 @@ export function AlertRuleEditor({ rule, config, setConfig, active, points, curre
               </StackRow>
             </>
           )}
-          <div className="flex flex-col divide-y divide-ui-row border-t border-ui-row [&>*]:min-h-10 [&>*]:py-1">
-            {source.kind === "sensor" && source.conditions.some((c) => c.op !== "changes") && (
-              <InlineRow
-                label="Only after it lasts"
-                hint={
-                  source.conditions.some((c) => c.op === "missing")
-                    ? "A sensor must hold its condition this long (a missing one: be gone, after it has reported once) before the alert fires"
-                    : "A sensor must hold its condition this long before the alert fires"
-                }
-              >
-                <NumField label="For seconds" unit="s" min={0} max={FOR_SECONDS_MAX} value={source.forSeconds} onChange={(n) => editSource<SensorSource>("for", (s) => ({ ...s, forSeconds: n ?? 0 }))} />
-              </InlineRow>
-            )}
-            <InlineRow label="Wait before firing again" hint="No refire within this long after the alert clears">
-              <NumField label="Cooldown seconds" unit="s" min={0} max={COOLDOWN_SECONDS_MAX} value={rule.cooldownSeconds} onChange={(n) => edit("cooldown", (r) => ({ ...r, cooldownSeconds: n ?? 0 }))} />
-            </InlineRow>
+          <div className="-mx-4 -mb-3 border-t border-ui-row [&>section]:border-b-0">
+            <AlertFold id="timing" title="Timing" icon={Timer} summary={timingSummary(rule)}>
+              <div className="flex flex-col divide-y divide-ui-row px-4 [&>*]:min-h-10 [&>*]:py-1">
+                {source.kind === "sensor" &&
+                  source.conditions.map((c, i) => (
+                    <ClearRow key={i} condition={c} name={source.conditions.length > 1 ? `sensor ${i + 1}` : undefined} onEdit={(field, fn) => editCondition(i, field, fn)} />
+                  ))}
+                {source.kind === "sensor" && source.conditions.some((c) => c.op !== "changes") && (
+                  <InlineRow
+                    label="Only after it lasts"
+                    hint={
+                      source.conditions.some((c) => c.op === "missing")
+                        ? "A sensor must hold its condition this long (a missing one: be gone, after it has reported once) before the alert fires"
+                        : "A sensor must hold its condition this long before the alert fires"
+                    }
+                  >
+                    <NumField label="For seconds" unit="s" min={0} max={FOR_SECONDS_MAX} value={source.forSeconds} onChange={(n) => editSource<SensorSource>("for", (s) => ({ ...s, forSeconds: n ?? 0 }))} />
+                  </InlineRow>
+                )}
+                <InlineRow label="Wait before firing again" hint="No refire within this long after the alert clears">
+                  <NumField label="Cooldown seconds" unit="s" min={0} max={COOLDOWN_SECONDS_MAX} value={rule.cooldownSeconds} onChange={(n) => edit("cooldown", (r) => ({ ...r, cooldownSeconds: n ?? 0 }))} />
+                </InlineRow>
+              </div>
+            </AlertFold>
           </div>
         </section>
 
