@@ -251,3 +251,12 @@ describe("a guest with a connector and dynamic settings", () => {
     expect(g.step([{ k: "event", id: "a", handler: "worse", payload: {}, now: 0 }]).answers.a).toHaveProperty("error");
   });
 });
+
+describe("settings changes", () => {
+  it("call update with settings in ctx.changed", () => {
+    const g = guest(`widget.define({ init: function () { return { seen: "" }; }, update: function (s, d, ctx) { return { seen: ctx.changed.join(",") + ":" + ctx.settings.team }; }, view: function (s) { return h("text", null, s.seen); } });`);
+    g.step([{ k: "mount", id: "a", settings: { team: "a" } }]);
+    const a = g.step([{ k: "update", id: "a", now: 0, settings: { team: "b" } }]).answers.a;
+    expect(JSON.stringify(a)).toContain("settings:b");
+  });
+});

@@ -165,10 +165,11 @@ const PRELUDE = `(function (everyMin, logChars) {
           current = op.id;
           var changed = [];
           if (op.k === "update") {
-            if (op.settings) p.settings = op.settings;
             if (op.box) p.box = op.box;
             changed = op.data ? keys(op.data) : [];
             for (var i = 0; i < changed.length; i++) p.data[changed[i]] = op.data[changed[i]];
+            // new settings are a change update hears of ("settings" in ctx.changed), as new readings are
+            if (op.settings) { p.settings = op.settings; changed.push("settings"); }
             if (op.connections) {
               p.connections = freeze(op.connections.map(function (c) { return freeze({ name: c.name, sources: freeze(c.sources) }); }));
               if (!op.sources) changed.push("connections");

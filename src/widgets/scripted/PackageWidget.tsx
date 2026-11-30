@@ -117,13 +117,16 @@ export default function PackageWidget(p: PackageWidgetProps) {
     [pictures, p.pkg, connection],
   );
   // a `video` node's source: a manifest stream (`stream:<id>?name=value`) or media file (`media:<path>`), relayed on the connection
-  const plays = !!connection && (info?.grants?.includes("permission:stream") || info?.grants?.includes("permission:media"));
+  // (a media file on a connector host needs no connection)
+  const plays = !!(info?.grants?.includes("permission:stream") || info?.grants?.includes("permission:media"));
   const relay = useMemo(
     () =>
       plays
         ? (src: string) => {
             const base = `/api/sources/${encodeURIComponent(p.pkg)}`;
-            const on = `connection=${encodeURIComponent(connection!)}`;
+            if (src.startsWith("media:https://")) return `${base}/media?path=${encodeURIComponent(src.slice(6))}`;
+            if (!connection) return undefined;
+            const on = `connection=${encodeURIComponent(connection)}`;
             if (src.startsWith("stream:")) {
               const [id, query] = src.slice(7).split("?", 2);
               return `${base}/stream/${encodeURIComponent(id)}?${on}${query ? `&${query}` : ""}`;

@@ -74,7 +74,7 @@ const ASSET = /^(?![/\\])(?!.*\.\.)[A-Za-z0-9._/-]{1,200}\.(png|jpg|jpeg|webp|gi
 const SOURCE_IMAGE = /^source:(?:https:\/\/[A-Za-z0-9.-]{1,120}(?::\d{1,5})?\/)?(?![/\\])(?!.*\.\.)(?!.*\/\/)[A-Za-z0-9._~/%?=&:,+-]{1,400}$/;
 /** A `video` node's source: one of the manifest's `streams` (`stream:<id>?name=value…`, its path's placeholders), or a file the
  * `media` patterns allow (`media:<path>`). The server relays it on the placement's connection. */
-const VIDEO_SOURCE = /^(?:stream:[a-z][a-z0-9-]{0,31}(?:\?[A-Za-z0-9._~%=&:-]{0,400})?|media:(?![/\\])(?!.*\.\.)(?!.*\/\/)[A-Za-z0-9._~/%?=&:,+-]{1,400})$/;
+const VIDEO_SOURCE = /^(?:stream:[a-z][a-z0-9-]{0,31}(?:\?[A-Za-z0-9._~%=&:-]{0,400})?|media:(?:https:\/\/[A-Za-z0-9.-]{1,120}(?::\d{1,5})?\/)?(?![/\\])(?!.*\.\.)(?!.*\/\/)[A-Za-z0-9._~/%?=&:,+-]{1,400})$/;
 
 class Refused extends Error {}
 

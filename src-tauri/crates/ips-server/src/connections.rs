@@ -1172,6 +1172,39 @@ async fn handle_relay(app: &App, package: &str, what: &str, req: RelayAsk) -> Re
             Ok(p) => p,
             Err(e) => return error(400, e),
         }
+    } else if let Some(url_text) = req.path.clone().filter(|p| p.starts_with("https://") && p.len() <= 600) {
+        // a file on one of the connector's hosts: no connection, no credential, the guarded public client
+        let Ok(url) = url::Url::parse(&url_text) else { return error(400, "that isn't a URL") };
+        let origin = url.origin().ascii_serialization();
+        let hosts: Vec<String> = manifest["connector"]["hosts"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|h| h.as_str().map(|h| h.trim_end_matches('/').to_string())).collect())
+            .unwrap_or_default();
+        let by_url: Vec<String> = manifest["media"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|x| x.as_str().and_then(|x| x.strip_prefix("https://")).map(str::to_string)).collect())
+            .unwrap_or_default();
+        let tail = format!("{}{}", url.host_str().unwrap_or(""), url.path());
+        if !has("media") || !hosts.contains(&origin) || !image_allowed(&by_url, &tail) {
+            return error(403, format!("{package} may not play {origin}{}: not one of its media URLs on its hosts", url.path()));
+        }
+        let Ok(permit) = RELAYS.try_acquire() else {
+            return error(503, format!("{RELAYS_MAX} streams are playing; stop one first"));
+        };
+        let mut headers: Vec<(&str, &str)> = vec![("User-Agent", "InfoPanel-Studio")];
+        let range = req.range.clone().filter(|r| r.len() <= 100 && r.starts_with("bytes="));
+        if let Some(r) = range.as_deref() {
+            headers.push(("Range", r));
+        }
+        let host = url.host_str().unwrap_or("").to_string();
+        let head = async {
+            c.public_client.check_listed(&url, &[host]).await?;
+            c.public_client.send(&url, &headers).await
+        };
+        return match tokio::time::timeout(TIMEOUT, head).await.unwrap_or_else(|_| Err("timed out".into())) {
+            Ok(got) => relay_answer(got, permit),
+            Err(e) => error(502, e),
+        };
     } else {
         let Some(path) = req.path.clone().filter(|p| p.len() <= 400 && !p.contains("//") && !p.starts_with('/') && !p.contains(".."))
         else {
@@ -1191,10 +1224,14 @@ async fn handle_relay(app: &App, package: &str, what: &str, req: RelayAsk) -> Re
         return error(503, format!("{RELAYS_MAX} streams are playing; stop one first"));
     };
     let range = req.range.clone();
-    let mut got = match c.stream_request(&conn, &manifest["sources"], &path, range.as_deref()).await {
-        Ok(g) => g,
-        Err(e) => return error(502, e),
-    };
+    match c.stream_request(&conn, &manifest["sources"], &path, range.as_deref()).await {
+        Ok(got) => relay_answer(got, permit),
+        Err(e) => error(502, e),
+    }
+}
+
+/// A relay's answer to the page: its status, type and range headers, and its body as it comes, holding `permit` until it ends.
+fn relay_answer(mut got: reqwest::Response, permit: tokio::sync::SemaphorePermit<'static>) -> Response<Body> {
     let status = got.status().as_u16();
     if !(200..300).contains(&status) {
         return error(if status == 404 { 404 } else { 502 }, format!("HTTP {status}"));

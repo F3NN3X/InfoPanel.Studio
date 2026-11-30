@@ -603,18 +603,29 @@ fn check_widget(p: &mut Problems, m: &Map<String, Value>, files: &Files, permiss
     }
     for (i, pat) in array(p, "media", m.get("media"), 16).iter().enumerate() {
         let ok = |s: &str| {
-            !s.is_empty()
+            let rest = s.strip_prefix("https://").map_or(s, |r| r.split_once('/').map_or("", |(_, path)| path));
+            !rest.is_empty()
                 && s.len() <= 200
                 && !s.contains("..")
-                && !s.contains("://")
-                && !s.starts_with('/')
+                && (s.starts_with("https://") || !s.contains("://"))
+                && !rest.starts_with('/')
                 && !s.chars().any(|c| c.is_whitespace() || c == '\\')
         };
-        if let Some(m) = pattern(p, &format!("media[{i}]"), Some(pat), ok, "a route pattern such as api/clips/*.mp4") {
-            w.media.push(m);
+        let rule = "a route pattern such as api/clips/*.mp4, or an https:// one on a connector host";
+        if let Some(media) = pattern(p, &format!("media[{i}]"), Some(pat), ok, rule) {
+            if let Some(rest) = media.strip_prefix("https://") {
+                let origin = format!("https://{}", rest.split('/').next().unwrap_or(""));
+                if !w.hosts.contains(&origin) {
+                    p.add(&format!("media[{i}]"), format!("{origin} isn't one of connector.hosts"));
+                }
+            }
+            w.media.push(media);
         }
     }
-    if (m.contains_key("streams") || m.contains_key("media")) && !m.contains_key("sources") {
+    // a file on a connector host needs no connection; streams and the rest of media do
+    let on_connection =
+        m.get("media").and_then(Value::as_array).is_some_and(|l| l.iter().any(|x| !x.as_str().is_some_and(|x| x.starts_with("https://"))));
+    if (m.contains_key("streams") || on_connection) && !m.contains_key("sources") {
         p.add("streams", "streams and media come from the connection: the widget needs sources");
     }
     if !w.streams.is_empty() && !has("stream") {
@@ -1245,7 +1256,7 @@ mod tests {
             "connector": { "entry": "connector.js", "hosts": ["https://img.example.com"] },
             "images": ["api/snap/*.jpg", "https://img.example.com/logos/*.png"],
             "streams": [{ "id": "front", "path": "api/live/front", "transport": "websocket" }, { "id": "back", "path": "api/live/back.mp4" }],
-            "media": ["api/clips/*.mp4"],
+            "media": ["api/clips/*.mp4", "https://img.example.com/clips/*.mp4"],
             "permissions": ["images", "stream", "media"],
             "settings": [
                 { "id": "team", "label": "Team", "type": "choice", "dynamic": true, "default": "nyy" },
@@ -1254,7 +1265,7 @@ mod tests {
         }));
         let w = widget(ok, &["widget.js", "connector.js"]).unwrap().widget.unwrap();
         assert_eq!(w.streams[1], ("back".to_string(), "api/live/back.mp4".to_string(), "http".to_string()));
-        assert_eq!(w.media, ["api/clips/*.mp4"]);
+        assert_eq!(w.media, ["api/clips/*.mp4", "https://img.example.com/clips/*.mp4"]);
         let bad = with(json!({
             "connector": { "entry": "connector.js", "hosts": ["https://img.example.com"] },
             "images": ["https://elsewhere.example.com/x.png"],
@@ -1268,7 +1279,7 @@ mod tests {
             "images[0]: https://elsewhere.example.com isn't one of connector.hosts",
             "streams[0].id: must be an id of lowercase letters, digits and '-'",
             "streams[0].transport: must be http or websocket",
-            "media[0]: must be a route pattern such as api/clips/*.mp4",
+            "media[0]: must be a route pattern such as api/clips/*.mp4, or an https:// one on a connector host",
             "streams: streams and media come from the connection: the widget needs sources",
             "settings[0].options: must hold 2–24 options",
         ] {
