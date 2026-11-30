@@ -15,8 +15,17 @@ export function grantText(grant: string): string {
       return PERMISSIONS[arg] ?? `Use ${arg}`;
     case "fast":
       return "Update more often than once a second";
-    case "connection":
-      return arg === "none" ? "Fetch data from the web" : `Fetch data from the web with your ${arg.replace(/^(header|query|login):/, "$1 ")} credentials`;
+    case "connection": {
+      if (arg === "none") return "Fetch data from the web";
+      const file = /^file:(.+)@(https:\/\/[^@]+)$/.exec(arg);
+      if (file) return `Read your sign-in in ${file[1]} and send it to ${file[2]} only`;
+      if (arg.startsWith("headers:")) return `Fetch data with your credentials in the ${arg.slice(8).split(",").join(" and ")} headers`;
+      return `Fetch data from the web with your ${arg.replace(/^(header|query|login):/, "$1 ")} credentials`;
+    }
+    case "stream":
+      return `Play the live stream at ${arg} on a connection`;
+    case "media":
+      return `Play files from ${arg}`;
     case "action":
       return `Send ${arg} to a connection`;
     case "host":
@@ -35,10 +44,13 @@ const PERMISSIONS: Record<string, string> = {
   fonts: "Use its own fonts",
   script: "Run a script on the page",
   clipboard: "Copy to the clipboard",
+  images: "Show pictures from a connection or its hosts",
+  stream: "Play live video from a connection",
+  media: "Play video and audio files from a connection or its hosts",
 };
 
 /** Grants that reach past this computer or run code on the server: shown with a warning. */
-export const isWideGrant = (grant: string): boolean => /^(connection|host|connector|action):/.test(grant) || grant === "connector";
+export const isWideGrant = (grant: string): boolean => /^(connection|host|connector|action|stream|media):/.test(grant) || grant === "connector";
 
 /** Where a listing stands for this app, as one word the page acts on. */
 export type ListingState =

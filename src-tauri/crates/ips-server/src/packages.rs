@@ -369,6 +369,16 @@ impl Packages {
         files.into_iter().find(|(p, _)| p == path).map(|(_, b)| b)
     }
 
+    /// The signed manifest's hash of package `id` when it runs: a connector instance restarts when it changes.
+    pub fn runnable_manifest_sha(&self, id: &str, ring: &Ring) -> Option<String> {
+        if !self.enabled {
+            return None;
+        }
+        let (_, found) = self.find(id, ring)?;
+        let (_, report, trust) = found.ok()?;
+        (!trust.state.refused()).then_some(report.manifest_sha256)
+    }
+
     pub fn runnable_manifest(&self, id: &str, ring: &Ring) -> Option<Value> {
         if !self.enabled {
             return None;

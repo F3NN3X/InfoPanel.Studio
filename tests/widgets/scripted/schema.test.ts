@@ -74,9 +74,11 @@ describe("a picture on the placement's connection", () => {
     const tree = checkTree({ body: img(src) });
     return "refused" in tree ? undefined : (tree.body as { t: string }).t;
   };
-  it("is named source:<path> on the connection, never a URL or a way out", () => {
+  it("is named source:<path> on the connection, or source:https://… (the server lets only its connector's hosts through), never another way out", () => {
     expect(kept("source:api/MediaCover/12/poster.jpg?lastWrite=5")).toBe("image");
-    expect(kept("source:https://evil.example/x.png")).not.toBe("image");
+    expect(kept("source:https://img.example.com/logos/x.png?shape=square")).toBe("image");
+    expect(kept("source:http://evil.example/x.png")).not.toBe("image");
+    expect(kept("source:https://evil.example/../x.png")).not.toBe("image");
     expect(kept("source://evil.example/x.png")).not.toBe("image");
     expect(kept("source:../etc/passwd")).not.toBe("image");
     expect(kept("source:/api/x.png")).not.toBe("image");

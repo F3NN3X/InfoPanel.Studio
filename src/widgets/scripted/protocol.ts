@@ -47,12 +47,28 @@ export interface ActRequest {
   on?: number;
 }
 
+/** A command to the package's connector the guest asked for (`widget.command`): its answer goes to `on[reply]`. */
+export interface CommandRequest {
+  command: string;
+  args: unknown;
+  reply?: string;
+}
+
+/** What a step asked the app to do: a manifest action or a connector command. */
+export type Request = ActRequest | CommandRequest;
+
+/** The options a placement offered for its dynamic settings (`widget.offer`), by setting id. */
+export type Offers = Record<string, { value: string; label: string }[]>;
+
 /** Each of a placement's connections, in its order (a widget whose `sources.max` lets it have several): its name and what it gave. */
 export type Connections = { name: string | null; sources: Sources }[];
 
-/** What an event carries back to the guest: the control's value, for an input. */
+/** What an event carries back to the guest: the control's value, for an input; a command's answer, for a reply. */
 export interface EventPayload {
   value?: string | number | boolean;
+  /** A command's answer (`widget.command`'s reply handler), or why it failed. */
+  data?: unknown;
+  error?: string;
 }
 
 /**
@@ -69,7 +85,7 @@ export type Op =
 export type ToWorker = { type: "load"; kind: string; source: string } | { type: "batch"; kind: string; seq: number; ops: Op[] };
 
 /** What a step gave back for one placement: its tree (not yet checked) and, on mount, its tick; or the error its own code threw. */
-export type Answer = { tree?: unknown; every?: number; acts?: ActRequest[] } | { error: string };
+export type Answer = { tree?: unknown; every?: number; acts?: Request[]; offers?: Offers } | { error: string };
 
 /** One console line from a widget's code. */
 export interface LogLine {

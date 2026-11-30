@@ -423,24 +423,38 @@ fn connector_package(id: &str, script: &str) -> Value {
 }
 
 const CONNECTOR: &str = r#"
-connector.define({
-  every: 2000,
-  poll: function (ctx) {
-    var r = ctx.fetch("api2/json/nodes");
-    var runs = (ctx.storage.get("runs") || 0) + 1;
-    ctx.storage.set("runs", runs);
-    ctx.emit("nodes", { names: r.json().data.map(function (n) { return n.node; }), status: r.status, runs: runs });
-    var echo = ctx.fetch("api2/json/echo");
-    ctx.emit("echo", echo.text);
-  },
-  commands: {
-    start: function (ctx, params) {
-      var r = ctx.fetch("api2/json/nodes/" + params.node + "/start", { method: "POST" });
-      ctx.storage.set("started", r.json().data);
-    }
-  }
+var runs = (connector.storage.get("runs") || 0);
+async function poll() {
+  var nodes = await (await fetch("api2/json/nodes")).json();
+  runs += 1;
+  connector.storage.set("runs", runs);
+  var echo = await fetch("/api2/json/echo");
+  connector.emit({ names: nodes.data.map(function (n) { return n.node; }), runs: runs, echo: await echo.text(), via: connector.connection.name });
+}
+poll();
+setInterval(poll, 300);
+connector.onCommand("start", async function (args) {
+  var r = await fetch("api2/json/nodes/" + args.node + "/start", { method: "POST" });
+  var answer = (await r.json()).data;
+  connector.storage.set("started", answer);
+  return answer;
 });
+console.log("connector up");
 "#;
+
+/// The connector's last emit, once it has one (it runs on its own clock).
+async fn emitted(s: &Server, id: &str, cid: &str, until: impl Fn(&Value) -> bool) -> Value {
+    let mut last = Value::Null;
+    for _ in 0..60 {
+        let routes = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await)["routes"].clone();
+        if until(&routes) {
+            return routes;
+        }
+        last = routes;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("the connector {id} never got there: {last}");
+}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_connector_runs_in_the_server_with_its_connection_and_never_sees_the_key() {
@@ -450,32 +464,30 @@ async fn a_connector_runs_in_the_server_with_its_connection_and_never_sees_the_k
     let id = "plugin.test.pve-connector";
     let installed = send(s.port, "POST", "/api/packages", &WRITE, &connector_package(id, CONNECTOR).to_string()).await;
     assert_eq!(installed.status, 200, "{}", installed.text());
-    let conn = json!({ "package": id, "address": format!("http://127.0.0.1:{pve}"), "username": "root@pam!studio", "credential": TOKEN });
+    let conn = json!({ "package": id, "name": "Lab", "address": format!("http://127.0.0.1:{pve}"), "username": "root@pam!studio", "credential": TOKEN });
     let cid = parsed(&send(s.port, "POST", "/api/connections", &WRITE, &conn.to_string()).await)["id"].as_str().unwrap().to_string();
 
-    let routes = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await)["routes"].clone();
-    assert_eq!(routes["nodes"]["json"]["names"], json!(["pve1"]), "{routes}");
-    assert_eq!(routes["nodes"]["json"]["runs"], 1);
-    assert!(!routes.to_string().contains(TOKEN), "what the script got had the key blanked: {routes}");
+    let first = emitted(&s, id, &cid, |r| r["connector"]["ok"] == true).await;
+    assert_eq!(first["connector"]["json"]["names"], json!(["pve1"]), "{first}");
+    assert_eq!(first["connector"]["json"]["via"], "Lab", "the script knows the connection's name");
+    assert!(!first.to_string().contains(TOKEN), "what the script got had the key blanked: {first}");
     assert!(
         seen.lock().unwrap().iter().any(|(_, p, a)| p == "/api2/json/nodes" && a.contains(TOKEN)),
         "the server signed the script's fetch"
     );
 
-    // within `every` the last poll stands; after it, a new run, and storage kept the count
-    let again = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await)["routes"].clone();
-    assert_eq!(again["nodes"]["json"]["runs"], 1);
-    tokio::time::sleep(Duration::from_millis(2100)).await;
-    let later = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await)["routes"].clone();
-    assert_eq!(later["nodes"]["json"]["runs"], 2, "{later}");
+    // it keeps running on its own timer, and storage outlives the runs
+    let later = emitted(&s, id, &cid, |r| r["connector"]["json"]["runs"].as_u64().unwrap_or(0) >= 3).await;
+    assert!(later["connector"]["rev"].as_u64().unwrap() >= 3, "{later}");
 
     let started =
         send(s.port, "POST", &format!("/api/sources/{id}/actions/start?connection={cid}"), &WRITE, r#"{"params":{"node":"pve1"}}"#).await;
     assert_eq!(started.status, 200, "{}", started.text());
-    let store = std::fs::read_to_string(s.dir.path().join(format!("data/connector-storage/{id}.json"))).unwrap();
-    assert!(store.contains("UPID:pve1:start"), "the command ran and kept its answer: {store}");
+    assert_eq!(parsed(&started)["json"], "UPID:pve1:start", "a command answers with what its handler returns");
     let unknown = send(s.port, "POST", &format!("/api/sources/{id}/actions/shutdown?connection={cid}"), &WRITE, "{}").await;
     assert_eq!(unknown.status, 502, "only the manifest's commands run: {}", unknown.text());
+    let store = std::fs::read_to_string(s.dir.path().join(format!("data/connector-storage/{id}.json"))).unwrap();
+    assert!(store.contains("UPID:pve1:start"), "{store}");
     s.stop().await;
 }
 
@@ -487,28 +499,214 @@ async fn a_connector_reaches_only_its_hosts_and_its_errors_are_said() {
     let cases = [
         (
             "plugin.test.wanders",
-            r#"connector.define({ poll: function (ctx) { ctx.emit("x", ctx.fetch("https://elsewhere.example/x").status); } });"#,
-            "isn't one of the connector's hosts",
+            r#"fetch("https://elsewhere.example/x").then(function () { connector.emit("reached"); }, function (e) { connector.emit("refused: " + e.message); });"#,
+            "isn't the connection's address or one of the connector's hosts",
         ),
-        (
-            "plugin.test.throws",
-            r#"connector.define({ poll: function () { throw new Error("broken on purpose"); } });"#,
-            "broken on purpose",
-        ),
-        ("plugin.test.nodefine", r#"var x = 1;"#, "did not call connector.define"),
-        (
-            "plugin.test.greedy",
-            r#"connector.define({ poll: function () { var a = []; for (;;) a.push(new Array(1024).join("x") + a.length); } });"#,
-            "out of memory",
-        ),
+        ("plugin.test.throws", r#"throw new Error("broken on purpose");"#, "broken on purpose"),
+        ("plugin.test.spins", r#"for (;;) {}"#, "interrupted"),
+        ("plugin.test.greedy", r#"var a = []; for (;;) a.push(new Array(200000).fill(a.length));"#, "out of memory"),
     ];
     for (id, script, expect) in cases {
         assert_eq!(send(s.port, "POST", "/api/packages", &WRITE, &connector_package(id, script).to_string()).await.status, 200, "{id}");
         let conn =
             json!({ "package": id, "address": format!("http://127.0.0.1:{pve}"), "username": "root@pam!studio", "credential": TOKEN });
         let cid = parsed(&send(s.port, "POST", "/api/connections", &WRITE, &conn.to_string()).await)["id"].as_str().unwrap().to_string();
-        let routes = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await)["routes"].clone();
-        assert!(routes["connector"]["error"].as_str().unwrap_or("").contains(expect), "{id}: {routes}");
+        let routes = emitted(&s, id, &cid, |r| {
+            let text = r.to_string();
+            text.contains("refused:") || r["connector"]["error"].as_str().is_some_and(|e| !e.starts_with("waiting"))
+        })
+        .await;
+        assert!(routes.to_string().contains(expect), "{id}: {routes}");
+    }
+    s.stop().await;
+}
+
+/// A TLS server for 127.0.0.1 whose certificate a test CA signed (tests/fixtures/tls): answers every request with `{"ok":true}`.
+async fn tls_stand_in() -> u16 {
+    use tokio_rustls::rustls::pki_types::pem::PemObject;
+    use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer};
+    let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
+    let certs = vec![CertificateDer::from_pem_slice(include_bytes!("fixtures/tls/server.pem")).unwrap()];
+    let key = PrivateKeyDer::from_pem_slice(include_bytes!("fixtures/tls/server.key")).unwrap();
+    let config = tokio_rustls::rustls::ServerConfig::builder().with_no_client_auth().with_single_cert(certs, key).unwrap();
+    let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        loop {
+            let Ok((stream, _)) = listener.accept().await else { break };
+            let acceptor = acceptor.clone();
+            tokio::spawn(async move {
+                let Ok(mut tls) = acceptor.accept(stream).await else { return };
+                let mut buf = vec![0u8; 16384];
+                let _ = tls.read(&mut buf).await;
+                let body = r#"{"ok":true}"#;
+                let reply = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = tls.write_all(reply.as_bytes()).await;
+                let _ = tls.shutdown().await;
+            });
+        }
+    });
+    port
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_connection_trusts_the_certificate_its_user_saved_and_no_other() {
+    let s = start().await;
+    let port = tls_stand_in().await;
+    let id = "plugin.test.pinned";
+    let manifest = json!({
+        "apiVersion": 1, "id": id, "title": "Pinned", "version": "1.0.0",
+        "view": { "script": "widget.js" }, "size": { "default": [2, 1], "min": [1, 1] },
+        "sources": { "auth": "bearer", "address": "origin" },
+        "data": [{ "id": "status", "path": "status", "every": 2 }]
+    });
+    let file = |path: &str, text: &str| json!({ "path": path, "data": STANDARD.encode(text) });
+    let pkg = json!({ "files": [file("widget.json", &manifest.to_string()), file("widget.js", "widget.define({ view: () => h('text', null, 'x') });\n")] });
+    assert_eq!(send(s.port, "POST", "/api/packages", &WRITE, &pkg.to_string()).await.status, 200);
+    let address = format!("https://127.0.0.1:{port}");
+    let save = |extra: Value| {
+        let mut c = json!({ "package": id, "address": address, "credential": "a-long-enough-key" });
+        c.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        c.to_string()
+    };
+
+    let bad = send(s.port, "POST", "/api/connections", &WRITE, &save(json!({ "ca": "not a certificate" }))).await;
+    assert_eq!(bad.status, 400, "a certificate that isn't PEM is refused");
+
+    // no certificate saved: the server's own CA is nobody's, so the request fails
+    let cid = parsed(&send(s.port, "POST", "/api/connections", &WRITE, &save(json!({}))).await)["id"].as_str().unwrap().to_string();
+    let plain = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await);
+    assert_eq!(plain["routes"]["status"]["ok"], false, "{plain}");
+
+    // another CA: still refused
+    let other = include_str!("fixtures/tls/other-ca.pem");
+    send(s.port, "POST", "/api/connections", &WRITE, &save(json!({ "id": cid, "ca": other }))).await;
+    tokio::time::sleep(Duration::from_millis(2100)).await;
+    let wrong = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await);
+    assert_eq!(wrong["routes"]["status"]["ok"], false, "{wrong}");
+
+    // its own CA: trusted, and the certificate is kept on a save that sends none
+    let ca = include_str!("fixtures/tls/ca.pem");
+    send(s.port, "POST", "/api/connections", &WRITE, &save(json!({ "id": cid, "ca": ca }))).await;
+    tokio::time::sleep(Duration::from_millis(2100)).await;
+    let pinned = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await);
+    assert_eq!(pinned["routes"]["status"]["json"]["ok"], true, "{pinned}");
+    send(s.port, "POST", "/api/connections", &WRITE, &save(json!({ "id": cid }))).await;
+    let list = parsed(&get(s.port, &format!("/api/connections?package={id}")).await);
+    assert!(list[0]["ca"].as_str().is_some_and(|c| c.contains("BEGIN CERTIFICATE")), "{list}");
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn a_refused_sign_in_waits_before_the_next_and_a_save_lets_it_try_at_once() {
+    let s = start().await;
+    let logins = Arc::new(Mutex::new(0));
+    let port = login_stand_in(Arc::clone(&logins)).await;
+    let id = "plugin.test.backoff-login";
+    assert_eq!(send(s.port, "POST", "/api/packages", &WRITE, &login_package(id, json!("cookie")).to_string()).await.status, 200);
+    let conn = |credential: &str, cid: Option<&str>| {
+        let mut c = json!({ "package": id, "address": format!("http://127.0.0.1:{port}"), "username": "admin", "credential": credential });
+        if let Some(cid) = cid {
+            c["id"] = json!(cid);
+        }
+        c.to_string()
+    };
+    let cid =
+        parsed(&send(s.port, "POST", "/api/connections", &WRITE, &conn("wrong-password", None)).await)["id"].as_str().unwrap().to_string();
+    let first = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await);
+    assert_eq!(first["routes"]["status"]["ok"], false, "{first}");
+    tokio::time::sleep(Duration::from_millis(2100)).await;
+    let waiting = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await);
+    assert!(waiting["routes"]["status"]["error"].as_str().is_some_and(|e| e.contains("trying again in")), "it waits: {waiting}");
+
+    // the right password, saved: it signs in at once
+    send(s.port, "POST", "/api/connections", &WRITE, &conn("hunter2-long", Some(&cid))).await;
+    let fixed = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await);
+    assert_eq!(fixed["routes"]["status"]["json"]["via"], "cookie", "{fixed}");
+    assert_eq!(*logins.lock().unwrap(), 1);
+    s.stop().await;
+}
+
+/// A server that answers `live/<name>.mp4` and `clips/<x>.mp4` with video (honouring a Range), `page` with HTML, and records
+/// each request's path, authorization and range.
+async fn video_stand_in(seen: Arc<Mutex<Vec<(String, String, String)>>>) -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut stream, _)) = listener.accept().await else { break };
+            let seen = Arc::clone(&seen);
+            tokio::spawn(async move {
+                let mut buf = vec![0u8; 16384];
+                let n = stream.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).into_owned();
+                let path = req.split(' ').nth(1).unwrap_or("").to_string();
+                let find = |name: &str| {
+                    req.lines()
+                        .find_map(|l| l.split_once(": ").filter(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.to_string()))
+                        .unwrap_or_default()
+                };
+                let (auth, range) = (find("authorization"), find("range"));
+                seen.lock().unwrap().push((path.clone(), auth, range.clone()));
+                let body = b"0123456789abcdefghij";
+                let reply = if path.starts_with("/page") {
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 5\r\nConnection: close\r\n\r\n<b>x</b>".to_string()
+                } else if range == "bytes=10-" {
+                    format!("HTTP/1.1 206 Partial\r\nContent-Type: video/mp4\r\nContent-Range: bytes 10-19/20\r\nAccept-Ranges: bytes\r\nContent-Length: 10\r\nConnection: close\r\n\r\n{}", std::str::from_utf8(&body[10..]).unwrap())
+                } else {
+                    format!("HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\nAccept-Ranges: bytes\r\nContent-Length: 20\r\nConnection: close\r\n\r\n{}", std::str::from_utf8(body).unwrap())
+                };
+                let _ = stream.write_all(reply.as_bytes()).await;
+            });
+        }
+    });
+    port
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_video_node_plays_the_streams_and_media_its_manifest_names_and_nothing_else() {
+    let s = start().await;
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let port = video_stand_in(Arc::clone(&seen)).await;
+    let id = "plugin.test.cams";
+    let manifest = json!({
+        "apiVersion": 1, "id": id, "title": "Cams", "version": "1.0.0",
+        "view": { "script": "widget.js" }, "size": { "default": [2, 1], "min": [1, 1] },
+        "sources": { "auth": "bearer", "address": "origin" },
+        "streams": [{ "id": "live", "path": "live/{name}.mp4" }, { "id": "page", "path": "page" }],
+        "media": ["clips/*.mp4"],
+        "permissions": ["stream", "media"]
+    });
+    let file = |path: &str, text: &str| json!({ "path": path, "data": STANDARD.encode(text) });
+    let pkg = json!({ "files": [file("widget.json", &manifest.to_string()), file("widget.js", "widget.define({ view: () => h('text', null, 'x') });\n")] });
+    assert_eq!(send(s.port, "POST", "/api/packages", &WRITE, &pkg.to_string()).await.status, 200);
+    let conn = json!({ "package": id, "address": format!("http://127.0.0.1:{port}"), "credential": "cam-secret-key-1" });
+    let cid = parsed(&send(s.port, "POST", "/api/connections", &WRITE, &conn.to_string()).await)["id"].as_str().unwrap().to_string();
+
+    let live = get(s.port, &format!("/api/sources/{id}/stream/live?connection={cid}&name=garage")).await;
+    assert_eq!(live.status, 200);
+    assert_eq!(live.body, b"0123456789abcdefghij");
+    assert_eq!(seen.lock().unwrap().last().unwrap().0, "/live/garage.mp4");
+    assert_eq!(seen.lock().unwrap().last().unwrap().1, "Bearer cam-secret-key-1", "signed by the server");
+
+    let clip =
+        send(s.port, "GET", &format!("/api/sources/{id}/media?connection={cid}&path=clips/a.mp4"), &[("Range", "bytes=10-")], "").await;
+    assert_eq!(clip.status, 206, "a clip seeks");
+    assert_eq!(clip.body, b"abcdefghij");
+
+    for (path, status) in [
+        (format!("/api/sources/{id}/stream/live?connection={cid}&name=../x"), 400),
+        (format!("/api/sources/{id}/stream/live?connection={cid}"), 400),
+        (format!("/api/sources/{id}/stream/other?connection={cid}"), 404),
+        (format!("/api/sources/{id}/media?connection={cid}&path=secret/a.mp4"), 403),
+        (format!("/api/sources/{id}/stream/page?connection={cid}"), 415),
+        (format!("/api/sources/{id}/stream/live?name=garage"), 404),
+    ] {
+        assert_eq!(get(s.port, &path).await.status, status, "{path}");
     }
     s.stop().await;
 }

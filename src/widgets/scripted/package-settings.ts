@@ -50,6 +50,23 @@ export function learnManifest(mod: DashboardModule, m: WidgetManifest | undefine
   notifyModules();
 }
 
+/**
+ * The options a placement offered for its dynamic settings (`widget.offer`): they replace the manifest's (if any) in the module's
+ * rows, so the inspector lists them. Only a setting the manifest marks `dynamic` takes them; an unchanged offer changes nothing.
+ */
+export function offerOptions(mod: DashboardModule, m: WidgetManifest, offers: Record<string, { value: string; label: string }[]>): void {
+  let changed = false;
+  const dynamic = new Set(m.settings.filter((s) => s.dynamic && (s.type === "choice" || s.type === "multi")).map((s) => s.id));
+  mod.settings = (mod.settings ?? []).map((row) => {
+    const options = offers[row.key];
+    if (!options || !dynamic.has(row.key) || row.type !== "select") return row;
+    if (JSON.stringify(row.options) === JSON.stringify(options)) return row;
+    changed = true;
+    return { ...row, options };
+  });
+  if (changed) notifyModules();
+}
+
 /** Reads the package list and teaches `id`'s module its manifest: the inspector's way in, with no placement drawn yet. */
 export async function learnPackage(id: string): Promise<void> {
   const mod = recipeModule(id);

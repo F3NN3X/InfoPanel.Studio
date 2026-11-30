@@ -174,6 +174,15 @@ impl GuardedClient {
         Ok(Self { client, lookup, block })
     }
 
+    /// The same, trusting `pem` (a server's own CA or certificate, PEM) besides the usual roots: a package connection whose user
+    /// saved its server's certificate. TLS stays checked; only that certificate is added.
+    pub fn with_root(lookup: Lookup, block: Block, pem: &str) -> Result<Self, String> {
+        let cert = reqwest::Certificate::from_pem(pem.as_bytes()).map_err(|_| "the certificate isn't PEM".to_string())?;
+        let resolver = GuardedResolver { lookup: Arc::clone(&lookup), block: Arc::clone(&block) };
+        let client = client_builder().dns_resolver(Arc::new(resolver)).add_root_certificate(cert).build().map_err(describe)?;
+        Ok(Self { client, lookup, block })
+    }
+
     /// Whether this client refuses `ip`.
     pub fn blocks(&self, ip: IpAddr) -> bool {
         (self.block)(ip)

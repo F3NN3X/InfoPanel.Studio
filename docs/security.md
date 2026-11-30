@@ -448,17 +448,41 @@ Widget and theme packages from Themely (`crates/ips-server/src/marketplace.rs`, 
 - **Connections and API keys** (`connections.rs`, `vault.rs`): a package widget's credential is sealed with DPAPI for this Windows
   account (an owner-only file elsewhere), never returned by any route, and added by the server only to requests to that
   connection's own origin. The widget's script gets the JSON answers, with an echoed credential blanked; it sends only the
-  manifest's `actions`, with placeholder values of plain characters. Pictures from a connection come only from the manifest's
-  `images` patterns, for a package with the `images` permission, as PNG, JPEG, WebP or GIF (never SVG), with a sandbox CSP. A sign-in connection's session (a cookie or token) is kept in
-  memory only, blanked from answers like the key, and dropped when the connection is saved or deleted. No redirects, a 15 s timeout, a 1 MiB cap. Accepting a
-  server's own certificate is per connection and off by default. Saving, testing and actions need the write guard (this
-  computer); reading the routes is open to the LAN's kiosks, as the package's files are.
-- **Connectors** (`connector.rs`): a package's server-side script runs in QuickJS with no host functions but `fetch`, `emit` and
-  `storage`: no files, processes, environment or sockets. Each run is a fresh runtime with a 32 MiB memory limit, a 512 KiB stack
-  and an interrupt after 20 s, and at most 16 fetches. A fetch on the connection is signed by the server (the script never holds
-  the key; an echoed key is blanked) and may not set credential or transport headers; a fetch elsewhere goes only to the
-  manifest's `hosts` (grants the install sheet shows), on public addresses, without redirects. Storage is capped at the
-  manifest's `storage` (at most 1 MiB).
+  manifest's `actions`, with placeholder values of plain characters. Pictures come only from the manifest's `images` patterns
+  (a route on the connection, or an `https://` URL on a connector host, fetched without a credential and on public addresses
+  only), for a package with the `images` permission, as PNG, JPEG, WebP or GIF (never SVG), with a sandbox CSP. A sign-in
+  connection's session (a cookie or token) is kept in memory only, blanked from answers like the key, and dropped when the
+  connection is saved or deleted; a refused sign-in waits 15 s before the next, so a wrong password can't lock the account. No
+  redirects, a 15 s timeout, an 8 MiB cap. A connection trusts the CA certificate the user saved for it, and only that one, for
+  `https`; accepting a server's own certificate unchecked is per connection and off by default. Saving, testing and actions need
+  the write guard (this computer); reading the routes is open to the LAN's kiosks, as the package's files are.
+- **Another app's sign-in file** (the `file` auth): the manifest names one file under the user's home (`~/…`, no `.` or `..`
+  parts, no link, at most 64 KiB) and one `https` origin, both in the grant (`connection:file:<path>@<origin>`) the install sheet
+  shows. The server reads the file at each request and sends the headers it fills from it to that origin only; the script never
+  sees the file or the headers, and the token is blanked from answers.
+- **Streams and media** (`stream`, `media` permissions): the server relays only the manifest's `streams` and the files its
+  `media` patterns allow, on the placement's connection (or a `media` URL on a connector host, without a credential), as video,
+  audio, JPEG or MJPEG, never a document, with `nosniff` and a sandbox CSP; at most 8 relays at once. The page never gets the
+  credential. Each stream's route and each media pattern is a grant (`stream:<path>`, `media:<pattern>`), so an update that
+  adds or changes one asks first.
+- **Connectors** (`connector.rs`, `connector_prelude.js`): a package's server-side script runs in QuickJS with no files,
+  processes, environment or modules. The prelude gives it `fetch`, `WebSocket`, timers, `console` and `connector` over one host
+  call, which it then removes from the script's reach. One long-lived instance runs per package and set of connections, on its
+  own thread, with a 32 MiB memory limit, a 512 KiB stack and an interrupt after 2 s on every call into it; at most 8 fetches in
+  flight, 8 sockets, 64 timers (an interval at least 100 ms), 1 MiB per emit and per request body, and its storage capped at the
+  manifest's `storage` (at most 1 MiB). It stops two minutes after the last read, and one that stopped starts again no sooner than
+  30 s after it last started, so a script that throws at once can't spin. A fetch or socket on the connection is signed by the
+  server (the script never holds the key; an echoed key is blanked from bodies, headers and socket frames) and may not set
+  credential or transport headers; a fetch elsewhere goes only to the manifest's `hosts` (grants the install sheet shows), on
+  public addresses, without redirects. A socket elsewhere goes only to those hosts too, after the same public-address check
+  (its name is resolved once for the check and again by the socket's own connect). Its console lines (the last 50) are served to the widget's Console.
+- **Package views** (`src/widgets/scripted/`): the view's tree is checked by `schema.ts` and drawn by the app. Its markup is
+  rebuilt from an allow-list (`sanitize.ts`): a `style` attribute keeps only listed layout, box, type and colour properties and
+  `--custom` ones, never `url()`, `expression()`, `image-set()`, `element()`, `javascript:`, `@`, `\`, a comment or
+  `!important`, and `position` only `static`, `relative` or `absolute`, so nothing loads and nothing leaves the box; `<img src>`
+  is a package file or a `source:` picture through the image route. `widget.css` (`css-scope.ts`) is scoped to the widget's box;
+  its one `url()` is a `@font-face` `src` naming a font file under the package's `assets/`, and font and keyframe names are
+  prefixed per widget, so a package can't replace a theme's font.
 - **Install from a file:** `POST /api/packages?check=1` runs the same checks as an install and answers with the package's grants and
   trust, writing nothing, so the install sheet shows what a file may do before it is stored.
 - **Writes:** install, updates, settings and the sign-in need `X-Dashboard-Package: 1` and come from this computer (unless
