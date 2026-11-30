@@ -68,7 +68,7 @@ The work runs in phases; the full plan is kept outside the repository.
 | 4 | The scripted widget runtime, the package store (`/api/packages`), `plugin.*` placements, the example package and `infopanel.d.ts` | Done; the studio's console panel and Load unpacked button move to Phase 6 |
 | 5 | Declarative HTTP data, connections and credentials, connectors | Planned |
 | 6 | Install sheet, updates, origins, `ext:` deprecation, recipes as packages; in the studio: Load unpacked, the widget's console and budget, manifest settings in the inspector, packages in the Add panel | Planned |
-| 7 | Themely marketplace: catalog, installs, auto-updates, pulled versions, submissions | Planned; Themely's side is built in its own repository, to [its contract](themely-contract.md) |
+| 7 | Themely marketplace: catalog, installs, auto-updates, pulled versions, submissions | The server side is in (`/api/marketplace`: verified catalog, install, pulled versions); off until Themely's production key is confirmed and pinned. Auto-updates and the in-app Marketplace tab are next |
 | 8 | Author guide and example packages | Planned |
 
 ## Phase 4a: the prototype gate
