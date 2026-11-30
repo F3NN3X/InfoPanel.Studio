@@ -16,6 +16,10 @@ export interface ScriptedPackage {
   reads: string[];
   /** The script's text (`view.script`). */
   source: string;
+  /** The stylesheet's text (`view.css`). */
+  css?: string;
+  /** Where the package's files are served, ending in `/`. */
+  assetBase?: string;
 }
 
 export function scriptedModule(pkg: ScriptedPackage): DashboardModule {
@@ -38,6 +42,8 @@ export function scriptedModule(pkg: ScriptedPackage): DashboardModule {
     toProps: (s: ModuleSettings): ScriptedOwnProps => ({
       kind: pkg.id,
       source: pkg.source,
+      css: pkg.css,
+      assetBase: pkg.assetBase,
       name: pkg.title,
       icon: pkg.icon,
       reads: pkg.reads,

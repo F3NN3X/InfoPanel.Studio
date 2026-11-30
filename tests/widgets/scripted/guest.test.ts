@@ -86,4 +86,43 @@ describe("the scripted widget guest", () => {
     expect(g.step([{ k: "mount", id: "a", settings: {} }, update("a")]).answers.a).toEqual({ error: "the widget did not call widget.define" });
     g.dispose();
   });
+
+  it("runs function-prop and named handlers against the placement's state", () => {
+    const g = guest(`
+      widget.define({
+        init: function () { return { n: 0 }; },
+        on: { reset: function () { return { n: 0 }; } },
+        view: function (s) {
+          return h("box", null,
+            h("button", { label: "n=" + s.n, onClick: function (st, ev) { return { n: st.n + (ev.value || 1) }; } }),
+            h("button", { label: "reset", onClick: "reset" }));
+        }
+      });
+    `);
+    const first = g.step([{ k: "mount", id: "a", settings: {} }, update("a")]).answers.a as { tree: { c: { p: { onClick: unknown } }[] } };
+    expect(first.tree.c.map((b) => b.p.onClick)).toEqual([0, "reset"]);
+    const label = (answers: Record<string, unknown>) => (answers.a as { tree: { c: { p: { label: string } }[] } }).tree.c[0].p.label;
+    expect(label(g.step([{ k: "event", id: "a", handler: 0, payload: { value: 5 }, now: 1 }]).answers)).toBe("n=5");
+    expect(label(g.step([{ k: "event", id: "a", handler: 0, payload: {}, now: 2 }]).answers)).toBe("n=6");
+    expect(label(g.step([{ k: "event", id: "a", handler: "reset", payload: {}, now: 3 }]).answers)).toBe("n=0");
+    expect(g.step([{ k: "event", id: "a", handler: 99, payload: {}, now: 4 }]).answers, "an unknown handler does nothing").toEqual({});
+    g.dispose();
+  });
+
+  it("asks for a tick, at most 30 a second, and ticks the state", () => {
+    const g = guest(`widget.define({ every: 1, init: function () { return 0; }, tick: function (s) { return s + 1; }, view: function (s) { return String(s); } });`);
+    expect(g.step([{ k: "mount", id: "a", settings: {} }]).answers.a).toEqual({ every: 33 });
+    g.step([update("a")]);
+    expect(g.step([{ k: "tick", id: "a", now: 1 }, { k: "tick", id: "a", now: 2 }]).answers.a).toEqual({ tree: "2" });
+    g.dispose();
+  });
+
+  it("collects console lines, at load and per step", () => {
+    const g = createWidgetGuest(quickjs, `console.log("loaded", { a: 1 }); widget.define({ view: function () { console.warn("drawn"); return "x"; } });`);
+    if ("fault" in g) throw new Error(g.message);
+    expect(g.loadLog.map((l) => [l.level, l.text])).toEqual([["log", 'loaded {"a":1}']]);
+    const out = g.step([{ k: "mount", id: "a", settings: {} }, update("a")]);
+    expect(out.log.map((l) => [l.level, l.text])).toEqual([["warn", "drawn"]]);
+    g.dispose();
+  });
 });
