@@ -208,4 +208,44 @@ describe("the settings window", () => {
       running.runningConfig!.debug = false;
     }
   });
+
+  it("keeps Actions, Touch and Widget publishers under a closed Advanced group that opens from its label", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<SettingsApp />);
+    const advanced = await screen.findByRole("button", { name: "Advanced" });
+    expect(advanced.getAttribute("aria-expanded")).toBe("false");
+    await user.click(advanced);
+    expect(advanced.getAttribute("aria-expanded")).toBe("true");
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+    // The page on show keeps its group open.
+    expect(await screen.findByText(/Commands and OBS's go live from the panel/)).toBeTruthy();
+    expect(advanced.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("has no Releases link in the sidebar and no Design preview data on General, and Memory starts closed", async () => {
+    render(<SettingsApp />);
+    await screen.findByRole("switch", { name: "Close to tray" });
+    expect(screen.queryByText("Releases on GitHub")).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Design preview data" })).toBeNull();
+    const memory = screen.getByText("Memory").closest("details")!;
+    expect(memory.open).toBe(false);
+    expect(memory.contains(screen.getByRole("combobox", { name: "Refresh the studio" }))).toBe(true);
+  });
+
+  it("shows a hint on a startup switch only in its non-default state", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<SettingsApp />);
+    await user.click(await screen.findByRole("switch", { name: "Start the server on launch" }));
+    expect(await screen.findByText(/start it yourself from Server/)).toBeTruthy();
+  });
+
+  it("leads Server with the Kiosk URL and keeps Restart automatically in a closed Crash recovery group", async () => {
+    await openServerPage();
+    const kiosk = screen.getByText("Kiosk");
+    const network = screen.getByText("Network");
+    expect(kiosk.compareDocumentPosition(network) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const recovery = screen.getByText("Crash recovery").closest("details")!;
+    expect(recovery.open).toBe(false);
+    expect(recovery.contains(screen.getByRole("switch", { name: "Restart automatically if it crashes" }))).toBe(true);
+  });
 });

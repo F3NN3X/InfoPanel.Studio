@@ -8,7 +8,7 @@ import { parseHosts, parsePort } from "../model/restart";
 import { useFound, useStore } from "../store";
 import type { ForeignInfo, Listen, ServerStats } from "../types";
 import { Button } from "@/components/ui/button";
-import { Card, Group, HeroCard, radioProps, Row, StateTile, SwitchRow, useFlag } from "../ui";
+import { Card, Fold, Group, HeroCard, radioProps, Row, StateTile, SwitchRow, useFlag } from "../ui";
 
 const SERVER_ICONS: Record<ServerIcon, LucideIcon> = { running: CircleCheck, stopped: CirclePause, error: CircleAlert, restarting: RefreshCw };
 
@@ -338,6 +338,7 @@ export function ServerSection() {
   return (
     <>
       <StatusCard />
+      <KioskCard />
       <Group title="Network">
         <Card>
           <ListenRow />
@@ -352,16 +353,17 @@ export function ServerSection() {
               onChange={(v) => void save("allowRemoteEdit", v)}
             />
           )}
-          <SwitchRow
-            id="auto-restart"
-            label="Restart automatically if it crashes"
-            hint="Up to 3 tries a minute, then it stays stopped and logs why"
-            checked={settings.autoRestart}
-            onChange={(v) => void save("autoRestart", v)}
-          />
         </Card>
       </Group>
-      <KioskCard />
+      <Fold title="Crash recovery" rows={["auto-restart"]}>
+        <SwitchRow
+          id="auto-restart"
+          label="Restart automatically if it crashes"
+          hint="Up to 3 tries a minute, then it stays stopped and logs why"
+          checked={settings.autoRestart}
+          onChange={(v) => void save("autoRestart", v)}
+        />
+      </Fold>
     </>
   );
 }
