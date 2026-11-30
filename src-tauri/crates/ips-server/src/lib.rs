@@ -52,6 +52,7 @@ pub mod pack_revocation;
 pub mod pack_scripts;
 pub mod pack_sign;
 pub mod pack_trust;
+pub mod packages;
 pub mod packs;
 pub mod peripherals;
 pub mod ping;
@@ -102,6 +103,7 @@ use crate::devices::Devices;
 use crate::extras::Extras;
 use crate::http::Req;
 use crate::library::LibraryStore;
+use crate::packages::Packages;
 use crate::packs::Packs;
 use crate::ping::Ping;
 use crate::request_guard::{config_write_refusal, remote_edit_refusal, RequestGuard};
@@ -218,6 +220,8 @@ pub struct App {
     pub assets: Assets,
     pub packs: Packs,
     pub widgets: Arc<Widgets>,
+    /// Widget and theme packages in the new format (packages.rs, docs/package-format.md).
+    pub packages: Packages,
     pub weather: Arc<Weather>,
     pub ping: Arc<Ping>,
     /// Device batteries (the ported batterymon core; Windows-only, off by default).
@@ -365,6 +369,7 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
     let packs = Packs::new(cfg.data_dir.join("packs"), cfg.allow_remote_upload, widget_keys::KeyStore::new(&cfg.data_dir));
     packs.revocations.start(&shutdown, live_audio);
     let widgets = Arc::new(Widgets::new(cfg.data_dir.join("widgets"), widget_keys::KeyStore::new(&cfg.data_dir), cfg.allow_remote_upload));
+    let packages = Packages::new(&cfg.data_dir, widget_keys::KeyStore::new(&cfg.data_dir), cfg.allow_remote_upload);
     // Weather by place: the places the stored recipe placements reference, read again after every save. A server that does not
     // run its backends (a test) is given a provider it cannot reach, unless a debug build names a fake one (WEATHER_BASE_URL).
     let endpoints = weather::Endpoints::from_env(live_audio).map_err(StartError::Other)?;
@@ -438,6 +443,7 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
         assets,
         packs,
         widgets,
+        packages,
         weather,
         ping,
         devices,
@@ -591,6 +597,7 @@ async fn route(app: &App, mut req: Req) -> Result<Response<Body>, String> {
         p if is_family(p, "/api/packs") => packs::handle(app, req).await.map_err(io),
         "/api/pack-scripts" => pack_scripts::handle_switch(app, req).await.map_err(io),
         p if is_family(p, "/api/widgets") => widgets::handle(app, req).await.map_err(io),
+        p if is_family(p, "/api/packages") => packages::handle(app, req).await.map_err(io),
         "/api/widget-keys" => Ok(widgets::handle_keys(app, &req)),
         p if is_family(p, "/api/weather") => weather::handle(app, req).await.map_err(io),
         p if is_family(p, "/api/devices") => devices::handle(app, req).await.map_err(io),
