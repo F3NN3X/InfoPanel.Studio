@@ -68,7 +68,7 @@ The work runs in phases; the full plan is kept outside the repository.
 | 4 | The scripted widget runtime | Planned |
 | 5 | Declarative HTTP data, connections and credentials, connectors | Planned |
 | 6 | Install sheet, updates, origins, `ext:` deprecation, recipes as packages | Planned |
-| 7 | Themely marketplace: catalog, installs, auto-updates, pulled versions, submissions | Planned (Themely's API is built in its own repository) |
+| 7 | Themely marketplace: catalog, installs, auto-updates, pulled versions, submissions | Planned; Themely's side is built in its own repository, to [its contract](themely-contract.md) |
 | 8 | Author guide and example packages | Planned |
 
 ## Phase 4a: the prototype gate
