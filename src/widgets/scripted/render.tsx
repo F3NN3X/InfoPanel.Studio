@@ -51,8 +51,8 @@ function Markup({ html, cls }: { html: string; cls?: string }) {
   const ctx = useContext(Ctx);
   const el = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    el.current?.replaceChildren(sanitizeMarkup(html, { scope: ctx.scope, assetBase: ctx.assetBase }));
-  }, [html, ctx.scope, ctx.assetBase]);
+    el.current?.replaceChildren(sanitizeMarkup(html, { scope: ctx.scope, assetBase: ctx.assetBase, sourceImage: ctx.sourceImage }));
+  }, [html, ctx.scope, ctx.assetBase, ctx.sourceImage]);
   const route = (attr: "data-on-click" | "data-on-input" | "data-on-change") => (e: React.SyntheticEvent) => {
     const target = (e.target as Element).closest?.(`[${attr}]`);
     if (!target || !el.current?.contains(target)) return;
@@ -247,10 +247,10 @@ function DrawNode({ n }: { n: Node }): ReactNode {
 /** A tree's body, with the context its events and markup need. */
 export function ScriptedBody({ kind, body, draw }: { kind: string; body: Child; draw: DrawContext }) {
   // The shell's body box, as a built-in widget's content fills it: a column the tree's `grow` boxes share. The kind names the
-  // scope its widget.css applies in (css-scope.ts).
+  // scope its widget.css applies in (css-scope.ts); the box is a size container (`@container`) and holds `position: absolute`.
   return (
     <Ctx.Provider value={draw}>
-      <div data-scripted-kind={kind} className="flex h-full min-h-0 flex-col">
+      <div data-scripted-kind={kind} className="flex h-full min-h-0 flex-col" style={{ containerType: "size", position: "relative" }}>
         <Draw node={body} />
       </div>
     </Ctx.Provider>

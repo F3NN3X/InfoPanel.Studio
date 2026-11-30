@@ -36,3 +36,29 @@ describe("scopeWidgetCss", () => {
     }
   });
 });
+
+describe("container queries and package fonts", () => {
+  it("keeps @container inside the scope and serves a package font under a prefixed name", () => {
+    const out = scopeWidgetCss(
+      "plugin.f3nn3x.x",
+      `@font-face { font-family: "Score"; src: url("assets/score.woff2") format("woff2"); font-weight: 700; }
+       .n { font-family: Score, sans-serif; }
+       @container (min-width: 400px) { .wide { display: grid; } }`,
+      "/api/widgets/plugin.f3nn3x.x/",
+    );
+    expect("css" in out).toBe(true);
+    const css = (out as { css: string }).css;
+    expect(css).toMatch(/@font-face\{[^}]*url\(\/api\/widgets\/plugin\.f3nn3x\.x\/assets\/score\.woff2\)/);
+    expect(css).toMatch(/font-family:"sw[a-z0-9]+-Score"/);
+    expect(css).toMatch(/\.n\{font-family:"sw[a-z0-9]+-Score"/);
+    expect(css).toMatch(/@scope \([^)]*\)\{.*@container \(min-width: ?400px\)\{\.wide/);
+  });
+  it("refuses a font from anywhere but the package's assets, and url() outside @font-face", () => {
+    for (const bad of [
+      `@font-face { font-family: X; src: url("https://fonts.example.com/x.woff2"); }`,
+      `@font-face { font-family: X; src: url("../x.woff2"); }`,
+      `@font-face { font-family: X; src: local("Arial"); }`,
+      `.a { background: url("assets/x.png"); }`,
+    ]) expect(scopeWidgetCss("plugin.a.b", bad, "/p/")).toHaveProperty("issues");
+  });
+});

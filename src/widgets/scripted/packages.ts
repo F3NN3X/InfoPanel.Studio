@@ -38,7 +38,7 @@ export interface WidgetManifest {
   actions: { id: string; method: string; path: string }[];
   /** The route patterns its `source:` pictures may come from (the `images` permission). */
   images: string[];
-  /** Its server-side JavaScript (connector.rs), when it has one: its commands are what `widget.act` names. */
+  /** Its server-side JavaScript (connector.rs), when it has one: its commands are what `widget.command` names. */
   connector?: { entry: string; hosts?: string[]; commands?: string[] };
 }
 
@@ -82,6 +82,8 @@ export interface PackageSetting {
   placeholder?: string;
   prefix?: string;
   role?: "place" | "host";
+  /** A `choice` or `multi` whose options the widget offers itself (`widget.offer`). */
+  dynamic?: boolean;
 }
 
 export const UNPACKED_POLL_MS = 2000;

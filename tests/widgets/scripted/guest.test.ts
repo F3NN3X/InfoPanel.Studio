@@ -209,3 +209,45 @@ describe("a guest with several connections", () => {
     expect((acted.answers.a as { acts?: unknown }).acts).toEqual([{ action: "start", params: { node: "pve2" }, on: 1 }]);
   });
 });
+
+describe("a guest with a connector and dynamic settings", () => {
+  const SOURCE = `
+    widget.define({
+      init: function () { return { got: null, why: null }; },
+      update: function (s, d, ctx) {
+        var teams = ((ctx.sources.connector || {}).json || {}).teams || [];
+        widget.offer("team", teams.map(function (t) { return { value: t.id, label: t.name }; }).concat([7, null, { label: "no value" }]));
+        return s;
+      },
+      view: function (s) { return h("text", null, "got=" + JSON.stringify(s.got) + " why=" + s.why); },
+      on: {
+        refresh: function (s) { widget.command("refresh", { force: true, list: [1, 2] }, "done"); return s; },
+        done: function (s, e) { return { got: e.data === undefined ? null : e.data, why: e.error || null }; }
+      }
+    });
+  `;
+  it("sends commands with JSON args and a reply handler, and gets the answer back as an event", () => {
+    const g = guest(SOURCE);
+    g.step([{ k: "mount", id: "a", settings: {} }]);
+    const asked = g.step([{ k: "event", id: "a", handler: "refresh", payload: {}, now: 0 }]).answers.a;
+    expect("acts" in asked && asked.acts).toEqual([{ command: "refresh", args: { force: true, list: [1, 2] }, reply: "done" }]);
+    const answered = g.step([{ k: "event", id: "a", handler: "done", payload: { data: { n: 3 } }, now: 0 }]).answers.a;
+    expect(JSON.stringify(answered)).toContain('got={\\"n\\":3}');
+    const failed = g.step([{ k: "event", id: "a", handler: "done", payload: { error: "offline" }, now: 0 }]).answers.a;
+    expect(JSON.stringify(failed)).toContain("why=offline");
+  });
+  it("offers a dynamic setting's options, cleaned, from its update", () => {
+    const g = guest(SOURCE);
+    g.step([{ k: "mount", id: "a", settings: {} }]);
+    const a = g.step([{ k: "update", id: "a", now: 0, sources: { connector: { ok: true, json: { teams: [{ id: "t1", name: "Lions" }] } } } }]).answers.a;
+    expect("offers" in a && a.offers).toEqual({ team: [{ value: "t1", label: "Lions" }, { value: "7", label: "7" }] });
+  });
+  it("refuses a command whose args aren't JSON or whose reply isn't a handler name", () => {
+    const g = guest(`widget.define({ view: function () { return h("text", null, "x"); }, on: {
+      bad: function (s) { var o = {}; o.self = o; widget.command("x", o); return s; },
+      worse: function (s) { widget.command("x", {}, "not a name!"); return s; } } });`);
+    g.step([{ k: "mount", id: "a", settings: {} }]);
+    expect(g.step([{ k: "event", id: "a", handler: "bad", payload: {}, now: 0 }]).answers.a).toHaveProperty("error");
+    expect(g.step([{ k: "event", id: "a", handler: "worse", payload: {}, now: 0 }]).answers.a).toHaveProperty("error");
+  });
+});

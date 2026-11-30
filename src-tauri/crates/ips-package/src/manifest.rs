@@ -51,8 +51,8 @@ impl Kind {
 /// Publishers no one else may use (widget_keys.rs reserves the same names for the app's owner and Themely).
 pub const RESERVED_PUBLISHERS: [&str; 3] = ["infopanel", "infopanel-studio", "themely"];
 
-pub const WIDGET_PERMISSIONS: [&str; 10] =
-    ["storage", "images", "keyboard", "island", "alerts", "media-keys", "weather", "ping", "devices", "audio"];
+pub const WIDGET_PERMISSIONS: [&str; 12] =
+    ["storage", "images", "keyboard", "island", "alerts", "media-keys", "weather", "ping", "devices", "audio", "stream", "media"];
 pub const THEME_PERMISSIONS: [&str; 3] = ["fonts", "script", "stage"];
 pub const CATEGORIES: [&str; 8] = ["System", "Storage", "Network", "Info", "Media", "Gaming", "Streaming", "Generic"];
 
@@ -109,6 +109,10 @@ pub struct Widget {
     pub connector: bool,
     pub hosts: Vec<String>,
     pub images: Vec<String>,
+    /// Live streams on the connection the app relays to a `video` node (`stream:<id>`): id, route, transport.
+    pub streams: Vec<(String, String, String)>,
+    /// Route patterns of files on the connection a `video` node may play (`media:<path>`).
+    pub media: Vec<String>,
 }
 
 /// The theme fields the app acts on.
@@ -327,6 +331,8 @@ pub fn check(kind: Kind, files: &Files, options: &Options) -> Result<Manifest, V
             "actions",
             "connector",
             "images",
+            "streams",
+            "media",
         ],
         Kind::Theme => &["permissions", "look", "pack"],
     };
@@ -557,6 +563,57 @@ fn check_widget(p: &mut Problems, m: &Map<String, Value>, files: &Files, permiss
     if !w.images.is_empty() && !has("images") {
         p.add("images", "needs the images permission");
     }
+    // a picture by URL comes from one of the connector's hosts, never anywhere else
+    for (i, image) in w.images.clone().iter().enumerate() {
+        if let Some(rest) = image.strip_prefix("https://") {
+            let origin = format!("https://{}", rest.split('/').next().unwrap_or(""));
+            if !w.hosts.contains(&origin) {
+                p.add(&format!("images[{i}]"), format!("{origin} isn't one of connector.hosts"));
+            }
+        }
+    }
+    for (i, s) in array(p, "streams", m.get("streams"), 8).iter().enumerate() {
+        let path = format!("streams[{i}]");
+        let Some(o) = object(p, &path, s, &["id", "path", "transport"], &["id", "path"]) else { continue };
+        let id_ok = |s: &str| {
+            let b = s.as_bytes();
+            !b.is_empty() && b.len() <= 32 && b[0].is_ascii_lowercase() && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'-')
+        };
+        let id = pattern(p, &join(&path, "id"), o.get("id"), id_ok, "an id of lowercase letters, digits and '-'");
+        let route = route(p, &join(&path, "path"), o.get("path"));
+        let transport = match o.get("transport") {
+            None => Some("http".to_string()),
+            v => pattern(p, &join(&path, "transport"), v, |s| s == "http" || s == "websocket", "http or websocket"),
+        };
+        if let (Some(id), Some(route), Some(transport)) = (id, route, transport) {
+            if w.streams.iter().any(|(x, _, _)| *x == id) {
+                p.add(&join(&path, "id"), "is used twice");
+            }
+            w.streams.push((id, route, transport));
+        }
+    }
+    for (i, pat) in array(p, "media", m.get("media"), 16).iter().enumerate() {
+        let ok = |s: &str| {
+            !s.is_empty()
+                && s.len() <= 200
+                && !s.contains("..")
+                && !s.contains("://")
+                && !s.starts_with('/')
+                && !s.chars().any(|c| c.is_whitespace() || c == '\\')
+        };
+        if let Some(m) = pattern(p, &format!("media[{i}]"), Some(pat), ok, "a route pattern such as api/clips/*.mp4") {
+            w.media.push(m);
+        }
+    }
+    if (m.contains_key("streams") || m.contains_key("media")) && !m.contains_key("sources") {
+        p.add("streams", "streams and media come from the connection: the widget needs sources");
+    }
+    if !w.streams.is_empty() && !has("stream") {
+        p.add("streams", "needs the stream permission");
+    }
+    if !w.media.is_empty() && !has("media") {
+        p.add("media", "needs the media permission");
+    }
     if w.view.is_some() && matches!(w.view, Some(View::Recipe(_))) && w.connector {
         // A recipe reads sensors and data routes; a connector's emits go to a script.
         p.add("connector", "goes with a script view; a recipe reads sensors and data routes");
@@ -635,7 +692,7 @@ fn check_settings(p: &mut Problems, value: Option<&Value>, reads: &[String], has
             "text" => &["maxLength", "placeholder"],
             "number" => &["min", "max", "step"],
             "toggle" | "color" => &[],
-            "choice" | "multi" => &["options"],
+            "choice" | "multi" => &["options", "dynamic"],
             "sensor" => &["prefix"],
             _ => {
                 p.add(&join(&path, "type"), "must be text, number, toggle, choice, multi, color or sensor");
@@ -699,8 +756,17 @@ fn check_settings(p: &mut Problems, value: Option<&Value>, reads: &[String], has
                 }
             }
             "choice" | "multi" => {
+                // a dynamic setting's options come from the widget (widget.offer): the manifest's, if any, are what shows before
+                let dynamic = match o.get("dynamic") {
+                    None => false,
+                    Some(Value::Bool(b)) => *b,
+                    Some(_) => {
+                        p.add(&join(&path, "dynamic"), "must be true or false");
+                        false
+                    }
+                };
                 let options = array(p, &join(&path, "options"), o.get("options"), 24);
-                if options.len() < 2 {
+                if options.len() < 2 && !dynamic {
                     p.add(&join(&path, "options"), "must hold 2–24 options");
                 }
                 let mut values = Vec::new();
@@ -722,6 +788,8 @@ fn check_settings(p: &mut Problems, value: Option<&Value>, reads: &[String], has
                 let known = |v: &Value| v.as_str().is_some_and(|s| values.iter().any(|x| x == s));
                 let ok = match (kind, default) {
                     (_, None) => true,
+                    ("choice", Some(d)) if dynamic => d.is_string(),
+                    (_, Some(Value::Array(items))) if dynamic => items.iter().all(Value::is_string),
                     ("choice", Some(d)) => known(d),
                     (_, Some(Value::Array(items))) => items.iter().all(|v| known(v) || v.as_str() == Some("*")),
                     _ => false,
@@ -1087,6 +1155,51 @@ mod tests {
         }
         let unsourced = widget(with(json!({ "data": [{ "id": "q", "path": "api/q", "every": 5 }] })), &["widget.js"]).unwrap_err();
         assert_eq!(unsourced, ["data: needs sources: routes are relative to a connection"]);
+    }
+
+    #[test]
+    fn streams_media_host_pictures_and_dynamic_settings() {
+        let ok = with(json!({
+            "sources": { "auth": "bearer" },
+            "connector": { "entry": "connector.js", "hosts": ["https://img.example.com"] },
+            "images": ["api/snap/*.jpg", "https://img.example.com/logos/*.png"],
+            "streams": [{ "id": "front", "path": "api/live/front", "transport": "websocket" }, { "id": "back", "path": "api/live/back.mp4" }],
+            "media": ["api/clips/*.mp4"],
+            "permissions": ["images", "stream", "media"],
+            "settings": [
+                { "id": "team", "label": "Team", "type": "choice", "dynamic": true, "default": "nyy" },
+                { "id": "cams", "label": "Cameras", "type": "multi", "dynamic": true, "default": ["front"] }
+            ]
+        }));
+        let w = widget(ok, &["widget.js", "connector.js"]).unwrap().widget.unwrap();
+        assert_eq!(w.streams[1], ("back".to_string(), "api/live/back.mp4".to_string(), "http".to_string()));
+        assert_eq!(w.media, ["api/clips/*.mp4"]);
+        let bad = with(json!({
+            "connector": { "entry": "connector.js", "hosts": ["https://img.example.com"] },
+            "images": ["https://elsewhere.example.com/x.png"],
+            "streams": [{ "id": "Front", "path": "api/live", "transport": "rtsp" }],
+            "media": ["/abs/*.mp4"],
+            "permissions": ["images"],
+            "settings": [{ "id": "team", "label": "Team", "type": "choice", "options": [] }]
+        }));
+        let e = widget(bad, &["widget.js", "connector.js"]).unwrap_err();
+        for expected in [
+            "images[0]: https://elsewhere.example.com isn't one of connector.hosts",
+            "streams[0].id: must be an id of lowercase letters, digits and '-'",
+            "streams[0].transport: must be http or websocket",
+            "media[0]: must be a route pattern such as api/clips/*.mp4",
+            "streams: streams and media come from the connection: the widget needs sources",
+            "settings[0].options: must hold 2–24 options",
+        ] {
+            assert!(e.contains(&expected.to_string()), "{expected} in {e:?}");
+        }
+        let unpermitted =
+            with(json!({ "sources": { "auth": "bearer" }, "streams": [{ "id": "a", "path": "live" }], "media": ["c/*.mp4"] }));
+        let e = widget(unpermitted, &["widget.js"]).unwrap_err();
+        assert!(
+            e.contains(&"streams: needs the stream permission".to_string()) && e.contains(&"media: needs the media permission".to_string()),
+            "{e:?}"
+        );
     }
 
     fn theme(manifest: Value, pack: Option<Value>, extra: &[&str]) -> Result<Manifest, Vec<String>> {

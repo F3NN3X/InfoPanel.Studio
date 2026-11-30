@@ -906,8 +906,9 @@ fn segment_matches(pattern: &str, segment: &str) -> bool {
     true
 }
 
-/// An image the widget names (`source:<path>`), from its connection, when the manifest's `images` patterns allow the path and it
-/// asks for the `images` permission: PNG, JPEG, WebP or GIF only (an SVG is a document), at most 4 MiB, cached by the page briefly.
+/// An image the widget names (`source:<path>` on its connection, or `source:https://…` on one of its connector's hosts), when the
+/// manifest's `images` patterns allow it and it asks for the `images` permission: PNG, JPEG, WebP or GIF only (an SVG is a
+/// document), at most 4 MiB, cached by the page briefly. A URL is fetched without a credential, through the guarded client.
 async fn handle_image(app: &App, package: &str, connection: Option<String>, path: Option<String>) -> Response<Body> {
     let c = &app.connections;
     let manifest = match sourced(app, package) {
@@ -920,29 +921,55 @@ async fn handle_image(app: &App, package: &str, connection: Option<String>, path
         .and_then(Value::as_array)
         .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
         .unwrap_or_default();
-    let Some(path) = path.filter(|p| p.len() <= 300 && !p.contains("//") && !p.starts_with('/')) else {
-        return error(400, "send ?path=<the image's path on the connection>");
+    let Some(path) = path.filter(|p| p.len() <= 600) else {
+        return error(400, "send ?path=<the image's path on the connection, or its https:// URL>");
     };
-    let bare = path.split('?').next().unwrap_or("");
-    if !asks || !image_allowed(&patterns, bare) {
-        return error(403, format!("{package} may not load {bare}: not one of its images routes"));
-    }
-    let Some(conn) = connection.and_then(|id| c.find(&id)).filter(|x| x.package == package) else {
-        return error(404, "no such connection for this package");
-    };
-    match c
-        .signed(
+    let got = if let Some(rest) = path.strip_prefix("https://") {
+        let Ok(url) = url::Url::parse(&path) else { return error(400, "that isn't a URL") };
+        let origin = url.origin().ascii_serialization();
+        let hosts: Vec<String> = manifest["connector"]["hosts"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|h| h.as_str().map(|h| h.trim_end_matches('/').to_string())).collect())
+            .unwrap_or_default();
+        let bare = format!("https://{}", rest.split(['?', '#']).next().unwrap_or(""));
+        let by_url: Vec<String> = patterns.iter().filter_map(|p| p.strip_prefix("https://").map(str::to_string)).collect();
+        let tail = bare.trim_start_matches("https://");
+        if !asks || !hosts.contains(&origin) || !image_allowed(&by_url, tail) {
+            return error(403, format!("{package} may not load {bare}: not one of its images URLs on its hosts"));
+        }
+        let host = url.host_str().unwrap_or("").to_string();
+        let call = async {
+            c.public_client.check_listed(&url, &[host]).await?;
+            c.public_client.request(reqwest::Method::GET, &url, &[("Accept", "image/*")], None, IMAGE_MAX).await
+        };
+        match tokio::time::timeout(TIMEOUT, call).await.unwrap_or_else(|_| Err("timed out".into())) {
+            Ok(f) => Ok(f),
+            Err(e) => Err((None, e)),
+        }
+    } else {
+        if path.contains("//") || path.starts_with('/') {
+            return error(400, "send ?path=<the image's path on the connection, or its https:// URL>");
+        }
+        let bare = path.split('?').next().unwrap_or("");
+        let routes: Vec<String> = patterns.iter().filter(|p| !p.starts_with("https://")).cloned().collect();
+        if !asks || !image_allowed(&routes, bare) {
+            return error(403, format!("{package} may not load {bare}: not one of its images routes"));
+        }
+        let Some(conn) = connection.and_then(|id| c.find(&id)).filter(|x| x.package == package) else {
+            return error(404, "no such connection for this package");
+        };
+        c.signed(
             &conn,
             &manifest["sources"],
             Ask { method: reqwest::Method::GET, path: &path, body: None, extra: &[], max: IMAGE_MAX, timeout: None },
         )
         .await
-    {
+        .map(|(f, _)| f)
+    };
+    match got {
         Err((_, why)) => error(502, why),
-        Ok((got, _)) if !(200..300).contains(&got.status) => {
-            error(if got.status == 404 { 404 } else { 502 }, format!("HTTP {}", got.status))
-        }
-        Ok((got, _)) => {
+        Ok(got) if !(200..300).contains(&got.status) => error(if got.status == 404 { 404 } else { 502 }, format!("HTTP {}", got.status)),
+        Ok(got) => {
             let kind = got
                 .headers
                 .get("content-type")

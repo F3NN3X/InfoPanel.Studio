@@ -11,9 +11,9 @@ import { recipeReads } from "../recipe/reads";
 import { learnReads, notifyModules, recipeModule } from "../recipe/resolve";
 import { learnSettings } from "../recipe/settings";
 import { loadPackageRecipe, type PackageRecipe } from "./package-recipe";
-import { guestSettings, learnManifest } from "./package-settings";
+import { guestSettings, learnManifest, offerOptions } from "./package-settings";
 import { type PackageInfo, packageBase, packages, subscribePackages, watchUnpacked, widgetManifest, widgetSources } from "./packages";
-import type { ActRequest, Connections, Sources } from "./protocol";
+import type { ActRequest, Connections, Offers, Sources } from "./protocol";
 import ScriptedWidget from "./ScriptedWidget";
 
 export interface PackageWidgetProps extends ShellProps {
@@ -90,8 +90,10 @@ export default function PackageWidget(p: PackageWidgetProps) {
         .then((r) => (r.ok ? r.json() : r.json().then((e: { error?: string }) => Promise.reject(new Error(e.error ?? `HTTP ${r.status}`)))))
         .then((v: { routes?: Sources; connection?: { name?: string | null } }) => ({ name: v.connection?.name ?? null, sources: v.routes ?? {} }))
         .catch((e: Error) => ({ name: null, sources: failed(e) }));
+    // a connector is one instance for all of the placement's connections: one read, every id; routes are read per connection
+    const lists = connector ? [idsKey || undefined] : idsKey ? idsKey.split(",") : [undefined];
     const read = () =>
-      void Promise.all((idsKey ? idsKey.split(",") : [undefined]).map(one)).then((all) => {
+      void Promise.all(lists.map(one)).then((all) => {
         if (!live) return;
         setRoutes(all[0].sources);
         setConns(all.length > 1 ? all : undefined);
@@ -102,15 +104,40 @@ export default function PackageWidget(p: PackageWidgetProps) {
       live = false;
       clearInterval(timer);
     };
-  }, [polled, p.pkg, idsKey, pace, pull, manifest]);
+  }, [polled, p.pkg, idsKey, pace, pull, manifest, connector]);
   // `source:` pictures: through the image route, for a package that asks for the `images` permission
-  const pictures = !!connection && !!manifest?.images.length && !!info?.grants?.includes("permission:images");
+  // (a path on the placement's connection, or an https:// URL on one of the connector's hosts, which needs no connection)
+  const pictures = !!manifest?.images.length && !!info?.grants?.includes("permission:images");
   const sourceImage = useMemo(
     () =>
       pictures
-        ? (path: string) => `/api/sources/${encodeURIComponent(p.pkg)}/image?connection=${encodeURIComponent(connection!)}&path=${encodeURIComponent(path)}`
+        ? (path: string) =>
+            `/api/sources/${encodeURIComponent(p.pkg)}/image?${connection && !path.startsWith("https://") ? `connection=${encodeURIComponent(connection)}&` : ""}path=${encodeURIComponent(path)}`
         : undefined,
     [pictures, p.pkg, connection],
+  );
+  // `widget.command`: the connector's command, on every connection of the placement, answered with what its handler returned
+  const onCommand = useCallback(
+    async (name: string, args: unknown) => {
+      const r = await fetch(`/api/sources/${encodeURIComponent(p.pkg)}/actions/${encodeURIComponent(name)}${idsKey ? `?connection=${encodeURIComponent(idsKey)}` : ""}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Dashboard-Package": "1" },
+        body: JSON.stringify({ params: args ?? {} }),
+      });
+      const got = (await r.json().catch(() => ({}))) as { ok?: boolean; json?: unknown; error?: string };
+      setPull((n) => n + 1);
+      if (!got.ok) throw new Error(got.error ?? `HTTP ${r.status}`);
+      return got.json;
+    },
+    [idsKey, p.pkg],
+  );
+  // `widget.offer`: a dynamic setting's options, shown in the inspector
+  const onOffers = useCallback(
+    (offers: Offers) => {
+      const mod = recipeModule(p.pkg);
+      if (mod && manifest) offerOptions(mod, manifest, offers);
+    },
+    [manifest, p.pkg],
   );
   const onAct = useCallback(
     (acts: ActRequest[]) => {
@@ -198,6 +225,8 @@ export default function PackageWidget(p: PackageWidgetProps) {
       connections={conns}
       sourceImage={sourceImage}
       onAct={manifest.actions.length || manifest.connector?.commands?.length ? onAct : undefined}
+      onCommand={manifest.connector?.commands?.length ? onCommand : undefined}
+      onOffers={manifest.settings.some((s) => s.dynamic) ? onOffers : undefined}
     />
   );
 }

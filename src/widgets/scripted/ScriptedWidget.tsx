@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Empty, shell, Widget, type ShellProps } from "../kit";
 import { scriptedHost, type Shown } from "./host";
-import type { ActRequest, Box, Connections, Sources } from "./protocol";
+import type { ActRequest, Box, CommandRequest, Connections, Offers, Request, Sources } from "./protocol";
 import { type DrawContext, ScriptedBody } from "./render";
 
 export interface ScriptedOwnProps {
@@ -29,6 +29,10 @@ export interface ScriptedOwnProps {
   connections?: Connections;
   /** Runs the actions the widget's code asked for (`widget.act`) through the server. */
   onAct?: (acts: ActRequest[]) => void;
+  /** Sends a command to the package's connector (`widget.command`): its answer, or a rejection with why. */
+  onCommand?: (name: string, args: unknown) => Promise<unknown>;
+  /** The options the widget offered for its dynamic settings (`widget.offer`). */
+  onOffers?: (offers: Offers) => void;
 }
 
 export type ScriptedWidgetProps = ShellProps & ScriptedOwnProps;
@@ -80,8 +84,26 @@ export default function ScriptedWidget(p: ScriptedWidgetProps) {
   useEffect(() => {
     if (id && p.sources) scriptedHost.sources(id, p.sources, p.connections);
   }, [id, p.sources, p.connections]);
-  const onAct = p.onAct;
-  useEffect(() => (id && onAct ? scriptedHost.onAct(id, onAct) : undefined), [id, onAct]);
+  const { onAct, onCommand, onOffers } = p;
+  useEffect(() => {
+    if (!id || (!onAct && !onCommand)) return;
+    return scriptedHost.onAct(id, (requests: Request[]) => {
+      const acts = requests.filter((r): r is ActRequest => "action" in r);
+      if (acts.length && onAct) onAct(acts);
+      for (const c of requests.filter((r): r is CommandRequest => "command" in r)) {
+        const answer = (payload: { data?: unknown; error?: string }) => c.reply && scriptedHost.event(id, c.reply, payload);
+        if (!onCommand) {
+          answer({ error: "this widget has no connector to send commands to" });
+          continue;
+        }
+        onCommand(c.command, c.args).then(
+          (data) => answer({ data }),
+          (e: unknown) => answer({ error: String((e as Error)?.message ?? e) }),
+        );
+      }
+    });
+  }, [id, onAct, onCommand]);
+  useEffect(() => (id && onOffers ? scriptedHost.onOffers(id, onOffers) : undefined), [id, onOffers]);
   const shown = useShown(id);
   const title = shown.state === "tree" ? (shown.tree.title ?? p.name) : p.name;
   const c = shown.state === "tree" ? shown.tree.compact : undefined;

@@ -329,7 +329,7 @@ export interface Rule {
   rules?: Rule[];
 }
 
-const GROUPS = new Set(["media", "supports", "keyframes"]);
+const GROUPS = new Set(["media", "supports", "keyframes", "container"]);
 const DECLARATION_BLOCKS = new Set(["font-face"]);
 /** `@media` and `@supports` inside each other go this deep and no deeper (a deeper stylesheet is refused, never recursed into). */
 const MAX_NESTING = 8;
@@ -347,7 +347,8 @@ const trim = (tokens: Token[]) => {
  * The rules of a stylesheet, or of what it could read before it found a construct a pack may not hold: then `issues` says
  * what, and the result is not to be used. Blocks must balance (`()` `[]` and functions inside a prelude or a value, `{}`
  * around a rule); a stray closer, a nested rule, a `{}` in a value, a statement (`@import ...;`, `color: red;` outside a
- * rule), an at-rule other than `@media`, `@supports`, `@keyframes` and `@font-face`, and any error token are refused.
+ * rule), an at-rule other than `@media`, `@supports`, `@container`, `@keyframes` and `@font-face`, and any error token are refused
+ * (the readers above refuse what they do not take: a theme pack takes no `@container`).
  */
 export function parseCss(css: string, issues: string[]): Rule[] {
   const toks = tokenize(css);
