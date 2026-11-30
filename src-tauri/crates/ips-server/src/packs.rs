@@ -65,8 +65,10 @@ const TEMP_PREFIX: &str = ".import-";
 const ASIDE_PREFIX: &str = ".import-old-";
 /// The length of the uuid that ends a set-aside name.
 const UUID_LEN: usize = 36;
-/// The files at the top of a pack folder, by name.
-const ROOT_FILES: [&str; 9] = [
+/// The files at the top of a pack folder, by name (`theme.json`: the theme package manifest the built-in packs carry, so a
+/// pack copied from one stays a pack).
+const ROOT_FILES: [&str; 10] = [
+    "theme.json",
     "pack.json",
     "look.json",
     "icons.json",
