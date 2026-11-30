@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { trackEventSource } from "@/lib/sensor-store";
 import type { ActiveAlert, AlertAction } from "./alerts";
 import type { DashboardConfig, MonitorProfile } from "./layout";
+import { openEvents } from "@/lib/event-mux";
 
 /**
  * The control channel — runtime state the server holds (ips-server's control.rs):
@@ -156,7 +157,7 @@ export function useControl(
   useEffect(() => {
     if (!enabled || typeof EventSource === "undefined") return;
     const url = controlEventsUrl(shownProfile, pinnedPage, studio, displayName ? { name: displayName, pinned: !!displayPinned } : undefined);
-    const events = trackEventSource(new EventSource(url));
+    const events = trackEventSource(openEvents(url));
     let link = 0;
     events.onopen = () => {
       link = ++connections;

@@ -49,6 +49,8 @@ const batteries = () => {
 
 test("the rail's battery item draws each device's icon, charge and bar from the server's devices stream", async ({ page, scratch }) => {
   const { errors } = watchErrors(page);
+  // the stand-in answers the devices stream at its own URL: each stream on its own connection (src/lib/event-mux.ts)
+  await page.addInitScript(() => ((window as { __directEvents?: boolean }).__directEvents = true));
   await page.route("**/events/devices*", (route) =>
     route.fulfill({
       status: 200,
@@ -78,6 +80,8 @@ test("the rail's battery item draws each device's icon, charge and bar from the 
 
 test("the one-device rail item stacks the picked device's glyph and charge inside the slot", async ({ page, scratch }) => {
   const { errors } = watchErrors(page);
+  // the stand-in answers the devices stream at its own URL: each stream on its own connection (src/lib/event-mux.ts)
+  await page.addInitScript(() => ((window as { __directEvents?: boolean }).__directEvents = true));
   await page.route("**/events/devices*", (route) =>
     route.fulfill({
       status: 200,
@@ -140,6 +144,8 @@ const wide = (settings: Record<string, unknown>, span = { colSpan: 1, rowSpan: 1
 
 test("a 1x1 zone on a wide, short row draws the device on one line and nothing overflows", async ({ page, scratch }) => {
   const { errors } = watchErrors(page);
+  // the stand-in answers the devices stream at its own URL: each stream on its own connection (src/lib/event-mux.ts)
+  await page.addInitScript(() => ((window as { __directEvents?: boolean }).__directEvents = true));
   await page.route("**/events/devices*", (route) =>
     route.fulfill({
       status: 200,

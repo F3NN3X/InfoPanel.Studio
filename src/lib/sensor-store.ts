@@ -7,6 +7,7 @@ import {
   planStreams,
   type StreamEvent,
 } from "@/lib/sensor-stream";
+import { openEvents } from "@/lib/event-mux";
 
 /**
  * The page's one connection to the Data API's sensor values.
@@ -74,7 +75,7 @@ export const SERVER_NAMESPACES: readonly string[] = SERVER_NS;
 export function readServerNamespace(ns: string, timeoutMs: number): Promise<SensorMap | null> {
   return new Promise((resolve) => {
     if (typeof EventSource === "undefined") return resolve(null);
-    const source = new EventSource(serverStreamUrl(ns));
+    const source = openEvents(serverStreamUrl(ns));
     const done = (values: SensorMap | null) => {
       clearTimeout(timer);
       source.close();
@@ -139,7 +140,7 @@ export class SensorStore {
 
   constructor(
     private base: string,
-    private readonly connect: StreamFactory = (url) => trackEventSource(new EventSource(url)),
+    private readonly connect: StreamFactory = (url) => trackEventSource(openEvents(url)),
     private readonly load: typeof fetch = (...args) => fetch(...args)
   ) {}
 

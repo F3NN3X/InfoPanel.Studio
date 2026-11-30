@@ -4,6 +4,7 @@ import { CONFIG_EVENTS_URL, CONFIG_URL, fetchConfig, patchSettings, pushConfig }
 import { defaultConfig, readConfig, type DashboardConfig, type StoredConfig } from "@/lib/layout";
 import { withSettingsPatch, type SettingsPatch } from "@/lib/settings-patch";
 import { onStudioMessage, postStudioMessage } from "@/lib/studio-channel";
+import { openEvents } from "@/lib/event-mux";
 
 /** What the last change came to: "Saved", or why it was not. */
 export interface SaveNote {
@@ -48,7 +49,7 @@ export function useDashboardSettings() {
   useEffect(() => {
     void load();
     // The stream sends the version on connect (and reconnect), then one event per save.
-    const events = new EventSource(CONFIG_EVENTS_URL);
+    const events = openEvents(CONFIG_EVENTS_URL);
     events.onmessage = () => void load();
     const off = onStudioMessage((message) => message.type === "replaced" && void load());
     return () => {

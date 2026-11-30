@@ -8,6 +8,7 @@
 import { useSyncExternalStore } from "react";
 import { trackEventSource } from "@/lib/sensor-store";
 import { createRefusal, READ_ONLY_HINT } from "@/lib/write-refusal";
+import { openEvents } from "@/lib/event-mux";
 
 export const STREAMDECK_EVENTS_URL = "/events/streamdeck";
 export const STREAMDECK_ACT_URL = "/api/streamdeck/act";
@@ -121,7 +122,7 @@ export function createStreamDeckClient(url: string) {
   };
   const open = () => {
     if (source || !listeners.size || typeof EventSource === "undefined") return;
-    source = trackEventSource(new EventSource(url));
+    source = trackEventSource(openEvents(url));
     // Any error drops the stream: the browser retries one that broke, and closes one the server refused (a status other
     // than 200) for good, so that one is opened again after a while.
     source.onerror = () => {

@@ -17,6 +17,8 @@ test("the heavy kiosk loads within its request budget", async ({ page, scratch }
   await page.waitForTimeout(SETTLE_MS);
   expect(requests.length, requests.join("\n")).toBeLessThanOrEqual(budgets.kioskLoadRequests);
   // The kiosk reports only the profile it shows: not the local copy's (the defaults) before the server's config.
-  const control = requests.filter((r) => r.startsWith("/events/control"));
+  // (its streams share one connection, src/lib/event-mux.ts: the control stream is one `s=` of the mux)
+  const streams = requests.filter((r) => r.startsWith("/events/")).flatMap((r) => (r.startsWith("/events/mux?") ? new URLSearchParams(r.slice(12)).getAll("s") : [r]));
+  const control = [...new Set(streams.filter((r) => r.startsWith("/events/control")))];
   expect(control).toEqual([`/events/control?profile=${manifest.profiles.heavy}`]);
 });

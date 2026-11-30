@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Segmented } from "../ui";
 import { Field, ROTATIONS, ZadigSteps, type SetKey } from "./touch-parts";
 import { ShowSteps } from "./touch-panel-card";
+import { openEvents } from "@/lib/event-mux";
 
 /** Touchscreens are listed this often while the setup is open, so one turns ready the moment Zadig is done. */
 const SCREENS_POLL_MS = 2000;
@@ -104,7 +105,7 @@ export default function TouchSetupDialog({ view, target, displays, port, setKey,
   // The test tap: this panel's touch stream, read here as the kiosk reads it.
   useEffect(() => {
     if (step !== "test" || !panel || typeof EventSource === "undefined") return;
-    const source = new EventSource(`/events/touch?panel=${encodeURIComponent(panel.id)}`);
+    const source = openEvents(`/events/touch?panel=${encodeURIComponent(panel.id)}`);
     source.onmessage = (e: MessageEvent<string>) => {
       try {
         const m = JSON.parse(e.data) as TouchMsg;
