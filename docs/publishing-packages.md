@@ -60,7 +60,7 @@ names `look.json` and `pack.json`, which are a theme pack's files as the Theme p
 pack uses them. Set its `id` to `theme.<publisher>.<name>`. Three rules the pack check holds a package to:
 - List every file under `assets/` in `pack.json`'s `assets` (`{ "file", "bytes" }`), fonts and the script included.
 - Don't write a `font-family` rule: the app writes it from `look.fonts`. A `pack.css` paints only the widget parts.
-- Name fonts as your own (`pack-<publisher>-<name>`), never a built-in pack's family.
+- Name fonts as your own (`pack-<publisher>-<name>`), never another pack's family (the Cyberspec package's are `pack-f3nn3x-cyberspec-…`).
 
 The ids inside `look.json` and `pack.json` don't matter: the app checks them as `<publisher>-<name>` and wears the theme as its
 package id.

@@ -2,7 +2,7 @@
 
 A **package** is how a widget or a theme travels: a folder, or a ZIP of one, with a manifest at its top. One format serves both kinds, built-in or third-party, installed from a file or from Themely. This document is the contract. The `ips-package` crate (`src-tauri/crates/ips-package`) implements it, and is the only validator: the app's server and Themely's checks run the same code, so they can't disagree.
 
-Status: format 1. The app reads it: widget packages run as scripted widgets (Phase 4), theme packages are worn as themes (Phase 3), and both install from a file, from Themely or from a folder under test ([plugin-packages.md](plugin-packages.md)). The built-in theme packs carry a `theme.json` too, checked as bundled packages. Recipes (`manifest.json`, kind `recipe`), code widgets (kind `code`) and theme packs imported on the Theme page (`pack.json` without `theme.json`) keep their current formats, and stay readable.
+Status: format 1. The app reads it: widget packages run as scripted widgets (Phase 4), theme packages are worn as themes (Phase 3), and both install from a file, from Themely or from a folder under test ([plugin-packages.md](plugin-packages.md)). The app ships no theme packs of its own: the 13 it once had are theme packages now (`theme.f3nn3x.<name>`, in F3NN3X/infopanel-themes). Recipes (`manifest.json`, kind `recipe`), code widgets (kind `code`) and theme packs imported on the Theme page (`pack.json` without `theme.json`) keep their current formats, and stay readable.
 
 - [Layout](#layout)
 - [The header both kinds share](#the-header-both-kinds-share)
@@ -33,7 +33,7 @@ A ZIP holds the folder's contents at its root, or inside one top folder. The man
 | Field | Required | Rule |
 | --- | --- | --- |
 | `apiVersion` | yes | `1` |
-| `id` | yes | `plugin.<publisher>.<name>` for a widget, `theme.<publisher>.<name>` for a theme. `publisher` is `[a-z0-9][a-z0-9-]{0,31}`, `name` is `[a-z0-9][a-z0-9-]{0,47}`. The app's own bundled packages keep their current ids (`Clock`, `classic`, `cyberspec`) and are checked with `--bundled`; no other package may use a bare id. |
+| `id` | yes | `plugin.<publisher>.<name>` for a widget, `theme.<publisher>.<name>` for a theme. `publisher` is `[a-z0-9][a-z0-9-]{0,31}`, `name` is `[a-z0-9][a-z0-9-]{0,47}`. The app's own bundled packages keep their current ids (`Clock`, `classic`) and are checked with `--bundled`; no other package may use a bare id. |
 | `title` | yes | 1–60 characters, no `<`, `>` or control characters |
 | `description` | no | Up to 300 characters, plain text |
 | `version` | yes | `major.minor.patch`, each part up to 6 digits, with an optional `-pre` of up to 20 of `[0-9A-Za-z.-]` |

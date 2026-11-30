@@ -1318,7 +1318,7 @@ The header has the **level picker** ("‹screen› · whole screen" or "‹scree
   most seven steps, at most 24 elements of a file move, and a pack has at most one animated layer. It moves only at **Full**: at **Calm** and **Off**, in lite
   mode and with reduced animations the app draws it still. An animated SVG may not be used from `pack.css`, and `<text>`
   and scripts are still refused. A pack whose `motion` declares `art` gets a **Page art** switch in the Theme view's Motion
-  group, and `"art": {"on": false}` holds the layer still until you turn it on (Cyberspec ships its radar that way).
+  group, and `"art": {"on": false}` holds the layer still until you turn it on (the Cyberspec theme package offers its radar that way).
 
 - **Effect script**: a theme pack may carry one small script that draws an effect over the cards (particles, a scan line,
   a pulse that follows a reading). It runs in a sandbox of its own and draws only shapes in the theme's colours on a layer
@@ -1328,9 +1328,9 @@ The header has the **level picker** ("‹screen› · whole screen" or "‹scree
   three times in ten seconds gives way to the pack's other effects, and one that runs past its time, uses too much memory
   or breaks is stopped; the rest of the pack stays either way.
 
-  The built-in **Cyberspec** pack has one: corner brackets that trace in round a card as it arrives, a slow scan band down
-  each card, and a pulse round a card in warning. A built-in pack's script comes with the app and asks nothing; **Pack effect
-  scripts** in Browse themes, or `PACK_SCRIPTS=off`, turns it off with the others.
+  The **Cyberspec** theme package has one: corner brackets that trace in round a card as it arrives, a slow scan band down
+  each card, and a pulse round a card in warning. No pack's script comes with the app: each is in a pack you imported or a
+  theme package you installed. **Pack effect scripts** in Browse themes, or `PACK_SCRIPTS=off`, turns them all off.
 
   Whether an imported pack's script runs depends on its signature (see [Pack scripts](security.md#pack-scripts)). For an
   **Unverified** pack the studio asks once, when you first wear or preview it: **Allow for this pack** or **Don't allow**.
@@ -1340,7 +1340,7 @@ The header has the **level picker** ("‹screen› · whole screen" or "‹scree
 #### Writing an effect script
 
 [Building an advanced theme pack](building-an-advanced-theme-pack.md) walks through a whole pack, script included, with
-Cyberspec as the example.
+the Cyberspec theme package as the example.
 
 In `pack.json`, `"script": { "file": "fx.js" }` names the script, a file in the pack's `assets` folder listed in `assets` like
 the others: a plain name ending in `.js` (lowercase letters, digits and hyphens), at most 64 KB of UTF-8 text. It is the only
@@ -1591,7 +1591,7 @@ at a row of sizes, each of its views and layouts, and the app's own surfaces: th
 every widget that has a rail preset, the alerts in each tone and the banner, the island in each state and the action toast.
 The controls on its first line wear a theme the way a screen does:
 
-- **look** picks Classic, a skin, a sample theme or a theme pack (the built-in ones, and any you imported); **variant of
+- **look** picks Classic, a skin or a theme pack you imported; **variant of
   look** picks one of its variants; **fx** sets the screen's Effects level (Full, Calm, Off); **pack script** turns the
   pack's effect script on or off. What you see is what a kiosk wearing that theme draws: the pack's colours, CSS, card
   frames, page layers and grid, layouts, treatments, fonts and motion.
