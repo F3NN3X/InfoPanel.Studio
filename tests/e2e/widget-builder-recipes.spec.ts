@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, saveConfig, test, watchErrors } from "./fixtures";
-import { openFold, pickRecipeAction } from "./builder-folds";
+import { openFold } from "./builder-folds";
 
 // Builder audit Phase A acceptance: the three mockup recipes built in the Widgets page's builder with clicks and typing only (no
 // JSON, no page writes), each checked in the recipe.json the server stores, then added to a screen and drawn by the kiosk. The CPU

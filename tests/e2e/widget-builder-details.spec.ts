@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, saveConfig, test, watchErrors } from "./fixtures";
-import { openFold, pickRecipeAction } from "./builder-folds";
+import { openFold } from "./builder-folds";
 
 // Builder audit Phase B2: a recipe's details set by clicks and shown on its browse card (G7, G8), a sensor option picked with the data
 // picker (G15), "Replace sensor…" across the recipe as one undo step (G16), the stage at every size in range (G17), the Sample before

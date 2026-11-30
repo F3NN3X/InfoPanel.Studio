@@ -14,7 +14,7 @@ describe("EditorHeader", () => {
   it("has the back arrow and no Gauges crumb or Export button on the bar", () => {
     bar({ onExport: vi.fn() });
     expect(screen.getByRole("button", { name: "Back to Gauges" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Gauges", exact: true })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Gauges$/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Export" })).toBeNull();
     expect(screen.getByRole("button", { name: "Save to library" })).toBeTruthy();
   });

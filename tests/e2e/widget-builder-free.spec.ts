@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test, watchErrors } from "./fixtures";
-import { openFold, pickRecipeAction } from "./builder-folds";
+import { openFold } from "./builder-folds";
 
 // The free layout on the stage (recipe format 2): the card set to Place freely, a block dragged onto the same line as another by the
 // guide snap (the guide and the readout shown while it moves), one undo step; a rubber band selecting both shows the Arrange bar; a

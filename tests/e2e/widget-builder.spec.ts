@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, manifest, test, watchErrors } from "./fixtures";
-import { openFold, pickRecipeAction } from "./builder-folds";
+import { pickRecipeAction } from "./builder-folds";
 
 // Phase 5b: a recipe built in the Widgets page's builder, saved through /api/widgets as the user's own, added to a screen, and
 // drawn by the kiosk. The fixture's screens are full, so the test adds an empty one first.
