@@ -538,6 +538,14 @@
       "checks": ["cargo-package", "cargo-server"]
     },
     {
+      "id": "scripted-widgets",
+      "critical": true,
+      "summary": "Scripted widgets: a package's widget.js in the shared QuickJS worker, its checked UI tree drawn with the kit, and the widget bench (tools/bench/widgets.mjs) that gates it against the built-in widgets.",
+      "paths": ["src/widgets/scripted/**", "src/dev/widget-bench/**", "tools/bench/**"],
+      "tests": ["tests/widgets/scripted/**"],
+      "checks": ["typecheck", "unit"]
+    },
+    {
       "id": "widgets",
       "critical": true,
       "summary": "The widget registry (every kind renders once), widget settings schemas, widget views, weather fx, island sources.",

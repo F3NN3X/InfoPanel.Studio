@@ -64,9 +64,48 @@ The work runs in phases; the full plan is kept outside the repository.
 | 1 | `ips-package` crate and CLI, the JavaScript signer, signed fixtures | Done |
 | 2 | Built-in widgets described by `widget.json`; the per-kind lists removed | Planned |
 | 3 | Built-in and user themes in the `theme.json` envelope; one trust evaluation | Planned |
-| 4a | Prototype gate: a scripted widget measured against a built-in at 8, 24 and 48 placements | Planned |
+| 4a | Prototype gate: a scripted widget measured against a built-in at 8, 24 and 48 placements | Passed (below) |
 | 4 | The scripted widget runtime | Planned |
 | 5 | Declarative HTTP data, connections and credentials, connectors | Planned |
 | 6 | Install sheet, updates, origins, `ext:` deprecation, recipes as packages | Planned |
 | 7 | Themely marketplace: catalog, installs, auto-updates, pulled versions, submissions | Planned (Themely's API is built in its own repository) |
 | 8 | Author guide and example packages | Planned |
+
+## Phase 4a: the prototype gate
+
+`src/widgets/scripted/` is the runtime, prototype-shaped but meant to grow into Phase 4:
+- one module worker and one QuickJS runtime per widget kind, shared by its placements (`guest.ts`, `worker.ts`);
+- steps batched per microtask, with only changed readings sent (`host.ts`);
+- a checked UI tree (`schema.ts`), drawn with the kit through `templateModule` (`render.tsx`, `ScriptedWidget.tsx`, `module.ts`).
+
+`src/dev/widget-bench/` puts N placements of one widget on a page. A stand-in Data API stream feeds the real sensor store, moving every numeric reading on each message. `tools/bench/widgets.mjs` drives it in Chromium, the engine WebView2 runs. Built-in is CPU Monitor with its threads off, which is what the scripted CPU widget draws. Built-in, bars is its default.
+
+Results on 2026-11-30: headless Chromium 159 on Linux, a 2560 × 720 viewport, the median of 3 runs. The raw numbers are in `tools/bench/results/2026-11-30-phase-4a.json`.
+
+| Placements | Mode | Page switch, ms | CPU at 1 Hz, % | CPU at 10 Hz, % | Memory (PSS), MB | Guest per batch, ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| 8 | built-in | 21.9 | 4.0 | 34.6 | 134 | |
+| 8 | scripted | 31.5 | 2.3 | 16.6 | 136 | 3.7 |
+| 8 | built-in, bars | 64.0 | 68.1 | 182 | 237 | |
+| 24 | built-in | 49.9 | 7.6 | 66.4 | 167 | |
+| 24 | scripted | 50.7 | 3.4 | 32.2 | 171 | 8.6 |
+| 24 | built-in, bars | 101.6 | 8.4 | 66.4 | 186 | |
+| 48 | built-in | 76.6 | 11.9 | 119 | 194 | |
+| 48 | scripted | 81.7 | 6.5 | 57.0 | 209 | 17.2 |
+| 48 | built-in, bars | 155.5 | 12.4 | 118.8 | 251 | |
+
+**Reading the results:**
+- **Page switch.** The scripted widget is within 2% of the built-in at 24 placements and 7% at 48. At 8 it is about 10 ms slower. That is a fixed cost: the first tree comes one worker round trip and a frame after mounting, and the shell shows meanwhile. It does not grow with the page.
+- **CPU.** The browser's CPU, worker included, is about half the built-in's at both rates. Part of that is real: each placement's work runs in the worker, and only changed readings cross over. Part of it is what each widget does per message, so the result should not be read as "scripted is faster than built-in". It does show the design adds no load.
+- **Memory.** 2–8% above the built-in: the QuickJS runtime and each placement's state.
+- **Guest time.** Each batch takes about 0.36 ms per placement, off the main thread. At 10 Hz and 48 placements that is about 17% of one core in the worker.
+- **Built-in, bars at 8 placements.** CPU Monitor's default threads view costs 68% CPU at 1 Hz in large boxes: 32 core bars, each with a 700 ms transition. That is a built-in widget to look at, unrelated to this gate.
+
+**Gate:** the scripted tier stays within 15% of the built-in on page switch at 24 and 48 placements and on memory, and uses less CPU. **Passed**, with the fixed first-tree latency noted.
+
+**Still to measure:**
+- WebView2 on Windows, InfoPanel's kiosk, with GPU compositing;
+- a 60 fps canvas guest;
+- theme-switch latency.
+
+The 4a harness has no canvas node or theme switch yet; both come with Phase 4.

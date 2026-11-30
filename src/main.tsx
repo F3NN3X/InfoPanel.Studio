@@ -25,6 +25,11 @@ const iaPreview = new URLSearchParams(window.location.search).has("ia-preview");
 const DevFixtures =
   import.meta.env.DEV || import.meta.env.VITE_DEV_FIXTURES === "1" ? lazy(() => import("@/dev/fixtures/host")) : null;
 const devFixture = DevFixtures !== null && new URLSearchParams(window.location.search).has("fixture");
+// ?widget-bench: N placements of a built-in or a scripted widget on the real sensor path, for tools/bench/widgets.mjs. Dev and
+// a VITE_WIDGET_BENCH=1 build only; the condition is static, so a release build drops the chunk.
+const WidgetBench =
+  import.meta.env.DEV || import.meta.env.VITE_WIDGET_BENCH === "1" ? lazy(() => import("@/dev/widget-bench")) : null;
+const widgetBench = WidgetBench !== null && new URLSearchParams(window.location.search).has("widget-bench");
 // ?settings: the Settings window (PLAN decision 21), in the desktop app's Settings window or a browser tab (a lazy chunk).
 const SettingsWindow = lazy(() => import("@/settings/window"));
 // A tool page wins over a stray `settings=` (?widget-qa&settings= is the QA page).
@@ -59,6 +64,10 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     ) : vizGallery ? (
       <Suspense fallback={null}>
         <VizGallery />
+      </Suspense>
+    ) : WidgetBench && widgetBench ? (
+      <Suspense fallback={null}>
+        <WidgetBench />
       </Suspense>
     ) : DevFixtures && devFixture ? (
       <Suspense fallback={null}>
