@@ -183,10 +183,10 @@ jobs:
           shared-key: native
       - run: npm run test:server
       - name: cargo test
-        run: cargo test -p ips-server -p ips-agent
+        run: cargo test -p ips-server -p ips-agent -p ips-package
         working-directory: src-tauri
       - name: cargo clippy
-        run: cargo clippy -p ips-server -p ips-agent --all-targets -- -D warnings
+        run: cargo clippy -p ips-server -p ips-agent -p ips-package --all-targets -- -D warnings
         working-directory: src-tauri
 
   # Windows: the Rust tests and clippy of ips-server and ips-agent (the server leg that used to be a matrix entry), and
@@ -212,12 +212,12 @@ jobs:
           workspaces: src-tauri
           shared-key: tauri
       - name: cargo test (server, agent)
-        run: cargo test -p ips-server -p ips-agent
+        run: cargo test -p ips-server -p ips-agent -p ips-package
         working-directory: src-tauri
       # The workspace clippy below covers these when the app crate is in play.
       - if: needs.plan.outputs.rust != 'true'
         name: cargo clippy (server, agent)
-        run: cargo clippy -p ips-server -p ips-agent --all-targets -- -D warnings
+        run: cargo clippy -p ips-server -p ips-agent -p ips-package --all-targets -- -D warnings
         working-directory: src-tauri
       # The agent is built by the tests above; the stub copies it, so tauri-build does not leave an empty file over it.
       - if: needs.plan.outputs.rust == 'true'

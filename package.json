@@ -43,6 +43,7 @@
     "build:stats": "vite build --mode stats",
     "build:fixtures": "vite build --mode fixtures",
     "looks:gen": "node tools/looks/generate.mjs",
+    "packages:fixtures": "node tools/packages/fixtures.mjs",
     "widgets:gen": "node tools/widgets/generate.mjs",
     "looks:scan": "node tools/looks/scan.mjs"
   },
