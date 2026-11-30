@@ -10,6 +10,7 @@ export const meta: WidgetMeta = {
   category: "Info",
   icon: "schedule",
   prefixes: [P],
+  sensorless: true,
   defaultSize: [4, 1],
   minSize: [1, 1],
   blurb: "The next hours: temperature and rain chance",

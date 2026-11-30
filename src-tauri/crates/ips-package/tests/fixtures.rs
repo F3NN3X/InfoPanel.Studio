@@ -174,6 +174,18 @@ fn every_example_package_in_the_repository_passes() {
         builtin += 1;
     }
     assert!(builtin >= 13, "the built-in packs are there: {builtin}");
+    // the built-in widgets are bundled widget packages (Phase 2): each folder's widget.json (generated from its meta.ts by
+    // tools/widgets/generate.mjs) passes with its widget.ts as the component
+    let widgets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../src/widgets");
+    let mut described = 0;
+    for entry in std::fs::read_dir(&widgets).unwrap().flatten().filter(|e| e.path().join("widget.json").exists()) {
+        let read = |name: &str| (name.to_string(), std::fs::read(entry.path().join(name)).unwrap());
+        let files = ips_package::archive::from_entries(vec![read("widget.json"), read("widget.ts")], &DEFAULT_LIMITS)
+            .unwrap_or_else(|e| panic!("{}: {e:?}", entry.path().display()));
+        check(&files, &Options { bundled: true }).unwrap_or_else(|e| panic!("{}: {e:?}", entry.path().display()));
+        described += 1;
+    }
+    assert!(described >= 69, "the built-in widgets are described: {described}");
     for example in ["widgets/example", "themes/example"] {
         assert!(checked.iter().any(|c| c == example), "{example} is there and passes: {checked:?}");
     }

@@ -34,5 +34,5 @@ export default defineWidget({
     }),
   },
   // Migrations and sample stay central (the default): the sample is src/widgets/__fixtures__/extra.json (`weather.place.*`) and
-  // the widget-qa demo settings name its place. It draws without sensor keys too (module.tsx SENSORLESS): with no place it says so.
+  // the widget-qa demo settings name its place. It draws without sensor keys too (its meta.ts `sensorless`): with no place it says so.
 });

@@ -7,6 +7,7 @@ export const meta: WidgetMeta = {
   category: "Info",
   icon: "timeline",
   prefixes: ["plugins.yr-weather-plugin."],
+  sensorless: true,
   defaultSize: [3, 4],
   minSize: [2, 2],
   blurb: "Calendar events on a time rail with weather",

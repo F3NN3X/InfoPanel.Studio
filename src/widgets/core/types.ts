@@ -78,6 +78,11 @@ export interface WidgetMeta {
   category: string;
   icon: string;
   prefixes: string[];
+  /**
+   * It draws without sensor keys (the browser clock, a socket, a URL, the server's weather or ping feed): the zone renders with an
+   * empty sensor map instead of waiting for data. Unset: it renders nothing until a key under its prefixes shows up.
+   */
+  sensorless?: boolean;
   defaultSize: [number, number];
   minSize: [number, number];
   /** The Add list's one line (≤ 44 characters, sentence case, no full stop); unset: the description's first sentence. */

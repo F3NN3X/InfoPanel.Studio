@@ -8,6 +8,7 @@ export const meta: WidgetMeta = {
   category: "Audio",
   icon: "mic",
   prefixes: [],
+  sensorless: true,
   defaultSize: [2, 2],
   minSize: [1, 1],
   blurb: "Elgato Wave Link channels and gain",

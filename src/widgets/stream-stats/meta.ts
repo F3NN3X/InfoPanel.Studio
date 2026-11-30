@@ -7,6 +7,7 @@ export const meta: WidgetMeta = {
   category: "Streaming",
   icon: "query_stats",
   prefixes: [],
+  sensorless: true,
   defaultSize: [3, 2],
   minSize: [1, 1],
   blurb: "OBS bitrate, frame rate, uptime and viewers",

@@ -36,5 +36,5 @@ export default defineWidget({
     }),
   },
   // Migrations and sample stay central (the default): the sample is src/widgets/__fixtures__/extra.json (`ping.*`) and the
-  // widget-qa demo settings name its host. It draws without sensor keys too (module.tsx SENSORLESS): with no host it says so.
+  // widget-qa demo settings name its host. It draws without sensor keys too (its meta.ts `sensorless`): with no host it says so.
 });
