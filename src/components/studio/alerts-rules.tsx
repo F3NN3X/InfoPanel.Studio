@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Menu } from "@/components/ui/menu";
-import { Bell, BellRing, Copy, Maximize, PanelTop, Plus, RectangleHorizontal, Sparkles, Trash2, type LucideIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { IconButton } from "@/components/ui/icon-button";
+import { Bell, BellRing, Maximize, MoreHorizontal, PanelTop, Plus, RectangleHorizontal, Sparkles, type LucideIcon } from "lucide-react";
+import { Button, FOCUS_RING } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
 import type { HistorySetter } from "@/hooks/use-config-history";
 import { useViewportBelow } from "@/hooks/use-viewport-below";
@@ -137,26 +136,33 @@ function RuleRow({ rule, summary, style, fired, now, selected, confirming, ...on
         <span className="block truncate font-ui-mono text-micro text-ui-3" title={summary}>
           {summary}
         </span>
-        <span className="block truncate text-micro text-ui-3">{firedText(fired?.startedAt, now)}</span>
+        {fired && <span className="block truncate text-micro text-ui-3">{firedText(fired.startedAt, now)}</span>}
       </button>
-      <span className="hidden shrink-0 group-focus-within:flex group-hover:flex">
-        <IconButton label="Duplicate rule" size={26} onClick={on.onDuplicate}>
-          <Copy className="h-3.5 w-3.5" />
-        </IconButton>
-        <IconButton label="Delete rule" size={26} danger onClick={on.onAskDelete}>
-          <Trash2 className="h-3.5 w-3.5" />
-        </IconButton>
-      </span>
-      <span title={`${rule.severity} · shows as ${style}`} className="shrink-0 text-ui-3 group-focus-within:hidden group-hover:hidden">
+      <span title={`${rule.severity} · shows as ${style}`} className="shrink-0 text-ui-3">
         <Icon className="h-4 w-4" strokeWidth={1.5} aria-label={`Shows as ${style}`} />
       </span>
+      <Menu.Root>
+        <Menu.Trigger
+          aria-label={`${rule.name} actions`}
+          title="Rule actions"
+          className={cn("inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center rounded-ui-md text-ui-3 opacity-0 hover:bg-ui-hover hover:text-ui-1 focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 data-popup-open:opacity-100", FOCUS_RING)}
+        >
+          <MoreHorizontal className="h-4 w-4" strokeWidth={1.5} />
+        </Menu.Trigger>
+        <Menu.Content align="end">
+          <Menu.Item onClick={on.onDuplicate}>Duplicate</Menu.Item>
+          <Menu.Item danger onClick={on.onAskDelete}>
+            Delete…
+          </Menu.Item>
+        </Menu.Content>
+      </Menu.Root>
       <Toggle checked={rule.enabled} label={`${rule.name} enabled`} onChange={on.onToggle} />
     </li>
   );
 }
 
 /**
- * Alerts & Island › Alerts: what is active, the rules (add from blanks or presets, duplicate, delete) and the open rule
+ * Alerts & Island › Alerts: what is active, the rules (add from blanks or presets, duplicate and delete from a row's ⋯ menu) and the open rule
  * beside them. Rules are config, so each edit is an undo step.
  */
 export function AlertRules({ config, setConfig, active, history, points, current, pushPending, editingId, onEdit, draft, onOpenSources }: AlertRulesProps) {
@@ -233,21 +239,6 @@ export function AlertRules({ config, setConfig, active, history, points, current
             </ul>
           </section>
         )}
-        <section className="flex flex-col gap-0.5" aria-label="Start from a preset">
-          <h2 className="pb-1 text-caption font-medium text-ui-3">Start from a preset</h2>
-          {ALERT_PRESETS.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              title={p.hint}
-              onClick={() => add(presetRule(p, points))}
-              className="flex h-9 items-center gap-2.5 rounded-ui-md px-2 text-body text-ui-2 hover:bg-ui-raised hover:text-ui-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ui-accent"
-            >
-              <Plus className="h-3.5 w-3.5 shrink-0 text-ui-3" aria-hidden />
-              <span className="truncate">{p.label}</span>
-            </button>
-          ))}
-        </section>
       </div>
       {editor ?? (
         <div className="col-span-2">
