@@ -7,6 +7,7 @@
 import { useSyncExternalStore } from "react";
 import { trackEventSource } from "@/lib/sensor-store";
 import { createRefusal } from "@/lib/write-refusal";
+import { openEvents } from "@/lib/event-mux";
 
 export const CHAT_EVENTS_URL = "/events/chat";
 export const CHAT_SEND_URL = "/api/chat/send";
@@ -80,7 +81,7 @@ function createChatClient(url: string) {
   const listeners = new Set<Listener>();
   const open = () => {
     if (source || typeof EventSource === "undefined") return;
-    source = trackEventSource(new EventSource(url));
+    source = trackEventSource(openEvents(url));
     // A refused stream (a status other than 200) is closed for good by the browser: open it again after a while.
     source.onerror = () => {
       if (source?.readyState !== EventSource.CLOSED) return;

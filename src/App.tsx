@@ -86,6 +86,7 @@ import { useKioskThemePreview } from "@/lib/theme-preview-kiosk";
 import { isDisplayName } from "@/lib/screens/display-name";
 import { DRAG_SETTLE_MS, dragAxis, dragSettle, startsOnPinned, swipeDirection } from "@/lib/swipe";
 import { cn } from "@/lib/utils";
+import { openEvents } from "@/lib/event-mux";
 
 /** ?profile=<id> pins a profile (kiosk shortcuts, testing). */
 function withPinnedProfile(config: DashboardConfig): DashboardConfig {
@@ -604,7 +605,7 @@ export default function App({ fixture }: AppProps = {}) {
     };
     // The channel reaches only pages in the same browser. A studio opened in another (Open the studio in › Edge or the
     // default browser) learns of a change from the config stream, which names the newest revision, and fetches it.
-    const events = trackEventSource(new EventSource(CONFIG_EVENTS_URL));
+    const events = trackEventSource(openEvents(CONFIG_EVENTS_URL));
     events.onmessage = (e) => {
       const rev = (JSON.parse(e.data) as { settingsRev?: number }).settingsRev;
       const known = knownSettingsRev();
@@ -650,7 +651,7 @@ export default function App({ fixture }: AppProps = {}) {
       onChange: () => setLayoutVersion((v) => v + 1),
       settled: () => setKioskPulled(true),
     });
-    const events = trackEventSource(new EventSource(CONFIG_EVENTS_URL));
+    const events = trackEventSource(openEvents(CONFIG_EVENTS_URL));
     events.onmessage = pull.message;
     return () => {
       pull.stop();

@@ -7,6 +7,7 @@
 import { trackEventSource } from "@/lib/sensor-store";
 import { EMPTY_AGENTS, parseAgents, type Agents } from "./agents";
 import { obsRefusal } from "./obs-control";
+import { openEvents } from "@/lib/event-mux";
 
 export interface ObsState {
   /** An OBS connection is set up (host and port saved). */
@@ -210,7 +211,7 @@ function createExtrasClient(url: string) {
   const listeners = new Set<Listener>();
   const open = () => {
     if (source || typeof EventSource === "undefined") return;
-    source = trackEventSource(new EventSource(url));
+    source = trackEventSource(openEvents(url));
     // A reconnect is a fresh start for a write the server turned away.
     source.onopen = () => obsRefusal.set(false);
     source.onmessage = (e) => {

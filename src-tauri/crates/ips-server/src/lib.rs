@@ -29,6 +29,7 @@ pub mod control_store;
 pub mod debug;
 pub mod devices;
 pub mod env;
+pub mod events_mux;
 pub mod extras;
 pub mod font_proxy;
 pub mod foreground;
@@ -588,24 +589,21 @@ async fn route(app: &App, mut req: Req) -> Result<Response<Body>, String> {
     let io = |e: std::io::Error| e.to_string();
     match req.path.as_str() {
         "/api/health" => Ok(health(app, &req)),
+        "/events/mux" => Ok(events_mux::handle(app, &req)),
+        p if p.starts_with("/events/") => Ok(events_mux::stream_for(app, &req).unwrap_or_else(|| http::empty(404))),
         "/api/server/stats" => Ok(server_stats(app, &req)),
         "/api/debug/stats" => Ok(debug::handle_stats(app, &req)),
         "/api/config" => config::handle_config(app, req).await.map_err(io),
         "/api/config/settings" => config::handle_settings(app, req).await.map_err(io),
         "/api/studio-prefs" => studio_prefs(app, req).await.map_err(io),
-        "/events/config" => Ok(config::handle_events(app)),
-        "/events/control" => Ok(control_store::handle_events(app, &req)),
         "/api/alerts/history" => Ok(alerts::handle_history(app, &req)),
         "/api/extras" => Ok(extras::handle_extras(app, &req)),
-        "/events/extras" => Ok(extras::handle_events(app)),
         "/api/audio" => Ok(audio::handle_state(app, &req)),
-        "/events/audio" => Ok(audio::handle_events(app)),
         "/api/audio/act" => audio::handle_act(app, req).await.map_err(io),
         "/api/obs/act" => obs_control::handle_act(app, req).await.map_err(io),
         "/api/media/act" => media::handle_act(app, req).await.map_err(io),
         p if is_family(p, "/api/actions") => actions::handle(app, req).await.map_err(io),
         "/api/streamdeck" => Ok(streamdeck::routes::handle_state(app, &req)),
-        "/events/streamdeck" => Ok(streamdeck::routes::handle_events(app)),
         "/api/streamdeck/icon" => Ok(streamdeck::routes::handle_icon(app, &req)),
         "/api/streamdeck/act" => streamdeck::routes::handle_act(app, req).await.map_err(io),
         "/api/twitch/signin" => twitch::routes::handle_signin(app, req).await.map_err(io),
@@ -615,11 +613,6 @@ async fn route(app: &App, mut req: Req) -> Result<Response<Body>, String> {
         "/api/youtube/callback" => youtube::routes::handle_callback(app, req).await.map_err(io),
         "/api/chat" => Ok(twitch::routes::handle_chat(app, &req)),
         "/api/chat/send" => twitch::routes::handle_chat_send(app, req).await.map_err(io),
-        "/events/chat" => Ok(twitch::routes::handle_chat_events(app)),
-        "/events/touch" => Ok(touch_hub::handle_events(app, &req)),
-        "/events/weather" => Ok(weather::handle_events(app, &req)),
-        "/events/ping" => Ok(ping::handle_events(app, &req)),
-        "/events/devices" => Ok(devices::handle_events(app, &req)),
         "/api/integrations" => extras::handle_integrations(app, req).await.map_err(io),
         "/api/agents/event" | "/api/agents/statusline" => agents::handle(app, req).await.map_err(io),
         "/api/agents/permission" | "/api/agents/requests" | "/api/agents/requests/log" | "/api/agents/answer" => {

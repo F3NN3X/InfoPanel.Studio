@@ -19,7 +19,9 @@ test("a saved change shows on an open kiosk without a reload", async ({ page, sc
     window.EventSource = class extends Native {
       constructor(url: string | URL, init?: EventSourceInit) {
         super(url, init);
-        if (String(url).startsWith("/events/config")) {
+        // the config stream, on its own or carried on the page's one event connection (src/lib/event-mux.ts)
+        const u = String(url);
+        if (u.startsWith("/events/config") || (u.startsWith("/events/mux") && u.includes(encodeURIComponent("/events/config")))) {
           this.addEventListener("open", () => {
             flag.__configStreamOpen = true;
           });

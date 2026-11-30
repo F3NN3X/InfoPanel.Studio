@@ -133,6 +133,8 @@ class DemoEventSource {
 /** Answers the streams above with demo data from now on (long and full with `withStress`); call before any widget mounts. */
 export function installDemoStreams(withStress = false): void {
   stress = withStress;
+  // the demo answers each stream at its own URL: keep them off the shared connection (src/lib/event-mux.ts)
+  (window as { __directEvents?: boolean }).__directEvents = true;
   const Real = window.EventSource;
   window.EventSource = new Proxy(Real, {
     construct: (target, args: [string, EventSourceInit?]) => {

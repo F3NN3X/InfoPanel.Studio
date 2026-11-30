@@ -83,3 +83,16 @@ describe("startKioskPull", () => {
     expect(calls.fetch).toBe(0);
   });
 });
+
+describe("a repeated version", () => {
+  it("reads nothing: a reconnect's first message names the version the kiosk already has", async () => {
+    let fetches = 0;
+    const pull = startKioskPull({ fetchConfig: async () => (fetches++, { v: 1 }), resolve: async (p) => p, apply: () => {}, onChange: () => {}, settled: () => {} });
+    pull.message({ data: '{"rev":3}' });
+    pull.message({ data: '{"rev":3}' });
+    pull.message({ data: '{"rev":4}' });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(fetches).toBe(2);
+    pull.stop();
+  });
+});

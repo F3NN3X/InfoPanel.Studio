@@ -16,6 +16,7 @@
 
 import { defaultOptions, Predictor, type PredictorOptions } from "./predictor";
 import { isSetup, isStatus, type Gesture, type PointerMsg, type TouchMsg } from "./types";
+import { openEvents } from "@/lib/event-mux";
 
 export const TOUCH_POINTER_BASE = 1000;
 
@@ -207,7 +208,7 @@ export function onTouchMessage(l: Listener): () => void {
  */
 export function connectTouch(panel: string, latency?: LatencyListener): () => void {
   onLatency = latency;
-  const source = new EventSource(`/events/touch?panel=${encodeURIComponent(panel)}`);
+  const source = openEvents(`/events/touch?panel=${encodeURIComponent(panel)}`);
   source.onmessage = (e: MessageEvent<string>) => receive(e.data);
   source.onerror = () => {
     applyHeldMoves();

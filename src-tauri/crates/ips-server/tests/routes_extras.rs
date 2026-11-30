@@ -331,3 +331,26 @@ async fn takes_agent_posts_from_this_machine_with_the_agent_header_only() {
     assert_eq!(get(s.port, "/api/agents/other").await.status, 404);
     s.stop().await;
 }
+
+/// Several streams over one connection (events_mux.rs): each one's events, named by its place in the list, as they come.
+#[tokio::test]
+async fn the_mux_carries_several_streams_on_one_connection() {
+    let s = start().await;
+    let mut stream = TcpStream::connect(("127.0.0.1", s.port)).await.unwrap();
+    let path = "/events/mux?s=%2Fevents%2Fconfig&s=%2Fevents%2Fextras";
+    stream.write_all(format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n\r\n", s.port).as_bytes()).await.unwrap();
+    let mut seen = String::new();
+    read_until(&mut stream, &mut seen, "\r\n\r\n").await;
+    assert!(seen.starts_with("HTTP/1.1 200 OK") && seen.to_lowercase().contains("content-type: text/event-stream"), "{seen}");
+    // the extras stream's first state, as stream 1
+    read_until(&mut stream, &mut seen, r#"\"obs\":{\"configured\":false"#).await;
+    assert!(seen.contains(r#""e":"message""#) && seen.contains(r#""s":1"#), "{seen}");
+    // a change on stream 1 arrives through the mux
+    assert_eq!(put(s.port, r#"{"obs":{"host":"127.0.0.1","port":1}}"#).await.status, 200);
+    read_until(&mut stream, &mut seen, r#"\"obs\":{\"configured\":true"#).await;
+    drop(stream);
+    for bad in ["/events/mux", "/events/mux?s=%2Fapi%2Fconfig", "/events/mux?s=%2Fevents%2Fmux", "/events/mux?s=%2Fevents%2Fnope"] {
+        assert_eq!(get(s.port, bad).await.status, 400, "{bad}");
+    }
+    s.stop().await;
+}

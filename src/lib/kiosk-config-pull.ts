@@ -13,12 +13,14 @@ interface KioskPullDeps<T> {
 }
 
 /**
- * The kiosk's reads of the shared config: one on every message of the config stream (the stream sends the current
- * version on connect, then one per save) and, if the stream stays silent, one of its own. Only the newest read
+ * The kiosk's reads of the shared config: one on every new message of the config stream (the stream sends the current
+ * version on connect, then one per save; the same version again, from a reconnect, reads nothing) and, if the stream stays
+ * silent, one of its own. Only the newest read
  * counts, so a slow older response never replaces a newer one. A failed read leaves the local copy standing.
  */
-export function startKioskPull<T>(deps: KioskPullDeps<T>, silentMs = STREAM_SILENT_MS): { message: () => void; stop: () => void } {
+export function startKioskPull<T>(deps: KioskPullDeps<T>, silentMs = STREAM_SILENT_MS): { message: (event?: { data?: unknown }) => void; stop: () => void } {
   let alive = true;
+  let heard: unknown;
   let seq = 0;
   let last: string | null = null;
   const pull = async () => {
@@ -42,8 +44,11 @@ export function startKioskPull<T>(deps: KioskPullDeps<T>, silentMs = STREAM_SILE
   };
   const silent = setTimeout(() => void pull(), silentMs);
   return {
-    message: () => {
+    message: (event) => {
       clearTimeout(silent);
+      const data = event?.data;
+      if (data !== undefined && data === heard) return;
+      heard = data;
       void pull();
     },
     stop: () => {
