@@ -57,13 +57,15 @@ pub struct Connections {
     client: GuardedClient,
     /// For a connection that accepts its server's own certificate (`ownCertificate`).
     lenient: GuardedClient,
+    /// A connector's fetches to its declared hosts: public addresses only.
+    public_client: GuardedClient,
     /// A `login` connection's session, by connection id: the header it is sent in, its value, and when it was made.
     sessions: Mutex<HashMap<String, (String, String, Instant)>>,
 }
 
 /// A connection as stored (and as the studio sees it, with `hasCredential`).
 #[derive(Clone, Debug)]
-struct Saved {
+pub struct Saved {
     id: String,
     package: String,
     kind: Option<String>,
@@ -75,6 +77,10 @@ struct Saved {
 }
 
 impl Saved {
+    pub fn package_is(&self, package: &str) -> bool {
+        self.package == package
+    }
+
     fn of(v: &Value) -> Option<Saved> {
         Some(Saved {
             id: v.get("id")?.as_str()?.to_string(),
@@ -90,6 +96,15 @@ impl Saved {
     fn json(&self) -> Value {
         json!({ "id": self.id, "package": self.package, "type": self.kind, "name": self.name, "address": self.address.as_str(), "username": self.username, "ownCertificate": self.own_certificate })
     }
+}
+
+/// One request to make on a connection: its method, path, body, the caller's own headers and the largest answer read.
+pub struct Ask<'a> {
+    pub method: reqwest::Method,
+    pub path: &'a str,
+    pub body: Option<&'a Value>,
+    pub extra: &'a [(String, String)],
+    pub max: usize,
 }
 
 /// How a connection signs its requests (the manifest's `auth`).
@@ -182,6 +197,7 @@ impl Connections {
             cache: Mutex::new(HashMap::new()),
             client,
             lenient,
+            public_client: GuardedClient::new(true).expect("a client"),
             sessions: Mutex::new(HashMap::new()),
         }
     }
@@ -354,15 +370,8 @@ impl Connections {
 
     /// One request on connection `c`, signed with its credential (a `login` one signed in first, and again once when its session
     /// is refused): the raw answer when it is a 2xx, and the secrets to blank from it; else the status and why.
-    async fn signed(
-        &self,
-        c: &Saved,
-        sources: &Value,
-        method: reqwest::Method,
-        path: &str,
-        body: Option<&Value>,
-        max: usize,
-    ) -> Result<(guarded_net::Fetched, Vec<String>), (Option<u16>, String)> {
+    async fn signed(&self, c: &Saved, sources: &Value, ask: Ask<'_>) -> Result<(guarded_net::Fetched, Vec<String>), (Option<u16>, String)> {
+        let Ask { method, path, body, extra, max } = ask;
         let kind = c.kind.as_deref().and_then(|k| {
             sources.get("types").and_then(Value::as_array).and_then(|ts| ts.iter().find(|t| t.get("id").and_then(Value::as_str) == Some(k)))
         });
@@ -373,6 +382,7 @@ impl Connections {
             ("Accept".into(), "application/json, image/*".into()),
             ("User-Agent".into(), format!("InfoPanel-Studio/{}", crate::env::version())),
         ];
+        headers.extend(extra.iter().cloned());
         let need = |key: &Option<String>| key.clone().ok_or_else(|| (None, "this connection has no API key saved".to_string()));
         match &auth {
             Auth::None | Auth::Login(_) => {}
@@ -389,7 +399,8 @@ impl Connections {
                 url.query_pairs_mut().append_pair(name, &need(&key)?);
             }
         }
-        let text = body.map(Value::to_string);
+        // a string body goes as it is (a connector's form or text); anything else as JSON
+        let text = body.map(|b| b.as_str().map_or_else(|| b.to_string(), str::to_string));
         let mut secrets: Vec<String> = key.iter().cloned().collect();
         let got = if let Auth::Login(login) = &auth {
             let mut answer = None;
@@ -413,20 +424,69 @@ impl Connections {
         if (300..400).contains(&got.status) {
             return Err((Some(got.status), "the server answered with a redirect, which isn't followed".into()));
         }
-        if !(200..300).contains(&got.status) {
-            return Err((Some(got.status), format!("HTTP {}", got.status)));
-        }
         Ok((got, secrets))
+    }
+
+    /// The saved connection `id` (for the connector, which signs its fetches through it).
+    pub fn saved(&self, id: &str) -> Option<Saved> {
+        self.find(id)
+    }
+
+    /// A connector's fetch on its connection: signed like a data route, the script's own headers added (never one that carries a
+    /// credential or that the client sets), the answer with the secrets blanked: `{ status, headers: { content-type }, text }`.
+    pub async fn for_connector(
+        &self,
+        c: &Saved,
+        sources: &Value,
+        method: reqwest::Method,
+        path: &str,
+        headers: Option<&Value>,
+        body: Option<&Value>,
+    ) -> Result<Value, String> {
+        let extra = script_headers(headers);
+        let (got, secrets) =
+            self.signed(c, sources, Ask { method, path, body, extra: &extra, max: ANSWER_MAX }).await.map_err(|(_, e)| e)?;
+        Ok(answer_of(&got, &secrets))
+    }
+
+    /// A connector's fetch on one of its declared hosts: unsigned, public addresses only, no redirects, 15 s, 1 MiB.
+    pub async fn public(
+        &self,
+        method: reqwest::Method,
+        url: &url::Url,
+        headers: Option<&Value>,
+        body: Option<&Value>,
+    ) -> Result<Value, String> {
+        let mut all = vec![
+            ("Accept".to_string(), "application/json".to_string()),
+            ("User-Agent".to_string(), format!("InfoPanel-Studio/{}", crate::env::version())),
+        ];
+        all.extend(script_headers(headers));
+        let refs: Vec<(&str, &str)> = all.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+        let text = body.map(|b| b.as_str().map_or_else(|| b.to_string(), str::to_string));
+        let host = url.host_str().unwrap_or("").to_string();
+        let call = async {
+            self.public_client.check_listed(url, &[host]).await?;
+            self.public_client.request(method, url, &refs, text.as_deref(), ANSWER_MAX).await
+        };
+        let got = tokio::time::timeout(TIMEOUT, call).await.unwrap_or_else(|_| Err("timed out".into()))?;
+        if (300..400).contains(&got.status) {
+            return Err("the host answered with a redirect, which isn't followed".into());
+        }
+        Ok(answer_of(&got, &[]))
     }
 
     /// One request on connection `c`: the answer's JSON (any 2xx), with the credential and a session token blanked.
     async fn call(&self, c: &Saved, sources: &Value, method: reqwest::Method, path: &str, body: Option<&Value>) -> Value {
         let at = jiff::Timestamp::now().to_string();
         let fail = |status: Option<u16>, message: String| json!({ "ok": false, "status": status, "error": message, "at": at });
-        let (got, secrets) = match self.signed(c, sources, method, path, body, ANSWER_MAX).await {
+        let (got, secrets) = match self.signed(c, sources, Ask { method, path, body, extra: &[], max: ANSWER_MAX }).await {
             Ok(done) => done,
             Err((status, why)) => return fail(status, why),
         };
+        if !(200..300).contains(&got.status) {
+            return fail(Some(got.status), format!("HTTP {}", got.status));
+        }
         let mut answer = String::from_utf8_lossy(&got.body).into_owned();
         for k in secrets.iter().filter(|k| k.len() >= SCRUB_MIN) {
             answer = answer.replace(k.as_str(), "•••");
@@ -439,6 +499,37 @@ impl Connections {
     }
 }
 
+/// A connector's own request headers, without any that carry a credential or that the client sets itself.
+fn script_headers(headers: Option<&Value>) -> Vec<(String, String)> {
+    const KEPT_OUT: [&str; 9] =
+        ["authorization", "cookie", "host", "content-length", "transfer-encoding", "connection", "proxy-authorization", "upgrade", "te"];
+    headers
+        .and_then(Value::as_object)
+        .map(|h| {
+            h.iter()
+                .filter(|(k, v)| {
+                    v.is_string()
+                        && k.len() <= 64
+                        && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                        && !KEPT_OUT.contains(&k.to_ascii_lowercase().as_str())
+                })
+                .take(16)
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").chars().take(1024).collect()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// An answer as a connector sees it, with `secrets` blanked.
+fn answer_of(got: &guarded_net::Fetched, secrets: &[String]) -> Value {
+    let mut text = String::from_utf8_lossy(&got.body).into_owned();
+    for k in secrets.iter().filter(|k| k.len() >= SCRUB_MIN) {
+        text = text.replace(k.as_str(), "•••");
+    }
+    let kind = got.headers.get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("");
+    json!({ "status": got.status, "headers": { "content-type": kind }, "text": text })
+}
+
 /// The package's manifest, when it runs and declares `sources`.
 fn sourced(app: &App, package: &str) -> Result<Value, Box<Response<Body>>> {
     if !crate::packages::is_package_id(package) {
@@ -448,8 +539,8 @@ fn sourced(app: &App, package: &str) -> Result<Value, Box<Response<Body>>> {
         .packages
         .runnable_manifest(package, &crate::packages::ring_of(app))
         .ok_or_else(|| Box::new(error(404, format!("{package} isn't installed, or doesn't run"))))?;
-    if m.get("sources").is_none() {
-        return Err(Box::new(error(400, format!("{package} declares no sources"))));
+    if m.get("sources").is_none() && m.get("connector").is_none() {
+        return Err(Box::new(error(400, format!("{package} declares no sources or connector"))));
     }
     Ok(m)
 }
@@ -562,6 +653,17 @@ async fn handle_routes(app: &App, package: &str, connection: Option<String>) -> 
         Ok(m) => m,
         Err(r) => return *r,
     };
+    if manifest.get("connector").is_some() {
+        // a connector's emits are its routes; a package with sources needs its connection, one without runs on its hosts alone
+        let conn = connection.filter(|id| c.find(id).is_some_and(|x| x.package == package));
+        if manifest.get("sources").is_some() && conn.is_none() {
+            return error(404, "no such connection for this package");
+        }
+        let routes = crate::connector::sources(app, package, conn, &manifest).await;
+        let mut reply = http::json(200, &json!({ "routes": routes }));
+        reply.headers_mut().insert("Cache-Control", axum::http::HeaderValue::from_static("no-store"));
+        return reply;
+    }
     let Some(conn) = connection.and_then(|id| c.find(&id)).filter(|x| x.package == package) else {
         return error(404, "no such connection for this package");
     };
@@ -593,6 +695,19 @@ async fn handle_action(app: &App, package: &str, action: &str, req: &mut Req) ->
         Ok(m) => m,
         Err(r) => return *r,
     };
+    if manifest.get("connector").is_some() {
+        let conn = req.query("connection").filter(|id| c.find(id).is_some_and(|x| x.package == package));
+        if manifest.get("sources").is_some() && conn.is_none() {
+            return error(404, "no such connection for this package");
+        }
+        let b = match body_json(req).await {
+            Ok(b) => b,
+            Err(r) => return *r,
+        };
+        let params = b.get("params").cloned().filter(Value::is_object).unwrap_or(json!({}));
+        let got = crate::connector::command(app, package, conn, &manifest, action, params).await;
+        return http::json(if got["ok"] == true { 200 } else { 502 }, &got);
+    }
     let Some(conn) = req.query("connection").and_then(|id| c.find(&id)).filter(|x| x.package == package) else {
         return error(404, "no such connection for this package");
     };
@@ -679,8 +794,14 @@ async fn handle_image(app: &App, package: &str, connection: Option<String>, path
     let Some(conn) = connection.and_then(|id| c.find(&id)).filter(|x| x.package == package) else {
         return error(404, "no such connection for this package");
     };
-    match c.signed(&conn, &manifest["sources"], reqwest::Method::GET, &path, None, IMAGE_MAX).await {
-        Err((status, why)) => error(if status == Some(404) { 404 } else { 502 }, why),
+    match c
+        .signed(&conn, &manifest["sources"], Ask { method: reqwest::Method::GET, path: &path, body: None, extra: &[], max: IMAGE_MAX })
+        .await
+    {
+        Err((_, why)) => error(502, why),
+        Ok((got, _)) if !(200..300).contains(&got.status) => {
+            error(if got.status == 404 { 404 } else { 502 }, format!("HTTP {}", got.status))
+        }
         Ok((got, _)) => {
             let kind = got
                 .headers

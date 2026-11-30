@@ -452,6 +452,12 @@ Widget and theme packages from Themely (`crates/ips-server/src/marketplace.rs`, 
   memory only, blanked from answers like the key, and dropped when the connection is saved or deleted. No redirects, a 15 s timeout, a 1 MiB cap. Accepting a
   server's own certificate is per connection and off by default. Saving, testing and actions need the write guard (this
   computer); reading the routes is open to the LAN's kiosks, as the package's files are.
+- **Connectors** (`connector.rs`): a package's server-side script runs in QuickJS with no host functions but `fetch`, `emit` and
+  `storage`: no files, processes, environment or sockets. Each run is a fresh runtime with a 32 MiB memory limit, a 512 KiB stack
+  and an interrupt after 20 s, and at most 16 fetches. A fetch on the connection is signed by the server (the script never holds
+  the key; an echoed key is blanked) and may not set credential or transport headers; a fetch elsewhere goes only to the
+  manifest's `hosts` (grants the install sheet shows), on public addresses, without redirects. Storage is capped at the
+  manifest's `storage` (at most 1 MiB).
 - **Install from a file:** `POST /api/packages?check=1` runs the same checks as an install and answers with the package's grants and
   trust, writing nothing, so the install sheet shows what a file may do before it is stored.
 - **Writes:** install, updates, settings and the sign-in need `X-Dashboard-Package: 1` and come from this computer (unless

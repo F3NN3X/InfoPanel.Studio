@@ -406,3 +406,109 @@ async fn a_login_connection_signs_in_keeps_its_session_and_signs_in_again_when_r
     assert_eq!(refused["ok"], false, "a wrong password fails the test: {refused}");
     s.stop().await;
 }
+
+fn connector_package(id: &str, script: &str) -> Value {
+    let manifest = json!({
+        "apiVersion": 1, "id": id, "title": "Nodes (connector)", "version": "1.0.0",
+        "view": { "script": "widget.js" }, "size": { "default": [3, 2], "min": [1, 1] },
+        "sources": { "auth": { "header": "Authorization", "format": "PVEAPIToken={user}={key}" }, "address": "origin" },
+        "connector": { "entry": "connector.js", "storage": 4096, "commands": ["start"] }
+    });
+    let file = |path: &str, text: &str| json!({ "path": path, "data": STANDARD.encode(text) });
+    json!({ "files": [
+        file("widget.json", &manifest.to_string()),
+        file("widget.js", "widget.define({ view: () => h('text', null, 'x') });\n"),
+        file("connector.js", script),
+    ] })
+}
+
+const CONNECTOR: &str = r#"
+connector.define({
+  every: 2000,
+  poll: function (ctx) {
+    var r = ctx.fetch("api2/json/nodes");
+    var runs = (ctx.storage.get("runs") || 0) + 1;
+    ctx.storage.set("runs", runs);
+    ctx.emit("nodes", { names: r.json().data.map(function (n) { return n.node; }), status: r.status, runs: runs });
+    var echo = ctx.fetch("api2/json/echo");
+    ctx.emit("echo", echo.text);
+  },
+  commands: {
+    start: function (ctx, params) {
+      var r = ctx.fetch("api2/json/nodes/" + params.node + "/start", { method: "POST" });
+      ctx.storage.set("started", r.json().data);
+    }
+  }
+});
+"#;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_connector_runs_in_the_server_with_its_connection_and_never_sees_the_key() {
+    let s = start().await;
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let pve = stand_in(Arc::clone(&seen)).await;
+    let id = "plugin.test.pve-connector";
+    let installed = send(s.port, "POST", "/api/packages", &WRITE, &connector_package(id, CONNECTOR).to_string()).await;
+    assert_eq!(installed.status, 200, "{}", installed.text());
+    let conn = json!({ "package": id, "address": format!("http://127.0.0.1:{pve}"), "username": "root@pam!studio", "credential": TOKEN });
+    let cid = parsed(&send(s.port, "POST", "/api/connections", &WRITE, &conn.to_string()).await)["id"].as_str().unwrap().to_string();
+
+    let routes = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await)["routes"].clone();
+    assert_eq!(routes["nodes"]["json"]["names"], json!(["pve1"]), "{routes}");
+    assert_eq!(routes["nodes"]["json"]["runs"], 1);
+    assert!(!routes.to_string().contains(TOKEN), "what the script got had the key blanked: {routes}");
+    assert!(
+        seen.lock().unwrap().iter().any(|(_, p, a)| p == "/api2/json/nodes" && a.contains(TOKEN)),
+        "the server signed the script's fetch"
+    );
+
+    // within `every` the last poll stands; after it, a new run, and storage kept the count
+    let again = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await)["routes"].clone();
+    assert_eq!(again["nodes"]["json"]["runs"], 1);
+    tokio::time::sleep(Duration::from_millis(2100)).await;
+    let later = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await)["routes"].clone();
+    assert_eq!(later["nodes"]["json"]["runs"], 2, "{later}");
+
+    let started =
+        send(s.port, "POST", &format!("/api/sources/{id}/actions/start?connection={cid}"), &WRITE, r#"{"params":{"node":"pve1"}}"#).await;
+    assert_eq!(started.status, 200, "{}", started.text());
+    let store = std::fs::read_to_string(s.dir.path().join(format!("data/connector-storage/{id}.json"))).unwrap();
+    assert!(store.contains("UPID:pve1:start"), "the command ran and kept its answer: {store}");
+    let unknown = send(s.port, "POST", &format!("/api/sources/{id}/actions/shutdown?connection={cid}"), &WRITE, "{}").await;
+    assert_eq!(unknown.status, 502, "only the manifest's commands run: {}", unknown.text());
+    s.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_connector_reaches_only_its_hosts_and_its_errors_are_said() {
+    let s = start().await;
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let pve = stand_in(Arc::clone(&seen)).await;
+    let cases = [
+        (
+            "plugin.test.wanders",
+            r#"connector.define({ poll: function (ctx) { ctx.emit("x", ctx.fetch("https://elsewhere.example/x").status); } });"#,
+            "isn't one of the connector's hosts",
+        ),
+        (
+            "plugin.test.throws",
+            r#"connector.define({ poll: function () { throw new Error("broken on purpose"); } });"#,
+            "broken on purpose",
+        ),
+        ("plugin.test.nodefine", r#"var x = 1;"#, "did not call connector.define"),
+        (
+            "plugin.test.greedy",
+            r#"connector.define({ poll: function () { var a = []; for (;;) a.push(new Array(1024).join("x") + a.length); } });"#,
+            "out of memory",
+        ),
+    ];
+    for (id, script, expect) in cases {
+        assert_eq!(send(s.port, "POST", "/api/packages", &WRITE, &connector_package(id, script).to_string()).await.status, 200, "{id}");
+        let conn =
+            json!({ "package": id, "address": format!("http://127.0.0.1:{pve}"), "username": "root@pam!studio", "credential": TOKEN });
+        let cid = parsed(&send(s.port, "POST", "/api/connections", &WRITE, &conn.to_string()).await)["id"].as_str().unwrap().to_string();
+        let routes = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await)["routes"].clone();
+        assert!(routes["connector"]["error"].as_str().unwrap_or("").contains(expect), "{id}: {routes}");
+    }
+    s.stop().await;
+}

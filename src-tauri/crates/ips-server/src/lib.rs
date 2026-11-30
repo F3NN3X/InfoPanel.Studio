@@ -22,6 +22,7 @@ pub mod config;
 pub mod config_guard;
 pub mod config_settings;
 pub mod connections;
+pub mod connector;
 pub mod control;
 pub mod control_auto;
 pub mod control_store;
@@ -230,6 +231,10 @@ pub struct App {
     pub marketplace: Marketplace,
     /// Package connections: the user's servers a widget's `sources` reach, their secrets sealed (connections.rs, vault.rs).
     pub connections: crate::connections::Connections,
+    /// Package connectors: a widget's own server-side JavaScript, run in QuickJS (connector.rs).
+    pub connectors: crate::connector::Connectors,
+    /// This App, for work that must own it (a connector's run on a blocking thread); set once it is shared.
+    me: std::sync::OnceLock<std::sync::Weak<App>>,
     pub weather: Arc<Weather>,
     pub ping: Arc<Ping>,
     /// Device batteries (the ported batterymon core; Windows-only, off by default).
@@ -242,6 +247,13 @@ pub struct App {
     pub approvals: approvals::Approvals,
     prefs: StudioPrefs,
     pub shutdown: watch::Receiver<bool>,
+}
+
+impl App {
+    /// This App as an owner (None once it is being dropped).
+    pub fn me(&self) -> Option<Arc<App>> {
+        self.me.get().and_then(std::sync::Weak::upgrade)
+    }
 }
 
 impl App {
@@ -380,6 +392,7 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
     let packages = Packages::new(&cfg.data_dir, widget_keys::KeyStore::new(&cfg.data_dir), cfg.allow_remote_upload);
     let marketplace = Marketplace::new(&cfg.data_dir);
     let connections = crate::connections::Connections::new(&cfg.data_dir);
+    let connectors = crate::connector::Connectors::new(&cfg.data_dir);
     // Weather by place: the places the stored recipe placements reference, read again after every save. A server that does not
     // run its backends (a test) is given a provider it cannot reach, unless a debug build names a fake one (WEATHER_BASE_URL).
     let endpoints = weather::Endpoints::from_env(live_audio).map_err(StartError::Other)?;
@@ -456,6 +469,8 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
         packages,
         marketplace,
         connections,
+        connectors,
+        me: std::sync::OnceLock::new(),
         weather,
         ping,
         devices,
@@ -467,6 +482,7 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
         shutdown,
     };
     let app = Arc::new(app);
+    let _ = app.me.set(Arc::downgrade(&app));
     // Themely updates for what was installed from the marketplace (marketplace.rs), in a server that runs its backends.
     if live_audio {
         marketplace::start_updates(Arc::clone(&app));

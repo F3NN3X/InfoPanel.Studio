@@ -88,6 +88,29 @@ Your script reads `ctx.sources.nodes.json` in `update` (it is called when a rout
 and sends `widget.act("start", { node, vmid })` from a button's handler. It never sees the address's key: the user enters it in
 the widget's **Connection** section and the app's server adds it to each request.
 
+**When routes aren't enough** (several calls, paging, shaping an answer), add a `connector`: JavaScript that runs in the app's
+server, not in the page.
+
+```json
+"connector": { "entry": "connector.js", "hosts": ["https://api.example.com"], "storage": 4096, "commands": ["restart"] }
+```
+
+```js
+connector.define({
+  every: 10000,
+  poll: function (ctx) {
+    var nodes = ctx.fetch("api2/json/nodes").json().data;           // on the connection, signed by the server
+    ctx.emit("nodes", nodes.map(function (n) { return { name: n.node, cpu: n.cpu }; }));
+  },
+  commands: {
+    restart: function (ctx, params) { ctx.fetch("api2/json/nodes/" + params.node + "/status", { method: "POST", body: { command: "reboot" } }); }
+  }
+});
+```
+
+The widget reads `ctx.sources.nodes.json` and calls `widget.act("restart", { node })`. Each run starts fresh (keep what must last in
+`ctx.storage`), with 32 MiB, 20 s and 16 fetches; only the `hosts` you declare are reachable besides the connection.
+
 Then test it in the app, with nothing installed or uploaded:
 
 1. Open **Marketplace › Developer** in the studio.

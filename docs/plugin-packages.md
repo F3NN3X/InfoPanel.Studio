@@ -66,7 +66,7 @@ The work runs in phases; the full plan is kept outside the repository.
 | 3 | Built-in and user themes in the `theme.json` envelope; one trust evaluation | In: theme packages are worn as themes (see [below](#phase-3-theme-packages)); the built-in packs carry `theme.json` and their id lists come from it. Packs imported on the Theme page keep `/api/packs` and its trust; merging the two trust paths on the server is still to do |
 | 4a | Prototype gate: a scripted widget measured against a built-in at 8, 24 and 48 placements | Passed (below) |
 | 4 | The scripted widget runtime, the package store (`/api/packages`), `plugin.*` placements, the example package and `infopanel.d.ts` | Done; the studio's console panel moves to Phase 6 |
-| 5 | Declarative HTTP data, connections and credentials, connectors | Partly in: connections and credentials, the `data` routes and `actions` (see [below](#phase-5-connections-and-api-keys)). Still to do: several connections per placement, connectors |
+| 5 | Declarative HTTP data, connections and credentials, connectors | Partly in: connections and credentials, the `data` routes and `actions` (see [below](#phase-5-connections-and-api-keys)). Still to do: several connections per placement |
 | 6 | Install sheet, updates, origins, `ext:` deprecation, recipes as packages; in the studio: Load unpacked, the widget's console and budget, manifest settings in the inspector, packages in the Add panel | In: the install sheet for files (`POST /api/packages?check=1`) and for Themely, updates, origin badges (Marketplace › Installed), `ext:` deprecation (a notice on the Widgets page, a conversion guide in [code-widgets.md](code-widgets.md)), Load unpacked, manifest settings in the inspector, packages in the Add panel. Also in: recipes as packages (`view.recipe`) and the Console section (a package widget's console, faults and budget on its Data tab) |
 | 7 | Themely marketplace: catalog, installs, auto-updates, pulled versions, submissions | In (see [below](#phase-7-the-marketplace-in-the-app)). Themely's current key is pinned for testing and is to be rotated before release. Submissions are made on Themely |
 | 8 | Author guide and example packages | The guide is in ([publishing-packages.md](publishing-packages.md)); `widgets/example` is the one example so far |
@@ -217,6 +217,10 @@ and 5 of it are now done in the app.
   token, made again after 20 minutes or once when refused, and dropped when the connection is saved again). `/api/sources/<package>/actions/<id>` sends an action with its
   `{name}` placeholders filled from plain values. Requests go only to the connection's origin, never follow redirects, time out
   after 15 s and are capped at 1 MiB; an answer that echoes the credential has it blanked.
+- **Connectors** (`crates/ips-server/src/connector.rs`): a package's server-side JavaScript in QuickJS (`rquickjs`), for what data
+  routes can't do. `poll` and the manifest's `commands` run on a blocking thread in a fresh runtime (32 MiB, 512 KiB stack, 20 s,
+  16 fetches); `fetch` reaches the placement's connection through `connections.rs` (signed; the script never sees the key) or a
+  declared host (public addresses only); `emit` gives the widget its sources; `storage` is JSON in `DATA_DIR/connector-storage`.
 - **Pictures** (`images` grant): an `image` node's `src: "source:<path>"` loads through `/api/sources/<package>/image`, when the
   path matches the manifest's `images` patterns and the package asks for the `images` permission; PNG, JPEG, WebP or GIF only, 4 MiB.
 - **The guest** gets the answers as `ctx.sources` and asks for actions with `widget.act` (infopanel.d.ts); the host forwards them

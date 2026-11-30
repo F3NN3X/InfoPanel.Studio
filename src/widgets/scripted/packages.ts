@@ -38,6 +38,8 @@ export interface WidgetManifest {
   actions: { id: string; method: string; path: string }[];
   /** The route patterns its `source:` pictures may come from (the `images` permission). */
   images: string[];
+  /** Its server-side JavaScript (connector.rs), when it has one: its commands are what `widget.act` names. */
+  connector?: { entry: string; hosts?: string[]; commands?: string[] };
 }
 
 /** A manifest's `sources` (docs/package-format.md, Sources), read for the connection form. */
@@ -101,6 +103,7 @@ export function widgetManifest(info: PackageInfo): WidgetManifest | undefined {
     data: Array.isArray(m.data) ? m.data : [],
     actions: Array.isArray(m.actions) ? m.actions : [],
     images: Array.isArray(m.images) ? m.images.filter((x: unknown): x is string => typeof x === "string") : [],
+    ...(m.connector && typeof m.connector === "object" ? { connector: m.connector } : null),
   };
 }
 

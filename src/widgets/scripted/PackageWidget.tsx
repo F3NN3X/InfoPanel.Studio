@@ -68,15 +68,18 @@ export default function PackageWidget(p: PackageWidgetProps) {
   // A package that reads a user's server: its routes, fetched by the server on the placement's connection (connections.rs), at the
   // fastest route's pace, and again right after an action. The credential stays in the server; the guest gets the JSON.
   const connection = typeof p.saved?.connection === "string" && p.saved.connection ? p.saved.connection : undefined;
-  const polled = !!manifest?.sources && manifest.data.length > 0 && !!connection && !!sources && !("error" in sources);
-  const pace = Math.max(2, Math.min(...(manifest?.data.map((d) => d.every) ?? [5]))) * 1000;
+  // a connector (its own server-side script) is polled too: the server runs it no more often than its `every`
+  const connector = !!manifest?.connector;
+  const needsConnection = !!manifest?.sources;
+  const polled = (connector || (needsConnection && manifest!.data.length > 0)) && (!needsConnection || !!connection) && !!sources && !("error" in sources);
+  const pace = connector ? 5000 : Math.max(2, Math.min(...(manifest?.data.map((d) => d.every) ?? [5]))) * 1000;
   const [routes, setRoutes] = useState<Sources>();
   const [pull, setPull] = useState(0);
   useEffect(() => {
     if (!polled) return;
     let live = true;
     const read = () =>
-      void fetch(`/api/sources/${encodeURIComponent(p.pkg)}?connection=${encodeURIComponent(connection!)}`, { cache: "no-store" })
+      void fetch(`/api/sources/${encodeURIComponent(p.pkg)}${connection ? `?connection=${encodeURIComponent(connection)}` : ""}`, { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : r.json().then((e: { error?: string }) => Promise.reject(new Error(e.error ?? `HTTP ${r.status}`)))))
         .then((v: { routes?: Sources }) => live && v.routes && setRoutes(v.routes))
         .catch((e: Error) => live && setRoutes(Object.fromEntries((manifest?.data ?? []).map((d) => [d.id, { ok: false, error: e.message }]))));
@@ -98,10 +101,10 @@ export default function PackageWidget(p: PackageWidgetProps) {
   );
   const onAct = useCallback(
     (acts: ActRequest[]) => {
-      if (!connection) return;
+      if (needsConnection && !connection) return;
       void Promise.all(
         acts.map((a) =>
-          fetch(`/api/sources/${encodeURIComponent(p.pkg)}/actions/${encodeURIComponent(a.action)}?connection=${encodeURIComponent(connection)}`, {
+          fetch(`/api/sources/${encodeURIComponent(p.pkg)}/actions/${encodeURIComponent(a.action)}${connection ? `?connection=${encodeURIComponent(connection)}` : ""}`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-Dashboard-Package": "1" },
             body: JSON.stringify({ params: a.params }),
@@ -109,7 +112,7 @@ export default function PackageWidget(p: PackageWidgetProps) {
         ),
       ).then(() => setPull((n) => n + 1));
     },
-    [connection, p.pkg],
+    [connection, needsConnection, p.pkg],
   );
 
   // A recipe package (view.recipe, no script): its recipe, checked with the recipe rules and drawn by the recipe renderer.
@@ -178,7 +181,7 @@ export default function PackageWidget(p: PackageWidgetProps) {
       settings={settings}
       sources={routes}
       sourceImage={sourceImage}
-      onAct={manifest.actions.length ? onAct : undefined}
+      onAct={manifest.actions.length || manifest.connector?.commands?.length ? onAct : undefined}
     />
   );
 }
