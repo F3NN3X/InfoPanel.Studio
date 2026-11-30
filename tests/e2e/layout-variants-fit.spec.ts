@@ -20,13 +20,19 @@ const SPANS = "2x1,3x1,4x1,2x2,3x2,4x2,2x3,4x3,4x4";
 
 for (const cell of [90, 110, 140, 160]) {
   test(`System Overview's power draw fits under Cyberspec at cell ${cell}`, async ({ page }) => {
-    const settings = encodeURIComponent(JSON.stringify(PACK_STYLES.cyberspec));
+    // Cyberspec no longer names the power layout (#414), so each frame picks it as a widget's Layout row does
+    const settings = encodeURIComponent(JSON.stringify({ ...PACK_STYLES.cyberspec, lookLayout: "power" }));
     await page.goto(`${qa.base}/?widget-qa&data=fixtures&module=SystemOverview&spans=${SPANS}&cell=${cell}&eager=1&settings=${settings}`);
     await page.waitForSelector("figure[data-qa-module] [data-qa-box] *");
     await page.evaluate(() => window.__qaMountAll?.());
-    // the layout drew, at every span but one too small for it (where the card shows its compact reading)
+    // the layout drew at every span big enough for it; a smaller one shows the card's compact reading instead
     await page.waitForSelector("[data-qa-box] [data-layout=power]");
-    expect(await page.locator("[data-qa-box] [data-layout=power]").count()).toBeGreaterThanOrEqual(8);
+    const views = await page.$$eval("figure[data-qa-module] [data-qa-box]", (boxes) =>
+      boxes.map((box) => (box.querySelector("[data-layout=power]") ? "power" : (box.querySelector("[data-part=card]")?.getAttribute("data-wp-view") ?? "none")))
+    );
+    expect(views).toHaveLength(9);
+    expect(views.filter((v) => v !== "power" && v !== "compact")).toEqual([]);
+    expect(views).toContain("power");
     const report = await page.evaluate(() => window.__qaOverflow?.() ?? []);
     expect(report.length).toBe(9);
     expect(report.filter((r) => r.issues.length).map((r) => ({ span: r.span, issues: r.issues }))).toEqual([]);

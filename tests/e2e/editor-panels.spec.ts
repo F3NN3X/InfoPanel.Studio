@@ -249,8 +249,8 @@ test("the page inspector: Size is read-only, the Look card counts sections, Rese
   await clickBlank(page);
   await inspector(page).getByRole("button", { name: "Edit in Theme ↗" }).click();
   await expect(page.getByRole("navigation", { name: "Studio views" }).getByRole("button", { name: /^Theme/ })).toHaveAttribute("aria-current", "page");
-  // the page's own scope: it follows the screen (Reset page ran), with the way to give it its own theme
-  await expect(page.getByText("One follows Desk")).toBeVisible();
+  // the page's own scope: the theme card says it follows the screen (Reset page ran)
+  await expect(page.getByText("From Desk · One follows it")).toBeVisible();
   expect(errors).toEqual([]);
 });
 
