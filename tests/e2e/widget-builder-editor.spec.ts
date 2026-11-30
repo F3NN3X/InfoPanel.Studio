@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
+import { pickRecipeAction } from "./builder-folds";
 import { expect, test, watchErrors } from "./fixtures";
 
 // Builder audit Phase B1, what is expected of an editor: the layer menu by mouse and by keyboard (G9), Copy, Cut and Paste across
@@ -333,7 +334,7 @@ test("Ctrl+S saves the recipe (not the page), Discard goes back to the stored ve
   await layer(page, "").click();
   await add(page, "value");
   await expect(page.getByText("Unsaved changes")).toBeVisible();
-  await page.getByRole("button", { name: "Discard changes" }).click();
+  await pickRecipeAction(page, "Discard changes");
   const ask = page.getByRole("alertdialog");
   await expect(ask).toContainText("Discard your changes to New widget?");
   await expect(ask).toContainText("It goes back to the saved 1.0.1");

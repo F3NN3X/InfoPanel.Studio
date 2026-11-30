@@ -1,4 +1,5 @@
 /** Ticks (with minor ticks) and the labels at the major ticks. */
+import { Fold } from "@/components/studio/inspector/fold";
 import { MINOR, TICKS } from "@/lib/gauge-studio/parts";
 import type { Ticks } from "@/lib/infopanel/gauges/vector";
 import { NumRow, PaintRow, TextRow, ToggleRow, type InspectorProps } from "./rows";
@@ -12,16 +13,18 @@ export function TicksInspector({ g, set }: InspectorProps) {
     <div className="space-y-1">
       <NumRow label="Count" value={t.count} min={3} max={21} onChange={(count) => patch({ count }, "count")} />
       <NumRow label="Length" value={t.length} min={1} max={60} unit="px" onChange={(length) => patch({ length }, "length")} />
-      <NumRow label="Width" value={t.width} min={0.5} max={16} step={0.5} unit="px" onChange={(width) => patch({ width }, "width")} />
-      <PaintRow label="Color" value={t.color} onChange={(color) => patch({ color }, "color")} />
-      <ToggleRow label="Minor ticks" value={!!minor} onChange={(on) => set({ ...g, ticks: on ? { ...t, minor: MINOR } : major })} />
-      {minor && (
-        <>
-          <NumRow label="Between majors" value={minor.count} min={1} max={20} onChange={(count) => patch({ minor: { ...minor, count } }, "minor-count")} />
-          <NumRow label="Minor length" value={minor.length} min={1} max={60} unit="px" onChange={(length) => patch({ minor: { ...minor, length } }, "minor-length")} />
-          <PaintRow label="Minor color" value={minor.color} onChange={(color) => patch({ minor: { ...minor, color } }, "minor-color")} />
-        </>
-      )}
+      <Fold storeKey="gauge:ticks:advanced" title="Advanced" className="pt-2">
+        <NumRow label="Width" value={t.width} min={0.5} max={16} step={0.5} unit="px" onChange={(width) => patch({ width }, "width")} />
+        <PaintRow label="Color" value={t.color} onChange={(color) => patch({ color }, "color")} />
+        <ToggleRow label="Minor ticks" value={!!minor} onChange={(on) => set({ ...g, ticks: on ? { ...t, minor: MINOR } : major })} />
+        {minor && (
+          <>
+            <NumRow label="Between majors" value={minor.count} min={1} max={20} onChange={(count) => patch({ minor: { ...minor, count } }, "minor-count")} />
+            <NumRow label="Minor length" value={minor.length} min={1} max={60} unit="px" onChange={(length) => patch({ minor: { ...minor, length } }, "minor-length")} />
+            <PaintRow label="Minor color" value={minor.color} onChange={(color) => patch({ minor: { ...minor, color } }, "minor-color")} />
+          </>
+        )}
+      </Fold>
     </div>
   );
 }

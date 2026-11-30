@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test, watchErrors } from "./fixtures";
+import { openFold, pickRecipeAction } from "./builder-folds";
 
 // Builder audit Phase D: the polish only a browser shows. Hide and lock on the stage, never saved (G25), the Header row (G37), a new
 // Image that asks for its picture first (G32), snippets (G35), the offer to remove what a delete left unused (G34) and B22; and the saved
@@ -103,6 +104,7 @@ test("a new Image asks for its picture first, snippets add a Row of blocks, a de
 
   // a snippet: a Row with its blocks, where Add puts a block
   await layer(page, "").click();
+  await openFold(page, "Snippets");
   await page.locator('[data-add-snippet="ring-caption"]').click();
   await expect(layer(page, "1")).toContainText("Ring with a caption");
   await expect(layer(page, "1.0")).toContainText("Ring");
@@ -160,6 +162,8 @@ test("the saved controls of Phase D round-trip: up to the size, an option's hint
   await newWidget(page, scratch.base, "Saved bits");
   await add(page, "value");
   // Up to the size: the Value shows up to 3 columns
+  await openFold(page, "Sizes");
+  await openFold(page, "Shows when");
   await page.getByLabel("Largest columns", { exact: true }).selectOption("3");
   await expect(page.getByLabel("Largest rows", { exact: true })).toHaveValue("");
 
@@ -218,7 +222,7 @@ test("the saved controls of Phase D round-trip: up to the size, an option's hint
   expect(r.root.children[1]).toEqual({ type: "image", file: "images/chip.png", fit: "contain", alt: "The chip" });
 
   // export, take it off the server, import the file: the same bytes again
-  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export" }).click()]);
+  const [file] = await Promise.all([page.waitForEvent("download"), pickRecipeAction(page, "Export")]);
   const zip = test.info().outputPath(file.suggestedFilename());
   await file.saveAs(zip);
   expect((await fetch(`${scratch.base}/api/widgets/recipe.saved-bits`, { method: "DELETE", headers: { "X-Dashboard-Widget": "1" } })).ok).toBe(true);

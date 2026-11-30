@@ -14,6 +14,14 @@ export const THEME_TIP_KEY = "studio.themeTipDismissed";
 export const LIBRARY_TIP_KEY = "studio.libraryTipDismissed";
 /** The Gauges tab's select-and-edit tip ("Select a gauge to see it here"). */
 export const GAUGES_TIP_KEY = "studio.gaugesTipDismissed";
+/** The recipe builder's rail tip ("Click a block to add it by the selection…"). */
+export const BUILDER_TIP_KEY = "studio.builderTipDismissed";
+/** The gauge editor's theme-colors tip and the frames editor's tip. */
+export const GAUGE_EDIT_TIP_KEY = "studio.gaugeEditTipDismissed";
+export const FRAMES_TIP_KEY = "studio.framesTipDismissed";
+/** The part inspector's "Not added" tip, and the block inspector's tip. */
+export const GAUGE_PART_TIP_KEY = "studio.gaugePartTipDismissed";
+export const BLOCK_TIP_KEY = "studio.blockTipDismissed";
 
 /** The Screen settings drawer's tips: the fit rows, Performance, and the closed Advanced rows. */
 export const SCREEN_SIZE_TIP_KEY = "studio.screenSizeTipDismissed";

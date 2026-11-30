@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, saveConfig, test, watchErrors } from "./fixtures";
+import { openFold, pickRecipeAction } from "./builder-folds";
 
 // Builder audit Phase F (G38): a Repeat over the drives, cores, fans, adapters and GPUs the readings name, and a grid container, recipe
 // format 2. The three proof recipes are built by clicks, read back from the recipe.json the server holds and drawn on the kiosk on the
@@ -44,7 +45,7 @@ async function save(page: Page, base: string, name: string, key: string): Promis
 
 /** Export, take the recipe off the server, import the file: the server holds the same bytes again. */
 async function roundTrip(page: Page, base: string, name: string, key: string, text: string) {
-  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export" }).click()]);
+  const [file] = await Promise.all([page.waitForEvent("download"), pickRecipeAction(page, "Export")]);
   const zip = test.info().outputPath(file.suggestedFilename());
   await file.saveAs(zip);
   expect((await fetch(`${base}/api/widgets/${key}`, { method: "DELETE", headers: { "X-Dashboard-Widget": "1" } })).ok).toBe(true);
@@ -116,10 +117,12 @@ test("Cores: a grid with a Repeat over cores, a load ring each, its columns and 
   test.setTimeout(90_000);
   const { errors } = watchErrors(page);
   await newWidget(page, scratch.base, "Cores");
+  await openFold(page, "Sizes");
   await type(page, "Opens at columns", "4");
   await type(page, "Opens at rows", "3");
   await add(page, "grid");
   await type(page, "Columns", "8");
+  await openFold(page, "Style");
   await radio(page, "Spacing", "Tight");
   await add(page, "repeat");
   await repeatOver(page, "cores");

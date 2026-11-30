@@ -3,6 +3,8 @@
  * its range labelled at both ends, the live value and the threshold state, then play, the scrubber and "Live".
  */
 import type { ReactNode } from "react";
+import { ContextTip } from "@/components/studio/context-tip";
+import { GAUGE_EDIT_TIP_KEY } from "@/components/studio/quick-tips";
 import { Toggle } from "@/components/ui/toggle";
 import { cn } from "@/lib/utils";
 import type { GaugeEntry } from "@/lib/gauge-studio/model";
@@ -46,8 +48,8 @@ export function EditorStage({ gauge, playback, scope, themeName, view, sensor, z
     <section aria-label="Preview" className="flex min-w-0 flex-1 flex-col bg-ui-app p-5 font-ui max-narrow:min-h-105 max-narrow:flex-none">
       <div className="flex items-center justify-between gap-3 pb-3">
         <PresetPicker scope={scope} onPick={onPickPreset} />
-        <p className="truncate text-caption text-ui-3">Theme colors follow “{themeName ?? "this dashboard’s theme"}”</p>
       </div>
+      <ContextTip text={`Theme colors follow “${themeName ?? "this dashboard’s theme"}”.`} storageKey={GAUGE_EDIT_TIP_KEY} />
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden rounded-ui-lg border border-ui-subtle bg-ui-app p-4">
         <div role="img" aria-label={`Gauge preview, ${r.text}${stateText ? `, ${stateText}` : ""}`} className="flex min-h-0 items-center justify-center">
           <GaugeView gauge={gauge} p={playback.p} size={360} scope={scope} />

@@ -1,5 +1,7 @@
 /** The image-sequence editor's right pane (spec §6): Frames per second, Recolour and Convert to vector. */
+import { ContextTip } from "@/components/studio/context-tip";
 import { InspectorChromeProvider } from "@/components/studio/inspector-layout";
+import { FRAMES_TIP_KEY } from "@/components/studio/quick-tips";
 import { NO_RECOLOUR, type Recolour } from "@/lib/infopanel/gauges/raster";
 import type { FramesTools } from "./frames-tools";
 import { NumRow } from "./inspector/rows";
@@ -24,10 +26,10 @@ export function FramesInspector({ tools, recolour, onRecolour }: FramesInspector
           <h2 className="truncate text-body font-medium text-ui-1">Image sequence</h2>
         </header>
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
+          <ContextTip text="Frames per second is how fast the shown frame moves toward the value; 0 jumps straight to it. Recolor previews here first, and Apply makes recolored copies of the frames in one step. Convert to vector draws the gauge live from a spec sized to these frames, and keeps the frames." storageKey={FRAMES_TIP_KEY} />
           <section className="space-y-3">
             <h3 className="text-caption font-medium text-ui-3">Playback</h3>
             <NumRow label="Frames per second" value={tools.animationSpeed} min={0} max={120} onChange={tools.setSpeed} />
-            <p className="text-caption leading-snug text-ui-4">How fast the shown frame moves toward the value. 0 jumps straight to it.</p>
           </section>
           <section className="space-y-3">
             <h3 className="text-caption font-medium text-ui-3">Recolor</h3>
@@ -42,14 +44,12 @@ export function FramesInspector({ tools, recolour, onRecolour }: FramesInspector
                 Reset
               </button>
             </div>
-            <p className="text-caption leading-snug text-ui-4">Previewed here first. Apply makes recolored copies of the frames in one step.</p>
           </section>
           <section className="space-y-3">
             <h3 className="text-caption font-medium text-ui-3">Vector</h3>
             <button type="button" disabled={off} onClick={() => void tools.convert()} className={BUTTON}>
               Convert to vector
             </button>
-            <p className="text-caption leading-snug text-ui-4">Draws the gauge live from a vector spec sized to these frames, starting from the preset closest in shape. The frames are kept.</p>
           </section>
         </div>
       </aside>

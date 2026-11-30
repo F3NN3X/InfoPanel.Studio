@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test, watchErrors } from "./fixtures";
+import { openFold } from "./builder-folds";
 
 // The free layout on the stage (recipe format 2): the card set to Place freely, a block dragged onto the same line as another by the
 // guide snap (the guide and the readout shown while it moves), one undo step; a rubber band selecting both shows the Arrange bar; a
@@ -41,6 +42,7 @@ test("free blocks: dragged onto one line by the guide snap, selected by a rubber
   await newWidget(page, scratch.base, "Free");
   // the card placed freely, then two values: each takes the next default box
   await layer(page, "").click();
+  await openFold(page, "Layout");
   await page.getByRole("switch", { name: "Place freely" }).click();
   await add(page, "", "value");
   await add(page, "", "value");
@@ -122,6 +124,7 @@ test("free blocks: dragged onto one line by the guide snap, selected by a rubber
 test("a picture on the stage never starts the browser's own drag, which would take the pointer and raise Drop to import", async ({ page, scratch }) => {
   await newWidget(page, scratch.base, "Picture drag");
   await layer(page, "").click();
+  await openFold(page, "Layout");
   await page.getByRole("switch", { name: "Place freely" }).click();
   await add(page, "", "value");
   // an image dragged on the stage starts a native drag (listed as "Files"): the stage cancels it, so the block's own move runs
@@ -140,8 +143,10 @@ test("a block in a group on a free card moves freely inside the group: the group
   const { errors } = watchErrors(page);
   await newWidget(page, scratch.base, "Group");
   await layer(page, "").click();
+  await openFold(page, "Layout");
   await page.getByRole("switch", { name: "Place freely" }).click();
   await layer(page, "").click();
+  await openFold(page, "Snippets");
   await page.locator('[data-add-snippet="label-value-bar"]').click();
   // the group's box holds its three blocks, so none is drawn over another
   const rect = async (p: string) => (await block(page, p).boundingBox())!;

@@ -1,5 +1,6 @@
 /** The Shape part: type, size, and what each shape adds (arc sweep, bar orientation, liquid tank, grid cells, SVG file). */
 import { useRef } from "react";
+import { Fold } from "@/components/studio/inspector/fold";
 import { useToast } from "@/components/ui/toast";
 import { withShape } from "@/lib/gauge-studio/parts";
 import { importGauge } from "@/lib/gauge-studio/import-file";
@@ -23,17 +24,25 @@ export function ShapeInspector({ g, set }: InspectorProps) {
       <NumRow label="Width" value={g.width} min={20} max={1024} unit="px" onChange={(width) => patch({ width }, "width")} />
       <NumRow label="Height" value={g.height} min={20} max={1024} unit="px" onChange={(height) => patch({ height }, "height")} />
       {g.shape === "svg" && <TemplateRows g={g} set={set} />}
-      {g.shape !== "svg" && <ToggleRow label="Reverse" value={g.reverse} onChange={(reverse) => patch({ reverse })} />}
-      {g.shape === "arc" && <ArcRows g={g} set={set} />}
-      {g.shape === "bar" && <BarRows g={g} set={set} />}
-      {(g.shape === "arc" || g.shape === "bar") && (
-        <>
-          <NumRow label="Segments" value={g.segments} min={0} max={200} onChange={(segments) => patch({ segments }, "segments")} />
-          {g.segments > 0 && <NumRow label="Gap" value={g.gap} min={0} max={100} unit={g.shape === "arc" ? "°" : "px"} onChange={(gap) => patch({ gap }, "gap")} />}
-        </>
+      {g.shape === "arc" && <NumRow label="Thickness" value={g.thickness} min={1} max={120} unit="px" onChange={(thickness) => patch({ thickness }, "thickness")} />}
+      {g.shape === "bar" && <BarDirection g={g} set={set} />}
+      {g.shape === "liquid" && <LiquidTank g={g} set={set} />}
+      {g.shape === "grid" && <GridSize g={g} set={set} />}
+      {g.shape !== "svg" && (
+        <Fold storeKey="gauge:shape:advanced" title="Advanced" className="pt-2">
+          <ToggleRow label="Reverse" value={g.reverse} onChange={(reverse) => patch({ reverse })} />
+          {g.shape === "arc" && <ArcRows g={g} set={set} />}
+          {g.shape === "bar" && <BarRows g={g} set={set} />}
+          {(g.shape === "arc" || g.shape === "bar") && (
+            <>
+              <NumRow label="Segments" value={g.segments} min={0} max={200} onChange={(segments) => patch({ segments }, "segments")} />
+              {g.segments > 0 && <NumRow label="Gap" value={g.gap} min={0} max={100} unit={g.shape === "arc" ? "°" : "px"} onChange={(gap) => patch({ gap }, "gap")} />}
+            </>
+          )}
+          {g.shape === "liquid" && <LiquidRows g={g} set={set} />}
+          {g.shape === "grid" && <GridRows g={g} set={set} />}
+        </Fold>
       )}
-      {g.shape === "liquid" && <LiquidRows g={g} set={set} />}
-      {g.shape === "grid" && <GridRows g={g} set={set} />}
     </div>
   );
 }
@@ -44,9 +53,19 @@ function ArcRows({ g, set }: InspectorProps) {
     <>
       <NumRow label="Sweep" value={g.sweep} min={90} max={360} unit="°" onChange={(sweep) => patch({ sweep }, "sweep")} />
       <NumRow label="Start" value={g.start} min={-360} max={360} unit="°" onChange={(start) => patch({ start }, "start")} />
-      <NumRow label="Thickness" value={g.thickness} min={1} max={120} unit="px" onChange={(thickness) => patch({ thickness }, "thickness")} />
       <ToggleRow label="Rounded ends" value={g.rounded} onChange={(rounded) => patch({ rounded })} />
     </>
+  );
+}
+
+function BarDirection({ g, set }: InspectorProps) {
+  return (
+    <ChoiceRow
+      label="Direction"
+      value={g.orientation}
+      options={[{ value: "horizontal", label: "Across" }, { value: "vertical", label: "Up" }]}
+      onChange={(orientation) => set({ ...g, orientation })}
+    />
   );
 }
 
@@ -55,12 +74,6 @@ function BarRows({ g, set }: InspectorProps) {
   const { radius: _, ...square } = g;
   return (
     <>
-      <ChoiceRow
-        label="Direction"
-        value={g.orientation}
-        options={[{ value: "horizontal", label: "Across" }, { value: "vertical", label: "Up" }]}
-        onChange={(orientation) => patch({ orientation })}
-      />
       <NumRow label="Thickness" value={g.thickness} min={1} max={200} unit="px" onChange={(thickness) => patch({ thickness }, "thickness")} />
       <ToggleRow label="Rounded ends" value={g.rounded} onChange={(rounded) => set({ ...square, rounded })} />
       <ToggleRow label="Corner radius" value={g.radius !== undefined} onChange={(on) => set(on ? { ...g, radius: 4, rounded: false } : square)} />
@@ -69,19 +82,36 @@ function BarRows({ g, set }: InspectorProps) {
   );
 }
 
+function LiquidTank({ g, set }: InspectorProps) {
+  const liquid = g.liquid ?? DEFAULT_LIQUID;
+  return (
+    <ChoiceRow
+      label="Tank"
+      value={liquid.container}
+      options={[{ value: "circle", label: "Round" }, { value: "rect", label: "Rect" }, { value: "diamond", label: "Diamond" }, { value: "hexagon", label: "Hex" }]}
+      onChange={(container) => set({ ...g, liquid: { ...liquid, container } })}
+    />
+  );
+}
+
 function LiquidRows({ g, set }: InspectorProps) {
   const liquid = g.liquid ?? DEFAULT_LIQUID;
   const patch = (p: Partial<Liquid>, key?: string) => set({ ...g, liquid: { ...liquid, ...p } }, key);
   return (
     <>
-      <ChoiceRow
-        label="Tank"
-        value={liquid.container}
-        options={[{ value: "circle", label: "Round" }, { value: "rect", label: "Rect" }, { value: "diamond", label: "Diamond" }, { value: "hexagon", label: "Hex" }]}
-        onChange={(container) => patch({ container })}
-      />
       {liquid.container === "rect" && <NumRow label="Corner radius" value={liquid.radius} min={0} max={200} unit="px" onChange={(radius) => patch({ radius }, "radius")} />}
       <NumRow label="Inset" value={liquid.inset} min={0} max={100} unit="px" onChange={(inset) => patch({ inset }, "inset")} />
+    </>
+  );
+}
+
+function GridSize({ g, set }: InspectorProps) {
+  const grid = g.grid ?? DEFAULT_GRID;
+  const patch = (p: Partial<Grid>, key?: string) => set({ ...g, grid: { ...grid, ...p } }, key);
+  return (
+    <>
+      <NumRow label="Rows" value={grid.rows} min={1} max={32} onChange={(rows) => patch({ rows }, "rows")} />
+      <NumRow label="Columns" value={grid.cols} min={1} max={32} onChange={(cols) => patch({ cols }, "cols")} />
     </>
   );
 }
@@ -92,8 +122,6 @@ function GridRows({ g, set }: InspectorProps) {
   const { border: _, ...plain } = grid;
   return (
     <>
-      <NumRow label="Rows" value={grid.rows} min={1} max={32} onChange={(rows) => patch({ rows }, "rows")} />
-      <NumRow label="Columns" value={grid.cols} min={1} max={32} onChange={(cols) => patch({ cols }, "cols")} />
       <NumRow label="Gap" value={g.gap} min={0} max={100} unit="px" onChange={(gap) => set({ ...g, gap }, "gap")} />
       <ChoiceRow label="Fills along" value={grid.order} options={[{ value: "rows", label: "Rows" }, { value: "columns", label: "Columns" }]} onChange={(order) => patch({ order })} />
       <ChoiceRow label="Cell" value={grid.cell} options={[{ value: "square", label: "Square" }, { value: "rounded", label: "Rounded" }, { value: "circle", label: "Circle" }]} onChange={(cell) => patch({ cell })} />
