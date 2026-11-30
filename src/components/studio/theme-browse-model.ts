@@ -36,16 +36,19 @@ export const BROWSE_FILTERS: readonly { id: BrowseFilter; label: string }[] = [
 /** The tag chips: the gallery's, without All. */
 export const TAG_FILTERS = GALLERY_FILTERS.filter((f) => f.id !== "all");
 
+/** What a card says it is: an imported pack, or a theme package and where it came from. */
+const PACKAGE_WORDS = { pack: "Imported pack", themely: "From Themely", file: "Theme package", folder: "Local folder (testing)" } as const;
+
 /** Every card: the gallery's themes, the saved themes, the imported packs (`pack` makes the card of a pack that is not built in). */
 export function browseItems(
   looks: readonly GalleryLook[],
   saved: readonly AppearancePreset[],
-  imported: readonly { id: string; name: string }[],
+  imported: readonly { id: string; name: string; package?: "themely" | "file" | "folder" }[],
   pack: (p: { id: string; name: string }) => AppearancePreset,
 ): BrowseItem[] {
   return [
     ...saved.map((p): BrowseItem => ({ id: p.id, name: p.name, description: p.description === "Saved look" ? "Saved theme" : p.description, tags: [], preset: p, kind: "saved", lookId: typeof p.style.lookId === "string" ? p.style.lookId : undefined })),
-    ...imported.map((p): BrowseItem => ({ id: p.id, name: p.name, description: "Imported pack", tags: ["your pack"], preset: pack(p), kind: "yours", lookId: p.id })),
+    ...imported.map((p): BrowseItem => ({ id: p.id, name: p.name, description: PACKAGE_WORDS[p.package ?? "pack"], tags: ["your pack"], preset: pack(p), kind: "yours", lookId: p.id })),
     ...looks.map((l): BrowseItem => ({ id: l.id, name: l.name, description: l.description, tags: l.tags, preset: l.preset, kind: PACK_IDS.has(l.id) ? "pack" : "plain", lookId: l.id })),
   ];
 }

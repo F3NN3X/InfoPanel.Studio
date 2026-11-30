@@ -39,6 +39,8 @@ export interface ThemeBrowseProps {
   packsOff: boolean;
   /** The pack importer the editor mounts: Remove this pack goes through it. */
   importer: RefObject<PackImporterHandle | null>;
+  /** Removes a theme package (`theme.<publisher>.<name>`) from the package store; a pack in `/api/packs` goes through `importer`. */
+  onRemovePackage?: (id: string, name: string) => void;
   /** The level's "Keep my background" choice, which an apply carries. */
   keepBackground: boolean;
   /** Apply a card: a Look or an imported pack (`look`: it keeps the level's own values) or a saved theme. */
@@ -166,8 +168,19 @@ function Detail({ item, look, applied, warnings, trust, p }: DetailProps) {
             </span>
           ))}
           <span className="text-ui-3">It is checked again every time it loads. No web links are allowed, and code runs only as an effect script in a sandbox.</span>
-          <Button variant="danger" small className="self-start" aria-label={`Remove ${item.name}`} onClick={() => void p.importer.current?.remove({ id: item.id, name: item.name })}>
-            Remove this pack
+          {item.id.startsWith("theme.") && (
+            <span className="text-ui-3">
+              A theme package ({item.description.toLowerCase()}). Its updates and permissions are on the Marketplace page.
+            </span>
+          )}
+          <Button
+            variant="danger"
+            small
+            className="self-start"
+            aria-label={`Remove ${item.name}`}
+            onClick={() => (item.id.startsWith("theme.") ? p.onRemovePackage?.(item.id, item.name) : void p.importer.current?.remove({ id: item.id, name: item.name }))}
+          >
+            {item.id.startsWith("theme.") ? "Remove this theme package" : "Remove this pack"}
           </Button>
         </div>
       )}

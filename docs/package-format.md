@@ -2,7 +2,7 @@
 
 A **package** is how a widget or a theme travels: a folder, or a ZIP of one, with a manifest at its top. One format serves both kinds, built-in or third-party, installed from a file or from Themely. This document is the contract. The `ips-package` crate (`src-tauri/crates/ips-package`) implements it, and is the only validator: the app's server and Themely's checks run the same code, so they can't disagree.
 
-Status: format 1. Not yet read by the app; Phase 1 of the plugin-package plan lands the crate, later phases switch the app over. Recipes (`manifest.json`, kind `recipe`), code widgets (kind `code`) and theme packs (`pack.json` without `theme.json`) keep their current formats until then, and stay readable after.
+Status: format 1. The app reads it: widget packages run as scripted widgets (Phase 4), theme packages are worn as themes (Phase 3), and both install from a file, from Themely or from a folder under test ([plugin-packages.md](plugin-packages.md)). The built-in theme packs carry a `theme.json` too, checked as bundled packages. Recipes (`manifest.json`, kind `recipe`), code widgets (kind `code`) and theme packs imported on the Theme page (`pack.json` without `theme.json`) keep their current formats, and stay readable.
 
 - [Layout](#layout)
 - [The header both kinds share](#the-header-both-kinds-share)

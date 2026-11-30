@@ -152,15 +152,29 @@ fn issues_name_their_phase_and_place() {
 
 #[test]
 fn every_example_package_in_the_repository_passes() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../widgets");
-    let mut checked = 0;
-    for entry in std::fs::read_dir(&root).unwrap().flatten() {
-        if !entry.path().join("widget.json").exists() && !entry.path().join("theme.json").exists() {
-            continue;
+    let mut checked = Vec::new();
+    for top in ["widgets", "themes"] {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..").join(top);
+        for entry in std::fs::read_dir(&root).unwrap().flatten() {
+            if !entry.path().join("widget.json").exists() && !entry.path().join("theme.json").exists() {
+                continue;
+            }
+            let files = read_dir(&entry.path(), &DEFAULT_LIMITS).unwrap_or_else(|e| panic!("{}: {e:?}", entry.path().display()));
+            check(&files, &Options::default()).unwrap_or_else(|e| panic!("{}: {e:?}", entry.path().display()));
+            checked.push(format!("{top}/{}", entry.file_name().to_string_lossy()));
         }
-        let files = read_dir(&entry.path(), &DEFAULT_LIMITS).unwrap_or_else(|e| panic!("{}: {e:?}", entry.path().display()));
-        check(&files, &Options::default()).unwrap_or_else(|e| panic!("{}: {e:?}", entry.path().display()));
-        checked += 1;
     }
-    assert!(checked >= 1, "widgets/example is there");
+    // the built-in theme packs are bundled theme packages (Phase 3): each folder's theme.json names it, and the checker passes it
+    let packs = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../src/looks/packs");
+    let mut builtin = 0;
+    for entry in std::fs::read_dir(&packs).unwrap().flatten().filter(|e| e.path().is_dir()) {
+        let files = read_dir(&entry.path(), &DEFAULT_LIMITS).unwrap_or_else(|e| panic!("{}: {e:?}", entry.path().display()));
+        let report = check(&files, &Options { bundled: true }).unwrap_or_else(|e| panic!("{}: {e:?}", entry.path().display()));
+        assert_eq!(report.manifest.id, entry.file_name().to_string_lossy(), "a built-in pack's theme.json id is its folder's name");
+        builtin += 1;
+    }
+    assert!(builtin >= 13, "the built-in packs are there: {builtin}");
+    for example in ["widgets/example", "themes/example"] {
+        assert!(checked.iter().any(|c| c == example), "{example} is there and passes: {checked:?}");
+    }
 }

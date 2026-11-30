@@ -13,9 +13,14 @@ export const lookLayers: Record<string, ModuleSettings> = {};
 
 const SAMPLE_LOOK = new RegExp(`"lookId":"(${SAMPLE_LOOK_IDS.join("|")})"`);
 
-/** The Look ids a stored config names that this build does not have: the user packs it may wear (P12b), for `registerUserPacks` to look for. */
+/**
+ * The Look ids a stored config names that this build does not have: the user packs (P12b) and theme packages
+ * (`theme.<publisher>.<name>`, Phase 3) it may wear, for `registerUserPacks` and `registerPackageThemes` to look for.
+ */
 export const userLookIds = (config: unknown): string[] =>
-  [...new Set([...JSON.stringify(config).matchAll(/"lookId":"([a-z0-9][a-z0-9-]{0,47})"/g)].map((m) => m[1]))].filter((id) => !LOOK_IDS.includes(id)).slice(0, USER_PACKS_MAX);
+  [...new Set([...JSON.stringify(config).matchAll(/"lookId":"([a-z0-9][a-z0-9-]{0,47}|theme\.[a-z0-9][a-z0-9-]{0,31}\.[a-z0-9][a-z0-9-]{0,47})"/g)].map((m) => m[1]))]
+    .filter((id) => !LOOK_IDS.includes(id))
+    .slice(0, USER_PACKS_MAX);
 
 /** Whether a stored config picks a sample card or a sample Look anywhere (a widget, a screen's or page's theme values, a saved theme). */
 export const usesSampleCards = (config: unknown): boolean => {

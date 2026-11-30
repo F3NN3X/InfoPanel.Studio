@@ -152,7 +152,7 @@ export function DeveloperPanel({ onAdd, toast }: DeveloperPanelProps) {
                 </ul>
               ) : (
                 <>
-                  {p.kind === "theme" && <p className="text-caption text-ui-warn">Theme packages pass their check here, but the studio applies them in a later version.</p>}
+                  {p.kind === "theme" && <p className="text-caption text-ui-3">On the Theme page under Yours, as Local folder (testing): apply it there, and each saved edit shows within a few seconds.</p>}
                   {!!p.grants?.length && (
                     <ul className="space-y-0.5 text-caption text-ui-2">
                       {p.grants.map((g) => (

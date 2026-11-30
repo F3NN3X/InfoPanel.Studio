@@ -18,6 +18,8 @@ export interface PackageInfo {
   // biome-ignore lint/suspicious/noExplicitAny: the manifest as written, read through `widgetManifest`
   manifest?: any;
   problems?: string[];
+  /** Every file's path in the package (packages.rs `view`): what a reader may ask for without a 404. */
+  files?: string[];
 }
 
 /** The parts of a widget manifest the app draws with (docs/package-format.md, widget.json). */
