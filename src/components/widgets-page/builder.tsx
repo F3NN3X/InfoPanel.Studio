@@ -1308,7 +1308,6 @@ export function Builder(p: BuilderProps) {
           </div>
           <div>
             <h2 className="mb-2 px-2 text-caption text-ui-3">Add a block</h2>
-            <ContextTip text="Click a block to add it by the selection, or drag it onto Layers or the widget. A snippet adds a few blocks in a Row." storageKey={BUILDER_TIP_KEY} />
             <div className="grid grid-cols-3 gap-1.5">
               {ADD_ORDER.map((type) => (
                 <button
@@ -1331,6 +1330,7 @@ export function Builder(p: BuilderProps) {
                 </button>
               ))}
             </div>
+            <ContextTip text="Click to add by the selection, or drag onto Layers or the widget." storageKey={BUILDER_TIP_KEY} />
             <input
               ref={imageInput}
               type="file"
@@ -1346,7 +1346,7 @@ export function Builder(p: BuilderProps) {
               }}
             />
           </div>
-          <Fold storeKey="builder:snippets" title="Snippets" heading="caption">
+          <Fold storeKey="builder:snippets" title="Snippets" summary="A few blocks in a Row" heading="caption">
             <div className="flex flex-col gap-1.5">
               {SNIPPETS.map((s) => (
                 <button

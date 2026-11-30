@@ -187,8 +187,8 @@ test("Check every size lists the sizes where a block is crowded or under the flo
   await newWidget(page, scratch.base);
   await add(page, "value");
   await layer(page, "").click();
-  await expect(page.locator("[data-largest-any]")).toHaveText("Any, up to 12×12");
   await openFold(page, "Sizes");
+  await expect(page.locator("[data-largest-any]")).toHaveText("Any, up to 12×12");
   await page.getByRole("switch", { name: "Largest: any size" }).click();
   await type(page, "Largest columns", "3");
   await type(page, "Largest rows", "2");
