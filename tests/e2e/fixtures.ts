@@ -117,8 +117,6 @@ export async function installSamplePack(base: string, id: string): Promise<void>
   const pack = JSON.parse(new TextDecoder().decode(files.find((f) => f.path === "pack.json")!.bytes));
   pack.assets = files.filter((f) => f.path.startsWith("assets/")).map((f) => ({ file: f.path.slice("assets/".length), bytes: f.bytes.length }));
   files.find((f) => f.path === "pack.json")!.bytes = new TextEncoder().encode(JSON.stringify(pack));
-  // the user-pack loader asks for icons.json whether or not the pack has one (a 404 in the console): a pack without icons gets an empty set
-  if (!files.some((f) => f.path === "icons.json")) files.push({ path: "icons.json", bytes: new TextEncoder().encode("{}") });
   const css = files.find((f) => f.path === "pack.css")?.bytes;
   const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
   const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");

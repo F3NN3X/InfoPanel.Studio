@@ -191,6 +191,14 @@ describe("the card a pack's look.json describes", () => {
     expect(resolved.fallback).toContain("0.9");
   });
 
+  it("a card's own paint: a layered background, stacked shadows, a clip and a text glow take the place of the fill and edge", () => {
+    const card = cardOf("mine", look({ kind: "gradient", tone: "dark", fill: "#101010", border: "#FFFFFF", background: "linear-gradient(#111, #000), #000", shadow: "inset 0 0 0 1px #F3E600, inset 0 0 12px -8px #F3E600", clip: "polygon(0 0, 100% 0, 100% 100%, 0 100%)", "text-shadow": "0 0 6px #8BE37A" }))!;
+    expect(card.s.background).toBe("linear-gradient(#111, #000), #000");
+    expect(card.s.boxShadow).toBe("inset 0 0 0 1px #F3E600, inset 0 0 12px -8px #F3E600");
+    expect(card.s.clipPath).toBe("polygon(0 0, 100% 0, 100% 100%, 0 100%)");
+    expect(card.s.textShadow).toBe("0 0 6px #8BE37A");
+  });
+
   it("a gradient card, an edge and a light tone", () => {
     const card = cardOf("mine", look({ kind: "gradient", tone: "light", fill: "#FFFFFF", "fill-2": "#EEEEEE", "fill-angle": "90deg", border: "#102030" }))!;
     expect(card.s.background).toBe("linear-gradient(90deg, rgba(255, 255, 255, 1), rgba(238, 238, 238, 1))");

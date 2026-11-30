@@ -892,6 +892,10 @@ fn serve_file(app: &App, req: &Req, id: &str, file: &str) -> Response<Body> {
     if file == "pack.json" && path.with_file_name(CSS_FILE).is_file() {
         reply.headers_mut().insert("X-Pack-Css", HeaderValue::from_static("1"));
     }
+    // and for `icons.json` on this one: a pack with no icons makes no request that fails either
+    if file == "pack.json" && path.with_file_name("icons.json").is_file() {
+        reply.headers_mut().insert("X-Pack-Icons", HeaderValue::from_static("1"));
+    }
     reply
 }
 

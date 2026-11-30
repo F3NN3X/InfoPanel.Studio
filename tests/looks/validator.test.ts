@@ -1177,3 +1177,14 @@ describe("the layouts block", () => {
     expect(userRules(userPack({ look: withLayouts(JSON.parse('{"constructor":"standard"}')) })).length).toBeGreaterThan(0);
   });
 });
+
+describe("a material's own paint is a card rule", () => {
+  const withCard = (extra: Json) => userPack({ look: (l) => Object.assign(l.t2.materials[l.t2.default], extra) });
+  it("passes the user grammar as the built-in cards did", () => {
+    expect(userRules(withCard({ background: "linear-gradient(160deg,#151318,#0C0B0E), #0C0B0E", shadow: "inset 0 0 0 1px rgba(243,230,0,.7), inset 0 0 12px -8px rgba(243,230,0,.5)", clip: "polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px))" }))).not.toContain("material-css");
+  });
+  it("is refused where the grammar refuses it: a url that isn't the pack's, a long shadow, five shadows", () => {
+    for (const extra of [{ background: "url(https://e.example/x.png)" }, { shadow: "0 0 40px #000" }, { shadow: Array.from({ length: 5 }, () => "inset 0 0 0 1px #000").join(", ") }])
+      expect(userRules(withCard(extra)), JSON.stringify(extra)).toContain("material-css");
+  });
+});

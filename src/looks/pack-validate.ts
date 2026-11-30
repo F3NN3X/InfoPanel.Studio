@@ -546,10 +546,23 @@ function cardsOf(look: Look, mode: string, surface: string, back: Backdrops, iss
       }
     }
     if (m.blur !== undefined && !(BLUR.test(m.blur) && parseFloat(m.blur) <= BLUR_MAX)) issues.push(issue("blur", "look.json", `material ${name} blur ${m.blur}: a length in px up to ${BLUR_MAX}`));
+    // the material's own CSS is a card rule: the user-pack grammar reads it as one (a layered background, a few shadows, a clip)
+    const css = materialCss(m);
+    if (css && mode === look.modes.supported[0]) for (const why of userCssIssues(css)) issues.push(issue("material-css", "look.json", `material ${name}: ${why}`));
     if (user) toneIssues(name, m.tone, mode, own, issues);
     cards.push(...own);
   }
   return [...new Set(cards)];
+}
+
+/** A material's own paint as the card rule it stands for, or undefined when it sets none (`background`, `shadow`, `clip`, `text-shadow`). */
+export function materialCss(m: { background?: string; shadow?: string; clip?: string; "text-shadow"?: string }): string | undefined {
+  const parts: string[] = [];
+  if (typeof m.background === "string") parts.push(`background: ${m.background};`);
+  if (typeof m.shadow === "string") parts.push(`box-shadow: ${m.shadow};`);
+  if (typeof m.clip === "string") parts.push(`clip-path: ${m.clip};`);
+  if (typeof m["text-shadow"] === "string") parts.push(`text-shadow: ${m["text-shadow"]};`);
+  return parts.length ? `[data-part="card"] { ${parts.join(" ")} }` : undefined;
 }
 
 /** M-1: the shell sets `--w-faint` and `--w-track` from a material's tone, so the tone must be the side of the card's luminance the pack's own cards are. */

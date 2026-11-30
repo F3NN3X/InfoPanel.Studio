@@ -163,6 +163,33 @@ the pack's cards. Monochrome sets its text as a literal because a derived ink of
 
 The first variant, Crimson, repeats the Look's own colours, so picking it puts the pack back after another.
 
+### The card
+
+`t2` names the card every widget sits on: `"default"` and its entry in `"materials"`. A material has a `kind` (`solid`,
+`gradient`, `glass`, `lcd`), a `tone` (`dark` or `light`: the side the card's colour is on, so the faint text stays readable),
+an `export` colour (what a flat copy of the card is), and its paint. The simple paint is `fill`, `fill-alpha`, `fill-2` and
+`fill-angle` (a two-colour gradient), `border` (an edge line) and `blur` (a backdrop blur, up to 64 px; a glass card falls back to
+0.9 opaque where the blur is off). The card's own paint goes further, and takes the place of the fill and border where it is set:
+
+| Field | What it is | Read as |
+| --- | --- | --- |
+| `background` | up to 10 layers, each a gradient or a pack file with its position, size and repeat, the last one may be a colour | the card's `background` |
+| `shadow` | up to 4 shadows, inset ones with a spread from -12 to 4 px (an edge ring, an inner line, a glow pulled in) | the card's `box-shadow` |
+| `clip` | a clip, such as two cut corners | the card's `clip-path` |
+| `text-shadow` | one glow on the card's text | the card's `text-shadow` |
+
+Each is checked as the card rule it stands for (`[data-part="card"] { … }`), by the same grammar as `pack.css`. Overdrive's card is
+one of them (a `materials` entry, not a whole file):
+
+```
+"look-overdrive": {
+  "kind": "gradient", "tone": "dark", "export": "#110F14",
+  "background": "linear-gradient(to top right, transparent calc(50% - 1.2px), rgba(243,230,0,.85) calc(50% - 1.2px) 50%, transparent 50%) top right/12px 12px no-repeat, linear-gradient(160deg,#151318,#0C0B0E)",
+  "shadow": "inset 0 0 0 1px rgba(243,230,0,.7), inset 0 0 12px -8px rgba(243,230,0,.5)",
+  "clip": "polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px))"
+}
+```
+
 ## 4. Type and pack CSS
 
 The fonts reach the widgets through `look.json`: `"fonts": {"body": "pack-myspec", "mono": "pack-myspec-mono", "display":
