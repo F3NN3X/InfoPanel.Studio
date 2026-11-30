@@ -1,4 +1,5 @@
 /** Value text and the title; the scale they read is Value range's. */
+import { Fold } from "@/components/studio/inspector/fold";
 import { TEXT, TITLE } from "@/lib/gauge-studio/parts";
 import { DEFAULT_SCALE } from "@/lib/infopanel/gauges/parts";
 import type { Scale, Title, ValueText } from "@/lib/infopanel/gauges/vector";
@@ -32,12 +33,14 @@ export function TextInspector({ g, set }: InspectorProps) {
     <div className="space-y-3">
       {t && (
         <div className="space-y-1">
-          <TextRow label="Format" value={t.format} placeholder="{value}{unit}" onChange={(format) => patch({ format: format.slice(0, 40) }, "format")} />
           <NumRow label="Size" value={t.size} min={4} max={200} unit="px" onChange={(size) => patch({ size }, "size")} />
           <PaintRow label="Color" value={t.color} onChange={(color) => patch({ color }, "color")} />
-          <NumRow label="Weight" value={t.weight} min={100} max={900} step={100} onChange={(weight) => patch({ weight }, "weight")} />
-          <HeightRow label="Position" value={t.y} onChange={(y) => patch({ y }, "y")} />
-          <TextRow label="Font" value={t.font} placeholder="Default font" onChange={(f) => patch({ font: font(f) }, "font")} />
+          <Fold storeKey="gauge:text:advanced" title="Advanced" className="pt-2">
+            <TextRow label="Format" value={t.format} placeholder="{value}{unit}" onChange={(format) => patch({ format: format.slice(0, 40) }, "format")} />
+            <NumRow label="Weight" value={t.weight} min={100} max={900} step={100} onChange={(weight) => patch({ weight }, "weight")} />
+            <HeightRow label="Position" value={t.y} onChange={(y) => patch({ y }, "y")} />
+            <TextRow label="Font" value={t.font} placeholder="Default font" onChange={(f) => patch({ font: font(f) }, "font")} />
+          </Fold>
         </div>
       )}
     </div>

@@ -1,5 +1,8 @@
-/** The right pane of the editor: the selected part's fields, with Add / Remove part in its header, then Value range and Colour zones. */
+/** The right pane of the editor: the selected part's fields, with Add / Remove part in its header, then one closed "Range and zones" fold with Value range and Colour zones. */
 import type { ReactNode } from "react";
+import { ContextTip } from "@/components/studio/context-tip";
+import { Fold } from "@/components/studio/inspector/fold";
+import { GAUGE_PART_TIP_KEY } from "@/components/studio/quick-tips";
 import { InspectorChromeProvider } from "@/components/studio/inspector-layout";
 import { ALWAYS_ON, addPart, hasPart, partLabel, removePart, type PartId } from "@/lib/gauge-studio/parts";
 import { BackgroundInspector, CentreIconInspector, FaceInspector, IconsInspector, PatternInspector, RingsInspector } from "./decor";
@@ -21,7 +24,7 @@ const BODY: Record<PartId, (p: InspectorProps) => ReactNode> = {
   marker: NeedleInspector,
   ticks: TicksInspector,
   labels: LabelsInspector,
-  // The range is Value range's, under every part.
+  // The range is Value range's, in the Range and zones fold.
   scale: () => null,
   text: TextInspector,
   title: TitleInspector,
@@ -79,10 +82,12 @@ export function PartInspector({ part, g, set, view, onView, onOpenSources, zones
           )}
         </header>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-          {!on && <p className="text-caption leading-snug text-ui-4">Not added. {BLURB[part]}</p>}
+          {!on && <ContextTip text={`Not added. ${BLURB[part]}`} storageKey={GAUGE_PART_TIP_KEY} />}
           {on && <Body g={g} set={set} />}
-          <ValueRange g={g} set={set} view={view} onView={onView} onOpenSources={onOpenSources} />
-          <ColourZones read={zones} view={view} onView={onView} unit={g.scale?.unit ?? ""} onOpenRule={onOpenRule} />
+          <Fold storeKey="gauge:range-zones" title="Range and zones" summary="Min, max, unit and the alert zones" className="border-t border-ui-subtle pt-3">
+            <ValueRange g={g} set={set} view={view} onView={onView} onOpenSources={onOpenSources} />
+            <ColourZones read={zones} view={view} onView={onView} unit={g.scale?.unit ?? ""} onOpenRule={onOpenRule} />
+          </Fold>
         </div>
       </aside>
     </InspectorChromeProvider>
