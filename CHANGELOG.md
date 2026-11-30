@@ -6,6 +6,8 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ## [Unreleased]
 
+## [1.4.0-beta.3] - 2026-11-30
+
 ### Added
 
 - **Theme strip and favourites.** The Theme page shows a row of theme cards under the preview in place of Try another: your favourites first, then the applied theme, the packs, plain and saved themes. A click previews a theme, the arrow keys step through them, and Enter applies it (with Undo). Star a theme to make it a favourite: favourites have their own filter and group in Browse and their own entries in Ctrl K, and they are kept with the studio's preferences, so the desktop app and a browser studio share them.
