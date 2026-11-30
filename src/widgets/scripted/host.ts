@@ -5,7 +5,7 @@
 //
 // A kind's console lines (the last `LIMITS.logLines`) and its faults are kept for the widget's page in the studio.
 import { mountWidgetCss, scopeWidgetCss } from "./css-scope";
-import { type Answer, type Box, type EventPayload, type FromWorker, LIMITS, type LogLine, type Op, type Settings, type ToWorker } from "./protocol";
+import { type ActRequest, type Answer, type Box, type EventPayload, type FromWorker, LIMITS, type LogLine, type Op, type Settings, type Sources, type ToWorker } from "./protocol";
 import { checkTree, type Handler, type Tree } from "./schema";
 
 /** What a placement shows: nothing yet, its checked tree, or why it can't run. */
@@ -106,6 +106,19 @@ class ScriptedHost {
     this.placements.delete(id);
     this.enqueue(p.kind, { k: "unmount", id });
   }
+
+  /** A package's route answers for a placement (its connection's `data`), sent as they come. */
+  sources(id: string, sources: Sources) {
+    const p = this.placements.get(id);
+    if (p) this.enqueue(p.kind, { k: "update", id, now: Date.now(), sources });
+  }
+
+  /** Told of the actions a placement's code asked for (`widget.act`), for its widget to run through the server. */
+  onAct(id: string, fn: (acts: ActRequest[]) => void): () => void {
+    this.actors.set(id, fn);
+    return () => void (this.actors.get(id) === fn && this.actors.delete(id));
+  }
+  private actors = new Map<string, (acts: ActRequest[]) => void>();
 
   /** New readings, box or settings for a placement: only what changed is sent. */
   update(id: string, data: Record<string, string>, box: Box | undefined, settings?: Settings) {
@@ -241,6 +254,7 @@ class ScriptedHost {
       if (answer.every && p.timer === undefined) {
         p.timer = setInterval(() => this.enqueue(p.kind, { k: "tick", id, now: Date.now() }), Math.max(LIMITS.everyMinMs, answer.every));
       }
+      if (Array.isArray(answer.acts) && answer.acts.length) this.actors.get(id)?.(answer.acts.slice(0, 8));
       if (answer.tree === undefined) continue;
       const tree = checkTree(answer.tree);
       this.show(p, "refused" in tree ? { state: "fault", message: `The widget's view was refused: ${tree.refused}` } : { state: "tree", tree });

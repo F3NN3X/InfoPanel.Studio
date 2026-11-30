@@ -353,6 +353,17 @@ impl Packages {
             .collect()
     }
 
+    /// The manifest of package `id` as it reads now, when it passes and its trust lets it run (connections.rs reads its `sources`,
+    /// `data` and `actions` from it).
+    pub fn runnable_manifest(&self, id: &str, ring: &Ring) -> Option<Value> {
+        if !self.enabled {
+            return None;
+        }
+        let (_, found) = self.find(id, ring)?;
+        let (_, report, trust) = found.ok()?;
+        (!trust.state.refused()).then(|| report.manifest.json.clone())
+    }
+
     pub fn write_refusal(&self, req: &Req) -> Option<&'static str> {
         if !self.enabled {
             return Some("packages are off");

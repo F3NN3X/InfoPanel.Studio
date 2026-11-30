@@ -21,6 +21,7 @@ pub mod claude_sessions;
 pub mod config;
 pub mod config_guard;
 pub mod config_settings;
+pub mod connections;
 pub mod control;
 pub mod control_auto;
 pub mod control_store;
@@ -72,6 +73,7 @@ pub mod svg_sanitize;
 mod test_net;
 pub mod touch_hub;
 pub mod twitch;
+pub mod vault;
 pub mod weather;
 pub mod widget_keys;
 pub mod widget_sign;
@@ -226,6 +228,8 @@ pub struct App {
     pub packages: Packages,
     /// Themely's signed catalog and installs from it (marketplace.rs).
     pub marketplace: Marketplace,
+    /// Package connections: the user's servers a widget's `sources` reach, their secrets sealed (connections.rs, vault.rs).
+    pub connections: crate::connections::Connections,
     pub weather: Arc<Weather>,
     pub ping: Arc<Ping>,
     /// Device batteries (the ported batterymon core; Windows-only, off by default).
@@ -375,6 +379,7 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
     let widgets = Arc::new(Widgets::new(cfg.data_dir.join("widgets"), widget_keys::KeyStore::new(&cfg.data_dir), cfg.allow_remote_upload));
     let packages = Packages::new(&cfg.data_dir, widget_keys::KeyStore::new(&cfg.data_dir), cfg.allow_remote_upload);
     let marketplace = Marketplace::new(&cfg.data_dir);
+    let connections = crate::connections::Connections::new(&cfg.data_dir);
     // Weather by place: the places the stored recipe placements reference, read again after every save. A server that does not
     // run its backends (a test) is given a provider it cannot reach, unless a debug build names a fake one (WEATHER_BASE_URL).
     let endpoints = weather::Endpoints::from_env(live_audio).map_err(StartError::Other)?;
@@ -450,6 +455,7 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
         widgets,
         packages,
         marketplace,
+        connections,
         weather,
         ping,
         devices,
@@ -610,6 +616,7 @@ async fn route(app: &App, mut req: Req) -> Result<Response<Body>, String> {
         p if is_family(p, "/api/widgets") => widgets::handle(app, req).await.map_err(io),
         p if is_family(p, "/api/packages") => packages::handle(app, req).await.map_err(io),
         p if is_family(p, "/api/marketplace") => marketplace::handle(app, req).await.map_err(io),
+        p if is_family(p, "/api/connections") || is_family(p, "/api/sources") => connections::handle(app, req).await.map_err(io),
         "/api/widget-keys" => Ok(widgets::handle_keys(app, &req)),
         p if is_family(p, "/api/weather") => weather::handle(app, req).await.map_err(io),
         p if is_family(p, "/api/devices") => devices::handle(app, req).await.map_err(io),

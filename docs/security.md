@@ -444,6 +444,12 @@ Widget and theme packages from Themely (`crates/ips-server/src/marketplace.rs`, 
   `themely-signin.json` in the user's own folder, never the data folder, and read back only while it still is. It goes only with
   package downloads, never to the page (the account route says only signed in or not). Sign out deletes it; the user can also
   revoke it on Themely.
+- **Connections and API keys** (`connections.rs`, `vault.rs`): a package widget's credential is sealed with DPAPI for this Windows
+  account (an owner-only file elsewhere), never returned by any route, and added by the server only to requests to that
+  connection's own origin. The widget's script gets the JSON answers, with an echoed credential blanked; it sends only the
+  manifest's `actions`, with placeholder values of plain characters. No redirects, a 15 s timeout, a 1 MiB cap. Accepting a
+  server's own certificate is per connection and off by default. Saving, testing and actions need the write guard (this
+  computer); reading the routes is open to the LAN's kiosks, as the package's files are.
 - **Install from a file:** `POST /api/packages?check=1` runs the same checks as an install and answers with the package's grants and
   trust, writing nothing, so the install sheet shows what a file may do before it is stored.
 - **Writes:** install, updates, settings and the sign-in need `X-Dashboard-Package: 1` and come from this computer (unless

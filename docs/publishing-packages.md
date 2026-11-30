@@ -61,6 +61,29 @@ pack uses them. Set its `id` to `theme.<publisher>.<name>`. Three rules the pack
 The ids inside `look.json` and `pack.json` don't matter: the app checks them as `<publisher>-<name>` and wears the theme as its
 package id.
 
+**A widget that reads a server of the user's** (Proxmox, a NAS, a media server) declares `sources` (how to sign requests and the
+connection form's texts), `data` (the routes the app's server polls) and `actions` (what it may send). For Proxmox:
+
+```json
+"sources": {
+  "auth": { "header": "Authorization", "format": "PVEAPIToken={user}={key}" },
+  "address": "origin",
+  "test": ["api2/json/version"],
+  "setup": {
+    "intro": "Make an API token in Proxmox: Datacenter › Permissions › API Tokens.",
+    "address": { "placeholder": "https://192.168.1.10:8006" },
+    "username": { "label": "Token ID", "placeholder": "root@pam!studio" },
+    "credential": { "label": "Token secret" }
+  }
+},
+"data": [{ "id": "nodes", "path": "api2/json/nodes", "every": 10 }],
+"actions": [{ "id": "start", "method": "POST", "path": "api2/json/nodes/{node}/qemu/{vmid}/status/start" }]
+```
+
+Your script reads `ctx.sources.nodes.json` in `update` (it is called when a route answers, with `source:nodes` in `ctx.changed`)
+and sends `widget.act("start", { node, vmid })` from a button's handler. It never sees the address's key: the user enters it in
+the widget's **Connection** section and the app's server adds it to each request.
+
 Then test it in the app, with nothing installed or uploaded:
 
 1. Open **Marketplace › Developer** in the studio.

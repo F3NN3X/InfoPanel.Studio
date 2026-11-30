@@ -31,6 +31,36 @@ export interface WidgetManifest {
   reads: string[];
   view: { script?: string; css?: string; recipe?: string };
   settings: PackageSetting[];
+  /** The connection it asks for (its auth form and the connection form's texts), when it reads a user's server. */
+  sources?: PackageSources;
+  /** The routes the server polls on that connection, and the actions it may send. */
+  data: { id: string; path: string; every: number }[];
+  actions: { id: string; method: string; path: string }[];
+}
+
+/** A manifest's `sources` (docs/package-format.md, Sources), read for the connection form. */
+export interface PackageSources {
+  min?: number;
+  max?: number;
+  auth?: unknown;
+  address?: "path" | "origin";
+  types?: { id: string; label: string; auth?: unknown; setup?: SourceSetup }[];
+  setup?: SourceSetup;
+}
+
+export interface SourceSetup {
+  intro?: string;
+  steps?: string[];
+  link?: { label: string; url: string };
+  address?: SetupField;
+  username?: SetupField;
+  credential?: SetupField;
+  name?: SetupField;
+}
+export interface SetupField {
+  label?: string;
+  placeholder?: string;
+  hint?: string;
 }
 
 /** A manifest setting (docs/package-format.md, Settings; ips-package `manifest.rs` checks each field). */
@@ -65,6 +95,9 @@ export function widgetManifest(info: PackageInfo): WidgetManifest | undefined {
     reads: Array.isArray(m.reads) ? m.reads.filter((r: unknown): r is string => typeof r === "string") : [],
     view: m.view && typeof m.view === "object" ? m.view : {},
     settings: Array.isArray(m.settings) ? m.settings : [],
+    ...(m.sources && typeof m.sources === "object" ? { sources: m.sources } : null),
+    data: Array.isArray(m.data) ? m.data : [],
+    actions: Array.isArray(m.actions) ? m.actions : [],
   };
 }
 

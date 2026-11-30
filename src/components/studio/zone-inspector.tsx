@@ -177,6 +177,9 @@ function cardParts(cards: SheetCard[]): SectionParts {
  * editors, Bound data) fills the sections the registry marks for it. A
  * selected panel widget swaps in its own inspector (`ItemInspector`).
  */
+/** A widget package's Connection section (Phase 5), loaded with the first package widget selected. */
+const ConnectionSection = lazy(() => import("@/components/marketplace/connection-section"));
+
 export function ZoneInspector({
   placement: zone,
   config,
@@ -473,7 +476,18 @@ export function ZoneInspector({
       </div>
     </Suspense>
   );
+  // a widget package that reads a server of the user's: its connection, first on Content (connection-section.tsx)
+  const connection = isPackageId(zone.module) && !zone.panel && (
+    <Suspense key="connection" fallback={null}>
+      <ConnectionSection
+        pkg={zone.module}
+        value={typeof zone.settings?.connection === "string" ? zone.settings.connection : undefined}
+        onChange={(id) => update((p) => (id ? withSettings(p, { connection: id }) : withoutSettings(p, ["connection"])), "setting:connection")}
+      />
+    </Suspense>
+  );
   const notes = (tab: Parameters<typeof inspectorNotes>[1]) => [
+    tab === "show" || tab === undefined ? connection : null,
     tab === "style" ? knobs : null,
     tab === "style" ? styleToolbar : null,
     tab === "show" || tab === undefined ? gaugeNote : null,

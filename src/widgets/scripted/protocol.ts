@@ -33,6 +33,18 @@ export interface Box {
 /** A placement's settings as the guest gets them: scalars, and a `multi` setting's list (infopanel.d.ts `SettingValue`). */
 export type Settings = Record<string, string | number | boolean | string[]>;
 
+/**
+ * What a package's `data` routes last answered, by route id (connections.rs, `GET /api/sources/<package>`): the JSON on success, or
+ * why not. The server fetched it with the connection's credential; nothing of the credential is in it.
+ */
+export type Sources = Record<string, { ok: boolean; json?: unknown; status?: number | null; error?: string; at?: string }>;
+
+/** An action the guest asked for in a step (`widget.act`): one of the manifest's `actions` by id, its `{name}` placeholders' values. */
+export interface ActRequest {
+  action: string;
+  params: Record<string, string>;
+}
+
 /** What an event carries back to the guest: the control's value, for an input. */
 export interface EventPayload {
   value?: string | number | boolean;
@@ -44,7 +56,7 @@ export interface EventPayload {
  */
 export type Op =
   | { k: "mount"; id: string; settings: Settings }
-  | { k: "update"; id: string; data?: Record<string, string>; box?: Box; settings?: Settings; now: number }
+  | { k: "update"; id: string; data?: Record<string, string>; box?: Box; settings?: Settings; sources?: Sources; now: number }
   | { k: "event"; id: string; handler: number | string; payload: EventPayload; now: number }
   | { k: "tick"; id: string; now: number }
   | { k: "unmount"; id: string };
@@ -52,7 +64,7 @@ export type Op =
 export type ToWorker = { type: "load"; kind: string; source: string } | { type: "batch"; kind: string; seq: number; ops: Op[] };
 
 /** What a step gave back for one placement: its tree (not yet checked) and, on mount, its tick; or the error its own code threw. */
-export type Answer = { tree?: unknown; every?: number } | { error: string };
+export type Answer = { tree?: unknown; every?: number; acts?: ActRequest[] } | { error: string };
 
 /** One console line from a widget's code. */
 export interface LogLine {

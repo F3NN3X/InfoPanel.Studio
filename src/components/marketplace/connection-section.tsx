@@ -1,0 +1,254 @@
+// The Connection section of a package widget's Content tab (Phase 5): for a widget whose manifest declares `sources` (it reads the
+// user's own server: Proxmox, a NAS, a media server…), pick a saved connection or make one: its address, a username and an API key,
+// in the texts the package's `setup` gives. The key is write-only: once saved it shows as saved, and Replace or Remove are all there
+// is; it is never sent back to the page. The server keeps it sealed (vault.rs) and adds it to the widget's requests itself.
+import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { CircleCheck, CircleX, ExternalLink, Plug } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Field, SelectField } from "@/components/ui/field";
+import { Toggle } from "@/components/ui/toggle";
+import { packages, widgetManifest, type PackageSources, type SourceSetup } from "@/widgets/scripted/packages";
+
+/** A saved connection as the server lists it (no secret). */
+export interface Connection {
+  id: string;
+  package: string;
+  type: string | null;
+  name: string;
+  address: string;
+  username: string | null;
+  ownCertificate: boolean;
+  hasCredential: boolean;
+}
+
+const WRITE = { "Content-Type": "application/json", "X-Dashboard-Package": "1" };
+
+async function answer<T>(res: Response): Promise<T> {
+  if (res.ok) return (await res.json()) as T;
+  const text = await res.text().catch(() => "");
+  let message = text || `HTTP ${res.status}`;
+  try {
+    message = (JSON.parse(text) as { error?: string }).error ?? message;
+  } catch {
+    // plain text
+  }
+  throw new Error(message);
+}
+
+export const listConnections = (pkg: string) => fetch(`/api/connections?package=${encodeURIComponent(pkg)}`, { cache: "no-store" }).then((r) => answer<Connection[]>(r));
+export const saveConnection = (body: Record<string, unknown>) => fetch("/api/connections", { method: "POST", headers: WRITE, body: JSON.stringify(body) }).then((r) => answer<Connection>(r));
+export const testConnection = (id: string) =>
+  fetch(`/api/connections/${encodeURIComponent(id)}/test`, { method: "POST", headers: WRITE }).then((r) => answer<{ ok: boolean; results: { path: string; ok: boolean; status?: number | null; error?: string | null }[] }>(r));
+export const deleteConnection = (id: string) =>
+  fetch(`/api/connections/${encodeURIComponent(id)}`, { method: "DELETE", headers: WRITE }).then((r) => (r.ok ? undefined : answer<never>(r)));
+
+/** Whether the auth form needs a username (basic, or a header or query shaped with `{user}`). */
+export function needsUser(auth: unknown): boolean {
+  if (auth === "basic") return true;
+  if (auth && typeof auth === "object") {
+    const format = (auth as { format?: unknown }).format;
+    return typeof format === "string" && format.includes("{user}");
+  }
+  return false;
+}
+/** Whether it needs a key at all. */
+export const needsKey = (auth: unknown): boolean => auth !== undefined && auth !== "none";
+
+interface ConnectionSectionProps {
+  /** The package id (the placement's module). */
+  pkg: string;
+  /** The placement's `connection` setting. */
+  value: string | undefined;
+  onChange: (id: string | undefined) => void;
+}
+
+interface Draft {
+  id?: string;
+  type?: string;
+  name: string;
+  address: string;
+  username: string;
+  credential: string;
+  ownCertificate: boolean;
+  /** The saved one has a key, and this draft keeps it unless `credential` is typed or Remove key was pressed. */
+  hasCredential: boolean;
+  removeKey: boolean;
+}
+
+const fresh = (type?: string): Draft => ({ type, name: "", address: "", username: "", credential: "", ownCertificate: false, hasCredential: false, removeKey: false });
+
+export default function ConnectionSection({ pkg, value, onChange }: ConnectionSectionProps) {
+  const [sources, setSources] = useState<PackageSources | null>(null);
+  const [list, setList] = useState<Connection[]>([]);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const reload = useCallback(async () => {
+    const info = (await packages()).find((p) => p.id === pkg);
+    const m = info && !info.problems ? widgetManifest(info) : undefined;
+    setSources(m?.sources ?? null);
+    if (m?.sources) setList(await listConnections(pkg).catch(() => []));
+  }, [pkg]);
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  if (!sources) return null;
+  const current = list.find((c) => c.id === value);
+  const types = sources.types ?? [];
+  const typeOf = (id?: string) => types.find((t) => t.id === id);
+  const auth = (d: Draft | Connection | null) => typeOf(d?.type ?? undefined)?.auth ?? sources.auth;
+  const setup: SourceSetup = { ...(sources.setup ?? {}), ...(typeOf(draft?.type)?.setup ?? {}) };
+
+  const edit = (c?: Connection) =>
+    setDraft(c ? { id: c.id, type: c.type ?? undefined, name: c.name, address: c.address, username: c.username ?? "", credential: "", ownCertificate: c.ownCertificate, hasCredential: c.hasCredential, removeKey: false } : fresh(types[0]?.id));
+  const save = async () => {
+    if (!draft) return;
+    setBusy(true);
+    setStatus(null);
+    try {
+      const body: Record<string, unknown> = { id: draft.id, package: pkg, type: draft.type, name: draft.name, address: draft.address, username: draft.username, ownCertificate: draft.ownCertificate };
+      if (draft.credential) body.credential = draft.credential;
+      else if (draft.removeKey) body.credential = null;
+      const saved = await saveConnection(body);
+      setDraft(null);
+      await reload();
+      onChange(saved.id);
+      const tested = await testConnection(saved.id).catch((e: Error) => ({ ok: false, results: [{ path: "", ok: false, error: e.message }] }));
+      setStatus(tested.ok ? { ok: true, text: "Saved and connected" } : { ok: false, text: `Saved, but the test failed: ${tested.results.find((r) => !r.ok)?.error ?? "no answer"}` });
+    } catch (e) {
+      setStatus({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const test = async () => {
+    if (!current) return;
+    setBusy(true);
+    try {
+      const t = await testConnection(current.id);
+      setStatus(t.ok ? { ok: true, text: "Connected" } : { ok: false, text: `Not connected: ${t.results.find((r) => !r.ok)?.error ?? "no test route"}` });
+    } catch (e) {
+      setStatus({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    if (!current) return;
+    await deleteConnection(current.id).catch(() => undefined);
+    onChange(undefined);
+    setStatus(null);
+    await reload();
+  };
+
+  const field = (label: string, f: { label?: string; placeholder?: string; hint?: string } | undefined, input: ReactNode) => (
+    <label className="flex flex-col gap-1">
+      <span className="text-caption text-ui-2">{f?.label ?? label}</span>
+      {input}
+      {f?.hint && <span className="text-micro text-ui-3">{f.hint}</span>}
+    </label>
+  );
+
+  return (
+    <section aria-label="Connection" data-testid="connection-section" className="space-y-2 border-b border-ui-subtle px-4 py-3">
+      <h3 className="flex items-center gap-1.5 text-caption font-medium uppercase tracking-wide text-ui-3">
+        <Plug className="h-3.5 w-3.5" /> Connection
+      </h3>
+      {!draft && (
+        <>
+          <SelectField
+            aria-label="Connection"
+            value={current?.id ?? ""}
+            onChange={(e) => (e.target.value === "+new" ? edit() : onChange(e.target.value || undefined))}
+            options={[{ value: "", label: list.length ? "None" : "None saved yet" }, ...list.map((c) => ({ value: c.id, label: `${c.name} · ${new URL(c.address).host}` })), { value: "+new", label: "New connection…" }]}
+            className="w-full"
+          />
+          {current && (
+            <div className="flex flex-wrap items-center gap-2 text-caption text-ui-3">
+              <span>{needsKey(auth(current)) ? (current.hasCredential ? "Key saved" : "No key saved") : "No key needed"}</span>
+              <span className="flex-1" />
+              <Button small variant="ghost" disabled={busy} onClick={() => void test()}>
+                Test
+              </Button>
+              <Button small variant="ghost" onClick={() => edit(current)}>
+                Edit
+              </Button>
+              <Button small variant="danger" onClick={() => void remove()}>
+                Delete
+              </Button>
+            </div>
+          )}
+          {!current && !list.length && <p className="text-caption text-ui-3">This widget reads a server of yours. Add its address{needsKey(sources.auth) ? " and key" : ""} to show its data.</p>}
+        </>
+      )}
+      {draft && (
+        <div className="space-y-2">
+          {setup.intro && <p className="text-caption text-ui-2">{setup.intro}</p>}
+          {!!setup.steps?.length && (
+            <ol className="list-decimal space-y-0.5 pl-5 text-caption text-ui-3">
+              {setup.steps.map((s) => (
+                <li key={s}>{s}</li>
+              ))}
+            </ol>
+          )}
+          {setup.link && /^https:\/\//.test(setup.link.url) && (
+            <a href={setup.link.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-caption text-ui-accent-text hover:underline">
+              <ExternalLink className="h-3 w-3" /> {setup.link.label}
+            </a>
+          )}
+          {types.length > 0 &&
+            field("Kind", undefined, <SelectField aria-label="Kind" value={draft.type ?? ""} onChange={(e) => setDraft({ ...draft, type: e.target.value })} options={types.map((t) => ({ value: t.id, label: t.label }))} />)}
+          {field("Name", setup.name, <Field aria-label="Connection name" value={draft.name} placeholder={setup.name?.placeholder ?? "Home lab"} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />)}
+          {field("Address", setup.address, <Field aria-label="Address" mono value={draft.address} placeholder={setup.address?.placeholder ?? "https://192.168.1.10:8006"} onChange={(e) => setDraft({ ...draft, address: e.target.value })} />)}
+          {(needsUser(auth(draft)) || setup.username) &&
+            field("Username", setup.username, <Field aria-label="Username" mono value={draft.username} placeholder={setup.username?.placeholder} onChange={(e) => setDraft({ ...draft, username: e.target.value })} />)}
+          {needsKey(auth(draft)) &&
+            field(
+              "API key",
+              setup.credential,
+              <div className="flex gap-2">
+                <Field
+                  aria-label="API key"
+                  type="password"
+                  autoComplete="off"
+                  mono
+                  value={draft.credential}
+                  placeholder={draft.hasCredential && !draft.removeKey ? "Saved · type to replace" : (setup.credential?.placeholder ?? "")}
+                  onChange={(e) => setDraft({ ...draft, credential: e.target.value, removeKey: false })}
+                  className="min-w-0 flex-1"
+                />
+                {draft.hasCredential && !draft.removeKey && (
+                  <Button small variant="ghost" onClick={() => setDraft({ ...draft, credential: "", removeKey: true })}>
+                    Remove key
+                  </Button>
+                )}
+              </div>,
+            )}
+          {draft.address.startsWith("https:") && (
+            <label className="flex items-center gap-2 text-caption text-ui-2">
+              <Toggle checked={draft.ownCertificate} onChange={(on) => setDraft({ ...draft, ownCertificate: on })} label="Accept this server's own certificate" />
+              Accept this server's own certificate (self-signed, as Proxmox and NAS boxes often are)
+            </label>
+          )}
+          <p className="text-micro text-ui-3">The key stays in the app's server, encrypted for your Windows account. The widget never sees it.</p>
+          <div className="flex justify-end gap-2">
+            <Button small variant="ghost" onClick={() => setDraft(null)}>
+              Cancel
+            </Button>
+            <Button small variant="primary" disabled={busy || !draft.address.trim()} onClick={() => void save()}>
+              {busy ? "Saving…" : "Save and test"}
+            </Button>
+          </div>
+        </div>
+      )}
+      {status && (
+        <p role="status" className={`flex items-center gap-1.5 text-caption ${status.ok ? "text-ui-ok" : "text-ui-danger"}`}>
+          {status.ok ? <CircleCheck className="h-3.5 w-3.5" /> : <CircleX className="h-3.5 w-3.5" />}
+          {status.text}
+        </p>
+      )}
+    </section>
+  );
+}

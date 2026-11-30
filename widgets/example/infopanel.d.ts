@@ -19,8 +19,23 @@ declare namespace InfoPanel {
     readonly now: number;
     /** This placement's settings: the manifest's defaults under the user's choices. */
     readonly settings: Readonly<Record<string, SettingValue>>;
-    /** The reading keys that changed in this step (in `update`). */
+    /** The reading keys that changed in this step (in `update`), and `source:<id>` for each data route that answered. */
     readonly changed: readonly string[];
+    /**
+     * What the manifest's `data` routes last answered on the placement's connection, by route id. The app's server fetched them with
+     * the connection's address and key; the key is never here. Empty until the user picks a connection in the inspector.
+     */
+    readonly sources: Readonly<Record<string, Source>>;
+  }
+
+  /** One data route's last answer: its JSON, or why there is none (no connection, the server refused, not JSON…). */
+  interface Source {
+    readonly ok: boolean;
+    readonly json?: unknown;
+    readonly status?: number | null;
+    readonly error?: string;
+    /** When the server fetched it (ISO time). */
+    readonly at?: string;
   }
 
   /** A control's event: its new value (a slider's number, a toggle's boolean, a list's or input's string, a markup button's `data-value`). */
@@ -95,7 +110,15 @@ declare namespace InfoPanel {
   }
 }
 
-declare const widget: { define<S>(definition: InfoPanel.Definition<S>): void };
+declare const widget: {
+  define<S>(definition: InfoPanel.Definition<S>): void;
+  /**
+   * Asks the app's server to send one of the manifest's `actions` on the placement's connection, its `{name}` placeholders filled
+   * from `params` (1-128 of letters, digits and `. _ : -`). Call it from a handler, `update` or `tick`; at most 8 a step. The data
+   * routes are read again once it is done.
+   */
+  act(action: string, params?: Record<string, string | number>): void;
+};
 declare function h<K extends keyof InfoPanel.Props>(type: K, props?: InfoPanel.Props[K] | null, ...children: InfoPanel.Child[]): InfoPanel.Node;
 declare const ui: { h: typeof h; Fragment: "fragment" };
 declare const console: { log(...a: unknown[]): void; info(...a: unknown[]): void; warn(...a: unknown[]): void; error(...a: unknown[]): void };
