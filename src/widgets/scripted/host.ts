@@ -5,7 +5,7 @@
 //
 // A kind's console lines (the last `LIMITS.logLines`) and its faults are kept for the widget's page in the studio.
 import { mountWidgetCss, scopeWidgetCss } from "./css-scope";
-import { type ActRequest, type Answer, type Box, type EventPayload, type FromWorker, LIMITS, type LogLine, type Op, type Settings, type Sources, type ToWorker } from "./protocol";
+import { type ActRequest, type Answer, type Box, type EventPayload, type FromWorker, LIMITS, type LogLine, type Op, type Settings, type Sources, type Connections, type ToWorker } from "./protocol";
 import { checkTree, type Handler, type Tree } from "./schema";
 
 /** What a placement shows: nothing yet, its checked tree, or why it can't run. */
@@ -108,9 +108,9 @@ class ScriptedHost {
   }
 
   /** A package's route answers for a placement (its connection's `data`), sent as they come. */
-  sources(id: string, sources: Sources) {
+  sources(id: string, sources: Sources, connections?: Connections) {
     const p = this.placements.get(id);
-    if (p) this.enqueue(p.kind, { k: "update", id, now: Date.now(), sources });
+    if (p) this.enqueue(p.kind, { k: "update", id, now: Date.now(), sources, ...(connections ? { connections } : null) });
   }
 
   /** Told of the actions a placement's code asked for (`widget.act`), for its widget to run through the server. */

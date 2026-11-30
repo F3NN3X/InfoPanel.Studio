@@ -124,6 +124,9 @@ posts its `fields` (`{user}` and `{key}` filled in, as a form or JSON) to `path`
 token at the JSON pointer, sent in `header` shaped by `format`, `Authorization: Bearer {token}` by default) for 20 minutes, and
 signs in again once when a request is refused.
 
+A placement may have up to `sources.max` connections (the user adds them in its Connection section): the first's routes are
+`ctx.sources`, every one's name and routes are `ctx.connections`, and `widget.act(id, params, index)` sends to the one at `index`.
+
 A `connector` runs in the app's server (connector.rs), in QuickJS with no files, processes or network of its own. Its entry calls
 `connector.define({ every?, poll?(ctx), commands?: { <name>(ctx, params) } })`; `ctx` has `fetch(target, { method?, headers?, body? })`
 (a path on the placement's connection, signed by the server, or a URL on one of `hosts`, unsigned and public addresses only; at most

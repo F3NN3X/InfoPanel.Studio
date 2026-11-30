@@ -26,6 +26,7 @@ A widget with presets also has a **Preset** dropdown under the header, above the
 A widget package that reads a server of yours (Proxmox, a NAS, a media server…) has a **Connection** section first on **Content**. Pick a saved connection, or **New connection…**: give its address, a username and the API key or token the widget's page asks for (its own steps and link are shown there), then **Save and test**. **Edit**, **Test** and **Delete** are beside the one you picked; one connection serves any number of widgets.
 
 - **The key stays in the app's server**, encrypted for your Windows account, and is used only on requests to that address. No widget, script or page ever sees it: once saved it shows as **Key saved**, and you can only replace it or **Remove key**.
+- A widget that can show **several servers** (one per Proxmox host, say) has **More connections** under the first: **Add another connection** picks a saved one, **New connection…** makes one, up to the number the widget allows.
 - **Accept this server's own certificate** is for an `https://` address with a self-signed certificate, as Proxmox and many NAS boxes have. It is off unless you switch it on, and applies to that connection only.
 - Only the address you gave is asked, and redirects are not followed. A widget's buttons that change something on the server (start a VM, pause a queue) only send the actions its package declares, and work from this computer.
 

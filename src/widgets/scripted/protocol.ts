@@ -43,7 +43,12 @@ export type Sources = Record<string, { ok: boolean; json?: unknown; status?: num
 export interface ActRequest {
   action: string;
   params: Record<string, string>;
+  /** Which of the placement's connections it goes to (`ctx.connections` index); the first when unset. */
+  on?: number;
 }
+
+/** Each of a placement's connections, in its order (a widget whose `sources.max` lets it have several): its name and what it gave. */
+export type Connections = { name: string | null; sources: Sources }[];
 
 /** What an event carries back to the guest: the control's value, for an input. */
 export interface EventPayload {
@@ -56,7 +61,7 @@ export interface EventPayload {
  */
 export type Op =
   | { k: "mount"; id: string; settings: Settings }
-  | { k: "update"; id: string; data?: Record<string, string>; box?: Box; settings?: Settings; sources?: Sources; now: number }
+  | { k: "update"; id: string; data?: Record<string, string>; box?: Box; settings?: Settings; sources?: Sources; connections?: Connections; now: number }
   | { k: "event"; id: string; handler: number | string; payload: EventPayload; now: number }
   | { k: "tick"; id: string; now: number }
   | { k: "unmount"; id: string };

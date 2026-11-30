@@ -77,6 +77,8 @@ interface Draft {
   /** The saved one has a key, and this draft keeps it unless `credential` is typed or Remove key was pressed. */
   hasCredential: boolean;
   removeKey: boolean;
+  /** A new connection added after the main one (More connections), not in its place. */
+  addAsMore?: boolean;
 }
 
 const fresh = (type?: string): Draft => ({ type, name: "", address: "", username: "", credential: "", ownCertificate: false, hasCredential: false, removeKey: false });
@@ -99,7 +101,15 @@ export default function ConnectionSection({ pkg, value, onChange }: ConnectionSe
   }, [reload]);
 
   if (!sources) return null;
-  const current = list.find((c) => c.id === value);
+  // several connections (a widget whose `sources.max` allows them) are kept comma-separated, in order: the first is the main one
+  const max = Math.max(1, Math.min(4, Number(sources.max ?? 1) || 1));
+  const ids = (value ?? "").split(",").filter(Boolean).slice(0, max);
+  const current = list.find((c) => c.id === ids[0]);
+  const setIds = (next: (string | undefined)[]) => {
+    const kept = [...new Set(next.filter((x): x is string => !!x))].slice(0, max);
+    onChange(kept.length ? kept.join(",") : undefined);
+  };
+  const setMain = (id: string | undefined) => setIds([id, ...ids.slice(1)]);
   const types = sources.types ?? [];
   const typeOf = (id?: string) => types.find((t) => t.id === id);
   const auth = (d: Draft | Connection | null) => typeOf(d?.type ?? undefined)?.auth ?? sources.auth;
@@ -118,7 +128,8 @@ export default function ConnectionSection({ pkg, value, onChange }: ConnectionSe
       const saved = await saveConnection(body);
       setDraft(null);
       await reload();
-      onChange(saved.id);
+      // a new connection becomes the main one (or the next one, when the main one is set and more are allowed)
+      setIds(draft.id ? ids : ids.length && ids.length < max && draft.addAsMore ? [...ids, saved.id] : [saved.id, ...ids.slice(1)]);
       const tested = await testConnection(saved.id).catch((e: Error) => ({ ok: false, results: [{ path: "", ok: false, error: e.message }] }));
       setStatus(tested.ok ? { ok: true, text: "Saved and connected" } : { ok: false, text: `Saved, but the test failed: ${tested.results.find((r) => !r.ok)?.error ?? "no answer"}` });
     } catch (e) {
@@ -142,7 +153,7 @@ export default function ConnectionSection({ pkg, value, onChange }: ConnectionSe
   const remove = async () => {
     if (!current) return;
     await deleteConnection(current.id).catch(() => undefined);
-    onChange(undefined);
+    setIds(ids.filter((x) => x !== current.id));
     setStatus(null);
     await reload();
   };
@@ -165,7 +176,7 @@ export default function ConnectionSection({ pkg, value, onChange }: ConnectionSe
           <SelectField
             aria-label="Connection"
             value={current?.id ?? ""}
-            onChange={(e) => (e.target.value === "+new" ? edit() : onChange(e.target.value || undefined))}
+            onChange={(e) => (e.target.value === "+new" ? edit() : setMain(e.target.value || undefined))}
             options={[{ value: "", label: list.length ? "None" : "None saved yet" }, ...list.map((c) => ({ value: c.id, label: `${c.name} · ${new URL(c.address).host}` })), { value: "+new", label: "New connection…" }]}
             className="w-full"
           />
@@ -182,6 +193,37 @@ export default function ConnectionSection({ pkg, value, onChange }: ConnectionSe
               <Button small variant="danger" onClick={() => void remove()}>
                 Delete
               </Button>
+            </div>
+          )}
+          {max > 1 && current && (
+            <div className="space-y-1.5" data-testid="more-connections">
+              <p className="text-caption text-ui-3">More connections (this widget can show up to {max}):</p>
+              {ids.slice(1).map((id, k) => (
+                <div key={id} className="flex items-center gap-2">
+                  <SelectField
+                    aria-label={`Connection ${k + 2}`}
+                    value={id}
+                    onChange={(e) => setIds(ids.map((x, i) => (i === k + 1 ? e.target.value : x)))}
+                    options={list.map((c) => ({ value: c.id, label: `${c.name} · ${new URL(c.address).host}` }))}
+                    className="min-w-0 flex-1"
+                  />
+                  <Button small variant="ghost" onClick={() => setIds(ids.filter((_, i) => i !== k + 1))}>
+                    Remove
+                  </Button>
+                </div>
+              ))}
+              {ids.length < max && (
+                <div className="flex flex-wrap gap-2">
+                  {list.some((c) => !ids.includes(c.id)) && (
+                    <Button small variant="ghost" onClick={() => setIds([...ids, list.find((c) => !ids.includes(c.id))?.id])}>
+                      Add another connection
+                    </Button>
+                  )}
+                  <Button small variant="ghost" onClick={() => setDraft({ ...fresh(types[0]?.id), addAsMore: true })}>
+                    New connection…
+                  </Button>
+                </div>
+              )}
             </div>
           )}
           {!current && !list.length && <p className="text-caption text-ui-3">This widget reads a server of yours. Add its address{needsKey(sources.auth) ? " and key" : ""} to show its data.</p>}

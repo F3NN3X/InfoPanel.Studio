@@ -26,6 +26,11 @@ declare namespace InfoPanel {
      * the connection's address and key; the key is never here. Empty until the user picks a connection in the inspector.
      */
     readonly sources: Readonly<Record<string, Source>>;
+    /**
+     * Every connection the placement has, in the user's order, when the manifest's `sources.max` lets it have more than one: each
+     * one's name and sources (`sources` above is the first's). `connections` is in `ctx.changed` when only they changed.
+     */
+    readonly connections: readonly { readonly name: string | null; readonly sources: Readonly<Record<string, Source>> }[];
   }
 
   /** One data route's last answer: its JSON, or why there is none (no connection, the server refused, not JSON…). */
@@ -119,9 +124,9 @@ declare const widget: {
   /**
    * Asks the app's server to send one of the manifest's `actions` on the placement's connection, its `{name}` placeholders filled
    * from `params` (1-128 of letters, digits and `. _ : -`). Call it from a handler, `update` or `tick`; at most 8 a step. The data
-   * routes are read again once it is done.
+   * routes are read again once it is done. `connection` is an index into `ctx.connections`: the first when left out.
    */
-  act(action: string, params?: Record<string, string | number>): void;
+  act(action: string, params?: Record<string, string | number>, connection?: number): void;
 };
 declare function h<K extends keyof InfoPanel.Props>(type: K, props?: InfoPanel.Props[K] | null, ...children: InfoPanel.Child[]): InfoPanel.Node;
 declare const ui: { h: typeof h; Fragment: "fragment" };
