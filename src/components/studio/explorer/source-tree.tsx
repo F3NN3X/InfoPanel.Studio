@@ -7,22 +7,17 @@ import type { DataSource, Health } from "@/lib/data-points";
 import type { SourcePref } from "@/lib/layout";
 import { cn } from "@/lib/utils";
 import { prefKeyOf, type Scope } from "./explorer-model";
-import { GROUP_LABEL, HEALTH_LABEL, StatusDot } from "./explorer-parts";
+import { GROUP_LABEL, StatusDot } from "./explorer-parts";
 import { sourceIcon } from "./source-icons";
 
-const HEALTHS: Health[] = ["ok", "warn", "off"];
-
 interface SourceTreeProps {
-  /** Sources after the filter field and health chip. */
+  /** Sources after the filter field and the health filter. */
   sources: DataSource[];
-  counts: Record<Health, number>;
   totalPoints: number;
   scope: Scope;
   onScope: (scope: Scope) => void;
   query: string;
   onQuery: (query: string) => void;
-  health: Health | null;
-  onHealth: (health: Health | null) => void;
   sourcePrefs: Record<string, SourcePref> | undefined;
   onPrefsChange: (key: string, pref: Partial<SourcePref>) => void;
 }
@@ -33,17 +28,14 @@ interface PrefMenu {
   key: string;
 }
 
-/** The Sources list in the Data page's left column: All points and each source with its count and health dot, then the filter field and health chips. */
+/** The Sources list in the Data page's left column: All points and each source with its count and health dot, then the filter field. */
 export function SourceTree({
   sources,
-  counts,
   totalPoints,
   scope,
   onScope,
   query,
   onQuery,
-  health,
-  onHealth,
   sourcePrefs,
   onPrefsChange,
 }: SourceTreeProps) {
@@ -140,24 +132,6 @@ export function SourceTree({
             aria-label="Filter sources"
             className={cn(FIELD_BOX, "h-7 w-full pl-8 pr-2 text-caption")}
           />
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {HEALTHS.map((h) => (
-            <button
-              key={h}
-              type="button"
-              aria-pressed={health === h}
-              onClick={() => onHealth(health === h ? null : h)}
-              className={cn(
-                "inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-ui-sm border px-2 text-caption transition-colors duration-(--ui-dur-fast) ease-ui",
-                FOCUS_RING,
-                health === h ? "border-ui-accent text-ui-1" : "border-ui-strong text-ui-3 hover:text-ui-1"
-              )}
-            >
-              <StatusDot health={h} />
-              {counts[h]} {HEALTH_LABEL[h]}
-            </button>
-          ))}
         </div>
       </div>
       {menu && <ContextMenu x={menu.x} y={menu.y} entries={menuEntries(menu)} onClose={() => setMenu(null)} />}
