@@ -8,6 +8,7 @@ export const meta: WidgetMeta = {
   category: "Audio",
   icon: "headphones",
   prefixes: [],
+  sensorless: true,
   defaultSize: [4, 2],
   minSize: [2, 1],
   blurb: "Touch faders for Windows audio or Wave Link",

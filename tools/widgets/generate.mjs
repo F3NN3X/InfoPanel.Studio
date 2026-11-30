@@ -106,6 +106,23 @@ function withPresets(text, body) {
 }
 
 /** Every generated file: path (from the repo root) → its content with LF line ends. */
+/** A built-in widget's manifest from its meta.ts: what the package format can say of it (its settings stay in widget.ts). */
+export function manifestOf(meta) {
+  return {
+    apiVersion: 1,
+    id: meta.id,
+    title: meta.name,
+    version: "1.0.0",
+    ...(meta.description ? { description: meta.description } : {}),
+    category: meta.category,
+    ...(meta.tags ? { tags: meta.tags.split(/\s+/).filter(Boolean).slice(0, 8) } : {}),
+    view: { component: "widget.ts" },
+    size: { default: meta.defaultSize ?? meta.minSize, min: meta.minSize },
+    // a prefix is a namespace ending in "." in the format: a partial key (Steam's `…Profile.game_`) reads under its namespace
+    reads: [...new Set(meta.prefixes.map((p) => (p.endsWith(".") ? p : p.slice(0, p.lastIndexOf(".") + 1))).filter((p) => p.length >= 2))],
+  };
+}
+
 export async function generate() {
   const { WIDGET_ORDER } = await load(`${WIDGETS}/order.ts`);
   const folders = [];
@@ -161,6 +178,10 @@ export async function generate() {
       "",
     ].join("\n"),
   );
+
+  // Each folder's widget.json (plugin packages, Phase 2): the widget described in the package format (docs/package-format.md),
+  // checked by ips-package as a bundled package (crates/ips-package/tests/fixtures.rs). The component stays the folder's widget.ts.
+  for (const f of folders) out.set(`${WIDGETS}/${f.folder}/widget.json`, `${JSON.stringify(manifestOf(f.meta), null, 2)}\n`);
 
   // A folder's presets.ts fills its README's Presets section.
   for (const f of folders.filter((x) => x.list)) out.set(f.readme, withPresets(read(f.readme), presetsBlock(f.list)));

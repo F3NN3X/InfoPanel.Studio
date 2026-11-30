@@ -93,8 +93,11 @@ describe("templateModule with no data", () => {
     const open = templateModule({ meta: { ...meta, prefixes: [] }, Component: Demo, settings: [], toProps: () => ({}) });
     expect(open.render({})).toBeNull();
     expect(open.render({ "any.key": { value: 1, unit: "" } })).not.toBeNull();
-    const clock = templateModule({ meta: { ...meta, id: "Clock" }, Component: Demo, settings: [], toProps: () => ({}) });
+    // what decides it is the widget's own meta (`sensorless`), not its id
+    const clock = templateModule({ meta: { ...meta, id: "Clock", sensorless: true }, Component: Demo, settings: [], toProps: () => ({}) });
     expect(clock.render({})).not.toBeNull();
+    const named = templateModule({ meta: { ...meta, id: "Clock2" }, Component: Demo, settings: [], toProps: () => ({}) });
+    expect(named.render({})).toBeNull();
   });
 });
 

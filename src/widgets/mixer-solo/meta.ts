@@ -7,6 +7,7 @@ export const meta: WidgetMeta = {
   category: "Audio",
   icon: "headphones",
   prefixes: [],
+  sensorless: true,
   defaultSize: [1, 1],
   minSize: [1, 1],
   blurb: "One tap: hear only one channel",

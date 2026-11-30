@@ -29,7 +29,9 @@ picker shows and what the kiosk can render: the plain index of the
 Every template widget is a folder under `src/widgets/<kebab-id>/` — `meta.ts`
 (the catalog entry), `widget.ts` (settings and how it renders), its component,
 and optionally `presets.ts`, `controls.tsx` and a `README.md` — drawn inside the
-shared shell and turned into a module by `templateModule`. The id is the
+shared shell and turned into a module by `templateModule`. Each folder also has a generated
+`widget.json`, the widget described in the package format (`npm run widgets:gen` writes it from
+`meta.ts`). A widget that draws without sensor keys sets `sensorless: true` in its `meta.ts`. The id is the
 template's name; the minimum footprint comes from its `meta.minSize`. All of them take the standard
 block and the Look keys (skin, variant, graph, meter, summary card); the options of each are in the
 inspector's Show, Data and Behaviour tabs.

@@ -7,6 +7,7 @@ export const meta: WidgetMeta = {
   category: "Streaming",
   icon: "videocam",
   prefixes: [],
+  sensorless: true,
   defaultSize: [1, 1],
   minSize: [1, 1],
   blurb: "Switch scene, mute the mic or save a replay",

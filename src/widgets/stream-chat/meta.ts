@@ -7,6 +7,7 @@ export const meta: WidgetMeta = {
   category: "Streaming",
   icon: "forum",
   prefixes: [],
+  sensorless: true,
   defaultSize: [4, 2],
   minSize: [2, 2],
   blurb: "Live Twitch chat with a send box",

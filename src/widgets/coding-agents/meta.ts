@@ -7,6 +7,7 @@ export const meta: WidgetMeta = {
   category: "System",
   icon: "smart_toy",
   prefixes: [],
+  sensorless: true,
   defaultSize: [3, 3],
   minSize: [1, 1],
   blurb: "Claude Code and Codex sessions and usage",

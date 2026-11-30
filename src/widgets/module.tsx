@@ -70,10 +70,12 @@ export function withSkinSurface(look: ModuleSettings, saved: ModuleSettings | un
 }
 
 /**
- * Template ids whose data is not a sensor key (the browser clock, the Wave Link socket, a URL, the timer), so
- * they render with an empty sensor map; every other template renders nothing until a key shows up.
+ * The template ids whose data is not a sensor key (`WidgetMeta.sensorless`: the browser clock, the Wave Link socket, a URL, the
+ * timer), filled as each widget's module is made, so they render with an empty sensor map; every other template renders nothing
+ * until a key shows up. Read-only for everything else: a widget says it in its own meta.ts.
  */
-export const SENSORLESS: ReadonlySet<string> = new Set(["Clock", "Calendar", "WebPage", "WaveLink", "Timer", "CodingAgents", "DayPlanner", "RadialClockStack", "OnAirBeacon", "StreamMixer", "AudioButton", "AudioFader", "StreamControl", "ObsButton", "StreamChat", "HourlyWeather", "Ping", "MixerSolo", "StreamStats"]);
+const sensorless = new Set<string>();
+export const SENSORLESS: ReadonlySet<string> = sensorless;
 
 /** Whether the map holds a key under any prefix (`null`: any key; `[]`, a zone that reads no key: yes). */
 function hasKeys(sensors: SensorMap, prefixes: readonly string[] | null): boolean {
@@ -110,6 +112,7 @@ export function templateModule<P extends object>({ meta, Component, settings, to
   const layouts = meta.layouts && meta.layouts.length > 1 ? [layoutSetting(meta.layouts)] : [];
   const all = [...(base ?? STANDARD_SETTINGS), ...settings, ...layouts, ...(island ? islandSettings(island) : [])];
   const surfaceDefault = String(all.find((d) => d.key === "surface")?.default ?? "glass");
+  if (meta.sensorless) sensorless.add(meta.id);
   const mod: DashboardModule = {
     id: meta.id,
     title: title ?? meta.name,
@@ -117,7 +120,7 @@ export function templateModule<P extends object>({ meta, Component, settings, to
     minRows: meta.minSize[1],
     prefixes: meta.prefixes,
     reads: prefixes,
-    readsAll: !SENSORLESS.has(meta.id) && meta.prefixes.length === 0 && !prefixes?.length ? true : undefined,
+    readsAll: !meta.sensorless && meta.prefixes.length === 0 && !prefixes?.length ? true : undefined,
     settings: all,
     category: meta.category,
     icon: meta.icon,
@@ -132,7 +135,7 @@ export function templateModule<P extends object>({ meta, Component, settings, to
     // No data renders nothing, so the kiosk hides the zone and the studio says "no live data yet"; a view with prefixes of
     // its own gates on them (`placementReads`); a zone that reads no key (`[]`, a recipe without sensors) draws without data.
     render: (sensors, saved) =>
-      !SENSORLESS.has(meta.id) && !hasKeys(sensors, placementReads(mod, saved)) ? null : (
+      !meta.sensorless && !hasKeys(sensors, placementReads(mod, saved)) ? null : (
         <TemplateZone sensors={sensors} saved={saved} />
       ),
   };

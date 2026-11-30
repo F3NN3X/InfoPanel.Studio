@@ -7,6 +7,7 @@ export const meta: WidgetMeta = {
   category: "Audio",
   icon: "volume_up",
   prefixes: [],
+  sensorless: true,
   defaultSize: [1, 1],
   minSize: [1, 1],
   blurb: "One tap: mute a channel or switch output",
