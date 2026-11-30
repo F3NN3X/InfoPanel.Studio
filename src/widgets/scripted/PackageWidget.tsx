@@ -4,12 +4,13 @@
 // matter: it says so.
 //
 // The guest gets the manifest's setting defaults under the placement's own saved values.
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ModuleSettings } from "@/modules/types";
 import { Empty, shell, Widget, type ShellProps } from "../kit";
 import { learnReads, recipeModule } from "../recipe/resolve";
 import { guestSettings, learnManifest } from "./package-settings";
 import { type PackageInfo, packageBase, packages, subscribePackages, watchUnpacked, widgetManifest, widgetSources } from "./packages";
+import type { ActRequest, Sources } from "./protocol";
 import ScriptedWidget from "./ScriptedWidget";
 
 export interface PackageWidgetProps extends ShellProps {
@@ -58,6 +59,44 @@ export default function PackageWidget(p: PackageWidgetProps) {
     };
   }, [info, manifest, p.pkg]);
 
+  // A package that reads a user's server: its routes, fetched by the server on the placement's connection (connections.rs), at the
+  // fastest route's pace, and again right after an action. The credential stays in the server; the guest gets the JSON.
+  const connection = typeof p.saved?.connection === "string" && p.saved.connection ? p.saved.connection : undefined;
+  const polled = !!manifest?.sources && manifest.data.length > 0 && !!connection && !!sources && !("error" in sources);
+  const pace = Math.max(2, Math.min(...(manifest?.data.map((d) => d.every) ?? [5]))) * 1000;
+  const [routes, setRoutes] = useState<Sources>();
+  const [pull, setPull] = useState(0);
+  useEffect(() => {
+    if (!polled) return;
+    let live = true;
+    const read = () =>
+      void fetch(`/api/sources/${encodeURIComponent(p.pkg)}?connection=${encodeURIComponent(connection!)}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : r.json().then((e: { error?: string }) => Promise.reject(new Error(e.error ?? `HTTP ${r.status}`)))))
+        .then((v: { routes?: Sources }) => live && v.routes && setRoutes(v.routes))
+        .catch((e: Error) => live && setRoutes(Object.fromEntries((manifest?.data ?? []).map((d) => [d.id, { ok: false, error: e.message }]))));
+    read();
+    const timer = setInterval(read, pace);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [polled, p.pkg, connection, pace, pull, manifest]);
+  const onAct = useCallback(
+    (acts: ActRequest[]) => {
+      if (!connection) return;
+      void Promise.all(
+        acts.map((a) =>
+          fetch(`/api/sources/${encodeURIComponent(p.pkg)}/actions/${encodeURIComponent(a.action)}?connection=${encodeURIComponent(connection)}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Dashboard-Package": "1" },
+            body: JSON.stringify({ params: a.params }),
+          }).catch(() => undefined),
+        ),
+      ).then(() => setPull((n) => n + 1));
+    },
+    [connection, p.pkg],
+  );
+
   const problem =
     info === null
       ? "This widget's package isn't installed."
@@ -91,6 +130,8 @@ export default function PackageWidget(p: PackageWidgetProps) {
       icon="dashboard"
       reads={manifest.reads}
       settings={settings}
+      sources={routes}
+      onAct={manifest.actions.length ? onAct : undefined}
     />
   );
 }

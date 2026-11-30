@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Empty, shell, Widget, type ShellProps } from "../kit";
 import { scriptedHost, type Shown } from "./host";
-import type { Box } from "./protocol";
+import type { ActRequest, Box, Sources } from "./protocol";
 import { type DrawContext, ScriptedBody } from "./render";
 
 export interface ScriptedOwnProps {
@@ -21,6 +21,10 @@ export interface ScriptedOwnProps {
   /** The sensor key prefixes the manifest's `reads` declare: nothing else reaches the guest. */
   reads: readonly string[];
   settings: Record<string, string | number | boolean | string[]>;
+  /** What the package's `data` routes last answered through its connection (PackageWidget polls them). */
+  sources?: Sources;
+  /** Runs the actions the widget's code asked for (`widget.act`) through the server. */
+  onAct?: (acts: ActRequest[]) => void;
 }
 
 export type ScriptedWidgetProps = ShellProps & ScriptedOwnProps;
@@ -69,6 +73,11 @@ export default function ScriptedWidget(p: ScriptedWidgetProps) {
   useEffect(() => {
     if (id) scriptedHost.update(id, data, box);
   }, [id, data, box]);
+  useEffect(() => {
+    if (id && p.sources) scriptedHost.sources(id, p.sources);
+  }, [id, p.sources]);
+  const onAct = p.onAct;
+  useEffect(() => (id && onAct ? scriptedHost.onAct(id, onAct) : undefined), [id, onAct]);
   const shown = useShown(id);
   const title = shown.state === "tree" ? (shown.tree.title ?? p.name) : p.name;
   const c = shown.state === "tree" ? shown.tree.compact : undefined;

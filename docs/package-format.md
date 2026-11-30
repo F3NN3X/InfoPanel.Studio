@@ -114,6 +114,14 @@ A setting may also carry `role`: `"place"` (the server's weather feed looks it u
 | `{"query": "apikey"}` | a query parameter on every request |
 | `{"login": {"path", "body"?: "form" \| "json", "fields", "session": "cookie" \| {"token": "/json/pointer", "header"?, "format"?}}}` | signs in, then sends the session |
 
+The app runs it as follows (connections.rs). A placement uses one connection (several, up to `max`, come later), saved per user
+with its address, an optional username and the credential, which the server seals (DPAPI on Windows) and adds to requests
+itself. The guest gets each `data` route's answer as `ctx.sources[<id>]` (`{ ok, json?, status?, error?, at }`, with
+`source:<id>` in `ctx.changed`), and sends an action with `widget.act(<id>, params)`. `format` may use `{key}` and `{user}`, so
+Proxmox's token is `{ "header": "Authorization", "format": "PVEAPIToken={user}={key}" }` with the token id as the username. A
+connection may accept its server's own (self-signed) certificate: the user's choice, never the manifest's. `login` is checked but
+not run yet.
+
 `types` lets one widget serve several products. Each is `{"id", "label", "auth"?, "test"?, "setup"?}`. `setup` holds the connection form's texts: `intro` (300), `steps` (up to 6 of 240), `link` `{label, url}`, and `address`, `username`, `credential` and `name`, each with `{label, placeholder, hint}`. They follow Dashledge's [`sources.setup`](https://github.com/dgruhin-hrizn/dashledge/blob/main/widgets/example/README.md#widgetjson) limits. Credentials stay in the app's server. Neither the widget nor its connector ever sees them.
 
 **Widget permissions:**

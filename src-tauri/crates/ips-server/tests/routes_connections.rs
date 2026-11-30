@@ -1,0 +1,279 @@
+// Package connections over a real socket (/api/connections, /api/sources, connections.rs): a widget package that declares
+// `sources` is installed, a connection with a username and an API token is saved, and a stand-in for the user's server (Proxmox's
+// API token header) checks what the app sends: the credential added by the server, never returned to the page, the data routes
+// cached for `every`, an action's placeholders, the test route, a credential the answer echoes blanked, and the write guards.
+
+// the harness is routes_packages.rs's; not every part of it is used here
+#![allow(dead_code, unused_imports)]
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use ips_server::widget_keys::KeyStore;
+use ips_server::{bind_with_home, ServerConfig};
+use serde_json::{json, Value};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::oneshot;
+
+struct Server {
+    port: u16,
+    dir: tempfile::TempDir,
+    stop: Option<oneshot::Sender<()>>,
+    done: tokio::task::JoinHandle<()>,
+}
+
+impl Server {
+    fn packages(&self) -> PathBuf {
+        self.dir.path().join("data").join("packages")
+    }
+
+    /// The publisher keys of this server's data folder, as the Settings window's commands reach them.
+    fn keys(&self) -> KeyStore {
+        KeyStore::new(&self.dir.path().join("data"))
+    }
+
+    async fn stop(mut self) {
+        let _ = self.stop.take().unwrap().send(());
+        tokio::time::timeout(Duration::from_secs(5), &mut self.done).await.expect("graceful stop").unwrap();
+    }
+}
+
+async fn start() -> Server {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("dist")).unwrap();
+    std::fs::write(dir.path().join("dist/index.html"), "<p>index</p>").unwrap();
+    let cfg = ServerConfig {
+        host: "127.0.0.1".into(),
+        port: 0,
+        allowed_hosts: vec![],
+        allow_remote_edit: false,
+        allow_remote_upload: false,
+        action_runner: false,
+        obs_stream: false,
+        agent_approvals: vec![],
+        agent_key_file: None,
+        dist: dir.path().join("dist"),
+        data_dir: dir.path().join("data"),
+        infopanel_dir: dir.path().join("infopanel"),
+        debug: false,
+        version: "9.9.9".into(),
+    };
+    let home = cfg.data_dir.with_file_name("home");
+    let bound = bind_with_home(cfg, home).await.unwrap();
+    let port = bound.port();
+    let (stop, stopped) = oneshot::channel::<()>();
+    let done = tokio::spawn(bound.serve(async {
+        let _ = stopped.await;
+    }));
+    Server { port, dir, stop: Some(stop), done }
+}
+
+struct Reply {
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+}
+
+impl Reply {
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
+    }
+
+    fn text(&self) -> String {
+        String::from_utf8_lossy(&self.body).into_owned()
+    }
+}
+
+fn dechunk(mut raw: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    while let Some(end) = raw.windows(2).position(|w| w == b"\r\n") {
+        let size = usize::from_str_radix(std::str::from_utf8(&raw[..end]).unwrap().trim(), 16).unwrap();
+        if size == 0 {
+            break;
+        }
+        out.extend_from_slice(&raw[end + 2..end + 2 + size]);
+        raw = &raw[end + 4 + size..];
+    }
+    out
+}
+
+async fn send(port: u16, method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> Reply {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    let mut request = format!("{method} {path} HTTP/1.1\r\nConnection: close\r\n");
+    if !headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("host")) {
+        request.push_str(&format!("Host: 127.0.0.1:{port}\r\n"));
+    }
+    for (k, v) in headers {
+        request.push_str(&format!("{k}: {v}\r\n"));
+    }
+    request.push_str(&format!("Content-Length: {}\r\n\r\n{body}", body.len()));
+    let _ = stream.write_all(request.as_bytes()).await;
+    let mut raw = Vec::new();
+    let _ = tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut raw)).await;
+    let Some(split) = raw.windows(4).position(|w| w == b"\r\n\r\n") else {
+        return Reply { status: 0, headers: vec![], body: vec![] };
+    };
+    let head = String::from_utf8_lossy(&raw[..split]).into_owned();
+    let mut lines = head.split("\r\n");
+    let status = lines.next().unwrap().split(' ').nth(1).unwrap().parse().unwrap();
+    let headers: Vec<(String, String)> =
+        lines.filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_string(), v.trim().to_string())).collect();
+    let rest = &raw[split + 4..];
+    let chunked = headers.iter().any(|(k, v)| k.eq_ignore_ascii_case("transfer-encoding") && v == "chunked");
+    Reply { status, body: if chunked { dechunk(rest) } else { rest.to_vec() }, headers }
+}
+
+async fn get(port: u16, path: &str) -> Reply {
+    send(port, "GET", path, &[], "").await
+}
+
+const WRITE: [(&str, &str); 2] = [("Content-Type", "application/json"), ("X-Dashboard-Package", "1")];
+const ID: &str = "plugin.test.pve";
+const TOKEN: &str = "0f2c1e8a-secret-token-uuid";
+
+/// A widget package that reads a Proxmox-like API with an API token header.
+fn package() -> Value {
+    let manifest = json!({
+        "apiVersion": 1, "id": ID, "title": "Nodes", "version": "1.0.0",
+        "view": { "script": "widget.js" }, "size": { "default": [3, 2], "min": [1, 1] },
+        "sources": { "auth": { "header": "Authorization", "format": "PVEAPIToken={user}={key}" }, "test": ["api2/json/version"], "address": "origin" },
+        "data": [{ "id": "nodes", "path": "api2/json/nodes", "every": 60 }, { "id": "echo", "path": "api2/json/echo", "every": 60 }],
+        "actions": [{ "id": "start", "method": "POST", "path": "api2/json/nodes/{node}/start", "body": { "node": "{node}" } }]
+    });
+    let file = |path: &str, text: &str| json!({ "path": path, "data": STANDARD.encode(text) });
+    json!({ "files": [file("widget.json", &manifest.to_string()), file("widget.js", "widget.define({ view: () => h('text', null, 'x') });\n")] })
+}
+
+/// The user's server: what it was asked, by path and Authorization header.
+async fn stand_in(seen: Arc<Mutex<Vec<(String, String, String)>>>) -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut stream, _)) = listener.accept().await else { break };
+            let seen = Arc::clone(&seen);
+            tokio::spawn(async move {
+                let mut buf = vec![0u8; 16384];
+                let n = stream.read(&mut buf).await.unwrap_or(0);
+                let head = String::from_utf8_lossy(&buf[..n]).into_owned();
+                let mut first = head.split(' ');
+                let method = first.next().unwrap_or("").to_string();
+                let path = first.next().unwrap_or("").to_string();
+                let auth = head
+                    .lines()
+                    .find_map(|l| l.strip_prefix("Authorization: ").or_else(|| l.strip_prefix("authorization: ")))
+                    .unwrap_or("")
+                    .to_string();
+                seen.lock().unwrap().push((method.clone(), path.clone(), auth.clone()));
+                let ok = auth == format!("PVEAPIToken=root@pam!studio={TOKEN}");
+                let (status, body) = match (ok, path.as_str()) {
+                    (false, _) => (401, json!({ "data": null }).to_string()),
+                    (true, "/api2/json/version") => (200, json!({ "data": { "version": "8.2" } }).to_string()),
+                    (true, "/api2/json/nodes") => (200, json!({ "data": [{ "node": "pve1", "cpu": 0.12 }] }).to_string()),
+                    (true, "/api2/json/echo") => (200, json!({ "data": { "you_sent": auth } }).to_string()),
+                    (true, "/api2/json/nodes/pve1/start") if method == "POST" => (200, json!({ "data": "UPID:pve1:start" }).to_string()),
+                    _ => (404, "{}".to_string()),
+                };
+                let reply = format!(
+                    "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(reply.as_bytes()).await;
+            });
+        }
+    });
+    port
+}
+
+fn parsed(r: &Reply) -> Value {
+    serde_json::from_slice(&r.body).unwrap_or(Value::Null)
+}
+
+#[tokio::test]
+async fn a_connection_signs_its_requests_and_never_gives_its_key_back() {
+    let s = start().await;
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let pve = stand_in(Arc::clone(&seen)).await;
+    let installed = send(s.port, "POST", "/api/packages", &WRITE, &package().to_string()).await;
+    assert_eq!(installed.status, 200, "{}", installed.text());
+    assert!(
+        parsed(&installed)["grants"].as_array().unwrap().iter().any(|g| g == "connection:header:Authorization"),
+        "{}",
+        installed.text()
+    );
+
+    let body = json!({ "package": ID, "name": "Lab", "address": format!("http://127.0.0.1:{pve}"), "username": "root@pam!studio", "credential": TOKEN });
+    assert_eq!(
+        send(s.port, "POST", "/api/connections", &[("Content-Type", "application/json")], &body.to_string()).await.status,
+        403,
+        "a write needs the header"
+    );
+    let saved = send(s.port, "POST", "/api/connections", &WRITE, &body.to_string()).await;
+    assert_eq!(saved.status, 200, "{}", saved.text());
+    let conn = parsed(&saved);
+    let cid = conn["id"].as_str().unwrap().to_string();
+    assert_eq!(conn["hasCredential"], true);
+    assert!(!saved.text().contains(TOKEN), "the key never comes back");
+    let listed = get(s.port, &format!("/api/connections?package={ID}")).await;
+    assert!(!listed.text().contains(TOKEN) && parsed(&listed)[0]["id"] == cid.as_str(), "{}", listed.text());
+    let stored = std::fs::read_to_string(s.dir.path().join("data/connections.json")).unwrap();
+    assert!(!stored.contains(TOKEN), "the key isn't in the connections file");
+
+    let tested = parsed(&send(s.port, "POST", &format!("/api/connections/{cid}/test"), &WRITE, "").await);
+    assert_eq!(tested["ok"], true, "{tested}");
+
+    let routes = parsed(&get(s.port, &format!("/api/sources/{ID}?connection={cid}")).await);
+    assert_eq!(routes["routes"]["nodes"]["json"]["data"][0]["node"], "pve1", "{routes}");
+    assert!(!routes.to_string().contains(TOKEN), "an answer that echoes the key has it blanked: {routes}");
+    let asked = seen.lock().unwrap().iter().filter(|(_, p, _)| p == "/api2/json/nodes").count();
+    let _ = get(s.port, &format!("/api/sources/{ID}?connection={cid}")).await;
+    assert_eq!(
+        seen.lock().unwrap().iter().filter(|(_, p, _)| p == "/api2/json/nodes").count(),
+        asked,
+        "a route is asked at most every `every` seconds"
+    );
+
+    let acted =
+        send(s.port, "POST", &format!("/api/sources/{ID}/actions/start?connection={cid}"), &WRITE, r#"{"params":{"node":"pve1"}}"#).await;
+    assert_eq!(acted.status, 200, "{}", acted.text());
+    assert_eq!(parsed(&acted)["json"]["data"], "UPID:pve1:start");
+    let refused =
+        send(s.port, "POST", &format!("/api/sources/{ID}/actions/start?connection={cid}"), &WRITE, r#"{"params":{"node":"../x"}}"#).await;
+    assert_eq!(refused.status, 400, "a placeholder takes plain values only: {}", refused.text());
+    assert_eq!(
+        send(s.port, "POST", &format!("/api/sources/{ID}/actions/start?connection={cid}"), &[("Content-Type", "application/json")], "{}")
+            .await
+            .status,
+        403
+    );
+
+    // the credential kept when the form sends none; removed with null, and then requests are refused before they go out
+    let renamed =
+        json!({ "id": cid, "package": ID, "name": "Lab 2", "address": format!("http://127.0.0.1:{pve}"), "username": "root@pam!studio" });
+    assert_eq!(parsed(&send(s.port, "POST", "/api/connections", &WRITE, &renamed.to_string()).await)["hasCredential"], true);
+    let cleared = json!({ "id": cid, "package": ID, "name": "Lab 2", "address": format!("http://127.0.0.1:{pve}"), "credential": null });
+    assert_eq!(parsed(&send(s.port, "POST", "/api/connections", &WRITE, &cleared.to_string()).await)["hasCredential"], false);
+    let without = parsed(&get(s.port, &format!("/api/sources/{ID}?connection={cid}")).await);
+    assert_eq!(without["routes"]["nodes"]["ok"], false, "{without}");
+
+    assert_eq!(send(s.port, "DELETE", &format!("/api/connections/{cid}"), &WRITE, "").await.status, 204);
+    assert_eq!(parsed(&get(s.port, &format!("/api/connections?package={ID}")).await), json!([]));
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn a_connection_is_refused_for_a_package_without_sources_or_a_bad_address() {
+    let s = start().await;
+    let bad = json!({ "package": ID, "address": "http://127.0.0.1:1" });
+    assert_eq!(send(s.port, "POST", "/api/connections", &WRITE, &bad.to_string()).await.status, 404, "not installed");
+    assert_eq!(send(s.port, "POST", "/api/packages", &WRITE, &package().to_string()).await.status, 200);
+    for address in ["ftp://x", "http://user:pass@h", "nope"] {
+        let b = json!({ "package": ID, "address": address });
+        assert_eq!(send(s.port, "POST", "/api/connections", &WRITE, &b.to_string()).await.status, 400, "{address}");
+    }
+    s.stop().await;
+}

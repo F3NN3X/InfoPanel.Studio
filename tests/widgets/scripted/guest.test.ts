@@ -126,3 +126,65 @@ describe("the scripted widget guest", () => {
     g.dispose();
   });
 });
+
+describe("a guest reading a connection (Phase 5)", () => {
+  const NODES = `
+    widget.define({
+      init: function () { return { nodes: [], seen: "" }; },
+      update: function (s, d, ctx) {
+        var r = ctx.sources.nodes;
+        return { nodes: r && r.ok ? r.json.data.map(function (n) { return n.node; }) : [], seen: ctx.changed.join(",") };
+      },
+      view: function (s) { return h("text", null, s.nodes.join(" ") + "|" + s.seen); },
+      on: { start: function (s, e) { widget.act("start", { node: String(e.value) }); return s; } }
+    });
+  `;
+  const text = (a: unknown) => JSON.stringify((a as { tree?: unknown }).tree);
+
+  it("gets the routes' answers as ctx.sources, each named in ctx.changed", () => {
+    const g = guest(NODES);
+    const out = g.step([
+      { k: "mount", id: "a", settings: {} },
+      { k: "update", id: "a", now: 0, sources: { nodes: { ok: true, json: { data: [{ node: "pve1" }, { node: "pve2" }] } } } },
+    ]);
+    expect(text(out.answers.a)).toContain("pve1 pve2|source:nodes");
+  });
+
+  it("asks for actions with widget.act, from a handler, and only from its own code", () => {
+    const g = guest(NODES);
+    g.step([{ k: "mount", id: "a", settings: {} }]);
+    const out = g.step([{ k: "event", id: "a", handler: "start", payload: { value: "pve1" }, now: 0 }]);
+    expect((out.answers.a as { acts?: unknown }).acts).toEqual([{ action: "start", params: { node: "pve1" } }]);
+    // the next step asks for nothing it didn't ask for again
+    const next = g.step([{ k: "update", id: "a", now: 0, sources: {} }]);
+    expect((next.answers.a as { acts?: unknown }).acts).toBeUndefined();
+  });
+
+  it("refuses widget.act outside a placement's step", () => {
+    const g = createWidgetGuest(quickjs, `widget.act("start"); widget.define({ view: function () { return h("text", null, "x"); } });`);
+    expect("fault" in g).toBe(true);
+  });
+});
+
+describe("the Proxmox example (widgets/proxmox-nodes)", () => {
+  it("draws the nodes a route answered, in a tree the app accepts", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { checkTree } = await import("@/widgets/scripted/schema");
+    const g = guest(readFileSync("widgets/proxmox-nodes/widget.js", "utf8"));
+    const nodes = { data: [{ node: "pve2", status: "online", cpu: 0.95, mem: 4e9, maxmem: 8e9 }, { node: "pve1", status: "offline", cpu: 0, mem: 0, maxmem: 0 }] };
+    const out = g.step([
+      { k: "mount", id: "a", settings: { showMemory: true } },
+      { k: "update", id: "a", now: 0, box: { size: "md", w: 300, h: 200 }, sources: { nodes: { ok: true, json: nodes, at: "2026-11-30T12:00:00Z" } } },
+    ]);
+    const answer = out.answers.a as { tree?: unknown; error?: string };
+    expect(answer.error).toBeUndefined();
+    const tree = checkTree(answer.tree);
+    expect("refused" in tree ? tree.refused : "").toBe("");
+    const text = JSON.stringify(answer.tree);
+    expect(text.indexOf("pve1")).toBeLessThan(text.indexOf("pve2"));
+    expect(text).toContain("CPU 95%");
+    expect(text).toContain('"crit"');
+    const failed = g.step([{ k: "update", id: "a", now: 0, sources: { nodes: { ok: false, error: "HTTP 401" } } }]);
+    expect(JSON.stringify((failed.answers.a as { tree?: unknown }).tree)).toContain("pve1");
+  });
+});
