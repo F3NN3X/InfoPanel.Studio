@@ -355,6 +355,19 @@ impl Packages {
 
     /// The manifest of package `id` as it reads now, when it passes and its trust lets it run (connections.rs reads its `sources`,
     /// `data` and `actions` from it).
+    /// One file of package `id` as it reads now, when the package passes and its trust lets it run (a connector's script).
+    pub fn runnable_file(&self, id: &str, path: &str, ring: &Ring) -> Option<Vec<u8>> {
+        if !self.enabled {
+            return None;
+        }
+        let (_, found) = self.find(id, ring)?;
+        let (files, _, trust) = found.ok()?;
+        if trust.state.refused() {
+            return None;
+        }
+        files.into_iter().find(|(p, _)| p == path).map(|(_, b)| b)
+    }
+
     pub fn runnable_manifest(&self, id: &str, ring: &Ring) -> Option<Value> {
         if !self.enabled {
             return None;

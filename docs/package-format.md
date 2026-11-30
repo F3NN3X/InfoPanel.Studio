@@ -124,6 +124,13 @@ posts its `fields` (`{user}` and `{key}` filled in, as a form or JSON) to `path`
 token at the JSON pointer, sent in `header` shaped by `format`, `Authorization: Bearer {token}` by default) for 20 minutes, and
 signs in again once when a request is refused.
 
+A `connector` runs in the app's server (connector.rs), in QuickJS with no files, processes or network of its own. Its entry calls
+`connector.define({ every?, poll?(ctx), commands?: { <name>(ctx, params) } })`; `ctx` has `fetch(target, { method?, headers?, body? })`
+(a path on the placement's connection, signed by the server, or a URL on one of `hosts`, unsigned and public addresses only; at most
+16 a run), `emit(id, value)` (what the widget gets as `ctx.sources[id]`), `storage.get/set` (JSON, at most `storage` bytes, kept
+across runs) and `now`. Each run is a fresh runtime with 32 MiB, a 512 KiB stack and 20 s; `poll` runs when a widget asks and the
+last run is older than `every` (at least 2 s), and `widget.act(<command>, params)` runs a command named in `commands`.
+
 Pictures from the connection (posters, covers, thumbnails) are `image` nodes with `src: "source:<path>"`: the server fetches the
 path with the connection's credential when it matches one of the manifest's `images` patterns (`*` within one segment) and the
 widget asks for the `images` permission, and serves only PNG, JPEG, WebP or GIF, at most 4 MiB (an SVG is a document, so it isn't).
