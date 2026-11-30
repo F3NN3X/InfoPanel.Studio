@@ -1,7 +1,8 @@
 // The parts of JavaScript's Date the agent modules use: `Date.parse` of the ISO forms (what the transcripts and the
 // statusline carry), and a time's local calendar day. Legacy date text ("Oct 15 2026") is not read: it parses to `None`.
 
-use chrono::{Local, Offset, TimeZone};
+use jiff::tz::TimeZone;
+use jiff::Timestamp;
 
 use crate::ical::LocalZone;
 
@@ -32,12 +33,12 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
 
 /// The local zone's offset from UTC at an instant, ms.
 fn offset_ms(zone: LocalZone, utc_ms: i64) -> i64 {
-    let Some(at) = chrono::DateTime::from_timestamp_millis(utc_ms) else { return 0 };
-    let seconds = match zone {
-        LocalZone::Pinned(tz) => tz.offset_from_utc_datetime(&at.naive_utc()).fix().local_minus_utc(),
-        LocalZone::System => Local.offset_from_utc_datetime(&at.naive_utc()).fix().local_minus_utc(),
+    let Ok(at) = Timestamp::from_millisecond(utc_ms) else { return 0 };
+    let tz = match zone {
+        LocalZone::Pinned(name) => TimeZone::get(name).unwrap_or(TimeZone::UTC),
+        LocalZone::System => TimeZone::system(),
     };
-    i64::from(seconds) * 1000
+    i64::from(tz.to_offset(at).seconds()) * 1000
 }
 
 /// The instant of a local wall time as `new Date(y, m, d, ...)` reads it: the earlier of two instants when the clock
@@ -159,9 +160,7 @@ pub fn day_key(ms: f64, zone: LocalZone) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono_tz::Europe::Oslo;
-
-    const OSLO: LocalZone = LocalZone::Pinned(Oslo);
+    const OSLO: LocalZone = LocalZone::Pinned("Europe/Oslo");
 
     #[test]
     fn reads_the_iso_forms_as_v8_does() {
@@ -198,6 +197,6 @@ mod tests {
         // 22:30 UTC on the 14th is already the 15th in Oslo (UTC+2).
         assert_eq!(day_key(1_792_017_000_000.0, OSLO), "2026-10-15");
         assert_eq!(day_key(1_792_017_000_000.0 - 3_600_000.0, OSLO), "2026-10-14");
-        assert_eq!(day_key(0.0, LocalZone::Pinned(chrono_tz::UTC)), "1970-01-01");
+        assert_eq!(day_key(0.0, LocalZone::Pinned("UTC")), "1970-01-01");
     }
 }

@@ -2,7 +2,8 @@
 // reading is read as a number or text, whether a condition holds, the alert text, the quiet hours, and the SSE framing
 // of the Data API stream. Rules and readings arrive as stored JSON, so they are read as tolerantly as the Node code does.
 
-use chrono::{DateTime, Local, TimeZone, Timelike};
+use jiff::tz::TimeZone;
+use jiff::Timestamp;
 use serde_json::Value;
 
 use crate::ical::LocalZone;
@@ -313,11 +314,12 @@ fn minutes(hhmm: Option<&Value>) -> Option<i64> {
 
 /// The local clock's minutes of the day at `now` (ms).
 fn local_minutes(now: f64, zone: LocalZone) -> Option<i64> {
-    let at = DateTime::from_timestamp_millis(now as i64)?;
-    let time = match zone {
-        LocalZone::Pinned(tz) => tz.from_utc_datetime(&at.naive_utc()).time(),
-        LocalZone::System => Local.from_utc_datetime(&at.naive_utc()).time(),
+    let at = Timestamp::from_millisecond(now as i64).ok()?;
+    let tz = match zone {
+        LocalZone::Pinned(name) => TimeZone::get(name).unwrap_or(TimeZone::UTC),
+        LocalZone::System => TimeZone::system(),
     };
+    let time = tz.to_datetime(at);
     Some(i64::from(time.hour()) * 60 + i64::from(time.minute()))
 }
 

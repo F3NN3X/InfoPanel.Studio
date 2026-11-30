@@ -18,7 +18,7 @@ use ips_server::obs::{obs_auth, obs_step, ObsState};
 use ips_server::peripherals;
 use serde_json::{json, Value};
 
-const LOCAL: LocalZone = LocalZone::Pinned(chrono_tz::Europe::Oslo);
+const LOCAL: LocalZone = LocalZone::Pinned("Europe/Oslo");
 
 fn cases(module: &str) -> Vec<(Value, Value)> {
     let file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../tests/fixtures/parity").join(format!("{module}.json"));

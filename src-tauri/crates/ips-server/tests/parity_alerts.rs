@@ -16,7 +16,7 @@ use ips_server::ical::LocalZone;
 use ips_server::json;
 use serde_json::{json, Map, Value};
 
-const ZONE: LocalZone = LocalZone::Pinned(chrono_tz::Europe::Oslo);
+const ZONE: LocalZone = LocalZone::Pinned("Europe/Oslo");
 
 fn cases(module: &str) -> Vec<(Value, Value)> {
     let file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../tests/fixtures/parity").join(format!("{module}.json"));

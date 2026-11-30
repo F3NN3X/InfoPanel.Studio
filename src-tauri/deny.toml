@@ -10,10 +10,6 @@ targets = ["x86_64-pc-windows-msvc"]
 
 [advisories]
 ignore = [
-  # chrono and chrono-tz are unmaintained with no safe upgrade. ips-server uses them for dates and time zones (calendar,
-  # iCal, alert rules, agent usage, YouTube quota); moving to jiff is its own change.
-  { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, no replacement chosen yet" },
-  { id = "RUSTSEC-2026-0555", reason = "chrono-tz unmaintained, no replacement chosen yet" },
   # curve25519-dalek 4.1.3 (through crypto_box 0.9, the server's sealed boxes): the AVX-512 bug needs a nightly build on an
   # AVX-512 CPU in 4.x; the app builds on stable with no AVX-512 flags. No 4.x fix exists; revisit when crypto_box moves to 5.
   { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend only on nightly in 4.x; we build on stable" },

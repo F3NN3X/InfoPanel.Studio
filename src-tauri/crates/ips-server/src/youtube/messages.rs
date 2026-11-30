@@ -50,7 +50,7 @@ fn badge_of(author: Option<&Value>) -> &'static str {
 
 /// A `publishedAt` (RFC 3339) in ms since the epoch, or `fallback`.
 pub fn published_ms(snippet: Option<&Value>, fallback: i64) -> i64 {
-    chrono::DateTime::parse_from_rfc3339(text(snippet.and_then(|s| s.get("publishedAt")))).map_or(fallback, |t| t.timestamp_millis())
+    text(snippet.and_then(|s| s.get("publishedAt"))).parse::<jiff::Timestamp>().map_or(fallback, |t| t.as_millisecond())
 }
 
 /// The line a snippet shows: its display text, else the typed text.
