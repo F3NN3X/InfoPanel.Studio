@@ -196,7 +196,7 @@ function generalCommands(s: CommandState): Command[] {
     general("screen-settings", "Screen settings…", { type: "screen-settings" }, "size, pages, grid, performance of this screen"),
     general("screen-settings:performance", "Screen settings › Performance", { type: "screen-settings", section: "performance" }, "frame-rate cap, animations"),
     general("screen-settings:advanced", "Screen settings › Advanced", { type: "screen-settings", section: "advanced" }, "switch with the app, blur, glow, pixel shift, idle dim, effects"),
-    general("drawer:add","Edit › Add", { type: "drawer", drawer: "add" }),
+    general("drawer:add", "Edit › Add", { type: "drawer", drawer: "add" }),
     general("drawer:layers", "Edit › Layers", { type: "drawer", drawer: "layers" }),
     ...DESTINATIONS.map(({ id, label, target, hint }) => general(`go:${id}`, label, { type: "navigate", target }, hint)),
     general("help", "Help", { type: "help" }, "F1"),
