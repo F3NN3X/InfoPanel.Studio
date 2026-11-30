@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_EXTRAS, EMPTY_TWITCH, type Extras } from "@/lib/extras";
 
@@ -10,6 +10,7 @@ vi.mock("@/lib/extras", async (original) => ({
   extras: { getState: () => mocks.extras, subscribe: () => () => {} },
 }));
 
+import { FoundContext } from "@/settings/found";
 import { ConnectionsSection } from "@/settings/sections/connections";
 
 const stored = { obs: { host: "127.0.0.1", port: 4455, hasPassword: true }, calendar: { links: [] } };
@@ -101,5 +102,26 @@ describe("Settings › Connections, Stream Deck", () => {
     fireEvent.click(await screen.findByRole("switch", { name: "Connect to the Stream Deck app" }));
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0]).toEqual({ streaming: { streamdeck: { enabled: true } } });
+  });
+
+  it("keeps each block in a closed fold that says how the connection is doing", async () => {
+    render(<ConnectionsSection />);
+    const obs = (await screen.findByText("OBS WebSocket")).closest("details") as HTMLDetailsElement;
+    expect(obs.open).toBe(false);
+    expect(within(obs.querySelector("summary") as HTMLElement).getByText("Connected")).toBeTruthy();
+    const twitch = screen.getByText("Sign in with Twitch").closest("details") as HTMLDetailsElement;
+    expect(within(twitch.querySelector("summary") as HTMLElement).getByText("Signed out")).toBeTruthy();
+    expect(within((screen.getByText("Calendar links").closest("details") as HTMLElement).querySelector("summary") as HTMLElement).getByText("Not set up")).toBeTruthy();
+  });
+
+  it("opens the block a search hit or a link points at, and no other", async () => {
+    render(
+      <FoundContext.Provider value={{ row: "twitch", n: 1 }}>
+        <ConnectionsSection />
+      </FoundContext.Provider>
+    );
+    const twitch = (await screen.findByText("Sign in with Twitch")).closest("details") as HTMLDetailsElement;
+    expect(twitch.open).toBe(true);
+    expect((screen.getByText("OBS WebSocket").closest("details") as HTMLDetailsElement).open).toBe(false);
   });
 });

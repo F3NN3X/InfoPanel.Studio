@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { FIELD, ToggleRow } from "@/components/studio/setting-rows";
 import type { Deck, DeckAction, DeckResult, DeckStatus, StreamDeckLink, StreamDeckState } from "@/lib/streamdeck";
 import { cn } from "@/lib/utils";
+import type { StatusTone } from "./connection-status";
 import { BUTTON } from "./obs-block";
 
 export interface StreamDeckBlockProps {
@@ -33,13 +34,20 @@ const WORDS: Record<DeckStatus, string> = {
 };
 
 /** The one line for the whole connection: the furthest state any device has reached, or that it isn't known now. */
-function overall(state: StreamDeckState, link: StreamDeckLink): string {
+export function overall(state: StreamDeckState, link: StreamDeckLink): string {
   if (link === "lost") return "The dashboard server isn't answering";
   if (link === "connecting") return "Connecting to the dashboard server";
   if (!state.enabled) return "Off";
   if (state.devices.length === 0) return "On · add a device to connect";
   for (const s of ["ready", "pairing", "error", "connecting"] as const) if (state.devices.some((d) => d.status === s)) return WORDS[s];
   return WORDS.absent;
+}
+
+/** The tone for `overall`'s line: green once a device is ready, grey when off or empty, amber for anything else. */
+export function overallTone(state: StreamDeckState, link: StreamDeckLink): StatusTone {
+  if (link === "lost") return "warn";
+  if (link === "connecting" || !state.enabled) return "idle";
+  return state.devices.some((d) => d.status === "ready") ? "ok" : state.devices.length === 0 ? "idle" : "warn";
 }
 
 /** A device's name, edited in place: saved on Enter or when the field is left. */

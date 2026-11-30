@@ -52,6 +52,13 @@ export interface YoutubeBlockProps {
   now?: () => number;
 }
 
+/** The YouTube sign-in in words and tone; `waiting` is a code shown or a sign-in the server is still polling. */
+export function youtubeStatus(state: YoutubeState, clientConfigured: boolean, waiting: boolean): { tone: StatusTone; text: string } {
+  if (state.signedIn) return state.connected ? { tone: "ok", text: "Chat connected" } : state.live ? { tone: "ok", text: "Live" } : { tone: "warn", text: "Signed in, not live" };
+  if (waiting) return { tone: "warn", text: "Waiting for approval" };
+  return { tone: "idle", text: clientConfigured ? "Signed out" : "Not set up" };
+}
+
 /** The YouTube sign-in with the user's own Google client: setup steps, the client, sign-in, chat refresh and quota. */
 export function YoutubeBlock({ state, clientConfigured, chatInterval, pending, onSaveClient, onSaveInterval, onSignin, onCancel, onSignout, onOpen, now = Date.now }: YoutubeBlockProps) {
   const [error, setError] = useState("");
@@ -66,8 +73,7 @@ export function YoutubeBlock({ state, clientConfigured, chatInterval, pending, o
     return () => clearInterval(t);
   }, [pending, now]);
   const waiting = pending !== null || state.pending;
-  const status = state.signedIn ? (state.connected ? "Chat connected" : state.live ? "Live" : "Signed in, not live") : waiting ? "Waiting for approval" : clientConfigured ? "Signed out" : "Not set up";
-  const tone: StatusTone = state.signedIn ? (state.connected || state.live ? "ok" : "warn") : waiting ? "warn" : "idle";
+  const { tone, text: status } = youtubeStatus(state, clientConfigured, waiting);
   const shown = error || state.error;
   const link = (href: string, text: string) => (
     <a

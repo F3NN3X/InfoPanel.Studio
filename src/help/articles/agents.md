@@ -10,12 +10,12 @@ Show what Claude Code and Codex are doing, live on your dashboard.
 
 ## Turning it on
 
-1. Open Settings › App › Coding agents.
+1. Open Settings › Coding agents.
 2. Turn on **Connect coding agents**.
 3. Start a new Claude Code or Codex session. It appears on widgets that show agent sessions.
 4. For Codex, run `/hooks` once in the session to approve the hooks.
 
-:::open settings/agents Settings › App › Coding agents
+:::open settings/agents Settings › Coding agents
 
 ## What it changes
 
@@ -30,7 +30,7 @@ Each file is backed up before it is edited, and **Open backups** shows them. The
 
 When an agent asks for permission to run something, you can answer on the panel instead of at the keyboard. It's off until you turn it on, for each agent.
 
-1. Open Settings › App › Coding agents.
+1. Open Settings › Coding agents.
 2. Under **Answer from the panel**, turn on **Answer Claude Code from the panel** or **Answer Codex from the panel**.
 3. Restart the server when the app asks.
 
@@ -38,9 +38,9 @@ When a request comes in, InfoPanel Studio opens a prompt over the panel on this 
 
 The prompt sits over the page area of a screen that shows the agents: the Island's agent notices, a **Coding Agents** widget, or a rail badge for waiting agents. The **Sessions** view of the Coding Agents widget shows which session waits, and says to answer in the prompt or the terminal; its cards have no buttons.
 
-Only InfoPanel Studio's own prompt on the PC running it can answer. A kiosk in a browser, or on another device, doesn't get the command and can't answer: answer in the prompt or the terminal. Every answer is listed under **Answers** in Settings › Coding agents. Your agent's own deny rules still apply when you allow.
+Only InfoPanel Studio's own prompt on the PC running it can answer. A kiosk in a browser, or on another device, doesn't get the command and can't answer: answer in the prompt or the terminal. Every answer is listed in the closed **Answers** group in Settings › Coding agents. Your agent's own deny rules still apply when you allow.
 
-:::open settings/agents Settings › App › Coding agents
+:::open settings/agents Settings › Coding agents
 
 ## If sessions don't appear
 

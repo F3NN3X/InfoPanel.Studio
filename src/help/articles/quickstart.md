@@ -20,9 +20,9 @@ The data checks also show your kiosk address, with a QR code for a tablet or pho
 
 ## 1. Check the server is running
 
-The status card at the foot of the sidebar opens a popover whose **Data API** section names the studio server and the port it is serving on. If the server is stopped, open Settings › App › Server and press **Start server**.
+The status card at the foot of the sidebar opens a popover whose **Data API** section names the studio server and the port it is serving on. If the server is stopped, open Settings › Server and press **Start server**.
 
-:::open settings/server Settings › App › Server
+:::open settings/server Settings › Server
 
 ## 2. Make a screen for your display
 
@@ -54,7 +54,7 @@ Open **Theme** in the sidebar and pick a theme with **Browse themes**, turn a ba
 
 ## 5. Put it on the display
 
-1. Open Settings › App › Server and press **Copy** next to the kiosk URL (`http://127.0.0.1:3922/?kiosk=1` by default).
+1. Open Settings › Server and press **Copy** next to the kiosk URL (`http://127.0.0.1:3922/?kiosk=1` by default).
 2. In InfoPanel, create a profile for your desktop display, turn on **Web Page** mode and set the URL to the one you copied.
 3. Your dashboard appears. Edits in the studio show up there right away.
 

@@ -6,14 +6,14 @@ related: [widgets, island-alerts, problems]
 verified: 1.4.0-beta.1
 ---
 
-Connect OBS, Twitch, YouTube, the Stream Deck app and your calendars so the Streaming widgets, the island's On air notice and the calendar widgets have something to show. The same page reads the battery of your wireless devices. Everything is set in one place, and it all runs on the dashboard server, so every kiosk shares one connection.
+Connect OBS, Twitch, YouTube, the Stream Deck app and your calendars so the Streaming widgets, the island's On air notice and the calendar widgets have something to show. The same page reads the battery of your wireless devices. Each one is a closed group on the page, with its state on the line (**Connected**, **Not set up**, **Off**); press its name to open it. A link or a search that points at one opens it. Everything is set in one place, and it all runs on the dashboard server, so every kiosk shares one connection.
 
 :::open settings/connections Settings › Connections
 
 ## OBS
 
 1. In OBS, open **Tools › WebSocket Server Settings**, turn on **Enable WebSocket server** and copy the port and password.
-2. In Settings › Connections, enter the host (`127.0.0.1` when OBS runs on this PC), the port and the password, then press **Save OBS**. The status reads **Connected** once OBS answers.
+2. In Settings › Connections › OBS, enter the host (`127.0.0.1` when OBS runs on this PC), the port and the password, then press **Save OBS**. The status reads **Connected** once OBS answers.
 3. Pick the **Mic input** Stream Control shows and mutes. The list fills once OBS is connected.
 4. Under **Scenes**, give each scene a line to show under its name and a Material Symbols icon name.
 

@@ -46,7 +46,7 @@ function BrowserSettings() {
     <div className="s-scope flex h-screen overflow-hidden bg-s-win text-s-t1">
       <aside className="flex w-59 shrink-0 flex-col border-r border-s-side-line bg-s-side px-2 pb-4 pt-1 max-sm:w-37.5">
         <nav aria-label="Settings pages" className="contents">
-          <NavGroupLabel>Preferences</NavGroupLabel>
+          <NavGroupLabel>Studio and dashboard</NavGroupLabel>
           {BROWSER_PAGES.map((id) => (
             <NavItem
               key={id}

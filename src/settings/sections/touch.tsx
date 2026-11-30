@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useContext, useEffect, useState } from "react";
-import { ChevronRight, ExternalLink, FileJson, Hand, Plus } from "lucide-react";
+import { ExternalLink, FileJson, Hand, Plus } from "lucide-react";
 import type { ControlDisplay } from "@/lib/control";
 import { takeTouchIntent, type TouchIntent } from "@/lib/touch/intent";
 import { panelKioskUrl } from "@/lib/touch/panels";
@@ -10,7 +10,7 @@ import { useFound, useStore } from "../store";
 import type { Json, Touchscreen, TouchStatus, TouchView } from "../types";
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
-import { Card, Group, Row, Segmented, SwitchRow } from "../ui";
+import { Card, Fold, Group, Row, Segmented, SwitchRow } from "../ui";
 import { PanelCard } from "./touch-panel-card";
 import { Field, hex, shortPort, useDashboardLinks, useSteps, ZadigSteps, type ScreenName, type SetKey, type Steps } from "./touch-parts";
 import type { SetupTarget } from "./touch-setup-dialog";
@@ -141,7 +141,7 @@ function PanelsGroup({ view, keys, steps, screens, displays, dashboardScreens, p
       <Card id="setup">
         <Row
           label={onDisplays ? "On the touch displays" : "Set up a panel"}
-          hint={onDisplays ? stepText(steps.running ?? "") : "Step by step: the driver, which screen it is, its size, and the page to show in InfoPanel. Also on each display's card on Screens."}
+          hint={onDisplays ? stepText(steps.running ?? "") : "Step by step: driver, screen, size and page. Also on each display's card on Screens."}
         >
           {onDisplays ? (
             <Button onClick={() => void ipc.touchCancel()}>Cancel</Button>
@@ -256,25 +256,9 @@ function KioskGroup({ view, setKey }: { view: TouchView; setKey: SetKey }) {
     <Group title="Gestures and the kiosk">
       <div ref={found.ref} className={cn("rounded-xl", found.className)}>
         <Card>
-          <SwitchRow label="Touch dots" hint="Rings under every finger on the kiosk, for demos and recordings" checked={e.touch_dots} onChange={(v) => void setKey("touch_dots", v)} />
-          <SwitchRow label="Debug strip" hint="The touch status, the last gesture and the delay from Studio, along the kiosk's bottom edge. A three-finger tap toggles it." checked={e.debug} onChange={(v) => void setKey("debug", v)} />
-          <details className="group">
-            <summary className="flex cursor-pointer list-none items-center gap-1.5 px-4.5 py-3.5 text-body font-medium">
-              <ChevronRight className="h-4 w-4 text-s-dim transition-transform group-open:rotate-90" />
-              Gesture tuning
-            </summary>
-            <div className="divide-y divide-s-divider border-t border-s-divider">
-              <Row label="Prediction" hint="How far ahead touch dots draw a moving finger, to hide display delay">
-                <Field label="Prediction" numeric value={e.prediction_ms} width="w-20" unit="ms" onCommit={(v) => void setKey("prediction_ms", Number(v))} />
-              </Row>
-              {THRESHOLDS.map((t) => (
-                <Row key={t.key} label={t.label} hint={`${t.hint} Default ${view.defaults.gestures[t.key]} ${t.unit}.`}>
-                  <Field label={t.label} numeric step={t.step} value={e.gestures[t.key]} width="w-20" unit={t.unit} onCommit={(v) => void setKey(`gestures.${t.key}`, Number(v))} />
-                </Row>
-              ))}
-            </div>
-          </details>
-          <Row label="Gesture actions" hint="Two-finger swipes change the page and a three-finger tap shows the debug strip. Other gestures and actions go in touch.json.">
+          <SwitchRow label="Touch dots" hint="Rings under every finger on the kiosk, for demos" checked={e.touch_dots} onChange={(v) => void setKey("touch_dots", v)} />
+          <SwitchRow label="Debug strip" hint="Touch status and the last gesture along the kiosk's bottom edge. A three-finger tap toggles it." checked={e.debug} onChange={(v) => void setKey("debug", v)} />
+          <Row label="Gesture actions" hint="Two-finger swipes change the page. Other gestures and actions go in touch.json.">
             <Button onClick={() => void ipc.revealPath(view.path).catch(() => {})}>
               <FileJson className="h-4 w-4" />
               Show touch.json
@@ -286,37 +270,42 @@ function KioskGroup({ view, setKey }: { view: TouchView; setKey: SetKey }) {
   );
 }
 
-function TestingGroup({ view, setKey }: { view: TouchView; setKey: SetKey }) {
-  const t = view.effective.testing;
-  const found = useFound("touch-testing");
+/** Gesture tuning and the testing mode, folded away: a jump to either opens the fold. */
+function AdvancedGroup({ view, setKey }: { view: TouchView; setKey: SetKey }) {
+  const e = view.effective;
+  const t = e.testing;
   const virtuals = view.panels.filter((p) => p.is_virtual);
   const replays = REPLAYS.some((r) => r.value === t.replay) ? [...REPLAYS] : [...REPLAYS, { value: t.replay, label: "File" }];
   return (
-    <Group title="Testing">
-      <div ref={found.ref} className={cn("rounded-xl", found.className)}>
-        <Card>
-          <SwitchRow
-            label="Virtual panels"
-            hint="Panels that play touches recorded on a real one, in a loop, so you can try touch without the hardware. Open their kiosk URL in a browser."
-            checked={t.enabled}
-            onChange={(v) => void setKey("testing.enabled", v)}
-          />
-          {t.enabled && (
-            <>
-              <Row label="Count">
-                <Segmented label="Virtual panels" options={[1, 2, 3, 4].map((n) => ({ value: n, label: String(n) }))} value={t.virtual_panels} onChange={(v) => void setKey("testing.virtual_panels", v)} />
-              </Row>
-              <Row label="Plays">
-                <Segmented label="Recording" options={replays} value={t.replay} onChange={(v) => void setKey("testing.replay", v)} />
-              </Row>
-              {virtuals.map((p) => (
-                <VirtualRow key={p.id} id={p.id} name={p.name} status={p.status} />
-              ))}
-            </>
-          )}
-        </Card>
-      </div>
-    </Group>
+    <Fold id="touch-testing" title="Advanced" rows={["touch-tuning"]}>
+      <Row id="touch-tuning" label="Prediction" hint="How far ahead touch dots draw a moving finger, to hide display delay">
+        <Field label="Prediction" numeric value={e.prediction_ms} width="w-20" unit="ms" onCommit={(v) => void setKey("prediction_ms", Number(v))} />
+      </Row>
+      {THRESHOLDS.map((th) => (
+        <Row key={th.key} label={th.label} hint={`${th.hint} Default ${view.defaults.gestures[th.key]} ${th.unit}.`}>
+          <Field label={th.label} numeric step={th.step} value={e.gestures[th.key]} width="w-20" unit={th.unit} onCommit={(v) => void setKey(`gestures.${th.key}`, Number(v))} />
+        </Row>
+      ))}
+      <SwitchRow
+        label="Virtual panels"
+        hint="Panels that replay recorded touches in a loop, to try touch without the hardware. Open their kiosk URL in a browser."
+        checked={t.enabled}
+        onChange={(v) => void setKey("testing.enabled", v)}
+      />
+      {t.enabled && (
+        <>
+          <Row label="Count">
+            <Segmented label="Virtual panels" options={[1, 2, 3, 4].map((n) => ({ value: n, label: String(n) }))} value={t.virtual_panels} onChange={(v) => void setKey("testing.virtual_panels", v)} />
+          </Row>
+          <Row label="Plays">
+            <Segmented label="Recording" options={replays} value={t.replay} onChange={(v) => void setKey("testing.replay", v)} />
+          </Row>
+          {virtuals.map((p) => (
+            <VirtualRow key={p.id} id={p.id} name={p.name} status={p.status} />
+          ))}
+        </>
+      )}
+    </Fold>
   );
 }
 
@@ -436,9 +425,8 @@ export function TouchSection() {
               <span className="rounded-ui-lg bg-s-amber/14 px-2 py-0.5 text-micro font-normal text-s-amber">Experimental</span>
             </span>
             <span className="flex flex-col text-caption leading-[1.45] text-s-muted">
-              <span>Studio reads the touchscreen itself, over USB.</span>
-              <span>InfoPanel shows the panel's kiosk page full screen on that display.</span>
-              <span>Keep Interactive off in InfoPanel, or Windows gets the touches too and moves the mouse.</span>
+              <span>Studio reads the touchscreen over USB; InfoPanel shows the kiosk page on it.</span>
+              <span>Keep Interactive off in InfoPanel, or Windows moves the mouse too.</span>
             </span>
           </div>
           <Toggle checked={enabled} onChange={(v) => void toggle(v)} label="Touch panels" disabled={busy} />
@@ -465,7 +453,7 @@ export function TouchSection() {
           <PanelsGroup view={view} keys={keys} steps={steps} screens={screens} displays={displays} dashboardScreens={dashboardScreens} port={port} removing={removing} onSetup={setSetup} />
           <ScreensGroup screens={screens} error={error} />
           <KioskGroup view={view} setKey={setKey} />
-          <TestingGroup view={view} setKey={setKey} />
+          <AdvancedGroup view={view} setKey={setKey} />
         </>
       )}
       {setup && (

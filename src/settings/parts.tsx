@@ -115,22 +115,23 @@ export function PageColumn({ title, subtitle, wide, children }: PageColumnProps)
 }
 
 /**
- * A card of rows that starts closed (Memory, Crash recovery). A jump from search to one of its `rows` (their ids) opens
- * it first, and it stays open.
+ * A card of rows that starts closed (Memory, Crash recovery, a connection). A jump from search to one of its `rows` (their
+ * ids) opens it first, and it stays open. `id` makes the card itself a target, and `status` is a line the closed card shows.
  */
-export function Fold({ title, rows, children }: { title: string; rows: readonly string[]; children: ReactNode }) {
+export function Fold({ title, rows, id, status, children }: { title: string; rows: readonly string[]; id?: string; status?: ReactNode; children: ReactNode }) {
   const found = useContext(FoundContext);
-  const hit = found !== null && rows.includes(found.row);
+  const hit = found !== null && (rows.includes(found.row) || found.row === id);
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (hit) setOpen(true);
   }, [hit]);
   return (
-    <Card>
+    <Card id={id}>
       <details open={open || hit} onToggle={(e) => setOpen(e.currentTarget.open)} className="group">
         <summary className="flex cursor-pointer list-none items-center gap-1.5 px-4.5 py-3.5 text-body font-medium">
           <ChevronRight className="h-4 w-4 text-s-dim transition-transform group-open:rotate-90" />
           {title}
+          {status && <span className="ml-auto flex min-w-0 items-center text-caption font-normal text-s-muted group-open:hidden">{status}</span>}
         </summary>
         <div className="divide-y divide-s-divider border-t border-s-divider">{children}</div>
       </details>

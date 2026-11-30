@@ -99,6 +99,7 @@ export const SEARCH_INDEX: SearchEntry[] = [
   { row: "touch-screens", label: "Touchscreen driver (WinUSB, Zadig)", section: "touch" },
   { row: "touch-gestures", label: "Touch gestures", section: "touch" },
   { row: "touch-testing", label: "Touch testing mode", section: "touch" },
+  { row: "touch-tuning", label: "Touch gesture tuning (prediction, thresholds)", section: "touch" },
   { row: "update-card", label: "Check for updates", section: "updates" },
   { row: "check-updates", label: "Check for updates at startup", section: "updates" },
   { row: "channel", label: "Release channel", section: "updates" },

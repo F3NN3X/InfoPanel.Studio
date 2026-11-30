@@ -17,6 +17,13 @@ export interface ObsBlockProps {
   onSave: (patch: IntegrationsPatch) => Promise<boolean>;
 }
 
+/** The OBS connection in words and tone, from the live state the server streams. */
+export function obsStatus(live: ReturnType<typeof useExtras>["obs"]): { tone: StatusTone; text: string } {
+  if (!live.configured) return { tone: "idle", text: "Not set up" };
+  if (!live.connected) return { tone: "warn", text: "Waiting for OBS" };
+  return { tone: "ok", text: live.streaming ? "Connected · live" : live.recording ? "Connected · recording" : "Connected" };
+}
+
 /**
  * The OBS WebSocket connection and the Streaming widgets' OBS settings. The password is sent once and never shown
  * again; the block saves with its own button (no auto-save).
@@ -28,8 +35,7 @@ export function ObsBlock({ stored, streaming, onSave }: ObsBlockProps) {
   const [mic, setMic] = useState(streaming?.mic ?? "");
   const [looks, setLooks] = useState<SceneLooks>(streaming?.scenes ?? {});
   const live = useExtras().obs;
-  const status = !live.configured ? "Not set up" : live.connected ? (live.streaming ? "Connected · live" : live.recording ? "Connected · recording" : "Connected") : "Waiting for OBS";
-  const tone: StatusTone = !live.configured ? "idle" : live.connected ? "ok" : "warn";
+  const { tone, text: status } = obsStatus(live);
   // Nothing saved yet counts as a change, so the first Save connects with the defaults.
   const dirty = !stored.host || host !== stored.host || port !== String(stored.port) || password !== "" || mic !== (streaming?.mic ?? "") || JSON.stringify(looks) !== JSON.stringify(streaming?.scenes ?? {});
   return (
