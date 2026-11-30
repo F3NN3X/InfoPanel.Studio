@@ -277,3 +277,112 @@ async fn a_connection_is_refused_for_a_package_without_sources_or_a_bad_address(
     }
     s.stop().await;
 }
+
+/// A server that signs in with a JSON body and answers a token (or a cookie), and refuses the first token after one use.
+async fn login_stand_in(logins: Arc<Mutex<u32>>) -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let used = Arc::new(Mutex::new(0u32));
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut stream, _)) = listener.accept().await else { break };
+            let (logins, used) = (Arc::clone(&logins), Arc::clone(&used));
+            tokio::spawn(async move {
+                let mut buf = vec![0u8; 16384];
+                let n = stream.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).into_owned();
+                let path = req.split(' ').nth(1).unwrap_or("").to_string();
+                let auth = req
+                    .lines()
+                    .find_map(|l| l.strip_prefix("Authorization: ").or_else(|| l.strip_prefix("authorization: ")))
+                    .unwrap_or("")
+                    .to_string();
+                let cookie =
+                    req.lines().find_map(|l| l.strip_prefix("Cookie: ").or_else(|| l.strip_prefix("cookie: "))).unwrap_or("").to_string();
+                let (status, extra, body) = match path.as_str() {
+                    "/api/login" if req.contains(r#""password":"hunter2-long""#) && req.contains(r#""username":"admin""#) => {
+                        let mut l = logins.lock().unwrap();
+                        *l += 1;
+                        (
+                            200,
+                            format!("Set-Cookie: sid=session{}; Path=/; HttpOnly\r\n", *l),
+                            json!({ "data": { "token": format!("tok-{}-abcdef", *l) } }).to_string(),
+                        )
+                    }
+                    "/api/login" => (401, String::new(), "{}".to_string()),
+                    "/api/status"
+                        if auth == "Bearer tok-1-abcdef" && {
+                            let mut u = used.lock().unwrap();
+                            *u += 1;
+                            *u > 1
+                        } =>
+                    {
+                        (401, String::new(), "{}".into())
+                    }
+                    "/api/status" if auth.starts_with("Bearer tok-") => {
+                        (200, String::new(), json!({ "ok": true, "echo": auth }).to_string())
+                    }
+                    "/api/status" if cookie.starts_with("sid=session") => {
+                        (200, String::new(), json!({ "ok": true, "via": "cookie" }).to_string())
+                    }
+                    _ => (401, String::new(), "{}".to_string()),
+                };
+                let reply = format!(
+                    "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{extra}Connection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(reply.as_bytes()).await;
+            });
+        }
+    });
+    port
+}
+
+fn login_package(id: &str, session: Value) -> Value {
+    let manifest = json!({
+        "apiVersion": 1, "id": id, "title": "Status", "version": "1.0.0",
+        "view": { "script": "widget.js" }, "size": { "default": [2, 1], "min": [1, 1] },
+        "sources": { "auth": { "login": { "path": "api/login", "body": "json", "fields": { "username": "{user}", "password": "{key}" }, "session": session } }, "address": "origin" },
+        "data": [{ "id": "status", "path": "api/status", "every": 2 }]
+    });
+    let file = |path: &str, text: &str| json!({ "path": path, "data": STANDARD.encode(text) });
+    json!({ "files": [file("widget.json", &manifest.to_string()), file("widget.js", "widget.define({ view: () => h('text', null, 'x') });\n")] })
+}
+
+#[tokio::test]
+async fn a_login_connection_signs_in_keeps_its_session_and_signs_in_again_when_refused() {
+    let s = start().await;
+    let logins = Arc::new(Mutex::new(0));
+    let port = login_stand_in(Arc::clone(&logins)).await;
+    let token = "plugin.test.token-login";
+    assert_eq!(
+        send(s.port, "POST", "/api/packages", &WRITE, &login_package(token, json!({ "token": "/data/token" })).to_string()).await.status,
+        200
+    );
+    let conn =
+        json!({ "package": token, "address": format!("http://127.0.0.1:{port}"), "username": "admin", "credential": "hunter2-long" });
+    let cid = parsed(&send(s.port, "POST", "/api/connections", &WRITE, &conn.to_string()).await)["id"].as_str().unwrap().to_string();
+
+    let first = parsed(&get(s.port, &format!("/api/sources/{token}?connection={cid}")).await);
+    assert_eq!(first["routes"]["status"]["ok"], true, "{first}");
+    assert!(!first.to_string().contains("tok-1-abcdef"), "the session token is blanked where the answer echoes it: {first}");
+    assert_eq!(*logins.lock().unwrap(), 1);
+    tokio::time::sleep(Duration::from_millis(2100)).await;
+    // the server now refuses the first token: the app signs in again, once, and the route answers
+    let again = parsed(&get(s.port, &format!("/api/sources/{token}?connection={cid}")).await);
+    assert_eq!(again["routes"]["status"]["ok"], true, "{again}");
+    assert_eq!(*logins.lock().unwrap(), 2, "signed in again after the refusal");
+
+    let cookie = "plugin.test.cookie-login";
+    assert_eq!(send(s.port, "POST", "/api/packages", &WRITE, &login_package(cookie, json!("cookie")).to_string()).await.status, 200);
+    let c2 = json!({ "package": cookie, "address": format!("http://127.0.0.1:{port}"), "username": "admin", "credential": "hunter2-long" });
+    let cid2 = parsed(&send(s.port, "POST", "/api/connections", &WRITE, &c2.to_string()).await)["id"].as_str().unwrap().to_string();
+    let via = parsed(&get(s.port, &format!("/api/sources/{cookie}?connection={cid2}")).await);
+    assert_eq!(via["routes"]["status"]["json"]["via"], "cookie", "{via}");
+
+    let wrong = json!({ "id": cid2, "package": cookie, "address": format!("http://127.0.0.1:{port}"), "username": "admin", "credential": "wrong-password" });
+    send(s.port, "POST", "/api/connections", &WRITE, &wrong.to_string()).await;
+    let refused = parsed(&send(s.port, "POST", &format!("/api/connections/{cid2}/test"), &WRITE, "").await);
+    assert_eq!(refused["ok"], false, "a wrong password fails the test: {refused}");
+    s.stop().await;
+}

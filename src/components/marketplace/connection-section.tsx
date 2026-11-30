@@ -42,15 +42,19 @@ export const testConnection = (id: string) =>
 export const deleteConnection = (id: string) =>
   fetch(`/api/connections/${encodeURIComponent(id)}`, { method: "DELETE", headers: WRITE }).then((r) => (r.ok ? undefined : answer<never>(r)));
 
-/** Whether the auth form needs a username (basic, or a header or query shaped with `{user}`). */
+/** Whether the auth form needs a username (basic, a header shaped with `{user}`, or a sign-in whose fields name it). */
 export function needsUser(auth: unknown): boolean {
   if (auth === "basic") return true;
   if (auth && typeof auth === "object") {
-    const format = (auth as { format?: unknown }).format;
-    return typeof format === "string" && format.includes("{user}");
+    const a = auth as { format?: unknown; login?: { fields?: Record<string, unknown> } };
+    if (a.login) return Object.values(a.login.fields ?? {}).some((v) => typeof v === "string" && v.includes("{user}"));
+    return typeof a.format === "string" && a.format.includes("{user}");
   }
   return false;
 }
+
+/** The key field's name: a password for a sign-in, else an API key. */
+export const keyLabel = (auth: unknown): string => (auth && typeof auth === "object" && "login" in auth ? "Password" : "API key");
 /** Whether it needs a key at all. */
 export const needsKey = (auth: unknown): boolean => auth !== undefined && auth !== "none";
 
@@ -206,7 +210,7 @@ export default function ConnectionSection({ pkg, value, onChange }: ConnectionSe
             field("Username", setup.username, <Field aria-label="Username" mono value={draft.username} placeholder={setup.username?.placeholder} onChange={(e) => setDraft({ ...draft, username: e.target.value })} />)}
           {needsKey(auth(draft)) &&
             field(
-              "API key",
+              keyLabel(auth(draft)),
               setup.credential,
               <div className="flex gap-2">
                 <Field

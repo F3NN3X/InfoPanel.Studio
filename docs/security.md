@@ -447,7 +447,8 @@ Widget and theme packages from Themely (`crates/ips-server/src/marketplace.rs`, 
 - **Connections and API keys** (`connections.rs`, `vault.rs`): a package widget's credential is sealed with DPAPI for this Windows
   account (an owner-only file elsewhere), never returned by any route, and added by the server only to requests to that
   connection's own origin. The widget's script gets the JSON answers, with an echoed credential blanked; it sends only the
-  manifest's `actions`, with placeholder values of plain characters. No redirects, a 15 s timeout, a 1 MiB cap. Accepting a
+  manifest's `actions`, with placeholder values of plain characters. A sign-in connection's session (a cookie or token) is kept in
+  memory only, blanked from answers like the key, and dropped when the connection is saved or deleted. No redirects, a 15 s timeout, a 1 MiB cap. Accepting a
   server's own certificate is per connection and off by default. Saving, testing and actions need the write guard (this
   computer); reading the routes is open to the LAN's kiosks, as the package's files are.
 - **Install from a file:** `POST /api/packages?check=1` runs the same checks as an install and answers with the package's grants and
