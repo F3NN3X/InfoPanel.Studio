@@ -46,6 +46,14 @@ test("the strip lists themes under the preview, the arrows walk them, a click pr
   expect(await page.evaluate(() => document.activeElement?.getAttribute("data-look-card"))).toBe(ids[1]);
   await page.keyboard.press("ArrowLeft");
   expect(await page.evaluate(() => document.activeElement?.getAttribute("data-look-card"))).toBe(ids[0]);
+  // The cards are a grid: Down goes a row down, to the card under this one, and Up back.
+  const cols = await strip(page).locator("[data-look-card]").evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().top === els[0].getBoundingClientRect().top).length);
+  if (ids.length > cols) {
+    await page.keyboard.press("ArrowDown");
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("data-look-card"))).toBe(ids[cols]);
+    await page.keyboard.press("ArrowUp");
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("data-look-card"))).toBe(ids[0]);
+  }
 
   // A click previews, and the config is not touched until Enter.
   const before = JSON.stringify(await storedScreen(scratch.base));
