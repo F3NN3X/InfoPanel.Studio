@@ -9,15 +9,18 @@ import { scriptedHost } from "@/widgets/scripted/host";
 import { packages, widgetManifest } from "@/widgets/scripted/packages";
 import { LIMITS, type LogLine } from "@/widgets/scripted/protocol";
 
-/** The budget line: the median and the slowest of the last steps, and how close they come to the limit. */
+/**
+ * The budget line: the median and the slowest of the last steps, and how close they come to the budget (guest.ts `StepBudget`):
+ * a median over it is what stops a widget, a slowest near the ceiling is a runaway's warning, half the budget is a hint.
+ */
 export function budgetOf(ms: readonly number[]): { median: number; max: number; tone: "ok" | "warn" | "crit"; text: string } | undefined {
   if (!ms.length) return undefined;
   const sorted = [...ms].sort((a, b) => a - b);
   const median = sorted[Math.floor(sorted.length / 2)];
   const max = sorted[sorted.length - 1];
-  const tone = max >= LIMITS.batchMs * 0.8 ? "crit" : median >= LIMITS.batchMs * 0.25 ? "warn" : "ok";
+  const tone = median > LIMITS.perPlacementMs || max >= LIMITS.ceilingMs * 0.8 ? "crit" : median >= LIMITS.perPlacementMs * 0.5 ? "warn" : "ok";
   const r = (n: number) => (n < 1 ? n.toFixed(2) : n.toFixed(1));
-  return { median, max, tone, text: `${r(median)} ms a step (slowest ${r(max)} ms) of ${LIMITS.batchMs} ms` };
+  return { median, max, tone, text: `${r(median)} ms a step (slowest ${r(max)} ms); the budget is ${LIMITS.perPlacementMs} ms` };
 }
 
 const TONE = { ok: "text-ui-ok", warn: "text-ui-warn", crit: "text-ui-danger" } as const;

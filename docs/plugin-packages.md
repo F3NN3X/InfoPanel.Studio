@@ -214,7 +214,7 @@ verify; theme packages use `ips-package`'s, and the studio shows both in the sam
   from it, its id `recipe:<publisher>-<name>` so it never takes a stored recipe's place, and its pictures come from the package
   store. Its options are the inspector's rows, as a stored recipe's are. Stored `recipe:` widgets keep working as they are.
 - **Console.** A package widget's Data tab has a Console section: what its script and its connector wrote with `console`, why its
-  guest or connector stopped or its stylesheet was left out, and its budget (the median and slowest step against the sandbox's 50 ms).
+  guest or connector stopped or its stylesheet was left out, and its budget (the median and slowest step against the 4 ms step budget, [package-format.md](package-format.md#what-the-view-adds)).
 - **`ext:` code widgets** show a notice on the Widgets page that they are being retired; [code-widgets.md](code-widgets.md) says how
   to convert one to a widget package.
 

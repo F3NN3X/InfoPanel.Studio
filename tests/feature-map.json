@@ -548,8 +548,8 @@
       "critical": true,
       "summary": "Scripted widgets: a package's widget.js in the shared QuickJS worker, its checked UI tree drawn with the kit, and the widget bench (tools/bench/widgets.mjs) that gates it against the built-in widgets.",
       "paths": ["src/widgets/scripted/**", "src/dev/widget-bench/**", "tools/bench/**", "widgets/**"],
-      "tests": ["tests/widgets/scripted/**"],
-      "checks": ["typecheck", "unit"]
+      "tests": ["tests/widgets/scripted/**", "tests/fixtures/scripted/**", "tests/e2e/scripted-commands.spec.ts"],
+      "checks": ["typecheck", "unit", "e2e"]
     },
     {
       "id": "widgets",

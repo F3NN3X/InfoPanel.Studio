@@ -4,6 +4,7 @@
 // from its scoped widget.css (css-scope.ts).
 //
 // - No script, no event attribute, no link or form, no frame or embed, no `<use>` (it can pull in other documents).
+// - An attribute keeps `ATTR_MAX` characters, except an SVG `d` or `points` made only of numbers and path commands, kept whole.
 // - `style`: allowed properties and `--custom` properties only, never `url()`, `expression()`, `image-set()`, `@`, `\` or a comment,
 //   and `position` only `static`, `relative` or `absolute`.
 // - `src` only on `<img>`: a path inside the package (rewritten to where the app serves it), or `source:<path>` /
@@ -44,6 +45,10 @@ const EVENTS = new Set(["data-on-click", "data-on-input", "data-on-change"]);
 const HANDLER = /^[A-Za-z_$][A-Za-z0-9_$]{0,47}$/;
 const ASSET = /^(?![/\\])(?!.*\.\.)[A-Za-z0-9._/-]{1,200}\.(png|jpg|jpeg|webp|gif|svg)$/;
 const SVG_NS = "http://www.w3.org/2000/svg";
+/** The longest attribute value kept; the rest is cut. A path's `d` and a polyline's `points` are kept whole (`PATH_DATA`, `POINTS`). */
+export const ATTR_MAX = 2000;
+const PATH_DATA = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+\-\s]*$/;
+const POINTS = /^[0-9eE.,+\-\s]*$/;
 
 /** What a `style` attribute may set: layout, box, type and colour. Anything that loads, positions outside the box or animates by name is out. */
 const STYLE_PROPS = new Set([
@@ -151,7 +156,12 @@ export function sanitizeMarkup(html: string, opts: SanitizeOptions, doc: Documen
         continue;
       }
       if (/url\(|javascript:|expression\(/i.test(v)) continue;
-      made.setAttribute(attr.name, v.slice(0, 2000));
+      // a chart line's geometry is kept whole (the markup's own cap bounds it): numbers and path commands only, nothing to load
+      if (svg && ((a === "d" && PATH_DATA.test(v)) || (a === "points" && POINTS.test(v)))) {
+        made.setAttribute(attr.name, v);
+        continue;
+      }
+      made.setAttribute(attr.name, v.slice(0, ATTR_MAX));
     }
     if (name === "button" && !made.hasAttribute("type")) made.setAttribute("type", "button");
     if (name === "img") made.setAttribute("draggable", "false");
