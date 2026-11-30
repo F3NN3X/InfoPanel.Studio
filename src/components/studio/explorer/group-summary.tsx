@@ -98,10 +98,6 @@ export function GroupSummary({
           })}
         </div>
       )}
-
-      <span className="text-caption leading-[1.5] text-ui-4">
-        Select a data point to see its live value, history and which widgets use it.
-      </span>
     </div>
   );
 }

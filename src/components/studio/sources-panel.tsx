@@ -38,7 +38,6 @@ import { GroupSummary } from "./explorer/group-summary";
 import { PointInspector } from "./explorer/point-inspector";
 import { PointTable } from "./explorer/point-table";
 import { SourceTree } from "./explorer/source-tree";
-import { TypeFilters } from "./explorer/type-filters";
 import { useViewportWidth } from "./explorer/use-viewport-width";
 import { showsLive } from "./sidebar/data-api-model";
 import { placementTitle } from "./studio-modules";
@@ -68,7 +67,7 @@ interface SourcesPanelProps {
   dataApi: StatusBarData["dataApi"];
 }
 
-/** The Data sources page: the header, the sources and filters, the point table and the point detail. Toasts come from the studio's provider. */
+/** The Data sources page: the header with its filters, the sources, the point table and the point detail. Toasts come from the studio's provider. */
 export function SourcesPanel({ config, setConfig, profile, selectedZoneId, onOpenZone, onOpenAlerts, focusPointKey, dataApi }: SourcesPanelProps) {
   const toast = useToast();
   const catalog = useSensorCatalog();
@@ -254,6 +253,7 @@ export function SourcesPanel({ config, setConfig, profile, selectedZoneId, onOpe
         onQuery={setQuery}
         apiBase={apiBase}
         config={config}
+        filters={{ health, onHealth: setHealth, counts, type, onType: setType, emptyCount, hideEmpty, onHideEmpty: setHideEmpty, inUse, onInUse: setInUse }}
       />
       {loading ? (
         <div className="grid flex-1 place-items-center text-body text-ui-3">Loading data points…</div>
@@ -270,25 +270,13 @@ export function SourcesPanel({ config, setConfig, profile, selectedZoneId, onOpe
           )}
           <SourceTree
             sources={treeSources}
-            counts={counts}
             totalPoints={model.points.length}
             scope={scope}
             onScope={changeScope}
             query={treeQuery}
             onQuery={setTreeQuery}
-            health={health}
-            onHealth={setHealth}
             sourcePrefs={config.sourcePrefs}
             onPrefsChange={onPrefsChange}
-          />
-          <TypeFilters
-            type={type}
-            onType={setType}
-            emptyCount={emptyCount}
-            hideEmpty={hideEmpty}
-            onHideEmpty={setHideEmpty}
-            inUse={inUse}
-            onInUse={setInUse}
           />
         </div>
         <PointTable

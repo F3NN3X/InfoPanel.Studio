@@ -153,7 +153,7 @@ const DESTINATIONS: { id: string; label: string; target: NavTarget; hint?: strin
   { id: "gauges:older", label: "Gauges › Older versions", target: { view: "gauges", widgetsAction: "older-versions" }, hint: "the copies kept before an update; open or duplicate one" },
   { id: "gauges:where", label: "Gauges › View where they are", target: { view: "gauges", widgetsAction: "where" }, hint: "every gauge and ring on your screens" },
   { id: "infopanel", label: "InfoPanel profiles", target: { view: "infopanel" }, hint: "Screens, filtered to InfoPanel" },
-  { id: "data", label: "Data", target: { view: "data" }, hint: "sources, points, display names" },
+  { id: "data", label: "Data sources", target: { view: "data" }, hint: "sources, points, display names" },
   { id: "alerts", label: "Alerts & Island", target: { view: "alerts" } },
   { id: "alerts:rules", label: "Alerts & Island › Alerts", target: { view: "alerts", tab: "rules" } },
   { id: "alerts:island", label: "Alerts & Island › Island", target: { view: "alerts", tab: "island" }, hint: "Dynamic Island" },
