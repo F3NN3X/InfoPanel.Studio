@@ -138,6 +138,7 @@ function rolesRust(metas) {
     "// Which built-in widget's setting the server reads, and as what: `place` (the weather feed), `host` (the ping feed).",
     "",
     "/// (module id, setting key, role)",
+    "#[rustfmt::skip]",
     "pub const ROLES: &[(&str, &str, &str)] = &[",
     ...rows,
     "];",
