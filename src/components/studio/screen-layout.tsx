@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Minus, Plus, ScanLine } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { Slider } from "@/components/ui/slider-field";
-import { type Placement, type ProfileView } from "@/lib/layout";
+import type { Placement, ProfileView } from "@/lib/layout";
 import { KIOSK_EDGE_INSET, MAX_SPACING, normalizeSpacing, profileGap, profilePadding } from "@/lib/profile-grid";
 import { cn } from "@/lib/utils";
 import { FIELD, InlineRow, SegmentedRow, SelectRow, ToggleRow } from "./setting-rows";
