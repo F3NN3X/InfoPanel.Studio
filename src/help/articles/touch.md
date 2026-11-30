@@ -24,7 +24,7 @@ The panel's kiosk is a display on **Screens**, named after the panel. Which scre
 
 ## Set up touch on a display
 
-On **Screens**, each display on this PC has a **Touch** row. Press **Set up touch** and Settings › App › Touch opens the guided setup for that display. It goes step by step, and you can close it at any time: it opens again at the first step not done.
+On **Screens**, each display on this PC has a **Touch** row. Press **Set up touch** and Settings › Advanced › Touch opens the guided setup for that display. It goes step by step, and you can close it at any time: it opens again at the first step not done.
 
 1. **Turn on touch panels**, if they are off.
 2. **Pick the touchscreen.** If Windows owns it, the step shows the Zadig steps with its exact USB ID, and finishes by itself once the touchscreen is ready.
@@ -45,13 +45,13 @@ Choose it in any of these places; they set the same thing:
 
 - **Shows** on the panel's display card on Screens.
 - **Use on touch panel** in a screen's **⋯** menu, or **Show on…** in the screen's **Shown on**. The screen's card then says **On Panel 1 (touch)**.
-- **Shows** on the panel's card in Settings › App › Touch.
+- **Shows** on the panel's card in Settings › Advanced › Touch.
 
 A panel can be chosen once its kiosk has opened in InfoPanel. An older panel address with `&profile=` in it still works and pins its screen: the cards say **Pinned by its link**. Take `&profile=` out of the address in InfoPanel to choose here.
 
 ## The manual way
 
-Settings › App › Touch has every step by hand. Each panel's card starts with where it stands, such as **Ready: touches go to the kiosk on DISPLAY4**, and a **Continue setup…** button while something is missing. Below it:
+Settings › Advanced › Touch has every step by hand. Each panel's card starts with where it stands, such as **Ready: touches go to the kiosk on DISPLAY4**, and a **Continue setup…** button while something is missing. Below it:
 
 - **Shows**: the screen on the panel.
 - **Show this on the panel's display**: the four steps for InfoPanel, with the address to copy.
@@ -60,7 +60,7 @@ Settings › App › Touch has every step by hand. Each panel's card starts with
 
 **Set up a panel…** starts the guided setup for a new panel; **Add panel by hand** adds an empty one.
 
-:::open settings/touch Settings › App › Touch
+:::open settings/touch Settings › Advanced › Touch
 
 Close touch-kit's Touch Panel app first if it runs: only one app can read a touchscreen at a time.
 
@@ -77,7 +77,7 @@ Other gestures and actions go in `touch.json` (**Show touch.json** on the Touch 
 
 ## Fix touches
 
-On a ready panel's display card, the **⋯** next to **Ready** has **Identify**, **Calibrate…** and **Remove…**; each opens Settings › App › Touch and does it there.
+On a ready panel's display card, the **⋯** next to **Ready** has **Identify**, **Calibrate…** and **Remove…**; each opens Settings › Advanced › Touch and does it there.
 
 - **Identify** shows the panel's name on its screen.
 - **Pair…** shows "Touch this screen" on the panel's display; the touchscreen you touch becomes the panel's.

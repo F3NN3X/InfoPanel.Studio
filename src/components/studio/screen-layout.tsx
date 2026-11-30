@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Minus, Plus, ScanLine } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { Slider } from "@/components/ui/slider-field";
-import { SCROLL_ROW_H, type Placement, type ProfileView } from "@/lib/layout";
+import type { Placement, ProfileView } from "@/lib/layout";
 import { KIOSK_EDGE_INSET, MAX_SPACING, normalizeSpacing, profileGap, profilePadding } from "@/lib/profile-grid";
 import { cn } from "@/lib/utils";
 import { FIELD, InlineRow, SegmentedRow, SelectRow, ToggleRow } from "./setting-rows";
@@ -13,7 +13,6 @@ import { GRID_PREVIEW_BOX, GRID_REFUSED, gridPreview, parseSize, sizeChoice, siz
 type UpdateProfile = (fn: (p: ProfileView) => ProfileView, key?: string) => void;
 
 const INPUT = cn(FIELD, "h-7.5 w-full");
-const HELP = "text-pretty text-micro leading-[1.4] text-ui-4";
 
 /** A design-size pixel field: a draft that commits on Enter or blur, and only when it is a size. */
 function SizeInput({ label, value, onCommit }: { label: string; value: number; onCommit: (value: number) => void }) {
@@ -100,11 +99,6 @@ export function SizeFitSection({
         value={profile.fit}
         onChange={(fit) => patch({ fit: fit as ProfileView["fit"] })}
       />
-      <p className={HELP}>
-        {profile.fit === "fill"
-          ? "Rows stretch so the whole grid fits the screen height."
-          : `Rows stay ${SCROLL_ROW_H} px tall and the page scrolls.`}
-      </p>
     </div>
   );
 }

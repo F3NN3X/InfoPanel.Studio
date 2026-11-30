@@ -63,9 +63,17 @@ const FOCUSABLE = "button:not(:disabled), [href], input:not(:disabled), select:n
 /**
  * Scroll a target's section into view and focus its control (or the
  * section's first focusable control). False while the view has not
- * rendered it yet.
+ * rendered it yet, or while it opens a closed group that holds the target (a caption marked `data-nav-reveals`); the
+ * next attempt then finds it.
  */
 export function focusNavTarget(root: ParentNode, target: NavTarget): boolean {
+  for (const name of [target.section, target.control]) {
+    const closed = name ? root.querySelector<HTMLElement>(`[aria-expanded="false"][data-nav-reveals~="${CSS.escape(name)}"]`) : null;
+    if (closed) {
+      closed.click();
+      return false;
+    }
+  }
   const section = target.section ? root.querySelector<HTMLElement>(`[data-nav-section="${CSS.escape(target.section)}"]`) : null;
   if (target.section && !section) return false;
   const scope: ParentNode = section ?? root;

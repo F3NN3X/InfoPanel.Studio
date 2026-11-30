@@ -221,6 +221,8 @@ export function useStudioCommands({
         return void import("./screens/palette-actions").then((m) => m.copyKioskAddress(toast));
       case "screen-always-open":
         return void import("./screens/palette-actions").then((m) => m.alwaysOpen(setConfig, config, action.id, toast));
+      case "screen-settings":
+        return ui.navigateTo({ view: "screens", profileId: profile.id, section: action.section });
       case "screen-move":
         return void import("./screens/palette-actions").then((m) => m.moveScreen(setConfig, action.id, action.by));
       case "new-infopanel":

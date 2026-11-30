@@ -15,7 +15,7 @@ Two settings decide how hard the display's GPU works: **Max FPS** and **Motion**
 | Max FPS (**Frame-rate cap**) | 5, 15, 30, 60 or No limit | 60 |
 | Motion (**Animations**) | Follow system, Reduced or Full | Follow system, which follows the Windows animation setting |
 
-Each screen has its own: open **Screens**, pick the screen and use its **Performance** group. A change there is saved and reaches the kiosks at once. The same group has the rendering switches **Ring glides**, **Limit blur**, **Blur inside widgets** and **Live graph glow**. Below 60 fps the studio turns transitions off and graphs step at the data rate, so **Smooth** in Theme's Motion section does nothing on a screen capped lower or with reduced animations; Theme says which screens.
+Each screen has its own: open **Screens**, pick the screen and use its **Performance** group. A change there is saved and reaches the kiosks at once. The closed **Advanced** group under it has the rendering switches **Ring glides**, **Limit blur**, **Blur inside widgets** and **Live graph glow**. Below 60 fps the studio turns transitions off and graphs step at the data rate, so **Smooth** in Theme's Motion section does nothing on a screen capped lower or with reduced animations; Theme says which screens.
 
 - **Built-in** means the screen uses the defaults above.
 - **Changed here** means the screen set one. **Reset** in the chip's menu puts the defaults back.

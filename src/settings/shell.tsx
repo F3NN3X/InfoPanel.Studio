@@ -1,23 +1,23 @@
 import { useRef, useState } from "react";
-import { CircleHelp, ExternalLink, RotateCcw } from "lucide-react";
+import { CircleHelp, RotateCcw } from "lucide-react";
 import { SearchBox, useSearchShortcut } from "@/app-window/search-box";
 import { TitleBar as WindowTitleBar } from "@/app-window/title-bar";
 import { cn } from "@/lib/utils";
 import { settingsHelpTarget } from "@/help/context";
 import { errorText, ipc } from "./ipc";
-import { RELEASES_URL } from "./model/changelog";
 import { displayAddress, serverCard } from "./model/cards";
 import { restartText } from "./model/restart";
 import { PAGE_NAMES, searchSettings, type PageId, type SearchEntry } from "./model/search";
-import { NavGroupLabel, NavItem, PAGE_ICONS, type NavGroup } from "./nav";
+import { NavGroupLabel, NavGroupToggle, NavItem, PAGE_ICONS, type NavGroup } from "./nav";
 import { useStore } from "./store";
 import { tone } from "./ui";
 
 /** The rescue window's groups (app/settings.html): the App sections only. */
 const NAV_GROUPS: NavGroup[] = [
-  { label: "App", items: ["general", "server", "agents", "actions", "touch", "updates", "publishers"] },
+  { label: "App", items: ["general", "server", "agents", "updates"] },
   { label: "Troubleshoot", items: ["diagnostics", "logs"] },
   { label: "InfoPanel Studio", items: ["about", "changelog"] },
+  { label: "Advanced", items: ["actions", "touch", "publishers"], collapsed: true },
 ];
 
 export function TitleBar() {
@@ -35,6 +35,7 @@ export function Sidebar({ groups = NAV_GROUPS, index }: SidebarProps) {
   const { section, go, status, settings, update, lanIp, toast } = useStore();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const [opened, setOpened] = useState<readonly string[]>([]);
   const input = useRef<HTMLInputElement>(null);
   const results = searchSettings<PageId>(query, index);
 
@@ -103,42 +104,41 @@ export function Sidebar({ groups = NAV_GROUPS, index }: SidebarProps) {
           </>
         ) : (
           <nav aria-label="Settings sections" className="contents">
-            {groups.map((group) => (
-              <div key={group.label} className="contents">
-                <NavGroupLabel>{group.label}</NavGroupLabel>
-                {group.items.map((id) => (
-                  <NavItem
-                    key={id}
-                    id={id}
-                    on={section === id}
-                    onClick={() => go(id)}
-                    status={id === "server" ? card.title : id === "diagnostics" && settings.debug ? "Debug is on" : id === "updates" && updateBadge ? "Update available" : undefined}
-                  >
-                    {id === "server" && <span aria-hidden="true" className={cn("h-1.75 w-1.75 rounded-full", t.dot)} />}
-                    {id === "diagnostics" && settings.debug && <span aria-hidden="true" className="h-1.75 w-1.75 rounded-full bg-s-amber" />}
-                    {id === "updates" && updateBadge && (
-                      <span aria-hidden="true" className="rounded-full bg-s-accent/18 px-1.5 py-px text-micro font-medium text-s-accent-text">
-                        1
-                      </span>
-                    )}
-                  </NavItem>
-                ))}
-              </div>
-            ))}
-            {/* The system browser opens it, as every link in the Settings window does. */}
-            <a
-              href={RELEASES_URL}
-              rel="noopener noreferrer"
-              onClick={(e) => {
-                e.preventDefault();
-                void ipc.openExternal(RELEASES_URL).catch((err) => toast(errorText(err), true));
-              }}
-              title="Releases on GitHub"
-              className="flex h-(--ui-h-field) w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-body font-medium text-s-t2 no-underline hover:bg-s-nav-hover rail:justify-center rail:px-0"
-            >
-              <ExternalLink className="h-4.5 w-4.5 text-s-dim" />
-              <span className="flex-1 rail:sr-only">Releases on GitHub</span>
-            </a>
+            {groups.map((group) => {
+              // A closed group opens from its label, and by itself while one of its pages is on show.
+              const open = !group.collapsed || opened.includes(group.label) || group.items.includes(section);
+              return (
+                <div key={group.label} className="contents">
+                  {group.collapsed ? (
+                    <NavGroupToggle open={open} onToggle={() => setOpened((o) => (o.includes(group.label) ? o.filter((l) => l !== group.label) : [...o, group.label]))}>
+                      {group.label}
+                    </NavGroupToggle>
+                  ) : (
+                    <NavGroupLabel>{group.label}</NavGroupLabel>
+                  )}
+                  {/* The narrow rail has no labels to open a group from, so it shows every page. */}
+                  <div className={cn("contents", !open && "hidden rail:contents")}>
+                    {group.items.map((id) => (
+                      <NavItem
+                        key={id}
+                        id={id}
+                        on={section === id}
+                        onClick={() => go(id)}
+                        status={id === "server" ? card.title : id === "diagnostics" && settings.debug ? "Debug is on" : id === "updates" && updateBadge ? "Update available" : undefined}
+                      >
+                        {id === "server" && <span aria-hidden="true" className={cn("h-1.75 w-1.75 rounded-full", t.dot)} />}
+                        {id === "diagnostics" && settings.debug && <span aria-hidden="true" className="h-1.75 w-1.75 rounded-full bg-s-amber" />}
+                        {id === "updates" && updateBadge && (
+                          <span aria-hidden="true" className="rounded-full bg-s-accent/18 px-1.5 py-px text-micro font-medium text-s-accent-text">
+                            1
+                          </span>
+                        )}
+                      </NavItem>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
           </nav>
         )}
       </div>

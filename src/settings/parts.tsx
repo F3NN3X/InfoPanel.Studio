@@ -1,9 +1,10 @@
-import type { KeyboardEvent, ReactNode } from "react";
+import { useContext, useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
 import { SelectField } from "@/components/ui/field";
 import { SettingCard, SettingRow } from "@/components/ui/setting-row";
 import { Toggle } from "@/components/ui/toggle";
 import { cn } from "@/lib/utils";
-import { useFound } from "./found";
+import { FoundContext, useFound } from "./found";
 
 /*
  * What the settings pages add to the shared controls in components/ui: the row and card that search can jump to, the
@@ -110,5 +111,29 @@ export function PageColumn({ title, subtitle, wide, children }: PageColumnProps)
       </div>
       <div className={cn("flex min-w-0 flex-col gap-7", !wide && "max-w-195")}>{children}</div>
     </div>
+  );
+}
+
+/**
+ * A card of rows that starts closed (Memory, Crash recovery). A jump from search to one of its `rows` (their ids) opens
+ * it first, and it stays open.
+ */
+export function Fold({ title, rows, children }: { title: string; rows: readonly string[]; children: ReactNode }) {
+  const found = useContext(FoundContext);
+  const hit = found !== null && rows.includes(found.row);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (hit) setOpen(true);
+  }, [hit]);
+  return (
+    <Card>
+      <details open={open || hit} onToggle={(e) => setOpen(e.currentTarget.open)} className="group">
+        <summary className="flex cursor-pointer list-none items-center gap-1.5 px-4.5 py-3.5 text-body font-medium">
+          <ChevronRight className="h-4 w-4 text-s-dim transition-transform group-open:rotate-90" />
+          {title}
+        </summary>
+        <div className="divide-y divide-s-divider border-t border-s-divider">{children}</div>
+      </details>
+    </Card>
   );
 }

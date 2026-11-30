@@ -6,7 +6,7 @@ import { Toggle } from "@/components/ui/toggle";
 import type { ControlDisplay, ControlKiosk } from "@/lib/control";
 import { resolveGeneral } from "@/lib/general";
 import { valueText } from "@/lib/inheritance";
-import type { DashboardConfig, MonitorProfile, PageRotate, ProfileView } from "@/lib/layout";
+import { SCROLL_ROW_H, type DashboardConfig, type MonitorProfile, type PageRotate, type ProfileView } from "@/lib/layout";
 import { isFreePage } from "@/lib/free-pages";
 import { IDLE_DIM_MINUTES, type ScreenPerformance } from "@/lib/performance";
 import { FX_LEVELS, type FxLevel } from "@/looks/pack-json";
@@ -18,6 +18,8 @@ import { AutoSwitchField } from "./screens/auto-switch-field";
 import { ScreenThumb } from "./screens/screen-thumb";
 import type { ShowOnTarget } from "./screens/display-model";
 import { ShownOn } from "./screens/shown-on";
+import { ContextTip } from "./context-tip";
+import { SCREEN_ADVANCED_TIP_KEY, SCREEN_PERF_TIP_KEY, SCREEN_SIZE_TIP_KEY } from "./quick-tips";
 import { GridSection, SizeFitSection } from "./screen-layout";
 import { ScreenPages } from "./screen-pages";
 import { screenMeta } from "./screens-model";
@@ -64,15 +66,16 @@ const LABEL = "text-caption font-medium text-ui-2";
 
 /**
  * A group of the detail panel: a mono caption (and what sits at its end), then its rows. A `collapsible` group opens
- * and closes from its caption (`open` is where it starts).
+ * and closes from its caption (`open` is where it starts). A collapsible caption lists what it holds in
+ * `data-nav-reveals`, so a jump to a row inside it opens it first (`focusNavTarget`). `nested` is a fold inside a group.
  */
-function Group({ id, label, end, collapsible, open = true, children }: { id: string; label: string; end?: ReactNode; collapsible?: boolean; open?: boolean; children: ReactNode }) {
+function Group({ id, label, end, collapsible, open = true, nested, reveals = [], children }: { id: string; label: string; end?: ReactNode; collapsible?: boolean; open?: boolean; nested?: boolean; reveals?: readonly string[]; children: ReactNode }) {
   const [shown, setShown] = useState(open);
   return (
-    <section data-nav-section={id} className="flex flex-col gap-2 border-b border-ui-subtle px-3.5 py-3">
+    <section data-nav-section={id} className={cn("flex flex-col gap-2", !nested && "border-b border-ui-subtle px-3.5 py-3")}>
       <div className="flex min-h-5 items-center gap-2">
         {collapsible ? (
-          <button type="button" aria-expanded={shown} onClick={() => setShown(!shown)} className={cn(LABEL, "flex flex-1 items-center gap-1 rounded-sm text-left hover:text-ui-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent")}>
+          <button type="button" aria-expanded={shown} data-nav-reveals={[id, ...reveals].join(" ")} onClick={() => setShown(!shown)} className={cn(LABEL, "flex flex-1 items-center gap-1 rounded-sm text-left hover:text-ui-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent")}>
             <ChevronRight className={cn("h-3 w-3 shrink-0 transition-transform", shown && "rotate-90")} aria-hidden />
             {label}
           </button>
@@ -191,31 +194,40 @@ export function ScreenDetail({
               : undefined
           }
         />
+        <div className="-mx-3.5">
+          <ContextTip
+            text={`Fill stretches the rows so the whole grid fits the screen height. Scroll keeps rows ${SCROLL_ROW_H} px tall and the page scrolls.`}
+            storageKey={SCREEN_SIZE_TIP_KEY}
+          />
+        </div>
+        <Group id="grid" label="Grid" nested collapsible open={false}>
+          <GridSection
+            profile={profile}
+            updateProfile={updateProfile}
+            otherZones={stored.pages.filter((pg) => pg.id !== profile.pageId).flatMap((pg) => pg.placements)}
+          />
+        </Group>
       </Group>
 
-      <Group id="grid" label="Grid" collapsible open={false}>
-        <GridSection
-          profile={profile}
-          updateProfile={updateProfile}
-          otherZones={stored.pages.filter((pg) => pg.id !== profile.pageId).flatMap((pg) => pg.placements)}
-        />
-      </Group>
-
-      <Group id="rotation" label="Rotation">
-        <InlineRow label="Rotate pages">
-          <Toggle checked={rotate?.enabled ?? false} onChange={(enabled) => onRotate({ enabled })} label="Rotate pages" className="[&>span]:bg-ui-1" />
-        </InlineRow>
-        <InlineRow label="Every" hint="Seconds between pages, 3 to 3600. A touch or a remote page switch pauses it for 30 s.">
-          <SecondsInput value={rotate?.seconds ?? ROTATE_DEFAULT_SECONDS} onCommit={(seconds) => onRotate({ seconds })} />
-        </InlineRow>
-        <LinkRow note="Pause it for now from" link="Live" onNavigate={onOpenLive} />
-      </Group>
-
-      <Group id="auto-switch" label="Switch with the app in front">
-        <AutoSwitchField
-          value={stored.autoSwitch}
-          onCommit={(autoSwitch) => setConfig((c) => ({ ...c, profiles: c.profiles.map((p) => (p.id === stored.id ? { ...p, autoSwitch } : p)) }), "profile:autoSwitch")}
-        />
+      <Group
+        id="pages"
+        label="Pages"
+        end={
+          <button type="button" onClick={onAddPage} className="rounded-sm text-micro text-ui-accent-text hover:underline">
+            + Add page
+          </button>
+        }
+      >
+        <div data-nav-section="rotation" className="flex flex-col gap-2">
+          <InlineRow label="Rotate pages">
+            <Toggle checked={rotate?.enabled ?? false} onChange={(enabled) => onRotate({ enabled })} label="Rotate pages" className="[&>span]:bg-ui-1" />
+          </InlineRow>
+          <InlineRow label="Every" hint="Seconds between pages, 3 to 3600. A touch or a remote page switch pauses it for 30 s.">
+            <SecondsInput value={rotate?.seconds ?? ROTATE_DEFAULT_SECONDS} onCommit={(seconds) => onRotate({ seconds })} />
+          </InlineRow>
+          <LinkRow note="Pause it for now from" link="Live" onNavigate={onOpenLive} />
+        </div>
+        <ScreenPages pages={stored.pages} rotate={rotate} onMove={onMovePage} onRotate={onRotate} onOpen={onOpenPage} />
       </Group>
 
       <Group
@@ -236,7 +248,7 @@ export function ScreenDetail({
         <div data-nav-control="fps">
           <SegmentedRow
             label="Frame-rate cap"
-            hint="The most frames a second animations redraw. Lower uses less CPU and GPU; the kiosk URL's &fps= overrides it. Below 60 fps transitions are off and graphs step at the data rate."
+            hint="The most frames a second animations redraw. Lower uses less CPU and GPU."
             options={FPS_OPTIONS}
             value={String(perf.maxFps)}
             onChange={(v) => onPerformance({ maxFps: v === "60" ? undefined : Number(v) })}
@@ -244,55 +256,51 @@ export function ScreenDetail({
         </div>
         <SegmentedRow
           label="Animations"
-          hint="Reduced disables animations: a background video shows its poster, meters and waveforms are calm. Follow system uses the operating system's setting."
           options={MOTION_OPTIONS}
           value={perf.motion}
           onChange={(v) => onPerformance({ motion: v === "system" ? undefined : (v as NonNullable<ScreenPerformance["motion"]>) })}
         />
-        <ToggleRow
-          label="Ring glides"
-          hint="Rings ease to each new reading. Off: they step, which lets the page rest between readings."
-          value={perf.ringGlide}
-          onChange={(on) => onPerformance({ ringGlide: on ? true : undefined })}
-        />
-        <ToggleRow
-          label="Limit blur"
-          hint="Caps widget blur at 12 px. Large blurs cost far more to draw; on a solid background blur is skipped anyway."
-          value={perf.blurLimit}
-          onChange={(on) => onPerformance({ blurLimit: on ? undefined : false })}
-        />
-        <ToggleRow
-          label="Blur inside widgets"
-          hint="Small badges and cards inside a widget blur what's behind them. Off: they keep their tint."
-          value={perf.innerBlur}
-          onChange={(on) => onPerformance({ innerBlur: on ? true : undefined })}
-        />
-        <ToggleRow
-          label="Live graph glow"
-          hint="A graph's glow is a filter redrawn with the line. Off: a static glow drawn under the line."
-          value={perf.liveGlow}
-          onChange={(on) => onPerformance({ liveGlow: on ? true : undefined })}
-        />
-        <ToggleRow
-          label="Pixel shift"
-          hint="Burn-in protection for an always-on panel: a theme pack that needs it moves its page art about 1 px every few minutes, also with Max FPS under 60 or reduced motion. Widgets never move."
-          value={perf.pixelShift}
-          onChange={(on) => onPerformance({ pixelShift: on ? true : undefined })}
-        />
+        <div className="-mx-3.5">
+          <ContextTip
+            text="Reduced turns animations off: a background video shows its poster, meters and waveforms stay calm. Follow system uses the operating system's setting. Below 60 fps transitions are off and graphs step at the data rate. The kiosk URL's &fps= overrides the cap."
+            storageKey={SCREEN_PERF_TIP_KEY}
+          />
+        </div>
+      </Group>
+
+      <Group id="advanced" label="Advanced" collapsible open={false} reveals={["auto-switch", "pixel-shift"]}>
+        <div data-nav-section="auto-switch" className="flex flex-col gap-2">
+          <span className={LABEL}>Switch with the app in front</span>
+          <AutoSwitchField
+            value={stored.autoSwitch}
+            onCommit={(autoSwitch) => setConfig((c) => ({ ...c, profiles: c.profiles.map((p) => (p.id === stored.id ? { ...p, autoSwitch } : p)) }), "profile:autoSwitch")}
+          />
+        </div>
+        <ToggleRow label="Ring glides" value={perf.ringGlide} onChange={(on) => onPerformance({ ringGlide: on ? true : undefined })} />
+        <ToggleRow label="Limit blur" value={perf.blurLimit} onChange={(on) => onPerformance({ blurLimit: on ? undefined : false })} />
+        <ToggleRow label="Blur inside widgets" value={perf.innerBlur} onChange={(on) => onPerformance({ innerBlur: on ? true : undefined })} />
+        <ToggleRow label="Live graph glow" value={perf.liveGlow} onChange={(on) => onPerformance({ liveGlow: on ? true : undefined })} />
+        <div data-nav-control="pixel-shift">
+          <ToggleRow label="Pixel shift" value={perf.pixelShift} onChange={(on) => onPerformance({ pixelShift: on ? true : undefined })} />
+        </div>
         <SegmentedRow
           label="Idle dim"
-          hint="Dims a theme pack's page art after this many minutes without a touch, key or mouse move; widgets stay. A display with no input device dims that long after it loads."
           options={IDLE_DIM_OPTIONS}
           value={String(perf.idleDim)}
           onChange={(v) => onPerformance({ idleDim: v === "0" ? undefined : Number(v) })}
         />
         <SegmentedRow
           label="Effects"
-          hint="How much of a theme pack's scanlines, glitch and flicker it draws, and the motion it gives the widgets' text and cards. Calm keeps them still or drops them, and plays a pack's motion only as a card or reading arrives; Off draws none. Follow system is Off with reduced animations, else Full; below 60 fps Full draws as Calm and a pack's motion stops."
           options={FX_OPTIONS}
           value={perf.fx ?? "system"}
           onChange={(v) => onPerformance({ fx: v === "system" ? undefined : (v as FxLevel) })}
         />
+        <div className="-mx-3.5">
+          <ContextTip
+            text="Ring glides: rings ease to each reading; off, they step. Limit blur caps widget blur at 12 px. Live graph glow: off, a static glow sits under the line. Pixel shift is burn-in protection: a theme pack that needs it moves its page art about 1 px every few minutes. Idle dim dims a theme pack's page art after minutes without input. Effects sets how much of a pack's scanlines, glitch and flicker it draws; Follow system is Off with reduced animations, else Full."
+            storageKey={SCREEN_ADVANCED_TIP_KEY}
+          />
+        </div>
       </Group>
 
       <Group id="linked" label="Edited elsewhere">
@@ -308,18 +316,6 @@ export function ScreenDetail({
           link="Alerts & Island"
           onNavigate={() => navigateTo({ view: "alerts", tab: "island" })}
         />
-      </Group>
-
-      <Group
-        id="pages"
-        label="Pages: order and rotation"
-        end={
-          <button type="button" onClick={onAddPage} className="rounded-sm text-micro text-ui-accent-text hover:underline">
-            + Add page
-          </button>
-        }
-      >
-        <ScreenPages pages={stored.pages} rotate={rotate} onMove={onMovePage} onRotate={onRotate} onOpen={onOpenPage} />
       </Group>
     </aside>
   );

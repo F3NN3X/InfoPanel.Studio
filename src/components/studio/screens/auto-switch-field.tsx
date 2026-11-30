@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { FIELD, StackRow } from "../setting-rows";
 
 const HINT =
-  "While one of these programs is in front on this PC, its panel switches to this screen, chosen among the screens of the same size. Empty: off. Hold the profile chip on the panel to lock a screen or pause switching.";
+  "While one of these is in front, its panel switches to this screen. Empty is off.";
 
 /**
  * A screen's auto-switch rules (P4, decision 7): the program names, comma separated. A draft that commits on Enter or
