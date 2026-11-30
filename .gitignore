@@ -37,3 +37,5 @@ lab/infopanel/gauges/
 lab/infopanel/asset-store/
 lab/infopanel/tools/*/bin/
 lab/infopanel/tools/*/obj/
+# ips-package's command line: a global `bin/` ignore once kept it out of the repo
+!src-tauri/crates/ips-package/src/bin/

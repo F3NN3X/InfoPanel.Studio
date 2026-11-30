@@ -6,6 +6,10 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ## [Unreleased]
 
+### Added
+
+- **For contributors: the package format.** Groundwork for widget and theme plugins that users can build, share and publish through Themely. `docs/package-format.md` defines `widget.json` and `theme.json`, the archive rules, grants, publisher and Themely signatures and the signed catalog. The new `ips-package` crate is the one checker for all of it, with a command line (`check`, `pack`, `verify`, `diff`, `catalog`). `tools/packages/sign.mjs` is a JavaScript signer that the crate's tests hold to the same bytes. `docs/plugin-packages.md` records the design: built-in widgets stay in-process, other people's widget code runs in a QuickJS guest rather than an iframe, and Themely is the marketplace. Nothing in the app reads packages yet.
+
 ## [1.4.0-beta.3] - 2026-11-30
 
 ### Added

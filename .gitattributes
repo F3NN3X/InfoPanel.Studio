@@ -16,3 +16,5 @@ tools/parity/*.mjs text eol=lf
 tests/fixtures/recipes/** -text
 # The signed widget fixtures are hashed and signed byte for byte (Phase 6a; FORMAT.md §17): never converted.
 tests/fixtures/widgets/** -text
+# The signed package fixtures (tests/fixtures/packages, tools/packages/fixtures.mjs) are hashed and signed byte for byte: never converted.
+tests/fixtures/packages/** -text

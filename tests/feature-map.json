@@ -106,6 +106,11 @@
       "cwd": "src-tauri",
       "when": "the dashboard server and the agent hooks (runs on every platform); includes the parity tests over tests/fixtures/parity"
     },
+    "cargo-package": {
+      "lane": "cargo", "cmd": "cargo test -p ips-package && cargo clippy -p ips-package --all-targets -- -D warnings",
+      "cwd": "src-tauri",
+      "when": "the package format crate (docs/package-format.md) and its signed fixtures, made in JavaScript by tools/packages; runs on every platform"
+    },
     "cargo-battery": {
       "lane": "cargo", "cmd": "cargo test -p ips-battery && cargo clippy -p ips-battery --all-targets -- -D warnings",
       "cwd": "src-tauri",
@@ -523,6 +528,14 @@
       ],
       "checks": ["typecheck", "unit"],
       "note": "Widely imported: `vitest related` on ticker.ts pulls in about half the suite. That is expected."
+    },
+    {
+      "id": "packages",
+      "critical": true,
+      "summary": "The package format: widget.json and theme.json, archives, grants, signatures and the Themely catalog (the ips-package crate, its CLI and the JavaScript signer).",
+      "paths": ["src-tauri/crates/ips-package/**", "tools/packages/**", "docs/package-format.md"],
+      "tests": ["tests/fixtures/packages/**"],
+      "checks": ["cargo-package", "cargo-server"]
     },
     {
       "id": "widgets",

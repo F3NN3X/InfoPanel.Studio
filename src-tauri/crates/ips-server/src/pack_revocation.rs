@@ -6,7 +6,8 @@
 //   `DOMAIN` and the list as canonical JSON. `version` only rises (an older list is a rollback and is refused); a list past its
 //   `expires` is refused too, so a frozen copy cannot be replayed for ever.
 // - The server fetches it once a day through the guarded client, pinned to `HOSTS` (as the weather source), sending only the
-//   request. `URL` stays `None`, so nothing is fetched, until the owner sets it up; `PACK_REVOCATION=off` turns the fetch off.
+//   request. `URL` is Themely's API (docs/package-format.md); nothing is fetched until Themely's pack key is set up as well
+//   (pack_trust.rs; a debug build's test key never fetches it), and `PACK_REVOCATION=off` turns the fetch off.
 // - The last good list is kept in DATA_DIR/pack-revocation.json with when it was last confirmed, and is checked again on every
 //   read. While the fetch is on and no list has been confirmed for `STALE_AFTER`, the list is stale: the scripts of packs that
 //   are not built in stop (pack_scripts.rs); a pack's declarative parts are not affected.
@@ -25,8 +26,8 @@ use crate::widget_sign::{self, Key};
 
 /// What the signed list's bytes start with.
 pub const DOMAIN: &[u8] = b"infopanel-studio pack revocations 1\n";
-/// Where Themely publishes the list, and the only host the fetch may reach; `None` until the owner sets it up.
-pub const URL: Option<&str> = None;
+/// Where Themely publishes the list, and the only host the fetch may reach. The fetch also needs Themely's pack key.
+pub const URL: Option<&str> = Some("https://themely.dev/api/v1/revoked.json");
 pub const HOSTS: [&str; 1] = ["themely.dev"];
 pub const FILE: &str = "pack-revocation.json";
 const EVERY: Duration = Duration::from_secs(24 * 3600);
@@ -98,7 +99,11 @@ impl Revocations {
     /// The keeper of `data_dir`. The fetch is on when `URL` is set, Themely's key is, and `PACK_REVOCATION` is not off.
     pub fn new(data_dir: &Path, themely: Option<Key>) -> Self {
         let on = !matches!(std::env::var("PACK_REVOCATION").ok().as_deref(), Some("off" | "0"));
-        let fetch = URL.filter(|_| on && themely.is_some()).and_then(|u| Some((url::Url::parse(u).ok()?, GuardedClient::new(true).ok()?)));
+        // A debug build's test key (PACK_THEMELY_TEST_KEY) never fetches Themely's real list: that list is signed with the real key.
+        let test_key = cfg!(debug_assertions) && crate::env::non_empty("PACK_THEMELY_TEST_KEY").is_some();
+        let fetch = URL
+            .filter(|_| on && themely.is_some() && !test_key)
+            .and_then(|u| Some((url::Url::parse(u).ok()?, GuardedClient::new(true).ok()?)));
         Self::with(data_dir, themely, fetch)
     }
 
@@ -253,10 +258,11 @@ mod tests {
     }
 
     #[test]
-    fn the_fetch_is_off_until_the_owner_sets_the_url() {
-        assert!(URL.is_none());
+    fn the_list_comes_from_themelys_api_and_only_with_its_key() {
+        let url = url::Url::parse(URL.unwrap()).unwrap();
+        assert_eq!((url.scheme(), url.host_str(), url.path()), ("https", Some(HOSTS[0]), "/api/v1/revoked.json"));
         let dir = tempfile::tempdir().unwrap();
-        assert!(!Revocations::new(dir.path(), Some(Signer::new(2).key())).fetching());
+        assert!(!Revocations::new(dir.path(), None).fetching(), "no Themely key: no fetch");
         assert!(!dir.path().join(FILE).exists(), "nothing written while off");
     }
 }

@@ -1,0 +1,16 @@
+{
+  "statement": {
+    "kind": "widget",
+    "packageId": "plugin.test.gpu-temps",
+    "version": "1.0.0",
+    "manifestSha256": "c0dd8ee104d5f2486b25f90c1a982aab9bed58d17f80cf7bf9a4119f515ea959",
+    "grantsHash": "e9cd5707c2df7508bbe62a36a67aa0cd7b20206368f9aa8a5c654cb1a5d7af27",
+    "publisherKeyId": "6DA7AFC0E2929A2E",
+    "checksVersion": 1,
+    "reviewLevel": "reviewed",
+    "sourceHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "issuedAt": "2026-12-01T12:00:00Z"
+  },
+  "publisherKey": "RWQumpLiwK+nbQsBetuw8py79uChn8pworRP1NvznFU2yuICxQpLJ+G4",
+  "minisign": "untrusted comment: signature from minisign secret key 83756490C54EDFF4\nRUT0307FkGR1gxj1k54D2l8HaXC7q/Xs1HBqmHdxS/utlxSyqqU5QCvcL0oEo1lb4/UsJF/xcqVEjziy/NMS/jgQb5zZW3kODw0=\ntrusted comment: plugin.test.gpu-temps 1.0.0 reviewed\nyGFNA3NWfWrmP1OWzy5y45UAM1/1Tbx8b5sEVHGdRSYm6Mtb2UK079PQA1TGgomT/aJcgbHubNKDTr/RR9w5Cg==\n"
+}
