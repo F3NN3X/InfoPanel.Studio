@@ -504,7 +504,7 @@ async fn a_connector_reaches_only_its_hosts_and_its_errors_are_said() {
         ),
         ("plugin.test.throws", r#"throw new Error("broken on purpose");"#, "broken on purpose"),
         ("plugin.test.spins", r#"for (;;) {}"#, "interrupted"),
-        ("plugin.test.greedy", r#"var a = []; for (;;) a.push(new Array(1024).join("x") + a.length);"#, "out of memory"),
+        ("plugin.test.greedy", r#"var a = []; for (;;) a.push(new Array(200000).fill(a.length));"#, "out of memory"),
     ];
     for (id, script, expect) in cases {
         assert_eq!(send(s.port, "POST", "/api/packages", &WRITE, &connector_package(id, script).to_string()).await.status, 200, "{id}");
@@ -518,5 +518,115 @@ async fn a_connector_reaches_only_its_hosts_and_its_errors_are_said() {
         .await;
         assert!(routes.to_string().contains(expect), "{id}: {routes}");
     }
+    s.stop().await;
+}
+
+/// A TLS server for 127.0.0.1 whose certificate a test CA signed (tests/fixtures/tls): answers every request with `{"ok":true}`.
+async fn tls_stand_in() -> u16 {
+    use tokio_rustls::rustls::pki_types::pem::PemObject;
+    use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer};
+    let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
+    let certs = vec![CertificateDer::from_pem_slice(include_bytes!("fixtures/tls/server.pem")).unwrap()];
+    let key = PrivateKeyDer::from_pem_slice(include_bytes!("fixtures/tls/server.key")).unwrap();
+    let config = tokio_rustls::rustls::ServerConfig::builder().with_no_client_auth().with_single_cert(certs, key).unwrap();
+    let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        loop {
+            let Ok((stream, _)) = listener.accept().await else { break };
+            let acceptor = acceptor.clone();
+            tokio::spawn(async move {
+                let Ok(mut tls) = acceptor.accept(stream).await else { return };
+                let mut buf = vec![0u8; 16384];
+                let _ = tls.read(&mut buf).await;
+                let body = r#"{"ok":true}"#;
+                let reply = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = tls.write_all(reply.as_bytes()).await;
+                let _ = tls.shutdown().await;
+            });
+        }
+    });
+    port
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_connection_trusts_the_certificate_its_user_saved_and_no_other() {
+    let s = start().await;
+    let port = tls_stand_in().await;
+    let id = "plugin.test.pinned";
+    let manifest = json!({
+        "apiVersion": 1, "id": id, "title": "Pinned", "version": "1.0.0",
+        "view": { "script": "widget.js" }, "size": { "default": [2, 1], "min": [1, 1] },
+        "sources": { "auth": "bearer", "address": "origin" },
+        "data": [{ "id": "status", "path": "status", "every": 2 }]
+    });
+    let file = |path: &str, text: &str| json!({ "path": path, "data": STANDARD.encode(text) });
+    let pkg = json!({ "files": [file("widget.json", &manifest.to_string()), file("widget.js", "widget.define({ view: () => h('text', null, 'x') });\n")] });
+    assert_eq!(send(s.port, "POST", "/api/packages", &WRITE, &pkg.to_string()).await.status, 200);
+    let address = format!("https://127.0.0.1:{port}");
+    let save = |extra: Value| {
+        let mut c = json!({ "package": id, "address": address, "credential": "a-long-enough-key" });
+        c.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        c.to_string()
+    };
+
+    let bad = send(s.port, "POST", "/api/connections", &WRITE, &save(json!({ "ca": "not a certificate" }))).await;
+    assert_eq!(bad.status, 400, "a certificate that isn't PEM is refused");
+
+    // no certificate saved: the server's own CA is nobody's, so the request fails
+    let cid = parsed(&send(s.port, "POST", "/api/connections", &WRITE, &save(json!({}))).await)["id"].as_str().unwrap().to_string();
+    let plain = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await);
+    assert_eq!(plain["routes"]["status"]["ok"], false, "{plain}");
+
+    // another CA: still refused
+    let other = include_str!("fixtures/tls/other-ca.pem");
+    send(s.port, "POST", "/api/connections", &WRITE, &save(json!({ "id": cid, "ca": other }))).await;
+    tokio::time::sleep(Duration::from_millis(2100)).await;
+    let wrong = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await);
+    assert_eq!(wrong["routes"]["status"]["ok"], false, "{wrong}");
+
+    // its own CA: trusted, and the certificate is kept on a save that sends none
+    let ca = include_str!("fixtures/tls/ca.pem");
+    send(s.port, "POST", "/api/connections", &WRITE, &save(json!({ "id": cid, "ca": ca }))).await;
+    tokio::time::sleep(Duration::from_millis(2100)).await;
+    let pinned = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await);
+    assert_eq!(pinned["routes"]["status"]["json"]["ok"], true, "{pinned}");
+    send(s.port, "POST", "/api/connections", &WRITE, &save(json!({ "id": cid }))).await;
+    let list = parsed(&get(s.port, &format!("/api/connections?package={id}")).await);
+    assert!(list[0]["ca"].as_str().is_some_and(|c| c.contains("BEGIN CERTIFICATE")), "{list}");
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn a_refused_sign_in_waits_before_the_next_and_a_save_lets_it_try_at_once() {
+    let s = start().await;
+    let logins = Arc::new(Mutex::new(0));
+    let port = login_stand_in(Arc::clone(&logins)).await;
+    let id = "plugin.test.backoff-login";
+    assert_eq!(send(s.port, "POST", "/api/packages", &WRITE, &login_package(id, json!("cookie")).to_string()).await.status, 200);
+    let conn = |credential: &str, cid: Option<&str>| {
+        let mut c = json!({ "package": id, "address": format!("http://127.0.0.1:{port}"), "username": "admin", "credential": credential });
+        if let Some(cid) = cid {
+            c["id"] = json!(cid);
+        }
+        c.to_string()
+    };
+    let cid =
+        parsed(&send(s.port, "POST", "/api/connections", &WRITE, &conn("wrong-password", None)).await)["id"].as_str().unwrap().to_string();
+    let first = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await);
+    assert_eq!(first["routes"]["status"]["ok"], false, "{first}");
+    tokio::time::sleep(Duration::from_millis(2100)).await;
+    let waiting = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await);
+    assert!(waiting["routes"]["status"]["error"].as_str().is_some_and(|e| e.contains("trying again in")), "it waits: {waiting}");
+
+    // the right password, saved: it signs in at once
+    send(s.port, "POST", "/api/connections", &WRITE, &conn("hunter2-long", Some(&cid))).await;
+    let fixed = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await);
+    assert_eq!(fixed["routes"]["status"]["json"]["via"], "cookie", "{fixed}");
+    assert_eq!(*logins.lock().unwrap(), 1);
     s.stop().await;
 }

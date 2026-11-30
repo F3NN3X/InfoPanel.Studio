@@ -216,7 +216,8 @@ impl Connections {
     pub fn new(data_dir: &std::path::Path) -> Self {
         // the user's own servers are usually on the LAN or this computer: any address, but only the one each connection names
         let client = Arc::new(GuardedClient::with(guarded_net::os_lookup(), std::sync::Arc::new(|_| false)).expect("a client"));
-        let lenient = Arc::new(GuardedClient::with_own_certificates(guarded_net::os_lookup(), std::sync::Arc::new(|_| false)).expect("a client"));
+        let lenient =
+            Arc::new(GuardedClient::with_own_certificates(guarded_net::os_lookup(), std::sync::Arc::new(|_| false)).expect("a client"));
         Self {
             file: data_dir.join("connections.json"),
             secrets: data_dir.join("connections-secrets.json"),
@@ -688,7 +689,10 @@ async fn handle_save(app: &App, req: &mut Req) -> std::io::Result<Response<Body>
     let ca = match b.get("ca") {
         Some(Value::String(pem)) if !pem.trim().is_empty() => {
             let pem = pem.trim().to_string();
-            if pem.len() > 16 * 1024 || !pem.contains("-----BEGIN CERTIFICATE-----") || reqwest::Certificate::from_pem(pem.as_bytes()).is_err() {
+            if pem.len() > 16 * 1024
+                || !pem.contains("-----BEGIN CERTIFICATE-----")
+                || reqwest::Certificate::from_pem(pem.as_bytes()).is_err()
+            {
                 return Ok(error(400, "the certificate isn't a PEM certificate (-----BEGIN CERTIFICATE-----)"));
             }
             Some(pem)
