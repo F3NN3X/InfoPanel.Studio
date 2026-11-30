@@ -762,8 +762,7 @@ mod tests {
             "allow-save-binary-file",
             "allow-report-metrics",
             "allow-flush-done",
-        ]
-        {
+        ] {
             assert!(!SETTINGS_PERMISSIONS.contains(&command), "{command} is granted to the settings window");
         }
     }
