@@ -710,3 +710,33 @@ async fn a_video_node_plays_the_streams_and_media_its_manifest_names_and_nothing
     }
     s.stop().await;
 }
+
+/// A connector reads its connection as it is saved now: an edit (here its address) applies to its next request, without a restart.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_connector_follows_an_edit_of_its_connection() {
+    let s = start().await;
+    let (first, second) = (Arc::new(Mutex::new(Vec::new())), Arc::new(Mutex::new(Vec::new())));
+    let (a, b) = (stand_in(Arc::clone(&first)).await, stand_in(Arc::clone(&second)).await);
+    let id = "plugin.test.follows";
+    let script = r#"setInterval(async () => { try { const r = await fetch("api2/json/nodes"); connector.emit({ status: r.status }); } catch (e) { connector.emit({ error: String(e) }); } }, 200);"#;
+    assert_eq!(send(s.port, "POST", "/api/packages", &WRITE, &connector_package(id, script).to_string()).await.status, 200);
+    let conn = |port: u16, cid: Option<&str>| {
+        let mut c = json!({ "package": id, "address": format!("http://127.0.0.1:{port}"), "username": "root@pam!t", "credential": "a-long-enough-secret" });
+        if let Some(cid) = cid {
+            c["id"] = json!(cid);
+        }
+        c.to_string()
+    };
+    let cid = parsed(&send(s.port, "POST", "/api/connections", &WRITE, &conn(a, None)).await)["id"].as_str().unwrap().to_string();
+    emitted(&s, id, &cid, |r| r["connector"]["json"]["status"].is_number()).await;
+    assert!(!first.lock().unwrap().is_empty(), "the first address was asked");
+    send(s.port, "POST", "/api/connections", &WRITE, &conn(b, Some(&cid))).await;
+    for _ in 0..40 {
+        if !second.lock().unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(!second.lock().unwrap().is_empty(), "after the edit the connector asks the new address");
+    s.stop().await;
+}

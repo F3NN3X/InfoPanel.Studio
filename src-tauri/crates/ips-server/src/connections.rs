@@ -346,6 +346,11 @@ impl Connections {
         v
     }
 
+    /// `c` as it is saved now (an edit since a connector took its copy applies), or `c` itself once it is deleted.
+    pub fn current(&self, c: &Saved) -> Saved {
+        self.find(&c.id).unwrap_or_else(|| c.clone())
+    }
+
     fn find(&self, id: &str) -> Option<Saved> {
         self.all().into_iter().find(|c| c.id == id)
     }
