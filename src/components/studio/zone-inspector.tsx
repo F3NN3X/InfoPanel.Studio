@@ -179,6 +179,8 @@ function cardParts(cards: SheetCard[]): SectionParts {
  */
 /** A widget package's Connection section (Phase 5), loaded with the first package widget selected. */
 const ConnectionSection = lazy(() => import("@/components/marketplace/connection-section"));
+/** Its Console section (Phase 6). */
+const ConsoleSection = lazy(() => import("@/components/marketplace/console-section"));
 
 export function ZoneInspector({
   placement: zone,
@@ -486,8 +488,15 @@ export function ZoneInspector({
       />
     </Suspense>
   );
+  // and its console and budget, on Data (console-section.tsx)
+  const consoleSection = isPackageId(zone.module) && !zone.panel && (
+    <Suspense key="console" fallback={null}>
+      <ConsoleSection pkg={zone.module} />
+    </Suspense>
+  );
   const notes = (tab: Parameters<typeof inspectorNotes>[1]) => [
     tab === "show" || tab === undefined ? connection : null,
+    tab === "data" ? consoleSection : null,
     tab === "style" ? knobs : null,
     tab === "style" ? styleToolbar : null,
     tab === "show" || tab === undefined ? gaugeNote : null,

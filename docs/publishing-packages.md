@@ -50,6 +50,10 @@ Copy it and set `widget.json`'s `id` to `plugin.<publisher>.<name>`, its `title`
 `minAppVersion`. Keep `minAppVersion` at or below the app you test with: InfoPanel Studio compares it as semver, so a beta
 such as `1.4.0-beta.3` is older than `1.4.0` and won't install a package that needs `1.4.0`.
 
+**A widget without a script** can be a recipe: set `view.recipe` to a `recipe.json` (the Widgets page's builder makes one; **Export**
+gives you its file), with `images/` beside it for its pictures. The app checks it with the recipe rules and draws it with its own
+blocks, and its options are the inspector's.
+
 **A theme** starts from `themes/example` (Midnight: a Look, a pack with one font and one page layer). Its `theme.json`
 names `look.json` and `pack.json`, which are a theme pack's files as the Theme page imports them
 ([building-an-advanced-theme-pack.md](building-an-advanced-theme-pack.md)), and asks for `fonts`, `stage` or `script` when the

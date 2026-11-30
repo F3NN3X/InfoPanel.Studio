@@ -165,6 +165,14 @@ class ScriptedHost {
     return { lines: k?.log ?? [], fault: k?.fault, cssIssues: k?.cssIssues ?? [] };
   }
 
+  /** Empties a kind's console (the studio's Console section). */
+  clearLogs(kind: string) {
+    const k = this.kinds.get(kind);
+    if (!k) return;
+    k.log = [];
+    for (const l of k.logListeners) l();
+  }
+
   subscribeLogs(kind: string, listener: () => void): () => void {
     const k = this.kinds.get(kind);
     k?.logListeners.add(listener);

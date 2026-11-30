@@ -29,6 +29,10 @@ A widget package that reads a server of yours (Proxmox, a NAS, a media server…
 - **Accept this server's own certificate** is for an `https://` address with a self-signed certificate, as Proxmox and many NAS boxes have. It is off unless you switch it on, and applies to that connection only.
 - Only the address you gave is asked, and redirects are not followed. A widget's buttons that change something on the server (start a VM, pause a queue) only send the actions its package declares, and work from this computer.
 
+## A widget package's console
+
+On a widget package's **Data** tab, **Console** shows what its code wrote (the last 50 lines, warnings and errors in color), why it stopped if it did, and how long it takes per step against its limit. **Clear** empties it. It's there for authors testing a folder, and for finding out why a widget shows an error.
+
 ## Finding a setting
 
 - Press the search icon at the end of the tab row and type. Results name the tab and section.
