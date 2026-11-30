@@ -77,6 +77,9 @@ pub mod twitch;
 pub mod vault;
 pub mod weather;
 pub mod widget_keys;
+/// Which built-in widget settings the server reads (generated from the widgets' meta.ts by tools/widgets/generate.mjs).
+#[path = "widget_roles.generated.rs"]
+pub mod widget_roles;
 pub mod widget_sign;
 pub mod widgets;
 pub mod youtube;

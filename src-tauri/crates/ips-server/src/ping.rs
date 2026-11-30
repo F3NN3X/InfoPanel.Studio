@@ -37,8 +37,6 @@ use crate::{supervisor, App};
 
 /// The readings' namespace.
 pub const NAMESPACE: &str = "ping.";
-/// The module id of the widget whose placements name the targets.
-const MODULE: &str = "Ping";
 /// Targets probed at most, and the slots of the global cap per minute.
 pub const TARGETS_MAX: usize = 8;
 const PROBES_PER_MINUTE: usize = 240;
@@ -124,9 +122,18 @@ pub fn referenced_targets(config: &Value, max: usize) -> Vec<Target> {
         match v {
             Value::Array(items) => stack.extend(items.iter().rev()),
             Value::Object(o) => {
-                if o.get("module").and_then(Value::as_str) == Some(MODULE) {
+                // a built-in widget whose setting has the `host` role (Ping's `host`, widget_roles.rs) names a target
+                let key = o.get("module").and_then(Value::as_str).and_then(|m| crate::widget_roles::role_key(m, "host"));
+                if let Some(key) = key {
+                    let settings = o.get("settings").map(|s| {
+                        let mut s = s.clone();
+                        if key != "host" {
+                            s["host"] = s.get(key).cloned().unwrap_or(Value::Null);
+                        }
+                        s
+                    });
                     if let Some(t) =
-                        o.get("settings").and_then(target_of).filter(|t| found.len() < max && !found.iter().any(|f| f.id == t.id))
+                        settings.as_ref().and_then(target_of).filter(|t| found.len() < max && !found.iter().any(|f| f.id == t.id))
                     {
                         found.push(t);
                     }
