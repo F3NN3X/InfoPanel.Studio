@@ -50,6 +50,12 @@ With **Update automatically** on (it is on unless you turn it off), the app chec
 
 If Themely takes a version back, because it broke something or did something it shouldn't, the app turns it off on every screen and shows **Pulled by Themely** with Themely's reason. It stays off even without a network. Update it when a fixed version comes, or remove it.
 
+## Developer: start from an example
+
+**Start from an example** downloads a package to change: a **Widget** (a script with a ring, a trend and settings), one that
+**Reads a server** (Proxmox, over an API token) and a **Theme**. Unpack it, change its id to your publisher name, and load the
+folder below. The walkthrough for authors is `widgets/README.md` in the InfoPanel Studio repository.
+
 ## Developer: test a local package
 
 For authors. **Developer** loads a package folder (one with `widget.json` or `theme.json`) straight from this computer: **Choose folder…**, or paste its path and press **Load**. The folder runs the same checks Themely runs, and a problem is listed under the folder. Each saved edit shows on screen within a few seconds, with nothing to reinstall.

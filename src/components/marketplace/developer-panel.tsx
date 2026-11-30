@@ -2,7 +2,8 @@
 // runs the same check Themely runs (ips-package) on every read, so a widget on screen picks up each saved edit within a couple of
 // seconds (`watchUnpacked`), and a folder that stops passing shows its problems here. Nothing is copied or installed.
 import { useEffect, useState } from "react";
-import { FolderOpen, Plus, RefreshCw, X } from "lucide-react";
+import { Download, FolderOpen, Plus, RefreshCw, X } from "lucide-react";
+import { downloadExample, EXAMPLES } from "./examples";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { StatusChip } from "@/components/ui/status-chip";
@@ -77,6 +78,22 @@ export function DeveloperPanel({ onAdd, toast }: DeveloperPanelProps) {
 
   return (
     <div className="mx-auto flex w-full max-w-200 flex-col gap-5 px-6 py-6 max-sm:px-4" data-testid="developer-panel">
+      <section className="space-y-2" aria-label="Start from an example">
+        <h2 className="text-lead font-medium text-ui-1">Start from an example</h2>
+        <p className="text-body text-ui-3">Download one, unpack it, change its id to your publisher's, and load the folder below.</p>
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-2">
+          {EXAMPLES.map((e) => (
+            <li key={e.id} className="flex flex-col gap-2 rounded-ui-lg border border-ui-subtle bg-ui-panel p-3">
+              <span className="text-body font-medium text-ui-1">{e.title}</span>
+              <span className="flex-1 text-caption text-ui-3">{e.blurb}</span>
+              <Button small icon={<Download />} className="self-start" onClick={() => void downloadExample(e).catch(() => toast(`Couldn't make ${e.file}`))}>
+                Download
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <section className="space-y-2">
         <h2 className="text-lead font-medium text-ui-1">Test a local package</h2>
         <p className="text-body text-ui-3">
