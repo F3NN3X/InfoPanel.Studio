@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test, watchErrors } from "./fixtures";
+import { openFold } from "./builder-folds";
 
 // Builder plan Phase 5 on the stage (recipe format 2): a grid laid out on tracks, a block dragged a track at a time by its body and
 // sized by its handles to the nearest track line, each one undo step, Alt+arrows a track; a block's part of its column set by its side
@@ -60,6 +61,7 @@ test("a grid on tracks: a block dragged by its body moves a track at a time and 
   await drag(page, await centre(block(page, "0.0")), { x: grid.x + grid.width * (5 / 6), y: grid.y + grid.height / 4 });
   await page.mouse.up();
   await expect(said(page)).toHaveText("Moved Value to column 3, row 1");
+  await openFold(page, "Layout");
   await expect(page.getByLabel("Area column", { exact: true })).toHaveValue("3");
 
   // the bottom handle to the grid's bottom edge: two rows
