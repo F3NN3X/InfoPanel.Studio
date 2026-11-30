@@ -450,8 +450,8 @@ never shown as verified.
 - The desktop app's IPC under the new server CSP, and a Web Page widget under it (both reasoned from the policy).
 - A real write from another LAN device (unit tests cover `remoteEditRefusal`; route tests bind 127.0.0.1).
 - The proxy's connect-time pinning against a real public host.
-- The pack revoke list fetch against themely.dev: its URL and Themely's pack key are not set up, so it has run only against
-  signed lists in tests, never over the network.
+- The pack revoke list fetch against themely.dev: its URL is Themely's API (`/api/v1/revoked.json`), but Themely's pack key is
+  not set up, so the fetch stays off and has run only against signed lists in tests, never over the network.
 - Pack scripts: that Tauri IPC is refused from the pack-script worker in WebView2 (the guest has no host function at all, so
   this is the worker's own reach), and that every kiosk browser gives a URL worker its own response's policy rather than the
   page's. The worker's script is served with a policy of its own (`default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'`, `nosniff`) and the runtime's `.wasm` as `application/wasm`; that a browser applies that policy to the worker is tested in Chromium only.

@@ -292,7 +292,7 @@ The HTTP API (listing details, downloads, sign-in, submissions) is Themely's to 
 ## Tools
 
 - **`ips-package`**, the crate's command line (`cargo build -p ips-package`, run from `src-tauri/`):
-  - `check <zip|folder> [--json]`: exit status 0 when the package passes, 1 when it's refused, with each problem on its own line. `--json` prints the report Themely stores: `kind`, `id`, `title`, `version`, `minAppVersion`, `grants`, `grantsHash`, `manifestSha256`, `files`, `bytes`, `signatures` (`publisher` key id, `countersigned`) and `manifest`.
+  - `check <zip|folder> [--json]`: exit status 0 when the package passes, 1 when it's refused, with each problem on its own line. `--json` prints the report Themely stores, on success and on refusal alike: `tool`, `checksVersion` (it rises whenever a rule changes what passes, and Themely records it in the statement), `passed`, `issues` (`{severity, rule: "archive" | "manifest", file? | field?, message}`), and when it passed `kind`, `id`, `title`, `version`, `minAppVersion`, `grants`, `grantsHash`, `manifestSha256`, `files`, `bytes`, `signatures` (`publisher` key id, `countersigned`) and `manifest`.
   - `pack <folder> --out <zip>`: checks the folder, then writes the deterministic ZIP. It prints the id, version, `sha256`, `size`, `grants`, `grantsHash` and `manifestSha256`, which is what a catalog listing needs.
   - `manifest`: prints the signed manifest's bytes.
   - `verify`: prints the trust state against the keys given.

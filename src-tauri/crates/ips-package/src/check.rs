@@ -8,6 +8,24 @@ use crate::archive::Files;
 use crate::manifest::{self, Kind, Manifest, Options};
 use crate::sign::{self, Countersignature, Key, COUNTERSIG, PUBLISHER_SIG};
 
+/// The version of the checks: Themely records it in each statement (`checksVersion`), and it rises whenever a rule changes
+/// what passes.
+pub const CHECKS_VERSION: u64 = 1;
+
+/// One problem a check found, as `ips-package check --json` reports it: the phase that found it (`archive` or `manifest`), the
+/// file or the manifest field it is about, and the message.
+pub fn issue(rule: &str, problem: &str) -> Value {
+    let (place, message) = match problem.split_once(": ") {
+        Some((place, message)) if !place.contains(' ') => (Some(place), message),
+        _ => (None, problem),
+    };
+    let mut out = json!({ "severity": "error", "rule": rule, "message": message });
+    if let Some(place) = place {
+        out[if rule == "archive" { "file" } else { "field" }] = json!(place);
+    }
+    out
+}
+
 /// What a check found in a package that passed.
 #[derive(Clone, Debug)]
 pub struct Report {
@@ -26,6 +44,7 @@ impl Report {
     pub fn to_json(&self, files: &Files) -> Value {
         let m = &self.manifest;
         json!({
+            "tool": concat!("ips-package ", env!("CARGO_PKG_VERSION")), "checksVersion": CHECKS_VERSION, "passed": true, "issues": [],
             "kind": m.kind.word(), "id": m.id, "title": m.title, "version": m.version, "minAppVersion": m.min_app_version,
             "grants": self.grants, "grantsHash": self.grants_hash, "manifestSha256": self.manifest_sha256,
             "files": self.files, "bytes": self.bytes,

@@ -135,3 +135,17 @@ fn a_catalog_is_refused_when_its_signature_sequence_or_bytes_are_wrong() {
     assert_eq!(catalog::verify(&changed, &sig, &[key("themely")], 0).unwrap_err(), Refused::Signature);
     assert!(catalog::verify(&bytes, &sig, &[key("publisher"), key("themely")], 0).is_ok(), "a second key, for rotation");
 }
+
+#[test]
+fn issues_name_their_phase_and_place() {
+    use ips_package::check::issue;
+    assert_eq!(
+        issue("manifest", "view.script: names w.js, which is not in the package"),
+        serde_json::json!({
+        "severity": "error", "rule": "manifest", "field": "view.script", "message": "names w.js, which is not in the package" })
+    );
+    assert_eq!(issue("archive", "a/App.js: differs from a/app.js only in capitals")["file"], "a/App.js");
+    assert_eq!(issue("archive", "the package has no widget.json or theme.json at its top").get("file"), None, "no place: none invented");
+    let report = check(&files("verified"), &Options::default()).unwrap().to_json(&files("verified"));
+    assert_eq!((report["passed"].as_bool(), report["checksVersion"].as_u64()), (Some(true), Some(ips_package::check::CHECKS_VERSION)));
+}
