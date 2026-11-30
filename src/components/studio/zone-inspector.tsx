@@ -558,7 +558,7 @@ export function ZoneInspector({
     <Suspense fallback={null}>
       <PresetRow
         mod={presetMod}
-        builtin={builtinPresets(ALL_MODULES.find((m) => m.id === presetMod.id)!, builtinMap)}
+        builtin={builtinPresets(ALL_MODULES.find((m) => m.id === presetMod.id) ?? presetMod, builtinMap)}
         saved={widgetPresetsOf(config.widgetPresets, presetMod.id)}
         settings={zone.settings}
         onPick={(patch, clear, size) => {
