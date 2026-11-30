@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Empty, shell, Widget, type ShellProps } from "../kit";
 import { scriptedHost, type Shown } from "./host";
-import type { ActRequest, Box, Sources } from "./protocol";
+import type { ActRequest, Box, Connections, Sources } from "./protocol";
 import { type DrawContext, ScriptedBody } from "./render";
 
 export interface ScriptedOwnProps {
@@ -25,6 +25,8 @@ export interface ScriptedOwnProps {
   settings: Record<string, string | number | boolean | string[]>;
   /** What the package's `data` routes last answered through its connection (PackageWidget polls them). */
   sources?: Sources;
+  /** Every connection's name and sources, when the placement has several. */
+  connections?: Connections;
   /** Runs the actions the widget's code asked for (`widget.act`) through the server. */
   onAct?: (acts: ActRequest[]) => void;
 }
@@ -76,8 +78,8 @@ export default function ScriptedWidget(p: ScriptedWidgetProps) {
     if (id) scriptedHost.update(id, data, box);
   }, [id, data, box]);
   useEffect(() => {
-    if (id && p.sources) scriptedHost.sources(id, p.sources);
-  }, [id, p.sources]);
+    if (id && p.sources) scriptedHost.sources(id, p.sources, p.connections);
+  }, [id, p.sources, p.connections]);
   const onAct = p.onAct;
   useEffect(() => (id && onAct ? scriptedHost.onAct(id, onAct) : undefined), [id, onAct]);
   const shown = useShown(id);

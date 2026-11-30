@@ -84,3 +84,23 @@ describe("the Connection section", () => {
     expect(JSON.parse(calls.find((c) => c.url === "/api/connections" && c.method === "POST")!.body!)).not.toHaveProperty("credential");
   });
 });
+
+describe("several connections", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("adds another up to the widget's max, kept in order", async () => {
+    const saved = ["c1", "c2", "c3"].map((id, k) => ({ id, package: PKG, type: null, name: `Lab ${k + 1}`, address: `https://10.0.0.${k + 1}:8006`, username: "u", ownCertificate: false, hasCredential: true }));
+    server({ ...SOURCES, max: 2 }, saved);
+    await refreshPackages();
+    const onChange = vi.fn();
+    const { rerender } = render(<ConnectionSection pkg={PKG} value="c1" onChange={onChange} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add another connection" }));
+    expect(onChange).toHaveBeenLastCalledWith("c1,c2");
+    rerender(<ConnectionSection pkg={PKG} value="c1,c2" onChange={onChange} />);
+    expect(screen.getByRole("combobox", { name: "Connection 2" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Add another connection" })).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0]);
+    expect(onChange).toHaveBeenLastCalledWith("c1");
+  });
+});
+

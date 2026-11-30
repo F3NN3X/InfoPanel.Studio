@@ -188,3 +188,24 @@ describe("the Proxmox example (widgets/proxmox-nodes)", () => {
     expect(JSON.stringify((failed.answers.a as { tree?: unknown }).tree)).toContain("pve1");
   });
 });
+
+describe("a guest with several connections", () => {
+  it("gets each connection's name and sources, and sends an action to the one it names", () => {
+    const g = guest(`
+      widget.define({
+        init: function () { return { names: "" }; },
+        update: function (s, d, ctx) { return { names: ctx.connections.map(function (c) { return c.name + ":" + c.sources.nodes.json.n; }).join(",") }; },
+        view: function (s) { return h("text", null, s.names); },
+        on: { go: function (s) { widget.act("start", { node: "pve2" }, 1); return s; } }
+      });
+    `);
+    const src = (n: number) => ({ nodes: { ok: true, json: { n } } });
+    const out = g.step([
+      { k: "mount", id: "a", settings: {} },
+      { k: "update", id: "a", now: 0, sources: src(1), connections: [{ name: "Lab", sources: src(1) }, { name: "Office", sources: src(2) }] },
+    ]);
+    expect(JSON.stringify((out.answers.a as { tree?: unknown }).tree)).toContain("Lab:1,Office:2");
+    const acted = g.step([{ k: "event", id: "a", handler: "go", payload: {}, now: 0 }]);
+    expect((acted.answers.a as { acts?: unknown }).acts).toEqual([{ action: "start", params: { node: "pve2" }, on: 1 }]);
+  });
+});

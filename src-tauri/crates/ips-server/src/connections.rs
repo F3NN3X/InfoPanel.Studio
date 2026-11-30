@@ -10,7 +10,7 @@
 // DELETE /api/connections/<id>                  forget one, with its secret
 // POST   /api/connections/<id>/test             asks the package's `test` routes with it: `{ ok, results: [{ path, status?, error? }] }`
 // GET    /api/sources/<package>?connection=<id> the package's `data` routes, each fetched at most every `every` seconds:
-//                                                `{ routes: { <id>: { ok, json?, status?, error?, at } } }`
+//                                                `{ routes: { <id>: { ok, json?, status?, error?, at } }, connection: { name } }`
 // GET    /api/sources/<package>/image?connection=<id>&path=<path>   a picture on the connection, when the manifest's `images`
 //                                                patterns allow the path and it asks for the `images` permission
 // POST   /api/sources/<package>/actions/<id>?connection=<id>   one of its `actions`, `{ params }` filling the `{name}` placeholders
@@ -659,8 +659,9 @@ async fn handle_routes(app: &App, package: &str, connection: Option<String>) -> 
         if manifest.get("sources").is_some() && conn.is_none() {
             return error(404, "no such connection for this package");
         }
+        let name = conn.as_deref().and_then(|id| c.find(id)).map(|x| x.name);
         let routes = crate::connector::sources(app, package, conn, &manifest).await;
-        let mut reply = http::json(200, &json!({ "routes": routes }));
+        let mut reply = http::json(200, &json!({ "routes": routes, "connection": { "name": name } }));
         reply.headers_mut().insert("Cache-Control", axum::http::HeaderValue::from_static("no-store"));
         return reply;
     }
@@ -684,7 +685,8 @@ async fn handle_routes(app: &App, package: &str, connection: Option<String>) -> 
         };
         routes.insert(rid.to_string(), v);
     }
-    let mut reply = http::json(200, &json!({ "routes": routes }));
+    // the connection's name, for a widget that shows several (`ctx.connections`)
+    let mut reply = http::json(200, &json!({ "routes": routes, "connection": { "name": conn.name } }));
     reply.headers_mut().insert("Cache-Control", axum::http::HeaderValue::from_static("no-store"));
     reply
 }

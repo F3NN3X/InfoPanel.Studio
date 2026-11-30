@@ -13,7 +13,7 @@ import { learnSettings } from "../recipe/settings";
 import { loadPackageRecipe, type PackageRecipe } from "./package-recipe";
 import { guestSettings, learnManifest } from "./package-settings";
 import { type PackageInfo, packageBase, packages, subscribePackages, watchUnpacked, widgetManifest, widgetSources } from "./packages";
-import type { ActRequest, Sources } from "./protocol";
+import type { ActRequest, Connections, Sources } from "./protocol";
 import ScriptedWidget from "./ScriptedWidget";
 
 export interface PackageWidgetProps extends ShellProps {
@@ -65,31 +65,44 @@ export default function PackageWidget(p: PackageWidgetProps) {
     };
   }, [info, manifest, p.pkg]);
 
-  // A package that reads a user's server: its routes, fetched by the server on the placement's connection (connections.rs), at the
-  // fastest route's pace, and again right after an action. The credential stays in the server; the guest gets the JSON.
-  const connection = typeof p.saved?.connection === "string" && p.saved.connection ? p.saved.connection : undefined;
+  // A package that reads a user's server: its routes, fetched by the server on the placement's connections (connections.rs), at the
+  // fastest route's pace, and again right after an action. The credential stays in the server; the guest gets the JSON. A widget
+  // whose `sources.max` allows several keeps them comma-separated in `connection`, in order: the first is `ctx.sources`, all of them
+  // are `ctx.connections`.
+  const max = Math.max(1, Math.min(4, Number(manifest?.sources?.max ?? 1) || 1));
+  const ids = (typeof p.saved?.connection === "string" ? p.saved.connection : "").split(",").filter(Boolean).slice(0, max);
+  const idsKey = ids.join(",");
+  const connection = ids[0];
   // a connector (its own server-side script) is polled too: the server runs it no more often than its `every`
   const connector = !!manifest?.connector;
   const needsConnection = !!manifest?.sources;
   const polled = (connector || (needsConnection && manifest!.data.length > 0)) && (!needsConnection || !!connection) && !!sources && !("error" in sources);
   const pace = connector ? 5000 : Math.max(2, Math.min(...(manifest?.data.map((d) => d.every) ?? [5]))) * 1000;
   const [routes, setRoutes] = useState<Sources>();
+  const [conns, setConns] = useState<Connections>();
   const [pull, setPull] = useState(0);
   useEffect(() => {
     if (!polled) return;
     let live = true;
-    const read = () =>
-      void fetch(`/api/sources/${encodeURIComponent(p.pkg)}${connection ? `?connection=${encodeURIComponent(connection)}` : ""}`, { cache: "no-store" })
+    const failed = (e: Error): Sources => Object.fromEntries((manifest?.data.length ? manifest.data.map((d) => d.id) : ["connector"]).map((id) => [id, { ok: false, error: e.message }]));
+    const one = (id: string | undefined) =>
+      fetch(`/api/sources/${encodeURIComponent(p.pkg)}${id ? `?connection=${encodeURIComponent(id)}` : ""}`, { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : r.json().then((e: { error?: string }) => Promise.reject(new Error(e.error ?? `HTTP ${r.status}`)))))
-        .then((v: { routes?: Sources }) => live && v.routes && setRoutes(v.routes))
-        .catch((e: Error) => live && setRoutes(Object.fromEntries((manifest?.data ?? []).map((d) => [d.id, { ok: false, error: e.message }]))));
+        .then((v: { routes?: Sources; connection?: { name?: string | null } }) => ({ name: v.connection?.name ?? null, sources: v.routes ?? {} }))
+        .catch((e: Error) => ({ name: null, sources: failed(e) }));
+    const read = () =>
+      void Promise.all((idsKey ? idsKey.split(",") : [undefined]).map(one)).then((all) => {
+        if (!live) return;
+        setRoutes(all[0].sources);
+        setConns(all.length > 1 ? all : undefined);
+      });
     read();
     const timer = setInterval(read, pace);
     return () => {
       live = false;
       clearInterval(timer);
     };
-  }, [polled, p.pkg, connection, pace, pull, manifest]);
+  }, [polled, p.pkg, idsKey, pace, pull, manifest]);
   // `source:` pictures: through the image route, for a package that asks for the `images` permission
   const pictures = !!connection && !!manifest?.images.length && !!info?.grants?.includes("permission:images");
   const sourceImage = useMemo(
@@ -102,17 +115,19 @@ export default function PackageWidget(p: PackageWidgetProps) {
   const onAct = useCallback(
     (acts: ActRequest[]) => {
       if (needsConnection && !connection) return;
+      const list = idsKey.split(",").filter(Boolean);
       void Promise.all(
-        acts.map((a) =>
-          fetch(`/api/sources/${encodeURIComponent(p.pkg)}/actions/${encodeURIComponent(a.action)}${connection ? `?connection=${encodeURIComponent(connection)}` : ""}`, {
+        acts.map((a) => {
+          const on = list[a.on ?? 0] ?? connection;
+          return fetch(`/api/sources/${encodeURIComponent(p.pkg)}/actions/${encodeURIComponent(a.action)}${on ? `?connection=${encodeURIComponent(on)}` : ""}`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-Dashboard-Package": "1" },
             body: JSON.stringify({ params: a.params }),
-          }).catch(() => undefined),
-        ),
+          }).catch(() => undefined);
+        }),
       ).then(() => setPull((n) => n + 1));
     },
-    [connection, needsConnection, p.pkg],
+    [connection, idsKey, needsConnection, p.pkg],
   );
 
   // A recipe package (view.recipe, no script): its recipe, checked with the recipe rules and drawn by the recipe renderer.
@@ -180,6 +195,7 @@ export default function PackageWidget(p: PackageWidgetProps) {
       reads={manifest.reads}
       settings={settings}
       sources={routes}
+      connections={conns}
       sourceImage={sourceImage}
       onAct={manifest.actions.length || manifest.connector?.commands?.length ? onAct : undefined}
     />

@@ -78,7 +78,7 @@ const PRELUDE = `(function (everyMin, logChars) {
       if (!d || typeof d.view !== "function") throw new TypeError("widget.define needs at least a view(state, ctx) function");
       def = d;
     },
-    act: function (action, params) {
+    act: function (action, params, on) {
       if (current === null) throw new Error("widget.act runs in a handler, update or tick");
       if (typeof action !== "string" || action.length > 64) throw new TypeError("widget.act(action, params) names one of the manifest's actions");
       var list = acts[current] || (acts[current] = []);
@@ -88,7 +88,9 @@ const PRELUDE = `(function (everyMin, logChars) {
         var v = params[k];
         if (typeof v === "string" || typeof v === "number") clean[String(k).slice(0, 64)] = String(v).slice(0, 128);
       }
-      list.push({ action: action, params: clean });
+      var request = { action: action, params: clean };
+      if (typeof on === "number" && on >= 0 && on < 4 && Math.floor(on) === on) request.on = on;
+      list.push(request);
     }
   });
   Object.defineProperty(globalThis, "widget", { value: widget, enumerable: true });
@@ -97,7 +99,7 @@ const PRELUDE = `(function (everyMin, logChars) {
   Object.defineProperty(globalThis, "console", { value: console, enumerable: true });
   function ctxOf(p, changed) {
     var box = p.box || { size: "md", w: 0, h: 0 };
-    return freeze({ size: box.size, w: box.w, h: box.h, now: now, settings: p.settings, sources: p.sources, changed: changed || [] });
+    return freeze({ size: box.size, w: box.w, h: box.h, now: now, settings: p.settings, sources: p.sources, connections: p.connections, changed: changed || [] });
   }
   function view(p, changed) {
     building = [];
@@ -119,7 +121,7 @@ const PRELUDE = `(function (everyMin, logChars) {
           if (op.k === "unmount") { delete live[op.id]; continue; }
           if (!def) { out[op.id] = { error: "the widget did not call widget.define" }; continue; }
           if (op.k === "mount") {
-            live[op.id] = { state: def.init ? def.init(op.settings) : {}, data: {}, settings: op.settings, sources: freeze({}), box: null, handlers: [] };
+            live[op.id] = { state: def.init ? def.init(op.settings) : {}, data: {}, settings: op.settings, sources: freeze({}), connections: freeze([]), box: null, handlers: [] };
             var e = every();
             if (e) out[op.id] = { every: e };
             continue;
@@ -133,6 +135,10 @@ const PRELUDE = `(function (everyMin, logChars) {
             if (op.box) p.box = op.box;
             changed = op.data ? keys(op.data) : [];
             for (var i = 0; i < changed.length; i++) p.data[changed[i]] = op.data[changed[i]];
+            if (op.connections) {
+              p.connections = freeze(op.connections.map(function (c) { return freeze({ name: c.name, sources: freeze(c.sources) }); }));
+              if (!op.sources) changed.push("connections");
+            }
             if (op.sources) {
               p.sources = freeze(op.sources);
               var routes = keys(op.sources);
