@@ -1,7 +1,7 @@
 // Theme packages (Phase 3): a theme in the package store (`GET /api/packages`, `/api/packages/<id>/<file>`), read, validated as a user
 // pack and worn under its package id. A fake `fetch` serves themes/example the way packages.rs does.
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isLookId } from "@/looks/ids";
 import { packageScripts } from "@/looks/pack-script/package-scripts";
@@ -16,7 +16,7 @@ const ID = "theme.example.midnight";
 const DIR = join(__dirname, "../../themes/example");
 
 function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [relative(DIR, join(dir, n))]));
+  return readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [relative(DIR, join(dir, n)).split(sep).join("/")]));
 }
 const FILES = walk(DIR).sort();
 const MANIFEST = JSON.parse(readFileSync(join(DIR, "theme.json"), "utf8"));
