@@ -763,7 +763,8 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
   };
 
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-ui-app font-ui">
+    // data-toast: while the theme message shows, the scrolling columns pad their foot so their last row can scroll clear of it
+    <div data-toast={toast ? "" : undefined} className="group/theme relative flex min-h-0 min-w-0 flex-1 flex-col bg-ui-app font-ui">
       <PageBar>
         <BarTitle title="Theme" />
         <ThemeScopeBar config={config} at={at} profile={profile} page={page} onPick={pick} />
@@ -800,10 +801,13 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
         </div>
       )}
       {toast && (
-        // Out of the flow, at the foot of the preview column (the panel is 95 wide), like a toast: it moves nothing and covers
-        // none of the preview's controls (page tabs, Full / Lite, zoom) or the theme strip above it.
-        <div className="absolute bottom-4 left-7 right-102 z-20 max-sm:inset-x-3">
-          <ThemeToastRow toast={toast} onUndo={onUndo} onDismiss={dismiss} />
+        // Out of the flow, in the bottom-right corner of the preview column (the panel is 95 wide), like a toast: it moves nothing
+        // and covers none of the preview's controls (page tabs, Full / Lite, zoom), the theme strip above it or, once scrolled, the
+        // last rows of a column, which scroll clear of it (data-toast). Only the card takes clicks; the empty width passes them through.
+        <div className="pointer-events-none absolute bottom-4 left-7 right-102 z-20 flex justify-end max-sm:inset-x-3">
+          <div className="pointer-events-auto w-fit max-w-md">
+            <ThemeToastRow toast={toast} onUndo={onUndo} onDismiss={dismiss} />
+          </div>
         </div>
       )}
       <div className={cn("shrink-0 px-7 max-sm:px-3", live.shown && "pt-3")}>
@@ -859,7 +863,7 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
       ) : (
         /* On a phone the preview and the column stack, and the page scrolls. */
         <div className="flex min-h-0 flex-1 max-sm:flex-col max-sm:overflow-y-auto">
-          <main className="flex min-w-0 flex-1 flex-col items-start overflow-y-auto bg-ui-app px-7 py-5 max-sm:shrink-0 max-sm:overflow-visible max-sm:p-4">
+          <main className="flex min-w-0 flex-1 flex-col items-start overflow-y-auto bg-ui-app px-7 py-5 group-data-toast/theme:scroll-pb-24 group-data-toast/theme:pb-24 max-sm:shrink-0 max-sm:overflow-visible max-sm:p-4">
             <ThemePreview
               config={shownConfig}
               at={at}

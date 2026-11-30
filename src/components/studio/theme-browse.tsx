@@ -263,7 +263,7 @@ export function ThemeBrowse(p: ThemeBrowseProps) {
   const none = groups.favourites.length + groups.yours.length + groups.packs.length + groups.plain.length === 0;
   return (
     <div className="flex min-h-0 flex-1 max-sm:flex-col max-sm:overflow-y-auto">
-      <div className="flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-7 py-5 max-sm:overflow-visible max-sm:px-3">
+      <div className="flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-7 py-5 group-data-toast/theme:scroll-pb-24 group-data-toast/theme:pb-24 max-sm:overflow-visible max-sm:px-3">
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex h-8 w-55 items-center gap-2 rounded-ui-md border border-ui-control bg-ui-chrome px-2.5 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ui-accent">
             <Search className="h-4 w-4 shrink-0 text-ui-hint" aria-hidden />
