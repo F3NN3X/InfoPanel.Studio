@@ -410,7 +410,8 @@ const withKey = (o: unknown, key: string) => JSON.parse(JSON.stringify(o).replac
 
 describe("a user pack carries no pack.css (the controller decision)", () => {
   it("pack.css is refused as user-css, as text or as a file; the built-in reading keeps it", () => {
-    expect(userRules(bad({}))).toContain("user-css");
+    // the built-in packs' stylesheets pass the grammar now (tests/looks/user-css.test.ts); one it refuses still is
+    expect(userRules(bad({ css: "* { color: #fff; }" }))).toContain("user-css");
     expect(userRules({ ...userPack(), css: "" })).toContain("user-css");
     expect(userRules({ ...userPack(), files: [...userPack().files, file("pack.css", "")] })).toContain("user-css");
     expect(rules(bad({}))).toEqual([]);
