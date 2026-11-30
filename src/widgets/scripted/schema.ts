@@ -27,6 +27,7 @@ export type Node =
   | { t: "stat"; label: string; value: string; unit?: string }
   | { t: "icon"; name: string }
   | { t: "image"; src: string; alt?: string; fit?: "contain" | "cover" }
+  | { t: "video"; src: string; muted: boolean; fit?: "contain" | "cover"; poster?: string; onEnd?: Handler; onError?: Handler }
   | ({ t: "html"; html: string } & Cls)
   | { t: "canvas"; w: number; h: number; commands: unknown[] }
   | { t: "button"; label?: string; icon?: string; variant?: "solid" | "ghost"; onClick?: Handler; disabled?: boolean }
@@ -39,7 +40,7 @@ export type Node =
 export type Child = Node | string;
 
 /** Every node a tree may hold (infopanel.d.ts's `Props` names the same; tests/widgets/scripted/sdk-types.test.ts holds them together). */
-export const NODE_TYPES = ["text", "box", "grid", "metric", "ring", "bar", "spark", "stat", "icon", "image", "html", "canvas", "button", "toggle", "slider", "select", "input", "fragment"] as const;
+export const NODE_TYPES = ["text", "box", "grid", "metric", "ring", "bar", "spark", "stat", "icon", "image", "video", "html", "canvas", "button", "toggle", "slider", "select", "input", "fragment"] as const;
 
 /** The shell's own readout in a small box (the kit's `Compact`): what a built-in widget shows there too. */
 export interface CompactReadout {
@@ -70,7 +71,10 @@ const CLASSES = /^[a-z0-9_ -]{1,120}$/i;
 /** A path inside the package: no scheme, no `..`, no leading `/`. */
 const ASSET = /^(?![/\\])(?!.*\.\.)[A-Za-z0-9._/-]{1,200}\.(png|jpg|jpeg|webp|gif|svg)$/;
 /** A picture on the placement's connection (`source:<path>`): the server fetches it when the manifest's `images` allow the path. */
-const SOURCE_IMAGE = /^source:(?![/\\])(?!.*\.\.)(?!.*\/\/)[A-Za-z0-9._~/%?=&:-]{1,300}$/;
+const SOURCE_IMAGE = /^source:(?:https:\/\/[A-Za-z0-9.-]{1,120}(?::\d{1,5})?\/)?(?![/\\])(?!.*\.\.)(?!.*\/\/)[A-Za-z0-9._~/%?=&:,+-]{1,400}$/;
+/** A `video` node's source: one of the manifest's `streams` (`stream:<id>?name=value…`, its path's placeholders), or a file the
+ * `media` patterns allow (`media:<path>`). The server relays it on the placement's connection. */
+const VIDEO_SOURCE = /^(?:stream:[a-z][a-z0-9-]{0,31}(?:\?[A-Za-z0-9._~%=&:-]{0,400})?|media:(?![/\\])(?!.*\.\.)(?!.*\/\/)[A-Za-z0-9._~/%?=&:,+-]{1,400})$/;
 
 class Refused extends Error {}
 
@@ -135,6 +139,11 @@ export function checkTree(answer: unknown): Tree | { refused: string } {
         return typeof p.name === "string" && ICON.test(p.name) ? { t: "icon", name: p.name } : null;
       case "image":
         return typeof p.src === "string" && (ASSET.test(p.src) || SOURCE_IMAGE.test(p.src)) ? { t: "image", src: p.src, alt: text(p.alt), fit: oneOf(p.fit, ["contain", "cover"] as const) } : null;
+      case "video": {
+        if (typeof p.src !== "string" || !VIDEO_SOURCE.test(p.src)) return null;
+        const poster = typeof p.poster === "string" && (ASSET.test(p.poster) || SOURCE_IMAGE.test(p.poster)) ? p.poster : undefined;
+        return { t: "video", src: p.src, muted: p.muted !== false, fit: oneOf(p.fit, ["contain", "cover"] as const), poster, onEnd: handler(p.onEnd), onError: handler(p.onError) };
+      }
       case "html":
         if (typeof p.html !== "string") return null;
         if (p.html.length > TREE.html) throw new Refused(`markup is longer than ${TREE.html} characters`);

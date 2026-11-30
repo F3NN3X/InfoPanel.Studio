@@ -116,6 +116,24 @@ export default function PackageWidget(p: PackageWidgetProps) {
         : undefined,
     [pictures, p.pkg, connection],
   );
+  // a `video` node's source: a manifest stream (`stream:<id>?name=value`) or media file (`media:<path>`), relayed on the connection
+  const plays = !!connection && (info?.grants?.includes("permission:stream") || info?.grants?.includes("permission:media"));
+  const relay = useMemo(
+    () =>
+      plays
+        ? (src: string) => {
+            const base = `/api/sources/${encodeURIComponent(p.pkg)}`;
+            const on = `connection=${encodeURIComponent(connection!)}`;
+            if (src.startsWith("stream:")) {
+              const [id, query] = src.slice(7).split("?", 2);
+              return `${base}/stream/${encodeURIComponent(id)}?${on}${query ? `&${query}` : ""}`;
+            }
+            if (src.startsWith("media:")) return `${base}/media?${on}&path=${encodeURIComponent(src.slice(6))}`;
+            return undefined;
+          }
+        : undefined,
+    [plays, p.pkg, connection],
+  );
   // `widget.command`: the connector's command, on every connection of the placement, answered with what its handler returned
   const onCommand = useCallback(
     async (name: string, args: unknown) => {
@@ -224,6 +242,7 @@ export default function PackageWidget(p: PackageWidgetProps) {
       sources={routes}
       connections={conns}
       sourceImage={sourceImage}
+      relay={relay}
       onAct={manifest.actions.length || manifest.connector?.commands?.length ? onAct : undefined}
       onCommand={manifest.connector?.commands?.length ? onCommand : undefined}
       onOffers={manifest.settings.some((s) => s.dynamic) ? onOffers : undefined}

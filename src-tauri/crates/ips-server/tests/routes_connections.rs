@@ -630,3 +630,83 @@ async fn a_refused_sign_in_waits_before_the_next_and_a_save_lets_it_try_at_once(
     assert_eq!(*logins.lock().unwrap(), 1);
     s.stop().await;
 }
+
+/// A server that answers `live/<name>.mp4` and `clips/<x>.mp4` with video (honouring a Range), `page` with HTML, and records
+/// each request's path, authorization and range.
+async fn video_stand_in(seen: Arc<Mutex<Vec<(String, String, String)>>>) -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut stream, _)) = listener.accept().await else { break };
+            let seen = Arc::clone(&seen);
+            tokio::spawn(async move {
+                let mut buf = vec![0u8; 16384];
+                let n = stream.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).into_owned();
+                let path = req.split(' ').nth(1).unwrap_or("").to_string();
+                let find = |name: &str| {
+                    req.lines()
+                        .find_map(|l| l.split_once(": ").filter(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.to_string()))
+                        .unwrap_or_default()
+                };
+                let (auth, range) = (find("authorization"), find("range"));
+                seen.lock().unwrap().push((path.clone(), auth, range.clone()));
+                let body = b"0123456789abcdefghij";
+                let reply = if path.starts_with("/page") {
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 5\r\nConnection: close\r\n\r\n<b>x</b>".to_string()
+                } else if range == "bytes=10-" {
+                    format!("HTTP/1.1 206 Partial\r\nContent-Type: video/mp4\r\nContent-Range: bytes 10-19/20\r\nAccept-Ranges: bytes\r\nContent-Length: 10\r\nConnection: close\r\n\r\n{}", std::str::from_utf8(&body[10..]).unwrap())
+                } else {
+                    format!("HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\nAccept-Ranges: bytes\r\nContent-Length: 20\r\nConnection: close\r\n\r\n{}", std::str::from_utf8(body).unwrap())
+                };
+                let _ = stream.write_all(reply.as_bytes()).await;
+            });
+        }
+    });
+    port
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_video_node_plays_the_streams_and_media_its_manifest_names_and_nothing_else() {
+    let s = start().await;
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let port = video_stand_in(Arc::clone(&seen)).await;
+    let id = "plugin.test.cams";
+    let manifest = json!({
+        "apiVersion": 1, "id": id, "title": "Cams", "version": "1.0.0",
+        "view": { "script": "widget.js" }, "size": { "default": [2, 1], "min": [1, 1] },
+        "sources": { "auth": "bearer", "address": "origin" },
+        "streams": [{ "id": "live", "path": "live/{name}.mp4" }, { "id": "page", "path": "page" }],
+        "media": ["clips/*.mp4"],
+        "permissions": ["stream", "media"]
+    });
+    let file = |path: &str, text: &str| json!({ "path": path, "data": STANDARD.encode(text) });
+    let pkg = json!({ "files": [file("widget.json", &manifest.to_string()), file("widget.js", "widget.define({ view: () => h('text', null, 'x') });\n")] });
+    assert_eq!(send(s.port, "POST", "/api/packages", &WRITE, &pkg.to_string()).await.status, 200);
+    let conn = json!({ "package": id, "address": format!("http://127.0.0.1:{port}"), "credential": "cam-secret-key-1" });
+    let cid = parsed(&send(s.port, "POST", "/api/connections", &WRITE, &conn.to_string()).await)["id"].as_str().unwrap().to_string();
+
+    let live = get(s.port, &format!("/api/sources/{id}/stream/live?connection={cid}&name=garage")).await;
+    assert_eq!(live.status, 200);
+    assert_eq!(live.body, b"0123456789abcdefghij");
+    assert_eq!(seen.lock().unwrap().last().unwrap().0, "/live/garage.mp4");
+    assert_eq!(seen.lock().unwrap().last().unwrap().1, "Bearer cam-secret-key-1", "signed by the server");
+
+    let clip =
+        send(s.port, "GET", &format!("/api/sources/{id}/media?connection={cid}&path=clips/a.mp4"), &[("Range", "bytes=10-")], "").await;
+    assert_eq!(clip.status, 206, "a clip seeks");
+    assert_eq!(clip.body, b"abcdefghij");
+
+    for (path, status) in [
+        (format!("/api/sources/{id}/stream/live?connection={cid}&name=../x"), 400),
+        (format!("/api/sources/{id}/stream/live?connection={cid}"), 400),
+        (format!("/api/sources/{id}/stream/other?connection={cid}"), 404),
+        (format!("/api/sources/{id}/media?connection={cid}&path=secret/a.mp4"), 403),
+        (format!("/api/sources/{id}/stream/page?connection={cid}"), 415),
+        (format!("/api/sources/{id}/stream/live?name=garage"), 404),
+    ] {
+        assert_eq!(get(s.port, &path).await.status, status, "{path}");
+    }
+    s.stop().await;
+}

@@ -17,6 +17,8 @@ export interface DrawContext {
   assetBase: string;
   /** Where a `source:<path>` picture is asked for (the image route on the placement's connection), when there is one. */
   sourceImage?: (path: string) => string;
+  /** Where a `video` node's `stream:` or `media:` source is relayed (PackageWidget, when the package may play it). */
+  relay?: (src: string) => string | undefined;
 }
 
 const Ctx = createContext<DrawContext>({ send: () => {}, scope: "sw", assetBase: "/" });
@@ -45,6 +47,36 @@ function kids(c: Child[]): ReactNode[] {
 function Draw({ node }: { node: Child }): ReactNode {
   if (typeof node === "string") return node;
   return <DrawNode n={node} />;
+}
+
+/**
+ * A `video` node: the relay's URL in a `<video>` (muted unless the widget says otherwise, so it may start on its own); an MJPEG
+ * stream, which a `<video>` can't play, falls back to an `<img>` on the first error. No controls: the widget draws its own.
+ */
+function Video({ n }: { n: Extract<Node, { t: "video" }> }) {
+  const ctx = useContext(Ctx);
+  const url = ctx.relay?.(n.src);
+  const [asPicture, setAsPicture] = useState(false);
+  useEffect(() => setAsPicture(false), [url]);
+  if (!url) return null;
+  const poster = n.poster && (n.poster.startsWith("source:") ? ctx.sourceImage?.(n.poster.slice(7)) : ctx.assetBase + n.poster);
+  const style = { objectFit: n.fit ?? "contain" } as const;
+  const cls = "min-h-0 min-w-0 h-full w-full";
+  if (asPicture) return <img src={url} alt="" draggable={false} className={cls} style={style} onError={() => n.onError !== undefined && ctx.send(n.onError, { error: "the stream stopped" })} />;
+  return (
+    <video
+      key={url}
+      src={url}
+      poster={poster}
+      autoPlay
+      playsInline
+      muted={n.muted}
+      className={cls}
+      style={style}
+      onEnded={() => n.onEnd !== undefined && ctx.send(n.onEnd, {})}
+      onError={() => (n.src.startsWith("stream:") ? setAsPicture(true) : n.onError !== undefined && ctx.send(n.onError, { error: "the video can't be played" }))}
+    />
+  );
 }
 
 function Markup({ html, cls }: { html: string; cls?: string }) {
@@ -172,6 +204,8 @@ function DrawNode({ n }: { n: Node }): ReactNode {
     case "image":
       if (n.src.startsWith("source:") && !ctx.sourceImage) return null;
       return <img src={n.src.startsWith("source:") ? ctx.sourceImage!(n.src.slice(7)) : ctx.assetBase + n.src} alt={n.alt ?? ""} draggable={false} className="min-h-0 min-w-0 max-h-full max-w-full" style={{ objectFit: n.fit ?? "contain" }} />;
+    case "video":
+      return <Video n={n} />;
     case "html":
       return <Markup html={n.html} cls={n.cls} />;
     case "canvas":

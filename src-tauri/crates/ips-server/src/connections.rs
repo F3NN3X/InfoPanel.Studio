@@ -640,6 +640,23 @@ impl Connections {
         Ok((url, headers))
     }
 
+    /// A live stream or a media file on connection `c` (`streams`, `media`): signed as its socket is, sent as a GET with the
+    /// page's `Range`, the answer's body left to the caller to relay as it comes (no size or time limit but the client's own).
+    async fn stream_request(&self, c: &Saved, sources: &Value, path: &str, range: Option<&str>) -> Result<reqwest::Response, String> {
+        let (url, mut headers) = self.socket_request(c, sources, path)?;
+        if let Some(r) = range.filter(|r| r.len() <= 100 && r.starts_with("bytes=")) {
+            headers.push(("Range".into(), r.to_string()));
+        }
+        let refs: Vec<(&str, &str)> = headers.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+        let host = url.host_str().unwrap_or("").to_string();
+        let client = self.client_for(c, &url);
+        let head = async {
+            client.check_listed(&url, &[host]).await?;
+            client.send(&url, &refs).await
+        };
+        tokio::time::timeout(TIMEOUT, head).await.unwrap_or_else(|_| Err("timed out".into()))
+    }
+
     /// Connection `c`'s saved key, for blanking it out of a connector's socket frames (never handed to the script).
     pub fn secret_of(&self, c: &Saved) -> Option<String> {
         self.secret(&c.id)
@@ -1099,6 +1116,120 @@ async fn handle_image(app: &App, package: &str, connection: Option<String>, path
     }
 }
 
+/// Relays open at once (live streams and media files together): each holds one until its answer ends or the page lets go.
+const RELAYS_MAX: usize = 8;
+static RELAYS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(RELAYS_MAX);
+
+/// What a relay may answer: video, audio, a JPEG (a snapshot) or an MJPEG stream; never a document.
+fn relayable(kind: &str) -> bool {
+    kind.starts_with("video/")
+        || kind.starts_with("audio/")
+        || kind == "image/jpeg"
+        || kind == "multipart/x-mixed-replace"
+        || kind == "application/octet-stream"
+}
+
+/// A `video` node's source: `stream:<id>?name=value` (the manifest's `streams`, its `{name}`s filled, the `stream` permission) or
+/// `media:<path>` (a file the `media` patterns allow, the `media` permission), on the placement's connection, relayed as it comes
+/// with the page's `Range` (so a clip can seek). The credential stays here; the answer must be video, audio or a JPEG.
+/// The request's parts a relay reads (taken before any await: a `Req` doesn't cross one).
+struct RelayAsk {
+    search: String,
+    connection: Option<String>,
+    path: Option<String>,
+    range: Option<String>,
+}
+
+impl RelayAsk {
+    fn of(req: &Req) -> Self {
+        RelayAsk { search: req.search.clone(), connection: req.query("connection"), path: req.query("path"), range: req.header("range") }
+    }
+}
+
+async fn handle_relay(app: &App, package: &str, what: &str, req: RelayAsk) -> Response<Body> {
+    let c = &app.connections;
+    let manifest = match sourced(app, package) {
+        Ok(m) => m,
+        Err(r) => return *r,
+    };
+    let has = |p: &str| manifest.get("permissions").and_then(Value::as_array).is_some_and(|l| l.iter().any(|x| x == p));
+    let path = if let Some(id) = what.strip_prefix("stream/") {
+        let Some(stream) = manifest["streams"].as_array().and_then(|l| l.iter().find(|s| s["id"] == id)) else {
+            return error(404, format!("{package} has no stream {id}"));
+        };
+        if !has("stream") {
+            return error(403, format!("{package} may not relay streams: it doesn't ask for the stream permission"));
+        }
+        if stream["transport"] == "websocket" {
+            return error(501, "a websocket stream plays through its connector's socket, not this relay");
+        }
+        let query = req.search.strip_prefix('?').unwrap_or(&req.search);
+        let params: Map<String, Value> = url::form_urlencoded::parse(query.as_bytes())
+            .filter(|(k, _)| k != "connection")
+            .map(|(k, v)| (k.into_owned(), Value::String(v.into_owned())))
+            .collect();
+        match fill(stream["path"].as_str().unwrap_or(""), &params, true) {
+            Ok(p) => p,
+            Err(e) => return error(400, e),
+        }
+    } else {
+        let Some(path) = req.path.clone().filter(|p| p.len() <= 400 && !p.contains("//") && !p.starts_with('/') && !p.contains(".."))
+        else {
+            return error(400, "send ?path=<the file's path on the connection>");
+        };
+        let patterns: Vec<String> =
+            manifest["media"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
+        if !has("media") || !image_allowed(&patterns, path.split('?').next().unwrap_or("")) {
+            return error(403, format!("{package} may not play {path}: not one of its media routes"));
+        }
+        path
+    };
+    let Some(conn) = req.connection.clone().and_then(|id| c.find(&id)).filter(|x| x.package == package) else {
+        return error(404, "no such connection for this package");
+    };
+    let Ok(permit) = RELAYS.try_acquire() else {
+        return error(503, format!("{RELAYS_MAX} streams are playing; stop one first"));
+    };
+    let range = req.range.clone();
+    let mut got = match c.stream_request(&conn, &manifest["sources"], &path, range.as_deref()).await {
+        Ok(g) => g,
+        Err(e) => return error(502, e),
+    };
+    let status = got.status().as_u16();
+    if !(200..300).contains(&status) {
+        return error(if status == 404 { 404 } else { 502 }, format!("HTTP {status}"));
+    }
+    let kind = got.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let bare = kind.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    if !relayable(&bare) {
+        return error(415, format!("the answer is {bare}, not video, audio or a picture"));
+    }
+    let mut out = Response::builder()
+        .status(status)
+        .header("Content-Type", kind.as_str())
+        .header("Cache-Control", "no-store")
+        .header("X-Content-Type-Options", "nosniff")
+        .header("Content-Security-Policy", "default-src 'none'; sandbox");
+    for h in ["content-length", "content-range", "accept-ranges"] {
+        if let Some(v) = got.headers().get(h).cloned() {
+            out = out.header(h, v);
+        }
+    }
+    // the body as it comes, holding the relay's permit until it ends (or the page stops reading)
+    let body = futures_util::stream::unfold((got_body(&mut got), Some(permit)), |(mut src, permit)| async move {
+        match src.chunk().await {
+            Ok(Some(bytes)) => Some((Ok::<_, std::io::Error>(bytes), (src, permit))),
+            _ => None,
+        }
+    });
+    out.body(Body::from_stream(body)).unwrap_or_default()
+}
+
+/// The answer, moved out for its body to be read chunk by chunk.
+fn got_body(got: &mut reqwest::Response) -> reqwest::Response {
+    std::mem::replace(got, reqwest::Response::from(axum::http::Response::new(reqwest::Body::from(Vec::<u8>::new()))))
+}
+
 /// /api/connections and /api/sources, and below.
 pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> {
     let path = req.path.clone();
@@ -1147,6 +1278,10 @@ pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> 
             (&Method::GET, [package, image]) if image == "image" => {
                 Ok(handle_image(app, package, req.query("connection"), req.query("path")).await)
             }
+            (&Method::GET, [package, kind, id]) if kind == "stream" => {
+                Ok(handle_relay(app, package, &format!("stream/{id}"), RelayAsk::of(&req)).await)
+            }
+            (&Method::GET, [package, kind]) if kind == "media" => Ok(handle_relay(app, package, "media", RelayAsk::of(&req)).await),
             // the connector's console lines and errors, for the widget's Console (newest last)
             (&Method::GET, [package, log]) if log == "log" => {
                 let mut lines = app.connectors.log_of(package);
