@@ -2,7 +2,8 @@
 
 Widget packages are how anyone adds a widget to InfoPanel Studio: a folder with a `widget.json`, installed from a file, from
 Themely's Marketplace, or tested straight from your disk. This is the walkthrough; the reference is
-[docs/package-format.md](../docs/package-format.md), the SDK is `example/infopanel.d.ts`, and publishing is
+[docs/package-format.md](../docs/package-format.md), the SDK is `example/infopanel.d.ts` (a connector's is
+`example/connector.d.ts`), and publishing is
 [docs/publishing-packages.md](../docs/publishing-packages.md).
 
 ## Your first widget in ten minutes
@@ -33,11 +34,14 @@ widget.define({
 | A layout of Studio's own blocks (values, rings, bars, charts) | a **recipe**: build it on the Widgets page, export it, set `view.recipe` | none |
 | Your own drawing, logic, controls or markup | a **script**: `view.script` (`widget.js`) | JavaScript in a sandbox |
 | Data from a server of yours (Proxmox, a NAS, a media server) | **sources** with `data` routes and `actions` | none for the requests |
-| Several calls, paging, or shaping an answer before it's drawn | a **connector** (`connector.entry`), beside a script | JavaScript in the app's server |
+| Several calls, paging, a live socket, or shaping an answer before it's drawn | a **connector** (`connector.entry`), beside a script | JavaScript in the app's server |
 
 A script runs in a QuickJS sandbox with no DOM, network or storage of its own. It returns a tree of nodes (`text`, `box`, `grid`,
-`metric`, `ring`, `bar`, `spark`, `stat`, `icon`, `image`, `html`, `canvas`, `button`, `toggle`, `slider`, `select`, `input`) that
-the app checks and draws with its own components, so every theme applies to it. `widget.css` styles it, scoped to its box.
+`metric`, `ring`, `bar`, `spark`, `stat`, `icon`, `image`, `video`, `html`, `canvas`, `button`, `toggle`, `slider`, `select`,
+`input`) that the app checks and draws with its own components, so every theme applies to it. `widget.css` styles it, scoped to
+its box: it may use `@container` queries (the box is a size container), `@keyframes`, and `@font-face` with a font from the
+package (`url("assets/x.woff2")`). Markup may carry a `style` attribute of layout and colour properties; anything that loads
+is dropped.
 
 ## Reading your own server
 
@@ -50,15 +54,75 @@ key in the widget's **Connection** section, and the app's server makes every req
 | `Authorization: Bearer <key>` | `"bearer"` |
 | A username and password, as HTTP basic auth | `"basic"` |
 | A header, maybe shaped (`X-Api-Key: …`, Proxmox's `PVEAPIToken=…`) | `{ "header": "Authorization", "format": "PVEAPIToken={user}={key}" }` |
+| A key pair in two headers (Alpaca) | `{ "headers": { "APCA-API-KEY-ID": "{user}", "APCA-API-SECRET-KEY": "{key}" } }` |
 | A query parameter | `{ "query": "apikey" }` |
 | A sign-in that answers a cookie or a token | `{ "login": { "path", "body": "json", "fields": { "username": "{user}", "password": "{key}" }, "session": "cookie" } }` |
+| The token another app keeps in a file under your home | `{ "file": { "path": "~/.app/credentials.json", "origin": "https://api.example.com", "headers": { "Authorization": "Bearer {/token}" } } }` |
 
 Your script reads `ctx.sources.<route>.json` in `update`, and sends `widget.act("<action>", { name: value })` from a handler. A
-widget can show several servers with `sources.max` (up to 4): `ctx.connections` has each one. `widgets/proxmox-nodes` is a
+widget can show several servers with `sources.max` (up to 20): `ctx.connections` has each one. `widgets/proxmox-nodes` is a
 complete example; `setup` gives the Connection form your own steps and labels, and `test` the route **Save and test** asks.
 
+A server with its own certificate: the user pastes its CA certificate in the Connection section, and the connection trusts that
+one only. Nothing in the manifest changes.
+
 Pictures from the server (posters, covers) are `image` nodes with `src: "source:<path>"`, on the routes `images` declares (with
-the `images` permission).
+the `images` permission), or `source:https://…` on one of the connector's hosts. Video is a `video` node: `src:
+"stream:<id>?name=value"` plays one of the manifest's `streams` (the `stream` permission), `media:<path>` a file its `media`
+patterns allow (the `media` permission). The app's server relays both with the credential; it starts muted, an MJPEG stream shows
+as a picture, and `onEnd`/`onError` name handlers.
+
+## Writing a connector
+
+When `data` routes aren't enough, the widget gets a connector: a long-lived script in the app's server. It starts when a placement
+first reads it, keeps its variables, timers and sockets, and stops two minutes after the last read. Declare it, and drop `data`:
+
+```json
+"connector": { "entry": "connector.js", "hosts": ["https://api.example.com"], "commands": ["restart"] }
+```
+
+```js
+/// <reference path="./connector.d.ts" />
+connector.onCommand("restart", async (args) => {
+  const r = await fetch("api2/json/nodes/" + args.node + "/status", { method: "POST", body: { command: "reboot" } });
+  return r.ok;
+});
+setInterval(async () => {
+  const nodes = (await (await fetch("api2/json/nodes")).json()).data;
+  connector.emit({ nodes: nodes.map((n) => ({ name: n.node, cpu: n.cpu })) });
+}, 10000);
+```
+
+- `fetch(path)` goes to the placement's connection, signed by the app (`{ connection: i }` picks another); a full URL must be on
+  one of `hosts`. It answers a `Response`: `status`, `ok`, `headers.get`, `text()`, `json()`, `arrayBuffer()`.
+- `WebSocket`, `setTimeout`/`setInterval` (100 ms at the fastest) and `console` work as on the web. `console` lines and errors show
+  in the widget's Console, on its Data tab.
+- `connector.emit(data)` is what the view reads as `ctx.sources.connector.json`, in `update`.
+- `connector.onCommand(name, fn)` answers the view's `widget.command(name, args, "done")`: what `fn` returns reaches `on.done` as
+  `event.data` (or `event.error`).
+- `connector.storage.get/set` keeps JSON across restarts; `connector.connection(s)` gives each connection's name and address.
+- Each call into the script has 2 s; the script has 32 MiB and 8 fetches in flight. It never sees the key.
+
+The exact API is `example/connector.d.ts`; copy it beside your connector.
+
+**Settings from the server.** A `choice` or `multi` setting with `"dynamic": true` gets its options from the widget: call
+`widget.offer("camera", cameras.map((c) => ({ value: c.id, label: c.name })))` in `update`. The inspector shows them, and the
+pick comes back in `ctx.settings`; `update` runs again when settings change (`"settings"` in `ctx.changed`).
+
+## Porting from Dashledge
+
+A Dashledge plugin ports with its logic intact; the view is rewritten, since nothing here runs in an iframe.
+
+| Dashledge | InfoPanel Studio |
+| --- | --- |
+| `Dashledge.onData(fn)` in the view | `update` reading `ctx.sources.connector.json` |
+| `Dashledge.action(...)`, `Dashledge.command(...)` | `widget.act(...)`, `widget.command(name, args, reply)` |
+| `dashledge.*` in the connector | `connector.*` (`emit`, `onCommand`, `storage`, `connection`) |
+| A collector | A connector (only HTTP and WebSocket: no files, processes or Node APIs) |
+| The view's iframe (HTML, CSS, DOM scripts) | A tree of nodes, or `html` markup, with `widget.css`; no DOM, events go to `on` |
+| `settings.offer` | `widget.offer` and `"dynamic": true` |
+
+`fetch`, `WebSocket`, timers and `console` in the connector keep their shapes, so most connector code moves over as it is.
 
 ## Designing for panels
 

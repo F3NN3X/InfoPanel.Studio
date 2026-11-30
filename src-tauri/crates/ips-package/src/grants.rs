@@ -34,6 +34,13 @@ pub fn of(manifest: &Manifest) -> Vec<String> {
         for i in &w.images {
             set.insert(format!("image:{i}"));
         }
+        // a stream's route and a media pattern reach the connection (or a host) as surely as an action does
+        for (_, path, _) in &w.streams {
+            set.insert(format!("stream:{path}"));
+        }
+        for m in &w.media {
+            set.insert(format!("media:{m}"));
+        }
     }
     set.into_iter().collect()
 }
@@ -62,7 +69,8 @@ mod tests {
     fn grants_come_from_every_field_that_reaches_out() {
         let manifest = json!({ "apiVersion": 1, "id": "plugin.a.b", "title": "B", "version": "1.0.0",
             "view": { "script": "w.js" }, "size": { "default": [1, 1], "min": [1, 1] },
-            "permissions": ["storage", "images"], "reads": ["libre.gpu."], "fast": true,
+            "permissions": ["storage", "images", "stream", "media"], "reads": ["libre.gpu."], "fast": true,
+            "streams": [{ "id": "live", "path": "live/{cam}" }], "media": ["clips/*.mp4"],
             "sources": { "auth": "bearer" }, "actions": [{ "id": "go", "method": "POST", "path": "api/go" }],
             "connector": { "entry": "c.js", "hosts": ["https://api.example.com"] }, "images": ["covers/*.jpg"] });
         let files: Files =
@@ -77,9 +85,13 @@ mod tests {
                 "fast",
                 "host:https://api.example.com",
                 "image:covers/*.jpg",
+                "media:clips/*.mp4",
                 "permission:images",
+                "permission:media",
                 "permission:storage",
+                "permission:stream",
                 "sensors:libre.gpu.",
+                "stream:live/{cam}",
             ]
         );
     }

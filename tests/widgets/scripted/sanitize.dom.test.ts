@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { sanitizeMarkup } from "@/widgets/scripted/sanitize";
+import { sanitizeMarkup, sanitizeStyle } from "@/widgets/scripted/sanitize";
 
 // Free markup keeps layout, text, SVG and the widget's handler names, and nothing that can run, load or navigate.
 
@@ -11,7 +11,7 @@ const clean = (html: string) => {
 };
 
 describe("sanitizeMarkup", () => {
-  it("drops scripts, event attributes, styles, links and frames", () => {
+  it("drops scripts, event attributes, styles that pin, links and frames", () => {
     const out = clean(
       `<div class="row" onclick="alert(1)" style="position:fixed"><script>alert(1)</script><a href="javascript:alert(1)">x</a><iframe src="https://e"></iframe><img src=x onerror=alert(1)><b>ok</b></div>`
     );
@@ -34,5 +34,22 @@ describe("sanitizeMarkup", () => {
   it("keeps handler names and values, and refuses ones that aren't names", () => {
     expect(clean('<button data-on-click="pick" data-value="3">3</button>')).toBe('<button data-on-click="pick" data-value="3" type="button">3</button>');
     expect(clean('<button data-on-click="alert(1)">x</button>')).toBe('<button type="button">x</button>');
+  });
+});
+
+describe("style attributes and source: pictures", () => {
+  it("keeps allowed style declarations and custom properties, and drops what loads, pins or escapes", () => {
+    expect(sanitizeStyle("width: 40%; color: var(--w-accent); --pct: 40%; position: absolute; top: 0")).toBe(
+      "width: 40%; color: var(--w-accent); --pct: 40%; position: absolute; top: 0",
+    );
+    expect(sanitizeStyle("position: fixed; background: url(https://e/x.png); color: red !important; behavior: x; width: expression(1)")).toBe("");
+    expect(sanitizeStyle("background-image: image-set('x.png' 1x); height: 3px; color: \\72 ed")).toBe("height: 3px");
+    expect(clean('<div style="width:50%;position:fixed">x</div>')).toBe('<div style="width: 50%">x</div>');
+  });
+  it("sends a source: picture through the app's image route, and drops it when the package has none", () => {
+    const div = document.createElement("div");
+    div.append(sanitizeMarkup('<img src="source:api/covers/1.jpg"><img src="source:https://img.example.com/a.png">', { scope: "p1", assetBase: "/p/", sourceImage: (p) => `/img?path=${encodeURIComponent(p)}` }));
+    expect(div.innerHTML).toBe('<img src="/img?path=api%2Fcovers%2F1.jpg" draggable="false"><img src="/img?path=https%3A%2F%2Fimg.example.com%2Fa.png" draggable="false">');
+    expect(clean('<img src="source:api/covers/1.jpg">')).toBe('<img draggable="false">');
   });
 });

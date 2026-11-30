@@ -26,6 +26,7 @@ declare namespace InfoPanel {
      * the connection's address and key; the key is never here. Empty until the user picks a connection in the inspector.
      */
     readonly sources: Readonly<Record<string, Source>>;
+    // A connector package's data is `sources.connector`: `json` is what the connector last passed to `connector.emit`.
     /**
      * Every connection the placement has, in the user's order, when the manifest's `sources.max` lets it have more than one: each
      * one's name and sources (`sources` above is the first's). `connections` is in `ctx.changed` when only they changed.
@@ -45,7 +46,12 @@ declare namespace InfoPanel {
 
   /** A control's event: its new value (a slider's number, a toggle's boolean, a list's or input's string, a markup button's `data-value`). */
   interface Event {
+    /** An input's value, or a click's `data-value`. */
     readonly value?: string | number | boolean;
+    /** A command's answer (`widget.command`'s reply handler): what the connector's handler returned. */
+    readonly data?: unknown;
+    /** Why a command, or a `video` node, failed. */
+    readonly error?: string;
   }
 
   /** A handler: returns the new state, or nothing to keep it. */
@@ -93,7 +99,22 @@ declare namespace InfoPanel {
      * server fetches with its key when the manifest's `images` patterns allow the path and it asks for the `images` permission.
      */
     image: { src: string; alt?: string; fit?: "contain" | "cover" };
+    /**
+     * Free markup, rebuilt from an allow-list (div, span, p, table, ul, img, svg and its shapes, …). `class`, `id` and a `style`
+     * attribute are kept; `style` takes layout and colour properties only (width, height, min/max sizes, left/top/right/bottom,
+     * transform, opacity, color, background-color, border-color, fill, stroke, flex, grid-column, grid-row, order, gap,
+     * font-size, font-weight, visibility, display, and `--custom` properties), never `url()`. `<img src>` is a package file, or
+     * `source:<path>` (a picture on the connection, the `images` grant), or `source:https://…` on one of the connector's hosts.
+     * `data-on-click="name"` (and input/change) route to `on`.
+     */
     html: { html: string; cls?: string };
+    /**
+     * Video the app plays: `src` is `stream:<id>?name=value&…` (one of the manifest's `streams`, its path's `{name}`s filled from
+     * the query, relayed by the app's server with the connection's credential: the `stream` grant) or `media:<path>` (a file on
+     * the connection a `media` pattern allows, seekable: the `media` grant). An MJPEG stream shows as a picture. Muted unless
+     * `muted: false`; no controls (draw your own). `poster` is a package file or `source:` picture.
+     */
+    video: { src: string; muted?: boolean; fit?: "contain" | "cover"; poster?: string; onEnd?: Handler<S>; onError?: Handler<S> };
     /** Drawn in `w` × `h` units fitted to the box. Palette: 0 accent, 1 text, 2 muted, 3 faint, 4 track, 5 warn, 6 crit. */
     canvas: { w?: number; h?: number; commands: DrawCommand[] };
     button: { label?: string; icon?: string; variant?: "solid" | "ghost"; onClick?: Handler<S>; disabled?: boolean };
@@ -127,6 +148,17 @@ declare const widget: {
    * routes are read again once it is done. `connection` is an index into `ctx.connections`: the first when left out.
    */
   act(action: string, params?: Record<string, string | number>, connection?: number): void;
+  /**
+   * Sends one of the connector's `commands`; what its handler returns comes back to `on[reply]` as `event.data` (any JSON), and
+   * `event.error` when it failed. Call it from a handler, `update` or `tick`.
+   */
+  command(name: string, args?: Record<string, unknown>, reply?: string): void;
+  /**
+   * The choices of a setting marked `"dynamic": true` (a `choice` or `multi`), from what the server has: cameras, channels,
+   * teams. The inspector offers them; the user's pick reaches `ctx.settings` as usual. At most 200, values up to 128
+   * characters, labels up to 80.
+   */
+  offer(setting: string, options: { value: string; label: string }[]): void;
 };
 declare function h<K extends keyof InfoPanel.Props>(type: K, props?: InfoPanel.Props[K] | null, ...children: InfoPanel.Child[]): InfoPanel.Node;
 declare const ui: { h: typeof h; Fragment: "fragment" };

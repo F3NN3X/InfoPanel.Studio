@@ -51,8 +51,8 @@ impl Kind {
 /// Publishers no one else may use (widget_keys.rs reserves the same names for the app's owner and Themely).
 pub const RESERVED_PUBLISHERS: [&str; 3] = ["infopanel", "infopanel-studio", "themely"];
 
-pub const WIDGET_PERMISSIONS: [&str; 10] =
-    ["storage", "images", "keyboard", "island", "alerts", "media-keys", "weather", "ping", "devices", "audio"];
+pub const WIDGET_PERMISSIONS: [&str; 12] =
+    ["storage", "images", "keyboard", "island", "alerts", "media-keys", "weather", "ping", "devices", "audio", "stream", "media"];
 pub const THEME_PERMISSIONS: [&str; 3] = ["fonts", "script", "stage"];
 pub const CATEGORIES: [&str; 8] = ["System", "Storage", "Network", "Info", "Media", "Gaming", "Streaming", "Generic"];
 
@@ -72,6 +72,13 @@ pub enum Auth {
     Header(String),
     Query(String),
     Login(String),
+    /// Several headers from the key and username, by name.
+    Headers(Vec<String>),
+    /// A JSON file of the user's (another app's sign-in), sent to one origin only: its path and that origin.
+    File {
+        path: String,
+        origin: String,
+    },
 }
 
 impl Auth {
@@ -83,6 +90,8 @@ impl Auth {
             Auth::Header(h) => format!("header:{h}"),
             Auth::Query(q) => format!("query:{q}"),
             Auth::Login(p) => format!("login:{p}"),
+            Auth::Headers(h) => format!("headers:{}", h.join(",")),
+            Auth::File { path, origin } => format!("file:{path}@{origin}"),
         }
     }
 }
@@ -109,6 +118,10 @@ pub struct Widget {
     pub connector: bool,
     pub hosts: Vec<String>,
     pub images: Vec<String>,
+    /// Live streams on the connection the app relays to a `video` node (`stream:<id>`): id, route, transport.
+    pub streams: Vec<(String, String, String)>,
+    /// Route patterns of files on the connection a `video` node may play (`media:<path>`).
+    pub media: Vec<String>,
 }
 
 /// The theme fields the app acts on.
@@ -327,6 +340,8 @@ pub fn check(kind: Kind, files: &Files, options: &Options) -> Result<Manifest, V
             "actions",
             "connector",
             "images",
+            "streams",
+            "media",
         ],
         Kind::Theme => &["permissions", "look", "pack"],
     };
@@ -557,6 +572,68 @@ fn check_widget(p: &mut Problems, m: &Map<String, Value>, files: &Files, permiss
     if !w.images.is_empty() && !has("images") {
         p.add("images", "needs the images permission");
     }
+    // a picture by URL comes from one of the connector's hosts, never anywhere else
+    for (i, image) in w.images.clone().iter().enumerate() {
+        if let Some(rest) = image.strip_prefix("https://") {
+            let origin = format!("https://{}", rest.split('/').next().unwrap_or(""));
+            if !w.hosts.contains(&origin) {
+                p.add(&format!("images[{i}]"), format!("{origin} isn't one of connector.hosts"));
+            }
+        }
+    }
+    for (i, s) in array(p, "streams", m.get("streams"), 8).iter().enumerate() {
+        let path = format!("streams[{i}]");
+        let Some(o) = object(p, &path, s, &["id", "path", "transport"], &["id", "path"]) else { continue };
+        let id_ok = |s: &str| {
+            let b = s.as_bytes();
+            !b.is_empty() && b.len() <= 32 && b[0].is_ascii_lowercase() && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'-')
+        };
+        let id = pattern(p, &join(&path, "id"), o.get("id"), id_ok, "an id of lowercase letters, digits and '-'");
+        let route = route(p, &join(&path, "path"), o.get("path"));
+        let transport = match o.get("transport") {
+            None => Some("http".to_string()),
+            v => pattern(p, &join(&path, "transport"), v, |s| s == "http" || s == "websocket", "http or websocket"),
+        };
+        if let (Some(id), Some(route), Some(transport)) = (id, route, transport) {
+            if w.streams.iter().any(|(x, _, _)| *x == id) {
+                p.add(&join(&path, "id"), "is used twice");
+            }
+            w.streams.push((id, route, transport));
+        }
+    }
+    for (i, pat) in array(p, "media", m.get("media"), 16).iter().enumerate() {
+        let ok = |s: &str| {
+            let rest = s.strip_prefix("https://").map_or(s, |r| r.split_once('/').map_or("", |(_, path)| path));
+            !rest.is_empty()
+                && s.len() <= 200
+                && !s.contains("..")
+                && (s.starts_with("https://") || !s.contains("://"))
+                && !rest.starts_with('/')
+                && !s.chars().any(|c| c.is_whitespace() || c == '\\')
+        };
+        let rule = "a route pattern such as api/clips/*.mp4, or an https:// one on a connector host";
+        if let Some(media) = pattern(p, &format!("media[{i}]"), Some(pat), ok, rule) {
+            if let Some(rest) = media.strip_prefix("https://") {
+                let origin = format!("https://{}", rest.split('/').next().unwrap_or(""));
+                if !w.hosts.contains(&origin) {
+                    p.add(&format!("media[{i}]"), format!("{origin} isn't one of connector.hosts"));
+                }
+            }
+            w.media.push(media);
+        }
+    }
+    // a file on a connector host needs no connection; streams and the rest of media do
+    let on_connection =
+        m.get("media").and_then(Value::as_array).is_some_and(|l| l.iter().any(|x| !x.as_str().is_some_and(|x| x.starts_with("https://"))));
+    if (m.contains_key("streams") || on_connection) && !m.contains_key("sources") {
+        p.add("streams", "streams and media come from the connection: the widget needs sources");
+    }
+    if !w.streams.is_empty() && !has("stream") {
+        p.add("streams", "needs the stream permission");
+    }
+    if !w.media.is_empty() && !has("media") {
+        p.add("media", "needs the media permission");
+    }
     if w.view.is_some() && matches!(w.view, Some(View::Recipe(_))) && w.connector {
         // A recipe reads sensors and data routes; a connector's emits go to a script.
         p.add("connector", "goes with a script view; a recipe reads sensors and data routes");
@@ -635,7 +712,7 @@ fn check_settings(p: &mut Problems, value: Option<&Value>, reads: &[String], has
             "text" => &["maxLength", "placeholder"],
             "number" => &["min", "max", "step"],
             "toggle" | "color" => &[],
-            "choice" | "multi" => &["options"],
+            "choice" | "multi" => &["options", "dynamic"],
             "sensor" => &["prefix"],
             _ => {
                 p.add(&join(&path, "type"), "must be text, number, toggle, choice, multi, color or sensor");
@@ -699,8 +776,17 @@ fn check_settings(p: &mut Problems, value: Option<&Value>, reads: &[String], has
                 }
             }
             "choice" | "multi" => {
+                // a dynamic setting's options come from the widget (widget.offer): the manifest's, if any, are what shows before
+                let dynamic = match o.get("dynamic") {
+                    None => false,
+                    Some(Value::Bool(b)) => *b,
+                    Some(_) => {
+                        p.add(&join(&path, "dynamic"), "must be true or false");
+                        false
+                    }
+                };
                 let options = array(p, &join(&path, "options"), o.get("options"), 24);
-                if options.len() < 2 {
+                if options.len() < 2 && !dynamic {
                     p.add(&join(&path, "options"), "must hold 2–24 options");
                 }
                 let mut values = Vec::new();
@@ -722,6 +808,8 @@ fn check_settings(p: &mut Problems, value: Option<&Value>, reads: &[String], has
                 let known = |v: &Value| v.as_str().is_some_and(|s| values.iter().any(|x| x == s));
                 let ok = match (kind, default) {
                     (_, None) => true,
+                    ("choice", Some(d)) if dynamic => d.is_string(),
+                    (_, Some(Value::Array(items))) if dynamic => items.iter().all(Value::is_string),
                     ("choice", Some(d)) => known(d),
                     (_, Some(Value::Array(items))) => items.iter().all(|v| known(v) || v.as_str() == Some("*")),
                     _ => false,
@@ -753,7 +841,7 @@ fn check_auth(p: &mut Problems, path: &str, value: &Value) -> Option<Auth> {
             "bearer" => Some(Auth::Bearer),
             "basic" => Some(Auth::Basic),
             _ => {
-                p.add(path, "must be none, bearer, basic, {header}, {query} or {login}");
+                p.add(path, "must be none, bearer, basic, {header}, {headers}, {query}, {login} or {file}");
                 None
             }
         },
@@ -812,11 +900,98 @@ fn check_auth(p: &mut Problems, path: &str, value: &Value) -> Option<Auth> {
             }
             Some(Auth::Login(route))
         }
+        Value::Object(o) if o.contains_key("headers") => {
+            object(p, path, value, &["headers"], &["headers"])?;
+            let names = check_header_map(
+                p,
+                &join(path, "headers"),
+                o.get("headers"),
+                |t| t.contains("{key}") || t.contains("{user}"),
+                "text with {key} or {user}",
+            )?;
+            Some(Auth::Headers(names))
+        }
+        Value::Object(o) if o.contains_key("file") => {
+            object(p, path, value, &["file"], &["file"])?;
+            let fp = join(path, "file");
+            let f = object(p, &fp, &o["file"], &["path", "origin", "headers"], &["path", "origin", "headers"])?;
+            let path_ok = |s: &str| {
+                s.len() <= 200
+                    && s.strip_prefix("~/").is_some_and(|rest| {
+                        rest.split('/').all(|seg| {
+                            !seg.is_empty()
+                                && seg != "."
+                                && seg != ".."
+                                && seg.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+                        })
+                    })
+            };
+            let file =
+                pattern(p, &join(&fp, "path"), f.get("path"), path_ok, "a file under the home folder, such as ~/.app/credentials.json");
+            let origin = pattern(
+                p,
+                &join(&fp, "origin"),
+                f.get("origin"),
+                |s| is_origin(s) && s.starts_with("https://"),
+                "an https origin such as https://api.example.com",
+            );
+            // fixed values (an API version header) go with the file's: at least one header reads the file
+            let fixed_or_pointer = |t: &str| !t.contains("{key}") && !t.contains("{user}");
+            check_header_map(
+                p,
+                &join(&fp, "headers"),
+                f.get("headers"),
+                fixed_or_pointer,
+                "fixed text or text with a {/json/pointer} into the file",
+            )?;
+            let reads = f
+                .get("headers")
+                .and_then(Value::as_object)
+                .is_some_and(|m| m.values().any(|v| v.as_str().is_some_and(|t| t.contains("{/"))));
+            if !reads {
+                p.add(&join(&fp, "headers"), "must read the file: one header holds a {/json/pointer}");
+                return None;
+            }
+            Some(Auth::File { path: file?, origin: origin? })
+        }
         _ => {
-            p.add(path, "must be none, bearer, basic, {header}, {query} or {login}");
+            p.add(path, "must be none, bearer, basic, {header}, {headers}, {query}, {login} or {file}");
             None
         }
     }
+}
+
+/// A map of 1–4 header names to templates: the names, when every one is fine.
+fn check_header_map(
+    p: &mut Problems,
+    path: &str,
+    value: Option<&Value>,
+    template_ok: impl Fn(&str) -> bool,
+    rule: &str,
+) -> Option<Vec<String>> {
+    let reserved = ["host", "cookie", "content-length", "transfer-encoding", "connection", "upgrade", "te", "proxy-authorization"];
+    let Some(map) = value.and_then(Value::as_object).filter(|m| (1..=4).contains(&m.len())) else {
+        p.add(path, "must map 1–4 header names to their text");
+        return None;
+    };
+    let mut names = Vec::new();
+    let mut fine = true;
+    for (name, template) in map {
+        let name_ok = (1..=64).contains(&name.len())
+            && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            && !reserved.contains(&name.to_ascii_lowercase().as_str());
+        if !name_ok {
+            p.add(path, format!("{name}: must be a header name, not one the app sets itself"));
+            fine = false;
+        }
+        let ok = template.as_str().is_some_and(|t| t.len() <= 200 && !t.chars().any(char::is_control) && template_ok(t));
+        if !ok {
+            p.add(&join(path, name), format!("must be {rule}"));
+            fine = false;
+        }
+        names.push(name.clone());
+    }
+    fine.then_some(names)
 }
 
 fn check_setup(p: &mut Problems, path: &str, value: Option<&Value>) {
@@ -858,7 +1033,7 @@ fn check_sources(p: &mut Problems, value: &Value, auths: &mut Vec<Auth>) {
         return;
     };
     let min = int(p, "sources.min", s.get("min"), 0, 4).unwrap_or(1);
-    let max = int(p, "sources.max", s.get("max"), 1, 4).unwrap_or(1);
+    let max = int(p, "sources.max", s.get("max"), 1, 20).unwrap_or(1);
     if min > max {
         p.add("sources.min", "must not be more than sources.max");
     }
@@ -1087,6 +1262,82 @@ mod tests {
         }
         let unsourced = widget(with(json!({ "data": [{ "id": "q", "path": "api/q", "every": 5 }] })), &["widget.js"]).unwrap_err();
         assert_eq!(unsourced, ["data: needs sources: routes are relative to a connection"]);
+    }
+
+    #[test]
+    fn streams_media_host_pictures_and_dynamic_settings() {
+        let ok = with(json!({
+            "sources": { "auth": "bearer" },
+            "connector": { "entry": "connector.js", "hosts": ["https://img.example.com"] },
+            "images": ["api/snap/*.jpg", "https://img.example.com/logos/*.png"],
+            "streams": [{ "id": "front", "path": "api/live/front", "transport": "websocket" }, { "id": "back", "path": "api/live/back.mp4" }],
+            "media": ["api/clips/*.mp4", "https://img.example.com/clips/*.mp4"],
+            "permissions": ["images", "stream", "media"],
+            "settings": [
+                { "id": "team", "label": "Team", "type": "choice", "dynamic": true, "default": "nyy" },
+                { "id": "cams", "label": "Cameras", "type": "multi", "dynamic": true, "default": ["front"] }
+            ]
+        }));
+        let w = widget(ok, &["widget.js", "connector.js"]).unwrap().widget.unwrap();
+        assert_eq!(w.streams[1], ("back".to_string(), "api/live/back.mp4".to_string(), "http".to_string()));
+        assert_eq!(w.media, ["api/clips/*.mp4", "https://img.example.com/clips/*.mp4"]);
+        let bad = with(json!({
+            "connector": { "entry": "connector.js", "hosts": ["https://img.example.com"] },
+            "images": ["https://elsewhere.example.com/x.png"],
+            "streams": [{ "id": "Front", "path": "api/live", "transport": "rtsp" }],
+            "media": ["/abs/*.mp4"],
+            "permissions": ["images"],
+            "settings": [{ "id": "team", "label": "Team", "type": "choice", "options": [] }]
+        }));
+        let e = widget(bad, &["widget.js", "connector.js"]).unwrap_err();
+        for expected in [
+            "images[0]: https://elsewhere.example.com isn't one of connector.hosts",
+            "streams[0].id: must be an id of lowercase letters, digits and '-'",
+            "streams[0].transport: must be http or websocket",
+            "media[0]: must be a route pattern such as api/clips/*.mp4, or an https:// one on a connector host",
+            "streams: streams and media come from the connection: the widget needs sources",
+            "settings[0].options: must hold 2–24 options",
+        ] {
+            assert!(e.contains(&expected.to_string()), "{expected} in {e:?}");
+        }
+        let unpermitted =
+            with(json!({ "sources": { "auth": "bearer" }, "streams": [{ "id": "a", "path": "live" }], "media": ["c/*.mp4"] }));
+        let e = widget(unpermitted, &["widget.js"]).unwrap_err();
+        assert!(
+            e.contains(&"streams: needs the stream permission".to_string()) && e.contains(&"media: needs the media permission".to_string()),
+            "{e:?}"
+        );
+    }
+
+    #[test]
+    fn several_headers_and_a_local_sign_in_file_are_auth_forms() {
+        let ok = with(json!({ "sources": { "auth": "none", "types": [
+            { "id": "alpaca", "label": "Alpaca", "auth": { "headers": { "APCA-API-KEY-ID": "{user}", "APCA-API-SECRET-KEY": "{key}" } } },
+            { "id": "claude", "label": "Claude", "auth": { "file": { "path": "~/.claude/.credentials.json", "origin": "https://api.anthropic.com",
+                "headers": { "Authorization": "Bearer {/claudeAiOauth/accessToken}", "anthropic-beta": "oauth-2025-04-20" } } } }
+        ] } }));
+        let m = widget(ok, &["widget.js"]).unwrap();
+        let grants = m.widget.unwrap().auths.iter().map(Auth::grant).collect::<Vec<_>>();
+        assert!(grants.contains(&"headers:APCA-API-KEY-ID,APCA-API-SECRET-KEY".to_string()), "{grants:?}");
+        assert!(grants.contains(&"file:~/.claude/.credentials.json@https://api.anthropic.com".to_string()), "{grants:?}");
+        let bad = with(json!({ "sources": { "auth": "none", "types": [
+            { "id": "a", "label": "A", "auth": { "headers": { "Cookie": "{key}", "X-Key": "plain" } } },
+            { "id": "b", "label": "B", "auth": { "file": { "path": "/etc/passwd", "origin": "http://x.example.com", "headers": { "Authorization": "{key}" } } } },
+            { "id": "c", "label": "C", "auth": { "file": { "path": "~/../secret.json", "origin": "https://x.example.com", "headers": { "X": "{/a}" } } } },
+            { "id": "d", "label": "D", "auth": { "file": { "path": "~/.d.json", "origin": "https://x.example.com", "headers": { "X": "fixed" } } } }
+        ] } }));
+        let e = widget(bad, &["widget.js"]).unwrap_err();
+        for expected in [
+            "sources.types[0].auth.headers: Cookie: must be a header name, not one the app sets itself",
+            "sources.types[0].auth.headers.X-Key: must be text with {key} or {user}",
+            "sources.types[1].auth.file.path: must be a file under the home folder, such as ~/.app/credentials.json",
+            "sources.types[1].auth.file.origin: must be an https origin such as https://api.example.com",
+            "sources.types[1].auth.file.headers.Authorization: must be fixed text or text with a {/json/pointer} into the file",
+            "sources.types[2].auth.file.path: must be a file under the home folder, such as ~/.app/credentials.json",
+            "sources.types[3].auth.file.headers: must read the file: one header holds a {/json/pointer}",
+        ] {
+            assert!(e.contains(&expected.to_string()), "{expected} in {e:?}");
+        }
     }
 
     fn theme(manifest: Value, pack: Option<Value>, extra: &[&str]) -> Result<Manifest, Vec<String>> {

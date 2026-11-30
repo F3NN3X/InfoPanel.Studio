@@ -45,9 +45,9 @@ themely.dev, open **Author settings › Packages**:
 
 ## 2. Build and test it locally
 
-Start from `widgets/example` (a GPU temperatures widget that shows most of the API, with `infopanel.d.ts` for your editor).
-Copy it and set `widget.json`'s `id` to `plugin.<publisher>.<name>`, its `title`, `description`, `version` and
-`minAppVersion`. Keep `minAppVersion` at or below the app you test with: InfoPanel Studio compares it as semver, so a beta
+Start from `widgets/example` (a GPU temperatures widget that shows most of the API, with `infopanel.d.ts` and
+`connector.d.ts` for your editor). Copy it and set `widget.json`'s `id` to `plugin.<publisher>.<name>`, its `title`,
+`description`, `version` and `minAppVersion`. Keep `minAppVersion` at or below the app you test with: InfoPanel Studio compares it as semver, so a beta
 such as `1.4.0-beta.3` is older than `1.4.0` and won't install a package that needs `1.4.0`.
 
 **A widget without a script** can be a recipe: set `view.recipe` to a `recipe.json` (the Widgets page's builder makes one; **Export**
@@ -88,28 +88,34 @@ Your script reads `ctx.sources.nodes.json` in `update` (it is called when a rout
 and sends `widget.act("start", { node, vmid })` from a button's handler. It never sees the address's key: the user enters it in
 the widget's **Connection** section and the app's server adds it to each request.
 
-**When routes aren't enough** (several calls, paging, shaping an answer), add a `connector`: JavaScript that runs in the app's
-server, not in the page.
+**When routes aren't enough** (several calls, paging, a live socket, shaping an answer), add a `connector`: JavaScript that runs
+in the app's server, not in the page. Drop `data`: the connector fetches instead.
 
 ```json
 "connector": { "entry": "connector.js", "hosts": ["https://api.example.com"], "storage": 4096, "commands": ["restart"] }
 ```
 
 ```js
-connector.define({
-  every: 10000,
-  poll: function (ctx) {
-    var nodes = ctx.fetch("api2/json/nodes").json().data;           // on the connection, signed by the server
-    ctx.emit("nodes", nodes.map(function (n) { return { name: n.node, cpu: n.cpu }; }));
-  },
-  commands: {
-    restart: function (ctx, params) { ctx.fetch("api2/json/nodes/" + params.node + "/status", { method: "POST", body: { command: "reboot" } }); }
-  }
+/// <reference path="./connector.d.ts" />
+connector.onCommand("restart", async (args) => {
+  const r = await fetch("api2/json/nodes/" + args.node + "/status", { method: "POST", body: { command: "reboot" } });
+  return r.ok;                                                       // the view's reply handler gets it as event.data
 });
+setInterval(async () => {
+  const nodes = (await (await fetch("api2/json/nodes")).json()).data; // on the connection, signed by the server
+  connector.emit({ nodes: nodes.map((n) => ({ name: n.node, cpu: n.cpu })) });
+}, 10000);
 ```
 
-The widget reads `ctx.sources.nodes.json` and calls `widget.act("restart", { node })`. Each run starts fresh (keep what must last in
-`ctx.storage`), with 32 MiB, 20 s and 16 fetches; only the `hosts` you declare are reachable besides the connection.
+The connector is a long-lived script: it starts when a widget first reads it, keeps its variables, timers and sockets, and stops
+two minutes after the last read. The view reads `ctx.sources.connector.json` (here `{ nodes }`) in `update`, and calls
+`widget.command("restart", { node }, "restarted")` from a handler, with `on.restarted` getting the answer as `event.data`. Each
+call into the script has 2 s, the script 32 MiB, and at most 8 fetches are in flight; only the `hosts` you declare are reachable
+besides the connection. `console.log` lines and errors show in the widget's Console. Copy `widgets/example/connector.d.ts` beside
+your connector for the exact API, and see [package-format.md](package-format.md#connectors) for every limit.
+
+**Live video** is a `video` node. Declare the camera's stream in `streams` (with the `stream` permission) or a clip pattern in
+`media` (with the `media` permission), and the app's server relays it with the connection's credential.
 
 Then test it in the app, with nothing installed or uploaded:
 

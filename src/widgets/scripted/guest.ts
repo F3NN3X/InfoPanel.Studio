@@ -13,6 +13,9 @@
 //     every: ms, tick(state, ctx) -> state         a timer, at most 30 a second
 //   })
 //
+// and, in update, a handler or tick: widget.act(action, params, on) (a manifest action), widget.command(name, args, reply) (a
+// connector command, answered to on[reply]) and widget.offer(setting, options) (a dynamic setting's options).
+//
 // A prop that is a function (`onClick: function (state, event, ctx) { ... }`) is a handler too: the guest keeps it for that
 // placement's last view and sends its number instead. A handler or tick that returns nothing keeps the state.
 //
@@ -72,7 +75,7 @@ const PRELUDE = `(function (everyMin, logChars) {
   }
   var ui = freeze({ h: h, Fragment: "fragment" });
   // the placement whose op is running now, and the actions its code asked for in this step (widget.act)
-  var current = null, acts = {};
+  var current = null, acts = {}, offers = {};
   var widget = freeze({
     define: function (d) {
       if (!d || typeof d.view !== "function") throw new TypeError("widget.define needs at least a view(state, ctx) function");
@@ -89,8 +92,39 @@ const PRELUDE = `(function (everyMin, logChars) {
         if (typeof v === "string" || typeof v === "number") clean[String(k).slice(0, 64)] = String(v).slice(0, 128);
       }
       var request = { action: action, params: clean };
-      if (typeof on === "number" && on >= 0 && on < 4 && Math.floor(on) === on) request.on = on;
+      if (typeof on === "number" && on >= 0 && on < 20 && Math.floor(on) === on) request.on = on;
       list.push(request);
+    },
+    // a command to the package's connector (connector.onCommand); its answer comes back to on[reply] as event.data / event.error
+    command: function (name, args, reply) {
+      if (current === null) throw new Error("widget.command runs in a handler, update or tick");
+      if (typeof name !== "string" || !name || name.length > 64) throw new TypeError("widget.command(name, args, reply) names one of the connector's commands");
+      var list = acts[current] || (acts[current] = []);
+      if (list.length >= 8) throw new Error("at most 8 actions and commands a step");
+      var text = stringify(args === undefined ? {} : args);
+      if (text === undefined || text.length > 16384) throw new TypeError("a command's args are JSON of at most 16 KiB");
+      var request = { command: name, args: parse(text) };
+      if (reply !== undefined) {
+        if (typeof reply !== "string" || !/^[A-Za-z_$][A-Za-z0-9_$]{0,47}$/.test(reply)) throw new TypeError("a command's reply names a handler in define({ on })");
+        request.reply = reply;
+      }
+      list.push(request);
+    },
+    // the options of a setting the manifest marks dynamic, as the inspector shows them: [{ value, label }], at most 200
+    offer: function (setting, options) {
+      if (current === null) throw new Error("widget.offer runs in a handler, update or tick");
+      if (typeof setting !== "string" || setting.length > 64) throw new TypeError("widget.offer(setting, options) names a dynamic setting");
+      if (!isArray(options)) throw new TypeError("widget.offer's options are a list of { value, label }");
+      var clean = [];
+      for (var i = 0; i < options.length && clean.length < 200; i++) {
+        var o = options[i];
+        var value = o !== null && typeof o === "object" ? o.value : o;
+        if (typeof value !== "string" && typeof value !== "number") continue;
+        var label = o !== null && typeof o === "object" && o.label !== undefined ? o.label : value;
+        clean.push({ value: String(value).slice(0, 128), label: String(label).slice(0, 80) });
+      }
+      var mine = offers[current] || (offers[current] = {});
+      mine[setting] = clean;
     }
   });
   Object.defineProperty(globalThis, "widget", { value: widget, enumerable: true });
@@ -131,10 +165,11 @@ const PRELUDE = `(function (everyMin, logChars) {
           current = op.id;
           var changed = [];
           if (op.k === "update") {
-            if (op.settings) p.settings = op.settings;
             if (op.box) p.box = op.box;
             changed = op.data ? keys(op.data) : [];
             for (var i = 0; i < changed.length; i++) p.data[changed[i]] = op.data[changed[i]];
+            // new settings are a change update hears of ("settings" in ctx.changed), as new readings are
+            if (op.settings) { p.settings = op.settings; changed.push("settings"); }
             if (op.connections) {
               p.connections = freeze(op.connections.map(function (c) { return freeze({ name: c.name, sources: freeze(c.sources) }); }));
               if (!op.sources) changed.push("connections");
@@ -155,12 +190,13 @@ const PRELUDE = `(function (everyMin, logChars) {
             if (t !== undefined) p.state = t;
           }
           var prev = out[op.id];
-          out[op.id] = { tree: view(p, changed), every: prev && prev.every, acts: acts[op.id] };
+          out[op.id] = { tree: view(p, changed), every: prev && prev.every, acts: acts[op.id], offers: offers[op.id] };
         } catch (err) {
           out[op.id] = { error: String((err && err.message) || err).slice(0, 300) };
         } finally {
           current = null;
           delete acts[op.id];
+          delete offers[op.id];
         }
       }
       return stringify({ a: out, log: log });
