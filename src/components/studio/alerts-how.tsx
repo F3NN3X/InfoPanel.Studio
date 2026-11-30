@@ -20,7 +20,7 @@ import {
 import { postControl } from "@/lib/control";
 import type { DashboardConfig, MonitorProfile } from "@/lib/layout";
 import { cn } from "@/lib/utils";
-import { AlertFold } from "./alerts-fold";
+import { Fold } from "./inspector/fold";
 import { ISLAND_HINT, NumField, PositionGrid, SeverityDot, TextField } from "./alerts-fields";
 import { targetsOf } from "./alerts-history-model";
 import { fillAlertText } from "./alerts-model";
@@ -175,7 +175,7 @@ export function AlertHow({ rule, config, defaults, sample, testBlocked, edit }: 
         </StackRow>
       </div>
       <div className="-mx-1 border-t border-ui-subtle [&>section]:border-b-0">
-        <AlertFold id="override" title="Override defaults" icon={SlidersHorizontal} summary={overrideSummary(display)}>
+        <Fold look="card" storeKey="alerts:override" cardId="alerts-override" title="Override defaults" icon={SlidersHorizontal} summary={overrideSummary(display)}>
           <div className="flex flex-col px-3 [&>*]:min-h-9">
             {style !== "island" && (
               <InlineRow label="Position">
@@ -202,7 +202,7 @@ export function AlertHow({ rule, config, defaults, sample, testBlocked, edit }: 
               <NumField label="Display seconds" unit="s" min={0} max={DISPLAY_SECONDS_MAX} value={display.seconds ?? defaults.seconds} onChange={(n) => setDisplay("seconds", { seconds: n ?? 0 })} />
             </InlineRow>
           </div>
-        </AlertFold>
+        </Fold>
       </div>
       <div className="flex items-center gap-2">
         <Button className="min-w-0 flex-1" icon={<FlaskConical aria-hidden />} disabled={testBlocked !== undefined} onClick={test}>

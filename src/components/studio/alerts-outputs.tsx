@@ -2,7 +2,7 @@ import { ListPlus } from "lucide-react";
 import { Toggle } from "@/components/ui/toggle";
 import type { AlertDisplayFull, AlertOutputs as Outputs, AlertRule } from "@/lib/alerts";
 import type { DashboardConfig } from "@/lib/layout";
-import { AlertFold } from "./alerts-fold";
+import { Fold } from "./inspector/fold";
 import { alsoDoSummary } from "./alerts-model";
 import { InlineRow, SelectRow, ToggleRow } from "./setting-rows";
 import { placementTitle } from "./studio-modules";
@@ -89,7 +89,7 @@ export function AlertOutputs({ rule, config, defaults, current, edit }: AlertOut
           ))}
       </div>
       <div className="-mx-4 -mb-3 mt-1 border-t border-ui-row [&>section]:border-b-0">
-        <AlertFold id="also-do" title="Also do" icon={ListPlus} summary={alsoDoSummary(pageName, highlight)}>
+        <Fold look="card" storeKey="alerts:also-do" cardId="alerts-also-do" title="Also do" icon={ListPlus} summary={alsoDoSummary(pageName, highlight)}>
           <div className="flex flex-col divide-y divide-ui-row px-4 [&>*]:min-h-10">
             <SelectRow
               label="Switch to page"
@@ -145,7 +145,7 @@ export function AlertOutputs({ rule, config, defaults, current, edit }: AlertOut
               </div>
             )}
           </div>
-        </AlertFold>
+        </Fold>
       </div>
     </section>
   );

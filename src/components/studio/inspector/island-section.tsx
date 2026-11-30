@@ -19,7 +19,7 @@ import {
 import { ISLAND_LOOKS, showsLook, type IslandLookFields } from "@/lib/island/looks";
 import { openSettings } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
-import { AlertFold } from "../alerts-fold";
+import { Fold } from "./fold";
 import { FIELD, SegmentedRow, SelectRow, SliderRow, ColorRow, TextRow, ToggleRow } from "../setting-rows";
 import { SensorField } from "../widget-editor/sensor-field";
 
@@ -336,7 +336,7 @@ export function IslandSection({ island, onChange, onLook, onOpenExplorer, links,
     },
   ];
   const advanced = (
-    <AlertFold id="island-advanced" title="Advanced" icon={SlidersHorizontal} summary={own === 0 ? "All at their defaults" : `${own} changed`}>
+    <Fold look="card" storeKey="alerts:island-advanced" cardId="alerts-island-advanced" title="Advanced" icon={SlidersHorizontal} summary={own === 0 ? "All at their defaults" : `${own} changed`}>
       <div className="flex flex-col gap-2 px-4 pt-1">
         <SliderRow
           label="Scale"
@@ -399,7 +399,7 @@ export function IslandSection({ island, onChange, onLook, onOpenExplorer, links,
           onChange={(collapseAfter) => onChange({ collapseAfter: Math.min(ISLAND_COLLAPSE_MAX, collapseAfter) })}
         />
       </div>
-    </AlertFold>
+    </Fold>
   );
   const enable = (
     <ToggleRow

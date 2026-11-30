@@ -19,7 +19,7 @@ import type { DashboardConfig } from "@/lib/layout";
 import { parseNameList } from "@/lib/name-list";
 import { sensorAt } from "@/lib/sensors";
 import { AlertCondition, ClearRow } from "./alerts-condition";
-import { AlertFold } from "./alerts-fold";
+import { Fold } from "./inspector/fold";
 import { ChipsField, NumField, SeverityDot, TextField } from "./alerts-fields";
 import { AlertHow } from "./alerts-how";
 import { alertsOf, patchRule, previewSensor, previewText, ruleKey, timingSummary, type SensorPreview } from "./alerts-model";
@@ -204,7 +204,7 @@ export function AlertRuleEditor({ rule, config, setConfig, active, points, curre
             </>
           )}
           <div className="-mx-4 -mb-3 border-t border-ui-row [&>section]:border-b-0">
-            <AlertFold id="timing" title="Timing" icon={Timer} summary={timingSummary(rule)}>
+            <Fold look="card" storeKey="alerts:timing" cardId="alerts-timing" title="Timing" icon={Timer} summary={timingSummary(rule)}>
               <div className="flex flex-col divide-y divide-ui-row px-4 [&>*]:min-h-10 [&>*]:py-1">
                 {source.kind === "sensor" &&
                   source.conditions.map((c, i) => (
@@ -226,7 +226,7 @@ export function AlertRuleEditor({ rule, config, setConfig, active, points, curre
                   <NumField label="Cooldown seconds" unit="s" min={0} max={COOLDOWN_SECONDS_MAX} value={rule.cooldownSeconds} onChange={(n) => edit("cooldown", (r) => ({ ...r, cooldownSeconds: n ?? 0 }))} />
                 </InlineRow>
               </div>
-            </AlertFold>
+            </Fold>
           </div>
         </section>
 

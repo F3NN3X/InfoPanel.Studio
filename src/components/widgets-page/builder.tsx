@@ -30,6 +30,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Menu } from "@/components/ui/menu";
 import { ContextTip } from "@/components/studio/context-tip";
 import { Fold } from "@/components/studio/inspector/fold";
+import { InfoTip } from "@/components/studio/setting-rows";
 import { BUILDER_TIP_KEY } from "@/components/studio/quick-tips";
 import { Segmented } from "@/components/ui/segmented";
 import { StatusChip } from "@/components/ui/status-chip";
@@ -1674,8 +1675,9 @@ export function Builder(p: BuilderProps) {
             ]}
           />
           {tab === "block" && selected.length > 1 && (
-            <p data-multi="" className="mx-4 mt-3 rounded-ui-md bg-ui-raised px-3 py-2 text-caption text-ui-2">
-              {selected.length} blocks selected: Delete, Duplicate, Copy, Cut, Paste style and Wrap act on all, and so do the shared fields below.
+            <p data-multi="" className="mx-4 mt-3 flex items-center gap-1.5 rounded-ui-md bg-ui-raised px-3 py-2 text-caption text-ui-2">
+              {selected.length} blocks selected
+              <InfoTip label="several blocks" text="Delete, Duplicate, Copy, Cut, Paste style and Wrap act on all of them, and so do the shared fields below." />
             </p>
           )}
           <TypingContext.Provider value={typing}>
