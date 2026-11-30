@@ -1,5 +1,5 @@
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
-import { expect, test } from "./fixtures";
+import { expect, installSamplePack, test } from "./fixtures";
 
 // The theme-adoption check (src/widgets/widget-qa/adoption.ts) on the Widget QA page under Cyberspec Crimson, worn as a screen
 // wears it: the page rail's items are chrome (no pack frame, band, tab or card edge on a slot widget, the device status included),
@@ -9,6 +9,8 @@ import { expect, test } from "./fixtures";
 let qa: Scratch;
 test.beforeAll(async () => {
   qa = await startScratch({ env: { DASHBOARD_DEBUG: "1" } });
+  // no pack ships with the app: the Cyberspec sample (tests/fixtures/packs/sample) is a user pack of this server
+  await installSamplePack(qa.base, "cyberspec");
 });
 test.afterAll(() => qa.stop());
 

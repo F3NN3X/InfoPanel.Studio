@@ -1,15 +1,17 @@
-// The colours a worn pack gives the island's pill and the alerts' cards (L25): readable on every built-in pack, and the black tint only.
+// The colours a worn pack gives the island's pill and the alerts' cards (L25): readable on every sample pack (tests/fixtures/packs/sample), and the black tint only.
 import type { CSSProperties } from "react";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { resolveT1, resolveVariants } from "@/looks/look";
-import { PACK_IDS } from "@/looks/pack";
 import { loadPack } from "@/looks/pack-load";
 import { contrastOf } from "@/looks/status";
 import { bannerTone, chromeOf, overlayCss } from "@/looks/chrome";
 import { ISLAND_DEFAULTS } from "@/lib/island/config";
 import { islandSkin } from "@/components/island/island-look";
+import { registerSamplePacks, SAMPLE_PACK_IDS, unregisterSamplePacks } from "../fixtures/packs/sample";
 
-const IDS = [...PACK_IDS].filter((id) => id !== "test-pack");
+registerSamplePacks();
+afterAll(() => unregisterSamplePacks());
+const IDS = SAMPLE_PACK_IDS;
 /** index.css mixes the muted alert text 78 % ink over the fill. */
 const mix = (ink: string, fill: string) => {
   const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -114,7 +116,7 @@ describe("a pack's text as drawn (L98 L-8)", () => {
 
 // The alert and island `slab` layouts (look.json `layouts`): the card tinted with the Look's info, warn or crit, its title in that tone only where it holds.
 describe("the slab tones", () => {
-  it("hold the title at 4.5:1 on the tinted card on every built-in pack", async () => {
+  it("hold the title at 4.5:1 on the tinted card on every sample pack", async () => {
     for (const id of IDS) {
       const pack = await loadPack(id);
       for (const [severity, t] of Object.entries(pack!.chrome!.tones)) {
@@ -141,7 +143,7 @@ describe("the chrome as a screen wears it", () => {
   const written = (look: { modes: { supported: string[] }; t1: Record<string, Record<string, { value: string }> | undefined> }, name: string) =>
     (look.t1[look.modes.supported[0]] ?? Object.values(look.t1)[0])![name].value;
 
-  it("takes each variant's accent, warn and crit on every built-in pack, its info too where the Look aliases info to its accent", async () => {
+  it("takes each variant's accent, warn and crit on every sample pack, its info too where the Look aliases info to its accent", async () => {
     let followed = 0;
     for (const id of IDS) {
       const pack = (await loadPack(id))!;
@@ -203,7 +205,7 @@ describe("the chrome as a screen wears it", () => {
 // Owner call 2026-11-28 (chrome follows the worn theme, 3): a toast, an overlay and the island's notice under a pack take their
 // severity's tone (the screen's) as the warning banner takes the warn, on a lighter tint, with the same check and the app's colour else.
 describe("an alert card's tone", () => {
-  it("holds the text and the muted text at 4.5:1 where it is drawn, on every built-in pack and each of its variants, and a warning always is", async () => {
+  it("holds the text and the muted text at 4.5:1 where it is drawn, on every sample pack and each of its variants, and a warning always is", async () => {
     let drawn = 0;
     let all = 0;
     for (const id of IDS) {
@@ -275,7 +277,7 @@ describe("the warning banner's tone", () => {
     return `#${a.map((v, i) => Math.round(v * 0.78 + b[i] * 0.22).toString(16).padStart(2, "0")).join("")}`;
   };
 
-  it("holds the text and the muted text at 4.5:1 on every built-in pack and each of its variants", async () => {
+  it("holds the text and the muted text at 4.5:1 on every sample pack and each of its variants", async () => {
     for (const id of IDS) {
       const pack = (await loadPack(id))!;
       const warns = [undefined, ...resolveVariants(pack.look).map((v) => v.values.warn)];

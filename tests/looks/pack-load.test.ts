@@ -3,6 +3,7 @@ import { effectIssues } from "@/looks/effects";
 import { PACK_IDS, type Pack } from "@/looks/pack";
 import { BUILTIN, loadPack, packIssues, registerPack, unregisterPack } from "@/looks/pack-load";
 import { badPack, TEST_PACK } from "./__fixtures__/test-pack";
+import { registerSamplePacks, unregisterSamplePacks } from "../fixtures/packs/sample";
 
 const from = (pack: Pack) => ({ [pack.id]: async () => ({ default: pack }) });
 
@@ -88,7 +89,7 @@ describe("the pack loader (G4)", () => {
     }
   });
 
-  it("registers a source and its id, and the shipped id list matches the built-in sources", async () => {
+  it("registers a source and its id, and the id list matches the sources in the bundle (none ships)", async () => {
     expect(Object.keys(BUILTIN).filter((id) => id !== "test-pack").sort()).toEqual([...PACK_IDS].filter((id) => id !== "test-pack").sort());
     try {
       registerPack("test-pack", async () => ({ default: TEST_PACK }));
@@ -129,13 +130,16 @@ describe("the pack loader (P9b parts)", () => {
     expect(packIssues(badPack(patch as Partial<Pack>))).not.toEqual([]);
   });
 
-  it("collects the page templates of the built-in packs (Holo's cockpit) and the registered ones", async () => {
+  it("collects the page templates of the packs in the bundle (none ships; the Holo sample pack's cockpit) and the registered ones", async () => {
     const { loadPackTemplates } = await import("@/looks/pack-load");
+    expect(await loadPackTemplates()).toEqual([]);
+    registerSamplePacks(["holo"]);
     registerPack("test-pack", async () => ({ default: badPack({ templates: [template] as never }) }));
     try {
       expect((await loadPackTemplates()).map((t) => t.id)).toEqual(["holo-cockpit", "test-pack-hero"]);
     } finally {
       unregisterPack("test-pack");
+      unregisterSamplePacks(["holo"]);
     }
   });
 });

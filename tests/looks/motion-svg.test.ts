@@ -100,7 +100,7 @@ describe("the animation a pack SVG may carry", () => {
   });
 });
 
-const BASE = readPackDir("src/looks/packs/field-kit", /\.tsx?$/) as PackSource;
+const BASE = readPackDir("tests/fixtures/packs/sample/field-kit", /\.tsx?$/) as PackSource;
 const enc = (s: string) => new TextEncoder().encode(s);
 const file = (path: string, content: string): PackFile => ({ path, size: enc(content).length, bytes: enc(content) });
 // biome-ignore lint/suspicious/noExplicitAny: the fixtures edit parsed JSON of any shape.

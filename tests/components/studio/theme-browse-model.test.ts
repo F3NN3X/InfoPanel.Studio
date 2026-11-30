@@ -1,7 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { browseCounts, browseGroups, browseItems } from "@/components/studio/theme-browse-model";
 import { lookPreset } from "@/components/studio/look-gallery-model";
 import type { AppearancePreset } from "@/lib/appearance-presets";
+import { registerSamplePacks, unregisterSamplePacks } from "../../fixtures/packs/sample";
+
+// a pack in the bundle (the Field Kit sample: test data, the app ships none) is a theme pack card
+registerSamplePacks(["field-kit"]);
+afterAll(() => unregisterSamplePacks(["field-kit"]));
 
 const look = (id: string, tags: string[]) => ({ id, name: id, description: `${id} theme`, tags, preset: lookPreset({ id, name: id, description: "" }) });
 const saved = { id: "mine", name: "Desk night", description: "Saved from Classic", theme: {}, radius: 0.5, style: { lookId: "classic" } } as unknown as AppearancePreset;
@@ -40,7 +45,8 @@ describe("Browse themes", () => {
     expect([only.yours, only.packs, only.plain]).toEqual([[], [], []]);
     const packs = browseGroups(items, "packs", undefined, "", starred);
     expect(packs.favourites).toEqual([]);
-    expect(packs.packs.map((i) => i.id)).toEqual(["field-kit"]);
+    // under Packs, an installed pack (harbour) is a pack too
+    expect(packs.packs.map((i) => i.id)).toEqual(["harbour", "field-kit"]);
     expect(browseGroups(items, "yours", undefined, "", starred).yours.map((i) => i.id)).toEqual(["mine", "harbour"]);
   });
 

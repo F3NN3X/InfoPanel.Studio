@@ -15,7 +15,7 @@ const enc = (s: string) => new TextEncoder().encode(s);
 
 /** Field Kit's files as a user's own pack `mine`, as `File`s with their folder path. */
 function files(edit: (all: Map<string, Uint8Array>, pack: Json, look: Json) => void = () => {}): File[] {
-  const src = readPackDir("src/looks/packs/field-kit", /\.tsx?$/);
+  const src = readPackDir("tests/fixtures/packs/sample/field-kit", /\.tsx?$/);
   const all = new Map<string, Uint8Array>(src.files.filter((f: Json) => f.path !== "pack.css").map((f: Json) => [f.path, f.bytes]));
   const pack = structuredClone(src.pack) as Json;
   const look = structuredClone(src.look) as Json;
@@ -133,15 +133,15 @@ describe("user packs switched off on the server", () => {
 
 describe("a pack a later build's built-in shadows", () => {
   it("removing it leaves the levels that wear the built-in alone", async () => {
-    const log = server([{ id: "paper", name: "My Paper", size: 10 }]);
+    const log = server([{ id: "tui", name: "My TUI", size: 10 }]);
     const onRemove = vi.fn(() => 2);
     const ref = mount(onRemove);
     await act(async () => {});
-    await act(async () => void (await ref.current!.remove({ id: "paper", name: "My Paper" })));
+    await act(async () => void (await ref.current!.remove({ id: "tui", name: "My TUI" })));
     await act(async () => {});
-    expect(log).toContain("DELETE /api/packs/paper");
+    expect(log).toContain("DELETE /api/packs/tui");
     expect(onRemove).not.toHaveBeenCalled();
-    expect(screen.getByRole("status").textContent).toBe("Removed My Paper.");
+    expect(screen.getByRole("status").textContent).toBe("Removed My TUI.");
   });
 });
 

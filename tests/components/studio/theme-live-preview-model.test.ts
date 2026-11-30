@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AppearancePreset } from "@/lib/appearance-presets";
+import { DEFAULT_THEME } from "@/lib/theme";
+import { registerSamplePacks, unregisterSamplePacks } from "../../fixtures/packs/sample";
 import { lookPresetId } from "@/components/studio/look-gallery-model";
 import {
   choiceOf,
@@ -16,16 +18,19 @@ const saved: AppearancePreset = { id: "look-1", name: "Mine", description: "", t
 const item = (id: string): PreviewItem => ({ id, name: id, preset: { ...saved, id }, look: true });
 
 describe("previewOrder", () => {
-  it("lists Browse's groups in order: saved, imported packs, theme packs, plain themes; a shadowed pack has no card", () => {
-    const order = previewOrder([saved], [{ id: "my-pack", name: "My pack" }, { id: "term", name: "Shadowed" }], ["classic", "term", "nixie"], []);
+  // a pack in the bundle (the Term sample pack: test data, the app ships none) is a theme pack card
+  beforeAll(() => registerSamplePacks(["term"]));
+  afterAll(() => unregisterSamplePacks(["term"]));
+
+  it("lists Browse's groups in order: saved, imported packs, theme packs, plain themes; a pack a built-in Look shadows has no card", () => {
+    const order = previewOrder([saved], [{ id: "my-pack", name: "My pack" }, { id: "tui", name: "Shadowed" }], ["classic", "term", "nixie"]);
     expect(order.map((i) => i.id)).toEqual(["look-1", "my-pack", "term", "classic", "nixie"]);
     expect(order.map((i) => i.look)).toEqual([false, true, true, true, true]);
     expect(order[2].preset.id).toBe(lookPresetId("term"));
   });
 
-  it("gives a sample theme its own colours", () => {
-    const sample: AppearancePreset = { ...saved, id: lookPresetId("paper"), theme: "slate", radius: 1 };
-    expect(previewOrder([], [], ["paper"], [sample])[0].preset).toMatchObject({ theme: "slate", radius: 1, style: { lookId: "paper" } });
+  it("gives a Look the built-in colours: a pack's Look brings its own", () => {
+    expect(previewOrder([], [], ["nixie"])[0].preset).toMatchObject({ theme: DEFAULT_THEME, style: { lookId: "nixie" } });
   });
 });
 

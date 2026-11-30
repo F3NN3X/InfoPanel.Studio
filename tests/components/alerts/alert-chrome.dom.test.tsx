@@ -1,10 +1,15 @@
 // @vitest-environment happy-dom
 import { cleanup, render, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { AlertLayer } from "@/components/alerts/alert-layer";
 import { severityColor, WARNING_COLOR } from "@/components/alerts/alert-model";
 import type { ActiveAlert } from "@/lib/alerts";
 import { loadPack } from "@/looks/pack-load";
+import { registerSamplePacks, unregisterSamplePacks } from "../../fixtures/packs/sample";
+
+// the sample packs (test data: the app ships none) stand in for the packs this file draws
+beforeAll(() => registerSamplePacks());
+afterAll(() => unregisterSamplePacks());
 
 /** A colour as the DOM reads it back (`rgb(r, g, b)`, or the hex as set) in `#rrggbb`. */
 const hex = (value: string) => {

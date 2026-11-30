@@ -1,5 +1,10 @@
 import type { Page } from "@playwright/test";
-import { expect, manifest, test, watchErrors } from "./fixtures";
+import { expect, installSamplePack, manifest, test, watchErrors } from "./fixtures";
+
+// No pack ships with the app: the sample packs this spec wears (tests/fixtures/packs/sample) are user packs of its server.
+test.beforeEach(async ({ scratch }) => {
+  for (const id of ["term"]) await installSamplePack(scratch.base, id);
+});
 
 // Theme's live preview: a card clicked is drawn on the canvas and nothing is saved; Cancel (Esc) leaves the config as it
 // was; Apply writes it in one undo step. With "Show on the kiosks too" a kiosk draws it until Cancel.

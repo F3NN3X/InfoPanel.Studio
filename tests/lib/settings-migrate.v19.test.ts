@@ -10,7 +10,7 @@ import { CONFIG_VERSION, mergeConfig, readConfig, readImportedConfig, type Dashb
 import { SCREEN_TEMPLATES } from "@/lib/screen-templates/catalog";
 import { instantiate } from "@/lib/screen-templates/instantiate";
 import { REFERENCE } from "@/lib/screen-templates/kit";
-import holo from "@/looks/packs/holo/template";
+import holo from "../fixtures/packs/sample/holo/template";
 import { MERGED_WIDGET_IDS, namesMergedWidget } from "@/lib/merged-widget-ids";
 import { migrateMergedWidgetsV19, migratePlacementV19, WIDGET_MERGES } from "@/lib/settings-migrate.v19";
 import { modules } from "@/modules";

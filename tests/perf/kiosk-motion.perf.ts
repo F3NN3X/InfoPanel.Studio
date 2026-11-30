@@ -6,9 +6,9 @@ import { measurePage, writeResult } from "./measure";
 // A pack's motion (L117) on a 20-widget kiosk page: the fixture (every effect at its busiest: tests/fixtures/packs/motion), every effect
 // at its defaults, and a Cyberspec-like pack (`typical`: arrival, decode, a glitch on arrival, scramble, value, list and boot at their
 // defaults), each with the fixture's animated page layer, at Full; `typical` without the layer; the same page at Full with no motion and no animated layer (`plain`),
-// and at Off; and the built-in Cyberspec as it ships (`cyberspec`: its defaults, its script, its rolling numbers and page art held off by their switches).
+// and at Off. (The built-in Cyberspec case went with the built-in packs: Cyberspec is a theme package now.)
 // Report-only, like every perf spec: compare with the kiosk idle lines in tools/perf/budgets.json (kioskIdleWarn).
-// MOTION_CASES (a JSON list of [name, pack, fx, Look values]; a pack `builtin:<id>` is a built-in Look) measures others.
+// MOTION_CASES (a JSON list of [name, pack, fx, Look values]; a pack `builtin:<id>` is a Look the app has: Classic or a skin) measures others.
 
 const KINDS = ["CpuMonitor", "GpuMonitor", "MemoryUsage", "NetworkThroughput", "KpiTiles"];
 const BUSY = JSON.parse(fs.readFileSync(path.join("tests", "fixtures", "packs", "motion", "motion.json"), "utf8"));
@@ -28,7 +28,6 @@ const CASES: [string, string, string, Record<string, string>?][] = JSON.parse(pr
   ["typical-still", "typical-still", "full"],
   ["plain", "plain", "full"],
   ["off", "busy", "off"],
-  ["cyberspec", "builtin:cyberspec", "full"],
 ];
 
 test("kiosk-motion", async ({ browser, scratch }) => {

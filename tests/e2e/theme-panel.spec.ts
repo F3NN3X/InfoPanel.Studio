@@ -2,7 +2,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, makePack, manifest, saveConfig, test, watchErrors } from "./fixtures";
+import { expect, installSamplePack, makePack, manifest, saveConfig, test, watchErrors } from "./fixtures";
+
+// No pack ships with the app: the sample packs this spec wears (tests/fixtures/packs/sample) are user packs of its server.
+test.beforeEach(async ({ scratch }) => {
+  for (const id of ["term"]) await installSamplePack(scratch.base, id);
+});
 
 // Theme's page after the declutter (D5): Customise is the page and Browse a view its button opens; the header's ⋯ holds Import a
 // pack, Save as new theme, Update, Rename, Duplicate, Apply to other screens… and Lock all; the theme card has Reset and Change;
@@ -31,7 +36,8 @@ test("Browse themes opens Browse, Back to Customise returns, and the theme card'
   await expect(page.getByRole("tab")).toHaveCount(0);
   await page.getByRole("button", { name: /^Browse themes/ }).click();
   await expect(page.getByRole("complementary", { name: "Theme detail" })).toBeVisible();
-  expect(await page.locator("[data-look-card]").count()).toBeGreaterThan(5);
+  // the installed pack's card can come before the gallery's, which load on their own: wait for them
+  await expect.poll(() => page.locator("[data-look-card]").count()).toBeGreaterThan(5);
   await page.getByRole("button", { name: "Back to Customise" }).click();
   await expect(page.getByRole("region", { name: "Preview" })).toBeVisible();
   await expect(page.getByRole("complementary", { name: "Theme detail" })).toHaveCount(0);
@@ -42,7 +48,9 @@ test("Browse themes opens Browse, Back to Customise returns, and the theme card'
 
 test("Browse has one filter row: the kind filter and a Style dropdown, All styles first", async ({ page, scratch }) => {
   await openTheme(page, scratch.base);
-  // every theme loads on its own: the Browse themes button counts them all, so wait for that many cards
+  // every theme loads on its own: the Browse themes button counts them all, so wait for that many cards. The installed Term
+  // sample pack is counted once the server's list is read: Classic, the 13 skins and it
+  await expect(page.getByRole("button", { name: /^Browse themes/ })).toHaveText(/\D15$/);
   const all = Number((await page.getByRole("button", { name: /^Browse themes/ }).innerText()).replace(/\D/g, ""));
   await page.getByRole("button", { name: /^Browse themes/ }).click();
   await expect(page.getByRole("radiogroup", { name: "Filter themes" })).toBeVisible();

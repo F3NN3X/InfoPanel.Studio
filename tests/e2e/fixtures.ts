@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
@@ -95,7 +96,60 @@ export async function settled(page: Page, selector: string): Promise<void> {
   );
 }
 
-export const FIELD_KIT = path.join("src", "looks", "packs", "field-kit");
+/** The sample packs: copies of the 13 packs the app used to ship (test data; the app ships none). */
+export const SAMPLE_PACKS = path.join("tests", "fixtures", "packs", "sample");
+export const FIELD_KIT = path.join(SAMPLE_PACKS, "field-kit");
+
+const walk = (dir: string, prefix = ""): string[] =>
+  fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name), `${prefix}${e.name}/`) : [`${prefix}${e.name}`]));
+
+/**
+ * Installs the sample pack `id` (tests/fixtures/packs/sample/<id>) on the server as a user pack of that id, the way the studio's
+ * import stores one: its files with every asset listed in pack.json (its code files left out: a user pack has none), then its
+ * pack.css through the signing route with the hash of everything (`packContentHash`, user-pack-import.ts). The studio's render
+ * check is not run here: these are the packs the app shipped. A screen that names the id then wears it from /api/packs.
+ */
+export async function installSamplePack(base: string, id: string): Promise<void> {
+  const dir = path.join(SAMPLE_PACKS, id);
+  const files = walk(dir)
+    .filter((p) => !/\.tsx?$/.test(p))
+    .map((p) => ({ path: p, bytes: new Uint8Array(fs.readFileSync(path.join(dir, p))) }));
+  const pack = JSON.parse(new TextDecoder().decode(files.find((f) => f.path === "pack.json")!.bytes));
+  pack.assets = files.filter((f) => f.path.startsWith("assets/")).map((f) => ({ file: f.path.slice("assets/".length), bytes: f.bytes.length }));
+  files.find((f) => f.path === "pack.json")!.bytes = new TextEncoder().encode(JSON.stringify(pack));
+  // the user-pack loader asks for icons.json whether or not the pack has one (a 404 in the console): a pack without icons gets an empty set
+  if (!files.some((f) => f.path === "icons.json")) files.push({ path: "icons.json", bytes: new TextEncoder().encode("{}") });
+  const css = files.find((f) => f.path === "pack.css")?.bytes;
+  const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
+  const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+  const headers = { "Content-Type": "application/json", "X-Dashboard-Pack": "1" };
+  const stored = await fetch(`${base}/api/packs`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ id, files: files.filter((f) => f.path !== "pack.css").map((f) => ({ path: f.path, data: b64(f.bytes) })), ...(css ? { css: { size: css.length, sha256: sha(css) } } : null) }),
+  });
+  if (!stored.ok) throw new Error(`the server refused the sample pack ${id}: ${stored.status} ${await stored.text()}`);
+  if (!css) return;
+  const sorted = [...files].sort((a, b) => (a.path < b.path ? -1 : 1));
+  const hash = createHash("sha256");
+  for (const f of sorted) hash.update(`${f.path}\0${f.bytes.length}\0`).update(f.bytes);
+  const signed = await fetch(`${base}/api/packs/${id}/sign`, { method: "POST", headers, body: JSON.stringify({ css: b64(css), hash: hash.digest("hex") }) });
+  if (!signed.ok) throw new Error(`the server would not sign the sample pack ${id}: ${signed.status} ${await signed.text()}`);
+}
+
+const installed = new Map<string, Set<string>>();
+
+/** Installs every sample pack `value` names as a `lookId` (a config, a screen's values, a widget's settings) on the server at `base`, once each. */
+export async function installSamplePacksNamed(base: string, value: unknown): Promise<void> {
+  const ids = new Set([...JSON.stringify(value).matchAll(/"lookId":"([a-z0-9-]+)"/g)].map((m) => m[1]).filter((id) => fs.existsSync(path.join(SAMPLE_PACKS, id, "pack.json"))));
+  const done = installed.get(base) ?? new Set<string>();
+  installed.set(base, done);
+  for (const id of ids) {
+    if (done.has(id)) continue;
+    await installSamplePack(base, id);
+    done.add(id);
+  }
+}
 
 /** Field Kit's files as a pack of this user under `dest/<id>`: its own id and font families, no pack.css, every asset listed. */
 export function makePack(dest: string, id: string, edit: (dir: string) => void = () => {}): string {

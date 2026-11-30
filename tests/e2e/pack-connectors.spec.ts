@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { PACK_STYLES } from "../../tools/qa/pack-styles.mjs";
-import { expect, manifest, test } from "./fixtures";
+import { PACK_STYLES } from "../fixtures/packs/sample/styles.mjs";
+import { expect, installSamplePacksNamed, manifest, test } from "./fixtures";
 
 // L72 (P11, Holo): the kiosk writes a zone's id (`data-zone-id`) only for a page whose pack draws connectors, and then the stage draws an
 // elbow from the largest widget zone to each other zone. Every other page keeps the markup it had (no `data-zone-id`, no connector layer).
@@ -13,6 +13,7 @@ async function openKiosk(page: import("@playwright/test").Page, scratch: { dataD
   const stored = JSON.parse(fs.readFileSync(file, "utf8"));
   stored.profiles = stored.profiles.map((p: object) => ({ ...p, widgetTheme: { values: PACK_STYLES[id as keyof typeof PACK_STYLES] } }));
   fs.writeFileSync(file, JSON.stringify(stored));
+  await installSamplePacksNamed(scratch.base, stored);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`${scratch.base}/?kiosk=1&profile=${heavy}`);
   await expect(page.locator(manifest.kioskZoneSelector)).toHaveCount(manifest.zones.heavy.length);
@@ -77,6 +78,7 @@ test("Holo's connectors are drawn in the studio canvas too, and follow a zone th
   const stored = JSON.parse(fs.readFileSync(file, "utf8"));
   stored.profiles = stored.profiles.map((p: object) => ({ ...p, widgetTheme: { values: PACK_STYLES.holo } }));
   fs.writeFileSync(file, JSON.stringify(stored));
+  await installSamplePacksNamed(scratch.base, stored);
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(`${scratch.base}/?studio=1&profile=${heavy}`);
   await page.getByRole("navigation", { name: "Studio views" }).getByRole("button", { name: /^Edit / }).click();
@@ -98,6 +100,7 @@ test("Holo's connectors follow a control page switch and back", async ({ page, s
   const stored = JSON.parse(fs.readFileSync(file, "utf8"));
   stored.profiles = stored.profiles.map((p: object) => ({ ...p, widgetTheme: { values: PACK_STYLES.holo } }));
   fs.writeFileSync(file, JSON.stringify(stored));
+  await installSamplePacksNamed(scratch.base, stored);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`${scratch.base}/?kiosk=1&profile=${light}`);
   const circles = page.locator("[data-pack-connectors] circle");

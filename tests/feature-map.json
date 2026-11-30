@@ -29,7 +29,6 @@
     },
     "build": { "cmd": "npm run build", "when": "entry points, Vite config, public assets, dependencies" },
     "budgets": { "cmd": "npm run perf:budgets", "needs": ["build"], "when": "the gzip and request budgets (tools/perf/budgets.json); gating" },
-    "pack-budgets": { "cmd": "node tools/perf/check-budgets.mjs --packs", "needs": ["build"], "when": "the built-in packs' lazy code and assets against the `packs` block of tools/perf/budgets.json; gating" },
     "settings-build": { "cmd": "npm run desktop:settings", "when": "the Settings window's own entry" },
     "ui-usage": { "cmd": "node tools/looks/generate.mjs --check-usage", "needs": ["build", "settings-build"], "when": "the `--ui-*` tokens the settings, help and touch pages declare (tools/looks/ui-usage.json) against what their built files read" },
     "server-bin": { "cmd": "cargo build -p ips-server", "cwd": "src-tauri", "when": "the debug ips-server the e2e specs start" },
@@ -75,9 +74,9 @@
     },
     "overflow": {
       "browser": true,
-      "cmd": "node tools/qa/overflow.mjs --baseline tests/qa/overflow-baseline.json --looks field-kit,tape-86,term,neon-stripe,overdrive,swiss-mono,holo,night-glow,paper,classy-black,liquid-glass,black-and-gold,cyberspec --markup-baseline tests/qa/pack-markup-baseline.json --same-boxes look-field-kit,look-tape-86,look-neon-stripe,look-overdrive,look-swiss-mono,look-term,look-holo,look-night-glow,look-paper,look-classy-black,look-liquid-glass,look-black-and-gold,look-cyberspec",
+      "cmd": "node tools/qa/overflow.mjs --baseline tests/qa/overflow-baseline.json",
       "needs": ["build", "server-bin"],
-      "when": "the Widget QA overflow probe at 1x1, 2x2, 4x2 and 4x4 on fixture data, diffed against tests/qa/overflow-baseline.json (each pack's markup too, tests/qa/pack-markup-baseline.json, refreshed with --save-markup): a new issue or any change at a non-roomy span fails (refresh with --save when intended); and once per sample theme card (looks/sample-materials.ts) the same frames must keep the default card and body rects (G2); and once per built-in pack (tools/qa/pack-styles.mjs) the frames must show no issue, and no card or body rect, that the same style without the pack does not (G2)"
+      "when": "the Widget QA overflow probe at 1x1, 2x2, 4x2 and 4x4 on fixture data, diffed against tests/qa/overflow-baseline.json: a new issue or any change at a non-roomy span fails (refresh with --save when intended). Classic only: no theme pack ships with the app, so the per-pack runs and their markup baseline went with the built-in packs"
     },
     "flake-e2e": {
       "browser": true,
@@ -92,7 +91,7 @@
       "platform": "win32",
       "localOnly": true,
       "needs": ["build", "server-bin"],
-      "when": "verify:full only (on no feature), Windows only, never in CI (localOnly: not run where CI is set): the Classic look per widget kind, span and material against the images in tests/visual/look/baselines (this platform's text rendering), and one sheet per sample theme (samples.spec.ts: the six mockup widgets)"
+      "when": "verify:full only (on no feature), Windows only, never in CI (localOnly: not run where CI is set): the Classic look per widget kind, span and material against the images in tests/visual/look/baselines (this platform's text rendering)"
     },
     "rust-fmt": {
       "cmd": "cargo fmt --all --check",
@@ -856,8 +855,8 @@
       "id": "looks",
       "summary": "The Look system's single sources (status colours, default accent, Studio twins, the material registry) and the generator that writes the copies the CSS and the gauge export need.",
       "paths": ["src/looks/**", "tools/looks/**", "tools/validate-pack.*", "tools/packs/**", "docs/building-an-advanced-theme-pack.md"],
-      "tests": ["tests/looks/**", "tests/fixtures/looks/**", "tests/widgets/core/state-copies.test.ts", "tests/lib/theme-css-sync.test.ts", "tests/settings/theme-tokens.test.ts", "tests/components/color-literals.test.ts", "tests/e2e/pack-visibility.spec.ts", "tests/e2e/pack-faces.spec.ts", "tests/e2e/pack-selectors.spec.ts", "tests/e2e/pack-render-shapes.spec.ts", "tests/e2e/pack-connectors.spec.ts", "tests/e2e/user-packs.spec.ts", "tests/e2e/user-pack-css.spec.ts", "tests/e2e/pack-decor.spec.ts", "tests/e2e/pack-motion.spec.ts", "tests/e2e/pack-script.spec.ts", "tests/e2e/pack-script-trust.spec.ts", "tests/e2e/pinned-rail.spec.ts", "tests/fixtures/packs/**", "tests/tools/qa/pack-styles.test.ts", "tests/tools/packs/**"],
-      "checks": ["typecheck", "unit", "build", "budgets", "pack-budgets", "settings-build", "ui-usage", "e2e"],
+      "tests": ["tests/looks/**", "tests/fixtures/looks/**", "tests/lib/removed-pack-fallback.test.tsx", "tests/widgets/core/state-copies.test.ts", "tests/lib/theme-css-sync.test.ts", "tests/settings/theme-tokens.test.ts", "tests/components/color-literals.test.ts", "tests/e2e/pack-visibility.spec.ts", "tests/e2e/pack-faces.spec.ts", "tests/e2e/pack-selectors.spec.ts", "tests/e2e/pack-render-shapes.spec.ts", "tests/e2e/pack-connectors.spec.ts", "tests/e2e/user-packs.spec.ts", "tests/e2e/user-pack-css.spec.ts", "tests/e2e/pack-decor.spec.ts", "tests/e2e/pack-motion.spec.ts", "tests/e2e/pack-script.spec.ts", "tests/e2e/pack-script-trust.spec.ts", "tests/e2e/pinned-rail.spec.ts", "tests/fixtures/packs/**", "tests/tools/packs/**"],
+      "checks": ["typecheck", "unit", "build", "budgets", "settings-build", "ui-usage", "e2e"],
       "note": "Generated files: src/looks/generated/*, the @generated blocks in src/index.css, src/components/ui/tokens.css and src/widgets/core/mixer-views.css, and src/settings/ui/*.css (the status and shared `--ui-*` tokens per page: the studio all, settings, help and touch the ones their built files read, tools/looks/ui-usage.json; after a change to what a page reads run `npm run build`, `npm run desktop:settings` and `npm run looks:gen -- --from-build`, and `ui-usage` fails when it is out of date). Edit the source, run `npm run looks:gen`; tests/looks/generated.test.ts fails when one is stale. tests/looks/scan.test.ts gates the D9 scans (hex outside src/looks, blur outside the cap, ui-* in widgets) against tests/looks/scan-baseline.json, a ratchet; `npm run looks:scan` prints them and `-- --save` lowers the baseline."
     },
     {
@@ -969,7 +968,7 @@
       "summary": "The gating bundle budgets and the report that feeds them.",
       "paths": ["tools/perf/budgets.json", "tools/perf/check-budgets.mjs", "tools/perf/bundle-report.mjs"],
       "tests": ["tests/tools/perf/check-budgets.test.mjs"],
-      "checks": ["build", "unit", "budgets", "pack-budgets"]
+      "checks": ["build", "unit", "budgets"]
     },
     {
       "id": "perf",

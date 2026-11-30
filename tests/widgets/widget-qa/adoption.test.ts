@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { adopted, adoptionText, coloursIn, lookColours, parseColour } from "@/widgets/widget-qa/adoption";
-import cyberspec from "@/looks/packs/cyberspec/look.json";
+import cyberspec from "../../fixtures/packs/sample/cyberspec/look.json";
 
 const lch = (text: string) => parseColour(text)!;
 /** Cyberspec Crimson's card tokens: the accent, its text and secondary text, the status tones and the card. */

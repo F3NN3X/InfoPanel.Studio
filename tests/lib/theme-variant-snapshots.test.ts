@@ -3,11 +3,10 @@ import { lookPreset } from "@/components/studio/look-gallery-model";
 import { withLookAt, type ThemeAt } from "@/components/studio/theme-cards";
 import { CONFIG_VERSION, readConfig, type DashboardConfig, type MonitorProfile, type Placement, type StoredConfig } from "@/lib/layout";
 import { mainPage } from "@/lib/pages";
-import { SAMPLE_PRESET_GROUPS } from "@/lib/screen-templates/sample-presets";
 import { applyLookToLevel } from "@/lib/theme-apply";
 import { snapshotLooks, withVariantSnapshots, type VariantsOf } from "@/lib/theme-variant-snapshots";
-import { resolveVariants, type ResolvedVariant } from "@/looks/look";
-import { SAMPLE_LOOKS } from "@/looks/samples";
+import { resolveVariants, type Look, type ResolvedVariant } from "@/looks/look";
+import cyberspec from "../fixtures/packs/sample/cyberspec/look.json";
 
 // A config saved before the Variant knob recorded its pick (owner, 2026-11-24): the variant a level shows goes into its
 // snapshot at load, so the next Look picked takes it away; nothing the level shows changes.
@@ -91,20 +90,25 @@ describe("withVariantSnapshots", () => {
 });
 
 describe("a config saved with a variant as the screen's own (before the fix)", () => {
-  const SAMPLES = SAMPLE_PRESET_GROUPS.flatMap((g) => g.presets);
-  const look = (id: string) => lookPreset({ id, name: id, description: "" }, SAMPLES.find((p) => p.id === `builtin:look-${id}`));
+  const look = (id: string) => lookPreset({ id, name: id, description: "" });
   const TARGET = { kind: "profile" as const, profileId: "p1" };
   const AT: ThemeAt = { level: "screen", profileId: "p1" };
-  const voltage = resolveVariants(SAMPLE_LOOKS.cyberspec).find((v) => v.id === "voltage")!;
+  // Cyberspec's Voltage, from the sample pack (a test fixture): the app no longer ships Cyberspec
+  const voltage = resolveVariants(cyberspec as unknown as Look).find((v) => v.id === "voltage")!;
   const { widgetTheme: _w, appliedTheme: _a, ...bare } = screen();
   // what the Variant knob saved: the values written as the level's own, the snapshot without them
   const saved = withLookAt(applyLookToLevel(config(bare), look("cyberspec"), TARGET), AT, voltage.values);
 
-  it("reads with the variant in the snapshot, so the next Look takes it away", async () => {
+  it("a Look with the variant in the snapshot is taken away with it by the next Look", () => {
     expect(p1(applyLookToLevel(saved, look("classic"), TARGET)).widgetTheme?.values).toMatchObject(voltage.values);
+    const recorded = withVariantSnapshots(saved, (id) => (id === "cyberspec" ? [voltage] : undefined));
+    expect(p1(recorded).appliedTheme?.values).toEqual({ lookId: "cyberspec", ...voltage.values });
+    expect(p1(applyLookToLevel(recorded, look("classic"), TARGET)).widgetTheme?.values).toEqual({ lookId: "classic" });
+  });
+
+  it("reads as saved where the Look is not one this build has (a removed pack's): nothing recorded, nothing lost", async () => {
     const read = await readConfig(JSON.parse(JSON.stringify(saved)) as StoredConfig);
     expect(p1(read).widgetTheme).toEqual(p1(saved).widgetTheme);
-    expect(p1(read).appliedTheme?.values).toEqual({ lookId: "cyberspec", ...voltage.values });
-    expect(p1(applyLookToLevel(read, look("classic"), TARGET)).widgetTheme?.values).toEqual({ lookId: "classic" });
+    expect(p1(read).appliedTheme?.values).toEqual(p1(saved).appliedTheme?.values);
   });
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { resolveFont } from "@/lib/general";
 import { CONFIG_VERSION, defaultConfig, type DashboardConfig, type MonitorProfile, type Placement, type StoredConfig } from "@/lib/layout";
 import { DEFAULT_THEME, resolveTheme } from "@/lib/theme";
@@ -27,13 +27,12 @@ import {
 } from "@/components/studio/theme-cards";
 import { lookPreset } from "@/components/studio/look-gallery-model";
 import { variantKeys } from "@/components/studio/look-knobs-model";
-import { SAMPLE_PRESET_GROUPS } from "@/lib/screen-templates/sample-presets";
-import { resolveVariants } from "@/looks/look";
-import { SAMPLE_LOOKS } from "@/looks/samples";
+import { resolveVariants, type Look } from "@/looks/look";
+import cyberspecLook from "../../fixtures/packs/sample/cyberspec/look.json";
 import { scopeLookValues, withPageFollow, withScopeValues } from "@/components/studio/theme-editor-model";
 import { TEMPLATE_PRESETS } from "@/lib/screen-templates/template-presets";
 import { applyLookToLevel, applyThemeToLevel, themeState } from "@/lib/theme-apply";
-import { registerSampleCards } from "@/looks/sample-materials";
+import { forgetSamplePacks, wearSamplePacks } from "../../fixtures/packs/sample";
 
 const zone = (id: string, extra: Partial<Placement> = {}): Placement => ({
   id,
@@ -142,8 +141,11 @@ describe("the screen's stores", () => {
 });
 
 describe("the Look's own card picked in Advanced", () => {
+  // the sample packs' cards and Look layers (test data: the app ships no pack)
+  beforeAll(() => wearSamplePacks(["term", "paper"]));
+  afterAll(() => forgetSamplePacks(["term", "paper"]));
+
   it("stores no card, so the Look's accent, text and font stay on; another card is the level's own", () => {
-    registerSampleCards();
     const termed = withScopeValues(setup(), "desk", { kind: "profile" }, () => ({ lookId: "term" }));
     const card = (surface: string) => desk(withValuesAt(termed, SCREEN, (v) => ({ ...v, surface }))).widgetTheme?.values;
     expect(card("look-term")).toEqual({ lookId: "term" });
@@ -192,11 +194,10 @@ describe("withTokens (a palette picked)", () => {
 });
 
 describe("withVariantAt (a Look's variant picked)", () => {
-  const SAMPLES = SAMPLE_PRESET_GROUPS.flatMap((g) => g.presets);
-  /** A gallery Look as Browse themes picks it (a sample brings its colours, corners and page). */
-  const look = (id: string) => lookPreset({ id, name: id, description: "" }, SAMPLES.find((p) => p.id === `builtin:look-${id}`));
+  /** A Look as Browse themes picks it (Cyberspec's: the sample pack's Look, test data). */
+  const look = (id: string) => lookPreset({ id, name: id, description: "" });
   const TARGET = { kind: "profile" as const, profileId: "desk" };
-  const variants = resolveVariants(SAMPLE_LOOKS.cyberspec);
+  const variants = resolveVariants(cyberspecLook as unknown as Look);
   const voltage = variants.find((v) => v.id === "voltage")!;
   const keys = variantKeys(variants);
   const cyberspec = () => withVariantAt(applyLookToLevel(setup(), look("cyberspec"), TARGET), SCREEN, keys, voltage.values);

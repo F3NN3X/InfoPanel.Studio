@@ -49,8 +49,8 @@ describe("layoutOf", () => {
   });
 });
 
-describe("the built-in packs", () => {
-  const dir = "src/looks/packs";
+describe("the sample packs (the packs the app used to ship, test data)", () => {
+  const dir = "tests/fixtures/packs/sample";
   const named = readdirSync(dir, { withFileTypes: true })
     .filter((d) => d.isDirectory())
     .flatMap((d) => {

@@ -374,7 +374,7 @@ describe("what the built-in packs do, a user pack may too", () => {
 });
 
 describe("the built-in packs' stylesheets", () => {
-  it.each(readdirSync("src/looks/packs").filter((id) => existsSync(`src/looks/packs/${id}/pack.css`)))("%s passes the user grammar, so a copy of it can be a package", (id) => {
-    expect(userCssIssues(readFileSync(`src/looks/packs/${id}/pack.css`, "utf8"))).toEqual([]);
+  it.each(readdirSync("tests/fixtures/packs/sample").filter((id) => existsSync(`tests/fixtures/packs/sample/${id}/pack.css`)))("%s passes the user grammar, so a copy of it can be a package", (id) => {
+    expect(userCssIssues(readFileSync(`tests/fixtures/packs/sample/${id}/pack.css`, "utf8"))).toEqual([]);
   });
 });

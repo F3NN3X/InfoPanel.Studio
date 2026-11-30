@@ -10,7 +10,7 @@ import { readPackDir } from "../../tools/validate-pack.mjs";
 
 // biome-ignore lint/suspicious/noExplicitAny: the fixtures edit parsed JSON of any shape.
 type Json = any;
-const BASE: PackSource = readPackDir("src/looks/packs/field-kit", /\.tsx?$/);
+const BASE: PackSource = readPackDir("tests/fixtures/packs/sample/field-kit", /\.tsx?$/);
 function pack(change: { pack?: Record<string, unknown>; t3?: Record<string, string | number>; look?: (look: Json) => void }): PackSource {
   const look = structuredClone(BASE.look) as Json;
   Object.assign(look.t3, change.t3);

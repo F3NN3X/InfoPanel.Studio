@@ -14,7 +14,7 @@ describe("plan outputs", () => {
   it("switches on the jobs a widget change needs, and leaves the browser checks it plans to the label (ship ran them locally)", () => {
     const widget = plan("default", "lint", "typecheck", "unit", "build", "ui-usage", "server-bin", "e2e", "overflow");
     const out = planOutputs(widget);
-    expect(out).toMatchObject({ lint: true, typecheck: true, unit: true, build: true, ui_usage: true, pack_budgets: false, e2e: false, server: false, rust: false, windows: false, docs_only: false });
+    expect(out).toMatchObject({ lint: true, typecheck: true, unit: true, build: true, ui_usage: true, e2e: false, server: false, rust: false, windows: false, docs_only: false });
     expect(JSON.parse(out.e2e_cmds)).toEqual([]);
   });
 

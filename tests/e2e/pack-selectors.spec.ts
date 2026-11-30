@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
-import { PACK_STYLES } from "../../tools/qa/pack-styles.mjs";
+import { PACK_STYLES } from "../fixtures/packs/sample/styles.mjs";
 import { parseCss, writeTokens, type Rule } from "../../src/looks/css-syntax";
 import { type MeasureOptions, measurePack, readMaskImages, renderRefusals, unlit } from "../../src/looks/pack-render-measures";
-import { expect, test } from "./fixtures";
+import { expect, installSamplePack, SAMPLE_PACKS, test } from "./fixtures";
 
 // A pack.css rule that matches nothing paints nothing (the P10 review's M4: the dark header and chip bars were written and never drawn).
 // Every selector of every pack rule must match an element on the Widget QA page wearing the pack, so a dead selector fails here.
@@ -21,6 +21,8 @@ test.describe.configure({ mode: "parallel", timeout: 90_000 });
 let qa: Scratch;
 test.beforeAll(async () => {
   qa = await startScratch({ env: { DASHBOARD_DEBUG: "1" } });
+  // the app ships no pack: each sample pack (tests/fixtures/packs/sample) is a user pack of this server
+  for (const id of Object.keys(PACK_STYLES)) await installSamplePack(qa.base, id);
 });
 test.afterAll(() => qa.stop());
 
@@ -39,7 +41,7 @@ function selectorsOf(css: string): string[] {
 
 for (const id of Object.keys(PACK_STYLES)) {
   test(`every selector of the ${id} pack's css matches an element wearing the pack`, async ({ page }) => {
-    const css = fs.readFileSync(path.join("src/looks/packs", id, "pack.css"), "utf8");
+    const css = fs.readFileSync(path.join(SAMPLE_PACKS, id, "pack.css"), "utf8");
     const selectors = selectorsOf(css);
     expect(selectors.length).toBeGreaterThan(0);
     await page.goto(`${qa.base}/?widget-qa&eager=1&spans=2x2,4x4&settings=${encodeURIComponent(JSON.stringify(PACK_STYLES[id as keyof typeof PACK_STYLES]))}`);
@@ -91,7 +93,7 @@ for (const id of Object.keys(PACK_STYLES)) {
     expect(twin.bare.gauges.filter((g) => g.lit).length).toBeGreaterThan(10);
     expect(twin.worn.gauges.map((g) => g.key)).toEqual(twin.bare.gauges.map((g) => g.key));
     expect(unlit(twin.bare.gauges, twin.worn.gauges)).toEqual([]);
-    // the verdict a user pack's CSS gets at import (L94) holds for every built-in's
+    // the verdict a user pack's CSS gets at import (L94) holds for every sample pack's
     expect(renderRefusals(twin)).toEqual([]);
   });
 }

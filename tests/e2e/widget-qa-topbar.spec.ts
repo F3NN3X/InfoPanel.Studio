@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
-import { expect, test } from "./fixtures";
+import { expect, installSamplePack, test } from "./fixtures";
 
 // The Widget QA page's top bar (src/widgets/widget-qa/TopBar.tsx): each control the old toolbar had lives in the Look, Overrides or
 // Grid popover, the Data segments or the ⋯ menu, and moves the same URL param it always did (params.ts is frozen). The active
@@ -10,6 +10,8 @@ import { expect, test } from "./fixtures";
 let qa: Scratch;
 test.beforeAll(async () => {
   qa = await startScratch({ env: { DASHBOARD_DEBUG: "1" } });
+  // no pack ships with the app: the Cyberspec sample (tests/fixtures/packs/sample) is a user pack of this server
+  await installSamplePack(qa.base, "cyberspec");
 });
 test.afterAll(() => qa.stop());
 

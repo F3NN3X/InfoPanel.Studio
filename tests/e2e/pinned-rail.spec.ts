@@ -1,4 +1,9 @@
-import { expect, saveConfig, settled, test, watchErrors } from "./fixtures";
+import { expect, installSamplePack, saveConfig, settled, test, watchErrors } from "./fixtures";
+
+// No pack ships with the app: the sample packs this spec wears (tests/fixtures/packs/sample) are user packs of its server.
+test.beforeEach(async ({ scratch }) => {
+  for (const id of ["cyberspec"]) await installSamplePack(scratch.base, id);
+});
 
 // The page rail on the kiosk (pinned layer P2): pinned to the left, it draws one slot per page (none stored), marks the
 // page shown and taps to a page; a drag on the page moves it with the finger and brings the next page in beside it under

@@ -164,16 +164,17 @@ fn every_example_package_in_the_repository_passes() {
             checked.push(format!("{top}/{}", entry.file_name().to_string_lossy()));
         }
     }
-    // the built-in theme packs are bundled theme packages (Phase 3): each folder's theme.json names it, and the checker passes it
-    let packs = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../src/looks/packs");
-    let mut builtin = 0;
+    // no theme pack ships with the app; the sample packs (copies of the 13 it used to ship, test data) are bundled theme
+    // packages as they were: each folder's theme.json names it by a plain id, and the checker passes it as bundled
+    let packs = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../tests/fixtures/packs/sample");
+    let mut bundled = 0;
     for entry in std::fs::read_dir(&packs).unwrap().flatten().filter(|e| e.path().is_dir()) {
         let files = read_dir(&entry.path(), &DEFAULT_LIMITS).unwrap_or_else(|e| panic!("{}: {e:?}", entry.path().display()));
         let report = check(&files, &Options { bundled: true }).unwrap_or_else(|e| panic!("{}: {e:?}", entry.path().display()));
-        assert_eq!(report.manifest.id, entry.file_name().to_string_lossy(), "a built-in pack's theme.json id is its folder's name");
-        builtin += 1;
+        assert_eq!(report.manifest.id, entry.file_name().to_string_lossy(), "a sample pack's theme.json id is its folder's name");
+        bundled += 1;
     }
-    assert!(builtin >= 13, "the built-in packs are there: {builtin}");
+    assert!(bundled >= 13, "the sample packs are there: {bundled}");
     // the built-in widgets are bundled widget packages (Phase 2): each folder's widget.json (generated from its meta.ts by
     // tools/widgets/generate.mjs) passes with its widget.ts as the component
     let widgets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../src/widgets");

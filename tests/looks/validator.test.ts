@@ -1,16 +1,18 @@
-// The pack validator (P12a, src/looks/pack-validate.ts): the twelve built-in packs pass with no error, and each rule fails a
-// pack built to break it, by its rule id. Bad packs are Field Kit (cream card, fonts, SVG assets, CSS) with one thing changed.
+// The pack validator (P12a, src/looks/pack-validate.ts): the sample packs (tests/fixtures/packs/sample, copies of the packs the app
+// used to ship) pass with no error, and each rule fails a pack built to break it, by its rule id. Bad packs are Field Kit (cream
+// card, fonts, SVG assets, CSS) with one thing changed.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { PACK_IDS, type Pack } from "@/looks/pack";
+import type { Pack } from "@/looks/pack";
 import { packIssues } from "@/looks/pack-load";
 import { FILE_COUNT_MAX, FILE_MAX_BYTES, PACK_CEILING_BYTES, layoutIssues, type PackFile, type PackSource, validatePack } from "@/looks/pack-validate";
 import budgets from "../../tools/perf/budgets.json";
 import { readPackDir } from "../../tools/validate-pack.mjs";
+import { SAMPLE_PACK_IDS } from "../fixtures/packs/sample";
 
 // biome-ignore lint/suspicious/noExplicitAny: the fixtures edit parsed JSON of any shape.
 type Json = any;
-const dir = (id: string) => `src/looks/packs/${id}`;
+const dir = (id: string) => `tests/fixtures/packs/sample/${id}`;
 const builtin = (id: string): PackSource => readPackDir(dir(id), /\.tsx?$/);
 const BASE = builtin("field-kit");
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -37,8 +39,8 @@ const rules = (src: PackSource) => validatePack(src, { source: "builtin" }).filt
 const userRules = (src: PackSource) => validatePack(src).filter((i) => i.severity === "error").map((i) => i.rule);
 const stage = (layers: unknown[], rest: object = {}) => ({ stage: { ...(BASE.pack as Json).stage, layers, ...rest } });
 
-describe("the built-in packs", () => {
-  it.each([...PACK_IDS])("%s passes with no error and no warning", (id) => {
+describe("the sample packs, read as packs in the bundle", () => {
+  it.each(SAMPLE_PACK_IDS)("%s passes with no error and no warning", (id) => {
     expect(validatePack(builtin(id), { source: "builtin" })).toEqual([]);
   });
 
@@ -914,18 +916,17 @@ describe("N-M3: an icon is a viewBox and a path, and nothing else", () => {
   });
 });
 
-describe("N-M4: a user pack does not take a built-in's name", () => {
-  it.each(["classic", "paper", "field-kit", "black-and-gold", "default", "tui"])("the id %s", (id) => {
+describe("N-M4: a user pack does not take a built-in Look's name", () => {
+  it.each(["classic", "default", "tui"])("the id %s", (id) => {
     expect(mine((l) => (l.id = id), { id })).toContain("provenance");
   });
 
-  it("every font family of a built-in pack", () => {
-    const families = [...PACK_IDS].flatMap((id) => (builtin(id).pack as Json).fonts.map((f: Json) => f.family as string));
-    expect(families.length).toBeGreaterThan(15);
-    for (const family of families) expect(mine(undefined, { fonts: [{ ...(BASE.pack as Json).fonts[0], family }] }), family).toContain("provenance");
+  // no pack ships with the app: the ids and font families the built-in packs had are free for a user pack (a copy of one, a theme package's)
+  it.each(["paper", "field-kit", "black-and-gold"])("the id %s, a removed built-in pack's, is free", (id) => {
+    expect(mine((l) => (l.id = id), { id })).not.toContain("provenance");
   });
 
-  it("a built-in is read as one of ours: its own id and families are not an issue", () => {
+  it("a pack in the bundle is read as one of ours: its own id and families are not an issue", () => {
     expect(validatePack(builtin("paper"), { source: "builtin" }).map((i) => i.rule)).not.toContain("provenance");
   });
 });
@@ -1046,16 +1047,8 @@ describe("M-3: a width, a stroke, a count or a weight is never nothing", () => {
   });
 });
 
-describe("L98: the built-in font families come from the pack.json files (generated into pack-fonts.ts)", () => {
-  it("the generated list is every family of every built-in pack, nothing else", async () => {
-    const { PACK_FONT_FAMILIES } = await import("@/looks/pack-fonts");
-    const families = [...new Set([...PACK_IDS].flatMap((id) => (builtin(id).pack as Json).fonts.map((f: Json) => f.family as string)))].sort();
-    expect([...PACK_FONT_FAMILIES]).toEqual(families);
-  });
-});
-
-describe("a copy of each built-in pack passes as a user pack", () => {
-  it.each([...PACK_IDS])("%s", (id) => {
+describe("a copy of each sample pack passes as a user pack", () => {
+  it.each(SAMPLE_PACK_IDS)("%s", (id) => {
     const src = builtin(id);
     const pack = src.pack as Json;
     const look = structuredClone(src.look) as Json;

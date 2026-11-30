@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
-import { expect, test } from "./fixtures";
+import { expect, installSamplePack, test } from "./fixtures";
 
 // The Widget QA page's frames and inspector (src/widgets/widget-qa/Section.tsx, SectionHead.tsx, Focus.tsx, inspector/): each widget's
 // one-line header, the sizes under its minimum hidden behind one line (below=1 shows them), a click that selects a frame and opens the
@@ -11,6 +11,8 @@ import { expect, test } from "./fixtures";
 let qa: Scratch;
 test.beforeAll(async () => {
   qa = await startScratch({ env: { DASHBOARD_DEBUG: "1" } });
+  // no pack ships with the app: the Cyberspec sample (tests/fixtures/packs/sample) is a user pack of this server
+  await installSamplePack(qa.base, "cyberspec");
 });
 test.afterAll(() => qa.stop());
 

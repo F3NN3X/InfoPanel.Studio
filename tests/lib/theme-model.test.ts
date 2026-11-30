@@ -59,8 +59,8 @@ describe("themed keys and sections", () => {
     expect(sectionOfKey("lookId")).toBe("skin");
     expect(lookIdOf({})).toBe("classic");
     expect(lookIdOf({ profile: { values: { lookId: "" } } })).toBe("classic");
-    const levels: ThemeLevels = { profile: { values: { lookId: "paper" } }, page: { values: { lookId: "hud" } } };
-    expect(lookIdOf(levels)).toBe("paper");
+    const levels: ThemeLevels = { profile: { values: { lookId: "ink" } }, page: { values: { lookId: "hud" } } };
+    expect(lookIdOf(levels)).toBe("ink");
     expect(lookIdOf({ ...levels, page: { ...levels.page, follow: { skin: false } } })).toBe("hud");
   });
 

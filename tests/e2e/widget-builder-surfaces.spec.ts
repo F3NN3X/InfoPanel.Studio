@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import type { Page } from "@playwright/test";
-import { PACK_STYLES } from "../../tools/qa/pack-styles.mjs";
-import { expect, saveConfig, test, watchErrors } from "./fixtures";
+import { PACK_STYLES } from "../fixtures/packs/sample/styles.mjs";
+import { expect, installSamplePack, installSamplePacksNamed, saveConfig, test, watchErrors } from "./fixtures";
 import { openFold, pickRecipeAction } from "./builder-folds";
 
 // Builder audit Phase E: the deferred style keys, recipe format 2. A card that uses every one of them (the root's spacing, a raised
@@ -28,6 +28,7 @@ async function deskAndNewWidget(page: Page, base: string) {
   const config = await (await fetch(`${base}/api/config`)).json();
   const desk = { ...config.profiles[0], id: "desk", name: "Desk", pages: [{ id: "main", name: "Main", placements: [] }] };
   expect((await saveConfig(base, { ...config, profiles: [desk, ...config.profiles] })).ok).toBe(true);
+  await installSamplePacksNamed(base, { ...config, profiles: [desk, ...config.profiles] });
   await page.goto(`${base}/?studio=1&profile=desk`);
   await widgetsPage(page);
   await page.getByRole("button", { name: "New widget" }).click();
@@ -101,6 +102,7 @@ test("the Phase E keys drawn on the kiosk under Classic, Paper, Liquid Glass and
   const config0 = await (await fetch(`${scratch.base}/api/config`)).json();
   const desk = { ...config0.profiles[0], id: "desk", name: "Desk", pages: [{ id: "main", name: "Main", placements: [] }] };
   expect((await saveConfig(scratch.base, { ...config0, profiles: [desk, ...config0.profiles] })).ok).toBe(true);
+  await installSamplePacksNamed(scratch.base, { ...config0, profiles: [desk, ...config0.profiles] });
   await page.goto(`${scratch.base}/?studio=1&profile=desk`);
   await widgetsPage(page);
 
@@ -128,6 +130,7 @@ test("the Phase E keys drawn on the kiosk under Classic, Paper, Liquid Glass and
   for (const look of ["classic", "paper", "liquid-glass", "holo"] as const) {
     const profiles = config.profiles.map((p: { id: string }) => (p.id === "desk" && look !== "classic" ? { ...p, widgetTheme: { values: PACK_STYLES[look] } } : p));
     expect((await saveConfig(scratch.base, { ...config, profiles })).ok).toBe(true);
+    await installSamplePacksNamed(scratch.base, { ...config, profiles });
     await page.reload();
     await expect(shell).toHaveAttribute("data-mat", look === "classic" ? "glass" : `look-${look}`, { timeout: 10_000 });
     const raised = card.locator('[data-recipe-path="0"] > div');
@@ -152,6 +155,7 @@ test("40 % text on a light Look: drawn at a step that keeps 4.5:1 on the card, a
   const config = await (await fetch(`${scratch.base}/api/config`)).json();
   const desk = { ...config.profiles[0], id: "desk", name: "Desk", widgetTheme: { values: PACK_STYLES.paper }, pages: [{ id: "main", name: "Main", placements: [] }] };
   expect((await saveConfig(scratch.base, { ...config, profiles: [desk, ...config.profiles] })).ok).toBe(true);
+  await installSamplePacksNamed(scratch.base, { ...config, profiles: [desk, ...config.profiles] });
   await page.goto(`${scratch.base}/?studio=1&profile=desk`);
   await widgetsPage(page);
   await page.getByRole("button", { name: "New widget" }).click();
@@ -183,6 +187,8 @@ test("40 % text on a light Look: drawn at a step that keeps 4.5:1 on the card, a
 
 test("B24: Preview in Paper on a Classic screen draws Paper's own card, and the step a Paper screen draws", async ({ page, scratch }) => {
   const { errors } = watchErrors(page);
+  // the Paper sample pack is installed, worn by no screen yet: Preview in offers it as the builder registers the server's packs
+  await installSamplePack(scratch.base, "paper");
   await deskAndNewWidget(page, scratch.base);
   await type(page, "Widget name", "Preview card");
   await add(page, "label");
@@ -215,6 +221,7 @@ test("B24: Preview in Paper on a Classic screen draws Paper's own card, and the 
   const config = await (await fetch(`${scratch.base}/api/config`)).json();
   const profiles = config.profiles.map((p: { id: string }) => (p.id === "desk" ? { ...p, widgetTheme: { values: PACK_STYLES.paper } } : p));
   expect((await saveConfig(scratch.base, { ...config, profiles })).ok).toBe(true);
+  await installSamplePacksNamed(scratch.base, { ...config, profiles });
   await page.goto(`${scratch.base}/?profile=desk`);
   const shell = page.locator('[data-part="card"]:has([data-recipe="recipe:preview-card"])');
   await expect(shell).toHaveAttribute("data-mat", "look-paper", { timeout: 10_000 });

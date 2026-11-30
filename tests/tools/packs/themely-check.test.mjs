@@ -77,7 +77,7 @@ describe("licences and credits", () => {
 
 /** Field Kit as a user's own pack `mine` in a temp folder (no pack.css), as the importer tests make it; `edit` changes pack.json or adds files. */
 function userPack(edit = () => {}) {
-  const src = readPackDir("src/looks/packs/field-kit", /\.tsx?$/);
+  const src = readPackDir("tests/fixtures/packs/sample/field-kit", /\.tsx?$/);
   const dir = mkdtempSync(join(tmpdir(), "themely-check-"));
   dirs.push(dir);
   const pack = structuredClone(src.pack);
@@ -157,9 +157,9 @@ describe("the perf run", () => {
     expect(report.levels.full.checkP95Ms).toBeGreaterThanOrEqual(0);
   });
 
-  // the built-in showcase (src/looks/packs/cyberspec/assets/fx.js) passes the checks a submitted script gets: the analysis and the run
+  // the showcase script (Cyberspec's, in the sample pack of the test fixtures) passes the checks a submitted script gets: the analysis and the run
   it("passes Cyberspec's own script, at Full and Calm, under the commands cap, Calm drawing less", async () => {
-    const cyberspec = readFileSync(new URL("../../../src/looks/packs/cyberspec/assets/fx.js", import.meta.url), "utf8");
+    const cyberspec = readFileSync(new URL("../../fixtures/packs/sample/cyberspec/assets/fx.js", import.meta.url), "utf8");
     expect(errors((await analyseScript(cyberspec)).issues)).toEqual([]);
     const report = await perfRun(cyberspec, { seconds: 4, clock: "frozen" });
     expect(report.status).toBe("passed");
