@@ -396,7 +396,8 @@ never shown as verified.
   with minisign (`pack.minisig`), the code widgets' scheme. Themely countersigns a statement
   `{ manifestSha256, packId, version, publisherKeyId, checksVersion, reviewLevel, sourceHash, issuedAt }` (`themely.json`).
 - **Keys.** Themely's pack key is pinned in the app, a slot of its own (`THEMELY_PACK_KEY`), never the code widgets'
-  Themely key or the updater's key; it is empty and off until the owner sets it up. A debug build takes a test key from
+  Themely key or the updater's key. It holds themely.dev's current key (`ACE656E8D1ADA8FA`, the catalog's), pinned for testing at
+  the owner's word and to be rotated before release; with it the revoke list (`revoked.json`) is fetched. A debug build takes a test key from
   `PACK_THEMELY_TEST_KEY`; a release build never reads it. Other publishers are the keys the user added in Settings ›
   Widget publishers (never from an import prompt), each with an "Allow pack scripts" switch that is off when the key is added.
 - **States and badges.** Built-in (the app's own); **Verified by Themely** (Themely's countersignature with
