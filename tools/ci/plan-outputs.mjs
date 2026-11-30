@@ -19,13 +19,13 @@ export const OUTPUTS = {
   build: ["build", "budgets", "settings-build"],
   budgets: ["budgets"],
   settings: ["settings-build"],
-  server: ["server-suite", "cargo-server"],
+  server: ["server-suite", "cargo-server", "cargo-package"],
   e2e: [],
   ui_usage: ["ui-usage"],
   pack_budgets: ["pack-budgets"],
   lab: ["lab"],
   rust: ["cargo-app"],
-  windows: ["cargo-app", "cargo-server", "rust-fmt"],
+  windows: ["cargo-app", "cargo-server", "cargo-package", "rust-fmt"],
   actionlint: ["actionlint"],
 };
 

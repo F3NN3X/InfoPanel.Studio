@@ -1,0 +1,306 @@
+# Package format
+
+A **package** is how a widget or a theme travels: a folder, or a ZIP of one, with a manifest at its top. One format serves both kinds, built-in or third-party, installed from a file or from Themely. This document is the contract. The `ips-package` crate (`src-tauri/crates/ips-package`) implements it, and is the only validator: the app's server and Themely's checks run the same code, so they can't disagree.
+
+Status: format 1. Not yet read by the app; Phase 1 of the plugin-package plan lands the crate, later phases switch the app over. Recipes (`manifest.json`, kind `recipe`), code widgets (kind `code`) and theme packs (`pack.json` without `theme.json`) keep their current formats until then, and stay readable after.
+
+- [Layout](#layout)
+- [The header both kinds share](#the-header-both-kinds-share)
+- [widget.json](#widgetjson)
+- [theme.json](#themejson)
+- [Grants](#grants)
+- [Archive rules](#archive-rules)
+- [Signatures](#signatures)
+- [The Themely catalog](#the-themely-catalog)
+- [Changes to this format](#changes-to-this-format)
+
+## Layout
+
+```
+my-widget/
+  widget.json        the manifest (or theme.json for a theme; never both)
+  widget.js          the files the manifest names, anywhere below the folder
+  widget.css
+  assets/icon.svg
+  package.minisig    optional: the publisher's signature
+  themely.json       optional: Themely's countersignature
+```
+
+A ZIP holds the folder's contents at its root, or inside one top folder. The manifest is a file of the package like any other, so it is covered by the signature. `package.minisig` and `themely.json` are outside what they sign.
+
+## The header both kinds share
+
+| Field | Required | Rule |
+| --- | --- | --- |
+| `apiVersion` | yes | `1` |
+| `id` | yes | `plugin.<publisher>.<name>` for a widget, `theme.<publisher>.<name>` for a theme. `publisher` is `[a-z0-9][a-z0-9-]{0,31}`, `name` is `[a-z0-9][a-z0-9-]{0,47}`. The app's own bundled packages keep their current ids (`Clock`, `classic`, `cyberspec`) and are checked with `--bundled`; no other package may use a bare id. |
+| `title` | yes | 1–60 characters, no `<`, `>` or control characters |
+| `description` | no | Up to 300 characters, plain text |
+| `version` | yes | `major.minor.patch`, each part up to 6 digits, with an optional `-pre` of up to 20 of `[0-9A-Za-z.-]` |
+| `minAppVersion` | no | The oldest InfoPanel Studio that can run it, in the same form. An older app refuses to install it and says to update. |
+| `author` | no | A display name, 1–80 characters. Who *signed* the package comes from its signature, never from this field. |
+| `homepage` | no | An `https://` URL of up to 200 characters |
+| `license` | no | An SPDX expression of up to 64 characters, such as `MIT` or `OFL-1.1` |
+| `icon` | no | A path in the package to an `.svg`, `.png` or `.webp` of up to 256 KiB |
+| `tags` | no | Up to 8 tags of `[a-z0-9-]{1,24}` |
+| `permissions` | no | Capabilities the package asks for, from its kind's list below. Each one is a [grant](#grants). |
+
+**Reserved publishers.** `infopanel`, `infopanel-studio` and `themely` belong to the app's owner and to Themely. Only a package signed by the owner's or Themely's key may use them. Themely refuses listings that use them from anyone else.
+
+**Unknown fields are refused** at every level, so a typo can never silently change what a package may do. A field this format adds later needs a `minAppVersion` of at least the release that reads it.
+
+## widget.json
+
+```json
+{
+  "apiVersion": 1,
+  "id": "plugin.alice.gpu-temps",
+  "title": "GPU temperatures",
+  "description": "Hotspot, memory and core temperatures with a 10-minute trend.",
+  "version": "1.0.0",
+  "minAppVersion": "1.5.0",
+  "author": "Alice",
+  "license": "MIT",
+  "icon": "assets/icon.svg",
+  "category": "System",
+  "view": { "script": "widget.js", "css": "widget.css" },
+  "size": { "default": [2, 2], "min": [1, 1] },
+  "reads": ["libre.gpu.", "hwinfo.gpu."],
+  "settings": [
+    { "id": "units", "label": "Units", "type": "choice", "default": "c",
+      "options": [{ "value": "c", "label": "Celsius" }, { "value": "f", "label": "Fahrenheit" }] }
+  ],
+  "permissions": ["storage"]
+}
+```
+
+| Field | Required | Rule |
+| --- | --- | --- |
+| `category` | no | One of the app's categories (`System`, `Storage`, `Network`, `Info`, `Media`, `Gaming`, `Streaming`, `Generic`) or a new name of 1–24 characters, which makes its own group |
+| `view` | yes | Exactly one of: `{"recipe": "<path>.json"}`, a declarative recipe (`src/widgets/recipe/recipe.schema.json`); or `{"script": "<path>.js", "css"?: "<path>.css"}`, a scripted widget. The script runs in the QuickJS guest, never in the page. The CSS is scoped to the widget's box by the app. |
+| `size` | yes | `default` and `min` as `[cols, rows]`, 1–12 each, with `min` no larger than `default`. Optional `max`. |
+| `views` | no | Up to 8 named views the user can pick, `{"id": "[a-z0-9-]{1,24}", "label": "…"}`, the first being the default |
+| `reads` | no | Up to 16 sensor key prefixes the widget may read, such as `libre.gpu.`. Each is 2–64 characters of `[A-Za-z0-9._-]` and ends with `.`. A widget with no `reads` gets no sensor data. |
+| `fast` | no | `true` for 10 updates a second instead of 1, for audio meters. A grant of its own. |
+| `settings` | no | Up to 24 per-placement settings (see below) |
+| `sources` | no | Connections to a user's server (see below) |
+| `data` | no | Declarative routes: up to 16 `{"id", "path", "every"}`, with `path` relative to the connection's address and `every` 2–3600 seconds. They must return JSON. Needs `sources`. |
+| `actions` | no | Up to 16 `{"id", "method": "POST" \| "PUT" \| "DELETE", "path", "body"?}`. `{name}` placeholders take 1–128 of `[A-Za-z0-9._:-]` from the widget, but not dots alone. Needs `sources`. |
+| `connector` | no | `{"entry": "<path>.js", "hosts"?: [origin], "storage"?: bytes, "commands"?: [name]}`, server-side JavaScript. `hosts` are up to 8 bare origins, such as `https://api.example.com`, and are grants. `storage` is at most 1 MiB. `commands` are up to 16 names of `[a-z][a-z0-9-]{0,31}`. A connector replaces `data` polls. |
+| `images` | no | Up to 16 route patterns the widget may load artwork from, on its connection or a connector host. `*` matches within one path segment. Needs the `images` permission. |
+
+**Settings.** Each one is `{"id": "[a-z][a-zA-Z0-9]{0,31}", "label": 1–40 chars, "type", "default"?, "help"?: up to 240 chars}`, plus the fields of its type:
+
+| `type` | Extra fields |
+| --- | --- |
+| `text` | `maxLength` 1–1024, `placeholder`? |
+| `number` | `min`?, `max`?, `step`? |
+| `toggle` | none |
+| `choice` | `options`: 2–24 `{"value": [A-Za-z0-9._:@/-]{1,128}, "label"}` |
+| `multi` | `options` as for `choice`; the value is a list, and `["*"]` means all |
+| `color` | none; the value is a hex or CSS color the app checks |
+| `sensor` | `prefix`?, which must sit under one of `reads`; the user picks a sensor key |
+
+A setting may also carry `role`: `"place"` (the server's weather feed looks it up) or `"host"` (the ping feed probes it). These need the `weather` and `ping` permissions.
+
+**Sources.** `{"min": 0–4, "max": 1–4, "auth", "test"?: [path], "types"?: [...], "setup"?: {...}, "address"?: "path" | "origin"}`. The `auth` forms are:
+
+| `auth` | Sends |
+| --- | --- |
+| `"none"` | nothing |
+| `"bearer"` | `Authorization: Bearer <key>` |
+| `"basic"` | `Authorization: Basic` with the saved username and key |
+| `{"header": "X-Api-Key", "format"?: "Token {key}"}` | a header, shaped by `format` with `{key}` and `{user}` |
+| `{"query": "apikey"}` | a query parameter on every request |
+| `{"login": {"path", "body"?: "form" \| "json", "fields", "session": "cookie" \| {"token": "/json/pointer", "header"?, "format"?}}}` | signs in, then sends the session |
+
+`types` lets one widget serve several products. Each is `{"id", "label", "auth"?, "test"?, "setup"?}`. `setup` holds the connection form's texts: `intro` (300), `steps` (up to 6 of 240), `link` `{label, url}`, and `address`, `username`, `credential` and `name`, each with `{label, placeholder, hint}`. They follow Dashledge's [`sources.setup`](https://github.com/dgruhin-hrizn/dashledge/blob/main/widgets/example/README.md#widgetjson) limits. Credentials stay in the app's server. Neither the widget nor its connector ever sees them.
+
+**Widget permissions:**
+
+| Permission | Lets the widget |
+| --- | --- |
+| `storage` | Keep up to 64 KiB per placement and 256 KiB per widget across restarts |
+| `images` | Load artwork through the app from the routes in `images` |
+| `keyboard` | Open the touch keyboard for text entry |
+| `island` | Provide a Dynamic Island source |
+| `alerts` | Raise alerts on the screen |
+| `media-keys` | Send play, pause, next and previous to the system |
+| `weather` | Read the server's weather feed for `role: "place"` settings |
+| `ping` | Have the server probe the hosts in `role: "host"` settings |
+| `devices` | Read device batteries |
+| `audio` | Read audio meter levels and change device volumes |
+
+## theme.json
+
+```json
+{
+  "apiVersion": 1,
+  "id": "theme.alice.night-shift",
+  "title": "Night Shift",
+  "version": "1.2.0",
+  "license": "OFL-1.1",
+  "look": "look.json",
+  "pack": "pack.json",
+  "permissions": ["fonts", "script"]
+}
+```
+
+| Field | Required | Rule |
+| --- | --- | --- |
+| `look` | yes | The Look (`src/looks/look.schema.json`): tokens, variants and layouts |
+| `pack` | no | The pack (`src/looks/pack.schema.json`): CSS, stage, frame, ornaments, motion, fonts and script. Without it, the theme is a plain Look. |
+
+The pack's own files (`pack.css`, `assets/*`) are named inside `pack.json` and checked by the pack rules (`src/looks/pack-validate.ts`: CSS scope, contrast, font licences, SVG safety, the render check). Those content checks stay in TypeScript for now. `ips-package` checks the envelope, the archive and the grants, and that each one the pack needs is asked for:
+
+| Permission | Needed when `pack.json` has |
+| --- | --- |
+| `fonts` | `fonts` (embedded woff2 files) |
+| `script` | `script` (an effects script; the user is asked again before it runs) |
+| `stage` | `stage.layers` or `stage.effects` (page layers and effects) |
+
+## Grants
+
+A **grant** is one thing a package may do, written as a string. The grant set is what the install sheet lists and what an update compares, and Themely signs a hash of it.
+
+| Grant | From |
+| --- | --- |
+| `permission:<name>` | each entry in `permissions` |
+| `sensors:<prefix>` | each entry in `reads` |
+| `fast` | `fast: true` |
+| `connection:<auth>` | `sources` with each distinct auth form, written as `none`, `bearer`, `basic`, `header:<name>`, `query:<name>` or `login:<path>` |
+| `action:<METHOD> <path>` | each entry in `actions` |
+| `host:<origin>` | each entry in `connector.hosts` |
+| `connector` | a `connector` |
+| `image:<pattern>` | each entry in `images` |
+
+`grantsHash` is the SHA-256, in lowercase hex, of the grants sorted by byte value and joined with `\n`. **An update needs the user's approval when it adds a grant**, meaning any grant not in the installed version's set. An update that adds none may install itself.
+
+## Archive rules
+
+- Whole package: at most 8 MiB, 256 files, 4 MiB per file. The app may set a lower cap per kind.
+- Allowed extensions: `json`, `js`, `css`, `svg`, `png`, `jpg`, `webp`, `gif`, `woff2`, `txt`, `md`, `minisig`, plus `LICENSE`/`LICENCE`/`COPYING` with no extension. Nothing else.
+- Paths:
+  - relative, with `/` separators;
+  - each segment is 1–64 characters of `[A-Za-z0-9._-]`, not `.` or `..`, and doesn't start with `.`;
+  - no Windows device names (`CON`, `NUL`, `COM1`, …);
+  - at most 8 levels deep.
+- No links. No directories as entries with data. No two paths that differ only in case.
+- OS clutter that archivers add on their own (`__MACOSX/`, `.DS_Store`, `Thumbs.db`, `desktop.ini`) is dropped quietly. A folder's dotfiles and dot-folders (`.git`, `.vscode`) are left out when it's read or packed.
+- Exactly one manifest, at the root: `widget.json` or `theme.json`. A ZIP may wrap everything in one top folder, which is removed. Any other layout is refused.
+- Every file the manifest names must exist. A file nothing names is allowed (a README, sources, `LICENSE`).
+- `pack` builds a deterministic ZIP from a folder:
+  - files in byte order of their paths;
+  - a fixed timestamp (1980-01-01 00:00);
+  - stored, no compression flags varying by platform;
+  - no extra fields.
+  The same folder always gives the same bytes and the same SHA-256.
+
+## Signatures
+
+**The signed manifest.** What a signature covers is computed from the files every time, never read from the package. It is the canonical JSON of:
+
+```json
+{ "format": 1, "kind": "widget", "id": "plugin.alice.gpu-temps", "version": "1.0.0",
+  "files": [{ "path": "assets/icon.svg", "size": 913, "sha256": "…" }, { "path": "widget.js", "size": 4096, "sha256": "…" }] }
+```
+
+`files` lists every file except `package.minisig` and `themely.json`, in byte order of their paths. **Canonical JSON** (`ips_package::sign::canonical_json`, unchanged from today's `widget_sign.rs`):
+- object keys sorted, ASCII only;
+- no whitespace;
+- strings escaped as `JSON.stringify` does;
+- numbers whole and non-negative.
+
+`tests/fixtures/widgets/canonical-vector.json` is the test vector both sides must reproduce.
+
+- **The publisher's signature** (`package.minisig`) is minisign's prehashed `ED` signature over `b"infopanel-studio package 1\n"` followed by the canonical manifest. The legacy `Ed` algorithm is refused.
+- **Themely's countersignature** (`themely.json`) is `{"statement", "publisherKey"?, "minisign"}`. `minisign` is Themely's `ED` signature over `b"infopanel-studio package review 1\n"` followed by the canonical statement. The statement is:
+
+```json
+{ "kind": "widget", "packageId": "plugin.alice.gpu-temps", "version": "1.0.0",
+  "manifestSha256": "<sha256 of the canonical manifest bytes, domain included>",
+  "grantsHash": "<grantsHash>", "publisherKeyId": "<16 hex digits, minisign's id>" | null,
+  "checksVersion": 1, "reviewLevel": "automated" | "reviewed",
+  "sourceHash": "<sha256 of the ZIP Themely received>", "issuedAt": "<RFC 3339 UTC>" }
+```
+
+`publisherKeyId` is `null` when the package carries no publisher signature: Themely's account check vouches for the author, and authors don't need a minisign key to publish. When it names a key, `publisherKey` holds that key's line and `package.minisig` must verify with it. The statement has exactly these fields.
+
+**Trust states.** The app works out a package's state on every read:
+
+| State | Meaning |
+| --- | --- |
+| **Built-in** | Ships inside the app |
+| **Verified** | Themely's countersignature holds, with `reviewLevel: "reviewed"`, over these exact files and grants, and so does the publisher signature it names |
+| **Checked** | As Verified, but `reviewLevel: "automated"`: no person has reviewed it yet |
+| **Signed** | The publisher's signature holds, from a key the user trusts in Settings › Widget publishers |
+| **Unverified** | No signature, or one from a key the app doesn't know |
+| **Modified** | A signature the app can check no longer matches the files |
+| **Revoked** | Its key, its id and version, or its manifest hash is on a revoke list |
+
+Modified and Revoked packages are refused, with the reason.
+
+The theme packs' current scheme (`pack.minisig` and `themely.json` with the `infopanel-studio theme pack 1` and `pack review 1` domains, in `pack_trust.rs`) and the code widgets' signature inside `manifest.json` (`widget package 1`) stay readable for packages that use them.
+
+## The Themely catalog
+
+Themely publishes `catalog.json` and its signature `catalog.json.minisig`. The signature is Themely's `ED` signature over `b"infopanel-studio catalog 1\n"` followed by the file's exact bytes.
+
+```json
+{
+  "schema": 1,
+  "sequence": 418,
+  "issuedAt": "2026-12-01T12:00:00Z",
+  "expiresAt": "2026-12-31T12:00:00Z",
+  "packages": [{
+    "id": "plugin.alice.gpu-temps",
+    "kind": "widget",
+    "title": "GPU temperatures",
+    "author": { "login": "alice", "verified": true },
+    "latest": "1.0.0",
+    "versions": [{
+      "version": "1.0.0", "minAppVersion": "1.5.0",
+      "sha256": "<sha256 of the ZIP>", "size": 18233,
+      "grants": ["permission:storage", "sensors:hwinfo.gpu.", "sensors:libre.gpu."],
+      "grantsHash": "…", "reviewLevel": "reviewed",
+      "download": "/api/v1/packages/plugin.alice.gpu-temps/1.0.0.zip",
+      "statement": "/api/v1/packages/plugin.alice.gpu-temps/1.0.0/themely.json"
+    }],
+    "pulled": [{ "version": "0.9.0", "reason": "Sent sensor names to an outside host", "at": "2026-11-20T09:00:00Z" }]
+  }]
+}
+```
+
+**The app accepts a catalog only when all of these hold:**
+- its signature verifies with a pinned Themely key (more than one is allowed, for rotation);
+- `schema` is one it knows;
+- `sequence` is at least the highest it has seen;
+- `expiresAt` is in the future.
+
+An expired catalog still applies `pulled`, but offers no installs or updates. Within schema 1, the app ignores fields it doesn't know, so Themely can add display fields. A field the app must act on needs a new schema.
+
+**Before installing,** the app checks four things:
+- the ZIP's SHA-256 is the listed one;
+- the package's computed grants are the listed `grants`;
+- the countersignature's `manifestSha256` matches the files;
+- its `grantsHash` matches.
+
+Download paths are relative to the catalog's origin. A redirect is refused unless Themely's API contract names the storage origin.
+
+The HTTP API (listing details, downloads, sign-in, submissions) is Themely's to define. InfoPanel mirrors it as `docs/themely-contract.md`.
+
+## Tools
+
+- **`ips-package`**, the crate's command line (`cargo build -p ips-package`, run from `src-tauri/`):
+  - `check <zip|folder> [--json]`: exit status 0 when the package passes, 1 when it's refused, with each problem on its own line. `--json` prints the report Themely stores: `kind`, `id`, `title`, `version`, `minAppVersion`, `grants`, `grantsHash`, `manifestSha256`, `files`, `bytes`, `signatures` (`publisher` key id, `countersigned`) and `manifest`.
+  - `pack <folder> --out <zip>`: checks the folder, then writes the deterministic ZIP. It prints the id, version, `sha256`, `size`, `grants`, `grantsHash` and `manifestSha256`, which is what a catalog listing needs.
+  - `manifest`: prints the signed manifest's bytes.
+  - `verify`: prints the trust state against the keys given.
+  - `diff <old> <new>`: the grants added and removed, for the review queue.
+  - `catalog`: verifies a signed catalog.
+- **`tools/packages/sign.mjs`**, the JavaScript signer for publishers and Themely: `package.minisig`, `themely.json` and the catalog's signature. It is a second, independent implementation of the signed bytes.
+- **`npm run packages:fixtures`** rebuilds `tests/fixtures/packages` with throwaway keys. The crate's tests (`tests/fixtures.rs`) must reach the same verdicts on them, which holds the two implementations to one format.
+
+## Changes to this format
+
+The format is changed only in `ips-package` and this document, together, with a test. When a change makes the checker accept packages that older apps refuse, ship the app first, then update Themely's checker. Fields are added, never repurposed. A new field comes with the `minAppVersion` that reads it.

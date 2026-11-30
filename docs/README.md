@@ -11,6 +11,10 @@ using the app is inside the app itself (the Help view).
   recipe and code widgets you can add on the Widgets page.
 - [Writing a code widget](code-widgets.md) - for authors: the package, the bundle's contract, signing, the publisher rule and how
   a signed widget reaches a screen.
+- [Plugin packages](plugin-packages.md) - widgets and themes as packages: the decisions (no iframes, a QuickJS guest, Themely as
+  marketplace and signer), the tiers, the rules and the phases.
+- [Package format](package-format.md) - the format widget and theme packages share: `widget.json`, `theme.json`, archive
+  rules, grants, signatures and the Themely catalog, with the `ips-package` checker.
 - [Security model](security.md) - the trust model (this computer, the LAN, widget content), how the desktop app and
   the server are protected, and what was reviewed, fixed and deferred.
 - [Desktop app](desktop/README.md) - building the installer, where its settings and logs live, and debug mode.

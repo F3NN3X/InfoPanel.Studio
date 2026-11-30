@@ -12,122 +12,21 @@
 // signs for the publishers it holds only: a code widget `ext:<publisher>.<id>` verifies only with a key whose `publishers` name
 // that publisher (the owner's and Themely's are fixed, a user key's are given when it is added in Settings).
 
-use base64::engine::general_purpose::STANDARD;
-use base64::Engine;
-use minisign_verify::{PublicKey, Signature};
+use minisign_verify::Signature;
 use serde_json::Value;
 
 /// What the signed bytes start with, so a signature over a package can never be read as one over anything else.
 pub const DOMAIN: &[u8] = b"infopanel-studio widget package 1\n";
 
-/// The canonical JSON of `value`: object keys sorted (ASCII only), no whitespace, strings escaped as `JSON.stringify` does,
-/// numbers whole and non-negative. Anything else in a manifest has no canonical form and is refused.
-fn write_canonical(value: &Value, out: &mut String) -> Result<(), String> {
-    match value {
-        Value::Null => out.push_str("null"),
-        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-        Value::Number(n) => out.push_str(&n.as_u64().ok_or("a number in the manifest is not a whole number of at least 0")?.to_string()),
-        Value::String(s) => out.push_str(&serde_json::to_string(s).map_err(|e| e.to_string())?),
-        Value::Array(items) => {
-            out.push('[');
-            for (i, item) in items.iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
-                }
-                write_canonical(item, out)?;
-            }
-            out.push(']');
-        }
-        Value::Object(map) => {
-            let mut keys: Vec<&String> = map.keys().collect();
-            if keys.iter().any(|k| !k.is_ascii()) {
-                return Err("a field name in the manifest is not ASCII".into());
-            }
-            keys.sort();
-            out.push('{');
-            for (i, key) in keys.into_iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
-                }
-                out.push_str(&serde_json::to_string(key).map_err(|e| e.to_string())?);
-                out.push(':');
-                write_canonical(&map[key], out)?;
-            }
-            out.push('}');
-        }
-    }
-    Ok(())
-}
-
-/// The canonical JSON of `value` (`write_canonical`): also what a theme pack's manifest and Themely's statements are signed as
-/// (pack_trust.rs), each after a domain of its own.
-pub fn canonical_json(value: &Value) -> Result<String, String> {
-    let mut json = String::new();
-    write_canonical(value, &mut json)?;
-    Ok(json)
-}
+// The canonical form, minisign keys and key ids live in the package format's crate (ips-package `sign`), shared with the new
+// widget and theme packages and Themely's checks; this module keeps the code widgets' own signature in `manifest.json`.
+pub use ips_package::sign::{canonical_json, fingerprint, sig_key_id, Key};
 
 /// The bytes a package's signature is over: `DOMAIN`, then the canonical JSON of its manifest without `signature`.
 pub fn canonical(manifest: &Value) -> Result<Vec<u8>, String> {
     let mut unsigned = manifest.as_object().ok_or("the manifest is not an object")?.clone();
     unsigned.remove("signature");
-    let mut json = String::new();
-    write_canonical(&Value::Object(unsigned), &mut json)?;
-    Ok([DOMAIN, json.as_bytes()].concat())
-}
-
-/// A minisign public key: its 8-byte key id and its Ed25519 key.
-#[derive(Clone, Debug)]
-pub struct Key {
-    pub id: [u8; 8],
-    pub bytes: [u8; 32],
-    /// The key as minisign writes its second line (base64 of the algorithm, the id and the key).
-    pub line: String,
-    verifier: PublicKey,
-}
-
-impl Key {
-    /// A key from minisign's public key: the whole `.pub` file (an `untrusted comment:` line, then the key) or the key line alone.
-    pub fn parse(text: &str) -> Result<Key, String> {
-        let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-        let line = match lines.as_slice() {
-            [line] => *line,
-            [comment, line] if comment.starts_with("untrusted comment:") => *line,
-            _ => return Err("paste a minisign public key: its two lines, or the line after \"untrusted comment\"".into()),
-        };
-        let bin = STANDARD.decode(line).map_err(|_| "the key is not base64".to_string())?;
-        if bin.len() != 42 || &bin[..2] != b"Ed" {
-            return Err("this is not a minisign Ed25519 public key".into());
-        }
-        let verifier = PublicKey::from_base64(line).map_err(|e| e.to_string())?;
-        let (mut id, mut bytes) = ([0u8; 8], [0u8; 32]);
-        id.copy_from_slice(&bin[2..10]);
-        bytes.copy_from_slice(&bin[10..42]);
-        Ok(Key { id, bytes, line: line.to_string(), verifier })
-    }
-
-    /// The key id as minisign prints it (`minisign public key: 1064EAA31E758037`): the id read as a little-endian number, in hex.
-    pub fn fingerprint(&self) -> String {
-        fingerprint(&self.id)
-    }
-
-    /// Whether `minisig` (a `.minisig` file's text) is this key's signature of `message`: the key id it names is this key's,
-    /// and minisign's checks pass (the pre-hashed `ED` algorithm only).
-    pub fn verifies(&self, message: &[u8], minisig: &str) -> bool {
-        sig_key_id(minisig) == Some(self.id)
-            && Signature::decode(minisig).is_ok_and(|sig| self.verifier.verify(message, &sig, false).is_ok())
-    }
-}
-
-/// The key id a `.minisig` text names (bytes 2..10 of its second line), when it has one.
-pub fn sig_key_id(minisig: &str) -> Option<[u8; 8]> {
-    let bin = STANDARD.decode(minisig.lines().nth(1)?.trim()).ok()?;
-    bin.get(2..10)?.try_into().ok()
-}
-
-/// A key id as minisign prints it.
-pub fn fingerprint(id: &[u8; 8]) -> String {
-    format!("{:016X}", u64::from_le_bytes(*id))
+    Ok([DOMAIN, canonical_json(&Value::Object(unsigned))?.as_bytes()].concat())
 }
 
 /// Who a trusted key belongs to.
@@ -196,7 +95,7 @@ pub fn verify(manifest: &Value, ring: &Keyring) -> Result<Option<Verified>, Stri
         return Ok(None);
     };
     let text = signature.get("minisign").and_then(Value::as_str).filter(|_| signature.as_object().is_some_and(|o| o.len() == 1));
-    let parsed = text.and_then(|t| Signature::decode(t).ok()).ok_or("the signature is not a minisign signature")?;
+    let text = text.filter(|t| Signature::decode(t).is_ok()).ok_or("the signature is not a minisign signature")?;
     let id = signature_key_id(manifest).ok_or("the signature is not a minisign signature")?;
     if ring.revoked.iter().any(|k| k.id == id) {
         return Err(format!("signed with a revoked key ({})", fingerprint(&id)));
@@ -213,13 +112,17 @@ pub fn verify(manifest: &Value, ring: &Keyring) -> Result<Option<Verified>, Stri
         }
     }
     let message = canonical(manifest)?;
-    trusted.key.verifier.verify(&message, &parsed, false).map_err(|_| "the signature does not match the package".to_string())?;
+    if !trusted.key.verifies(&message, text) {
+        return Err("the signature does not match the package".into());
+    }
     Ok(Some(Verified { signer: trusted.signer.clone(), key: trusted.key.clone() }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use base64::engine::general_purpose::STANDARD;
+    use base64::Engine;
     use serde_json::json;
 
     fn fixtures() -> std::path::PathBuf {

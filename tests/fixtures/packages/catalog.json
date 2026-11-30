@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "sequence": 7,
+  "issuedAt": "2026-12-01T12:00:00Z",
+  "expiresAt": "2099-01-01T00:00:00Z",
+  "packages": [
+    {
+      "id": "plugin.test.gpu-temps",
+      "kind": "widget",
+      "title": "GPU temperatures",
+      "author": {
+        "login": "test",
+        "verified": true
+      },
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "minAppVersion": "1.5.0",
+          "sha256": "fb20f7347bed06a9a9baa32a6e92ba255054f96b079e0133a6428587f7491b7b",
+          "size": 2795,
+          "grants": [
+            "permission:storage",
+            "sensors:libre.gpu."
+          ],
+          "grantsHash": "e9cd5707c2df7508bbe62a36a67aa0cd7b20206368f9aa8a5c654cb1a5d7af27",
+          "reviewLevel": "reviewed",
+          "download": "/api/v1/packages/plugin.test.gpu-temps/1.0.0.zip",
+          "statement": "/api/v1/packages/plugin.test.gpu-temps/1.0.0/themely.json"
+        }
+      ],
+      "pulled": [
+        {
+          "version": "0.9.0",
+          "reason": "A test of pulling a version.",
+          "at": "2026-12-01T12:00:00Z"
+        }
+      ]
+    }
+  ]
+}
