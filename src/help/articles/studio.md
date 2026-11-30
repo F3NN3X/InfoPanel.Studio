@@ -53,7 +53,7 @@ To move around, hold `Space` and drag, or drag with the middle mouse button, to 
 
 ## Design preview data
 
-The Edit canvas can show live sensor values or a snapshot of them. A snapshot uses much less CPU: the studio closes its own Data API connection while nothing live is on screen, and weather, visualisers and other effects stand still. Choose in Settings › Studio, or under Window in Settings › App › General:
+The Edit canvas can show live sensor values or a snapshot of them. A snapshot uses much less CPU: the studio closes its own Data API connection while nothing live is on screen, and weather, visualisers and other effects stand still. Choose in Settings › Studio › Canvas:
 
 | Choice | The canvas shows |
 |---|---|
@@ -73,7 +73,7 @@ A screen can have several pages. The page bar floats at the top of the canvas an
 
 **All pages**, in the page bar, opens every page as a thumbnail: click one to go there, drag to reorder, and use each page's **⋯** for the same menu as the tabs. **Show the pinned layer on thumbnails** draws the pinned layer on them and on the tabs' hover thumbnails. It also says what the kiosks do (**Kiosks show Main · rotation paused**) with **Pause rotation** or **Resume rotation**, and **Rotation settings** takes you to Screens. Pause and Resume are for now only: they don't change your saved rotation.
 
-With two or more pages, the kiosk can rotate them. Set it up in **Screens**, under **Rotation**: turn on **Rotate pages** and type **Every** (3 to 3600 seconds; the default is 15). In **Pages · order & rotation**, switch each page in or out of the rotation and drag them into order. A touch or remote switch pauses rotation for 30 seconds. **All pages** shows which page the kiosks show and how often they switch. Pause or resume rotation there or from **Live**.
+With two or more pages, the kiosk can rotate them. Set it up in **Screens**, in the screen's settings under **Pages**: turn on **Rotate pages** and type **Every** (3 to 3600 seconds; the default is 15). In the same list, switch each page in or out of the rotation and drag them into order. A touch or remote switch pauses rotation for 30 seconds. **All pages** shows which page the kiosks show and how often they switch. Pause or resume rotation there or from **Live**.
 
 ## Page settings
 

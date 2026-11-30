@@ -36,6 +36,8 @@ export type CommandAction =
   /** Screens' ⋯ menu: the app always opens this screen; move it in the list by `by` places. */
   | { type: "screen-always-open"; id: string }
   | { type: "screen-move"; id: string; by: -1 | 1 }
+  /** Open the drawer of the screen being edited, at a section. */
+  | { type: "screen-settings"; section?: string }
   | { type: "new-infopanel" }
   | { type: "undo" }
   | { type: "redo" }
@@ -191,7 +193,10 @@ function generalCommands(s: CommandState): Command[] {
     general("preview:toggle", "Freeze the preview data / go live", { type: "toggle-preview" }, "this session, F"),
     general("preview:refresh", "Refresh the frozen snapshot", { type: "refresh-preview" }, "Shift+F"),
     general("manage-screens", "Manage screens…", { type: "navigate", target: { view: "screens" } }),
-    general("drawer:add", "Edit › Add", { type: "drawer", drawer: "add" }),
+    general("screen-settings", "Screen settings…", { type: "screen-settings" }, "size, pages, grid, performance of this screen"),
+    general("screen-settings:performance", "Screen settings › Performance", { type: "screen-settings", section: "performance" }, "frame-rate cap, animations"),
+    general("screen-settings:advanced", "Screen settings › Advanced", { type: "screen-settings", section: "advanced" }, "switch with the app, blur, glow, pixel shift, idle dim, effects"),
+    general("drawer:add","Edit › Add", { type: "drawer", drawer: "add" }),
     general("drawer:layers", "Edit › Layers", { type: "drawer", drawer: "layers" }),
     ...DESTINATIONS.map(({ id, label, target, hint }) => general(`go:${id}`, label, { type: "navigate", target }, hint)),
     general("help", "Help", { type: "help" }, "F1"),

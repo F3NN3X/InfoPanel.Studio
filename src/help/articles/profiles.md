@@ -76,12 +76,11 @@ Select a screen's card in **Screens**. The panel on the right holds the settings
 | Group | What it does |
 |---|---|
 | **Size & fit** | **Size preset** offers 1920 × 550, 1920 × 1080, 2560 × 720, 1280 × 400, 1024 × 600 and 800 × 480; a size that isn't a preset shows first. **Width** and **Height** hold the exact pixels. **Match this window** takes the studio window's size. **When it doesn't fit**: **Fill** stretches rows so the whole grid fits the screen height, **Scroll** keeps rows 120 px tall and the page scrolls. |
-| **Grid** | 2 to 24 columns and 1 to 24 rows. A change that would push a widget off the grid is refused. The preview draws the grid with its gap and padding. **Gap** (default 12 px) and **Edge padding** go to 64 px on the sliders, and the boxes accept up to 200. |
-| **Shown on** | Whether the app opens on this screen, with a **Settings ↗** link to where that is chosen, which kiosks show it now, and **Copy kiosk link**. |
-| **Rotation** | **Rotate pages** and **Every** (3 to 3600 seconds) step the kiosk through the pages. |
-| **Switch with the app in front** | **Programs**, such as `Code.exe, obs64.exe`: while one of them is in front on this PC, a display of this screen's size switches to it. Empty is off. See [Profiles that follow the app in front](kiosk#profiles-that-follow-the-app-in-front). |
-| **Performance** | The frame-rate cap, **Animations** and the rendering switches (**Ring glides**, **Limit blur**, **Blur inside widgets**, **Live graph glow**) for this screen. The chip says whether they are the built-in values or changed here. |
-| **Pages · order & rotation** | **Add page**, drag a page's handle to reorder it (the page tabs follow), switch it in or out of the rotation, or **Open** it in Edit. |
+| **Grid** | A closed part of **Size & fit**: 2 to 24 columns and 1 to 24 rows. A change that would push a widget off the grid is refused. The preview draws the grid with its gap and padding. **Gap** (default 12 px) and **Edge padding** go to 64 px on the sliders, and the boxes accept up to 200. |
+| **Shown on** | Whether the app opens on this screen, with a **Settings ↗** link to where that is chosen, which kiosks show it now, and **Copy kiosk link**, which opens a small box for the display name. |
+| **Advanced** (closed) | **Switch with the app in front**: **Programs**, such as `Code.exe, obs64.exe`: while one of them is in front on this PC, a display of this screen's size switches to it. Empty is off. See [Profiles that follow the app in front](kiosk#profiles-that-follow-the-app-in-front). |
+| **Performance** | The frame-rate cap and **Animations** for this screen. The chip says whether they are the built-in values or changed here. The rendering switches (**Ring glides**, **Limit blur**, **Blur inside widgets**, **Live graph glow**, **Pixel shift**, **Idle dim**, **Effects**) are under **Advanced**. |
+| **Pages** | **Rotate pages** and **Every** (3 to 3600 seconds) step the kiosk through the pages. **Add page**, drag a page's handle to reorder it (the page tabs follow), switch it in or out of the rotation, or **Open** it in Edit. |
 
 The theme, colors and background are in **Theme**: pick the screen at the top and pick a theme, turn a basic or change an advanced group to give this screen its own. See [Themes](themes#the-theme-view).
 
@@ -104,7 +103,7 @@ Changing an InfoPanel profile's size keeps every item where it is. The message t
 
 ## Named displays
 
-Give a display a name and you can choose its screen from the studio, with no new link to type on the kiosk. In **Copy kiosk link**, fill in **Display name (optional)**: letters, digits, `-` and `_`, up to 32 characters. The link then looks like `http://127.0.0.1:3922/?kiosk=1&display=hall`. It doesn't pin a screen, because a pin would win over your choice.
+Give a display a name and you can choose its screen from the studio, with no new link to type on the kiosk. Press **Copy kiosk link** and fill in **Display name (optional)** in the box that opens: letters, digits, `-` and `_`, up to 32 characters. The link then looks like `http://127.0.0.1:3922/?kiosk=1&display=hall`. It doesn't pin a screen, because a pin would win over your choice.
 
 To set up a display on InfoPanel, add a web page profile and paste the link as its URL. Each web page profile needs its own name in the link, since InfoPanel's web pages share one browser storage and the address is the only thing that tells them apart.
 

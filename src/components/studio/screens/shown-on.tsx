@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ExternalLink, Link as LinkIcon } from "lucide-react";
+import { Popover } from "@/components/ui/popover";
 import { useToast } from "@/components/ui/toast";
 import { postControl, type ControlDisplay, type ControlKiosk } from "@/lib/control";
 import { DISPLAY_NAME_MAX, isDisplayName } from "@/lib/screens/display-name";
@@ -102,31 +103,42 @@ export function ShownOn({ screenId, isDefault, isBestFit, kiosks, onChangeDefaul
           ))}
         </select>
       )}
-      <input
-        type="text"
-        aria-label="Display name (optional)"
-        placeholder="Display name (optional)"
-        maxLength={DISPLAY_NAME_MAX}
-        value={display}
-        onChange={(e) => setDisplay(e.target.value)}
-        className="h-7 rounded-md border border-ui-strong bg-ui-hover px-2 text-caption text-ui-1 outline-none focus:border-ui-accent"
-      />
-      {display !== "" && !named && <span className="text-micro text-ui-4">Use letters, digits, - and _ only</span>}
-      <button
-        type="button"
-        disabled={display !== "" && !named}
-        onClick={() => copy(screenId, named ? display : undefined)}
-        className="inline-flex h-7 items-center justify-center gap-1.5 self-start rounded-8 disabled:opacity-50 border border-ui-strong px-2.5 text-caption text-ui-1 hover:bg-ui-hover"
+      <Popover
+        trigger={
+          <>
+            <LinkIcon className="h-3.5 w-3.5" />
+            Copy kiosk link
+          </>
+        }
+        triggerClassName="inline-flex h-7 items-center justify-center gap-1.5 self-start rounded-8 border border-ui-strong px-2.5 text-caption text-ui-1 hover:bg-ui-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent"
+        className="flex w-64 flex-col gap-2"
       >
-        <LinkIcon className="h-3.5 w-3.5" />
-        Copy kiosk link
-      </button>
-      <p className="text-pretty text-micro leading-[1.4] text-ui-4">
-        {named
-          ? "Open the link on a kiosk. Choose its screen on its card under Displays."
-          : "Open the link on a kiosk to pin it to this screen."}{" "}
-        From another device, use this PC's address in place of 127.0.0.1.
-      </p>
+        <input
+          type="text"
+          aria-label="Display name (optional)"
+          placeholder="Display name (optional)"
+          maxLength={DISPLAY_NAME_MAX}
+          value={display}
+          onChange={(e) => setDisplay(e.target.value)}
+          className="h-7 rounded-md border border-ui-strong bg-ui-hover px-2 text-caption text-ui-1 outline-none focus:border-ui-accent"
+        />
+        {display !== "" && !named && <span className="text-micro text-ui-4">Use letters, digits, - and _ only</span>}
+        <button
+          type="button"
+          disabled={display !== "" && !named}
+          onClick={() => copy(screenId, named ? display : undefined)}
+          className="inline-flex h-7 items-center justify-center gap-1.5 self-start rounded-8 border border-ui-strong px-2.5 text-caption text-ui-1 hover:bg-ui-hover disabled:opacity-50"
+        >
+          <LinkIcon className="h-3.5 w-3.5" />
+          Copy link
+        </button>
+        <p className="text-pretty text-micro leading-[1.4] text-ui-4">
+          {named
+            ? "Open the link on a kiosk. Choose its screen on its card under Displays."
+            : "Open the link on a kiosk to pin it to this screen."}{" "}
+          From another device, use this PC's address in place of 127.0.0.1.
+        </p>
+      </Popover>
     </div>
   );
 }

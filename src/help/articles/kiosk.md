@@ -41,7 +41,7 @@ Pick a port from 1024 to 65535. Port, network and debug changes are saved right 
 
 ## Frame rate and animations
 
-The kiosk redraws its animations at most **Max FPS** times a second (**Frame-rate cap**, 60 by default). **Animations** set to Reduced stops them. Set both for each screen in **Screens › Performance**. A kiosk URL can override them with `&fps=30` or `&motion=reduce`.
+The kiosk redraws its animations at most **Max FPS** times a second (**Frame-rate cap**, 60 by default). **Animations** set to Reduced stops them. Set both for each screen in its settings under **Performance**. A kiosk URL can override them with `&fps=30` or `&motion=reduce`.
 
 Lower Max FPS to 30 or 15 if the display's GPU works hard while nothing seems to change. See [Frame rate and motion](performance) for what each setting changes and what it saves.
 
@@ -59,15 +59,15 @@ You pin widgets in Edit, with **Pin here** or **Pin to edge**: see [The pinned l
 
 The **Keys** widget is a grid of keys, like a Stream Deck on the panel. Tap a key to run what it does. One dot in its corner means a hold does something else, two dots a double tap. A key with an arrow after its name is a folder: tap it to open its keys, and **Back** to leave. When the widget is too small for all its keys, the last one is **More**, which shows the next ones. Enter or Space on a focused key works as a finger does: hold it down for a hold, press it twice for a double tap.
 
-A key or a touch action can run a command, a program on this PC. That is off until you turn on **Run commands from the panel** in Settings › Actions and restart the server. Even then a command runs only once you approve it, word for word, on this PC, and only from this PC's kiosk unless **Allow editing from other devices** is on. A screen you import never brings its approvals: its commands are listed for review, off until you approve them.
+A key or a touch action can run a command, a program on this PC. That is off until you turn on **Run commands from the panel** in Settings › Advanced › Actions and restart the server. Even then a command runs only once you approve it, word for word, on this PC, and only from this PC's kiosk unless **Allow editing from other devices** is on. A screen you import never brings its approvals: its commands are listed for review, off until you approve them.
 
 A command set to **Hold to confirm**, and OBS's go live or stop, asks first: a card shows the whole command, and it runs only after you hold **Hold to run** for a moment. Holding the key itself is that confirmation. **Test mode** checks each command and logs it but starts nothing; the panel says what would have run. Every command the panel asks for, run or not, is in the **Log**.
 
-:::open settings/actions Settings › Actions
+:::open settings/actions Settings › Advanced › Actions
 
 ## Profiles that follow the app in front
 
-Tap or hold the **profile chip** at the top of the rail to open **Profiles**: the screens of this display's size, the one shown marked **Current**. Tap one to show it. A screen can list programs in **Screens › Switch with the app in front**; while one of them is in front on this PC, the display switches to that screen, and back to its usual one when another program comes to the front. **Matches now** marks a screen whose program is in front while it is not shown.
+Tap or hold the **profile chip** at the top of the rail to open **Profiles**: the screens of this display's size, the one shown marked **Current**. Tap one to show it. A screen can list programs in the screen's settings under **Advanced › Switch with the app in front**; while one of them is in front on this PC, the display switches to that screen, and back to its usual one when another program comes to the front. **Matches now** marks a screen whose program is in front while it is not shown.
 
 **Switch with the app in front** turns switching on or off, and it stays so after a restart. **Lock to** keeps the screen shown whatever is in front, until you unlock it or turn switching back on. Switching only reads the program in front on Windows, and only while a screen lists programs. A kiosk link with `?profile=`, or a display given a screen in Screens, keeps its screen, and its chip only shows the name.
 
@@ -85,7 +85,7 @@ Dim and the island setting are kept per screen, and they survive a restart of th
 
 ## Crashes
 
-With **Restart automatically if it crashes** on, the server comes back up to 3 times a minute, then stays stopped and logs why.
+With **Restart automatically if it crashes** on (Settings › App › Server, in the closed **Crash recovery** group), the server comes back up to 3 times a minute, then stays stopped and logs why.
 
 ## The tray menu
 

@@ -15,6 +15,11 @@ export const LIBRARY_TIP_KEY = "studio.libraryTipDismissed";
 /** The Gauges tab's select-and-edit tip ("Select a gauge to see it here"). */
 export const GAUGES_TIP_KEY = "studio.gaugesTipDismissed";
 
+/** The Screen settings drawer's tips: the fit rows, Performance, and the closed Advanced rows. */
+export const SCREEN_SIZE_TIP_KEY = "studio.screenSizeTipDismissed";
+export const SCREEN_PERF_TIP_KEY = "studio.screenPerfTipDismissed";
+export const SCREEN_ADVANCED_TIP_KEY = "studio.screenAdvancedTipDismissed";
+
 type TipStorage = Pick<Storage, "getItem" | "setItem">;
 
 /** Whether the tips (or the one under `key`) were dismissed (storage that throws counts as not dismissed). */

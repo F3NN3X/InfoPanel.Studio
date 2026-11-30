@@ -739,7 +739,7 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
                       burnIn={burnInOf(pack)}
                       needsCare={protectionMissing(pack, general) || (pack?.burnIn !== undefined && pack.burnIn !== "static-safe")}
                       protection={protectionText(general)}
-                      onChangeProtection={() => navigateTo({ view: "screens", profileId: profile.id, section: "performance" })}
+                      onChangeProtection={() => navigateTo({ view: "screens", profileId: profile.id, section: "advanced", control: "pixel-shift" })}
                     />,
                   ]
                 : []),
