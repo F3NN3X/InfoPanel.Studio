@@ -22,14 +22,18 @@ const Ctx = createContext<DrawContext>({ send: () => {}, scope: "sw", assetBase:
 const TEXT_SIZE = { xs: "text-micro", sm: "text-caption", md: "text-sm", lg: "text-title", xl: "text-xl" } as const;
 const ALIGN = { start: "flex-start", center: "center", end: "flex-end", stretch: "stretch" } as const;
 const JUSTIFY = { start: "flex-start", center: "center", end: "flex-end", between: "space-between" } as const;
-const CONTROL = "rounded-md border border-[color:var(--w-track)] bg-transparent px-2 text-[color:var(--w-fg)] min-h-[44px]";
+const CONTROL = "rounded-md border px-3 min-h-[44px] min-w-[44px] shrink-0 whitespace-nowrap";
+/** A control at rest, and one that is chosen or solid: the accent fill, as the studio's own segmented controls draw it. */
+const QUIET = "border-[color:var(--w-track)] bg-transparent text-[color:var(--w-fg)]";
+const CHOSEN = "border-transparent bg-[color:var(--w-accent)] text-[color:hsl(var(--background))]";
 
 /**
  * The canvas palette, by index: what a pack script's palette is, from the widget's own Look. 0 accent, 1 text, 2 muted, 3 faint,
  * 4 track, 5 warn, 6 crit.
  */
 export const CANVAS_PALETTE = ["--w-accent", "--w-fg", "--w-muted", "--w-faint", "--w-track", "--w-warn", "--w-crit"] as const;
-const FALLBACK = ["#4af", "#eee", "#a1a1aa", "#8a8a94", "#27272a", "#f59e0b", "#ef4444"];
+/** A token the widget's Look doesn't set draws in the text colour (a canvas reads `currentColor` from its element). */
+const FALLBACK = "currentColor";
 
 function kids(c: Child[]): ReactNode[] {
   // Index keys: a tree is redrawn whole on each answer, and its shape rarely changes between two.
@@ -76,7 +80,7 @@ function Canvas({ w, h, commands }: { w: number; h: number; commands: unknown[] 
     c.width = Math.round(size.w * dpr);
     c.height = Math.round(size.h * dpr);
     const css = getComputedStyle(c);
-    const palette = CANVAS_PALETTE.map((v, i) => css.getPropertyValue(v).trim() || FALLBACK[i]);
+    const palette = CANVAS_PALETTE.map((v) => css.getPropertyValue(v).trim() || FALLBACK);
     const checked = checkCommands(commands, { palette: palette.length, cards: [] });
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, c.width, c.height);
@@ -96,7 +100,7 @@ function Input({ n }: { n: Extract<Node, { t: "input" }> }) {
     <label className="flex min-w-0 flex-col gap-1 text-caption text-[color:var(--w-muted)]">
       {n.label}
       <input
-        className={CONTROL}
+        className={`${CONTROL} ${QUIET} min-w-0 shrink`}
         value={text}
         placeholder={n.placeholder}
         maxLength={500}
@@ -175,7 +179,7 @@ function DrawNode({ n }: { n: Node }): ReactNode {
           type="button"
           disabled={n.disabled}
           onClick={on(n.onClick)}
-          className={`${CONTROL} inline-flex items-center justify-center gap-1.5 font-medium ${n.variant === "ghost" ? "" : "bg-[color:var(--w-accent)] text-[color:var(--w-accent-on,#0c0c0e)] border-transparent"} disabled:opacity-50`}
+          className={`${CONTROL} inline-flex items-center justify-center gap-1.5 font-medium ${n.variant === "ghost" ? QUIET : CHOSEN} disabled:opacity-50`}
         >
           {n.icon && <Icon name={n.icon} />}
           {n.label}
@@ -206,7 +210,7 @@ function DrawNode({ n }: { n: Node }): ReactNode {
       );
     case "select":
       return n.style === "segmented" ? (
-        <div role="radiogroup" aria-label={n.label} className="flex min-w-0 gap-1">
+        <div role="radiogroup" aria-label={n.label} className="flex shrink-0 gap-1">
           {n.options.map((o) => (
             <button
               key={o.value}
@@ -214,7 +218,7 @@ function DrawNode({ n }: { n: Node }): ReactNode {
               role="radio"
               aria-checked={o.value === n.value}
               onClick={on(n.onChange, { value: o.value })}
-              className={`${CONTROL} flex-1 truncate ${o.value === n.value ? "bg-[color:var(--w-accent)] text-[color:var(--w-accent-on,#0c0c0e)]" : ""}`}
+              className={`${CONTROL} ${o.value === n.value ? CHOSEN : QUIET}`}
             >
               {o.label}
             </button>
@@ -223,7 +227,7 @@ function DrawNode({ n }: { n: Node }): ReactNode {
       ) : (
         <label className="flex min-w-0 flex-col gap-1 text-caption text-[color:var(--w-muted)]">
           {n.label}
-          <select value={n.value} onChange={(e) => n.onChange !== undefined && ctx.send(n.onChange, { value: e.target.value })} className={CONTROL}>
+          <select value={n.value} onChange={(e) => n.onChange !== undefined && ctx.send(n.onChange, { value: e.target.value })} className={`${CONTROL} ${QUIET}`}>
             {n.options.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}

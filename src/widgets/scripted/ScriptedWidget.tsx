@@ -81,7 +81,7 @@ export default function ScriptedWidget(p: ScriptedWidgetProps) {
   return (
     <>
       {shown.state === "tree" && <i hidden data-scripted-ready />}
-      <Widget {...shell(p)} title={p.title ?? title} icon={p.icon ?? "widgets"} compact={compact}>
+      <Widget {...shell(p)} title={p.title ?? title} icon={p.icon ?? "dashboard"} compact={compact}>
         {({ size, w, h }) => (
           <>
             <BoxReport box={{ size, w, h }} onBox={onBox} />

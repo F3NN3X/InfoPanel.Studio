@@ -2,7 +2,10 @@
 // through the real sensor store by a stand-in Data API stream, so a built-in widget and a scripted one (src/widgets/scripted) are
 // measured on the same path the kiosk takes. tools/bench/widgets.mjs drives it and reads `window.__bench`.
 //
-//   ?widget-bench&mode=builtin|builtin-bars|scripted&n=24&hz=1
+//   ?widget-bench&mode=builtin|builtin-bars|scripted|package&n=24&hz=1&pkg=plugin.example.gpu-temps
+//
+// `package` places an installed or unpacked package by its id, through the same resolve path a screen takes (recipe/resolve.ts):
+// served by ips-server, which lists and serves the package (packages.rs).
 //
 // `builtin` is CpuMonitor with its threads off (what the scripted CPU widget draws), `builtin-bars` its default.
 import { useEffect, useState } from "react";
@@ -11,6 +14,7 @@ import { modules } from "@/modules";
 import type { DashboardModule, ModuleSettings } from "@/modules/types";
 import { scriptedHost } from "@/widgets/scripted/host";
 import { scriptedModule } from "@/widgets/scripted/module";
+import { recipeModule } from "@/widgets/recipe/resolve";
 import snapshot from "@/widgets/__fixtures__/snapshot.json";
 import cpuSource from "./cpu-widget.txt?raw";
 
@@ -69,7 +73,8 @@ const builtin = (): DashboardModule => {
   if (!m) throw new Error("no CpuMonitor");
   return m;
 };
-const MODULE: DashboardModule = MODE === "scripted" ? CPU : builtin();
+const PKG = params.get("pkg") ?? "plugin.example.gpu-temps";
+const MODULE: DashboardModule = MODE === "scripted" ? CPU : MODE === "package" ? (recipeModule(PKG) ?? builtin()) : builtin();
 const SETTINGS: ModuleSettings = MODE === "builtin" ? { coreView: "off" } : {};
 
 function Zone({ mod }: { mod: DashboardModule }) {
@@ -80,7 +85,7 @@ function Zone({ mod }: { mod: DashboardModule }) {
 
 /** Placements that show their content: a built-in widget's shell, a scripted one's tree. */
 function ready(): number {
-  return MODE === "scripted" ? document.querySelectorAll("[data-scripted-ready]").length : document.querySelectorAll("[data-bench-page] [data-wp-body]").length;
+  return MODE === "scripted" || MODE === "package" ? document.querySelectorAll("[data-scripted-ready]").length : document.querySelectorAll("[data-bench-page] [data-wp-body]").length;
 }
 
 declare global {
@@ -97,7 +102,7 @@ export default function WidgetBench() {
       n: N,
       hz: HZ,
       ready,
-      guestMs: () => scriptedHost.timings("plugin.bench.cpu"),
+      guestMs: () => scriptedHost.timings(MODE === "package" ? PKG : "plugin.bench.cpu"),
       // A page switch: every placement unmounts and the next page's mount; resolves with the ms until all show content.
       switchPage: () =>
         new Promise((resolve) => {
