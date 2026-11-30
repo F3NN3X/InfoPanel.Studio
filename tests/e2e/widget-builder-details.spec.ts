@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, saveConfig, test, watchErrors } from "./fixtures";
+import { openFold, pickRecipeAction } from "./builder-folds";
 
 // Builder audit Phase B2: a recipe's details set by clicks and shown on its browse card (G7, G8), a sensor option picked with the data
 // picker (G15), "Replace sensor…" across the recipe as one undo step (G16), the stage at every size in range (G17), the Sample before
@@ -48,17 +49,22 @@ test("details: description, category and icons are set by clicks, stored, and sh
   await type(page, "Widget name", "Disk card");
   await add(page, "value");
   await layer(page, "").click();
+  await openFold(page, "Details");
   await type(page, "Description", "Drive load and free space. One glance");
   await type(page, "Category", "Hardware");
   await radio(page, "Icon", "hard drive");
+  await page.locator("[data-layer-header]").click();
   await radio(page, "Header icon", "memory");
+  await layer(page, "").click();
   await expect(page.locator("[data-version]")).toHaveText("1.0.0");
   await save(page, "Disk card");
   await expect(page.locator("[data-version]")).toHaveText("1.0.0 · next save 1.0.1");
   const r = await stored(scratch.base, "recipe.disk-card");
   expect({ description: r.description, category: r.category, icon: r.icon, header: r.root.icon }).toEqual({ description: "Drive load and free space. One glance", category: "Hardware", icon: "hard_drive", header: "memory" });
   // the header icon back to the widget's: the key goes
+  await page.locator("[data-layer-header]").click();
   await radio(page, "Header icon", "The widget's icon");
+  await layer(page, "").click();
   await save(page, "Disk card");
   expect((await stored(scratch.base, "recipe.disk-card")).root.icon).toBeUndefined();
   await page.getByRole("button", { name: "Widgets", exact: true }).first().click();
@@ -125,6 +131,7 @@ test("the stage previews any span, and says when it is outside the recipe's rang
   await expect(outside).toHaveAttribute("data-stage-outside", "under");
   // past the Largest: lowered on the root card's Block tab to 4×3
   await layer(page, "").click();
+  await openFold(page, "Sizes");
   await page.getByRole("switch", { name: "Largest: any size" }).click();
   await type(page, "Largest columns", "4");
   await type(page, "Largest rows", "3");
@@ -181,6 +188,7 @@ test("Check every size lists the sizes where a block is crowded or under the flo
   await add(page, "value");
   await layer(page, "").click();
   await expect(page.locator("[data-largest-any]")).toHaveText("Any, up to 12×12");
+  await openFold(page, "Sizes");
   await page.getByRole("switch", { name: "Largest: any size" }).click();
   await type(page, "Largest columns", "3");
   await type(page, "Largest rows", "2");
@@ -217,6 +225,7 @@ test("a row's align is stored and drawn on the kiosk (G20)", async ({ page, scra
   await layer(page, "0").click();
   await add(page, "value");
   await layer(page, "0").click();
+  await openFold(page, "Style");
   await radio(page, "Align", "Centre");
   await expect(page.locator('[data-recipe-zone] [data-recipe-path="0.1"]')).toHaveCSS("align-items", "center");
   await save(page, "Aligned");

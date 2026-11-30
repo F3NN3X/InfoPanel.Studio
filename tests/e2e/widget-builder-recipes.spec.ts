@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, saveConfig, test, watchErrors } from "./fixtures";
+import { openFold, pickRecipeAction } from "./builder-folds";
 
 // Builder audit Phase A acceptance: the three mockup recipes built in the Widgets page's builder with clicks and typing only (no
 // JSON, no page writes), each checked in the recipe.json the server stores, then added to a screen and drawn by the kiosk. The CPU
@@ -150,6 +151,7 @@ test("Weather · places, one Repeat with its List, Grid and One place presets, b
   await type(page, "Widget name", "Weather · places");
   await type(page, "Title", "Weather");
   // a new recipe's Largest is Any (Phase 3): a size of its own first
+  await openFold(page, "Sizes");
   await page.getByRole("switch", { name: "Largest: any size" }).click();
   await type(page, "Largest columns", "6");
   await type(page, "Largest rows", "4");
@@ -190,6 +192,7 @@ test("Weather · places, one Repeat with its List, Grid and One place presets, b
   await add(page, "label");
   await add(page, "label");
   await page.getByLabel("Reads", { exact: true }).selectOption({ label: "Each place's condition" });
+  await openFold(page, "Style");
   await radio(page, "Tone", "Muted");
   await layer(page, "0").click();
   await add(page, "value");

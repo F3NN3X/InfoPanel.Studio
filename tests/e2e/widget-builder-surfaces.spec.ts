@@ -2,6 +2,7 @@ import fs from "node:fs";
 import type { Page } from "@playwright/test";
 import { PACK_STYLES } from "../../tools/qa/pack-styles.mjs";
 import { expect, saveConfig, test, watchErrors } from "./fixtures";
+import { openFold, pickRecipeAction } from "./builder-folds";
 
 // Builder audit Phase E: the deferred style keys, recipe format 2. A card that uses every one of them (the root's spacing, a raised
 // nested card with its padding, a label's and a value's weight, case and opacity, a gauge's sweep and opacity, a bar's height and
@@ -37,6 +38,7 @@ test("every Phase E key by clicks: stored as format 2, exported and imported byt
   await deskAndNewWidget(page, scratch.base);
   await type(page, "Widget name", "Surfaces");
   await layer(page, "").click();
+  await openFold(page, "Style");
   await radio(page, "Spacing", "Roomy");
   await add(page, "card");
   await radio(page, "Surface", "Raised");
@@ -75,7 +77,7 @@ test("every Phase E key by clicks: stored as format 2, exported and imported byt
   fs.writeFileSync(test.info().outputPath("recipe.json"), text);
 
   // export, take the recipe off the server, import the file: the server holds the same bytes again
-  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export" }).click()]);
+  const [file] = await Promise.all([page.waitForEvent("download"), pickRecipeAction(page, "Export")]);
   const zip = test.info().outputPath(file.suggestedFilename());
   await file.saveAs(zip);
   expect((await fetch(`${scratch.base}/api/widgets/recipe.surfaces`, { method: "DELETE", headers: { "X-Dashboard-Widget": "1" } })).ok).toBe(true);
@@ -159,6 +161,7 @@ test("40 % text on a light Look: drawn at a step that keeps 4.5:1 on the card, a
   await expect(zoneCard).toHaveAttribute("data-mat", "look-paper");
   await expect(zoneCard).toHaveAttribute("data-tone", "light");
   await expect(page.locator("[data-opacity-raised]")).toHaveCount(0);
+  await openFold(page, "Style");
   await radio(page, "Opacity", "40 %");
   const label = stage(page, "0").locator("[data-recipe-opacity]");
   await expect(label).toHaveAttribute("data-recipe-opacity", /^(60|80|100)$/);
@@ -183,6 +186,7 @@ test("B24: Preview in Paper on a Classic screen draws Paper's own card, and the 
   await deskAndNewWidget(page, scratch.base);
   await type(page, "Widget name", "Preview card");
   await add(page, "label");
+  await openFold(page, "Style");
   await radio(page, "Opacity", "40 %");
   const zoneCard = page.locator("[data-recipe-zone] [data-part='card']").first();
   await expect(zoneCard).toHaveAttribute("data-mat", "glass");
@@ -223,6 +227,7 @@ test("crowding still warns at every gauge sweep and every bar height (G36, G19)"
   const { errors } = watchErrors(page);
   await deskAndNewWidget(page, scratch.base);
   await add(page, "gauge");
+  await openFold(page, "Style");
   await type(page, "Text size", "6");
   for (const sweep of ["180°", "240°", "270°"]) {
     await radio(page, "Sweep", sweep);

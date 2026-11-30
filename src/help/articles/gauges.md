@@ -22,7 +22,9 @@ Select a gauge to see its details on the right: the preview with play and a slid
 
 ## The editor
 
-The header has **Back to Gauges** (the tab pair is not shown while the editor is open, and the editor stays open when you leave the page), the name, Undo and Redo, Import (the Import door, which saves the file with your gauges and opens it here), Export, **Save as new** (saves a copy named after the gauge) and **Save to library**. A **Start from** strip offers presets.
+The header has **Back to Gauges** (the tab pair is not shown while the editor is open, and the editor stays open when you leave the page), the name, Undo and Redo and **Save to library**. The **⋯** menu holds **Save as new** (saves a copy named after the gauge), **Import a gauge** (the Import door, which saves the file with your gauges and opens it here), **Export** and **Discard draft**. **Change preset**, above the preview, offers the presets.
+
+On the right, the selected part shows its main rows, and a fold named **Advanced** holds the rest for Shape, Ticks and Value text. **Range and zones** is a closed fold at the bottom, the same under every part: the range the gauge reads (Min, Max, Unit, Decimals), whether the preview labels its ends, the sensor to preview with, and the colour zones, with a link to the alert rule that sets them. A part that is not added says what it draws in a tip, and **Add part** in its header turns it on.
 
 Vector gauges are built from these parts:
 

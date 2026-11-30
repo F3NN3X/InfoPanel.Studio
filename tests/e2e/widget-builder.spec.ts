@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, manifest, test, watchErrors } from "./fixtures";
+import { openFold, pickRecipeAction } from "./builder-folds";
 
 // Phase 5b: a recipe built in the Widgets page's builder, saved through /api/widgets as the user's own, added to a screen, and
 // drawn by the kiosk. The fixture's screens are full, so the test adds an empty one first.
@@ -185,7 +186,7 @@ test("Export saves an edited recipe first (B7); an import over it asks, shows bo
   // an edit, then Export: saved as 1.0.1 first, and the file is what the server holds
   await name.fill("GPU card 2");
   await name.press("Enter");
-  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export" }).click()]);
+  const [file] = await Promise.all([page.waitForEvent("download"), pickRecipeAction(page, "Export")]);
   expect(file.suggestedFilename()).toBe("gpu-card-1.0.1.widget.zip");
   const listed = async () => (await (await fetch(`${scratch.base}/api/widgets`)).json()) as { id: string; name: string; version: string; origin: string }[];
   expect(await listed()).toEqual([expect.objectContaining({ id: "recipe:gpu-card", name: "GPU card 2", version: "1.0.1", origin: "studio" })]);

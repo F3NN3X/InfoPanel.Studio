@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, saveConfig, test, watchErrors } from "./fixtures";
+import { openFold, pickRecipeAction } from "./builder-folds";
 
 // Builder audit Phase C: customisation inside the theme, recipe format 2. The CPU card's clock shown in GHz, the text colours and
 // alignment (G21, G22, G23), and a free-space reading that warns when low (G27), each set by clicks, read back from the recipe.json
@@ -61,6 +62,7 @@ test("the CPU card's clock in GHz, a muted centre and aligned text: set by click
   await bind(page, `libre.${CPU}_cores__average`);
   await page.getByLabel("Show in", { exact: true }).selectOption("GHz");
   await type(page, "Decimals", "2");
+  await openFold(page, "Style");
   await radio(page, "Align", "Centre");
   await radio(page, "Colour", "Muted");
   await layer(page, "").click();
@@ -78,7 +80,7 @@ test("the CPU card's clock in GHz, a muted centre and aligned text: set by click
   expect(r.root.children[2]).toMatchObject({ type: "label", align: "end" });
 
   // export, take the recipe off the server, import the file: the server holds the same bytes again
-  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export" }).click()]);
+  const [file] = await Promise.all([page.waitForEvent("download"), pickRecipeAction(page, "Export")]);
   const zip = test.info().outputPath(file.suggestedFilename());
   await file.saveAs(zip);
   expect((await fetch(`${scratch.base}/api/widgets/recipe.clock-card`, { method: "DELETE", headers: { "X-Dashboard-Widget": "1" } })).ok).toBe(true);
