@@ -33,7 +33,7 @@ interface AlertConditionProps {
   onOpenSources: () => void;
 }
 
-/** One sensor condition of a sensor alert: sensor, the five-minute chart, operator, value and hysteresis. */
+/** One sensor condition of a sensor alert: sensor, the five-minute chart, operator and value (its hysteresis is in the rule's Timing fold). */
 export function AlertCondition({ condition, position, onEdit, onOpenSources }: AlertConditionProps) {
   const live = useSensors(condition.key ? [condition.key] : []);
   const reading = condition.key ? sensorAt(live, condition.key) : undefined;
@@ -110,23 +110,31 @@ export function AlertCondition({ condition, position, onEdit, onOpenSources }: A
             )}
           </InlineRow>
         )}
-        {clearLabel(condition.op) && (
-          <InlineRow label={clearLabel(condition.op) ?? ""} hint="Hysteresis. Empty = clears as soon as the condition stops holding">
-            <NumField
-              label={clearLabel(condition.op) ?? "Clears at"}
-              unit={unit}
-              value={condition.clearBelow}
-              onChange={(n) =>
-                onEdit("clear", (c) => {
-                  const { clearBelow: _was, ...rest } = c;
-                  return n === undefined ? rest : { ...rest, clearBelow: n };
-                })
-              }
-            />
-          </InlineRow>
-        )}
       </div>
     </div>
+  );
+}
+
+/** The hysteresis row, in the rule's Timing fold: where a firing condition clears (a rule with several sensors names which). */
+export function ClearRow({ condition, name, onEdit }: { condition: SensorCondition; name?: string; onEdit: AlertConditionProps["onEdit"] }) {
+  const live = useSensors(condition.key ? [condition.key] : []);
+  const unit = condition.key ? sensorAt(live, condition.key)?.unit : undefined;
+  const label = clearLabel(condition.op);
+  if (!label) return null;
+  return (
+    <InlineRow label={name ? `${label} (${name})` : label} hint="Hysteresis. Empty = clears as soon as the condition stops holding">
+      <NumField
+        label={name ? `${label} (${name})` : label}
+        unit={unit}
+        value={condition.clearBelow}
+        onChange={(n) =>
+          onEdit("clear", (c) => {
+            const { clearBelow: _was, ...rest } = c;
+            return n === undefined ? rest : { ...rest, clearBelow: n };
+          })
+        }
+      />
+    </InlineRow>
   );
 }
 

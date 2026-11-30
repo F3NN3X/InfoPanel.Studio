@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { blankSensorRule } from "@/lib/alert-presets";
 import { defaultConfig } from "@/lib/layout";
 import type { AlertHistoryEntry, AlertRule } from "@/lib/alerts";
 import {
@@ -17,6 +18,8 @@ import {
   setAlertsEnabled,
   setQuietHours,
   summarizeRule,
+  alsoDoSummary,
+  timingSummary,
 } from "@/components/studio/alerts-model";
 
 const rule = (over: Partial<AlertRule> = {}): AlertRule => ({
@@ -151,5 +154,19 @@ describe("history and preview", () => {
     const missing = { key: "a", op: "missing" as const, value: 0 };
     expect(previewSensor(missing, { value: 1, unit: "" }).state).toBe("ok");
     expect(previewSensor(missing, undefined).state).toBe("nodata");
+  });
+});
+
+describe("the Timing and Also do summaries", () => {
+  it("says when a rule fires and how long it waits", () => {
+    const rule = { ...blankSensorRule(), cooldownSeconds: 0 };
+    expect(timingSummary(rule)).toBe("Fires at once, no wait to fire again");
+    const slow = { ...rule, cooldownSeconds: 300, source: { ...(rule.source as Extract<typeof rule.source, { kind: "sensor" }>), forSeconds: 30 } };
+    expect(timingSummary(slow)).toBe("Fires after 30 s, waits 300 s to fire again");
+  });
+
+  it("says where a rule switches to and what it highlights", () => {
+    expect(alsoDoSummary(undefined, "none")).toBe("No page switch, no highlight");
+    expect(alsoDoSummary("Gaming", "chosen")).toBe("Switches to Gaming, highlights chosen widgets");
   });
 });

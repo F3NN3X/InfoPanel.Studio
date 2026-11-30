@@ -40,14 +40,14 @@ export interface RowLabelProps {
 }
 
 /** An info icon that opens a one-line explanation: the tip behind a row's hint, or beside any other control. */
-export function InfoTip({ label, text }: { label: string; text: ReactNode }) {
+export function InfoTip({ label, text, className }: { label: string; text: ReactNode; className?: string }) {
   return (
     <Popover
       trigger={<Info className="h-3.5 w-3.5" aria-hidden="true" />}
       triggerLabel={`About ${label}`}
       triggerClassName="relative shrink-0 cursor-help rounded-sm text-ui-hint hover:text-ui-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent after:absolute after:-inset-1.5 after:content-['']"
       align="start"
-      className="max-w-64 text-pretty text-caption leading-snug"
+      className={cn("max-w-64 text-pretty text-caption leading-snug", className)}
     >
       {text}
     </Popover>
