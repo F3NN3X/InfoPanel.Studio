@@ -65,11 +65,11 @@ The work runs in phases; the full plan is kept outside the repository.
 | 2 | Built-in widgets described by `widget.json`; the per-kind lists removed | Planned |
 | 3 | Built-in and user themes in the `theme.json` envelope; one trust evaluation | Planned |
 | 4a | Prototype gate: a scripted widget measured against a built-in at 8, 24 and 48 placements | Passed (below) |
-| 4 | The scripted widget runtime, the package store (`/api/packages`), `plugin.*` placements, the example package and `infopanel.d.ts` | Done; the studio's console panel and Load unpacked button move to Phase 6 |
+| 4 | The scripted widget runtime, the package store (`/api/packages`), `plugin.*` placements, the example package and `infopanel.d.ts` | Done; the studio's console panel moves to Phase 6 |
 | 5 | Declarative HTTP data, connections and credentials, connectors | Planned |
-| 6 | Install sheet, updates, origins, `ext:` deprecation, recipes as packages; in the studio: Load unpacked, the widget's console and budget, manifest settings in the inspector, packages in the Add panel | Planned |
-| 7 | Themely marketplace: catalog, installs, auto-updates, pulled versions, submissions | The server side is in (`/api/marketplace`: verified catalog, install, pulled versions); off until Themely's production key is confirmed and pinned. Auto-updates and the in-app Marketplace tab are next |
-| 8 | Author guide and example packages | Planned |
+| 6 | Install sheet, updates, origins, `ext:` deprecation, recipes as packages; in the studio: Load unpacked, the widget's console and budget, manifest settings in the inspector, packages in the Add panel | Partly in: Load unpacked (the Marketplace's Developer section) and packages in the Add panel; the rest planned |
+| 7 | Themely marketplace: catalog, installs, auto-updates, pulled versions, submissions | In (see [below](#phase-7-the-marketplace-in-the-app)). Themely's current key is pinned for testing and is to be rotated before release. Submissions are made on Themely |
+| 8 | Author guide and example packages | The guide is in ([publishing-packages.md](publishing-packages.md)); `widgets/example` is the one example so far |
 
 ## Phase 4a: the prototype gate
 
@@ -128,3 +128,39 @@ The 4a harness has no canvas node or theme switch yet; both come with Phase 4.
 - `?widget-bench&mode=builtin|scripted&n=48&hz=1` compares CPU Monitor with the scripted CPU widget.
 - `?widget-bench&mode=package&n=48&pkg=plugin.example.gpu-temps`, served by ips-server with the example loaded unpacked, runs the full package path.
 - `window.__bench.switchPage()` times a page switch. `window.__bench.guestMs()` gives the guest's time per batch.
+
+## Phase 7: the marketplace in the app
+
+**The server** (`crates/ips-server/src/marketplace.rs`, routes under `/api/marketplace`):
+- **The catalog:** fetched from themely.dev through the guarded client (its host only, no redirects, capped bodies) and verified
+  with `ips-package` against the pinned key (`THEMELY_KEYS`), a sequence no lower than the highest seen, and its expiry. A
+  signature from another rebuild behind the CDN is fetched again by `X-Catalog-Sequence`; otherwise the last good catalog stays.
+- **Installs and updates:** one path (`install_version`) for the studio's Install and Update and for automatic updates. It checks
+  `minAppVersion`, the ZIP's SHA-256 against the catalog, the grants `ips-package` computes against the listed ones, and Themely's
+  statement (stored beside the package as `themely.json`), which must make it Verified or Checked.
+- **Automatic updates:** on unless turned off (`POST /api/marketplace/settings`), a couple of minutes after start and every six
+  hours, for packages installed from the marketplace. An update that adds no grant installs; one that adds a grant waits for the
+  user (`newGrants`). `POST /api/marketplace/updates` checks now; the last check is kept in `marketplace.json` (`lastCheck`).
+- **Pulled versions:** recorded and turned off (Revoked), and they stay off with no network.
+- **Sign-in for paid packages:** RFC 8628's device flow (`/api/marketplace/account`, `…/signin`, `…/poll`), `client_id`
+  `infopanel-studio`, `download` scope only. The token is kept in an owner-only file in the user's folder
+  (`themely-signin.json`, next to `agent-hook.key`) and sent only with downloads, to Themely's host.
+- **Display data:** `GET /api/marketplace/details?id=` proxies Themely's unsigned `GET /packages/{id}` (text, and links on
+  Themely's host only). Each listing's downloads, rating, price and release date are kept for an hour and sent with the
+  catalog view (`stats`), filled a few at a time within a short budget, since Themely has no bulk endpoint. They order and
+  decorate the list; trust never depends on them.
+
+**The studio** (`src/components/marketplace/`): a **Marketplace** item in the sidebar, the command palette and the phone's More.
+- **Browse:** search, kind and show filters, a sort (Recommended, Most downloaded, Top rated, Newest, Name), list and grid views
+  (both remembered per viewer), and a Popular row and badge for the most downloaded.
+- **A package's page:** description, author, price and rating, review level, size and changelog, and what it can do (grants in
+  words, the ones that reach the network marked). Install shows the grants first; an update shows only what it adds.
+- **Updates bar:** Update automatically, Check for updates, Update N, and when it last checked. Pulled versions say why.
+- **Developer:** loads a package folder unpacked (a native folder picker, `pick_package_folder`, or a pasted path), lists each
+  folder's trust and problems, places its widget, and shows the sign, check and pack commands.
+- **The Add panel** now lists installed and unpacked widget packages with the other widgets (`recipe-item.ts`, `packageItem`).
+
+**Not yet:** the studio doesn't apply theme packages (Phase 3); the revoke list stays off until `THEMELY_PACK_KEY` is set; the
+contract's "Changes needed" list ([themely-contract.md](themely-contract.md)) is Themely's mirrored document, and items 1, 3, 4
+and 5 of it are now done in the app.
+
