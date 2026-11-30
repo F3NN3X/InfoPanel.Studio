@@ -142,7 +142,8 @@ fn package() -> Value {
         "view": { "script": "widget.js" }, "size": { "default": [3, 2], "min": [1, 1] },
         "sources": { "auth": { "header": "Authorization", "format": "PVEAPIToken={user}={key}" }, "test": ["api2/json/version"], "address": "origin" },
         "data": [{ "id": "nodes", "path": "api2/json/nodes", "every": 60 }, { "id": "echo", "path": "api2/json/echo", "every": 60 }],
-        "actions": [{ "id": "start", "method": "POST", "path": "api2/json/nodes/{node}/start", "body": { "node": "{node}" } }]
+        "actions": [{ "id": "start", "method": "POST", "path": "api2/json/nodes/{node}/start", "body": { "node": "{node}" } }],
+        "images": ["covers/*"], "permissions": ["images"]
     });
     let file = |path: &str, text: &str| json!({ "path": path, "data": STANDARD.encode(text) });
     json!({ "files": [file("widget.json", &manifest.to_string()), file("widget.js", "widget.define({ view: () => h('text', null, 'x') });\n")] })
@@ -176,10 +177,20 @@ async fn stand_in(seen: Arc<Mutex<Vec<(String, String, String)>>>) -> u16 {
                     (true, "/api2/json/nodes") => (200, json!({ "data": [{ "node": "pve1", "cpu": 0.12 }] }).to_string()),
                     (true, "/api2/json/echo") => (200, json!({ "data": { "you_sent": auth } }).to_string()),
                     (true, "/api2/json/nodes/pve1/start") if method == "POST" => (200, json!({ "data": "UPID:pve1:start" }).to_string()),
+                    (true, "/covers/a.png") => (200, "PNGDATA".to_string()),
+                    (true, "/covers/b.svg") => (200, "<svg/>".to_string()),
+                    (true, "/private/x.png") => (200, "PNGDATA".to_string()),
                     _ => (404, "{}".to_string()),
                 };
+                let kind = if path.ends_with(".png") {
+                    "image/png"
+                } else if path.ends_with(".svg") {
+                    "image/svg+xml"
+                } else {
+                    "application/json"
+                };
                 let reply = format!(
-                    "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    "HTTP/1.1 {status} X\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                     body.len()
                 );
                 let _ = stream.write_all(reply.as_bytes()).await;
@@ -250,6 +261,15 @@ async fn a_connection_signs_its_requests_and_never_gives_its_key_back() {
             .status,
         403
     );
+
+    // pictures: only on the images routes, only real pictures, signed like the rest
+    let image = |path: &str| format!("/api/sources/{ID}/image?connection={cid}&path={path}");
+    let png = get(s.port, &image("covers/a.png")).await;
+    assert_eq!((png.status, png.header("content-type")), (200, Some("image/png")), "{}", png.text());
+    assert_eq!(png.text(), "PNGDATA");
+    assert_eq!(get(s.port, &image("covers/b.svg")).await.status, 415, "an SVG is a document, not a picture");
+    assert_eq!(get(s.port, &image("private/x.png")).await.status, 403, "not an images route");
+    assert_eq!(get(s.port, &image("covers/..%2Fprivate%2Fx.png")).await.status, 403);
 
     // the credential kept when the form sends none; removed with null, and then requests are refused before they go out
     let renamed =

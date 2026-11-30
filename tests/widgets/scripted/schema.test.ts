@@ -67,3 +67,18 @@ describe("checkTree", () => {
     expect(checkTree(node("canvas", { w: 1e9, commands: [] }))).toEqual({ body: { t: "canvas", w: 8192, h: 150, commands: [] } });
   });
 });
+
+describe("a picture on the placement's connection", () => {
+  const img = (src: string) => ({ t: "image", p: { src }, c: [] });
+  const kept = (src: string) => {
+    const tree = checkTree({ body: img(src) });
+    return "refused" in tree ? undefined : (tree.body as { t: string }).t;
+  };
+  it("is named source:<path> on the connection, never a URL or a way out", () => {
+    expect(kept("source:api/MediaCover/12/poster.jpg?lastWrite=5")).toBe("image");
+    expect(kept("source:https://evil.example/x.png")).not.toBe("image");
+    expect(kept("source://evil.example/x.png")).not.toBe("image");
+    expect(kept("source:../etc/passwd")).not.toBe("image");
+    expect(kept("source:/api/x.png")).not.toBe("image");
+  });
+});

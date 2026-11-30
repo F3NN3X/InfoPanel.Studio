@@ -36,6 +36,8 @@ export interface WidgetManifest {
   /** The routes the server polls on that connection, and the actions it may send. */
   data: { id: string; path: string; every: number }[];
   actions: { id: string; method: string; path: string }[];
+  /** The route patterns its `source:` pictures may come from (the `images` permission). */
+  images: string[];
 }
 
 /** A manifest's `sources` (docs/package-format.md, Sources), read for the connection form. */
@@ -98,6 +100,7 @@ export function widgetManifest(info: PackageInfo): WidgetManifest | undefined {
     ...(m.sources && typeof m.sources === "object" ? { sources: m.sources } : null),
     data: Array.isArray(m.data) ? m.data : [],
     actions: Array.isArray(m.actions) ? m.actions : [],
+    images: Array.isArray(m.images) ? m.images.filter((x: unknown): x is string => typeof x === "string") : [],
   };
 }
 

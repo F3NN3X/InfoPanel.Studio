@@ -15,6 +15,8 @@ export interface ScriptedOwnProps {
   css?: string;
   /** Where the package's files are served, ending in `/`. */
   assetBase?: string;
+  /** The image route for `source:` pictures on the placement's connection (PackageWidget, when the package may load them). */
+  sourceImage?: (path: string) => string;
   /** The package's `title` and icon, until the widget names its own. */
   name: string;
   icon?: string;
@@ -83,8 +85,8 @@ export default function ScriptedWidget(p: ScriptedWidgetProps) {
   const c = shown.state === "tree" ? shown.tree.compact : undefined;
   const compact = c && { label: c.label, value: c.value, unit: c.unit, sub: c.sub, t: c.tone, hist: c.hist, min: c.min, max: c.max };
   const draw = useMemo<DrawContext>(
-    () => ({ send: (handler, payload) => id && scriptedHost.event(id, handler, payload), scope: `${id ?? "sw"}`, assetBase: p.assetBase ?? "/" }),
-    [id, p.assetBase],
+    () => ({ send: (handler, payload) => id && scriptedHost.event(id, handler, payload), scope: `${id ?? "sw"}`, assetBase: p.assetBase ?? "/", sourceImage: p.sourceImage }),
+    [id, p.assetBase, p.sourceImage],
   );
   const onBox = useCallback((b: Box) => setBox((old) => (old && old.size === b.size && old.w === b.w && old.h === b.h ? old : b)), []);
   return (

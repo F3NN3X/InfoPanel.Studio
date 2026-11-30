@@ -83,6 +83,10 @@ declare namespace InfoPanel {
     spark: { values: number[]; min?: number; max?: number; fill?: boolean };
     stat: { label: string; value: string | number; unit?: string };
     icon: { name: string };
+    /**
+     * `src` is a file of the package (`assets/poster.png`), or `source:<path>`: a picture on the placement's connection, which the app's
+     * server fetches with its key when the manifest's `images` patterns allow the path and it asks for the `images` permission.
+     */
     image: { src: string; alt?: string; fit?: "contain" | "cover" };
     html: { html: string; cls?: string };
     /** Drawn in `w` × `h` units fitted to the box. Palette: 0 accent, 1 text, 2 muted, 3 faint, 4 track, 5 warn, 6 crit. */

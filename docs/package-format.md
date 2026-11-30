@@ -124,6 +124,10 @@ posts its `fields` (`{user}` and `{key}` filled in, as a form or JSON) to `path`
 token at the JSON pointer, sent in `header` shaped by `format`, `Authorization: Bearer {token}` by default) for 20 minutes, and
 signs in again once when a request is refused.
 
+Pictures from the connection (posters, covers, thumbnails) are `image` nodes with `src: "source:<path>"`: the server fetches the
+path with the connection's credential when it matches one of the manifest's `images` patterns (`*` within one segment) and the
+widget asks for the `images` permission, and serves only PNG, JPEG, WebP or GIF, at most 4 MiB (an SVG is a document, so it isn't).
+
 `types` lets one widget serve several products. Each is `{"id", "label", "auth"?, "test"?, "setup"?}`. `setup` holds the connection form's texts: `intro` (300), `steps` (up to 6 of 240), `link` `{label, url}`, and `address`, `username`, `credential` and `name`, each with `{label, placeholder, hint}`. They follow Dashledge's [`sources.setup`](https://github.com/dgruhin-hrizn/dashledge/blob/main/widgets/example/README.md#widgetjson) limits. Credentials stay in the app's server. Neither the widget nor its connector ever sees them.
 
 **Widget permissions:**

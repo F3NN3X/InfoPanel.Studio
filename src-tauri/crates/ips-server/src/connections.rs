@@ -11,6 +11,8 @@
 // POST   /api/connections/<id>/test             asks the package's `test` routes with it: `{ ok, results: [{ path, status?, error? }] }`
 // GET    /api/sources/<package>?connection=<id> the package's `data` routes, each fetched at most every `every` seconds:
 //                                                `{ routes: { <id>: { ok, json?, status?, error?, at } } }`
+// GET    /api/sources/<package>/image?connection=<id>&path=<path>   a picture on the connection, when the manifest's `images`
+//                                                patterns allow the path and it asks for the `images` permission
 // POST   /api/sources/<package>/actions/<id>?connection=<id>   one of its `actions`, `{ params }` filling the `{name}` placeholders
 //
 // The secret is sealed by the vault (vault.rs: DPAPI on Windows) in DATA_DIR/connections-secrets.json; the rest is
@@ -37,6 +39,8 @@ use crate::App;
 
 const TIMEOUT: Duration = Duration::from_secs(15);
 const ANSWER_MAX: usize = 1024 * 1024;
+/// The largest picture an `images` route may answer.
+const IMAGE_MAX: usize = 4 * 1024 * 1024;
 const CONNECTIONS_MAX: usize = 64;
 const BODY_MAX: usize = 16 * 1024;
 /// A `login` session is made again after this long, or at once when the server refuses it.
@@ -260,13 +264,14 @@ impl Connections {
         url: &url::Url,
         headers: &[(String, String)],
         json: Option<&str>,
+        max: usize,
     ) -> Result<guarded_net::Fetched, String> {
         let host = url.host_str().unwrap_or("").to_string();
         let refs: Vec<(&str, &str)> = headers.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
         let client = self.client_for(c, url);
         let request = async {
             client.check_listed(url, &[host]).await?;
-            client.request(method, url, &refs, json, ANSWER_MAX).await
+            client.request(method, url, &refs, json, max).await
         };
         tokio::time::timeout(TIMEOUT, request).await.unwrap_or_else(|_| Err("timed out".into()))
     }
@@ -296,7 +301,7 @@ impl Connections {
         let json_body = login.get("body").and_then(Value::as_str) == Some("json");
         let got = if json_body {
             let body = Value::Object(fields.iter().map(|(k, v)| (k.clone(), json!(v))).collect()).to_string();
-            self.send(c, reqwest::Method::POST, &url, &headers, Some(&body)).await?
+            self.send(c, reqwest::Method::POST, &url, &headers, Some(&body), ANSWER_MAX).await?
         } else {
             headers.push(("Content-Type".into(), "application/x-www-form-urlencoded".into()));
             let host = url.host_str().unwrap_or("").to_string();
@@ -348,82 +353,80 @@ impl Connections {
     }
 
     /// One request on connection `c`, signed with its credential (a `login` one signed in first, and again once when its session
-    /// is refused); the answer's JSON (any 2xx) with the credential, and a session token, blanked.
-    async fn call(&self, c: &Saved, sources: &Value, method: reqwest::Method, path: &str, body: Option<&Value>) -> Value {
+    /// is refused): the raw answer when it is a 2xx, and the secrets to blank from it; else the status and why.
+    async fn signed(
+        &self,
+        c: &Saved,
+        sources: &Value,
+        method: reqwest::Method,
+        path: &str,
+        body: Option<&Value>,
+        max: usize,
+    ) -> Result<(guarded_net::Fetched, Vec<String>), (Option<u16>, String)> {
         let kind = c.kind.as_deref().and_then(|k| {
             sources.get("types").and_then(Value::as_array).and_then(|ts| ts.iter().find(|t| t.get("id").and_then(Value::as_str) == Some(k)))
         });
         let auth = auth_of(kind.and_then(|t| t.get("auth")).or_else(|| sources.get("auth")));
         let key = self.secret(&c.id);
-        let at = jiff::Timestamp::now().to_string();
-        let fail = |status: Option<u16>, message: String| json!({ "ok": false, "status": status, "error": message, "at": at });
-        let mut url = match Self::url(c, sources, path) {
-            Ok(u) => u,
-            Err(e) => return fail(None, e),
-        };
+        let mut url = Self::url(c, sources, path).map_err(|e| (None, e))?;
         let mut headers: Vec<(String, String)> = vec![
-            ("Accept".into(), "application/json".into()),
+            ("Accept".into(), "application/json, image/*".into()),
             ("User-Agent".into(), format!("InfoPanel-Studio/{}", crate::env::version())),
         ];
-        let need = |key: &Option<String>| key.clone().ok_or_else(|| "this connection has no API key saved".to_string());
-        let signed: Result<(), String> = match &auth {
-            Auth::None | Auth::Login(_) => Ok(()),
-            Auth::Bearer => need(&key).map(|k| headers.push(("Authorization".into(), format!("Bearer {k}")))),
-            Auth::Basic => need(&key).map(|k| {
-                let pair = format!("{}:{k}", c.username.clone().unwrap_or_default());
+        let need = |key: &Option<String>| key.clone().ok_or_else(|| (None, "this connection has no API key saved".to_string()));
+        match &auth {
+            Auth::None | Auth::Login(_) => {}
+            Auth::Bearer => headers.push(("Authorization".into(), format!("Bearer {}", need(&key)?))),
+            Auth::Basic => {
+                let pair = format!("{}:{}", c.username.clone().unwrap_or_default(), need(&key)?);
                 headers.push(("Authorization".into(), format!("Basic {}", STANDARD.encode(pair))));
-            }),
-            Auth::Header { name, format } => need(&key).map(|k| {
-                let value = format.replace("{key}", &k).replace("{user}", c.username.as_deref().unwrap_or(""));
+            }
+            Auth::Header { name, format } => {
+                let value = format.replace("{key}", &need(&key)?).replace("{user}", c.username.as_deref().unwrap_or(""));
                 headers.push((name.clone(), value));
-            }),
-            Auth::Query(name) => need(&key).map(|k| {
-                url.query_pairs_mut().append_pair(name, &k);
-            }),
-        };
-        if let Err(e) = signed {
-            return fail(None, e);
+            }
+            Auth::Query(name) => {
+                url.query_pairs_mut().append_pair(name, &need(&key)?);
+            }
         }
         let text = body.map(Value::to_string);
         let mut secrets: Vec<String> = key.iter().cloned().collect();
         let got = if let Auth::Login(login) = &auth {
             let mut answer = None;
             for fresh in [false, true] {
-                let session = match self.session(c, sources, login, key.as_deref(), fresh).await {
-                    Ok(s) => s,
-                    Err(e) => return fail(None, e),
-                };
+                let session = self.session(c, sources, login, key.as_deref(), fresh).await.map_err(|e| (None, e))?;
                 secrets.push(session.1.rsplit([' ', '=']).next().unwrap_or("").to_string());
                 let mut with = headers.clone();
                 with.push(session);
-                match self.send(c, method.clone(), &url, &with, text.as_deref()).await {
-                    Err(e) => return fail(None, e),
-                    Ok(g) if (g.status == 401 || g.status == 403) && !fresh => {
-                        self.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(&c.id);
-                        continue;
-                    }
-                    Ok(g) => {
-                        answer = Some(g);
-                        break;
-                    }
+                let g = self.send(c, method.clone(), &url, &with, text.as_deref(), max).await.map_err(|e| (None, e))?;
+                if (g.status == 401 || g.status == 403) && !fresh {
+                    self.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(&c.id);
+                    continue;
                 }
+                answer = Some(g);
+                break;
             }
-            match answer {
-                Some(g) => g,
-                None => return fail(None, "signing in didn't hold".into()),
-            }
+            answer.ok_or((None, "signing in didn't hold".to_string()))?
         } else {
-            match self.send(c, method, &url, &headers, text.as_deref()).await {
-                Err(e) => return fail(None, e),
-                Ok(g) => g,
-            }
+            self.send(c, method, &url, &headers, text.as_deref(), max).await.map_err(|e| (None, e))?
         };
         if (300..400).contains(&got.status) {
-            return fail(Some(got.status), "the server answered with a redirect, which isn't followed".into());
+            return Err((Some(got.status), "the server answered with a redirect, which isn't followed".into()));
         }
         if !(200..300).contains(&got.status) {
-            return fail(Some(got.status), format!("HTTP {}", got.status));
+            return Err((Some(got.status), format!("HTTP {}", got.status)));
         }
+        Ok((got, secrets))
+    }
+
+    /// One request on connection `c`: the answer's JSON (any 2xx), with the credential and a session token blanked.
+    async fn call(&self, c: &Saved, sources: &Value, method: reqwest::Method, path: &str, body: Option<&Value>) -> Value {
+        let at = jiff::Timestamp::now().to_string();
+        let fail = |status: Option<u16>, message: String| json!({ "ok": false, "status": status, "error": message, "at": at });
+        let (got, secrets) = match self.signed(c, sources, method, path, body, ANSWER_MAX).await {
+            Ok(done) => done,
+            Err((status, why)) => return fail(status, why),
+        };
         let mut answer = String::from_utf8_lossy(&got.body).into_owned();
         for k in secrets.iter().filter(|k| k.len() >= SCRUB_MIN) {
             answer = answer.replace(k.as_str(), "•••");
@@ -620,6 +623,90 @@ async fn handle_action(app: &App, package: &str, action: &str, req: &mut Req) ->
     http::json(if got["ok"] == true { 200 } else { 502 }, &got)
 }
 
+/// Whether `path` (no query) matches a manifest `images` pattern: the same segments, `*` matching within one segment.
+fn image_allowed(patterns: &[String], path: &str) -> bool {
+    let segs: Vec<&str> = path.split('/').collect();
+    if segs.iter().any(|s| s.is_empty() || *s == "." || *s == "..") {
+        return false;
+    }
+    patterns.iter().any(|pat| {
+        let ps: Vec<&str> = pat.split('?').next().unwrap_or("").split('/').collect();
+        ps.len() == segs.len() && ps.iter().zip(&segs).all(|(p, s)| segment_matches(p, s))
+    })
+}
+
+/// One segment against a pattern segment where `*` is any run of characters (none of them `/`).
+fn segment_matches(pattern: &str, segment: &str) -> bool {
+    let parts: Vec<&str> = pattern.split('*').collect();
+    if parts.len() == 1 {
+        return pattern == segment;
+    }
+    let (first, last) = (parts[0], parts[parts.len() - 1]);
+    if !segment.starts_with(first) || !segment.ends_with(last) || segment.len() < first.len() + last.len() {
+        return false;
+    }
+    let mut rest = &segment[first.len()..segment.len() - last.len()];
+    for mid in &parts[1..parts.len() - 1] {
+        match rest.find(mid) {
+            Some(i) => rest = &rest[i + mid.len()..],
+            None => return false,
+        }
+    }
+    true
+}
+
+/// An image the widget names (`source:<path>`), from its connection, when the manifest's `images` patterns allow the path and it
+/// asks for the `images` permission: PNG, JPEG, WebP or GIF only (an SVG is a document), at most 4 MiB, cached by the page briefly.
+async fn handle_image(app: &App, package: &str, connection: Option<String>, path: Option<String>) -> Response<Body> {
+    let c = &app.connections;
+    let manifest = match sourced(app, package) {
+        Ok(m) => m,
+        Err(r) => return *r,
+    };
+    let asks = manifest.get("permissions").and_then(Value::as_array).is_some_and(|p| p.iter().any(|x| x == "images"));
+    let patterns: Vec<String> = manifest
+        .get("images")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+        .unwrap_or_default();
+    let Some(path) = path.filter(|p| p.len() <= 300 && !p.contains("//") && !p.starts_with('/')) else {
+        return error(400, "send ?path=<the image's path on the connection>");
+    };
+    let bare = path.split('?').next().unwrap_or("");
+    if !asks || !image_allowed(&patterns, bare) {
+        return error(403, format!("{package} may not load {bare}: not one of its images routes"));
+    }
+    let Some(conn) = connection.and_then(|id| c.find(&id)).filter(|x| x.package == package) else {
+        return error(404, "no such connection for this package");
+    };
+    match c.signed(&conn, &manifest["sources"], reqwest::Method::GET, &path, None, IMAGE_MAX).await {
+        Err((status, why)) => error(if status == Some(404) { 404 } else { 502 }, why),
+        Ok((got, _)) => {
+            let kind = got
+                .headers
+                .get("content-type")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("")
+                .split(';')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_ascii_lowercase();
+            if !["image/png", "image/jpeg", "image/webp", "image/gif"].contains(&kind.as_str()) {
+                return error(415, format!("the answer is {kind}, not a picture"));
+            }
+            Response::builder()
+                .status(200)
+                .header("Content-Type", kind)
+                .header("Cache-Control", "private, max-age=300")
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                .body(Body::from(got.body))
+                .unwrap_or_default()
+        }
+    }
+}
+
 /// /api/connections and /api/sources, and below.
 pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> {
     let path = req.path.clone();
@@ -665,6 +752,9 @@ pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> 
         let parts: Vec<String> = rest.split('/').map(str::to_string).collect();
         return match (&req.method, parts.as_slice()) {
             (&Method::GET, [package]) => Ok(handle_routes(app, package, req.query("connection")).await),
+            (&Method::GET, [package, image]) if image == "image" => {
+                Ok(handle_image(app, package, req.query("connection"), req.query("path")).await)
+            }
             (&Method::POST, [package, kind, action]) if kind == "actions" => Ok(handle_action(app, package, action, &mut req).await),
             _ => Ok(http::empty(405)),
         };
@@ -709,6 +799,18 @@ mod tests {
         assert_eq!(Connections::url(&c, &json!({}), "api/x").unwrap().as_str(), "http://h:1/base/api/x");
         assert_eq!(Connections::url(&c, &json!({ "address": "origin" }), "api/x").unwrap().as_str(), "http://h:1/api/x");
         assert!(Connections::url(&c, &json!({}), "//evil.example/x").is_err());
+    }
+
+    #[test]
+    fn image_routes_match_within_a_segment() {
+        let pats = vec!["api/MediaCover/*/poster*.jpg".to_string(), "covers/*".to_string()];
+        assert!(image_allowed(&pats, "api/MediaCover/12/poster.jpg"));
+        assert!(image_allowed(&pats, "api/MediaCover/12/poster-500.jpg"));
+        assert!(image_allowed(&pats, "covers/a.png"));
+        assert!(!image_allowed(&pats, "api/MediaCover/12/fanart.jpg"));
+        assert!(!image_allowed(&pats, "api/MediaCover/12/x/poster.jpg"), "* stays in one segment");
+        assert!(!image_allowed(&pats, "covers/../secret"));
+        assert!(!image_allowed(&pats, "covers"));
     }
 
     #[test]
