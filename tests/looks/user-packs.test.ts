@@ -1,4 +1,4 @@
-// User packs (P12b): read from the route, validated in user mode, registered like a built-in pack; and the importer's checks.
+// User packs (P12b): read from the route, validated in user mode, registered like a pack in the bundle; and the importer's checks.
 // A fake `fetch` serves a folder of files the way `GET /api/packs/<id>/<file>` does.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isLookId, LOOK_IDS } from "@/looks/ids";
@@ -21,7 +21,7 @@ const dec = (b: Uint8Array) => new TextDecoder().decode(b);
 
 /** Field Kit's folder as a user's own pack `id`: new id and font families, no pack.css, every asset listed. */
 function folder(id: string, edit: (files: Map<string, Uint8Array>, pack: Json, look: Json) => void = () => {}): PickedFile[] {
-  const src = readPackDir("src/looks/packs/field-kit", /\.tsx?$/);
+  const src = readPackDir("tests/fixtures/packs/sample/field-kit", /\.tsx?$/);
   const files = new Map<string, Uint8Array>(src.files.filter((f: Json) => f.path !== "pack.css").map((f: Json) => [f.path, f.bytes]));
   const pack = structuredClone(src.pack) as Json;
   const look = structuredClone(src.look) as Json;
@@ -125,19 +125,26 @@ describe("reading a user pack from the route", () => {
     expect(await sharedPack("bad")).toBeUndefined();
   });
 
-  it("a pack that names a built-in id or font family is refused, and the built-in is not replaced", async () => {
-    serve({ paper: folder("paper"), mine: folder("mine", (_f, pack) => (pack.fonts[0].family = "pack-paper")) });
-    expect(await registerUserPacks(["paper", "mine"])).toEqual([]);
+  it("a pack that names a built-in Look's id is refused; a removed built-in pack's id and font family are free", async () => {
+    serve({ tui: folder("tui"), paper: folder("paper"), mine: folder("mine", (_f, pack) => (pack.fonts[0].family = "pack-paper")) });
+    expect(await registerUserPacks(["tui"])).toEqual([]);
+    expect(PACK_IDS.has("tui")).toBe(false);
+    expect(LOOK_IDS).toContain("tui");
+    // no pack ships with the app: a copy of one the app had (a screen that wore it then) is a user pack like any other
+    expect(LOOK_IDS).not.toContain("paper");
+    expect((await registerUserPacks(["paper", "mine"])).sort()).toEqual(["mine", "paper"]);
     expect(PACK_IDS.has("paper")).toBe(true);
-    expect(LOOK_IDS).toContain("paper");
-    // and an id of a built-in never reaches the register even when the validator would pass it
+    forgetUserPack("paper");
+    forgetUserPack("mine");
+    // and an id of a built-in Look never reaches the register even when the validator would pass it
     expect(await registerUserPacks(["classic"])).toEqual([]);
   });
 
   it("what the pack says about itself does not change how it is read: the mode is the loader's", async () => {
-    // a pack.json with a `source: builtin` claim is not a pack (extra key), and one that keeps a built-in's font family is refused
+    // a pack.json with a `source: builtin` claim is not a pack (extra key); a family a removed built-in pack had is free
     serve({ mine: folder("mine", (_f, pack) => (pack.source = "builtin")), mine2: folder("mine2", (_f, pack) => (pack.fonts[0].family = "pack-classy")) });
-    expect(await registerUserPacks(["mine", "mine2"])).toEqual([]);
+    expect(await registerUserPacks(["mine", "mine2"])).toEqual(["mine2"]);
+    forgetUserPack("mine2");
   });
 
   it("forgetting a pack takes its id, card and layer away", async () => {
@@ -184,6 +191,14 @@ describe("the card a pack's look.json describes", () => {
     expect(resolved.fallback).toContain("0.9");
   });
 
+  it("a card's own paint: a layered background, stacked shadows, a clip and a text glow take the place of the fill and edge", () => {
+    const card = cardOf("mine", look({ kind: "gradient", tone: "dark", fill: "#101010", border: "#FFFFFF", background: "linear-gradient(#111, #000), #000", shadow: "inset 0 0 0 1px #F3E600, inset 0 0 12px -8px #F3E600", clip: "polygon(0 0, 100% 0, 100% 100%, 0 100%)", "text-shadow": "0 0 6px #8BE37A" }))!;
+    expect(card.s.background).toBe("linear-gradient(#111, #000), #000");
+    expect(card.s.boxShadow).toBe("inset 0 0 0 1px #F3E600, inset 0 0 12px -8px #F3E600");
+    expect(card.s.clipPath).toBe("polygon(0 0, 100% 0, 100% 100%, 0 100%)");
+    expect(card.s.textShadow).toBe("0 0 6px #8BE37A");
+  });
+
   it("a gradient card, an edge and a light tone", () => {
     const card = cardOf("mine", look({ kind: "gradient", tone: "light", fill: "#FFFFFF", "fill-2": "#EEEEEE", "fill-angle": "90deg", border: "#102030" }))!;
     expect(card.s.background).toBe("linear-gradient(90deg, rgba(255, 255, 255, 1), rgba(238, 238, 238, 1))");
@@ -208,8 +223,9 @@ describe("the card a pack's look.json describes", () => {
 
 describe("a config that names a pack this build does not have", () => {
   it("userLookIds finds the ids to look for and leaves the Looks of the registry", () => {
-    const config = { profiles: [{ widgetTheme: { values: { lookId: "mine" } }, pages: [{ zones: [{ style: { lookId: "classic" } }, { style: { lookId: "paper" } }, { style: { lookId: "mine" } }, { style: { lookId: "Bad Id" } }] }] }] };
-    expect(userLookIds(config)).toEqual(["mine"]);
+    // a removed built-in pack's id (paper) is one to look for: the user may hold a copy of it
+    const config = { profiles: [{ widgetTheme: { values: { lookId: "mine" } }, pages: [{ zones: [{ style: { lookId: "classic" } }, { style: { lookId: "tui" } }, { style: { lookId: "paper" } }, { style: { lookId: "mine" } }, { style: { lookId: "Bad Id" } }] }] }] };
+    expect(userLookIds(config)).toEqual(["mine", "paper"]);
   });
 
   it("userLookIds keeps as many ids as the server stores packs, and the two numbers agree", () => {
@@ -274,8 +290,9 @@ describe("the importer", () => {
     expect(report.issues.find((i) => i.rule === "not-stored")?.message).toContain("rename it to OFL.txt");
   });
 
-  it("a built-in's id is refused at import, and a missing pack.json gives errors, not a crash", () => {
-    expect(checkImport(folder("paper")).ok).toBe(false);
+  it("a built-in Look's id is refused at import, and a missing pack.json gives errors, not a crash", () => {
+    expect(checkImport(folder("tui")).ok).toBe(false);
+    expect(checkImport(folder("paper")).ok).toBe(true);
     expect(checkImport([{ path: "x.txt", bytes: enc("x") }]).ok).toBe(false);
     expect(withoutRoot([{ path: "a.txt", bytes: enc("x") }])).toHaveLength(1);
   });
@@ -309,16 +326,16 @@ describe("a picked folder with files that are not part of a pack", () => {
   });
 });
 
-describe("a pack a later build's built-in shadows", () => {
+describe("a pack a later build's built-in Look shadows", () => {
   it("forgetting it leaves the built-in's card, layer and Look alone", () => {
-    sampleCards["look-paper"] = { kind: "flat" } as never;
-    lookLayers.paper = { accent: "#123456" };
-    forgetUserPack("paper");
-    expect(sampleCards["look-paper"]).toBeDefined();
-    expect(lookLayers.paper).toBeDefined();
-    expect(isLookId("paper")).toBe(true);
-    delete sampleCards["look-paper"];
-    delete lookLayers.paper;
+    sampleCards["look-tui"] = { kind: "flat" } as never;
+    lookLayers.tui = { accent: "#123456" };
+    forgetUserPack("tui");
+    expect(sampleCards["look-tui"]).toBeDefined();
+    expect(lookLayers.tui).toBeDefined();
+    expect(isLookId("tui")).toBe(true);
+    delete sampleCards["look-tui"];
+    delete lookLayers.tui;
   });
 });
 

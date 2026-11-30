@@ -1,6 +1,6 @@
 // The theme pack entry (P9): what the kiosk and studio entries carry of the pack system. A pack is code and assets in a chunk
 // of its own, loaded with import() the first time a screen wears its Look (pack-load.ts, where G4 is enforced); Classic, the
-// skins and the sample Looks are not packs and load nothing. This file holds the types, the id list and the two thin readers.
+// skins are not packs and load nothing; no pack ships with the app. This file holds the types, the id list and the two thin readers.
 import { useEffect, useState, useSyncExternalStore, type ComponentType } from "react";
 import type { IconGlyph } from "@/widgets/core/types";
 import type { ScreenTemplate } from "@/lib/screen-templates/kit";
@@ -124,13 +124,8 @@ export interface Pack {
   chrome?: PackChrome;
 }
 
-/**
- * The built-in packs' ids, read from each one's `theme.json` (Phase 3: a built-in pack is a bundled theme package, checked by
- * ips-package like any other): only the `id` field comes into this chunk. No hand-kept list: a folder with a theme.json is a pack.
- */
-const MANIFEST_IDS = import.meta.glob<string>("./packs/*/theme.json", { eager: true, import: "id" });
-const ids = new Set<string>(Object.values(MANIFEST_IDS));
-/** The Looks that are packs: the built-in ones (their manifests), and the user packs and theme packages registered since. */
+/** The Looks that are packs: the user packs and theme packages registered since the app started (none ships with it). */
+const ids = new Set<string>();
 export const PACK_IDS: ReadonlySet<string> = ids;
 /** Adds or removes a pack id (`registerPack` and `unregisterPack`, pack-load.ts). */
 export function setPackId(id: string, on: boolean): void {
@@ -145,7 +140,7 @@ const watchIds = (fn: () => void) => {
   return () => void watchers.delete(fn);
 };
 
-/** The pack a Look is (undefined for Classic, a skin, a sample Look, or while it loads or when the loader refused it). */
+/** The pack a Look is (undefined for Classic, a skin, an id this build does not know, or while it loads or when the loader refused it). */
 export function usePack(lookId: string | undefined): Pack | undefined {
   const [loaded, setLoaded] = useState<{ id: string; pack?: Pack }>();
   // a user pack can be registered after a screen first draws its Look (a cached config, then the server's): load it then

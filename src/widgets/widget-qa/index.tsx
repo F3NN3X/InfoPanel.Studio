@@ -4,7 +4,6 @@ import { modules } from "@/modules";
 import { INSERT_CATEGORIES } from "@/components/studio/insert-panel";
 import { THEME_PRESETS, themeVars } from "@/lib/theme";
 import { CLASSIC_LOOK, DEFAULT_SKIN_LOOK } from "@/looks/ids";
-import { registerSampleCards } from "@/looks/sample-materials";
 import { TEMPLATE_MODULES } from "@/widgets/registry";
 import { WIDGET_MERGES } from "@/lib/settings-migrate.v19";
 import { Gallery, galleriesFor } from "./Gallery";
@@ -27,7 +26,7 @@ import { adoptionReport, adoptionText, lookColours, type CheckOptions, type Fram
 import { diffSnapshots, qaSnapshot, type QaSnapshot, type TripDiff } from "./round-trip";
 import { Surfaces } from "./Surfaces";
 import { claudeText, installConsole, type Now } from "./console";
-import { QaScreen, qaLookIds, useQaTheme, wornBackground, type QaTheme } from "./theme";
+import { QaScreen, qaLookIds, registerQaPacks, useQaTheme, wornBackground, type QaTheme } from "./theme";
 
 /**
  * Dev-only oracle and reference page for the widget library (`?widget-qa`): every registered widget (or exactly the
@@ -41,8 +40,17 @@ import { QaScreen, qaLookIds, useQaTheme, wornBackground, type QaTheme } from ".
 // `data=live` reads the server's own streams.
 const DATA_PARAM = new URLSearchParams(window.location.search).get("data");
 if (DATA_PARAM !== "live") installDemoStreams(DATA_PARAM === "stress");
-// The sample themes' cards (`surface=look-…`): a config would load them on read, this page has none.
-registerSampleCards();
+// The pack Looks: the user packs and theme packages the server holds (none ships with the app).
+{
+  const params = new URLSearchParams(window.location.search);
+  let named: unknown;
+  try {
+    named = (JSON.parse(params.get("settings") ?? "{}") as { lookId?: unknown }).lookId;
+  } catch {
+    // settings that are not JSON name no pack
+  }
+  void registerQaPacks([params.get("look"), named]);
+}
 
 /** The merged-away widgets, drawn as their placements migrate (`mergedModules`). */
 const MERGED = mergedModules(TEMPLATE_MODULES);
@@ -93,6 +101,9 @@ function WidgetQa() {
   const [state, setState] = useState(() => parseParams(window.location.search));
   const [imported, setImported] = useState("");
   const [panel, setPanel] = useState<BarPanel | "">("");
+  // the Look picker lists the server's packs once they are registered
+  const [, setPacksIn] = useState(0);
+  useEffect(() => void registerQaPacks().then(() => setPacksIn((n) => n + 1)), []);
   const apply = (next: QaState) => {
     // The demo streams are installed before anything mounts, so a change of data source loads the page again.
     if (next.data !== state.data) return window.location.assign(serializeParams(next) + window.location.hash);

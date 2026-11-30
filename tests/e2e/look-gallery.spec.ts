@@ -1,5 +1,10 @@
 import type { Page } from "@playwright/test";
-import { expect, manifest, test, watchErrors } from "./fixtures";
+import { expect, installSamplePack, manifest, test, watchErrors } from "./fixtures";
+
+// No pack ships with the app: the sample packs this spec wears (tests/fixtures/packs/sample) are user packs of its server.
+test.beforeEach(async ({ scratch }) => {
+  for (const id of ["term", "paper"]) await installSamplePack(scratch.base, id);
+});
 
 // The Theme view (P5b, P7): pick a theme in Browse themes, change its accent with a knob, reset it to the Look, and make one
 // widget's accent differ from its page in the Edit inspector. A pick stores the Look's id and no widget values (the Look

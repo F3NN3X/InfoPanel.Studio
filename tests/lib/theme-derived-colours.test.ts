@@ -7,8 +7,9 @@ import { resolveTheme } from "@/lib/theme";
 import { modules } from "@/modules";
 import { mainPage, profileWithPage } from "@/lib/pages";
 import { DERIVED_KEYS, followedZoneSnapshot, holdsDerived, withDerivedColours, type Derive } from "@/lib/theme-derived-colours";
-import { deriveColour, rederived, VARIANT_COLOURS } from "@/looks/look";
-import { SAMPLE_LOOKS } from "@/looks/samples";
+import { deriveColour, rederived, VARIANT_COLOURS, type Look } from "@/looks/look";
+import cyberspecLook from "../fixtures/packs/sample/cyberspec/look.json";
+import paperLook from "../fixtures/packs/sample/paper/look.json";
 import type { ModuleSettings } from "@/modules/types";
 
 // Owner call 2026-11-28 (the page rail ignores the theme's accent): a screen that once wore Cyberspec Crimson, its accent
@@ -21,8 +22,10 @@ const TEXT = { from: "accent", l: 0.94, c: 0.03 } as const;
 const MUTED = { from: "accent", l: 0.68, cMul: 0.5 } as const;
 /** Crimson's values as the Variant knob writes them. */
 const crimson = { accent: CRIMSON, textColor: deriveColour(CRIMSON, TEXT)!, mutedColor: deriveColour(CRIMSON, MUTED)!, ok: "#2BF59A", warn: "#FFD23F", crit: "#FF3B45" };
-const cyberspec = SAMPLE_LOOKS.cyberspec;
-const looks = Object.values(SAMPLE_LOOKS);
+// No Look with variants ships with the app: Cyberspec's and Paper's Looks are the sample packs' (test fixtures).
+const cyberspec = cyberspecLook as unknown as Look;
+const paper = paperLook as unknown as Look;
+const looks: readonly Look[] = [cyberspec, paper];
 const derive: Derive = (values, to, from) => looks.reduce<Record<string, string> | undefined>((hit, look) => hit ?? rederived(look, values, to, from), undefined);
 
 const screen = (values: ModuleSettings, extra: Partial<MonitorProfile> = {}): MonitorProfile => ({
@@ -52,7 +55,7 @@ describe("rederived (a variant's derived colours from another accent)", () => {
   it("leaves a level whose colours follow its accent already, one that changed one of them, and a Look without derived colours", () => {
     expect(rederived(cyberspec, crimson, CRIMSON)).toBeUndefined();
     expect(rederived(cyberspec, { ...crimson, accent: GREEN, textColor: "#ffffff" }, GREEN)).toBeUndefined();
-    expect(rederived(SAMPLE_LOOKS.paper, { ...crimson, accent: GREEN }, GREEN)).toBeUndefined();
+    expect(rederived(paper, { ...crimson, accent: GREEN }, GREEN)).toBeUndefined();
   });
 
   it("knows every key a variant may derive", () => {
@@ -82,6 +85,7 @@ describe("withDerivedColours (a config read)", () => {
     expect(withDerivedColours(plain, derive)).toBe(plain);
   });
 
+  // No Look with variants ships now, but a config saved while Cyberspec did may still hold its derived colours: the read keeps its rules.
   it("runs on read, so the kiosk and the studio draw the text in the accent's hue", async () => {
     const read = await readConfig(config(screen({ ...crimson, accent: GREEN })) as unknown as StoredConfig);
     expect(read.profiles[0].widgetTheme?.values?.textColor).toBe(deriveColour(GREEN, TEXT));

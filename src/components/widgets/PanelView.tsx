@@ -76,7 +76,7 @@ export function PanelView({ panel: own, settings, sensors: raw, studio, selectio
   const items = resolvedPanel(own, cfg, locks);
   const toned = tonedPanel(enforced ? enforcedPanel(items, chrome.accent || undefined) : items, cfg, sensors, locks);
   const overlay = toned.layout === "overlay";
-  // A pack Look's T3 values, slots and colours (none for Classic, the skins and the sample Looks).
+  // A pack Look's T3 values, slots and colours (none for Classic and the skins).
   const pack = usePack(typeof cfg.lookId === "string" ? cfg.lookId : undefined);
   const skin = panelSkinOf(cfg, pack);
   // A stack or grid panel, and a light pack's overlay, wear the pack's card colours (`PackPanel`); a colour of an item's own that vanishes on them gives way to the pack's text.

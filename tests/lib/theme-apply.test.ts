@@ -143,7 +143,9 @@ describe("a pick adds to the look (a screen)", () => {
 
 describe("picking a Look (the gallery): its id, the level's own kept", () => {
   const hud = lookPreset({ id: "hud", name: "HUD", description: "" });
-  const tagged = lookPreset({ id: "term", name: "Term", description: "" }, night);
+  /** A Look's pick that brings screen colours, corners and a page of its own (as a pack's preset may). */
+  const withOwn = (look: AppearancePreset, from: AppearancePreset): AppearancePreset => ({ ...look, theme: from.theme, radius: from.radius, ...(from.background ? { background: { ...from.background } } : {}) });
+  const tagged = withOwn(lookPreset({ id: "term", name: "Term", description: "" }), night);
 
   it("keeps a screen's own colors, corners, values and widgets, with no snapshot as with one", () => {
     const own = editScreen(withP(config(), "p1", (p) => ({ ...p, theme: { ...OCEAN }, radius: 1, pages: [mainPage([zone("p1-z", { accent: "#00ff00" })])] })), { lookId: "term", accent: "#ff0000", radius: "12" });
@@ -164,7 +166,7 @@ describe("picking a Look (the gallery): its id, the level's own kept", () => {
 
   it("takes the last Look's page away when the next has none (Term → Classic), and keeps one the screen set itself", () => {
     const classic = lookPreset({ id: "classic", name: "Classic", description: "" });
-    const termed = applyLookToLevel(config(), lookPreset({ id: "term", name: "Term", description: "" }, desk), P1);
+    const termed = applyLookToLevel(config(), withOwn(lookPreset({ id: "term", name: "Term", description: "" }), desk), P1);
     expect(p1(termed).background).toEqual(desk.background);
     expect(p1(applyLookToLevel(termed, classic, P1))).not.toHaveProperty("background");
     const mine = withP(termed, "p1", (p) => ({ ...p, background: { type: "color", color: "#000000" } }));
@@ -328,7 +330,9 @@ describe("saved themes in use", () => {
     const unknown = editScreen(c, { lookId: "a-newer-look" });
     expect(themeState(unknown, P1).changed).toEqual([]);
     expect(themeState(editScreen(c, { lookId: "tui" }), P1).changed).toEqual(["skin"]);
-    expect(themeState(editScreen(c, { lookId: "term" }), P1).changed).toEqual(["skin"]);
+    expect(themeState(editScreen(c, { lookId: "hud" }), P1).changed).toEqual(["skin"]);
+    // a removed built-in pack's id (Term no longer ships) is one this build doesn't know: Classic, no change
+    expect(themeState(editScreen(c, { lookId: "term" }), P1).changed).toEqual([]);
     // Update leaves it as stored, not as a value the level changed; loading stores it as Classic (`normalizeWidgetTheme`).
     expect(p1(updateThemeEverywhere(unknown, "plain", P1)).widgetTheme?.values?.lookId).toBe("a-newer-look");
   });

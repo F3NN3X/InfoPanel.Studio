@@ -25,7 +25,7 @@ import { InspectorChromeProvider } from "./inspector-layout";
 import { allSections, isVisible, rowSection, splitMore, visibleSections, type InspectorSection } from "./inspector-model";
 import { loadLook } from "@/looks";
 import type { Look } from "@/looks/look";
-import { PACK_IDS } from "@/looks/pack";
+import { PACK_IDS, usePack } from "@/looks/pack";
 import { smoothOffScreens, withScreenPerformance } from "./screens-model";
 import { InlineRow } from "./setting-rows";
 import { dropKeys } from "./settings-model";
@@ -62,7 +62,7 @@ import { AdvancedHeader, FineTuneRow, RowsLabel } from "./theme-fine-tune";
 import { BarFill, BarTitle, PageBar } from "./page-bar";
 import { advancedCounts, fineTuneChip, fineTuneSummary, resetFineTune } from "./theme-fine-tune-model";
 import { lookUses, withoutLookId } from "@/looks/user-pack-config";
-import { GALLERY_IDS, lookName as lookNameOf } from "./look-gallery-model";
+import { GALLERY_IDS, lookName as lookNameOf, lookPreset } from "./look-gallery-model";
 import { LookKnobs } from "./look-knobs";
 import { derivedFor, useVariantLooks } from "./use-variant-looks";
 import { MotionKnobs } from "./motion-knobs";
@@ -71,7 +71,6 @@ import { knobCustom, knobValue, lockedKnobs, modeOf } from "./look-knobs-model";
 import { ThemeLookCard } from "./theme-look-card";
 import { ThemeMenu, type ThemeMenuRequest } from "./theme-menu";
 import { ThemeBasicsRows } from "./theme-basics";
-import { SAMPLE_PRESET_GROUPS } from "@/lib/screen-templates/sample-presets";
 import { ThemeBrowse } from "./theme-browse";
 import type { BrowseItem } from "./theme-browse-model";
 import { previewOrder, type PreviewItem } from "./theme-live-preview-model";
@@ -91,7 +90,6 @@ import { burnInOf, packParts, protectionMissing, protectionText } from "./theme-
 import { BurnInRow } from "./theme-parts";
 import { ColourRoles } from "./theme-roles";
 import { useImportedPacks } from "./use-imported-packs";
-import { usePackWithFonts } from "./use-pack-fonts";
 import type { PackImporterHandle } from "./user-packs";
 
 const UserPacks = lazy(() => import("./user-packs"));
@@ -144,8 +142,6 @@ interface ThemeEditorProps {
 }
 
 const FONTS = FONT_CATALOG.map((f) => ({ value: f.id, label: f.label }));
-
-const SAMPLES = SAMPLE_PRESET_GROUPS.flatMap((g) => g.presets);
 
 /** Customise is the page; Browse is a view the header's Browse themes opens (Back to Customise returns). */
 type ThemeView = "customise" | "browse";
@@ -235,8 +231,7 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
   useEffect(() => {
     void import("@/lib/screen-templates/template-presets").then((m) => setTemplates(m.THEME_LIST_GROUPS));
   }, []);
-  // The sample themes are Looks of the gallery: the template looks list only the templates' own.
-  const rows = useMemo(() => (templates ? templateThemeRows(templates.filter((g) => !g.id.startsWith("look-"))) : undefined), [templates]);
+  const rows = useMemo(() => (templates ? templateThemeRows(templates) : undefined), [templates]);
   const templatePresets = useMemo(() => templates?.flatMap((g) => g.presets) ?? [], [templates]);
   const templatePalettes = useMemo(() => themePalettes(templatePresets), [templatePresets]);
 
@@ -348,7 +343,7 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
   // The theme the level shows (unknown ids draw Classic), and its name.
   const lookId = lookIdOf(appearance);
   const lookName = lookNameOf(lookId);
-  const pack = usePackWithFonts(lookId);
+  const pack = usePack(lookId);
   const [look, setLook] = useState<Look>();
   useEffect(() => {
     let live = true;
@@ -359,7 +354,10 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
   }, [lookId]);
 
   // The theme applied here, where else it is used, and what changed since (the card, the Update bar, the chips).
-  const state = themeState(config, target, templatePresets);
+  // an installed pack's pick is a theme to Reset to, as a template's is (the pack presets Browse applies)
+  const packPresets = useMemo(() => imported.packs.map((k) => lookPreset({ id: k.id, name: k.name, description: "" })), [imported.packs]);
+  const knownPresets = useMemo(() => [...templatePresets, ...packPresets], [templatePresets, packPresets]);
+  const state = themeState(config, target, knownPresets);
   const uses = state.applied ? themeUses(config, state.applied.id) : [];
   const others = otherUses(uses, target);
   const kind = cardKind(state);
@@ -436,7 +434,7 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
     setDrill("main");
     show(appliedToScreensToast(item.name, config.profiles.length, p.keepBackground));
   };
-  const order = useMemo(() => previewOrder(presets.presets, imported.packs, GALLERY_IDS, SAMPLES), [presets.presets, imported.packs]);
+  const order = useMemo(() => previewOrder(presets.presets, imported.packs, GALLERY_IDS), [presets.presets, imported.packs]);
   // A card picked (or hovered) is drawn without applying it: the config as Apply would leave it.
   const live = useThemeLivePreview({ config, at, keepBackground: keep, order, onApply: applyLive });
   const itemOf = (i: BrowseItem): PreviewItem => ({ id: i.id, name: i.name, preset: i.preset, look: i.kind !== "saved" });

@@ -1,7 +1,7 @@
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
-import { PACK_STYLES } from "../../tools/qa/pack-styles.mjs";
+import { PACK_STYLES } from "../fixtures/packs/sample/styles.mjs";
 import { measurePack, readMaskImages, renderRefusals } from "../../src/looks/pack-render-measures";
-import { expect, test } from "./fixtures";
+import { expect, installSamplePack, test } from "./fixtures";
 
 // The shape measures of the render check: what a pack's clip-path, mask-image and ::before/::after do to the text and the card, read from
 // what the browser drew. The sheet goes straight into the page as a `<style data-pack>` (the attribute the bare twin switches off), so
@@ -22,6 +22,8 @@ const SLOW = 360_000;
 let qa: Scratch;
 test.beforeAll(async () => {
   qa = await startScratch({ env: { DASHBOARD_DEBUG: "1" } });
+  // the app ships no pack: each sample pack (tests/fixtures/packs/sample) is a user pack of this server
+  for (const id of Object.keys(PACK_STYLES)) await installSamplePack(qa.base, id);
 });
 test.afterAll(() => qa.stop());
 

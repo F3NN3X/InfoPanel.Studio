@@ -7,6 +7,7 @@ import { InheritDot } from "@/components/ui/setting-row";
 import { onRovingKeyDown } from "@/lib/roving";
 import { loadLook } from "@/looks";
 import { resolveVariants, type ResolvedVariant } from "@/looks/look";
+import { usePack } from "@/looks/pack";
 import type { Appearance } from "@/lib/style-resolve";
 import { cn } from "@/lib/utils";
 import type { ModuleSettings } from "@/modules/types";
@@ -129,13 +130,18 @@ export const VARIANT_SEGMENTS = 3;
 /** The dropdown's value for the theme's own (an option value is never empty). */
 const OWN = "own";
 
-/** The modes a theme supports (its `modes.supported`) and its variants; none while it loads. */
+/** The modes a theme supports (its `modes.supported`) and its variants; none while it loads. A pack's come with the pack (its look.json). */
 function useLookInfo(lookId: unknown): LookInfo {
   const [info, setInfo] = useState<LookInfo>(NO_INFO);
+  const pack = usePack(typeof lookId === "string" ? lookId : undefined);
   useEffect(() => {
     let live = true;
     // The previous theme's modes don't stand while this one loads (a click would write against the wrong native mode).
     setInfo(NO_INFO);
+    if (pack) {
+      setInfo({ modes: pack.look.modes.supported, variants: resolveVariants(pack.look) });
+      return;
+    }
     loadLook(typeof lookId === "string" ? lookId : "classic").then(
       (look) => live && setInfo(look ? { modes: look.modes.supported, variants: resolveVariants(look) } : NO_INFO),
       () => live && setInfo(NO_INFO)
@@ -143,7 +149,7 @@ function useLookInfo(lookId: unknown): LookInfo {
     return () => {
       live = false;
     };
-  }, [lookId]);
+  }, [lookId, pack]);
   return info;
 }
 

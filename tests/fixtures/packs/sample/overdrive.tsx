@@ -1,6 +1,6 @@
 // Overdrive (P11): yellow chamfered cards (the cut is the card material's clip, 12 px, under the 20 px cap), an angled label bar, cyan numerals with the chromatic fringe and a red grid scene.
-import type { Look } from "../look";
-import { builtPack, packFiles, type PackMeta } from "../pack-assets";
+import type { Look } from "@/looks/look";
+import { builtPack, packFiles, type PackMeta } from "@/looks/pack-assets";
 import look from "./overdrive/look.json";
 import icons from "./overdrive/icons.json";
 import meta from "./overdrive/pack.json";

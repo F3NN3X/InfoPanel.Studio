@@ -1,7 +1,8 @@
-// What a built-in pack needs from the bundler (P10): where its files are served from, and its fonts. The pack's files sit in
-// `src/looks/packs/<id>/assets/`; Vite hashes each name but keeps them in one folder, so the pack names them relative to
-// that folder (`base` + file name), which the loader checks like any pack path (G4). Fonts load here, with app code, from
-// the pack's own subset woff2 files: no stylesheet to lint and no request to a font host (D23).
+// What a pack in the bundle needs from the bundler (P10): where its files are served from, and its fonts. No pack ships with
+// the app; tests and the dev fixtures bring theirs (`registerPack`, pack-load.ts) with its files in `<id>/assets/` beside it.
+// Vite hashes each name but keeps them in one folder, so the pack names them relative to that folder (`base` + file name),
+// which the loader checks like any pack path (G4). Fonts load here, with app code, from the pack's own subset woff2 files:
+// no stylesheet to lint and no request to a font host (D23). `addPackFonts` and `stageChrome` serve the user packs too.
 
 import type { ScreenTemplate } from "@/lib/screen-templates/kit";
 import type { PackEffect, SizeClass } from "./effects";
@@ -51,7 +52,7 @@ export function addPackFonts(files: PackFiles, fonts: readonly PackFont[]): Font
   return added;
 }
 
-/** The `pack.json` of a built-in pack: what the gallery, the loader and the budget check read (spec 03, Pack format). */
+/** The `pack.json` of a pack in the bundle: what the loader reads (spec 03, Pack format). */
 export interface PackMeta {
   id: string;
   name: string;
@@ -69,14 +70,14 @@ export interface PackMeta {
   ornaments?: PackOrnament[];
   /** The text and card effects the app draws (L117). */
   motion?: PackMotion;
-  /** The effect script, a `.js` file of the pack's assets: it ships in the app bundle (pack-script/builtin.ts), never as a served file. */
+  /** The effect script, a `.js` file of the pack's assets (a pack in the bundle runs none: only a user pack's or a theme package's script is served). */
   script?: { file: string };
 }
 
 /** A stage's grid and screen chrome, only where the pack declares them (a pack without either keeps the stage it had). */
 export const stageChrome = (stage: { grid?: StageGrid; chrome?: StageChrome }): { grid?: StageGrid; chrome?: StageChrome } => ({ ...(stage.grid ? { grid: stage.grid } : null), ...(stage.chrome ? { chrome: stage.chrome } : null) });
 
-/** A built-in pack from its files: `look.json` and `pack.json` as data, the bundler's urls for its assets, and the parts that are code. */
+/** A pack in the bundle from its files: `look.json` and `pack.json` as data, the bundler's urls for its assets, and the parts that are code. */
 export function builtPack(meta: PackMeta, look: Look, files: PackFiles, parts: { css: string; slots: PackSlots; templates?: ScreenTemplate[] }): Pack {
   addPackFonts(files, meta.fonts);
   const served = (name: string) => files.names[name] ?? name;

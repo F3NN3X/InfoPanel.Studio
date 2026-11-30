@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { PACK_STYLES } from "../../tools/qa/pack-styles.mjs";
-import { expect, manifest, settled, test } from "./fixtures";
+import { PACK_STYLES } from "../fixtures/packs/sample/styles.mjs";
+import { expect, installSamplePacksNamed, manifest, settled, test } from "./fixtures";
 
 // A worn pack draws its own faces on the numerals and the labels (ledger L80): an inline font-family from the look's Font
 // would beat the pack's `[data-part="num"]` rule, and the earlier checks (a selector matches, a face ships) could not tell.
@@ -13,7 +13,8 @@ const FACES: Record<keyof typeof PACK_STYLES, { num: string; label: string }> = 
   "neon-stripe": { num: "pack-neon-display", label: "pack-neon-mono" },
   overdrive: { num: "pack-overdrive-mono", label: "pack-overdrive" },
   "swiss-mono": { num: "pack-swiss-display", label: "pack-swiss" },
-  holo: { num: "pack-holo", label: "pack-holo" },
+  // as a user pack, the loader's font rule puts the Look's display face on the numerals (look.json `fonts.display`)
+  holo: { num: "pack-holo-display", label: "pack-holo" },
   "night-glow": { num: "pack-night-glow", label: "pack-night-glow" },
   paper: { num: "pack-paper", label: "pack-paper" },
   "classy-black": { num: "pack-classy-num", label: "pack-classy" },
@@ -30,6 +31,7 @@ for (const id of Object.keys(PACK_STYLES) as (keyof typeof PACK_STYLES)[]) {
     // the template Fonts a sample theme or a screen template sets must not reach a worn pack: wear it with a Font chosen
     stored.profiles = stored.profiles.map((p: object) => ({ ...p, widgetTheme: { values: { ...PACK_STYLES[id], font: "mono" } } }));
     fs.writeFileSync(file, JSON.stringify(stored));
+    await installSamplePacksNamed(scratch.base, stored);
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(`${scratch.base}/?kiosk=1&profile=${heavy}`);
     await expect(page.locator(manifest.kioskZoneSelector)).toHaveCount(manifest.zones.heavy.length);

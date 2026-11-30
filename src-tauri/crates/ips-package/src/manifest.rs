@@ -290,7 +290,7 @@ fn is_package_id(kind: Kind, id: &str) -> bool {
         .is_some_and(|(publisher, name)| is_slug(publisher, 32) && is_slug(name, 48))
 }
 
-/// A bundled package's id: what the app's built-ins use today (`Clock`, `SensorValue`; `classic`, `cyberspec`).
+/// A bundled package's id: what the app's built-ins use today (`Clock`, `SensorValue`; `classic`).
 fn is_bundled_id(kind: Kind, id: &str) -> bool {
     match kind {
         Kind::Widget => {

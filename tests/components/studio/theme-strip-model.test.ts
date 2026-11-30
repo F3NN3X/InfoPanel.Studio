@@ -1,13 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { lookPreset } from "@/components/studio/look-gallery-model";
 import type { PreviewItem } from "@/components/studio/theme-live-preview-model";
 import { stripItems } from "@/components/studio/theme-strip-model";
 import type { AppearancePreset } from "@/lib/appearance-presets";
+import { registerSamplePacks, unregisterSamplePacks } from "../../fixtures/packs/sample";
+
+// the sample packs (test data: the app ships none) stand in for the packs this file draws
+beforeAll(() => registerSamplePacks());
+afterAll(() => unregisterSamplePacks());
 
 const look = (id: string): PreviewItem => ({ id, name: id, preset: lookPreset({ id, name: id, description: "" }), look: true });
 const savedTheme = (id: string): PreviewItem => ({ id, name: id, preset: { id, name: id } as AppearancePreset, look: false });
 
-// Browse's order, as `previewOrder` gives it: saved, imported packs, built-in packs, plain.
+// Browse's order, as `previewOrder` gives it: saved, imported packs, packs in the bundle (the sample packs), plain.
 const order = [savedTheme("mine"), look("harbour"), look("field-kit"), look("cyberspec"), look("classic"), look("ink")];
 const ids = (list: { id: string }[]) => list.map((i) => i.id);
 

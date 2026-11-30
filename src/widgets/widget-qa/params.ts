@@ -30,7 +30,7 @@ export interface QaState {
   /** Only the widgets with redesign notes (`notes.json`). */
   noted: boolean;
   /**
-   * The Look the page wears as a screen does (`theme.tsx`): its id (Classic, a skin, a sample, a built-in or imported pack) set on
+   * The Look the page wears as a screen does (`theme.tsx`): its id (Classic, a skin, or a user pack or theme package the server holds) set on
    * the screen's theme level, so the widgets resolve it as the kiosk's do, with the pack's stage and script on the page. Unset: none.
    */
   look: string;
@@ -136,7 +136,7 @@ export function frameRef(s: QaState, module: string, key: string, base: string):
   return { text: `${module} ${key} (${frameLook(s)})\n${url}`, url };
 }
 
-/** What a frame is drawn in, as a reference names it: "cell 110, skin default, look cyberspec/crimson". */
+/** What a frame is drawn in, as a reference names it: "cell 110, skin default, look theme.f3nn3x.cyberspec/crimson". */
 export function frameLook(s: QaState): string {
   const worn = s.look ? [`look ${s.look}${s.lookVariant ? `/${s.lookVariant}` : ""}`, ...(s.fx ? [`fx ${s.fx}`] : [])] : [];
   return [`cell ${s.cell}`, `skin ${s.skin || "default"}`, ...LOOK_KEYS.filter((k) => k !== "skin" && s[k]).map((k) => `${k} ${s[k]}`), ...worn, ...(s.data === "fixtures" ? [] : [`${s.data} data`])].join(", ");

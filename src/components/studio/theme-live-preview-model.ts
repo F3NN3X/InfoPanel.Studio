@@ -2,7 +2,7 @@ import type { AppearancePreset } from "@/lib/appearance-presets";
 import type { PreviewScope, ThemePreview } from "@/lib/theme-preview";
 import { LOOK_IDS } from "@/looks/ids";
 import { PACK_IDS } from "@/looks/pack";
-import { lookName, lookPreset, lookPresetId } from "./look-gallery-model";
+import { lookName, lookPreset } from "./look-gallery-model";
 import type { ThemeAt } from "./theme-cards";
 
 /**
@@ -37,12 +37,11 @@ export const PREVIEW_KIOSKS_KEY = "studio.theme.previewKiosks";
 export function previewOrder(
   saved: readonly AppearancePreset[],
   packs: readonly { id: string; name: string }[],
-  galleryIds: readonly string[],
-  samples: readonly AppearancePreset[]
+  galleryIds: readonly string[]
 ): PreviewItem[] {
   const gallery = galleryIds.map((id): PreviewItem => {
     const name = lookName(id);
-    return { id, name, preset: lookPreset({ id, name, description: "" }, samples.find((p) => p.id === lookPresetId(id))), look: true };
+    return { id, name, preset: lookPreset({ id, name, description: "" }), look: true };
   });
   return [
     ...saved.map((p): PreviewItem => ({ id: p.id, name: p.name, preset: p, look: false })),

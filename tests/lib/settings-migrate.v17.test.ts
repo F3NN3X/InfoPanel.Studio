@@ -1,23 +1,52 @@
 // Config v17 (D6): the skins are Looks, and each level stores one `lookId` plus the values over it. Each case loads a
 // v16 config through `upgradeConfig`, as the app does. What v16 drew is read off the stored v16 config by a small
 // resolver of its own (`v16Skin`); every other value must resolve as `mergeConfig` reads the same file.
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { upgradeConfig } from "@/lib/config-upgrade";
 import type { AppearancePreset } from "@/lib/appearance-presets";
 import { CONFIG_VERSION, mergeConfig, readConfig, type DashboardConfig, type MonitorProfile, type Placement, type StoredConfig } from "@/lib/layout";
 import { lookOfStoredSkin, migrateLooksV17 } from "@/lib/look-migrate";
-import { samplePreset } from "@/lib/screen-templates/sample-presets";
+import { theme as themeTokens } from "@/lib/screen-templates/designs/ports";
 import { applyThemeToLevel, themeState } from "@/lib/theme-apply";
 import { appearanceOf, resolveWith } from "@/lib/style-resolve";
 import { lookIdOf, withoutOwnCard } from "@/lib/theme-model";
 import { SKIN_LOOK_IDS } from "@/looks/ids";
 import { lookLayers } from "@/looks/sample-cards";
-import { SAMPLE_THEMES } from "@/looks/sample-themes";
+import { forgetSamplePacks, wearSamplePacks } from "../fixtures/packs/sample";
 import { skinOfLook } from "@/widgets/core/theme";
 import type { ModuleSettings } from "@/modules/types";
 
-const TERM = SAMPLE_THEMES.find((t) => t.id === "term")!;
-const PAPER = SAMPLE_THEMES.find((t) => t.id === "paper")!;
+/** Two of the sample themes a v16 build shipped (Term, Paper; no longer in the app), as their built-in presets were then. */
+interface OldTheme {
+  id: string;
+  name: string;
+  blurb: string;
+  colours: { bg: string; fg: string; card: string; sub: string; line: string };
+  radius: number;
+  style: ModuleSettings;
+  page: { type: "color"; color: string };
+}
+const TERM: OldTheme = {
+  id: "term", name: "Term", blurb: "Phosphor green on black, scanlines, a green hairline, glowing text",
+  colours: { bg: "#0A0D0A", fg: "#C6FFBA", card: "#0A0D0A", sub: "#6FA463", line: "#1C3A17" }, radius: 0.125,
+  style: { surface: "look-term", accent: "#8BE37A", textColor: "#8BE37A", mutedColor: "#6FA463", font: "mono", numGlow: "soft" },
+  page: { type: "color", color: "#0A0D0A" },
+};
+const PAPER: OldTheme = {
+  id: "paper", name: "Paper", blurb: "White cards with a warm hairline on an off-white page, purple accent",
+  colours: { bg: "#FFFFFF", fg: "#1F1B2E", card: "#FFFFFF", sub: "#6B6578", line: "#ECE7F7" }, radius: 0.875,
+  style: { surface: "look-paper", accent: "#5B3FD4", textColor: "#1F1B2E", mutedColor: "#6B6578", warn: "#A14A00", font: "auto" },
+  page: { type: "color", color: "#F4F1EC" },
+};
+/** The preset an old sample theme was (`builtin:look-<id>`): its tokens, radius, its Look, card and colours, and its page. */
+const samplePreset = (t: OldTheme): AppearancePreset => ({
+  id: `builtin:look-${t.id}`, name: t.name, description: t.blurb, theme: themeTokens(t.colours), radius: t.radius, style: { lookId: t.id, ...t.style }, background: { ...t.page },
+});
+// Term and Paper no longer ship: the screens that applied them wear the sample packs (test fixtures) as user packs, so their
+// Look layers are there as the sample Looks' were.
+beforeAll(() => wearSamplePacks(["term", "paper"]));
+afterAll(() => forgetSamplePacks(["term", "paper"]));
+
 const SKINS = [undefined, "auto", "default", "nope", "tui"];
 const SURFACES = ["glass", "look-term", "auto"];
 
@@ -184,7 +213,8 @@ describe("v17: a sample theme names its Look (L32)", () => {
     expect(withoutOwnCard(byId(now, "s").widgetTheme!.values!)).toEqual(p.widgetTheme?.values);
     expect(withoutOwnCard(byId(now, "s").appliedTheme!.values!)).toEqual(p.appliedTheme?.values);
     const loaded = load(stored);
-    expect(drawn(loaded)).toEqual(drawnByV16(stored));
+    // every value v16 drew is drawn; the pack's Look layer may add its status colours, which the old sample Look's did not set
+    expect(drawn(loaded)).toMatchObject(drawnByV16(stored));
     expect(themeState(loaded, { kind: "profile", profileId: "s" }).changed).toEqual([]);
   });
 

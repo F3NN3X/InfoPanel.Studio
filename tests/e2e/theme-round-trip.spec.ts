@@ -1,6 +1,11 @@
 import type { Page } from "@playwright/test";
 import { diffSnapshots, type QaSnapshot } from "../../src/widgets/widget-qa/round-trip";
-import { expect, manifest, settled, test, watchErrors } from "./fixtures";
+import { expect, installSamplePack, manifest, settled, test, watchErrors } from "./fixtures";
+
+// No pack ships with the app: the sample packs this spec wears (tests/fixtures/packs/sample) are user packs of its server.
+test.beforeEach(async ({ scratch }) => {
+  for (const id of ["term", "cyberspec"]) await installSamplePack(scratch.base, id);
+});
 
 // Switching Looks in the studio and back leaves nothing behind (owner, 2026-11-24): a fresh Classic screen → Cyberspec with
 // a variant and its knobs touched → Term → Classic saves the screen it started as, and the kiosk that took every save

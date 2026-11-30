@@ -1,7 +1,7 @@
 // Field Kit (P10): cream paper cards under a dark ink tab, on a dark scene with contour lines and a hazard strip. The yellow is
 // for chips and strips only (1.37:1 on the cream); text and numerals use the ink and the dark amber accent.
-import type { Look } from "../look";
-import { builtPack, packFiles, type PackMeta } from "../pack-assets";
+import type { Look } from "@/looks/look";
+import { builtPack, packFiles, type PackMeta } from "@/looks/pack-assets";
 import look from "./field-kit/look.json";
 import icons from "./field-kit/icons.json";
 import meta from "./field-kit/pack.json";

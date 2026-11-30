@@ -1,5 +1,10 @@
 import type { Page } from "@playwright/test";
-import { expect, manifest, test, watchErrors } from "./fixtures";
+import { expect, installSamplePack, manifest, test, watchErrors } from "./fixtures";
+
+// No pack ships with the app: the sample packs this spec wears (tests/fixtures/packs/sample) are user packs of its server.
+test.beforeEach(async ({ scratch }) => {
+  for (const id of ["term"]) await installSamplePack(scratch.base, id);
+});
 
 // The theme strip under Theme's preview, and the theme favourites: a click previews, Enter applies (Undo takes it back),
 // the arrows walk the cards; a star puts a theme first in the strip and under Browse > Favourites, survives a reload (the

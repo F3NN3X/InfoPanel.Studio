@@ -1,7 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadPack } from "@/looks/pack-load";
 import type { Pack } from "@/looks/pack";
 import { layoutNames, packParts } from "@/components/studio/theme-pack-model";
+import { registerSamplePacks, unregisterSamplePacks } from "../../fixtures/packs/sample";
+
+// the sample packs (test data: the app ships none) stand in for the packs this file draws
+beforeAll(() => registerSamplePacks());
+afterAll(() => unregisterSamplePacks());
 
 // Theme's "In this theme": the layouts a pack's Look names (look.json `layouts`) are a part of their own, by the kind's and the layout's names.
 describe("the widget layouts part", () => {

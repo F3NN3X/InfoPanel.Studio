@@ -15,7 +15,7 @@ const BLOCKS = [...DOC.matchAll(/^```(\w+)([^\n]*)\n([\s\S]*?)^```$/gm)].map(([,
 const of = (kind: string) => BLOCKS.filter((b) => b.kind === kind).map((b) => b.body);
 const KINDS = ["json pack.json", "json look.json", "css user", "css built-in", "js fx.js"];
 
-const CYBERSPEC = readPackDir("src/looks/packs/cyberspec", /\.tsx?$/) as PackSource;
+const CYBERSPEC = readPackDir("tests/fixtures/packs/sample/cyberspec", /\.tsx?$/) as PackSource;
 const enc = (s: string) => new TextEncoder().encode(s);
 const asFile = (path: string, text: string): PackFile => ({ path, size: enc(text).length, bytes: enc(text) });
 const errors = (src: PackSource, source: "user" | "builtin" = "user") => validatePack(src, { source }).filter((i) => i.severity === "error");

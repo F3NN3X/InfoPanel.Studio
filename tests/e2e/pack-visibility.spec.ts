@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
-import { PACK_STYLES } from "../../tools/qa/pack-styles.mjs";
+import { PACK_STYLES } from "../fixtures/packs/sample/styles.mjs";
 import { type MeasureOptions, measurePack, readMaskImages } from "../../src/looks/pack-render-measures";
-import { expect, manifest, settled, test, watchErrors } from "./fixtures";
+import { expect, installSamplePacksNamed, manifest, settled, test, watchErrors } from "./fixtures";
 
-// A built-in pack paints with CSS, layers and effects that could hide what a widget shows (ledger L71, spec Readability): this
+// A pack (here each sample pack, tests/fixtures/packs/sample, installed as a user pack: the app ships none) paints with CSS, layers and effects that could hide what a widget shows (ledger L71, spec Readability): this
 // opens the kiosk with each pack worn and reads what the browser drew. The overlay stays under its alpha cap, nothing the
 // pack draws is click-blocking, the text and the marks of every card are effectively visible (opacity down the tree at least
 // 0.5, a colour that is not transparent) and every gauge's value mark is painted, unlike its track and with contrast against the card (a ring's arc, a bar's lit cells). Wearing a pack makes no request to a font host (D23). A user pack's CSS gets the same measures at import, in the studio's render check (`measurePack` is the one reader, L94).
@@ -29,6 +29,7 @@ for (const id of Object.keys(PACK_STYLES)) {
     const reserve = !!process.env.PACK_SHOTS;
     stored.profiles = stored.profiles.map((p: { island?: object }) => ({ ...p, ...(reserve && p.island ? { island: { ...p.island, reserve: true } } : null), widgetTheme: { values: PACK_STYLES[id as keyof typeof PACK_STYLES] } }));
     fs.writeFileSync(file, JSON.stringify(stored));
+    await installSamplePacksNamed(scratch.base, stored);
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(`${scratch.base}/?kiosk=1&profile=${heavy}`);
     await expect(page.locator(manifest.kioskZoneSelector)).toHaveCount(manifest.zones.heavy.length);
@@ -61,6 +62,7 @@ for (const id of Object.keys(PACK_STYLES)) {
     const stored = JSON.parse(fs.readFileSync(file, "utf8"));
     stored.profiles = stored.profiles.map((p: { island?: object }) => ({ ...p, island: p.island && { ...p.island, reserve: true }, widgetTheme: { values: PACK_STYLES[id as keyof typeof PACK_STYLES] } }));
     fs.writeFileSync(file, JSON.stringify(stored));
+    await installSamplePacksNamed(scratch.base, stored);
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(`${scratch.base}/?kiosk=1&profile=${heavy}`);
     await expect(page.locator(manifest.kioskZoneSelector)).toHaveCount(manifest.zones.heavy.length);
@@ -78,14 +80,16 @@ for (const id of Object.keys(PACK_STYLES)) {
 
 // L69: layers per page. The compositor's own count needs a browser trace, so this counts what makes a layer by its CSS reasons (will-change on
 // transform, opacity or filter; backdrop-filter; fixed position; 3D transform; canvas and video; a running animation) on the heavy screen.
-// The pack stays under its budget in tools/perf/budgets.json (`layersPerPage`: this count at the build that set it, plus 25 %).
-const budgets = JSON.parse(fs.readFileSync("tools/perf/budgets.json", "utf8")).packs ?? JSON.parse(fs.readFileSync("tools/perf/budgets.json", "utf8"));
+// The pack stays under its line here (`layersPerPage`: this count at the build that set it, plus 25 %; the lines were the built-in packs'
+// in tools/perf/budgets.json, kept here for the sample packs when the app stopped shipping them).
+const LAYERS_PER_PAGE: Record<string, number> = { "field-kit": 14, "tape-86": 16, term: 13, "neon-stripe": 13, overdrive: 12, "swiss-mono": 13, holo: 14, "night-glow": 19, paper: 13, "classy-black": 12, "liquid-glass": 20, "black-and-gold": 12, cyberspec: 17 };
 for (const id of Object.keys(PACK_STYLES)) {
   test(`the ${id} pack stays inside its layers-per-page budget`, async ({ page, scratch }) => {
     const file = path.join(scratch.dataDir, "config.json");
     const stored = JSON.parse(fs.readFileSync(file, "utf8"));
     stored.profiles = stored.profiles.map((p: object) => ({ ...p, widgetTheme: { values: PACK_STYLES[id as keyof typeof PACK_STYLES] } }));
     fs.writeFileSync(file, JSON.stringify(stored));
+    await installSamplePacksNamed(scratch.base, stored);
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(`${scratch.base}/?kiosk=1&profile=${heavy}`);
     await expect(page.locator(manifest.kioskZoneSelector)).toHaveCount(manifest.zones.heavy.length);
@@ -102,38 +106,17 @@ for (const id of Object.keys(PACK_STYLES)) {
       return n;
     });
     expect(layers).toBeGreaterThan(0);
-    expect(layers).toBeLessThanOrEqual(budgets[id].layersPerPage);
+    expect(layers).toBeLessThanOrEqual(LAYERS_PER_PAGE[id]);
   });
 }
 
-// Overdrive's chamfer clips two corners of every card. At Compact density (padding 4) the cut, as the browser resolves it, must stay
-// out of the content box: a point `pad` in from both edges of a corner is clipped when the cut is over twice the padding (P11a review M5).
-test("the overdrive chamfer stays inside the padding of every card at Compact density", async ({ page, scratch }) => {
-  const file = path.join(scratch.dataDir, "config.json");
-  const stored = JSON.parse(fs.readFileSync(file, "utf8"));
-  stored.profiles = stored.profiles.map((p: object) => ({ ...p, widgetTheme: { values: { ...PACK_STYLES.overdrive, padding: "4", gap: "4" } } }));
-  fs.writeFileSync(file, JSON.stringify(stored));
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto(`${scratch.base}/?kiosk=1&profile=${heavy}`);
-  await expect(page.locator(manifest.kioskZoneSelector)).toHaveCount(manifest.zones.heavy.length);
-  await expect(page.locator('[data-wp-tier][data-look="overdrive"]').first()).toBeAttached({ timeout: 10_000 });
-  await settled(page, manifest.kioskZoneSelector);
-  const cuts = await page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>("[data-look]")]
-      .map((el) => getComputedStyle(el).clipPath)
-      .filter((c) => c !== "none")
-      .map((c) => Number(/100% (\d+(?:\.\d+)?)px/.exec(c)?.[1] ?? Number.NaN)),
-  );
-  expect(cuts.length).toBeGreaterThan(0);
-  for (const cut of cuts) expect(cut).toBeLessThanOrEqual(2 * 4);
-});
-
-// P11b (Liquid Glass, the first Look with a real blur on by default): at most 8 backdrop layers a page (section 9.3), counted over every
-// element that draws one. The island and the alert layer take one each, so a card blurs in the first 6 zones; a card in the seventh zone or
+// P11b: at most 8 backdrop layers a page (section 9.3), counted over every element that draws one. Liquid Glass's card was the first with a
+// real blur on by default; it went with the sample cards when the app stopped shipping packs, so the rule is held here on a worn pack
+// (the Night Glow sample) with the app's own blurred card (`vibrancy`, the macOS skin's), which it limits the same way. The island and the alert layer take one each, so a card blurs in the first 6 zones; a card in the seventh zone or
 // later fills to its fallback alpha (0.90); the blurs inside a card (GlassPill, the info plates) are off. The studio canvas follows the kiosk.
 const BACKDROP_LIMIT = 8;
 const CARD_ZONES = 6;
-async function sixteenZones(scratch: { dataDir: string }, style: Record<string, unknown>) {
+async function sixteenZones(scratch: { dataDir: string; base: string }, style: Record<string, unknown>) {
   const file = path.join(scratch.dataDir, "config.json");
   const stored = JSON.parse(fs.readFileSync(file, "utf8"));
   const more = (p: { pages: { placements: { id: string; module: string }[] }[] }) =>
@@ -144,6 +127,7 @@ async function sixteenZones(scratch: { dataDir: string }, style: Record<string, 
     pages: p.pages.map((pg, n) => (n === 0 ? { ...pg, placements: [...pg.placements, ...more(p as never)] } : pg)),
   }));
   fs.writeFileSync(file, JSON.stringify(stored));
+  await installSamplePacksNamed(scratch.base, stored);
 }
 /** Every element on the page with a backdrop filter, and each card with its zone's place. */
 const readBackdrops = (page: import("@playwright/test").Page, zones: string) =>
@@ -161,26 +145,25 @@ const readBackdrops = (page: import("@playwright/test").Page, zones: string) =>
     return { layers, cards };
   }, zones);
 
-for (const id of ["liquid-glass", "night-glow"]) {
-  test(`a page of sixteen ${id} zones draws at most ${BACKDROP_LIMIT} backdrop layers: cards blur in the first ${CARD_ZONES} zones only`, async ({ page, scratch }) => {
-    await sixteenZones(scratch, PACK_STYLES[id]);
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto(`${scratch.base}/?kiosk=1&profile=${heavy}`);
-    await expect(page.locator(manifest.kioskZoneSelector)).toHaveCount(manifest.zones.heavy.length + 8);
-    await expect(page.locator(`[data-wp-tier][data-look="${id}"]`).first()).toBeAttached({ timeout: 10_000 });
-    await settled(page, manifest.kioskZoneSelector);
-    const { layers, cards } = await readBackdrops(page, "[data-page-grid] > *");
-    expect(layers).toBeLessThanOrEqual(BACKDROP_LIMIT);
-    const blurred = cards.filter((c) => c.blurred);
-    expect(blurred.length).toBeGreaterThan(0);
-    expect(blurred.map((c) => c.zone).every((z) => z <= CARD_ZONES)).toBe(true);
-    expect(blurred.length).toBe(cards.filter((c) => c.zone <= CARD_ZONES).length);
-    const rest = cards.filter((c) => c.zone > CARD_ZONES);
-    expect(rest.length).toBeGreaterThan(0);
-    expect(rest.filter((c) => c.blurred)).toEqual([]);
-    for (const c of rest) expect(Math.min(...c.alphas)).toBeGreaterThanOrEqual(0.9);
-  });
-}
+const BLURRED = { ...PACK_STYLES["night-glow"], surface: "vibrancy" };
+test(`a page of sixteen blurred Night Glow zones draws at most ${BACKDROP_LIMIT} backdrop layers: cards blur in the first ${CARD_ZONES} zones only`, async ({ page, scratch }) => {
+  await sixteenZones(scratch, BLURRED);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(`${scratch.base}/?kiosk=1&profile=${heavy}`);
+  await expect(page.locator(manifest.kioskZoneSelector)).toHaveCount(manifest.zones.heavy.length + 8);
+  await expect(page.locator("[data-wp-tier][data-mat-blur]").first()).toBeAttached({ timeout: 10_000 });
+  await settled(page, manifest.kioskZoneSelector);
+  const { layers, cards } = await readBackdrops(page, "[data-page-grid] > *");
+  expect(layers).toBeLessThanOrEqual(BACKDROP_LIMIT);
+  const blurred = cards.filter((c) => c.blurred);
+  expect(blurred.length).toBeGreaterThan(0);
+  expect(blurred.map((c) => c.zone).every((z) => z <= CARD_ZONES)).toBe(true);
+  expect(blurred.length).toBe(cards.filter((c) => c.zone <= CARD_ZONES).length);
+  const rest = cards.filter((c) => c.zone > CARD_ZONES);
+  expect(rest.length).toBeGreaterThan(0);
+  expect(rest.filter((c) => c.blurred)).toEqual([]);
+  for (const c of rest) expect(Math.min(...c.alphas)).toBeGreaterThanOrEqual(0.9);
+});
 
 // A pack whose cards do not blur is untouched by the limit: it has no blurred card to limit, and the rule draws nothing on it.
 test("a page of sixteen Term zones has no backdrop layer, so the limit changes nothing", async ({ page, scratch }) => {
@@ -194,12 +177,12 @@ test("a page of sixteen Term zones has no backdrop layer, so the limit changes n
   expect(layers).toBeLessThanOrEqual(1);
 });
 
-test("the studio canvas holds a page of sixteen Liquid Glass zones to the same limit", async ({ page, scratch }) => {
-  await sixteenZones(scratch, PACK_STYLES["liquid-glass"]);
+test("the studio canvas holds a page of sixteen blurred zones to the same limit", async ({ page, scratch }) => {
+  await sixteenZones(scratch, BLURRED);
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(`${scratch.base}/?studio=1&profile=${heavy}`);
   await page.getByRole("navigation", { name: "Studio views" }).getByRole("button", { name: /^Edit / }).click();
-  await expect(page.locator("[data-studio-page] [data-wp-tier][data-look=\"liquid-glass\"]").first()).toBeAttached({ timeout: 15_000 });
+  await expect(page.locator("[data-studio-page] [data-wp-tier][data-mat-blur]").first()).toBeAttached({ timeout: 15_000 });
   await expect.poll(() => page.locator("[data-studio-page] [data-zone-id]").count()).toBeGreaterThan(CARD_ZONES + 2);
   const { cards } = await readBackdrops(page, "[data-studio-page] [data-zone-id]");
   const blurred = cards.filter((c) => c.blurred);
@@ -208,16 +191,17 @@ test("the studio canvas holds a page of sixteen Liquid Glass zones to the same l
   expect(cards.filter((c) => c.zone > CARD_ZONES && c.blurred)).toEqual([]);
 });
 
-// The same page in lite mode, and with a card whose blur is off: a worn pack's blurred card has no backdrop filter at all (the cap is 0 and the
+// The same page in lite mode, and with a card whose blur is off: a blurred card has no backdrop filter at all (the cap is 0 and the
 // filter is `none`, not `blur(0)`, which keeps a backdrop layer) and fills to the fallback alpha (0.90), so its text keeps the contrast the blur was to give.
-test("Liquid Glass in lite mode draws no backdrop filter and fills its card to the fallback alpha", async ({ page, scratch }) => {
+test("a blurred card in lite mode draws no backdrop filter and fills to the fallback alpha", async ({ page, scratch }) => {
   const file = path.join(scratch.dataDir, "config.json");
   const stored = JSON.parse(fs.readFileSync(file, "utf8"));
-  stored.profiles = stored.profiles.map((p: object) => ({ ...p, widgetTheme: { values: PACK_STYLES["liquid-glass"] } }));
+  stored.profiles = stored.profiles.map((p: object) => ({ ...p, widgetTheme: { values: BLURRED } }));
   fs.writeFileSync(file, JSON.stringify(stored));
+  await installSamplePacksNamed(scratch.base, stored);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`${scratch.base}/?kiosk=1&profile=${heavy}`);
-  await expect(page.locator('[data-wp-tier][data-look="liquid-glass"]').first()).toBeAttached({ timeout: 10_000 });
+  await expect(page.locator("[data-wp-tier][data-mat-blur]").first()).toBeAttached({ timeout: 10_000 });
   await settled(page, manifest.kioskZoneSelector);
   const read = () =>
     page.evaluate(() =>
@@ -244,6 +228,7 @@ for (const [id, surface] of [["paper", "rgb(255, 255, 255)"], ["night-glow", "rg
     const stored = JSON.parse(fs.readFileSync(file, "utf8"));
     stored.profiles = stored.profiles.map((p: { island?: object }) => ({ ...p, island: p.island && { ...p.island, tint: "black", opacity: 100, placement: "overlay" }, widgetTheme: { values: PACK_STYLES[id] } }));
     fs.writeFileSync(file, JSON.stringify(stored));
+    await installSamplePacksNamed(scratch.base, stored);
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(`${scratch.base}/?kiosk=1&profile=${heavy}`);
     await expect(page.locator(`[data-wp-tier][data-look="${id}"]`).first()).toBeAttached({ timeout: 10_000 });

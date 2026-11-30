@@ -24,7 +24,7 @@
 //
 // Writes need `X-Dashboard-Pack: 1` and come from this computer unless ALLOW_REMOTE_UPLOAD=1 (the asset store's rule).
 // The rollback switch: `USER_PACKS=off` turns the folder read and every route off (the list is empty, a file is 404, a write
-// 403), so the built-in packs are unaffected.
+// 403); Classic and the skins, which are not packs, are unaffected.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -65,7 +65,7 @@ const TEMP_PREFIX: &str = ".import-";
 const ASIDE_PREFIX: &str = ".import-old-";
 /// The length of the uuid that ends a set-aside name.
 const UUID_LEN: usize = 36;
-/// The files at the top of a pack folder, by name (`theme.json`: the theme package manifest the built-in packs carry, so a
+/// The files at the top of a pack folder, by name (`theme.json`: the theme package manifest a theme package and the old built-in packs carry, so a
 /// pack copied from one stays a pack).
 const ROOT_FILES: [&str; 10] = [
     "theme.json",
@@ -891,6 +891,10 @@ fn serve_file(app: &App, req: &Req, id: &str, file: &str) -> Response<Body> {
     // the loader asks for `pack.css` on this word, so a pack with none makes no request that fails
     if file == "pack.json" && path.with_file_name(CSS_FILE).is_file() {
         reply.headers_mut().insert("X-Pack-Css", HeaderValue::from_static("1"));
+    }
+    // and for `icons.json` on this one: a pack with no icons makes no request that fails either
+    if file == "pack.json" && path.with_file_name("icons.json").is_file() {
+        reply.headers_mut().insert("X-Pack-Icons", HeaderValue::from_static("1"));
     }
     reply
 }

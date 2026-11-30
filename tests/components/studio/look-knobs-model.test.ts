@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   cornerStep,
   densityOf,
@@ -16,7 +16,11 @@ import {
 } from "@/components/studio/look-knobs-model";
 import { scopeLookValues } from "@/components/studio/theme-editor-model";
 import { lookLayers } from "@/looks/sample-cards";
-import { registerSampleCards } from "@/looks/sample-materials";
+import { forgetSamplePacks, wearSamplePacks } from "../../fixtures/packs/sample";
+
+// the sample packs' cards and Look layers (test data: the app ships no pack)
+beforeAll(() => wearSamplePacks(["term", "paper"]));
+afterAll(() => forgetSamplePacks(["term", "paper"]));
 
 const term = { surface: "look-term", accent: "#8BE37A" };
 
@@ -30,7 +34,6 @@ describe("the Look knobs", () => {
   });
 
   it("compare with what the level shows without its own value, as the renderer resolves it", () => {
-    registerSampleCards();
     // A screen that applied Term before the Look layer stores every value of it: none of them is Custom.
     const copy = { lookId: "term", ...lookLayers.term };
     expect(knobCustom(scopeLookValues({ profile: { values: copy } }, "profile"), "accent")).toBe(false);

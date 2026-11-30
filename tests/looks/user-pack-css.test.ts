@@ -22,7 +22,7 @@ const CSS = '[data-part="num"] { color: #111; }';
 
 /** Field Kit's folder as the user's pack `mine`. */
 function folder(css?: string): PickedFile[] {
-  const src = readPackDir("src/looks/packs/field-kit", /\.tsx?$/);
+  const src = readPackDir("tests/fixtures/packs/sample/field-kit", /\.tsx?$/);
   const files = new Map<string, Uint8Array>(src.files.filter((f: Json) => f.path !== "pack.css").map((f: Json) => [f.path, f.bytes]));
   const pack = structuredClone(src.pack) as Json;
   const look = structuredClone(src.look) as Json;

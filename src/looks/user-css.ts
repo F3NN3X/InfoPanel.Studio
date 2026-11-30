@@ -1,4 +1,4 @@
-// The grammar of a user pack's CSS (L94): a reader that accepts only what it positively recognises. The built-in packs' rules
+// The grammar of a user pack's CSS (L94): a reader that accepts only what it positively recognises. The bundled packs' rules
 // (`lintPackCss`, the validator's `hiddenPaintIssues`) are a deny-list over free CSS, which cannot say what stays visible (decision
 // log, P12a fix round 1), so they are not what guards a user pack. This one is an allow-list: a selector is the documented `data-part`
 // slots (each may name its element, `span[data-part="status"]`) and the two plain combinators, optionally ending in `::before` or
@@ -57,6 +57,8 @@ const NUMBERS: Record<string, readonly [number, number]> = { opacity: [OPACITY_F
 /** Shadows stay at the box they belong to: a spread or a long offset paints over the neighbour, which no measure can see. */
 const SHADOW_OFFSET_MAX = 4;
 const SHADOW_BLUR_MAX = 12;
+/** The most shadows the card (or a pseudo-element) stacks: an edge ring, an inner line, a glow. */
+const SHADOWS_MAX = 4;
 /** Phase 2's properties (gate 0 §6), each read by its shape; the `PSEUDO_ONLY` ones on a `::before`/`::after` alone. */
 const SHAPED = /^(clip-path|(-webkit-)?mask(-image|-size|-repeat|-position)?|border(-(top|bottom)-(left|right))?-radius|border-image(-(width|outset))?|outline-offset|letter-spacing|text-transform|font-variant-numeric|transition(-(property|duration|delay|timing-function))?|transform(-origin)?|translate|rotate|scale|content|inset|top|right|bottom|left|width|height|border(-style)?)$/;
 /** What only the card or a pseudo-element may set on top of that: a border image. A clip goes on the `CLIPPABLE` boxes too, and
@@ -176,7 +178,8 @@ function shadowIssue(value: Token[], box: boolean, defined: Defined): string | u
   const counts = inset ? [2, 3, 4] : [2, 3];
   if (!colour || !counts.includes(lengths.length) || lengths.some((n) => n === undefined)) return `is not one shadow of x, y, an optional blur${inset ? ", an optional spread" : ""} and a colour`;
   const [x, y, blur = 0, spread = 0] = lengths as number[];
-  if (spread < 0 || spread > SHADOW_OFFSET_MAX) return `has a spread outside 0 to ${SHADOW_OFFSET_MAX} px`;
+  // an inset spread draws a line (positive) or pulls a glow in from the edge (negative): either stays inside the box
+  if (spread < -SHADOW_BLUR_MAX || spread > SHADOW_OFFSET_MAX) return `has a spread outside -${SHADOW_BLUR_MAX} to ${SHADOW_OFFSET_MAX} px`;
   if (Math.abs(x) > SHADOW_OFFSET_MAX || Math.abs(y) > SHADOW_OFFSET_MAX || blur < 0 || blur > SHADOW_BLUR_MAX) return `reaches past ${SHADOW_OFFSET_MAX} px of offset or ${SHADOW_BLUR_MAX} px of blur`;
   const read = readColour(colour);
   if (!read) return "does not end in a hex or rgb() colour or a var(--pack-*)";
@@ -216,6 +219,34 @@ const merged = (a: Lane, b: Lane): Lane => ({ slots: [...a.slots, ...b.slots], p
 const fileIssue = (url: string) => (isPackRelativeUrl(url) && !/[?#]/.test(url) ? undefined : `url ${url.slice(0, 40)} is not a file of the pack (a relative path, no query or fragment)`);
 
 /** A background or border image: `none`, one gradient, or one url() of a pack file, on the card or a pseudo-element only. */
+/** Words a background layer may follow its image with: where it sits, its size after a `/`, and how it repeats. */
+const LAYER_WORDS = new Set(["top", "bottom", "left", "right", "center", "no-repeat", "repeat", "repeat-x", "repeat-y", "space", "round", "cover", "contain", "auto"]);
+/** The most layers a card's (or a pseudo-element's) background holds: Holo's corner brackets are eight. */
+const LAYERS_MAX = 10;
+
+/** A layer's placement after its image: position words and lengths, a `/` and a size, a repeat; nothing else. */
+function placementOk(tokens: Token[]): boolean {
+  return tokens.every((t) => t.t === "ws" || (t.t === "delim" && t.v === "/") || (t.t === "ident" && LAYER_WORDS.has(t.v.toLowerCase())) || t.t === "percentage" || (t.t === "number" && t.n === 0) || (t.t === "dimension" && ["px", "em", "rem"].includes(String(t.unit))));
+}
+
+/**
+ * A layered background on the card or a pseudo-element: up to `LAYERS_MAX` layers, each a gradient or url() with an optional
+ * placement, the last one may be a colour instead. A part's background stays one layer (`imageIssue`).
+ */
+function layersIssue(text: string, value: Token[], lane: Lane, colour: ColourCheck, lengths: Map<string, Token[]>): string | undefined {
+  const layers = commaParts(value);
+  if (layers.length > LAYERS_MAX) return `${text} has ${layers.length} layers, at most ${LAYERS_MAX}`;
+  for (const [k, layer] of layers.entries()) {
+    const [head, ...placement] = words(layer);
+    if (!head) return `${text}: an empty layer`;
+    if (k === layers.length - 1 && placement.length === 0 && readColour(head)) continue;
+    if (!placementOk(placement.flat())) return `${text}: layer ${k + 1} is an image and its position, size and repeat only`;
+    const why = imageIssue(text, head, lane, colour, lengths, true);
+    if (why) return why;
+  }
+  return undefined;
+}
+
 function imageIssue(text: string, value: Token[], lane: Lane, colour: ColourCheck, lengths: Map<string, Token[]>, gradientAnywhere = false): string | undefined {
   const [w, ...rest] = words(value);
   if (rest.length || !w) return `${text} is not one gradient or url()`;
@@ -266,7 +297,7 @@ function declarationIssue({ name, value }: Declaration, lane: Lane, defined: Def
   if (colour) {
     if (colour.box && marked) return `${name} paints the box of ${marked}, which would hide the mark it draws`;
     const read = readColour(value);
-    if (!read && name === "background") return imageIssue(text, value, lane, stopColour(defined), defined.lengths);
+    if (!read && name === "background") return lane.cardOrPseudo && commaParts(value).length > 1 ? layersIssue(text, value, lane, stopColour(defined), defined.lengths) : imageIssue(text, value, lane, stopColour(defined), defined.lengths);
     if (!read) return `${text} is not a hex or rgb() colour or a var(--pack-*)`;
     const alpha = resolve(read, defined);
     if (typeof alpha === "string") return `${text}: ${alpha}`;
@@ -276,11 +307,18 @@ function declarationIssue({ name, value }: Declaration, lane: Lane, defined: Def
   if (range) return value.length === 1 && value[0].t === "number" && (value[0].n as number) >= range[0] && (value[0].n as number) <= range[1] ? undefined : `${text} is not a number from ${range[0]} to ${range[1]}`;
   if (name === "box-shadow" || name === "text-shadow") {
     if (name === "box-shadow" && marked) return `box-shadow paints the box of ${marked}, which would hide the mark it draws`;
-    const issue = shadowIssue(value, name === "box-shadow", defined);
-    return issue && `${text} ${issue}`;
+    // the card (or a pseudo-element) may stack a few shadows, an edge ring and a glow; a part, one
+    const shadows = commaParts(value);
+    const most = name === "box-shadow" && lane.cardOrPseudo ? SHADOWS_MAX : 1;
+    if (shadows.length > most) return `${text} has ${shadows.length} shadows, at most ${most} here`;
+    for (const one of shadows) {
+      const issue = shadowIssue(one, name === "box-shadow", defined);
+      if (issue) return `${text} ${issue}`;
+    }
+    return undefined;
   }
   // a gradient may paint any part (a mark's track too); a picture, the card or a pseudo-element only (imageIssue)
-  if (name === "background-image") return imageIssue(text, value, lane, stopColour(defined), defined.lengths, true);
+  if (name === "background-image") return lane.cardOrPseudo && commaParts(value).length > 1 ? layersIssue(text, value, lane, stopColour(defined), defined.lengths) : imageIssue(text, value, lane, stopColour(defined), defined.lengths, true);
   if (name === "border-image-source" || CARD_OR_PSEUDO.test(name)) {
     if (!lane.cardOrPseudo) return `property ${name} is set only on the card or a ::before or ::after`;
     if (name === "border-image-source") return imageIssue(text, value, lane, stopColour(defined), defined.lengths);

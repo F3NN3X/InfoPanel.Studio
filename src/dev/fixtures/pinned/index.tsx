@@ -1,4 +1,3 @@
-import { registerSampleCards } from "@/looks/sample-materials";
 import { installDemoStreams } from "@/widgets/widget-qa/demo-streams";
 import { FIXTURE_SIZES, isFixtureLook, isFixtureSize } from "./look";
 import { LookProvider, PanelStage } from "./stage";
@@ -6,14 +5,13 @@ import { SCENES, SCENE_NAMES, type SceneName } from "./states";
 import { EditorScreen, RailEditorScreen } from "./studio";
 
 /*
- * `?fixture=pinned/<state>&look=classic|paper&size=1024x600|1920x550`: the pinned layer's design states (brief §2), dev and
+ * `?fixture=pinned/<state>&look=classic|light&size=1024x600|1920x550`: the pinned layer's design states (brief §2), dev and
  * fixtures builds only (src/dev/fixtures/host.tsx). A panel state draws the panel at its exact size from the top left; the
  * two studio states draw Studio at 1440 × 900 with the panel in their canvas. `?fixture=pinned` lists them all.
  * The agents, mixer, now-playing and OBS widgets read the Widget QA page's demo streams, so no server is asked.
  */
 
 installDemoStreams();
-registerSampleCards();
 
 export const STUDIO_STATES = ["editor", "rail-editor"] as const;
 export const PINNED_STATES = [...SCENE_NAMES, ...STUDIO_STATES];
@@ -26,7 +24,7 @@ function Index() {
         {PINNED_STATES.map((s) => (
           <li key={s} className="flex gap-3">
             <span style={{ width: 192 }}>{s}</span>
-            {["classic", "paper"].flatMap((look) =>
+            {["classic", "light"].flatMap((look) =>
               Object.keys(FIXTURE_SIZES).map((size) => (
                 <a key={`${look}-${size}`} className="underline underline-offset-2" href={`?fixture=pinned/${s}&look=${look}&size=${size}`}>
                   {look} {size}

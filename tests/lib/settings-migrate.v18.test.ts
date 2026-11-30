@@ -1,16 +1,19 @@
 // Config v18 (L44): a level that names a sample Look no longer stores that Look's own card, so a page that stored the card
 // alone (the v16 card-only shape v17 kept) gets the Look layer. Each case loads a v17 config through `upgradeConfig`, as
 // the app does, and reads the result through the same resolution the kiosk uses.
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { upgradeConfig } from "@/lib/config-upgrade";
 import { CONFIG_VERSION, readConfig, type DashboardConfig, type StoredConfig } from "@/lib/layout";
 import { appearanceOf, resolveWith } from "@/lib/style-resolve";
 import { lookLayers } from "@/looks/sample-cards";
-import { registerSampleCards } from "@/looks/sample-materials";
-import { SAMPLE_LOOK_IDS } from "@/looks/ids";
+import { V17_SAMPLE_LOOK_IDS } from "@/lib/look-migrate";
 import type { ModuleSettings } from "@/modules/types";
+import { forgetSamplePacks, wearSamplePacks } from "../fixtures/packs/sample";
 
-beforeAll(registerSampleCards);
+// The sample Looks no longer ship: the step still reads the configs of then by their ids (V17_SAMPLE_LOOK_IDS), and the cases
+// that read what is drawn wear Term and Paper as user packs from the test fixtures, so their Look layers are there.
+beforeAll(() => wearSamplePacks(["term", "paper"]));
+afterAll(() => forgetSamplePacks(["term", "paper"]));
 
 const page = (id: string, values?: ModuleSettings, follow?: Record<string, boolean>, settings?: ModuleSettings) => ({
   id,
@@ -74,7 +77,7 @@ describe("v18: the stored card copies", () => {
     expect(out.stylePresets?.[0].settings).toEqual({ lookId: "term" });
   });
 
-  it.each(SAMPLE_LOOK_IDS)("%s: its own card goes, the same card under another Look and the user's other values stay", (id) => {
+  it.each(V17_SAMPLE_LOOK_IDS)("%s: its own card goes, the same card under another Look and the user's other values stay", (id) => {
     const out = load(
       v17([
         screen("s", { lookId: id, surface: `look-${id}`, surfaceOpacity: 80, blur: 12, accent: "#123456" }, [
@@ -103,7 +106,8 @@ describe("v18: what is drawn", () => {
   it("a page that stored the Look's card alone takes the Look's values, over its screen's, with its own opacity kept", () => {
     const term = lookLayers.term;
     const out = load(v17([screen("s", { accent: "#123456", font: "inter" }, [page("a", { lookId: "term", surface: "look-term", surfaceOpacity: 70 }, { skin: false, surface: false })])]));
-    expect(drawn(out, "s", "a")).toMatchObject({ lookId: "term", surface: "look-term", surfaceOpacity: 70, accent: term.accent, font: term.font });
+    // a pack's Look layer sets no font (its CSS does): the screen's stays
+    expect(drawn(out, "s", "a")).toMatchObject({ lookId: "term", surface: "look-term", surfaceOpacity: 70, accent: term.accent, warn: term.warn, font: "inter" });
   });
 
   it("a level that stored every value of its Look draws what it drew before", () => {

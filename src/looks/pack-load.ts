@@ -4,7 +4,7 @@
 import type { ScreenTemplate, ShapeClass, ShapeLayout } from "@/lib/screen-templates/kit";
 import { modules } from "@/modules";
 import { chromeOf, overlayCss } from "./chrome";
-import { LOOK_IDS } from "./ids";
+import { LOOK_IDS, registerUserLooks } from "./ids";
 import { iconSetIssues } from "./icon-set";
 import { setPackId, type Pack } from "./pack";
 import { lintPackCss, scopePackCss } from "./pack-css";
@@ -14,27 +14,27 @@ import PackStageLayers from "./pack-stage";
 import { isPackRelativeUrl, packCssIssues } from "./pack-urls";
 
 /**
- * Built-in packs by Look id: one import() each, so a pack is a chunk the entries never carry. Each is `packs/<id>.tsx` beside the
- * folder whose `theme.json` names it (`PACK_IDS`, pack.tsx); a test holds the two to the same ids.
+ * Packs in the bundle by Look id. None ships: every pack is a theme package or a user pack (`USER`). Tests and the dev
+ * fixtures bring theirs with `registerPack`.
  */
-export const BUILTIN: Record<string, () => Promise<{ default: Pack }>> = Object.fromEntries(
-  Object.entries(import.meta.glob<{ default: Pack }>("./packs/*.tsx")).map(([path, load]) => [path.slice("./packs/".length, -".tsx".length), load]),
-);
+export const BUILTIN: Record<string, () => Promise<{ default: Pack }>> = Object.create(null);
 
-/** Registers a pack source: how tests and the dev fixtures bring a pack that does not ship. Never called by the app. */
+/** Registers a pack source in the bundle, and its id as a Look: how tests and the dev fixtures bring a pack. Never called by the app. */
 export function registerPack(id: string, load: () => Promise<{ default: Pack }>): void {
   BUILTIN[id] = load;
+  registerUserLooks([id]);
   setPackId(id, true);
 }
 
 /** Takes a registered pack source out again (tests). */
 export function unregisterPack(id: string): void {
   delete BUILTIN[id];
+  registerUserLooks([id], false);
   setPackId(id, false);
   shared.delete(id);
 }
 
-/** User packs by id (P12b): sources the app data folder gave, kept apart from `BUILTIN` so no user pack can take a built-in's place. */
+/** User packs by id (P12b): sources the app data folder gave, kept apart from `BUILTIN` so no user pack can take a registered pack's place. */
 const USER: Record<string, () => Promise<{ default: Pack }>> = Object.create(null);
 /** Where each user source's CSS URLs point: `/api/packs/<id>/` for a user pack (the default), a theme package's folder in the package store. */
 const USER_BASE: Record<string, string> = Object.create(null);
@@ -68,7 +68,7 @@ export function unregisterUserPack(id: string): void {
 
 const MAX_TEMPLATES = 8;
 const BURN_INS: readonly string[] = ["static-safe", "needs-shift", "needs-dim"];
-/** A pack's id: a plain name (built-in and user packs), or a theme package's `theme.<publisher>.<name>` (docs/package-format.md). */
+/** A pack's id: a plain name (user packs and packs in the bundle), or a theme package's `theme.<publisher>.<name>` (docs/package-format.md). */
 const ID = /^(?:[a-z0-9][a-z0-9-]*|theme\.[a-z0-9][a-z0-9-]{0,31}\.[a-z0-9][a-z0-9-]{0,47})$/;
 /** A folder URL the pack's files are served from: relative or a root path of this origin, ending in `/`, never a scheme or `//host`. */
 function baseIssue(base: string): boolean {
@@ -147,7 +147,7 @@ export async function loadPack(id: string, sources: Record<string, () => Promise
   return { ...pack, Stage: PackStageLayers, chrome, ...(pack.stage ? { stage: { ...pack.stage, accent: chrome.accent } } : null) };
 }
 
-/** The page templates of every built-in pack, for the New screen flow (a pack that fails to load or is refused adds none). */
+/** The page templates of every pack in the bundle, for the New screen flow (none ships; a pack that fails to load or is refused adds none). */
 export async function loadPackTemplates(): Promise<ScreenTemplate[]> {
   const packs = await Promise.all(Object.keys(BUILTIN).map((id) => sharedPack(id).catch(() => undefined)));
   return packs.flatMap((p) => p?.templates ?? []);

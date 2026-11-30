@@ -39,7 +39,6 @@ export async function generate() {
   const { DEFAULT_ACCENT, DARK_TEXT } = await load("src/looks/palette.ts");
   const { CLASSIC_T3, cssOf } = await load("src/looks/t3.ts");
   const { resolveT1, studioValue } = await load("src/looks/look.ts");
-  const { SAMPLE_THEMES } = await load("src/looks/sample-themes.ts");
   const { DEFAULT_THEME } = await load("src/lib/theme.ts");
   const studio = JSON.parse(read("src/looks/studio/look.json"));
   const studioT1 = resolveT1(studio);
@@ -142,8 +141,8 @@ export async function generate() {
     ].join("\n"),
   );
 
-  // The registry: every folder with a look.json but the Studio Look's, then the skins (one chunk, skins.ts) and the
-  // sample Looks (one chunk, samples.ts). The ids alone are a module of their own, so a module that only checks an id
+  // The registry: every folder with a look.json but the Studio Look's, then the skins (one chunk, skins.ts). No theme pack
+  // ships with the app: packs are theme packages and user packs, registered when the server lists them. The ids alone are a module of their own, so a module that only checks an id
   // never pulls Classic's JSON into its bundle.
   const dirs = readdirSync(join(root, "src/looks"), { withFileTypes: true })
     .filter((d) => d.isDirectory() && d.name !== "studio" && existsSync(join(root, "src/looks", d.name, "look.json")))
@@ -152,31 +151,11 @@ export async function generate() {
   const packs = /SKIN_PACKS: SkinPack\[\] = \[([^\]]+)\]/.exec(read("src/widgets/core/theme.ts"))?.[1];
   if (!packs) throw new Error("no SKIN_PACKS list in src/widgets/core/theme.ts");
   const skins = packs.split(",").map((s) => s.trim().replace(/Skin$/, "")).filter((id) => id !== "default");
-  const samples = SAMPLE_THEMES.map((t) => t.id);
   const list = (ids) => ids.map((id) => `"${id}"`).join(", ");
-  // the font families of the built-in packs (their pack.json files): the validator refuses a user pack that claims one
-  const packFamilies = [
-    ...new Set(
-      readdirSync(join(root, "src/looks/packs"), { withFileTypes: true })
-        .filter((d) => d.isDirectory() && existsSync(join(root, "src/looks/packs", d.name, "pack.json")))
-        .flatMap((d) => JSON.parse(read(`src/looks/packs/${d.name}/pack.json`)).fonts.map((f) => f.family)),
-    ),
-  ].sort();
-  out.set(
-    "src/looks/pack-fonts.ts",
-    [
-      `// ${header("src/looks/packs/*/pack.json")}`,
-      "// Apart from ids.ts so the kiosk entry does not carry it: only the validator (a lazy chunk) reads it.",
-      "",
-      "/** The font families of the built-in packs (`pack.json`), which a user pack may not claim. */",
-      `export const PACK_FONT_FAMILIES: readonly string[] = [${list(packFamilies)}];`,
-      "",
-    ].join("\n"),
-  );
   out.set(
     "src/looks/ids.ts",
     [
-      `// ${header("src/looks/*/look.json, SKIN_PACKS (src/widgets/core/theme.ts) and SAMPLE_THEMES (src/looks/sample-themes.ts)")}`,
+      `// ${header("src/looks/*/look.json, and SKIN_PACKS (src/widgets/core/theme.ts)")}`,
       "// The Look ids (D5, D6): no Look data, so the kiosk can check an id without carrying a Look.",
       "",
       "/** The Look a level that sets none shows (`lookId` unset), and the one an unknown id falls back to. */",
@@ -188,17 +167,14 @@ export async function generate() {
       "/** The skins as Looks (config v17): a skin Look's id is the skin's name; the Default skin is Classic. */",
       `export const SKIN_LOOK_IDS: readonly string[] = [${list(skins)}];`,
       "",
-      "/** The sample Looks (the P3b sample themes), all in one chunk. */",
-      `export const SAMPLE_LOOK_IDS: readonly string[] = [${list(samples)}];`,
-      "",
       "/** Every panel Look's id (the Studio Look is not one: only the studio chrome wears it). */",
-      `export const LOOK_IDS: readonly string[] = [${list(dirs)}, DEFAULT_SKIN_LOOK, ...SKIN_LOOK_IDS, ...SAMPLE_LOOK_IDS];`,
+      `export const LOOK_IDS: readonly string[] = [${list(dirs)}, DEFAULT_SKIN_LOOK, ...SKIN_LOOK_IDS];`,
       "",
-      "/** The user packs the app data folder holds (P12b): ids the server listed, set by `registerUserLooks` before a config is read. Never a built-in's. */",
+      "/** The user packs and theme packages the server holds (P12b, Phase 3): ids it listed, set by `registerUserLooks` before a config is read. Never a built-in Look's. */",
       "const USER_LOOK_IDS = new Set<string>();",
       "export const registerUserLooks = (ids: readonly string[], on = true): void => void ids.forEach((id) => (on ? USER_LOOK_IDS.add(id) : USER_LOOK_IDS.delete(id)));",
       "",
-      "/** Whether a value names a Look of the registry or a user pack of the app data folder. */",
+      "/** Whether a value names a Look of the registry or a registered user pack or theme package (an unknown id, such as a removed pack's, is Classic: `lookOf`). */",
       "export const isLookId = (v: unknown): v is string => typeof v === \"string\" && (LOOK_IDS.includes(v) || USER_LOOK_IDS.has(v));",
       "",
     ].join("\n"),
@@ -210,19 +186,18 @@ export async function generate() {
       "// The Look registry (D5): Classic is in the bundle, every other Look loads with import(). Importing this module",
       "// carries Classic's JSON: a module that only checks an id imports ./ids.",
       'import classic from "./classic/look.json";',
-      'import { CLASSIC_LOOK, DEFAULT_SKIN_LOOK, SAMPLE_LOOK_IDS, SKIN_LOOK_IDS } from "./ids";',
+      'import { CLASSIC_LOOK, DEFAULT_SKIN_LOOK, SKIN_LOOK_IDS } from "./ids";',
       'import type { Look } from "./look";',
       "",
-      'export { CLASSIC_LOOK, DEFAULT_SKIN_LOOK, isLookId, LOOK_IDS, SAMPLE_LOOK_IDS, SKIN_LOOK_IDS } from "./ids";',
+      'export { CLASSIC_LOOK, DEFAULT_SKIN_LOOK, isLookId, LOOK_IDS, SKIN_LOOK_IDS } from "./ids";',
       "",
       "/** The Classic Look's data. */",
       "export const CLASSIC = classic as Look;",
       "",
-      "/** A Look by id (undefined: none); the hidden `default` Look has Classic's data; every other Look but Classic is in a chunk of its own (the skins, the samples). */",
+      "/** A Look by id (undefined: none, such as a pack's: its Look comes with the pack); the hidden `default` Look has Classic's data; the skins are in a chunk of their own. */",
       "export async function loadLook(id: string): Promise<Look | undefined> {",
       "  if (id === CLASSIC_LOOK || id === DEFAULT_SKIN_LOOK) return CLASSIC;",
-      "  if (SKIN_LOOK_IDS.includes(id)) return (await import(\"./skins\")).SKIN_LOOKS[id];",
-      "  return SAMPLE_LOOK_IDS.includes(id) ? (await import(\"./samples\")).SAMPLE_LOOKS[id] : undefined;",
+      "  return SKIN_LOOK_IDS.includes(id) ? (await import(\"./skins\")).SKIN_LOOKS[id] : undefined;",
       "}",
       "",
     ].join("\n"),

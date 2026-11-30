@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
-import { expect, test } from "./fixtures";
+import { expect, installSamplePack, test } from "./fixtures";
 
 // The Widget QA page's widget list (src/widgets/widget-qa/WidgetList.tsx), its left column: the search, the filter chips, the app
 // surfaces and galleries entries, the widgets by category with their status dots, and the keys. It took over the row under the top
@@ -11,6 +11,8 @@ import { expect, test } from "./fixtures";
 let qa: Scratch;
 test.beforeAll(async () => {
   qa = await startScratch({ env: { DASHBOARD_DEBUG: "1" } });
+  // no pack ships with the app: the Cyberspec sample (tests/fixtures/packs/sample) is a user pack of this server
+  await installSamplePack(qa.base, "cyberspec");
 });
 test.afterAll(() => qa.stop());
 

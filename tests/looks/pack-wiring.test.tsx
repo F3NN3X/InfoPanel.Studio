@@ -64,10 +64,10 @@ describe("the pack stage", () => {
     const html = renderToString(h(PackStageLayers, { stage: { layers: [{ fill: "url(https://evil.example/x.png)" }] } }));
     expect(html).not.toContain("evil.example");
   });
-  it("counts as a page background only with layers, and only the built-in Looks are packs (P10, P11)", () => {
+  it("counts as a page background only with layers, and no Look of the app is a pack: none ships (P10, P11)", () => {
     expect(packBackground(TEST_PACK)).toBe(true);
     expect(packBackground({ ...TEST_PACK, stage: { layers: [] } })).toBe(false);
     expect(packBackground(undefined)).toBe(false);
-    expect([...PACK_IDS].sort()).toEqual(["black-and-gold", "classy-black", "cyberspec", "field-kit", "holo", "liquid-glass", "neon-stripe", "night-glow", "overdrive", "paper", "swiss-mono", "tape-86", "term"]);
+    expect([...PACK_IDS].filter((id) => id !== "test-pack")).toEqual([]);
   });
 });

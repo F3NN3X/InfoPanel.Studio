@@ -58,11 +58,11 @@ describe("ThemeBrowse", () => {
 
   it("a pack a built-in now shadows has no card, says so, and offers Remove", async () => {
     loadLook.mockImplementation((id: string) => Promise.resolve(id === "classic" ? CLASSIC : undefined));
-    mount({ packs: [{ id: "paper", name: "My Paper", size: 10, warnings: [] }] });
+    mount({ packs: [{ id: "tui", name: "My TUI", size: 10, warnings: [] }] });
     await act(async () => {});
     expect(document.querySelector("[data-pack-shadowed]")?.textContent).toContain("a built-in theme now has this id");
-    expect(screen.queryByRole("button", { name: /^My Paper/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "Remove My Paper" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^My TUI/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Remove My TUI" })).toBeTruthy();
   });
 
   it("an imported pack's card and detail say its trust, a withdrawn one with the reason", async () => {

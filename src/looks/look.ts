@@ -29,6 +29,12 @@ export interface LookMaterial {
   blur?: string;
   "blur-fallback-alpha"?: number;
   border?: string;
+  /** The card's own paint, as CSS a card rule may hold (`user-css.ts`): a layered background, stacked inset shadows, a clip and a text
+   * glow. They take the place of the fill and the border where they are set. */
+  background?: string;
+  shadow?: string;
+  clip?: string;
+  "text-shadow"?: string;
   export?: string | null;
 }
 

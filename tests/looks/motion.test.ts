@@ -10,7 +10,7 @@ import fixture from "../fixtures/packs/motion/motion.json";
 import { readPackDir } from "../../tools/validate-pack.mjs";
 import { TEST_PACK } from "./__fixtures__/test-pack";
 
-const BASE = readPackDir("src/looks/packs/field-kit", /\.tsx?$/) as PackSource;
+const BASE = readPackDir("tests/fixtures/packs/sample/field-kit", /\.tsx?$/) as PackSource;
 const withMotion = (motion: unknown): PackSource => ({ ...BASE, pack: { ...(BASE.pack as object), motion } });
 const errors = (src: PackSource, source: "builtin" | "user" = "builtin") => validatePack(src, { source }).filter((i) => i.severity === "error");
 const rules = (motion: unknown) => errors(withMotion(motion)).map((i) => i.rule);

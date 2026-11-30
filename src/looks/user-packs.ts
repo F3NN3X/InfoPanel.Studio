@@ -15,7 +15,7 @@ import type { Pack } from "./pack";
 import { type PackJson, packDecor } from "./pack-json";
 import { FILE_COUNT_MAX, type PackFile, type PackIssue, type PackSource, parseColour, validatePack } from "./pack-validate";
 import { cssColour } from "./colour";
-import { lookLayers, sampleCards } from "./sample-cards";
+import { lookLayers, lookNames, sampleCards } from "./sample-cards";
 import { type PackTrust, parseTrust } from "./pack-trust";
 
 /** What `GET /api/packs` says of a pack: its id, name, size and trust (the server's word on its signatures, pack-trust.ts). */
@@ -56,11 +56,11 @@ export async function userPacksOff(): Promise<boolean> {
   }
 }
 
-/** A file's bytes, and whether the answer said the pack has a stylesheet (`X-Pack-Css`, on `pack.json`). */
-const fileOf = async (id: string, file: string): Promise<{ bytes?: Uint8Array; styled?: boolean }> => {
+/** A file's bytes, and whether the answer said the pack has a stylesheet and icons (`X-Pack-Css`, `X-Pack-Icons`, on `pack.json`). */
+const fileOf = async (id: string, file: string): Promise<{ bytes?: Uint8Array; styled?: boolean; iconed?: boolean }> => {
   try {
     const res = await fetch(`${ROUTE}/${id}/${file}`, { cache: "no-cache" });
-    return res.ok ? { bytes: new Uint8Array(await res.arrayBuffer()), styled: res.headers.get("X-Pack-Css") === "1" } : {};
+    return res.ok ? { bytes: new Uint8Array(await res.arrayBuffer()), styled: res.headers.get("X-Pack-Css") === "1", iconed: res.headers.get("X-Pack-Icons") === "1" } : {};
   } catch {
     return {};
   }
@@ -102,7 +102,9 @@ const parsed = (bytes: Uint8Array | undefined): unknown => {
 
 /** The files of a pack as the route holds them: pack.json, look.json, icons.json, the licence and each asset pack.json lists (the route has no folder listing), but its script, which the server serves only by the pack's trust (pack-script/trust.ts). */
 export async function readUserPack(id: string): Promise<PackSource> {
-  const [{ bytes: pack, styled }, look, icons] = await Promise.all([fileOf(id, "pack.json"), bytesOf(id, "look.json"), bytesOf(id, "icons.json")]);
+  const [{ bytes: pack, styled, iconed }, look] = await Promise.all([fileOf(id, "pack.json"), bytesOf(id, "look.json")]);
+  // icons.json only when pack.json's answer says there is one, as with pack.css: no request that fails
+  const icons = iconed ? await bytesOf(id, "icons.json") : undefined;
   const css = styled ? await cssFile(id) : undefined;
   const meta = parsed(pack) as { assets?: { file?: unknown }[]; script?: { file?: unknown } } | undefined;
   const listed = (meta?.assets ?? []).flatMap((a) => (typeof a?.file === "string" && a.file !== meta?.script?.file ? [`assets/${a.file}`] : [])).slice(0, FILE_COUNT_MAX);
@@ -130,7 +132,8 @@ const rgba = (value: string | undefined, factor = 1): string | undefined => {
   return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, c.alpha * factor))})`;
 };
 
-/** The Look's card as a material: the paint of its default T2 material (fill, fill-alpha, fill-2, fill-angle, blur, border). A blur's fallback is `resolveMaterial`'s own (`BLUR_FALLBACK_ALPHA`): the card is never painted under 0.9 where the blur is off. */
+/** The Look's card as a material: the paint of its default T2 material (fill, fill-alpha, fill-2, fill-angle, blur, border, or its own
+ * background, shadow, clip and text-shadow). A blur's fallback is `resolveMaterial`'s own (`BLUR_FALLBACK_ALPHA`): the card is never painted under 0.9 where the blur is off. */
 export function cardOf(id: string, look: Look): Material | undefined {
   const mat = look.t2?.materials?.[look.t2.default];
   if (!mat) return undefined;
@@ -141,9 +144,12 @@ export function cardOf(id: string, look: Look): Material | undefined {
   const angle = /^-?\d+(\.\d+)?deg$/.test(mat["fill-angle"] ?? "") ? mat["fill-angle"] : "155deg";
   const blur = mat.blur !== undefined ? Math.min(64, parseFloat(mat.blur)) : 0;
   const edge = rgba(mat.border);
+  // the material's own CSS (checked by the validator as a card rule) takes the place of the fill and the edge
   const paint = m(mat.kind as MaterialKind, "", {
-    background: second ? `linear-gradient(${angle}, ${first}, ${second})` : first,
-    ...(edge ? { boxShadow: `inset 0 0 0 1px ${edge}` } : null),
+    background: mat.background ?? (second ? `linear-gradient(${angle}, ${first}, ${second})` : first),
+    ...(mat.shadow ? { boxShadow: mat.shadow } : edge ? { boxShadow: `inset 0 0 0 1px ${edge}` } : null),
+    ...(mat.clip ? { clipPath: mat.clip } : null),
+    ...(mat["text-shadow"] ? { textShadow: mat["text-shadow"] } : null),
     ...(blur > 0 ? { backdropFilter: `blur(${cappedBlur(blur)})`, WebkitBackdropFilter: `blur(${cappedBlur(blur)})` } : null),
   }, mat.export ?? undefined);
   return { id: `look-${id}`, origin: "sample", tone, ...paint };
@@ -205,6 +211,7 @@ export function register(id: string, pack: Pack, cssBase?: string): boolean {
   if (!card || !registerUserPack(id, async () => ({ default: pack }), cssBase)) return false;
   sampleCards[card.id] = card;
   lookLayers[id] = layerOf(id, pack.look);
+  lookNames[id] = pack.look.name;
   return true;
 }
 
@@ -252,4 +259,5 @@ export function forgetUserPack(id: string): void {
   registerUserLooks([id], false);
   delete sampleCards[`look-${id}`];
   delete lookLayers[id];
+  delete lookNames[id];
 }

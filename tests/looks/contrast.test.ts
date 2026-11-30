@@ -3,17 +3,17 @@
 // is listed in KNOWN_GAPS with the ledger row (_docs/look-system/progress.md) that owns it.
 import { createElement as h } from "react";
 import { renderToString } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadLook, LOOK_IDS } from "@/looks";
 import { resolveT1, type Look, type LookMode } from "@/looks/look";
-import { registerSampleCards, SAMPLE_MATERIALS } from "@/looks/sample-materials";
-import { SAMPLE_THEMES, sampleStyle } from "@/looks/sample-themes";
+import { lookLayers, sampleCards } from "@/looks/sample-cards";
 import { accentInk, contrastOf, LIGHT_FILL, STATUS_MODE } from "@/looks/status";
 import { DEFAULT_ACCENT } from "@/looks/palette";
 import { RAMP_START } from "@/looks/data-viz";
 import { STANDARD_DEFAULTS } from "@/modules/standard-settings";
 import { TEXT_VARS } from "@/widgets/core/theme";
 import { Widget } from "@/widgets/core/Widget";
+import { forgetSamplePacks, SAMPLE_PACK_IDS, samplePackSource, wearSamplePacks } from "../fixtures/packs/sample";
 
 /** Failures a Look knows and a ledger row owns: `<look>/<mode>/<card>/<pair>`. None today: P10 darkened Field Kit and Tape '86's accents to hold 4.5:1 on their cream (L51). */
 const KNOWN_GAPS: Record<string, string> = {};
@@ -24,8 +24,7 @@ type Pair = "fg" | "muted" | "ok" | "warn" | "crit" | "axis-label";
 /** The cards a Look draws in a mode, with the flat colour text sits on. */
 function cards(look: Look, mode: LookMode): Record<string, string> {
   if (look.id === "classic") return mode === "light" ? { "matte-light": LIGHT_FILL } : { glass: RAMP_START, "matte-dark": "#18181b" };
-  const theme = SAMPLE_THEMES.find((t) => t.id === look.id);
-  const card = theme && SAMPLE_MATERIALS[`look-${theme.id}`];
+  const card = sampleCards[`look-${look.id}`];
   // A skin's own card has no flat hex here (gradients, patterns): its text is the shell's tone colours, checked on the tone's default fill.
   return card?.export?.startsWith("#") ? { [card.id]: card.export } : { card: mode === "light" ? LIGHT_FILL : RAMP_START };
 }
@@ -33,8 +32,8 @@ function cards(look: Look, mode: LookMode): Record<string, string> {
 /** The text colours a widget on this Look's card draws, as the shell sets them (`textVars`, the Look's layer over it). */
 function colours(look: Look, mode: LookMode, fill: string): Record<Pair, string> {
   const vars = TEXT_VARS[mode];
-  const theme = SAMPLE_THEMES.find((t) => t.id === look.id);
-  const style = theme ? sampleStyle(theme) : {};
+  // a pack Look's layer (its card, accent and text colours), as a level that wears it gets it
+  const style = lookLayers[look.id] ?? {};
   const t1 = resolveT1(look, mode);
   const accent = String(style.accent ?? (look.id === "classic" ? DEFAULT_ACCENT : t1.accent));
   const status = STATUS_MODE[mode];
@@ -68,7 +67,7 @@ describe("Look contrast (D13)", () => {
         }
       }
     }
-    expect(checked).toBeGreaterThan(150);
+    expect(checked).toBeGreaterThan(80);
     expect(failures).toEqual([]);
   });
 
@@ -79,20 +78,20 @@ describe("Look contrast (D13)", () => {
   });
 });
 
-// P10 (L59): the pack Looks again, this time from what the shell renders (`--w-*` on a card of the pack's own surface), on
-// the pack's card colour, so a change to the shell's colour logic or to a pack's text colours shows here and not only in the table above.
+// P10 (L59): the pack Looks (the sample packs, tests/fixtures/packs/sample, worn as user packs are: their card and Look layer
+// registered), from what the shell renders (`--w-*` on a card of the pack's own surface), on the pack's card colour, so a change
+// to the shell's colour logic or to a pack's text colours shows here.
 describe("pack Looks, from the rendered card (L59)", () => {
-  const PACKS = ["field-kit", "tape-86", "term", "neon-stripe", "overdrive", "swiss-mono", "holo", "night-glow", "paper", "classy-black", "liquid-glass", "black-and-gold", "cyberspec"];
+  beforeAll(() => wearSamplePacks());
+  afterAll(() => forgetSamplePacks());
   const vars = (id: string): Record<string, string> => {
-    registerSampleCards();
-    const theme = SAMPLE_THEMES.find((t) => t.id === id)!;
     // biome-ignore lint/correctness/noChildrenProp: the Widget takes a render function as children.
-    const html = renderToString(h(Widget, { title: "T", icon: "memory", size: "lg", children: () => h("i"), look: { ...STANDARD_DEFAULTS, ...sampleStyle(theme), lookId: id } }));
+    const html = renderToString(h(Widget, { title: "T", icon: "memory", size: "lg", children: () => h("i"), look: { ...STANDARD_DEFAULTS, ...lookLayers[id], lookId: id } }));
     return Object.fromEntries([...html.matchAll(/(--w-[\w-]+):([^;"]+)/g)].map((m) => [m[1], m[2].trim()]));
   };
 
-  it.each(PACKS)("%s: text, muted, status and the accent as ok text hold 4.5:1 on the pack's card", async (id) => {
-    const look = (await loadLook(id))!;
+  it.each(SAMPLE_PACK_IDS)("%s: text, muted, status and the accent as ok text hold 4.5:1 on the pack's card", async (id) => {
+    const look = (await samplePackSource(id)()).default.look;
     const mode = look.modes.supported[0];
     const fill = Object.values(cards(look, mode))[0];
     const rendered = vars(id);

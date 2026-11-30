@@ -1,6 +1,6 @@
 // Swiss Mono (P11): charcoal, one hairline per card, numbered headers, light numerals and one orange circle. Paint and type only: no slot component.
-import type { Look } from "../look";
-import { builtPack, packFiles, type PackMeta } from "../pack-assets";
+import type { Look } from "@/looks/look";
+import { builtPack, packFiles, type PackMeta } from "@/looks/pack-assets";
 import look from "./swiss-mono/look.json";
 import icons from "./swiss-mono/icons.json";
 import meta from "./swiss-mono/pack.json";

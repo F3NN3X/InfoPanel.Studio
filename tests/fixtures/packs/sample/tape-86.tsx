@@ -1,7 +1,7 @@
 // Tape '86 (P10): warm paper cards with a hard ink edge and an offset shadow (the stamped frame, flat: no rotation), a stripe
 // band along the top, chunky Archivo Black numerals, mono labels, and grain over the page.
-import type { Look } from "../look";
-import { builtPack, packFiles, type PackMeta } from "../pack-assets";
+import type { Look } from "@/looks/look";
+import { builtPack, packFiles, type PackMeta } from "@/looks/pack-assets";
 import look from "./tape-86/look.json";
 import icons from "./tape-86/icons.json";
 import meta from "./tape-86/pack.json";

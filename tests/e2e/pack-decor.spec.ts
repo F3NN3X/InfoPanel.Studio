@@ -2,9 +2,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
-import { PACK_STYLES } from "../../tools/qa/pack-styles.mjs";
+import { PACK_STYLES } from "../fixtures/packs/sample/styles.mjs";
 import { measurePack, renderRefusals } from "../../src/looks/pack-render-measures";
-import { expect, makePack, manifest, saveConfig, settled, test } from "./fixtures";
+import { expect, installSamplePack, makePack, manifest, saveConfig, settled, test } from "./fixtures";
 
 // Phase 3 (L108): a pack's `frame` and `ornaments` are drawn by the app in the card chrome (`data-pack-decor`), and the Gate 3 shots of
 // a CyberSpec-style user pack. The render measures treat the app's frame and ornaments as chrome, not as the widget's text or the pack's paint.
@@ -138,6 +138,8 @@ test.describe("the render measures and the app's pack decoration", () => {
   let qa: Scratch;
   test.beforeAll(async () => {
     qa = await startScratch({ env: { DASHBOARD_DEBUG: "1" } });
+    // the app ships no pack: each sample pack (tests/fixtures/packs/sample) is a user pack of this server
+    for (const id of Object.keys(PACK_STYLES)) await installSamplePack(qa.base, id);
   });
   test.afterAll(() => qa.stop());
 

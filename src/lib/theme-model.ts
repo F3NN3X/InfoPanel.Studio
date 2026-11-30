@@ -231,7 +231,7 @@ export function themeSet(levels: ThemeLevels, key: string): ModuleSettingValue |
 
 /**
  * The Look layer (L40): the values a Look sets under the level that names it, so a level
- * stores its `lookId` and only what it changes. A sample Look's, once its chunk is loaded (`registerSampleCards`);
+ * stores its `lookId` and only what it changes. A pack's, once it is registered (`registerUserPacks`, user-packs.ts);
  * Classic and the skins set none (a skin's pack draws by its id). Every level that names the Look gets it: config v18
  * cleared the card a level stored as its own Look's, the one shape that was left without it (L44).
  */

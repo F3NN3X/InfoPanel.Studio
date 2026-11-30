@@ -64,7 +64,7 @@ The work runs in phases; the full plan is kept outside the repository.
 | 0 | This document and the [format](package-format.md) | Done |
 | 1 | `ips-package` crate and CLI, the JavaScript signer, signed fixtures | Done |
 | 2 | Built-in widgets described by `widget.json`; the per-kind lists removed | In: every folder widget has a generated `widget.json`, checked as a bundled package; `SENSORLESS` is each widget's own `meta.sensorless` (see [below](#phase-2-built-in-widgets-as-packages)). Left: `claimedPrefixes` (it covers retired plugins no widget owns) |
-| 3 | Built-in and user themes in the `theme.json` envelope; one trust evaluation | In: theme packages are worn as themes (see [below](#phase-3-theme-packages)); the built-in packs carry `theme.json` and their id lists come from it. Packs imported on the Theme page keep `/api/packs` and its trust; merging the two trust paths on the server is still to do |
+| 3 | Built-in and user themes in the `theme.json` envelope; one trust evaluation | In: theme packages are worn as themes (see [below](#phase-3-theme-packages)); the 13 built-in packs carried `theme.json` until they were removed from the app; they are theme packages now, `theme.f3nn3x.<name>` in F3NN3X/infopanel-themes. Packs imported on the Theme page keep `/api/packs` and its trust; merging the two trust paths on the server is still to do |
 | 4a | Prototype gate: a scripted widget measured against a built-in at 8, 24 and 48 placements | Passed (below) |
 | 4 | The scripted widget runtime, the package store (`/api/packages`), `plugin.*` placements, the example package and `infopanel.d.ts` | Done; the studio's console panel moves to Phase 6 |
 | 5 | Declarative HTTP data, connections and credentials, connectors | In: connections and credentials (key, header, headers, query, basic, sign-in, another app's sign-in file), a saved CA certificate per connection, the `data` routes, `actions`, pictures, long-lived connectors with commands that answer, streams and media, dynamic settings and up to 20 connections per placement (see [below](#phase-5-connections-and-api-keys)) |
@@ -178,9 +178,9 @@ verify; theme packages use `ips-package`'s, and the studio shows both in the sam
   `src/looks/package-themes.ts`, checked with the pack rules in `user` mode (`validatePack`, on every read), and registered under
   its package id, `theme.<publisher>.<name>`, which a level's `lookId` names. Its CSS URLs and fonts are served from the package
   store (`scopePackCss`'s `base`, the loader's `USER_BASE`). A screen that names one registers it as the config is read
-  (`userLookIds`, `withSampleCards`).
+  (`userLookIds`, `withUserPacks`).
 - **Ids.** The Look and pack inside keep their files' plain ids; the loader checks them as `<publisher>-<name>` (so no package can
-  take a built-in theme's id) and wears them as the package id. A theme with no `pack` gets the smallest pack that holds its Look.
+  take the id of Classic or a skin) and wears them as the package id. A theme with no `pack` gets the smallest pack that holds its Look.
 - **Trust.** A package that is changed since signed, pulled or no longer passes isn't registered, and what wore it draws Classic.
   Its badge reads the package trust in the packs' words (Themely's automated check is "signed, not reviewed").
 - **Scripts.** A theme package's effect script runs only when Themely reviewed or checked the package (the install sheet showed its
@@ -190,8 +190,11 @@ verify; theme packages use `ips-package`'s, and the studio shows both in the sam
 - **The Theme page** lists theme packages under Yours (From Themely, Theme package, Local folder (testing)); removing one deletes it
   from the package store and puts what wore it back on Classic. A folder under test is read again every couple of seconds while
   it is registered.
-- **Built-in packs** carry a `theme.json` each (`src/looks/packs/<id>/theme.json`), checked as bundled packages by `ips-package`'s
-  tests. `PACK_IDS` and `BUILTIN` come from them and the `packs/<id>.tsx` modules (Vite globs), so there is no hand-kept list.
+- **No built-in packs.** The app used to ship 13 theme packs (`src/looks/packs/<id>/`, each with a `theme.json`) and level-1
+  sample themes made from them. They were removed: they are theme packages now, in the F3NN3X/infopanel-themes repository
+  (`themes/<name>`, ids `theme.f3nn3x.<name>`), installed from the Marketplace or with Import a pack. Classic and the skins stay
+  in the app; a screen that saved a removed pack's id (`lookId` `"field-kit"` and the like) draws Classic, and a pack you import
+  may now take a plain name one of them had. Copies of the 13 stay in `tests/fixtures/packs/sample` as test data.
 - **The example**, `themes/example`, is checked by the same test as `widgets/example`.
 
 ## Phase 6: managing packages in the studio

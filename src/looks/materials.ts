@@ -126,7 +126,7 @@ export interface Material {
   id: string;
   kind: MaterialKind;
   tone: SurfaceTone;
-  /** Where the name comes from: the generic set, a skin's own card, the app's materials, or a sample theme's card. */
+  /** Where the name comes from: the generic set, a skin's own card, the app's materials, or a pack Look's card (`look-<id>`). */
   origin: "base" | "skin" | "app" | "sample";
   /**
    * The flat colour a target that cannot draw the material uses (the InfoPanel export); null only when see-through.

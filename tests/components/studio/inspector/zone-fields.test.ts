@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Placement } from "@/lib/layout";
 import { resolveStyle } from "@/lib/style-resolve";
-import { registerSampleCards } from "@/looks/sample-materials";
+import { forgetSamplePacks, wearSamplePacks } from "../../../fixtures/packs/sample";
 import type { ModuleSetting } from "@/modules/types";
 import {
   customised,
@@ -125,22 +125,22 @@ describe("a widget's own Look's card (L49)", () => {
   const defs = [surface, skin];
   // A widget that wears Term on a Classic screen.
   const termWidget = zone({ settings: { lookId: "term" }, follow: { skin: false } });
+  // the sample packs' cards and Look layers (test data: the app ships no pack)
+  beforeAll(() => wearSamplePacks(["term", "paper"]));
+  afterAll(() => forgetSamplePacks(["term", "paper"]));
 
   it("is left to the Look: picking it stores none, and the widget still draws it", () => {
-    registerSampleCards();
     const out = withKnob(termWidget, {}, defs, { surface: "look-term" });
     expect(out.settings).toEqual({ lookId: "term" });
     expect(resolveStyle({ levels: {}, own: out.settings, follow: out.follow }).settings.surface).toBe("look-term");
   });
 
   it("stays stored where the widget would not draw it without (the screen stores another card)", () => {
-    registerSampleCards();
     const levels = { profile: { values: { surface: "glass" } } };
     expect(withKnob(termWidget, levels, defs, { surface: "look-term" }).settings).toEqual({ lookId: "term", surface: "look-term" });
   });
 
   it("keeps any other card", () => {
-    registerSampleCards();
     expect(withoutOwnLookCard(withSettings(termWidget, { surface: "look-paper" }), {}).settings?.surface).toBe("look-paper");
     expect(withoutOwnLookCard(withSettings(termWidget, { surface: "matte-dark" }), {}).settings?.surface).toBe("matte-dark");
   });

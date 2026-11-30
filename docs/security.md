@@ -123,7 +123,7 @@ security model, what was fixed, what was decided, and what is deferred.
   refuses to sign CSS holding a backslash, `<`, an at-rule other than `@keyframes`, `image-set(`, `src(` or a `url()` that
   leaves the pack. `letter-spacing` (up to 0.15em), `text-transform` (`none` or `uppercase`) and `font-variant-numeric` are
   the only type properties it allows; none can be animated or transitioned, and a pack cannot set a font size. Every
-  animation a pack's CSS runs (built-in or user) is mounted reading its names through `--wp-pack-motion`, a variable no pack
+  animation a pack's CSS runs is mounted reading its names through `--wp-pack-motion`, a variable no pack
   may set: the page root sets it to `none` at the Effects levels Calm and Off, in lite mode and under reduced motion.
 - **Variant colours** (`src/looks/look.ts`, `src/looks/pack-validate.ts`): a variant in look.json sets colours as data. A colour
   derived from the accent is a few bounded numbers the app turns into `#rrggbb` itself; no pack-supplied code or CSS runs, and
@@ -154,10 +154,10 @@ security model, what was fixed, what was decided, and what is deferred.
 - **Layout variants** (`src/widgets/layouts.ts`, `src/looks/pack-validate.ts`): a Look's `layouts` names, per widget kind and for
   the alerts and the island, one of the layouts the app's own code draws; the validator refuses any other kind or layout, a key
   is looked up only as the app's own (a prototype key is no kind), and the widget draws the layout from the data it already
-  reads. No pack-supplied markup, style, code or URL is involved, for user packs as for built-in ones.
+  reads. No pack-supplied markup, style, code or URL is involved.
 - **Pack motion** (`src/looks/motion.ts`, `motion-render.tsx`, `motion-runtime.ts`): a pack.json `motion` block names effects
   from a fixed list with numbers; the validator and the loader refuse an unknown effect or key and any value out of its range
-  (one-shots at most 300 ms, a decode 900 ms, repeats at least 2 s apart), for user packs as for built-in ones. The app draws
+  (one-shots at most 300 ms, a decode 900 ms, repeats at least 2 s apart). The app draws
   them with its own keyframes and one timer: no pack code, markup, style or URL. Text is never replaced: the noise is an
   aria-hidden copy over the real text, which stays in the page for assistive technology, privacy blur and export. The page
   runs at most one repeat a second; nothing runs while the page is hidden, at the Effects level Off, in lite mode or under
@@ -207,9 +207,9 @@ security model, what was fixed, what was decided, and what is deferred.
   - **When it runs**: only while the server's switch is on (`GET /api/pack-scripts` `on: true`), the trust answer for the pack
     says so (`GET /api/packs/<id>/trust` `scriptRuns` with its `scriptSha256`), and the script comes by that hash from
     `GET /api/packs/<id>/fx.js?sha256=<hash>` as `text/javascript` (in a secure context the client checks the hash itself too);
-    the client reads any other answer as "no script". The server keeps no trust for a built-in pack: a built-in pack's script
-  (Cyberspec's) ships in the app's bundle, is never fetched, and runs in the same sandbox under the same caps and rules, while
-  the switch is on and `PACK_SCRIPTS` is not off; nobody is asked for it.
+    the client reads any other answer as "no script". The app bundles no pack script: the built-in packs were removed (they are
+    theme packages now, in F3NN3X/infopanel-themes), so every script comes from a pack the user imported or a theme package, and
+    is fetched and trusted as above.
     It starts only when the motion rules allow it (not at Effects Off, in lite mode, under reduced motion) on a visible page,
     and any change of these ends the worker. An unverified pack's script runs only after the user allowed it in the studio,
     asked once per pack; the kiosk never asks. Modified and revoked packs never run one.
@@ -416,8 +416,8 @@ never shown as verified.
   `expires` date (an expired list is refused, so a frozen copy cannot be replayed). The server fetches it once a day through
   the guarded, host-pinned client (as the weather source), sending only the request (`crates/ips-server/src/pack_revocation.rs`).
   The URL is a constant that stays unset, so nothing is fetched, until the owner sets it up; `PACK_REVOCATION=off` turns the
-  fetch off. While the fetch is on and no list has been confirmed for 30 days, the scripts of packs that are not built in
-  stop; their declarative parts are not affected.
+  fetch off. While the fetch is on and no list has been confirmed for 30 days, every pack's script
+  stops; their declarative parts are not affected.
 - **Scripts.** `GET /api/packs/<id>/trust` says whether a pack's script runs (`scriptRuns`): it has one, `PACK_SCRIPTS` is not
   off, the studio's switch (`/api/pack-scripts`, stored server-side) is on, the pack is neither changed nor withdrawn, the
   revoke list is not stale, and it is verified, signed by a key whose "Allow pack scripts" is on, or the user said yes to
@@ -488,7 +488,7 @@ Widget and theme packages from Themely (`crates/ips-server/src/marketplace.rs`, 
 - **Writes:** install, updates, settings and the sign-in need `X-Dashboard-Package: 1` and come from this computer (unless
   `ALLOW_REMOTE_UPLOAD=1`); loading an unpacked folder is from this computer only, whatever that says.
 - **Theme packages:** checked with the pack rules (CSS scope, contrast, font licences, SVG safety) on every read, as an imported
-  pack is, and worn under their package id, so none can take a built-in theme's place. Their effect scripts run in the pack-script
+  pack is, and worn under their package id, so none can take the place of the app's own Classic look or a skin. Their effect scripts run in the pack-script
   sandbox, and only for a package Themely reviewed or checked, or the user's own folder, while pack scripts are on.
 - **A developer's folder:** loaded in place and checked by `ips-package` on every read; an unsigned folder runs (it is the
   user's own), a signed one whose files changed doesn't. The folder picker is a Tauri command granted to the studio window only.

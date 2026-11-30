@@ -1,10 +1,15 @@
 // @vitest-environment happy-dom
 import { cleanup, render, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { DynamicIsland } from "@/components/island/dynamic-island";
 import type { ActiveAlert } from "@/lib/alerts";
 import { createIslandBus } from "@/lib/island/bus";
 import { ISLAND_DEFAULTS } from "@/lib/island/config";
+import { registerSamplePacks, unregisterSamplePacks } from "../../fixtures/packs/sample";
+
+// the sample packs (test data: the app ships none) stand in for the packs this file draws
+beforeAll(() => registerSamplePacks());
+afterAll(() => unregisterSamplePacks());
 
 // look.json `layouts.island`: under a pack that names `slab` the island squares its pill, cuts a corner and opens a notice as the
 // kit's tone slab; under any other Look it is the standard pill.

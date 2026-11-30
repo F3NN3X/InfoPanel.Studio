@@ -20,7 +20,7 @@ export const lookOfSkin = (name: string): string => (name === "default" ? CLASSI
 
 const SKIN_OPTIONS = STYLE_SETTINGS.find((d) => d.key === "lookId")?.options ?? [];
 
-/** The skin a Look draws in, named as the Skin select writes it: Default (Classic, a sample Look, unset), TUI, HUD, else capitalized. */
+/** The skin a Look draws in, named as the Skin select writes it: Default (Classic, a pack Look, unset), TUI, HUD, else capitalized. */
 export const skinLabel = (lookId: unknown): string => {
   const value = skinOf(lookOfSkin(String(lookId)));
   return SKIN_OPTIONS.find((o) => o.value === value)?.label ?? value;

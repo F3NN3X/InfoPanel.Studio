@@ -36,7 +36,26 @@ export function lookLevel(look: string, variant?: ResolvedVariant): Appearance |
 /** The Looks the picker offers: every built-in one, then the packs registered since (an imported pack). */
 export const qaLookIds = (): string[] => [...new Set([...LOOK_IDS, ...PACK_IDS])];
 
-/** The worn Look's pack (none for Classic, a skin or a sample Look) and its variants, and the level the widgets resolve under. */
+let qaPacks: Promise<unknown> | undefined;
+/**
+ * Registers every user pack and theme package the server holds, once: no pack ships with the app, so these are the pack Looks
+ * the page can wear (the Look picker lists them; a `look` or a `settings` lookId that names one wears it, as a config that names
+ * one does). An id the server does not hold draws Classic.
+ */
+export function registerQaPacks(first: readonly unknown[] = []): Promise<unknown> {
+  // the pack the URL wears goes first, so its frames do not wait on every other pack's read and check
+  const named = first.filter((id): id is string => typeof id === "string" && id !== "" && !LOOK_IDS.includes(id));
+  qaPacks ??= (async () => {
+    const [users, themes] = await Promise.all([import("@/looks/user-packs"), import("@/looks/package-themes")]);
+    const plain = named.filter((id) => !id.startsWith("theme."));
+    const packaged = named.filter((id) => id.startsWith("theme."));
+    await Promise.all([plain.length ? users.registerUserPacks(plain) : undefined, packaged.length ? themes.registerPackageThemes(packaged) : undefined]);
+    await Promise.all([users.registerUserPacks(), themes.registerPackageThemes()]);
+  })().catch(() => undefined);
+  return qaPacks;
+}
+
+/** The worn Look's pack (none for Classic or a skin) and its variants, and the level the widgets resolve under. */
 export function useQaTheme(look: string, variantId: string): QaTheme {
   const pack = usePack(look || undefined);
   const [loaded, setLoaded] = useState<Look>();
@@ -48,7 +67,7 @@ export function useQaTheme(look: string, variantId: string): QaTheme {
       live = false;
     };
   }, [look]);
-  // a pack's own look.json carries its variants; a sample Look's are on its data
+  // a pack's own look.json carries its variants
   const source = pack?.look ?? loaded;
   const variants = useMemo(() => (source ? resolveVariants(source) : []), [source]);
   const variant = variants.find((v) => v.id === variantId);

@@ -19,6 +19,11 @@ import { PanelSkin, panelSkinOf, usePanelSkin } from "@/components/widgets/panel
 import { chromeOf as packChromeOf } from "@/looks/chrome";
 import { chromeOf } from "@/modules/standard-settings";
 import type { Pack } from "@/looks/pack";
+import { registerSamplePacks, unregisterSamplePacks } from "../../fixtures/packs/sample";
+
+// the sample packs (test data: the app ships none) stand in for the packs this file draws
+beforeAll(() => registerSamplePacks());
+afterAll(() => unregisterSamplePacks());
 
 const sensors = fixtureSensors();
 

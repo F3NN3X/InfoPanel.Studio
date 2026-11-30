@@ -1,20 +1,13 @@
-import { useEffect, useState } from "react";
 import { rederived, type Look } from "@/looks/look";
 import type { Placement, ProfileView } from "@/lib/layout";
 import { followedZoneSnapshot } from "@/lib/theme-derived-colours";
 import type { ModuleSettings } from "@/modules/types";
 
-/** The built-in Looks with variants, once their chunk has loaded (none meanwhile): what an accent pick derives a variant's colours again from. */
+const NONE: readonly Look[] = [];
+
+/** The built-in Looks with variants: what an accent pick derives a variant's colours again from. None today: Classic and the skins have no variants, and no pack ships with the app. */
 export function useVariantLooks(): readonly Look[] {
-  const [looks, setLooks] = useState<readonly Look[]>([]);
-  useEffect(() => {
-    let live = true;
-    void import("@/looks/samples").then((m) => live && setLooks(Object.values(m.SAMPLE_LOOKS).filter((l) => (l.variants ?? []).length > 0)));
-    return () => {
-      live = false;
-    };
-  }, []);
-  return looks;
+  return NONE;
 }
 
 /**

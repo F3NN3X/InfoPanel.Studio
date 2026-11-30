@@ -81,7 +81,7 @@ const STYLE_DEFS = new Map<string, ModuleSetting>(
 );
 const ALIGN: readonly string[] = ["auto", ...ALIGN_CODES];
 
-/** A sample theme's card (`look-<theme>`, looks/sample-materials.ts): a theme may name it though the widget's Surface row does not list it. */
+/** A pack Look's card (`look-<id>`, looks/sample-cards.ts, registered with the pack): a theme may name it though the widget's Surface row does not list it. */
 const isSampleCard = (key: string, value: unknown): boolean => key === "surface" && typeof value === "string" && /^look-[a-z\d-]+$/.test(value);
 
 /** Whether a value is one the look setting `key` offers. */

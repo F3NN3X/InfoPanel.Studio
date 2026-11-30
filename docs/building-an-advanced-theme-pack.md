@@ -1,8 +1,13 @@
 # Building an advanced theme pack: Cyberspec, step by step
 
-This walkthrough builds a theme pack the way the built-in **Cyberspec** pack was built, from a design kit to a signed pack
-with an effect script. Cyberspec's own files are in [`src/looks/packs/cyberspec/`](../src/looks/packs/cyberspec/): read them
-beside this page. The short reference for every key is the [customization guide](customization-guide.md#what-a-theme-pack-can-set);
+This walkthrough builds a theme pack the way the **Cyberspec** pack was built, from a design kit to a signed pack with an
+effect script. Cyberspec was built into the app until the built-in packs were removed; it is now a theme package,
+`theme.f3nn3x.cyberspec`, in the [F3NN3X/infopanel-themes](https://github.com/F3NN3X/infopanel-themes/blob/main/themes/cyberspec) repository, folder `themes/cyberspec` (`theme.json`,
+`look.json`, `pack.json`, `pack.css`, `OFL.txt`, `assets/`): read its files beside this page, or install it from the Marketplace
+or with **Import a pack**. As a package it names things its own way: the pack and look id `f3nn3x-cyberspec`, the variant
+`look-f3nn3x-cyberspec` and the font families `pack-f3nn3x-cyberspec`, `pack-f3nn3x-cyberspec-mono` and
+`pack-f3nn3x-cyberspec-display`. Where a snippet below quotes Cyberspec itself, it keeps the names the pack had in the app
+(`cyberspec`, `pack-cyberspec-…`). The short reference for every key is the [customization guide](customization-guide.md#what-a-theme-pack-can-set);
 what the app enforces, and why, is in the [security model](security.md).
 
 A theme pack is a Look (colours, surfaces, data styles) plus assets plus declarations the app draws itself. **The app owns
@@ -34,8 +39,8 @@ Cyberspec is after the [Cyberspec kit](https://github.com/agnelnieves/cyberspec)
 system published under the **MIT licence**. Before taking anything from a kit, read its licence and its notices:
 
 - **Licence.** MIT lets you reuse the kit's design tokens and ideas if you keep its copyright and licence notice. The pack
-  credits the kit in its `description`, and the notice ships with the app in
-  [`licences/cyberspec-MIT.txt`](../licences/cyberspec-MIT.txt), which also says what was taken (colours, the cut-corner
+  credits the kit in its `description`, and the notice is in the themes repository's
+  [`licences/cyberspec-MIT.txt`](https://github.com/F3NN3X/infopanel-themes/blob/main/licences/cyberspec-MIT.txt), which also says what was taken (colours, the cut-corner
   panel, type, micro-print, the CRT treatment) and what was not (no component or stylesheet is copied: the widgets draw
   themselves; the kit's recorded sounds, which its notices exclude, are not used). A pack you share carries the same notice in
   its folder, for example as `README.md`.
@@ -82,15 +87,15 @@ my-cyberspec/
 }
 ```
 
-- `id` is lowercase letters, digits and hyphens, and is the `id` of `look.json` too. A pack you make cannot take a built-in
-  theme's id or font family name, so this one is `my-cyberspec` with `pack-myspec` families.
+- `id` is lowercase letters, digits and hyphens, and is the `id` of `look.json` too. Give your pack its own id and font
+  family names, so it can sit beside the Cyberspec package: this one is `my-cyberspec` with `pack-myspec` families.
 - Each single-weight file is registered over a weight range (`100 500`, `600 900`), so the widgets' semibold numerals use the
   600 file instead of a faked bold.
 - The display face is the kit's own: its homepage and example headings ("Channel inbox", "Night Shift") are set in **Kode Mono**,
   the wide squarish monospace its notices list under the SIL Open Font License 1.1, with no Reserved Font Name. Its labels are
   Rajdhani and its values JetBrains Mono, so all three are bundled, each subset to Basic Latin and a few symbols (about 4 to 5 KB).
 - Every file in `assets/` is listed in `pack.json`'s `assets` with its size in bytes; anything not listed is refused.
-  (Cyberspec's own `pack.json` has no `assets` list: a built-in pack's files are bundled with the app. Yours needs one.)
+  The Cyberspec package's `pack.json` lists its seven files there.
 
 `look.json` holds `id`, `name`, `modes` (`supported` and a one-line `stance`), `fonts` (`body`, `mono`, `display`, naming
 the pack's families), `radius`, `t1` (the colours per mode), `t2` (the card surface), `t3` (the data styles) and `variants`.
@@ -158,6 +163,33 @@ the pack's cards. Monochrome sets its text as a literal because a derived ink of
 
 The first variant, Crimson, repeats the Look's own colours, so picking it puts the pack back after another.
 
+### The card
+
+`t2` names the card every widget sits on: `"default"` and its entry in `"materials"`. A material has a `kind` (`solid`,
+`gradient`, `glass`, `lcd`), a `tone` (`dark` or `light`: the side the card's colour is on, so the faint text stays readable),
+an `export` colour (what a flat copy of the card is), and its paint. The simple paint is `fill`, `fill-alpha`, `fill-2` and
+`fill-angle` (a two-colour gradient), `border` (an edge line) and `blur` (a backdrop blur, up to 64 px; a glass card falls back to
+0.9 opaque where the blur is off). The card's own paint goes further, and takes the place of the fill and border where it is set:
+
+| Field | What it is | Read as |
+| --- | --- | --- |
+| `background` | up to 10 layers, each a gradient or a pack file with its position, size and repeat, the last one may be a colour | the card's `background` |
+| `shadow` | up to 4 shadows, inset ones with a spread from -12 to 4 px (an edge ring, an inner line, a glow pulled in) | the card's `box-shadow` |
+| `clip` | a clip, such as two cut corners | the card's `clip-path` |
+| `text-shadow` | one glow on the card's text | the card's `text-shadow` |
+
+Each is checked as the card rule it stands for (`[data-part="card"] { … }`), by the same grammar as `pack.css`. Overdrive's card is
+one of them (a `materials` entry, not a whole file):
+
+```
+"look-overdrive": {
+  "kind": "gradient", "tone": "dark", "export": "#110F14",
+  "background": "linear-gradient(to top right, transparent calc(50% - 1.2px), rgba(243,230,0,.85) calc(50% - 1.2px) 50%, transparent 50%) top right/12px 12px no-repeat, linear-gradient(160deg,#151318,#0C0B0E)",
+  "shadow": "inset 0 0 0 1px rgba(243,230,0,.7), inset 0 0 12px -8px rgba(243,230,0,.5)",
+  "clip": "polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px))"
+}
+```
+
 ## 4. Type and pack CSS
 
 The fonts reach the widgets through `look.json`: `"fonts": {"body": "pack-myspec", "mono": "pack-myspec-mono", "display":
@@ -191,9 +223,10 @@ Cyberspec's type in a pack you import:
 `font-family`, `letter-spacing` (up to `0.15em`), `text-transform` (`none` or `uppercase`) and `font-variant-numeric` are the
 type properties a pack may set; none can be animated. Animations are `@keyframes pack-*` and stop below Full (step 8).
 
-Cyberspec's own stylesheet goes as far as the grammar allows, and a pack you import may do the same: the card titles in the
+Cyberspec's stylesheet goes as far as the grammar allows, and a pack you import may do the same: the card titles in the
 kit's display face, badges with a 5 px cut corner and an outline in their own colour, a 135° hatch under the bars. Its value
-glow is written in `currentColor`, so a warning value glows yellow:
+glow is written in `currentColor`, so a warning value glows yellow (in the package the families are
+`pack-f3nn3x-cyberspec-display` and `pack-f3nn3x-cyberspec-mono`):
 
 ```css built-in
 [data-part="header"], [data-part="header"] * { font-family: pack-cyberspec-display, "Kode Mono", pack-cyberspec-mono, ui-monospace, monospace; }
@@ -201,9 +234,8 @@ glow is written in `currentColor`, so a warning value glows yellow:
 [data-part="bar"] { background-image: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--w-accent) 30%, transparent) 5px 6px); }
 ```
 
-A pack you import cannot set a font family in its CSS, so its titles take its `body` face and its `display` face reaches the
-numbers (`look.json` `fonts`); Cyberspec keeps `display` on JetBrains Mono for that reason, and only its own stylesheet puts Kode
-Mono on the titles. The panel head's rule is no longer CSS: the frame draws it (`rule`, section 15).
+A Look's `display` face reaches the numbers (`look.json` `fonts`), so Cyberspec keeps `display` on JetBrains Mono and its
+stylesheet puts Kode Mono on the titles. The panel head's rule is no longer CSS: the frame draws it (`rule`, section 15).
 
 ## 5. Frames and ornaments
 
@@ -316,7 +348,7 @@ subset the validator reads:
   (the same file with its animation cut out), so declare the layer `animated` or the pack is refused; `pack.css` may not use
   an animated SVG, because there the app could not hold it still.
 
-Cyberspec's [`radar.svg`](../src/looks/packs/cyberspec/assets/radar.svg) is the kit's radar: three rings and a cross hair in
+Cyberspec's [`radar.svg`](https://github.com/F3NN3X/infopanel-themes/blob/main/themes/cyberspec/assets/radar.svg) is the kit's radar: three rings and a cross hair in
 the bottom-right corner with a wedge that turns once every 12 s, and three stepped circuit traces whose dashes stream along
 them every 4 to 6 s, all in the kit's cyan at 8 to 35 % strength. Moving, it costs 40 to 70 ms of main-thread work a second on
 the 20-card page, which takes Cyberspec over the line its defaults keep to (section 8), so the pack offers it **off**: the
@@ -568,7 +600,7 @@ fx.onFrame((t) => {
 });
 ```
 
-Cyberspec's [`fx.js`](../src/looks/packs/cyberspec/assets/fx.js) uses the richer drawing and the card events:
+Cyberspec's [`fx.js`](https://github.com/F3NN3X/infopanel-themes/blob/main/themes/cyberspec/assets/fx.js) uses the richer drawing and the card events:
 
 - **The arrival.** A card's `arrived` event scans it in: a band fading in behind a bright 1 px edge wipes down it once in
   560 ms, clipped to the card, while four corner brackets trace in round it over 420 ms (staggered 45 ms a card), hold, and
@@ -618,15 +650,14 @@ commands and a cost of 120 a frame, and about 0.31 ms at Calm. The app drives th
 page's animation frames, so a script costs the page only its signals and its messages: about 20 ms of main-thread work a second
 on the 20-card page.
 
-A built-in pack's script ships inside the app and runs whenever the server's **Pack effect scripts** switch is on. A pack you
-import runs its script only when its trust allows it (next step).
+No pack's script comes with the app: every script is in a pack you import or a theme package you install, and it runs only
+when its trust allows it (next step).
 
 ## 12. Signing and trust
 
 Browse themes shows each imported pack's badge: **Verified by Themely** (Themely ran its checks and a person reviewed these
 exact files; it does not mean the pack is safe), **Signed by ‹publisher›, not reviewed**, **Unverified** (amber), or, in red,
-**Changed since it was signed** or **Withdrawn: ‹reason›**. A changed or withdrawn pack is not used. Built-in packs show
-**Built-in**.
+**Changed since it was signed** or **Withdrawn: ‹reason›**. A changed or withdrawn pack is not used.
 
 To sign your pack:
 
@@ -641,7 +672,7 @@ To sign your pack:
 An update must be signed by the same key with a higher version. A script runs only when the pack is verified, signed by a key
 whose **Allow pack scripts** is on in Settings › Widget publishers, or allowed for that pack: for an **Unverified** pack the
 studio asks once (**Allow for this pack** or **Don't allow**) and asks again after an update; the kiosk never asks. **Pack
-effect scripts** in Browse themes, or `PACK_SCRIPTS=off` on the server, turns every script off, built-in ones included.
+effect scripts** in Browse themes, or `PACK_SCRIPTS=off` on the server, turns every pack's script off.
 
 ## 13. Testing your pack
 
@@ -655,8 +686,7 @@ effect scripts** in Browse themes, or `PACK_SCRIPTS=off` on the server, turns ev
 3. **Import it**: Theme › Browse themes › **Import a pack**. The import report names anything refused, and a pack with
    `pack.css` goes through the render check before it is stored.
 4. **The Widget QA page** (`/?widget-qa` on the dashboard server) draws every widget at a set of sizes with an overflow probe
-   that marks anything cut off; the checker's `--render` step wears your pack there at 1x1, 2x2, 4x2 and 4x4, and
-   `/?widget-qa&skin=cyberspec&spans=1x1,2x2,4x2,4x4` shows the built-in one. Look at the 1x1 cards most: that is where
+   that marks anything cut off; the checker's `--render` step wears your pack there at 1x1, 2x2, 4x2 and 4x4. Look at the 1x1 cards most: that is where
    ornaments, spines and text run out of room.
 5. **Every variant and level**: pick each variant in Quick changes, and set Effects to Full, Calm and Off, with lite mode and
    reduced motion too.
@@ -779,8 +809,8 @@ foot, drawn by the app from the widget's catalog entry.
 - The foot is a strip of outlined chips: the widget's name and, where the Look names one, its layout.
 - It draws only on a card of 280 by 240 px or more, with a header and outside the terminal skin; a smaller card keeps the Look's
   header, and so does a card the app has not measured yet. `none`, the default, is today's card.
-- The head is taller than a Look's header, so the card's body is shorter: the card keeps its box, the body does not. The app's
-  own packs keep every body box as Classic draws it (the overflow check's G2 rule), so Cyberspec leaves the anatomy off.
+- The head is taller than a Look's header, so the card's body is shorter: the card keeps its box, the body does not. Cyberspec
+  keeps every body box as Classic draws it (the overflow check's G2 rule), so it leaves the anatomy off.
 
 What these can't do yet: a meter's cells take the height the widget gives its bar (the kit's chunkier cells need the widget's
 room), the overflow check does not see the caption or an outside tab (they are drawn in pseudo-elements beside the card), and the
@@ -790,8 +820,8 @@ glow is a rectangle round a cut corner.
 
 A pack you import on the Theme page stays on this computer. To share it through Themely, wrap it as a **theme package**: a
 `theme.json` beside `look.json` and `pack.json`, with an id of `theme.<publisher>.<name>` and the permissions the pack needs
-(`fonts`, `stage`, `script`). The built-in packs carry one each (`src/looks/packs/<id>/theme.json`), and `themes/example` is a
-small one to copy. Every file under `assets/` must be listed in `pack.json`'s `assets`.
+(`fonts`, `stage`, `script`). The Cyberspec package's `theme.json` (`theme.f3nn3x.cyberspec`, with `fonts`, `script` and `stage`) is a full one to
+compare with, and `themes/example` is a small one to copy. Every file under `assets/` must be listed in `pack.json`'s `assets`.
 
 Test it in **Marketplace › Developer** (it then shows on the Theme page under Yours, following each saved edit), then sign, check,
 pack and submit it as [publishing-packages.md](publishing-packages.md) describes. Once Themely publishes it, anyone can install it

@@ -1,6 +1,6 @@
-import { PACK_STYLES } from "../../tools/qa/pack-styles.mjs";
+import { PACK_STYLES } from "../fixtures/packs/sample/styles.mjs";
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
-import { expect, test } from "./fixtures";
+import { expect, installSamplePack, test } from "./fixtures";
 
 // A layout variant a Look names (src/widgets/layouts.ts) stays inside its card at the spans a screen gives it, with the
 // fixtures of `?widget-qa&data=fixtures`, at the cell sizes from a short wide screen to a tall one: nothing pokes out,
@@ -13,6 +13,8 @@ test.describe.configure({ mode: "parallel" });
 let qa: Scratch;
 test.beforeAll(async () => {
   qa = await startScratch({ env: { DASHBOARD_DEBUG: "1" } });
+  // the app ships no pack: each sample pack (tests/fixtures/packs/sample) is a user pack of this server
+  for (const id of Object.keys(PACK_STYLES)) await installSamplePack(qa.base, id);
 });
 test.afterAll(() => qa.stop());
 

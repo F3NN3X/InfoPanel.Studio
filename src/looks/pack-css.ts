@@ -286,8 +286,8 @@ function mounted(rules: Rule[], base: string | undefined): Rule[] {
  * The stylesheet that goes in the page, written from the parsed rules: scoped to `[data-look="id"]` inside `@layer look`.
  * `@keyframes` and `@font-face` cannot nest in a scope, so they sit beside it in the layer. Every `::before`/`::after` rule gets
  * `position:absolute;pointer-events:none;z-index:0` after the pack's own declarations. A `user` pack's URLs are rewritten to
- * `/api/packs/<id>/<path>`, or `base` + path for a theme package (a relative one would resolve against the page); a built-in pack's
- * are written as they are. CSS that
+ * `/api/packs/<id>/<path>`, or `base` + path for a theme package (a relative one would resolve against the page); a pack in the
+ * bundle's are written as they are. CSS that
  * fails `lintPackCss`, or a user pack's that names a URL outside the pack, gives "" (nothing is mounted).
  */
 export function scopePackCss(id: string, css: string, { user = false, base }: { user?: boolean; base?: string } = {}): string {

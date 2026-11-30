@@ -12,7 +12,7 @@ import type { ShellProps, WidgetMeta } from "@/widgets/core/types";
 import { MarkEmptyCtx } from "@/widgets/core/primitives";
 import { templateModule } from "@/widgets/module";
 import { migratePlacementV19 } from "@/lib/settings-migrate.v19";
-import { FIXTURE_LOOKS, fixtureLook, stageVars, type FixtureLook } from "./look";
+import { FIXTURE_LOOKS, fixtureLook, fixtureLookId, stageVars, type FixtureLook } from "./look";
 
 /*
  * The panel stage of the pinned-layer fixtures: a box at the panel's exact size on a Look, a pinned item on each edge it
@@ -75,7 +75,7 @@ export interface Zone {
 
 /** One zone, in the fixture's Look: a built-in through the kiosk's renderer, a design part through its template shell. */
 export function ZoneView({ zone, style }: { zone: Zone; style?: CSSProperties }) {
-  const { id: lookId } = useFixtureLook();
+  const lookId = fixtureLookId(useFixtureLook().id);
   const own: ModuleSettings = { ...zone.settings, lookId };
   // the screen wears the Look, as a profile that picked it does: its material, tone and pack reach every zone
   const appearance = wearing(undefined, lookId);
@@ -163,7 +163,7 @@ const STAGE_CSS = `
 /** The panel at its exact size on the fixture's Look: its page colour and pack layers, the pinned items, then the page. */
 export function PanelStage({ w, h, pinned, children, overlay, label, modal }: StageProps) {
   const { id, look } = useFixtureLook();
-  const pack = usePack(id);
+  const pack = usePack(fixtureLookId(id));
   const room = roomFor(pinned);
   const mode = FIXTURE_LOOKS[id];
   const item = (p: Pinned) => {
