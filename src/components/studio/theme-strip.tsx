@@ -18,7 +18,10 @@ export function gridColumns(width: number): { cols: number; card: number } {
  * above or below nearest the one in focus (rows by their top, so the Favourites section and the rest are one grid to them). */
 function gridKey(e: KeyboardEvent<HTMLElement>, select: boolean): void {
   if (e.altKey || e.ctrlKey || e.metaKey) return;
-  if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return onRovingKeyDown(e, "[data-look-card]", select);
+  if (e.key !== "ArrowUp" && e.key !== "ArrowDown") {
+    onRovingKeyDown(e, "[data-look-card]", select);
+    return;
+  }
   const cards = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-look-card]")];
   const from = e.target as HTMLElement;
   if (!cards.includes(from)) return;
