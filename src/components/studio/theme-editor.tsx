@@ -761,6 +761,19 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
     if (worn > 0) setConfig((c) => withoutLookId(c, id), key("remove-pack"));
     return worn;
   };
+  /** A theme package leaves the package store; what wore it goes back to Classic, as for a removed pack. */
+  const removeThemePackage = async (id: string, name: string) => {
+    try {
+      const { removePackage } = await import("@/components/marketplace/marketplace-api");
+      await removePackage(id);
+      (await import("@/looks/package-themes")).registerPackageThemes();
+      const worn = removePack(id);
+      show({ title: `Removed ${name}`, sub: worn > 0 ? `${worn} ${worn === 1 ? "place that wore it is" : "places that wore it are"} Classic again` : "It was the only copy; the Marketplace can install it again" });
+      await imported.refresh();
+    } catch (e) {
+      show({ title: `Couldn't remove ${name}`, sub: e instanceof Error ? e.message : String(e) });
+    }
+  };
 
   return (
     // data-toast: while the theme message shows, the scrolling columns pad their foot so their last row can scroll clear of it
@@ -829,6 +842,7 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
           packs={imported.packs}
           packsOff={imported.off}
           importer={importer}
+          onRemovePackage={(id, name) => void removeThemePackage(id, name)}
           keepBackground={keep}
           onApply={(p, keepBackground, isLook) => (isLook ? pickLook(p, keepBackground) : applyPreset(p, keepBackground))}
           onPreview={(p, isLook) => {

@@ -30,7 +30,9 @@ The app downloads the file from Themely, checks it against the catalog, checks T
 
 **Paid packages** need you to sign in. **Sign in to Themely** shows a code: open Themely in your browser, sign in there and enter the code, and the window finishes by itself. The app keeps that sign-in on this computer only, and uses it only to download what you bought. **Sign out** forgets it; you can also revoke it on Themely under Account settings › Security › Connected apps. If you haven't bought a package yet, **Buy on Themely** opens its store page.
 
-**Remove** uninstalls a package. Any screen that used it shows an empty card where it was.
+**Remove** uninstalls a package. Any screen that used a widget from it shows an empty card where it was.
+
+An installed **theme** is on the **Theme** page under **Yours**, marked **From Themely**, and applies like any other theme: to a screen, a page or a widget (see [Themes](themes)). Removing it there, or here, puts what wore it back on Classic.
 
 ## Updates
 
@@ -46,7 +48,7 @@ If Themely takes a version back, because it broke something or did something it 
 
 For authors. **Developer** loads a package folder (one with `widget.json` or `theme.json`) straight from this computer: **Choose folder…**, or paste its path and press **Load**. The folder runs the same checks Themely runs, and a problem is listed under the folder. Each saved edit shows on screen within a few seconds, with nothing to reinstall.
 
-- **Add to screen** places the widget on the screen you are editing.
+- **Add to screen** places a widget on the screen you are editing. A theme folder is on the **Theme** page under **Yours**, as **Local folder (testing)**.
 - **Stop testing** forgets the folder. The folder itself stays as it is.
 - A folder with the same id as an installed package takes its place while you test it.
 - An unsigned folder runs, since it is yours. A signed one whose files changed after signing shows **Changed since signed** and stops running: sign it again, or delete `package.minisig` while you work.
@@ -55,5 +57,5 @@ The section ends with the commands to check, sign and pack a package for Themely
 
 ## Limits
 
-- Theme packages install and verify, but the studio doesn't apply them yet.
+- A theme package's effect script runs only when Themely reviewed or checked the package, or when it is your own folder under test, and only while pack scripts are on.
 - The Marketplace needs a build that holds Themely's key. A build without it says so, and only **Developer** works.

@@ -63,7 +63,7 @@ The work runs in phases; the full plan is kept outside the repository.
 | 0 | This document and the [format](package-format.md) | Done |
 | 1 | `ips-package` crate and CLI, the JavaScript signer, signed fixtures | Done |
 | 2 | Built-in widgets described by `widget.json`; the per-kind lists removed | Planned |
-| 3 | Built-in and user themes in the `theme.json` envelope; one trust evaluation | Planned |
+| 3 | Built-in and user themes in the `theme.json` envelope; one trust evaluation | In: theme packages are worn as themes (see [below](#phase-3-theme-packages)); the built-in packs carry `theme.json` and their id lists come from it. Packs imported on the Theme page keep `/api/packs` and its trust; merging the two trust paths on the server is still to do |
 | 4a | Prototype gate: a scripted widget measured against a built-in at 8, 24 and 48 placements | Passed (below) |
 | 4 | The scripted widget runtime, the package store (`/api/packages`), `plugin.*` placements, the example package and `infopanel.d.ts` | Done; the studio's console panel moves to Phase 6 |
 | 5 | Declarative HTTP data, connections and credentials, connectors | Planned |
@@ -160,7 +160,29 @@ The 4a harness has no canvas node or theme switch yet; both come with Phase 4.
   folder's trust and problems, places its widget, and shows the sign, check and pack commands.
 - **The Add panel** now lists installed and unpacked widget packages with the other widgets (`recipe-item.ts`, `packageItem`).
 
-**Not yet:** the studio doesn't apply theme packages (Phase 3); the revoke list stays off until `THEMELY_PACK_KEY` is set; the
+**Not yet:** the revoke list stays off until `THEMELY_PACK_KEY` is set; the
 contract's "Changes needed" list ([themely-contract.md](themely-contract.md)) is Themely's mirrored document, and items 1, 3, 4
 and 5 of it are now done in the app.
+
+## Phase 3: theme packages
+
+- **Worn like any theme.** A theme package in the package store (from Themely, a file or a folder under test) is read by
+  `src/looks/package-themes.ts`, checked with the pack rules in `user` mode (`validatePack`, on every read), and registered under
+  its package id, `theme.<publisher>.<name>`, which a level's `lookId` names. Its CSS URLs and fonts are served from the package
+  store (`scopePackCss`'s `base`, the loader's `USER_BASE`). A screen that names one registers it as the config is read
+  (`userLookIds`, `withSampleCards`).
+- **Ids.** The Look and pack inside keep their files' plain ids; the loader checks them as `<publisher>-<name>` (so no package can
+  take a built-in theme's id) and wears them as the package id. A theme with no `pack` gets the smallest pack that holds its Look.
+- **Trust.** A package that is changed since signed, pulled or no longer passes isn't registered, and what wore it draws Classic.
+  Its badge reads the package trust in the packs' words (Themely's automated check is "signed, not reviewed").
+- **Scripts.** A theme package's effect script runs only when Themely reviewed or checked the package (the install sheet showed its
+  `script` permission), or when it is the user's own folder under test, and only while pack scripts are on
+  (`pack-script/package-scripts.ts`). A package only a publisher signed keeps its script off: there is no consent route for
+  packages yet.
+- **The Theme page** lists theme packages under Yours (From Themely, Theme package, Local folder (testing)); removing one deletes it
+  from the package store and puts what wore it back on Classic. A folder under test is read again every couple of seconds while
+  it is registered.
+- **Built-in packs** carry a `theme.json` each (`src/looks/packs/<id>/theme.json`), checked as bundled packages by `ips-package`'s
+  tests. `PACK_IDS` and `BUILTIN` come from them and the `packs/<id>.tsx` modules (Vite globs), so there is no hand-kept list.
+- **The example**, `themes/example`, is checked by the same test as `widgets/example`.
 

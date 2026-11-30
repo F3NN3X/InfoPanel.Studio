@@ -164,15 +164,20 @@ function layerOf(id: string, look: Look): Record<string, string> {
 /** The font faces each user pack added to the document, taken out again when the pack is forgotten. */
 const faces = new Map<string, FontFace[]>();
 
-/** A validated pack's files as a `Pack`: the stage and slots its pack.json and icons.json declare, served from the route; fonts added to the document unless it is a candidate, which is not stored yet (the render check reads computed paint, not glyphs or images). */
-export function userPackOf(src: PackSource, candidate = false): Pack {
+/**
+ * A validated pack's files as a `Pack`: the stage and slots its pack.json and icons.json declare, served from the route; fonts added
+ * to the document unless it is a candidate, which is not stored yet (the render check reads computed paint, not glyphs or images).
+ * `as` builds it under another id and assets folder: a theme package, validated with its own plain id, worn as its package id.
+ */
+export function userPackOf(src: PackSource, candidate = false, as?: { id: string; base: string }): Pack {
   const meta = src.pack as PackJson;
-  const look = src.look as Look;
-  const base = `${ROUTE}/${meta.id}/assets/`;
+  const id = as?.id ?? meta.id;
+  const look = (as ? { ...(src.look as Look), id } : src.look) as Look;
+  const base = as?.base ?? `${ROUTE}/${meta.id}/assets/`;
   const { frame, ornaments } = packDecor(meta);
-  if (!candidate) faces.set(meta.id, addPackFonts({ base, names: Object.fromEntries(meta.fonts.map((f) => [f.file, f.file])) }, meta.fonts));
+  if (!candidate) faces.set(id, addPackFonts({ base, names: Object.fromEntries(meta.fonts.map((f) => [f.file, f.file])) }, meta.fonts));
   return {
-    id: meta.id,
+    id,
     look,
     base,
     css: fontCss(look.fonts) + (src.css ?? ""),
@@ -194,10 +199,10 @@ export function userPackOf(src: PackSource, candidate = false): Pack {
 
 const registered = new Set<string>();
 
-/** Registers a checked pack like a built-in one: its id a pack, its card and Look layer where the theme resolution looks. */
-function register(id: string, pack: Pack): boolean {
+/** Registers a checked pack like a built-in one: its id a pack, its card and Look layer where the theme resolution looks; `cssBase` is a theme package's folder. */
+export function register(id: string, pack: Pack, cssBase?: string): boolean {
   const card = cardOf(id, pack.look);
-  if (!card || !registerUserPack(id, async () => ({ default: pack }))) return false;
+  if (!card || !registerUserPack(id, async () => ({ default: pack }), cssBase)) return false;
   sampleCards[card.id] = card;
   lookLayers[id] = layerOf(id, pack.look);
   return true;

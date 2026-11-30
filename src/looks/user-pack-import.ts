@@ -66,7 +66,8 @@ export function withoutRoot(files: readonly PickedFile[]): PickedFile[] {
 /** The files of a pick as a pack source, and what was left out: only what the server stores goes in, and a `pack.css` for the validator to read. */
 export function sourceOf(picked: readonly PickedFile[]): { src: PackSource; skipped: string[] } {
   const stored = picked.filter((f) => STORED.test(f.path) || f.path === "pack.css");
-  const skipped = picked.filter((f) => !stored.includes(f)).map((f) => f.path);
+  // a theme package's envelope (theme.json, Phase 3) is the package store's, not this store's: left out without a note
+  const skipped = picked.filter((f) => !stored.includes(f) && f.path !== "theme.json").map((f) => f.path);
   const files: PackFile[] = stored.map((f) => ({ path: f.path, size: f.bytes.length, bytes: f.bytes }));
   const json = (path: string): unknown => {
     const bytes = files.find((f) => f.path === path)?.bytes;

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The pack importer behind Browse themes: an import shows the validator's issues in plain words and stores only a pack with no
 // error; removing a pack that a level wears takes it off that level (Classic is drawn there) and says so.
-import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useImportedPacks } from "@/components/studio/use-imported-packs";
@@ -125,8 +125,8 @@ describe("user packs switched off on the server", () => {
   it("is reported as off, so Browse shows no import and says so", async () => {
     vi.stubGlobal("fetch", async () => new Response("[]", { headers: { "X-User-Packs": "off" } }));
     const { result } = renderHook(() => useImportedPacks());
-    await act(async () => {});
-    expect(result.current.off).toBe(true);
+    // the hook reads the packs and the theme packages: it settles once both have answered
+    await waitFor(() => expect(result.current.off).toBe(true));
     expect(result.current.packs).toEqual([]);
   });
 });

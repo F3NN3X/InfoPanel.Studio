@@ -446,6 +446,9 @@ Widget and theme packages from Themely (`crates/ips-server/src/marketplace.rs`, 
   revoke it on Themely.
 - **Writes:** install, updates, settings and the sign-in need `X-Dashboard-Package: 1` and come from this computer (unless
   `ALLOW_REMOTE_UPLOAD=1`); loading an unpacked folder is from this computer only, whatever that says.
+- **Theme packages:** checked with the pack rules (CSS scope, contrast, font licences, SVG safety) on every read, as an imported
+  pack is, and worn under their package id, so none can take a built-in theme's place. Their effect scripts run in the pack-script
+  sandbox, and only for a package Themely reviewed or checked, or the user's own folder, while pack scripts are on.
 - **A developer's folder:** loaded in place and checked by `ips-package` on every read; an unsigned folder runs (it is the
   user's own), a signed one whose files changed doesn't. The folder picker is a Tauri command granted to the studio window only.
 

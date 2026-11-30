@@ -50,12 +50,24 @@ Copy it and set `widget.json`'s `id` to `plugin.<publisher>.<name>`, its `title`
 `minAppVersion`. Keep `minAppVersion` at or below the app you test with: InfoPanel Studio compares it as semver, so a beta
 such as `1.4.0-beta.3` is older than `1.4.0` and won't install a package that needs `1.4.0`.
 
+**A theme** starts from `themes/example` (Midnight: a Look, a pack with one font and one page layer). Its `theme.json`
+names `look.json` and `pack.json`, which are a theme pack's files as the Theme page imports them
+([building-an-advanced-theme-pack.md](building-an-advanced-theme-pack.md)), and asks for `fonts`, `stage` or `script` when the
+pack uses them. Set its `id` to `theme.<publisher>.<name>`. Three rules the pack check holds a package to:
+- List every file under `assets/` in `pack.json`'s `assets` (`{ "file", "bytes" }`), fonts and the script included.
+- Don't write a `font-family` rule: the app writes it from `look.fonts`. A `pack.css` paints only the widget parts.
+- Name fonts as your own (`pack-<publisher>-<name>`), never a built-in pack's family.
+
+The ids inside `look.json` and `pack.json` don't matter: the app checks them as `<publisher>-<name>` and wears the theme as its
+package id.
+
 Then test it in the app, with nothing installed or uploaded:
 
 1. Open **Marketplace › Developer** in the studio.
 2. **Choose folder…** (or paste the folder's path and **Load**). The app runs the same check Themely runs (`ips-package`) and
    lists any problem under the folder.
-3. **Add to screen**, then edit the files: each save shows on screen within a few seconds.
+3. **Add to screen** for a widget; a theme is on the **Theme** page under **Yours** (Local folder (testing)): apply it. Then edit
+   the files: each save shows on screen within a few seconds.
 4. **Stop testing** when you're done. The folder stays as it is.
 
 A folder loaded this way runs unsigned, since it's yours. Once you sign it, a later edit makes it **Changed since signed** and it

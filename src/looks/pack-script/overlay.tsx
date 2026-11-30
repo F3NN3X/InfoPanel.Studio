@@ -16,6 +16,7 @@ import { planScript, sandboxSupported, type ScriptPlan } from "./gate";
 import { seedOf, startScript } from "./host";
 import type { ScriptEnd } from "./limits";
 import { builtinScript } from "./builtin";
+import { packageScripts, readPackageScript } from "./package-scripts";
 import { asksConsent, giveConsent, type PackTrust, readScript, readTrust, scriptsOn } from "./trust";
 
 /** The palette a script paints with, by index: the Look's own colours in its first mode, the accent the screen's when it sets one (a variant's or the user's). */
@@ -61,27 +62,29 @@ export default function PackScriptOverlay({ pack, studio, className = "", accent
   const builtin = LOOK_IDS.includes(id);
   const file = pack.script?.file;
 
+  // a theme package's script: where the package store serves it and whether its trust lets it run (package-scripts.ts)
+  const packaged = packageScripts.get(id);
   useEffect(() => {
     let live = true;
-    // a built-in pack asks only the switch: the server keeps no trust for it
-    if (builtin) void scriptsOn().then((on) => live && setTrust({ id, on }));
+    // a built-in pack asks only the switch: the server keeps no trust for it; a theme package, the switch and its own trust
+    if (builtin || packaged) void scriptsOn().then((on) => live && setTrust({ id, on }));
     else void Promise.all([scriptsOn(), readTrust(id)]).then(([on, t]) => live && setTrust({ id, on, trust: t }));
     return () => {
       live = false;
     };
-  }, [id, builtin, asked]);
+  }, [id, builtin, packaged, asked]);
   const on = trust?.id === id && trust.on;
   const now = on ? trust.trust : undefined;
-  const runs = builtin ? on && !!file : !!now?.scriptRuns && !!now.scriptSha256;
+  const runs = builtin ? on && !!file : packaged ? on && packaged.runs && !!file : !!now?.scriptRuns && !!now.scriptSha256;
   const sha = now?.scriptSha256;
   useEffect(() => {
     if (!runs) return;
     let live = true;
-    void (builtin ? builtinScript(id, file!) : readScript(id, sha!)).then((text) => live && setSource({ id, text }));
+    void (builtin ? builtinScript(id, file!) : packaged ? readPackageScript(packaged) : readScript(id, sha!)).then((text) => live && setSource({ id, text }));
     return () => {
       live = false;
     };
-  }, [id, runs, builtin, file, sha]);
+  }, [id, runs, builtin, packaged, file, sha]);
   const text = runs && source?.id === id ? source.text : undefined;
   const plan = planScript({ level: perf.fx, lite: liteOf(perf), reduceMotion: perf.reduceMotion, hidden, runs: runs && !!text, supported: sandboxSupported() });
   const over = ended?.id === id ? ended.end : undefined;
