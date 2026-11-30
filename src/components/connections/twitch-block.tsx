@@ -32,6 +32,12 @@ export function countdown(at: number, now: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
+/** The Twitch sign-in in words and tone; `waiting` is a code shown or a sign-in the server is still polling. */
+export function twitchStatus(state: TwitchState, waiting: boolean): { tone: StatusTone; text: string } {
+  if (state.signedIn) return state.connected ? { tone: "ok", text: "Chat connected" } : { tone: "warn", text: "Connecting chat" };
+  return waiting ? { tone: "warn", text: "Waiting for approval" } : { tone: "idle", text: "Signed out" };
+}
+
 /** The Twitch sign-in: signed out, a code to approve, or signed in with the chat channel. Knows nothing of where it is shown. */
 export function TwitchBlock({ state, pending, channel, onSignin, onCancel, onSignout, onSaveChannel, onOpen, now = Date.now }: TwitchBlockProps) {
   const [error, setError] = useState("");
@@ -51,8 +57,7 @@ export function TwitchBlock({ state, pending, channel, onSignin, onCancel, onSig
     setShownChannel(channel);
     setDraft(channel);
   }
-  const status = state.signedIn ? (state.connected ? "Chat connected" : "Connecting chat") : pending || state.pending ? "Waiting for approval" : "Signed out";
-  const tone: StatusTone = state.signedIn && state.connected ? "ok" : state.signedIn || pending || state.pending ? "warn" : "idle";
+  const { tone, text: status } = twitchStatus(state, pending !== null || state.pending);
   const shown = error || state.error;
   const url = safeActivateUrl(pending?.verificationUri ?? "");
   return (

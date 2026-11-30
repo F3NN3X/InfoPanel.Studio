@@ -181,6 +181,19 @@ describe("Settings › Touch", () => {
     ]);
   });
 
+  it("keeps gesture tuning and the testing mode in a closed Advanced fold", async () => {
+    saved.experimentalTouch = true;
+    const user = await openTouchPage();
+    const fold = (await screen.findByText("Prediction")).closest("details") as HTMLDetailsElement;
+    expect(fold.open).toBe(false);
+    expect(within(fold).getByText("Virtual panels")).toBeTruthy();
+    expect(within(fold).getByText("Tap slop")).toBeTruthy();
+    // the everyday rows stay outside it
+    expect(screen.getByText("Touch dots").closest("details")).toBeNull();
+    await user.click(fold.querySelector("summary") as HTMLElement);
+    expect(fold.open).toBe(true);
+  });
+
   it("says why touch.json refused a change", async () => {
     saved.experimentalTouch = true;
     refuse = ["gestures: slop_px must be > 0"];

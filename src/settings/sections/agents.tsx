@@ -7,7 +7,7 @@ import { useFound, useStore } from "../store";
 import type { AgentName, AgentStatus, HookState, SetAgentsResult } from "../types";
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
-import { Card, Group, Row, SwitchRow } from "../ui";
+import { Card, Fold, Group, Row, SwitchRow } from "../ui";
 
 const AGENT_NAMES: Record<AgentName, string> = { claude: "Claude Code", codex: "Codex" };
 
@@ -70,7 +70,6 @@ function Approvals({ connected }: { connected: boolean }) {
   }, []);
   const on = settings.agentApprovals ?? [];
   const set = (agent: AgentName, v: boolean) => void save("agentApprovals", v ? [...on.filter((a) => a !== agent), agent] : on.filter((a) => a !== agent));
-  const hint = (name: string) => `Shows ${name}'s permission requests in a prompt over the panel on this PC, with Deny and Hold to allow, for 25 seconds; then ${name} asks in its terminal as usual. Takes effect after a restart.`;
   return (
     <>
       <Group title="Answer from the panel" navSection="agent-approvals">
@@ -80,16 +79,17 @@ function Approvals({ connected }: { connected: boolean }) {
               key={agent}
               id={`agent-approve-${agent}`}
               label={`Answer ${AGENT_NAMES[agent]} from the panel`}
-              hint={connected ? hint(AGENT_NAMES[agent]) : "Turn on Connect coding agents first."}
+              hint={connected ? undefined : "Turn on Connect coding agents first."}
               checked={on.includes(agent)}
               disabled={!connected}
               onChange={(v) => set(agent, v)}
             />
           ))}
         </Card>
+        <p className="m-0 pl-0.5 text-caption leading-normal text-s-muted">A request shows in a prompt over the panel on this PC, with Deny and Hold to allow, for 25 seconds; then the agent asks in its terminal as usual. Takes effect after a restart.</p>
       </Group>
-      <Group title="Answers" navSection="agent-answers">
-        <Card id="agent-answers">
+      <div data-nav-section="agent-answers">
+        <Fold id="agent-answers" title="Answers" rows={[]} status={log.length === 0 ? "None yet" : `${log.length} logged`}>
           {log.length === 0 ? (
             <Row label="No answers yet" hint="Every request the panel shows is logged here: allowed, denied, or sent back to the terminal." />
           ) : (
@@ -104,8 +104,8 @@ function Approvals({ connected }: { connected: boolean }) {
                 </div>
               ))
           )}
-        </Card>
-      </Group>
+        </Fold>
+      </div>
     </>
   );
 }
@@ -171,9 +171,7 @@ export function AgentsSection() {
           {files.map((f) => (
             <AgentFile key={f.agent} item={f} />
           ))}
-          <div className="text-pretty text-caption leading-normal text-s-muted">
-            Adds hooks that run InfoPanel Studio's own small helper, and wraps your Claude Code statusline so it keeps printing as before. Each file is backed up first. Turning this off removes them.
-          </div>
+          <div className="text-caption text-s-muted">Adds hooks and wraps your Claude Code statusline. Files are backed up first; turning this off removes them.</div>
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => void ipc.openAgentBackups().catch((e) => toast(errorText(e), true))}>
               <FolderOpen className="h-4 w-4" />
