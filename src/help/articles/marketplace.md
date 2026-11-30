@@ -1,0 +1,59 @@
+---
+id: marketplace
+title: Marketplace
+icon: storefront
+related: [widgets-page, widgets, themes, updates]
+verified: 1.4.0-beta.3
+---
+
+Find widgets and themes other people made on Themely, install them in one click, keep them up to date, and test your own packages before you publish them.
+
+Open **Marketplace** in the sidebar (on a phone it is under **More**). The page has two sections, **Browse** and **Developer**, and **Sign in to Themely** at the end of its bar.
+
+## Browse
+
+The list is Themely's catalog. The app checks Themely's signature on it before it shows anything, so what you see is what Themely signed. Search by name, id, author or description, narrow it to **Widgets** or **Themes**, and show **Everything**, **Installed** or **Updates**.
+
+- **Sort**: **Recommended** (updates and pulled packages first, then the most downloaded), **Most downloaded**, **Top rated**, **Newest** or **Name**. A rating counts for more once more people have given it.
+- **List and grid**: the two buttons beside the sort switch between rows and cards. The app remembers your choice.
+- **Popular**: the most downloaded packages have a **Popular** badge, and on the plain browse (no search, everything shown) they have a row of their own at the top.
+
+Downloads, ratings and prices come from Themely's store pages. The app refreshes them about once an hour. They only order and decorate the list: nothing about trust depends on them.
+
+Pick a package to see its description, its author (a check mark means Themely verified them), how it was reviewed, its size and changelog, and what it can do.
+
+## Installing
+
+**Install** first lists what the package can do: which sensors it reads, whether it keeps data of its own, and anything that reaches past this computer, such as fetching from the web or running code on the app's server, which is marked. Nothing installs until you agree. A package that asks for nothing installs at once.
+
+The app downloads the file from Themely, checks it against the catalog, checks Themely's countersignature and the permissions, and only then installs it. A widget you installed is in the **Add** panel with the other widgets, and **Add to screen** on its page places it on the screen you are editing.
+
+**Paid packages** need you to sign in. **Sign in to Themely** shows a code: open Themely in your browser, sign in there and enter the code, and the window finishes by itself. The app keeps that sign-in on this computer only, and uses it only to download what you bought. **Sign out** forgets it; you can also revoke it on Themely under Account settings › Security › Connected apps. If you haven't bought a package yet, **Buy on Themely** opens its store page.
+
+**Remove** uninstalls a package. Any screen that used it shows an empty card where it was.
+
+## Updates
+
+With **Update automatically** on (it is on unless you turn it off), the app checks Themely a couple of minutes after it starts and every six hours. An update that asks for nothing new installs by itself. An update that asks for more, say a new sensor or web access, waits: it shows **Update asks for more**, and its page marks what is new. **Update to …** asks you first.
+
+**Check for updates** checks now, **Update N** installs every update that is ready, and the bar says when the app last checked.
+
+## Pulled packages
+
+If Themely takes a version back, because it broke something or did something it shouldn't, the app turns it off on every screen and shows **Pulled by Themely** with Themely's reason. It stays off even without a network. Update it when a fixed version comes, or remove it.
+
+## Developer: test a local package
+
+For authors. **Developer** loads a package folder (one with `widget.json` or `theme.json`) straight from this computer: **Choose folder…**, or paste its path and press **Load**. The folder runs the same checks Themely runs, and a problem is listed under the folder. Each saved edit shows on screen within a few seconds, with nothing to reinstall.
+
+- **Add to screen** places the widget on the screen you are editing.
+- **Stop testing** forgets the folder. The folder itself stays as it is.
+- A folder with the same id as an installed package takes its place while you test it.
+- An unsigned folder runs, since it is yours. A signed one whose files changed after signing shows **Changed since signed** and stops running: sign it again, or delete `package.minisig` while you work.
+
+The section ends with the commands to check, sign and pack a package for Themely.
+
+## Limits
+
+- Theme packages install and verify, but the studio doesn't apply them yet.
+- The Marketplace needs a build that holds Themely's key. A build without it says so, and only **Developer** works.

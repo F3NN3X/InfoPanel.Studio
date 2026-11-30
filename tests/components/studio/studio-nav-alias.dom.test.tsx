@@ -41,7 +41,7 @@ describe("the sidebar", () => {
       />,
     );
     const nav = within(screen.getByRole("navigation", { name: "Studio views" }));
-    expect(nav.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Screens", "Edit Desk", "Theme", "Library", "Widgets", "Alerts & Island", "Data sources"]);
+    expect(nav.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Screens", "Edit Desk", "Theme", "Library", "Widgets", "Marketplace", "Alerts & Island", "Data sources"]);
   });
 
   it("has Edit on the phone's bar too", () => {
@@ -117,5 +117,20 @@ describe("the infopanel route alias", () => {
   it("keeps Help's InfoPanel editor article for Edit with a canvas open", () => {
     expect(studioHelpTarget({ dialog: null, view: "infopanel", zone: null })).toEqual({ article: "infopanel-editor" });
     expect(studioHelpTarget({ dialog: null, view: "design", zone: null })).toEqual({ article: "studio" });
+  });
+});
+
+describe("the marketplace route", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("opens the Marketplace from a link or the rail", () => {
+    const { result } = renderHook(useUi, { wrapper });
+    act(() => result.current.navigateTo({ view: "marketplace" }));
+    expect(result.current.mode).toBe("marketplace");
+    expect(result.current.showMarketplace).toBe(true);
+    act(() => result.current.onRail("library"));
+    expect(result.current.showMarketplace).toBe(false);
+    act(() => result.current.onRail("marketplace"));
+    expect(result.current.mode).toBe("marketplace");
   });
 });

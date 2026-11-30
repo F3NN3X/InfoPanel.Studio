@@ -30,6 +30,7 @@ import {
   Server,
   Settings,
   SlidersHorizontal,
+  Store,
   Wrench,
   type LucideIcon,
 } from "lucide-react";
@@ -72,6 +73,7 @@ const ICONS: Record<string, LucideIcon> = {
   home: House,
   settings: Settings,
   search: Search,
+  storefront: Store,
 };
 
 /** The lucide icon for an article's Material Symbols name (a plain page for an unknown one). */

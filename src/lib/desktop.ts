@@ -146,6 +146,9 @@ export const saveBinaryFile = async (name: string, ext: "zip" | "infopanel", byt
 export const openTextFile = async (): Promise<string | null> =>
   (await call<string | null>("open_text_file")) ?? null;
 
+/** Native folder picker for the Marketplace's Test a local package; resolves to the folder's path, or null when cancelled (or in a browser). */
+export const pickPackageFolder = async (): Promise<string | null> => (await call<string | null>("pick_package_folder")) ?? null;
+
 export const logFrontend = (level: FrontendLevel, message: string): Promise<void | undefined> =>
   call<void>("log_frontend", { level, message });
 

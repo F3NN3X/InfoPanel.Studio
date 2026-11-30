@@ -2,6 +2,7 @@
 // entry carries none of it.
 import { loadCode } from "@/widgets/code/loader";
 import { listUserWidgets, loadRecipe } from "@/widgets/recipe/store";
+import { packages, widgetManifest, type PackageInfo } from "@/widgets/scripted/packages";
 import type { ModuleSettings } from "@/modules/types";
 import type { CodeWidgetDefinition } from "@/widgets/sdk";
 import type { Recipe } from "@/widgets/recipe/types";
@@ -27,11 +28,31 @@ export function codeItem(id: string, def: CodeWidgetDefinition): AddItem {
 }
 
 /**
- * The rows of the recipes the server holds that pass the validator, then the code widgets that verified and loaded (`loadCode`): a
- * refused, switched-off or turned-off one is listed nowhere. None while the store is off.
+ * A widget package's row (Phase 4 and 7: installed from a file or Themely, or a local folder under test), at its manifest's size and
+ * in its category; none for a theme, a package that no longer passes, or one whose trust refuses it (changed, or pulled).
+ */
+export function packageItem(p: PackageInfo): AddItem | undefined {
+  const m = widgetManifest(p);
+  if (!m || p.problems?.length || !p.trust || p.trust.state === "modified" || p.trust.state === "revoked") return undefined;
+  const meta: ModuleMeta = {
+    id: p.id,
+    title: m.title,
+    minCols: m.size.min[0],
+    minRows: m.size.min[1],
+    category: m.category ?? "Packages",
+    icon: "extension",
+    description: m.description ?? "",
+    defaultSize: m.size.default,
+  };
+  return moduleItem(meta, []);
+}
+
+/**
+ * The rows of the recipes the server holds that pass the validator, then the code widgets that verified and loaded (`loadCode`), then
+ * the widget packages: a refused, switched-off or turned-off one is listed nowhere. None while the store is off.
  */
 export async function recipeItems(): Promise<AddItem[]> {
-  const { list } = await listUserWidgets();
+  const [{ list }, pkgs] = await Promise.all([listUserWidgets(), packages().catch((): PackageInfo[] => [])]);
   const all = await Promise.all(
     list.map(async (w): Promise<AddItem[]> => {
       if (w.kind === "code") {
@@ -42,7 +63,7 @@ export async function recipeItems(): Promise<AddItem[]> {
       return l.recipe ? [recipeItem(l.recipe)] : [];
     }),
   );
-  return all.flat();
+  return [...all.flat(), ...pkgs.flatMap((p) => packageItem(p) ?? [])];
 }
 
 /** One of the user's widgets a page rail's slot can hold (decision 8, P6): its module, its name in the list, its settings there. */

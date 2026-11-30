@@ -1,0 +1,200 @@
+// The studio's side of the Themely marketplace (ips-server's marketplace.rs, docs/themely-contract.md): the catalog as the server
+// verified it, installs and updates, the device sign-in for paid packages, and the local package folders a developer tests
+// (`/api/packages/unpacked`). The server checks and decides everything; this module only asks and types the answers.
+import { refreshPackages, type PackageInfo } from "@/widgets/scripted/packages";
+import { reloadRecipes } from "@/widgets/recipe/use-recipes";
+
+/** Every write to the package store and the marketplace carries this header (packages.rs `write_refusal`). */
+const WRITE = { "Content-Type": "application/json", "X-Dashboard-Package": "1" } as const;
+
+export type ReviewLevel = "reviewed" | "automated" | string;
+
+export interface ListingVersion {
+  version: string;
+  minAppVersion: string | null;
+  reviewLevel: ReviewLevel;
+  grants: string[];
+  size: number;
+}
+
+/** One package in Themely's catalog, with what this app has of it. */
+export interface Listing {
+  id: string;
+  kind: "widget" | "theme";
+  title: string;
+  author: { login: string; verified: boolean };
+  latest: string;
+  /** The newest version this app can run, if any. */
+  offered: string | null;
+  /** The installed version (installed, not a local folder), if any. */
+  installed: string | null;
+  /** Where the app's copy comes from: `import` (installed) or `unpacked` (a local folder shadows it). */
+  origin: "import" | "unpacked" | null;
+  /** The installed copy's trust (`revoked` once Themely pulled it). */
+  state: string | null;
+  fromMarketplace: boolean;
+  update: boolean;
+  /** What the offered update asks for that the installed version doesn't: it needs the user's approval. */
+  newGrants: string[];
+  versions: ListingVersion[];
+  pulled: { version: string; reason: string }[];
+  /** From Themely's display data (unsigned), kept an hour by the server; null until it has been fetched. */
+  stats?: ListingStats | null;
+}
+
+export interface ListingStats {
+  downloads: number | null;
+  rating: { average: number | null; count: number | null } | null;
+  price: number | null;
+  isFree: boolean | null;
+  shortDescription: string | null;
+  releasedAt: string | null;
+}
+
+export interface UpdateResult {
+  id: string;
+  title: string;
+  from: string;
+  to: string;
+  status: "updated" | "available" | "needs_approval" | "failed";
+  newGrants?: string[];
+  error?: string;
+}
+
+export interface UpdateCheck {
+  at: string;
+  error?: string;
+  results: UpdateResult[];
+}
+
+export interface MarketplaceView {
+  configured: boolean;
+  appVersion?: string;
+  /** False when the catalog has expired: it still pulls versions, but offers no installs. */
+  current?: boolean;
+  sequence?: number;
+  expiresAt?: string;
+  autoUpdate?: boolean;
+  lastCheck?: UpdateCheck | null;
+  signedIn?: boolean;
+  /** Why there is no catalog now (the network, a signature that doesn't verify). */
+  error?: string;
+  packages: Listing[];
+}
+
+export interface Details {
+  id: string;
+  description: string | null;
+  shortDescription: string | null;
+  url: string | null;
+  price: number | null;
+  isFree: boolean | null;
+  rating: { average: number | null; count: number | null } | null;
+  downloads: number | null;
+  author: { name: string | null; url: string | null };
+  versions: { version: string | null; changelog: string | null; releasedAt: string | null }[];
+}
+
+export interface Account {
+  configured: boolean;
+  signedIn: boolean;
+  expiresAt: string | null;
+  pending: { userCode: string; verificationUri: string; verificationUriComplete: string | null; expiresAt: string; interval: number } | null;
+}
+
+/** A refusal as the server words it: `code` says what the studio can do about it (`sign_in`, `not_purchased`, …). */
+export class MarketplaceError extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+    readonly status: number,
+    /** Every problem a refused package has (a local folder's check), the first being `message`. */
+    readonly problems: string[] = [message],
+  ) {
+    super(message);
+  }
+}
+
+async function failure(res: Response): Promise<MarketplaceError> {
+  const text = await res.text().catch(() => "");
+  let message = text || `HTTP ${res.status}`;
+  let code = "http";
+  let problems: string[] | undefined;
+  try {
+    const body = JSON.parse(text) as { error?: unknown; code?: unknown; problems?: unknown };
+    if (typeof body.error === "string" && body.error) message = body.error;
+    if (typeof body.code === "string") code = body.code;
+    if (Array.isArray(body.problems)) problems = body.problems.filter((p): p is string => typeof p === "string");
+  } catch {
+    // a plain-text refusal (a missing header, packages off)
+  }
+  return new MarketplaceError(message, code, res.status, problems?.length ? problems : [message]);
+}
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, { cache: "no-store", ...init });
+  } catch {
+    throw new MarketplaceError("The app's server can't be reached", "network", 0);
+  }
+  if (!res.ok) throw await failure(res);
+  return (await res.json()) as T;
+}
+
+const post = <T>(path: string, body?: unknown) => call<T>(path, { method: "POST", headers: WRITE, body: JSON.stringify(body ?? {}) });
+
+/** The installed packages and the Add panel's rows are read again after anything that changes the store. */
+export async function storeChanged(): Promise<void> {
+  reloadRecipes();
+  await refreshPackages();
+}
+
+export const marketplace = (refresh = false) => call<MarketplaceView>(refresh ? "/api/marketplace?refresh=1" : "/api/marketplace");
+
+export const details = (id: string) => call<Details>(`/api/marketplace/details?id=${encodeURIComponent(id)}`);
+
+export async function install(id: string, version?: string): Promise<{ id: string; version: string }> {
+  const done = await post<{ id: string; version: string }>("/api/marketplace/install", version ? { id, version } : { id });
+  await storeChanged();
+  return done;
+}
+
+export async function checkUpdates(apply?: boolean): Promise<UpdateCheck> {
+  const done = await post<UpdateCheck>("/api/marketplace/updates", apply === undefined ? {} : { apply });
+  if (done.results.some((r) => r.status === "updated")) await storeChanged();
+  return done;
+}
+
+export const setAutoUpdate = (autoUpdate: boolean) => post<{ autoUpdate: boolean }>("/api/marketplace/settings", { autoUpdate });
+
+export const account = () => call<Account>("/api/marketplace/account");
+export const startSignIn = () => post<Account>("/api/marketplace/account/signin");
+export const pollSignIn = () => post<Account>("/api/marketplace/account/poll");
+export const signOut = () => call<Account>("/api/marketplace/account", { method: "DELETE", headers: WRITE });
+
+/** Removes an installed package, or forgets a local folder (the folder itself stays). */
+export async function removePackage(id: string): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/packages/${encodeURIComponent(id)}`, { method: "DELETE", headers: WRITE });
+  } catch {
+    throw new MarketplaceError("The app's server can't be reached", "network", 0);
+  }
+  if (!res.ok && res.status !== 404) throw await failure(res);
+  await storeChanged();
+}
+
+/** Loads a package folder on this computer in place: checked now, and again on every read, so edits show without a reinstall. */
+export async function loadUnpacked(path: string): Promise<PackageInfo> {
+  let res: Response;
+  try {
+    res = await fetch("/api/packages/unpacked", { method: "POST", headers: WRITE, body: JSON.stringify({ path }) });
+  } catch {
+    throw new MarketplaceError("The app's server can't be reached", "network", 0);
+  }
+  if (!res.ok) throw await failure(res);
+  const info = (await res.json()) as PackageInfo;
+  await storeChanged();
+  return info;
+}
