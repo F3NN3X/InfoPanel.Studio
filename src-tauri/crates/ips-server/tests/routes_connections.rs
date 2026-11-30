@@ -423,24 +423,38 @@ fn connector_package(id: &str, script: &str) -> Value {
 }
 
 const CONNECTOR: &str = r#"
-connector.define({
-  every: 2000,
-  poll: function (ctx) {
-    var r = ctx.fetch("api2/json/nodes");
-    var runs = (ctx.storage.get("runs") || 0) + 1;
-    ctx.storage.set("runs", runs);
-    ctx.emit("nodes", { names: r.json().data.map(function (n) { return n.node; }), status: r.status, runs: runs });
-    var echo = ctx.fetch("api2/json/echo");
-    ctx.emit("echo", echo.text);
-  },
-  commands: {
-    start: function (ctx, params) {
-      var r = ctx.fetch("api2/json/nodes/" + params.node + "/start", { method: "POST" });
-      ctx.storage.set("started", r.json().data);
-    }
-  }
+var runs = (connector.storage.get("runs") || 0);
+async function poll() {
+  var nodes = await (await fetch("api2/json/nodes")).json();
+  runs += 1;
+  connector.storage.set("runs", runs);
+  var echo = await fetch("/api2/json/echo");
+  connector.emit({ names: nodes.data.map(function (n) { return n.node; }), runs: runs, echo: await echo.text(), via: connector.connection.name });
+}
+poll();
+setInterval(poll, 300);
+connector.onCommand("start", async function (args) {
+  var r = await fetch("api2/json/nodes/" + args.node + "/start", { method: "POST" });
+  var answer = (await r.json()).data;
+  connector.storage.set("started", answer);
+  return answer;
 });
+console.log("connector up");
 "#;
+
+/// The connector's last emit, once it has one (it runs on its own clock).
+async fn emitted(s: &Server, id: &str, cid: &str, until: impl Fn(&Value) -> bool) -> Value {
+    let mut last = Value::Null;
+    for _ in 0..60 {
+        let routes = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await)["routes"].clone();
+        if until(&routes) {
+            return routes;
+        }
+        last = routes;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("the connector {id} never got there: {last}");
+}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_connector_runs_in_the_server_with_its_connection_and_never_sees_the_key() {
@@ -450,32 +464,30 @@ async fn a_connector_runs_in_the_server_with_its_connection_and_never_sees_the_k
     let id = "plugin.test.pve-connector";
     let installed = send(s.port, "POST", "/api/packages", &WRITE, &connector_package(id, CONNECTOR).to_string()).await;
     assert_eq!(installed.status, 200, "{}", installed.text());
-    let conn = json!({ "package": id, "address": format!("http://127.0.0.1:{pve}"), "username": "root@pam!studio", "credential": TOKEN });
+    let conn = json!({ "package": id, "name": "Lab", "address": format!("http://127.0.0.1:{pve}"), "username": "root@pam!studio", "credential": TOKEN });
     let cid = parsed(&send(s.port, "POST", "/api/connections", &WRITE, &conn.to_string()).await)["id"].as_str().unwrap().to_string();
 
-    let routes = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await)["routes"].clone();
-    assert_eq!(routes["nodes"]["json"]["names"], json!(["pve1"]), "{routes}");
-    assert_eq!(routes["nodes"]["json"]["runs"], 1);
-    assert!(!routes.to_string().contains(TOKEN), "what the script got had the key blanked: {routes}");
+    let first = emitted(&s, id, &cid, |r| r["connector"]["ok"] == true).await;
+    assert_eq!(first["connector"]["json"]["names"], json!(["pve1"]), "{first}");
+    assert_eq!(first["connector"]["json"]["via"], "Lab", "the script knows the connection's name");
+    assert!(!first.to_string().contains(TOKEN), "what the script got had the key blanked: {first}");
     assert!(
         seen.lock().unwrap().iter().any(|(_, p, a)| p == "/api2/json/nodes" && a.contains(TOKEN)),
         "the server signed the script's fetch"
     );
 
-    // within `every` the last poll stands; after it, a new run, and storage kept the count
-    let again = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await)["routes"].clone();
-    assert_eq!(again["nodes"]["json"]["runs"], 1);
-    tokio::time::sleep(Duration::from_millis(2100)).await;
-    let later = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await)["routes"].clone();
-    assert_eq!(later["nodes"]["json"]["runs"], 2, "{later}");
+    // it keeps running on its own timer, and storage outlives the runs
+    let later = emitted(&s, id, &cid, |r| r["connector"]["json"]["runs"].as_u64().unwrap_or(0) >= 3).await;
+    assert!(later["connector"]["rev"].as_u64().unwrap() >= 3, "{later}");
 
     let started =
         send(s.port, "POST", &format!("/api/sources/{id}/actions/start?connection={cid}"), &WRITE, r#"{"params":{"node":"pve1"}}"#).await;
     assert_eq!(started.status, 200, "{}", started.text());
-    let store = std::fs::read_to_string(s.dir.path().join(format!("data/connector-storage/{id}.json"))).unwrap();
-    assert!(store.contains("UPID:pve1:start"), "the command ran and kept its answer: {store}");
+    assert_eq!(parsed(&started)["json"], "UPID:pve1:start", "a command answers with what its handler returns");
     let unknown = send(s.port, "POST", &format!("/api/sources/{id}/actions/shutdown?connection={cid}"), &WRITE, "{}").await;
     assert_eq!(unknown.status, 502, "only the manifest's commands run: {}", unknown.text());
+    let store = std::fs::read_to_string(s.dir.path().join(format!("data/connector-storage/{id}.json"))).unwrap();
+    assert!(store.contains("UPID:pve1:start"), "{store}");
     s.stop().await;
 }
 
@@ -487,28 +499,24 @@ async fn a_connector_reaches_only_its_hosts_and_its_errors_are_said() {
     let cases = [
         (
             "plugin.test.wanders",
-            r#"connector.define({ poll: function (ctx) { ctx.emit("x", ctx.fetch("https://elsewhere.example/x").status); } });"#,
-            "isn't one of the connector's hosts",
+            r#"fetch("https://elsewhere.example/x").then(function () { connector.emit("reached"); }, function (e) { connector.emit("refused: " + e.message); });"#,
+            "isn't the connection's address or one of the connector's hosts",
         ),
-        (
-            "plugin.test.throws",
-            r#"connector.define({ poll: function () { throw new Error("broken on purpose"); } });"#,
-            "broken on purpose",
-        ),
-        ("plugin.test.nodefine", r#"var x = 1;"#, "did not call connector.define"),
-        (
-            "plugin.test.greedy",
-            r#"connector.define({ poll: function () { var a = []; for (;;) a.push(new Array(1024).join("x") + a.length); } });"#,
-            "out of memory",
-        ),
+        ("plugin.test.throws", r#"throw new Error("broken on purpose");"#, "broken on purpose"),
+        ("plugin.test.spins", r#"for (;;) {}"#, "interrupted"),
+        ("plugin.test.greedy", r#"var a = []; for (;;) a.push(new Array(1024).join("x") + a.length);"#, "out of memory"),
     ];
     for (id, script, expect) in cases {
         assert_eq!(send(s.port, "POST", "/api/packages", &WRITE, &connector_package(id, script).to_string()).await.status, 200, "{id}");
         let conn =
             json!({ "package": id, "address": format!("http://127.0.0.1:{pve}"), "username": "root@pam!studio", "credential": TOKEN });
         let cid = parsed(&send(s.port, "POST", "/api/connections", &WRITE, &conn.to_string()).await)["id"].as_str().unwrap().to_string();
-        let routes = parsed(&get(s.port, &format!("/api/sources/{id}?connection={cid}")).await)["routes"].clone();
-        assert!(routes["connector"]["error"].as_str().unwrap_or("").contains(expect), "{id}: {routes}");
+        let routes = emitted(&s, id, &cid, |r| {
+            let text = r.to_string();
+            text.contains("refused:") || r["connector"]["error"].as_str().is_some_and(|e| !e.starts_with("waiting"))
+        })
+        .await;
+        assert!(routes.to_string().contains(expect), "{id}: {routes}");
     }
     s.stop().await;
 }

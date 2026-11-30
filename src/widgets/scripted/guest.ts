@@ -89,7 +89,7 @@ const PRELUDE = `(function (everyMin, logChars) {
         if (typeof v === "string" || typeof v === "number") clean[String(k).slice(0, 64)] = String(v).slice(0, 128);
       }
       var request = { action: action, params: clean };
-      if (typeof on === "number" && on >= 0 && on < 4 && Math.floor(on) === on) request.on = on;
+      if (typeof on === "number" && on >= 0 && on < 20 && Math.floor(on) === on) request.on = on;
       list.push(request);
     }
   });

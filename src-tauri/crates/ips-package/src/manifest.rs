@@ -858,7 +858,7 @@ fn check_sources(p: &mut Problems, value: &Value, auths: &mut Vec<Auth>) {
         return;
     };
     let min = int(p, "sources.min", s.get("min"), 0, 4).unwrap_or(1);
-    let max = int(p, "sources.max", s.get("max"), 1, 4).unwrap_or(1);
+    let max = int(p, "sources.max", s.get("max"), 1, 20).unwrap_or(1);
     if min > max {
         p.add("sources.min", "must not be more than sources.max");
     }

@@ -102,7 +102,7 @@ export default function ConnectionSection({ pkg, value, onChange }: ConnectionSe
 
   if (!sources) return null;
   // several connections (a widget whose `sources.max` allows them) are kept comma-separated, in order: the first is the main one
-  const max = Math.max(1, Math.min(4, Number(sources.max ?? 1) || 1));
+  const max = Math.max(1, Math.min(20, Number(sources.max ?? 1) || 1));
   const ids = (value ?? "").split(",").filter(Boolean).slice(0, max);
   const current = list.find((c) => c.id === ids[0]);
   const setIds = (next: (string | undefined)[]) => {

@@ -69,7 +69,7 @@ export default function PackageWidget(p: PackageWidgetProps) {
   // fastest route's pace, and again right after an action. The credential stays in the server; the guest gets the JSON. A widget
   // whose `sources.max` allows several keeps them comma-separated in `connection`, in order: the first is `ctx.sources`, all of them
   // are `ctx.connections`.
-  const max = Math.max(1, Math.min(4, Number(manifest?.sources?.max ?? 1) || 1));
+  const max = Math.max(1, Math.min(20, Number(manifest?.sources?.max ?? 1) || 1));
   const ids = (typeof p.saved?.connection === "string" ? p.saved.connection : "").split(",").filter(Boolean).slice(0, max);
   const idsKey = ids.join(",");
   const connection = ids[0];
