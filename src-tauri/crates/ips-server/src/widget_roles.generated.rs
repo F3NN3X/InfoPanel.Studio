@@ -2,7 +2,11 @@
 // Which built-in widget's setting the server reads, and as what: `place` (the weather feed), `host` (the ping feed).
 
 /// (module id, setting key, role)
-pub const ROLES: &[(&str, &str, &str)] = &[("Ping", "host", "host"), ("HourlyWeather", "places", "place")];
+#[rustfmt::skip]
+pub const ROLES: &[(&str, &str, &str)] = &[
+    ("Ping", "host", "host"),
+    ("HourlyWeather", "places", "place"),
+];
 
 /// The setting of `module` that has `role`, if it has one.
 pub fn role_key(module: &str, role: &str) -> Option<&'static str> {
