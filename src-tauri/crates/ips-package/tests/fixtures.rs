@@ -149,3 +149,18 @@ fn issues_name_their_phase_and_place() {
     let report = check(&files("verified"), &Options::default()).unwrap().to_json(&files("verified"));
     assert_eq!((report["passed"].as_bool(), report["checksVersion"].as_u64()), (Some(true), Some(ips_package::check::CHECKS_VERSION)));
 }
+
+#[test]
+fn every_example_package_in_the_repository_passes() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../widgets");
+    let mut checked = 0;
+    for entry in std::fs::read_dir(&root).unwrap().flatten() {
+        if !entry.path().join("widget.json").exists() && !entry.path().join("theme.json").exists() {
+            continue;
+        }
+        let files = read_dir(&entry.path(), &DEFAULT_LIMITS).unwrap_or_else(|e| panic!("{}: {e:?}", entry.path().display()));
+        check(&files, &Options::default()).unwrap_or_else(|e| panic!("{}: {e:?}", entry.path().display()));
+        checked += 1;
+    }
+    assert!(checked >= 1, "widgets/example is there");
+}

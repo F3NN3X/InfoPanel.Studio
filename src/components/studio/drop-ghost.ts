@@ -6,7 +6,7 @@ import { zoneFits, type ZoneRect } from "./zone-geometry";
 import type { LibraryItem as MyLibraryItem } from "@/lib/library";
 import { isComponent } from "@/lib/my-library/component-meta";
 import { activeLibraryDrag, libraryDragOf } from "@/lib/my-library/drag";
-import { isCodeId, isRecipeId } from "@/widgets/recipe/resolve";
+import { isCodeId, isPackageId, isRecipeId } from "@/widgets/recipe/resolve";
 
 type Size = { cols: number; rows: number };
 
@@ -38,7 +38,7 @@ export function myLibraryDropOf(getData: (type: string) => string): CanvasDrop |
  */
 export function libraryItemOf(getData: (type: string) => string): LibraryItem | null {
   const module = getData(DND_MIME);
-  if (module && (module === BLANK_MODULE || isRecipeId(module) || isCodeId(module) || ALL_MODULES.some((m) => m.id === module))) {
+  if (module && (module === BLANK_MODULE || isRecipeId(module) || isCodeId(module) || isPackageId(module) || ALL_MODULES.some((m) => m.id === module))) {
     const settings = dropSettingsOf(module, getData(DND_MIME_SETTINGS));
     return settings ? { kind: "module", id: module, settings } : { kind: "module", id: module };
   }
@@ -57,7 +57,7 @@ function dropSettingsOf(module: string, raw: string): ModuleSettings | undefined
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
   const keys = new Set((modules.find((m) => m.id === module)?.settings ?? []).flatMap(settingKeys));
-  const kept = Object.entries(parsed).filter(([k, v]) => (isRecipeId(module) || isCodeId(module) ? ["string", "number", "boolean"].includes(typeof v) : keys.has(k)));
+  const kept = Object.entries(parsed).filter(([k, v]) => (isRecipeId(module) || isCodeId(module) || isPackageId(module) ? ["string", "number", "boolean"].includes(typeof v) : keys.has(k)));
   return kept.length ? (Object.fromEntries(kept) as ModuleSettings) : undefined;
 }
 

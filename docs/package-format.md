@@ -179,7 +179,7 @@ A **grant** is one thing a package may do, written as a string. The grant set is
 ## Archive rules
 
 - Whole package: at most 8 MiB, 256 files, 4 MiB per file. The app may set a lower cap per kind.
-- Allowed extensions: `json`, `js`, `css`, `svg`, `png`, `jpg`, `webp`, `gif`, `woff2`, `txt`, `md`, `minisig`, plus `LICENSE`/`LICENCE`/`COPYING` with no extension. Nothing else.
+- Allowed extensions: `json`, `js`, `ts`, `css`, `svg`, `png`, `jpg`, `webp`, `gif`, `woff2`, `txt`, `md`, `minisig`, plus `LICENSE`/`LICENCE`/`COPYING` with no extension. Nothing else. A `.ts` file (TypeScript sources and declarations, such as `infopanel.d.ts`) is kept for authors and never served.
 - Paths:
   - relative, with `/` separators;
   - each segment is 1–64 characters of `[A-Za-z0-9._-]`, not `.` or `..`, and doesn't start with `.`;
