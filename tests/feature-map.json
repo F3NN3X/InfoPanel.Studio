@@ -533,7 +533,7 @@
       "id": "packages",
       "critical": true,
       "summary": "The package format: widget.json and theme.json, archives, grants, signatures and the Themely catalog (the ips-package crate, its CLI and the JavaScript signer).",
-      "paths": ["src-tauri/crates/ips-package/**", "tools/packages/**", "docs/package-format.md", "docs/themely-contract.md", "src-tauri/crates/ips-server/src/packages.rs", "src-tauri/crates/ips-server/tests/routes_packages.rs"],
+      "paths": ["src-tauri/crates/ips-package/**", "tools/packages/**", "docs/package-format.md", "docs/themely-contract.md", "src-tauri/crates/ips-server/src/packages.rs", "src-tauri/crates/ips-server/tests/routes_packages.rs", "src-tauri/crates/ips-server/src/marketplace.rs", "src-tauri/crates/ips-server/tests/routes_marketplace.rs"],
       "tests": ["tests/fixtures/packages/**"],
       "checks": ["cargo-package", "cargo-server"]
     },

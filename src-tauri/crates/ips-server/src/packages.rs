@@ -114,8 +114,9 @@ impl Packages {
         self.enabled
     }
 
-    /// What packages are checked against: Themely's pinned keys, the user's publisher keys, and the withdrawn keys.
-    fn ring(&self) -> Ring {
+    /// What packages are checked against, from this store alone: the user's publisher keys, the withdrawn keys, and Themely's
+    /// pack key slot. `ring_of` adds the marketplace's pinned keys and pulled versions.
+    fn base_ring(&self) -> Ring {
         let keyring = self.keys.keyring();
         let mut ring = Ring::default();
         for t in keyring.trusted {
@@ -204,11 +205,10 @@ impl Packages {
     }
 
     /// Every package, installed (by folder name) and unpacked, each read and checked now. An unpacked id shadows an installed one.
-    fn entries(&self) -> Vec<Entry> {
-        let ring = self.ring();
+    fn entries(&self, ring: &Ring) -> Vec<Entry> {
         let unpacked = self.unpacked();
         let mut out: Vec<Entry> =
-            unpacked.iter().map(|(id, path)| Entry { id: id.clone(), origin: "unpacked", found: self.read(id, path, &ring) }).collect();
+            unpacked.iter().map(|(id, path)| Entry { id: id.clone(), origin: "unpacked", found: self.read(id, path, ring) }).collect();
         if let Ok(dir) = std::fs::read_dir(&self.dir) {
             for entry in dir.filter_map(Result::ok) {
                 let id = entry.file_name().to_string_lossy().into_owned();
@@ -216,7 +216,7 @@ impl Packages {
                     continue;
                 }
                 if let Some(root) = self.package_dir(&id) {
-                    out.push(Entry { id: id.clone(), origin: "import", found: self.read(&id, &root, &ring) });
+                    out.push(Entry { id: id.clone(), origin: "import", found: self.read(&id, &root, ring) });
                 }
             }
         }
@@ -225,18 +225,17 @@ impl Packages {
     }
 
     /// One package's folder (unpacked first, then installed), read and checked now.
-    fn find(&self, id: &str) -> Option<(&'static str, Found)> {
-        let ring = self.ring();
+    fn find(&self, id: &str, ring: &Ring) -> Option<(&'static str, Found)> {
         if let Some((_, path)) = self.unpacked().into_iter().find(|(u, _)| u == id) {
-            return Some(("unpacked", self.read(id, &path, &ring)));
+            return Some(("unpacked", self.read(id, &path, ring)));
         }
         let root = self.package_dir(id)?;
-        Some(("import", self.read(id, &root, &ring)))
+        Some(("import", self.read(id, &root, ring)))
     }
 
     /// Why installing `report`'s package over the stored one is refused, if it is.
-    fn replace_refusal(&self, report: &Report, trust: &Trust) -> Option<(u16, String)> {
-        let (_, Ok((_, stored, stored_trust))) = self.find(&report.manifest.id)? else {
+    fn replace_refusal(&self, report: &Report, trust: &Trust, ring: &Ring) -> Option<(u16, String)> {
+        let (_, Ok((_, stored, stored_trust))) = self.find(&report.manifest.id, ring)? else {
             return None;
         };
         let signed = |t: &Trust| matches!(t.state, State::Verified | State::Checked | State::Signed);
@@ -264,17 +263,18 @@ impl Packages {
 
     /// Installs checked files under the write lock: written beside its place, then moved in; a replaced package is set aside
     /// until the new one is in place.
-    fn store(&self, files: &Files, report: &Report, trust: &Trust) -> std::io::Result<Result<(), (u16, String)>> {
+    /// Installs a package that passed its checks (a file the user brought, or a marketplace download), under `ring`'s trust.
+    pub fn install(&self, files: &Files, report: &Report, trust: &Trust, ring: &Ring) -> std::io::Result<Result<(), (u16, String)>> {
         let _held = self.write.lock().unwrap_or_else(|e| e.into_inner());
         let id = &report.manifest.id;
-        if let Some(refused) = self.replace_refusal(report, trust) {
+        if let Some(refused) = self.replace_refusal(report, trust, ring) {
             return Ok(Err(refused));
         }
         if self.unpacked().iter().any(|(u, _)| u == id) {
             return Ok(Err((409, format!("{id} is loaded unpacked: forget the folder first"))));
         }
         let others: Vec<u64> = self
-            .entries()
+            .entries(ring)
             .into_iter()
             .filter(|e| e.origin == "import" && e.id != *id)
             .map(|e| e.found.map(|(_, r, _)| r.bytes).unwrap_or(0))
@@ -319,7 +319,7 @@ impl Packages {
         Ok(Ok(()))
     }
 
-    fn write_refusal(&self, req: &Req) -> Option<&'static str> {
+    pub fn write_refusal(&self, req: &Req) -> Option<&'static str> {
         if !self.enabled {
             return Some("packages are off");
         }
@@ -328,6 +328,18 @@ impl Packages {
         }
         (!self.allow_remote && !req.is_loopback()).then_some("packages are accepted from this computer only")
     }
+}
+
+/// Everything a package is checked against: this store's keys, Themely's pinned keys and the versions it pulled (marketplace.rs).
+pub fn ring_of(app: &App) -> Ring {
+    let mut ring = app.packages.base_ring();
+    for key in app.marketplace.keys() {
+        if !ring.themely.iter().any(|k| k.bytes == key.bytes) {
+            ring.themely.push(key);
+        }
+    }
+    ring.withdrawn.extend(app.marketplace.withdrawn());
+    ring
 }
 
 fn refused(status: u16, problems: &[String]) -> Response<Body> {
@@ -358,7 +370,7 @@ fn handle_list(app: &App) -> Response<Body> {
         return off(http::json(200, &json!([])));
     }
     let _held = p.write.lock().unwrap_or_else(|e| e.into_inner());
-    let items: Vec<Value> = p.entries().iter().map(|e| view(&e.id, e.origin, &e.found)).collect();
+    let items: Vec<Value> = p.entries(&ring_of(app)).iter().map(|e| view(&e.id, e.origin, &e.found)).collect();
     let mut reply = http::json(200, &Value::Array(items));
     reply.headers_mut().insert("Cache-Control", HeaderValue::from_static("no-store"));
     reply
@@ -408,11 +420,12 @@ async fn handle_install(app: &App, mut req: Req) -> std::io::Result<Response<Bod
         Ok(report) => report,
         Err(problems) => return Ok(refused(422, &problems)),
     };
-    let trust = evaluate(&files, &report, &p.ring());
+    let ring = ring_of(app);
+    let trust = evaluate(&files, &report, &ring);
     if trust.state.refused() {
         return Ok(refused(422, &[format!("refused: {}", trust.reason.clone().unwrap_or_default())]));
     }
-    if let Err((status, message)) = p.store(&files, &report, &trust)? {
+    if let Err((status, message)) = p.install(&files, &report, &trust, &ring)? {
         return Ok(refused(status, &[message]));
     }
     Ok(http::json(200, &view(&report.manifest.id.clone(), "import", &Ok((files, report, trust)))))
@@ -455,7 +468,7 @@ async fn handle_unpacked(app: &App, mut req: Req) -> std::io::Result<Response<Bo
     }
     list.push((id.clone(), path));
     p.write_unpacked(&list)?;
-    let trust = evaluate(&files, &report, &p.ring());
+    let trust = evaluate(&files, &report, &ring_of(app));
     Ok(http::json(200, &view(&id, "unpacked", &Ok((files, report, trust)))))
 }
 
@@ -489,7 +502,7 @@ fn serve_file(app: &App, req: &Req, id: &str, file: &str) -> Response<Body> {
     if archive::check_path(file).is_err() || matches!(file, "package.minisig" | "themely.json") {
         return http::empty(404);
     }
-    let Some((_, found)) = p.find(id) else {
+    let Some((_, found)) = p.find(id, &ring_of(app)) else {
         return http::empty(404);
     };
     let (files, _, trust) = match found {
