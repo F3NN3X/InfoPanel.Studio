@@ -1,9 +1,9 @@
 /**
- * The editor's bar (spec §5, the page's title bar): back and the "Gauges ›" breadcrumb, the name (renamed in place), what saving it
- * means (a "Draft · saved" chip), one undo and redo, Export and Save to library. Import, Save as new and Discard
- * draft are in the menu. An image sequence has no spec to import or export.
+ * The editor's bar (spec §5, the page's title bar): back, the name (renamed in place), what saving it means (a
+ * "Draft · saved" chip), one undo and redo and Save to library. Export, Import, Save as new and Discard draft are in the
+ * menu. An image sequence has no spec to import or export.
  */
-import { ArrowLeft, ChevronRight, Download, MoreHorizontal, Pencil, Redo2, Save, Undo2, Upload } from "lucide-react";
+import { ArrowLeft, Download, MoreHorizontal, Pencil, Redo2, Save, Undo2, Upload } from "lucide-react";
 import { useState } from "react";
 import { Menu } from "@/components/ui/menu";
 import { Button } from "@/components/ui/button";
@@ -63,17 +63,12 @@ export function EditorHeader({ edit, gauge, saving, history, onBack, onImport, o
   // emptied, which would otherwise snap into the field mid-edit.
   const [draft, setDraft] = useState<string | null>(null);
   const chip = savedState(edit);
-  const hasMenu = !!(onImport || onSaveAsNew || onDiscardDraft);
   return (
     <PageBar>
       <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1">
         <IconButton label="Back to Gauges" size={32} onClick={onBack}>
           <ArrowLeft className="h-4 w-4" />
         </IconButton>
-        <button type="button" onClick={onBack} className="h-8 rounded-ui-sm px-1.5 text-body text-ui-3 hover:text-ui-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent max-xl:hidden">
-          Gauges
-        </button>
-        <ChevronRight className="h-4 w-4 shrink-0 text-ui-hint max-xl:hidden" aria-hidden />
         <label className="relative flex min-w-0 items-center">
           <input
             aria-label="Gauge name"
@@ -110,43 +105,41 @@ export function EditorHeader({ edit, gauge, saving, history, onBack, onImport, o
           <span aria-hidden className="h-5 w-px bg-ui-subtle" />
         </>
       )}
-      <span title={onExport ? undefined : "An image sequence has no spec to export"}>
-        <Button onClick={onExport} disabled={!onExport} title={onExport ? "Export" : undefined} icon={<Upload strokeWidth={1.5} />}>
-          <span className="max-xl:sr-only">Export</span>
-        </Button>
-      </span>
       <Button variant="primary" onClick={onSave} disabled={saving} icon={<Save strokeWidth={1.5} />}>
         Save to library
       </Button>
-      {hasMenu && (
-        <Menu.Root>
-          <Menu.Trigger aria-label="More gauge actions" className="grid h-8 w-8 place-items-center rounded-ui-md text-ui-3 hover:bg-ui-raised hover:text-ui-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent data-popup-open:bg-ui-raised">
-            <MoreHorizontal className="h-4 w-4" />
-          </Menu.Trigger>
-          <Menu.Content sideOffset={6} align="end">
-            {onImport && (
-              <Menu.Item onClick={onImport}>
-                <span className="flex items-center gap-2">
-                  <Download className="h-4 w-4 text-ui-3" aria-hidden /> Import a gauge
-                </span>
+      <Menu.Root>
+        <Menu.Trigger aria-label="More gauge actions" className="grid h-8 w-8 place-items-center rounded-ui-md text-ui-3 hover:bg-ui-raised hover:text-ui-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent data-popup-open:bg-ui-raised">
+          <MoreHorizontal className="h-4 w-4" />
+        </Menu.Trigger>
+        <Menu.Content sideOffset={6} align="end">
+          {onSaveAsNew && (
+            <Menu.Item disabled={saving} onClick={onSaveAsNew}>
+              Save as new
+            </Menu.Item>
+          )}
+          {onImport && (
+            <Menu.Item onClick={onImport}>
+              <span className="flex items-center gap-2">
+                <Download className="h-4 w-4 text-ui-3" aria-hidden /> Import a gauge
+              </span>
+            </Menu.Item>
+          )}
+          <Menu.Item disabled={!onExport} onClick={onExport} title={onExport ? undefined : "An image sequence has no spec to export"}>
+            <span className="flex items-center gap-2">
+              <Upload className="h-4 w-4 text-ui-3" strokeWidth={1.5} aria-hidden /> Export
+            </span>
+          </Menu.Item>
+          {onDiscardDraft && (
+            <>
+              <div role="separator" />
+              <Menu.Item danger onClick={onDiscardDraft}>
+                Discard draft
               </Menu.Item>
-            )}
-            {onSaveAsNew && (
-              <Menu.Item disabled={saving} onClick={onSaveAsNew}>
-                Save as new
-              </Menu.Item>
-            )}
-            {onDiscardDraft && (
-              <>
-                <div role="separator" />
-                <Menu.Item danger onClick={onDiscardDraft}>
-                  Discard draft
-                </Menu.Item>
-              </>
-            )}
-          </Menu.Content>
-        </Menu.Root>
-      )}
+            </>
+          )}
+        </Menu.Content>
+      </Menu.Root>
     </PageBar>
   );
 }

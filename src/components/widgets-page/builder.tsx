@@ -24,9 +24,13 @@
 // is one undo step; a block dragged out of its free container follows the flow's move rules.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { pastDragThreshold, trackPointer } from "@/components/studio/pointer-drag";
-import { ChevronRight, CircleAlert, CircleCheck, MonitorUp, Pencil, Redo2, RotateCcw, Save, Undo2, Upload, X } from "lucide-react";
+import { ChevronRight, CircleAlert, CircleCheck, MonitorUp, MoreHorizontal, Pencil, Redo2, RotateCcw, Save, Undo2, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
+import { Menu } from "@/components/ui/menu";
+import { ContextTip } from "@/components/studio/context-tip";
+import { Fold } from "@/components/studio/inspector/fold";
+import { BUILDER_TIP_KEY } from "@/components/studio/quick-tips";
 import { Segmented } from "@/components/ui/segmented";
 import { StatusChip } from "@/components/ui/status-chip";
 import { Tabs } from "@/components/ui/tabs";
@@ -1191,11 +1195,6 @@ export function Builder(p: BuilderProps) {
         <StatusChip tone={chip.tone} dot={false} className="border border-ui-strong bg-transparent">
           {chip.text}
         </StatusChip>
-        {p.active.stored && chip.text === "Unsaved changes" && (
-          <Button variant="ghost" small icon={<RotateCcw strokeWidth={1.5} />} onClick={p.onDiscard} title={`Back to the saved ${p.active.stored.version}`}>
-            Discard changes
-          </Button>
-        )}
         {/* one line however many are open (B18): it scrolls sideways, each name cut to its room, rather than wrap over the page */}
         {p.drafts.length > 1 && (
           <Segmented
@@ -1218,9 +1217,6 @@ export function Builder(p: BuilderProps) {
           <Redo2 className="h-4 w-4" />
         </IconButton>
         <span aria-hidden className="h-5 w-px bg-ui-subtle" />
-        <Button variant="ghost" icon={<Upload strokeWidth={1.5} />} onClick={p.onExport} disabled={p.saving || !line.ok} title={line.ok ? "Saves it, then writes the package file" : first}>
-          Export
-        </Button>
         {p.onSaveCopy ? (
           <Button icon={<Save strokeWidth={1.5} />} onClick={p.onSaveCopy} disabled={p.saving || !line.ok || chip.text === "Recipe · saved"} title={line.ok ? "It is signed: only its publisher's key may replace it, so the edit is saved as a new recipe" : first}>
             Save as a copy
@@ -1233,6 +1229,25 @@ export function Builder(p: BuilderProps) {
         <Button variant="primary" icon={<MonitorUp strokeWidth={1.5} />} onClick={() => p.onAddToScreen(preset)} disabled={p.saving || !line.ok} title={line.ok ? "Saves it, then adds it to the screen in Edit" : first}>
           Add to a screen
         </Button>
+        <Menu.Root>
+          <Menu.Trigger aria-label="More recipe actions" className="grid h-8 w-8 place-items-center rounded-ui-md text-ui-3 hover:bg-ui-raised hover:text-ui-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent data-popup-open:bg-ui-raised">
+            <MoreHorizontal className="h-4 w-4" />
+          </Menu.Trigger>
+          <Menu.Content sideOffset={6} align="end">
+            <Menu.Item disabled={p.saving || !line.ok} onClick={p.onExport} title={line.ok ? "Saves it, then writes the package file" : first}>
+              <span className="flex items-center gap-2">
+                <Upload className="h-4 w-4 text-ui-3" strokeWidth={1.5} aria-hidden /> Export
+              </span>
+            </Menu.Item>
+            {p.active.stored && chip.text === "Unsaved changes" && (
+              <Menu.Item onClick={p.onDiscard} title={`Back to the saved ${p.active.stored.version}`}>
+                <span className="flex items-center gap-2">
+                  <RotateCcw className="h-4 w-4 text-ui-3" strokeWidth={1.5} aria-hidden /> Discard changes
+                </span>
+              </Menu.Item>
+            )}
+          </Menu.Content>
+        </Menu.Root>
       </PageBar>
       {p.prompt}
       <p aria-live="polite" aria-atomic="true" data-announce="" className="sr-only">
@@ -1293,7 +1308,7 @@ export function Builder(p: BuilderProps) {
           </div>
           <div>
             <h2 className="mb-2 px-2 text-caption text-ui-3">Add a block</h2>
-            <p className="mb-2 px-2 text-micro text-ui-3">Click to add by the selection, or drag onto Layers or the widget</p>
+            <ContextTip text="Click a block to add it by the selection, or drag it onto Layers or the widget. A snippet adds a few blocks in a Row." storageKey={BUILDER_TIP_KEY} />
             <div className="grid grid-cols-3 gap-1.5">
               {ADD_ORDER.map((type) => (
                 <button
@@ -1331,9 +1346,7 @@ export function Builder(p: BuilderProps) {
               }}
             />
           </div>
-          <div>
-            <h2 className="mb-2 px-2 text-caption text-ui-3">Snippets</h2>
-            <p className="mb-2 px-2 text-micro text-ui-3">A few blocks in a Row, added by the selection</p>
+          <Fold storeKey="builder:snippets" title="Snippets" heading="caption">
             <div className="flex flex-col gap-1.5">
               {SNIPPETS.map((s) => (
                 <button
@@ -1395,11 +1408,10 @@ export function Builder(p: BuilderProps) {
                   </form>
                 ))}
             </div>
-          </div>
+          </Fold>
         </aside>
         <main className="flex min-w-0 flex-1 flex-col gap-3 p-6">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-body text-ui-3">Size</span>
             <Segmented
               label="Size"
               size="bar"
@@ -1434,7 +1446,6 @@ export function Builder(p: BuilderProps) {
             >
               {checkNow && checking ? `Checking ${checkNow.done} of ${checkNow.spans.length}…` : "Check every size"}
             </Button>
-            <span className="ml-3 text-body text-ui-3">Preview in</span>
             <select aria-label="Preview in" value={lookId} onChange={(e) => setLookId(e.target.value)} className="h-8 rounded-ui-md border border-ui-strong bg-ui-raised px-2.5 text-body font-medium text-ui-1 outline-none focus:border-ui-accent">
               {LOOKS.map((l) => (
                 <option key={l.value} value={l.value}>
