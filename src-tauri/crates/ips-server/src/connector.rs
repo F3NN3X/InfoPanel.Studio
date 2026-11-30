@@ -419,9 +419,11 @@ fn host_call(state: &Rc<RefCell<HostState>>, op: &str, args: &Value) -> Result<V
             in_flight.fetch_add(1, Ordering::SeqCst);
             st.handle.spawn(async move {
                 let result = match where_to {
-                    Target::Connection(i, path) => match conns.get(i) {
+                    // the connection as it is saved now, not as it was when the connector started: an edit (its address, its
+                    // own-certificate switch, its CA) applies to the next request
+                    Target::Connection(i, path) => match conns.get(i).map(|c| app.connections.current(c)) {
                         Some(c) => {
-                            app.connections.for_connector(c, &sources, method, &path, headers.as_ref(), body.as_ref(), timeout).await
+                            app.connections.for_connector(&c, &sources, method, &path, headers.as_ref(), body.as_ref(), timeout).await
                         }
                         None => Err("no such connection".into()),
                     },
@@ -472,7 +474,7 @@ fn host_call(state: &Rc<RefCell<HostState>>, op: &str, args: &Value) -> Result<V
             let where_to = target(&st, url, index, true)?;
             let (address, extra) = match &where_to {
                 Target::Connection(i, path) => {
-                    let c = &st.connections[*i];
+                    let c = &st.app.connections.current(&st.connections[*i]);
                     let (mut u, headers) = st.app.connections.socket_request(c, &st.spec.sources, path)?;
                     let scheme = if u.scheme() == "https" { "wss" } else { "ws" };
                     let _ = u.set_scheme(scheme);
