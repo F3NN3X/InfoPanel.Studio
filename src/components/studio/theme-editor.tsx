@@ -62,7 +62,7 @@ import { AdvancedHeader, FineTuneRow, RowsLabel } from "./theme-fine-tune";
 import { BarFill, BarTitle, PageBar } from "./page-bar";
 import { advancedCounts, fineTuneChip, fineTuneSummary, resetFineTune } from "./theme-fine-tune-model";
 import { lookUses, withoutLookId } from "@/looks/user-pack-config";
-import { GALLERY_IDS, lookName as lookNameOf } from "./look-gallery-model";
+import { GALLERY_IDS, lookName as lookNameOf, lookPreset } from "./look-gallery-model";
 import { LookKnobs } from "./look-knobs";
 import { derivedFor, useVariantLooks } from "./use-variant-looks";
 import { MotionKnobs } from "./motion-knobs";
@@ -354,7 +354,10 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
   }, [lookId]);
 
   // The theme applied here, where else it is used, and what changed since (the card, the Update bar, the chips).
-  const state = themeState(config, target, templatePresets);
+  // an installed pack's pick is a theme to Reset to, as a template's is (the pack presets Browse applies)
+  const packPresets = useMemo(() => imported.packs.map((k) => lookPreset({ id: k.id, name: k.name, description: "" })), [imported.packs]);
+  const knownPresets = useMemo(() => [...templatePresets, ...packPresets], [templatePresets, packPresets]);
+  const state = themeState(config, target, knownPresets);
   const uses = state.applied ? themeUses(config, state.applied.id) : [];
   const others = otherUses(uses, target);
   const kind = cardKind(state);

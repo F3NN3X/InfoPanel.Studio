@@ -42,8 +42,16 @@ let qaPacks: Promise<unknown> | undefined;
  * the page can wear (the Look picker lists them; a `look` or a `settings` lookId that names one wears it, as a config that names
  * one does). An id the server does not hold draws Classic.
  */
-export function registerQaPacks(): Promise<unknown> {
-  qaPacks ??= Promise.all([import("@/looks/user-packs").then((m) => m.registerUserPacks()), import("@/looks/package-themes").then((m) => m.registerPackageThemes())]).catch(() => undefined);
+export function registerQaPacks(first: readonly unknown[] = []): Promise<unknown> {
+  // the pack the URL wears goes first, so its frames do not wait on every other pack's read and check
+  const named = first.filter((id): id is string => typeof id === "string" && id !== "" && !LOOK_IDS.includes(id));
+  qaPacks ??= (async () => {
+    const [users, themes] = await Promise.all([import("@/looks/user-packs"), import("@/looks/package-themes")]);
+    const plain = named.filter((id) => !id.startsWith("theme."));
+    const packaged = named.filter((id) => id.startsWith("theme."));
+    await Promise.all([plain.length ? users.registerUserPacks(plain) : undefined, packaged.length ? themes.registerPackageThemes(packaged) : undefined]);
+    await Promise.all([users.registerUserPacks(), themes.registerPackageThemes()]);
+  })().catch(() => undefined);
   return qaPacks;
 }
 

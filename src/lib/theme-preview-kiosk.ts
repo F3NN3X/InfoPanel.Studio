@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ControlState } from "./control";
-import type { DashboardConfig } from "./layout";
+import { withUserPacks, type DashboardConfig } from "./layout";
 import type { ThemePreview } from "./theme-preview";
 
 type PreviewModule = typeof import("./theme-preview");
@@ -23,6 +23,10 @@ export function useKioskThemePreview(config: DashboardConfig, preview: ControlSt
     if (preview && !mod) void import("./theme-preview").then(setMod, () => {});
   }, [preview, mod]);
   const parsed = useMemo(() => (mod && preview ? mod.parsePreview(preview) : undefined), [mod, preview]);
+  // a previewed theme may wear a pack this kiosk's config names nowhere (no pack ships with the app): register it, as a read does
+  useEffect(() => {
+    if (parsed) void withUserPacks(parsed).catch(() => {});
+  }, [parsed]);
 
   // The preview last drawn, and the applied one held after it went (adjusted while rendering).
   const [last, setLast] = useState<ThemePreview>();

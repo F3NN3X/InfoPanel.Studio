@@ -64,7 +64,8 @@ export interface BrowseGroups {
 /**
  * The groups a kind filter, a tag chip and the search leave (the search matches the name, description and tags). The
  * favourites (ids in the order they were starred; ids that name no card are ignored) head the list under All and are
- * all of it under Favourites; under Packs, Plain and Yours the cards stay in their own groups.
+ * all of it under Favourites; under Packs, Plain and Yours the cards stay in their own groups, the packs you installed
+ * among the theme packs under Packs.
  */
 export function browseGroups(items: readonly BrowseItem[], filter: BrowseFilter, tag: string | undefined, query: string, favourites: readonly string[] = []): BrowseGroups {
   const q = query.trim().toLowerCase();
@@ -76,7 +77,8 @@ export function browseGroups(items: readonly BrowseItem[], filter: BrowseFilter,
   return {
     favourites: starred,
     yours: group(["saved", "yours"], filter === "all" || filter === "yours"),
-    packs: group(["pack"], filter === "all" || filter === "packs"),
+    // under Packs, the packs you installed are packs too (none ships with the app, so they are most of them)
+    packs: group(filter === "packs" ? ["pack", "yours"] : ["pack"], filter === "all" || filter === "packs"),
     plain: group(["plain"], filter === "all" || filter === "plain"),
   };
 }

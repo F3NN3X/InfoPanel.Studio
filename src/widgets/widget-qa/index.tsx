@@ -41,7 +41,16 @@ import { QaScreen, qaLookIds, registerQaPacks, useQaTheme, wornBackground, type 
 const DATA_PARAM = new URLSearchParams(window.location.search).get("data");
 if (DATA_PARAM !== "live") installDemoStreams(DATA_PARAM === "stress");
 // The pack Looks: the user packs and theme packages the server holds (none ships with the app).
-void registerQaPacks();
+{
+  const params = new URLSearchParams(window.location.search);
+  let named: unknown;
+  try {
+    named = (JSON.parse(params.get("settings") ?? "{}") as { lookId?: unknown }).lookId;
+  } catch {
+    // settings that are not JSON name no pack
+  }
+  void registerQaPacks([params.get("look"), named]);
+}
 
 /** The merged-away widgets, drawn as their placements migrate (`mergedModules`). */
 const MERGED = mergedModules(TEMPLATE_MODULES);

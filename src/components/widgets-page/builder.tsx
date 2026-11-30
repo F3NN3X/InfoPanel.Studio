@@ -41,9 +41,9 @@ import { useSensors } from "@/hooks/useSensors";
 import { withHwinfoAliases } from "@/lib/hwinfo-aliases";
 import type { RecipeSnippet } from "@/lib/layout";
 import type { Appearance } from "@/lib/style-resolve";
-import { skinLabel } from "@/lib/theme-skins";
 import { cn } from "@/lib/utils";
-import { GALLERY_IDS } from "@/components/studio/look-gallery-model";
+import { GALLERY_IDS, lookName } from "@/components/studio/look-gallery-model";
+import { PACK_IDS } from "@/looks/pack";
 import type { Data } from "@/widgets/core/types";
 import { gridPresets } from "@/widgets/define";
 import type { BlockType, Cells, PackageFile, Recipe, RecipeOption } from "@/widgets/recipe/types";
@@ -115,8 +115,8 @@ export interface BuilderProps {
 
 type Tab = "block" | "options" | "presets";
 
-/** "Preview in": Classic, then the skin Looks, by name. */
-const LOOKS = GALLERY_IDS.map((id) => ({ value: id, label: id === "classic" ? "Classic" : skinLabel(id) }));
+/** "Preview in": Classic, the skin Looks, then the packs registered so far (a user pack or theme package a screen wears: none ships), by name. */
+const looks = () => [...new Set([...GALLERY_IDS, ...PACK_IDS])].map((id) => ({ value: id, label: lookName(id) }));
 
 /** The sizes the stage offers: the smallest, each preset's, the largest and the one it shows, smallest first (at most six). */
 export function stageSizes(recipe: Recipe, shown?: Cells): Cells[] {
@@ -245,6 +245,9 @@ export function Builder(p: BuilderProps) {
   const [inRail, setInRail] = useState(false);
   const [live, setLive] = useState(true);
   const [lookId, setLookId] = useState("classic");
+  // "Preview in" offers the packs installed on the server too, registered once the builder opens
+  const [, setPacksIn] = useState(0);
+  useEffect(() => void import("@/looks/user-packs").then((m) => m.registerUserPacks()).then(() => setPacksIn((n) => n + 1), () => {}), []);
   const [preset, setPreset] = useState<string | null>(recipe.presets.find((x) => x.default)?.id ?? null);
   const [name, setName] = useState<string | null>(null);
   const zoneHost = useRef<HTMLDivElement>(null);
@@ -1447,7 +1450,7 @@ export function Builder(p: BuilderProps) {
               {checkNow && checking ? `Checking ${checkNow.done} of ${checkNow.spans.length}…` : "Check every size"}
             </Button>
             <select aria-label="Preview in" value={lookId} onChange={(e) => setLookId(e.target.value)} className="h-8 rounded-ui-md border border-ui-strong bg-ui-raised px-2.5 text-body font-medium text-ui-1 outline-none focus:border-ui-accent">
-              {LOOKS.map((l) => (
+              {looks().map((l) => (
                 <option key={l.value} value={l.value}>
                   {l.label}
                 </option>
