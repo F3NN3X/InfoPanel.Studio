@@ -17,6 +17,8 @@ export function grantText(grant: string): string {
       return "Update more often than once a second";
     case "connection": {
       if (arg === "none") return "Fetch data from the web";
+      if (arg === "snmp-community") return "Read SNMP devices with your v2c community";
+      if (arg === "snmp-usm") return "Read SNMP devices with your SNMPv3 user";
       const file = /^file:(.+)@(https:\/\/[^@]+)$/.exec(arg);
       if (file) return `Read your sign-in in ${file[1]} and send it to ${file[2]} only`;
       if (arg.startsWith("headers:")) return `Fetch data with your credentials in the ${arg.slice(8).split(",").join(" and ")} headers`;
@@ -32,6 +34,8 @@ export function grantText(grant: string): string {
       return `Reach ${arg} from the app's server`;
     case "connector":
       return "Run its own code on the app's server";
+    case "snmp":
+      return `Read the SNMP subtree ${arg} from a device`;
     case "image":
       return `Show images from ${arg}`;
     default:
@@ -47,10 +51,11 @@ const PERMISSIONS: Record<string, string> = {
   images: "Show pictures from a connection or its hosts",
   stream: "Play live video from a connection",
   media: "Play video and audio files from a connection or its hosts",
+  snmp: "Read SNMP devices on your network (never change them)",
 };
 
 /** Grants that reach past this computer or run code on the server: shown with a warning. */
-export const isWideGrant = (grant: string): boolean => /^(connection|host|connector|action|stream|media):/.test(grant) || grant === "connector";
+export const isWideGrant = (grant: string): boolean => /^(connection|host|connector|action|stream|media|snmp):/.test(grant) || grant === "connector";
 
 /** Where a listing stands for this app, as one word the page acts on. */
 export type ListingState =

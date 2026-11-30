@@ -19,6 +19,10 @@
 // POST   /api/sources/<package>/actions/<id>?connection=<id>   one of its `actions`, `{ params }` filling the `{name}` placeholders
 //                                                (or, for a connector package, its command `<id>`, on every listed connection)
 //
+// A package whose `sources.protocol` is `snmp` saves SNMP agents instead (snmp/mod.rs): the address is `host[:port]` (kept as
+// `snmp://host:port`), the credential a v2c community or, for `snmp-usm`, the SNMPv3 user's two passphrases (`credential` and
+// `privacy`) beside its non-secret `snmp: { level, auth, priv }`. Its Test reads the agent's system group; nothing on it is HTTP.
+//
 // The secret is sealed by the vault (vault.rs: DPAPI on Windows) in DATA_DIR/connections-secrets.json; the rest is
 // DATA_DIR/connections.json. Requests go only to the connection's own origin, with no redirects, a 15 s timeout and an 8 MiB cap; an
 // answer that echoes the credential has it blanked. Writes need `X-Dashboard-Package: 1` from this computer (packages.rs
@@ -87,6 +91,8 @@ pub struct Saved {
     own_certificate: bool,
     /// The server's own CA or certificate (PEM) the user saved: trusted for this connection only, with TLS still checked.
     ca: Option<String>,
+    /// An SNMPv3 connection's security level and protocols: `{ level, auth, priv }` (never a passphrase).
+    snmp: Option<Value>,
 }
 
 impl Saved {
@@ -94,12 +100,27 @@ impl Saved {
         self.package == package
     }
 
-    /// What a connector may know of it: never the secret.
+    /// What a connector may know of it: never the secret. A name left empty (for the server's own) is the host here.
     pub fn name(&self) -> &str {
-        &self.name
+        if self.name.is_empty() {
+            self.address.host_str().unwrap_or("")
+        } else {
+            &self.name
+        }
     }
     pub fn address_text(&self) -> String {
+        if self.is_snmp() {
+            return self.snmp_address();
+        }
         self.address.to_string()
+    }
+    /// Whether it is an SNMP agent (`snmp://host:port`), which only `connector.snmp` reads.
+    pub fn is_snmp(&self) -> bool {
+        self.address.scheme() == "snmp"
+    }
+    /// An SNMP agent's `host:port`.
+    fn snmp_address(&self) -> String {
+        format!("{}:{}", self.address.host_str().unwrap_or(""), self.address.port().unwrap_or(crate::snmp::PORT))
     }
     pub fn kind_text(&self) -> Option<String> {
         self.kind.clone()
@@ -119,11 +140,16 @@ impl Saved {
             username: v.get("username").and_then(Value::as_str).map(str::to_string),
             own_certificate: v.get("ownCertificate").and_then(Value::as_bool).unwrap_or(false),
             ca: v.get("ca").and_then(Value::as_str).map(str::to_string),
+            snmp: v.get("snmp").filter(|x| x.is_object()).cloned(),
         })
     }
 
     fn json(&self) -> Value {
-        json!({ "id": self.id, "package": self.package, "type": self.kind, "name": self.name, "address": self.address.as_str(), "username": self.username, "ownCertificate": self.own_certificate, "ca": self.ca })
+        let mut v = json!({ "id": self.id, "package": self.package, "type": self.kind, "name": self.name, "address": self.address.as_str(), "username": self.username, "ownCertificate": self.own_certificate, "ca": self.ca });
+        if let Some(snmp) = &self.snmp {
+            v["snmp"] = snmp.clone();
+        }
+        v
     }
 }
 
@@ -342,6 +368,16 @@ impl Connections {
 
     fn view(&self, c: &Saved) -> Value {
         let mut v = c.json();
+        if c.is_snmp() {
+            // an SNMP agent shows as it was typed; its USM secret is two passphrases, each said only to be there or not
+            v["address"] = json!(c.snmp_address());
+            let (auth, privacy) = usm_secret(self.secret(&c.id).as_deref());
+            if c.snmp.is_some() {
+                v["hasCredential"] = json!(auth.is_some());
+                v["hasPrivacy"] = json!(privacy.is_some());
+                return v;
+            }
+        }
         v["hasCredential"] = json!(self.sealed().contains_key(&c.id));
         v
     }
@@ -505,6 +541,9 @@ impl Connections {
     /// is refused): the raw answer when it is a 2xx, and the secrets to blank from it; else the status and why.
     async fn signed(&self, c: &Saved, sources: &Value, ask: Ask<'_>) -> Result<(guarded_net::Fetched, Vec<String>), (Option<u16>, String)> {
         let Ask { method, path, body, extra, max, timeout } = ask;
+        if c.is_snmp() {
+            return Err((None, SNMP_NOT_HTTP.into()));
+        }
         let wait = timeout.unwrap_or(TIMEOUT);
         let kind = c.kind.as_deref().and_then(|k| {
             sources.get("types").and_then(Value::as_array).and_then(|ts| ts.iter().find(|t| t.get("id").and_then(Value::as_str) == Some(k)))
@@ -606,6 +645,9 @@ impl Connections {
     /// A WebSocket on connection `c`: its URL (`path` on it, the query parameter auth added) and the credential headers, for a
     /// connector's socket. A sign-in connection's socket carries its session when one is held.
     pub fn socket_request(&self, c: &Saved, sources: &Value, path: &str) -> Result<(url::Url, Vec<(String, String)>), String> {
+        if c.is_snmp() {
+            return Err(SNMP_NOT_HTTP.into());
+        }
         let mut url = Self::url(c, sources, path)?;
         let kind = c.kind.as_deref().and_then(|k| {
             sources.get("types").and_then(Value::as_array).and_then(|ts| ts.iter().find(|t| t.get("id").and_then(Value::as_str) == Some(k)))
@@ -681,6 +723,52 @@ impl Connections {
         self.secret(&c.id)
     }
 
+    /// An SNMP connection's agent and credentials, as its auth (the type's, else the widget's) says: where to send, who to be,
+    /// and the secrets to mask in what comes back. The address is looked up now.
+    pub async fn snmp_target(
+        &self,
+        c: &Saved,
+        sources: &Value,
+    ) -> Result<(std::net::SocketAddr, crate::snmp::Credentials, Vec<Vec<u8>>), String> {
+        use crate::snmp::usm::{AuthProtocol, PrivProtocol};
+        if !c.is_snmp() {
+            return Err("that connection isn't an SNMP agent".into());
+        }
+        let addr = crate::snmp::resolve(c.address.host_str().unwrap_or(""), c.address.port().unwrap_or(crate::snmp::PORT)).await?;
+        let usm = auth_named(sources, c.kind.as_deref()) == Some("snmp-usm");
+        let secret = self.secret(&c.id);
+        if !usm {
+            let community = secret.filter(|s| !s.is_empty()).ok_or("this connection has no community saved")?;
+            return Ok((addr, crate::snmp::Credentials::Community(community.clone().into_bytes()), vec![community.into_bytes()]));
+        }
+        let user = c.username.clone().filter(|u| !u.is_empty()).ok_or("this connection has no SNMPv3 username saved")?;
+        let settings = c.snmp.clone().unwrap_or(Value::Null);
+        let level = settings.get("level").and_then(Value::as_str).unwrap_or("authPriv");
+        let (auth_pass, priv_pass) = usm_secret(secret.as_deref());
+        let auth = if level == "noAuthNoPriv" {
+            None
+        } else {
+            let proto = settings
+                .get("auth")
+                .and_then(Value::as_str)
+                .and_then(AuthProtocol::of)
+                .ok_or("this connection names no authentication protocol")?;
+            Some((proto, auth_pass.clone().ok_or("this connection has no authentication passphrase saved")?.into_bytes()))
+        };
+        let privacy = if level == "authPriv" {
+            let proto = settings
+                .get("priv")
+                .and_then(Value::as_str)
+                .and_then(PrivProtocol::of)
+                .ok_or("this connection names no privacy protocol")?;
+            Some((proto, priv_pass.clone().ok_or("this connection has no privacy passphrase saved")?.into_bytes()))
+        } else {
+            None
+        };
+        let secrets = [auth_pass, priv_pass].into_iter().flatten().map(String::into_bytes).collect();
+        Ok((addr, crate::snmp::Credentials::Usm { user: user.into_bytes(), auth, privacy }, secrets))
+    }
+
     /// A connector's fetch on one of its declared hosts: unsigned, public addresses only, no redirects, 15 s, 1 MiB.
     pub async fn public(
         &self,
@@ -730,6 +818,26 @@ impl Connections {
             Err(_) => fail(Some(got.status), "the answer isn't JSON".into()),
         }
     }
+}
+
+const SNMP_NOT_HTTP: &str = "an SNMP connection is an agent, read with connector.snmp: it takes no HTTP request";
+
+/// Whether a manifest's `sources` are SNMP agents.
+pub fn is_snmp_sources(sources: &Value) -> bool {
+    sources.get("protocol").and_then(Value::as_str) == Some("snmp")
+}
+
+/// The named auth a connection of type `kind` uses (the type's, else the widget's).
+fn auth_named<'a>(sources: &'a Value, kind: Option<&str>) -> Option<&'a str> {
+    let t = kind.and_then(|k| sources.get("types").and_then(Value::as_array)?.iter().find(|t| t["id"] == k));
+    t.and_then(|t| t.get("auth")).or_else(|| sources.get("auth")).and_then(Value::as_str)
+}
+
+/// An SNMPv3 connection's sealed secret: its authentication and privacy passphrases.
+fn usm_secret(secret: Option<&str>) -> (Option<String>, Option<String>) {
+    let v: Value = secret.and_then(|s| serde_json::from_str(s).ok()).unwrap_or(Value::Null);
+    let get = |k: &str| v.get(k).and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
+    (get("auth"), get("priv"))
 }
 
 /// A connector's own request headers, without any that carry a credential or that the client sets itself.
@@ -807,9 +915,20 @@ async fn handle_save(app: &App, req: &mut Req) -> std::io::Result<Response<Body>
         Ok(m) => m,
         Err(r) => return Ok(*r),
     };
-    let address = match address_of(&s("address", 2000).unwrap_or_default()) {
-        Ok(a) => a,
-        Err(e) => return Ok(error(400, e)),
+    let snmp = is_snmp_sources(&manifest["sources"]);
+    let typed = s("address", 2000).unwrap_or_default();
+    let address = if snmp {
+        match crate::snmp::parse_address(&typed)
+            .and_then(|(h, p)| url::Url::parse(&format!("snmp://{h}:{p}")).map_err(|_| "the address isn't host[:port]".into()))
+        {
+            Ok(a) => a,
+            Err(e) => return Ok(error(400, e)),
+        }
+    } else {
+        match address_of(&typed) {
+            Ok(a) => a,
+            Err(e) => return Ok(error(400, e)),
+        }
     };
     let kind = s("type", 64).filter(|t| !t.is_empty());
     if let Some(k) = &kind {
@@ -818,12 +937,39 @@ async fn handle_save(app: &App, req: &mut Req) -> std::io::Result<Response<Body>
             return Ok(error(400, format!("{package} has no connection type {k}")));
         }
     }
+    let usm = snmp && auth_named(&manifest["sources"], kind.as_deref()) == Some("snmp-usm");
+    // an SNMPv3 user's level and protocols, checked against what this app speaks
+    let security = if usm {
+        let sec = b.get("snmp").cloned().unwrap_or(Value::Null);
+        let level = sec.get("level").and_then(Value::as_str).unwrap_or("authPriv");
+        if !["noAuthNoPriv", "authNoPriv", "authPriv"].contains(&level) {
+            return Ok(error(400, "the security level is noAuthNoPriv, authNoPriv or authPriv"));
+        }
+        let auth = sec.get("auth").and_then(Value::as_str).filter(|_| level != "noAuthNoPriv");
+        let privacy = sec.get("priv").and_then(Value::as_str).filter(|_| level == "authPriv");
+        if level != "noAuthNoPriv" && auth.and_then(crate::snmp::usm::AuthProtocol::of).is_none() {
+            return Ok(error(400, "the authentication protocol is MD5, SHA-1, SHA-224, SHA-256, SHA-384 or SHA-512"));
+        }
+        if level == "authPriv" && privacy.and_then(crate::snmp::usm::PrivProtocol::of).is_none() {
+            return Ok(error(400, "the privacy protocol is DES, AES-128, AES-192 or AES-256"));
+        }
+        let user = s("username", 200).unwrap_or_default();
+        if user.is_empty() || user.len() > 32 {
+            return Ok(error(400, "an SNMPv3 connection needs its username (up to 32 characters)"));
+        }
+        Some(json!({ "level": level, "auth": auth, "priv": privacy }))
+    } else {
+        None
+    };
     let _held = c.write.lock().unwrap_or_else(|e| e.into_inner());
     let mut list = c.all();
     let id =
         s("id", 64).filter(|i| list.iter().any(|x| &x.id == i && x.package == package)).unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
-    let name = s("name", 60).filter(|n| !n.is_empty()).unwrap_or_else(|| address.host_str().unwrap_or("Connection").to_string());
-    let own_certificate = b.get("ownCertificate").and_then(Value::as_bool).unwrap_or(false);
+    // left empty, it is the server's own name when the manifest says where the connector reports it, else the host
+    let server_named = manifest["displayName"]["serverField"].is_string() && manifest.get("connector").is_some();
+    let name =
+        s("name", 60).filter(|n| !n.is_empty() || server_named).unwrap_or_else(|| address.host_str().unwrap_or("Connection").to_string());
+    let own_certificate = !snmp && b.get("ownCertificate").and_then(Value::as_bool).unwrap_or(false);
     // the server's certificate, pasted as PEM: kept when the form sends none, removed with null
     let previous = list.iter().find(|x| x.id == id).and_then(|x| x.ca.clone());
     let ca = match b.get("ca") {
@@ -840,30 +986,73 @@ async fn handle_save(app: &App, req: &mut Req) -> std::io::Result<Response<Body>
         Some(Value::Null) | Some(Value::String(_)) => None,
         _ => previous,
     };
-    let saved =
-        Saved { id: id.clone(), package, kind, name, address, username: s("username", 200).filter(|u| !u.is_empty()), own_certificate, ca };
+    let ca = ca.filter(|_| !snmp);
+    // an SNMPv3 user's two passphrases, sealed together: each kept when the form sends none, removed with null
+    let usm_sealed = if let Some(sec) = &security {
+        let held = usm_secret(c.secret(&id).as_deref());
+        let pick = |field: &str, held: Option<String>| match b.get(field) {
+            Some(Value::String(v)) if !v.is_empty() => Ok(Some(v.clone())),
+            Some(Value::Null) => Ok(None),
+            _ => Ok::<_, String>(held),
+        };
+        let (auth, privacy) = match (pick("credential", held.0), pick("privacy", held.1)) {
+            (Ok(a), Ok(p)) => (a, p),
+            _ => unreachable!(),
+        };
+        for p in [&auth, &privacy].into_iter().flatten() {
+            if p.len() < 8 || p.len() > 256 {
+                return Ok(error(400, "an SNMPv3 passphrase is 8–256 characters"));
+            }
+        }
+        if sec["level"] != "noAuthNoPriv" && auth.is_none() {
+            return Ok(error(400, "this security level needs the authentication passphrase"));
+        }
+        if sec["level"] == "authPriv" && privacy.is_none() {
+            return Ok(error(400, "this security level needs the privacy passphrase"));
+        }
+        Some(json!({ "auth": auth, "priv": privacy }).to_string())
+    } else {
+        None
+    };
+    let saved = Saved {
+        id: id.clone(),
+        package,
+        kind,
+        name,
+        address,
+        username: s("username", 200).filter(|u| !u.is_empty()),
+        own_certificate,
+        ca,
+        snmp: security,
+    };
     list.retain(|x| x.id != id);
     if list.len() >= CONNECTIONS_MAX {
         return Ok(error(413, format!("{CONNECTIONS_MAX} connections are saved; remove one first")));
     }
     list.push(saved.clone());
     c.save_all(&list)?;
-    match b.get("credential") {
-        Some(Value::String(secret)) if !secret.is_empty() => {
-            if secret.len() > 4096 {
-                return Ok(error(400, "the key is too long"));
-            }
-            let mut sealed = c.sealed();
-            sealed.insert(id.clone(), json!(crate::vault::seal(secret.as_bytes())?));
-            c.save_sealed(&sealed)?;
-        }
-        Some(Value::Null) => {
-            let mut sealed = c.sealed();
-            if sealed.remove(&id).is_some() {
+    if let Some(sealed_text) = usm_sealed {
+        let mut sealed = c.sealed();
+        sealed.insert(id.clone(), json!(crate::vault::seal(sealed_text.as_bytes())?));
+        c.save_sealed(&sealed)?;
+    } else {
+        match b.get("credential") {
+            Some(Value::String(secret)) if !secret.is_empty() => {
+                if secret.len() > 4096 {
+                    return Ok(error(400, "the key is too long"));
+                }
+                let mut sealed = c.sealed();
+                sealed.insert(id.clone(), json!(crate::vault::seal(secret.as_bytes())?));
                 c.save_sealed(&sealed)?;
             }
+            Some(Value::Null) => {
+                let mut sealed = c.sealed();
+                if sealed.remove(&id).is_some() {
+                    c.save_sealed(&sealed)?;
+                }
+            }
+            _ => {}
         }
-        _ => {}
     }
     c.cache.lock().unwrap_or_else(|e| e.into_inner()).retain(|(cid, _), _| *cid != id);
     // a changed address or password signs in again, at once
@@ -880,6 +1069,20 @@ async fn handle_test(app: &App, id: &str) -> Response<Body> {
         Err(r) => return *r,
     };
     let sources = &manifest["sources"];
+    if conn.is_snmp() {
+        // an agent's Test reads its system group, whatever subtrees the widget reads
+        let got = match c.snmp_target(&conn, sources).await {
+            Ok((addr, creds, secrets)) => crate::snmp::system(addr, &creds, &secrets).await,
+            Err(e) => Err(e),
+        };
+        return http::json(
+            200,
+            &match got {
+                Ok(system) => json!({ "ok": true, "results": [{ "path": "1.3.6.1.2.1.1", "ok": true }], "system": system }),
+                Err(e) => json!({ "ok": false, "results": [{ "path": "1.3.6.1.2.1.1", "ok": false, "error": e }] }),
+            },
+        );
+    }
     let kind = conn.kind.as_deref().and_then(|k| sources.get("types").and_then(Value::as_array)?.iter().find(|t| t["id"] == k).cloned());
     let tests: Vec<String> = kind
         .as_ref()
@@ -927,8 +1130,22 @@ async fn handle_routes(app: &App, package: &str, connection: Option<String>) -> 
         if manifest.get("sources").is_some() && ids.is_empty() {
             return error(404, "no such connection for this package");
         }
-        let name = ids.first().and_then(|id| c.find(id)).map(|x| x.name);
+        let first = ids.first().and_then(|id| c.find(id));
         let routes = crate::connector::sources(app, package, &ids, &manifest);
+        // the user's name for it, else the server's own (`displayName.serverField` in what the connector emits), else its host
+        let name = first.map(|x| {
+            if !x.name.is_empty() {
+                return x.name.clone();
+            }
+            let field = manifest["displayName"]["serverField"].as_str().unwrap_or("");
+            let own = (!field.is_empty())
+                .then(|| field.split('.').try_fold(&routes["connector"]["json"], |v, k| v.get(k)))
+                .flatten()
+                .and_then(Value::as_str)
+                .map(|s| s.chars().filter(|c| !c.is_control()).take(60).collect::<String>())
+                .filter(|s| !s.trim().is_empty());
+            own.unwrap_or_else(|| x.address.host_str().unwrap_or("Connection").to_string())
+        });
         let mut reply = http::json(200, &json!({ "routes": routes, "connection": { "name": name } }));
         reply.headers_mut().insert("Cache-Control", axum::http::HeaderValue::from_static("no-store"));
         return reply;
@@ -1403,6 +1620,7 @@ mod tests {
             username: None,
             own_certificate: false,
             ca: None,
+            snmp: None,
         };
         assert_eq!(Connections::url(&c, &json!({}), "api/x").unwrap().as_str(), "http://h:1/base/api/x");
         assert_eq!(Connections::url(&c, &json!({ "address": "origin" }), "api/x").unwrap().as_str(), "http://h:1/api/x");

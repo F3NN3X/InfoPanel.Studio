@@ -19,6 +19,8 @@
 //   gets as `ctx.sources.connector.json`), `connector.onCommand(name, fn)` (the manifest's `commands`, sent by the widget's
 //   `widget.command`/`widget.act`; what `fn` returns or resolves to is the answer), `connector.storage.get/set` (JSON kept across
 //   restarts, at most the manifest's `storage` bytes), `console.*` (the last 50 lines, shown on the widget's Console).
+// - `connector.snmp.get/next/bulk/walk(oids, options)` for a widget whose `sources.protocol` is `snmp` (snmp/mod.rs): reads on
+//   its SNMP connections, within `snmp.oids`, 4 running and 64 waiting per instance.
 //
 // One instance runs per (package, its connections), on a thread of its own: 32 MiB, a 512 KiB stack, a 2 s watchdog on every call
 // into the script. It starts when a widget first reads its sources and stops two minutes after the last read, when its package
@@ -60,6 +62,9 @@ const LOG_CHARS: usize = 500;
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(30);
 /// A connector that stopped is started again no sooner than this after it started.
 const RESTART_AFTER: Duration = Duration::from_secs(30);
+/// SNMP reads one instance may have running, and waiting behind them.
+const SNMP_RUNNING: usize = 4;
+const SNMP_WAITING: usize = 64;
 
 /// The JavaScript every instance starts with: the web-shaped API and `connector`, over one raw host call that it then removes.
 const PRELUDE: &str = include_str!("connector_prelude.js");
@@ -76,6 +81,7 @@ struct Shared {
 
 enum Event {
     Fetch { id: u64, result: Result<Value, String> },
+    Snmp { id: u64, result: Result<Value, String> },
     Timer { id: u64 },
     Socket { id: u64, event: Value },
     Command { id: u64, name: String, args: Value, reply: tokio::sync::oneshot::Sender<Result<Value, String>> },
@@ -142,6 +148,8 @@ struct Spec {
     storage: usize,
     commands: Vec<String>,
     sources: Value,
+    /// `snmp.oids`, parsed: what `connector.snmp` may read.
+    snmp_oids: Vec<Vec<u32>>,
 }
 
 fn spec_of(app: &App, package: &str, manifest: &Value) -> Result<Spec, String> {
@@ -163,7 +171,11 @@ fn spec_of(app: &App, package: &str, manifest: &Value) -> Result<Spec, String> {
         .and_then(Value::as_array)
         .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
         .unwrap_or_default();
-    Ok(Spec { source, hosts, storage, commands, sources: manifest.get("sources").cloned().unwrap_or(Value::Null) })
+    let snmp_oids = manifest["snmp"]["oids"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|o| o.as_str().and_then(ips_package::snmp::parse)).collect())
+        .unwrap_or_default();
+    Ok(Spec { source, hosts, storage, commands, sources: manifest.get("sources").cloned().unwrap_or(Value::Null), snmp_oids })
 }
 
 fn now_text() -> String {
@@ -222,6 +234,9 @@ struct HostState {
     sockets: HashMap<u64, tokio::sync::mpsc::UnboundedSender<Message>>,
     replies: HashMap<u64, tokio::sync::oneshot::Sender<Result<Value, String>>>,
     in_flight: Arc<AtomicU64>,
+    /// SNMP reads: the ones running hold a permit; `snmp_queued` counts those running and waiting.
+    snmp_running: Arc<tokio::sync::Semaphore>,
+    snmp_queued: Arc<AtomicU64>,
     store: Map<String, Value>,
     store_file: PathBuf,
 }
@@ -265,6 +280,8 @@ fn run(
         sockets: HashMap::new(),
         replies: HashMap::new(),
         in_flight: Arc::new(AtomicU64::new(0)),
+        snmp_running: Arc::new(tokio::sync::Semaphore::new(SNMP_RUNNING)),
+        snmp_queued: Arc::new(AtomicU64::new(0)),
         store,
         store_file,
     }));
@@ -307,6 +324,13 @@ fn run(
                 match result {
                     Ok(response) => json!({ "type": "fetch", "id": id, "response": response }),
                     Err(e) => json!({ "type": "fetch", "id": id, "error": e }),
+                },
+            ),
+            Event::Snmp { id, result } => (
+                "snmp",
+                match result {
+                    Ok(values) => json!({ "type": "snmp", "id": id, "values": values }),
+                    Err(e) => json!({ "type": "snmp", "id": id, "error": e }),
                 },
             ),
             Event::Timer { id } => ("timer", json!({ "type": "timer", "id": id })),
@@ -363,8 +387,10 @@ fn target(st: &HostState, url: &str, index: Option<usize>, sockets: bool) -> Res
     let absolute = url.contains("://");
     if !absolute {
         let i = index.unwrap_or(0);
-        if st.connections.get(i).is_none() {
-            return Err("this widget has no connection: pick one in its Content tab".into());
+        match st.connections.get(i) {
+            None => return Err("this widget has no connection: pick one in its Content tab".into()),
+            Some(c) if c.is_snmp() => return Err("an SNMP connection is read with connector.snmp, not fetch or WebSocket".into()),
+            Some(_) => {}
         }
         return Ok(Target::Connection(i, url.trim_start_matches('/').to_string()));
     }
@@ -430,6 +456,41 @@ fn host_call(state: &Rc<RefCell<HostState>>, op: &str, args: &Value) -> Result<V
                     Target::Host(u) => app.connections.public(method, &u, headers.as_ref(), body.as_ref(), timeout).await,
                 };
                 let _ = tx.send(Event::Fetch { id, result });
+            });
+            Ok(Value::Null)
+        }
+        "snmp" => {
+            let st = state.borrow();
+            if st.spec.snmp_oids.is_empty() || !crate::connections::is_snmp_sources(&st.spec.sources) {
+                return Err("connector.snmp needs SNMP sources, the snmp permission and snmp.oids in the manifest".into());
+            }
+            let index = args.get("connection").and_then(Value::as_u64).unwrap_or(0) as usize;
+            let conn = st.connections.get(index).ok_or("this widget has no such connection: pick one in its Content tab")?;
+            if !conn.is_snmp() {
+                return Err("that connection isn't an SNMP agent".into());
+            }
+            let call = crate::snmp::call_of(args, &st.spec.snmp_oids)?;
+            if st.snmp_queued.load(Ordering::SeqCst) as usize >= SNMP_RUNNING + SNMP_WAITING {
+                return Err(format!("SNMP is busy: {SNMP_RUNNING} reads are running and {SNMP_WAITING} waiting"));
+            }
+            let (app, tx, sources, conn, allowed) =
+                (Arc::clone(&st.app), st.tx.clone(), st.spec.sources.clone(), conn.clone(), st.spec.snmp_oids.clone());
+            let (running, queued) = (Arc::clone(&st.snmp_running), Arc::clone(&st.snmp_queued));
+            queued.fetch_add(1, Ordering::SeqCst);
+            st.handle.spawn(async move {
+                let result = match running.acquire().await {
+                    Ok(_permit) => {
+                        // the connection as it is saved now (an edited address or passphrase applies)
+                        let c = app.connections.current(&conn);
+                        match app.connections.snmp_target(&c, &sources).await {
+                            Ok((addr, creds, secrets)) => crate::snmp::run(addr, &creds, &call, &allowed, &secrets).await,
+                            Err(e) => Err(e),
+                        }
+                    }
+                    Err(_) => Err("the connector stopped".into()),
+                };
+                queued.fetch_sub(1, Ordering::SeqCst);
+                let _ = tx.send(Event::Snmp { id, result });
             });
             Ok(Value::Null)
         }

@@ -48,6 +48,8 @@ export interface PackageSources {
   max?: number;
   auth?: unknown;
   address?: "path" | "origin";
+  /** `snmp`: the connections are SNMP agents (`host[:port]`), with the `snmp-community` or `snmp-usm` auth. */
+  protocol?: "http" | "snmp";
   types?: { id: string; label: string; auth?: unknown; setup?: SourceSetup }[];
   setup?: SourceSetup;
 }
@@ -59,6 +61,8 @@ export interface SourceSetup {
   address?: SetupField;
   username?: SetupField;
   credential?: SetupField;
+  /** An SNMPv3 (`snmp-usm`) connection's privacy passphrase field. */
+  privacy?: SetupField;
   name?: SetupField;
 }
 export interface SetupField {

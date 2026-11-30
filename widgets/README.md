@@ -63,6 +63,12 @@ Your script reads `ctx.sources.<route>.json` in `update`, and sends `widget.act(
 widget can show several servers with `sources.max` (up to 20): `ctx.connections` has each one. `widgets/proxmox-nodes` is a
 complete example; `setup` gives the Connection form your own steps and labels, and `test` the route **Save and test** asks.
 
+An SNMP device (a switch, a UPS, a NAS) is a `"protocol": "snmp"` source with the `"snmp-community"` (v2c) or `"snmp-usm"`
+(SNMPv3) auth, the `snmp` permission, `snmp.oids` (the subtrees you read, such as `"1.3.6.1.2.1.25"`) and a connector that
+reads it with `connector.snmp.get/next/bulk/walk`. The user enters `host[:port]` and the community, or the SNMPv3 user and its
+passphrases; the app adds them and your connector gets only the values. See
+[SNMP devices](../docs/package-format.md#snmp-devices).
+
 A server with its own certificate: the user pastes its CA certificate in the Connection section, and the connection trusts that
 one only. Nothing in the manifest changes.
 

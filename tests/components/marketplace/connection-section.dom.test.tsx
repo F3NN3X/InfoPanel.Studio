@@ -104,3 +104,62 @@ describe("several connections", () => {
   });
 });
 
+describe("an SNMP connection", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const SNMP = {
+    protocol: "snmp",
+    auth: "snmp-community",
+    types: [
+      { id: "v2c", label: "SNMP v2c" },
+      { id: "v3", label: "SNMP v3", auth: "snmp-usm", setup: { privacy: { label: "Privacy key", hint: "From the NAS's SNMP page." } } },
+    ],
+  };
+
+  it("asks for a community for v2c, and an SNMPv3 user's level, protocols and both passphrases for v3", async () => {
+    const calls = server(SNMP);
+    await refreshPackages();
+    render(<ConnectionSection pkg={PKG} value={undefined} onChange={vi.fn()} />);
+    fireEvent.change(await screen.findByRole("combobox", { name: "Connection" }), { target: { value: "+new" } });
+    expect((screen.getByLabelText("Address") as HTMLInputElement).placeholder).toBe("192.168.1.20 or nas.local:161");
+    expect((screen.getByLabelText("Community") as HTMLInputElement).type).toBe("password");
+    expect(screen.queryByLabelText("Username")).toBeNull();
+    expect(screen.queryByRole("switch")).toBeNull();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Kind" }), { target: { value: "v3" } });
+    expect(screen.getByLabelText("Username")).toBeTruthy();
+    expect(screen.getByText("Privacy key")).toBeTruthy();
+    expect(screen.getByText("From the NAS's SNMP page.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Address"), { target: { value: "nas.local" } });
+    fireEvent.change(screen.getByLabelText("Username"), { target: { value: "studio" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Authentication protocol" }), { target: { value: "SHA-512" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Privacy protocol" }), { target: { value: "AES-256" } });
+    fireEvent.change(screen.getByLabelText("Authentication passphrase"), { target: { value: "auth-pass-1" } });
+    fireEvent.change(screen.getByLabelText("Privacy passphrase"), { target: { value: "priv-pass-2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save and test" }));
+    await waitFor(() => expect(calls.some((c) => c.url === "/api/connections" && c.method === "POST")).toBe(true));
+    const sent = JSON.parse(calls.find((c) => c.url === "/api/connections" && c.method === "POST")!.body!);
+    expect(sent).toMatchObject({ type: "v3", address: "nas.local", username: "studio", credential: "auth-pass-1", privacy: "priv-pass-2", snmp: { level: "authPriv", auth: "SHA-512", priv: "AES-256" } });
+  });
+
+  it("asks for no passphrase at noAuthNoPriv, and keeps saved ones on an edit", async () => {
+    const saved = [{ id: "c1", package: PKG, type: "v3", name: "", address: "nas.local:161", username: "studio", ownCertificate: false, hasCredential: true, hasPrivacy: true, snmp: { level: "authPriv", auth: "SHA-256", priv: "AES-128" } }];
+    const calls = server(SNMP, saved);
+    await refreshPackages();
+    render(<ConnectionSection pkg={PKG} value="c1" onChange={vi.fn()} />);
+    expect(await screen.findByText("SNMPv3 user studio, passphrases saved")).toBeTruthy();
+    expect(screen.getByRole("option", { name: "nas.local:161" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect((screen.getByLabelText("Privacy passphrase") as HTMLInputElement).placeholder).toBe("Saved · type to replace");
+    fireEvent.change(screen.getByRole("combobox", { name: "Security level" }), { target: { value: "noAuthNoPriv" } });
+    expect(screen.queryByLabelText("Authentication passphrase")).toBeNull();
+    expect(screen.queryByLabelText("Privacy passphrase")).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "Security level" }), { target: { value: "authPriv" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save and test" }));
+    await waitFor(() => expect(calls.some((c) => c.url === "/api/connections" && c.method === "POST")).toBe(true));
+    const sent = JSON.parse(calls.find((c) => c.url === "/api/connections" && c.method === "POST")!.body!);
+    expect(sent).not.toHaveProperty("credential");
+    expect(sent).not.toHaveProperty("privacy");
+    expect(sent.snmp).toEqual({ level: "authPriv", auth: "SHA-256", priv: "AES-128" });
+  });
+});
+

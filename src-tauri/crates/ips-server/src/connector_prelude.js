@@ -11,7 +11,7 @@
     return reply.ok;
   };
   var next = 1;
-  var fetches = {}, timers = {}, sockets = {}, commands = {};
+  var fetches = {}, timers = {}, sockets = {}, commands = {}, reads = {};
 
   // UTF-8 and base64 by hand: the runtime has no TextEncoder or atob.
   var B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -142,6 +142,25 @@
     set: function (key, value) { call("storageSet", { key: String(key), value: value === undefined ? null : value }); },
   });
 
+  // SNMP reads (connector.snmp): each resolves with [{ oid, type, value, hex? }] or rejects with why, in plain words
+  function snmpRead(op) {
+    return function (oids, options) {
+      var o = options && typeof options === "object" ? options : {};
+      return new Promise(function (resolve, reject) {
+        var id = next++;
+        try {
+          call("snmp", {
+            id: id, op: op, oids: oids,
+            connection: Number.isInteger(o.connection) ? o.connection : undefined,
+            timeout: o.timeout, retries: o.retries, nonRepeaters: o.nonRepeaters, maxRepetitions: o.maxRepetitions, limit: o.limit,
+          });
+          reads[id] = { resolve: resolve, reject: reject };
+        } catch (e) { reject(e); }
+      });
+    };
+  }
+  var snmp = Object.freeze({ get: snmpRead("get"), next: snmpRead("next"), bulk: snmpRead("bulk"), walk: snmpRead("walk") });
+
   globalThis.__infopanel_start = function (configText) {
     var config = JSON.parse(configText);
     var connections = Object.freeze((config.connections || []).map(function (c) { return Object.freeze(c); }));
@@ -154,6 +173,7 @@
       },
       emit: function (data) { call("emit", { data: data === undefined ? null : data }); },
       storage: storage,
+      snmp: snmp,
     });
     delete globalThis.__infopanel_start;
   };
@@ -168,6 +188,12 @@
       delete fetches[event.id];
       if (event.error) waiting.reject(new Error(event.error));
       else waiting.resolve(new Response(event.response));
+    } else if (event.type === "snmp") {
+      var read = reads[event.id];
+      if (!read) return;
+      delete reads[event.id];
+      if (event.error) read.reject(new Error(event.error));
+      else read.resolve(event.values);
     } else if (event.type === "timer") {
       var t = timers[event.id];
       if (!t) return;

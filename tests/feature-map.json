@@ -537,6 +537,14 @@
       "checks": ["cargo-package", "cargo-server"]
     },
     {
+      "id": "snmp",
+      "summary": "SNMP for widget packages: v2c and SNMPv3 (USM) reads of a connection's agent by connector.snmp, within the manifest's snmp.oids (ips-server src/snmp, ips-package snmp.rs), and the container agent for the live test.",
+      "paths": ["src-tauri/crates/ips-server/src/snmp/**", "src-tauri/crates/ips-package/src/snmp.rs", "src-tauri/crates/ips-server/tests/routes_snmp.rs", "tools/packages/snmpd-test.sh"],
+      "tests": [],
+      "checks": ["cargo-package", "cargo-server"],
+      "note": "The unit tests play an agent (src/snmp/agent.rs) with the same codec and crypto, so they prove only that both sides agree; the ignored snmp_live test reads a real net-snmp agent (tools/packages/snmpd-test.sh). Overlaps with server-core and packages are deliberate."
+    },
+    {
       "id": "marketplace",
       "summary": "The studio's Marketplace page (Phase 7): Themely's catalog as the server verified it, installs and updates with their permission sheet, the Themely sign-in for paid packages, and the Developer section that tests a local package folder in place.",
       "paths": ["src/components/marketplace/**", "docs/publishing-packages.md"],
