@@ -16,7 +16,7 @@ The first time the studio opens with no saved dashboard, the setup fills the win
 4. **Start** makes your first screen from a template (shown with your own readings), an InfoPanel profile, or a blank grid. **Browse all** lists every template right there, the ones made for your size first.
 5. **Finish** sums it up and sets whether Studio starts with Windows and checks for updates.
 
-The data checks also show your kiosk address, with a QR code for a tablet or phone. To run the setup again, open Settings › General and choose **Run setup**, or choose **Run setup again** at the bottom of this Help's sidebar. Run again keeps your screens: it adds a screen only if you pick one in Start.
+The data checks also show your kiosk address, with a QR code for a tablet or phone. To run the setup again, open Settings › App › General and choose **Run setup**, or choose **Run setup again** at the bottom of this Help's sidebar. Run again keeps your screens: it adds a screen only if you pick one in Start.
 
 ## 1. Check the server is running
 

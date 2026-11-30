@@ -16,7 +16,7 @@ Open **Alerts & Island** in the sidebar, choose the **Island** tab and turn on *
 |---|---|
 | Layout | Style (Pill or Notch), Edge, Size (S, M or L), Reserve space |
 | When idle | **Show**: Time, Time and date, Time and values, Line or Hidden; the values to show |
-| Notices | Page name, Layout updated, Plugin back, On air (OBS), Calendar countdown (with **Count down from**), Coding agents; a link to **Settings › Connections** |
+| Notices | Page name, Layout updated, Plugin back, On air (OBS), Calendar countdown (with **Count down from**), Coding agents; a link to **Settings › App › Connections** |
 | Look | The island looks (Frosted pill, Light pill, Match theme and more: one press sets the shape, color, opacity, border, shadow and weight for this screen), then Placement (Overlay, or Part of the widget style, which wears the screen's widget surface, edge and accent), Color (Match widgets, Black, Match theme or Custom), Border, Shadow, a Font link to **Theme › Text** (under a theme pack the island, alerts and toasts take the pack's font unless the island has a font of its own), a Clock format link to **Settings › Dashboard › Clock & date**, and Animation (Lively, Smooth or Off) |
 | Alerts on the island | Group notices |
 | Advanced (closed) | Scale, Offset from edge, Rotate every, Opacity (for overlays), Weight, Collapse alerts after |

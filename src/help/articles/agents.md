@@ -38,7 +38,7 @@ When a request comes in, InfoPanel Studio opens a prompt over the panel on this 
 
 The prompt sits over the page area of a screen that shows the agents: the Island's agent notices, a **Coding Agents** widget, or a rail badge for waiting agents. The **Sessions** view of the Coding Agents widget shows which session waits, and says to answer in the prompt or the terminal; its cards have no buttons.
 
-Only InfoPanel Studio's own prompt on the PC running it can answer. A kiosk in a browser, or on another device, doesn't get the command and can't answer: answer in the prompt or the terminal. Every answer is listed under **Answers** in Settings › Coding agents. Your agent's own deny rules still apply when you allow.
+Only InfoPanel Studio's own prompt on the PC running it can answer. A kiosk in a browser, or on another device, doesn't get the command and can't answer: answer in the prompt or the terminal. Every answer is listed in the closed **Answers** group in Settings › App › Coding agents. Your agent's own deny rules still apply when you allow.
 
 :::open settings/agents Settings › App › Coding agents
 

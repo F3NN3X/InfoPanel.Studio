@@ -65,5 +65,5 @@ The **⋯** menu in the header holds the Data API's tools: copy the push URL, **
 In the studio, open the status card at the bottom of the sidebar, go to its **Data API** section and set the address there. Press **Test connection** to check it. Only change it if InfoPanel runs on another PC or port.
 
 :::warn
-If every widget shows dashes, the Data API is unreachable. Check InfoPanel is running and **Enable Data API** is on in its **Settings**, or run the setup's data checks again (Settings › General › **Run setup**). See [Common problems](problems).
+If every widget shows dashes, the Data API is unreachable. Check InfoPanel is running and **Enable Data API** is on in its **Settings**, or run the setup's data checks again (Settings › App › General › **Run setup**). See [Common problems](problems).
 :::

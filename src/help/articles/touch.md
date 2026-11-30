@@ -73,7 +73,7 @@ Close touch-kit's Touch Panel app first if it runs: only one app can read a touc
 | Swipe left or right with two fingers | Next or previous page |
 | Tap with three fingers | Shows or hides the touch status strip |
 
-Other gestures and actions go in `touch.json` (**Show touch.json** on the Touch page). The thresholds are under **Gesture tuning**. A page pinned with `?page=` stays on its page.
+Other gestures and actions go in `touch.json` (**Show touch.json** on the Touch page). **Prediction** and the thresholds are under **Advanced** on the Touch page (closed until you open it). A page pinned with `?page=` stays on its page.
 
 ## Fix touches
 
@@ -82,7 +82,7 @@ On a ready panel's display card, the **⋯** next to **Ready** has **Identify**,
 - **Identify** shows the panel's name on its screen.
 - **Pair…** shows "Touch this screen" on the panel's display; the touchscreen you touch becomes the panel's.
 - **Calibrate…** shows four circles one after another. Tap the centre of each; the fit is saved when the taps agree. **Reset** goes back to mapping by size.
-- **Virtual panels** under Testing replay touches recorded on a real panel, so you can try touch without one. Open their kiosk with **Open its kiosk**.
+- **Virtual panels**, under **Advanced** on the Touch page, replay touches recorded on a real panel, so you can try touch without one. Open their kiosk with **Open its kiosk**.
 
 ## If touches don't work
 
