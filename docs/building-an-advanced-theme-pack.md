@@ -166,10 +166,13 @@ kit's solid panel bar), segmented rings and meters, a `cell-radius` of `0px`.
 
 What tokens cannot say goes in `pack.css`. A pack's CSS paints the documented parts of a card (`data-part` `card`, `header`,
 `label`, `num`, `unit`, `ring`, `bar`, `meter`, `chip`, `status` and the others in the guide) and nothing else. For a pack you
-import it is read by an **allow-list grammar**: plain `data-part` selectors, paint properties only, colours as hex, `rgb()`,
-`color-mix()` of those or a `--pack-*` variable. It may not set a size, a position, a display, a font size or a font family,
-and it is checked again by a render at import that refuses anything that hides or covers text. That is what lets an
-unreviewed pack restyle a widget without ever breaking it.
+import it is read by an **allow-list grammar**: plain `data-part` selectors (each may name its element, such as
+`span[data-part="status"]`, and `*` or `[data-part="header"] *` may set type alone), paint properties only, colours as hex,
+`rgb()`, `color-mix()` of those, `currentColor` and the theme's `var(--w-*)` inside a mix or a gradient, or a `--pack-*`
+variable. It may name font families (no function, so nothing loads), round any part's corners, clip a box part (never a mark),
+paint a gradient under any part (a picture only on the card or a `::before` or `::after`), and give an inset shadow a spread. It
+may not set a size, a position, a display or a font size, and it is checked again by a render at import that refuses anything
+that hides or covers text. That is what lets an unreviewed pack restyle a widget without ever breaking it.
 
 Cyberspec's type in a pack you import:
 
@@ -185,12 +188,12 @@ Cyberspec's type in a pack you import:
 [data-part="status"] { animation: pack-lamp 1.8s ease-in-out infinite; }
 ```
 
-`letter-spacing` (up to `0.15em`), `text-transform` (`none` or `uppercase`) and `font-variant-numeric` are the only type
-properties a pack may set; none can be animated. Animations are `@keyframes pack-*` and stop below Full (step 8).
+`font-family`, `letter-spacing` (up to `0.15em`), `text-transform` (`none` or `uppercase`) and `font-variant-numeric` are the
+type properties a pack may set; none can be animated. Animations are `@keyframes pack-*` and stop below Full (step 8).
 
-Cyberspec, being built in, is reviewed with the app's code and its stylesheet goes a little further than the grammar allows:
-the card titles in the kit's display face, badges with a 5 px cut corner and an outline in their own colour, a 135° hatch under
-the bars. Its value glow is written in `currentColor`, so a warning value glows yellow:
+Cyberspec's own stylesheet goes as far as the grammar allows, and a pack you import may do the same: the card titles in the
+kit's display face, badges with a 5 px cut corner and an outline in their own colour, a 135° hatch under the bars. Its value
+glow is written in `currentColor`, so a warning value glows yellow:
 
 ```css built-in
 [data-part="header"], [data-part="header"] * { font-family: pack-cyberspec-display, "Kode Mono", pack-cyberspec-mono, ui-monospace, monospace; }
