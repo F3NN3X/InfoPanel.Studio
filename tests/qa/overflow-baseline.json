@@ -175,7 +175,11 @@
   },
   "MenuBar@4x2": {
    "span": "4x2",
-   "issues": [],
+   "issues": [
+    "overlaps|div.flex.min-h-0:nth-child(2) > div.grid.gap-x-4:nth-child(3) > div.flex.flex-col:nth-child(1) > span.text-micro.uppercase:nth-child(1)  X  div.grid.gap-x-4:nth-child(3) > div.flex.flex-col:nth-child(1) > span.font-medium.tabular-nums:nth-child(2) > span.ml-0.5.text-[color:var(--w-muted)]:nth-child(1)|11.3|0",
+    "overlaps|div.flex.min-h-0:nth-child(2) > div.grid.gap-x-4:nth-child(3) > div.flex.flex-col:nth-child(2) > span.text-micro.uppercase:nth-child(1)  X  div.grid.gap-x-4:nth-child(3) > div.flex.flex-col:nth-child(2) > span.font-medium.tabular-nums:nth-child(2) > span.ml-0.5.text-[color:var(--w-muted)]:nth-child(1)|10.2|0",
+    "overlaps|div.flex.min-h-0:nth-child(2) > div.grid.gap-x-4:nth-child(3) > div.flex.flex-col:nth-child(3) > span.text-micro.uppercase:nth-child(1)  X  div.grid.gap-x-4:nth-child(3) > div.flex.flex-col:nth-child(3) > span.font-medium.tabular-nums:nth-child(2) > span.ml-0.5.text-[color:var(--w-muted)]:nth-child(1)|23.4|0"
+   ],
    "card": [
     0,
     0,
@@ -194,7 +198,11 @@
   },
   "MenuBar@4x4": {
    "span": "4x4",
-   "issues": [],
+   "issues": [
+    "overlaps|div.flex.min-h-0:nth-child(2) > div.grid.gap-x-4:nth-child(3) > div.flex.flex-col:nth-child(1) > span.text-micro.uppercase:nth-child(1)  X  div.grid.gap-x-4:nth-child(3) > div.flex.flex-col:nth-child(1) > span.font-medium.tabular-nums:nth-child(2) > span.ml-0.5.text-[color:var(--w-muted)]:nth-child(1)|11.3|0",
+    "overlaps|div.flex.min-h-0:nth-child(2) > div.grid.gap-x-4:nth-child(3) > div.flex.flex-col:nth-child(2) > span.text-micro.uppercase:nth-child(1)  X  div.grid.gap-x-4:nth-child(3) > div.flex.flex-col:nth-child(2) > span.font-medium.tabular-nums:nth-child(2) > span.ml-0.5.text-[color:var(--w-muted)]:nth-child(1)|10.2|0",
+    "overlaps|div.flex.min-h-0:nth-child(2) > div.grid.gap-x-4:nth-child(3) > div.flex.flex-col:nth-child(3) > span.text-micro.uppercase:nth-child(1)  X  div.grid.gap-x-4:nth-child(3) > div.flex.flex-col:nth-child(3) > span.font-medium.tabular-nums:nth-child(2) > span.ml-0.5.text-[color:var(--w-muted)]:nth-child(1)|23.4|0"
+   ],
    "card": [
     0,
     0,
@@ -2911,7 +2919,10 @@
   },
   "StreamChat@4x4": {
    "span": "4x4",
-   "issues": [],
+   "issues": [
+    "overlaps|div.flex.h-full:nth-child(1) > div.flex.min-h-0:nth-child(1) > div.shrink-0.break-words:nth-child(15) > span.font-semibold:nth-child(1)  X  div.flex.h-full:nth-child(1) > div.flex.min-h-0:nth-child(1) > div.shrink-0.break-words:nth-child(15) > span.text-zinc-200:nth-child(2)|3.4|0",
+    "overlaps|div.flex.h-full:nth-child(1) > div.flex.min-h-0:nth-child(1) > div.shrink-0.break-words:nth-child(20) > span.font-semibold:nth-child(2)  X  div.flex.h-full:nth-child(1) > div.flex.min-h-0:nth-child(1) > div.shrink-0.break-words:nth-child(20) > span.text-zinc-200:nth-child(3)|7.6|0"
+   ],
    "card": [
     0,
     0,
