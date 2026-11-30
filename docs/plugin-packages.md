@@ -24,7 +24,7 @@ Decided 2026-11-30:
 | Bundled | The app's own widgets | In-process React | Everything, as today |
 | Declarative | Anyone | The recipe renderer, JSON only | Declared sensor `reads`, declared `data` routes |
 | Scripted | Anyone | `widget.js` in a QuickJS context inside one worker. No DOM, network or storage beyond what the SDK gives it. Its output is checked, then rendered by the app. | Sensors and data pushed in, events sent back, its connector's output |
-| Connector | Anyone, beside a widget | Server-side QuickJS. No files or processes, only declared hosts, with a watchdog and size caps. Credentials are added by the server and never seen. | The connection and declared hosts |
+| Connector | Anyone, beside a widget | A long-lived script in server-side QuickJS: async `fetch`, timers and WebSockets. No files or processes, only the connection and declared hosts, with a watchdog on every call and size caps. Credentials are added by the server and never seen. | The connection and declared hosts |
 
 **What a scripted widget can draw.** The plan aims at as much freedom as the boundary allows:
 - the whole widget kit, with layout;
@@ -34,6 +34,7 @@ Decided 2026-11-30:
 - inputs, touch and drag;
 - timers, storage and settings;
 - several views and sizes;
+- live video from the connection (streams and media files, relayed by the server);
 - Dynamic Island sources and alerts;
 - the package's own fonts and images.
 
@@ -66,7 +67,7 @@ The work runs in phases; the full plan is kept outside the repository.
 | 3 | Built-in and user themes in the `theme.json` envelope; one trust evaluation | In: theme packages are worn as themes (see [below](#phase-3-theme-packages)); the built-in packs carry `theme.json` and their id lists come from it. Packs imported on the Theme page keep `/api/packs` and its trust; merging the two trust paths on the server is still to do |
 | 4a | Prototype gate: a scripted widget measured against a built-in at 8, 24 and 48 placements | Passed (below) |
 | 4 | The scripted widget runtime, the package store (`/api/packages`), `plugin.*` placements, the example package and `infopanel.d.ts` | Done; the studio's console panel moves to Phase 6 |
-| 5 | Declarative HTTP data, connections and credentials, connectors | In: connections and credentials (key, header, query, basic, sign-in), the `data` routes, `actions`, pictures, connectors and several connections per placement (see [below](#phase-5-connections-and-api-keys)) |
+| 5 | Declarative HTTP data, connections and credentials, connectors | In: connections and credentials (key, header, headers, query, basic, sign-in, another app's sign-in file), a saved CA certificate per connection, the `data` routes, `actions`, pictures, long-lived connectors with commands that answer, streams and media, dynamic settings and up to 20 connections per placement (see [below](#phase-5-connections-and-api-keys)) |
 | 6 | Install sheet, updates, origins, `ext:` deprecation, recipes as packages; in the studio: Load unpacked, the widget's console and budget, manifest settings in the inspector, packages in the Add panel | In: the install sheet for files (`POST /api/packages?check=1`) and for Themely, updates, origin badges (Marketplace › Installed), `ext:` deprecation (a notice on the Widgets page, a conversion guide in [code-widgets.md](code-widgets.md)), Load unpacked, manifest settings in the inspector, packages in the Add panel. Also in: recipes as packages (`view.recipe`) and the Console section (a package widget's console, faults and budget on its Data tab) |
 | 7 | Themely marketplace: catalog, installs, auto-updates, pulled versions, submissions | In (see [below](#phase-7-the-marketplace-in-the-app)). Themely's current key is pinned for testing and is to be rotated before release. Submissions are made on Themely |
 | 8 | Author guide and example packages | In: the walkthrough ([widgets/README.md](../widgets/README.md)), the publishing guide ([publishing-packages.md](publishing-packages.md)), the theme pack guide's publishing step, and three examples (`widgets/example`, `widgets/proxmox-nodes`, `themes/example`), downloadable as ZIPs from Marketplace › Developer |
@@ -115,14 +116,15 @@ The 4a harness has no canvas node or theme switch yet; both come with Phase 4.
 - **Place it:** install a package (`POST /api/packages` with a ZIP or files), or load a folder unpacked (`POST /api/packages/unpacked`). Then place its id, `plugin.<publisher>.<name>`, on a screen.
 - **Edit it live:** an unpacked folder is served in place, and its placements reload about 2 s after a save.
 - **What it reads:** the server checks a package with `ips-package` on every list and file read. The widget sees only the readings its `reads` name.
-- **The author API:** `widget.define({ init, update, view, on, every, tick })` and `h()`. The full API is in `widgets/example/infopanel.d.ts`, and `widgets/example` shows most of it.
+- **The author API:** `widget.define({ init, update, view, on, every, tick })` and `h()`, with `widget.act`, `widget.command` and `widget.offer`. The full API is in `widgets/example/infopanel.d.ts` (a connector's in `widgets/example/connector.d.ts`), and `widgets/example` shows most of it.
 - **What it can draw:**
   - text, box, grid, metric, ring, bar, spark, stat, icon;
-  - package images;
-  - free markup;
+  - package images, and pictures from the connection or a connector host (`source:`);
+  - video (`stream:` and `media:` sources, relayed by the server);
+  - free markup, with a `style` attribute held to an allow-list;
   - a canvas;
   - button, toggle, slider, select (list or segmented) and input;
-  - its own scoped CSS, with animations.
+  - its own scoped CSS, with animations, `@container` queries on its box and its own fonts (`@font-face`).
 
 **Benchmark on Windows.** Build the bench with `VITE_WIDGET_BENCH=1 npx vite build --outDir dist-bench`. `tools/bench/widgets.mjs` reads CPU and memory from `/proc`, so on Windows drive the page by hand or from Playwright:
 - `?widget-bench&mode=builtin|scripted&n=48&hz=1` compares CPU Monitor with the scripted CPU widget.
@@ -208,30 +210,44 @@ verify; theme packages use `ips-package`'s, and the studio shows both in the sam
   renderer (`src/widgets/scripted/package-recipe.ts`): the recipe is checked with the recipe rules under a legacy manifest made
   from it, its id `recipe:<publisher>-<name>` so it never takes a stored recipe's place, and its pictures come from the package
   store. Its options are the inspector's rows, as a stored recipe's are. Stored `recipe:` widgets keep working as they are.
-- **Console.** A package widget's Data tab has a Console section: what its script wrote with `console`, why its guest stopped or its
-  stylesheet was left out, and its budget (the median and slowest step against the sandbox's 50 ms).
+- **Console.** A package widget's Data tab has a Console section: what its script and its connector wrote with `console`, why its
+  guest or connector stopped or its stylesheet was left out, and its budget (the median and slowest step against the sandbox's 50 ms).
 - **`ext:` code widgets** show a notice on the Widgets page that they are being retired; [code-widgets.md](code-widgets.md) says how
   to convert one to a widget package.
 
 ## Phase 5: connections and API keys
 
 - **The server** (`crates/ips-server/src/connections.rs`): `/api/connections` saves a package's connections (address, username,
-  type, whether to accept the server's own certificate); the credential is sealed by `vault.rs` (Windows DPAPI for this account;
-  elsewhere an owner-only file) in `connections-secrets.json` and never returned. `/api/sources/<package>` fetches the manifest's
-  `data` routes on a connection, each at most every `every` seconds, adding the credential in the form `sources.auth` names
-  (`bearer`, `basic`, a header with `format`, a query parameter, or a `login` that signs in and keeps the session: a cookie or a
-  token, made again after 20 minutes or once when refused, and dropped when the connection is saved again). `/api/sources/<package>/actions/<id>` sends an action with its
-  `{name}` placeholders filled from plain values. Requests go only to the connection's origin, never follow redirects, time out
-  after 15 s and are capped at 1 MiB; an answer that echoes the credential has it blanked.
-- **Connectors** (`crates/ips-server/src/connector.rs`): a package's server-side JavaScript in QuickJS (`rquickjs`), for what data
-  routes can't do. `poll` and the manifest's `commands` run on a blocking thread in a fresh runtime (32 MiB, 512 KiB stack, 20 s,
-  16 fetches); `fetch` reaches the placement's connection through `connections.rs` (signed; the script never sees the key) or a
-  declared host (public addresses only); `emit` gives the widget its sources; `storage` is JSON in `DATA_DIR/connector-storage`.
-- **Several connections**: a placement keeps up to `sources.max` connection ids (comma-separated in `settings.connection`, in
-  order); PackageWidget polls each, the guest gets the first's as `ctx.sources` and all of them as `ctx.connections`, and
-  `widget.act`'s third argument picks the one an action goes to. Pictures come from the first.
-- **Pictures** (`images` grant): an `image` node's `src: "source:<path>"` loads through `/api/sources/<package>/image`, when the
-  path matches the manifest's `images` patterns and the package asks for the `images` permission; PNG, JPEG, WebP or GIF only, 4 MiB.
+  type, a CA certificate to trust, or whether to accept the server's own certificate); the credential is sealed by `vault.rs`
+  (Windows DPAPI for this account; elsewhere an owner-only file) in `connections-secrets.json` and never returned.
+  `/api/sources/<package>` fetches the manifest's `data` routes on a connection, each at most every `every` seconds, adding the
+  credential in the form `sources.auth` names (`bearer`, `basic`, a header with `format`, several `headers`, a query parameter, a
+  `login` that signs in and keeps the session, or a `file`: another app's sign-in file under the user's home, read at each request
+  and sent to its one origin). A `login` session is a cookie or a token, made again after 20 minutes or once when refused, and
+  dropped when the connection is saved again; a refused sign-in waits 15 s before the next. `/api/sources/<package>/actions/<id>`
+  sends an action with its `{name}` placeholders filled from plain values. Requests go only to the connection's origin, never
+  follow redirects, time out after 15 s and are capped at 8 MiB; an answer that echoes the credential has it blanked. A saved CA
+  certificate is the only one the connection trusts for `https`.
+- **Connectors** (`crates/ips-server/src/connector.rs`, `connector_prelude.js`): a package's server-side JavaScript in QuickJS
+  (`rquickjs`), for what data routes can't do. One long-lived instance runs per package and set of connections, on a thread of
+  its own (32 MiB, 512 KiB stack, 2 s on every call into it), from the first read until two minutes after the last; one that
+  stopped starts again no sooner than 30 s after it last started. The prelude gives it web-shaped `fetch` (async, at most 8 in flight),
+  `WebSocket` (at most 8), timers (at most 64; an interval at least 100 ms) and `console`, over one host call it then removes.
+  `fetch` and `WebSocket` reach the placement's connections through `connections.rs` (signed; the script never sees the key) or a
+  declared host; `connector.emit` gives the widget `ctx.sources.connector`; `connector.onCommand` answers the view's
+  `widget.command`; `connector.storage` is JSON in `DATA_DIR/connector-storage`. Its console lines and errors are at
+  `/api/sources/<package>/log`, shown in the widget's Console. The API is `widgets/example/connector.d.ts`.
+- **Several connections**: a placement keeps up to `sources.max` (20) connection ids (comma-separated in `settings.connection`,
+  in order); PackageWidget polls each, the guest gets the first's as `ctx.sources` and all of them as `ctx.connections`, and
+  `widget.act`'s third argument picks the one an action goes to. A connector gets them all at once. Pictures come from the first.
+- **Pictures** (`images` grant): an `image` node's `src: "source:<path>"` (or `source:https://…` on a connector host) loads
+  through `/api/sources/<package>/image`, when it matches the manifest's `images` patterns and the package asks for the `images`
+  permission; PNG, JPEG, WebP or GIF only, 4 MiB.
+- **Video** (`stream` and `media` permissions): a `video` node's `stream:<id>?name=value` or `media:<path>` is relayed by
+  `/api/sources/<package>/stream/<id>` and `/media`, with the credential added and the page's `Range` passed on, at most 8 at
+  once. A `websocket` stream isn't relayed: the connector reads it.
+- **Dynamic settings**: a `choice` or `multi` marked `"dynamic": true` takes its options from `widget.offer`
+  (`package-settings.ts`), and `update` runs when settings change.
 - **The guest** gets the answers as `ctx.sources` and asks for actions with `widget.act` (infopanel.d.ts); the host forwards them
   and `PackageWidget` polls at the fastest route's pace, and again after an action.
 - **The studio**: the Content tab's **Connection** section (`src/components/marketplace/connection-section.tsx`) picks or makes a

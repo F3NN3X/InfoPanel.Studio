@@ -107,6 +107,11 @@ describe("wording", () => {
     expect(grantText("permission:storage")).toBe("Keep a little data of its own");
     expect(grantText("connection:none")).toBe("Fetch data from the web");
     expect(grantText("host:https://api.example.com")).toBe("Reach https://api.example.com from the app's server");
+    expect(grantText("connection:file:~/.claude/.credentials.json@https://api.anthropic.com")).toBe("Read your sign-in in ~/.claude/.credentials.json and send it to https://api.anthropic.com only");
+    expect(grantText("connection:headers:APCA-API-KEY-ID,APCA-API-SECRET-KEY")).toBe("Fetch data with your credentials in the APCA-API-KEY-ID and APCA-API-SECRET-KEY headers");
+    expect(grantText("stream:api/{camera}")).toBe("Play the live stream at api/{camera} on a connection");
+    expect(grantText("permission:stream")).toBe("Play live video from a connection");
+    expect(isWideGrant("media:clips/*.mp4")).toBe(true);
     expect(grantText("something:new")).toBe("something:new");
     expect(isWideGrant("connector")).toBe(true);
     expect(isWideGrant("host:https://x.example")).toBe(true);

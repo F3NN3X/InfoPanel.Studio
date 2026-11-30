@@ -935,8 +935,23 @@ fn check_auth(p: &mut Problems, path: &str, value: &Value) -> Option<Auth> {
                 |s| is_origin(s) && s.starts_with("https://"),
                 "an https origin such as https://api.example.com",
             );
-            let pointers = |t: &str| t.contains("{/") && !t.contains("{key}") && !t.contains("{user}");
-            check_header_map(p, &join(&fp, "headers"), f.get("headers"), pointers, "text with a {/json/pointer} into the file")?;
+            // fixed values (an API version header) go with the file's: at least one header reads the file
+            let fixed_or_pointer = |t: &str| !t.contains("{key}") && !t.contains("{user}");
+            check_header_map(
+                p,
+                &join(&fp, "headers"),
+                f.get("headers"),
+                fixed_or_pointer,
+                "fixed text or text with a {/json/pointer} into the file",
+            )?;
+            let reads = f
+                .get("headers")
+                .and_then(Value::as_object)
+                .is_some_and(|m| m.values().any(|v| v.as_str().is_some_and(|t| t.contains("{/"))));
+            if !reads {
+                p.add(&join(&fp, "headers"), "must read the file: one header holds a {/json/pointer}");
+                return None;
+            }
             Some(Auth::File { path: file?, origin: origin? })
         }
         _ => {
@@ -1299,7 +1314,7 @@ mod tests {
         let ok = with(json!({ "sources": { "auth": "none", "types": [
             { "id": "alpaca", "label": "Alpaca", "auth": { "headers": { "APCA-API-KEY-ID": "{user}", "APCA-API-SECRET-KEY": "{key}" } } },
             { "id": "claude", "label": "Claude", "auth": { "file": { "path": "~/.claude/.credentials.json", "origin": "https://api.anthropic.com",
-                "headers": { "Authorization": "Bearer {/claudeAiOauth/accessToken}" } } } }
+                "headers": { "Authorization": "Bearer {/claudeAiOauth/accessToken}", "anthropic-beta": "oauth-2025-04-20" } } } }
         ] } }));
         let m = widget(ok, &["widget.js"]).unwrap();
         let grants = m.widget.unwrap().auths.iter().map(Auth::grant).collect::<Vec<_>>();
@@ -1308,7 +1323,8 @@ mod tests {
         let bad = with(json!({ "sources": { "auth": "none", "types": [
             { "id": "a", "label": "A", "auth": { "headers": { "Cookie": "{key}", "X-Key": "plain" } } },
             { "id": "b", "label": "B", "auth": { "file": { "path": "/etc/passwd", "origin": "http://x.example.com", "headers": { "Authorization": "{key}" } } } },
-            { "id": "c", "label": "C", "auth": { "file": { "path": "~/../secret.json", "origin": "https://x.example.com", "headers": { "X": "{/a}" } } } }
+            { "id": "c", "label": "C", "auth": { "file": { "path": "~/../secret.json", "origin": "https://x.example.com", "headers": { "X": "{/a}" } } } },
+            { "id": "d", "label": "D", "auth": { "file": { "path": "~/.d.json", "origin": "https://x.example.com", "headers": { "X": "fixed" } } } }
         ] } }));
         let e = widget(bad, &["widget.js"]).unwrap_err();
         for expected in [
@@ -1316,8 +1332,9 @@ mod tests {
             "sources.types[0].auth.headers.X-Key: must be text with {key} or {user}",
             "sources.types[1].auth.file.path: must be a file under the home folder, such as ~/.app/credentials.json",
             "sources.types[1].auth.file.origin: must be an https origin such as https://api.example.com",
-            "sources.types[1].auth.file.headers.Authorization: must be text with a {/json/pointer} into the file",
+            "sources.types[1].auth.file.headers.Authorization: must be fixed text or text with a {/json/pointer} into the file",
             "sources.types[2].auth.file.path: must be a file under the home folder, such as ~/.app/credentials.json",
+            "sources.types[3].auth.file.headers: must read the file: one header holds a {/json/pointer}",
         ] {
             assert!(e.contains(&expected.to_string()), "{expected} in {e:?}");
         }

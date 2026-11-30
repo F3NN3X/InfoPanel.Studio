@@ -482,11 +482,20 @@ fn host_call(state: &Rc<RefCell<HostState>>, op: &str, args: &Value) -> Result<V
             };
             let (out_tx, mut out_rx) = tokio::sync::mpsc::unbounded_channel::<Message>();
             let (tx, secrets) = (st.tx.clone(), st.connections.iter().filter_map(|c| st.app.connections.secret_of(c)).collect::<Vec<_>>());
+            // a declared host gets the public-address check a fetch to it gets (no socket to this machine or the LAN)
+            let public = matches!(where_to, Target::Host(_)).then(|| (Arc::clone(&st.app), address.clone()));
             drop(st);
             state.borrow_mut().sockets.insert(id, out_tx);
             let handle = state.borrow().handle.clone();
             handle.spawn(async move {
                 let send = |event: Value| tx.send(Event::Socket { id, event }).is_ok();
+                if let Some((app, url)) = public {
+                    if let Err(e) = app.connections.check_public(&url).await {
+                        send(json!({ "kind": "error", "message": e }));
+                        send(json!({ "kind": "close", "code": 1006 }));
+                        return;
+                    }
+                }
                 let mut request = match address.as_str().into_client_request() {
                     Ok(r) => r,
                     Err(e) => {

@@ -86,8 +86,10 @@ A ZIP holds the folder's contents at its root, or inside one top folder. The man
 | `sources` | no | Connections to a user's server (see below) |
 | `data` | no | Declarative routes: up to 16 `{"id", "path", "every"}`, with `path` relative to the connection's address and `every` 2–3600 seconds. They must return JSON. Needs `sources`. |
 | `actions` | no | Up to 16 `{"id", "method": "POST" \| "PUT" \| "DELETE", "path", "body"?}`. `{name}` placeholders take 1–128 of `[A-Za-z0-9._:-]` from the widget, but not dots alone. Needs `sources`. |
-| `connector` | no | `{"entry": "<path>.js", "hosts"?: [origin], "storage"?: bytes, "commands"?: [name]}`, server-side JavaScript. `hosts` are up to 8 bare origins, such as `https://api.example.com`, and are grants. `storage` is at most 1 MiB. `commands` are up to 16 names of `[a-z][a-z0-9-]{0,31}`. A connector replaces `data` polls. |
-| `images` | no | Up to 16 route patterns the widget may load artwork from, on its connection or a connector host. `*` matches within one path segment. Needs the `images` permission. |
+| `connector` | no | `{"entry": "<path>.js", "hosts"?: [origin], "storage"?: bytes, "commands"?: [name]}`, server-side JavaScript ([below](#connectors)). `hosts` are up to 8 bare origins, such as `https://api.example.com`, and are grants. `storage` is at most 1 MiB (64 KiB when left out). `commands` are up to 16 names of `[a-z][a-z0-9-]{0,31}`. A widget with a connector has no `data`: the connector fetches instead. It goes with a script view, not a recipe. |
+| `images` | no | Up to 16 patterns the widget may load pictures from: a route on its connection (`api/covers/*.jpg`), or an `https://` URL on one of `connector.hosts` (`https://img.example.com/logos/*.png`). `*` matches within one path segment. Needs the `images` permission. |
+| `streams` | no | Up to 8 live streams on the connection, `{"id": "[a-z][a-z0-9-]{0,31}", "path", "transport"?: "http" \| "websocket"}`. `path` is a route with `{name}` placeholders, filled from the `video` node's query. `transport` is `http` when left out. Needs `sources` and the `stream` permission. |
+| `media` | no | Up to 16 patterns of files a `video` node may play: a route on the connection (`api/clips/*.mp4`), or an `https://` URL on one of `connector.hosts`. A route needs `sources`; a URL doesn't. Needs the `media` permission. |
 
 **Settings.** Each one is `{"id": "[a-z][a-zA-Z0-9]{0,31}", "label": 1–40 chars, "type", "default"?, "help"?: up to 240 chars}`, plus the fields of its type:
 
@@ -96,14 +98,19 @@ A ZIP holds the folder's contents at its root, or inside one top folder. The man
 | `text` | `maxLength` 1–1024, `placeholder`? |
 | `number` | `min`?, `max`?, `step`? |
 | `toggle` | none |
-| `choice` | `options`: 2–24 `{"value": [A-Za-z0-9._:@/-]{1,128}, "label"}` |
-| `multi` | `options` as for `choice`; the value is a list, and `["*"]` means all |
+| `choice` | `options`: 2–24 `{"value": [A-Za-z0-9._:@/-]{1,128}, "label"}`; `dynamic`? |
+| `multi` | `options` as for `choice`, and `dynamic`?; the value is a list, and `["*"]` means all |
 | `color` | none; the value is a hex or CSS color the app checks |
 | `sensor` | `prefix`?, which must sit under one of `reads`; the user picks a sensor key |
 
+**Dynamic settings.** A `choice` or `multi` with `"dynamic": true` gets its options from the widget, which reads them from the
+server (cameras, channels, teams) and offers them with `widget.offer(<setting id>, [{ value, label }])`: at most 200, values cut to
+128 characters and labels to 80. Its `options` are optional, and are what the inspector shows until the widget offers its own. Its
+`default` may be any value (a list of values for `multi`), not only one of `options`.
+
 A setting may also carry `role`: `"place"` (the server's weather feed looks it up) or `"host"` (the ping feed probes it). These need the `weather` and `ping` permissions.
 
-**Sources.** `{"min": 0–4, "max": 1–4, "auth", "test"?: [path], "types"?: [...], "setup"?: {...}, "address"?: "path" | "origin"}`. The `auth` forms are:
+**Sources.** `{"min": 0–4, "max": 1–20, "auth", "test"?: [path], "types"?: [...], "setup"?: {...}, "address"?: "path" | "origin"}`. The `auth` forms are:
 
 | `auth` | Sends |
 | --- | --- |
@@ -111,41 +118,132 @@ A setting may also carry `role`: `"place"` (the server's weather feed looks it u
 | `"bearer"` | `Authorization: Bearer <key>` |
 | `"basic"` | `Authorization: Basic` with the saved username and key |
 | `{"header": "X-Api-Key", "format"?: "Token {key}"}` | a header, shaped by `format` with `{key}` and `{user}` |
+| `{"headers": {"<Name>": "<template>", …}}` | 1–4 headers, each template up to 200 characters with `{key}` or `{user}` |
 | `{"query": "apikey"}` | a query parameter on every request |
 | `{"login": {"path", "body"?: "form" \| "json", "fields", "session": "cookie" \| {"token": "/json/pointer", "header"?, "format"?}}}` | signs in, then sends the session |
+| `{"file": {"path": "~/…", "origin": "https://…", "headers": {"<Name>": "… {/json/pointer} …"}}}` | 1–4 headers filled from another app's sign-in file, to `origin` only |
 
-The app runs it as follows (connections.rs). A placement uses one connection (several, up to `max`, come later), saved per user
-with its address, an optional username and the credential, which the server seals (DPAPI on Windows) and adds to requests
-itself. The guest gets each `data` route's answer as `ctx.sources[<id>]` (`{ ok, json?, status?, error?, at }`, with
-`source:<id>` in `ctx.changed`), and sends an action with `widget.act(<id>, params)`. `format` may use `{key}` and `{user}`, so
-Proxmox's token is `{ "header": "Authorization", "format": "PVEAPIToken={user}={key}" }` with the token id as the username. A
-connection may accept its server's own (self-signed) certificate: the user's choice, never the manifest's. A `login` connection
-posts its `fields` (`{user}` and `{key}` filled in, as a form or JSON) to `path`, keeps the session it gets (its cookies, or the
-token at the JSON pointer, sent in `header` shaped by `format`, `Authorization: Bearer {token}` by default) for 20 minutes, and
-signs in again once when a request is refused.
+No header form may name `Host`, `Cookie`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Upgrade`, `TE` or
+`Proxy-Authorization`.
+
+The app runs it as follows (connections.rs). A connection is saved per user with its address, an optional username and the
+credential, which the server seals (DPAPI on Windows) and adds to requests itself. The guest gets each `data` route's answer as
+`ctx.sources[<id>]` (`{ ok, json?, status?, error?, at }`, with `source:<id>` in `ctx.changed`), and sends an action with
+`widget.act(<id>, params)`. Answers are read up to 8 MiB, with a 15 s timeout and no redirects. `format` may use `{key}` and
+`{user}`, so Proxmox's token is `{ "header": "Authorization", "format": "PVEAPIToken={user}={key}" }` with the token id as the
+username. `headers` sends a key pair in two headers, such as Alpaca's
+`{ "APCA-API-KEY-ID": "{user}", "APCA-API-SECRET-KEY": "{key}" }`.
+
+A `login` connection posts its `fields` (`{user}` and `{key}` filled in, as a form or JSON) to `path`, keeps the session it gets
+(its cookies, or the token at the JSON pointer, sent in `header` shaped by `format`, `Authorization: Bearer {token}` by default)
+for 20 minutes, and signs in again once when a request is refused. After a refused sign-in, the next waits 15 s, so a wrong
+password can't lock the account; saving the connection again clears the wait.
+
+A `file` connection reads a JSON file another app keeps its sign-in in, such as `~/.claude/.credentials.json`. `path` is under
+the user's home folder (`USERPROFILE` on Windows), up to 200 characters, each part `[A-Za-z0-9._-]` and never `.` or `..`. The
+file must be a regular file (not a link) of at most 64 KiB. It is read at each request, so a token the other app refreshes is
+picked up. Each `{/json/pointer}` in a header's template is the string or number at that pointer. A header may also be fixed
+text (an API version, say), but at least one must read the file, and none may use `{key}` or `{user}`. The headers go to `origin` (an `https://` origin) only: a request anywhere else on that connection is refused.
+
+A connection's server certificate is the user's choice, never the manifest's: the user may paste the server's CA certificate
+(PEM, up to 16 KiB), which is then the only one that connection trusts for `https`, or, as a last resort, accept the server's
+own certificate unchecked.
 
 A placement may have up to `sources.max` connections (the user adds them in its Connection section): the first's routes are
 `ctx.sources`, every one's name and routes are `ctx.connections`, and `widget.act(id, params, index)` sends to the one at `index`.
 
-A `connector` runs in the app's server (connector.rs), in QuickJS with no files, processes or network of its own. Its entry calls
-`connector.define({ every?, poll?(ctx), commands?: { <name>(ctx, params) } })`; `ctx` has `fetch(target, { method?, headers?, body? })`
-(a path on the placement's connection, signed by the server, or a URL on one of `hosts`, unsigned and public addresses only; at most
-16 a run), `emit(id, value)` (what the widget gets as `ctx.sources[id]`), `storage.get/set` (JSON, at most `storage` bytes, kept
-across runs) and `now`. Each run is a fresh runtime with 32 MiB, a 512 KiB stack and 20 s; `poll` runs when a widget asks and the
-last run is older than `every` (at least 2 s), and `widget.act(<command>, params)` runs a command named in `commands`.
-
-Pictures from the connection (posters, covers, thumbnails) are `image` nodes with `src: "source:<path>"`: the server fetches the
-path with the connection's credential when it matches one of the manifest's `images` patterns (`*` within one segment) and the
-widget asks for the `images` permission, and serves only PNG, JPEG, WebP or GIF, at most 4 MiB (an SVG is a document, so it isn't).
-
 `types` lets one widget serve several products. Each is `{"id", "label", "auth"?, "test"?, "setup"?}`. `setup` holds the connection form's texts: `intro` (300), `steps` (up to 6 of 240), `link` `{label, url}`, and `address`, `username`, `credential` and `name`, each with `{label, placeholder, hint}`. They follow Dashledge's [`sources.setup`](https://github.com/dgruhin-hrizn/dashledge/blob/main/widgets/example/README.md#widgetjson) limits. Credentials stay in the app's server. Neither the widget nor its connector ever sees them.
 
-**Widget permissions:**
+Pictures (posters, covers, thumbnails) are `image` nodes, or `<img>` in markup, with `src: "source:<path>"` for a path on the
+connection or `source:https://…` for a URL on one of `connector.hosts`. The server fetches it when it matches one of the
+manifest's `images` patterns (`*` within one segment) and the widget asks for the `images` permission: a path with the
+connection's credential, a URL with none and on public addresses only. It serves only PNG, JPEG, WebP or GIF, at most 4 MiB (an
+SVG is a document, so it isn't).
+
+**Streams and media.** A `video` node plays `stream:<id>?name=value&…` (one of `streams`, its path's `{name}`s filled from the
+query) or `media:<path>` (a file a `media` pattern allows, on the connection, or `media:https://…` on a connector host). The
+server relays it as it comes, with the connection's credential, and passes the page's `Range` on so a clip can seek. The answer
+must be video, audio, a JPEG or an MJPEG stream (`multipart/x-mixed-replace`); an MJPEG stream shows as a picture. At most 8
+relays are open at once. A `websocket` stream is not relayed: the widget's connector opens it with `WebSocket` and emits what it
+needs.
+
+### Connectors
+
+A `connector` is the widget's own JavaScript in the app's server (connector.rs), in QuickJS with no files, processes, modules or
+network of its own. It is a long-lived script: one runs per package and set of connections, shared by every placement that uses
+that set, from the first read of its sources until two minutes after the last. It also stops when its package changes, and with
+the server. One that stopped, or threw, is started again no sooner than 30 s after it last started; until then the widget gets
+why it stopped.
+
+```js
+/// <reference path="./connector.d.ts" />
+connector.onCommand("restart", async (args) => {
+  const r = await fetch("api2/json/nodes/" + args.node + "/status", { method: "POST", body: { command: "reboot" } });
+  return r.ok;
+});
+setInterval(async () => {
+  const nodes = (await (await fetch("api2/json/nodes")).json()).data;
+  connector.emit({ nodes: nodes.map((n) => ({ name: n.node, cpu: n.cpu })) });
+}, 10000);
+```
+
+The exact API is in `widgets/example/connector.d.ts`:
+
+| API | What it does |
+| --- | --- |
+| `fetch(url, { method?, headers?, body?, connection?, timeout? })` | A `Promise` of a `Response` (`status`, `ok`, `headers.get(name)`, `text()`, `json()`, `arrayBuffer()`). A relative path, or a URL on a connection's origin, goes to the placement's connection at index `connection` (0 by default), signed by the server. Any other URL must be on one of `hosts`, is unsigned, and reaches public addresses only. `GET`, `POST`, `PUT`, `PATCH`, `DELETE` or `HEAD`; a body that isn't a string is sent as JSON, at most 1 MiB. No redirects, 8 MiB answers, 15 s or `timeout` (1–120 s), at most 8 in flight. Credential and transport headers (`Authorization`, `Cookie`, `Host`, …) are dropped. |
+| `WebSocket(url, { connection? })` | `ws://`, `wss://` or a path on the connection, by the same rule as `fetch`; on the connection it is signed as a request is. `onopen`, `onmessage` (text or `ArrayBuffer`), `onclose`, `onerror`, `send`, `close`. At most 8 open. |
+| `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval`, `queueMicrotask` | Timers. An interval runs every 100 ms at the fastest. At most 64 at a time. |
+| `console.log/info/warn/error/debug` | Lines shown in the widget's Console (its Data tab), with the connector's errors: the last 50, 500 characters each. |
+| `connector.emit(data)` | What the view reads as `ctx.sources.connector.json` (JSON, at most 1 MiB). The page reads it every 5 s. |
+| `connector.onCommand(name, async (args) => value)` | Answers one of the manifest's `commands`, sent by the view's `widget.command(name, args, reply)` or `widget.act(name, args)`. The value it returns or resolves to is the answer; a throw is the error. Unanswered after 30 s, the command fails. |
+| `connector.storage.get(key)`, `.set(key, value)` | JSON kept across runs and restarts, in `DATA_DIR/connector-storage`, at most `storage` bytes. |
+| `connector.connection`, `connector.connections` | The placement's first connection (null when there is none) and every one it holds, in order: `name`, `address` (ending in `/`) and `type`. Never a credential. |
+
+Every call into the script (its first run, a timer, a fetch's answer, a socket frame, a command) has 2 s before it is
+interrupted. The script has 32 MiB, a 512 KiB stack and up to 512 KiB of source. The key never reaches it: an answer, a header or a
+socket frame that echoes the credential has it blanked.
+
+The view reads `ctx.sources.connector` as `{ ok, json?, rev, at?, error? }`: `ok` is false, with `error`, until the first emit and
+after the connector stops.
+
+### What the view adds
+
+The view (`view.script`) is the scripted widget's guest; its full API is in `widgets/example/infopanel.d.ts`. What these fields
+connect to:
+- `widget.command(name, args, reply?)` sends a connector command; its answer comes to the handler `on[reply]` as `event.data`, or
+  `event.error` when it failed. With `widget.act`, at most 8 a step; args are JSON of at most 16 KiB.
+- `widget.offer(setting, options)` offers a dynamic setting's options, as above.
+- `update` runs when readings or sources change, and when the placement's settings do, with `"settings"` in `ctx.changed`.
+- Markup keeps a `style` attribute, rebuilt from an allow-list of layout, box, type and colour properties and `--custom` ones
+  (`sanitizeStyle` in `src/widgets/scripted/sanitize.ts`): never `url()`, `expression()`, `image-set()`, `@`, `\`, a comment or
+  `!important`, and `position` only `static`, `relative` or `absolute`. `<img src>` takes a package file or a `source:` picture.
+- `widget.css` may use `@media`, `@supports`, `@container`, `@keyframes` and `@font-face`. The widget's box is a size container,
+  so `@container (min-width: 400px)` reads the widget's own size. A `@font-face` `src` names a font file in the package's
+  `assets/` (`url("assets/x.woff2")`), and its family is renamed per widget, as `@keyframes` names are. No other `url()`.
+
+### The server's routes
+
+The page reaches a package's connections through these (connections.rs). Writes need `X-Dashboard-Package: 1` from this
+computer; reads are open to the LAN's kiosks, as the package's files are.
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/sources/<package>?connection=<id>` | The `data` routes' answers on that connection; for a package with a connector, its `connector` source, for the placement's ids comma-separated (it starts the connector) |
+| `POST /api/sources/<package>/actions/<id>?connection=<id>` | One of `actions`, `{ params }` filling its placeholders; for a package with a connector, the command `<id>` |
+| `GET /api/sources/<package>/image?connection=<id>&path=<path>` | A picture: `path` is a route on the connection or an `https://` URL on a connector host, as `images` allows |
+| `GET /api/sources/<package>/stream/<id>?connection=<id>&<name>=<value>` | One of `streams`, relayed |
+| `GET /api/sources/<package>/media?connection=<id>&path=<path>` | A file `media` allows, relayed with the page's `Range` |
+| `GET /api/sources/<package>/log` | The connector's console lines and errors, newest last (the widget's Console) |
+
+### Widget permissions
 
 | Permission | Lets the widget |
 | --- | --- |
 | `storage` | Keep up to 64 KiB per placement and 256 KiB per widget across restarts |
-| `images` | Load artwork through the app from the routes in `images` |
+| `images` | Load pictures through the app from the patterns in `images` |
+| `stream` | Play the live streams in `streams`, relayed by the app's server |
+| `media` | Play the files the `media` patterns allow, relayed by the app's server |
 | `keyboard` | Open the touch keyboard for text entry |
 | `island` | Provide a Dynamic Island source |
 | `alerts` | Raise alerts on the screen |
@@ -192,18 +290,20 @@ A **grant** is one thing a package may do, written as a string. The grant set is
 | `permission:<name>` | each entry in `permissions` |
 | `sensors:<prefix>` | each entry in `reads` |
 | `fast` | `fast: true` |
-| `connection:<auth>` | `sources` with each distinct auth form, written as `none`, `bearer`, `basic`, `header:<name>`, `query:<name>` or `login:<path>` |
+| `connection:<auth>` | `sources` with each distinct auth form, written as `none`, `bearer`, `basic`, `header:<name>`, `headers:<Name>,<Name>` (the names in the manifest's order), `query:<name>`, `login:<path>` or `file:<path>@<origin>` |
 | `action:<METHOD> <path>` | each entry in `actions` |
 | `host:<origin>` | each entry in `connector.hosts` |
 | `connector` | a `connector` |
 | `image:<pattern>` | each entry in `images` |
+| `stream:<path>` | each entry in `streams`, its route as written (placeholders and all) |
+| `media:<pattern>` | each entry in `media` |
 
 `grantsHash` is the SHA-256, in lowercase hex, of the grants sorted by byte value and joined with `\n`. **An update needs the user's approval when it adds a grant**, meaning any grant not in the installed version's set. An update that adds none may install itself.
 
 ## Archive rules
 
 - Whole package: at most 8 MiB, 256 files, 4 MiB per file. The app may set a lower cap per kind.
-- Allowed extensions: `json`, `js`, `ts`, `css`, `svg`, `png`, `jpg`, `webp`, `gif`, `woff2`, `txt`, `md`, `minisig`, plus `LICENSE`/`LICENCE`/`COPYING` with no extension. Nothing else. A `.ts` file (TypeScript sources and declarations, such as `infopanel.d.ts`) is kept for authors and never served.
+- Allowed extensions: `json`, `js`, `ts`, `css`, `svg`, `png`, `jpg`, `webp`, `gif`, `woff2`, `txt`, `md`, `minisig`, plus `LICENSE`/`LICENCE`/`COPYING` with no extension. Nothing else. A `.ts` file (TypeScript sources and declarations, such as `infopanel.d.ts` and `connector.d.ts`) is kept for authors and never served.
 - Paths:
   - relative, with `/` separators;
   - each segment is 1–64 characters of `[A-Za-z0-9._-]`, not `.` or `..`, and doesn't start with `.`;

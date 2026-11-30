@@ -11,12 +11,16 @@
 // POST   /api/connections/<id>/test             asks the package's `test` routes with it: `{ ok, results: [{ path, status?, error? }] }`
 // GET    /api/sources/<package>?connection=<id> the package's `data` routes, each fetched at most every `every` seconds:
 //                                                `{ routes: { <id>: { ok, json?, status?, error?, at } }, connection: { name } }`
-// GET    /api/sources/<package>/image?connection=<id>&path=<path>   a picture on the connection, when the manifest's `images`
-//                                                patterns allow the path and it asks for the `images` permission
+// GET    /api/sources/<package>/image?connection=<id>&path=<path>   a picture on the connection (or `path` an https URL on a
+//                                                connector host), when the manifest's `images` allow it and it asks for `images`
+// GET    /api/sources/<package>/stream/<id>?connection=<id>&<name>=<value>   one of its `streams`, relayed as it comes (`stream`)
+// GET    /api/sources/<package>/media?connection=<id>&path=<path>   a file its `media` patterns allow, with Range (`media`)
+// GET    /api/sources/<package>/log                    its connector's console lines and errors, for the widget's Console
 // POST   /api/sources/<package>/actions/<id>?connection=<id>   one of its `actions`, `{ params }` filling the `{name}` placeholders
+//                                                (or, for a connector package, its command `<id>`, on every listed connection)
 //
 // The secret is sealed by the vault (vault.rs: DPAPI on Windows) in DATA_DIR/connections-secrets.json; the rest is
-// DATA_DIR/connections.json. Requests go only to the connection's own origin, with no redirects, a 15 s timeout and a 1 MiB cap; an
+// DATA_DIR/connections.json. Requests go only to the connection's own origin, with no redirects, a 15 s timeout and an 8 MiB cap; an
 // answer that echoes the credential has it blanked. Writes need `X-Dashboard-Package: 1` from this computer (packages.rs
 // `write_refusal`); reading routes is open to the LAN's kiosks, as the package's files are. A `login` connection signs in with its
 // fields (`{user}`, `{key}`), keeps the session (a cookie, or a token at a JSON pointer) for 20 minutes, and signs in again once
@@ -388,6 +392,7 @@ impl Connections {
     }
 
     /// One request to `url` on connection `c`'s origin, whatever it answers (no redirect is followed), within the timeout.
+    #[allow(clippy::too_many_arguments)]
     async fn send(
         &self,
         c: &Saved,
@@ -576,6 +581,7 @@ impl Connections {
 
     /// A connector's fetch on its connection: signed like a data route, the script's own headers added (never one that carries a
     /// credential or that the client sets), the answer with the secrets blanked: `{ status, headers: { content-type }, text }`.
+    #[allow(clippy::too_many_arguments)]
     pub async fn for_connector(
         &self,
         c: &Saved,
@@ -655,6 +661,14 @@ impl Connections {
             client.send(&url, &refs).await
         };
         tokio::time::timeout(TIMEOUT, head).await.unwrap_or_else(|_| Err("timed out".into()))
+    }
+
+    /// Whether a connector's socket to one of its declared hosts may open: the same public-address check its `fetch` gets.
+    pub async fn check_public(&self, url: &url::Url) -> Result<(), String> {
+        let mut http = url.clone();
+        let _ = http.set_scheme(if url.scheme() == "wss" { "https" } else { "http" });
+        let host = http.host_str().unwrap_or("").to_string();
+        self.public_client.check_listed(&http, &[host]).await
     }
 
     /// Connection `c`'s saved key, for blanking it out of a connector's socket frames (never handed to the script).
