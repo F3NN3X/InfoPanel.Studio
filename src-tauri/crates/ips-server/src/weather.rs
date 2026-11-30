@@ -128,9 +128,6 @@ fn places_in(value: &Value) -> Option<Vec<Place>> {
     Some(parsed.as_array()?.iter().filter_map(|p| place_of(p.get("lat")?.as_f64()?, p.get("lon")?.as_f64()?)).collect())
 }
 
-/// The module id of the Hourly Weather widget, whose `places` setting (a one-place list) the source also fetches.
-const HOURLY_MODULE: &str = "HourlyWeather";
-
 /// The places the config's recipe placements reference, in order, once each, at most `max`: each place-list option's stored value,
 /// else the recipe's default; and the first place of each Hourly Weather placement. `recipe_of` reads a recipe by id (none: the
 /// placement references nothing).
@@ -155,10 +152,11 @@ pub fn referenced_places(config: &Value, recipe_of: &dyn Fn(&str) -> Option<Valu
                         }
                     }
                 }
-                // Hourly Weather shows one place: the first of its `places` list.
-                if o.get("module").and_then(Value::as_str) == Some(HOURLY_MODULE) {
-                    let first =
-                        o.get("settings").and_then(|s| s.get("places")).and_then(places_in).and_then(|list| list.into_iter().next());
+                // a built-in widget whose setting has the `place` role (Hourly Weather's `places`, widget_roles.rs) shows one place: the
+                // first of its list
+                let key = o.get("module").and_then(Value::as_str).and_then(|m| crate::widget_roles::role_key(m, "place"));
+                if let Some(key) = key {
+                    let first = o.get("settings").and_then(|s| s.get(key)).and_then(places_in).and_then(|list| list.into_iter().next());
                     if let Some(place) = first.filter(|p| found.len() < max && !found.iter().any(|f| f.id == p.id)) {
                         found.push(place);
                     }

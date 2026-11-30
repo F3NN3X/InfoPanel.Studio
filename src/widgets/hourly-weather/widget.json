@@ -30,5 +30,16 @@
   },
   "reads": [
     "weather.place."
+  ],
+  "settings": [
+    {
+      "id": "places",
+      "label": "places",
+      "type": "text",
+      "role": "place"
+    }
+  ],
+  "permissions": [
+    "weather"
   ]
 }

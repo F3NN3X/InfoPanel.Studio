@@ -62,7 +62,7 @@ The work runs in phases; the full plan is kept outside the repository.
 | --- | --- | --- |
 | 0 | This document and the [format](package-format.md) | Done |
 | 1 | `ips-package` crate and CLI, the JavaScript signer, signed fixtures | Done |
-| 2 | Built-in widgets described by `widget.json`; the per-kind lists removed | In: every folder widget has a generated `widget.json`, checked as a bundled package; `SENSORLESS` is each widget's own `meta.sensorless` (see [below](#phase-2-built-in-widgets-as-packages)). Left: the server's weather and ping widget ids (they need the settings in the manifest), and `claimedPrefixes` (it covers retired plugins no widget owns) |
+| 2 | Built-in widgets described by `widget.json`; the per-kind lists removed | In: every folder widget has a generated `widget.json`, checked as a bundled package; `SENSORLESS` is each widget's own `meta.sensorless` (see [below](#phase-2-built-in-widgets-as-packages)). Left: `claimedPrefixes` (it covers retired plugins no widget owns) |
 | 3 | Built-in and user themes in the `theme.json` envelope; one trust evaluation | In: theme packages are worn as themes (see [below](#phase-3-theme-packages)); the built-in packs carry `theme.json` and their id lists come from it. Packs imported on the Theme page keep `/api/packs` and its trust; merging the two trust paths on the server is still to do |
 | 4a | Prototype gate: a scripted widget measured against a built-in at 8, 24 and 48 placements | Passed (below) |
 | 4 | The scripted widget runtime, the package store (`/api/packages`), `plugin.*` placements, the example package and `infopanel.d.ts` | Done; the studio's console panel moves to Phase 6 |
@@ -245,8 +245,10 @@ and 5 of it are now done in the app.
   the app's reads still come from `meta.ts`.
 - **No `SENSORLESS` list.** A widget that draws without sensor keys says so in its own `meta.ts` (`sensorless: true`);
   `templateModule` reads it, and `SENSORLESS` is filled from the metas as their modules are made.
-- **Left as it is.** The settings schema, inspector and presets stay in `widget.ts` (the format's `settings` can't say all of
-  it yet), so the server's weather and ping feeds still name `HourlyWeather` and `Ping` (`role: "place"`/`"host"` needs the
-  settings in the manifest). `claimedPrefixes` stays: it keeps retired plugins' keys out of "Other sensors", and no widget owns
-  them.
+- **Server roles.** A widget whose setting the server reads says so in its `meta.ts` (`roles: { places: "place" }`,
+  `roles: { host: "host" }`); the generator writes those settings, with `role` and the `weather` or `ping` permission, into its
+  `widget.json`, and the server's table (`crates/ips-server/src/widget_roles.generated.rs`), which `weather.rs` and `ping.rs` read
+  instead of naming `HourlyWeather` and `Ping`.
+- **Left as it is.** The rest of the settings schema, the inspector and the presets stay in `widget.ts` (the format's `settings`
+  can't say all of it yet). `claimedPrefixes` stays: it keeps retired plugins' keys out of "Other sensors", and no widget owns them.
 

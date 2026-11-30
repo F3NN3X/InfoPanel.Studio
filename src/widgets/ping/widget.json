@@ -30,5 +30,16 @@
   },
   "reads": [
     "ping."
+  ],
+  "settings": [
+    {
+      "id": "host",
+      "label": "host",
+      "type": "text",
+      "role": "host"
+    }
+  ],
+  "permissions": [
+    "ping"
   ]
 }
