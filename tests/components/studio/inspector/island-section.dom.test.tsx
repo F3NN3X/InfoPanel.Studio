@@ -54,3 +54,35 @@ describe("IslandSection, edge", () => {
     expect(onChange).toHaveBeenLastCalledWith({ edge: undefined });
   });
 });
+
+describe("IslandSection, groups", () => {
+  const mount = (over: Partial<typeof ISLAND_DEFAULTS> = {}) =>
+    render(
+      <IslandSection
+        island={{ ...ISLAND_DEFAULTS, enabled: true, ...over }}
+        onChange={vi.fn()}
+        onLook={vi.fn()}
+        onOpenExplorer={vi.fn()}
+        links={{ font: <span>Font link</span>, clock: <span>Clock link</span> }}
+        lead={null}
+        aside={null}
+      />
+    );
+
+  it("lists Layout, When idle, Notices, Look and Alerts on the island, and calls the look group Look", () => {
+    mount();
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Layout", "When idle", "Notices", "Look", "Alerts on the island"]);
+    expect(screen.getByText("Font link")).toBeTruthy();
+    expect(screen.getByText("Clock link")).toBeTruthy();
+    expect(screen.getByRole("radiogroup", { name: "Animation" })).toBeTruthy();
+  });
+
+  it("keeps Scale, Offset, Rotate every, Opacity, Weight and Collapse alerts after behind a closed Advanced", () => {
+    mount({ idle: "time-date" });
+    const advanced = screen.getByRole("button", { name: /^Advanced/ });
+    expect(advanced.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("Scale")).toBeNull();
+    fireEvent.click(advanced);
+    for (const label of ["Scale", "Offset from edge", "Rotate every", "Opacity", "Weight", "Collapse alerts after"]) expect(screen.getByText(label)).toBeTruthy();
+  });
+});

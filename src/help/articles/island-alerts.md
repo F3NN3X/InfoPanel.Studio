@@ -10,19 +10,20 @@ A small pill at the top of the kiosk that shows the time, and expands to show al
 
 ## Dynamic Island
 
-Open **Alerts & Island** in the sidebar, choose the **Island** tab and turn on **Show the island on this screen**. Pick the screen the island is for at the top. The tab has these sections:
+Open **Alerts & Island** in the sidebar, choose the **Island** tab and turn on **Show the island on this screen**. Pick the screen the island is for at the top. The tab has these groups:
 
 | Section | Holds |
 |---|---|
-| Shape | Style (Pill or Notch), Size (S, M or L), Scale, Offset from edge, Reserve space |
-| When nothing is happening | **Show**: Time, Time and date, Time and values, Line or Hidden; Rotate every |
-| Theme | The island themes (Frosted pill, Light pill, Match theme and more: one press sets the shape, color, opacity, border, shadow and weight for this screen), then Placement (Overlay, or Part of the widget style, which wears the screen's widget surface, edge and accent), Color (Match widgets, Black, Match theme or Custom), Opacity (both for overlays), Border, Shadow, Weight; the font is a link to **Theme › Text**; under a theme pack the island, alerts and toasts take the pack's font unless the island has a font of its own |
-| Clock | A link to **Settings › Dashboard › Clock & date** |
-| Motion | Animation: Lively, Smooth or Off |
-| Dashboard notices | Page name, Layout updated, Plugin back, On air (OBS), Calendar countdown, Coding agents |
-| Alerts | Collapse alerts after, Group notices |
+| Layout | Style (Pill or Notch), Edge, Size (S, M or L), Reserve space |
+| When idle | **Show**: Time, Time and date, Time and values, Line or Hidden; the values to show |
+| Notices | Page name, Layout updated, Plugin back, On air (OBS), Calendar countdown (with **Count down from**), Coding agents; a link to **Settings › Connections** |
+| Look | The island looks (Frosted pill, Light pill, Match theme and more: one press sets the shape, color, opacity, border, shadow and weight for this screen), then Placement (Overlay, or Part of the widget style, which wears the screen's widget surface, edge and accent), Color (Match widgets, Black, Match theme or Custom), Border, Shadow, a Font link to **Theme › Text** (under a theme pack the island, alerts and toasts take the pack's font unless the island has a font of its own), a Clock format link to **Settings › Dashboard › Clock & date**, and Animation (Lively, Smooth or Off) |
+| Alerts on the island | Group notices |
+| Advanced (closed) | Scale, Offset from edge, Rotate every, Opacity (for overlays), Weight, Collapse alerts after |
 
-The preview beside them switches between **Idle**, **Alert** and **Notice**. **Alerts that show here** lists the rules that reach this island. **Widgets sent to the island** lists the widgets that raise their own alerts, each with **Open widget ↗**. Turn it on per widget under **Behavior › Send to island**.
+The ⓘ beside a row says what it does. **Show the island on this screen** is the saved setting; the **Dynamic Island** switch in **Live** hides or shows it for now only.
+
+The preview beside them switches between **Idle**, **Alert** and **Notice**. **Alerts that show here** lists the rules that reach this island. **Widgets sent to the island** lists the widgets that raise their own alerts, each with **Open widget ↗**. Turn it on per widget under **Behavior › Send to island** (the ⓘ beside the heading says so).
 
 ## Alerts
 
