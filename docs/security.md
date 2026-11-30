@@ -444,6 +444,8 @@ Widget and theme packages from Themely (`crates/ips-server/src/marketplace.rs`, 
   `themely-signin.json` in the user's own folder, never the data folder, and read back only while it still is. It goes only with
   package downloads, never to the page (the account route says only signed in or not). Sign out deletes it; the user can also
   revoke it on Themely.
+- **Install from a file:** `POST /api/packages?check=1` runs the same checks as an install and answers with the package's grants and
+  trust, writing nothing, so the install sheet shows what a file may do before it is stored.
 - **Writes:** install, updates, settings and the sign-in need `X-Dashboard-Package: 1` and come from this computer (unless
   `ALLOW_REMOTE_UPLOAD=1`); loading an unpacked folder is from this computer only, whatever that says.
 - **Theme packages:** checked with the pack rules (CSS scope, contrast, font licences, SVG safety) on every read, as an imported

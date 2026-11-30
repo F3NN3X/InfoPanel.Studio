@@ -30,7 +30,24 @@ export interface WidgetManifest {
   size: { default: [number, number]; min: [number, number] };
   reads: string[];
   view: { script?: string; css?: string; recipe?: string };
-  settings: { id: string; default?: string | number | boolean | string[] }[];
+  settings: PackageSetting[];
+}
+
+/** A manifest setting (docs/package-format.md, Settings; ips-package `manifest.rs` checks each field). */
+export interface PackageSetting {
+  id: string;
+  label?: string;
+  type?: "text" | "number" | "toggle" | "choice" | "multi" | "color" | "sensor";
+  default?: string | number | boolean | string[];
+  help?: string;
+  options?: { value: string; label: string }[];
+  min?: number;
+  max?: number;
+  step?: number;
+  maxLength?: number;
+  placeholder?: string;
+  prefix?: string;
+  role?: "place" | "host";
 }
 
 export const UNPACKED_POLL_MS = 2000;

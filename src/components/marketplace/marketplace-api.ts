@@ -198,3 +198,39 @@ export async function loadUnpacked(path: string): Promise<PackageInfo> {
   await storeChanged();
   return info;
 }
+
+/** What the install sheet shows for a package file: the server's check of it, nothing installed (`POST /api/packages?check=1`). */
+export interface FileCheck extends PackageInfo {
+  checkOnly: true;
+  /** What is installed under the same id now, if anything: an install replaces it. */
+  installed: { origin: PackageInfo["origin"]; version: string; grants: string[] } | null;
+}
+
+/** A file's bytes as base64, in chunks (a package is at most a few megabytes). */
+export function base64Of(bytes: Uint8Array): string {
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+}
+
+async function postPackage<T>(path: string, zip: Uint8Array): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, { method: "POST", headers: WRITE, body: JSON.stringify({ zip: base64Of(zip) }) });
+  } catch {
+    throw new MarketplaceError("The app's server can't be reached", "network", 0);
+  }
+  if (!res.ok) throw await failure(res);
+  return (await res.json()) as T;
+}
+
+/** The server's check of a package ZIP, for the install sheet: nothing is written. */
+export const checkFile = (zip: Uint8Array) => postPackage<FileCheck>("/api/packages?check=1", zip);
+
+/** Installs a package ZIP (after the install sheet). */
+export async function installFile(zip: Uint8Array): Promise<PackageInfo> {
+  const done = await postPackage<PackageInfo>("/api/packages", zip);
+  await storeChanged();
+  return done;
+}
+

@@ -2,7 +2,7 @@
 // pack and worn under its package id. A fake `fetch` serves themes/example the way packages.rs does.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isLookId } from "@/looks/ids";
 import { packageScripts } from "@/looks/pack-script/package-scripts";
 import { packIssues, sharedPack } from "@/looks/pack-load";
@@ -137,3 +137,12 @@ describe("a theme package's script", () => {
     }
   });
 });
+
+// the worker's module graph outlives this file: leave no theme package registered (PACK_IDS is shared)
+afterAll(async () => {
+  serve([]);
+  await refreshPackages();
+  await registerPackageThemes();
+  vi.unstubAllGlobals();
+});
+

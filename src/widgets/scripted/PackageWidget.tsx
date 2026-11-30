@@ -7,7 +7,8 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ModuleSettings } from "@/modules/types";
 import { Empty, shell, Widget, type ShellProps } from "../kit";
-import { learnReads } from "../recipe/resolve";
+import { learnReads, recipeModule } from "../recipe/resolve";
+import { guestSettings, learnManifest } from "./package-settings";
 import { type PackageInfo, packageBase, packages, subscribePackages, watchUnpacked, widgetManifest, widgetSources } from "./packages";
 import ScriptedWidget from "./ScriptedWidget";
 
@@ -44,8 +45,10 @@ export default function PackageWidget(p: PackageWidgetProps) {
   useEffect(() => {
     if (!info || !manifest?.view.script || info.problems || REFUSED.has(info.trust?.state ?? "")) return;
     let live = true;
-    // The zone reads only the keys the manifest's `reads` grant, once the package is known.
+    // The zone reads only the keys the manifest's `reads` grant, once the package is known; its settings are the inspector's rows.
     learnReads(p.pkg, () => manifest.reads);
+    const mod = recipeModule(p.pkg);
+    if (mod) learnManifest(mod, manifest);
     widgetSources(info, manifest).then(
       (s) => live && setSources(s),
       (e: unknown) => live && setSources({ error: String((e as Error)?.message ?? e) })
@@ -76,9 +79,7 @@ export default function PackageWidget(p: PackageWidgetProps) {
       </Widget>
     );
   }
-  const defaults: Record<string, string | number | boolean> = {};
-  for (const s of manifest.settings) if (typeof s.default === "string" || typeof s.default === "number" || typeof s.default === "boolean") defaults[s.id] = s.default;
-  const settings = { ...defaults, ...((p.saved ?? {}) as Record<string, string | number | boolean>) };
+  const settings = guestSettings(manifest, p.saved as Record<string, unknown> | undefined);
   return (
     <ScriptedWidget
       {...p}

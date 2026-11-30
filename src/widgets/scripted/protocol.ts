@@ -30,7 +30,8 @@ export interface Box {
   h: number;
 }
 
-export type Settings = Record<string, string | number | boolean>;
+/** A placement's settings as the guest gets them: scalars, and a `multi` setting's list (infopanel.d.ts `SettingValue`). */
+export type Settings = Record<string, string | number | boolean | string[]>;
 
 /** What an event carries back to the guest: the control's value, for an input. */
 export interface EventPayload {

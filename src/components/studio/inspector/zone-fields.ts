@@ -3,6 +3,7 @@ import { panelLegacyLook, panelOwnSettings } from "@/lib/panel-model";
 import { resolveStyle, type Appearance } from "@/lib/style-resolve";
 import { following, isLocked, sectionOfKey, themeKeyOf, withFlag, type SectionId, type ThemeLevels } from "@/lib/theme-model";
 import { modules } from "@/modules";
+import { recipeModule } from "@/widgets/recipe/resolve";
 import { CARD_SETTINGS, PANEL_SETTINGS } from "@/modules/standard-settings";
 import { defaultOf, settingKeys, type ModuleSetting, type ModuleSettingValue, type ModuleSettings } from "@/modules/types";
 import { followInfo, rowSection, widgetLookValues, type LookValues } from "../inspector-model";
@@ -19,7 +20,8 @@ import type { FieldsApi } from "../settings-panel";
 export function zoneDefs(zone: Placement): ModuleSetting[] {
   if (zone.panel) return PANEL_SETTINGS;
   if (zone.module === CARDS_ID) return CARD_SETTINGS;
-  return modules.find((m) => m.id === zone.module)?.settings ?? [];
+  // a recipe, code widget or package is made on demand (resolve.ts), with the rows it learned once it loaded
+  return (modules.find((m) => m.id === zone.module) ?? recipeModule(zone.module))?.settings ?? [];
 }
 
 /** Where a zone's values come from: its own over the theme it follows (and a panel's legacy look). */

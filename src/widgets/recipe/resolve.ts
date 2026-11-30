@@ -6,7 +6,7 @@
 //
 // A code widget (`ext:<publisher>.<name>`, Phase 6b) resolves here too, to the code chunk (`code/CodeWidget.tsx`), which imports
 // its bundle only after the server verified it (`code/loader.ts`); this file holds nothing of that but the id test.
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { DashboardModule, ModuleSettings } from "@/modules/types";
 import { lazyWidget } from "../lazy-widget";
 import { templateModule } from "../module";
@@ -50,6 +50,23 @@ export function recipeModule(id: string): DashboardModule | undefined {
   }
   return mod;
 }
+
+/**
+ * Told whenever a made module learns its settings, name or size late (a recipe or package that has loaded), so the inspector draws
+ * its rows (`useModulesVersion`).
+ */
+const moduleWatchers = new Set<() => void>();
+let modulesVersion = 0;
+export function notifyModules(): void {
+  modulesVersion++;
+  for (const fn of moduleWatchers) fn();
+}
+const subscribeModules = (fn: () => void) => {
+  moduleWatchers.add(fn);
+  return () => void moduleWatchers.delete(fn);
+};
+/** A number that changes whenever a made module learned something: read it to draw again. */
+export const useModulesVersion = (): number => useSyncExternalStore(subscribeModules, () => modulesVersion, () => modulesVersion);
 
 /** Told whenever a recipe's reads change, so its placements subscribe again (`useRecipeReads`). */
 const readers = new Set<() => void>();
