@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import ConnectionSection, { needsKey, needsUser } from "@/components/marketplace/connection-section";
+import ConnectionSection, { keyLabel, needsKey, needsUser } from "@/components/marketplace/connection-section";
 import { refreshPackages } from "@/widgets/scripted/packages";
 
 const PKG = "plugin.test.pve";
@@ -29,6 +29,10 @@ describe("the auth forms", () => {
     expect(needsUser("basic")).toBe(true);
     expect(needsUser({ header: "Authorization", format: "PVEAPIToken={user}={key}" })).toBe(true);
     expect(needsUser({ header: "X-Api-Key" })).toBe(false);
+    expect(needsUser({ login: { path: "api/login", fields: { username: "{user}", password: "{key}" }, session: "cookie" } })).toBe(true);
+    expect(needsUser({ login: { path: "api/login", fields: { token: "{key}" }, session: "cookie" } })).toBe(false);
+    expect(keyLabel({ login: {} })).toBe("Password");
+    expect(keyLabel("bearer")).toBe("API key");
     expect(needsKey("none")).toBe(false);
     expect(needsKey("bearer")).toBe(true);
   });

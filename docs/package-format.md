@@ -119,8 +119,10 @@ with its address, an optional username and the credential, which the server seal
 itself. The guest gets each `data` route's answer as `ctx.sources[<id>]` (`{ ok, json?, status?, error?, at }`, with
 `source:<id>` in `ctx.changed`), and sends an action with `widget.act(<id>, params)`. `format` may use `{key}` and `{user}`, so
 Proxmox's token is `{ "header": "Authorization", "format": "PVEAPIToken={user}={key}" }` with the token id as the username. A
-connection may accept its server's own (self-signed) certificate: the user's choice, never the manifest's. `login` is checked but
-not run yet.
+connection may accept its server's own (self-signed) certificate: the user's choice, never the manifest's. A `login` connection
+posts its `fields` (`{user}` and `{key}` filled in, as a form or JSON) to `path`, keeps the session it gets (its cookies, or the
+token at the JSON pointer, sent in `header` shaped by `format`, `Authorization: Bearer {token}` by default) for 20 minutes, and
+signs in again once when a request is refused.
 
 `types` lets one widget serve several products. Each is `{"id", "label", "auth"?, "test"?, "setup"?}`. `setup` holds the connection form's texts: `intro` (300), `steps` (up to 6 of 240), `link` `{label, url}`, and `address`, `username`, `credential` and `name`, each with `{label, placeholder, hint}`. They follow Dashledge's [`sources.setup`](https://github.com/dgruhin-hrizn/dashledge/blob/main/widgets/example/README.md#widgetjson) limits. Credentials stay in the app's server. Neither the widget nor its connector ever sees them.
 

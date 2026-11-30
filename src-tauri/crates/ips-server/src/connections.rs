@@ -16,7 +16,9 @@
 // The secret is sealed by the vault (vault.rs: DPAPI on Windows) in DATA_DIR/connections-secrets.json; the rest is
 // DATA_DIR/connections.json. Requests go only to the connection's own origin, with no redirects, a 15 s timeout and a 1 MiB cap; an
 // answer that echoes the credential has it blanked. Writes need `X-Dashboard-Package: 1` from this computer (packages.rs
-// `write_refusal`); reading routes is open to the LAN's kiosks, as the package's files are. `login` auth comes later.
+// `write_refusal`); reading routes is open to the LAN's kiosks, as the package's files are. A `login` connection signs in with its
+// fields (`{user}`, `{key}`), keeps the session (a cookie, or a token at a JSON pointer) for 20 minutes, and signs in again once
+// when a request is refused.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -37,6 +39,8 @@ const TIMEOUT: Duration = Duration::from_secs(15);
 const ANSWER_MAX: usize = 1024 * 1024;
 const CONNECTIONS_MAX: usize = 64;
 const BODY_MAX: usize = 16 * 1024;
+/// A `login` session is made again after this long, or at once when the server refuses it.
+const SESSION_FOR: Duration = Duration::from_secs(20 * 60);
 /// A secret shorter than this is not blanked out of answers (it would blank ordinary text).
 const SCRUB_MIN: usize = 6;
 
@@ -49,6 +53,8 @@ pub struct Connections {
     client: GuardedClient,
     /// For a connection that accepts its server's own certificate (`ownCertificate`).
     lenient: GuardedClient,
+    /// A `login` connection's session, by connection id: the header it is sent in, its value, and when it was made.
+    sessions: Mutex<HashMap<String, (String, String, Instant)>>,
 }
 
 /// A connection as stored (and as the studio sees it, with `hasCredential`).
@@ -88,9 +94,13 @@ enum Auth {
     None,
     Bearer,
     Basic,
-    Header { name: String, format: String },
+    Header {
+        name: String,
+        format: String,
+    },
     Query(String),
-    Login,
+    /// The manifest's `login` object: where to sign in, with which fields, and how the session comes back.
+    Login(Value),
 }
 
 fn auth_of(v: Option<&Value>) -> Auth {
@@ -102,7 +112,7 @@ fn auth_of(v: Option<&Value>) -> Auth {
             format: o.get("format").and_then(Value::as_str).unwrap_or("{key}").to_string(),
         },
         Some(Value::Object(o)) if o.contains_key("query") => Auth::Query(o["query"].as_str().unwrap_or("").to_string()),
-        Some(Value::Object(o)) if o.contains_key("login") => Auth::Login,
+        Some(Value::Object(o)) if o.contains_key("login") => Auth::Login(o["login"].clone()),
         _ => Auth::None,
     }
 }
@@ -168,6 +178,7 @@ impl Connections {
             cache: Mutex::new(HashMap::new()),
             client,
             lenient,
+            sessions: Mutex::new(HashMap::new()),
         }
     }
 
@@ -233,7 +244,111 @@ impl Connections {
         Ok(url)
     }
 
-    /// One request on connection `c`, signed with its credential; the answer's JSON (any 2xx) with the credential blanked.
+    fn client_for(&self, c: &Saved, url: &url::Url) -> &GuardedClient {
+        if c.own_certificate && url.scheme() == "https" {
+            &self.lenient
+        } else {
+            &self.client
+        }
+    }
+
+    /// One request to `url` on connection `c`'s origin, whatever it answers (no redirect is followed), within the timeout.
+    async fn send(
+        &self,
+        c: &Saved,
+        method: reqwest::Method,
+        url: &url::Url,
+        headers: &[(String, String)],
+        json: Option<&str>,
+    ) -> Result<guarded_net::Fetched, String> {
+        let host = url.host_str().unwrap_or("").to_string();
+        let refs: Vec<(&str, &str)> = headers.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+        let client = self.client_for(c, url);
+        let request = async {
+            client.check_listed(url, &[host]).await?;
+            client.request(method, url, &refs, json, ANSWER_MAX).await
+        };
+        tokio::time::timeout(TIMEOUT, request).await.unwrap_or_else(|_| Err("timed out".into()))
+    }
+
+    /// A `login` connection's session (made now when there is none, or `fresh`): the header and value its requests carry.
+    async fn session(&self, c: &Saved, sources: &Value, login: &Value, key: Option<&str>, fresh: bool) -> Result<(String, String), String> {
+        if !fresh {
+            let held =
+                self.sessions.lock().unwrap_or_else(|e| e.into_inner()).get(&c.id).filter(|(_, _, at)| at.elapsed() < SESSION_FOR).cloned();
+            if let Some((name, value, _)) = held {
+                return Ok((name, value));
+            }
+        }
+        let key = key.ok_or_else(|| "this connection has no password or key saved".to_string())?;
+        let user = c.username.as_deref().unwrap_or("");
+        let path = login.get("path").and_then(Value::as_str).ok_or("the package's login has no path")?;
+        let url = Self::url(c, sources, path)?;
+        let fields: Vec<(String, String)> = login
+            .get("fields")
+            .and_then(Value::as_object)
+            .map(|f| f.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").replace("{user}", user).replace("{key}", key))).collect())
+            .unwrap_or_default();
+        let mut headers = vec![
+            ("Accept".to_string(), "application/json".to_string()),
+            ("User-Agent".to_string(), format!("InfoPanel-Studio/{}", crate::env::version())),
+        ];
+        let json_body = login.get("body").and_then(Value::as_str) == Some("json");
+        let got = if json_body {
+            let body = Value::Object(fields.iter().map(|(k, v)| (k.clone(), json!(v))).collect()).to_string();
+            self.send(c, reqwest::Method::POST, &url, &headers, Some(&body)).await?
+        } else {
+            headers.push(("Content-Type".into(), "application/x-www-form-urlencoded".into()));
+            let host = url.host_str().unwrap_or("").to_string();
+            let client = self.client_for(c, &url);
+            let refs: Vec<(&str, &str)> = headers.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+            let pairs: Vec<(&str, &str)> = fields.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+            let call = async {
+                client.check_listed(&url, &[host]).await?;
+                client.post_form(&url, &refs, &pairs, ANSWER_MAX).await
+            };
+            tokio::time::timeout(TIMEOUT, call).await.unwrap_or_else(|_| Err("timed out".into()))?
+        };
+        if !(200..300).contains(&got.status) {
+            return Err(format!("signing in was refused (HTTP {})", got.status));
+        }
+        let session = match login.get("session") {
+            Some(Value::String(s)) if s == "cookie" => {
+                let cookies: Vec<String> = got
+                    .headers
+                    .get_all("set-cookie")
+                    .iter()
+                    .filter_map(|v| v.to_str().ok())
+                    .filter_map(|v| v.split(';').next().map(|p| p.trim().to_string()))
+                    .filter(|p| p.contains('='))
+                    .collect();
+                if cookies.is_empty() {
+                    return Err("signing in gave no session cookie".into());
+                }
+                ("Cookie".to_string(), cookies.join("; "))
+            }
+            Some(Value::Object(t)) => {
+                let answer: Value = serde_json::from_slice(&got.body).map_err(|_| "signing in didn't answer JSON".to_string())?;
+                let pointer = t.get("token").and_then(Value::as_str).unwrap_or("");
+                let token = answer
+                    .pointer(pointer)
+                    .and_then(|v| v.as_str().map(str::to_string))
+                    .ok_or_else(|| format!("signing in gave no token at {pointer}"))?;
+                let name = t.get("header").and_then(Value::as_str).unwrap_or("Authorization").to_string();
+                let format = t.get("format").and_then(Value::as_str).unwrap_or("Bearer {token}");
+                (name, format.replace("{token}", &token))
+            }
+            _ => return Err("the package's login names no session".into()),
+        };
+        self.sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(c.id.clone(), (session.0.clone(), session.1.clone(), Instant::now()));
+        Ok(session)
+    }
+
+    /// One request on connection `c`, signed with its credential (a `login` one signed in first, and again once when its session
+    /// is refused); the answer's JSON (any 2xx) with the credential, and a session token, blanked.
     async fn call(&self, c: &Saved, sources: &Value, method: reqwest::Method, path: &str, body: Option<&Value>) -> Value {
         let kind = c.kind.as_deref().and_then(|k| {
             sources.get("types").and_then(Value::as_array).and_then(|ts| ts.iter().find(|t| t.get("id").and_then(Value::as_str) == Some(k)))
@@ -252,7 +367,7 @@ impl Connections {
         ];
         let need = |key: &Option<String>| key.clone().ok_or_else(|| "this connection has no API key saved".to_string());
         let signed: Result<(), String> = match &auth {
-            Auth::None => Ok(()),
+            Auth::None | Auth::Login(_) => Ok(()),
             Auth::Bearer => need(&key).map(|k| headers.push(("Authorization".into(), format!("Bearer {k}")))),
             Auth::Basic => need(&key).map(|k| {
                 let pair = format!("{}:{k}", c.username.clone().unwrap_or_default());
@@ -265,23 +380,43 @@ impl Connections {
             Auth::Query(name) => need(&key).map(|k| {
                 url.query_pairs_mut().append_pair(name, &k);
             }),
-            Auth::Login => Err("sign-in connections (login) arrive in a later release".into()),
         };
         if let Err(e) = signed {
             return fail(None, e);
         }
-        let host = url.host_str().unwrap_or("").to_string();
-        let refs: Vec<(&str, &str)> = headers.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
         let text = body.map(Value::to_string);
-        let client = if c.own_certificate && url.scheme() == "https" { &self.lenient } else { &self.client };
-        let request = async {
-            client.check_listed(&url, &[host]).await?;
-            client.request(method, &url, &refs, text.as_deref(), ANSWER_MAX).await
-        };
-        let got = match tokio::time::timeout(TIMEOUT, request).await {
-            Err(_) => return fail(None, "timed out".into()),
-            Ok(Err(e)) => return fail(None, e),
-            Ok(Ok(g)) => g,
+        let mut secrets: Vec<String> = key.iter().cloned().collect();
+        let got = if let Auth::Login(login) = &auth {
+            let mut answer = None;
+            for fresh in [false, true] {
+                let session = match self.session(c, sources, login, key.as_deref(), fresh).await {
+                    Ok(s) => s,
+                    Err(e) => return fail(None, e),
+                };
+                secrets.push(session.1.rsplit([' ', '=']).next().unwrap_or("").to_string());
+                let mut with = headers.clone();
+                with.push(session);
+                match self.send(c, method.clone(), &url, &with, text.as_deref()).await {
+                    Err(e) => return fail(None, e),
+                    Ok(g) if (g.status == 401 || g.status == 403) && !fresh => {
+                        self.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(&c.id);
+                        continue;
+                    }
+                    Ok(g) => {
+                        answer = Some(g);
+                        break;
+                    }
+                }
+            }
+            match answer {
+                Some(g) => g,
+                None => return fail(None, "signing in didn't hold".into()),
+            }
+        } else {
+            match self.send(c, method, &url, &headers, text.as_deref()).await {
+                Err(e) => return fail(None, e),
+                Ok(g) => g,
+            }
         };
         if (300..400).contains(&got.status) {
             return fail(Some(got.status), "the server answered with a redirect, which isn't followed".into());
@@ -290,8 +425,8 @@ impl Connections {
             return fail(Some(got.status), format!("HTTP {}", got.status));
         }
         let mut answer = String::from_utf8_lossy(&got.body).into_owned();
-        if let Some(k) = key.as_deref().filter(|k| k.len() >= SCRUB_MIN) {
-            answer = answer.replace(k, "•••");
+        for k in secrets.iter().filter(|k| k.len() >= SCRUB_MIN) {
+            answer = answer.replace(k.as_str(), "•••");
         }
         let parsed = if answer.trim().is_empty() { Ok(Value::Null) } else { serde_json::from_str::<Value>(&answer) };
         match parsed {
@@ -376,6 +511,8 @@ async fn handle_save(app: &App, req: &mut Req) -> std::io::Result<Response<Body>
         _ => {}
     }
     c.cache.lock().unwrap_or_else(|e| e.into_inner()).retain(|(cid, _), _| *cid != id);
+    // a changed address or password signs in again
+    c.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
     Ok(http::json(200, &c.view(&saved)))
 }
 
@@ -517,6 +654,7 @@ pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> 
                     c.save_sealed(&sealed)?;
                 }
                 c.cache.lock().unwrap_or_else(|e| e.into_inner()).retain(|(cid, _), _| *cid != id);
+                c.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
                 Ok(http::empty(204))
             }
             (&Method::POST, "test") => Ok(handle_test(app, &id).await),
