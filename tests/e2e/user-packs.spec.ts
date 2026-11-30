@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { expect, FIELD_KIT, makePack, manifest, settled, test, watchErrors } from "./fixtures";
+import { expect, makePack, manifest, settled, test, watchErrors } from "./fixtures";
 
 // User packs (P12b): a pack folder is imported in the Browse themes into the scratch data folder, worn on a screen and drawn by the kiosk
 // from /api/packs; the page asks for nothing but its own origin (no font host). A hostile pack is refused with the issue shown and
@@ -40,9 +40,9 @@ test("a valid pack is imported, worn and drawn from the route with no request pa
     await expect(report).toContainText("can't be imported");
     await expect(report.locator('[data-pack-issue="error"]').first()).toContainText("assets/hazard.svg");
     expect(await packsOf(scratch.base)).toEqual([]);
-    // A pack with its own style sheet is refused too
+    // A pack whose style sheet goes past the grammar (ink on every element) is refused too
     const styled = makePack(tmp, "styled");
-    fs.copyFileSync(path.join(FIELD_KIT, "pack.css"), path.join(styled, "pack.css"));
+    fs.writeFileSync(path.join(styled, "pack.css"), "* { color: #fff; }\n");
     await section.locator("[data-pack-folder]").setInputFiles(styled);
     await expect(report).toContainText("cannot bring its own stylesheet");
     expect(await packsOf(scratch.base)).toEqual([]);

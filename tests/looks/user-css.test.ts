@@ -1,5 +1,5 @@
 // The user-CSS grammar (L94): what it accepts is listed, so every case here is an attempt to get something else past it.
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { type Declaration, parseCss, writeRules } from "@/looks/css-syntax";
 import { lintPackCss, scopePackCss } from "@/looks/pack-css";
@@ -137,8 +137,8 @@ describe("properties and values: a short list, each its own shape", () => {
     ["a clip", `${PART} { -webkit-background-clip: text; }`],
     ["an animation", `${PART} { animation: spin 1s; }`],
     ["a transition of everything", `${PART} { transition: all 1s; }`],
-    ["a font", `${PART} { font-family: Arial; }`],
-    ["a background image", `${PART} { background-image: none; }`],
+    ["a font from a function", `${PART} { font-family: var(--pack-f); }`],
+    ["a picture on a part", `${PART} { background-image: url(assets/a.png); }`],
     ["a gradient", `${PART} { background: linear-gradient(#000, #fff); }`],
     ["opacity under the floor", `${PART} { opacity: 0.49; }`],
     ["opacity as a percentage", `${PART} { opacity: 90%; }`],
@@ -252,7 +252,7 @@ const PSEUDO = '[data-part="num"]::before';
 describe("the Phase 2 values in the grammar", () => {
   it.each([
     ["clip-path", [`${CARD} { clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%); }`, `[data-part="label"]::after { clip-path: inset(2px round 4px); }`], [`${PART} { clip-path: inset(2px); }`, `${CARD} { clip-path: circle(50%); }`, `${CARD} { clip-path: path("M0 0"); }`]],
-    ["mask-image", [`${PART} { mask-image: linear-gradient(#000, transparent); }`, `${CARD} { --pack-a: #000; -webkit-mask-image: radial-gradient(circle, var(--pack-a), transparent); }`, `${PSEUDO} { mask-image: url(assets/m.svg); }`, `${CARD} { mask-image: url(assets/m.svg); }`, `${PART} { -webkit-mask-image: url("assets/m.svg"); }`], [`${CARD} { mask-image: url(https://x.test/m.svg); }`, `${CARD} { mask-image: url(assets/m.svg?x); }`, `${CARD} { mask-image: url(assets/m.svg), url(assets/n.svg); }`, `[data-part="ring"] { mask-image: url(assets/m.svg); }`, `${PART} { mask-image: linear-gradient(red, #000); }`, `${PART} { mask-image: element(#x); }`, `${PART} { mask-image: linear-gradient(var(--w-fg), #000); }`]],
+    ["mask-image", [`${PART} { mask-image: linear-gradient(#000, transparent); }`, `${CARD} { --pack-a: #000; -webkit-mask-image: radial-gradient(circle, var(--pack-a), transparent); }`, `${PSEUDO} { mask-image: url(assets/m.svg); }`, `${CARD} { mask-image: url(assets/m.svg); }`, `${PART} { -webkit-mask-image: url("assets/m.svg"); }`], [`${CARD} { mask-image: url(https://x.test/m.svg); }`, `${CARD} { mask-image: url(assets/m.svg?x); }`, `${CARD} { mask-image: url(assets/m.svg), url(assets/n.svg); }`, `[data-part="ring"] { mask-image: url(assets/m.svg); }`, `${PART} { mask-image: linear-gradient(red, #000); }`, `${PART} { mask-image: element(#x); }`, `${PART} { mask-image: linear-gradient(var(--w-nope), #000); }`]],
     ["mask-size, -repeat, -position", [`${PART} { mask-size: 100% 8px; mask-repeat: no-repeat; -webkit-mask-position: center; }`], [`${PART} { mask-size: 5000px; }`, `${PART} { mask-position: 1vh; }`]],
     ["mask", [`${CARD} { mask: linear-gradient(#000, transparent) center / 100% 50% no-repeat; }`, `${CARD} { mask: url(assets/m.svg); }`, `${PART} { -webkit-mask: url(assets/m.svg) center / contain no-repeat; }`], [`${CARD} { mask: linear-gradient(#000, #000) alpha; }`, `${CARD} { mask: url(assets/m.svg) alpha; }`, `[data-part="bar"] { mask: url(assets/m.svg); }`]],
     ["mask-composite, mask-mode", [], [`${CARD} { mask-composite: add; }`, `${PSEUDO} { mask-mode: luminance; }`]],
@@ -261,13 +261,13 @@ describe("the Phase 2 values in the grammar", () => {
     ["transform-origin", [`${PSEUDO} { transform-origin: right bottom; }`], [`${CARD} { transform-origin: 0 0; }`]],
     ["content", [`${PSEUDO} { content: "// "; }`, `${PSEUDO} { content: attr(data-pack-x); }`, `${PSEUDO} { content: counter(pack-n); }`], [`${PART} { content: ""; }`, `${PSEUDO} { content: attr(data-part); }`, `${PSEUDO} { content: url(assets/a.svg); }`, `${PSEUDO} { content: "a" counter(pack-n); }`]],
     ["inset, top, right, bottom, left, width, height", [`${PSEUDO} { content: ""; inset: 0; width: 12px; height: calc(100% - 4px); left: auto; }`], [`${CARD} { height: 10px; }`, `${PSEUDO} { top: -2px; }`, `${PSEUDO} { width: 1rem; }`]],
-    ["border-radius", [`${CARD} { border-radius: 8px; }`, `${PSEUDO} { border-top-right-radius: 50%; }`], [`${CARD} { border-radius: 65px; }`, `${PART} { border-radius: 4px; }`]],
+    ["border-radius", [`${CARD} { border-radius: 8px; }`, `${PSEUDO} { border-top-right-radius: 50%; }`], [`${CARD} { border-radius: 65px; }`, `${PART} { border-radius: 65px; }`]],
     ["border-image-source", [`${CARD} { border-image-source: linear-gradient(#0ff, transparent); }`, `${PSEUDO} { border-image-source: url(assets/edge.svg); }`], [`${CARD} { border-image-source: conic-gradient(#000, #fff); }`, `${PART} { border-image-source: linear-gradient(#000, #fff); }`, `${CARD} { border-image-source: url(https://x.test/a.svg); }`]],
     ["border-image-width, -outset, -slice, -repeat", [`${CARD} { border-image-width: 1px; border-image-outset: 0; border-image-slice: 1 10%; border-image-repeat: round stretch; }`], [`${CARD} { border-image-outset: 2px; }`, `${CARD} { border-image-slice: 1 fill; }`, `${CARD} { border-image-width: 9px; }`, `${CARD} { border-image-repeat: tile; }`]],
     ["outline-offset", [`${PART} { outline-offset: -2px; }`], [`${PART} { outline-offset: 12px; }`]],
     ["letter-spacing, text-transform, font-variant-numeric", [`${PART} { letter-spacing: 0.06em; text-transform: uppercase; font-variant-numeric: tabular-nums; }`, `${PSEUDO} { letter-spacing: 1px; }`], [`${PART} { letter-spacing: 0.3em; }`, `${PART} { text-transform: lowercase; }`, `${PART} { font-variant-numeric: ordinal; }`, `${PART} { transition: letter-spacing 1s; }`, `@keyframes pack-k { to { letter-spacing: 0.1em; } } ${PART} { animation: pack-k 2s; }`]],
     ["background gradients and files", [`${CARD} { background: linear-gradient(90deg, #000 0%, rgb(0 0 0 / 50%) 100%); }`, `${PSEUDO} { background-image: repeating-linear-gradient(to bottom, #fff1 0 1px, transparent 1px 3px); }`, `${CARD} { background-image: url("assets/bg.png"); }`], [`${PART} { background: linear-gradient(#000, #fff); }`, `${CARD} { background: conic-gradient(#000, #fff); }`, `${PART} { background-image: url(assets/bg.png); }`, `${CARD} { background-image: url(assets/bg.png?x); }`, `${CARD} { background-image: linear-gradient(#000, #fff), url(assets/bg.png); }`]],
-    ["color-mix", [`${PART} { color: color-mix(in oklch, #fff 80%, #000); }`, `${CARD} { --pack-a: #0ff; background-color: color-mix(in srgb, var(--pack-a) 20%, transparent); }`, `${PART} { --pack-m: color-mix(in hsl, #fff, #000); color: var(--pack-m); }`], [`${PART} { color: color-mix(in srgb, #fff, transparent); }`, `${PART} { color: color-mix(in lab, #fff, #000); }`, `${PART} { color: color-mix(in srgb, var(--w-fg), #000); }`, `${PART} { color: color-mix(in srgb, color-mix(in srgb, #fff, #000), #000); }`, `${PART} { color: color-mix(in srgb, #fff 120%, #000); }`]],
+    ["color-mix", [`${PART} { color: color-mix(in oklch, #fff 80%, #000); }`, `${CARD} { --pack-a: #0ff; background-color: color-mix(in srgb, var(--pack-a) 20%, transparent); }`, `${PART} { --pack-m: color-mix(in hsl, #fff, #000); color: var(--pack-m); }`], [`${PART} { color: color-mix(in srgb, #fff, transparent); }`, `${PART} { color: color-mix(in lab, #fff, #000); }`, `${PART} { color: color-mix(in srgb, var(--other), #000); }`, `${PART} { color: color-mix(in srgb, color-mix(in srgb, #fff, #000), #000); }`, `${PART} { color: color-mix(in srgb, #fff 120%, #000); }`]],
     ["transition", [`${PART} { transition: color 200ms ease-in-out, opacity 1s; }`, `${CARD} { transition-property: box-shadow; transition-duration: 2s; }`], [`${PSEUDO} { transition: width 1s; }`, `${PART} { transition: color 2.5s; }`, `${PART} { transition-delay: -1s; }`, `${PART} { transition: --pack-a 1s; }`]],
     ["border", [`${PSEUDO} { border: 1px dashed #0ff; }`, `${CARD} { border: solid #0ff; }`, `${PART} { border: dashed; }`, `${CARD} { border: rgb(1, 2, 3) double; }`, `${CARD} { --pack-e: #0ff; border: dotted var(--pack-e); }`, `${CARD} { border-style: solid dotted; }`, `${PART} { border-style: none; }`], [`${CARD} { border: 1px solid #0ff; }`, `[data-part="ring"]::before { border: 1px solid #0ff; }`, `${PSEUDO} { border: 1px solid red; }`, `${PSEUDO} { border: 6px solid #0ff; }`, `${CARD} { border: 0 solid; }`, `${CARD} { border: thin solid #0ff; }`, `${CARD} { border: medium solid; }`, `${CARD} { border: calc(1px + 1px) solid; }`, `${CARD} { border: solid red; }`, `${CARD} { border: solid dashed; }`, `${CARD} { border: #0ff; }`, `${PSEUDO} { border: solid #0ff; }`, `${CARD} { border-width: 1px; }`, `${CARD} { border-style: groove; }`, `${CARD} { --pack-w: 2px; border: solid var(--pack-w); }`, `[data-part="ring"] { border: solid #0ff; }`, `[data-part="bar"] { border-style: solid; }`]],
     ["border-image shorthand", [`${CARD} { border-image: linear-gradient(#0ff, transparent) 1; }`, `${PSEUDO} { border-image: url(assets/e.svg) 30 / 2px round; }`, `${CARD} { --pack-e: #0ff; border-image: linear-gradient(var(--pack-e), #000) 1 / 1 / 0 stretch; }`, `${CARD} { border-image: round 10% 20% / 1 linear-gradient(#000, #fff); }`], [`${PART} { border-image: linear-gradient(#000, #fff) 1; }`, `${CARD} { border-image: linear-gradient(#000, #fff) 1 fill; }`, `${CARD} { border-image: linear-gradient(red, #fff) 1; }`, `${CARD} { border-image: linear-gradient(#000, #fff) 1 / 9px; }`, `${CARD} { border-image: linear-gradient(#000, #fff) 1 / 1 / 1px; }`, `${CARD} { border-image: url(https://x.test/a.svg) 1; }`, `${CARD} { border-image: url(assets/a.svg?x) 1; }`, `${CARD} { border-image: conic-gradient(#000, #fff) 1; }`, `${CARD} { border-image: url(assets/a.svg) 1 tile; }`, `${CARD} { border-image: url(assets/a.svg) -1; }`, `${CARD} { border-image: url(assets/a.svg) 1 / 2 / 0 / 0; }`, `${CARD} { --pack-w: 2px; border-image: linear-gradient(var(--pack-w), #fff) 1; }`]],
@@ -344,5 +344,37 @@ describe("the CyberSpec sample (MIT) through both gates", () => {
   it("passes the grammar on the card whole: all 40 declarations", () => {
     const onCard = sample.replace(/\.sample-[\w-]+/g, CARD);
     expect(failing(userCssIssues, onCard)).toEqual([]);
+  });
+});
+
+describe("what the built-in packs do, a user pack may too", () => {
+  it.each([
+    ["type for every element", `* { font-family: pack-x, Rajdhani, system-ui, sans-serif; }`],
+    ["type inside a part", `[data-part="header"], [data-part="header"] * { font-family: pack-x-display, "Kode Mono", monospace; }`],
+    ["a part's own font", `[data-part="num"], [data-part="mono"] { font-family: pack-x-mono, "JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }`],
+    ["a glow mixed from the value's own colour", `[data-part="num"] { color: #5EF6FF; text-shadow: 0 0 10px color-mix(in srgb, currentColor 35%, transparent); }`],
+    ["a cut, square chip with an inner line", `[data-part="chip"] { border-radius: 0; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 55%, transparent); }`],
+    ["a hatch under a bar, in the theme's accent", `[data-part="bar"] { background-image: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--w-accent) 30%, transparent) 5px 6px); }`],
+    ["square tabs, bars and lamps", `[data-part="tab"], [data-part="bar"], [data-part="status"] { border-radius: 0; }`],
+    ["the ink inside a part", `[data-part="chip"] * { color: #F4A21C; }`],
+    ["type for the pack's root and everything in it", `:scope, * { font-family: pack-x-mono, ui-monospace, monospace; }`],
+    ["a part named with its element", `span[data-part="status"] { animation: pack-lamp 1.8s ease-in-out infinite; } @keyframes pack-lamp { 50% { opacity: 0.5; } }`],
+  ])("%s", (_name, css) => passes(css));
+
+  it.each([
+    ["anything but type on every element", `* { color: #fff; }`],
+    ["ink for the pack's root", `:scope { color: #fff; }`],
+    ["a box inside a part", `[data-part="card"] * { background: #000; }`],
+    ["a clip on a mark", `[data-part="ring"] { clip-path: inset(50%); }`],
+    ["a picture on a part", `[data-part="bar"] { background-image: url(assets/a.png); }`],
+    ["a font that loads", `[data-part="num"] { font-family: url(assets/f.woff2); }`],
+    ["an unknown theme colour", `[data-part="num"] { text-shadow: 0 0 2px color-mix(in srgb, var(--w-nope) 30%, transparent); }`],
+    ["a bare currentColor shadow", `[data-part="num"] { text-shadow: 0 0 2px currentColor; }`],
+  ])("still refuses %s", (_name, css) => refused(css));
+});
+
+describe("the built-in packs' stylesheets", () => {
+  it.each(readdirSync("src/looks/packs").filter((id) => existsSync(`src/looks/packs/${id}/pack.css`)))("%s passes the user grammar, so a copy of it can be a package", (id) => {
+    expect(userCssIssues(readFileSync(`src/looks/packs/${id}/pack.css`, "utf8"))).toEqual([]);
   });
 });

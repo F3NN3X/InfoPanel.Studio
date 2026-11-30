@@ -1,9 +1,11 @@
 // The grammar of a user pack's CSS (L94): a reader that accepts only what it positively recognises. The built-in packs' rules
 // (`lintPackCss`, the validator's `hiddenPaintIssues`) are a deny-list over free CSS, which cannot say what stays visible (decision
 // log, P12a fix round 1), so they are not what guards a user pack. This one is an allow-list: a selector is the documented `data-part`
-// slots and the two plain combinators, optionally ending in `::before` or `::after` (the pseudo lane); a declaration is a property of
-// the short lists below, each value its own shape (Phase 2's in `pack-css-values`); a colour is a hex or `rgb()` literal, a
-// `color-mix()` of those, or a `var(--pack-*)` that resolves to one in the same file; a `--pack-*` may instead hold one px or %
+// slots (each may name its element, `span[data-part="status"]`) and the two plain combinators, optionally ending in `::before` or
+// `::after` (the pseudo lane), or `*` / `[data-part="x"] *` for type alone (`font-family`, tracking, case, figures); a declaration
+// is a property of the short lists below, each value its own shape (Phase 2's in `pack-css-values`); a colour is a hex or `rgb()`
+// literal, a `color-mix()` of those, `currentColor` or a theme colour (`var(--w-*)`), or a `var(--pack-*)` that resolves to one
+// in the same file; a `--pack-*` may instead hold one px or %
 // literal (or a bare 0), which a bare `var(--pack-*)` stands for wherever a shape reads a length (checked in every value it can take). The only at-rule is `@keyframes pack-*`. A
 // `url()` names a file of the pack and only on the card or a pseudo-element (decision Q3: the mount rewrites it to the pack's route,
 // `scopePackCss`); no `!important`, no fallback, no function beyond those. Passing this says only that the file is plain: whether the
@@ -23,6 +25,13 @@ const MARKS = new Set(["ring", "bar", "meter", "spark", "threshold", "range", "f
 const RESERVED = /^--pack-chrome-/;
 const CUSTOM = /^--pack-[a-z0-9][a-z0-9-]*$/;
 const HEX = /^([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i;
+/** The theme's colours a pack may mix with (src/widgets/core/tokens: the `--w-*` the app sets on each widget). */
+const THEME_COLOUR = /^--w-(fg|muted|faint|accent|track|ok|warn|crit|hero|fill|card|card-2|edge|page|accent-on|s[1-6])$/;
+/** What a `*` rule may set: type alone, which hides nothing and loads nothing. Inside a part (`[data-part="chip"] *`) its ink too. */
+const TYPE_ONLY = new Set(["font-family", "font-variant-numeric", "letter-spacing", "text-transform"]);
+const INK = new Set(["color", "fill", "stroke"]);
+/** Boxes a clip may shape besides the card: never a mark, whose stroke a clip could cut away. */
+const CLIPPABLE = new Set(["card", "chip", "button", "tab", "status", "alert", "legend", "row", "readout-bar"]);
 /** The colour spaces a `color-mix()` may mix in. */
 const MIX_SPACES = new Set(["srgb", "srgb-linear", "oklab", "oklch", "hsl"]);
 
@@ -50,8 +59,9 @@ const SHADOW_OFFSET_MAX = 4;
 const SHADOW_BLUR_MAX = 12;
 /** Phase 2's properties (gate 0 §6), each read by its shape; the `PSEUDO_ONLY` ones on a `::before`/`::after` alone. */
 const SHAPED = /^(clip-path|(-webkit-)?mask(-image|-size|-repeat|-position)?|border(-(top|bottom)-(left|right))?-radius|border-image(-(width|outset))?|outline-offset|letter-spacing|text-transform|font-variant-numeric|transition(-(property|duration|delay|timing-function))?|transform(-origin)?|translate|rotate|scale|content|inset|top|right|bottom|left|width|height|border(-style)?)$/;
-/** What only the card or a pseudo-element may set on top of that: a clip, rounded corners, a border image. */
-const CARD_OR_PSEUDO = /^(clip-path|border(-(top|bottom)-(left|right))?-radius|border-image(-.*)?)$/;
+/** What only the card or a pseudo-element may set on top of that: a border image. A clip goes on the `CLIPPABLE` boxes too, and
+ * rounded corners on any part. */
+const CARD_OR_PSEUDO = /^border-image(-.*)?$/;
 const ANIMATIONS = /^animation(-(name|duration|delay|iteration-count|direction|fill-mode|play-state|timing-function))?$/;
 /** What a transition may name: the paint this grammar reads, never geometry, `content` or a custom property. */
 const TRANSITIONS = /^(color|fill|stroke|text-decoration-color|caret-color|accent-color|background-color|border(-(top|right|bottom|left))?-color|outline-color|opacity|stroke-width|box-shadow|text-shadow|clip-path|outline-offset|(-webkit-)?mask-(size|position)|border(-(top|bottom)-(left|right))?-radius)$/;
@@ -67,10 +77,17 @@ function readColour(value: Token[], { stop = false, mixed = false } = {}): Read 
   const [head] = value;
   if (value.length === 1 && head.t === "hash" && HEX.test(head.v)) return literal(value);
   if (stop && value.length === 1 && head.t === "ident" && head.v.toLowerCase() === "transparent") return { alpha: 0 };
+  // the element's own ink, inside a mix or a gradient: as opaque as the text the render check reads
+  if ((stop || mixed) && value.length === 1 && head.t === "ident" && head.v.toLowerCase() === "currentcolor") return { alpha: 1 };
   if (head?.t !== "function" || value.at(-1)?.t !== ")" || words(value).length !== 1) return undefined;
   const inner = value.slice(1, -1);
   const name = head.v.toLowerCase();
-  if (name === "var") return inner.length === 1 && inner[0].t === "ident" && CUSTOM.test(inner[0].v) && !RESERVED.test(inner[0].v) ? { ref: inner[0].v } : undefined;
+  if (name === "var") {
+    if (inner.length !== 1 || inner[0].t !== "ident") return undefined;
+    // a theme colour the app sets on every widget (`--w-accent`, `--w-fg`, …): opaque, inside a mix or a gradient
+    if ((stop || mixed) && THEME_COLOUR.test(inner[0].v)) return { alpha: 1 };
+    return CUSTOM.test(inner[0].v) && !RESERVED.test(inner[0].v) ? { ref: inner[0].v } : undefined;
+  }
   if (name === "color-mix") return mixed ? undefined : mixOf(inner);
   if (name !== "rgb" && name !== "rgba") return undefined;
   const plain = inner.every((t) => t.t === "number" || t.t === "percentage" || t.t === "ws" || t.t === "," || (t.t === "delim" && t.v === "/"));
@@ -149,14 +166,17 @@ const shadowPx = (word: Token[]): number | undefined => {
   return tok.t === "dimension" && tok.unit === "px" ? (tok.n as number) : undefined;
 };
 
-/** What is wrong with one shadow: `[inset] x y [blur] colour`, no spread and no list. */
+/** What is wrong with one shadow: `[inset] x y [blur] colour`, no list; a spread only inset (it stays inside its box, a drawn line). */
 function shadowIssue(value: Token[], box: boolean, defined: Defined): string | undefined {
   const parts = words(value);
-  if (box && parts[0]?.length === 1 && parts[0][0].t === "ident" && parts[0][0].v.toLowerCase() === "inset") parts.shift();
+  const inset = box && parts[0]?.length === 1 && parts[0][0].t === "ident" && parts[0][0].v.toLowerCase() === "inset";
+  if (inset) parts.shift();
   const colour = parts.pop();
   const lengths = parts.map(shadowPx);
-  if (!colour || (lengths.length !== 2 && lengths.length !== 3) || lengths.some((n) => n === undefined)) return "is not one shadow of x, y, an optional blur and a colour";
-  const [x, y, blur = 0] = lengths as number[];
+  const counts = inset ? [2, 3, 4] : [2, 3];
+  if (!colour || !counts.includes(lengths.length) || lengths.some((n) => n === undefined)) return `is not one shadow of x, y, an optional blur${inset ? ", an optional spread" : ""} and a colour`;
+  const [x, y, blur = 0, spread = 0] = lengths as number[];
+  if (spread < 0 || spread > SHADOW_OFFSET_MAX) return `has a spread outside 0 to ${SHADOW_OFFSET_MAX} px`;
   if (Math.abs(x) > SHADOW_OFFSET_MAX || Math.abs(y) > SHADOW_OFFSET_MAX || blur < 0 || blur > SHADOW_BLUR_MAX) return `reaches past ${SHADOW_OFFSET_MAX} px of offset or ${SHADOW_BLUR_MAX} px of blur`;
   const read = readColour(colour);
   if (!read) return "does not end in a hex or rgb() colour or a var(--pack-*)";
@@ -169,13 +189,25 @@ interface Lane {
   slots: string[];
   pseudo: boolean;
   cardOrPseudo: boolean;
+  /** A `*` rule (or `[data-part="x"] *`): it reaches every element, so it sets type alone (and ink, inside a part). */
+  universal?: boolean;
+  /** Every universal selector is inside a part (`[data-part="x"] *`), none a bare `*`. */
+  inside?: boolean;
 }
 /** One selector: the slot it paints, and whether it ends in `::before`/`::after`. */
 interface Subject {
   slot: string;
   pseudo: boolean;
+  universal?: boolean;
+  inside?: boolean;
 }
-const laneOf = (parts: Subject[]): Lane => ({ slots: parts.map((p) => p.slot), pseudo: parts.length > 0 && parts.every((p) => p.pseudo), cardOrPseudo: parts.length > 0 && parts.every((p) => p.pseudo || p.slot === "card") });
+const laneOf = (parts: Subject[]): Lane => ({
+  slots: parts.flatMap((p) => (p.universal ? [] : [p.slot])),
+  pseudo: parts.length > 0 && parts.every((p) => p.pseudo),
+  cardOrPseudo: parts.length > 0 && parts.every((p) => !p.universal && (p.pseudo || p.slot === "card")),
+  universal: parts.some((p) => p.universal),
+  inside: parts.every((p) => !p.universal || p.inside),
+});
 /** A keyframes no rule names paints for no one: a real element's lane, with no slot. */
 const NOBODY: Lane = { slots: [], pseudo: false, cardOrPseudo: false };
 const merged = (a: Lane, b: Lane): Lane => ({ slots: [...a.slots, ...b.slots], pseudo: a.pseudo && b.pseudo, cardOrPseudo: a.cardOrPseudo && b.cardOrPseudo });
@@ -184,12 +216,12 @@ const merged = (a: Lane, b: Lane): Lane => ({ slots: [...a.slots, ...b.slots], p
 const fileIssue = (url: string) => (isPackRelativeUrl(url) && !/[?#]/.test(url) ? undefined : `url ${url.slice(0, 40)} is not a file of the pack (a relative path, no query or fragment)`);
 
 /** A background or border image: `none`, one gradient, or one url() of a pack file, on the card or a pseudo-element only. */
-function imageIssue(text: string, value: Token[], lane: Lane, colour: ColourCheck, lengths: Map<string, Token[]>): string | undefined {
-  if (!lane.cardOrPseudo) return `${text}: only the card or a ::before or ::after paints an image`;
+function imageIssue(text: string, value: Token[], lane: Lane, colour: ColourCheck, lengths: Map<string, Token[]>, gradientAnywhere = false): string | undefined {
   const [w, ...rest] = words(value);
   if (rest.length || !w) return `${text} is not one gradient or url()`;
   if (isWord(w, "none")) return undefined;
-  if (urlOf(w) !== undefined) return undefined;
+  if (urlOf(w) !== undefined) return lane.cardOrPseudo ? undefined : `${text}: only the card or a ::before or ::after paints an image`;
+  if (!gradientAnywhere && !lane.cardOrPseudo) return `${text}: only the card or a ::before or ::after paints an image`;
   const why = viaLengths(w, lengths, (v) => gradientIssue(v, colour));
   return why && `${text} ${why}`;
 }
@@ -202,9 +234,17 @@ function animationOk(value: Token[], keyframes: Set<string>): boolean {
   });
 }
 
+/** A `font-family` list: font names (idents or strings) and generic families, comma-separated; no function, so nothing loads. */
+function familiesOk(value: Token[]): boolean {
+  const parts = commaParts(value).map(words);
+  return parts.length > 0 && parts.length <= 8 && parts.every((ws) => ws.length >= 1 && ws.every((w) => w.length === 1 && (w[0].t === "ident" || (w[0].t === "string" && w[0].v.length <= 64))));
+}
+
 /** What is wrong with one declaration on a rule that paints `lane`. */
 function declarationIssue({ name, value }: Declaration, lane: Lane, defined: Defined, keyframes: Set<string>): string | undefined {
   const text = `${name}: ${writeTokens(value).slice(0, 40)}`;
+  if (lane.universal && !TYPE_ONLY.has(name) && !(lane.inside && INK.has(name))) return `property ${name} is not one a * rule may set (font-family, letter-spacing, text-transform, font-variant-numeric; and color, fill, stroke inside a part)`;
+  if (name === "font-family") return familiesOk(value) ? undefined : `${text} is not a list of font names`;
   if (name.startsWith("--")) {
     if (!CUSTOM.test(name) || RESERVED.test(name)) return `${name} is not a custom property of the pack`;
     if (lengthLiteral(value)) return defined.names.has(name) ? `${text}: ${name} is given a colour as well as a length in this file` : undefined;
@@ -239,10 +279,13 @@ function declarationIssue({ name, value }: Declaration, lane: Lane, defined: Def
     const issue = shadowIssue(value, name === "box-shadow", defined);
     return issue && `${text} ${issue}`;
   }
-  if (name === "background-image" || name === "border-image-source" || CARD_OR_PSEUDO.test(name)) {
+  // a gradient may paint any part (a mark's track too); a picture, the card or a pseudo-element only (imageIssue)
+  if (name === "background-image") return imageIssue(text, value, lane, stopColour(defined), defined.lengths, true);
+  if (name === "border-image-source" || CARD_OR_PSEUDO.test(name)) {
     if (!lane.cardOrPseudo) return `property ${name} is set only on the card or a ::before or ::after`;
-    if (name === "background-image" || name === "border-image-source") return imageIssue(text, value, lane, stopColour(defined), defined.lengths);
+    if (name === "border-image-source") return imageIssue(text, value, lane, stopColour(defined), defined.lengths);
   }
+  if (name === "clip-path" && !lane.pseudo && lane.slots.some((slot) => !CLIPPABLE.has(slot))) return `property clip-path is set only on the card, a box part (${[...CLIPPABLE].join(", ")}) or a ::before or ::after`;
   if ((name === "border" || name === "border-style") && marked) return `${name} paints the box of ${marked}, which would hide the mark it draws`;
   if (name === "border-image-slice") {
     const ws = words(value);
@@ -261,21 +304,32 @@ function declarationIssue({ name, value }: Declaration, lane: Lane, defined: Def
 }
 
 /** The slot of one compound (`[data-part="num"]`), read from `at`; undefined for anything else. */
-function slotAt(part: Token[], at: number): string | undefined {
-  const [open, attr, is, name, close] = part.slice(at, at + 5);
+function slotAt(part: Token[], at: number): { slot: string; next: number } | undefined {
+  // an element name may lead (`span[data-part="status"]`): it only narrows what the slot already names
+  const tag = part[at]?.t === "ident" && /^[a-z][a-z0-9]{0,15}$/.test(part[at].v) ? 1 : 0;
+  const [open, attr, is, name, close] = part.slice(at + tag, at + tag + 5);
   const exact = open?.t === "[" && attr?.t === "ident" && attr.v === "data-part" && is?.t === "delim" && is.v === "=" && name?.t === "string" && close?.t === "]";
-  return exact && SLOTS.has(name.v) ? name.v : undefined;
+  return exact && SLOTS.has(name.v) ? { slot: name.v, next: at + tag + 5 } : undefined;
 }
+
+const isStar = (t: Token | undefined) => t?.t === "delim" && t.v === "*";
 
 /** What one selector paints, or undefined: compounds of one known slot each, joined by a descendant or a child combinator, then optionally `::before` or `::after`. */
 function subject(part: Token[]): Subject | undefined {
   const tokens = part.filter((t, k) => !(t.t === "ws" && (k === 0 || k === part.length - 1)));
+  // `*` alone: every element of the widget, for type
+  if (tokens.length === 1 && isStar(tokens[0])) return { slot: "*", pseudo: false, universal: true };
+  // `:scope`: the pack's own root, the same reach as `*` for type
+  if (tokens.length === 2 && tokens[0].t === ":" && tokens[1].t === "ident" && tokens[1].v === "scope") return { slot: "*", pseudo: false, universal: true };
   let at = 0;
   for (;;) {
-    const slot = slotAt(tokens, at);
-    if (slot === undefined) return undefined;
-    at += 5;
+    const found = slotAt(tokens, at);
+    if (found === undefined) return undefined;
+    const { slot } = found;
+    at = found.next;
     if (at === tokens.length) return { slot, pseudo: false };
+    // `[data-part="x"] *`: everything inside the slot, for type
+    if (tokens[at]?.t === "ws" && isStar(tokens[at + 1]) && at + 2 === tokens.length) return { slot, pseudo: false, universal: true, inside: true };
     const [a, b, el] = tokens.slice(at, at + 3);
     if (a?.t === ":" && b?.t === ":" && el?.t === "ident" && (el.v === "before" || el.v === "after") && at + 3 === tokens.length) return { slot, pseudo: true };
     const from = at;
