@@ -1,8 +1,10 @@
 // The marketplace routes (/api/marketplace, marketplace.rs) against a stand-in for Themely on this computer, through the debug
 // build's registry override (IPS_REGISTRY, IPS_REGISTRY_KEY): it serves the signed fixtures of tests/fixtures/packages, made in
-// JavaScript by tools/packages/fixtures.mjs. One test walks the whole story in order, since the override is the process's.
+// JavaScript by tools/packages/fixtures.mjs, and Themely's device sign-in. One test walks the whole story in order, since the
+// override is the process's.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -123,17 +125,20 @@ async fn get(port: u16, path: &str) -> Reply {
 
 const WRITE: [(&str, &str); 2] = [("Content-Type", "application/json"), ("X-Dashboard-Package", "1")];
 const ID: &str = "plugin.test.gpu-temps";
+/// The token the stand-in hands out once its code is entered (the second poll), and takes for a paid download.
+const TOKEN: &str = "thm_app_TESTONLYtokenTESTONLYtokenTESTONLYtokenXX";
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/fixtures/packages").join(name)
 }
 
-/// How the stand-in answers: as Themely does, with a redirect on downloads, with the catalog's signature from another rebuild
-/// (a CDN race), or with the catalog that pulls the installed version.
+/// How the stand-in answers: as Themely does, with a redirect on downloads, as for a paid package (the download needs the sign-in's
+/// token), with the catalog's signature from another rebuild (a CDN race), or with the catalog that pulls the installed version.
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
     Normal,
     Redirect,
+    Paid,
     Race,
     Pulled,
 }
@@ -141,16 +146,20 @@ enum Mode {
 async fn registry(mode: Arc<Mutex<Mode>>) -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
+    let polls = Arc::new(AtomicUsize::new(0));
     tokio::spawn(async move {
         loop {
             let Ok((mut stream, _)) = listener.accept().await else { break };
             let mode = Arc::clone(&mode);
+            let polls = Arc::clone(&polls);
             tokio::spawn(async move {
                 let mut buf = vec![0u8; 8192];
                 let n = stream.read(&mut buf).await.unwrap_or(0);
                 let head = String::from_utf8_lossy(&buf[..n]).into_owned();
                 let path = head.split(' ').nth(1).unwrap_or("").to_string();
+                let bearer = head.lines().any(|l| l.eq_ignore_ascii_case(&format!("authorization: Bearer {TOKEN}")));
                 let m = *mode.lock().unwrap();
+                let json = |v: Value| Some(v.to_string().into_bytes());
                 let pulled = m == Mode::Pulled;
                 let file = |name: &str| std::fs::read(fixture(name)).ok();
                 let (status, extra, body): (u16, String, Option<Vec<u8>>) = match path.as_str() {
@@ -172,7 +181,41 @@ async fn registry(mode: Arc<Mutex<Mode>>) -> u16 {
                     "/api/v1/packages/plugin.test.gpu-temps/1.0.0.zip" if m == Mode::Redirect => {
                         (302, "Location: https://elsewhere.example/x.zip\r\n".into(), Some(vec![]))
                     }
+                    "/api/v1/packages/plugin.test.gpu-temps/1.0.0.zip" if m == Mode::Paid && !bearer => (
+                        401,
+                        "WWW-Authenticate: Bearer realm=\"themely\", scope=\"download\"\r\n".into(),
+                        json(serde_json::json!({ "error": { "code": "unauthorized", "message": "sign in" } })),
+                    ),
                     "/api/v1/packages/plugin.test.gpu-temps/1.0.0.zip" => (200, String::new(), file("verified.zip")),
+                    "/api/v1/packages/plugin.test.gpu-temps" => (
+                        200,
+                        String::new(),
+                        json(serde_json::json!({
+                            "id": ID, "description": "Temperatures.", "price": 2.5, "isFree": false, "downloads": 42,
+                            "rating": { "average": 4.5, "count": 2 },
+                            "url": format!("http://127.0.0.1:{port}/product/gpu"),
+                            "author": { "name": "Test", "url": "https://elsewhere.example/test" },
+                            "versions": [{ "version": "1.0.0", "changelog": "First.", "releasedAt": "2026-11-30T00:00:00Z" }],
+                        })),
+                    ),
+                    "/api/v1/device/code" => (
+                        200,
+                        String::new(),
+                        json(serde_json::json!({
+                            "device_code": "DEVICE", "user_code": "BCDF-2345", "verification_uri": format!("http://127.0.0.1:{port}/device"),
+                            "verification_uri_complete": format!("http://127.0.0.1:{port}/device?code=BCDF-2345"), "expires_in": 600, "interval": 1,
+                        })),
+                    ),
+                    "/api/v1/device/token" if polls.fetch_add(1, Ordering::SeqCst) == 0 => {
+                        (400, String::new(), json(serde_json::json!({ "error": "authorization_pending", "error_description": "not yet" })))
+                    }
+                    "/api/v1/device/token" => (
+                        200,
+                        String::new(),
+                        json(
+                            serde_json::json!({ "access_token": TOKEN, "token_type": "Bearer", "scope": "download", "expires_in": 31536000 }),
+                        ),
+                    ),
                     "/api/v1/packages/plugin.test.gpu-temps/1.0.0/themely.json" => (200, String::new(), file("verified/themely.json")),
                     _ => (404, String::new(), Some(vec![])),
                 };
@@ -224,13 +267,66 @@ async fn the_marketplace_installs_verified_packages_and_turns_off_pulled_ones() 
     assert_eq!(redirected.status, 502, "{}", redirected.text());
     assert!(redirected.text().contains("redirect"), "{}", redirected.text());
 
-    *mode.lock().unwrap() = Mode::Normal;
+    // a paid package: the download needs the sign-in's token
+    *mode.lock().unwrap() = Mode::Paid;
+    let unpaid = send(s.port, "POST", "/api/marketplace/install", &WRITE, &body).await;
+    assert_eq!(unpaid.status, 401, "{}", unpaid.text());
+    assert_eq!(serde_json::from_slice::<Value>(&unpaid.body).unwrap()["code"], "sign_in");
+    let account = |r: Reply| serde_json::from_slice::<Value>(&r.body).unwrap();
+    assert_eq!(account(get(s.port, "/api/marketplace/account").await)["signedIn"], false);
+    assert_eq!(send(s.port, "POST", "/api/marketplace/account/signin", &[], "").await.status, 403, "a write needs the header");
+    let started = account(send(s.port, "POST", "/api/marketplace/account/signin", &WRITE, "").await);
+    assert_eq!(started["pending"]["userCode"], "BCDF-2345", "{started}");
+    assert!(started["pending"]["verificationUri"].as_str().unwrap().ends_with("/device"));
+    let early = account(send(s.port, "POST", "/api/marketplace/account/poll", &WRITE, "").await);
+    assert_eq!((early["signedIn"].as_bool(), early["pending"].is_object()), (Some(false), true), "too soon to ask: {early}");
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    let waiting = account(send(s.port, "POST", "/api/marketplace/account/poll", &WRITE, "").await);
+    assert_eq!(waiting["signedIn"], false, "the code isn't entered yet: {waiting}");
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    let signed = account(send(s.port, "POST", "/api/marketplace/account/poll", &WRITE, "").await);
+    assert_eq!((signed["signedIn"].as_bool(), signed["pending"].is_null()), (Some(true), true), "{signed}");
+    let stored = std::fs::read_to_string(s.dir.path().join("data/themely-signin-dev.json")).unwrap();
+    assert!(stored.contains(TOKEN));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(s.dir.path().join("data/themely-signin-dev.json")).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600, "the sign-in is owner-only");
+    }
+    assert!(!get(s.port, "/api/marketplace/account").await.text().contains(TOKEN), "the token never leaves the server");
+
     let installed = send(s.port, "POST", "/api/marketplace/install", &WRITE, &body).await;
     assert_eq!(installed.status, 200, "{}", installed.text());
     assert!(installed.header("content-type").is_some_and(|t| t.starts_with("application/json")));
     assert_eq!(trust(&s).await, "verified", "Themely's statement is stored with the package");
     assert_eq!(view(&s, false).await["packages"][0]["installed"], "1.0.0");
     assert_eq!(get(s.port, &format!("/api/packages/{ID}/widget.js")).await.status, 200);
+    *mode.lock().unwrap() = Mode::Normal;
+
+    // the listing's display data: links off Themely's host are dropped
+    let details: Value = serde_json::from_slice(&get(s.port, &format!("/api/marketplace/details?id={ID}")).await.body).unwrap();
+    assert_eq!((details["description"].as_str(), details["isFree"].as_bool()), (Some("Temperatures."), Some(false)), "{details}");
+    assert!(details["url"].as_str().unwrap().ends_with("/product/gpu"));
+    assert!(details["author"]["url"].is_null(), "a link to another host is dropped: {details}");
+    assert_eq!(get(s.port, "/api/marketplace/details?id=../x").await.status, 400);
+    let listed = view(&s, false).await;
+    assert_eq!(
+        (listed["packages"][0]["stats"]["downloads"].as_u64(), listed["packages"][0]["stats"]["rating"]["average"].as_f64()),
+        (Some(42), Some(4.5)),
+        "each listing carries its stats, for sorting: {listed}"
+    );
+
+    // updates: nothing newer than what is installed; the check is kept, and the setting holds
+    let checked: Value =
+        serde_json::from_slice(&send(s.port, "POST", "/api/marketplace/updates", &WRITE, r#"{"apply":true}"#).await.body).unwrap();
+    assert_eq!(checked["results"], serde_json::json!([]), "{checked}");
+    let seen = view(&s, false).await;
+    assert_eq!((seen["autoUpdate"].as_bool(), seen["lastCheck"]["at"].is_string()), (Some(true), true), "{seen}");
+    assert_eq!((seen["packages"][0]["fromMarketplace"].as_bool(), seen["packages"][0]["update"].as_bool()), (Some(true), Some(false)));
+    let off = send(s.port, "POST", "/api/marketplace/settings", &WRITE, r#"{"autoUpdate":false}"#).await;
+    assert_eq!(off.status, 200, "{}", off.text());
+    assert_eq!(view(&s, false).await["autoUpdate"], false);
 
     *mode.lock().unwrap() = Mode::Race;
     let raced = view(&s, true).await;
@@ -246,5 +342,9 @@ async fn the_marketplace_installs_verified_packages_and_turns_off_pulled_ones() 
     let replayed = view(&s, true).await;
     assert!(replayed["error"].as_str().unwrap_or("").contains("older"), "an older catalog is refused: {replayed}");
     assert_eq!(trust(&s).await, "revoked", "and the pull holds with it");
+
+    let out = account(send(s.port, "DELETE", "/api/marketplace/account", &WRITE, "").await);
+    assert_eq!(out["signedIn"], false);
+    assert!(!s.dir.path().join("data/themely-signin-dev.json").exists(), "signing out forgets the token");
     s.stop().await;
 }

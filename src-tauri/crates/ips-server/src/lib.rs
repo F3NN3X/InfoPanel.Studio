@@ -460,7 +460,12 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
         prefs,
         shutdown,
     };
-    Ok(Bound { listener, app: Arc::new(app), stop })
+    let app = Arc::new(app);
+    // Themely updates for what was installed from the marketplace (marketplace.rs), in a server that runs its backends.
+    if live_audio {
+        marketplace::start_updates(Arc::clone(&app));
+    }
+    Ok(Bound { listener, app, stop })
 }
 
 impl Bound {

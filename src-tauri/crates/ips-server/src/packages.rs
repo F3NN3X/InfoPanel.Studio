@@ -84,6 +84,17 @@ struct Entry {
     found: Found,
 }
 
+/// A package in short (`Packages::summary`): where it comes from, and its version, grants and trust when it still passes.
+#[derive(Debug, Clone)]
+pub struct Installed {
+    pub id: String,
+    /// `import` (installed) or `unpacked` (a folder on this computer).
+    pub origin: &'static str,
+    pub version: Option<String>,
+    pub grants: Vec<String>,
+    pub state: Option<State>,
+}
+
 pub struct Packages {
     dir: PathBuf,
     unpacked_file: PathBuf,
@@ -317,6 +328,27 @@ impl Packages {
             return Err(e);
         }
         Ok(Ok(()))
+    }
+
+    /// Every package as it reads now, in short: what the marketplace compares its listings with (marketplace.rs).
+    pub fn summary(&self, ring: &Ring) -> Vec<Installed> {
+        if !self.enabled {
+            return vec![];
+        }
+        let _held = self.write.lock().unwrap_or_else(|e| e.into_inner());
+        self.entries(ring)
+            .into_iter()
+            .map(|e| match e.found {
+                Ok((_, report, trust)) => Installed {
+                    id: e.id,
+                    origin: e.origin,
+                    version: Some(report.manifest.version),
+                    grants: report.grants,
+                    state: Some(trust.state),
+                },
+                Err(_) => Installed { id: e.id, origin: e.origin, version: None, grants: vec![], state: None },
+            })
+            .collect()
     }
 
     pub fn write_refusal(&self, req: &Req) -> Option<&'static str> {
