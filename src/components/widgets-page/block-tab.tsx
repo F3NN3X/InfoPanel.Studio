@@ -8,8 +8,10 @@
 // columns and spacing. Builder plan Phase 5 and 6 (`layout-rows.tsx`): a grid's tracks, a block's area, its background layer, its part of
 // its column or row, a condition on a reading and its motion. Every change is one edit of the recipe (one undo step).
 import type { ReactNode } from "react";
-import { Ban, Copy, Trash2 } from "lucide-react";
-import { IconButton } from "@/components/ui/icon-button";
+import { Ban } from "lucide-react";
+import { ContextTip } from "@/components/studio/context-tip";
+import { Fold } from "@/components/studio/inspector/fold";
+import { BLOCK_TIP_KEY } from "@/components/studio/quick-tips";
 import { IconGrid, type IconGridItem } from "@/components/ui/icon-grid";
 import { Segmented } from "@/components/ui/segmented";
 import { Toggle } from "@/components/ui/toggle";
@@ -31,9 +33,6 @@ export interface BlockTabProps {
   recipe: Recipe;
   path: Path;
   onChange: (recipe: Recipe) => void;
-  onRemove: () => void;
-  /** A copy right after it (Ctrl+D). */
-  onDuplicate: () => void;
   /** The readings the stage shows (live or the sample), and their names. */
   data: Data;
   names?: Record<string, string>;
@@ -330,7 +329,6 @@ function DetailRows({ recipe, next, onChange }: { recipe: Recipe; next: string; 
   };
   return (
     <>
-      <Heading>Details</Heading>
       <label className="flex flex-col gap-1.5 py-1">
         <span className="text-body text-ui-2">Description</span>
         <TextArea label="Description" value={recipe.description ?? ""} placeholder="The line under its name in Widgets and Add" onChange={(v) => set({ description: v.trim() ? v.slice(0, 400) : undefined })} />
@@ -363,7 +361,6 @@ function SizeRows({ recipe, onChange }: { recipe: Recipe; onChange: (r: Recipe) 
   const any = largestAny(recipe);
   return (
     <>
-      <Heading>Sizes</Heading>
       {row("Smallest", "min")}
       {/* Largest "Any" (D1 (a)): any size up to the format's 12×12, which is what it writes */}
       <Field label="Largest">
@@ -430,16 +427,6 @@ export function BlockTab(props: BlockTabProps) {
           <span className="block truncate text-lead font-medium text-ui-1">{BLOCK_LABEL[block.type]}</span>
           <span className="block truncate text-caption text-ui-3">{parent ? `Block · in ${parent}` : block.type === "repeat" ? "Block · one row per location" : "The widget's card"}</span>
         </span>
-        {path.length > 0 && (
-          <>
-            <IconButton label="Duplicate block (Ctrl+D)" onClick={props.onDuplicate}>
-              <Copy className="h-4 w-4" />
-            </IconButton>
-            <IconButton label="Delete block" danger onClick={props.onRemove}>
-              <Trash2 className="h-4 w-4" />
-            </IconButton>
-          </>
-        )}
       </div>
       <Field label="Name in Layers">
         <TextInput label="Name in Layers" value={block.name ?? ""} placeholder={layerName(recipe, { ...block, name: undefined } as Block)} onChange={(v) => set({ name: v.trim() ? v.slice(0, 40) : undefined })} />
@@ -449,7 +436,6 @@ export function BlockTab(props: BlockTabProps) {
           <TextInput label="Title" value={block.title ?? ""} onChange={(v) => set({ title: v.trim() ? v.slice(0, 60) : undefined })} />
         </Field>
       )}
-      {block.type === "card" && path.length === 0 && <IconPick label="Header icon" value={block.icon} none="The widget's icon" onChange={(icon) => set({ icon })} />}
       {block.type === "repeat" ? (
         <>
           <Heading>Repeat over</Heading>
@@ -557,29 +543,6 @@ export function BlockTab(props: BlockTabProps) {
           <TextInput label="Label" value={block.label ?? ""} onChange={(v) => set({ label: v.slice(0, 40) || undefined })} />
         </Field>
       )}
-      {(block.type === "value" || block.type === "label" || block.type === "ring" || block.type === "gauge" || block.type === "weather-icon") && (
-        <Field label="Text size" hint="Times the card's base size; never drawn under 11 px. Empty is the block's own size">
-          <NumberInput label="Text size" value={block.scale} placeholder={String(DEFAULT_SCALE[block.type] ?? 2)} min={0.5} max={6} step={0.05} onChange={(v) => set({ scale: v })} unit="×" width={80} />
-        </Field>
-      )}
-      {(block.type === "value" || block.type === "label") && (
-        <Field label="Align" hint={block.type === "value" ? "Spread: the label at the start, the value at the end" : "Where the line sits across the block"}>
-          <Segmented
-            label="Align"
-            value={block.align ?? (block.type === "value" ? "spread" : "start")}
-            options={[...(block.type === "value" ? [{ value: "spread", label: "Spread" }] : []), ...TEXT_ALIGNS]}
-            onChange={(v) => set({ align: v === "spread" || (block.type === "label" && v === "start") ? undefined : v })}
-          />
-        </Field>
-      )}
-      {block.type === "label" && (
-        <Field label="Tone">
-          <Segmented label="Tone" value={block.tone ?? "fg"} options={[{ value: "fg", label: "Text" }, { value: "muted", label: "Muted" }, { value: "accent", label: "Accent" }]} onChange={(v) => set({ tone: v === "fg" ? undefined : v })} />
-        </Field>
-      )}
-      <StyleRows block={block} root={path.length === 0} set={set} drawn={props.drawnOpacity} />
-      {/* the free layout: a card's, a row's or a grid's blocks each at their own box (a flow's own fields go while it is on) */}
-      <FreeRows recipe={recipe} path={path} onChange={onChange} />
       {block.type === "row" && block.layout !== "free" && (
         <>
           <Field label="Direction">
@@ -642,31 +605,73 @@ export function BlockTab(props: BlockTabProps) {
           </Field>
         </>
       )}
-      {block.type === "card" && path.length === 0 && <SizeRows recipe={recipe} onChange={onChange} />}
-      {block.type === "card" && path.length === 0 && <DetailRows recipe={recipe} next={props.nextVersion} onChange={onChange} />}
+      {(block.type === "card" || path.length > 0) && (
+        <Fold storeKey="block:style" title="Style">
+        {(block.type === "value" || block.type === "label" || block.type === "ring" || block.type === "gauge" || block.type === "weather-icon") && (
+          <Field label="Text size" hint="Times the card's base size; never drawn under 11 px. Empty is the block's own size">
+            <NumberInput label="Text size" value={block.scale} placeholder={String(DEFAULT_SCALE[block.type] ?? 2)} min={0.5} max={6} step={0.05} onChange={(v) => set({ scale: v })} unit="×" width={80} />
+          </Field>
+        )}
+        {(block.type === "value" || block.type === "label") && (
+          <Field label="Align" hint={block.type === "value" ? "Spread: the label at the start, the value at the end" : "Where the line sits across the block"}>
+            <Segmented
+              label="Align"
+              value={block.align ?? (block.type === "value" ? "spread" : "start")}
+              options={[...(block.type === "value" ? [{ value: "spread", label: "Spread" }] : []), ...TEXT_ALIGNS]}
+              onChange={(v) => set({ align: v === "spread" || (block.type === "label" && v === "start") ? undefined : v })}
+            />
+          </Field>
+        )}
+        {block.type === "label" && (
+          <Field label="Tone">
+            <Segmented label="Tone" value={block.tone ?? "fg"} options={[{ value: "fg", label: "Text" }, { value: "muted", label: "Muted" }, { value: "accent", label: "Accent" }]} onChange={(v) => set({ tone: v === "fg" ? undefined : v })} />
+          </Field>
+        )}
+        <StyleRows block={block} root={path.length === 0} set={set} drawn={props.drawnOpacity} />
+          {path.length > 0 && <MotionRow block={block} onPick={(v) => set({ motion: v })} onClear={() => set({ motion: undefined })} />}
+        </Fold>
+      )}
+      {(block.type === "card" || block.type === "row" || block.type === "grid" || path.length > 0) && (
+        <Fold storeKey="block:layout" title="Layout">
+        {/* the free layout: a card's, a row's or a grid's blocks each at their own box (a flow's own fields go while it is on) */}
+        <FreeRows recipe={recipe} path={path} onChange={onChange} />
+          {path.length > 0 && (
+            <>
+              <AreaRows recipe={recipe} path={path} onChange={onChange} />
+              <BoxRows recipe={recipe} path={path} onChange={onChange} />
+              <BackgroundRows recipe={recipe} path={path} onChange={onChange} />
+              <FillRows recipe={recipe} path={path} onChange={onChange} />
+              {/* a grid's cells are all one size: no share there; a background fills its container */}
+              {inGrid || block.background || block.box ? null : ownLine(recipe, path, block) ? (
+                <Field label="Share of its row" hint="In a column a line of text takes its own height; a share makes it take that part of the column instead">
+                  <NumberInput label="Share of its row" value={block.grow} placeholder="Own" min={0} max={12} step={0.1} onChange={(v) => set({ grow: v })} />
+                </Field>
+              ) : (
+                <Field label="Share of its row">
+                  <NumberInput label="Share of its row" value={block.grow ?? 1} min={0} max={12} step={0.1} onChange={(v) => set({ grow: v === 1 ? undefined : v })} />
+                </Field>
+              )}
+            </>
+          )}
+        </Fold>
+      )}
       {path.length > 0 && (
-        <>
-          <AreaRows recipe={recipe} path={path} onChange={onChange} />
-          <BoxRows recipe={recipe} path={path} onChange={onChange} />
-          <BackgroundRows recipe={recipe} path={path} onChange={onChange} />
-          <Heading>When it shows</Heading>
+        <Fold storeKey="block:shows" title="Shows when">
           <WhenRows recipe={recipe} path={path} block={block} onChange={onChange} />
           <ReadingRows recipe={recipe} path={path} block={block} rows={rows} onChange={onChange} />
-          <MotionRow block={block} onPick={(v) => set({ motion: v })} onClear={() => set({ motion: undefined })} />
-          <FillRows recipe={recipe} path={path} onChange={onChange} />
-          {/* a grid's cells are all one size: no share there; a background fills its container */}
-          {inGrid || block.background || block.box ? null : ownLine(recipe, path, block) ? (
-            <Field label="Share of its row" hint="In a column a line of text takes its own height; a share makes it take that part of the column instead">
-              <NumberInput label="Share of its row" value={block.grow} placeholder="Own" min={0} max={12} step={0.1} onChange={(v) => set({ grow: v })} />
-            </Field>
-          ) : (
-            <Field label="Share of its row">
-              <NumberInput label="Share of its row" value={block.grow ?? 1} min={0} max={12} step={0.1} onChange={(v) => set({ grow: v === 1 ? undefined : v })} />
-            </Field>
-          )}
+        </Fold>
+      )}
+      {block.type === "card" && path.length === 0 && (
+        <>
+          <Fold storeKey="block:details" title="Details">
+            <DetailRows recipe={recipe} next={props.nextVersion} onChange={onChange} />
+          </Fold>
+          <Fold storeKey="block:sizes" title="Sizes">
+            <SizeRows recipe={recipe} onChange={onChange} />
+          </Fold>
         </>
       )}
-      <p className="mt-3 text-caption leading-snug text-ui-3">Colours come from the screen's theme, so the widget matches any theme or pack</p>
+      <ContextTip text="Colours come from the screen's theme, so the widget matches any theme or pack. Duplicate and Delete are in the layer menu, and on Ctrl+D and Delete." storageKey={BLOCK_TIP_KEY} />
     </div>
   );
 }
