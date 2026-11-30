@@ -8,7 +8,7 @@ export interface StudioHelpState {
   /** The section the keyboard focus is in (`data-help-section`, a help hash): F1 opens its own heading. */
   section?: string | null;
   /** The view on screen (`StudioMode`); `infopanel` is Edit with an InfoPanel canvas open (a Free page or a free area). */
-  view: "design" | "sources" | "library" | "widgets" | "gauges" | "infopanel" | "theme" | "alerts" | "screens";
+  view: "design" | "sources" | "library" | "widgets" | "gauges" | "infopanel" | "theme" | "alerts" | "screens" | "marketplace";
   /** The kind of the primary selected zone (Design only). */
   zone: "widget" | "panel" | "canvas" | "blank" | null;
 }
@@ -32,6 +32,8 @@ export function studioHelpTarget({ dialog, section, view, zone }: StudioHelpStat
       return { article: "island-alerts" };
     case "screens":
       return { article: "profiles" };
+    case "marketplace":
+      return { article: "marketplace" };
   }
   if (zone === "widget") return { article: "widget-settings" };
   if (zone === "panel") return { article: "panels" };

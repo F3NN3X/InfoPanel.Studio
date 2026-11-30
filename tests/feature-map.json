@@ -538,6 +538,13 @@
       "checks": ["cargo-package", "cargo-server"]
     },
     {
+      "id": "marketplace",
+      "summary": "The studio's Marketplace page (Phase 7): Themely's catalog as the server verified it, installs and updates with their permission sheet, the Themely sign-in for paid packages, and the Developer section that tests a local package folder in place.",
+      "paths": ["src/components/marketplace/**", "docs/publishing-packages.md"],
+      "tests": ["tests/components/marketplace/**"],
+      "checks": ["typecheck", "unit"]
+    },
+    {
       "id": "scripted-widgets",
       "critical": true,
       "summary": "Scripted widgets: a package's widget.js in the shared QuickJS worker, its checked UI tree drawn with the kit, and the widget bench (tools/bench/widgets.mjs) that gates it against the built-in widgets.",
