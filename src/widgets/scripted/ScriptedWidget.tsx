@@ -20,7 +20,7 @@ export interface ScriptedOwnProps {
   icon?: string;
   /** The sensor key prefixes the manifest's `reads` declare: nothing else reaches the guest. */
   reads: readonly string[];
-  settings: Record<string, string | number | boolean>;
+  settings: Record<string, string | number | boolean | string[]>;
 }
 
 export type ScriptedWidgetProps = ShellProps & ScriptedOwnProps;

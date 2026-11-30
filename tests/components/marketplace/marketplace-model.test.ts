@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Listing } from "@/components/marketplace/marketplace-api";
-import { agoText, countText, filterListings, grantText, isWideGrant, listingState, localTrust, popularIds, priceText, ratingScore, sizeText, updateCount } from "@/components/marketplace/marketplace-model";
+import { agoText, countText, filterListings, originOf, grantText, isWideGrant, listingState, localTrust, popularIds, priceText, ratingScore, sizeText, updateCount } from "@/components/marketplace/marketplace-model";
 import { packageItem } from "@/components/studio/recipe-item";
 import type { PackageInfo } from "@/widgets/scripted/packages";
 
@@ -154,3 +154,17 @@ describe("local packages", () => {
     expect(packageItem(pkg({ kind: "theme" }))).toBeUndefined();
   });
 });
+
+describe("where an installed package comes from", () => {
+  it("says it in one label", () => {
+    const p = (trust: string, origin: "import" | "unpacked" = "import", signer: string | null = null) => ({ id: "plugin.a.b", origin, trust: { state: trust, signer, reason: null } }) as PackageInfo;
+    expect(originOf(p("verified")).label).toBe("From Themely, reviewed");
+    expect(originOf(p("checked")).label).toBe("From Themely");
+    expect(originOf(p("signed", "import", "alice")).label).toBe("Signed by alice");
+    expect(originOf(p("unverified")).label).toBe("Unsigned file");
+    expect(originOf(p("unverified", "unpacked")).label).toBe("Local folder");
+    expect(originOf(p("revoked")).tone).toBe("danger");
+    expect(originOf({ ...p("verified"), problems: ["bad"] }).label).toBe("Refused");
+  });
+});
+

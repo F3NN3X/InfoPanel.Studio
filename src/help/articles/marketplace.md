@@ -8,7 +8,7 @@ verified: 1.4.0-beta.3
 
 Find widgets and themes other people made on Themely, install them in one click, keep them up to date, and test your own packages before you publish them.
 
-Open **Marketplace** in the sidebar (on a phone it is under **More**). The page has two sections, **Browse** and **Developer**, and **Sign in to Themely** at the end of its bar.
+Open **Marketplace** in the sidebar (on a phone it is under **More**). The page has three sections, **Browse**, **Installed** and **Developer**, and **Sign in to Themely** at the end of its bar.
 
 ## Browse
 
@@ -33,6 +33,12 @@ The app downloads the file from Themely, checks it against the catalog, checks T
 **Remove** uninstalls a package. Any screen that used a widget from it shows an empty card where it was.
 
 An installed **theme** is on the **Theme** page under **Yours**, marked **From Themely**, and applies like any other theme: to a screen, a page or a widget (see [Themes](themes)). Removing it there, or here, puts what wore it back on Classic.
+
+## Installed
+
+**Installed** lists every package on this computer: from Themely, from a file, and folders you are testing. Each says where it came from (**From Themely**, **Signed by …**, **Unsigned file**, **Local folder**) or why it is off (**Changed since signed**, **Pulled**, **Refused**), and what it can do. **Add to screen** places a widget; **Remove** uninstalls it.
+
+**Install from file…** takes a package `.zip`. The app checks it first and shows what it is, who signed it and what it can do, before anything is installed; a file that replaces an installed version lists only what the new one adds. Install it only if you trust where it came from when nobody signed it.
 
 ## Updates
 

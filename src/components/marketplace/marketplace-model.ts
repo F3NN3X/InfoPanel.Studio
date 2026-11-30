@@ -202,3 +202,24 @@ export function localTrust(p: PackageInfo): { label: string; tone: StatusTone; n
     return { ...t, note: "A file changed after package.minisig was written: sign it again (tools/packages/sign.mjs), or delete package.minisig while you work." };
   return { ...t, note: p.trust?.reason ?? undefined };
 }
+
+/** Where an installed package comes from and how far it is trusted, as one label (the Installed section's badge). */
+export function originOf(p: PackageInfo): { label: string; tone: StatusTone } {
+  if (p.problems?.length) return { label: "Refused", tone: "danger" };
+  if (p.origin === "unpacked") return { label: "Local folder", tone: "neutral" };
+  switch (p.trust?.state) {
+    case "verified":
+      return { label: "From Themely, reviewed", tone: "ok" };
+    case "checked":
+      return { label: "From Themely", tone: "ok" };
+    case "signed":
+      return { label: `Signed by ${p.trust.signer ?? "a publisher"}`, tone: "neutral" };
+    case "modified":
+      return { label: "Changed since signed", tone: "danger" };
+    case "revoked":
+      return { label: "Pulled", tone: "danger" };
+    default:
+      return { label: "Unsigned file", tone: "warn" };
+  }
+}
+

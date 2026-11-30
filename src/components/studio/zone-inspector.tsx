@@ -14,6 +14,7 @@ import { isLocked, type SectionId } from "@/lib/theme-model";
 import { convertKind, withPanelField } from "@/lib/panel-model";
 import type { Appearance } from "@/lib/style-resolve";
 import { modules } from "@/modules";
+import { isPackageId, recipeModule, useModulesVersion } from "@/widgets/recipe/resolve";
 import { settingKeys, type ModuleSettings } from "@/modules/types";
 import type { SheetCard } from "./category-sheet";
 import { BoundData } from "./inspector/bound-data";
@@ -222,7 +223,12 @@ export function ZoneInspector({
   const catalog = useSensorCatalog();
   const data = useZoneData(profile);
   const builtinMap = useWidgetPresets();
-  const mod = modules.find((m) => m.id === zone.module);
+  // a recipe, code widget or package learns its rows late: draw again when it does, and ask a package for its manifest now
+  useModulesVersion();
+  useEffect(() => {
+    if (isPackageId(zone.module)) void import("@/widgets/scripted/package-settings").then((m) => m.learnPackage(zone.module));
+  }, [zone.module]);
+  const mod = modules.find((m) => m.id === zone.module) ?? recipeModule(zone.module);
   const blank = zone.module === BLANK_MODULE;
   const defs = zoneDefs(zone);
   const styleKeys = new Set(defs.flatMap(settingKeys));

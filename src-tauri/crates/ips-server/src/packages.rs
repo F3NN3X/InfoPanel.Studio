@@ -6,7 +6,9 @@
 // GET    /api/packages                 list: id, kind, title, version, size, origin (`import`, `unpacked`), manifestSha256,
 //                                      grants, trust ({ state, signer, reason }), the manifest; a package that no longer passes
 //                                      is listed with its `problems`, and its files are not served
-// POST   /api/packages                 install: `{ "zip": "<base64>" }` or `{ "files": [{ "path", "data" }] }`
+// POST   /api/packages                 install: `{ "zip": "<base64>" }` or `{ "files": [{ "path", "data" }] }`; with `?check=1`
+//                                      only checked (the install sheet): the same view, `checkOnly`, and what is installed under
+//                                      that id now (`installed`: origin, version, grants), with nothing written
 // POST   /api/packages/unpacked        load unpacked: `{ "path": "<folder>" }` (served in place, read again on every request)
 // DELETE /api/packages/<id>            remove an installed package, or forget an unpacked folder
 // GET    /api/packages/<id>/<file>     one file, typed by its extension, `nosniff`, a CSP that allows nothing
@@ -456,6 +458,16 @@ async fn handle_install(app: &App, mut req: Req) -> std::io::Result<Response<Bod
     let trust = evaluate(&files, &report, &ring);
     if trust.state.refused() {
         return Ok(refused(422, &[format!("refused: {}", trust.reason.clone().unwrap_or_default())]));
+    }
+    // `?check=1`: the install sheet's question, answered without installing: what the package is, asks for and who signed it
+    if req.query("check").is_some() {
+        let id = report.manifest.id.clone();
+        let now = p.find(&id, &ring).and_then(|(origin, found)| found.ok().map(|(_, r, _)| (origin, r)));
+        let mut view = view(&id, "import", &Ok((files, report, trust)));
+        view["checkOnly"] = json!(true);
+        view["installed"] =
+            now.map_or(Value::Null, |(origin, r)| json!({ "origin": origin, "version": r.manifest.version, "grants": r.grants }));
+        return Ok(http::json(200, &view));
     }
     if let Err((status, message)) = p.install(&files, &report, &trust, &ring)? {
         return Ok(refused(status, &[message]));

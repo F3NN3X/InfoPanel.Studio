@@ -294,3 +294,26 @@ async fn an_unpacked_folder_is_served_in_place_and_forgotten() {
     assert!(folder.path().join("widget.js").exists(), "forgetting a folder never deletes it");
     s.stop().await;
 }
+
+#[tokio::test]
+async fn a_check_only_install_answers_the_install_sheet_and_writes_nothing() {
+    let s = start().await;
+    let body = body_of(&files_of(&fixture("signed")));
+    let checked = send(s.port, "POST", "/api/packages?check=1", &WRITE, &body).await;
+    assert_eq!(checked.status, 200, "{}", checked.text());
+    let v: Value = serde_json::from_slice(&checked.body).unwrap();
+    assert_eq!((v["checkOnly"].as_bool(), v["installed"].is_null()), (Some(true), true), "{v}");
+    assert!(v["grants"].is_array() && v["trust"]["state"].is_string(), "{v}");
+    assert!(list(&s).await.is_empty(), "a check installs nothing");
+    assert_eq!(
+        send(s.port, "POST", "/api/packages?check=1", &[("Content-Type", "application/json")], &body).await.status,
+        403,
+        "it is a write"
+    );
+
+    assert_eq!(send(s.port, "POST", "/api/packages", &WRITE, &body).await.status, 200);
+    let again: Value = serde_json::from_slice(&send(s.port, "POST", "/api/packages?check=1", &WRITE, &body).await.body).unwrap();
+    assert_eq!(again["installed"]["origin"], "import", "what is installed under the id now: {again}");
+    assert_eq!(again["installed"]["version"], v["version"]);
+    s.stop().await;
+}

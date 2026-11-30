@@ -16,6 +16,7 @@ import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { packages, widgetManifest } from "@/widgets/scripted/packages";
 import { DeveloperPanel } from "./developer-panel";
+import { InstalledPanel } from "./installed-panel";
 import {
   checkUpdates,
   details,
@@ -50,7 +51,7 @@ import {
 } from "./marketplace-model";
 import { SignInDialog, useThemelyAccount } from "./signin-dialog";
 
-type Tab = "browse" | "developer";
+type Tab = "browse" | "installed" | "developer";
 type Layout = "list" | "grid";
 
 /** The list or grid choice and the sort: this viewer's own, remembered in this browser (and fine without it). */
@@ -249,6 +250,7 @@ export default function MarketplacePage({ bridge, onShowEdit }: MarketplacePageP
           onChange={setTab}
           options={[
             { value: "browse", label: "Browse" },
+            { value: "installed", label: "Installed" },
             { value: "developer", label: "Developer" },
           ]}
         />
@@ -264,6 +266,10 @@ export default function MarketplacePage({ bridge, onShowEdit }: MarketplacePageP
       {tab === "developer" ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
           <DeveloperPanel onAdd={addToScreen} toast={toast} />
+        </div>
+      ) : tab === "installed" ? (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <InstalledPanel onAdd={addToScreen} toast={toast} />
         </div>
       ) : !view?.configured && !loading ? (
         <Empty title="The marketplace isn't set up in this build" body="This build has no Themely key pinned, so it can't verify Themely's catalog. Test your own packages under Developer." />
