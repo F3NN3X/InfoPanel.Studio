@@ -1,0 +1,90 @@
+// A scripted widget's placement: mounts it in the shared guest (host.ts), sends it the readings its manifest's `reads` cover and
+// the shell's box, and draws the tree that comes back with the kit (render.tsx), inside the kit's own shell.
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { Empty, shell, Widget, type ShellProps } from "../kit";
+import { scriptedHost, type Shown } from "./host";
+import type { Box } from "./protocol";
+import { ScriptedBody } from "./render";
+
+export interface ScriptedOwnProps {
+  /** The widget kind: the package id. */
+  kind: string;
+  /** The kind's `widget.js`: its guest starts with the kind's first placement and is shared by the rest. */
+  source: string;
+  /** The package's `title` and icon, until the widget names its own. */
+  name: string;
+  icon?: string;
+  /** The sensor key prefixes the manifest's `reads` declare: nothing else reaches the guest. */
+  reads: readonly string[];
+  settings: Record<string, string | number | boolean>;
+}
+
+export type ScriptedWidgetProps = ShellProps & ScriptedOwnProps;
+
+const LOADING: Shown = { state: "loading" };
+
+function useShown(id: string | null): Shown {
+  return useSyncExternalStore(
+    (l) => (id ? scriptedHost.subscribe(id, l) : () => {}),
+    () => (id ? scriptedHost.shown(id) : LOADING),
+    () => LOADING,
+  );
+}
+
+/** Reports the box the shell gives its content (when it draws content: a compact readout draws none). */
+function BoxReport({ box, onBox }: { box: Box; onBox: (b: Box) => void }) {
+  useEffect(() => onBox(box), [box.size, box.w, box.h]);
+  return null;
+}
+
+export default function ScriptedWidget(p: ScriptedWidgetProps) {
+  const [id, setId] = useState<string | null>(null);
+  const [box, setBox] = useState<Box | undefined>(undefined);
+  const settingsKey = JSON.stringify(p.settings);
+  useEffect(() => {
+    scriptedHost.load(p.kind, p.source);
+    const placement = scriptedHost.mount(p.kind, p.settings);
+    setId(placement);
+    return () => scriptedHost.unmount(placement);
+    // a placement is remounted when its kind changes; settings changes go with the next update
+  }, [p.kind]);
+  useEffect(() => {
+    if (id) scriptedHost.update(id, {}, undefined, JSON.parse(settingsKey));
+  }, [id, settingsKey]);
+  const data = useMemo(() => {
+    const out: Record<string, string> = {};
+    const d = p.data ?? {};
+    for (const key in d) {
+      if (!p.reads.some((r) => key.startsWith(r))) continue;
+      const v = d[key];
+      out[key] = typeof v === "string" ? v : v.value;
+    }
+    return out;
+  }, [p.data, p.reads]);
+  // The readings go to the guest whether or not the shell draws content: in a small box it shows the tree's compact readout.
+  useEffect(() => {
+    if (id) scriptedHost.update(id, data, box);
+  }, [id, data, box]);
+  const shown = useShown(id);
+  const title = shown.state === "tree" ? (shown.tree.title ?? p.name) : p.name;
+  const c = shown.state === "tree" ? shown.tree.compact : undefined;
+  const compact = c && { label: c.label, value: c.value, unit: c.unit, sub: c.sub, t: c.tone, hist: c.hist, min: c.min, max: c.max };
+  const onBox = useCallback((b: Box) => setBox((old) => (old && old.size === b.size && old.w === b.w && old.h === b.h ? old : b)), []);
+  return (
+    <>
+      {shown.state === "tree" && <i hidden data-scripted-ready />}
+      <Widget {...shell(p)} title={p.title ?? title} icon={p.icon ?? "widgets"} compact={compact}>
+        {({ size, w, h }) => (
+          <>
+            <BoxReport box={{ size, w, h }} onBox={onBox} />
+            {shown.state === "tree" ? (
+              <ScriptedBody body={shown.tree.body} />
+            ) : shown.state === "fault" ? (
+              <Empty icon="error" label="This widget stopped" hint={shown.message} />
+            ) : null}
+          </>
+        )}
+      </Widget>
+    </>
+  );
+}
