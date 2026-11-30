@@ -517,9 +517,8 @@ impl AgentUsage {
 mod tests {
     use super::*;
     use crate::json::stringify;
-    use chrono_tz::Europe::Oslo;
 
-    const ZONE: LocalZone = LocalZone::Pinned(Oslo);
+    const ZONE: LocalZone = LocalZone::Pinned("Europe/Oslo");
     /// 2026-10-15 12:00 in Oslo.
     const NOW: f64 = 1_792_058_400_000.0;
 

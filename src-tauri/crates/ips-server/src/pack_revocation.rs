@@ -59,8 +59,8 @@ pub fn parse(text: &str, themely: &Key) -> Result<List, String> {
     let expires = list
         .get("expires")
         .and_then(Value::as_str)
-        .and_then(|e| chrono::DateTime::parse_from_rfc3339(e).ok())
-        .map(|e| e.timestamp_millis())
+        .and_then(|e| e.parse::<jiff::Timestamp>().ok())
+        .map(|e| e.as_millisecond())
         .ok_or("the list has no expiry")?;
     let keys = list
         .get("keys")

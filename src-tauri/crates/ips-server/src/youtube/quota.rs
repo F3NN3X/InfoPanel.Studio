@@ -2,22 +2,23 @@
 // memory (a restart starts the count again) and, when Google says the day is used up, stop until the next midnight there.
 // Every function takes the time, so a test holds the clock.
 
-use chrono::TimeZone;
-use chrono_tz::America::Los_Angeles;
+use jiff::tz::TimeZone;
+use jiff::Timestamp;
 
 /// A Google project's units per day.
 pub const DAILY_UNITS: u64 = 10_000;
 
 /// The next midnight in America/Los_Angeles after `now_ms`, in ms since the epoch.
 pub fn next_reset(now_ms: i64) -> i64 {
-    let Some(now) = chrono::DateTime::from_timestamp_millis(now_ms) else {
-        return now_ms + 24 * 3600 * 1000;
-    };
-    let today = now.with_timezone(&Los_Angeles).date_naive();
-    let midnight = today.succ_opt().and_then(|day| day.and_hms_opt(0, 0, 0));
-    midnight
-        .and_then(|local| Los_Angeles.from_local_datetime(&local).earliest())
-        .map_or(now_ms + 24 * 3600 * 1000, |at| at.timestamp_millis())
+    let fallback = now_ms + 24 * 3600 * 1000;
+    let Ok(now) = Timestamp::from_millisecond(now_ms) else { return fallback };
+    let Ok(los_angeles) = TimeZone::get("America/Los_Angeles") else { return fallback };
+    los_angeles
+        .to_datetime(now)
+        .date()
+        .tomorrow()
+        .and_then(|day| day.to_zoned_datetime(los_angeles))
+        .map_or(fallback, |at| at.timestamp().as_millisecond())
 }
 
 #[derive(Debug, Default)]

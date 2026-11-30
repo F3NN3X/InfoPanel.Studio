@@ -200,7 +200,7 @@ mod tests {
 
     #[test]
     fn merges_the_feeds_occurrences_soonest_first_and_skips_a_broken_feed() {
-        let now = chrono::DateTime::parse_from_rfc3339("2026-10-15T08:00:00Z").unwrap().timestamp_millis();
+        let now = "2026-10-15T08:00:00Z".parse::<jiff::Timestamp>().unwrap().as_millisecond();
         let feeds = vec![
             ics("b", "20261015T120000Z", "Lunch"),
             "garbage".to_string(),

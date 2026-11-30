@@ -9,8 +9,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::OnceLock;
 
-use chrono::{Local, Offset, TimeZone};
-use chrono_tz::{Tz, TZ_VARIANTS};
+use jiff::tz::{self, TimeZone};
+use jiff::Timestamp;
 use serde_json::{json, Map, Value};
 
 use crate::js;
@@ -59,18 +59,18 @@ const MAX_STEPS: usize = 20_000;
 /// The largest INTERVAL taken as written (anything above is clamped, which keeps the date arithmetic in range).
 const MAX_INTERVAL: f64 = 100_000.0;
 
-/// The zone floating times and all-day dates are read in: the server's own, or a pinned one for tests.
+/// The zone floating times and all-day dates are read in: the server's own, or a pinned one (an IANA name) for tests.
 #[derive(Debug, Clone, Copy)]
 pub enum LocalZone {
     System,
-    Pinned(Tz),
+    Pinned(&'static str),
 }
 
 #[derive(Debug, Clone, PartialEq)]
 enum ZoneKind {
     /// The literal "UTC": the wall time as it is.
     Utc,
-    Named(Tz),
+    Named(TimeZone),
     /// A UTC offset written as the zone (`+01:00`), in seconds.
     Offset(i64),
 }
@@ -259,18 +259,15 @@ fn civil(ms: i64) -> Civil {
 }
 
 /// The offset from UTC of a named zone at an instant, ms.
-fn named_offset_ms(tz: Tz, utc_ms: i64) -> i64 {
-    let Some(at) = chrono::DateTime::from_timestamp_millis(utc_ms) else { return 0 };
-    i64::from(tz.offset_from_utc_datetime(&at.naive_utc()).fix().local_minus_utc()) * 1000
+fn named_offset_ms(tz: &TimeZone, utc_ms: i64) -> i64 {
+    let Ok(at) = Timestamp::from_millisecond(utc_ms) else { return 0 };
+    i64::from(tz.to_offset(at).seconds()) * 1000
 }
 
 fn local_offset_ms(local: LocalZone, utc_ms: i64) -> i64 {
     match local {
-        LocalZone::Pinned(tz) => named_offset_ms(tz, utc_ms),
-        LocalZone::System => {
-            let Some(at) = chrono::DateTime::from_timestamp_millis(utc_ms) else { return 0 };
-            i64::from(Local.offset_from_utc_datetime(&at.naive_utc()).fix().local_minus_utc()) * 1000
-        }
+        LocalZone::Pinned(name) => named_offset_ms(&TimeZone::get(name).unwrap_or(TimeZone::UTC), utc_ms),
+        LocalZone::System => named_offset_ms(&TimeZone::system(), utc_ms),
     }
 }
 
@@ -290,9 +287,9 @@ fn local_to_utc(wall: i64, offset_at: impl Fn(i64) -> i64) -> i64 {
 
 /* ---------------- zones ---------------- */
 
-fn tz_names() -> &'static HashMap<String, Tz> {
-    static NAMES: OnceLock<HashMap<String, Tz>> = OnceLock::new();
-    NAMES.get_or_init(|| TZ_VARIANTS.iter().map(|tz| (tz.name().to_ascii_lowercase(), *tz)).collect())
+fn tz_names() -> &'static HashMap<String, String> {
+    static NAMES: OnceLock<HashMap<String, String>> = OnceLock::new();
+    NAMES.get_or_init(|| tz::db().available().map(|name| (name.as_str().to_ascii_lowercase(), name.as_str().to_string())).collect())
 }
 
 /// `[+-]HH`, `[+-]HHMM` or `[+-]HH:MM` as a UTC offset in seconds.
@@ -321,7 +318,8 @@ fn resolve_zone(name: &str) -> Option<ZoneKind> {
     if let Some(offset) = parse_offset_zone(name) {
         return Some(ZoneKind::Offset(offset));
     }
-    tz_names().get(&name.to_ascii_lowercase()).map(|tz| ZoneKind::Named(*tz))
+    let canonical = tz_names().get(&name.to_ascii_lowercase())?;
+    TimeZone::get(canonical).ok().map(ZoneKind::Named)
 }
 
 /// A TZID as a zone, or `None` (then the time is read as the server's local time).
@@ -355,7 +353,7 @@ pub fn to_instant(wall: i64, zone: Option<&Zone>, local: LocalZone) -> i64 {
     };
     let offset = |utc: i64| match &zone.kind {
         ZoneKind::Utc => 0,
-        ZoneKind::Named(tz) => named_offset_ms(*tz, utc),
+        ZoneKind::Named(tz) => named_offset_ms(tz, utc),
         ZoneKind::Offset(seconds) => seconds * 1000,
     };
     if zone.kind == ZoneKind::Utc {
@@ -824,7 +822,7 @@ pub fn occurrences(events: &[Event], from: i64, to: i64, local: LocalZone) -> Ve
 mod tests {
     use super::*;
 
-    const OSLO: LocalZone = LocalZone::Pinned(chrono_tz::Europe::Oslo);
+    const OSLO: LocalZone = LocalZone::Pinned("Europe/Oslo");
 
     fn feed(events: &[&[&str]]) -> String {
         let mut lines = vec!["BEGIN:VCALENDAR".to_string(), "VERSION:2.0".to_string()];
@@ -838,7 +836,7 @@ mod tests {
     }
 
     fn at(iso: &str) -> i64 {
-        chrono::DateTime::parse_from_rfc3339(iso).unwrap().timestamp_millis()
+        iso.parse::<Timestamp>().unwrap().as_millisecond()
     }
 
     fn days(list: &[Occurrence]) -> Vec<String> {
