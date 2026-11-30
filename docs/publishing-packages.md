@@ -141,6 +141,9 @@ signing breaks the signature.
 
 ## 4. Submit
 
+From the app: **Marketplace › Developer**, on your folder, **Package for Themely…** checks it again, says whether it is signed,
+saves the ZIP and opens Themely's page to submit it. Or by hand:
+
 Either upload the ZIP in the author dashboard, or use the API with a **publish token** (`thm_pub_…`, from **Author settings ›
 Packages › API tokens**; it's shown once, and can only submit packages):
 

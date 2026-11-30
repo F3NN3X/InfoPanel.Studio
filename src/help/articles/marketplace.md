@@ -62,6 +62,7 @@ For authors. **Developer** loads a package folder (one with `widget.json` or `th
 
 - **Add to screen** places a widget on the screen you are editing. A theme folder is on the **Theme** page under **Yours**, as **Local folder (testing)**.
 - **Stop testing** forgets the folder. The folder itself stays as it is.
+- **Package for Themely…** says whether the folder is ready (it passes, it is signed with your publisher key), saves it as the ZIP Themely takes and opens Themely's page to submit it.
 - A folder with the same id as an installed package takes its place while you test it.
 - An unsigned folder runs, since it is yours. A signed one whose files changed after signing shows **Changed since signed** and stops running: sign it again, or delete `package.minisig` while you work.
 

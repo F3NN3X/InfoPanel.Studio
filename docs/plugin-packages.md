@@ -160,6 +160,10 @@ The 4a harness has no canvas node or theme switch yet; both come with Phase 4.
   folder's trust and problems, places its widget, and shows the sign, check and pack commands.
 - **The Add panel** now lists installed and unpacked widget packages with the other widgets (`recipe-item.ts`, `packageItem`).
 
+**Submitting from the app:** a folder under test has **Package for Themely…** (Marketplace › Developer): a checklist (it passes,
+it is signed, what it asks for, the publisher in its id), **Save ZIP** (`POST /api/packages/<id>/pack`: the folder as the check
+read it, from this computer only) and a link to Themely's Author settings › Packages, where the ZIP is submitted.
+
 **Not yet:** the revoke list stays off until `THEMELY_PACK_KEY` is set; the
 contract's "Changes needed" list ([themely-contract.md](themely-contract.md)) is Themely's mirrored document, and items 1, 3, 4
 and 5 of it are now done in the app.

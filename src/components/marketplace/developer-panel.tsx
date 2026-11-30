@@ -3,7 +3,9 @@
 // seconds (`watchUnpacked`), and a folder that stops passing shows its problems here. Nothing is copied or installed.
 import { useEffect, useState } from "react";
 import { Download, FolderOpen, Plus, RefreshCw, X } from "lucide-react";
-import { downloadExample, EXAMPLES } from "./examples";
+import { downloadExample, EXAMPLES, packFolder, saveZip, THEMELY_AUTHOR_PACKAGES } from "./examples";
+import { AlertDialogParts } from "@/components/ui/dialog";
+import { ExternalLink, Package } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { StatusChip } from "@/components/ui/status-chip";
@@ -29,6 +31,18 @@ export function DeveloperPanel({ onAdd, toast }: DeveloperPanelProps) {
   const [path, setPath] = useState("");
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
+  /** The folder whose Package for Themely… sheet is open, and what packing it gave. */
+  const [submitting, setSubmitting] = useState<PackageInfo | null>(null);
+  const [packed, setPacked] = useState<{ name: string; sha256: string } | { error: string } | null>(null);
+  const pack = async (p: PackageInfo) => {
+    try {
+      const done = await packFolder(p.id);
+      await saveZip(done.name, done.zip);
+      setPacked({ name: done.name, sha256: done.sha256 });
+    } catch (e) {
+      setPacked({ error: e instanceof Error ? e.message : String(e) });
+    }
+  };
 
   useEffect(() => {
     let live = true;
@@ -155,6 +169,11 @@ export function DeveloperPanel({ onAdd, toast }: DeveloperPanelProps) {
                     Add to screen
                   </Button>
                 )}
+                {!p.problems?.length && (
+                  <Button small variant="ghost" icon={<Package />} onClick={() => (setPacked(null), setSubmitting(p))}>
+                    Package for Themely…
+                  </Button>
+                )}
                 <Button small variant="ghost" icon={<X />} onClick={() => void forget(p)}>
                   Stop testing
                 </Button>
@@ -186,6 +205,53 @@ export function DeveloperPanel({ onAdd, toast }: DeveloperPanelProps) {
         })}
         {!local.length && <p className="text-caption text-ui-3">A loaded folder stays listed until you stop testing it, across restarts.</p>}
       </section>
+
+      <AlertDialogParts.Root open={!!submitting} onOpenChange={(o) => !o && setSubmitting(null)}>
+        {submitting && (
+          <AlertDialogParts.Content>
+            <AlertDialogParts.Title>Package {submitting.title ?? submitting.id} for Themely</AlertDialogParts.Title>
+            <AlertDialogParts.Description>
+              <span className="font-ui-mono">{submitting.id}</span> {submitting.version}
+            </AlertDialogParts.Description>
+            <ul className="space-y-1.5 text-caption text-ui-2" data-testid="submit-checklist">
+              <li className="text-ui-ok">It passes the checks Themely runs.</li>
+              {submitting.trust?.state === "signed" || submitting.trust?.state === "verified" || submitting.trust?.state === "checked" ? (
+                <li className="text-ui-ok">It carries a publisher signature{submitting.trust.signer ? ` (${submitting.trust.signer})` : ""}.</li>
+              ) : (
+                <li className="text-ui-warn">
+                  It isn't signed yet: Themely takes only packages signed with a key you registered. Sign it, then package it again:
+                  <code className="mt-1 block font-ui-mono text-micro text-ui-1">node tools/packages/sign.mjs &lt;folder&gt; --key &lt;you&gt;.key</code>
+                </li>
+              )}
+              <li>It asks for: {submitting.grants?.length ? submitting.grants.map(grantText).join(" · ") : "nothing beyond drawing on the screen"}.</li>
+              <li>Its id's publisher ({submitting.id.split(".")[1]}) must be the name you claimed on Themely.</li>
+            </ul>
+            {packed && "error" in packed && <p role="alert" className="text-caption text-ui-danger">{packed.error}</p>}
+            {packed && "name" in packed && (
+              <p className="text-caption text-ui-ok">
+                Saved {packed.name}
+                {packed.sha256 && <span className="block font-ui-mono text-micro text-ui-3">sha256 {packed.sha256}</span>}
+              </p>
+            )}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button small variant="ghost" onClick={() => setSubmitting(null)}>
+                Close
+              </Button>
+              <a
+                href={THEMELY_AUTHOR_PACKAGES}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-7 items-center gap-1.5 rounded-ui-sm px-2.5 text-body font-medium text-ui-2 hover:bg-ui-raised hover:text-ui-1"
+              >
+                <ExternalLink className="h-4 w-4" /> Open Themely
+              </a>
+              <Button small variant="primary" icon={<Package />} onClick={() => void pack(submitting)}>
+                Save ZIP
+              </Button>
+            </div>
+          </AlertDialogParts.Content>
+        )}
+      </AlertDialogParts.Root>
 
       <section className="space-y-2">
         <h3 className="text-body font-medium text-ui-1">Before you publish</h3>

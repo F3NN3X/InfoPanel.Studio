@@ -39,15 +39,37 @@ export async function exampleZip(e: Example): Promise<Uint8Array> {
   return writeZip(await exampleFiles(e));
 }
 
-/** Saves an example's ZIP: the desktop app's Save As, else a browser download. */
-export async function downloadExample(e: Example): Promise<void> {
-  const zip = await exampleZip(e);
-  if (isTauri() && (await saveBinaryFile(e.file, "zip", zip).then(() => true, () => false))) return;
+/** Saves a ZIP: the desktop app's Save As, else a browser download. */
+export async function saveZip(name: string, zip: Uint8Array): Promise<void> {
+  if (isTauri() && (await saveBinaryFile(name, "zip", zip).then(() => true, () => false))) return;
   const url = URL.createObjectURL(new Blob([zip.slice()], { type: "application/zip" }));
   const a = document.createElement("a");
   a.href = url;
-  a.download = e.file;
+  a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
+
+/** Saves an example's ZIP. */
+export const downloadExample = async (e: Example): Promise<void> => saveZip(e.file, await exampleZip(e));
+
+/** A folder under test packed as Themely takes it (`POST /api/packages/<id>/pack`): its ZIP, its file name and SHA-256. */
+export async function packFolder(id: string): Promise<{ zip: Uint8Array; name: string; sha256: string }> {
+  const res = await fetch(`/api/packages/${encodeURIComponent(id)}/pack`, { method: "POST", headers: { "X-Dashboard-Package": "1" } });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    let message = text || `HTTP ${res.status}`;
+    try {
+      message = (JSON.parse(text) as { error?: string }).error ?? message;
+    } catch {
+      // plain text
+    }
+    throw new Error(message);
+  }
+  const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? `${id}.zip`;
+  return { zip: new Uint8Array(await res.arrayBuffer()), name, sha256: res.headers.get("X-Package-SHA256") ?? "" };
+}
+
+/** Where an author submits a package on Themely. */
+export const THEMELY_AUTHOR_PACKAGES = "https://themely.dev/author/settings/packages";
 
