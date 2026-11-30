@@ -67,7 +67,7 @@ The work runs in phases; the full plan is kept outside the repository.
 | 4a | Prototype gate: a scripted widget measured against a built-in at 8, 24 and 48 placements | Passed (below) |
 | 4 | The scripted widget runtime, the package store (`/api/packages`), `plugin.*` placements, the example package and `infopanel.d.ts` | Done; the studio's console panel moves to Phase 6 |
 | 5 | Declarative HTTP data, connections and credentials, connectors | Partly in: connections and credentials, the `data` routes and `actions` (see [below](#phase-5-connections-and-api-keys)). Still to do: `login` auth, several connections per placement, the `images` grant, connectors |
-| 6 | Install sheet, updates, origins, `ext:` deprecation, recipes as packages; in the studio: Load unpacked, the widget's console and budget, manifest settings in the inspector, packages in the Add panel | In: the install sheet for files (`POST /api/packages?check=1`) and for Themely, updates, origin badges (Marketplace › Installed), `ext:` deprecation (a notice on the Widgets page, a conversion guide in [code-widgets.md](code-widgets.md)), Load unpacked, manifest settings in the inspector, packages in the Add panel. Still to do: recipes as packages, the studio's console and budget panel |
+| 6 | Install sheet, updates, origins, `ext:` deprecation, recipes as packages; in the studio: Load unpacked, the widget's console and budget, manifest settings in the inspector, packages in the Add panel | In: the install sheet for files (`POST /api/packages?check=1`) and for Themely, updates, origin badges (Marketplace › Installed), `ext:` deprecation (a notice on the Widgets page, a conversion guide in [code-widgets.md](code-widgets.md)), Load unpacked, manifest settings in the inspector, packages in the Add panel. Also in: recipes as packages (`view.recipe`) and the Console section (a package widget's console, faults and budget on its Data tab) |
 | 7 | Themely marketplace: catalog, installs, auto-updates, pulled versions, submissions | In (see [below](#phase-7-the-marketplace-in-the-app)). Themely's current key is pinned for testing and is to be rotated before release. Submissions are made on Themely |
 | 8 | Author guide and example packages | The guide is in ([publishing-packages.md](publishing-packages.md)); `widgets/example` is the one example so far |
 
@@ -198,6 +198,12 @@ and 5 of it are now done in the app.
   (`src/widgets/scripted/package-settings.ts`), learned when the package loads or when one is selected. The inspector now looks a
   module up among the ones made on demand (`recipeModule`) and draws again when one learns its rows (`useModulesVersion`), so a
   recipe's and a code widget's options show there too. A `multi` value is stored comma-separated and reaches the guest as a list.
+- **Recipes as packages.** A widget package whose `view.recipe` names a `recipe.json` (the declarative tier) is drawn by the recipe
+  renderer (`src/widgets/scripted/package-recipe.ts`): the recipe is checked with the recipe rules under a legacy manifest made
+  from it, its id `recipe:<publisher>-<name>` so it never takes a stored recipe's place, and its pictures come from the package
+  store. Its options are the inspector's rows, as a stored recipe's are. Stored `recipe:` widgets keep working as they are.
+- **Console.** A package widget's Data tab has a Console section: what its script wrote with `console`, why its guest stopped or its
+  stylesheet was left out, and its budget (the median and slowest step against the sandbox's 50 ms).
 - **`ext:` code widgets** show a notice on the Widgets page that they are being retired; [code-widgets.md](code-widgets.md) says how
   to convert one to a widget package.
 

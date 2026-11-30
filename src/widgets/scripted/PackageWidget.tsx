@@ -4,10 +4,13 @@
 // matter: it says so.
 //
 // The guest gets the manifest's setting defaults under the placement's own saved values.
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ModuleSettings } from "@/modules/types";
 import { Empty, shell, Widget, type ShellProps } from "../kit";
-import { learnReads, recipeModule } from "../recipe/resolve";
+import { recipeReads } from "../recipe/reads";
+import { learnReads, notifyModules, recipeModule } from "../recipe/resolve";
+import { learnSettings } from "../recipe/settings";
+import { loadPackageRecipe, type PackageRecipe } from "./package-recipe";
 import { guestSettings, learnManifest } from "./package-settings";
 import { type PackageInfo, packageBase, packages, subscribePackages, watchUnpacked, widgetManifest, widgetSources } from "./packages";
 import type { ActRequest, Sources } from "./protocol";
@@ -36,6 +39,9 @@ function usePackageInfo(id: string): PackageInfo | null | undefined {
 }
 
 const REFUSED = new Set(["modified", "revoked"]);
+
+/** The recipe renderer, for a recipe package: a chunk a script package never loads. */
+const RecipeView = lazy(() => import("../recipe/RecipeView"));
 
 export default function PackageWidget(p: PackageWidgetProps) {
   const info = usePackageInfo(p.pkg);
@@ -97,6 +103,28 @@ export default function PackageWidget(p: PackageWidgetProps) {
     [connection, p.pkg],
   );
 
+  // A recipe package (view.recipe, no script): its recipe, checked with the recipe rules and drawn by the recipe renderer.
+  const recipePath = manifest && !manifest.view.script ? manifest.view.recipe : undefined;
+  const [recipe, setRecipe] = useState<PackageRecipe>();
+  useEffect(() => {
+    if (!info || !manifest || !recipePath || info.problems || REFUSED.has(info.trust?.state ?? "")) return;
+    let live = true;
+    void loadPackageRecipe(info, manifest).then((r) => {
+      if (!live) return;
+      setRecipe(r);
+      // its reads and its options are the recipe's, as a stored recipe's are (recipe/store.ts)
+      learnReads(p.pkg, r.recipe ? recipeReads(r.recipe) : () => []);
+      const mod = recipeModule(p.pkg);
+      if (mod && r.recipe) {
+        learnSettings(mod, r.recipe);
+        notifyModules();
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [info, manifest, recipePath, p.pkg]);
+
   const problem =
     info === null
       ? "This widget's package isn't installed."
@@ -106,11 +134,20 @@ export default function PackageWidget(p: PackageWidgetProps) {
           ? `The package was refused: ${info.trust?.reason ?? info.trust?.state}`
           : info && !manifest
             ? "This package isn't a widget."
-            : manifest && !manifest.view.script
-              ? "Recipe packages arrive in a later release."
-              : sources && "error" in sources
+            : manifest && !manifest.view.script && !recipePath
+              ? "This package names neither a script nor a recipe."
+              : recipe && !recipe.recipe
+                ? `The recipe was refused: ${recipe.issues.find((i) => i.severity === "error")?.message ?? "it doesn't pass"}`
+                : sources && "error" in sources
                 ? sources.error
                 : undefined;
+  if (!problem && recipePath && recipe?.recipe) {
+    return (
+      <Suspense fallback={<Widget {...shell(p)} title={manifest?.title ?? p.pkg} icon="dashboard" />}>
+        <RecipeView {...p} recipe={recipe.recipe} images={recipe.images} />
+      </Suspense>
+    );
+  }
   if (problem || !manifest || !sources || "error" in sources) {
     return (
       <Widget {...shell(p)} title={manifest?.title ?? p.pkg} icon="dashboard">
