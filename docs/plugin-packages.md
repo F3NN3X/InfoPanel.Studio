@@ -65,9 +65,9 @@ The work runs in phases; the full plan is kept outside the repository.
 | 2 | Built-in widgets described by `widget.json`; the per-kind lists removed | Planned |
 | 3 | Built-in and user themes in the `theme.json` envelope; one trust evaluation | Planned |
 | 4a | Prototype gate: a scripted widget measured against a built-in at 8, 24 and 48 placements | Passed (below) |
-| 4 | The scripted widget runtime | Planned |
+| 4 | The scripted widget runtime, the package store (`/api/packages`), `plugin.*` placements, the example package and `infopanel.d.ts` | Done; the studio's console panel and Load unpacked button move to Phase 6 |
 | 5 | Declarative HTTP data, connections and credentials, connectors | Planned |
-| 6 | Install sheet, updates, origins, `ext:` deprecation, recipes as packages | Planned |
+| 6 | Install sheet, updates, origins, `ext:` deprecation, recipes as packages; in the studio: Load unpacked, the widget's console and budget, manifest settings in the inspector, packages in the Add panel | Planned |
 | 7 | Themely marketplace: catalog, installs, auto-updates, pulled versions, submissions | Planned; Themely's side is built in its own repository, to [its contract](themely-contract.md) |
 | 8 | Author guide and example packages | Planned |
 
@@ -109,3 +109,22 @@ Results on 2026-11-30: headless Chromium 159 on Linux, a 2560 × 720 viewport, t
 - theme-switch latency.
 
 The 4a harness has no canvas node or theme switch yet; both come with Phase 4.
+
+## Phase 4: what a widget package can do now
+
+- **Place it:** install a package (`POST /api/packages` with a ZIP or files), or load a folder unpacked (`POST /api/packages/unpacked`). Then place its id, `plugin.<publisher>.<name>`, on a screen.
+- **Edit it live:** an unpacked folder is served in place, and its placements reload about 2 s after a save.
+- **What it reads:** the server checks a package with `ips-package` on every list and file read. The widget sees only the readings its `reads` name.
+- **The author API:** `widget.define({ init, update, view, on, every, tick })` and `h()`. The full API is in `widgets/example/infopanel.d.ts`, and `widgets/example` shows most of it.
+- **What it can draw:**
+  - text, box, grid, metric, ring, bar, spark, stat, icon;
+  - package images;
+  - free markup;
+  - a canvas;
+  - button, toggle, slider, select (list or segmented) and input;
+  - its own scoped CSS, with animations.
+
+**Benchmark on Windows.** Build the bench with `VITE_WIDGET_BENCH=1 npx vite build --outDir dist-bench`. `tools/bench/widgets.mjs` reads CPU and memory from `/proc`, so on Windows drive the page by hand or from Playwright:
+- `?widget-bench&mode=builtin|scripted&n=48&hz=1` compares CPU Monitor with the scripted CPU widget.
+- `?widget-bench&mode=package&n=48&pkg=plugin.example.gpu-temps`, served by ips-server with the example loaded unpacked, runs the full package path.
+- `window.__bench.switchPage()` times a page switch. `window.__bench.guestMs()` gives the guest's time per batch.
