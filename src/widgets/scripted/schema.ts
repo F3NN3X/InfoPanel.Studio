@@ -69,6 +69,8 @@ const NAME = /^[A-Za-z_$][A-Za-z0-9_$]{0,47}$/;
 const CLASSES = /^[a-z0-9_ -]{1,120}$/i;
 /** A path inside the package: no scheme, no `..`, no leading `/`. */
 const ASSET = /^(?![/\\])(?!.*\.\.)[A-Za-z0-9._/-]{1,200}\.(png|jpg|jpeg|webp|gif|svg)$/;
+/** A picture on the placement's connection (`source:<path>`): the server fetches it when the manifest's `images` allow the path. */
+const SOURCE_IMAGE = /^source:(?![/\\])(?!.*\.\.)(?!.*\/\/)[A-Za-z0-9._~/%?=&:-]{1,300}$/;
 
 class Refused extends Error {}
 
@@ -132,7 +134,7 @@ export function checkTree(answer: unknown): Tree | { refused: string } {
       case "icon":
         return typeof p.name === "string" && ICON.test(p.name) ? { t: "icon", name: p.name } : null;
       case "image":
-        return typeof p.src === "string" && ASSET.test(p.src) ? { t: "image", src: p.src, alt: text(p.alt), fit: oneOf(p.fit, ["contain", "cover"] as const) } : null;
+        return typeof p.src === "string" && (ASSET.test(p.src) || SOURCE_IMAGE.test(p.src)) ? { t: "image", src: p.src, alt: text(p.alt), fit: oneOf(p.fit, ["contain", "cover"] as const) } : null;
       case "html":
         if (typeof p.html !== "string") return null;
         if (p.html.length > TREE.html) throw new Refused(`markup is longer than ${TREE.html} characters`);

@@ -87,6 +87,15 @@ export default function PackageWidget(p: PackageWidgetProps) {
       clearInterval(timer);
     };
   }, [polled, p.pkg, connection, pace, pull, manifest]);
+  // `source:` pictures: through the image route, for a package that asks for the `images` permission
+  const pictures = !!connection && !!manifest?.images.length && !!info?.grants?.includes("permission:images");
+  const sourceImage = useMemo(
+    () =>
+      pictures
+        ? (path: string) => `/api/sources/${encodeURIComponent(p.pkg)}/image?connection=${encodeURIComponent(connection!)}&path=${encodeURIComponent(path)}`
+        : undefined,
+    [pictures, p.pkg, connection],
+  );
   const onAct = useCallback(
     (acts: ActRequest[]) => {
       if (!connection) return;
@@ -168,6 +177,7 @@ export default function PackageWidget(p: PackageWidgetProps) {
       reads={manifest.reads}
       settings={settings}
       sources={routes}
+      sourceImage={sourceImage}
       onAct={manifest.actions.length ? onAct : undefined}
     />
   );

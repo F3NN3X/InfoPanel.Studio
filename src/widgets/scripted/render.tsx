@@ -15,6 +15,8 @@ export interface DrawContext {
   send(handler: Handler, payload: EventPayload): void;
   scope: string;
   assetBase: string;
+  /** Where a `source:<path>` picture is asked for (the image route on the placement's connection), when there is one. */
+  sourceImage?: (path: string) => string;
 }
 
 const Ctx = createContext<DrawContext>({ send: () => {}, scope: "sw", assetBase: "/" });
@@ -168,7 +170,8 @@ function DrawNode({ n }: { n: Node }): ReactNode {
     case "icon":
       return <Icon name={n.name} />;
     case "image":
-      return <img src={ctx.assetBase + n.src} alt={n.alt ?? ""} draggable={false} className="min-h-0 min-w-0 max-h-full max-w-full" style={{ objectFit: n.fit ?? "contain" }} />;
+      if (n.src.startsWith("source:") && !ctx.sourceImage) return null;
+      return <img src={n.src.startsWith("source:") ? ctx.sourceImage!(n.src.slice(7)) : ctx.assetBase + n.src} alt={n.alt ?? ""} draggable={false} className="min-h-0 min-w-0 max-h-full max-w-full" style={{ objectFit: n.fit ?? "contain" }} />;
     case "html":
       return <Markup html={n.html} cls={n.cls} />;
     case "canvas":
