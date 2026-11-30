@@ -280,6 +280,13 @@ async fn an_unpacked_folder_is_served_in_place_and_forgotten() {
     let reply = send(s.port, "POST", "/api/packages/unpacked", &WRITE, &body).await;
     assert_eq!(reply.status, 200, "{}", reply.text());
     assert_eq!(list(&s).await[0]["origin"], "unpacked");
+    // packed for submitting: the folder's files as the check read them, a ZIP the checker reads back
+    let packed = send(s.port, "POST", &format!("/api/packages/{ID}/pack"), &WRITE, "").await;
+    assert_eq!((packed.status, packed.header("content-type")), (200, Some("application/zip")), "{}", packed.text());
+    let back = ips_package::archive::read_zip(&packed.body, &ips_package::archive::DEFAULT_LIMITS).unwrap();
+    assert_eq!(back.len(), files_of(&fixture("unsigned")).len());
+    assert_eq!(packed.header("x-package-sha256").map(str::to_string), Some(ips_package::sign::sha256_hex(&packed.body)));
+    assert_eq!(send(s.port, "POST", &format!("/api/packages/{ID}/pack"), &[], "").await.status, 403, "it is a write");
     std::fs::write(folder.path().join("widget.js"), "widget.define({ view: function () { return 'v2'; } });").unwrap();
     assert_eq!(
         get(s.port, &format!("/api/packages/{ID}/widget.js")).await.text(),

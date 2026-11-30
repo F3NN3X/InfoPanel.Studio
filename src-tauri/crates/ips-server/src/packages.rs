@@ -11,6 +11,7 @@
 //                                      that id now (`installed`: origin, version, grants), with nothing written
 // POST   /api/packages/unpacked        load unpacked: `{ "path": "<folder>" }` (served in place, read again on every request)
 // DELETE /api/packages/<id>            remove an installed package, or forget an unpacked folder
+// POST   /api/packages/<id>/pack       an unpacked folder as the ZIP Themely takes (from this computer only)
 // GET    /api/packages/<id>/<file>     one file, typed by its extension, `nosniff`, a CSP that allows nothing
 //
 // Writes need `X-Dashboard-Package: 1` and come from this computer unless ALLOW_REMOTE_UPLOAD=1; loading unpacked folders is from
@@ -560,6 +561,39 @@ fn handle_delete(app: &App, req: &Req, id: &str) -> std::io::Result<Response<Bod
     Ok(http::empty(204))
 }
 
+/// A folder under test packed as Themely takes it (Marketplace › Developer › Package for Themely): the same files the check read, in
+/// the format's ZIP (`archive::pack`), when it passes. From this computer only, and only for an unpacked folder: an installed
+/// package came from somewhere else and isn't the author's to submit.
+fn handle_pack(app: &App, req: &Req, id: &str) -> Response<Body> {
+    let p = &app.packages;
+    if let Some(refusal) = p.write_refusal(req) {
+        return http::text(403, refusal);
+    }
+    if !req.is_loopback() {
+        return http::text(403, "a folder is packed from this computer only");
+    }
+    let Some((origin, found)) = p.find(id, &ring_of(app)) else {
+        return http::empty(404);
+    };
+    if origin != "unpacked" {
+        return refused(409, &[format!("{id} isn't a folder under test: only those are packed for submitting")]);
+    }
+    let (files, report, _) = match found {
+        Ok(done) => done,
+        Err(problems) => return refused(422, &problems),
+    };
+    let zip = archive::pack(&files);
+    let name = format!("{}-{}.zip", id.split('.').skip(1).collect::<Vec<_>>().join("-"), report.manifest.version);
+    Response::builder()
+        .status(200)
+        .header("Content-Type", "application/zip")
+        .header("Content-Disposition", format!("attachment; filename=\"{name}\""))
+        .header("X-Package-SHA256", ips_package::sign::sha256_hex(&zip))
+        .header("Cache-Control", "no-store")
+        .body(Body::from(zip))
+        .unwrap_or_default()
+}
+
 /// One file of a package. The package is read and checked now: one that no longer passes, or whose trust is Modified or Revoked,
 /// serves nothing.
 fn serve_file(app: &App, req: &Req, id: &str, file: &str) -> Response<Body> {
@@ -609,6 +643,7 @@ pub async fn handle(app: &App, req: Req) -> std::io::Result<Response<Body>> {
     let id = id.to_string();
     match (&req.method, file) {
         (&Method::DELETE, None) => handle_delete(app, &req, &id),
+        (&Method::POST, Some("pack")) => Ok(handle_pack(app, &req, &id)),
         (&Method::GET | &Method::HEAD, Some(file)) => {
             let file = file.to_string();
             Ok(serve_file(app, &req, &id, &file))
