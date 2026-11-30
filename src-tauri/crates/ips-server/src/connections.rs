@@ -147,6 +147,70 @@ enum Auth {
     Query(String),
     /// The manifest's `login` object: where to sign in, with which fields, and how the session comes back.
     Login(Value),
+    /// Several headers, each a template with `{key}` and `{user}` (an API that wants its key id and secret apart).
+    Headers(Vec<(String, String)>),
+    /// Values from a JSON file of the user's (a sign-in another app keeps), read at each request and sent only to `origin`: each
+    /// header a template with `{/json/pointer}` into the file.
+    File {
+        path: String,
+        origin: String,
+        headers: Vec<(String, String)>,
+    },
+}
+
+/// The largest credentials file the `file` auth reads.
+const AUTH_FILE_MAX: u64 = 64 * 1024;
+
+/// `~/…` under the user's home (USERPROFILE on Windows, HOME elsewhere), as the `file` auth names it; nothing else is read.
+fn home_file(path: &str) -> Result<PathBuf, String> {
+    let rest = path.strip_prefix("~/").ok_or("the file auth reads a file under ~/ only")?;
+    if rest.split('/').any(|seg| seg.is_empty() || seg == "." || seg == "..") {
+        return Err("the file auth's path has an empty, . or .. part".into());
+    }
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).ok_or("there is no home folder to read from")?;
+    let mut out = PathBuf::from(home);
+    for seg in rest.split('/') {
+        out.push(seg);
+    }
+    Ok(out)
+}
+
+/// The JSON in the `file` auth's file: a regular file (not a link) of at most AUTH_FILE_MAX bytes.
+fn read_auth_file(path: &str) -> Result<Value, String> {
+    let file = home_file(path)?;
+    let meta = std::fs::symlink_metadata(&file).map_err(|_| format!("{path} isn't there: sign in with its app first"))?;
+    if !meta.is_file() || meta.len() > AUTH_FILE_MAX {
+        return Err(format!("{path} isn't a file of at most 64 KiB"));
+    }
+    let text = std::fs::read_to_string(&file).map_err(|e| format!("{path} can't be read: {e}"))?;
+    serde_json::from_str(&text).map_err(|_| format!("{path} isn't JSON"))
+}
+
+/// A header template filled from the file's JSON: each `{/pointer}` is the string (or number) there.
+fn fill_from_file(template: &str, json: &Value) -> Result<String, String> {
+    let mut out = String::new();
+    let mut rest = template;
+    while let Some(start) = rest.find("{/") {
+        let Some(end) = rest[start..].find('}') else { break };
+        let pointer = &rest[start + 1..start + end];
+        let value = match json.pointer(pointer) {
+            Some(Value::String(v)) if !v.is_empty() => v.clone(),
+            Some(Value::Number(n)) => n.to_string(),
+            _ => return Err(format!("the file has nothing at {pointer}: sign in with its app again")),
+        };
+        out.push_str(&rest[..start]);
+        out.push_str(&value);
+        rest = &rest[start + end + 1..];
+    }
+    out.push_str(rest);
+    Ok(out)
+}
+
+/// A `headers` auth's (or a `file` auth's) map, in the manifest's order.
+fn header_templates(v: Option<&Value>) -> Vec<(String, String)> {
+    v.and_then(Value::as_object)
+        .map(|o| o.iter().filter_map(|(k, v)| v.as_str().map(|t| (k.clone(), t.to_string()))).collect())
+        .unwrap_or_default()
 }
 
 fn auth_of(v: Option<&Value>) -> Auth {
@@ -159,6 +223,12 @@ fn auth_of(v: Option<&Value>) -> Auth {
         },
         Some(Value::Object(o)) if o.contains_key("query") => Auth::Query(o["query"].as_str().unwrap_or("").to_string()),
         Some(Value::Object(o)) if o.contains_key("login") => Auth::Login(o["login"].clone()),
+        Some(Value::Object(o)) if o.contains_key("headers") => Auth::Headers(header_templates(o.get("headers"))),
+        Some(Value::Object(o)) if o.contains_key("file") => Auth::File {
+            path: o["file"]["path"].as_str().unwrap_or("").to_string(),
+            origin: o["file"]["origin"].as_str().unwrap_or("").trim_end_matches('/').to_string(),
+            headers: header_templates(o["file"].get("headers")),
+        },
         _ => Auth::None,
     }
 }
@@ -452,10 +522,28 @@ impl Connections {
             Auth::Query(name) => {
                 url.query_pairs_mut().append_pair(name, &need(&key)?);
             }
+            Auth::Headers(list) => {
+                let k = need(&key)?;
+                for (name, format) in list {
+                    headers.push((name.clone(), format.replace("{key}", &k).replace("{user}", c.username.as_deref().unwrap_or(""))));
+                }
+            }
+            Auth::File { .. } => {}
         }
         // a string body goes as it is (a connector's form or text); anything else as JSON
         let text = body.map(|b| b.as_str().map_or_else(|| b.to_string(), str::to_string));
         let mut secrets: Vec<String> = key.iter().cloned().collect();
+        if let Auth::File { path, origin, headers: list } = &auth {
+            if url.origin().ascii_serialization() != *origin {
+                return Err((None, format!("this connection's sign-in goes to {origin} only")));
+            }
+            let json = read_auth_file(path).map_err(|e| (None, e))?;
+            for (name, template) in list {
+                let value = fill_from_file(template, &json).map_err(|e| (None, e))?;
+                secrets.extend(value.rsplit(' ').next().map(str::to_string));
+                headers.push((name.clone(), value));
+            }
+        }
         let got = if let Auth::Login(login) = &auth {
             let mut answer = None;
             for fresh in [false, true] {
@@ -531,6 +619,22 @@ impl Connections {
             Auth::Login(_) => {
                 let held = self.sessions.lock().unwrap_or_else(|e| e.into_inner()).get(&c.id).map(|(n, v, _)| (n.clone(), v.clone()));
                 headers.extend(held);
+            }
+            Auth::Headers(list) => {
+                let k = need()?;
+                for (name, format) in list {
+                    headers.push((name.clone(), format.replace("{key}", &k).replace("{user}", c.username.as_deref().unwrap_or(""))));
+                }
+            }
+            Auth::File { path, origin, headers: list } => {
+                let http = url.origin().ascii_serialization().replacen("wss://", "https://", 1).replacen("ws://", "http://", 1);
+                if http != *origin {
+                    return Err(format!("this connection's sign-in goes to {origin} only"));
+                }
+                let json = read_auth_file(path)?;
+                for (name, template) in list {
+                    headers.push((name.clone(), fill_from_file(template, &json)?));
+                }
             }
         }
         Ok((url, headers))
@@ -1043,6 +1147,14 @@ pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> 
             (&Method::GET, [package, image]) if image == "image" => {
                 Ok(handle_image(app, package, req.query("connection"), req.query("path")).await)
             }
+            // the connector's console lines and errors, for the widget's Console (newest last)
+            (&Method::GET, [package, log]) if log == "log" => {
+                let mut lines = app.connectors.log_of(package);
+                lines.sort_by(|a, b| a["at"].as_str().cmp(&b["at"].as_str()));
+                let mut reply = http::json(200, &json!({ "lines": lines }));
+                reply.headers_mut().insert("Cache-Control", axum::http::HeaderValue::from_static("no-store"));
+                Ok(reply)
+            }
             (&Method::POST, [package, kind, action]) if kind == "actions" => Ok(handle_action(app, package, action, &mut req).await),
             _ => Ok(http::empty(405)),
         };
@@ -1052,6 +1164,22 @@ pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_file_sign_in_reads_only_under_home_and_fills_pointers() {
+        assert!(home_file("/etc/passwd").is_err());
+        assert!(home_file("~/../x.json").is_err());
+        assert!(home_file("~/a//b.json").is_err());
+        assert!(home_file("~/.claude/.credentials.json").unwrap().ends_with(".credentials.json"));
+        let json = json!({ "claudeAiOauth": { "accessToken": "sk-ant-oat-123" }, "n": 7 });
+        assert_eq!(fill_from_file("Bearer {/claudeAiOauth/accessToken}", &json).unwrap(), "Bearer sk-ant-oat-123");
+        assert_eq!(fill_from_file("{/n}", &json).unwrap(), "7");
+        assert!(fill_from_file("Bearer {/missing}", &json).unwrap_err().contains("/missing"));
+        assert_eq!(
+            auth_of(Some(&json!({ "headers": { "A": "{user}", "B": "{key}" } }))),
+            Auth::Headers(vec![("A".into(), "{user}".into()), ("B".into(), "{key}".into())])
+        );
+    }
+
     use super::*;
 
     #[test]

@@ -72,6 +72,13 @@ pub enum Auth {
     Header(String),
     Query(String),
     Login(String),
+    /// Several headers from the key and username, by name.
+    Headers(Vec<String>),
+    /// A JSON file of the user's (another app's sign-in), sent to one origin only: its path and that origin.
+    File {
+        path: String,
+        origin: String,
+    },
 }
 
 impl Auth {
@@ -83,6 +90,8 @@ impl Auth {
             Auth::Header(h) => format!("header:{h}"),
             Auth::Query(q) => format!("query:{q}"),
             Auth::Login(p) => format!("login:{p}"),
+            Auth::Headers(h) => format!("headers:{}", h.join(",")),
+            Auth::File { path, origin } => format!("file:{path}@{origin}"),
         }
     }
 }
@@ -821,7 +830,7 @@ fn check_auth(p: &mut Problems, path: &str, value: &Value) -> Option<Auth> {
             "bearer" => Some(Auth::Bearer),
             "basic" => Some(Auth::Basic),
             _ => {
-                p.add(path, "must be none, bearer, basic, {header}, {query} or {login}");
+                p.add(path, "must be none, bearer, basic, {header}, {headers}, {query}, {login} or {file}");
                 None
             }
         },
@@ -880,11 +889,83 @@ fn check_auth(p: &mut Problems, path: &str, value: &Value) -> Option<Auth> {
             }
             Some(Auth::Login(route))
         }
+        Value::Object(o) if o.contains_key("headers") => {
+            object(p, path, value, &["headers"], &["headers"])?;
+            let names = check_header_map(
+                p,
+                &join(path, "headers"),
+                o.get("headers"),
+                |t| t.contains("{key}") || t.contains("{user}"),
+                "text with {key} or {user}",
+            )?;
+            Some(Auth::Headers(names))
+        }
+        Value::Object(o) if o.contains_key("file") => {
+            object(p, path, value, &["file"], &["file"])?;
+            let fp = join(path, "file");
+            let f = object(p, &fp, &o["file"], &["path", "origin", "headers"], &["path", "origin", "headers"])?;
+            let path_ok = |s: &str| {
+                s.len() <= 200
+                    && s.strip_prefix("~/").is_some_and(|rest| {
+                        rest.split('/').all(|seg| {
+                            !seg.is_empty()
+                                && seg != "."
+                                && seg != ".."
+                                && seg.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+                        })
+                    })
+            };
+            let file =
+                pattern(p, &join(&fp, "path"), f.get("path"), path_ok, "a file under the home folder, such as ~/.app/credentials.json");
+            let origin = pattern(
+                p,
+                &join(&fp, "origin"),
+                f.get("origin"),
+                |s| is_origin(s) && s.starts_with("https://"),
+                "an https origin such as https://api.example.com",
+            );
+            let pointers = |t: &str| t.contains("{/") && !t.contains("{key}") && !t.contains("{user}");
+            check_header_map(p, &join(&fp, "headers"), f.get("headers"), pointers, "text with a {/json/pointer} into the file")?;
+            Some(Auth::File { path: file?, origin: origin? })
+        }
         _ => {
-            p.add(path, "must be none, bearer, basic, {header}, {query} or {login}");
+            p.add(path, "must be none, bearer, basic, {header}, {headers}, {query}, {login} or {file}");
             None
         }
     }
+}
+
+/// A map of 1–4 header names to templates: the names, when every one is fine.
+fn check_header_map(
+    p: &mut Problems,
+    path: &str,
+    value: Option<&Value>,
+    template_ok: impl Fn(&str) -> bool,
+    rule: &str,
+) -> Option<Vec<String>> {
+    let reserved = ["host", "cookie", "content-length", "transfer-encoding", "connection", "upgrade", "te", "proxy-authorization"];
+    let Some(map) = value.and_then(Value::as_object).filter(|m| (1..=4).contains(&m.len())) else {
+        p.add(path, "must map 1–4 header names to their text");
+        return None;
+    };
+    let mut names = Vec::new();
+    let mut fine = true;
+    for (name, template) in map {
+        let name_ok = (1..=64).contains(&name.len())
+            && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            && !reserved.contains(&name.to_ascii_lowercase().as_str());
+        if !name_ok {
+            p.add(path, format!("{name}: must be a header name, not one the app sets itself"));
+            fine = false;
+        }
+        let ok = template.as_str().is_some_and(|t| t.len() <= 200 && !t.chars().any(char::is_control) && template_ok(t));
+        if !ok {
+            p.add(&join(path, name), format!("must be {rule}"));
+            fine = false;
+        }
+        names.push(name.clone());
+    }
+    fine.then_some(names)
 }
 
 fn check_setup(p: &mut Problems, path: &str, value: Option<&Value>) {
@@ -1200,6 +1281,35 @@ mod tests {
             e.contains(&"streams: needs the stream permission".to_string()) && e.contains(&"media: needs the media permission".to_string()),
             "{e:?}"
         );
+    }
+
+    #[test]
+    fn several_headers_and_a_local_sign_in_file_are_auth_forms() {
+        let ok = with(json!({ "sources": { "auth": "none", "types": [
+            { "id": "alpaca", "label": "Alpaca", "auth": { "headers": { "APCA-API-KEY-ID": "{user}", "APCA-API-SECRET-KEY": "{key}" } } },
+            { "id": "claude", "label": "Claude", "auth": { "file": { "path": "~/.claude/.credentials.json", "origin": "https://api.anthropic.com",
+                "headers": { "Authorization": "Bearer {/claudeAiOauth/accessToken}" } } } }
+        ] } }));
+        let m = widget(ok, &["widget.js"]).unwrap();
+        let grants = m.widget.unwrap().auths.iter().map(Auth::grant).collect::<Vec<_>>();
+        assert!(grants.contains(&"headers:APCA-API-KEY-ID,APCA-API-SECRET-KEY".to_string()), "{grants:?}");
+        assert!(grants.contains(&"file:~/.claude/.credentials.json@https://api.anthropic.com".to_string()), "{grants:?}");
+        let bad = with(json!({ "sources": { "auth": "none", "types": [
+            { "id": "a", "label": "A", "auth": { "headers": { "Cookie": "{key}", "X-Key": "plain" } } },
+            { "id": "b", "label": "B", "auth": { "file": { "path": "/etc/passwd", "origin": "http://x.example.com", "headers": { "Authorization": "{key}" } } } },
+            { "id": "c", "label": "C", "auth": { "file": { "path": "~/../secret.json", "origin": "https://x.example.com", "headers": { "X": "{/a}" } } } }
+        ] } }));
+        let e = widget(bad, &["widget.js"]).unwrap_err();
+        for expected in [
+            "sources.types[0].auth.headers: Cookie: must be a header name, not one the app sets itself",
+            "sources.types[0].auth.headers.X-Key: must be text with {key} or {user}",
+            "sources.types[1].auth.file.path: must be a file under the home folder, such as ~/.app/credentials.json",
+            "sources.types[1].auth.file.origin: must be an https origin such as https://api.example.com",
+            "sources.types[1].auth.file.headers.Authorization: must be text with a {/json/pointer} into the file",
+            "sources.types[2].auth.file.path: must be a file under the home folder, such as ~/.app/credentials.json",
+        ] {
+            assert!(e.contains(&expected.to_string()), "{expected} in {e:?}");
+        }
     }
 
     fn theme(manifest: Value, pack: Option<Value>, extra: &[&str]) -> Result<Manifest, Vec<String>> {

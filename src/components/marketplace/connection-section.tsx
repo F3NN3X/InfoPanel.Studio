@@ -46,8 +46,9 @@ export const deleteConnection = (id: string) =>
 export function needsUser(auth: unknown): boolean {
   if (auth === "basic") return true;
   if (auth && typeof auth === "object") {
-    const a = auth as { format?: unknown; login?: { fields?: Record<string, unknown> } };
+    const a = auth as { format?: unknown; login?: { fields?: Record<string, unknown> }; headers?: Record<string, unknown> };
     if (a.login) return Object.values(a.login.fields ?? {}).some((v) => typeof v === "string" && v.includes("{user}"));
+    if (a.headers) return Object.values(a.headers).some((v) => typeof v === "string" && v.includes("{user}"));
     return typeof a.format === "string" && a.format.includes("{user}");
   }
   return false;
@@ -56,7 +57,13 @@ export function needsUser(auth: unknown): boolean {
 /** The key field's name: a password for a sign-in, else an API key. */
 export const keyLabel = (auth: unknown): string => (auth && typeof auth === "object" && "login" in auth ? "Password" : "API key");
 /** Whether it needs a key at all. */
-export const needsKey = (auth: unknown): boolean => auth !== undefined && auth !== "none";
+export const needsKey = (auth: unknown): boolean => auth !== undefined && auth !== "none" && !fileAuth(auth);
+
+/** A `file` auth: the sign-in another app keeps in a file of the user's, sent to one origin only (no key to type). */
+export function fileAuth(auth: unknown): { path: string; origin: string } | undefined {
+  const f = auth && typeof auth === "object" ? (auth as { file?: { path?: unknown; origin?: unknown } }).file : undefined;
+  return f && typeof f.path === "string" && typeof f.origin === "string" ? { path: f.path, origin: f.origin } : undefined;
+}
 
 interface ConnectionSectionProps {
   /** The package id (the placement's module). */
@@ -122,7 +129,9 @@ export default function ConnectionSection({ pkg, value, onChange }: ConnectionSe
     setBusy(true);
     setStatus(null);
     try {
-      const body: Record<string, unknown> = { id: draft.id, package: pkg, type: draft.type, name: draft.name, address: draft.address, username: draft.username, ownCertificate: draft.ownCertificate };
+      // a file sign-in's address is its one origin
+      const address = fileAuth(auth(draft))?.origin ?? draft.address;
+      const body: Record<string, unknown> = { id: draft.id, package: pkg, type: draft.type, name: draft.name, address, username: draft.username, ownCertificate: draft.ownCertificate };
       if (draft.credential) body.credential = draft.credential;
       else if (draft.removeKey) body.credential = null;
       const saved = await saveConnection(body);
@@ -247,7 +256,14 @@ export default function ConnectionSection({ pkg, value, onChange }: ConnectionSe
           {types.length > 0 &&
             field("Kind", undefined, <SelectField aria-label="Kind" value={draft.type ?? ""} onChange={(e) => setDraft({ ...draft, type: e.target.value })} options={types.map((t) => ({ value: t.id, label: t.label }))} />)}
           {field("Name", setup.name, <Field aria-label="Connection name" value={draft.name} placeholder={setup.name?.placeholder ?? "Home lab"} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />)}
-          {field("Address", setup.address, <Field aria-label="Address" mono value={draft.address} placeholder={setup.address?.placeholder ?? "https://192.168.1.10:8006"} onChange={(e) => setDraft({ ...draft, address: e.target.value })} />)}
+          {fileAuth(auth(draft)) ? (
+            <p className="text-caption text-ui-2" data-testid="file-auth">
+              Reads the sign-in in <code className="font-ui-mono">{fileAuth(auth(draft))!.path}</code> on this computer and sends it to{" "}
+              <code className="font-ui-mono">{fileAuth(auth(draft))!.origin}</code> only. Nothing to type: sign in with that app.
+            </p>
+          ) : (
+            field("Address", setup.address, <Field aria-label="Address" mono value={draft.address} placeholder={setup.address?.placeholder ?? "https://192.168.1.10:8006"} onChange={(e) => setDraft({ ...draft, address: e.target.value })} />)
+          )}
           {(needsUser(auth(draft)) || setup.username) &&
             field("Username", setup.username, <Field aria-label="Username" mono value={draft.username} placeholder={setup.username?.placeholder} onChange={(e) => setDraft({ ...draft, username: e.target.value })} />)}
           {needsKey(auth(draft)) &&
