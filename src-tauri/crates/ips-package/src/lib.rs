@@ -4,6 +4,7 @@
 //! - [`archive`]: files from a ZIP or a folder, the archive rules, the deterministic `pack`.
 //! - [`manifest`]: `widget.json` and `theme.json`.
 //! - [`grants`]: what a package may do, as a set; its hash; what an update adds.
+//! - [`snmp`]: SNMP object identifiers, as `snmp.oids` names them.
 //! - [`sign`]: canonical JSON, minisign keys, the signed manifest, Themely's statement.
 //! - [`check`]: a whole package's check, and its trust state.
 //! - [`catalog`]: Themely's signed catalog.
@@ -14,6 +15,7 @@ pub mod check;
 pub mod grants;
 pub mod manifest;
 pub mod sign;
+pub mod snmp;
 
 pub use archive::{Files, Limits, DEFAULT_LIMITS};
 pub use check::{check, evaluate, Report, Ring, State, Trust};

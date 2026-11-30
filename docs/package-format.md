@@ -90,6 +90,8 @@ A ZIP holds the folder's contents at its root, or inside one top folder. The man
 | `images` | no | Up to 16 patterns the widget may load pictures from: a route on its connection (`api/covers/*.jpg`), or an `https://` URL on one of `connector.hosts` (`https://img.example.com/logos/*.png`). `*` matches within one path segment. Needs the `images` permission. |
 | `streams` | no | Up to 8 live streams on the connection, `{"id": "[a-z][a-z0-9-]{0,31}", "path", "transport"?: "http" \| "websocket"}`. `path` is a route with `{name}` placeholders, filled from the `video` node's query. `transport` is `http` when left out. Needs `sources` and the `stream` permission. |
 | `media` | no | Up to 16 patterns of files a `video` node may play: a route on the connection (`api/clips/*.mp4`), or an `https://` URL on one of `connector.hosts`. A route needs `sources`; a URL doesn't. Needs the `media` permission. |
+| `snmp` | no | `{"oids": [...]}`: 1–32 dotted OID subtrees of at least six arcs, such as `1.3.6.1.2.1.25`, that the connector may read ([SNMP devices](#snmp-devices)). Needs the `snmp` permission and `sources.protocol: "snmp"`. |
+| `displayName` | no | `{"serverField": "system.name"}`: the dot path (up to 6 names of `[A-Za-z0-9_-]`, 1–64 each) in the connector's emit where the server reports its own name. A connection's shown name is the user's name for it, else that field, else the address's host. Needs `sources`. |
 
 **Settings.** Each one is `{"id": "[a-z][a-zA-Z0-9]{0,31}", "label": 1–40 chars, "type", "default"?, "help"?: up to 240 chars}`, plus the fields of its type:
 
@@ -110,7 +112,7 @@ server (cameras, channels, teams) and offers them with `widget.offer(<setting id
 
 A setting may also carry `role`: `"place"` (the server's weather feed looks it up) or `"host"` (the ping feed probes it). These need the `weather` and `ping` permissions.
 
-**Sources.** `{"min": 0–4, "max": 1–20, "auth", "test"?: [path], "types"?: [...], "setup"?: {...}, "address"?: "path" | "origin"}`. The `auth` forms are:
+**Sources.** `{"min": 0–4, "max": 1–20, "auth", "protocol"?: "http" | "snmp", "test"?: [path], "types"?: [...], "setup"?: {...}, "address"?: "path" | "origin"}`. `protocol` is `http` when left out; `snmp` makes the connections SNMP agents ([SNMP devices](#snmp-devices)). The `auth` forms are:
 
 | `auth` | Sends |
 | --- | --- |
@@ -122,6 +124,8 @@ A setting may also carry `role`: `"place"` (the server's weather feed looks it u
 | `{"query": "apikey"}` | a query parameter on every request |
 | `{"login": {"path", "body"?: "form" \| "json", "fields", "session": "cookie" \| {"token": "/json/pointer", "header"?, "format"?}}}` | signs in, then sends the session |
 | `{"file": {"path": "~/…", "origin": "https://…", "headers": {"<Name>": "… {/json/pointer} …"}}}` | 1–4 headers filled from another app's sign-in file, to `origin` only |
+| `"snmp-community"` | an SNMP v2c community (`protocol: "snmp"` only) |
+| `"snmp-usm"` | an SNMPv3 user: username, security level, protocols and two passphrases (`protocol: "snmp"` only) |
 
 No header form may name `Host`, `Cookie`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Upgrade`, `TE` or
 `Proxy-Authorization`.
@@ -152,7 +156,7 @@ own certificate unchecked.
 A placement may have up to `sources.max` connections (the user adds them in its Connection section): the first's routes are
 `ctx.sources`, every one's name and routes are `ctx.connections`, and `widget.act(id, params, index)` sends to the one at `index`.
 
-`types` lets one widget serve several products. Each is `{"id", "label", "auth"?, "test"?, "setup"?}`. `setup` holds the connection form's texts: `intro` (300), `steps` (up to 6 of 240), `link` `{label, url}`, and `address`, `username`, `credential` and `name`, each with `{label, placeholder, hint}`. They follow Dashledge's [`sources.setup`](https://github.com/dgruhin-hrizn/dashledge/blob/main/widgets/example/README.md#widgetjson) limits. Credentials stay in the app's server. Neither the widget nor its connector ever sees them.
+`types` lets one widget serve several products. Each is `{"id", "label", "auth"?, "test"?, "setup"?}`. `setup` holds the connection form's texts: `intro` (300), `steps` (up to 6 of 240), `link` `{label, url}`, and `address`, `username`, `credential`, `privacy` (an `snmp-usm` connection's privacy passphrase, and only there) and `name`, each with `{label, placeholder, hint}`. They follow Dashledge's [`sources.setup`](https://github.com/dgruhin-hrizn/dashledge/blob/main/widgets/example/README.md#widgetjson) limits. Credentials stay in the app's server. Neither the widget nor its connector ever sees them.
 
 Pictures (posters, covers, thumbnails) are `image` nodes, or `<img>` in markup, with `src: "source:<path>"` for a path on the
 connection or `source:https://…` for a URL on one of `connector.hosts`. The server fetches it when it matches one of the
@@ -166,6 +170,41 @@ server relays it as it comes, with the connection's credential, and passes the p
 must be video, audio, a JPEG or an MJPEG stream (`multipart/x-mixed-replace`); an MJPEG stream shows as a picture. At most 8
 relays are open at once. A `websocket` stream is not relayed: the widget's connector opens it with `WebSocket` and emits what it
 needs.
+
+### SNMP devices
+
+Switches, routers, UPSes and NAS boxes speak SNMP over UDP, not HTTP. A widget reads them with `"protocol": "snmp"` in
+`sources`, one or both SNMP auths (typically as two `types`, so the user picks the version), the OID subtrees it reads, and a
+connector:
+
+```json
+"sources": { "min": 1, "max": 4, "protocol": "snmp", "auth": "snmp-community",
+  "types": [{ "id": "v2c", "label": "SNMP v2c" }, { "id": "v3", "label": "SNMP v3", "auth": "snmp-usm" }] },
+"snmp": { "oids": ["1.3.6.1.2.1.1", "1.3.6.1.2.1.25", "1.3.6.1.4.1.2021.4"] },
+"displayName": { "serverField": "system.name" },
+"connector": { "entry": "connector.js" },
+"permissions": ["snmp"]
+```
+
+- SNMP v2c and v3, not SNMPv1 (no GetBulk, no 64-bit counters; nearly every device with v1 has v2c). v3 is USM with
+  noAuthNoPriv, authNoPriv or authPriv; authentication MD5, SHA-1, SHA-224, SHA-256, SHA-384 or SHA-512 (RFC 3414, RFC 7860);
+  privacy DES, AES-128 (RFC 3826), AES-192 or AES-256 (net-snmp's `AES192`/`AES256`, the key extended as
+  draft-blumenthal-aes-usm-04 does; Cisco's `AES192C`/`AES256C` are not spoken). The app discovers the agent's engine and keeps
+  in step with its clock itself.
+- The address is `host` or `host:port` (an IPv6 address in brackets with a port), port 161 when left out. The form asks for the
+  community for `snmp-community`. For `snmp-usm` it asks for the username, the security level, the authentication and privacy
+  protocols, and both passphrases (8–256 characters; `setup.privacy` sets the privacy field's texts). The community and the
+  passphrases are sealed like any credential (DPAPI on Windows) and never reach the page, the view or the connector.
+- `snmp.oids` are the subtrees the connector may read, matched by whole arcs: `1.3.6.1.2.1.10` is not under `1.3.6.1.2.1.1`.
+  The app refuses any other OID and never sends a SET (it has no code that could). The install sheet lists each subtree, and
+  each is its own [grant](#grants), so an update that reads one more asks the user again.
+- The rules: `sources.protocol: "snmp"` takes the SNMP auths and no other, and the SNMP auths go with it alone. It needs the
+  `snmp` permission, `snmp.oids` and a connector, and leaves out `test` (the Test button reads the agent's system group,
+  `1.3.6.1.2.1.1`, and says its sysName), `address`, `data`, `actions`, `streams`, and `images` or `media` on the connection,
+  which are HTTP; pictures and files on `connector.hosts` are fine.
+- The connector reads with `connector.snmp` (below); `fetch` and `WebSocket` to an SNMP connection are refused. Its
+  `connection.address` is `host:port`. Set `displayName.serverField` to where the connector emits sysName, so a connection the
+  user leaves unnamed shows the device's own name.
 
 ### Connectors
 
@@ -198,7 +237,20 @@ The exact API is in `widgets/example/connector.d.ts`:
 | `connector.emit(data)` | What the view reads as `ctx.sources.connector.json` (JSON, at most 1 MiB). The page reads it every 5 s. |
 | `connector.onCommand(name, async (args) => value)` | Answers one of the manifest's `commands`, sent by the view's `widget.command(name, args, reply)` or `widget.act(name, args)`. The value it returns or resolves to is the answer; a throw is the error. Unanswered after 30 s, the command fails. |
 | `connector.storage.get(key)`, `.set(key, value)` | JSON kept across runs and restarts, in `DATA_DIR/connector-storage`, at most `storage` bytes. |
-| `connector.connection`, `connector.connections` | The placement's first connection (null when there is none) and every one it holds, in order: `name`, `address` (ending in `/`) and `type`. Never a credential. |
+| `connector.connection`, `connector.connections` | The placement's first connection (null when there is none) and every one it holds, in order: `name`, `address` (ending in `/`; an SNMP agent's is `host:port`) and `type`. Never a credential. |
+| `connector.snmp.get(oids, options?)`, `.next(oids, options?)` | For an [SNMP widget](#snmp-devices): a GetRequest, or GetNextRequest, for 1–64 dotted OIDs (a string or a list), each inside `snmp.oids`. `next` gives the value after each; one that lands outside `snmp.oids` comes back as `endOfMibView` under the OID asked for. |
+| `connector.snmp.bulk(oids, { nonRepeaters?, maxRepetitions? })` | A GetBulkRequest: `maxRepetitions` 1–50 (10 by default). Values outside `snmp.oids` are dropped. |
+| `connector.snmp.walk(oid, { limit? })` | Every value under one OID, in order, by GetBulk: up to `limit` (500 by default, 2000 at most), or what came in 20 s. |
+
+Each `connector.snmp` call resolves with a list of `{ oid, type, value, hex? }` or rejects with an `Error` in plain words (no
+answer in its tries, a refused passphrase, an unknown user, an OID outside `snmp.oids`). `type` is `integer`, `string`, `oid`,
+`ipaddress`, `counter32`, `gauge32`, `timeticks`, `counter64`, `opaque`, `null`, `noSuchObject`, `noSuchInstance` or
+`endOfMibView`. `value` is a number, or a string for `string`, `oid`, `ipaddress` and `counter64` (decimal: it can pass 2^53),
+and null for a string that isn't UTF-8 (such as a MAC address), `opaque`, `null` and the exceptions; `hex` carries the bytes of a
+`string` or `opaque` in lowercase hex. Options for each: `connection` (an index into `connector.connections`, 0 by default),
+`timeout` per try in ms (1000–10000, 2000 by default) and `retries` (0–2, 1 by default). An answer is one UDP datagram (up to
+65,507 bytes), a call's values at most 4 MiB, and a value that repeats the community or a passphrase has it masked with `*`. 4
+reads run at a time per connector and 64 wait; past that a call rejects with "SNMP is busy".
 
 Every call into the script (its first run, a timer, a fetch's answer, a socket frame, a command) has 2 s before it is
 interrupted. The script has 32 MiB, a 512 KiB stack and up to 512 KiB of source. The key never reaches it: an answer, a header or a
@@ -252,6 +304,7 @@ computer; reads are open to the LAN's kiosks, as the package's files are.
 | `ping` | Have the server probe the hosts in `role: "host"` settings |
 | `devices` | Read device batteries |
 | `audio` | Read audio meter levels and change device volumes |
+| `snmp` | Read the SNMP devices of its connections, within `snmp.oids` ([SNMP devices](#snmp-devices)) |
 
 ## theme.json
 
@@ -290,13 +343,14 @@ A **grant** is one thing a package may do, written as a string. The grant set is
 | `permission:<name>` | each entry in `permissions` |
 | `sensors:<prefix>` | each entry in `reads` |
 | `fast` | `fast: true` |
-| `connection:<auth>` | `sources` with each distinct auth form, written as `none`, `bearer`, `basic`, `header:<name>`, `headers:<Name>,<Name>` (the names in the manifest's order), `query:<name>`, `login:<path>` or `file:<path>@<origin>` |
+| `connection:<auth>` | `sources` with each distinct auth form, written as `none`, `bearer`, `basic`, `header:<name>`, `headers:<Name>,<Name>` (the names in the manifest's order), `query:<name>`, `login:<path>`, `file:<path>@<origin>`, `snmp-community` or `snmp-usm` |
 | `action:<METHOD> <path>` | each entry in `actions` |
 | `host:<origin>` | each entry in `connector.hosts` |
 | `connector` | a `connector` |
 | `image:<pattern>` | each entry in `images` |
 | `stream:<path>` | each entry in `streams`, its route as written (placeholders and all) |
 | `media:<pattern>` | each entry in `media` |
+| `snmp:<oid>` | each subtree in `snmp.oids` |
 
 `grantsHash` is the SHA-256, in lowercase hex, of the grants sorted by byte value and joined with `\n`. **An update needs the user's approval when it adds a grant**, meaning any grant not in the installed version's set. An update that adds none may install itself.
 
@@ -423,6 +477,10 @@ The HTTP API (listing details, downloads, sign-in, submissions) is Themely's to 
   - `diff <old> <new>`: the grants added and removed, for the review queue.
   - `catalog`: verifies a signed catalog.
 - **`tools/packages/sign.mjs`**, the JavaScript signer for publishers and Themely: `package.minisig`, `themely.json` and the catalog's signature. It is a second, independent implementation of the signed bytes.
+- **`tools/packages/snmpd-test.sh`** runs net-snmp's `snmpd` in a container on `127.0.0.1:16161` with a v2c community and an
+  SNMPv3 user per security setup, and prints the command for the ignored `snmp_live` test, which reads each one with the app's
+  client. `--remove` stops it. The `snmp_dump` ignored test walks a real device's subtrees and prints what it answers, for an
+  author to see what a device exposes.
 - **`npm run packages:fixtures`** rebuilds `tests/fixtures/packages` with throwaway keys. The crate's tests (`tests/fixtures.rs`) must reach the same verdicts on them, which holds the two implementations to one format.
 
 ## Changes to this format

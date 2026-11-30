@@ -41,6 +41,10 @@ pub fn of(manifest: &Manifest) -> Vec<String> {
         for m in &w.media {
             set.insert(format!("media:{m}"));
         }
+        // each SNMP subtree is its own grant: an update that reads one more asks again
+        for o in &w.snmp_oids {
+            set.insert(format!("snmp:{o}"));
+        }
     }
     set.into_iter().collect()
 }

@@ -63,6 +63,7 @@ pub mod ping;
 pub mod proxy;
 pub mod request_guard;
 pub mod security_headers;
+pub mod snmp;
 pub mod sse;
 pub mod static_files;
 pub mod store;

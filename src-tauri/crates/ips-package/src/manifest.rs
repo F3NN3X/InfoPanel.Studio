@@ -51,8 +51,8 @@ impl Kind {
 /// Publishers no one else may use (widget_keys.rs reserves the same names for the app's owner and Themely).
 pub const RESERVED_PUBLISHERS: [&str; 3] = ["infopanel", "infopanel-studio", "themely"];
 
-pub const WIDGET_PERMISSIONS: [&str; 12] =
-    ["storage", "images", "keyboard", "island", "alerts", "media-keys", "weather", "ping", "devices", "audio", "stream", "media"];
+pub const WIDGET_PERMISSIONS: [&str; 13] =
+    ["storage", "images", "keyboard", "island", "alerts", "media-keys", "weather", "ping", "devices", "audio", "stream", "media", "snmp"];
 pub const THEME_PERMISSIONS: [&str; 3] = ["fonts", "script", "stage"];
 pub const CATEGORIES: [&str; 8] = ["System", "Storage", "Network", "Info", "Media", "Gaming", "Streaming", "Generic"];
 
@@ -79,6 +79,10 @@ pub enum Auth {
         path: String,
         origin: String,
     },
+    /// An SNMP v2c community (`sources.protocol: "snmp"` only).
+    SnmpCommunity,
+    /// An SNMPv3 user (USM): username, security level, protocols and passphrases (`sources.protocol: "snmp"` only).
+    SnmpUsm,
 }
 
 impl Auth {
@@ -92,7 +96,14 @@ impl Auth {
             Auth::Login(p) => format!("login:{p}"),
             Auth::Headers(h) => format!("headers:{}", h.join(",")),
             Auth::File { path, origin } => format!("file:{path}@{origin}"),
+            Auth::SnmpCommunity => "snmp-community".into(),
+            Auth::SnmpUsm => "snmp-usm".into(),
         }
+    }
+
+    /// Whether it is one of the SNMP auths, which go with `sources.protocol: "snmp"` and nothing else.
+    pub fn is_snmp(&self) -> bool {
+        matches!(self, Auth::SnmpCommunity | Auth::SnmpUsm)
     }
 }
 
@@ -122,6 +133,10 @@ pub struct Widget {
     pub streams: Vec<(String, String, String)>,
     /// Route patterns of files on the connection a `video` node may play (`media:<path>`).
     pub media: Vec<String>,
+    /// `sources.protocol: "snmp"`: its connections are SNMP agents, read by the connector's `connector.snmp`.
+    pub snmp: bool,
+    /// The OID subtrees (`snmp.oids`) the connector may read, as written: each one its own grant.
+    pub snmp_oids: Vec<String>,
 }
 
 /// The theme fields the app acts on.
@@ -342,6 +357,8 @@ pub fn check(kind: Kind, files: &Files, options: &Options) -> Result<Manifest, V
             "images",
             "streams",
             "media",
+            "snmp",
+            "displayName",
         ],
         Kind::Theme => &["permissions", "look", "pack"],
     };
@@ -499,7 +516,7 @@ fn check_widget(p: &mut Problems, m: &Map<String, Value>, files: &Files, permiss
     w.fast = boolean(p, "fast", m.get("fast"));
     check_settings(p, m.get("settings"), &w.reads, &has);
     if let Some(sources) = m.get("sources") {
-        check_sources(p, sources, &mut w.auths);
+        w.snmp = check_sources(p, sources, &mut w.auths);
     }
     let routes = |p: &mut Problems, w: &Widget, field: &str| {
         if w.auths.is_empty() && m.contains_key(field) {
@@ -638,7 +655,71 @@ fn check_widget(p: &mut Problems, m: &Map<String, Value>, files: &Files, permiss
         // A recipe reads sensors and data routes; a connector's emits go to a script.
         p.add("connector", "goes with a script view; a recipe reads sensors and data routes");
     }
+    check_snmp(p, m, &mut w, &has);
+    if let Some(d) = m.get("displayName").and_then(|v| object(p, "displayName", v, &["serverField"], &["serverField"])) {
+        let ok = |s: &str| {
+            let parts: Vec<&str> = s.split('.').collect();
+            parts.len() <= 6
+                && parts
+                    .iter()
+                    .all(|x| (1..=64).contains(&x.len()) && x.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
+        };
+        pattern(p, "displayName.serverField", d.get("serverField"), ok, "a dot path of up to 6 names, such as system.name");
+        if !m.contains_key("sources") {
+            p.add("displayName", "names a connection's own name: the widget needs sources");
+        }
+    }
     w
+}
+
+/// `snmp` and an SNMP widget's rules: its connections are agents read by `connector.snmp` (never HTTP), within `snmp.oids`.
+fn check_snmp(p: &mut Problems, m: &Map<String, Value>, w: &mut Widget, has: &dyn Fn(&str) -> bool) {
+    if let Some(o) = m.get("snmp").and_then(|v| object(p, "snmp", v, &["oids"], &["oids"])) {
+        let list = o.get("oids").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+        if !(1..=crate::snmp::MAX_SUBTREES).contains(&list.len()) {
+            p.add("snmp.oids", format!("must list 1–{} OID subtrees", crate::snmp::MAX_SUBTREES));
+        }
+        for (i, oid) in list.iter().take(crate::snmp::MAX_SUBTREES).enumerate() {
+            let ok = |s: &str| crate::snmp::parse(s).is_some_and(|a| a.len() >= crate::snmp::MIN_ARCS) && !s.starts_with('.');
+            let rule = "a dotted OID subtree of at least 6 arcs, such as 1.3.6.1.2.1.1";
+            if let Some(text) = pattern(p, &format!("snmp.oids[{i}]"), Some(oid), ok, rule) {
+                if w.snmp_oids.contains(&text) {
+                    p.add(&format!("snmp.oids[{i}]"), "is listed twice");
+                } else {
+                    w.snmp_oids.push(text);
+                }
+            }
+        }
+        if !has("snmp") {
+            p.add("snmp", "needs the snmp permission");
+        }
+        if !w.snmp {
+            p.add("snmp", "goes with sources.protocol \"snmp\"");
+        }
+    } else if has("snmp") {
+        p.add("permissions", "snmp needs snmp.oids: the OID subtrees the widget reads");
+    }
+    if !w.snmp {
+        return;
+    }
+    if !m.contains_key("snmp") {
+        p.add("snmp", "is required for an SNMP widget: the OID subtrees its connector reads");
+    }
+    if !w.connector {
+        p.add("connector", "is required for an SNMP widget: its connector reads the device with connector.snmp");
+    }
+    // these are HTTP on the connection; an SNMP agent answers none of them
+    for field in ["data", "actions", "streams"] {
+        if m.contains_key(field) {
+            p.add(field, "is HTTP on the connection, and an SNMP widget's connection is an agent: read it in the connector");
+        }
+    }
+    if w.images.iter().any(|i| !i.starts_with("https://")) {
+        p.add("images", "a route on the connection is HTTP; an SNMP widget's pictures come from connector.hosts only");
+    }
+    if w.media.iter().any(|i| !i.starts_with("https://")) {
+        p.add("media", "a route on the connection is HTTP; an SNMP widget's files come from connector.hosts only");
+    }
 }
 
 fn is_origin(s: &str) -> bool {
@@ -840,8 +921,10 @@ fn check_auth(p: &mut Problems, path: &str, value: &Value) -> Option<Auth> {
             "none" => Some(Auth::None),
             "bearer" => Some(Auth::Bearer),
             "basic" => Some(Auth::Basic),
+            "snmp-community" => Some(Auth::SnmpCommunity),
+            "snmp-usm" => Some(Auth::SnmpUsm),
             _ => {
-                p.add(path, "must be none, bearer, basic, {header}, {headers}, {query}, {login} or {file}");
+                p.add(path, AUTH_FORMS);
                 None
             }
         },
@@ -955,11 +1038,13 @@ fn check_auth(p: &mut Problems, path: &str, value: &Value) -> Option<Auth> {
             Some(Auth::File { path: file?, origin: origin? })
         }
         _ => {
-            p.add(path, "must be none, bearer, basic, {header}, {headers}, {query}, {login} or {file}");
+            p.add(path, AUTH_FORMS);
             None
         }
     }
 }
+
+const AUTH_FORMS: &str = "must be none, bearer, basic, snmp-community, snmp-usm, {header}, {headers}, {query}, {login} or {file}";
 
 /// A map of 1–4 header names to templates: the names, when every one is fine.
 fn check_header_map(
@@ -998,7 +1083,7 @@ fn check_setup(p: &mut Problems, path: &str, value: Option<&Value>) {
     let Some(v) = value else {
         return;
     };
-    let Some(s) = object(p, path, v, &["intro", "steps", "link", "address", "username", "credential", "name"], &[]) else {
+    let Some(s) = object(p, path, v, &["intro", "steps", "link", "address", "username", "credential", "privacy", "name"], &[]) else {
         return;
     };
     text(p, &join(path, "intro"), s.get("intro"), 0, 300);
@@ -1009,7 +1094,7 @@ fn check_setup(p: &mut Problems, path: &str, value: Option<&Value>) {
         text(p, &join(path, "link.label"), l.get("label"), 1, 60);
         pattern(p, &join(path, "link.url"), l.get("url"), |u| u.starts_with("https://") && u.len() <= 300, "an https:// URL");
     }
-    for field in ["address", "username", "credential", "name"] {
+    for field in ["address", "username", "credential", "privacy", "name"] {
         let Some(v) = s.get(field) else {
             continue;
         };
@@ -1028,33 +1113,43 @@ fn check_setup(p: &mut Problems, path: &str, value: Option<&Value>) {
     }
 }
 
-fn check_sources(p: &mut Problems, value: &Value, auths: &mut Vec<Auth>) {
-    let Some(s) = object(p, "sources", value, &["min", "max", "auth", "test", "types", "setup", "address"], &["auth"]) else {
-        return;
+/// `sources`, its auths added to `auths`: whether its protocol is SNMP.
+fn check_sources(p: &mut Problems, value: &Value, auths: &mut Vec<Auth>) -> bool {
+    let allowed = ["min", "max", "auth", "test", "types", "setup", "address", "protocol"];
+    let Some(s) = object(p, "sources", value, &allowed, &["auth"]) else {
+        return false;
     };
     let min = int(p, "sources.min", s.get("min"), 0, 4).unwrap_or(1);
     let max = int(p, "sources.max", s.get("max"), 1, 20).unwrap_or(1);
     if min > max {
         p.add("sources.min", "must not be more than sources.max");
     }
+    let snmp = match s.get("protocol") {
+        None => false,
+        v => pattern(p, "sources.protocol", v, |x| x == "http" || x == "snmp", "http or snmp").as_deref() == Some("snmp"),
+    };
     let mut add = |a: Option<Auth>| {
-        if let Some(a) = a {
-            if !auths.contains(&a) {
-                auths.push(a);
+        if let Some(a) = &a {
+            if !auths.contains(a) {
+                auths.push(a.clone());
             }
         }
+        a
     };
-    if let Some(a) = s.get("auth") {
-        add(check_auth(p, "sources.auth", a));
+    // each auth as written, with where it is: an SNMP widget takes the SNMP auths only, and no other widget takes them
+    let mut written: Vec<(String, Auth)> = Vec::new();
+    let widget_auth = s.get("auth").and_then(|a| add(check_auth(p, "sources.auth", a)));
+    if let Some(a) = &widget_auth {
+        written.push(("sources.auth".into(), a.clone()));
     }
     for (i, t) in array(p, "sources.test", s.get("test"), 4).iter().enumerate() {
         route(p, &format!("sources.test[{i}]"), Some(t));
     }
-    check_setup(p, "sources.setup", s.get("setup"));
     if let Some(a) = s.get("address") {
         pattern(p, "sources.address", Some(a), |x| x == "path" || x == "origin", "path or origin");
     }
     let mut ids = Vec::new();
+    let mut usm_anywhere = widget_auth == Some(Auth::SnmpUsm);
     for (i, t) in array(p, "sources.types", s.get("types"), 8).iter().enumerate() {
         let tp = format!("sources.types[{i}]");
         let Some(o) = object(p, &tp, t, &["id", "label", "auth", "test", "setup"], &["id", "label"]) else {
@@ -1062,14 +1157,43 @@ fn check_sources(p: &mut Problems, value: &Value, auths: &mut Vec<Auth>) {
         };
         route_id(p, &join(&tp, "id"), o.get("id"), &mut ids);
         text(p, &join(&tp, "label"), o.get("label"), 1, 40);
-        if let Some(a) = o.get("auth") {
-            add(check_auth(p, &join(&tp, "auth"), a));
+        let own = o.get("auth").and_then(|a| add(check_auth(p, &join(&tp, "auth"), a)));
+        if let Some(a) = &own {
+            written.push((join(&tp, "auth"), a.clone()));
         }
         for (j, t) in array(p, &join(&tp, "test"), o.get("test"), 4).iter().enumerate() {
             route(p, &format!("{tp}.test[{j}]"), Some(t));
         }
+        if snmp && o.contains_key("test") {
+            p.add(&join(&tp, "test"), "an SNMP connection's Test reads the device's system group: leave test out");
+        }
         check_setup(p, &join(&tp, "setup"), o.get("setup"));
+        let usm = own.as_ref().or(widget_auth.as_ref()) == Some(&Auth::SnmpUsm);
+        usm_anywhere |= usm;
+        if !usm && o.get("setup").is_some_and(|x| x.get("privacy").is_some()) {
+            p.add(&join(&tp, "setup.privacy"), "is the SNMPv3 privacy passphrase's text: only an snmp-usm connection has one");
+        }
     }
+    check_setup(p, "sources.setup", s.get("setup"));
+    if !usm_anywhere && s.get("setup").is_some_and(|x| x.get("privacy").is_some()) {
+        p.add("sources.setup.privacy", "is the SNMPv3 privacy passphrase's text: only an snmp-usm connection has one");
+    }
+    for (path, a) in &written {
+        if snmp && !a.is_snmp() {
+            p.add(path, "an SNMP connection's auth is snmp-community or snmp-usm");
+        } else if !snmp && a.is_snmp() {
+            p.add(path, format!("{} goes with sources.protocol \"snmp\"", a.grant()));
+        }
+    }
+    if snmp {
+        if s.contains_key("test") {
+            p.add("sources.test", "an SNMP connection's Test reads the device's system group: leave test out");
+        }
+        if s.contains_key("address") {
+            p.add("sources.address", "is how an HTTP address's path is read; an SNMP address is host[:port]");
+        }
+    }
+    snmp
 }
 
 fn check_theme(p: &mut Problems, m: &Map<String, Value>, files: &Files, permissions: &[String]) -> Theme {
@@ -1338,6 +1462,114 @@ mod tests {
         ] {
             assert!(e.contains(&expected.to_string()), "{expected} in {e:?}");
         }
+    }
+
+    fn snmp_widget() -> Value {
+        with(json!({
+            "sources": { "min": 1, "max": 4, "protocol": "snmp", "auth": "snmp-community",
+                "types": [{ "id": "v2c", "label": "SNMP v2c" },
+                    { "id": "v3", "label": "SNMP v3", "auth": "snmp-usm", "setup": { "privacy": { "label": "Privacy passphrase" } } }] },
+            "snmp": { "oids": ["1.3.6.1.2.1.1", "1.3.6.1.2.1.25", "1.3.6.1.4.1.2021"] },
+            "connector": { "entry": "connector.js" },
+            "displayName": { "serverField": "system.name" },
+            "permissions": ["snmp"]
+        }))
+    }
+
+    #[test]
+    fn an_snmp_widget_reads_its_subtrees_with_the_snmp_auths() {
+        let m = widget(snmp_widget(), &["widget.js", "connector.js"]).unwrap();
+        let w = m.widget.as_ref().unwrap();
+        assert!(w.snmp);
+        assert_eq!(w.auths, [Auth::SnmpCommunity, Auth::SnmpUsm]);
+        assert_eq!(w.snmp_oids, ["1.3.6.1.2.1.1", "1.3.6.1.2.1.25", "1.3.6.1.4.1.2021"]);
+        let grants = crate::grants::of(&m);
+        for g in ["permission:snmp", "connection:snmp-community", "connection:snmp-usm", "snmp:1.3.6.1.2.1.1", "snmp:1.3.6.1.4.1.2021"] {
+            assert!(grants.contains(&g.to_string()), "{g} in {grants:?}");
+        }
+        // an update that reads one more subtree adds a grant, so it is held for approval
+        let mut more = snmp_widget();
+        more["snmp"]["oids"].as_array_mut().unwrap().push(json!("1.3.6.1.2.1.2"));
+        let more = crate::grants::of(&widget(more, &["widget.js", "connector.js"]).unwrap());
+        assert_eq!(crate::grants::added(&grants, &more), ["snmp:1.3.6.1.2.1.2"]);
+    }
+
+    #[test]
+    fn an_snmp_widget_refuses_http_parts_and_other_auths() {
+        let mut bad = snmp_widget();
+        bad["sources"]["auth"] = json!("bearer");
+        bad["sources"]["test"] = json!(["api/status"]);
+        bad["sources"]["address"] = json!("origin");
+        bad["sources"]["types"][0]["test"] = json!(["x"]);
+        bad["sources"]["types"][0]["setup"] = json!({ "privacy": { "label": "P" } });
+        bad["snmp"] = json!({ "oids": ["1.3.6.1.2", "1.3.6.1.2.1.1", "1.3.6.1.2.1.1", ".1.3.6.1.2.1.25", "iso.3.6.1.2.1"] });
+        bad["data"] = json!([{ "id": "q", "path": "api/q", "every": 5 }]);
+        bad["actions"] = json!([{ "id": "go", "method": "POST", "path": "api/go" }]);
+        bad["images"] = json!(["covers/*.jpg"]);
+        bad["permissions"] = json!(["snmp", "images"]);
+        bad["displayName"] = json!({ "serverField": "a..b" });
+        bad.as_object_mut().unwrap().remove("connector");
+        let e = widget(bad, &["widget.js"]).unwrap_err();
+        for expected in [
+            "sources.auth: an SNMP connection's auth is snmp-community or snmp-usm",
+            "sources.test: an SNMP connection's Test reads the device's system group: leave test out",
+            "sources.types[0].test: an SNMP connection's Test reads the device's system group: leave test out",
+            "sources.address: is how an HTTP address's path is read; an SNMP address is host[:port]",
+            "sources.types[0].setup.privacy: is the SNMPv3 privacy passphrase's text: only an snmp-usm connection has one",
+            "snmp.oids[0]: must be a dotted OID subtree of at least 6 arcs, such as 1.3.6.1.2.1.1",
+            "snmp.oids[2]: is listed twice",
+            "snmp.oids[3]: must be a dotted OID subtree of at least 6 arcs, such as 1.3.6.1.2.1.1",
+            "snmp.oids[4]: must be a dotted OID subtree of at least 6 arcs, such as 1.3.6.1.2.1.1",
+            "connector: is required for an SNMP widget: its connector reads the device with connector.snmp",
+            "data: is HTTP on the connection, and an SNMP widget's connection is an agent: read it in the connector",
+            "actions: is HTTP on the connection, and an SNMP widget's connection is an agent: read it in the connector",
+            "images: a route on the connection is HTTP; an SNMP widget's pictures come from connector.hosts only",
+            "displayName.serverField: must be a dot path of up to 6 names, such as system.name",
+        ] {
+            assert!(e.contains(&expected.to_string()), "{expected} in {e:?}");
+        }
+        let many = with(json!({ "sources": { "protocol": "snmp", "auth": "snmp-community" }, "connector": { "entry": "connector.js" },
+            "permissions": ["snmp"], "snmp": { "oids": (0..33).map(|i| format!("1.3.6.1.4.1.{i}")).collect::<Vec<_>>() } }));
+        let e = widget(many, &["widget.js", "connector.js"]).unwrap_err();
+        assert_eq!(e, ["snmp.oids: must list 1–32 OID subtrees"]);
+    }
+
+    #[test]
+    fn the_snmp_auths_permission_and_oids_go_together() {
+        // an HTTP widget takes no SNMP auth, no snmp field and no privacy text
+        let http = with(
+            json!({ "sources": { "auth": "snmp-usm", "setup": { "privacy": { "label": "P" } } }, "snmp": { "oids": ["1.3.6.1.2.1.1"] },
+            "permissions": ["snmp"] }),
+        );
+        let e = widget(http, &["widget.js"]).unwrap_err();
+        for expected in ["sources.auth: snmp-usm goes with sources.protocol \"snmp\"", "snmp: goes with sources.protocol \"snmp\""] {
+            assert!(e.contains(&expected.to_string()), "{expected} in {e:?}");
+        }
+        let community_privacy =
+            with(json!({ "sources": { "protocol": "snmp", "auth": "snmp-community", "setup": { "privacy": { "label": "P" } } },
+            "connector": { "entry": "connector.js" }, "permissions": ["snmp"], "snmp": { "oids": ["1.3.6.1.2.1.1"] } }));
+        assert_eq!(
+            widget(community_privacy, &["widget.js", "connector.js"]).unwrap_err(),
+            ["sources.setup.privacy: is the SNMPv3 privacy passphrase's text: only an snmp-usm connection has one"]
+        );
+        let unpermitted =
+            with(json!({ "sources": { "protocol": "snmp", "auth": "snmp-community" }, "connector": { "entry": "connector.js" },
+            "snmp": { "oids": ["1.3.6.1.2.1.1"] } }));
+        assert_eq!(widget(unpermitted, &["widget.js", "connector.js"]).unwrap_err(), ["snmp: needs the snmp permission"]);
+        let no_oids = with(json!({ "sources": { "protocol": "snmp", "auth": "snmp-community" }, "connector": { "entry": "connector.js" },
+            "permissions": ["snmp"] }));
+        let e = widget(no_oids, &["widget.js", "connector.js"]).unwrap_err();
+        assert!(e.contains(&"permissions: snmp needs snmp.oids: the OID subtrees the widget reads".to_string()), "{e:?}");
+        let bad_protocol = with(json!({ "sources": { "protocol": "udp", "auth": "none" } }));
+        assert_eq!(widget(bad_protocol, &["widget.js"]).unwrap_err(), ["sources.protocol: must be http or snmp"]);
+        let http_named =
+            with(json!({ "sources": { "protocol": "http", "auth": "none" }, "displayName": { "serverField": "data.hostname" } }));
+        assert!(widget(http_named, &["widget.js"]).is_ok());
+        let unsourced = with(json!({ "displayName": { "serverField": "name" } }));
+        assert_eq!(
+            widget(unsourced, &["widget.js"]).unwrap_err(),
+            ["displayName: names a connection's own name: the widget needs sources"]
+        );
     }
 
     fn theme(manifest: Value, pack: Option<Value>, extra: &[&str]) -> Result<Manifest, Vec<String>> {

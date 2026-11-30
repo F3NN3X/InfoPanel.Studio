@@ -106,6 +106,10 @@ describe("wording", () => {
     expect(grantText("sensors:libre.gpu.")).toBe("Read sensors starting with libre.gpu.");
     expect(grantText("permission:storage")).toBe("Keep a little data of its own");
     expect(grantText("connection:none")).toBe("Fetch data from the web");
+    expect(grantText("connection:snmp-usm")).toBe("Read SNMP devices with your SNMPv3 user");
+    expect(grantText("snmp:1.3.6.1.2.1.25")).toBe("Read the SNMP subtree 1.3.6.1.2.1.25 from a device");
+    expect(grantText("permission:snmp")).toBe("Read SNMP devices on your network (never change them)");
+    expect(isWideGrant("snmp:1.3.6.1.2.1.1")).toBe(true);
     expect(grantText("host:https://api.example.com")).toBe("Reach https://api.example.com from the app's server");
     expect(grantText("connection:file:~/.claude/.credentials.json@https://api.anthropic.com")).toBe("Read your sign-in in ~/.claude/.credentials.json and send it to https://api.anthropic.com only");
     expect(grantText("connection:headers:APCA-API-KEY-ID,APCA-API-SECRET-KEY")).toBe("Fetch data with your credentials in the APCA-API-KEY-ID and APCA-API-SECRET-KEY headers");

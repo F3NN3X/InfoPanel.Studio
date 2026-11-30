@@ -42,7 +42,7 @@ declare const console: { log(...a: unknown[]): void; info(...a: unknown[]): void
 
 interface ConnectorConnection {
   readonly name: string;
-  /** Ends in `/`; append relative paths. */
+  /** Ends in `/`; append relative paths. An SNMP agent's is `host:port`. */
   readonly address: string;
   /** The connection's `sources.types` id, when the manifest has types. */
   readonly type: string | null;
@@ -58,4 +58,43 @@ declare const connector: {
   emit(data: unknown): void;
   /** JSON kept across runs and restarts, at most the manifest's `connector.storage` bytes (64 KiB by default). */
   readonly storage: { get(key: string): any; set(key: string, value: unknown): void };
+  /** SNMP reads on the placement's SNMP connections (`sources.protocol: "snmp"`), whose `address` is `host:port`. */
+  readonly snmp: ConnectorSnmp;
 };
+
+type SnmpType = "integer" | "string" | "null" | "oid" | "ipaddress" | "counter32" | "gauge32" | "timeticks" | "opaque" | "counter64" | "noSuchObject" | "noSuchInstance" | "endOfMibView";
+
+interface SnmpValue {
+  /** Dotted OID, such as "1.3.6.1.2.1.1.5.0". */
+  oid: string;
+  type: SnmpType;
+  /** A number; a string for `string`, `oid`, `ipaddress` and `counter64` (decimal: it can pass 2^53); null for a string that isn't UTF-8 (read `hex`), `opaque`, `null` and the exceptions. */
+  value: number | string | null;
+  /** The bytes of a `string` or `opaque`, as lowercase hex. */
+  hex?: string;
+}
+
+interface SnmpOptions {
+  /** Which of `connector.connections` to read (default 0). It must be an SNMP connection. */
+  connection?: number;
+  /** Milliseconds to wait for each try, 1000–10000 (default 2000). */
+  timeout?: number;
+  /** Tries after the first, 0–2 (default 1). */
+  retries?: number;
+}
+
+/**
+ * SNMP reads, for a widget whose `sources.protocol` is `snmp`, with the `snmp` permission. Every OID must lie inside the
+ * manifest's `snmp.oids` (by whole arcs); the app adds the community or the SNMPv3 keys, and a value that repeats one is masked
+ * with `*`. Reads only: there is no set. 4 reads run at a time and 64 wait; past that a call rejects with "SNMP is busy".
+ */
+interface ConnectorSnmp {
+  /** GetRequest for 1–64 OIDs. */
+  get(oids: string | string[], options?: SnmpOptions): Promise<SnmpValue[]>;
+  /** GetNextRequest: the value after each of 1–64 OIDs. A step past `snmp.oids` comes back as `endOfMibView` under the OID asked for. */
+  next(oids: string | string[], options?: SnmpOptions): Promise<SnmpValue[]>;
+  /** GetBulkRequest: `maxRepetitions` 1–50 (default 10). Values past `snmp.oids` are dropped. */
+  bulk(oids: string | string[], options?: SnmpOptions & { nonRepeaters?: number; maxRepetitions?: number }): Promise<SnmpValue[]>;
+  /** Every value under one OID, in order: up to `limit` (500 by default, 2000 at most), or what came in 20 s. */
+  walk(oid: string, options?: SnmpOptions & { limit?: number }): Promise<SnmpValue[]>;
+}
