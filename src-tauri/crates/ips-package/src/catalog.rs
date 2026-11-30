@@ -243,6 +243,16 @@ mod tests {
     }
 
     #[test]
+    fn a_package_whose_product_is_gone_lists_only_its_pulled_versions() {
+        let mut c = sample();
+        c["packages"][0]["versions"] = json!([]);
+        c["packages"][0]["latest"] = json!("");
+        let parsed = parse(&serde_json::to_vec(&c).unwrap()).unwrap();
+        assert!(parsed.packages[0].versions.is_empty());
+        assert_eq!(parsed.packages[0].pulled[0].version, "0.9.0", "its pulls still apply");
+    }
+
+    #[test]
     fn a_damaged_catalog_is_refused() {
         type Change = Box<dyn Fn(&mut Value)>;
         let cases: Vec<(&str, Change)> = vec![

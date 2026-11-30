@@ -1,4 +1,4 @@
-<!-- Mirrored from themely.dev's repository, _docs/contracts/infopanel-package-api.md at de60f56b (2026-11-30). Themely owns this
+<!-- Mirrored from themely.dev's repository, _docs/contracts/infopanel-package-api.md at 32f79b66 (main, PR #161). Themely owns this
      document: change it there, then copy it here. The package format it refers to is this repository's docs/package-format.md. -->
 
 # Themely ↔ InfoPanel Studio: the package API contract
@@ -158,7 +158,9 @@ The shape is InfoPanel Studio's catalog schema 1:
 }
 ```
 
-- **What is listed.** Packages whose Themely product is published and not archived. `versions`
+- **What is listed.** Packages whose Themely product is published and not archived, plus any
+  package with a pulled version, whatever happened to its product since. Such an entry has
+  `versions: []` and `latest: ""`, so the app keeps disabling the pulled versions. `versions`
   holds every signed, unpulled version whose file is kept, newest first. `latest` is the first of
   them, or `""` when every version is pulled. `minAppVersion` may be `null`.
 - **Login.** `author.login` is the publisher name in the package ids.
@@ -203,8 +205,11 @@ It is signed with each catalog snapshot:
 ```
 
 - `version` is the catalog sequence, so it only rises. `expires` is the catalog's `expiresAt`.
-- `packs` lists every pulled version.
-- `keys` lists the authors' revoked publisher keys.
+- `packs` lists every pulled version, for good, even after its product is unpublished, archived or
+  deleted.
+- `keys` lists the authors' revoked publisher keys, but only keys that signed a version Themely
+  countersigned. An author proves a key is theirs when adding it, by signing a challenge bound to
+  their account, so nobody can get someone else's key revoked.
 - Caching: `public, max-age=300, s-maxage=900`.
 
 ## Packages
@@ -310,7 +315,8 @@ POST /submissions            Authorization: Bearer thm_pub_…
 ```
 
 The pipeline:
-1. **Limits.** The archive is at most 8 MiB.
+1. **Limits.** The archive is at most 8 MiB. The request must carry a `Content-Length`, and the
+   body is read under a cap whatever the header says.
 2. **Checks.** Themely runs `ips-package check`, the same binary and rules as the app.
 3. **Refusals.** It refuses the submission when:
    - the id's publisher isn't the author's publisher name;
@@ -338,13 +344,14 @@ The pipeline:
   | Status | Codes |
   | --- | --- |
   | 400 | `bad_request` |
+| 411 | `bad_request` (no `Content-Length`: the body must declare its size) |
   | 401 / 403 | auth |
   | 403 | `namespace_denied`, `forbidden` |
   | 409 | `version_rejected` (not higher, already exists, or one already waiting for review) |
   | 413 | `too_large`, `quota_exceeded` |
   | 415 | `bad_request` (not multipart or JSON) |
   | 422 | `invalid_package`, `id_mismatch`, `not_a_package`, `bad_signature` |
-  | 503 | `checker_unavailable` |
+  | 503 | `checker_unavailable`, `signing_unavailable` |
 
 **`GET /submissions/{id}`** (the same publish token, own submissions only) returns
 `{ "submission": … }` as above, with `status` one of:
@@ -377,7 +384,7 @@ Every endpoint except the two device endpoints answers errors as
 | `too_large` / `quota_exceeded` | 413 | Over 8 MiB, or the author's storage is full |
 | `invalid_package` / `id_mismatch` / `not_a_package` / `bad_signature` | 422 | The package was refused |
 | `rate_limited` | 429 | See `Retry-After` |
-| `unavailable` / `checker_unavailable` | 503 | No catalog signed yet, or package checks are down |
+| `unavailable` / `checker_unavailable` / `signing_unavailable` | 503 | No catalog signed yet, package checks are down, or signing isn't set up |
 
 ## Rate limits
 
