@@ -37,6 +37,8 @@ interface CardProps {
   onHover?: (on: boolean) => void;
   /** The smaller card of the strip: no description, the Applied mark under the thumbnail's corner. */
   compact?: boolean;
+  /** Its width in px instead of the fixed one (the Theme page's grid sizes its cells to fill the row). */
+  cardWidth?: number;
   /** Whether it is a favourite, and the star that toggles it (the star is not drawn without `onFavourite`). */
   favourite?: boolean;
   onFavourite?: () => void;
@@ -46,8 +48,8 @@ interface CardProps {
  * One theme card: the real-render thumbnail with its badges, the name and one line; a click shows its detail and
  * previews it, a double click, or Enter on the card being previewed, applies it.
  */
-export function ThemeCard({ id, name, description, preset, pack, applied, selected, warnings = 0, trust, tabStop, previewing, onSelect, onApply, onHover, compact, favourite, onFavourite }: CardProps) {
-  const width = compact ? COMPACT_W : CARD_W;
+export function ThemeCard({ id, name, description, preset, pack, applied, selected, warnings = 0, trust, tabStop, previewing, onSelect, onApply, onHover, compact, cardWidth, favourite, onFavourite }: CardProps) {
+  const width = cardWidth ?? (compact ? COMPACT_W : CARD_W);
   const appliedMark = (
     <span className="flex items-center gap-1 rounded-ui-sm bg-ui-app/80 px-1.5 py-0.5 text-caption text-ui-1">
       <Check className="h-3 w-3" aria-hidden />

@@ -4,7 +4,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { lookPreset } from "@/components/studio/look-gallery-model";
-import { ThemeStrip } from "@/components/studio/theme-strip";
+import { gridColumns, ThemeStrip } from "@/components/studio/theme-strip";
 import type { StripItem } from "@/components/studio/theme-strip-model";
 
 // The thumbnails draw real widgets; the strip's behaviour is what is tested here.
@@ -70,6 +70,26 @@ describe("ThemeStrip", () => {
     first.focus();
     fireEvent.keyDown(first, { key: "ArrowRight" });
     expect(calls.preview).toHaveBeenCalledWith(expect.objectContaining({ id: "classic" }));
+  });
+
+  it("puts the favourites in a section of their own above the rest, and has no sections without any", () => {
+    mount();
+    const favs = screen.getByRole("region", { name: "Favourites" });
+    expect([...favs.querySelectorAll("[data-look-card]")].map((e) => e.getAttribute("data-look-card"))).toEqual(["paper"]);
+    const more = screen.getByRole("region", { name: "More themes" });
+    expect([...more.querySelectorAll("[data-look-card]")].map((e) => e.getAttribute("data-look-card"))).toEqual(["hud", "classic"]);
+  });
+
+  it("fits as many columns of at least a compact card as the width holds, and grows the cards to fill the row", () => {
+    expect(gridColumns(0)).toEqual({ cols: 1, card: 148 });
+    expect(gridColumns(148 * 3 + 24)).toEqual({ cols: 3, card: 148 });
+    expect(gridColumns(930)).toEqual({ cols: 5, card: 176 });
+  });
+
+  it("has one grid and no headings when nothing is a favourite", () => {
+    mount({ favourites: [] });
+    expect(screen.queryByRole("region", { name: "Favourites" })).toBeNull();
+    expect(screen.queryByText("More themes")).toBeNull();
   });
 
   it("the star favourites the theme and does not preview it", () => {
