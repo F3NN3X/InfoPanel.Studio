@@ -12,15 +12,15 @@ The local server hosts your dashboard. InfoPanel shows it through the kiosk URL.
 
 :::generated defaults.table
 
-Copy it from Settings › App › Server with **Copy**, or open it with **Open**. In InfoPanel, set it as the URL of a Web Page profile that fills your display. The URL uses the network address of the PC running InfoPanel Studio when you choose Local network.
+Copy it from Settings › Server with **Copy**, or open it with **Open**. In InfoPanel, set it as the URL of a Web Page profile that fills your display. The URL uses the network address of the PC running InfoPanel Studio when you choose Local network.
 
 Every kiosk that opens is a card under **Displays** on **Screens**, where you choose what it shows and set up its touch panel. See [Displays](profiles#displays) and [Touch panels](touch).
 
-:::open settings/server Settings › App › Server
+:::open settings/server Settings › Server
 
 ## Starting and stopping
 
-Settings › App › Server shows the state (**Server running**, **Server stopped**, **Starting…**, **Restarting…** or **Server couldn't start**) with **Stop**, **Restart** and **Start server** buttons, plus address, uptime and memory; the line under the state says how many clients it is serving. The tray menu has Start server, Stop server and Restart server too. While stopped, the kiosk shows "can't connect".
+Settings › Server shows the state (**Server running**, **Server stopped**, **Starting…**, **Restarting…** or **Server couldn't start**) with **Stop**, **Restart** and **Start server** buttons, plus address, uptime and memory; the line under the state says how many clients it is serving. The tray menu has Start server, Stop server and Restart server too. While stopped, the kiosk shows "can't connect".
 
 ## Who can connect
 
@@ -59,11 +59,11 @@ You pin widgets in Edit, with **Pin here** or **Pin to edge**: see [The pinned l
 
 The **Keys** widget is a grid of keys, like a Stream Deck on the panel. Tap a key to run what it does. One dot in its corner means a hold does something else, two dots a double tap. A key with an arrow after its name is a folder: tap it to open its keys, and **Back** to leave. When the widget is too small for all its keys, the last one is **More**, which shows the next ones. Enter or Space on a focused key works as a finger does: hold it down for a hold, press it twice for a double tap.
 
-A key or a touch action can run a command, a program on this PC. That is off until you turn on **Run commands from the panel** in Settings › Advanced › Actions and restart the server. Even then a command runs only once you approve it, word for word, on this PC, and only from this PC's kiosk unless **Allow editing from other devices** is on. A screen you import never brings its approvals: its commands are listed for review, off until you approve them.
+A key or a touch action can run a command, a program on this PC. That is off until you turn on **Run commands from the panel** in Settings › Actions and restart the server. Even then a command runs only once you approve it, word for word, on this PC, and only from this PC's kiosk unless **Allow editing from other devices** is on. A screen you import never brings its approvals: its commands are listed for review, off until you approve them.
 
 A command set to **Hold to confirm**, and OBS's go live or stop, asks first: a card shows the whole command, and it runs only after you hold **Hold to run** for a moment. Holding the key itself is that confirmation. **Test mode** checks each command and logs it but starts nothing; the panel says what would have run. Every command the panel asks for, run or not, is in the **Log**.
 
-:::open settings/actions Settings › Advanced › Actions
+:::open settings/actions Settings › Actions
 
 ## Profiles that follow the app in front
 
@@ -85,7 +85,7 @@ Dim and the island setting are kept per screen, and they survive a restart of th
 
 ## Crashes
 
-With **Restart automatically if it crashes** on (Settings › App › Server, in the closed **Crash recovery** group), the server comes back up to 3 times a minute, then stays stopped and logs why.
+With **Restart automatically if it crashes** on (Settings › Server, in the closed **Crash recovery** group), the server comes back up to 3 times a minute, then stays stopped and logs why.
 
 ## The tray menu
 

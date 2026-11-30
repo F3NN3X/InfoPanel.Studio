@@ -8,7 +8,7 @@ verified: 1.3.0-beta.36
 
 Get new versions, and see what changed.
 
-Settings › App › Updates checks for a new version, downloads it and installs it on restart. Installing restarts the app and the kiosk server; the display is blank for about 10 seconds. The update card has **Check now**, **Download**, **Cancel**, **Restart and update**, **What's new** and **Try again**, depending on the state.
+Settings › Updates checks for a new version, downloads it and installs it on restart. Installing restarts the app and the kiosk server; the display is blank for about 10 seconds. The update card has **Check now**, **Download**, **Cancel**, **Restart and update**, **What's new** and **Try again**, depending on the state.
 
 | Option | Effect |
 |---|---|
@@ -18,7 +18,7 @@ Settings › App › Updates checks for a new version, downloads it and installs
 
 On Stable, a note appears under the update card when a beta newer than your version exists. It names the version and has **Switch to Beta and check**. Stable itself never downloads a beta. If the beta list can't be read, the note doesn't show.
 
-:::open settings/updates Settings › App › Updates
+:::open settings/updates Settings › Updates
 
 Settings › Changelog lists the last 10 releases. The newest is open and older ones are collapsed; each category lists its main changes, with **Show all** for the full notes. An "Installed" chip marks your version. Older releases are on GitHub: the link at the end of the page and **Releases on GitHub** in the sidebar both open the releases page in your browser.
 

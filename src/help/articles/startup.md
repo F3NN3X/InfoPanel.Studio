@@ -17,11 +17,11 @@ Keep the kiosk working after a reboot, without the studio in the way.
 
 **Remember window size and position** is also in this list. Every one of these is on by default, including **Open the studio on launch**, so turn that one off for a quiet start.
 
-:::open settings/general Settings › App › General
+:::open settings/general Settings › General
 
 ## Where the studio opens
 
-**Open the studio in**, under Window in Settings › App › General, picks what the tray, a second launch and Settings' links open:
+**Open the studio in**, under Window in Settings › General, picks what the tray, a second launch and Settings' links open:
 
 | Choice | What opens |
 |---|---|
@@ -35,7 +35,7 @@ In a browser, the studio saves as soon as you switch away from its tab and asks 
 
 ## The studio in the background
 
-Three settings, in the closed **Memory** group of Settings › App › General, keep a studio you aren't using from costing much:
+Three settings, in the closed **Memory** group of Settings › General, keep a studio you aren't using from costing much:
 
 | Setting | Default | What it does |
 |---|---|---|

@@ -8,7 +8,7 @@ verified: 1.3.1-beta.4
 
 Seven widgets in the **Streaming** and **Audio** groups of the Library turn a touch screen into a stream deck: OBS scenes, live chat, a sound mixer and a virtual Elgato Stream Deck. The **Stream Deck** screen template puts the first three on one wide screen; pick it in **New screen**.
 
-Connect OBS, Twitch and YouTube first, under **Settings › App › Connections**. See [Connections](connections).
+Connect OBS, Twitch and YouTube first, under **Settings › Connections**. See [Connections](connections).
 
 ## Stream Control
 
@@ -30,7 +30,7 @@ The small versions, for a grid of buttons. **OBS Button** does one thing in OBS:
 
 A virtual Stream Deck on the screen. Its keys come from the Stream Deck app, and a tap runs the real action, so anything you can put on a key there works here.
 
-1. Turn on **Stream Deck** in **Settings › App › Connections** and press **Pair**. The Stream Deck app asks you to confirm the same 6-character code. It only asks when a freshly started Stream Deck app meets a new client.
+1. Turn on **Stream Deck** in **Settings › Connections** and press **Pair**. The Stream Deck app asks you to confirm the same 6-character code. It only asks when a freshly started Stream Deck app meets a new client.
 2. Add the widget and, in its **Device** setting, pick a device or press **New device**. Each widget has its own virtual deck, named IPStudio, IPStudio 2 and so on.
 3. Open the Stream Deck app. The deck appears there like a real one: set its buttons there.
 4. Set the **Grid** in the widget's settings, from 1×1 up to 8×8, with presets for 5×3, 8×4, 8×5 and 8×8. The widget draws the grid square and centred in its zone.

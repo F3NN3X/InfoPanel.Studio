@@ -93,7 +93,7 @@ A code widget shows its trust in the details pane:
 - **Signed by ‹name› · not reviewed**: signed by a key you trusted yourself. Nobody has reviewed the code, and it can read your sensors, screens and settings and use the network.
 - **Not loaded: the signature does not check out**: refused. It is greyed, is not in Add, and draws "Widget not available" where it is placed.
 
-Keys are added in **Settings › Advanced › Widget publishers**, nowhere else: an import never asks you to trust a key. **Manage keys** in a widget's details goes there. Each key signs only for the publisher names you give it.
+Keys are added in **Settings › Widget publishers**, nowhere else: an import never asks you to trust a key. **Manage keys** in a widget's details goes there. Each key signs only for the publisher names you give it.
 
 Two switches stop code widgets:
 
@@ -104,4 +104,4 @@ Both are kept by the server, so every screen and every kiosk that server serves 
 
 Developers can download the **Widget SDK types (.d.ts)** from the page. Kiosks on other devices that show a code widget run it too, so turn the switch off if you do not want that.
 
-:::open settings/publishers Settings › Advanced › Widget publishers
+:::open settings/publishers Settings › Widget publishers

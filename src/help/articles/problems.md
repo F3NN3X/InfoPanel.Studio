@@ -11,12 +11,12 @@ Quick fixes for the things that go wrong most.
 ## The display says it can't connect
 
 1. Check the status pill in Settings: the server must be running.
-2. Compare the port in the kiosk URL in InfoPanel with Settings › App › Server.
+2. Compare the port in the kiosk URL in InfoPanel with Settings › Server.
 3. If you chose Local network and InfoPanel is on another device, allow InfoPanel Studio through Windows Firewall.
 
 ## The server won't start (port in use)
 
-Another program holds the port. Settings › App › Server explains "Port N is already in use by another app" and offers a button to switch to the next free port, such as **Use 3923**. Press it, then update the kiosk URL in InfoPanel.
+Another program holds the port. Settings › Server explains "Port N is already in use by another app" and offers a button to switch to the next free port, such as **Use 3923**. Press it, then update the kiosk URL in InfoPanel.
 
 If the message says another InfoPanel Studio server is already running on that port, for example from `start-dashboard.bat`, choose **Use it** when the button is offered, or close that program and start the server again. If Windows blocked the port, the message offers **View logs**.
 
