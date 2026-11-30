@@ -164,9 +164,11 @@ The 4a harness has no canvas node or theme switch yet; both come with Phase 4.
 it is signed, what it asks for, the publisher in its id), **Save ZIP** (`POST /api/packages/<id>/pack`: the folder as the check
 read it, from this computer only) and a link to Themely's Author settings › Packages, where the ZIP is submitted.
 
-**Not yet:** the revoke list stays off until `THEMELY_PACK_KEY` is set; the
-contract's "Changes needed" list ([themely-contract.md](themely-contract.md)) is Themely's mirrored document, and items 1, 3, 4
-and 5 of it are now done in the app.
+**The revoke list** (`revoked.json`, `pack_revocation.rs`) is fetched now: `THEMELY_PACK_KEY` holds the same Themely key as the
+catalog, pinned for testing. Of the contract's "Changes needed" list ([themely-contract.md](themely-contract.md), Themely's
+mirrored document), items 1 to 5 are done in the app; item 6 (theme content checks on Themely's server) is Themely's. Packs imported
+on the Theme page keep their own signature scheme (`pack_trust.rs`, the `pack.minisig` domain) so packs signed for it still
+verify; theme packages use `ips-package`'s, and the studio shows both in the same badges.
 
 ## Phase 3: theme packages
 

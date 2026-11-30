@@ -33,9 +33,12 @@ pub const COUNTERSIG: &str = "themely.json";
 /// The local render-check mark (pack_sign.rs), outside the manifest too.
 const LOCAL_MARK: &str = "pack.sig";
 
-/// Themely's pack key (minisign's key line), once Themely reviews packs; `THEMELY_PACK_ENABLED` turns the slot on.
-pub const THEMELY_PACK_KEY: Option<&str> = None;
-pub const THEMELY_PACK_ENABLED: bool = false;
+/// Themely's pack key (minisign's key line); `THEMELY_PACK_ENABLED` turns the slot on. It is the key themely.dev signs its catalog
+/// and revoke list with today (`ACE656E8D1ADA8FA`, as `THEMELY_KEYS` in marketplace.rs), pinned on 2026-11-30 at the owner's word
+/// for testing: it turns the revoke list's fetch on (pack_revocation.rs) and lets a pack Themely countersigned read Verified. The
+/// owner rotates it before release.
+pub const THEMELY_PACK_KEY: Option<&str> = Some("RWT6qK3R6FbmrDCXjAa1f3B63TV4+fNCzVqqRsWdQyr+u9f0O/tNCClQ");
+pub const THEMELY_PACK_ENABLED: bool = true;
 /// The review level a statement needs for "Verified": the automated checks and a person's review.
 pub const REVIEWED: &str = "reviewed";
 
@@ -699,9 +702,10 @@ mod tests {
     }
 
     #[test]
-    fn the_themely_pack_slot_is_its_own_and_off() {
-        const { assert!(!THEMELY_PACK_ENABLED) };
-        assert!(THEMELY_PACK_KEY.is_none(), "empty until the owner sets it");
+    fn the_themely_pack_slot_holds_the_pinned_key() {
+        const { assert!(THEMELY_PACK_ENABLED) };
+        let pinned = Key::parse(THEMELY_PACK_KEY.unwrap()).expect("the pinned key parses");
+        assert!(crate::marketplace::pinned_keys().iter().any(|k| k.bytes == pinned.bytes), "the catalog's key, the same Themely");
         assert_ne!(DOMAIN, crate::widget_sign::DOMAIN, "a pack signature is never a widget package's");
         assert_ne!(DOMAIN, STATEMENT_DOMAIN);
     }
