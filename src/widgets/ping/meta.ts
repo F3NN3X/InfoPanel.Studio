@@ -10,6 +10,8 @@ export const meta: WidgetMeta = {
   category: "Network",
   icon: "network_check",
   prefixes: [P],
+  sensorless: true,
+  roles: { host: "host" },
   defaultSize: [2, 1],
   minSize: [1, 1],
   blurb: "How long a host takes to answer",

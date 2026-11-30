@@ -7,6 +7,7 @@ export const meta: WidgetMeta = {
   category: "Info",
   icon: "schedule",
   prefixes: ["plugins.clock-plugin."],
+  sensorless: true,
   defaultSize: [2, 1],
   minSize: [1, 1],
   blurb: "Digital or analog clock with date",

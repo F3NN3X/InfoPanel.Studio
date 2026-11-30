@@ -14,6 +14,7 @@ import { isLocked, type SectionId } from "@/lib/theme-model";
 import { convertKind, withPanelField } from "@/lib/panel-model";
 import type { Appearance } from "@/lib/style-resolve";
 import { modules } from "@/modules";
+import { isPackageId, recipeModule, useModulesVersion } from "@/widgets/recipe/resolve";
 import { settingKeys, type ModuleSettings } from "@/modules/types";
 import type { SheetCard } from "./category-sheet";
 import { BoundData } from "./inspector/bound-data";
@@ -176,6 +177,11 @@ function cardParts(cards: SheetCard[]): SectionParts {
  * editors, Bound data) fills the sections the registry marks for it. A
  * selected panel widget swaps in its own inspector (`ItemInspector`).
  */
+/** A widget package's Connection section (Phase 5), loaded with the first package widget selected. */
+const ConnectionSection = lazy(() => import("@/components/marketplace/connection-section"));
+/** Its Console section (Phase 6). */
+const ConsoleSection = lazy(() => import("@/components/marketplace/console-section"));
+
 export function ZoneInspector({
   placement: zone,
   config,
@@ -222,7 +228,12 @@ export function ZoneInspector({
   const catalog = useSensorCatalog();
   const data = useZoneData(profile);
   const builtinMap = useWidgetPresets();
-  const mod = modules.find((m) => m.id === zone.module);
+  // a recipe, code widget or package learns its rows late: draw again when it does, and ask a package for its manifest now
+  useModulesVersion();
+  useEffect(() => {
+    if (isPackageId(zone.module)) void import("@/widgets/scripted/package-settings").then((m) => m.learnPackage(zone.module));
+  }, [zone.module]);
+  const mod = modules.find((m) => m.id === zone.module) ?? recipeModule(zone.module);
   const blank = zone.module === BLANK_MODULE;
   const defs = zoneDefs(zone);
   const styleKeys = new Set(defs.flatMap(settingKeys));
@@ -467,7 +478,25 @@ export function ZoneInspector({
       </div>
     </Suspense>
   );
+  // a widget package that reads a server of the user's: its connection, first on Content (connection-section.tsx)
+  const connection = isPackageId(zone.module) && !zone.panel && (
+    <Suspense key="connection" fallback={null}>
+      <ConnectionSection
+        pkg={zone.module}
+        value={typeof zone.settings?.connection === "string" ? zone.settings.connection : undefined}
+        onChange={(id) => update((p) => (id ? withSettings(p, { connection: id }) : withoutSettings(p, ["connection"])), "setting:connection")}
+      />
+    </Suspense>
+  );
+  // and its console and budget, on Data (console-section.tsx)
+  const consoleSection = isPackageId(zone.module) && !zone.panel && (
+    <Suspense key="console" fallback={null}>
+      <ConsoleSection pkg={zone.module} />
+    </Suspense>
+  );
   const notes = (tab: Parameters<typeof inspectorNotes>[1]) => [
+    tab === "show" || tab === undefined ? connection : null,
+    tab === "data" ? consoleSection : null,
     tab === "style" ? knobs : null,
     tab === "style" ? styleToolbar : null,
     tab === "show" || tab === undefined ? gaugeNote : null,
@@ -529,7 +558,7 @@ export function ZoneInspector({
     <Suspense fallback={null}>
       <PresetRow
         mod={presetMod}
-        builtin={builtinPresets(ALL_MODULES.find((m) => m.id === presetMod.id)!, builtinMap)}
+        builtin={builtinPresets(ALL_MODULES.find((m) => m.id === presetMod.id) ?? presetMod, builtinMap)}
         saved={widgetPresetsOf(config.widgetPresets, presetMod.id)}
         settings={zone.settings}
         onPick={(patch, clear, size) => {

@@ -396,7 +396,8 @@ never shown as verified.
   with minisign (`pack.minisig`), the code widgets' scheme. Themely countersigns a statement
   `{ manifestSha256, packId, version, publisherKeyId, checksVersion, reviewLevel, sourceHash, issuedAt }` (`themely.json`).
 - **Keys.** Themely's pack key is pinned in the app, a slot of its own (`THEMELY_PACK_KEY`), never the code widgets'
-  Themely key or the updater's key; it is empty and off until the owner sets it up. A debug build takes a test key from
+  Themely key or the updater's key. It holds themely.dev's current key (`ACE656E8D1ADA8FA`, the catalog's), pinned for testing at
+  the owner's word and to be rotated before release; with it the revoke list (`revoked.json`) is fetched. A debug build takes a test key from
   `PACK_THEMELY_TEST_KEY`; a release build never reads it. Other publishers are the keys the user added in Settings ›
   Widget publishers (never from an import prompt), each with an "Allow pack scripts" switch that is off when the key is added.
 - **States and badges.** Built-in (the app's own); **Verified by Themely** (Themely's countersignature with
@@ -424,6 +425,49 @@ never shown as verified.
   asks again). `GET /api/packs/<id>/fx.js` serves the script only then, by hash, as `text/javascript` with `nosniff`,
   `no-store` and a CSP that allows nothing; the file route never serves a pack's `.js`. Every kiosk asks, so the switches
   hold on every device.
+
+## Themely marketplace
+
+Widget and theme packages from Themely (`crates/ips-server/src/marketplace.rs`, [plugin-packages.md](plugin-packages.md#phase-7-the-marketplace-in-the-app)).
+
+- **Network:** only themely.dev, through the guarded client: no redirects (a 3xx is an error), no proxy, private addresses
+  blocked, every body capped, 30 s per request. A debug build can point at a test registry (`IPS_REGISTRY`, `IPS_REGISTRY_KEY`),
+  kept in its own record and sign-in file; a release build ignores both.
+- **What is trusted:** the catalog only with Themely's signature from a pinned key (`THEMELY_KEYS`), a sequence no lower than the
+  highest seen (no replay) and an unexpired date; a download only when its SHA-256 is the catalog's, its grants are the listed
+  ones and Themely's countersignature holds for its files. The pinned key today is themely.dev's current one, pinned for testing
+  at the owner's word; it is to be rotated before release, with the old key kept while statements it signed are installed.
+- **What isn't:** the listing details (description, price, rating, downloads, links) are Themely's unsigned display data. They are
+  shown as text, links are kept only on Themely's host, and they only order the list.
+- **Permissions:** the studio lists a package's grants before it installs, and an update that adds a grant waits for the user;
+  automatic updates install only those that add none.
+- **The sign-in:** the device flow's `download` token is written owner-only (mode 600, or a protected DACL on Windows) to
+  `themely-signin.json` in the user's own folder, never the data folder, and read back only while it still is. It goes only with
+  package downloads, never to the page (the account route says only signed in or not). Sign out deletes it; the user can also
+  revoke it on Themely.
+- **Connections and API keys** (`connections.rs`, `vault.rs`): a package widget's credential is sealed with DPAPI for this Windows
+  account (an owner-only file elsewhere), never returned by any route, and added by the server only to requests to that
+  connection's own origin. The widget's script gets the JSON answers, with an echoed credential blanked; it sends only the
+  manifest's `actions`, with placeholder values of plain characters. Pictures from a connection come only from the manifest's
+  `images` patterns, for a package with the `images` permission, as PNG, JPEG, WebP or GIF (never SVG), with a sandbox CSP. A sign-in connection's session (a cookie or token) is kept in
+  memory only, blanked from answers like the key, and dropped when the connection is saved or deleted. No redirects, a 15 s timeout, a 1 MiB cap. Accepting a
+  server's own certificate is per connection and off by default. Saving, testing and actions need the write guard (this
+  computer); reading the routes is open to the LAN's kiosks, as the package's files are.
+- **Connectors** (`connector.rs`): a package's server-side script runs in QuickJS with no host functions but `fetch`, `emit` and
+  `storage`: no files, processes, environment or sockets. Each run is a fresh runtime with a 32 MiB memory limit, a 512 KiB stack
+  and an interrupt after 20 s, and at most 16 fetches. A fetch on the connection is signed by the server (the script never holds
+  the key; an echoed key is blanked) and may not set credential or transport headers; a fetch elsewhere goes only to the
+  manifest's `hosts` (grants the install sheet shows), on public addresses, without redirects. Storage is capped at the
+  manifest's `storage` (at most 1 MiB).
+- **Install from a file:** `POST /api/packages?check=1` runs the same checks as an install and answers with the package's grants and
+  trust, writing nothing, so the install sheet shows what a file may do before it is stored.
+- **Writes:** install, updates, settings and the sign-in need `X-Dashboard-Package: 1` and come from this computer (unless
+  `ALLOW_REMOTE_UPLOAD=1`); loading an unpacked folder is from this computer only, whatever that says.
+- **Theme packages:** checked with the pack rules (CSS scope, contrast, font licences, SVG safety) on every read, as an imported
+  pack is, and worn under their package id, so none can take a built-in theme's place. Their effect scripts run in the pack-script
+  sandbox, and only for a package Themely reviewed or checked, or the user's own folder, while pack scripts are on.
+- **A developer's folder:** loaded in place and checked by `ips-package` on every read; an unsigned folder runs (it is the
+  user's own), a signed one whose files changed doesn't. The folder picker is a Tauri command granted to the studio window only.
 
 ## Review findings (2026-10-22) and what happened
 

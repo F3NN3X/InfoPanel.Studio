@@ -1,0 +1,961 @@
+// The Themely marketplace (docs/themely-contract.md, Phase 7): the signed catalog of reviewed widget and theme packages, installs
+// and updates from it, the versions it pulls, and the sign-in that downloads paid ones. The app trusts only what it verifies itself
+// (`ips_package::catalog::verify`):
+// - the catalog: Themely's signature with a pinned key, a sequence at least the highest seen (kept in DATA_DIR/marketplace.json),
+//   an expiry in the future (an expired catalog still pulls versions but offers no installs);
+// - a download: its SHA-256 is the catalog's, the grants ips-package computes are the listed ones, and Themely's countersigned
+//   statement (fetched beside it, as themely.json) holds for these files, so the stored package evaluates Verified or Checked.
+//
+// Requests go only to themely.dev, through the guarded client (no redirects, no proxy, capped bodies). A catalog whose signature
+// doesn't verify is fetched again with the signature of the sequence the catalog says it is (a CDN can serve the two files from
+// different rebuilds); otherwise the last good catalog is kept.
+//
+// GET    /api/marketplace                 the catalog as the app sees it: configured, current, sequence, the listings with each
+//                                         one's installed version and the update it offers, the update settings and the last
+//                                         check, whether this app is signed in, or why there is no catalog
+// POST   /api/marketplace/install         `{ "id", "version"? }` (latest when left out): downloads, verifies and installs it
+// GET    /api/marketplace/details?id=     the listing's display data from Themely (`GET /packages/{id}`): unsigned, shown only;
+//                                         its downloads, rating, price and release date are also kept for an hour and sent with
+//                                         each listing of the view (`stats`), for sorting and the Popular row
+// POST   /api/marketplace/updates         checks for updates now; installs them when automatic updates are on
+// POST   /api/marketplace/settings        `{ "autoUpdate": bool }`
+// GET    /api/marketplace/account         signed in or not, and the sign-in waiting for its code, if one is
+// POST   /api/marketplace/account/signin  starts the device sign-in (RFC 8628): the code to enter at Themely
+// POST   /api/marketplace/account/poll    asks Themely once whether the code was entered (no faster than it allows)
+// DELETE /api/marketplace/account         forgets the sign-in
+//
+// Automatic updates (on unless turned off) run a while after start and then every few hours, for packages this app installed from
+// the marketplace: an update that asks for no permission the installed version lacks is installed; one that asks for more waits
+// for the user to approve it in the studio.
+//
+// The sign-in keeps only Themely's `download` token, in an owner-only file in the user's own folder (key_file.rs), and sends it only
+// with downloads, to Themely's host; free packages download without it.
+//
+// Themely's keys are pinned here (`THEMELY_KEYS`). A debug build can point at another registry with IPS_REGISTRY (its `/api/v1/` URL)
+// and IPS_REGISTRY_KEY (a key line), recorded in marketplace-dev.json (and its sign-in in the data folder) so a test registry never
+// mixes with the real one. Release builds ignore both.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use axum::body::Body;
+use axum::http::{Method, Response};
+use ips_package::archive;
+use ips_package::catalog::{self, Catalog, Listing, Refused};
+use ips_package::check::Withdrawn;
+use ips_package::manifest::app_runs;
+use ips_package::sign::{sha256_hex, Key, COUNTERSIG};
+use ips_package::{check, evaluate, Options, State};
+use serde_json::{json, Value};
+
+use crate::guarded_net::{self, GuardedClient};
+use crate::http::{self, Req};
+use crate::App;
+
+/// Themely's API, and the only host the marketplace reaches.
+pub const BASE: &str = "https://themely.dev/api/v1/";
+pub const HOSTS: [&str; 1] = ["themely.dev"];
+/// Themely's catalog, statement and revoke-list keys (minisign key lines), more than one while a key rotates
+/// (docs/themely-contract.md, Keys and rotation).
+///
+/// `ACE656E8D1ADA8FA` is the key themely.dev signs with today (its /api/v1/keys.json, `active`), pinned on 2026-11-30 at the
+/// owner's word for testing the marketplace end to end. The owner rotates it before release: pin the new key beside this one,
+/// then drop this one once nothing installed still carries a statement it signed.
+pub const THEMELY_KEYS: &[&str] = &["RWT6qK3R6FbmrDCXjAa1f3B63TV4+fNCzVqqRsWdQyr+u9f0O/tNCClQ"];
+/// The app's name at Themely's device sign-in.
+const CLIENT_ID: &str = "infopanel-studio";
+
+const CATALOG_MAX: usize = 4 * 1024 * 1024;
+const STATEMENT_MAX: usize = 64 * 1024;
+const DETAILS_MAX: usize = 256 * 1024;
+const DEVICE_MAX: usize = 16 * 1024;
+const TOKEN_FILE_MAX: usize = 4 * 1024;
+const ZIP_MAX: usize = archive::DEFAULT_LIMITS.max_bytes as usize + 1024 * 1024;
+const TIMEOUT: Duration = Duration::from_secs(30);
+/// A verified catalog is used this long before it is fetched again.
+const FRESH: Duration = Duration::from_secs(300);
+/// A listing's stats are fetched again after this long; at most this many are fetched for one view, within this budget.
+const STATS_FRESH: Duration = Duration::from_secs(3600);
+const STATS_PER_VIEW: usize = 40;
+const STATS_BUDGET: Duration = Duration::from_secs(6);
+/// The first automatic update check after start, and the time between them.
+const FIRST_CHECK: Duration = Duration::from_secs(120);
+const CHECK_EVERY: Duration = Duration::from_secs(6 * 3600);
+
+/// Where the marketplace reaches, with what keys, and where its record and sign-in are kept.
+struct Registry {
+    base: url::Url,
+    keys: Vec<Key>,
+    hosts: Vec<String>,
+    client: GuardedClient,
+    record: PathBuf,
+    token: PathBuf,
+}
+
+/// A device sign-in waiting for the user to enter its code at Themely.
+struct Pending {
+    device_code: String,
+    user_code: String,
+    uri: String,
+    uri_complete: Option<String>,
+    expires: Instant,
+    expires_at: jiff::Timestamp,
+    interval: Duration,
+    next_poll: Instant,
+}
+
+pub struct Marketplace {
+    registry: Option<Registry>,
+    cached: Mutex<Option<(Instant, Catalog)>>,
+    /// Held across each read-change-write of the record.
+    record_lock: Mutex<()>,
+    signin: Mutex<Option<Pending>>,
+    /// One update check at a time.
+    updating: tokio::sync::Mutex<()>,
+    /// Each listing's stats from Themely's display data (downloads, rating, price, release): unsigned, for sorting and showing.
+    stats: Mutex<std::collections::HashMap<String, (Instant, Value)>>,
+}
+
+/// Why something failed, as the studio is told: an HTTP status, a code it acts on and a sentence it shows.
+#[derive(Debug)]
+pub struct Failure {
+    pub status: u16,
+    pub code: &'static str,
+    pub message: String,
+}
+
+fn fail(status: u16, code: &'static str, message: impl Into<String>) -> Failure {
+    Failure { status, code, message: message.into() }
+}
+
+impl Failure {
+    fn reply(&self) -> Response<Body> {
+        http::json(self.status, &json!({ "error": self.message, "code": self.code }))
+    }
+}
+
+/// The pinned keys of a release build.
+pub fn pinned_keys() -> Vec<Key> {
+    THEMELY_KEYS.iter().filter_map(|k| Key::parse(k).ok()).collect()
+}
+
+/// Whether version `a` is newer than `b` (both semver; anything else is never newer).
+fn newer(a: &str, b: &str) -> bool {
+    a != b && app_runs(a, b)
+}
+
+/// Themely's error code in an answer (`{ "error": { "code" } }`, or RFC 8628's `{ "error": "<code>" }` from the device endpoints).
+fn themely_code(body: &[u8]) -> Option<String> {
+    let v: Value = serde_json::from_slice(body).ok()?;
+    let e = v.get("error")?;
+    e.get("code").and_then(Value::as_str).or_else(|| e.as_str()).map(str::to_string)
+}
+
+fn now() -> jiff::Timestamp {
+    jiff::Timestamp::now()
+}
+
+impl Marketplace {
+    pub fn new(data_dir: &std::path::Path) -> Self {
+        let build = |registry| Self {
+            registry,
+            cached: Mutex::new(None),
+            record_lock: Mutex::new(()),
+            signin: Mutex::new(None),
+            updating: tokio::sync::Mutex::new(()),
+            stats: Mutex::new(std::collections::HashMap::new()),
+        };
+        #[cfg(debug_assertions)]
+        if let (Some(base), Some(key)) = (crate::env::non_empty("IPS_REGISTRY"), crate::env::non_empty("IPS_REGISTRY_KEY")) {
+            // A test registry may be on this computer or the LAN: the client reaches any address, and only its own host.
+            let registry = url::Url::parse(&base).ok().zip(Key::parse(&key).ok()).map(|(base, key)| {
+                let hosts = base.host_str().map(|h| vec![h.to_string()]).unwrap_or_default();
+                let client = GuardedClient::with(guarded_net::os_lookup(), std::sync::Arc::new(|_| false)).expect("a client");
+                Registry {
+                    base,
+                    keys: vec![key],
+                    hosts,
+                    client,
+                    record: data_dir.join("marketplace-dev.json"),
+                    token: data_dir.join("themely-signin-dev.json"),
+                }
+            });
+            return build(registry);
+        }
+        let keys = pinned_keys();
+        let token = crate::key_file::key_file().with_file_name("themely-signin.json");
+        let registry = (!keys.is_empty()).then(|| Registry {
+            base: url::Url::parse(BASE).expect("the base is a URL"),
+            keys,
+            hosts: HOSTS.iter().map(|h| h.to_string()).collect(),
+            client: GuardedClient::new(true).expect("a client"),
+            record: data_dir.join("marketplace.json"),
+            token,
+        });
+        build(registry)
+    }
+
+    pub fn configured(&self) -> bool {
+        self.registry.is_some()
+    }
+
+    /// Themely's keys as the package trust uses them (packages.rs `ring`).
+    pub fn keys(&self) -> Vec<Key> {
+        self.registry.as_ref().map(|r| r.keys.clone()).unwrap_or_default()
+    }
+
+    /// The record: the highest sequence seen, what was installed from the marketplace, the pulled versions of those, the update
+    /// settings and the last check.
+    fn record(&self) -> Value {
+        self.registry.as_ref().and_then(|r| crate::store::read_json(&r.record)).unwrap_or_else(|| json!({}))
+    }
+
+    /// Reads the record, changes it with `f` and writes it back, under the record's lock.
+    fn update_record(&self, f: impl FnOnce(&mut Value)) -> std::io::Result<()> {
+        let Some(r) = &self.registry else {
+            return Ok(());
+        };
+        let _held = self.record_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut record = self.record();
+        if !record.is_object() {
+            record = json!({});
+        }
+        f(&mut record);
+        if let Some(parent) = r.record.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        crate::store::write_atomic(&r.record, record.to_string().as_bytes())
+    }
+
+    fn auto_update(&self) -> bool {
+        self.record().get("autoUpdate").and_then(Value::as_bool).unwrap_or(true)
+    }
+
+    /// The pulled versions this app knows of, as package trust withdraws them.
+    pub fn withdrawn(&self) -> Vec<Withdrawn> {
+        self.record()
+            .get("pulled")
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|p| {
+                        Some(Withdrawn {
+                            id: Some(p.get("id")?.as_str()?.to_string()),
+                            version: Some(p.get("version")?.as_str()?.to_string()),
+                            manifest_sha256: None,
+                            reason: format!(
+                                "Themely pulled this version: {}",
+                                p.get("reason").and_then(Value::as_str).unwrap_or("no reason given")
+                            ),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    fn url(r: &Registry, path: &str) -> Result<url::Url, String> {
+        let path = path.trim_start_matches('/');
+        r.base.join(path.strip_prefix("api/v1/").unwrap_or(path)).map_err(|e| e.to_string())
+    }
+
+    /// One GET to the registry, any answer but a redirect returned; `auth` is a token sent as a bearer (downloads only).
+    async fn fetch(&self, r: &Registry, path: &str, max: usize, auth: Option<&str>) -> Result<guarded_net::Fetched, String> {
+        let url = Self::url(r, path)?;
+        let call = async {
+            r.client.check_listed(&url, &r.hosts).await?;
+            let ua = format!("InfoPanel-Studio/{}", crate::env::version());
+            let bearer = auth.map(|t| format!("Bearer {t}"));
+            let mut headers = vec![("User-Agent", ua.as_str())];
+            if let Some(b) = &bearer {
+                headers.push(("Authorization", b.as_str()));
+            }
+            let got = r.client.get(&url, &headers, max).await?;
+            match got.status {
+                300..=399 => Err(format!("{path}: Themely answered with a redirect, which it never sends")),
+                _ => Ok(got),
+            }
+        };
+        tokio::time::timeout(TIMEOUT, call).await.unwrap_or_else(|_| Err(format!("{path}: timed out")))
+    }
+
+    /// One GET that must answer 200.
+    async fn get(&self, r: &Registry, path: &str, max: usize) -> Result<guarded_net::Fetched, String> {
+        let got = self.fetch(r, path, max, None).await?;
+        match got.status {
+            200 => Ok(got),
+            s => Err(format!("{path}: HTTP {s}")),
+        }
+    }
+
+    /// One form POST to the registry (the device sign-in).
+    async fn post(&self, r: &Registry, path: &str, form: &[(&str, &str)]) -> Result<guarded_net::Fetched, String> {
+        let url = Self::url(r, path)?;
+        let call = async {
+            r.client.check_listed(&url, &r.hosts).await?;
+            let ua = format!("InfoPanel-Studio/{}", crate::env::version());
+            let got = r.client.post_form(&url, &[("User-Agent", &ua), ("Accept", "application/json")], form, DEVICE_MAX).await?;
+            match got.status {
+                300..=399 => Err(format!("{path}: Themely answered with a redirect, which it never sends")),
+                _ => Ok(got),
+            }
+        };
+        tokio::time::timeout(TIMEOUT, call).await.unwrap_or_else(|_| Err(format!("{path}: timed out")))
+    }
+
+    /// The cached catalog while it is fresh (its lock never held across a fetch).
+    fn fresh(&self) -> Option<Catalog> {
+        let cached = self.cached.lock().unwrap_or_else(|e| e.into_inner());
+        cached.as_ref().filter(|(at, _)| at.elapsed() < FRESH).map(|(_, c)| c.clone())
+    }
+
+    fn remember(&self, c: &Catalog) {
+        *self.cached.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), c.clone()));
+    }
+
+    /// The catalog: the cached one while fresh, else fetched and verified; the record's sequence and pulled versions follow it.
+    pub async fn catalog(&self, force: bool) -> Result<Catalog, String> {
+        let r = self.registry.as_ref().ok_or("the marketplace isn't set up in this build")?;
+        if let Some(c) = self.fresh().filter(|_| !force) {
+            return Ok(c);
+        }
+        let seen = self.record().get("seen").and_then(Value::as_u64).unwrap_or(0);
+        let body = self.get(r, "catalog.json", CATALOG_MAX).await?;
+        let sig = self.get(r, "catalog.json.minisig", 16 * 1024).await?;
+        let text = String::from_utf8_lossy(&sig.body).into_owned();
+        let verified = match catalog::verify(&body.body, &text, &r.keys, seen) {
+            Err(Refused::Signature) => {
+                // The two files from different rebuilds behind a CDN: the signature of the sequence the catalog says it is.
+                let sequence = body.headers.get("x-catalog-sequence").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok());
+                match sequence {
+                    Some(n) => {
+                        let again = self.get(r, &format!("catalog/{n}.json.minisig"), 16 * 1024).await?;
+                        catalog::verify(&body.body, &String::from_utf8_lossy(&again.body), &r.keys, seen)
+                    }
+                    None => Err(Refused::Signature),
+                }
+            }
+            other => other,
+        };
+        let c = verified.map_err(|e| e.to_string())?;
+        // What this app installed from the marketplace and Themely has pulled since: kept, so it stays off with no network.
+        self.update_record(|record| {
+            let installed = record.get("installed").cloned().unwrap_or_else(|| json!({}));
+            let mut pulled: Vec<Value> = record.get("pulled").and_then(Value::as_array).cloned().unwrap_or_default();
+            for listing in &c.packages {
+                if installed.get(&listing.id).is_none() {
+                    continue;
+                }
+                for p in &listing.pulled {
+                    if !pulled.iter().any(|x| x["id"] == listing.id.as_str() && x["version"] == p.version.as_str()) {
+                        pulled.push(json!({ "id": listing.id, "version": p.version, "reason": p.reason }));
+                    }
+                }
+            }
+            let seen = record.get("seen").and_then(Value::as_u64).unwrap_or(0);
+            record["seen"] = json!(c.sequence.max(seen));
+            record["pulled"] = Value::Array(pulled);
+        })
+        .map_err(|e| e.to_string())?;
+        self.remember(&c);
+        Ok(c)
+    }
+
+    fn stats_fresh(&self, id: &str) -> bool {
+        self.stats.lock().unwrap_or_else(|e| e.into_inner()).get(id).is_some_and(|(at, _)| at.elapsed() < STATS_FRESH)
+    }
+
+    /// Keeps the parts of a listing's display data the catalog view sorts and highlights by.
+    fn remember_stats(&self, id: &str, details: &Value) {
+        let released = details["versions"].get(0).and_then(|v| v.get("releasedAt")).cloned().unwrap_or(Value::Null);
+        let stats = json!({
+            "downloads": details["downloads"], "rating": details["rating"], "price": details["price"], "isFree": details["isFree"],
+            "shortDescription": details["shortDescription"], "releasedAt": released,
+        });
+        self.stats.lock().unwrap_or_else(|e| e.into_inner()).insert(id.to_string(), (Instant::now(), stats));
+    }
+
+    fn stats_of(&self, id: &str) -> Value {
+        self.stats.lock().unwrap_or_else(|e| e.into_inner()).get(id).map(|(_, v)| v.clone()).unwrap_or(Value::Null)
+    }
+
+    fn note_installed(&self, id: &str, version: &str) -> std::io::Result<()> {
+        self.update_record(|record| {
+            if !record.get("installed").is_some_and(Value::is_object) {
+                record["installed"] = json!({});
+            }
+            record["installed"][id] = json!(version);
+        })
+    }
+
+    // The sign-in
+
+    /// The stored download token, while it is owner-only, well formed and not expired.
+    fn token(&self) -> Option<String> {
+        let r = self.registry.as_ref()?;
+        let bytes = crate::key_file::read_secret(&r.token, TOKEN_FILE_MAX).ok()?;
+        let v: Value = serde_json::from_slice(&bytes).ok()?;
+        let token = v.get("token")?.as_str()?.to_string();
+        let expired =
+            v.get("expiresAt").and_then(Value::as_str).and_then(|t| t.parse::<jiff::Timestamp>().ok()).is_some_and(|t| t <= now());
+        (!expired && token.starts_with("thm_app_")).then_some(token)
+    }
+
+    fn token_expiry(&self) -> Option<String> {
+        let r = self.registry.as_ref()?;
+        let bytes = crate::key_file::read_secret(&r.token, TOKEN_FILE_MAX).ok()?;
+        let v: Value = serde_json::from_slice(&bytes).ok()?;
+        v.get("expiresAt").and_then(Value::as_str).map(str::to_string)
+    }
+
+    fn account_view(&self) -> Value {
+        let signed_in = self.token().is_some();
+        let pending = self.signin.lock().unwrap_or_else(|e| e.into_inner());
+        let pending = pending.as_ref().filter(|p| p.expires > Instant::now()).map(|p| {
+            json!({ "userCode": p.user_code, "verificationUri": p.uri, "verificationUriComplete": p.uri_complete,
+                    "expiresAt": p.expires_at.to_string(), "interval": p.interval.as_secs() })
+        });
+        json!({ "configured": self.configured(), "signedIn": signed_in, "expiresAt": if signed_in { self.token_expiry() } else { None },
+                "pending": pending })
+    }
+
+    /// A URL from Themely that the user is sent to: https (or the test registry's scheme) on the registry's own host only.
+    fn own_url(r: &Registry, s: &str) -> Option<String> {
+        let u = url::Url::parse(s).ok()?;
+        let scheme_ok = u.scheme() == "https" || u.scheme() == r.base.scheme();
+        (scheme_ok && u.host_str().is_some_and(|h| r.hosts.iter().any(|x| x == h))).then(|| u.to_string())
+    }
+
+    async fn start_signin(&self) -> Result<Value, Failure> {
+        let r = self.registry.as_ref().ok_or_else(|| fail(503, "off", "the marketplace isn't set up in this build"))?;
+        let got =
+            self.post(r, "device/code", &[("client_id", CLIENT_ID), ("scope", "download")]).await.map_err(|e| fail(502, "network", e))?;
+        if got.status != 200 {
+            let code = themely_code(&got.body).unwrap_or_default();
+            return Err(match got.status {
+                429 => fail(429, "rate_limited", "Themely is getting too many sign-ins from here: try again in a while"),
+                _ => fail(502, "http", format!("Themely refused the sign-in (HTTP {} {code})", got.status)),
+            });
+        }
+        let v: Value = serde_json::from_slice(&got.body).map_err(|_| fail(502, "http", "Themely's answer wasn't JSON"))?;
+        let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
+        let (Some(device_code), Some(user_code), Some(uri)) = (s("device_code"), s("user_code"), s("verification_uri")) else {
+            return Err(fail(502, "http", "Themely's sign-in answer is missing its code"));
+        };
+        let Some(uri) = Self::own_url(r, &uri) else {
+            return Err(fail(502, "http", "Themely's sign-in page isn't on Themely"));
+        };
+        let uri_complete = s("verification_uri_complete").and_then(|u| Self::own_url(r, &u));
+        let expires_in = v.get("expires_in").and_then(Value::as_u64).unwrap_or(600).clamp(30, 3600);
+        let interval = Duration::from_secs(v.get("interval").and_then(Value::as_u64).unwrap_or(5).clamp(1, 60));
+        let expires_at = now().checked_add(jiff::SignedDuration::from_secs(expires_in as i64)).unwrap_or_else(|_| now());
+        *self.signin.lock().unwrap_or_else(|e| e.into_inner()) = Some(Pending {
+            device_code,
+            user_code,
+            uri,
+            uri_complete,
+            expires: Instant::now() + Duration::from_secs(expires_in),
+            expires_at,
+            interval,
+            next_poll: Instant::now() + interval,
+        });
+        Ok(self.account_view())
+    }
+
+    /// Asks Themely once whether the code was entered, when the interval allows; the view, with an error when the sign-in ended
+    /// without a token.
+    async fn poll_signin(&self) -> Result<Value, Failure> {
+        let r = self.registry.as_ref().ok_or_else(|| fail(503, "off", "the marketplace isn't set up in this build"))?;
+        let device_code = {
+            let mut pending = self.signin.lock().unwrap_or_else(|e| e.into_inner());
+            match pending.as_ref() {
+                None => return Ok(self.account_view()),
+                Some(p) if p.expires <= Instant::now() => {
+                    *pending = None;
+                    return Err(fail(410, "expired", "The code expired before it was entered: start the sign-in again"));
+                }
+                Some(p) if p.next_poll > Instant::now() => {
+                    drop(pending);
+                    return Ok(self.account_view());
+                }
+                Some(p) => p.device_code.clone(),
+            }
+        };
+        let got = self
+            .post(
+                r,
+                "device/token",
+                &[("grant_type", "urn:ietf:params:oauth:grant-type:device_code"), ("device_code", &device_code), ("client_id", CLIENT_ID)],
+            )
+            .await
+            .map_err(|e| fail(502, "network", e))?;
+        let ended = |status, code, message: &str| {
+            *self.signin.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            Err(fail(status, code, message))
+        };
+        if got.status == 200 {
+            let v: Value = serde_json::from_slice(&got.body).unwrap_or(Value::Null);
+            let token = v.get("access_token").and_then(Value::as_str).unwrap_or("");
+            let scope = v.get("scope").and_then(Value::as_str).unwrap_or("download");
+            if !token.starts_with("thm_app_") || scope != "download" || token.len() > 200 {
+                return ended(502, "http", "Themely sent a token this app doesn't keep");
+            }
+            let expires_at = v
+                .get("expires_in")
+                .and_then(Value::as_i64)
+                .and_then(|s| now().checked_add(jiff::SignedDuration::from_secs(s)).ok())
+                .map(|t| t.to_string());
+            let stored = json!({ "token": token, "scope": "download", "expiresAt": expires_at, "at": now().to_string() });
+            if let Err(e) = crate::key_file::write_secret(&r.token, stored.to_string().as_bytes()) {
+                return ended(500, "storage", &format!("the sign-in couldn't be stored: {e}"));
+            }
+            *self.signin.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            return Ok(self.account_view());
+        }
+        let code = themely_code(&got.body).unwrap_or_default();
+        match code.as_str() {
+            "authorization_pending" | "slow_down" => {
+                let mut pending = self.signin.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(p) = pending.as_mut() {
+                    if code == "slow_down" {
+                        p.interval += Duration::from_secs(5);
+                    }
+                    p.next_poll = Instant::now() + p.interval;
+                }
+                drop(pending);
+                Ok(self.account_view())
+            }
+            "access_denied" => ended(403, "denied", "The sign-in was declined on Themely"),
+            "expired_token" => ended(410, "expired", "The code expired before it was entered: start the sign-in again"),
+            _ => ended(502, "http", &format!("Themely ended the sign-in (HTTP {} {code})", got.status)),
+        }
+    }
+
+    fn sign_out(&self) -> std::io::Result<()> {
+        *self.signin.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        if let Some(r) = &self.registry {
+            match std::fs::remove_file(&r.token) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The newest version of a listing this app can run.
+fn offered(listing: &Listing, app_version: &str) -> Option<catalog::Version> {
+    listing.versions.iter().find(|v| v.min_app_version.as_deref().is_none_or(|min| app_runs(app_version, min))).cloned()
+}
+
+/// The grants `new` asks for that `have` lacks.
+fn added_grants(new: &[String], have: &[String]) -> Vec<String> {
+    new.iter().filter(|g| !have.contains(g)).cloned().collect()
+}
+
+/// Downloads, verifies and installs `id` at `want` (the latest this app runs when None): the one way in, for the studio's install
+/// and update and for automatic updates.
+pub async fn install_version(app: &App, id: &str, want: Option<&str>) -> Result<Value, Failure> {
+    let m = &app.marketplace;
+    let r = m.registry.as_ref().ok_or_else(|| fail(503, "off", "the marketplace isn't set up in this build"))?;
+    let catalog = m.catalog(false).await.map_err(|why| fail(502, "catalog", why))?;
+    if !catalog.is_current(now()) {
+        return Err(fail(409, "expired", "Themely's catalog has expired: nothing installs until it is signed again"));
+    }
+    let listing =
+        catalog.packages.iter().find(|l| l.id == id).ok_or_else(|| fail(404, "not_found", format!("{id} isn't in Themely's catalog")))?;
+    let version = match want {
+        Some(w) => listing.versions.iter().find(|v| v.version == w).cloned(),
+        None => offered(listing, &app.cfg.version),
+    };
+    let Some(version) = version else {
+        return Err(match want {
+            Some(w) => fail(404, "not_found", format!("{id} {w} isn't offered")),
+            None => fail(409, "app_too_old", format!("{id} needs a newer InfoPanel Studio than {}", app.cfg.version)),
+        });
+    };
+    let want = version.version.as_str();
+    if let Some(min) = &version.min_app_version {
+        if !app_runs(&app.cfg.version, min) {
+            return Err(fail(409, "app_too_old", format!("{id} {want} needs InfoPanel Studio {min} or later")));
+        }
+    }
+    let token = m.token();
+    let got = m.fetch(r, &version.download, ZIP_MAX, token.as_deref()).await.map_err(|why| fail(502, "network", why))?;
+    match got.status {
+        200 => {}
+        401 if token.is_some() => return Err(fail(401, "sign_in", "Themely didn't accept this app's sign-in: sign in to Themely again")),
+        401 => return Err(fail(401, "sign_in", "This package is paid: sign in to Themely to download it")),
+        403 if themely_code(&got.body).as_deref() == Some("not_purchased") => {
+            return Err(fail(403, "not_purchased", "You haven't bought this package: buy it on Themely, then install it here"))
+        }
+        410 => return Err(fail(410, "pulled", format!("Themely pulled {id} {want}"))),
+        429 => return Err(fail(429, "rate_limited", "Themely's download limit is reached: try again later")),
+        s => return Err(fail(502, "http", format!("{}: HTTP {s}", version.download))),
+    }
+    let zip = got.body;
+    if sha256_hex(&zip) != version.sha256 {
+        return Err(fail(422, "mismatch", "the download isn't the file Themely's catalog lists"));
+    }
+    let statement = m.get(r, &version.statement, STATEMENT_MAX).await.map_err(|why| fail(502, "network", why))?.body;
+    let mut files = archive::read_zip(&zip, &crate::packages::LIMITS).map_err(|p| fail(422, "invalid", p.join("; ")))?;
+    // The statement Themely signs travels beside the package; it is stored with it, so the package verifies on every read.
+    files.retain(|(p, _)| p != COUNTERSIG);
+    files.push((COUNTERSIG.to_string(), statement));
+    files.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
+    let report = check(&files, &Options::default()).map_err(|p| fail(422, "invalid", p.join("; ")))?;
+    if report.manifest.id != id || report.manifest.version != want {
+        return Err(fail(422, "mismatch", "the download is another package than the catalog names"));
+    }
+    if report.grants != version.grants {
+        return Err(fail(422, "mismatch", "the package asks for other permissions than Themely's catalog lists"));
+    }
+    let ring = crate::packages::ring_of(app);
+    let trust = evaluate(&files, &report, &ring);
+    if !matches!(trust.state, State::Verified | State::Checked) {
+        let why = trust.reason.clone().unwrap_or_else(|| trust.state.word().into());
+        return Err(fail(422, "untrusted", format!("Themely's countersignature doesn't hold for it: {why}")));
+    }
+    match app.packages.install(&files, &report, &trust, &ring) {
+        Err(e) => return Err(fail(500, "storage", e.to_string())),
+        Ok(Err((status, message))) => return Err(fail(status, "refused", message)),
+        Ok(Ok(())) => {}
+    }
+    m.note_installed(id, want).map_err(|e| fail(500, "storage", e.to_string()))?;
+    Ok(json!({ "id": id, "version": want, "trust": trust.to_json(), "grants": report.grants }))
+}
+
+/// Checks the catalog for updates to what this app installed from it. With `apply`, an update that asks for no new permission is
+/// installed; one that does waits for the user. The outcome is kept in the record (`lastCheck`) and returned.
+pub async fn check_updates(app: &App, apply: bool) -> Value {
+    let m = &app.marketplace;
+    let _one = m.updating.lock().await;
+    let at = now().to_string();
+    let outcome = match m.catalog(true).await {
+        Err(why) => json!({ "at": at, "error": why, "results": [] }),
+        Ok(catalog) => {
+            let current = catalog.is_current(now());
+            let ring = crate::packages::ring_of(app);
+            let have = app.packages.summary(&ring);
+            let from_marketplace = m.record().get("installed").cloned().unwrap_or_else(|| json!({}));
+            let mut results = Vec::new();
+            for listing in &catalog.packages {
+                let Some(installed) = have.iter().find(|p| p.id == listing.id && p.origin == "import") else { continue };
+                let (Some(h), true) = (installed.version.as_deref(), from_marketplace.get(&listing.id).is_some()) else { continue };
+                let Some(o) = offered(listing, &app.cfg.version).filter(|o| newer(&o.version, h)) else { continue };
+                let new_grants = added_grants(&o.grants, &installed.grants);
+                let mut result = json!({ "id": listing.id, "title": listing.title, "from": h, "to": o.version });
+                if !new_grants.is_empty() {
+                    result["status"] = json!("needs_approval");
+                    result["newGrants"] = json!(new_grants);
+                } else if !(apply && current) {
+                    result["status"] = json!("available");
+                } else {
+                    match install_version(app, &listing.id, Some(&o.version)).await {
+                        Ok(_) => result["status"] = json!("updated"),
+                        Err(f) => {
+                            result["status"] = json!("failed");
+                            result["error"] = json!(f.message);
+                            result["code"] = json!(f.code);
+                        }
+                    }
+                }
+                results.push(result);
+            }
+            json!({ "at": at, "results": results })
+        }
+    };
+    let ring = crate::packages::ring_of(app);
+    let kept: Vec<String> = app.packages.summary(&ring).into_iter().filter(|p| p.origin == "import").map(|p| p.id).collect();
+    let _ = m.update_record(|record| {
+        // what was removed since is no longer the marketplace's to update
+        if let Some(installed) = record.get_mut("installed").and_then(Value::as_object_mut) {
+            installed.retain(|id, _| kept.contains(id));
+        }
+        record["lastCheck"] = outcome.clone();
+    });
+    outcome
+}
+
+/// Automatic updates: a while after start, then every few hours, while they are on.
+pub fn start_updates(app: Arc<App>) {
+    if !app.marketplace.configured() {
+        return;
+    }
+    let shutdown = app.shutdown.clone();
+    crate::supervisor::spawn("marketplace updates", shutdown, move || {
+        let app = Arc::clone(&app);
+        async move {
+            tokio::time::sleep(FIRST_CHECK).await;
+            loop {
+                if app.marketplace.auto_update() {
+                    let outcome = check_updates(&app, true).await;
+                    let updated = outcome["results"].as_array().map_or(0, |r| r.iter().filter(|x| x["status"] == "updated").count());
+                    if updated > 0 {
+                        eprintln!("marketplace: updated {updated} package(s) from Themely");
+                    }
+                }
+                tokio::time::sleep(CHECK_EVERY).await;
+            }
+        }
+    });
+}
+
+async fn handle_view(app: &App, force: bool) -> Response<Body> {
+    let m = &app.marketplace;
+    if !m.configured() {
+        return http::json(200, &json!({ "configured": false, "packages": [] }));
+    }
+    let record = m.record();
+    let common = json!({
+        "configured": true,
+        "appVersion": app.cfg.version,
+        "autoUpdate": m.auto_update(),
+        "lastCheck": record.get("lastCheck").cloned().unwrap_or(Value::Null),
+        "signedIn": m.token().is_some(),
+    });
+    let catalog = match m.catalog(force).await {
+        Ok(c) => c,
+        Err(why) => {
+            let mut out = common;
+            out["error"] = json!(why);
+            out["packages"] = json!([]);
+            return http::json(200, &out);
+        }
+    };
+    let ids: Vec<String> = catalog.packages.iter().filter(|l| !l.versions.is_empty()).map(|l| l.id.clone()).collect();
+    fill_stats(m, &ids).await;
+    let from_marketplace = m.record().get("installed").cloned().unwrap_or_else(|| json!({}));
+    let have = app.packages.summary(&crate::packages::ring_of(app));
+    let app_version = app.cfg.version.as_str();
+    let items: Vec<Value> = catalog
+        .packages
+        .iter()
+        .map(|l| {
+            let local = have.iter().find(|p| p.id == l.id);
+            let installed = local.filter(|p| p.origin == "import").and_then(|p| p.version.clone());
+            let offer = offered(l, app_version);
+            let update = match (&offer, &installed) {
+                (Some(o), Some(h)) => newer(&o.version, h),
+                _ => false,
+            };
+            let new_grants = match (&offer, local) {
+                (Some(o), Some(p)) if update => added_grants(&o.grants, &p.grants),
+                _ => vec![],
+            };
+            json!({
+                "id": l.id, "kind": l.kind.word(), "title": l.title, "author": { "login": l.author, "verified": l.author_verified },
+                "latest": l.latest, "offered": offer.as_ref().map(|o| o.version.clone()), "installed": installed,
+                "origin": local.map(|p| p.origin), "state": local.and_then(|p| p.state).map(State::word),
+                "fromMarketplace": from_marketplace.get(&l.id).is_some(),
+                "update": update, "newGrants": new_grants, "stats": m.stats_of(&l.id),
+                "versions": l.versions.iter().map(|v| json!({ "version": v.version, "minAppVersion": v.min_app_version, "reviewLevel": v.review_level, "grants": v.grants, "size": v.size })).collect::<Vec<_>>(),
+                "pulled": l.pulled.iter().map(|p| json!({ "version": p.version, "reason": p.reason })).collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    let mut out = common;
+    out["current"] = json!(catalog.is_current(now()));
+    out["sequence"] = json!(catalog.sequence);
+    out["expiresAt"] = json!(catalog.expires_at.to_string());
+    out["packages"] = Value::Array(items);
+    http::json(200, &out)
+}
+
+/// A listing's display data from Themely, cut to what the studio shows (`GET /packages/{id}`). Unsigned: text and links on
+/// Themely's own host only. Each answer also refreshes the listing's stats in the cache the catalog view reads.
+async fn details_of(m: &Marketplace, id: &str) -> Result<Value, Failure> {
+    let r = m.registry.as_ref().ok_or_else(|| fail(503, "off", "the marketplace isn't set up in this build"))?;
+    if !crate::packages::is_package_id(id) {
+        return Err(fail(400, "bad_request", "send ?id=<package id>"));
+    }
+    let got = m.fetch(r, &format!("packages/{id}"), DETAILS_MAX, None).await.map_err(|why| fail(502, "network", why))?;
+    match got.status {
+        200 => {}
+        404 => return Err(fail(404, "not_found", format!("Themely has no published package {id}"))),
+        s => return Err(fail(502, "http", format!("packages/{id}: HTTP {s}"))),
+    }
+    let v: Value = serde_json::from_slice(&got.body).unwrap_or(Value::Null);
+    let text = |v: &Value, k: &str, max: usize| v.get(k).and_then(Value::as_str).map(|s| s.chars().take(max).collect::<String>());
+    let link = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).and_then(|u| Marketplace::own_url(r, u));
+    let author = v.get("author").cloned().unwrap_or(Value::Null);
+    let versions: Vec<Value> = v
+        .get("versions")
+        .and_then(Value::as_array)
+        .map(|vs| {
+            vs.iter()
+                .take(20)
+                .map(|x| json!({ "version": text(x, "version", 40), "changelog": text(x, "changelog", 4000), "releasedAt": text(x, "releasedAt", 40) }))
+                .collect()
+        })
+        .unwrap_or_default();
+    let rating = v
+        .get("rating")
+        .filter(|r| r.is_object())
+        .map(|r| json!({ "average": r.get("average").and_then(Value::as_f64), "count": r.get("count").and_then(Value::as_u64) }));
+    let details = json!({
+        "id": id,
+        "description": text(&v, "description", 8000),
+        "shortDescription": text(&v, "shortDescription", 400),
+        "url": link(&v, "url"),
+        "price": v.get("price").and_then(Value::as_f64),
+        "isFree": v.get("isFree").and_then(Value::as_bool),
+        "rating": rating,
+        "downloads": v.get("downloads").and_then(Value::as_u64),
+        "author": { "name": text(&author, "name", 80), "url": link(&author, "url") },
+        "versions": versions,
+    });
+    m.remember_stats(id, &details);
+    Ok(details)
+}
+
+async fn handle_details(app: &App, id: Option<String>) -> Response<Body> {
+    match details_of(&app.marketplace, id.as_deref().unwrap_or("")).await {
+        Ok(details) => {
+            let mut reply = http::json(200, &details);
+            reply.headers_mut().insert("Cache-Control", axum::http::HeaderValue::from_static("no-store"));
+            reply
+        }
+        Err(f) => f.reply(),
+    }
+}
+
+/// Fills the stats cache for listings it lacks or holds stale, a few at a time and within a short budget, so the view never waits
+/// long; what didn't fit is fetched on a later view. Themely has no bulk endpoint, and its package API allows 120 requests a minute.
+async fn fill_stats(m: &Marketplace, ids: &[String]) {
+    use futures_util::StreamExt;
+    let wanted: Vec<String> = ids.iter().filter(|id| !m.stats_fresh(id)).take(STATS_PER_VIEW).cloned().collect();
+    if wanted.is_empty() {
+        return;
+    }
+    let all =
+        futures_util::stream::iter(wanted).map(|id| async move { details_of(m, &id).await.ok() }).buffer_unordered(4).collect::<Vec<_>>();
+    let _ = tokio::time::timeout(STATS_BUDGET, all).await;
+}
+
+/// A small JSON body (an empty one is `{}`), or None when it is too large.
+async fn json_body(req: &mut Req) -> Option<Value> {
+    match req.read_body(8 * 1024).await {
+        Ok(text) if text.trim().is_empty() => Some(json!({})),
+        Ok(text) => Some(serde_json::from_str(&text).unwrap_or(Value::Null)),
+        Err(_) => None,
+    }
+}
+
+fn too_large() -> Response<Body> {
+    http::closing(http::text(413, "the body is too large"))
+}
+
+/// /api/marketplace and below.
+pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> {
+    let m = &app.marketplace;
+    let write = matches!(req.method, Method::POST | Method::DELETE);
+    if write {
+        if let Some(refusal) = app.packages.write_refusal(&req) {
+            return Ok(http::text(403, refusal));
+        }
+    }
+    let reply = match (req.path.as_str(), &req.method) {
+        ("/api/marketplace", &Method::GET) => handle_view(app, req.query("refresh").is_some()).await,
+        ("/api/marketplace/install", &Method::POST) => {
+            let body = match json_body(&mut req).await {
+                Some(b) => b,
+                None => return Ok(too_large()),
+            };
+            let Some(id) = body.get("id").and_then(Value::as_str) else {
+                return Ok(fail(400, "bad_request", "send { \"id\", \"version\"? }").reply());
+            };
+            match install_version(app, id, body.get("version").and_then(Value::as_str)).await {
+                Ok(done) => http::json(200, &done),
+                Err(f) => f.reply(),
+            }
+        }
+        ("/api/marketplace/details", &Method::GET) => handle_details(app, req.query("id")).await,
+        ("/api/marketplace/updates", &Method::POST) => {
+            if !m.configured() {
+                return Ok(fail(503, "off", "the marketplace isn't set up in this build").reply());
+            }
+            let body = match json_body(&mut req).await {
+                Some(b) => b,
+                None => return Ok(too_large()),
+            };
+            let apply = body.get("apply").and_then(Value::as_bool).unwrap_or_else(|| m.auto_update());
+            http::json(200, &check_updates(app, apply).await)
+        }
+        ("/api/marketplace/settings", &Method::POST) => {
+            let body = match json_body(&mut req).await {
+                Some(b) => b,
+                None => return Ok(too_large()),
+            };
+            let Some(auto) = body.get("autoUpdate").and_then(Value::as_bool) else {
+                return Ok(fail(400, "bad_request", "send { \"autoUpdate\": true | false }").reply());
+            };
+            m.update_record(|record| record["autoUpdate"] = json!(auto))?;
+            http::json(200, &json!({ "autoUpdate": auto }))
+        }
+        ("/api/marketplace/account", &Method::GET) => http::json(200, &m.account_view()),
+        ("/api/marketplace/account", &Method::DELETE) => {
+            m.sign_out()?;
+            http::json(200, &m.account_view())
+        }
+        ("/api/marketplace/account/signin", &Method::POST) => match m.start_signin().await {
+            Ok(v) => http::json(200, &v),
+            Err(f) => f.reply(),
+        },
+        ("/api/marketplace/account/poll", &Method::POST) => match m.poll_signin().await {
+            Ok(v) => http::json(200, &v),
+            Err(f) => f.reply(),
+        },
+        (
+            "/api/marketplace"
+            | "/api/marketplace/install"
+            | "/api/marketplace/details"
+            | "/api/marketplace/updates"
+            | "/api/marketplace/settings"
+            | "/api/marketplace/account"
+            | "/api/marketplace/account/signin"
+            | "/api/marketplace/account/poll",
+            _,
+        ) => http::empty(405),
+        _ => http::empty(404),
+    };
+    Ok(reply)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pinned_keys_parse() {
+        let keys = pinned_keys();
+        assert_eq!(keys.len(), THEMELY_KEYS.len(), "every pinned key line parses");
+        assert!(!keys.is_empty());
+    }
+
+    #[test]
+    fn versions_compare_as_semver() {
+        assert!(newer("1.0.1", "1.0.0"));
+        assert!(newer("1.10.0", "1.9.0"));
+        assert!(!newer("1.0.0", "1.0.0"));
+        assert!(!newer("1.0.0", "1.0.1"));
+        assert!(!newer("not a version", "1.0.0"));
+    }
+
+    #[test]
+    fn an_update_names_only_the_permissions_it_adds() {
+        let have = vec!["sensors:libre.".to_string()];
+        assert!(added_grants(&have, &have).is_empty());
+        assert!(added_grants(&[], &have).is_empty());
+        assert_eq!(added_grants(&["sensors:libre.".into(), "permission:storage".into()], &have), vec!["permission:storage".to_string()]);
+    }
+
+    #[test]
+    fn errors_read_both_shapes() {
+        assert_eq!(themely_code(br#"{"error":{"code":"not_purchased","message":"x"}}"#).as_deref(), Some("not_purchased"));
+        assert_eq!(themely_code(br#"{"error":"authorization_pending"}"#).as_deref(), Some("authorization_pending"));
+        assert_eq!(themely_code(b"nope"), None);
+    }
+}

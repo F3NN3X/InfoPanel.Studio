@@ -7,6 +7,7 @@ export const meta: WidgetMeta = {
   category: "Streaming",
   icon: "videocam",
   prefixes: [],
+  sensorless: true,
   defaultSize: [4, 2],
   minSize: [2, 1],
   blurb: "OBS scenes, live timer, mic mute and replay",

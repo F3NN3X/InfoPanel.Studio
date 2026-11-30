@@ -7,6 +7,7 @@ export const meta: WidgetMeta = {
   category: "Generic",
   icon: "language",
   prefixes: [],
+  sensorless: true,
   defaultSize: [6, 4],
   minSize: [4, 2],
   blurb: "A web page or video in a frame",

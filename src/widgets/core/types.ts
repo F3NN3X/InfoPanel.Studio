@@ -78,6 +78,17 @@ export interface WidgetMeta {
   category: string;
   icon: string;
   prefixes: string[];
+  /**
+   * It draws without sensor keys (the browser clock, a socket, a URL, the server's weather or ping feed): the zone renders with an
+   * empty sensor map instead of waiting for data. Unset: it renders nothing until a key under its prefixes shows up.
+   */
+  sensorless?: boolean;
+  /**
+   * Settings the app's server reads, by key, with their role (docs/package-format.md, settings `role`): `place` for the weather
+   * feed (a place list), `host` for the ping feed. The generator writes them into widget.json and the server's role table
+   * (crates/ips-server/src/widget_roles.generated.rs), so the server names no widget.
+   */
+  roles?: Readonly<Record<string, "place" | "host">>;
   defaultSize: [number, number];
   minSize: [number, number];
   /** The Add list's one line (≤ 44 characters, sentence case, no full stop); unset: the description's first sentence. */

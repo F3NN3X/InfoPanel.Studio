@@ -7,6 +7,7 @@ export const meta: WidgetMeta = {
   category: "Info",
   icon: "calendar_today",
   prefixes: [],
+  sensorless: true,
   defaultSize: [2, 2],
   minSize: [1, 1],
   blurb: "Today and a month grid",

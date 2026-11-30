@@ -186,6 +186,7 @@ pub fn run() {
             commands::save_text_file,
             commands::save_binary_file,
             commands::open_text_file,
+            commands::pick_package_folder,
             commands::log_frontend,
             commands::report_metrics,
             commands::get_debug,

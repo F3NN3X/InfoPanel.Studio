@@ -29,7 +29,8 @@ pub const DEFAULT_LIMITS: Limits = Limits { max_bytes: 8 * 1024 * 1024, max_file
 /// Path depth: at most this many segments.
 const MAX_DEPTH: usize = 8;
 const MAX_SEGMENT: usize = 64;
-const EXTENSIONS: [&str; 12] = ["json", "js", "css", "svg", "png", "jpg", "webp", "gif", "woff2", "txt", "md", "minisig"];
+/// `ts` is for authors (TypeScript sources and declarations beside the compiled script): kept in the package, never served.
+const EXTENSIONS: [&str; 13] = ["json", "js", "ts", "css", "svg", "png", "jpg", "webp", "gif", "woff2", "txt", "md", "minisig"];
 const BARE_NAMES: [&str; 3] = ["LICENSE", "LICENCE", "COPYING"];
 const DEVICE_NAMES: [&str; 22] = [
     "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9", "lpt1", "lpt2", "lpt3", "lpt4",

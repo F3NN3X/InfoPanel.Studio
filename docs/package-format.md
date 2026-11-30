@@ -2,7 +2,7 @@
 
 A **package** is how a widget or a theme travels: a folder, or a ZIP of one, with a manifest at its top. One format serves both kinds, built-in or third-party, installed from a file or from Themely. This document is the contract. The `ips-package` crate (`src-tauri/crates/ips-package`) implements it, and is the only validator: the app's server and Themely's checks run the same code, so they can't disagree.
 
-Status: format 1. Not yet read by the app; Phase 1 of the plugin-package plan lands the crate, later phases switch the app over. Recipes (`manifest.json`, kind `recipe`), code widgets (kind `code`) and theme packs (`pack.json` without `theme.json`) keep their current formats until then, and stay readable after.
+Status: format 1. The app reads it: widget packages run as scripted widgets (Phase 4), theme packages are worn as themes (Phase 3), and both install from a file, from Themely or from a folder under test ([plugin-packages.md](plugin-packages.md)). The built-in theme packs carry a `theme.json` too, checked as bundled packages. Recipes (`manifest.json`, kind `recipe`), code widgets (kind `code`) and theme packs imported on the Theme page (`pack.json` without `theme.json`) keep their current formats, and stay readable.
 
 - [Layout](#layout)
 - [The header both kinds share](#the-header-both-kinds-share)
@@ -114,6 +114,30 @@ A setting may also carry `role`: `"place"` (the server's weather feed looks it u
 | `{"query": "apikey"}` | a query parameter on every request |
 | `{"login": {"path", "body"?: "form" \| "json", "fields", "session": "cookie" \| {"token": "/json/pointer", "header"?, "format"?}}}` | signs in, then sends the session |
 
+The app runs it as follows (connections.rs). A placement uses one connection (several, up to `max`, come later), saved per user
+with its address, an optional username and the credential, which the server seals (DPAPI on Windows) and adds to requests
+itself. The guest gets each `data` route's answer as `ctx.sources[<id>]` (`{ ok, json?, status?, error?, at }`, with
+`source:<id>` in `ctx.changed`), and sends an action with `widget.act(<id>, params)`. `format` may use `{key}` and `{user}`, so
+Proxmox's token is `{ "header": "Authorization", "format": "PVEAPIToken={user}={key}" }` with the token id as the username. A
+connection may accept its server's own (self-signed) certificate: the user's choice, never the manifest's. A `login` connection
+posts its `fields` (`{user}` and `{key}` filled in, as a form or JSON) to `path`, keeps the session it gets (its cookies, or the
+token at the JSON pointer, sent in `header` shaped by `format`, `Authorization: Bearer {token}` by default) for 20 minutes, and
+signs in again once when a request is refused.
+
+A placement may have up to `sources.max` connections (the user adds them in its Connection section): the first's routes are
+`ctx.sources`, every one's name and routes are `ctx.connections`, and `widget.act(id, params, index)` sends to the one at `index`.
+
+A `connector` runs in the app's server (connector.rs), in QuickJS with no files, processes or network of its own. Its entry calls
+`connector.define({ every?, poll?(ctx), commands?: { <name>(ctx, params) } })`; `ctx` has `fetch(target, { method?, headers?, body? })`
+(a path on the placement's connection, signed by the server, or a URL on one of `hosts`, unsigned and public addresses only; at most
+16 a run), `emit(id, value)` (what the widget gets as `ctx.sources[id]`), `storage.get/set` (JSON, at most `storage` bytes, kept
+across runs) and `now`. Each run is a fresh runtime with 32 MiB, a 512 KiB stack and 20 s; `poll` runs when a widget asks and the
+last run is older than `every` (at least 2 s), and `widget.act(<command>, params)` runs a command named in `commands`.
+
+Pictures from the connection (posters, covers, thumbnails) are `image` nodes with `src: "source:<path>"`: the server fetches the
+path with the connection's credential when it matches one of the manifest's `images` patterns (`*` within one segment) and the
+widget asks for the `images` permission, and serves only PNG, JPEG, WebP or GIF, at most 4 MiB (an SVG is a document, so it isn't).
+
 `types` lets one widget serve several products. Each is `{"id", "label", "auth"?, "test"?, "setup"?}`. `setup` holds the connection form's texts: `intro` (300), `steps` (up to 6 of 240), `link` `{label, url}`, and `address`, `username`, `credential` and `name`, each with `{label, placeholder, hint}`. They follow Dashledge's [`sources.setup`](https://github.com/dgruhin-hrizn/dashledge/blob/main/widgets/example/README.md#widgetjson) limits. Credentials stay in the app's server. Neither the widget nor its connector ever sees them.
 
 **Widget permissions:**
@@ -179,7 +203,7 @@ A **grant** is one thing a package may do, written as a string. The grant set is
 ## Archive rules
 
 - Whole package: at most 8 MiB, 256 files, 4 MiB per file. The app may set a lower cap per kind.
-- Allowed extensions: `json`, `js`, `css`, `svg`, `png`, `jpg`, `webp`, `gif`, `woff2`, `txt`, `md`, `minisig`, plus `LICENSE`/`LICENCE`/`COPYING` with no extension. Nothing else.
+- Allowed extensions: `json`, `js`, `ts`, `css`, `svg`, `png`, `jpg`, `webp`, `gif`, `woff2`, `txt`, `md`, `minisig`, plus `LICENSE`/`LICENCE`/`COPYING` with no extension. Nothing else. A `.ts` file (TypeScript sources and declarations, such as `infopanel.d.ts`) is kept for authors and never served.
 - Paths:
   - relative, with `/` separators;
   - each segment is 1–64 characters of `[A-Za-z0-9._-]`, not `.` or `..`, and doesn't start with `.`;

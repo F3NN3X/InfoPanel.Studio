@@ -27,6 +27,8 @@ The installer is NSIS, per user (no admin) and unsigned, so SmartScreen warns on
 | App settings | `%APPDATA%\dev.f3nn3x.infopanel-studio\settings.json` |
 | Logs (`app.log`, `server.log`, `metrics.csv`) | `%LOCALAPPDATA%\dev.f3nn3x.infopanel-studio\logs\` |
 | Dashboard config, assets, alerts | `%LOCALAPPDATA%\InfoPanel\Dashboard\` (the same folder the server has always used) |
+| Installed packages, unpacked folders, the marketplace record | `packages\`, `packages-unpacked.json` and `marketplace.json` in the dashboard folder above |
+| The Themely sign-in (owner-only) | `%LOCALAPPDATA%\dev.f3nn3x.infopanel-studio\themely-signin.json`, beside `agent-hook.key` |
 | Bundled files | `<install dir>\app\dist\` (the built web app), `<install dir>\ips-agent.exe` |
 
 ## Settings

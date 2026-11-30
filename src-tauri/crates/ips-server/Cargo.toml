@@ -30,6 +30,8 @@ zeroize = "1"
 # The tz database is bundled (not read from the system), so zones resolve the same on Windows and Linux.
 jiff = { workspace = true, features = ["std", "tz-system", "tz-fat", "tzdb-bundle-always"] }
 futures-util = { workspace = true }
+# Package connectors (connector.rs): server-side JavaScript in QuickJS, the engine the widget sandbox runs in the page.
+rquickjs = "0.9.0"
 http-body = { workspace = true }
 hyper = { version = "1", default-features = false }
 log = { workspace = true }
@@ -52,7 +54,7 @@ uuid = { version = "1", default-features = false, features = ["v4"] }
 ips-battery = { path = "../ips-battery" }
 # Gdi: an app's icon read out as pixels (app_icon.rs). KeyboardAndMouse: the media keys (media.rs). Security: the agent hook
 # key's owner-only DACL (key_file.rs).
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 # Core Audio (the mixer's Windows backend). 0.61 is the version Tauri already puts in the lock; windows-core is
 # there because the `interface` macro names it.
 windows-core = "0.62"

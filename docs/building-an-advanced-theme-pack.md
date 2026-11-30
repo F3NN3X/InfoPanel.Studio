@@ -782,3 +782,14 @@ foot, drawn by the app from the widget's catalog entry.
 What these can't do yet: a meter's cells take the height the widget gives its bar (the kit's chunkier cells need the widget's
 room), the overflow check does not see the caption or an outside tab (they are drawn in pseudo-elements beside the card), and the
 glow is a rectangle round a cut corner.
+
+## 16. Publishing it as a theme package
+
+A pack you import on the Theme page stays on this computer. To share it through Themely, wrap it as a **theme package**: a
+`theme.json` beside `look.json` and `pack.json`, with an id of `theme.<publisher>.<name>` and the permissions the pack needs
+(`fonts`, `stage`, `script`). The built-in packs carry one each (`src/looks/packs/<id>/theme.json`), and `themes/example` is a
+small one to copy. Every file under `assets/` must be listed in `pack.json`'s `assets`.
+
+Test it in **Marketplace › Developer** (it then shows on the Theme page under Yours, following each saved edit), then sign, check,
+pack and submit it as [publishing-packages.md](publishing-packages.md) describes. Once Themely publishes it, anyone can install it
+from the Marketplace; its effect script runs only after Themely reviewed or checked it.

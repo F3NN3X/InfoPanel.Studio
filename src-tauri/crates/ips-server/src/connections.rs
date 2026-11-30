@@ -1,0 +1,946 @@
+// Package connections (plugin packages, Phase 5: docs/package-format.md, Sources): a widget package that declares `sources` talks
+// to the user's own server (an address, maybe a username and an API key) through this server, which adds the credential itself.
+// The widget's script never sees the key, the address's credentials or any request: it gets the JSON its `data` routes answer and
+// asks for its `actions` by id.
+//
+// GET    /api/connections?package=<id>          the connections saved for a package (no secret: `hasCredential` says whether one is)
+// POST   /api/connections                       save one: `{ id?, package, type?, name, address, username?, credential?,
+//                                                ownCertificate? }` (accept the server's self-signed certificate); a missing
+//                                                `credential` keeps the saved one, `null` removes it
+// DELETE /api/connections/<id>                  forget one, with its secret
+// POST   /api/connections/<id>/test             asks the package's `test` routes with it: `{ ok, results: [{ path, status?, error? }] }`
+// GET    /api/sources/<package>?connection=<id> the package's `data` routes, each fetched at most every `every` seconds:
+//                                                `{ routes: { <id>: { ok, json?, status?, error?, at } }, connection: { name } }`
+// GET    /api/sources/<package>/image?connection=<id>&path=<path>   a picture on the connection, when the manifest's `images`
+//                                                patterns allow the path and it asks for the `images` permission
+// POST   /api/sources/<package>/actions/<id>?connection=<id>   one of its `actions`, `{ params }` filling the `{name}` placeholders
+//
+// The secret is sealed by the vault (vault.rs: DPAPI on Windows) in DATA_DIR/connections-secrets.json; the rest is
+// DATA_DIR/connections.json. Requests go only to the connection's own origin, with no redirects, a 15 s timeout and a 1 MiB cap; an
+// answer that echoes the credential has it blanked. Writes need `X-Dashboard-Package: 1` from this computer (packages.rs
+// `write_refusal`); reading routes is open to the LAN's kiosks, as the package's files are. A `login` connection signs in with its
+// fields (`{user}`, `{key}`), keeps the session (a cookie, or a token at a JSON pointer) for 20 minutes, and signs in again once
+// when a request is refused.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use axum::body::Body;
+use axum::http::{Method, Response};
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use serde_json::{json, Map, Value};
+
+use crate::guarded_net::{self, GuardedClient};
+use crate::http::{self, Req};
+use crate::App;
+
+const TIMEOUT: Duration = Duration::from_secs(15);
+const ANSWER_MAX: usize = 1024 * 1024;
+/// The largest picture an `images` route may answer.
+const IMAGE_MAX: usize = 4 * 1024 * 1024;
+const CONNECTIONS_MAX: usize = 64;
+const BODY_MAX: usize = 16 * 1024;
+/// A `login` session is made again after this long, or at once when the server refuses it.
+const SESSION_FOR: Duration = Duration::from_secs(20 * 60);
+/// A secret shorter than this is not blanked out of answers (it would blank ordinary text).
+const SCRUB_MIN: usize = 6;
+
+pub struct Connections {
+    file: PathBuf,
+    secrets: PathBuf,
+    write: Mutex<()>,
+    /// The last answer of each (connection, route), and when it came.
+    cache: Mutex<HashMap<(String, String), (Instant, Value)>>,
+    client: GuardedClient,
+    /// For a connection that accepts its server's own certificate (`ownCertificate`).
+    lenient: GuardedClient,
+    /// A connector's fetches to its declared hosts: public addresses only.
+    public_client: GuardedClient,
+    /// A `login` connection's session, by connection id: the header it is sent in, its value, and when it was made.
+    sessions: Mutex<HashMap<String, (String, String, Instant)>>,
+}
+
+/// A connection as stored (and as the studio sees it, with `hasCredential`).
+#[derive(Clone, Debug)]
+pub struct Saved {
+    id: String,
+    package: String,
+    kind: Option<String>,
+    name: String,
+    address: url::Url,
+    username: Option<String>,
+    /// Accept the server's own certificate (self-signed, a private CA), as homelab servers often have: off unless the user says.
+    own_certificate: bool,
+}
+
+impl Saved {
+    pub fn package_is(&self, package: &str) -> bool {
+        self.package == package
+    }
+
+    fn of(v: &Value) -> Option<Saved> {
+        Some(Saved {
+            id: v.get("id")?.as_str()?.to_string(),
+            package: v.get("package")?.as_str()?.to_string(),
+            kind: v.get("type").and_then(Value::as_str).map(str::to_string),
+            name: v.get("name").and_then(Value::as_str).unwrap_or("").to_string(),
+            address: url::Url::parse(v.get("address")?.as_str()?).ok()?,
+            username: v.get("username").and_then(Value::as_str).map(str::to_string),
+            own_certificate: v.get("ownCertificate").and_then(Value::as_bool).unwrap_or(false),
+        })
+    }
+
+    fn json(&self) -> Value {
+        json!({ "id": self.id, "package": self.package, "type": self.kind, "name": self.name, "address": self.address.as_str(), "username": self.username, "ownCertificate": self.own_certificate })
+    }
+}
+
+/// One request to make on a connection: its method, path, body, the caller's own headers and the largest answer read.
+pub struct Ask<'a> {
+    pub method: reqwest::Method,
+    pub path: &'a str,
+    pub body: Option<&'a Value>,
+    pub extra: &'a [(String, String)],
+    pub max: usize,
+}
+
+/// How a connection signs its requests (the manifest's `auth`).
+#[derive(Debug, PartialEq)]
+enum Auth {
+    None,
+    Bearer,
+    Basic,
+    Header {
+        name: String,
+        format: String,
+    },
+    Query(String),
+    /// The manifest's `login` object: where to sign in, with which fields, and how the session comes back.
+    Login(Value),
+}
+
+fn auth_of(v: Option<&Value>) -> Auth {
+    match v {
+        Some(Value::String(s)) if s == "bearer" => Auth::Bearer,
+        Some(Value::String(s)) if s == "basic" => Auth::Basic,
+        Some(Value::Object(o)) if o.contains_key("header") => Auth::Header {
+            name: o["header"].as_str().unwrap_or("").to_string(),
+            format: o.get("format").and_then(Value::as_str).unwrap_or("{key}").to_string(),
+        },
+        Some(Value::Object(o)) if o.contains_key("query") => Auth::Query(o["query"].as_str().unwrap_or("").to_string()),
+        Some(Value::Object(o)) if o.contains_key("login") => Auth::Login(o["login"].clone()),
+        _ => Auth::None,
+    }
+}
+
+fn error(status: u16, message: impl Into<String>) -> Response<Body> {
+    http::json(status, &json!({ "error": message.into() }))
+}
+
+/// An address the user gave: http or https, a host, no credentials or fragment in it.
+fn address_of(s: &str) -> Result<url::Url, String> {
+    let u = url::Url::parse(s.trim()).map_err(|_| "the address isn't a URL (http://host:port/...)".to_string())?;
+    if !matches!(u.scheme(), "http" | "https") || u.host_str().is_none() {
+        return Err("the address must be http:// or https:// with a host".into());
+    }
+    if !u.username().is_empty() || u.password().is_some() || u.fragment().is_some() {
+        return Err("the address carries no username, password or #fragment: put them in their own fields".into());
+    }
+    Ok(u)
+}
+
+/// A `{name}` placeholder's value: 1-128 of `[A-Za-z0-9._:-]`, not dots alone (docs/package-format.md, actions).
+fn placeholder_ok(v: &str) -> bool {
+    (1..=128).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_alphanumeric() || b"._:-".contains(&b)) && !v.bytes().all(|b| b == b'.')
+}
+
+fn fill(template: &str, params: &Map<String, Value>, encode: bool) -> Result<String, String> {
+    let mut out = String::new();
+    let mut rest = template;
+    while let Some(start) = rest.find('{') {
+        let Some(end) = rest[start..].find('}') else { break };
+        let name = &rest[start + 1..start + end];
+        let value = params.get(name).and_then(|v| v.as_str().map(str::to_string).or_else(|| v.as_i64().map(|n| n.to_string())));
+        let Some(value) = value.filter(|v| placeholder_ok(v)) else {
+            return Err(format!("{{{name}}} needs a value of letters, digits and . _ : -"));
+        };
+        out.push_str(&rest[..start]);
+        out.push_str(&if encode { url::form_urlencoded::byte_serialize(value.as_bytes()).collect::<String>() } else { value });
+        rest = &rest[start + end + 1..];
+    }
+    out.push_str(rest);
+    Ok(out)
+}
+
+/// An action's body with its placeholders filled: every string, at any depth.
+fn fill_body(v: &Value, params: &Map<String, Value>) -> Result<Value, String> {
+    Ok(match v {
+        Value::String(s) => Value::String(fill(s, params, false)?),
+        Value::Array(a) => Value::Array(a.iter().map(|x| fill_body(x, params)).collect::<Result<_, _>>()?),
+        Value::Object(o) => Value::Object(o.iter().map(|(k, x)| Ok((k.clone(), fill_body(x, params)?))).collect::<Result<_, String>>()?),
+        other => other.clone(),
+    })
+}
+
+impl Connections {
+    pub fn new(data_dir: &std::path::Path) -> Self {
+        // the user's own servers are usually on the LAN or this computer: any address, but only the one each connection names
+        let client = GuardedClient::with(guarded_net::os_lookup(), std::sync::Arc::new(|_| false)).expect("a client");
+        let lenient = GuardedClient::with_own_certificates(guarded_net::os_lookup(), std::sync::Arc::new(|_| false)).expect("a client");
+        Self {
+            file: data_dir.join("connections.json"),
+            secrets: data_dir.join("connections-secrets.json"),
+            write: Mutex::new(()),
+            cache: Mutex::new(HashMap::new()),
+            client,
+            lenient,
+            public_client: GuardedClient::new(true).expect("a client"),
+            sessions: Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn all(&self) -> Vec<Saved> {
+        crate::store::read_json(&self.file)
+            .and_then(|v: Value| v.get("connections").and_then(Value::as_array).cloned())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(Saved::of)
+            .collect()
+    }
+
+    fn save_all(&self, list: &[Saved]) -> std::io::Result<()> {
+        if let Some(dir) = self.file.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let items: Vec<Value> = list.iter().map(Saved::json).collect();
+        crate::store::write_atomic(&self.file, json!({ "connections": items }).to_string().as_bytes())
+    }
+
+    fn sealed(&self) -> Map<String, Value> {
+        crate::key_file::read_secret(&self.secrets, 4 * 1024 * 1024)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .and_then(|v| v.as_object().cloned())
+            .unwrap_or_default()
+    }
+
+    fn save_sealed(&self, map: &Map<String, Value>) -> std::io::Result<()> {
+        crate::key_file::write_secret(&self.secrets, Value::Object(map.clone()).to_string().as_bytes())
+    }
+
+    fn secret(&self, id: &str) -> Option<String> {
+        let sealed = self.sealed().get(id)?.as_str()?.to_string();
+        String::from_utf8(crate::vault::open(&sealed)?).ok()
+    }
+
+    fn view(&self, c: &Saved) -> Value {
+        let mut v = c.json();
+        v["hasCredential"] = json!(self.sealed().contains_key(&c.id));
+        v
+    }
+
+    fn find(&self, id: &str) -> Option<Saved> {
+        self.all().into_iter().find(|c| c.id == id)
+    }
+
+    /// The URL of `path` on connection `c`, as the manifest's `address` says paths are relative ("path": to the address, the
+    /// default; "origin": to its origin), on that origin only.
+    fn url(c: &Saved, sources: &Value, path: &str) -> Result<url::Url, String> {
+        let mut base = c.address.clone();
+        if sources.get("address").and_then(Value::as_str) == Some("origin") {
+            base.set_path("/");
+        } else if !base.path().ends_with('/') {
+            let p = format!("{}/", base.path());
+            base.set_path(&p);
+        }
+        base.set_query(None);
+        let url = base.join(path).map_err(|e| e.to_string())?;
+        if url.origin() != c.address.origin() {
+            return Err("a route left the connection's address".into());
+        }
+        Ok(url)
+    }
+
+    fn client_for(&self, c: &Saved, url: &url::Url) -> &GuardedClient {
+        if c.own_certificate && url.scheme() == "https" {
+            &self.lenient
+        } else {
+            &self.client
+        }
+    }
+
+    /// One request to `url` on connection `c`'s origin, whatever it answers (no redirect is followed), within the timeout.
+    async fn send(
+        &self,
+        c: &Saved,
+        method: reqwest::Method,
+        url: &url::Url,
+        headers: &[(String, String)],
+        json: Option<&str>,
+        max: usize,
+    ) -> Result<guarded_net::Fetched, String> {
+        let host = url.host_str().unwrap_or("").to_string();
+        let refs: Vec<(&str, &str)> = headers.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+        let client = self.client_for(c, url);
+        let request = async {
+            client.check_listed(url, &[host]).await?;
+            client.request(method, url, &refs, json, max).await
+        };
+        tokio::time::timeout(TIMEOUT, request).await.unwrap_or_else(|_| Err("timed out".into()))
+    }
+
+    /// A `login` connection's session (made now when there is none, or `fresh`): the header and value its requests carry.
+    async fn session(&self, c: &Saved, sources: &Value, login: &Value, key: Option<&str>, fresh: bool) -> Result<(String, String), String> {
+        if !fresh {
+            let held =
+                self.sessions.lock().unwrap_or_else(|e| e.into_inner()).get(&c.id).filter(|(_, _, at)| at.elapsed() < SESSION_FOR).cloned();
+            if let Some((name, value, _)) = held {
+                return Ok((name, value));
+            }
+        }
+        let key = key.ok_or_else(|| "this connection has no password or key saved".to_string())?;
+        let user = c.username.as_deref().unwrap_or("");
+        let path = login.get("path").and_then(Value::as_str).ok_or("the package's login has no path")?;
+        let url = Self::url(c, sources, path)?;
+        let fields: Vec<(String, String)> = login
+            .get("fields")
+            .and_then(Value::as_object)
+            .map(|f| f.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").replace("{user}", user).replace("{key}", key))).collect())
+            .unwrap_or_default();
+        let mut headers = vec![
+            ("Accept".to_string(), "application/json".to_string()),
+            ("User-Agent".to_string(), format!("InfoPanel-Studio/{}", crate::env::version())),
+        ];
+        let json_body = login.get("body").and_then(Value::as_str) == Some("json");
+        let got = if json_body {
+            let body = Value::Object(fields.iter().map(|(k, v)| (k.clone(), json!(v))).collect()).to_string();
+            self.send(c, reqwest::Method::POST, &url, &headers, Some(&body), ANSWER_MAX).await?
+        } else {
+            headers.push(("Content-Type".into(), "application/x-www-form-urlencoded".into()));
+            let host = url.host_str().unwrap_or("").to_string();
+            let client = self.client_for(c, &url);
+            let refs: Vec<(&str, &str)> = headers.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+            let pairs: Vec<(&str, &str)> = fields.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+            let call = async {
+                client.check_listed(&url, &[host]).await?;
+                client.post_form(&url, &refs, &pairs, ANSWER_MAX).await
+            };
+            tokio::time::timeout(TIMEOUT, call).await.unwrap_or_else(|_| Err("timed out".into()))?
+        };
+        if !(200..300).contains(&got.status) {
+            return Err(format!("signing in was refused (HTTP {})", got.status));
+        }
+        let session = match login.get("session") {
+            Some(Value::String(s)) if s == "cookie" => {
+                let cookies: Vec<String> = got
+                    .headers
+                    .get_all("set-cookie")
+                    .iter()
+                    .filter_map(|v| v.to_str().ok())
+                    .filter_map(|v| v.split(';').next().map(|p| p.trim().to_string()))
+                    .filter(|p| p.contains('='))
+                    .collect();
+                if cookies.is_empty() {
+                    return Err("signing in gave no session cookie".into());
+                }
+                ("Cookie".to_string(), cookies.join("; "))
+            }
+            Some(Value::Object(t)) => {
+                let answer: Value = serde_json::from_slice(&got.body).map_err(|_| "signing in didn't answer JSON".to_string())?;
+                let pointer = t.get("token").and_then(Value::as_str).unwrap_or("");
+                let token = answer
+                    .pointer(pointer)
+                    .and_then(|v| v.as_str().map(str::to_string))
+                    .ok_or_else(|| format!("signing in gave no token at {pointer}"))?;
+                let name = t.get("header").and_then(Value::as_str).unwrap_or("Authorization").to_string();
+                let format = t.get("format").and_then(Value::as_str).unwrap_or("Bearer {token}");
+                (name, format.replace("{token}", &token))
+            }
+            _ => return Err("the package's login names no session".into()),
+        };
+        self.sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(c.id.clone(), (session.0.clone(), session.1.clone(), Instant::now()));
+        Ok(session)
+    }
+
+    /// One request on connection `c`, signed with its credential (a `login` one signed in first, and again once when its session
+    /// is refused): the raw answer when it is a 2xx, and the secrets to blank from it; else the status and why.
+    async fn signed(&self, c: &Saved, sources: &Value, ask: Ask<'_>) -> Result<(guarded_net::Fetched, Vec<String>), (Option<u16>, String)> {
+        let Ask { method, path, body, extra, max } = ask;
+        let kind = c.kind.as_deref().and_then(|k| {
+            sources.get("types").and_then(Value::as_array).and_then(|ts| ts.iter().find(|t| t.get("id").and_then(Value::as_str) == Some(k)))
+        });
+        let auth = auth_of(kind.and_then(|t| t.get("auth")).or_else(|| sources.get("auth")));
+        let key = self.secret(&c.id);
+        let mut url = Self::url(c, sources, path).map_err(|e| (None, e))?;
+        let mut headers: Vec<(String, String)> = vec![
+            ("Accept".into(), "application/json, image/*".into()),
+            ("User-Agent".into(), format!("InfoPanel-Studio/{}", crate::env::version())),
+        ];
+        headers.extend(extra.iter().cloned());
+        let need = |key: &Option<String>| key.clone().ok_or_else(|| (None, "this connection has no API key saved".to_string()));
+        match &auth {
+            Auth::None | Auth::Login(_) => {}
+            Auth::Bearer => headers.push(("Authorization".into(), format!("Bearer {}", need(&key)?))),
+            Auth::Basic => {
+                let pair = format!("{}:{}", c.username.clone().unwrap_or_default(), need(&key)?);
+                headers.push(("Authorization".into(), format!("Basic {}", STANDARD.encode(pair))));
+            }
+            Auth::Header { name, format } => {
+                let value = format.replace("{key}", &need(&key)?).replace("{user}", c.username.as_deref().unwrap_or(""));
+                headers.push((name.clone(), value));
+            }
+            Auth::Query(name) => {
+                url.query_pairs_mut().append_pair(name, &need(&key)?);
+            }
+        }
+        // a string body goes as it is (a connector's form or text); anything else as JSON
+        let text = body.map(|b| b.as_str().map_or_else(|| b.to_string(), str::to_string));
+        let mut secrets: Vec<String> = key.iter().cloned().collect();
+        let got = if let Auth::Login(login) = &auth {
+            let mut answer = None;
+            for fresh in [false, true] {
+                let session = self.session(c, sources, login, key.as_deref(), fresh).await.map_err(|e| (None, e))?;
+                secrets.push(session.1.rsplit([' ', '=']).next().unwrap_or("").to_string());
+                let mut with = headers.clone();
+                with.push(session);
+                let g = self.send(c, method.clone(), &url, &with, text.as_deref(), max).await.map_err(|e| (None, e))?;
+                if (g.status == 401 || g.status == 403) && !fresh {
+                    self.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(&c.id);
+                    continue;
+                }
+                answer = Some(g);
+                break;
+            }
+            answer.ok_or((None, "signing in didn't hold".to_string()))?
+        } else {
+            self.send(c, method, &url, &headers, text.as_deref(), max).await.map_err(|e| (None, e))?
+        };
+        if (300..400).contains(&got.status) {
+            return Err((Some(got.status), "the server answered with a redirect, which isn't followed".into()));
+        }
+        Ok((got, secrets))
+    }
+
+    /// The saved connection `id` (for the connector, which signs its fetches through it).
+    pub fn saved(&self, id: &str) -> Option<Saved> {
+        self.find(id)
+    }
+
+    /// A connector's fetch on its connection: signed like a data route, the script's own headers added (never one that carries a
+    /// credential or that the client sets), the answer with the secrets blanked: `{ status, headers: { content-type }, text }`.
+    pub async fn for_connector(
+        &self,
+        c: &Saved,
+        sources: &Value,
+        method: reqwest::Method,
+        path: &str,
+        headers: Option<&Value>,
+        body: Option<&Value>,
+    ) -> Result<Value, String> {
+        let extra = script_headers(headers);
+        let (got, secrets) =
+            self.signed(c, sources, Ask { method, path, body, extra: &extra, max: ANSWER_MAX }).await.map_err(|(_, e)| e)?;
+        Ok(answer_of(&got, &secrets))
+    }
+
+    /// A connector's fetch on one of its declared hosts: unsigned, public addresses only, no redirects, 15 s, 1 MiB.
+    pub async fn public(
+        &self,
+        method: reqwest::Method,
+        url: &url::Url,
+        headers: Option<&Value>,
+        body: Option<&Value>,
+    ) -> Result<Value, String> {
+        let mut all = vec![
+            ("Accept".to_string(), "application/json".to_string()),
+            ("User-Agent".to_string(), format!("InfoPanel-Studio/{}", crate::env::version())),
+        ];
+        all.extend(script_headers(headers));
+        let refs: Vec<(&str, &str)> = all.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+        let text = body.map(|b| b.as_str().map_or_else(|| b.to_string(), str::to_string));
+        let host = url.host_str().unwrap_or("").to_string();
+        let call = async {
+            self.public_client.check_listed(url, &[host]).await?;
+            self.public_client.request(method, url, &refs, text.as_deref(), ANSWER_MAX).await
+        };
+        let got = tokio::time::timeout(TIMEOUT, call).await.unwrap_or_else(|_| Err("timed out".into()))?;
+        if (300..400).contains(&got.status) {
+            return Err("the host answered with a redirect, which isn't followed".into());
+        }
+        Ok(answer_of(&got, &[]))
+    }
+
+    /// One request on connection `c`: the answer's JSON (any 2xx), with the credential and a session token blanked.
+    async fn call(&self, c: &Saved, sources: &Value, method: reqwest::Method, path: &str, body: Option<&Value>) -> Value {
+        let at = jiff::Timestamp::now().to_string();
+        let fail = |status: Option<u16>, message: String| json!({ "ok": false, "status": status, "error": message, "at": at });
+        let (got, secrets) = match self.signed(c, sources, Ask { method, path, body, extra: &[], max: ANSWER_MAX }).await {
+            Ok(done) => done,
+            Err((status, why)) => return fail(status, why),
+        };
+        if !(200..300).contains(&got.status) {
+            return fail(Some(got.status), format!("HTTP {}", got.status));
+        }
+        let mut answer = String::from_utf8_lossy(&got.body).into_owned();
+        for k in secrets.iter().filter(|k| k.len() >= SCRUB_MIN) {
+            answer = answer.replace(k.as_str(), "•••");
+        }
+        let parsed = if answer.trim().is_empty() { Ok(Value::Null) } else { serde_json::from_str::<Value>(&answer) };
+        match parsed {
+            Ok(v) => json!({ "ok": true, "status": got.status, "json": v, "at": at }),
+            Err(_) => fail(Some(got.status), "the answer isn't JSON".into()),
+        }
+    }
+}
+
+/// A connector's own request headers, without any that carry a credential or that the client sets itself.
+fn script_headers(headers: Option<&Value>) -> Vec<(String, String)> {
+    const KEPT_OUT: [&str; 9] =
+        ["authorization", "cookie", "host", "content-length", "transfer-encoding", "connection", "proxy-authorization", "upgrade", "te"];
+    headers
+        .and_then(Value::as_object)
+        .map(|h| {
+            h.iter()
+                .filter(|(k, v)| {
+                    v.is_string()
+                        && k.len() <= 64
+                        && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                        && !KEPT_OUT.contains(&k.to_ascii_lowercase().as_str())
+                })
+                .take(16)
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").chars().take(1024).collect()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// An answer as a connector sees it, with `secrets` blanked.
+fn answer_of(got: &guarded_net::Fetched, secrets: &[String]) -> Value {
+    let mut text = String::from_utf8_lossy(&got.body).into_owned();
+    for k in secrets.iter().filter(|k| k.len() >= SCRUB_MIN) {
+        text = text.replace(k.as_str(), "•••");
+    }
+    let kind = got.headers.get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("");
+    json!({ "status": got.status, "headers": { "content-type": kind }, "text": text })
+}
+
+/// The package's manifest, when it runs and declares `sources`.
+fn sourced(app: &App, package: &str) -> Result<Value, Box<Response<Body>>> {
+    if !crate::packages::is_package_id(package) {
+        return Err(Box::new(error(400, "not a package id")));
+    }
+    let m = app
+        .packages
+        .runnable_manifest(package, &crate::packages::ring_of(app))
+        .ok_or_else(|| Box::new(error(404, format!("{package} isn't installed, or doesn't run"))))?;
+    if m.get("sources").is_none() && m.get("connector").is_none() {
+        return Err(Box::new(error(400, format!("{package} declares no sources or connector"))));
+    }
+    Ok(m)
+}
+
+async fn body_json(req: &mut Req) -> Result<Value, Box<Response<Body>>> {
+    let text = req.read_body(BODY_MAX).await.map_err(|_| Box::new(http::closing(http::text(413, "the body is too large"))))?;
+    Ok(if text.trim().is_empty() { json!({}) } else { serde_json::from_str(&text).unwrap_or(Value::Null) })
+}
+
+async fn handle_save(app: &App, req: &mut Req) -> std::io::Result<Response<Body>> {
+    let c = &app.connections;
+    let b = match body_json(req).await {
+        Ok(b) => b,
+        Err(r) => return Ok(*r),
+    };
+    let s = |k: &str, max: usize| b.get(k).and_then(Value::as_str).map(|v| v.trim().chars().take(max).collect::<String>());
+    let Some(package) = s("package", 90) else { return Ok(error(400, "send { package, name, address, ... }")) };
+    let manifest = match sourced(app, &package) {
+        Ok(m) => m,
+        Err(r) => return Ok(*r),
+    };
+    let address = match address_of(&s("address", 2000).unwrap_or_default()) {
+        Ok(a) => a,
+        Err(e) => return Ok(error(400, e)),
+    };
+    let kind = s("type", 64).filter(|t| !t.is_empty());
+    if let Some(k) = &kind {
+        let known = manifest["sources"].get("types").and_then(Value::as_array).is_some_and(|ts| ts.iter().any(|t| t["id"] == k.as_str()));
+        if !known {
+            return Ok(error(400, format!("{package} has no connection type {k}")));
+        }
+    }
+    let _held = c.write.lock().unwrap_or_else(|e| e.into_inner());
+    let mut list = c.all();
+    let id =
+        s("id", 64).filter(|i| list.iter().any(|x| &x.id == i && x.package == package)).unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let name = s("name", 60).filter(|n| !n.is_empty()).unwrap_or_else(|| address.host_str().unwrap_or("Connection").to_string());
+    let own_certificate = b.get("ownCertificate").and_then(Value::as_bool).unwrap_or(false);
+    let saved =
+        Saved { id: id.clone(), package, kind, name, address, username: s("username", 200).filter(|u| !u.is_empty()), own_certificate };
+    list.retain(|x| x.id != id);
+    if list.len() >= CONNECTIONS_MAX {
+        return Ok(error(413, format!("{CONNECTIONS_MAX} connections are saved; remove one first")));
+    }
+    list.push(saved.clone());
+    c.save_all(&list)?;
+    match b.get("credential") {
+        Some(Value::String(secret)) if !secret.is_empty() => {
+            if secret.len() > 4096 {
+                return Ok(error(400, "the key is too long"));
+            }
+            let mut sealed = c.sealed();
+            sealed.insert(id.clone(), json!(crate::vault::seal(secret.as_bytes())?));
+            c.save_sealed(&sealed)?;
+        }
+        Some(Value::Null) => {
+            let mut sealed = c.sealed();
+            if sealed.remove(&id).is_some() {
+                c.save_sealed(&sealed)?;
+            }
+        }
+        _ => {}
+    }
+    c.cache.lock().unwrap_or_else(|e| e.into_inner()).retain(|(cid, _), _| *cid != id);
+    // a changed address or password signs in again
+    c.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+    Ok(http::json(200, &c.view(&saved)))
+}
+
+async fn handle_test(app: &App, id: &str) -> Response<Body> {
+    let c = &app.connections;
+    let Some(conn) = c.find(id) else { return error(404, "no such connection") };
+    let manifest = match sourced(app, &conn.package) {
+        Ok(m) => m,
+        Err(r) => return *r,
+    };
+    let sources = &manifest["sources"];
+    let kind = conn.kind.as_deref().and_then(|k| sources.get("types").and_then(Value::as_array)?.iter().find(|t| t["id"] == k).cloned());
+    let tests: Vec<String> = kind
+        .as_ref()
+        .and_then(|t| t.get("test"))
+        .or_else(|| sources.get("test"))
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(|t| t.as_str().map(str::to_string)).collect())
+        .unwrap_or_default();
+    // no test routes: the first data route stands in
+    let tests = if tests.is_empty() {
+        manifest
+            .get("data")
+            .and_then(Value::as_array)
+            .and_then(|d| d.first())
+            .and_then(|d| d["path"].as_str())
+            .map(|p| vec![p.to_string()])
+            .unwrap_or_default()
+    } else {
+        tests
+    };
+    let mut results = Vec::new();
+    for path in &tests {
+        let got = c.call(&conn, sources, reqwest::Method::GET, path, None).await;
+        results.push(json!({ "path": path, "ok": got["ok"], "status": got["status"], "error": got["error"] }));
+    }
+    let ok = !results.is_empty() && results.iter().all(|r| r["ok"] == true);
+    http::json(200, &json!({ "ok": ok, "results": results }))
+}
+
+async fn handle_routes(app: &App, package: &str, connection: Option<String>) -> Response<Body> {
+    let c = &app.connections;
+    let manifest = match sourced(app, package) {
+        Ok(m) => m,
+        Err(r) => return *r,
+    };
+    if manifest.get("connector").is_some() {
+        // a connector's emits are its routes; a package with sources needs its connection, one without runs on its hosts alone
+        let conn = connection.filter(|id| c.find(id).is_some_and(|x| x.package == package));
+        if manifest.get("sources").is_some() && conn.is_none() {
+            return error(404, "no such connection for this package");
+        }
+        let name = conn.as_deref().and_then(|id| c.find(id)).map(|x| x.name);
+        let routes = crate::connector::sources(app, package, conn, &manifest).await;
+        let mut reply = http::json(200, &json!({ "routes": routes, "connection": { "name": name } }));
+        reply.headers_mut().insert("Cache-Control", axum::http::HeaderValue::from_static("no-store"));
+        return reply;
+    }
+    let Some(conn) = connection.and_then(|id| c.find(&id)).filter(|x| x.package == package) else {
+        return error(404, "no such connection for this package");
+    };
+    let mut routes = Map::new();
+    for d in manifest.get("data").and_then(Value::as_array).cloned().unwrap_or_default() {
+        let (Some(rid), Some(path)) = (d["id"].as_str(), d["path"].as_str()) else { continue };
+        let every = Duration::from_secs(d["every"].as_u64().unwrap_or(5).clamp(2, 3600));
+        let key = (conn.id.clone(), rid.to_string());
+        let hit =
+            c.cache.lock().unwrap_or_else(|e| e.into_inner()).get(&key).filter(|(at, _)| at.elapsed() < every).map(|(_, v)| v.clone());
+        let v = match hit {
+            Some(v) => v,
+            None => {
+                let v = c.call(&conn, &manifest["sources"], reqwest::Method::GET, path, None).await;
+                c.cache.lock().unwrap_or_else(|e| e.into_inner()).insert(key, (Instant::now(), v.clone()));
+                v
+            }
+        };
+        routes.insert(rid.to_string(), v);
+    }
+    // the connection's name, for a widget that shows several (`ctx.connections`)
+    let mut reply = http::json(200, &json!({ "routes": routes, "connection": { "name": conn.name } }));
+    reply.headers_mut().insert("Cache-Control", axum::http::HeaderValue::from_static("no-store"));
+    reply
+}
+
+async fn handle_action(app: &App, package: &str, action: &str, req: &mut Req) -> Response<Body> {
+    let c = &app.connections;
+    let manifest = match sourced(app, package) {
+        Ok(m) => m,
+        Err(r) => return *r,
+    };
+    if manifest.get("connector").is_some() {
+        let conn = req.query("connection").filter(|id| c.find(id).is_some_and(|x| x.package == package));
+        if manifest.get("sources").is_some() && conn.is_none() {
+            return error(404, "no such connection for this package");
+        }
+        let b = match body_json(req).await {
+            Ok(b) => b,
+            Err(r) => return *r,
+        };
+        let params = b.get("params").cloned().filter(Value::is_object).unwrap_or(json!({}));
+        let got = crate::connector::command(app, package, conn, &manifest, action, params).await;
+        return http::json(if got["ok"] == true { 200 } else { 502 }, &got);
+    }
+    let Some(conn) = req.query("connection").and_then(|id| c.find(&id)).filter(|x| x.package == package) else {
+        return error(404, "no such connection for this package");
+    };
+    let Some(a) = manifest.get("actions").and_then(Value::as_array).and_then(|a| a.iter().find(|x| x["id"] == action)).cloned() else {
+        return error(404, format!("{package} has no action {action}"));
+    };
+    let b = match body_json(req).await {
+        Ok(b) => b,
+        Err(r) => return *r,
+    };
+    let params = b.get("params").and_then(Value::as_object).cloned().unwrap_or_default();
+    let path = match fill(a["path"].as_str().unwrap_or(""), &params, true) {
+        Ok(p) => p,
+        Err(e) => return error(400, e),
+    };
+    let body = match a.get("body").map(|t| fill_body(t, &params)).transpose() {
+        Ok(b) => b,
+        Err(e) => return error(400, e),
+    };
+    let method = match a["method"].as_str() {
+        Some("PUT") => reqwest::Method::PUT,
+        Some("DELETE") => reqwest::Method::DELETE,
+        _ => reqwest::Method::POST,
+    };
+    let got = c.call(&conn, &manifest["sources"], method, &path, body.as_ref()).await;
+    // what the routes said may have changed: read them again next time
+    c.cache.lock().unwrap_or_else(|e| e.into_inner()).retain(|(cid, _), _| *cid != conn.id);
+    http::json(if got["ok"] == true { 200 } else { 502 }, &got)
+}
+
+/// Whether `path` (no query) matches a manifest `images` pattern: the same segments, `*` matching within one segment.
+fn image_allowed(patterns: &[String], path: &str) -> bool {
+    let segs: Vec<&str> = path.split('/').collect();
+    if segs.iter().any(|s| s.is_empty() || *s == "." || *s == "..") {
+        return false;
+    }
+    patterns.iter().any(|pat| {
+        let ps: Vec<&str> = pat.split('?').next().unwrap_or("").split('/').collect();
+        ps.len() == segs.len() && ps.iter().zip(&segs).all(|(p, s)| segment_matches(p, s))
+    })
+}
+
+/// One segment against a pattern segment where `*` is any run of characters (none of them `/`).
+fn segment_matches(pattern: &str, segment: &str) -> bool {
+    let parts: Vec<&str> = pattern.split('*').collect();
+    if parts.len() == 1 {
+        return pattern == segment;
+    }
+    let (first, last) = (parts[0], parts[parts.len() - 1]);
+    if !segment.starts_with(first) || !segment.ends_with(last) || segment.len() < first.len() + last.len() {
+        return false;
+    }
+    let mut rest = &segment[first.len()..segment.len() - last.len()];
+    for mid in &parts[1..parts.len() - 1] {
+        match rest.find(mid) {
+            Some(i) => rest = &rest[i + mid.len()..],
+            None => return false,
+        }
+    }
+    true
+}
+
+/// An image the widget names (`source:<path>`), from its connection, when the manifest's `images` patterns allow the path and it
+/// asks for the `images` permission: PNG, JPEG, WebP or GIF only (an SVG is a document), at most 4 MiB, cached by the page briefly.
+async fn handle_image(app: &App, package: &str, connection: Option<String>, path: Option<String>) -> Response<Body> {
+    let c = &app.connections;
+    let manifest = match sourced(app, package) {
+        Ok(m) => m,
+        Err(r) => return *r,
+    };
+    let asks = manifest.get("permissions").and_then(Value::as_array).is_some_and(|p| p.iter().any(|x| x == "images"));
+    let patterns: Vec<String> = manifest
+        .get("images")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+        .unwrap_or_default();
+    let Some(path) = path.filter(|p| p.len() <= 300 && !p.contains("//") && !p.starts_with('/')) else {
+        return error(400, "send ?path=<the image's path on the connection>");
+    };
+    let bare = path.split('?').next().unwrap_or("");
+    if !asks || !image_allowed(&patterns, bare) {
+        return error(403, format!("{package} may not load {bare}: not one of its images routes"));
+    }
+    let Some(conn) = connection.and_then(|id| c.find(&id)).filter(|x| x.package == package) else {
+        return error(404, "no such connection for this package");
+    };
+    match c
+        .signed(&conn, &manifest["sources"], Ask { method: reqwest::Method::GET, path: &path, body: None, extra: &[], max: IMAGE_MAX })
+        .await
+    {
+        Err((_, why)) => error(502, why),
+        Ok((got, _)) if !(200..300).contains(&got.status) => {
+            error(if got.status == 404 { 404 } else { 502 }, format!("HTTP {}", got.status))
+        }
+        Ok((got, _)) => {
+            let kind = got
+                .headers
+                .get("content-type")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("")
+                .split(';')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_ascii_lowercase();
+            if !["image/png", "image/jpeg", "image/webp", "image/gif"].contains(&kind.as_str()) {
+                return error(415, format!("the answer is {kind}, not a picture"));
+            }
+            Response::builder()
+                .status(200)
+                .header("Content-Type", kind)
+                .header("Cache-Control", "private, max-age=300")
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                .body(Body::from(got.body))
+                .unwrap_or_default()
+        }
+    }
+}
+
+/// /api/connections and /api/sources, and below.
+pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> {
+    let path = req.path.clone();
+    let write = matches!(req.method, Method::POST | Method::DELETE | Method::PUT);
+    if write {
+        if let Some(refusal) = app.packages.write_refusal(&req) {
+            return Ok(http::text(403, refusal));
+        }
+    }
+    let c = &app.connections;
+    if path == "/api/connections" {
+        return match req.method {
+            Method::GET => {
+                let package = req.query("package").unwrap_or_default();
+                let list: Vec<Value> = c.all().iter().filter(|x| package.is_empty() || x.package == package).map(|x| c.view(x)).collect();
+                Ok(http::json(200, &Value::Array(list)))
+            }
+            Method::POST => handle_save(app, &mut req).await,
+            _ => Ok(http::empty(405)),
+        };
+    }
+    if let Some(rest) = path.strip_prefix("/api/connections/") {
+        let (id, tail) = rest.split_once('/').map_or((rest, ""), |(a, b)| (a, b));
+        let id = id.to_string();
+        return match (&req.method, tail) {
+            (&Method::DELETE, "") => {
+                let _held = c.write.lock().unwrap_or_else(|e| e.into_inner());
+                let list: Vec<Saved> = c.all().into_iter().filter(|x| x.id != id).collect();
+                c.save_all(&list)?;
+                let mut sealed = c.sealed();
+                if sealed.remove(&id).is_some() {
+                    c.save_sealed(&sealed)?;
+                }
+                c.cache.lock().unwrap_or_else(|e| e.into_inner()).retain(|(cid, _), _| *cid != id);
+                c.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+                Ok(http::empty(204))
+            }
+            (&Method::POST, "test") => Ok(handle_test(app, &id).await),
+            _ => Ok(http::empty(405)),
+        };
+    }
+    if let Some(rest) = path.strip_prefix("/api/sources/") {
+        let parts: Vec<String> = rest.split('/').map(str::to_string).collect();
+        return match (&req.method, parts.as_slice()) {
+            (&Method::GET, [package]) => Ok(handle_routes(app, package, req.query("connection")).await),
+            (&Method::GET, [package, image]) if image == "image" => {
+                Ok(handle_image(app, package, req.query("connection"), req.query("path")).await)
+            }
+            (&Method::POST, [package, kind, action]) if kind == "actions" => Ok(handle_action(app, package, action, &mut req).await),
+            _ => Ok(http::empty(405)),
+        };
+    }
+    Ok(http::empty(404))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn addresses_are_plain_http_urls() {
+        assert!(address_of("http://192.168.1.5:8989").is_ok());
+        assert!(address_of("https://media.example/sonarr/").is_ok());
+        assert!(address_of("ftp://x").is_err());
+        assert!(address_of("http://user:pass@host").is_err());
+        assert!(address_of("not a url").is_err());
+    }
+
+    #[test]
+    fn placeholders_take_plain_values_only() {
+        let params: Map<String, Value> = serde_json::from_str(r#"{"id":"42","name":"a b","dots":".."}"#).unwrap();
+        assert_eq!(fill("api/queue/{id}/pause", &params, true).unwrap(), "api/queue/42/pause");
+        assert!(fill("api/{name}", &params, true).is_err(), "a space is refused");
+        assert!(fill("api/{dots}", &params, true).is_err(), "dots alone are refused");
+        assert!(fill("api/{missing}", &params, true).is_err());
+        assert_eq!(fill_body(&json!({ "ids": ["{id}"], "n": 1 }), &params).unwrap(), json!({ "ids": ["42"], "n": 1 }));
+    }
+
+    #[test]
+    fn routes_stay_on_the_connection() {
+        let c = Saved {
+            id: "c".into(),
+            package: "plugin.a.b".into(),
+            kind: None,
+            name: "x".into(),
+            address: url::Url::parse("http://h:1/base").unwrap(),
+            username: None,
+            own_certificate: false,
+        };
+        assert_eq!(Connections::url(&c, &json!({}), "api/x").unwrap().as_str(), "http://h:1/base/api/x");
+        assert_eq!(Connections::url(&c, &json!({ "address": "origin" }), "api/x").unwrap().as_str(), "http://h:1/api/x");
+        assert!(Connections::url(&c, &json!({}), "//evil.example/x").is_err());
+    }
+
+    #[test]
+    fn image_routes_match_within_a_segment() {
+        let pats = vec!["api/MediaCover/*/poster*.jpg".to_string(), "covers/*".to_string()];
+        assert!(image_allowed(&pats, "api/MediaCover/12/poster.jpg"));
+        assert!(image_allowed(&pats, "api/MediaCover/12/poster-500.jpg"));
+        assert!(image_allowed(&pats, "covers/a.png"));
+        assert!(!image_allowed(&pats, "api/MediaCover/12/fanart.jpg"));
+        assert!(!image_allowed(&pats, "api/MediaCover/12/x/poster.jpg"), "* stays in one segment");
+        assert!(!image_allowed(&pats, "covers/../secret"));
+        assert!(!image_allowed(&pats, "covers"));
+    }
+
+    #[test]
+    fn auth_forms_read_from_the_manifest() {
+        assert_eq!(auth_of(Some(&json!("bearer"))), Auth::Bearer);
+        assert_eq!(auth_of(Some(&json!({ "header": "X-Api-Key" }))), Auth::Header { name: "X-Api-Key".into(), format: "{key}".into() });
+        assert_eq!(auth_of(Some(&json!({ "query": "apikey" }))), Auth::Query("apikey".into()));
+        assert_eq!(auth_of(Some(&json!("none"))), Auth::None);
+    }
+}

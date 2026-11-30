@@ -124,8 +124,13 @@ export interface Pack {
   chrome?: PackChrome;
 }
 
-const ids = new Set<string>(["field-kit", "tape-86", "term", "neon-stripe", "overdrive", "swiss-mono", "holo", "night-glow", "paper", "classy-black", "liquid-glass", "black-and-gold", "cyberspec"]);
-/** The Looks that are packs. Keep in step with `BUILTIN` in pack-load.ts (a test pins it). */
+/**
+ * The built-in packs' ids, read from each one's `theme.json` (Phase 3: a built-in pack is a bundled theme package, checked by
+ * ips-package like any other): only the `id` field comes into this chunk. No hand-kept list: a folder with a theme.json is a pack.
+ */
+const MANIFEST_IDS = import.meta.glob<string>("./packs/*/theme.json", { eager: true, import: "id" });
+const ids = new Set<string>(Object.values(MANIFEST_IDS));
+/** The Looks that are packs: the built-in ones (their manifests), and the user packs and theme packages registered since. */
 export const PACK_IDS: ReadonlySet<string> = ids;
 /** Adds or removes a pack id (`registerPack` and `unregisterPack`, pack-load.ts). */
 export function setPackId(id: string, on: boolean): void {

@@ -757,8 +757,13 @@ export async function readConfig(input: StoredConfig, log?: string[]): Promise<D
 /** Loads the sample themes' cards (a chunk of their own) before a config that picks one is drawn, and the user packs it names (a chunk of their own, read from the app data folder). */
 async function withSampleCards(input: unknown): Promise<void> {
   if (usesSampleCards(input)) (await import("@/looks/sample-materials")).registerSampleCards();
-  const packs = userLookIds(input);
-  if (packs.length) await (await import("@/looks/user-packs")).registerUserPacks(packs);
+  const ids = userLookIds(input);
+  const packs = ids.filter((id) => !id.startsWith("theme."));
+  const themes = ids.filter((id) => id.startsWith("theme."));
+  await Promise.all([
+    packs.length ? import("@/looks/user-packs").then((m) => m.registerUserPacks(packs)) : undefined,
+    themes.length ? import("@/looks/package-themes").then((m) => m.registerPackageThemes(themes)) : undefined,
+  ]);
 }
 
 /**

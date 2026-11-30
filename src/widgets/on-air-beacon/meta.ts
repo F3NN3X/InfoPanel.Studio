@@ -7,6 +7,7 @@ export const meta: WidgetMeta = {
   category: "Streaming",
   icon: "sensors",
   prefixes: [],
+  sensorless: true,
   defaultSize: [3, 1],
   minSize: [1, 1],
   blurb: "Live, recording or off air, from OBS",

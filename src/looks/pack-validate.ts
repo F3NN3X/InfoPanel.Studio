@@ -104,7 +104,8 @@ const HIDDEN_TEXT_MIN = 3;
 
 const ASSET_TYPES = /\.(png|jpe?g|webp|avif|gif|svg|woff2)$/i;
 const LICENCE_FILE = /^(OFL\.txt|LICENSE\.txt|LICENCE\.txt|LICENSE|OFL)$/;
-const ROOT_FILES = /^(pack\.json|look\.json|pack\.css|icons\.json|LOOK\.md|README(\.md)?|thumb\.(avif|png|webp|jpe?g)|OFL\.txt|LICENSE\.txt|LICENCE\.txt|LICENSE|OFL)$/;
+/** The files at a pack's top: its JSON, CSS and licence, and its `theme.json` envelope (a theme package, Phase 3). */
+const ROOT_FILES = /^(theme\.json|pack\.json|look\.json|pack\.css|icons\.json|LOOK\.md|README(\.md)?|thumb\.(avif|png|webp|jpe?g)|OFL\.txt|LICENSE\.txt|LICENCE\.txt|LICENSE|OFL)$/;
 /** A path no file system or server should be asked for: a hidden file, a Windows device name, a trailing dot or space. */
 const ODD_PATH = /(^|\/)\.|(^|\/)(con|prn|aux|nul|com\d|lpt\d)(\.|\/|$)|[. ]$/i;
 const TEXT_PAIRS = ["fg", "fg-2", "muted", "ok", "warn", "crit", "accent", "info"] as const;

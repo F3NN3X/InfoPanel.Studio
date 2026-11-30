@@ -10,7 +10,7 @@ Every widget and panel has the same four tabs, filed by the question they answer
 
 | Tab | Answers | Holds |
 |---|---|---|
-| **Content** | What is on it? | Header (title, icon, widget type, visible), the widget's own content sections, Fit (small sizes, density) |
+| **Content** | What is on it? | Header (title, icon, widget type, visible), a package widget's Connection, the widget's own content sections, Fit (small sizes, density) |
 | **Style** | How does it look? | Theme, Colors (with the widget's own colors), Typography (with Number glow: Auto keeps the theme's own glow, Off removes it, Soft and Strong set one, in the accent or a color you pick), Shape & spacing, Surface & effects, Border & glow, Advanced · CSS & locks |
 | **Data** | Where do values come from? | Values, device and sources, Units & format |
 | **Behaviour** | How does it react? | Thresholds, the widget's own behavior, Motion, Send to island |
@@ -20,6 +20,19 @@ Widget-specific sections come first in each tab, shared ones after. With nothing
 Every Style section has a chip that says where its value comes from: **From ‹screen›**, **From theme**, **Changed here**, **Built-in** or **Locked** (see [Themes](themes#advanced)). Editing a row changes the section here. Click the chip, or the links under the rows, to **Reset to inherited**, **Change here** or open the level it comes from. With a section focused, Backspace resets it.
 
 A widget with presets also has a **Preset** dropdown under the header, above the tabs; it picks a view and its settings in one step (see [Layouts and presets](presets#widget-presets)).
+
+## Connections and API keys
+
+A widget package that reads a server of yours (Proxmox, a NAS, a media server…) has a **Connection** section first on **Content**. Pick a saved connection, or **New connection…**: give its address, a username and the API key or token the widget's page asks for (its own steps and link are shown there), then **Save and test**. **Edit**, **Test** and **Delete** are beside the one you picked; one connection serves any number of widgets.
+
+- **The key stays in the app's server**, encrypted for your Windows account, and is used only on requests to that address. No widget, script or page ever sees it: once saved it shows as **Key saved**, and you can only replace it or **Remove key**.
+- A widget that can show **several servers** (one per Proxmox host, say) has **More connections** under the first: **Add another connection** picks a saved one, **New connection…** makes one, up to the number the widget allows.
+- **Accept this server's own certificate** is for an `https://` address with a self-signed certificate, as Proxmox and many NAS boxes have. It is off unless you switch it on, and applies to that connection only.
+- Only the address you gave is asked, and redirects are not followed. A widget's buttons that change something on the server (start a VM, pause a queue) only send the actions its package declares, and work from this computer.
+
+## A widget package's console
+
+On a widget package's **Data** tab, **Console** shows what its code wrote (the last 50 lines, warnings and errors in color), why it stopped if it did, and how long it takes per step against its limit. **Clear** empties it. It's there for authors testing a folder, and for finding out why a widget shows an error.
 
 ## Finding a setting
 

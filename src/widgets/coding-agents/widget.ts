@@ -61,5 +61,5 @@ export default defineWidget({
     }),
   },
   // Migrations and sample stay central (the default): no migration steps of its own today. It reads the server's agent
-  // extras (src/lib/extras.ts), not sensors, so it draws without sensor keys (module.tsx SENSORLESS).
+  // extras (src/lib/extras.ts), not sensors, so it draws without sensor keys (its meta.ts `sensorless`).
 });

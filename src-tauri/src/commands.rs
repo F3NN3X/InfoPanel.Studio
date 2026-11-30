@@ -790,6 +790,25 @@ pub async fn open_text_file(app: AppHandle) -> CmdResult<Option<String>> {
     .await?
 }
 
+/// A package folder for the studio's Test a local package (the Marketplace's developer section): the folder the user picks, as a
+/// path the server then loads unpacked (`POST /api/packages/unpacked`, which checks it). None when the dialog is cancelled.
+#[tauri::command]
+pub async fn pick_package_folder(app: AppHandle) -> CmdResult<Option<String>> {
+    log::debug!("ipc: pick_package_folder");
+    blocking(move || {
+        let mut dialog = app.dialog().file().set_title("Choose a package folder (with widget.json or theme.json)");
+        if let Some(w) = app.get_webview_window(windows::MAIN) {
+            dialog = dialog.set_parent(&w);
+        }
+        let Some(path) = dialog.blocking_pick_folder() else {
+            return Ok(None);
+        };
+        let path = path.into_path().map_err(|e| e.to_string())?;
+        Ok(Some(path.to_string_lossy().into_owned()))
+    })
+    .await?
+}
+
 /// The page's suggested name without folders, always ending in `.json`.
 pub(crate) fn json_file_name(name: &str) -> String {
     let base = name.rsplit(['/', '\\']).next().unwrap_or_default().trim().trim_matches('.');
