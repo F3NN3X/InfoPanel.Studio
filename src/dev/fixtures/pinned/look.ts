@@ -1,15 +1,16 @@
 import type { CSSProperties } from "react";
-import { CLASSIC, loadLook } from "@/looks";
+import { CLASSIC, CLASSIC_LOOK } from "@/looks";
 import { resolveT1, type Look, type LookMode } from "@/looks/look";
 import { hue } from "@/widgets/core/tokens";
 
 /*
- * The two Looks every pinned-layer fixture is drawn on (brief §2): Classic, dark, and Paper, a light pack Look. The stage
+ * The two Looks every pinned-layer fixture is drawn on (brief §2): Classic dark, and Classic light (no pack ships with the
+ * app, so the light check is Classic's own light mode). The stage
  * takes its page colour and the chrome tokens the design-only parts read (`--w-fg`, `--w-muted`, `--w-accent`, the status and
  * series colours) from the Look's own T1 and T3 values, so nothing here names a colour.
  */
 
-export const FIXTURE_LOOKS = { classic: "dark", paper: "light" } as const satisfies Record<string, LookMode>;
+export const FIXTURE_LOOKS = { classic: "dark", light: "light" } as const satisfies Record<string, LookMode>;
 export type FixtureLook = keyof typeof FIXTURE_LOOKS;
 export const isFixtureLook = (v: string | null): v is FixtureLook => !!v && Object.hasOwn(FIXTURE_LOOKS, v);
 
@@ -18,8 +19,11 @@ export const FIXTURE_SIZES = { "1024x600": { w: 1024, h: 600 }, "1920x550": { w:
 export type FixtureSize = keyof typeof FIXTURE_SIZES;
 export const isFixtureSize = (v: string | null): v is FixtureSize => !!v && Object.hasOwn(FIXTURE_SIZES, v);
 
-/** A Look's data: Classic is in the bundle, Paper loads with its chunk. */
-export const fixtureLook = async (id: FixtureLook): Promise<Look> => (id === "classic" ? CLASSIC : ((await loadLook(id)) ?? CLASSIC));
+/** The Look id a fixture Look wears: both are Classic, in their own mode. */
+export const fixtureLookId = (_id: FixtureLook): string => CLASSIC_LOOK;
+
+/** A fixture Look's data: Classic's, in the bundle. */
+export const fixtureLook = async (_id: FixtureLook): Promise<Look> => CLASSIC;
 
 /** The series colours: the Look's T3 `series-n` where it sets one, else the accent turned round the hue circle (as `hue()` draws a second series). */
 const SERIES_TURNS = [0, 60, 200, 290, 140, 30];

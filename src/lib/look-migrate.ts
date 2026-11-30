@@ -1,4 +1,4 @@
-import { CLASSIC_LOOK, DEFAULT_SKIN_LOOK, SAMPLE_LOOK_IDS, SKIN_LOOK_IDS } from "@/looks/ids";
+import { CLASSIC_LOOK, DEFAULT_SKIN_LOOK, SKIN_LOOK_IDS } from "@/looks/ids";
 import type { ModuleSettings } from "@/modules/types";
 import type { AppliedTheme } from "./applied-theme";
 import type { DashboardConfig, StoredConfig } from "./layout";
@@ -7,6 +7,13 @@ import { withThemeValues } from "./theme-model";
 // The v17 and v18 steps (config-upgrade.ts), in their own module so only an older config's load carries them. Config v17
 // folds the skins into Looks (D6): a level stores one `lookId`, and its other values are the overrides on top of it.
 // Config v18 clears the card a level stores when it is its own sample Look's.
+
+/**
+ * The ids of the sample Looks the app shipped when v17 and v18 were written (the built-in packs' Looks). Neither ships any
+ * more (they are theme packages, `theme.f3nn3x.<id>`), but these steps still read the configs of then by them: a level they
+ * name a Look keeps that id, and a screen wearing it draws Classic, as for any Look id this build does not know (`lookOf`).
+ */
+export const V17_SAMPLE_LOOK_IDS: readonly string[] = ["field-kit", "tape-86", "neon-stripe", "overdrive", "swiss-mono", "term", "holo", "night-glow", "paper", "classy-black", "liquid-glass", "black-and-gold", "cyberspec"];
 
 /** The Look a v16 skin value is: a skin's Look is named as the skin; `default` is the hidden Look that still draws the core Default skin (G1); `auto`, "" and an unknown skin are Classic. */
 export const lookOfStoredSkin = (skin: unknown): string => (typeof skin === "string" && (skin === DEFAULT_SKIN_LOOK || SKIN_LOOK_IDS.includes(skin)) ? skin : CLASSIC_LOOK);
@@ -44,7 +51,7 @@ const isClassic = (lookId: unknown): boolean => lookId === undefined || lookId =
 /** The sample Look a card (`look-<id>`) is, else none (L32). */
 function sampleOfCard(surface: unknown): string | undefined {
   const id = typeof surface === "string" && surface.startsWith("look-") ? surface.slice(5) : undefined;
-  return id && SAMPLE_LOOK_IDS.includes(id) ? id : undefined;
+  return id && V17_SAMPLE_LOOK_IDS.includes(id) ? id : undefined;
 }
 
 const withLook = (values: ModuleSettings | undefined, lookId: string): ModuleSettings => ({ ...values, lookId });
@@ -65,9 +72,9 @@ export function migrateLooksV17(config: DashboardConfig): DashboardConfig {
   const sampleOf = (applied: AppliedTheme | undefined): string | undefined => {
     if (!applied || !isClassic(applied.values?.lookId)) return undefined;
     const builtin = applied.id.startsWith("builtin:look-") ? applied.id.slice("builtin:look-".length) : undefined;
-    if (builtin) return SAMPLE_LOOK_IDS.includes(builtin) ? builtin : undefined;
+    if (builtin) return V17_SAMPLE_LOOK_IDS.includes(builtin) ? builtin : undefined;
     const saved = appearancePresets?.find((p) => p.id === applied.id)?.style.lookId;
-    return typeof saved === "string" && SAMPLE_LOOK_IDS.includes(saved) ? saved : undefined;
+    return typeof saved === "string" && V17_SAMPLE_LOOK_IDS.includes(saved) ? saved : undefined;
   };
   const profiles = config.profiles.map((p) => {
     const screenId = isClassic(p.widgetTheme?.values?.lookId) ? sampleOf(p.appliedTheme) : undefined;
@@ -90,7 +97,7 @@ export function migrateLooksV17(config: DashboardConfig): DashboardConfig {
 
 /** Whether a stored level names a sample Look and stores that Look's own card (`look-<id>`). */
 const storesOwnCard = (value: Record<string, unknown>): boolean =>
-  typeof value.lookId === "string" && SAMPLE_LOOK_IDS.includes(value.lookId) && value.surface === `look-${value.lookId}`;
+  typeof value.lookId === "string" && V17_SAMPLE_LOOK_IDS.includes(value.lookId) && value.surface === `look-${value.lookId}`;
 
 /** `value` with the own sample Look's card left out of every level that stores it. Every other stored value stays. */
 function withoutOwnCards(value: unknown): unknown {

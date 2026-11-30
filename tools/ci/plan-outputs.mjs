@@ -22,7 +22,6 @@ export const OUTPUTS = {
   server: ["server-suite", "cargo-server", "cargo-package"],
   e2e: [],
   ui_usage: ["ui-usage"],
-  pack_budgets: ["pack-budgets"],
   lab: ["lab"],
   rust: ["cargo-app"],
   windows: ["cargo-app", "cargo-server", "cargo-package", "rust-fmt"],

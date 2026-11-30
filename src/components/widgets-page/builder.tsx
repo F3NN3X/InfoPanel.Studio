@@ -44,7 +44,6 @@ import type { Appearance } from "@/lib/style-resolve";
 import { skinLabel } from "@/lib/theme-skins";
 import { cn } from "@/lib/utils";
 import { GALLERY_IDS } from "@/components/studio/look-gallery-model";
-import { SAMPLE_THEMES } from "@/looks/sample-themes";
 import type { Data } from "@/widgets/core/types";
 import { gridPresets } from "@/widgets/define";
 import type { BlockType, Cells, PackageFile, Recipe, RecipeOption } from "@/widgets/recipe/types";
@@ -116,8 +115,8 @@ export interface BuilderProps {
 
 type Tab = "block" | "options" | "presets";
 
-/** "Preview in": Classic, then the skin and sample Looks, by name. */
-const LOOKS = GALLERY_IDS.map((id) => ({ value: id, label: id === "classic" ? "Classic" : (SAMPLE_THEMES.find((t) => t.id === id)?.name ?? skinLabel(id)) }));
+/** "Preview in": Classic, then the skin Looks, by name. */
+const LOOKS = GALLERY_IDS.map((id) => ({ value: id, label: id === "classic" ? "Classic" : skinLabel(id) }));
 
 /** The sizes the stage offers: the smallest, each preset's, the largest and the one it shows, smallest first (at most six). */
 export function stageSizes(recipe: Recipe, shown?: Cells): Cells[] {

@@ -6,7 +6,7 @@
 // burn-in luminance, ornament and chamfer sizes, CSS paint that hides content (L71) and a user pack's CSS grammar (L94).
 //
 // Where it runs: the studio (lazy chunk, when a pack is imported) and `tools/validate-pack.mjs` (pack authors, `npm run verify`
-// reads the built-in packs through the tests). The server (Rust) does not run it; the server half, for P12b to build, is the
+// reads the sample packs, tests/fixtures/packs/sample, through the tests). The server (Rust) does not run it; the server half, for P12b to build, is the
 // path-safety check on `GET /api/packs/<id>/<file>` (`isPackRelativeUrl`'s rules) and the size caps (a file, a pack: `PACK_CEILING_BYTES`).
 import { safeFill } from "@/widgets/core/t3-tokens";
 import { LAYOUTS, offers } from "@/widgets/layouts";
@@ -14,7 +14,6 @@ import { parseCss, type Rule, type Token, tokenize, writeTokens } from "./css-sy
 import { BLUR_MAX as STAGE_BLUR_MAX, OVERLAY_MAX } from "./effects";
 import { iconSetIssues } from "./icon-set";
 import { LOOK_IDS } from "./ids";
-import { PACK_FONT_FAMILIES } from "./pack-fonts";
 import { resolveT1, resolveVariant, VARIANT_ALPHA, VARIANT_COLOURS, type Look, type T1Name, T1_NAMES, type VariantDerive } from "./look";
 import lookSchema from "./look.schema.json";
 import { motionIssues } from "./motion";
@@ -59,8 +58,8 @@ export interface PackOptions {
   /**
    * `user` (the default) is a pack someone brought: level 1 and 2 of the spec, tokens, values, assets, an icon map and fonts, and a
    * `pack.css` only inside the grammar of `user-css.ts` (rule `user-css`); the render check and the signature that let one be worn
-   * are the importer's and the server's. `builtin` is one of ours, whose CSS is read by the CSS rules and then checked in the
-   * browser (`pack-visibility`, `pack-selectors`, `pack-faces`).
+   * are the importer's and the server's. `builtin` is a pack in the bundle (none ships: the tests' sample packs), whose CSS is read
+   * by the CSS rules and then checked in the browser (`pack-visibility`, `pack-selectors`, `pack-faces`).
    */
   source?: "builtin" | "user";
   /**
@@ -78,9 +77,6 @@ export interface PackIssue {
   file: string;
   message: string;
 }
-
-/** The font families of the built-in packs (generated into pack-fonts.ts from their pack.json files): a user pack may not claim one. */
-export const BUILTIN_FONT_FAMILIES: ReadonlySet<string> = new Set(PACK_FONT_FAMILIES);
 
 /** The size cap of a pack folder: `packCeilingBytes` of the `packs` block in tools/perf/budgets.json (a test pins them equal). */
 export const PACK_CEILING_BYTES = 1_024_000;
@@ -173,7 +169,7 @@ function svgBrightness(source: string): number | undefined {
   return lums.some((l) => l === undefined) ? undefined : Math.max(0, ...(lums as number[]));
 }
 
-// ---- pack.css (built-in packs; a user pack's is user-css.ts) --------------------------------------------------------------------
+// ---- pack.css (packs in the bundle; a user pack's is user-css.ts) --------------------------------------------------------------------
 
 /** Declarations that move, turn or resize a box; the card is never rotated (spec 03, Layout). */
 const ROTATION = /^(transform(-origin|-box|-style)?|rotate|scale|translate|perspective(-origin)?|offset-rotate|zoom|writing-mode)$/;
@@ -735,9 +731,8 @@ function validate(src: PackSource, source: "builtin" | "user", scriptAt: "files"
   const look = src.look as Look;
   if (look.id !== pack.id) add("id", "look.json", `look.id ${look.id} is not the pack id ${pack.id}`);
   if (pack.modes.join() !== look.modes.supported.join()) add("modes", "pack.json", "modes differ from look.json modes.supported");
-  // a user pack never takes a built-in's id or font family (P12b sets `source` from where the pack was loaded, never from the pack)
+  // a user pack never takes a built-in Look's id (P12b sets `source` from where the pack was loaded, never from the pack)
   if (user && LOOK_IDS.includes(pack.id)) add("provenance", "pack.json", `the id ${pack.id} is a built-in theme's: a user pack takes its own`);
-  if (user) for (const f of pack.fonts) if (BUILTIN_FONT_FAMILIES.has(f.family)) add("provenance", "pack.json", `the font family ${f.family} is a built-in pack's: a user pack names its own`);
   // a descending weight range is no `@font-face` descriptor (the face would not load); a Look names only faces its own pack brings
   for (const f of pack.fonts) {
     const [low, high] = f.weight.split(" ").map(Number);
@@ -900,7 +895,7 @@ function validate(src: PackSource, source: "builtin" | "user", scriptAt: "files"
     if (1 - behind >= BRIGHT_LAYER) add("burn-in", "pack.json", `the stage layers together are bright static art (luminance ${(1 - behind).toFixed(2)}): declare needs-shift or needs-dim, not static-safe`);
   }
 
-  // pack.css: a user pack's is read by its own grammar (a file that could not be read as text is refused); a built-in pack's for URLs, paint only and hiding paint
+  // pack.css: a user pack's is read by its own grammar (a file that could not be read as text is refused); a bundled pack's for URLs, paint only and hiding paint
   if (user && src.css !== undefined) for (const m of userCssIssues(src.css)) add("user-css", "pack.css", m);
   else if (user && files.has("pack.css")) add("user-css", "pack.css", "the file was not read as UTF-8 text, or the server would not vouch for it");
   if (!user && src.css !== undefined) {
@@ -950,7 +945,7 @@ function motionPackIssues(pack: PackJson): PackIssue[] {
  * The script key (G4 as changed 2026-11-23): one `.js` file of the pack's assets, listed in `assets` like any other, at most
  * `SCRIPT_MAX_BYTES`, UTF-8 text. It is never run here or by the loader: only the pack-script sandbox runs it, and only when the
  * server's trust answer says so. A pack read back from the route (`script: "route"`) has no bytes for it to check: the server keeps them.
- * A built-in pack lists no assets (the bundler serves them, and its script ships in the bundle, pack-script/builtin.ts).
+ * A pack in the bundle lists no assets (the bundler serves them); none ships with the app, and none runs a script from the bundle.
  */
 export function scriptIssues(pack: Pick<PackJson, "script" | "assets">, files: ReadonlyMap<string, PackFile>, scriptAt: "files" | "route" = "files", origin: "builtin" | "user" = "user"): PackIssue[] {
   if (!pack.script) return [];

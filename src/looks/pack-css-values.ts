@@ -52,9 +52,9 @@ export function argsOf(w: Token[]): Token[] {
 /** What a lane says of one colour word: undefined when it reads it, else why not. */
 export type ColourCheck = (w: Token[]) => string | undefined;
 
-/** The colour functions a built-in pack may name inside a gradient or a border (no image or URL function hides in one). */
+/** The colour functions a pack in the bundle may name inside a gradient or a border (no image or URL function hides in one). */
 const LOOSE_COLOUR = /^(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|var|calc|light-dark)$/i;
-/** The built-in lane's colours: a hash, a keyword or a colour function, with nothing inside it but numbers, names and colour functions. */
+/** The bundled lane's colours: a hash, a keyword or a colour function, with nothing inside it but numbers, names and colour functions. */
 export const looseColour: ColourCheck = (w) => {
   const ok = w.every((t) => t.t === "hash" || t.t === "ident" || t.t === "number" || t.t === "percentage" || t.t === "dimension" || t.t === "ws" || t.t === "," || t.t === ")" || t.t === "delim" || (t.t === "function" && LOOSE_COLOUR.test(t.v)));
   // a length alone (a `var()` that was a length, once read) is no colour

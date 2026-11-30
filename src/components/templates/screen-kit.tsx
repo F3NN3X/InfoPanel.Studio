@@ -34,7 +34,7 @@ const entryOf = (t: ScreenTemplate): WizardEntry => ({
 });
 const entries: WizardEntry[] = SCREEN_TEMPLATES.map(entryOf);
 
-/** Adds the page templates of the built-in packs after the catalog's (once; none while no pack ships). A pack's template wears its Look (`look.style.lookId`), so a screen made from it wears the pack. */
+/** Adds the page templates of the packs in the bundle after the catalog's (once; none while no pack is registered: none ships). A pack's template wears its Look (`look.style.lookId`), so a screen made from it wears the pack. */
 let packsAdded: Promise<void> | undefined;
 export function addPackTemplates(): Promise<void> {
   if (PACK_IDS.size === 0) return Promise.resolve();

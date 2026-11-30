@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import type { AppearancePreset } from "@/lib/appearance-presets";
 import { onRovingKeyDown } from "@/lib/roving";
-import { SAMPLE_PRESET_GROUPS } from "@/lib/screen-templates/sample-presets";
 import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/lib/utils";
 import { loadLook } from "@/looks";
@@ -18,13 +17,11 @@ import { ThemeNameInput } from "./theme-name-input";
 import { bringsRows, kindText } from "./theme-pack-model";
 import type { PackImporterHandle } from "./user-packs";
 import type { ImportedPack } from "./use-imported-packs";
-import { usePackWithFonts } from "./use-pack-fonts";
+import { usePack } from "@/looks/pack";
 import { PackTrustNote } from "./pack-trust-badge";
 
 /** The Style dropdown's first option: no style filter. */
 const ALL_STYLES = "all";
-
-const SAMPLES = SAMPLE_PRESET_GROUPS.flatMap((g) => g.presets);
 
 export interface ThemeBrowseProps {
   /** The screen or page Apply writes to ("Perf heavy"). */
@@ -94,14 +91,14 @@ interface DetailProps {
   look: Look | undefined;
   applied: boolean;
   warnings: readonly string[];
-  /** An imported pack's trust; a built-in pack is Built-in. */
+  /** An imported pack's trust; a pack in the bundle (none ships) is Built-in. */
   trust?: ImportedPack["trust"];
   p: ThemeBrowseProps;
 }
 
 /** The detail pane: the theme's preview, kind line, actions and what it brings. */
 function Detail({ item, look, applied, warnings, trust, p }: DetailProps) {
-  const pack = usePackWithFonts(item.kind === "pack" || item.kind === "yours" ? item.lookId : undefined);
+  const pack = usePack(item.kind === "pack" || item.kind === "yours" ? item.lookId : undefined);
   const shownLook = look ?? pack?.look;
   const [renaming, setRenaming] = useState(false);
   const saved = item.kind === "saved";
@@ -234,7 +231,7 @@ export function ThemeBrowse(p: ThemeBrowseProps) {
   // A pack a built-in theme now shares its id with is not drawn: no card, a notice with Remove.
   const shadowed = p.packs.filter((k) => LOOK_IDS.includes(k.id));
   const items = useMemo(
-    () => browseItems(galleryLooks(looks, SAMPLES), p.saved, p.packs.filter((k) => !LOOK_IDS.includes(k.id)), (pk) => lookPreset({ id: pk.id, name: pk.name, description: "" })),
+    () => browseItems(galleryLooks(looks), p.saved, p.packs.filter((k) => !LOOK_IDS.includes(k.id)), (pk) => lookPreset({ id: pk.id, name: pk.name, description: "" })),
     [looks, p.saved, p.packs]
   );
   const favourites = p.favourites ?? [];

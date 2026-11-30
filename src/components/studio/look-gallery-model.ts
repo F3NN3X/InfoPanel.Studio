@@ -2,13 +2,13 @@ import type { AppearancePreset } from "@/lib/appearance-presets";
 import { DEFAULT_RADIUS, DEFAULT_THEME } from "@/lib/theme";
 import { lookOf, skinLabel } from "@/lib/theme-skins";
 import { CLASSIC_LOOK, DEFAULT_SKIN_LOOK, LOOK_IDS } from "@/looks/ids";
-import { SAMPLE_THEMES } from "@/looks/sample-themes";
+import { lookNames } from "@/looks/sample-cards";
 import type { Look } from "@/looks/look";
 
 /**
- * The Look gallery as data (investigation 7 F5, D14): Classic, the 13 skin Looks and the 12 sample Looks as tagged
- * cards, and what picking one writes. Picking a Look writes its `lookId` and its screen colours, corners and page
- * (a sample's), and no widget-style values: those come from the Look layer (L40), so the knobs above a level show only
+ * The Look gallery as data (investigation 7 F5, D14): Classic and the 13 skin Looks as tagged cards, and what picking
+ * one writes. No theme pack ships: an installed pack or theme package is a card of Browse's own. Picking a Look writes
+ * its `lookId` and the built-in screen colours and corners, and no widget-style values: those come from the Look layer (L40), so the knobs above a level show only
  * what the level changes. The pick keeps what the level holds of its own (`applyLookToLevel`). The hidden `default`
  * Look is never listed. Pure.
  */
@@ -32,19 +32,6 @@ export const LOOK_TAGS: Readonly<Record<string, readonly string[]>> = {
   cyber: ["neon", "gaming"],
   nixie: ["retro", "technical"],
   instrument: ["technical"],
-  "field-kit": ["gaming", "technical"],
-  "tape-86": ["retro"],
-  "neon-stripe": ["neon", "gaming"],
-  overdrive: ["gaming", "neon"],
-  "swiss-mono": ["minimal"],
-  term: ["retro", "technical"],
-  holo: ["technical", "gaming"],
-  "night-glow": ["neon", "glass"],
-  paper: ["minimal"],
-  "classy-black": ["minimal"],
-  "liquid-glass": ["glass"],
-  "black-and-gold": ["minimal"],
-  cyberspec: ["gaming", "neon"],
 };
 
 /** The filter chips, in order ("all" first). */
@@ -72,24 +59,22 @@ export interface GalleryLook {
 export const lookPresetId = (id: string): string => `builtin:look-${id}`;
 
 /**
- * What picking a Look applies: its `lookId` only as widget style, with a sample's screen colours, corners and page
- * (`sample`, its built-in preset), else the built-in colours and corners (a skin is Classic's colours with its own
- * accent, which its pack draws).
+ * What picking a Look (or a pack) applies: its `lookId` only as widget style, and the built-in colours and corners (a skin
+ * is Classic's colours with its own accent, which its pack draws; a pack's Look brings its own).
  */
-export function lookPreset(look: Pick<Look, "id" | "name" | "description">, sample?: AppearancePreset): AppearancePreset {
+export function lookPreset(look: Pick<Look, "id" | "name" | "description">): AppearancePreset {
   return {
     id: lookPresetId(look.id),
     name: look.name,
     description: look.description,
-    theme: sample?.theme ?? DEFAULT_THEME,
-    radius: sample?.radius ?? DEFAULT_RADIUS,
+    theme: DEFAULT_THEME,
+    radius: DEFAULT_RADIUS,
     style: { lookId: look.id },
-    ...(sample?.background ? { background: { ...sample.background } } : {}),
   };
 }
 
-/** The gallery's cards: every listed Look in registry order (Classic, the skins, the samples), never the hidden `default`. */
-export function galleryLooks(looks: readonly Look[], samples: readonly AppearancePreset[]): GalleryLook[] {
+/** The gallery's cards: every listed Look in registry order (Classic, the skins), never the hidden `default`. */
+export function galleryLooks(looks: readonly Look[]): GalleryLook[] {
   return looks
     .filter((l) => l.id !== DEFAULT_SKIN_LOOK)
     .map((l) => ({
@@ -98,7 +83,7 @@ export function galleryLooks(looks: readonly Look[], samples: readonly Appearanc
       name: lookName(l.id),
       description: l.description,
       tags: [...(LOOK_TAGS[l.id] ?? []), ...(l.modes.supported[0] === "light" ? ["light"] : [])],
-      preset: lookPreset(l, samples.find((p) => p.id === lookPresetId(l.id))),
+      preset: lookPreset(l),
     }));
 }
 
@@ -112,9 +97,11 @@ export function filterLooks(list: readonly GalleryLook[], filter: string, query 
   );
 }
 
-/** A Look's name without loading it: Classic, a sample's, a skin's as the skin row writes it (unknown ids are Classic). */
+/**
+ * A Look's name without loading it: Classic, a registered pack's own (a user pack's, a theme package's), a skin's as the skin row
+ * writes it (unknown ids, a removed pack's among them, are Classic).
+ */
 export function lookName(lookId: unknown): string {
   const id = lookOf(lookId);
-  if (id === CLASSIC_LOOK) return "Classic";
-  return SAMPLE_THEMES.find((t) => t.id === id)?.name ?? skinLabel(id);
+  return id === CLASSIC_LOOK ? "Classic" : (lookNames[id] ?? skinLabel(id));
 }

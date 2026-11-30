@@ -66,7 +66,7 @@ declare global {
 const HELP: [string, string][] = [
   ["help()", "this list"],
   ["state()", "the page's settings (the URL params as values)"],
-  ["set(patch)", "change settings, as the top bar does: set({ look: 'cyberspec', lookVariant: 'crimson' }); a change of data reloads the page"],
+  ["set(patch)", "change settings, as the top bar does: set({ look: 'tui' }) or set({ look: 'theme.f3nn3x.cyberspec', lookVariant: 'crimson' }) (an installed theme package); a change of data reloads the page"],
   ["select(frame)", "scroll to a frame, open it in the inspector and return its entry: 'CpuMonitor 2x1', 'CpuMonitor--view-gauge' or 'surface:rail'"],
   ["report(filter)", "mount every frame and return the JSON tools/qa/report.mjs prints; filter { module, frame, all, notes, checked }"],
   ["markdown(filter)", "the same report as Copy for Claude text"],

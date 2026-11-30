@@ -1,21 +1,19 @@
 // The overlay a pack script draws on (lazy: the entries load this chunk only for a pack whose pack.json names a script, mount.tsx).
 // One canvas per page, above the cards and click-through, hidden from assistive tech. It asks the server first (trust.ts): the
 // script is fetched, by the hash the trust answer names, only when the server's switch is on and its trust says the script runs,
-// and runs only while `planScript` allows it. A built-in pack has no trust on the server: its script comes from the bundle (builtin.ts)
-// while the server's switch is on, and nobody is asked. A change of plan (hidden, Effects level, lite mode, reduced motion) takes the canvas away, which terminates the worker; a new plan mounts a new canvas. A script
+// and runs only while `planScript` allows it. A theme package's script comes from the package store, by its own trust
+// (package-scripts.ts). A change of plan (hidden, Effects level, lite mode, reduced motion) takes the canvas away, which terminates the worker; a new plan mounts a new canvas. A script
 // that ended (fallback or stopped) stays ended on this page. The studio asks about an unverified pack's script here; the kiosk never does.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePerformance } from "@/hooks/use-performance";
 import { liteOf } from "@/lib/performance";
 import { cssColour } from "../colour";
-import { LOOK_IDS } from "../ids";
 import { resolveT1, type T1Name } from "../look";
 import type { Pack } from "../pack";
 import { ScriptConsent } from "./consent";
 import { planScript, sandboxSupported, type ScriptPlan } from "./gate";
 import { seedOf, startScript } from "./host";
 import type { ScriptEnd } from "./limits";
-import { builtinScript } from "./builtin";
 import { packageScripts, readPackageScript } from "./package-scripts";
 import { asksConsent, giveConsent, type PackTrust, readScript, readTrust, scriptsOn } from "./trust";
 
@@ -59,32 +57,31 @@ export default function PackScriptOverlay({ pack, studio, className = "", accent
   const [asked, setAsked] = useState(0);
   const [dismissed, setDismissed] = useState<string>();
   const id = pack.id;
-  const builtin = LOOK_IDS.includes(id);
   const file = pack.script?.file;
 
   // a theme package's script: where the package store serves it and whether its trust lets it run (package-scripts.ts)
   const packaged = packageScripts.get(id);
   useEffect(() => {
     let live = true;
-    // a built-in pack asks only the switch: the server keeps no trust for it; a theme package, the switch and its own trust
-    if (builtin || packaged) void scriptsOn().then((on) => live && setTrust({ id, on }));
+    // a theme package asks the switch and its own trust (package-scripts.ts); a user pack, the switch and the server's trust
+    if (packaged) void scriptsOn().then((on) => live && setTrust({ id, on }));
     else void Promise.all([scriptsOn(), readTrust(id)]).then(([on, t]) => live && setTrust({ id, on, trust: t }));
     return () => {
       live = false;
     };
-  }, [id, builtin, packaged, asked]);
+  }, [id, packaged, asked]);
   const on = trust?.id === id && trust.on;
   const now = on ? trust.trust : undefined;
-  const runs = builtin ? on && !!file : packaged ? on && packaged.runs && !!file : !!now?.scriptRuns && !!now.scriptSha256;
+  const runs = packaged ? on && packaged.runs && !!file : !!now?.scriptRuns && !!now.scriptSha256;
   const sha = now?.scriptSha256;
   useEffect(() => {
     if (!runs) return;
     let live = true;
-    void (builtin ? builtinScript(id, file!) : packaged ? readPackageScript(packaged) : readScript(id, sha!)).then((text) => live && setSource({ id, text }));
+    void (packaged ? readPackageScript(packaged) : readScript(id, sha!)).then((text) => live && setSource({ id, text }));
     return () => {
       live = false;
     };
-  }, [id, runs, builtin, packaged, file, sha]);
+  }, [id, runs, packaged, sha]);
   const text = runs && source?.id === id ? source.text : undefined;
   const plan = planScript({ level: perf.fx, lite: liteOf(perf), reduceMotion: perf.reduceMotion, hidden, runs: runs && !!text, supported: sandboxSupported() });
   const over = ended?.id === id ? ended.end : undefined;

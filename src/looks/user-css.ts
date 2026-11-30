@@ -1,4 +1,4 @@
-// The grammar of a user pack's CSS (L94): a reader that accepts only what it positively recognises. The built-in packs' rules
+// The grammar of a user pack's CSS (L94): a reader that accepts only what it positively recognises. The bundled packs' rules
 // (`lintPackCss`, the validator's `hiddenPaintIssues`) are a deny-list over free CSS, which cannot say what stays visible (decision
 // log, P12a fix round 1), so they are not what guards a user pack. This one is an allow-list: a selector is the documented `data-part`
 // slots (each may name its element, `span[data-part="status"]`) and the two plain combinators, optionally ending in `::before` or

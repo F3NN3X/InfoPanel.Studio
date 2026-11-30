@@ -2,17 +2,16 @@
 // The Look registry (D5): Classic is in the bundle, every other Look loads with import(). Importing this module
 // carries Classic's JSON: a module that only checks an id imports ./ids.
 import classic from "./classic/look.json";
-import { CLASSIC_LOOK, DEFAULT_SKIN_LOOK, SAMPLE_LOOK_IDS, SKIN_LOOK_IDS } from "./ids";
+import { CLASSIC_LOOK, DEFAULT_SKIN_LOOK, SKIN_LOOK_IDS } from "./ids";
 import type { Look } from "./look";
 
-export { CLASSIC_LOOK, DEFAULT_SKIN_LOOK, isLookId, LOOK_IDS, SAMPLE_LOOK_IDS, SKIN_LOOK_IDS } from "./ids";
+export { CLASSIC_LOOK, DEFAULT_SKIN_LOOK, isLookId, LOOK_IDS, SKIN_LOOK_IDS } from "./ids";
 
 /** The Classic Look's data. */
 export const CLASSIC = classic as Look;
 
-/** A Look by id (undefined: none); the hidden `default` Look has Classic's data; every other Look but Classic is in a chunk of its own (the skins, the samples). */
+/** A Look by id (undefined: none, such as a pack's: its Look comes with the pack); the hidden `default` Look has Classic's data; the skins are in a chunk of their own. */
 export async function loadLook(id: string): Promise<Look | undefined> {
   if (id === CLASSIC_LOOK || id === DEFAULT_SKIN_LOOK) return CLASSIC;
-  if (SKIN_LOOK_IDS.includes(id)) return (await import("./skins")).SKIN_LOOKS[id];
-  return SAMPLE_LOOK_IDS.includes(id) ? (await import("./samples")).SAMPLE_LOOKS[id] : undefined;
+  return SKIN_LOOK_IDS.includes(id) ? (await import("./skins")).SKIN_LOOKS[id] : undefined;
 }

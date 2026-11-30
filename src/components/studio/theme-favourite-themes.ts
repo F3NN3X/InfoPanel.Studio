@@ -1,6 +1,5 @@
 import type { AppearancePreset } from "@/lib/appearance-presets";
-import { SAMPLE_PRESET_GROUPS } from "@/lib/screen-templates/sample-presets";
-import { GALLERY_IDS, lookName, lookPreset, lookPresetId } from "./look-gallery-model";
+import { GALLERY_IDS, lookName, lookPreset } from "./look-gallery-model";
 
 /**
  * The themes the palette names and applies by id (a favourite, the theme a level wears): a saved theme, a built-in
@@ -16,8 +15,6 @@ export interface NamedTheme {
   look: boolean;
 }
 
-const SAMPLES = SAMPLE_PRESET_GROUPS.flatMap((g) => g.presets);
-
 /** The themes `ids` name, in order; an id that names none (a theme deleted or a pack removed since) is left out. */
 export async function namedThemes(ids: readonly string[], saved: readonly AppearancePreset[]): Promise<NamedTheme[]> {
   const known = (id: string): NamedTheme | undefined => {
@@ -25,7 +22,7 @@ export async function namedThemes(ids: readonly string[], saved: readonly Appear
     if (own) return { id, name: own.name, preset: own, look: false };
     if (!GALLERY_IDS.includes(id)) return undefined;
     const name = lookName(id);
-    return { id, name, preset: lookPreset({ id, name, description: "" }, SAMPLES.find((p) => p.id === lookPresetId(id))), look: true };
+    return { id, name, preset: lookPreset({ id, name, description: "" }), look: true };
   };
   const unknown = ids.filter((id) => !known(id));
   let packs: readonly { id: string; name: string }[] = [];

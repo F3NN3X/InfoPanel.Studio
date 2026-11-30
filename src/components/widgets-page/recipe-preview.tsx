@@ -2,13 +2,11 @@
 // It goes through one template module (the shell, the zone's look, the theme, a pack's T3 values) whose component reads the
 // recipe from context, so a draft that changes on every edit needs no module of its own. A zone is drawn at its size on the
 // validator's nominal grid (`metrics.ts`), so what the stage shows at 2×2 is what the floor was checked at, then scaled to its box.
-import { createContext, useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, type CSSProperties, type ReactNode } from "react";
 import { tokenScope } from "@/components/widget-style";
 import { useSensors } from "@/hooks/useSensors";
 import { resolveWith, type Appearance } from "@/lib/style-resolve";
 import { levelLook, withoutOwnCard } from "@/lib/theme-model";
-import { SAMPLE_LOOK_IDS } from "@/looks/ids";
-import { lookLayers } from "@/looks/sample-cards";
 import { chromeOf } from "@/modules/standard-settings";
 import type { ModuleSettings } from "@/modules/types";
 import { NOMINAL_CELL, RAIL_SLOT } from "@/widgets/recipe/metrics";
@@ -59,15 +57,6 @@ export function wearing(levels: Appearance | undefined, lookId: string): Appeara
   return { ...levels, [at]: { ...theme, values: { ...withoutOwnCard(theme?.values ?? {}), lookId } } };
 }
 
-/** Loads a sample Look's card and layer when the stage previews one the config does not use (`readConfig` registers only those it does), then draws again. */
-function useSampleLayer(lookId: string | undefined): void {
-  const missing = !!lookId && SAMPLE_LOOK_IDS.includes(lookId) && !lookLayers[lookId];
-  const [, setLoaded] = useState(0);
-  useEffect(() => {
-    if (missing) void import("@/looks/sample-materials").then((m) => (m.registerSampleCards(), setLoaded((n) => n + 1)));
-  }, [missing]);
-}
-
 export interface RecipePreviewProps {
   recipe: Recipe;
   /** The placement's option values (unset: the defaults). */
@@ -103,7 +92,6 @@ function useReadings(sample: boolean, recipe: Recipe, own: ModuleSettings) {
 
 export function RecipePreview({ recipe, values, cells, sample, appearance, pageStyle, lookId, fit, maxScale = 1, overlay, images, rail }: RecipePreviewProps) {
   const urls = useImageUrls(images);
-  useSampleLayer(lookId);
   const own: ModuleSettings = { ...storedValues(recipe, values ?? {}), ...(lookId ? { lookId } : {}), ...(rail ? { showHeader: false } : {}) };
   const sensors = useReadings(sample, recipe, own);
   const settings = resolveWith(lookId ? wearing(appearance, lookId) : appearance, own, undefined, undefined, draftModule.settings) ?? own;

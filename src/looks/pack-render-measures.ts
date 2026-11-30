@@ -1,5 +1,5 @@
 // The one set of render measures for a worn pack (ledger L71, L79, L94): what the browser drew, read from the page it runs in. The
-// specs hand `measurePack` to `page.evaluate` for the built-in packs, the studio's render check runs it in its hidden frame on a
+// specs hand `measurePack` to `page.evaluate` for the sample packs (test fixtures: no pack ships), the studio's render check runs it in its hidden frame on a
 // user pack, so a rule added here holds for both. `measurePack` therefore names nothing outside its own body: it is sent to the
 // browser as source text. Everything here is read in one task, with no await, so the demo streams cannot change the page between
 // a pack's page and its twin. It cannot load an image, so `readMaskImages` decodes the url() masks first, in its own async step,

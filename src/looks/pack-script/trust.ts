@@ -3,8 +3,7 @@
 // pack (bound to its manifest hash, so an update asks again), `GET /api/packs/<id>/fx.js?sha256=<scriptSha256>` serves the script only
 // while it runs and only by that hash, and `GET /api/pack-scripts` is the switch every kiosk obeys (`on: false`: no script anywhere).
 // Anything that is not exactly that shape is read as "no script": the client never runs a script the server did not vouch for. The
-// server never says `builtin` (built-in packs are not in its store): a built-in pack is the client's to know, and its script ships
-// in the app's bundle (builtin.ts), asking only the switch.
+// server never says `builtin`: no pack ships in the app, so none is the client's to vouch for.
 import { SCRIPT_MAX_BYTES } from "./limits";
 
 /** The states the server answers (never `builtin`: an answer that claims it is out of shape). */

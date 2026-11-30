@@ -43,7 +43,6 @@ jobs:
       settings: ${{ steps.plan.outputs.settings }}
       server: ${{ steps.plan.outputs.server }}
       ui_usage: ${{ steps.plan.outputs.ui_usage }}
-      pack_budgets: ${{ steps.plan.outputs.pack_budgets }}
       flake_unit: ${{ steps.plan.outputs.flake_unit }}
       flake_unit_cmds: ${{ steps.plan.outputs.flake_unit_cmds }}
       lab: ${{ steps.plan.outputs.lab }}
@@ -115,10 +114,7 @@ jobs:
       # The deterministic bundle budgets (tools/perf/budgets.json); CPU and memory stay report-only.
       - if: needs.plan.outputs.budgets == 'true'
         run: npm run perf:budgets
-      # The built-in packs' budgets and the --ui-* tokens the settings, help and touch pages read (the map's pack-budgets
-      # and ui-usage checks): both read the build above, under a second each.
-      - if: needs.plan.outputs.pack_budgets == 'true'
-        run: node tools/perf/check-budgets.mjs --packs
+      # The --ui-* tokens the settings, help and touch pages read (the map's ui-usage check): it reads the build above, under a second.
       - if: needs.plan.outputs.ui_usage == 'true'
         run: node tools/looks/generate.mjs --check-usage
 

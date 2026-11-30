@@ -21,7 +21,7 @@ const USAGE = `usage: node tools/qa/report.mjs [page flags] [output flags]   (np
 page flags (the URL params of ?widget-qa, src/widgets/widget-qa/params.ts):
   --module a,b          only those widgets (the surfaces are drawn without it)
   --spans 2x1,4x2       other spans (default: the page's 1x1,2x1,3x1,1x2,2x2,4x2)
-  --look id[/variant]   wear a Look as a screen does (cyberspec/crimson); theme flags are read only under one
+  --look id[/variant]   wear a Look as a screen does (tui; an installed theme package: theme.f3nn3x.cyberspec/crimson); theme flags are read only under one
   --fx full|calm|off    --script 0   --skin s   --variant studio   --surface s   --graph g   --meter m
   --accent '#hex'       --radius r   --cell 150   --gap 8   --theme paper   --settings '{json}'   --q text
   --data fixtures|stress|live

@@ -15,7 +15,7 @@ import type { Pack } from "./pack";
 import { type PackJson, packDecor } from "./pack-json";
 import { FILE_COUNT_MAX, type PackFile, type PackIssue, type PackSource, parseColour, validatePack } from "./pack-validate";
 import { cssColour } from "./colour";
-import { lookLayers, sampleCards } from "./sample-cards";
+import { lookLayers, lookNames, sampleCards } from "./sample-cards";
 import { type PackTrust, parseTrust } from "./pack-trust";
 
 /** What `GET /api/packs` says of a pack: its id, name, size and trust (the server's word on its signatures, pack-trust.ts). */
@@ -205,6 +205,7 @@ export function register(id: string, pack: Pack, cssBase?: string): boolean {
   if (!card || !registerUserPack(id, async () => ({ default: pack }), cssBase)) return false;
   sampleCards[card.id] = card;
   lookLayers[id] = layerOf(id, pack.look);
+  lookNames[id] = pack.look.name;
   return true;
 }
 
@@ -252,4 +253,5 @@ export function forgetUserPack(id: string): void {
   registerUserLooks([id], false);
   delete sampleCards[`look-${id}`];
   delete lookLayers[id];
+  delete lookNames[id];
 }

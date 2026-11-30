@@ -12,12 +12,11 @@ import { mainPage, normalizeRotate } from "./pages";
 import { normalizeAlerts, type AlertsConfig } from "./alerts";
 import { storageCopy } from "./canvas-store";
 import { normalizeIsland, type IslandConfig } from "./island/config";
-import { usesSampleCards, userLookIds } from "@/looks/sample-cards";
+import { userLookIds } from "@/looks/sample-cards";
 import { normalizePerformance, type ScreenPerformance } from "./performance";
 import type { LegacyDashboardFields } from "./screen-look-migrate";
 import { namesMergedWidget } from "./merged-widget-ids";
 import { snapshotLooks, withVariantSnapshots } from "./theme-variant-snapshots";
-import { holdsDerived, withDerivedColours } from "./theme-derived-colours";
 import {
   normalizePanelPlacement,
   normalizePanelPresets,
@@ -731,32 +730,20 @@ async function withVariantSnapshotsRead(config: DashboardConfig): Promise<Dashbo
 }
 
 /**
- * A config with each screen's and page's variant colours derived from its own accent (`theme-derived-colours.ts`), for one
- * saved with an accent picked over a variant. The Looks' variants load only for a config with a level that may hold them.
- */
-async function withDerivedColoursRead(config: DashboardConfig): Promise<DashboardConfig> {
-  if (!holdsDerived(config)) return config;
-  const [{ SAMPLE_LOOKS }, { rederived }] = await Promise.all([import("@/looks/samples"), import("@/looks/look")]);
-  const looks = Object.values(SAMPLE_LOOKS);
-  return withDerivedColours(config, (values, to, from) => looks.reduce<Record<string, string> | undefined>((hit, look) => hit ?? rederived(look, values, to, from), undefined));
-}
-
-/**
  * A stored config of any version as this build's: a current one merged (`mergeConfig`), an older one upgraded first
  * (`upgradeConfig`, in a chunk of its own: only an older config loads it), then its levels' variants recorded
- * (`withVariantSnapshotsRead`) and their derived colours following their accent (`withDerivedColoursRead`). `log` takes a
- * line per change the v15 step makes.
+ * (`withVariantSnapshotsRead`). `log` takes a line per change the v15 step makes. A Look id this build does not know (a
+ * removed pack's, a user pack's that is gone) stays as stored: the screen draws Classic (`lookOf`).
  */
 export async function readConfig(input: StoredConfig, log?: string[]): Promise<DashboardConfig> {
-  await withSampleCards(input);
-  if (isCurrentConfig(input)) return withDerivedColoursRead(await withVariantSnapshotsRead(await withMergedWidgets(mergeConfig(input))));
+  await withUserPacks(input);
+  if (isCurrentConfig(input)) return withVariantSnapshotsRead(await withMergedWidgets(mergeConfig(input)));
   const { upgradeConfig } = await import("./config-upgrade");
-  return withDerivedColoursRead(await withVariantSnapshotsRead(await upgradeConfig(input, log)));
+  return withVariantSnapshotsRead(await upgradeConfig(input, log));
 }
 
-/** Loads the sample themes' cards (a chunk of their own) before a config that picks one is drawn, and the user packs it names (a chunk of their own, read from the app data folder). */
-async function withSampleCards(input: unknown): Promise<void> {
-  if (usesSampleCards(input)) (await import("@/looks/sample-materials")).registerSampleCards();
+/** Registers the user packs and theme packages a config names (chunks of their own, read from the server) before it is drawn. */
+async function withUserPacks(input: unknown): Promise<void> {
   const ids = userLookIds(input);
   const packs = ids.filter((id) => !id.startsWith("theme."));
   const themes = ids.filter((id) => id.startsWith("theme."));
@@ -772,7 +759,7 @@ async function withSampleCards(input: unknown): Promise<void> {
  * URLs) also fix a file an older build wrote and labelled current, or a bare screen that carries no version at all.
  */
 export async function readImportedConfig(input: StoredConfig): Promise<DashboardConfig> {
-  await withSampleCards(input);
+  await withUserPacks(input);
   const { upgradeConfig } = await import("./config-upgrade");
   return withVariantSnapshotsRead(await upgradeConfig(input));
 }

@@ -5,8 +5,8 @@
 // colours that are not the Look's, the text outside the pack's fonts and pack decoration on the rail's items
 // (src/widgets/widget-qa/adoption.ts). `--round-trip <look>` then wears that Look and comes back (`window.__qaRoundTrip`) and lists
 // what stayed against the fresh load. Needs `npm run build` and the debug ips-server unless `--url` is given.
-//   node tools/qa/adoption.mjs --look cyberspec/crimson                  the report under Cyberspec Crimson
-//   node tools/qa/adoption.mjs --look cyberspec,term --spans 2x2,4x2     several Looks, other spans
+//   node tools/qa/adoption.mjs --look theme.f3nn3x.cyberspec/crimson     the report under an installed theme package's variant
+//   node tools/qa/adoption.mjs --look tui,hud --spans 2x2,4x2            several Looks, other spans
 //   --module a,b   only those widgets (the surfaces are drawn without it)   --data live   the server's own data
 //   --round-trip classic   also A -> classic -> A; a `look/variant` names a variant on either side
 //   --save <dir>   write each report (and trip) to <dir>/<look>.txt          --strict   exit 1 when any frame is flagged
