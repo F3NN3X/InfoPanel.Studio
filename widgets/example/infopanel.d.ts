@@ -11,10 +11,19 @@ declare namespace InfoPanel {
 
   /** What every callback gets besides the state. */
   interface Ctx {
-    /** The shell's size class and the box in CSS px. */
+    /**
+     * The shell's size class and the box in the content's px: what a layout, `@container` query or `canvas` works in. A zone
+     * larger than the design size zooms its content (up to 2.5×, and Size % on top), so a 320 px zone at 1× and a 900 px one at
+     * 2.8× both give an `h` of about 255–320.
+     */
     readonly size: SizeClass;
     readonly w: number;
     readonly h: number;
+    /** The shell's zoom on the content: 1 unzoomed, 2 when each content px is two CSS px on the screen. */
+    readonly zoom: number;
+    /** The box on the screen, in CSS px: `w * zoom` and `h * zoom`, rounded. Use them to tell a big zone from a small one. */
+    readonly screenW: number;
+    readonly screenH: number;
     /** Milliseconds since 1970, the app's clock at this step. */
     readonly now: number;
     /** This placement's settings: the manifest's defaults under the user's choices. */
@@ -150,7 +159,9 @@ declare const widget: {
   act(action: string, params?: Record<string, string | number>, connection?: number): void;
   /**
    * Sends one of the connector's `commands`; what its handler returns comes back to `on[reply]` as `event.data` (any JSON), and
-   * `event.error` when it failed. Call it from a handler, `update` or `tick`.
+   * `event.error` when it failed. Call it from a handler, `update` or `tick`, the first `update` included: a command made before
+   * the page listens waits for it, and one that can't be sent within 10 s gets `event.error`, so `on[reply]` always hears back.
+   * With `act`, at most 8 a step (the 9th throws); args are JSON of at most 16 KiB.
    */
   command(name: string, args?: Record<string, unknown>, reply?: string): void;
   /**

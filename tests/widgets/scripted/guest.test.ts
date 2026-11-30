@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { QuickJSWASMModule } from "quickjs-emscripten-core";
 import { loadQuickJS } from "@/looks/pack-script/guest";
-import { createWidgetGuest, type WidgetGuest } from "@/widgets/scripted/guest";
-import type { Op } from "@/widgets/scripted/protocol";
+import { createWidgetGuest, StepBudget, type WidgetGuest } from "@/widgets/scripted/guest";
+import { LIMITS, type Op } from "@/widgets/scripted/protocol";
 
 // The scripted widget guest is the sandbox's boundary: these run the real QuickJS runtime (the release wasm) under Node, as the
 // worker does.
@@ -258,5 +258,118 @@ describe("settings changes", () => {
     g.step([{ k: "mount", id: "a", settings: { team: "a" } }]);
     const a = g.step([{ k: "update", id: "a", now: 0, settings: { team: "b" } }]).answers.a;
     expect(JSON.stringify(a)).toContain("settings:b");
+  });
+});
+
+describe("what a batch asks for", () => {
+  // A placement's first batch holds several ops (mount, settings, readings and box): what an early one asked for must survive the
+  // later ones, which used to overwrite the answer and lose the first commands.
+  const ASKS = `widget.define({
+    init: function () { return {}; },
+    update: function (s, d, ctx) {
+      if (ctx.changed.indexOf("settings") >= 0) widget.command("watch", { place: ctx.settings.place }, "watched");
+      if (ctx.changed.indexOf("x.boom") >= 0) { widget.command("before-throw", {}, "watched"); throw new Error("boom"); }
+      if (ctx.changed.indexOf("x.many") >= 0) for (var i = 0; i < Number(d["x.many"]); i++) widget.act("a" + i, {});
+      return s;
+    },
+    view: function (s, ctx) { return h("text", null, ctx.w + "x" + ctx.h); },
+    on: { watched: function (s) { return s; } }
+  });`;
+
+  it("keeps an earlier op's commands when a later op of the same placement answers", () => {
+    const g = guest(ASKS);
+    const out = g.step([
+      { k: "mount", id: "a", settings: { place: "Oslo" } },
+      { k: "update", id: "a", now: 0, settings: { place: "Oslo" } },
+      { k: "update", id: "a", now: 0, box: { size: "md", w: 300, h: 200 } },
+    ]);
+    expect(out.answers.a).toMatchObject({ tree: { c: ["300x200"] }, acts: [{ command: "watch", args: { place: "Oslo" }, reply: "watched" }] });
+    g.dispose();
+  });
+
+  it("sends what an op asked for before it threw, with the error", () => {
+    const g = guest(ASKS);
+    g.step([{ k: "mount", id: "a", settings: {} }]);
+    expect(g.step([update("a", { "x.boom": "1" })]).answers.a).toEqual({ error: "boom", acts: [{ command: "before-throw", args: {}, reply: "watched" }] });
+    g.dispose();
+  });
+
+  it("allows 8 requests an op, and counts each op apart", () => {
+    const g = guest(ASKS);
+    g.step([{ k: "mount", id: "a", settings: {} }]);
+    expect(g.step([update("a", { "x.many": "9" })]).answers.a).toMatchObject({ error: "at most 8 actions and commands a step" });
+    const two = g.step([update("a", { "x.many": "8" }), update("a", { "x.many": "7" })]).answers.a as { acts: { action: string }[] };
+    expect(two.acts.map((r) => r.action), "both ops' requests, in order").toEqual([..."01234567", ..."0123456"].map((n) => `a${n}`));
+    g.dispose();
+  });
+});
+
+describe("the box and the zoom", () => {
+  const BOX = `widget.define({ view: function (s, ctx) { return h("text", null, [ctx.w, ctx.h, ctx.zoom, ctx.screenW, ctx.screenH].join(" ")); } });`;
+  it("gives ctx.zoom and the box on the screen, and a zoom of 1 when the shell gives none", () => {
+    const g = guest(BOX);
+    g.step([{ k: "mount", id: "a", settings: {} }]);
+    expect(g.step([{ k: "update", id: "a", now: 0, box: { size: "lg", w: 321.5, h: 255, zoom: 2.8 } }]).answers.a).toEqual({ tree: { t: "text", p: null, c: ["321.5 255 2.8 900 714"] } });
+    expect(g.step([{ k: "update", id: "a", now: 0, box: { size: "md", w: 320, h: 255 } }]).answers.a).toEqual({ tree: { t: "text", p: null, c: ["320 255 1 320 255"] } });
+    g.dispose();
+  });
+});
+
+describe("the step budget", () => {
+  const over = LIMITS.perPlacementMs + 1;
+  const under = LIMITS.perPlacementMs / 2;
+  const warm = (b: StepBudget) => {
+    for (let i = 0; i < LIMITS.warmupSteps; i++) b.judge(under, 1);
+  };
+
+  it("doesn't judge the warm-up steps, nor a batch of mounts", () => {
+    const b = new StepBudget();
+    for (let i = 0; i < LIMITS.warmupSteps; i++) expect(b.judge(LIMITS.ceilingMs, 1)).toBeUndefined();
+    for (let i = 0; i < 50; i++) expect(b.judge(1000, 0)).toBeUndefined();
+  });
+
+  it("forgives a slow step now and then", () => {
+    const b = new StepBudget();
+    warm(b);
+    for (let i = 0; i < 200; i++) expect(b.judge(i % 10 === 0 ? 20 : under, 1), `step ${i}`).toBeUndefined();
+  });
+
+  it("stops a widget after several steps in a row over the budget", () => {
+    const b = new StepBudget();
+    warm(b);
+    for (let i = 1; i < LIMITS.overrunsInRow; i++) expect(b.judge(over, 1)).toBeUndefined();
+    expect(b.judge(over, 1)).toMatch(/steps in a row ran over the 4 ms budget/);
+  });
+
+  it("stops a widget whose average runs over, though it is sometimes quick", () => {
+    const b = new StepBudget();
+    warm(b);
+    let why: string | undefined;
+    for (let i = 0; i < LIMITS.averageOf && !why; i++) why = b.judge(i % 2 ? 1 : 8, 1);
+    expect(why).toMatch(/on average, over the 4 ms budget/);
+  });
+
+  it("judges a batch per step: forty placements get forty budgets", () => {
+    const b = new StepBudget();
+    for (let i = 0; i < 40; i++) expect(b.judge(40 * under, 40)).toBeUndefined();
+  });
+
+  it("in the guest: slow steps go for a while, steady overruns stop it, and quick ones never do", () => {
+    // each read of this clock is 10 ms on, so every step takes 10 ms: over the budget, under the ceiling
+    let t = 0;
+    const g = guest(COUNTER, () => (t += 10));
+    g.step([{ k: "mount", id: "a", settings: {} }]);
+    const steps = LIMITS.warmupSteps + LIMITS.overrunsInRow;
+    for (let i = 1; i < steps; i++) expect(g.step([update("a", { "x.a": String(i) })]).fault, `step ${i}`).toBeUndefined();
+    const last = g.step([update("a", { "x.a": "last" })]);
+    expect(last.fault).toBe("time");
+    expect(last.reason).toMatch(/in a row/);
+    g.dispose();
+
+    let u = 0;
+    const quick = guest(COUNTER, () => (u += 1));
+    quick.step([{ k: "mount", id: "a", settings: {} }]);
+    for (let i = 0; i < 40; i++) expect(quick.step([update("a", { "x.a": String(i) })]).fault).toBeUndefined();
+    quick.dispose();
   });
 });

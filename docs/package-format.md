@@ -253,8 +253,9 @@ and null for a string that isn't UTF-8 (such as a MAC address), `opaque`, `null`
 reads run at a time per connector and 64 wait; past that a call rejects with "SNMP is busy".
 
 Every call into the script (its first run, a timer, a fetch's answer, a socket frame, a command) has 2 s before it is
-interrupted. The script has 32 MiB, a 512 KiB stack and up to 512 KiB of source. The key never reaches it: an answer, a header or a
-socket frame that echoes the credential has it blanked.
+interrupted. The script has 32 MiB, a 512 KiB stack and up to 512 KiB of source: a larger `connector.js` never starts, and the
+widget gets "the connector's script is too large" (pack big tables, varints in a string say, rather than shipping JSON). The key
+never reaches it: an answer, a header or a socket frame that echoes the credential has it blanked.
 
 The view reads `ctx.sources.connector` as `{ ok, json?, rev, at?, error? }`: `ok` is false, with `error`, until the first emit and
 after the connector stops.
@@ -264,9 +265,34 @@ after the connector stops.
 The view (`view.script`) is the scripted widget's guest; its full API is in `widgets/example/infopanel.d.ts`. What these fields
 connect to:
 - `widget.command(name, args, reply?)` sends a connector command; its answer comes to the handler `on[reply]` as `event.data`, or
-  `event.error` when it failed. With `widget.act`, at most 8 a step; args are JSON of at most 16 KiB.
+  `event.error` when it failed. With `widget.act`, at most 8 a step (the 9th throws); args are JSON of at most 16 KiB.
+- Every action and command a step asks for is sent, in order, the first `update`'s included. One asked for before the placement's
+  page listens waits for it (64 at most, each up to 10 s); the page sends 8 at a time, the rest 33 ms later. A command that can't
+  be sent (nothing took it in 10 s, too many waiting) comes back to `on[reply]` with `event.error`, so a reply handler always hears
+  back, and the Console says why. A view need not ask again in case the first ask was lost.
 - `widget.offer(setting, options)` offers a dynamic setting's options, as above.
 - `update` runs when readings or sources change, and when the placement's settings do, with `"settings"` in `ctx.changed`.
+- **The box and the zoom.** `ctx.w` and `ctx.h` are the box in the content's px, what the layout, `@container` queries and a
+  `canvas` work in. A zone larger than the 500 × 320 design size zooms its content (up to 2.5×, with the screen's Size % on top),
+  so a 320 px zone at 1× and a 900 px zone at 2.8× both reach the view as about 255–320 px of content. `ctx.zoom` is that zoom (1
+  unzoomed), and `ctx.screenW` and `ctx.screenH` are the box on the screen in CSS px (`w * zoom`, `h * zoom`, rounded). A view that
+  scales its type or thresholds to the panel reads them rather than guessing the zoom from `ctx.h`. A zoom change is a box change:
+  `update` runs, as for a resize.
+- **The step budget.** A step (a placement's `update`, handler or tick, with its `view`) should take 4 ms on average, so widgets
+  don't eat the panel's frames. The app sends a widget's steps in batches and judges each batch by its time per step (mounts
+  aside); the Console shows the median and slowest. The widget's first 5 batches aren't judged: a worker that has just started
+  runs them 2–3× slower. After them the widget stops, in every placement, when 5 batches in a row run over 4 ms a step, or when
+  its last 20 average over 4 ms a step; one slow step doesn't stop it. A runaway doesn't wait for that: a batch is interrupted
+  past 40 ms a step (500 ms in all), and the widget stops. Parsing the reading counts too (a 70 KB reading takes QuickJS about
+  3 ms), so keep a reading near 20 KB. `LIMITS` in `src/widgets/scripted/protocol.ts` holds these numbers.
+- **Markup.** One `html` node holds at most 20,000 characters, and a tree at most 600 nodes; past either the view is refused. The
+  sanitizer drops elements it doesn't know (`article`, `main`, `aside`, `nav`, `a`, `input`…), keeping their children, and drops
+  `<script>`, `<style>`, `<iframe>`, `<foreignObject>` and `<use>` with their content: draw each shape where it's used. An
+  attribute keeps 2,000 characters, except an SVG `d` or `points` that holds only numbers and path commands, which is kept whole
+  (the 20,000 above bound it), so a chart line needn't be split.
+- **Markup fills its box only when told to.** The body is a column (`display: flex; flex-direction: column`), and an `html` node's
+  wrapper is as tall as its content, so a root at `height: 100%` collapses. Give the node a `cls` whose rule is `flex: 1 1 auto`
+  (with `min-height: 0`), or size the root in container units (`100cqh`).
 - Markup keeps a `style` attribute, rebuilt from an allow-list of layout, box, type and colour properties and `--custom` ones
   (`sanitizeStyle` in `src/widgets/scripted/sanitize.ts`): never `url()`, `expression()`, `image-set()`, `@`, `\`, a comment or
   `!important`, and `position` only `static`, `relative` or `absolute`. `<img src>` takes a package file or a `source:` picture.

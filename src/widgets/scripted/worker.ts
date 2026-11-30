@@ -33,5 +33,5 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
     g.dispose();
     guests.delete(m.kind);
   }
-  post({ type: "answers", kind: m.kind, seq: m.seq, answers: out.answers, ms: out.ms, log: out.log, ...(out.fault ? { fault: out.fault } : null) });
+  post({ type: "answers", kind: m.kind, seq: m.seq, answers: out.answers, ms: out.ms, log: out.log, ...(out.fault ? { fault: out.reason ? `${out.fault}: ${out.reason}` : out.fault } : null) });
 };

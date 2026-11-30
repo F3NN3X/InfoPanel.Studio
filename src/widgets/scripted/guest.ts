@@ -28,14 +28,14 @@ export type GuestFault = "load-time" | "memory" | "error" | "time";
 
 export interface WidgetGuest {
   /** Run a batch; a fault means the guest is gone and every placement shows it. */
-  step(ops: Op[]): { answers: Record<string, Answer>; ms: number; fault?: GuestFault; log: LogLine[] };
+  step(ops: Op[]): { answers: Record<string, Answer>; ms: number; fault?: GuestFault; reason?: string; log: LogLine[] };
   /** The console lines its top level wrote. */
   loadLog: LogLine[];
   dispose(): void;
 }
 
 /** Run before the author's code. It captures what it uses, so a script that replaces JSON or Array.isArray changes only what it hands back. */
-const PRELUDE = `(function (everyMin, logChars) {
+const PRELUDE = `(function (everyMin, logChars, requestsMax) {
   "use strict";
   var parse = JSON.parse, stringify = JSON.stringify, isArray = Array.isArray, freeze = Object.freeze, keys = Object.keys;
   var def = null, live = {}, log = [], building = null, now = 0;
@@ -74,8 +74,15 @@ const PRELUDE = `(function (everyMin, logChars) {
     return { t: t, p: p, c: c };
   }
   var ui = freeze({ h: h, Fragment: "fragment" });
-  // the placement whose op is running now, and the actions its code asked for in this step (widget.act)
-  var current = null, acts = {}, offers = {};
+  // the placement whose op is running now; what each placement asked for in this batch (widget.act, widget.command, widget.offer),
+  // kept across its ops, since a batch often holds several (mount, settings, readings and box on a first step); and how many
+  // requests the running op has made (at most requestsMax a step)
+  var current = null, acts = {}, offers = {}, made = 0;
+  function ask(r) {
+    if (made >= requestsMax) throw new Error("at most " + requestsMax + " actions and commands a step");
+    made++;
+    (acts[current] || (acts[current] = [])).push(r);
+  }
   var widget = freeze({
     define: function (d) {
       if (!d || typeof d.view !== "function") throw new TypeError("widget.define needs at least a view(state, ctx) function");
@@ -84,8 +91,6 @@ const PRELUDE = `(function (everyMin, logChars) {
     act: function (action, params, on) {
       if (current === null) throw new Error("widget.act runs in a handler, update or tick");
       if (typeof action !== "string" || action.length > 64) throw new TypeError("widget.act(action, params) names one of the manifest's actions");
-      var list = acts[current] || (acts[current] = []);
-      if (list.length >= 8) throw new Error("at most 8 actions a step");
       var clean = {};
       for (var k in params || {}) {
         var v = params[k];
@@ -93,14 +98,12 @@ const PRELUDE = `(function (everyMin, logChars) {
       }
       var request = { action: action, params: clean };
       if (typeof on === "number" && on >= 0 && on < 20 && Math.floor(on) === on) request.on = on;
-      list.push(request);
+      ask(request);
     },
     // a command to the package's connector (connector.onCommand); its answer comes back to on[reply] as event.data / event.error
     command: function (name, args, reply) {
       if (current === null) throw new Error("widget.command runs in a handler, update or tick");
       if (typeof name !== "string" || !name || name.length > 64) throw new TypeError("widget.command(name, args, reply) names one of the connector's commands");
-      var list = acts[current] || (acts[current] = []);
-      if (list.length >= 8) throw new Error("at most 8 actions and commands a step");
       var text = stringify(args === undefined ? {} : args);
       if (text === undefined || text.length > 16384) throw new TypeError("a command's args are JSON of at most 16 KiB");
       var request = { command: name, args: parse(text) };
@@ -108,7 +111,7 @@ const PRELUDE = `(function (everyMin, logChars) {
         if (typeof reply !== "string" || !/^[A-Za-z_$][A-Za-z0-9_$]{0,47}$/.test(reply)) throw new TypeError("a command's reply names a handler in define({ on })");
         request.reply = reply;
       }
-      list.push(request);
+      ask(request);
     },
     // the options of a setting the manifest marks dynamic, as the inspector shows them: [{ value, label }], at most 200
     offer: function (setting, options) {
@@ -133,7 +136,12 @@ const PRELUDE = `(function (everyMin, logChars) {
   Object.defineProperty(globalThis, "console", { value: console, enumerable: true });
   function ctxOf(p, changed) {
     var box = p.box || { size: "md", w: 0, h: 0 };
-    return freeze({ size: box.size, w: box.w, h: box.h, now: now, settings: p.settings, sources: p.sources, connections: p.connections, changed: changed || [] });
+    // w and h are the content's px; the shell zooms the content by zoom, so the box is screenW x screenH CSS px on the screen
+    var zoom = typeof box.zoom === "number" && box.zoom > 0 ? box.zoom : 1;
+    return freeze({
+      size: box.size, w: box.w, h: box.h, zoom: zoom, screenW: Math.round(box.w * zoom), screenH: Math.round(box.h * zoom),
+      now: now, settings: p.settings, sources: p.sources, connections: p.connections, changed: changed || []
+    });
   }
   function view(p, changed) {
     building = [];
@@ -148,6 +156,8 @@ const PRELUDE = `(function (everyMin, logChars) {
     step: function (batch) {
       var ops = parse(batch), out = {};
       log = [];
+      acts = {};
+      offers = {};
       for (var n = 0; n < ops.length; n++) {
         var op = ops[n];
         if (op.now) now = op.now;
@@ -163,6 +173,7 @@ const PRELUDE = `(function (everyMin, logChars) {
           var p = live[op.id];
           if (!p) continue;
           current = op.id;
+          made = 0;
           var changed = [];
           if (op.k === "update") {
             if (op.box) p.box = op.box;
@@ -190,13 +201,13 @@ const PRELUDE = `(function (everyMin, logChars) {
             if (t !== undefined) p.state = t;
           }
           var prev = out[op.id];
+          // the batch's last tree, with every request and offer the placement's ops in it made (an earlier op's are not lost)
           out[op.id] = { tree: view(p, changed), every: prev && prev.every, acts: acts[op.id], offers: offers[op.id] };
         } catch (err) {
-          out[op.id] = { error: String((err && err.message) || err).slice(0, 300) };
+          // what the placement asked for before it threw still goes, so a command made then still gets its answer
+          out[op.id] = { error: String((err && err.message) || err).slice(0, 300), acts: acts[op.id] };
         } finally {
           current = null;
-          delete acts[op.id];
-          delete offers[op.id];
         }
       }
       return stringify({ a: out, log: log });
@@ -228,6 +239,35 @@ const readLog = (text: string): LogLine[] => {
   }
 };
 
+/**
+ * The step budget (LIMITS.perPlacementMs), which keeps a widget from eating the panel's frames without stopping it for one slow
+ * step. A batch is judged by its time per step in it (a placement's update, event or tick; mounts and unmounts aside). The guest's first
+ * `warmupSteps` working batches aren't judged: a worker that has just started runs them 2–3× slower. After them, the guest stops
+ * when `overrunsInRow` batches in a row run over the budget, or when the average of its last `averageOf` does. A runaway doesn't
+ * wait for that: the step's interrupt stops a batch past `ceilingMs` a placement (createWidgetGuest).
+ */
+export class StepBudget {
+  private judged = 0;
+  private inRow = 0;
+  private readonly recent: number[] = [];
+
+  /** Counts one batch: `ms` it took, over `work` placements. Returns why the guest must stop, or nothing. */
+  judge(ms: number, work: number): string | undefined {
+    if (work <= 0) return undefined;
+    if (++this.judged <= LIMITS.warmupSteps) return undefined;
+    const each = ms / work;
+    const r = (n: number) => n.toFixed(1);
+    this.recent.push(each);
+    if (this.recent.length > LIMITS.averageOf) this.recent.shift();
+    this.inRow = each > LIMITS.perPlacementMs ? this.inRow + 1 : 0;
+    if (this.inRow >= LIMITS.overrunsInRow) return `${LIMITS.overrunsInRow} steps in a row ran over the ${LIMITS.perPlacementMs} ms budget (the last took ${r(each)} ms)`;
+    if (this.recent.length < LIMITS.averageOf) return undefined;
+    const average = this.recent.reduce((a, b) => a + b, 0) / this.recent.length;
+    if (average > LIMITS.perPlacementMs) return `its last ${LIMITS.averageOf} steps took ${r(average)} ms on average, over the ${LIMITS.perPlacementMs} ms budget`;
+    return undefined;
+  }
+}
+
 /** A guest running a widget kind's `source`, or the fault that stopped its top level. `clock` is the host's (performance.now). */
 export function createWidgetGuest(quickjs: QuickJSWASMModule, source: string, clock: () => number = () => performance.now()): WidgetGuest | { fault: GuestFault; message: string } {
   const runtime = quickjs.newRuntime();
@@ -250,7 +290,7 @@ export function createWidgetGuest(quickjs: QuickJSWASMModule, source: string, cl
     end();
     return { fault: "error", message: text };
   }
-  const args = [ctx.newNumber(LIMITS.everyMinMs), ctx.newNumber(LIMITS.logChars)];
+  const args = [ctx.newNumber(LIMITS.everyMinMs), ctx.newNumber(LIMITS.logChars), ctx.newNumber(LIMITS.requestsPerStep)];
   const made = ctx.callFunction(prelude.value, ctx.undefined, ...args);
   for (const a of args) a.dispose();
   prelude.value.dispose();
@@ -276,24 +316,32 @@ export function createWidgetGuest(quickjs: QuickJSWASMModule, source: string, cl
   const loadLog = logged.error ? (logged.error.dispose(), []) : readLog(logged.value.consume((v) => ctx.getString(v)));
 
   let gone = false;
+  const budget = new StepBudget();
   return {
     loadLog,
     step(ops) {
       if (gone || !stepFn || !api) return { answers: {}, ms: 0, fault: "error", log: [] };
       const work = ops.filter((o) => o.k !== "mount" && o.k !== "unmount").length;
       const start = clock();
-      deadline = start + Math.min(LIMITS.batchMs, Math.max(1, work) * LIMITS.perPlacementMs);
+      // the hard ceiling, for a runaway: the budget below judges ordinary steps
+      deadline = start + Math.min(LIMITS.batchMs, Math.max(1, work) * LIMITS.ceilingMs);
       const arg = ctx.newString(JSON.stringify(ops));
       const res = ctx.callFunction(stepFn, api, arg);
       deadline = Infinity;
       arg.dispose();
       const ms = clock() - start;
-      if (res.error) return { answers: {}, ms, fault: faultOf(message(ctx, res.error)), log: [] };
+      if (res.error) {
+        const fault = faultOf(message(ctx, res.error));
+        return { answers: {}, ms, fault, reason: fault === "time" ? `a step ran past the ${LIMITS.ceilingMs} ms ceiling` : undefined, log: [] };
+      }
       const answer = res.value.consume((v) => (ctx.typeof(v) === "string" ? ctx.getString(v) : ""));
       if (answer.length > LIMITS.answerMax) return { answers: {}, ms, fault: "memory", log: [] };
       try {
         const out = JSON.parse(answer) as { a: Record<string, Answer>; log: LogLine[] };
-        return { answers: out.a, ms, log: Array.isArray(out.log) ? out.log.slice(-LIMITS.logLines) : [] };
+        const log = Array.isArray(out.log) ? out.log.slice(-LIMITS.logLines) : [];
+        const over = budget.judge(ms, work);
+        if (over) return { answers: {}, ms, fault: "time", reason: over, log };
+        return { answers: out.a, ms, log };
       } catch {
         return { answers: {}, ms, fault: "error", log: [] };
       }

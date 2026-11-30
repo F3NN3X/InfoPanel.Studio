@@ -11,23 +11,43 @@ export const LIMITS = {
   stackBytes: 256 * 1024,
   /** The guest's time to run its top level, ms. */
   loadMs: 100,
-  /** The guest's time per placement in one batch, ms, and the most one batch may take in all. */
+  /**
+   * The step budget (guest.ts, `StepBudget`), which keeps one widget from eating the panel's frames. A placement's step should take
+   * `perPlacementMs` on average. A guest's first `warmupSteps` working steps aren't judged (a worker that has just started runs
+   * them 2–3× slower); after them it stops when `overrunsInRow` steps in a row run over the budget, or when the average of its
+   * last `averageOf` steps does. A runaway is interrupted at once: a batch past `ceilingMs` per placement it works on, and never
+   * past `batchMs` in all. A step is one placement's op in a batch; the budget is per placement, so forty placements get forty.
+   */
   perPlacementMs: 4,
-  batchMs: 50,
+  warmupSteps: 5,
+  overrunsInRow: 5,
+  averageOf: 20,
+  ceilingMs: 40,
+  batchMs: 500,
   /** The longest answer read from the guest, characters. */
   answerMax: 2_000_000,
   /** A placement's `every`: its tick, ms, at most 30 a second. */
   everyMinMs: 33,
+  /** What one step may ask for (`widget.act` and `widget.command` together); the page sends at most this many at a time. */
+  requestsPerStep: 8,
+  /** Requests waiting for the placement's page to take them: at most this many, each for at most this long, ms. */
+  requestsWaiting: 64,
+  requestWaitMs: 10_000,
   /** Console lines kept per widget kind, and each line's length. */
   logLines: 50,
   logChars: 500,
 } as const;
 
-/** A size class as the widget shell gives it, with the box's size in px. */
+/**
+ * A size class as the widget shell gives it, the box's size in the content's px, and the shell's zoom. A zone larger than the
+ * design size zooms its content (and Size % on top), so the box is `w * zoom` by `h * zoom` CSS px on the screen.
+ */
 export interface Box {
   size: "xs" | "sm" | "md" | "lg";
   w: number;
   h: number;
+  /** 1 when left out. */
+  zoom?: number;
 }
 
 /** A placement's settings as the guest gets them: scalars, and a `multi` setting's list (infopanel.d.ts `SettingValue`). */
@@ -84,8 +104,11 @@ export type Op =
 
 export type ToWorker = { type: "load"; kind: string; source: string } | { type: "batch"; kind: string; seq: number; ops: Op[] };
 
-/** What a step gave back for one placement: its tree (not yet checked) and, on mount, its tick; or the error its own code threw. */
-export type Answer = { tree?: unknown; every?: number; acts?: Request[]; offers?: Offers } | { error: string };
+/**
+ * What a batch gave back for one placement: its last tree (not yet checked) and, on mount, its tick; or the error its own code
+ * threw. `acts` and `offers` are everything its steps in the batch asked for, in order, even when a later step threw.
+ */
+export type Answer = { tree?: unknown; every?: number; acts?: Request[]; offers?: Offers } | { error: string; acts?: Request[] };
 
 /** One console line from a widget's code. */
 export interface LogLine {

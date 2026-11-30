@@ -51,7 +51,7 @@ function useShown(id: string | null): Shown {
 
 /** Reports the box the shell gives its content (when it draws content: a compact readout draws none). */
 function BoxReport({ box, onBox }: { box: Box; onBox: (b: Box) => void }) {
-  useEffect(() => onBox(box), [box.size, box.w, box.h]);
+  useEffect(() => onBox(box), [box.size, box.w, box.h, box.zoom]);
   return null;
 }
 
@@ -87,8 +87,9 @@ export default function ScriptedWidget(p: ScriptedWidgetProps) {
     if (id && p.sources) scriptedHost.sources(id, p.sources, p.connections);
   }, [id, p.sources, p.connections]);
   const { onAct, onCommand, onOffers } = p;
+  // Always listening once mounted: a placement with nowhere to send a command still answers it, with why.
   useEffect(() => {
-    if (!id || (!onAct && !onCommand)) return;
+    if (!id) return;
     return scriptedHost.onAct(id, (requests: Request[]) => {
       const acts = requests.filter((r): r is ActRequest => "action" in r);
       if (acts.length && onAct) onAct(acts);
@@ -114,14 +115,15 @@ export default function ScriptedWidget(p: ScriptedWidgetProps) {
     () => ({ send: (handler, payload) => id && scriptedHost.event(id, handler, payload), scope: `${id ?? "sw"}`, assetBase: p.assetBase ?? "/", sourceImage: p.sourceImage, relay: p.relay }),
     [id, p.assetBase, p.sourceImage, p.relay],
   );
-  const onBox = useCallback((b: Box) => setBox((old) => (old && old.size === b.size && old.w === b.w && old.h === b.h ? old : b)), []);
+  const onBox = useCallback((b: Box) => setBox((old) => (old && old.size === b.size && old.w === b.w && old.h === b.h && old.zoom === b.zoom ? old : b)), []);
   return (
     <>
       {shown.state === "tree" && <i hidden data-scripted-ready />}
       <Widget {...shell(p)} title={p.title ?? title} icon={p.icon ?? "dashboard"} compact={compact}>
-        {({ size, w, h }) => (
+        {({ size, w, h, zoom }) => (
           <>
-            <BoxReport box={{ size, w, h }} onBox={onBox} />
+            {/* the content's px, and the shell's zoom: the guest's ctx.zoom, and ctx.screenW / screenH from them */}
+            <BoxReport box={{ size, w, h, zoom: Math.round(zoom * 1000) / 1000 }} onBox={onBox} />
             {shown.state === "tree" ? (
               <ScriptedBody kind={p.kind} body={shown.tree.body} draw={draw} />
             ) : shown.state === "fault" ? (

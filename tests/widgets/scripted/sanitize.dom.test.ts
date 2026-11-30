@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { sanitizeMarkup, sanitizeStyle } from "@/widgets/scripted/sanitize";
+import { ATTR_MAX, sanitizeMarkup, sanitizeStyle } from "@/widgets/scripted/sanitize";
 
 // Free markup keeps layout, text, SVG and the widget's handler names, and nothing that can run, load or navigate.
 
@@ -51,5 +51,22 @@ describe("style attributes and source: pictures", () => {
     div.append(sanitizeMarkup('<img src="source:api/covers/1.jpg"><img src="source:https://img.example.com/a.png">', { scope: "p1", assetBase: "/p/", sourceImage: (p) => `/img?path=${encodeURIComponent(p)}` }));
     expect(div.innerHTML).toBe('<img src="/img?path=api%2Fcovers%2F1.jpg" draggable="false"><img src="/img?path=https%3A%2F%2Fimg.example.com%2Fa.png" draggable="false">');
     expect(clean('<img src="source:api/covers/1.jpg">')).toBe('<img draggable="false">');
+  });
+
+  it("keeps a chart line's geometry whole, and cuts any other long attribute", () => {
+    const d = `M0 0${" L12.5,-3.25e1".repeat(600)} Z`;
+    const points = "0,0 ".repeat(1000).trim();
+    expect(d.length).toBeGreaterThan(ATTR_MAX);
+    const svg = new DOMParser().parseFromString(clean(`<svg><path d="${d}"></path><polyline points="${points}"></polyline><text class="${"x".repeat(3000)}">t</text></svg>`), "text/html");
+    expect(svg.querySelector("path")?.getAttribute("d")).toBe(d);
+    expect(svg.querySelector("polyline")?.getAttribute("points")).toBe(points);
+    expect(svg.querySelector("text")?.getAttribute("class")).toHaveLength(ATTR_MAX);
+    // a d that holds anything but numbers and path commands is cut as before
+    const odd = `M0 0 ${"L1 1 ".repeat(500)}x`;
+    expect(new DOMParser().parseFromString(clean(`<svg><path d="${odd}"></path></svg>`), "text/html").querySelector("path")?.getAttribute("d")).toHaveLength(ATTR_MAX);
+  });
+
+  it("drops <use> with its content", () => {
+    expect(clean('<svg><use href="#a"><circle r="1"></circle></use><rect width="1"></rect></svg>')).toBe('<svg><rect width="1"></rect></svg>');
   });
 });

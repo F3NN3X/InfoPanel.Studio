@@ -133,12 +133,14 @@ A Dashledge plugin ports with its logic intact; the view is rewritten, since not
 ## Designing for panels
 
 - **Sizes.** `size.default` and `size.min` are in grid cells. A 1×1 cell is small on a 7" panel: test the smallest size your
-  `min` allows. `ctx.size` (`xs`, `sm`, `md`, `lg`) and `ctx.w`/`ctx.h` say how much room there is; a view may return
+  `min` allows. `ctx.size` (`xs`, `sm`, `md`, `lg`) and `ctx.w`/`ctx.h` say how much room there is, in the content's px; a large
+  zone zooms its content, by `ctx.zoom`, so the box is `ctx.screenW` × `ctx.screenH` CSS px on the screen. A view may return
   `{ title, compact, body }`, and the shell shows `compact` (a label and a value) when the box is too small for `body`.
 - **Glanceable.** One big number reads from across a room; three small ones don't. Use `tone: "warn" | "crit"` for state rather
   than your own colors, so themes and accessibility settings apply.
 - **Calm.** A tick (`every`, at least 33 ms) costs CPU on a kiosk that runs all day; update on new readings instead when you can.
-  The Console shows your step time against the 50 ms budget.
+  A step has a 4 ms budget on average (the rule is in [docs/package-format.md](../docs/package-format.md#what-the-view-adds));
+  the Console shows your step time against it.
 - **Settings.** Everything a user might change is a `settings` entry (`text`, `number`, `toggle`, `choice`, `multi`, `color`,
   `sensor`): the inspector shows them under Options, and your script gets them as `ctx.settings`.
 

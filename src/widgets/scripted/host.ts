@@ -3,6 +3,10 @@
 // widget kind and flushed once per microtask, so a sensor message that reaches forty placements costs one message to the worker
 // and one back. Only the readings that changed since a placement's last step are sent.
 //
+// What a placement's code asks for (`widget.act`, `widget.command`) waits here until its page listens (`onAct`), and goes in
+// order, a few at a time. A command that can't be sent (nobody listened in time, too many waiting) is answered with an error, so
+// a reply handler always hears back.
+//
 // A kind's console lines (the last `LIMITS.logLines`) and its faults are kept for the widget's page in the studio.
 import { mountWidgetCss, scopeWidgetCss } from "./css-scope";
 import { type Answer, type Offers, type Request, type Box, type EventPayload, type FromWorker, LIMITS, type LogLine, type Op, type Settings, type Sources, type Connections, type ToWorker } from "./protocol";
@@ -19,6 +23,10 @@ interface Placement {
   sent: Record<string, string>;
   box?: Box;
   timer?: ReturnType<typeof setInterval>;
+  /** What its code asked for (`widget.act`, `widget.command`) that its page hasn't taken yet, oldest first, with when. */
+  waiting: { request: Request; at: number }[];
+  /** The next try at handing `waiting` over: the next few, or the oldest's expiry. */
+  deliverTimer?: ReturnType<typeof setTimeout>;
 }
 
 /** A kind's source, as a package gives it. */
@@ -94,7 +102,7 @@ class ScriptedHost {
 
   mount(kind: string, settings: Settings): string {
     const id = `p${++this.nextId}`;
-    this.placements.set(id, { kind, settings, shown: { state: "loading" }, listeners: new Set(), sent: {} });
+    this.placements.set(id, { kind, settings, shown: { state: "loading" }, listeners: new Set(), sent: {}, waiting: [] });
     this.enqueue(kind, { k: "mount", id, settings });
     return id;
   }
@@ -103,6 +111,10 @@ class ScriptedHost {
     const p = this.placements.get(id);
     if (!p) return;
     this.clearTimer(p);
+    if (p.deliverTimer !== undefined) clearTimeout(p.deliverTimer);
+    // nobody is left to answer: what it asked for and its page never took goes with it
+    p.waiting = [];
+    this.offered.delete(id);
     this.placements.delete(id);
     this.enqueue(p.kind, { k: "unmount", id });
   }
@@ -113,19 +125,70 @@ class ScriptedHost {
     if (p) this.enqueue(p.kind, { k: "update", id, now: Date.now(), sources, ...(connections ? { connections } : null) });
   }
 
-  /** Told of the actions and commands a placement's code asked for (`widget.act`, `widget.command`), for its widget to run. */
+  /**
+   * Told of the actions and commands a placement's code asked for (`widget.act`, `widget.command`), for its widget to run. What
+   * the code asked for before anyone listened waits for this (`LIMITS.requestsWaiting`, each up to `requestWaitMs`) and comes
+   * now, in order; at most `requestsPerStep` at a time, the rest a moment later.
+   */
   onAct(id: string, fn: (acts: Request[]) => void): () => void {
     this.actors.set(id, fn);
+    this.deliver(id);
     return () => void (this.actors.get(id) === fn && this.actors.delete(id));
   }
   private actors = new Map<string, (acts: Request[]) => void>();
 
-  /** Told of the options a placement offered for its dynamic settings (`widget.offer`). */
+  /** Told of the options a placement offered for its dynamic settings (`widget.offer`); the last ones offered come at once. */
   onOffers(id: string, fn: (offers: Offers) => void): () => void {
     this.offerers.set(id, fn);
+    const last = this.offered.get(id);
+    if (last) fn(last);
     return () => void (this.offerers.get(id) === fn && this.offerers.delete(id));
   }
   private offerers = new Map<string, (offers: Offers) => void>();
+  /** Each placement's options offered so far, by setting (a later offer for a setting replaces it). */
+  private offered = new Map<string, Offers>();
+
+  /** Queues what a placement's step asked for and hands over what its page can take now. */
+  private ask(id: string, p: Placement, requests: Request[]) {
+    const at = Date.now();
+    for (const request of requests) {
+      if (p.waiting.length >= LIMITS.requestsWaiting) this.refuse(id, p, request, `more than ${LIMITS.requestsWaiting} actions and commands are waiting to be sent`);
+      else p.waiting.push({ request, at });
+    }
+    this.deliver(id);
+  }
+
+  /**
+   * Hands a placement's waiting requests to its page, oldest first: at most `requestsPerStep` now, the rest after `everyMinMs`.
+   * With no page listening, they wait; one that waited `requestWaitMs` is refused, so a command always hears back.
+   */
+  private deliver(id: string) {
+    const p = this.placements.get(id);
+    if (!p) return;
+    if (p.deliverTimer !== undefined) clearTimeout(p.deliverTimer);
+    p.deliverTimer = undefined;
+    const now = Date.now();
+    while (p.waiting.length && now - p.waiting[0].at >= LIMITS.requestWaitMs) {
+      const { request } = p.waiting.shift()!;
+      this.refuse(id, p, request, `nothing took it in ${LIMITS.requestWaitMs / 1000} s`);
+    }
+    if (!p.waiting.length) return;
+    const actor = this.actors.get(id);
+    if (!actor) {
+      p.deliverTimer = setTimeout(() => this.deliver(id), Math.max(0, p.waiting[0].at + LIMITS.requestWaitMs - now));
+      return;
+    }
+    actor(p.waiting.splice(0, LIMITS.requestsPerStep).map((w) => w.request));
+    if (p.waiting.length) p.deliverTimer = setTimeout(() => this.deliver(id), LIMITS.everyMinMs);
+  }
+
+  /** A request that can't be sent: a command's reply handler hears why, and the widget's console says so. */
+  private refuse(id: string, p: Placement, request: Request, why: string) {
+    const name = "command" in request ? request.command : request.action;
+    const k = this.kinds.get(p.kind);
+    if (k) this.addLog(k, [{ level: "warn", text: `${"command" in request ? "command" : "action"} ${name} wasn't sent: ${why}`.slice(0, LIMITS.logChars), at: Date.now() }]);
+    if ("command" in request && request.reply) this.event(id, request.reply, { error: `${name} wasn't sent: ${why}` });
+  }
 
   /** New readings, box or settings for a placement: only what changed is sent. */
   update(id: string, data: Record<string, string>, box: Box | undefined, settings?: Settings) {
@@ -139,7 +202,7 @@ class ScriptedHost {
         p.sent[key] = data[key];
       }
     }
-    const boxChanged = box && (!p.box || p.box.size !== box.size || p.box.w !== box.w || p.box.h !== box.h);
+    const boxChanged = box && (!p.box || p.box.size !== box.size || p.box.w !== box.w || p.box.h !== box.h || (p.box.zoom ?? 1) !== (box.zoom ?? 1));
     if (boxChanged) p.box = box;
     if (settings) p.settings = settings;
     if (!delta && !boxChanged && !settings) return;
@@ -262,6 +325,9 @@ class ScriptedHost {
     for (const [id, answer] of Object.entries(m.answers) as [string, Answer][]) {
       const p = this.placements.get(id);
       if (!p) continue;
+      // every request goes, in order, even from a step that threw: a command always gets its answer or an error (deliver)
+      const requests = Array.isArray(answer.acts) ? answer.acts.filter(isRequest) : [];
+      if (requests.length) this.ask(id, p, requests);
       if ("error" in answer) {
         this.show(p, { state: "fault", message: answer.error });
         continue;
@@ -269,8 +335,11 @@ class ScriptedHost {
       if (answer.every && p.timer === undefined) {
         p.timer = setInterval(() => this.enqueue(p.kind, { k: "tick", id, now: Date.now() }), Math.max(LIMITS.everyMinMs, answer.every));
       }
-      if (Array.isArray(answer.acts) && answer.acts.length) this.actors.get(id)?.(answer.acts.slice(0, 8));
-      if (answer.offers && typeof answer.offers === "object") this.offerers.get(id)?.(answer.offers);
+      if (answer.offers && typeof answer.offers === "object") {
+        const offers = { ...this.offered.get(id), ...answer.offers };
+        this.offered.set(id, offers);
+        this.offerers.get(id)?.(offers);
+      }
       if (answer.tree === undefined) continue;
       const tree = checkTree(answer.tree);
       this.show(p, "refused" in tree ? { state: "fault", message: `The widget's view was refused: ${tree.refused}` } : { state: "tree", tree });
@@ -278,4 +347,11 @@ class ScriptedHost {
   }
 }
 
+/** A request as the guest builds it (guest.ts `widget.act`, `widget.command`): anything else in an answer is dropped. */
+const isRequest = (r: unknown): r is Request =>
+  !!r && typeof r === "object" && (typeof (r as { command?: unknown }).command === "string" || typeof (r as { action?: unknown }).action === "string");
+
 export const scriptedHost = new ScriptedHost();
+
+/** A host of its own, for tests: the page shares `scriptedHost`. */
+export const createScriptedHost = () => new ScriptedHost();
