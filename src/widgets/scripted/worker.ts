@@ -1,5 +1,6 @@
 // The scripted widgets' worker: one per page, holding one guest per widget kind (guest.ts). It loads the QuickJS module once,
-// answers each batch with the placements' trees, and drops a kind whose guest faulted (its placements then show the fault).
+// answers each batch with the placements' trees and the console lines the code wrote, and drops a kind whose guest faulted (its
+// placements then show the fault).
 import { loadQuickJS } from "@/looks/pack-script/guest";
 import { createWidgetGuest, type WidgetGuest } from "./guest";
 import type { FromWorker, ToWorker } from "./protocol";
@@ -18,7 +19,7 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
       post({ type: "loaded", kind: m.kind, fault: `${g.fault}${g.message ? `: ${g.message}` : ""}` });
     } else {
       guests.set(m.kind, g);
-      post({ type: "loaded", kind: m.kind });
+      post({ type: "loaded", kind: m.kind, log: g.loadLog });
     }
     return;
   }
@@ -32,5 +33,5 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
     g.dispose();
     guests.delete(m.kind);
   }
-  post({ type: "answers", kind: m.kind, seq: m.seq, answers: out.answers, ms: out.ms, ...(out.fault ? { fault: out.fault } : null) });
+  post({ type: "answers", kind: m.kind, seq: m.seq, answers: out.answers, ms: out.ms, log: out.log, ...(out.fault ? { fault: out.fault } : null) });
 };

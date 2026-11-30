@@ -1,27 +1,52 @@
 // The scripted widget guest: one widget kind's `widget.js` in its own QuickJS runtime (the release build pack scripts use,
 // src/looks/pack-script/guest.ts), shared by every placement of that kind. Its globals are the language's own (with Date, without
-// Promise or Proxy) and three more, frozen: `widget` (define), `ui` (h, Fragment) and `h`.
+// Promise or Proxy) and these, frozen: `widget` (define), `ui` (h, Fragment), `h` and a `console` whose lines the host shows on the
+// widget's page.
 //
-// The author's code is Elm-shaped: `widget.define({ init(settings), update(state, data, ctx), view(state, ctx) })`. `init` makes a
-// placement's state, `update` folds new readings into it, `view` returns the UI tree. The guest keeps every placement's state and
-// readings; the host sends a batch of steps (protocol.ts `Op`) as one JSON string and gets one JSON string back. No host function
-// is installed, so nothing the guest does reaches the page but what it returns, which the host checks (schema.ts).
+// The author's code is Elm-shaped:
+//
+//   widget.define({
+//     init(settings)            -> state           a placement's first state
+//     update(state, data, ctx)  -> state           new readings (data holds every reading the placement has had)
+//     view(state, ctx)          -> tree            what to draw: h(...) nodes, or { title, compact, body }
+//     on: { name(state, event, ctx) -> state }    handlers named by markup (`data-on-click="name"`) or by props (`onClick: "name"`)
+//     every: ms, tick(state, ctx) -> state         a timer, at most 30 a second
+//   })
+//
+// A prop that is a function (`onClick: function (state, event, ctx) { ... }`) is a handler too: the guest keeps it for that
+// placement's last view and sends its number instead. A handler or tick that returns nothing keeps the state.
+//
+// The host sends a batch of steps (protocol.ts `Op`) as one JSON string and gets one JSON string back. No host function is
+// installed, so nothing the guest does reaches the page but what it returns, which the host checks (schema.ts).
 import type { QuickJSContext, QuickJSHandle, QuickJSWASMModule } from "quickjs-emscripten-core";
-import { type Answer, LIMITS, type Op } from "./protocol";
+import { type Answer, LIMITS, type LogLine, type Op } from "./protocol";
 
 export type GuestFault = "load-time" | "memory" | "error" | "time";
 
 export interface WidgetGuest {
   /** Run a batch; a fault means the guest is gone and every placement shows it. */
-  step(ops: Op[]): { answers: Record<string, Answer>; ms: number; fault?: GuestFault };
+  step(ops: Op[]): { answers: Record<string, Answer>; ms: number; fault?: GuestFault; log: LogLine[] };
+  /** The console lines its top level wrote. */
+  loadLog: LogLine[];
   dispose(): void;
 }
 
 /** Run before the author's code. It captures what it uses, so a script that replaces JSON or Array.isArray changes only what it hands back. */
-const PRELUDE = `(function () {
+const PRELUDE = `(function (everyMin, logChars) {
   "use strict";
   var parse = JSON.parse, stringify = JSON.stringify, isArray = Array.isArray, freeze = Object.freeze, keys = Object.keys;
-  var def = null, live = {};
+  var def = null, live = {}, log = [], building = null, now = 0;
+  function line(level) {
+    return function () {
+      var parts = [];
+      for (var i = 0; i < arguments.length; i++) {
+        var a = arguments[i];
+        try { parts.push(typeof a === "string" ? a : stringify(a)); } catch (e) { parts.push(String(a)); }
+      }
+      log.push({ level: level, text: parts.join(" ").slice(0, logChars), at: now });
+    };
+  }
+  var console = freeze({ log: line("log"), info: line("log"), warn: line("warn"), error: line("error") });
   function add(out, x) {
     if (x === null || x === undefined || x === false || x === true) return;
     if (isArray(x)) { for (var i = 0; i < x.length; i++) add(out, x[i]); return; }
@@ -30,8 +55,20 @@ const PRELUDE = `(function () {
   function h(t, props) {
     var c = [];
     for (var i = 2; i < arguments.length; i++) add(c, arguments[i]);
-    if (typeof t === "function") { var p = {}; for (var k in props) p[k] = props[k]; p.children = c; return t(p); }
-    return { t: t, p: props || null, c: c };
+    if (typeof t === "function") { var fp = {}; for (var k in props) fp[k] = props[k]; fp.children = c; return t(fp); }
+    var p = null;
+    if (props) {
+      p = {};
+      for (var key in props) {
+        var v = props[key];
+        if (typeof v === "function") {
+          if (key.slice(0, 2) !== "on" || !building) continue;
+          building.push(v);
+          p[key] = building.length - 1;
+        } else p[key] = v;
+      }
+    }
+    return { t: t, p: p, c: c };
   }
   var ui = freeze({ h: h, Fragment: "fragment" });
   var widget = freeze({
@@ -43,32 +80,63 @@ const PRELUDE = `(function () {
   Object.defineProperty(globalThis, "widget", { value: widget, enumerable: true });
   Object.defineProperty(globalThis, "ui", { value: ui, enumerable: true });
   Object.defineProperty(globalThis, "h", { value: h, enumerable: true });
-  return function (batch) {
-    var ops = parse(batch), out = {};
-    for (var n = 0; n < ops.length; n++) {
-      var op = ops[n];
-      try {
-        if (op.k === "unmount") { delete live[op.id]; continue; }
-        if (!def) { out[op.id] = { error: "the widget did not call widget.define" }; continue; }
-        if (op.k === "mount") {
-          live[op.id] = { state: def.init ? def.init(op.settings) : {}, data: {}, settings: op.settings, box: null };
-          continue;
+  Object.defineProperty(globalThis, "console", { value: console, enumerable: true });
+  function ctxOf(p, changed) {
+    var box = p.box || { size: "md", w: 0, h: 0 };
+    return freeze({ size: box.size, w: box.w, h: box.h, now: now, settings: p.settings, changed: changed || [] });
+  }
+  function view(p, changed) {
+    building = [];
+    try { var tree = def.view(p.state, ctxOf(p, changed)); p.handlers = building; return tree; }
+    finally { building = null; }
+  }
+  function every() {
+    var n = def && typeof def.tick === "function" ? Number(def.every) : 0;
+    return n > 0 ? Math.max(everyMin, n) : 0;
+  }
+  return {
+    step: function (batch) {
+      var ops = parse(batch), out = {};
+      log = [];
+      for (var n = 0; n < ops.length; n++) {
+        var op = ops[n];
+        if (op.now) now = op.now;
+        try {
+          if (op.k === "unmount") { delete live[op.id]; continue; }
+          if (!def) { out[op.id] = { error: "the widget did not call widget.define" }; continue; }
+          if (op.k === "mount") {
+            live[op.id] = { state: def.init ? def.init(op.settings) : {}, data: {}, settings: op.settings, box: null, handlers: [] };
+            var e = every();
+            if (e) out[op.id] = { every: e };
+            continue;
+          }
+          var p = live[op.id];
+          if (!p) continue;
+          var changed = [];
+          if (op.k === "update") {
+            if (op.settings) p.settings = op.settings;
+            if (op.box) p.box = op.box;
+            changed = op.data ? keys(op.data) : [];
+            for (var i = 0; i < changed.length; i++) p.data[changed[i]] = op.data[changed[i]];
+            if (changed.length && def.update) p.state = def.update(p.state, p.data, ctxOf(p, changed));
+          } else if (op.k === "event") {
+            var fn = typeof op.handler === "number" ? p.handlers[op.handler] : def.on && def.on[op.handler];
+            if (typeof fn !== "function") continue;
+            var next = fn(p.state, freeze(op.payload || {}), ctxOf(p));
+            if (next !== undefined) p.state = next;
+          } else if (op.k === "tick") {
+            var t = def.tick(p.state, ctxOf(p));
+            if (t !== undefined) p.state = t;
+          }
+          var prev = out[op.id];
+          out[op.id] = { tree: view(p, changed), every: prev && prev.every };
+        } catch (err) {
+          out[op.id] = { error: String((err && err.message) || err).slice(0, 300) };
         }
-        var p = live[op.id];
-        if (!p) continue;
-        if (op.settings) p.settings = op.settings;
-        if (op.box) p.box = op.box;
-        var changed = op.data ? keys(op.data) : [];
-        for (var i = 0; i < changed.length; i++) p.data[changed[i]] = op.data[changed[i]];
-        var box = p.box || { size: "md", w: 0, h: 0 };
-        var ctx = freeze({ size: box.size, w: box.w, h: box.h, now: op.now, settings: p.settings, changed: changed });
-        if (changed.length && def.update) p.state = def.update(p.state, p.data, ctx);
-        out[op.id] = { tree: def.view(p.state, ctx) };
-      } catch (e) {
-        out[op.id] = { error: String((e && e.message) || e).slice(0, 300) };
       }
-    }
-    return stringify(out);
+      return stringify({ a: out, log: log });
+    },
+    log: function () { var l = log; log = []; return stringify(l); }
   };
 })`;
 
@@ -86,6 +154,15 @@ function message(ctx: QuickJSContext, error: QuickJSHandle): string {
 
 const faultOf = (text: string): GuestFault => (text === "interrupted" ? "time" : /out of memory|stack overflow/.test(text) ? "memory" : "error");
 
+const readLog = (text: string): LogLine[] => {
+  try {
+    const lines = JSON.parse(text) as LogLine[];
+    return Array.isArray(lines) ? lines.slice(-LIMITS.logLines) : [];
+  } catch {
+    return [];
+  }
+};
+
 /** A guest running a widget kind's `source`, or the fault that stopped its top level. `clock` is the host's (performance.now). */
 export function createWidgetGuest(quickjs: QuickJSWASMModule, source: string, clock: () => number = () => performance.now()): WidgetGuest | { fault: GuestFault; message: string } {
   const runtime = quickjs.newRuntime();
@@ -94,9 +171,11 @@ export function createWidgetGuest(quickjs: QuickJSWASMModule, source: string, cl
   runtime.setMaxStackSize(LIMITS.stackBytes);
   runtime.setInterruptHandler(() => clock() > deadline);
   const ctx = runtime.newContext({ intrinsics: INTRINSICS });
-  let step: QuickJSHandle | undefined;
+  let api: QuickJSHandle | undefined;
+  let stepFn: QuickJSHandle | undefined;
   const end = () => {
-    step?.dispose();
+    stepFn?.dispose();
+    api?.dispose();
     ctx.dispose();
     runtime.dispose();
   };
@@ -106,14 +185,17 @@ export function createWidgetGuest(quickjs: QuickJSWASMModule, source: string, cl
     end();
     return { fault: "error", message: text };
   }
-  const made = ctx.callFunction(prelude.value, ctx.undefined);
+  const args = [ctx.newNumber(LIMITS.everyMinMs), ctx.newNumber(LIMITS.logChars)];
+  const made = ctx.callFunction(prelude.value, ctx.undefined, ...args);
+  for (const a of args) a.dispose();
   prelude.value.dispose();
   if (made.error) {
     const text = message(ctx, made.error);
     end();
     return { fault: "error", message: text };
   }
-  step = made.value;
+  api = made.value;
+  stepFn = ctx.getProp(api, "step");
   deadline = clock() + LIMITS.loadMs;
   const ran = ctx.evalCode(source, "widget.js");
   deadline = Infinity;
@@ -123,26 +205,32 @@ export function createWidgetGuest(quickjs: QuickJSWASMModule, source: string, cl
     return { fault: text === "interrupted" ? "load-time" : faultOf(text), message: text };
   }
   ran.value.dispose();
+  const logFn = ctx.getProp(api, "log");
+  const logged = ctx.callFunction(logFn, api);
+  logFn.dispose();
+  const loadLog = logged.error ? (logged.error.dispose(), []) : readLog(logged.value.consume((v) => ctx.getString(v)));
 
   let gone = false;
   return {
+    loadLog,
     step(ops) {
-      if (gone || !step) return { answers: {}, ms: 0, fault: "error" };
-      const updates = ops.filter((o) => o.k === "update").length;
+      if (gone || !stepFn || !api) return { answers: {}, ms: 0, fault: "error", log: [] };
+      const work = ops.filter((o) => o.k !== "mount" && o.k !== "unmount").length;
       const start = clock();
-      deadline = start + Math.min(LIMITS.batchMs, Math.max(1, updates) * LIMITS.perPlacementMs);
+      deadline = start + Math.min(LIMITS.batchMs, Math.max(1, work) * LIMITS.perPlacementMs);
       const arg = ctx.newString(JSON.stringify(ops));
-      const res = ctx.callFunction(step, ctx.undefined, arg);
+      const res = ctx.callFunction(stepFn, api, arg);
       deadline = Infinity;
       arg.dispose();
       const ms = clock() - start;
-      if (res.error) return { answers: {}, ms, fault: faultOf(message(ctx, res.error)) };
+      if (res.error) return { answers: {}, ms, fault: faultOf(message(ctx, res.error)), log: [] };
       const answer = res.value.consume((v) => (ctx.typeof(v) === "string" ? ctx.getString(v) : ""));
-      if (answer.length > LIMITS.answerMax) return { answers: {}, ms, fault: "memory" };
+      if (answer.length > LIMITS.answerMax) return { answers: {}, ms, fault: "memory", log: [] };
       try {
-        return { answers: JSON.parse(answer) as Record<string, Answer>, ms };
+        const out = JSON.parse(answer) as { a: Record<string, Answer>; log: LogLine[] };
+        return { answers: out.a, ms, log: Array.isArray(out.log) ? out.log.slice(-LIMITS.logLines) : [] };
       } catch {
-        return { answers: {}, ms, fault: "error" };
+        return { answers: {}, ms, fault: "error", log: [] };
       }
     },
     dispose() {

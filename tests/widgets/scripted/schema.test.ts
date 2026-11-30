@@ -8,7 +8,7 @@ const node = (t: string, p: Record<string, unknown> | null = null, ...c: unknown
 describe("checkTree", () => {
   it("keeps known nodes and props, and drops the rest", () => {
     const out = checkTree(node("box", { dir: "row", gap: 999, onclick: "alert(1)", style: "position:fixed" }, node("stat", { label: "A", value: 1, unit: "%" }), node("script", null, "x"), node("iframe", { src: "https://evil.example" })));
-    expect(out).toEqual({ body: { t: "box", dir: "row", gap: 48, align: undefined, justify: undefined, grow: false, wrap: false, c: [{ t: "stat", label: "A", value: "1", unit: "%" }] } });
+    expect(out).toEqual({ body: { t: "box", dir: "row", gap: 48, align: undefined, justify: undefined, grow: false, wrap: false, scroll: false, onClick: undefined, c: [{ t: "stat", label: "A", value: "1", unit: "%" }] } });
   });
 
   it("keeps text as text, never markup", () => {
@@ -34,5 +34,36 @@ describe("checkTree", () => {
   it("drops icon names that aren't plain glyph names", () => {
     expect(checkTree(node("icon", { name: "memory" }))).toEqual({ body: { t: "icon", name: "memory" } });
     expect(checkTree(node("icon", { name: "../../x" }))).toEqual({ body: "" });
+  });
+
+  it("keeps handler references, controls and package images, and drops anything that names a URL", () => {
+    const out = checkTree(
+      node(
+        "box",
+        { onClick: "select" },
+        node("button", { label: "Go", onClick: 0, icon: "play_arrow" }),
+        node("slider", { value: 500, min: 0, max: 100, onChange: 1 }),
+        node("select", { value: "b", options: [{ value: "a", label: "A" }, { value: "b" }], style: "segmented", onChange: "pick" }),
+        node("image", { src: "assets/poster.png" }),
+        node("image", { src: "https://evil.example/x.png" }),
+        node("image", { src: "../../etc/passwd.png" }),
+        node("button", { onClick: "not a name()" })
+      )
+    );
+    if (!("body" in out) || typeof out.body === "string" || out.body.t !== "box") throw new Error("no box");
+    expect(out.body.onClick).toBe("select");
+    expect(out.body.c).toEqual([
+      { t: "button", label: "Go", icon: "play_arrow", variant: undefined, onClick: 0, disabled: false },
+      { t: "slider", label: undefined, value: 100, min: 0, max: 100, step: undefined, onChange: 1 },
+      { t: "select", label: undefined, value: "b", options: [{ value: "a", label: "A" }, { value: "b", label: "b" }], onChange: "pick", style: "segmented" },
+      { t: "image", src: "assets/poster.png", alt: undefined, fit: undefined },
+      { t: "button", label: undefined, icon: undefined, variant: undefined, onClick: undefined, disabled: false },
+    ]);
+  });
+
+  it("caps markup and canvas commands", () => {
+    expect(checkTree(node("html", { html: "x".repeat(TREE.html + 1) }))).toEqual({ refused: `markup is longer than ${TREE.html} characters` });
+    expect(checkTree(node("canvas", { commands: Array(TREE.commands + 1).fill({}) }))).toEqual({ refused: `more than ${TREE.commands} canvas commands` });
+    expect(checkTree(node("canvas", { w: 1e9, commands: [] }))).toEqual({ body: { t: "canvas", w: 8192, h: 150, commands: [] } });
   });
 });

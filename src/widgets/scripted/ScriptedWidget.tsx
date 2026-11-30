@@ -4,13 +4,17 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { Empty, shell, Widget, type ShellProps } from "../kit";
 import { scriptedHost, type Shown } from "./host";
 import type { Box } from "./protocol";
-import { ScriptedBody } from "./render";
+import { type DrawContext, ScriptedBody } from "./render";
 
 export interface ScriptedOwnProps {
   /** The widget kind: the package id. */
   kind: string;
   /** The kind's `widget.js`: its guest starts with the kind's first placement and is shared by the rest. */
   source: string;
+  /** The kind's `view.css`, scoped to its boxes. */
+  css?: string;
+  /** Where the package's files are served, ending in `/`. */
+  assetBase?: string;
   /** The package's `title` and icon, until the widget names its own. */
   name: string;
   icon?: string;
@@ -42,12 +46,12 @@ export default function ScriptedWidget(p: ScriptedWidgetProps) {
   const [box, setBox] = useState<Box | undefined>(undefined);
   const settingsKey = JSON.stringify(p.settings);
   useEffect(() => {
-    scriptedHost.load(p.kind, p.source);
+    scriptedHost.load(p.kind, { source: p.source, css: p.css, assetBase: p.assetBase });
     const placement = scriptedHost.mount(p.kind, p.settings);
     setId(placement);
     return () => scriptedHost.unmount(placement);
     // a placement is remounted when its kind changes; settings changes go with the next update
-  }, [p.kind]);
+  }, [p.kind, p.source]);
   useEffect(() => {
     if (id) scriptedHost.update(id, {}, undefined, JSON.parse(settingsKey));
   }, [id, settingsKey]);
@@ -69,6 +73,10 @@ export default function ScriptedWidget(p: ScriptedWidgetProps) {
   const title = shown.state === "tree" ? (shown.tree.title ?? p.name) : p.name;
   const c = shown.state === "tree" ? shown.tree.compact : undefined;
   const compact = c && { label: c.label, value: c.value, unit: c.unit, sub: c.sub, t: c.tone, hist: c.hist, min: c.min, max: c.max };
+  const draw = useMemo<DrawContext>(
+    () => ({ send: (handler, payload) => id && scriptedHost.event(id, handler, payload), scope: `${id ?? "sw"}`, assetBase: p.assetBase ?? "/" }),
+    [id, p.assetBase],
+  );
   const onBox = useCallback((b: Box) => setBox((old) => (old && old.size === b.size && old.w === b.w && old.h === b.h ? old : b)), []);
   return (
     <>
@@ -78,7 +86,7 @@ export default function ScriptedWidget(p: ScriptedWidgetProps) {
           <>
             <BoxReport box={{ size, w, h }} onBox={onBox} />
             {shown.state === "tree" ? (
-              <ScriptedBody body={shown.tree.body} />
+              <ScriptedBody kind={p.kind} body={shown.tree.body} draw={draw} />
             ) : shown.state === "fault" ? (
               <Empty icon="error" label="This widget stopped" hint={shown.message} />
             ) : null}
