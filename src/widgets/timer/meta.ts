@@ -7,6 +7,7 @@ export const meta: WidgetMeta = {
   category: "Info",
   icon: "timer",
   prefixes: [],
+  sensorless: true,
   defaultSize: [2, 2],
   minSize: [1, 1],
   blurb: "Countdown, presets and pomodoro",

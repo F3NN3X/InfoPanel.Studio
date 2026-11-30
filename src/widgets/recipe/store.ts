@@ -4,7 +4,7 @@
 // kiosk reaches this only through the recipe chunk; the studio through the Add panel's list and the import. A loaded recipe gives
 // its module what its placements read (`reads.ts`), its options as Content tab rows and its sizes as Edit's floor (`settings.ts`).
 import { recipeReads } from "./reads";
-import { isCodeId, isRecipeId, learnReads, recipeModule } from "./resolve";
+import { isCodeId, isRecipeId, learnReads, notifyModules, recipeModule } from "./resolve";
 import { learnName, learnSettings, learnSize } from "./settings";
 import type { Manifest, PackageFile, Recipe } from "./types";
 import { checkPackage, jsonOf, type RecipeIssue } from "./validate";
@@ -96,6 +96,7 @@ export function loadRecipe(id: string): Promise<LoadedRecipe> {
           learnSettings(mod, loaded.recipe);
           learnSize(mod, loaded.recipe);
           learnName(mod, loaded.recipe);
+          notifyModules();
         }
         return loaded;
       });

@@ -76,6 +76,35 @@ pub fn create(file: &Path, key: &Key) -> std::io::Result<()> {
     imp::create(file, key)
 }
 
+/// A secret of up to `max` bytes in `file` (the Themely sign-in, marketplace.rs), if only this user can read or write it.
+#[allow(dead_code)]
+pub fn read_secret(file: &Path, max: usize) -> Result<Vec<u8>, Refused> {
+    if !file.exists() {
+        return Err(Refused::Missing);
+    }
+    if !owner_only(file) {
+        return Err(Refused::NotOwnerOnly);
+    }
+    let bytes = std::fs::read(file).map_err(|e| Refused::Unreadable(e.to_string()))?;
+    if bytes.len() > max {
+        return Err(Refused::Damaged);
+    }
+    Ok(bytes)
+}
+
+/// Writes `secret` to `file`, owner-only from its first byte, replacing what was there.
+#[allow(dead_code)]
+pub fn write_secret(file: &Path, secret: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    match std::fs::remove_file(file) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    imp::create(file, secret)
+}
+
 /// Whether only this user (and on Windows SYSTEM) may reach `file`.
 pub fn owner_only(file: &Path) -> bool {
     imp::owner_only(file)
@@ -87,7 +116,7 @@ mod imp {
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
     use std::path::Path;
 
-    pub fn create(file: &Path, key: &super::Key) -> std::io::Result<()> {
+    pub fn create(file: &Path, key: &[u8]) -> std::io::Result<()> {
         std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(file)?.write_all(key)
     }
 
@@ -177,7 +206,7 @@ mod imp {
         (unsafe { CreateWellKnownSid(WinLocalSystemSid, null_mut(), buf.as_mut_ptr().cast(), &mut len) } != 0).then_some(buf)
     }
 
-    pub fn create(file: &Path, key: &super::Key) -> std::io::Result<()> {
+    pub fn create(file: &Path, key: &[u8]) -> std::io::Result<()> {
         let user = User::current().ok_or_else(std::io::Error::last_os_error)?;
         let sid = user.sid_string().ok_or_else(std::io::Error::last_os_error)?;
         // owner: this user; DACL protected (P: nothing inherited), full access for this user and SYSTEM only

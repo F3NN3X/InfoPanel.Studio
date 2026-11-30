@@ -36,6 +36,7 @@ fn main() {
         "save_text_file",
         "save_binary_file",
         "open_text_file",
+        "pick_package_folder",
         "log_frontend",
         "report_metrics",
         "get_debug",

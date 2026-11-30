@@ -166,6 +166,14 @@ impl GuardedClient {
         Ok(Self { client, lookup, block })
     }
 
+    /// The same, accepting a server's own (self-signed or private-CA) certificate: for a package connection the user switched it on
+    /// for (a Proxmox or NAS on the LAN). The host list still holds; only the certificate chain isn't checked.
+    pub fn with_own_certificates(lookup: Lookup, block: Block) -> Result<Self, String> {
+        let resolver = GuardedResolver { lookup: Arc::clone(&lookup), block: Arc::clone(&block) };
+        let client = client_builder().dns_resolver(Arc::new(resolver)).danger_accept_invalid_certs(true).build().map_err(describe)?;
+        Ok(Self { client, lookup, block })
+    }
+
     /// Whether this client refuses `ip`.
     pub fn blocks(&self, ip: IpAddr) -> bool {
         (self.block)(ip)
@@ -215,6 +223,26 @@ impl GuardedClient {
         let mut request = self.client.post(url.clone()).header("Content-Type", "application/x-www-form-urlencoded").body(body);
         for (name, value) in headers {
             request = request.header(*name, *value);
+        }
+        read_capped(request.send().await.map_err(describe)?, max_bytes).await
+    }
+
+    /// One request of any method, with an optional JSON body, its reply read up to `max_bytes` (a package connection's action,
+    /// connections.rs). The caller checks the target first.
+    pub async fn request(
+        &self,
+        method: reqwest::Method,
+        url: &url::Url,
+        headers: &[(&str, &str)],
+        json: Option<&str>,
+        max_bytes: usize,
+    ) -> Result<Fetched, String> {
+        let mut request = self.client.request(method, url.clone());
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        if let Some(body) = json {
+            request = request.header("Content-Type", "application/json").body(body.to_string());
         }
         read_capped(request.send().await.map_err(describe)?, max_bytes).await
     }

@@ -144,6 +144,7 @@ export type Drawer = "add" | "layers";
 const DESTINATIONS: { id: string; label: string; target: NavTarget; hint?: string }[] = [
   { id: "design", label: "Edit", target: { view: "design" }, hint: "the canvas: screens and InfoPanel profiles" },
   { id: "library", label: "Library", target: { view: "library" }, hint: "your files, styles, panels, gauges, fonts, profiles" },
+  { id: "marketplace", label: "Marketplace", target: { view: "marketplace" }, hint: "widgets and themes from Themely, updates, test a local package" },
   { id: "library:yours", label: "Library › All yours", target: { view: "library", tab: "yours" }, hint: "everything but the built-ins" },
   { id: "library:backups", label: "Library › Screen backups", target: { view: "library", tab: "backups" }, hint: "profiles kept before an update" },
   { id: "library:cleanup", label: "Library › Clean up", target: { view: "library", libraryAction: "cleanup" }, hint: "not used, large files, duplicates, older versions" },

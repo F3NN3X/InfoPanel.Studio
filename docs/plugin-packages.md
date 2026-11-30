@@ -62,11 +62,195 @@ The work runs in phases; the full plan is kept outside the repository.
 | --- | --- | --- |
 | 0 | This document and the [format](package-format.md) | Done |
 | 1 | `ips-package` crate and CLI, the JavaScript signer, signed fixtures | Done |
-| 2 | Built-in widgets described by `widget.json`; the per-kind lists removed | Planned |
-| 3 | Built-in and user themes in the `theme.json` envelope; one trust evaluation | Planned |
-| 4a | Prototype gate: a scripted widget measured against a built-in at 8, 24 and 48 placements | Planned |
-| 4 | The scripted widget runtime | Planned |
-| 5 | Declarative HTTP data, connections and credentials, connectors | Planned |
-| 6 | Install sheet, updates, origins, `ext:` deprecation, recipes as packages | Planned |
-| 7 | Themely marketplace: catalog, installs, auto-updates, pulled versions, submissions | Planned (Themely's API is built in its own repository) |
-| 8 | Author guide and example packages | Planned |
+| 2 | Built-in widgets described by `widget.json`; the per-kind lists removed | In: every folder widget has a generated `widget.json`, checked as a bundled package; `SENSORLESS` is each widget's own `meta.sensorless` (see [below](#phase-2-built-in-widgets-as-packages)). Left: `claimedPrefixes` (it covers retired plugins no widget owns) |
+| 3 | Built-in and user themes in the `theme.json` envelope; one trust evaluation | In: theme packages are worn as themes (see [below](#phase-3-theme-packages)); the built-in packs carry `theme.json` and their id lists come from it. Packs imported on the Theme page keep `/api/packs` and its trust; merging the two trust paths on the server is still to do |
+| 4a | Prototype gate: a scripted widget measured against a built-in at 8, 24 and 48 placements | Passed (below) |
+| 4 | The scripted widget runtime, the package store (`/api/packages`), `plugin.*` placements, the example package and `infopanel.d.ts` | Done; the studio's console panel moves to Phase 6 |
+| 5 | Declarative HTTP data, connections and credentials, connectors | In: connections and credentials (key, header, query, basic, sign-in), the `data` routes, `actions`, pictures, connectors and several connections per placement (see [below](#phase-5-connections-and-api-keys)) |
+| 6 | Install sheet, updates, origins, `ext:` deprecation, recipes as packages; in the studio: Load unpacked, the widget's console and budget, manifest settings in the inspector, packages in the Add panel | In: the install sheet for files (`POST /api/packages?check=1`) and for Themely, updates, origin badges (Marketplace › Installed), `ext:` deprecation (a notice on the Widgets page, a conversion guide in [code-widgets.md](code-widgets.md)), Load unpacked, manifest settings in the inspector, packages in the Add panel. Also in: recipes as packages (`view.recipe`) and the Console section (a package widget's console, faults and budget on its Data tab) |
+| 7 | Themely marketplace: catalog, installs, auto-updates, pulled versions, submissions | In (see [below](#phase-7-the-marketplace-in-the-app)). Themely's current key is pinned for testing and is to be rotated before release. Submissions are made on Themely |
+| 8 | Author guide and example packages | In: the walkthrough ([widgets/README.md](../widgets/README.md)), the publishing guide ([publishing-packages.md](publishing-packages.md)), the theme pack guide's publishing step, and three examples (`widgets/example`, `widgets/proxmox-nodes`, `themes/example`), downloadable as ZIPs from Marketplace › Developer |
+
+## Phase 4a: the prototype gate
+
+`src/widgets/scripted/` is the runtime, prototype-shaped but meant to grow into Phase 4:
+- one module worker and one QuickJS runtime per widget kind, shared by its placements (`guest.ts`, `worker.ts`);
+- steps batched per microtask, with only changed readings sent (`host.ts`);
+- a checked UI tree (`schema.ts`), drawn with the kit through `templateModule` (`render.tsx`, `ScriptedWidget.tsx`, `module.ts`).
+
+`src/dev/widget-bench/` puts N placements of one widget on a page. A stand-in Data API stream feeds the real sensor store, moving every numeric reading on each message. `tools/bench/widgets.mjs` drives it in Chromium, the engine WebView2 runs. Built-in is CPU Monitor with its threads off, which is what the scripted CPU widget draws. Built-in, bars is its default.
+
+Results on 2026-11-30: headless Chromium 159 on Linux, a 2560 × 720 viewport, the median of 3 runs. The raw numbers are in `tools/bench/results/2026-11-30-phase-4a.json`.
+
+| Placements | Mode | Page switch, ms | CPU at 1 Hz, % | CPU at 10 Hz, % | Memory (PSS), MB | Guest per batch, ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| 8 | built-in | 21.9 | 4.0 | 34.6 | 134 | |
+| 8 | scripted | 31.5 | 2.3 | 16.6 | 136 | 3.7 |
+| 8 | built-in, bars | 64.0 | 68.1 | 182 | 237 | |
+| 24 | built-in | 49.9 | 7.6 | 66.4 | 167 | |
+| 24 | scripted | 50.7 | 3.4 | 32.2 | 171 | 8.6 |
+| 24 | built-in, bars | 101.6 | 8.4 | 66.4 | 186 | |
+| 48 | built-in | 76.6 | 11.9 | 119 | 194 | |
+| 48 | scripted | 81.7 | 6.5 | 57.0 | 209 | 17.2 |
+| 48 | built-in, bars | 155.5 | 12.4 | 118.8 | 251 | |
+
+**Reading the results:**
+- **Page switch.** The scripted widget is within 2% of the built-in at 24 placements and 7% at 48. At 8 it is about 10 ms slower. That is a fixed cost: the first tree comes one worker round trip and a frame after mounting, and the shell shows meanwhile. It does not grow with the page.
+- **CPU.** The browser's CPU, worker included, is about half the built-in's at both rates. Part of that is real: each placement's work runs in the worker, and only changed readings cross over. Part of it is what each widget does per message, so the result should not be read as "scripted is faster than built-in". It does show the design adds no load.
+- **Memory.** 2–8% above the built-in: the QuickJS runtime and each placement's state.
+- **Guest time.** Each batch takes about 0.36 ms per placement, off the main thread. At 10 Hz and 48 placements that is about 17% of one core in the worker.
+- **Built-in, bars at 8 placements.** CPU Monitor's default threads view costs 68% CPU at 1 Hz in large boxes: 32 core bars, each with a 700 ms transition. That is a built-in widget to look at, unrelated to this gate.
+
+**Gate:** the scripted tier stays within 15% of the built-in on page switch at 24 and 48 placements and on memory, and uses less CPU. **Passed**, with the fixed first-tree latency noted.
+
+**Still to measure:**
+- WebView2 on Windows, InfoPanel's kiosk, with GPU compositing;
+- a 60 fps canvas guest;
+- theme-switch latency.
+
+The 4a harness has no canvas node or theme switch yet; both come with Phase 4.
+
+## Phase 4: what a widget package can do now
+
+- **Place it:** install a package (`POST /api/packages` with a ZIP or files), or load a folder unpacked (`POST /api/packages/unpacked`). Then place its id, `plugin.<publisher>.<name>`, on a screen.
+- **Edit it live:** an unpacked folder is served in place, and its placements reload about 2 s after a save.
+- **What it reads:** the server checks a package with `ips-package` on every list and file read. The widget sees only the readings its `reads` name.
+- **The author API:** `widget.define({ init, update, view, on, every, tick })` and `h()`. The full API is in `widgets/example/infopanel.d.ts`, and `widgets/example` shows most of it.
+- **What it can draw:**
+  - text, box, grid, metric, ring, bar, spark, stat, icon;
+  - package images;
+  - free markup;
+  - a canvas;
+  - button, toggle, slider, select (list or segmented) and input;
+  - its own scoped CSS, with animations.
+
+**Benchmark on Windows.** Build the bench with `VITE_WIDGET_BENCH=1 npx vite build --outDir dist-bench`. `tools/bench/widgets.mjs` reads CPU and memory from `/proc`, so on Windows drive the page by hand or from Playwright:
+- `?widget-bench&mode=builtin|scripted&n=48&hz=1` compares CPU Monitor with the scripted CPU widget.
+- `?widget-bench&mode=package&n=48&pkg=plugin.example.gpu-temps`, served by ips-server with the example loaded unpacked, runs the full package path.
+- `window.__bench.switchPage()` times a page switch. `window.__bench.guestMs()` gives the guest's time per batch.
+
+## Phase 7: the marketplace in the app
+
+**The server** (`crates/ips-server/src/marketplace.rs`, routes under `/api/marketplace`):
+- **The catalog:** fetched from themely.dev through the guarded client (its host only, no redirects, capped bodies) and verified
+  with `ips-package` against the pinned key (`THEMELY_KEYS`), a sequence no lower than the highest seen, and its expiry. A
+  signature from another rebuild behind the CDN is fetched again by `X-Catalog-Sequence`; otherwise the last good catalog stays.
+- **Installs and updates:** one path (`install_version`) for the studio's Install and Update and for automatic updates. It checks
+  `minAppVersion`, the ZIP's SHA-256 against the catalog, the grants `ips-package` computes against the listed ones, and Themely's
+  statement (stored beside the package as `themely.json`), which must make it Verified or Checked.
+- **Automatic updates:** on unless turned off (`POST /api/marketplace/settings`), a couple of minutes after start and every six
+  hours, for packages installed from the marketplace. An update that adds no grant installs; one that adds a grant waits for the
+  user (`newGrants`). `POST /api/marketplace/updates` checks now; the last check is kept in `marketplace.json` (`lastCheck`).
+- **Pulled versions:** recorded and turned off (Revoked), and they stay off with no network.
+- **Sign-in for paid packages:** RFC 8628's device flow (`/api/marketplace/account`, `…/signin`, `…/poll`), `client_id`
+  `infopanel-studio`, `download` scope only. The token is kept in an owner-only file in the user's folder
+  (`themely-signin.json`, next to `agent-hook.key`) and sent only with downloads, to Themely's host.
+- **Display data:** `GET /api/marketplace/details?id=` proxies Themely's unsigned `GET /packages/{id}` (text, and links on
+  Themely's host only). Each listing's downloads, rating, price and release date are kept for an hour and sent with the
+  catalog view (`stats`), filled a few at a time within a short budget, since Themely has no bulk endpoint. They order and
+  decorate the list; trust never depends on them.
+
+**The studio** (`src/components/marketplace/`): a **Marketplace** item in the sidebar, the command palette and the phone's More.
+- **Browse:** search, kind and show filters, a sort (Recommended, Most downloaded, Top rated, Newest, Name), list and grid views
+  (both remembered per viewer), and a Popular row and badge for the most downloaded.
+- **A package's page:** description, author, price and rating, review level, size and changelog, and what it can do (grants in
+  words, the ones that reach the network marked). Install shows the grants first; an update shows only what it adds.
+- **Updates bar:** Update automatically, Check for updates, Update N, and when it last checked. Pulled versions say why.
+- **Developer:** loads a package folder unpacked (a native folder picker, `pick_package_folder`, or a pasted path), lists each
+  folder's trust and problems, places its widget, and shows the sign, check and pack commands.
+- **The Add panel** now lists installed and unpacked widget packages with the other widgets (`recipe-item.ts`, `packageItem`).
+
+**Submitting from the app:** a folder under test has **Package for Themely…** (Marketplace › Developer): a checklist (it passes,
+it is signed, what it asks for, the publisher in its id), **Save ZIP** (`POST /api/packages/<id>/pack`: the folder as the check
+read it, from this computer only) and a link to Themely's Author settings › Packages, where the ZIP is submitted.
+
+**The revoke list** (`revoked.json`, `pack_revocation.rs`) is fetched now: `THEMELY_PACK_KEY` holds the same Themely key as the
+catalog, pinned for testing. Of the contract's "Changes needed" list ([themely-contract.md](themely-contract.md), Themely's
+mirrored document), items 1 to 5 are done in the app; item 6 (theme content checks on Themely's server) is Themely's. Packs imported
+on the Theme page keep their own signature scheme (`pack_trust.rs`, the `pack.minisig` domain) so packs signed for it still
+verify; theme packages use `ips-package`'s, and the studio shows both in the same badges.
+
+## Phase 3: theme packages
+
+- **Worn like any theme.** A theme package in the package store (from Themely, a file or a folder under test) is read by
+  `src/looks/package-themes.ts`, checked with the pack rules in `user` mode (`validatePack`, on every read), and registered under
+  its package id, `theme.<publisher>.<name>`, which a level's `lookId` names. Its CSS URLs and fonts are served from the package
+  store (`scopePackCss`'s `base`, the loader's `USER_BASE`). A screen that names one registers it as the config is read
+  (`userLookIds`, `withSampleCards`).
+- **Ids.** The Look and pack inside keep their files' plain ids; the loader checks them as `<publisher>-<name>` (so no package can
+  take a built-in theme's id) and wears them as the package id. A theme with no `pack` gets the smallest pack that holds its Look.
+- **Trust.** A package that is changed since signed, pulled or no longer passes isn't registered, and what wore it draws Classic.
+  Its badge reads the package trust in the packs' words (Themely's automated check is "signed, not reviewed").
+- **Scripts.** A theme package's effect script runs only when Themely reviewed or checked the package (the install sheet showed its
+  `script` permission), or when it is the user's own folder under test, and only while pack scripts are on
+  (`pack-script/package-scripts.ts`). A package only a publisher signed keeps its script off: there is no consent route for
+  packages yet.
+- **The Theme page** lists theme packages under Yours (From Themely, Theme package, Local folder (testing)); removing one deletes it
+  from the package store and puts what wore it back on Classic. A folder under test is read again every couple of seconds while
+  it is registered.
+- **Built-in packs** carry a `theme.json` each (`src/looks/packs/<id>/theme.json`), checked as bundled packages by `ips-package`'s
+  tests. `PACK_IDS` and `BUILTIN` come from them and the `packs/<id>.tsx` modules (Vite globs), so there is no hand-kept list.
+- **The example**, `themes/example`, is checked by the same test as `widgets/example`.
+
+## Phase 6: managing packages in the studio
+
+- **Marketplace › Installed** lists every package in the store with where it came from and how far it is trusted (From Themely,
+  reviewed; From Themely; Signed by …; Unsigned file; Local folder; Changed since signed; Pulled; Refused), what it may do, Add
+  to screen and Remove (Stop testing for a folder).
+- **Install from file…** sends the ZIP to `POST /api/packages?check=1` first: the server checks it with `ips-package` and answers
+  with what it is, who signed it, its grants and what is installed under that id now, writing nothing. The install sheet lists the
+  grants (only the new ones when it replaces an installed version) and installs on Install.
+- **Manifest settings in the inspector:** a package's `settings` become rows of its placements' Content tab, under Options
+  (`src/widgets/scripted/package-settings.ts`), learned when the package loads or when one is selected. The inspector now looks a
+  module up among the ones made on demand (`recipeModule`) and draws again when one learns its rows (`useModulesVersion`), so a
+  recipe's and a code widget's options show there too. A `multi` value is stored comma-separated and reaches the guest as a list.
+- **Recipes as packages.** A widget package whose `view.recipe` names a `recipe.json` (the declarative tier) is drawn by the recipe
+  renderer (`src/widgets/scripted/package-recipe.ts`): the recipe is checked with the recipe rules under a legacy manifest made
+  from it, its id `recipe:<publisher>-<name>` so it never takes a stored recipe's place, and its pictures come from the package
+  store. Its options are the inspector's rows, as a stored recipe's are. Stored `recipe:` widgets keep working as they are.
+- **Console.** A package widget's Data tab has a Console section: what its script wrote with `console`, why its guest stopped or its
+  stylesheet was left out, and its budget (the median and slowest step against the sandbox's 50 ms).
+- **`ext:` code widgets** show a notice on the Widgets page that they are being retired; [code-widgets.md](code-widgets.md) says how
+  to convert one to a widget package.
+
+## Phase 5: connections and API keys
+
+- **The server** (`crates/ips-server/src/connections.rs`): `/api/connections` saves a package's connections (address, username,
+  type, whether to accept the server's own certificate); the credential is sealed by `vault.rs` (Windows DPAPI for this account;
+  elsewhere an owner-only file) in `connections-secrets.json` and never returned. `/api/sources/<package>` fetches the manifest's
+  `data` routes on a connection, each at most every `every` seconds, adding the credential in the form `sources.auth` names
+  (`bearer`, `basic`, a header with `format`, a query parameter, or a `login` that signs in and keeps the session: a cookie or a
+  token, made again after 20 minutes or once when refused, and dropped when the connection is saved again). `/api/sources/<package>/actions/<id>` sends an action with its
+  `{name}` placeholders filled from plain values. Requests go only to the connection's origin, never follow redirects, time out
+  after 15 s and are capped at 1 MiB; an answer that echoes the credential has it blanked.
+- **Connectors** (`crates/ips-server/src/connector.rs`): a package's server-side JavaScript in QuickJS (`rquickjs`), for what data
+  routes can't do. `poll` and the manifest's `commands` run on a blocking thread in a fresh runtime (32 MiB, 512 KiB stack, 20 s,
+  16 fetches); `fetch` reaches the placement's connection through `connections.rs` (signed; the script never sees the key) or a
+  declared host (public addresses only); `emit` gives the widget its sources; `storage` is JSON in `DATA_DIR/connector-storage`.
+- **Several connections**: a placement keeps up to `sources.max` connection ids (comma-separated in `settings.connection`, in
+  order); PackageWidget polls each, the guest gets the first's as `ctx.sources` and all of them as `ctx.connections`, and
+  `widget.act`'s third argument picks the one an action goes to. Pictures come from the first.
+- **Pictures** (`images` grant): an `image` node's `src: "source:<path>"` loads through `/api/sources/<package>/image`, when the
+  path matches the manifest's `images` patterns and the package asks for the `images` permission; PNG, JPEG, WebP or GIF only, 4 MiB.
+- **The guest** gets the answers as `ctx.sources` and asks for actions with `widget.act` (infopanel.d.ts); the host forwards them
+  and `PackageWidget` polls at the fastest route's pace, and again after an action.
+- **The studio**: the Content tab's **Connection** section (`src/components/marketplace/connection-section.tsx`) picks or makes a
+  connection in the package's `setup` texts; the key field is write-only. The placement stores the connection's id
+  (`settings.connection`).
+
+## Phase 2: built-in widgets as packages
+
+- **`widget.json` per folder.** `tools/widgets/generate.mjs` writes `src/widgets/<folder>/widget.json` from the folder's `meta.ts`
+  (id, title, description, category, tags, sizes, `reads`, `view.component: "widget.ts"`); `npm run widgets:gen` refreshes it
+  and `tests/widgets/generated.test.ts` fails when it is stale. `ips-package`'s tests check each as a bundled package with its
+  `widget.ts`. A partial key prefix in `meta.prefixes` (Steam's `…Profile.game_`) is written as its namespace, the format's form;
+  the app's reads still come from `meta.ts`.
+- **No `SENSORLESS` list.** A widget that draws without sensor keys says so in its own `meta.ts` (`sensorless: true`);
+  `templateModule` reads it, and `SENSORLESS` is filled from the metas as their modules are made.
+- **Server roles.** A widget whose setting the server reads says so in its `meta.ts` (`roles: { places: "place" }`,
+  `roles: { host: "host" }`); the generator writes those settings, with `role` and the `weather` or `ping` permission, into its
+  `widget.json`, and the server's table (`crates/ips-server/src/widget_roles.generated.rs`), which `weather.rs` and `ping.rs` read
+  instead of naming `HourlyWeather` and `Ping`.
+- **Left as it is.** The rest of the settings schema, the inspector and the presets stay in `widget.ts` (the format's `settings`
+  can't say all of it yet). `claimedPrefixes` stays: it keeps retired plugins' keys out of "Other sensors", and no widget owns them.
+

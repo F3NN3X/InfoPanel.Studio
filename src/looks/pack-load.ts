@@ -13,22 +13,13 @@ import { MAX_LAYERS, numeralIssues, stageIssues } from "./pack-checks";
 import PackStageLayers from "./pack-stage";
 import { isPackRelativeUrl, packCssIssues } from "./pack-urls";
 
-/** Built-in packs by Look id: one import() each, so a pack is a chunk the entries never carry. */
-export const BUILTIN: Record<string, () => Promise<{ default: Pack }>> = {
-  "field-kit": () => import("./packs/field-kit"),
-  "tape-86": () => import("./packs/tape-86"),
-  term: () => import("./packs/term"),
-  "neon-stripe": () => import("./packs/neon-stripe"),
-  overdrive: () => import("./packs/overdrive"),
-  "swiss-mono": () => import("./packs/swiss-mono"),
-  holo: () => import("./packs/holo"),
-  "night-glow": () => import("./packs/night-glow"),
-  "paper": () => import("./packs/paper"),
-  "classy-black": () => import("./packs/classy-black"),
-  "liquid-glass": () => import("./packs/liquid-glass"),
-  "black-and-gold": () => import("./packs/black-and-gold"),
-  cyberspec: () => import("./packs/cyberspec"),
-};
+/**
+ * Built-in packs by Look id: one import() each, so a pack is a chunk the entries never carry. Each is `packs/<id>.tsx` beside the
+ * folder whose `theme.json` names it (`PACK_IDS`, pack.tsx); a test holds the two to the same ids.
+ */
+export const BUILTIN: Record<string, () => Promise<{ default: Pack }>> = Object.fromEntries(
+  Object.entries(import.meta.glob<{ default: Pack }>("./packs/*.tsx")).map(([path, load]) => [path.slice("./packs/".length, -".tsx".length), load]),
+);
 
 /** Registers a pack source: how tests and the dev fixtures bring a pack that does not ship. Never called by the app. */
 export function registerPack(id: string, load: () => Promise<{ default: Pack }>): void {
@@ -45,26 +36,40 @@ export function unregisterPack(id: string): void {
 
 /** User packs by id (P12b): sources the app data folder gave, kept apart from `BUILTIN` so no user pack can take a built-in's place. */
 const USER: Record<string, () => Promise<{ default: Pack }>> = Object.create(null);
+/** Where each user source's CSS URLs point: `/api/packs/<id>/` for a user pack (the default), a theme package's folder in the package store. */
+const USER_BASE: Record<string, string> = Object.create(null);
 
-/** Registers a user pack read from the app data folder (`user-packs.ts`); false for an id a built-in Look or pack has. */
-export function registerUserPack(id: string, load: () => Promise<{ default: Pack }>): boolean {
+/**
+ * Registers a user pack read from the app data folder (`user-packs.ts`), or a theme package from the package store
+ * (`package-themes.ts`, with the folder its CSS URLs resolve to); false for an id a built-in Look or pack has.
+ */
+export function registerUserPack(id: string, load: () => Promise<{ default: Pack }>, cssBase?: string): boolean {
   if (LOOK_IDS.includes(id) || Object.hasOwn(BUILTIN, id)) return false;
   USER[id] = load;
+  if (cssBase) USER_BASE[id] = cssBase;
+  else delete USER_BASE[id];
   setPackId(id, true);
   shared.delete(id);
   return true;
 }
 
-/** Takes a user pack out again (removed or replaced). */
+/** Takes a user pack out again (removed or replaced): its stylesheet leaves the page, so a replacement mounts its own. */
 export function unregisterUserPack(id: string): void {
   delete USER[id];
+  delete USER_BASE[id];
   setPackId(id, false);
   shared.delete(id);
+  const entry = mounted.get(id);
+  if (entry) {
+    entry.el.remove();
+    mounted.delete(id);
+  }
 }
 
 const MAX_TEMPLATES = 8;
 const BURN_INS: readonly string[] = ["static-safe", "needs-shift", "needs-dim"];
-const ID = /^[a-z0-9][a-z0-9-]*$/;
+/** A pack's id: a plain name (built-in and user packs), or a theme package's `theme.<publisher>.<name>` (docs/package-format.md). */
+const ID = /^(?:[a-z0-9][a-z0-9-]*|theme\.[a-z0-9][a-z0-9-]{0,31}\.[a-z0-9][a-z0-9-]{0,47})$/;
 /** A folder URL the pack's files are served from: relative or a root path of this origin, ending in `/`, never a scheme or `//host`. */
 function baseIssue(base: string): boolean {
   const rest = base.replace(/^\/(?!\/)/, "");
@@ -113,7 +118,7 @@ function templateIssues(pack: Pack): string[] {
 /** What is wrong with a pack, one line each (empty = it may load). */
 export function packIssues(pack: Pack): string[] {
   const issues: string[] = [];
-  if (!ID.test(pack.id)) issues.push("id is not lowercase letters, digits and hyphens");
+  if (!ID.test(pack.id)) issues.push("id is not lowercase letters, digits and hyphens (or a theme package's id)");
   if (pack.look.id !== pack.id) issues.push("look.id is not the pack id");
   if (!Array.isArray(pack.look.modes?.supported)) return [...issues, "look.modes.supported"];
   if (pack.base !== undefined && (typeof pack.base !== "string" || baseIssue(pack.base))) issues.push(`base ${pack.base}`);
@@ -185,7 +190,7 @@ export function mountPackCss(pack: Pack): () => void {
     const el = document.createElement("style");
     el.dataset.pack = pack.id;
     // a user pack's URLs are rewritten to its route; which it is comes from where the loader read it, never from the pack
-    el.textContent = scopePackCss(pack.id, pack.css ?? "", { user: Object.hasOwn(USER, pack.id) }) + plates;
+    el.textContent = scopePackCss(pack.id, pack.css ?? "", { user: Object.hasOwn(USER, pack.id), base: USER_BASE[pack.id] }) + plates;
     document.head.append(el);
     entry = { el, users: 0 };
     mounted.set(pack.id, entry);

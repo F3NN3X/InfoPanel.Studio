@@ -63,6 +63,7 @@ export function useStudioUi(
   const showTheme = mode === "theme";
   const showAlerts = mode === "alerts";
   const showScreens = mode === "screens";
+  const showMarketplace = mode === "marketplace";
   /** Theme's scope (Screen until the scope bar or a link picks another). */
   const [themeScope, setThemeScope] = useState<ThemeScope>({ kind: "profile" });
   /**
@@ -258,6 +259,9 @@ export function useStudioUi(
       case "data":
         setMode("sources");
         break;
+      case "marketplace":
+        setMode("marketplace");
+        break;
       case "alerts":
         setAlertsTab(ALERTS_TABS.find((t) => t === target.tab) ?? "rules");
         setMode("alerts");
@@ -291,6 +295,7 @@ export function useStudioUi(
     showTheme,
     showAlerts,
     showScreens,
+    showMarketplace,
     themeScope,
     themeOpened,
     themeProfileId,

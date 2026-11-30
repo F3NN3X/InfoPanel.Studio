@@ -149,3 +149,44 @@ fn issues_name_their_phase_and_place() {
     let report = check(&files("verified"), &Options::default()).unwrap().to_json(&files("verified"));
     assert_eq!((report["passed"].as_bool(), report["checksVersion"].as_u64()), (Some(true), Some(ips_package::check::CHECKS_VERSION)));
 }
+
+#[test]
+fn every_example_package_in_the_repository_passes() {
+    let mut checked = Vec::new();
+    for top in ["widgets", "themes"] {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..").join(top);
+        for entry in std::fs::read_dir(&root).unwrap().flatten() {
+            if !entry.path().join("widget.json").exists() && !entry.path().join("theme.json").exists() {
+                continue;
+            }
+            let files = read_dir(&entry.path(), &DEFAULT_LIMITS).unwrap_or_else(|e| panic!("{}: {e:?}", entry.path().display()));
+            check(&files, &Options::default()).unwrap_or_else(|e| panic!("{}: {e:?}", entry.path().display()));
+            checked.push(format!("{top}/{}", entry.file_name().to_string_lossy()));
+        }
+    }
+    // the built-in theme packs are bundled theme packages (Phase 3): each folder's theme.json names it, and the checker passes it
+    let packs = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../src/looks/packs");
+    let mut builtin = 0;
+    for entry in std::fs::read_dir(&packs).unwrap().flatten().filter(|e| e.path().is_dir()) {
+        let files = read_dir(&entry.path(), &DEFAULT_LIMITS).unwrap_or_else(|e| panic!("{}: {e:?}", entry.path().display()));
+        let report = check(&files, &Options { bundled: true }).unwrap_or_else(|e| panic!("{}: {e:?}", entry.path().display()));
+        assert_eq!(report.manifest.id, entry.file_name().to_string_lossy(), "a built-in pack's theme.json id is its folder's name");
+        builtin += 1;
+    }
+    assert!(builtin >= 13, "the built-in packs are there: {builtin}");
+    // the built-in widgets are bundled widget packages (Phase 2): each folder's widget.json (generated from its meta.ts by
+    // tools/widgets/generate.mjs) passes with its widget.ts as the component
+    let widgets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../src/widgets");
+    let mut described = 0;
+    for entry in std::fs::read_dir(&widgets).unwrap().flatten().filter(|e| e.path().join("widget.json").exists()) {
+        let read = |name: &str| (name.to_string(), std::fs::read(entry.path().join(name)).unwrap());
+        let files = ips_package::archive::from_entries(vec![read("widget.json"), read("widget.ts")], &DEFAULT_LIMITS)
+            .unwrap_or_else(|e| panic!("{}: {e:?}", entry.path().display()));
+        check(&files, &Options { bundled: true }).unwrap_or_else(|e| panic!("{}: {e:?}", entry.path().display()));
+        described += 1;
+    }
+    assert!(described >= 69, "the built-in widgets are described: {described}");
+    for example in ["widgets/example", "themes/example"] {
+        assert!(checked.iter().any(|c| c == example), "{example} is there and passes: {checked:?}");
+    }
+}

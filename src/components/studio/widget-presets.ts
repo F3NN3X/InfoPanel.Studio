@@ -44,8 +44,8 @@ export function defaultSize(def: [number, number] | undefined, mw: number, mh: n
 }
 
 /** A widget's built-in presets: its presets.ts, else one implicit default (its default view, no settings, its default size). */
-export function builtinPresets(m: ModuleMeta, map: PresetMap): readonly WidgetPreset[] {
-  return map[m.id] ?? [{ id: "default", name: m.views?.[0]?.name ?? "Default", view: m.views?.[0]?.id, settings: {}, size: defaultSize(m.defaultSize, m.minCols, m.minRows), default: true }];
+export function builtinPresets(m: Pick<ModuleMeta, "id" | "views" | "defaultSize"> & { minCols?: number; minRows?: number }, map: PresetMap): readonly WidgetPreset[] {
+  return map[m.id] ?? [{ id: "default", name: m.views?.[0]?.name ?? "Default", view: m.views?.[0]?.id, settings: {}, size: defaultSize(m.defaultSize, m.minCols ?? 1, m.minRows ?? 1), default: true }];
 }
 
 /** The settings a preset adds a widget with (the default preset adds none: a fresh widget is it). */

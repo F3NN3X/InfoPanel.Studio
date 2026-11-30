@@ -15,6 +15,12 @@ using the app is inside the app itself (the Help view).
   marketplace and signer), the tiers, the rules and the phases.
 - [Package format](package-format.md) - the format widget and theme packages share: `widget.json`, `theme.json`, archive
   rules, grants, signatures and the Themely catalog, with the `ips-package` checker.
+- [Writing widgets](../widgets/README.md) - the walkthrough: a first widget in ten minutes, choosing a tier (recipe, script,
+  sources, connector), reading your own server, designing for panels, packaging and publishing.
+- [Publishing a package on Themely](publishing-packages.md) - for authors: a publisher name and key, testing a package folder
+  in the app (Marketplace › Developer), signing, checking and packing it, submitting, review, updates and refusals.
+- [Themely contract](themely-contract.md) - the HTTP API between themely.dev and the app: the signed catalog, downloads,
+  the revoke list, device sign-in, submissions and errors (Themely's document, mirrored).
 - [Security model](security.md) - the trust model (this computer, the LAN, widget content), how the desktop app and
   the server are protected, and what was reviewed, fixed and deferred.
 - [Desktop app](desktop/README.md) - building the installer, where its settings and logs live, and debug mode.

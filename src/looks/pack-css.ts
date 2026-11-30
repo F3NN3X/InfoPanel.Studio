@@ -286,12 +286,14 @@ function mounted(rules: Rule[], base: string | undefined): Rule[] {
  * The stylesheet that goes in the page, written from the parsed rules: scoped to `[data-look="id"]` inside `@layer look`.
  * `@keyframes` and `@font-face` cannot nest in a scope, so they sit beside it in the layer. Every `::before`/`::after` rule gets
  * `position:absolute;pointer-events:none;z-index:0` after the pack's own declarations. A `user` pack's URLs are rewritten to
- * `/api/packs/<id>/<path>` (a relative one would resolve against the page); a built-in pack's are written as they are. CSS that
+ * `/api/packs/<id>/<path>`, or `base` + path for a theme package (a relative one would resolve against the page); a built-in pack's
+ * are written as they are. CSS that
  * fails `lintPackCss`, or a user pack's that names a URL outside the pack, gives "" (nothing is mounted).
  */
-export function scopePackCss(id: string, css: string, { user = false }: { user?: boolean } = {}): string {
+export function scopePackCss(id: string, css: string, { user = false, base }: { user?: boolean; base?: string } = {}): string {
   if (lintPackCss(css).length || (user && packCssIssues(css).length)) return "";
-  const rules = mounted(parseCss(css, []), user ? `/api/packs/${encodeURIComponent(id)}/` : undefined);
+  // a theme package's files are served from the package store (`/api/packages/<id>/<its folder>`): its loader says where
+  const rules = mounted(parseCss(css, []), user ? (base ?? `/api/packs/${encodeURIComponent(id)}/`) : undefined);
   const global = (r: Rule) => r.at === "keyframes" || r.at === "font-face";
   return `@layer look{${writeRules(rules.filter(global))}@scope ([data-look=${writeString(id)}]){${writeRules(rules.filter((r) => !global(r)))}}}`;
 }

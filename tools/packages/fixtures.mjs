@@ -126,5 +126,16 @@ const catalogBytes = Buffer.from(`${JSON.stringify(catalog, null, 2)}\n`);
 writeFileSync(join(out, "catalog.json"), catalogBytes);
 writeFileSync(join(out, "catalog.json.minisig"), signCatalog(catalogBytes, keys.themely.secret, catalog.sequence));
 
+// The same package pulled: what Themely's catalog says once a version is taken back (a later sequence, the product's listing
+// with no versions and the pull).
+const pulledCatalog = {
+  ...catalog,
+  sequence: 8,
+  packages: [{ ...catalog.packages[0], latest: "", versions: [], pulled: [{ version: packed.version, reason: "A test of pulling the installed version.", at: ISSUED }] }],
+};
+const pulledBytes = Buffer.from(`${JSON.stringify(pulledCatalog, null, 2)}\n`);
+writeFileSync(join(out, "catalog-pulled.json"), pulledBytes);
+writeFileSync(join(out, "catalog-pulled.json.minisig"), signCatalog(pulledBytes, keys.themely.secret, pulledCatalog.sequence));
+
 rmSync(source, { recursive: true, force: true });
 console.log(`wrote ${out}: ${readFileSync(join(out, "canonical-vector.json"), "utf8").length} byte vector, catalog sequence ${catalog.sequence}`);

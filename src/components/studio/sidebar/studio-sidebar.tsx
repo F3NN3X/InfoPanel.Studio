@@ -2,7 +2,7 @@ import { lazy, Suspense, useRef, useState, type ReactElement, type ReactNode } f
 import { Menu } from "@/components/ui/menu";
 import { PopoverParts } from "@/components/ui/popover";
 import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
-import { Bell, Blocks, ChevronRight, CircleHelp, Images, Keyboard, LayoutGrid, Palette, PanelLeft, Pencil, Radio, Search, Settings, type LucideIcon } from "lucide-react";
+import { Bell, Blocks, ChevronRight, CircleHelp, Images, Keyboard, LayoutGrid, Palette, PanelLeft, Pencil, Radio, Search, Settings, Store, type LucideIcon } from "lucide-react";
 import { CONTROL_MOTION, FOCUS_RING } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { StatusDot } from "@/components/ui/status-chip";
@@ -34,6 +34,7 @@ const VIEWS: readonly { id: RailItem; label: string; icon: LucideIcon }[] = [
   { id: "theme", label: "Theme", icon: Palette },
   { id: "library", label: "Library", icon: Images },
   { id: "widgets", label: "Widgets", icon: Blocks },
+  { id: "marketplace", label: "Marketplace", icon: Store },
   { id: "alerts", label: "Alerts & Island", icon: Bell },
   { id: "data", label: "Data sources", icon: Radio },
 ];

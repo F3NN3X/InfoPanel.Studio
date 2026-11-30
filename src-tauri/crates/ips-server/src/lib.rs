@@ -21,6 +21,8 @@ pub mod claude_sessions;
 pub mod config;
 pub mod config_guard;
 pub mod config_settings;
+pub mod connections;
+pub mod connector;
 pub mod control;
 pub mod control_auto;
 pub mod control_store;
@@ -45,6 +47,7 @@ pub mod json;
 pub mod key_file;
 pub mod library;
 pub mod locale;
+pub mod marketplace;
 pub mod media;
 pub mod obs;
 pub mod obs_control;
@@ -52,6 +55,7 @@ pub mod pack_revocation;
 pub mod pack_scripts;
 pub mod pack_sign;
 pub mod pack_trust;
+pub mod packages;
 pub mod packs;
 pub mod peripherals;
 pub mod ping;
@@ -70,8 +74,12 @@ pub mod svg_sanitize;
 mod test_net;
 pub mod touch_hub;
 pub mod twitch;
+pub mod vault;
 pub mod weather;
 pub mod widget_keys;
+/// Which built-in widget settings the server reads (generated from the widgets' meta.ts by tools/widgets/generate.mjs).
+#[path = "widget_roles.generated.rs"]
+pub mod widget_roles;
 pub mod widget_sign;
 pub mod widgets;
 pub mod youtube;
@@ -102,6 +110,8 @@ use crate::devices::Devices;
 use crate::extras::Extras;
 use crate::http::Req;
 use crate::library::LibraryStore;
+use crate::marketplace::Marketplace;
+use crate::packages::Packages;
 use crate::packs::Packs;
 use crate::ping::Ping;
 use crate::request_guard::{config_write_refusal, remote_edit_refusal, RequestGuard};
@@ -218,6 +228,16 @@ pub struct App {
     pub assets: Assets,
     pub packs: Packs,
     pub widgets: Arc<Widgets>,
+    /// Widget and theme packages in the new format (packages.rs, docs/package-format.md).
+    pub packages: Packages,
+    /// Themely's signed catalog and installs from it (marketplace.rs).
+    pub marketplace: Marketplace,
+    /// Package connections: the user's servers a widget's `sources` reach, their secrets sealed (connections.rs, vault.rs).
+    pub connections: crate::connections::Connections,
+    /// Package connectors: a widget's own server-side JavaScript, run in QuickJS (connector.rs).
+    pub connectors: crate::connector::Connectors,
+    /// This App, for work that must own it (a connector's run on a blocking thread); set once it is shared.
+    me: std::sync::OnceLock<std::sync::Weak<App>>,
     pub weather: Arc<Weather>,
     pub ping: Arc<Ping>,
     /// Device batteries (the ported batterymon core; Windows-only, off by default).
@@ -230,6 +250,13 @@ pub struct App {
     pub approvals: approvals::Approvals,
     prefs: StudioPrefs,
     pub shutdown: watch::Receiver<bool>,
+}
+
+impl App {
+    /// This App as an owner (None once it is being dropped).
+    pub fn me(&self) -> Option<Arc<App>> {
+        self.me.get().and_then(std::sync::Weak::upgrade)
+    }
 }
 
 impl App {
@@ -365,6 +392,10 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
     let packs = Packs::new(cfg.data_dir.join("packs"), cfg.allow_remote_upload, widget_keys::KeyStore::new(&cfg.data_dir));
     packs.revocations.start(&shutdown, live_audio);
     let widgets = Arc::new(Widgets::new(cfg.data_dir.join("widgets"), widget_keys::KeyStore::new(&cfg.data_dir), cfg.allow_remote_upload));
+    let packages = Packages::new(&cfg.data_dir, widget_keys::KeyStore::new(&cfg.data_dir), cfg.allow_remote_upload);
+    let marketplace = Marketplace::new(&cfg.data_dir);
+    let connections = crate::connections::Connections::new(&cfg.data_dir);
+    let connectors = crate::connector::Connectors::new(&cfg.data_dir);
     // Weather by place: the places the stored recipe placements reference, read again after every save. A server that does not
     // run its backends (a test) is given a provider it cannot reach, unless a debug build names a fake one (WEATHER_BASE_URL).
     let endpoints = weather::Endpoints::from_env(live_audio).map_err(StartError::Other)?;
@@ -438,6 +469,11 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
         assets,
         packs,
         widgets,
+        packages,
+        marketplace,
+        connections,
+        connectors,
+        me: std::sync::OnceLock::new(),
         weather,
         ping,
         devices,
@@ -448,7 +484,13 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
         prefs,
         shutdown,
     };
-    Ok(Bound { listener, app: Arc::new(app), stop })
+    let app = Arc::new(app);
+    let _ = app.me.set(Arc::downgrade(&app));
+    // Themely updates for what was installed from the marketplace (marketplace.rs), in a server that runs its backends.
+    if live_audio {
+        marketplace::start_updates(Arc::clone(&app));
+    }
+    Ok(Bound { listener, app, stop })
 }
 
 impl Bound {
@@ -591,6 +633,9 @@ async fn route(app: &App, mut req: Req) -> Result<Response<Body>, String> {
         p if is_family(p, "/api/packs") => packs::handle(app, req).await.map_err(io),
         "/api/pack-scripts" => pack_scripts::handle_switch(app, req).await.map_err(io),
         p if is_family(p, "/api/widgets") => widgets::handle(app, req).await.map_err(io),
+        p if is_family(p, "/api/packages") => packages::handle(app, req).await.map_err(io),
+        p if is_family(p, "/api/marketplace") => marketplace::handle(app, req).await.map_err(io),
+        p if is_family(p, "/api/connections") || is_family(p, "/api/sources") => connections::handle(app, req).await.map_err(io),
         "/api/widget-keys" => Ok(widgets::handle_keys(app, &req)),
         p if is_family(p, "/api/weather") => weather::handle(app, req).await.map_err(io),
         p if is_family(p, "/api/devices") => devices::handle(app, req).await.map_err(io),

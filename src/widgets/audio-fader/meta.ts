@@ -7,6 +7,7 @@ export const meta: WidgetMeta = {
   category: "Audio",
   icon: "tune",
   prefixes: [],
+  sensorless: true,
   defaultSize: [1, 2],
   minSize: [1, 1],
   blurb: "One touch fader for a channel",

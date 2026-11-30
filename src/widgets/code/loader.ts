@@ -14,7 +14,7 @@
 // it under its old URL, which no load asks for again), and the placement draws the new definition's component in place of its own.
 import type { ModuleSetting } from "@/modules/types";
 import { STANDARD_KEYS } from "@/modules/standard-settings";
-import { learnReads, recipeModule } from "../recipe/resolve";
+import { learnReads, notifyModules, recipeModule } from "../recipe/resolve";
 import type { CodeWidgetDefinition, SdkSetting } from "../sdk";
 import { SDK } from "./sdk-runtime";
 import { definitionOf } from "./validate";
@@ -121,6 +121,7 @@ function learn(id: string, state?: CodeState): void {
   if (mod) {
     mod.settings = [...(mod.settings ?? []).filter((s) => STANDARD_KEYS.has(s.key)), ...(def?.settings ?? []).map(rowOf)];
     if (def) Object.assign(mod, { title: def.name });
+    notifyModules();
   }
 }
 

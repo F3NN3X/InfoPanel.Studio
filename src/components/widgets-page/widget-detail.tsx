@@ -48,9 +48,15 @@ export interface WidgetDetailProps {
 /** What a code widget's box says besides who signed it (Phase 6b): it runs on kiosks elsewhere, and whose keys these are. */
 function CodeNotes() {
   return (
-    <p data-code-notes className="mt-2 text-caption leading-snug text-ui-3">
-      Kiosks on other devices that show it run it too. The keys and widgets here are this server's: a server the app does not run reads its own data folder.
-    </p>
+    <>
+      <p data-code-notes className="mt-2 text-caption leading-snug text-ui-3">
+        Kiosks on other devices that show it run it too. The keys and widgets here are this server's: a server the app does not run reads its own data folder.
+      </p>
+      <p data-code-deprecated className="mt-2 text-caption leading-snug text-ui-warn">
+        Code widgets like this one run in the page itself, and are being retired after the next releases. Its author can rebuild it as a widget package, which runs in a
+        sandbox and installs from the Marketplace.
+      </p>
+    </>
   );
 }
 

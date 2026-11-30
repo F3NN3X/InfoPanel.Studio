@@ -140,6 +140,8 @@ const StudioSidebar = lazy(() => import("./sidebar/studio-sidebar"));
 const ScreensView = lazy(() => import("./screens-view").then((m) => ({ default: m.ScreensView })));
 /** The Library page (A6), loaded when the rail first opens it. */
 const LibraryPage = lazy(() => import("@/components/library/library-page"));
+/** The Marketplace page (Themely's packages, and a developer's local ones), loaded when the rail first opens it. */
+const MarketplacePage = lazy(() => import("@/components/marketplace/marketplace-page"));
 /** Theme, its own chunk (the theme card, the pickers and the apply rule). */
 const ThemeEditor = lazy(() => import("./theme-editor").then((m) => ({ default: m.ThemeEditor })));
 /** The Widgets page and its builder (Phase 5b), loaded when the rail first opens it. */
@@ -347,7 +349,7 @@ function StudioViewBody({
   /** Sensor names for widget names (toolbar crumb, palette). */
   const catalog = useSensorCatalog();
   const dataPoints = useDataModel().points;
-  const { studioLayout, showSources, showLibrary, showWidgets, showTheme, showAlerts, showScreens, fullPage } = ui;
+  const { studioLayout, showSources, showLibrary, showWidgets, showTheme, showAlerts, showScreens, showMarketplace, fullPage } = ui;
   // A phone's sheet lifts the bottom toolbar, and the toasts over it, by its height.
   const barBottom = studioLayout.mode === "sheet" ? Math.min(studioLayout.sheet.height, sheetHeight("half", studioLayout.sheet.area, true)) + 8 : undefined;
   const phone = isPhone(windowWidth);
@@ -363,7 +365,9 @@ function StudioViewBody({
             ? "alerts"
             : showScreens
               ? "screens"
-              : "design";
+              : showMarketplace
+                ? "marketplace"
+                : "design";
   const openHelpWindow = () => void openHelp(helpTarget()).catch(() => {});
   // F1 and the rail's Help: the article for what the user is on (an open dialog, the view, the selected zone).
   const helpTarget = () =>
@@ -1290,6 +1294,12 @@ function StudioViewBody({
     </Suspense>
   );
 
+  const marketplaceEl = showMarketplace && (
+    <Suspense fallback={<PageLoading title="Marketplace" />}>
+      <MarketplacePage bridge={libraryBridge} onShowEdit={() => ui.setMode("design")} />
+    </Suspense>
+  );
+
   const widgetsEl = showWidgets && (
     <Suspense fallback={<PageLoading title="Widgets" />}>
       <WidgetsPage
@@ -1487,7 +1497,7 @@ function StudioViewBody({
         <StudioShell
           layout={studioLayout}
           drawer={!fullPage && (ui.leftOpen ? leftPanelEl : leftStripEl)}
-          main={newPageEl || alertsEl || screensEl || widgetsEl || themeEl || libraryEl || mainEl}
+          main={newPageEl || alertsEl || screensEl || widgetsEl || marketplaceEl || themeEl || libraryEl || mainEl}
           bar={bar}
           inspector={fullPage ? null : inspectorAside}
         />

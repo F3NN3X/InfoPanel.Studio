@@ -21,6 +21,8 @@ const STUDIO_PERMISSIONS: &[&str] = &[
     "allow-save-text-file",
     "allow-save-binary-file",
     "allow-open-text-file",
+    // The Marketplace's Test a local package: a folder's path, which the server loads in place (packages.rs).
+    "allow-pick-package-folder",
     "allow-log-frontend",
     "allow-report-metrics",
     "allow-get-debug",
@@ -753,8 +755,14 @@ mod tests {
             assert!(SETTINGS_PERMISSIONS.contains(&command), "{command} is missing");
         }
         // Nothing the studio window alone does: Kiosk view, its files, its health samples.
-        for command in ["allow-kiosk-window", "allow-open-text-file", "allow-save-binary-file", "allow-report-metrics", "allow-flush-done"]
-        {
+        for command in [
+            "allow-kiosk-window",
+            "allow-open-text-file",
+            "allow-pick-package-folder",
+            "allow-save-binary-file",
+            "allow-report-metrics",
+            "allow-flush-done",
+        ] {
             assert!(!SETTINGS_PERMISSIONS.contains(&command), "{command} is granted to the settings window");
         }
     }

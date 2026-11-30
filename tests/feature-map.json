@@ -533,9 +533,24 @@
       "id": "packages",
       "critical": true,
       "summary": "The package format: widget.json and theme.json, archives, grants, signatures and the Themely catalog (the ips-package crate, its CLI and the JavaScript signer).",
-      "paths": ["src-tauri/crates/ips-package/**", "tools/packages/**", "docs/package-format.md"],
+      "paths": ["src-tauri/crates/ips-package/**", "tools/packages/**", "themes/**", "docs/package-format.md", "docs/themely-contract.md", "src-tauri/crates/ips-server/src/packages.rs", "src-tauri/crates/ips-server/tests/routes_packages.rs", "src-tauri/crates/ips-server/src/marketplace.rs", "src-tauri/crates/ips-server/tests/routes_marketplace.rs"],
       "tests": ["tests/fixtures/packages/**"],
       "checks": ["cargo-package", "cargo-server"]
+    },
+    {
+      "id": "marketplace",
+      "summary": "The studio's Marketplace page (Phase 7): Themely's catalog as the server verified it, installs and updates with their permission sheet, the Themely sign-in for paid packages, and the Developer section that tests a local package folder in place.",
+      "paths": ["src/components/marketplace/**", "docs/publishing-packages.md"],
+      "tests": ["tests/components/marketplace/**"],
+      "checks": ["typecheck", "unit"]
+    },
+    {
+      "id": "scripted-widgets",
+      "critical": true,
+      "summary": "Scripted widgets: a package's widget.js in the shared QuickJS worker, its checked UI tree drawn with the kit, and the widget bench (tools/bench/widgets.mjs) that gates it against the built-in widgets.",
+      "paths": ["src/widgets/scripted/**", "src/dev/widget-bench/**", "tools/bench/**", "widgets/**"],
+      "tests": ["tests/widgets/scripted/**"],
+      "checks": ["typecheck", "unit"]
     },
     {
       "id": "widgets",

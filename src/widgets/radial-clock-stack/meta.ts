@@ -7,6 +7,7 @@ export const meta: WidgetMeta = {
   category: "Info",
   icon: "donut_large",
   prefixes: [],
+  sensorless: true,
   defaultSize: [2, 2],
   minSize: [1, 1],
   blurb: "Day, year, sensor and next event as rings",
