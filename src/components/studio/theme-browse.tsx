@@ -195,7 +195,7 @@ function Detail({ item, look, applied, warnings, trust, p }: DetailProps) {
 }
 
 /**
- * Browse themes: one filter row (search, kind, Style), the groups (Yours, Theme packs, Plain themes) as cards drawn by the real
+ * Browse themes: one filter row (search, kind, Style), the groups (Favourites, Installed, Saved, Theme packs, Built-in themes) as cards drawn by the real
  * renderer, and the detail pane of the one selected. Apply writes to the level; the pack importer (the editor's, behind
  * the header's ⋯ Import a pack) shows what the validator said above it.
  */
@@ -239,7 +239,7 @@ export function ThemeBrowse(p: ThemeBrowseProps) {
   const groups = browseGroups(items, filter, tag, query, favourites);
   const appliedId = p.saved.some((s) => s.id === p.currentPresetId) ? p.currentPresetId : p.currentLookId;
   const selected = items.find((i) => i.id === p.previewId) ?? items.find((i) => i.id === picked) ?? items.find((i) => i.id === appliedId) ?? items[0];
-  const visibleKey = [...groups.favourites, ...groups.yours, ...groups.packs, ...groups.plain].map((i) => i.id).join("\n");
+  const visibleKey = [...groups.favourites, ...groups.installed, ...groups.saved, ...groups.packs, ...groups.plain].map((i) => i.id).join("\n");
   useEffect(() => {
     p.onVisible?.(visibleKey ? visibleKey.split("\n") : []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -270,7 +270,7 @@ export function ThemeBrowse(p: ThemeBrowseProps) {
       onFavourite={p.onFavourite && (() => p.onFavourite?.(i.id))}
     />
   );
-  const none = groups.favourites.length + groups.yours.length + groups.packs.length + groups.plain.length === 0;
+  const none = groups.favourites.length + groups.installed.length + groups.saved.length + groups.packs.length + groups.plain.length === 0;
   return (
     <div className="flex min-h-0 flex-1 max-sm:flex-col max-sm:overflow-y-auto">
       <div className="flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-7 py-5 group-data-toast/theme:scroll-pb-24 group-data-toast/theme:pb-24 max-sm:overflow-visible max-sm:px-3">
@@ -311,13 +311,16 @@ export function ThemeBrowse(p: ThemeBrowseProps) {
           <Group title="Favourites" note="Starred themes, first in the strip on Theme" count={groups.favourites.length} navSection="favourites">
             {groups.favourites.map(card)}
           </Group>
-          <Group title="Yours" note="Saved themes and imported packs" count={groups.yours.length}>
-            {groups.yours.map(card)}
+          <Group title="Installed" note="Theme packages and packs you added" count={groups.installed.length}>
+            {groups.installed.map(card)}
+          </Group>
+          <Group title="Saved" note="Themes you saved" count={groups.saved.length}>
+            {groups.saved.map(card)}
           </Group>
           <Group title="Theme packs" note="Scenery, effects, card details and their own fonts" count={groups.packs.length}>
             {groups.packs.map(card)}
           </Group>
-          <Group title="Plain themes" note="Colours, corners and cards" count={groups.plain.length}>
+          <Group title="Built-in themes" note="Come with the app: colours, corners and cards" count={groups.plain.length}>
             {groups.plain.map(card)}
           </Group>
         </div>

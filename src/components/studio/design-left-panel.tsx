@@ -69,8 +69,26 @@ export function LeftPanelFrame({ tab, onTab, width, onCollapse, add, children }:
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
-  // A press outside the picker closes it: not on the Add widget button (it toggles), nor in a menu or dialog opened over it.
   const popover = useRef<HTMLElement>(null);
+  // Opened by any way in (its button, the strip, a command, "/"), the picker's search takes the cursor once it has rendered (its
+  // list may load after it opens). Not on a touch screen, where focusing it would raise the on-screen keyboard over the canvas.
+  useEffect(() => {
+    if (!open || window.matchMedia?.("(pointer: coarse)").matches) return;
+    let frame = 0;
+    const until = performance.now() + 2000;
+    const tryFocus = () => {
+      const box = popover.current;
+      const input = box?.querySelector<HTMLInputElement>("input[role=combobox], input[type=search]");
+      if (input) {
+        if (!box!.contains(document.activeElement) || document.activeElement === box) input.focus({ preventScroll: true });
+        return;
+      }
+      if (performance.now() < until) frame = requestAnimationFrame(tryFocus);
+    };
+    frame = requestAnimationFrame(tryFocus);
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
+  // A press outside the picker closes it: not on the Add widget button (it toggles), nor in a menu or dialog opened over it.
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {

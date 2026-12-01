@@ -3,9 +3,9 @@ import { PACK_IDS } from "@/looks/pack";
 import { GALLERY_FILTERS, type GalleryLook } from "./look-gallery-model";
 
 /**
- * Browse themes as data: the gallery's themes, the saved ones and the imported packs as one list of cards in three groups
- * (Yours, Theme packs, Plain themes), and what the filters (kind, tag, search) leave. A pack is a theme whose id is a pack
- * id (it ships scenery, effects or parts; no flag is stored). Pure.
+ * Browse themes as data: the gallery's themes, the saved ones and the installed packs as one list of cards in groups
+ * (Favourites, Installed, Saved, and the built-in Theme packs and Built-in themes), and what the filters (kind, tag, search)
+ * leave. A pack is a theme whose id is a pack id (it ships scenery, effects or parts; no flag is stored). Pure.
  */
 
 export type BrowseKind = "pack" | "plain" | "saved" | "yours";
@@ -23,14 +23,15 @@ export interface BrowseItem {
   lookId?: string;
 }
 
-export type BrowseFilter = "all" | "favourites" | "packs" | "plain" | "yours";
+export type BrowseFilter = "all" | "favourites" | "installed" | "builtin" | "saved";
 
+/** The kind filters: the packs you installed beside Favourites, apart from the themes that come with the app. */
 export const BROWSE_FILTERS: readonly { id: BrowseFilter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "favourites", label: "Favourites" },
-  { id: "packs", label: "Packs" },
-  { id: "plain", label: "Plain" },
-  { id: "yours", label: "Yours" },
+  { id: "installed", label: "Installed" },
+  { id: "builtin", label: "Built-in" },
+  { id: "saved", label: "Saved" },
 ];
 
 /** The tag chips: the gallery's, without All. */
@@ -56,7 +57,11 @@ export function browseItems(
 export interface BrowseGroups {
   /** The favourites, which are in no other group while they show (under All and Favourites). */
   favourites: BrowseItem[];
-  yours: BrowseItem[];
+  /** The theme packages and packs you installed. */
+  installed: BrowseItem[];
+  /** The themes you saved. */
+  saved: BrowseItem[];
+  /** The packs and the plain themes that come with the app. */
   packs: BrowseItem[];
   plain: BrowseItem[];
 }
@@ -64,8 +69,7 @@ export interface BrowseGroups {
 /**
  * The groups a kind filter, a tag chip and the search leave (the search matches the name, description and tags). The
  * favourites (ids in the order they were starred; ids that name no card are ignored) head the list under All and are
- * all of it under Favourites; under Packs, Plain and Yours the cards stay in their own groups, the packs you installed
- * among the theme packs under Packs.
+ * all of it under Favourites; under Installed, Built-in and Saved the cards stay in their own groups, a favourite too.
  */
 export function browseGroups(items: readonly BrowseItem[], filter: BrowseFilter, tag: string | undefined, query: string, favourites: readonly string[] = []): BrowseGroups {
   const q = query.trim().toLowerCase();
@@ -76,15 +80,15 @@ export function browseGroups(items: readonly BrowseItem[], filter: BrowseFilter,
   const group = (kinds: readonly BrowseKind[], on: boolean) => (on ? items.filter((i) => kinds.includes(i.kind) && keep(i) && !starredIds.has(i.id)) : []);
   return {
     favourites: starred,
-    yours: group(["saved", "yours"], filter === "all" || filter === "yours"),
-    // under Packs, the packs you installed are packs too (none ships with the app, so they are most of them)
-    packs: group(filter === "packs" ? ["pack", "yours"] : ["pack"], filter === "all" || filter === "packs"),
-    plain: group(["plain"], filter === "all" || filter === "plain"),
+    installed: group(["yours"], filter === "all" || filter === "installed"),
+    saved: group(["saved"], filter === "all" || filter === "saved"),
+    packs: group(["pack"], filter === "all" || filter === "builtin"),
+    plain: group(["plain"], filter === "all" || filter === "builtin"),
   };
 }
 
 /** The counts the filters and the tab show (the favourites that name a card). */
 export function browseCounts(items: readonly BrowseItem[], favourites: readonly string[] = []): Record<BrowseFilter, number> {
   const n = (kinds: readonly BrowseKind[]) => items.filter((i) => kinds.includes(i.kind)).length;
-  return { all: items.length, favourites: items.filter((i) => favourites.includes(i.id)).length, packs: n(["pack"]), plain: n(["plain"]), yours: n(["saved", "yours"]) };
+  return { all: items.length, favourites: items.filter((i) => favourites.includes(i.id)).length, installed: n(["yours"]), builtin: n(["pack", "plain"]), saved: n(["saved"]) };
 }

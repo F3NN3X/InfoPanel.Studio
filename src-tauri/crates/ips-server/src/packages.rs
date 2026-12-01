@@ -43,7 +43,7 @@ pub const LIMITS: Limits = archive::DEFAULT_LIMITS;
 /// At most this many packages installed, and this many bytes of them in all; at most this many unpacked folders.
 pub const PACKAGES_MAX: usize = 64;
 pub const PACKAGES_TOTAL_BYTES: u64 = 128 * 1024 * 1024;
-pub const UNPACKED_MAX: usize = 16;
+pub const UNPACKED_MAX: usize = 64;
 const IMPORT_BODY_MAX: usize = (LIMITS.max_bytes as usize) * 4 / 3 + 64 * 1024;
 /// The unpacked folders, beside the packages folder (never inside it, so a sweep never touches them).
 const UNPACKED_FILE: &str = "packages-unpacked.json";

@@ -100,7 +100,7 @@ describe("ThemeBrowse", () => {
     fireEvent.click(screen.getByRole("button", { name: "Favourite Classic" }));
     expect(onFavourite).toHaveBeenCalledWith("classic");
     fireEvent.click(screen.getByRole("radio", { name: /^Favourites/ }));
-    expect(screen.queryByRole("region", { name: "Plain themes" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Built-in themes" })).toBeNull();
     expect(screen.getByRole("region", { name: "Favourites" }).querySelectorAll("[data-look-card]")).toHaveLength(1);
   });
 

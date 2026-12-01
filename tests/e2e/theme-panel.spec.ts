@@ -66,7 +66,7 @@ test("Browse has one filter row: the kind filter and a Style dropdown, All style
   await expect(page.locator("[data-look-card]")).toHaveCount(all);
   await page.getByRole("radio", { name: /^Packs/ }).click();
   await expect(page.getByRole("region", { name: "Theme packs" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Plain themes" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Built-in themes" })).toHaveCount(0);
 });
 
 test("⋯ › Import a pack works from Customise, and shows the report there", async ({ page, scratch }) => {
