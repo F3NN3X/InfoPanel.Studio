@@ -258,6 +258,7 @@ export function StudioCanvas({
 }: StudioCanvasProps) {
   /** The mode of the scoped screen theme: `lite:` styling on its theme cards follows it, as the kiosk page's `data-mode` does. */
   const scopeMode = themeScope ? cardMode(String((themeScope as Record<string, unknown>)["--card"] ?? "")) : undefined;
+  const scopePageMode = themeScope ? cardMode(String((themeScope as Record<string, unknown>)["--background"] ?? "")) : undefined;
   /** An item gesture in flight (Alt, free): the hint and the faded cell lines. */
   const [gesture, setGesture] = useState<ItemGesture | null>(null);
   const pageSkin = pageSkinOf(appearance);
@@ -629,6 +630,7 @@ export function StudioCanvas({
               data-dragging={zoneDrag || drawing ? "" : undefined}
               data-theme-scope={themeScope ? "" : undefined}
               data-mode={scopeMode}
+              data-page-mode={scopePageMode}
               className={cn(
                 "relative isolate",
                 // Centered while smaller than the view (both axes).

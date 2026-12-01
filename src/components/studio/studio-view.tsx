@@ -626,7 +626,7 @@ function StudioViewBody({
   const blankZoneId = selected && sel.selection.length === 1 && selected.module === BLANK_MODULE ? selected.id : undefined;
 
   /** The screen's theme, scoped to the canvas (the chrome has its own ui-* tokens). */
-  const canvasTheme = resolveTheme(profile);
+  const canvasTheme = resolveTheme(storedProfile, storedPage);
   const themeScope = themeVars(canvasTheme.tokens, canvasTheme.radius) as CSSProperties;
 
   /** The Add panel (Edit v3 SPEC §9): its catalog, Recently used, toast and flash; a click fills the selected blank zone. */

@@ -6,8 +6,12 @@ import { textSetting } from "../shared/settings-kit";
 import { meta } from "./meta";
 import type { WebPageProps } from "./WebPage";
 
-/** No header, no small-zone views; its declared look subset (size and corners, an accent, the frame's edge; the page covers any surface). Nothing to read, so the Data tab is empty. */
-const inspector: WidgetDefinition["inspector"] = { header: "none", compact: NONE, styleSubset: ["colors:accent", "spacing:scale,radius", "border"], noData: true };
+/**
+ * No header, no small-zone views; its declared look subset (size and corners, an accent, the frame's edge). The Look and the card stay in
+ * it though the page covers the card: a page that refuses the frame, or no URL, shows its note on the card, which wears the Look like
+ * every other (docs/theming.md). Nothing to read, so the Data tab is empty.
+ */
+const inspector: WidgetDefinition["inspector"] = { header: "none", compact: NONE, styleSubset: ["skin:lookId", "colors", "surface:surface", "spacing:scale,radius", "border"], noData: true };
 
 export default defineWidget({
   meta,

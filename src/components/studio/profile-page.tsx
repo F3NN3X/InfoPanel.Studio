@@ -9,7 +9,7 @@ import { profileWithPage } from "@/lib/pages";
 import { isEdgePin, isGridPin, pinnedOnPage, pinnedRoom } from "@/lib/pinned";
 import { profileGap, profilePadding } from "@/lib/profile-grid";
 import { appearanceOf } from "@/lib/style-resolve";
-import { resolveTheme, themeMode, themeVars } from "@/lib/theme";
+import { resolveTheme, pageMode, themeMode, themeVars } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { connectorZones } from "@/looks/connector-zones";
 import { PackStage, packBackground, usePack, type Pack } from "@/looks/pack";
@@ -73,6 +73,7 @@ export function ProfilePage({ profile, dashboard, pageId, badge, stage = false, 
       ref={mainRef}
       data-theme-scope=""
       data-mode={themeMode(theme.tokens)}
+      data-page-mode={pageMode(theme.tokens)}
       className={cn("relative isolate overflow-hidden text-foreground [contain:layout]", !background && !packBackground(pack) && "bg-background")}
       style={
         {

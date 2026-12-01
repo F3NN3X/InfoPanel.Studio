@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { ON_ART } from "@/looks/contract";
 import { Widget, shell, get, num, fmt, has, Img, Bar, Stat, GlassPill, Icon, type ShellProps } from "../kit";
 import { widgetImage } from "../shared/data-adapter";
 import { hoursText } from "../game-spotlight/GameSpotlight";
@@ -7,7 +7,6 @@ import { meta } from "./meta";
 export { meta };
 
 // The text sits on artwork behind a dark scrim, so it stays light on every surface.
-const ON_ART = { color: "#f4f4f5", "--w-fg": "#f4f4f5", "--w-muted": "#d4d4d8", "--w-faint": "#a1a1aa", "--w-track": "rgba(255,255,255,0.15)" } as CSSProperties;
 
 // The playtime figures read over the art, so they are a step above the shared stat value.
 const BIG_VALUE = "[&>span:last-child]:text-[20px]";
@@ -62,19 +61,19 @@ export default function SteamGame(p: SteamGameProps) {
                           {fmt(unlocked)}/{fmt(total)} · {achOf("current-achievements")}
                         </span>
                       </div>
-                      <Bar value={unlocked} max={total} className="h-1.5" track="bg-white/15" />
+                      <Bar value={unlocked} max={total} className="h-1.5" track="bg-w-track" />
                     </div>
                   )}
                 </div>
               )}
               {size === "lg" && has(achOf("latest-achievement")) && (
-                <div className="mt-1 flex items-center gap-2.5 rounded-lg bg-black/35 p-2 backdrop-blur-[min(8px,var(--wp-blur-cap,8px))]" data-wp-inner-blur="">
+                <div data-theme-ok="plate over the art" className="mt-1 flex items-center gap-2.5 rounded-lg bg-black/35 p-2 backdrop-blur-[min(8px,var(--wp-blur-cap,8px))]" data-wp-inner-blur="">
                   <Img src={widgetImage(achOf("latest-achievement-icon"))} icon="trophy" className="h-8 w-8 rounded-md" />
                   <div className="flex min-w-0 flex-col">
                     <span className="text-micro text-[color:var(--w-faint)]">Latest achievement</span>
                     <span className="truncate text-xs font-medium">{achOf("latest-achievement")}</span>
                   </div>
-                  <Icon name="trophy" className="ml-auto text-lg text-amber-300" />
+                  <Icon name="trophy" className="ml-auto text-lg text-w-warn" />
                 </div>
               )}
             </div>

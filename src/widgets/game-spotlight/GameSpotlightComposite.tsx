@@ -1,6 +1,7 @@
 // GameSpotlight's composite layout: everything the old Steam card showed in one card (banner and logo,
 // profile and status, level, session and playtime, library total, achievements, friends, news).
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
+import { ON_ART } from "@/looks/contract";
 import { Icon, Img, KenBurns, Logo, Num, clamp } from "../kit";
 
 export type CompositeVariant = "card" | "standard" | "compact" | "simple";
@@ -67,12 +68,11 @@ export function overlay(v: CompositeVariant, scrim: number): string | undefined 
   return `linear-gradient(${dir}, ${alphas.map((a, i) => `rgba(3,6,16,${Math.min(1, a * k).toFixed(2)}) ${STOPS[v][i]}`).join(", ")})`;
 }
 
-const ON_ART = { "--w-fg": "#ffffff", "--w-muted": "rgba(255,255,255,0.72)", "--w-faint": "rgba(255,255,255,0.6)", "--w-track": "rgba(255,255,255,0.15)" } as CSSProperties;
 
 function Avatar({ src, size }: { src?: string; size: number }) {
   return (
-    <div className="shrink-0 overflow-hidden rounded-full ring-1 ring-white/25" style={{ width: size, height: size }}>
-      <Img src={src} icon="person" className="h-full w-full !bg-white/15" />
+    <div className="shrink-0 overflow-hidden rounded-full ring-1 ring-w-border" style={{ width: size, height: size }}>
+      <Img src={src} icon="person" className="h-full w-full !bg-w-track" />
     </div>
   );
 }

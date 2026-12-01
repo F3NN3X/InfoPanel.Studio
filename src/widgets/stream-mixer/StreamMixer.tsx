@@ -39,11 +39,11 @@ export interface StreamMixerProps extends ShellProps {
 
 /** The other channels' colours: the accent turned by these degrees, in order, where the Look sets no series of its own. */
 const MIX_HUES = [95, -115, -75, 40, 140, -150];
-const MUTED_COLOR = "#52525b";
+const MUTED_COLOR = "var(--w-faint)";
 /** A muted channel under a Look with its own series: the card's faint ink, not Classic's grey. */
 const MUTED_INK = "var(--w-faint)";
 
-const btn = "flex h-7 w-7 items-center justify-center rounded-md text-zinc-400 hover:bg-white/[0.07] hover:text-zinc-100 lite:text-[color:var(--w-muted)] lite:hover:bg-[color:var(--w-track)] lite:hover:text-[color:var(--w-fg)]";
+const btn = "flex h-7 w-7 items-center justify-center rounded-md text-w-muted hover:bg-w-wash-2 hover:text-w-fg";
 
 /** What a source says when it has nothing to show. */
 function emptyLabel(source: AudioSource, audio: AudioState): string {
@@ -152,7 +152,7 @@ export default function StreamMixer(p: StreamMixerProps) {
                     onClick={() => toggleMute(c)}
                     disabled={readOnly}
                     aria-label={c.mute ? `Unmute ${c.name}` : `Mute ${c.name}`}
-                    className="flex items-center justify-center bg-white/[0.05] transition hover:bg-white/[0.09] lite:bg-[color:var(--w-track)] lite:hover:bg-[color:var(--w-track)] active:scale-95"
+                    className="flex items-center justify-center bg-w-wash transition hover:bg-w-wash-2 active:scale-95"
                     style={{ width: tile, height: tile, color, borderRadius: corner }}
                   >
                     <Icon name={icon} className={tile >= 40 ? "text-stat" : "text-[17px]"} />

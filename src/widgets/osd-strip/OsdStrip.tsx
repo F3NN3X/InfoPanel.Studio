@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Widget, shell, get, num, fmt, has, stacksIn, useSkin, useIpTag, ToneCue, hw, STATE, type IpTagExtra, type ShellProps } from "../kit";
 import { fpsSubLine } from "../shared/fps-line";
 import { meta } from "./meta";
@@ -24,9 +24,8 @@ const DROP_WARN = STATE.warn;
 /** A stacked cell's height (px) at its value size, for how many rows fit. */
 const STACK_CELL_H = { 28: 66, 32: 70 } as const;
 
-/** The strip's dark panel colour. */
+/** The strip's panel: a step off the card it sits on, in the card's own ink (docs/theming.md), on a light Look too. */
 const OSD_BG = "bg-w-osd";
-const OSD_TEXT = { color: "#f4f4f5", "--w-fg": "#f4f4f5", "--w-muted": "#d4d4d8", "--w-faint": "#a1a1aa", "--w-track": "rgba(255,255,255,0.1)" } as CSSProperties;
 
 export default function OsdStrip(p: OsdStripProps) {
   const d = p.data;
@@ -95,7 +94,7 @@ export default function OsdStrip(p: OsdStripProps) {
           const shown = keys.slice(0, 2 * Math.max(1, Math.floor((h - 28) / (STACK_CELL_H[big] + 1))));
           return (
             <div className="flex h-full flex-col justify-center gap-1.5">
-              <div className="grid min-w-0 grid-cols-2 gap-px overflow-hidden rounded-md bg-white/10 ring-1 ring-white/10" style={OSD_TEXT}>
+              <div className="grid min-w-0 grid-cols-2 gap-px overflow-hidden rounded-md bg-w-border ring-1 ring-w-border">
                 {shown.map((k, i) => {
                   const [l, v, c] = ALL[k];
                   return (
@@ -124,11 +123,11 @@ export default function OsdStrip(p: OsdStripProps) {
         const n = Math.max(1, Math.min(keys.length, Math.floor(w / (inline ? 128 : 92))));
         return (
           <div className="flex h-full flex-col justify-center gap-1.5">
-            <div className={`grid min-w-0 overflow-hidden rounded-md ${OSD_BG} ring-1 ring-white/10`} style={{ ...OSD_TEXT, gridTemplateColumns: `repeat(${n}, minmax(0,1fr))` }}>
+            <div className={`grid min-w-0 overflow-hidden rounded-md ${OSD_BG} ring-1 ring-w-border`} style={{ gridTemplateColumns: `repeat(${n}, minmax(0,1fr))` }}>
               {keys.slice(0, n).map((k, i) => {
                 const [l, v, c] = ALL[k];
                 return (
-                  <div key={k} className={`flex min-w-0 ${inline ? "items-baseline gap-1.5 px-2 py-1" : "flex-col gap-0.5 px-2.5 py-1.5"} ${i ? "border-l border-white/10" : ""}`}>
+                  <div key={k} className={`flex min-w-0 ${inline ? "items-baseline gap-1.5 px-2 py-1" : "flex-col gap-0.5 px-2.5 py-1.5"} ${i ? "border-l border-w-border" : ""}`}>
                     <span className={`${inline ? "shrink-0 " : ""}truncate text-micro font-semibold uppercase tracking-[0.08em] text-[color:var(--w-muted)]`}>{l}</span>
                     <span
                       className={`truncate ${inline && h < 30 ? "text-body" : "text-title"} font-medium tabular-nums text-[color:var(--w-fg)]${packMono}`}

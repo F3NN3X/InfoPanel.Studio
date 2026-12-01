@@ -10,7 +10,7 @@ describe("keyLook", () => {
   it("draws the plain key, with no frame or edge, for plain and for a surface name it doesn't know", () => {
     for (const style of ["plain", "gone-surface"]) {
       const l = look(style);
-      expect(l.className).toBe("bg-white/[0.06]");
+      expect(l.className).toBe("bg-w-wash");
       expect(l.inset).toBe(0);
       expect(l.overlay).toBeNull();
     }

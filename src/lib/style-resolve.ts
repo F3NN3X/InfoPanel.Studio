@@ -28,6 +28,14 @@ import {
  * A clock a level sets, "auto" (the locale's) included, beats the app's,
  * as the dashboard's clock was beaten before v16.
  *
+ * A card is one unit (docs/theming.md): a Look's ink — text, secondary
+ * text and status colours — goes with the Look's card. On a card a stronger
+ * layer chose, the card's tone inks it, so a light Look's navy text cannot
+ * land on a dark card. Ink a level sets of its own stays (the card checks
+ * its contrast). The `theme`
+ * card is the active Look's own card where that Look has one (Classic and
+ * the skins keep the token card), and so is `auto` (the skin's own card).
+ *
  * A widget section that follows the theme (the default, and always while
  * the profile locks it) skips the widget's own values for its keys — they
  * stay stored, inactive. Other keys (sensor, layout, title, …) always come
@@ -60,6 +68,9 @@ export interface StyleInput {
   /** The widget's schema, for `perWidget` rows and palette `role`s (absent: neither applies). */
   defs?: readonly Pick<ModuleSetting, "key" | "role" | "perWidget">[];
 }
+
+/** The keys that ink a card (its text, secondary text and status colours, tuned for its tone): a Look's go with its card (see the module comment). */
+export const CARD_INK: readonly string[] = ["textColor", "mutedColor", "ok", "warn", "crit"];
 
 /** A row of the schema as the resolution reads it. */
 type RowDef = Pick<ModuleSetting, "key" | "role" | "perWidget">;
@@ -146,6 +157,21 @@ export function resolveStyle(input: StyleInput): ResolvedStyle {
     if (!hit) continue;
     settings[key] = hit[1] as ModuleSettings[string];
     source[key] = hit[0];
+  }
+  // `theme` and `auto` (the skin's own card) are the active Look's card where it has one.
+  const lookId = lookHit?.[1];
+  if ((settings.surface === "theme" || settings.surface === "auto") && typeof look?.surface === "string") {
+    settings.surface = look.surface;
+    source.surface = "look";
+  }
+  // A Look's ink goes with the Look's cards: on a card that is not one of them, the card's tone inks it instead.
+  const card = settings.surface;
+  if (typeof look?.surface === "string" && typeof card === "string" && card !== `look-${lookId}` && !card.startsWith(`look-${lookId}--`)) {
+    for (const key of CARD_INK) {
+      if (source[key] !== "look") continue;
+      delete settings[key];
+      delete source[key];
+    }
   }
   for (const def of input.defs ?? []) withRole(def);
   return { settings, source };

@@ -7,7 +7,7 @@
 // its signature (L94). The loader's checks (`packIssues`) run on it again.
 import { cappedBlur } from "@/components/widget-style";
 import { LOOK_IDS, registerUserLooks } from "./ids";
-import { lookMaterialId, type Look, withVariantCards } from "./look";
+import { lookMaterialId, type Look, resolveT1, withVariantCards } from "./look";
 import { servedUrls, stillsOf, throughStills } from "./pack-stills";
 import { m, type Material, type MaterialKind } from "./materials";
 import { addPackFonts, stageChrome } from "./pack-assets";
@@ -15,8 +15,8 @@ import { registerUserPack, unregisterUserPack } from "./pack-load";
 import type { Pack } from "./pack";
 import { type PackJson, packDecor } from "./pack-json";
 import { FILE_COUNT_MAX, type PackFile, type PackIssue, type PackSource, parseColour, validatePack } from "./pack-validate";
-import { cssColour } from "./colour";
-import { lookLayers, lookNames, sampleCards } from "./sample-cards";
+import { cssColour, flatOver } from "./colour";
+import { lookColours, lookLayers, lookNames, sampleCards } from "./sample-cards";
 import { type PackTrust, parseTrust } from "./pack-trust";
 
 /** What `GET /api/packs` says of a pack: its id, name, size and trust (the server's word on its signatures, pack-trust.ts). */
@@ -176,6 +176,20 @@ function layerOf(id: string, look: Look): Record<string, string> {
   return { surface: `look-${id}`, accent: v("accent"), textColor: v("fg"), mutedColor: v("muted"), ok: v("ok"), warn: v("warn"), crit: v("crit") };
 }
 
+/** The Look's T1 colours as flat `#rrggbb` in its first mode (an alpha laid over its surface); none when its T1 cannot be read. */
+function coloursOf(look: Look): Record<string, string> | undefined {
+  try {
+    const t1 = resolveT1(look, look.modes.supported[0]);
+    const surface = flatOver(cssColour(t1.surface), "#000000");
+    return Object.fromEntries(Object.entries(t1).flatMap(([name, value]) => {
+      const flat = flatOver(cssColour(value), surface);
+      return /^#[\da-f]{6}$/i.test(flat) ? [[name, flat.toLowerCase()]] : [];
+    }));
+  } catch {
+    return undefined;
+  }
+}
+
 /** The font faces each user pack added to the document, taken out again when the pack is forgotten. */
 const faces = new Map<string, FontFace[]>();
 
@@ -224,6 +238,9 @@ export function register(id: string, pack: Pack, cssBase?: string): boolean {
   if (cards[0]?.id !== `look-${id}` || !registerUserPack(id, async () => ({ default: pack }), cssBase)) return false;
   for (const card of cards) sampleCards[card.id] = card;
   lookLayers[id] = layerOf(id, pack.look);
+  const colours = coloursOf(pack.look);
+  if (colours) lookColours[id] = colours;
+  else delete lookColours[id];
   lookNames[id] = pack.look.name;
   return true;
 }
@@ -272,5 +289,6 @@ export function forgetUserPack(id: string): void {
   registerUserLooks([id], false);
   for (const key of Object.keys(sampleCards)) if (key === `look-${id}` || key.startsWith(`look-${id}--`)) delete sampleCards[key];
   delete lookLayers[id];
+  delete lookColours[id];
   delete lookNames[id];
 }

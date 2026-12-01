@@ -6,12 +6,13 @@ import type { PackSlots } from "@/looks/pack";
 import { PackDecor, PackFrameOut, frameClip } from "@/looks/pack-frame";
 import { framesOutside } from "@/looks/pack-json";
 import { MotionCtx, MotionLayer, motionVars, useMotionCard, useMotionPlan } from "@/looks/motion-render";
-import { materialVars, resolveMaterial } from "@/looks/materials";
+import { exportOf, materialVars, resolveMaterial } from "@/looks/materials";
 import { chromeOf } from "@/modules/standard-settings";
 import type { ModuleSettings } from "@/modules/types";
 import { DESIGN_SIZE, ROOMY_SCALE, RoomyCtx, heroPx, roomy, summaryShape, useBox, type Box } from "./layout";
 import { accentVars } from "./tokens";
 import { SkinCtx, resolveSurface, textVars } from "./theme";
+import { cardHex, contractVars, readableInk } from "@/looks/contract";
 import { bodyFlags, forcedTier, resolveAccent, shellPad, skinContext, untitled, withUserLook } from "./look";
 import { ensureSkinFonts } from "./fonts";
 import { CardFrame, CardLayer } from "./card-frame";
@@ -132,14 +133,18 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
   const sk = ctx;
   const isStudio = variant === "studio";
   const surf = resolveSurface(look?.surface ? String(look.surface) : surface, skin, isStudio);
+  // A see-through card (flat, outline: no colour of its own) is inked for the page under it, like the theme's card (docs/theming.md).
+  const seeThrough = exportOf(surf) === null;
   // The theme's card on a light page draws the light status colours too (L56); a light card always does.
   const onLightPage = usePageLight(ref, surf.tone === "theme");
+  const onLightGround = usePageLight(ref, seeThrough, "page");
+  const tone = seeThrough ? (onLightGround ? "light" : "dark") : surf.tone;
   // A pack Look that sets its own `ok` has the ok tone draw it (L58); Classic and the sample Looks keep the accent.
   const packOk = !!packId && !!chrome?.ok;
   const skinCtx = useMemo(() => {
-    const shellStatus = surf.tone === "light" || onLightPage;
+    const shellStatus = tone === "light" || onLightPage;
     return shellStatus || packOk ? { ...ctx, ...(shellStatus ? { shellStatus } : null), ...(packOk ? { packOk } : null) } : ctx;
-  }, [ctx, surf.tone, onLightPage, packOk]);
+  }, [ctx, tone, onLightPage, packOk]);
   // A pack's motion as this screen draws it (L117): its texts read the plan, its repeats join the page's one timer.
   const motion = useMotionPlan(slots?.motion);
   useMotionCard(ref, motion);
@@ -172,9 +177,14 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
   const frame = ctx.decor?.frame;
   const clip = frameClip(frame);
   const big = roomy(box.w, box.h);
-  const text = { ...textVars(surf.tone, chrome), ...(surf.text?.faint ? { "--w-faint": surf.text.faint } : null), ...(surf.text?.track ? { "--w-track": surf.text.track } : null) };
+  // The card's flat colour (its export colour; the theme card's is the screen's `--card`), and the ink that reads on it (docs/theming.md).
+  const flatCard = cardHex(mat.export);
+  const ink = useMemo(() => readableInk(chrome, flatCard), [chrome, flatCard]);
+  const text = { ...textVars(tone, ink), ...(surf.text?.faint ? { "--w-faint": surf.text.faint } : null), ...(surf.text?.track ? { "--w-track": surf.text.track } : null) };
   // Only the default accent darkens on a light card: an accent the user or the Look set is theirs (G1).
-  const accentStyle = accentVars(resolveAccent(chrome?.accent || accent, sk, surf.tone), chrome?.accent || accent ? undefined : surf.tone);
+  const accentStyle = accentVars(resolveAccent(chrome?.accent || accent, sk, tone), chrome?.accent || accent ? undefined : tone);
+  const lightCard = tone === "light" || (tone === "theme" && onLightPage);
+  const contract = contractVars(lightCard ? "light" : "dark", seeThrough ? undefined : (flatCard ?? (surf.tone === "theme" ? "hsl(var(--card))" : mat.patch)), accentStyle["--w-accent"]);
   const rootStyle = {
     // The look's Corner radius, else the theme's (Theme › Shape & spacing, `--radius`), like panels.
     borderRadius: chrome?.radius ?? radius ?? "var(--radius, 1rem)",
@@ -183,8 +193,9 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
     // a pack frame that cuts or notches its corners clips the card's paint, over the material's own
     ...(clip ? { clipPath: clip } : null),
     ...(pad.pad !== undefined ? { "--wp-pad": `${pad.pad * zoom}px`, ...(zoom !== 1 ? { "--wp-zoom": zoom } : null) } : null),
+    ...contract,
     ...text,
-    ...chromeVars(chrome),
+    ...chromeVars(ink),
     ...accentStyle,
     color: "var(--w-fg)",
     ...(ctx.focusOutline ? { "--w-focus-outline": ctx.focusOutline } : null),
@@ -202,7 +213,7 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
     ...style,
   } as CSSProperties;
   const card = (
-      <div ref={ref} style={rootStyle} data-part="card" data-look={packId} data-mat={mat.id} data-tone={mat.tone} data-mode={mat.tone === "light" ? "light" : undefined} data-mat-blur={mat.fallback ? "" : undefined} data-focus-outline={ctx.focusOutline ? "" : undefined} data-wp-scope={css ? scope : undefined} {...numGlowAttr(chrome)} {...cardTreatments(ctx)} data-frame-tone={frame?.tone} data-frame-rule={frame?.rule ? "" : undefined} data-wp-tier={box.size} data-wp-roomy={big ? "" : undefined} data-wp-shape={box.shape} data-wp-view={isStudio ? "studio" : useCompact ? "compact" : "body"} className={`relative flex h-full w-full min-w-0 flex-col overflow-hidden antialiased ${mat.className} ${className}`}>
+      <div ref={ref} style={rootStyle} data-part="card" data-look={packId} data-mat={mat.id} data-tone={tone} data-mode={tone === "light" ? "light" : undefined} data-mat-blur={mat.fallback ? "" : undefined} data-focus-outline={ctx.focusOutline ? "" : undefined} data-wp-scope={css ? scope : undefined} {...numGlowAttr(chrome)} {...cardTreatments(ctx)} data-frame-tone={frame?.tone} data-frame-rule={frame?.rule ? "" : undefined} data-wp-tier={box.size} data-wp-roomy={big ? "" : undefined} data-wp-shape={box.shape} data-wp-view={isStudio ? "studio" : useCompact ? "compact" : "body"} className={`relative flex h-full w-full min-w-0 flex-col overflow-hidden antialiased ${mat.className} ${className}`}>
         {css && <style>{css}</style>}
         {background && (
           <>

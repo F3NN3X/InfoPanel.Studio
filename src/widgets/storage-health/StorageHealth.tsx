@@ -73,7 +73,7 @@ export default function StorageHealth(p: StorageHealthProps) {
       title={`${name} · ${fmtGB(k("total_space"))}`}
       icon="health_metrics"
       compact={{ label: name, value: life, unit: "%", sub: `${fmt(temp, 0)}°C · ${fmtRate(rd + wr)}`, pct: life, kind: "ring", t: lifeT }}
-      right={<span className="tabular-nums" style={{ color: tone(temp, warnT, critT) === "ok" ? "var(--w-fg)" : "#fbbf24" }}>{fmt(temp, 0)}°C</span>}
+      right={<span className="tabular-nums" style={{ color: tone(temp, warnT, critT) === "ok" ? "var(--w-fg)" : tone(temp, warnT, critT) === "crit" ? "var(--w-crit)" : "var(--w-warn)" }}>{fmt(temp, 0)}°C</span>}
     >
       {({ size, w, h }) => {
         const room = roomy(w, h);

@@ -37,7 +37,7 @@ export function toEmbeddable(raw: string): string {
 }
 
 /** The frame's own 1px edge, drawn over the page (an inset shadow on the root would be covered by it). */
-const EDGE = { background: "transparent", fg: "inherit", ring: "rgba(255, 255, 255, 0.1)" };
+const EDGE = { background: "transparent", fg: "inherit", ring: "var(--w-border)" };
 
 const hostOf = (src: string): string => {
   try {
@@ -106,7 +106,7 @@ export default function WebPage(p: WebPageProps) {
               key={src}
               src={src}
               title={url}
-              className="h-full w-full border-0 bg-white"
+              data-theme-ok="a web page draws on white until it paints" className="h-full w-full border-0 bg-white"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
               allowFullScreen
             />

@@ -67,7 +67,7 @@ describe("StreamDeck", () => {
     expect(keys()[0].style.clipPath).toContain("polygon");
     expect((document.querySelector("[data-wp-tier]") as HTMLElement).style.clipPath).toBe("");
     rerender(<StreamDeck data={{}} device="d1" skin="cyber" keyStyle="gone-surface" />);
-    expect(keys()[0].className).toContain("bg-white/[0.06]");
+    expect(keys()[0].className).toContain("bg-w-wash");
   });
 
   it("says what is missing instead of a grid", () => {

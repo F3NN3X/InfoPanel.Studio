@@ -101,7 +101,7 @@ function Key({ index, title, icon, on, size, titles, wrap, look, skin, accent, o
         opacity: icon !== null || title !== "" ? 1 : 0.35,
         transform: on && effect === "dip" ? "scale(0.93)" : undefined,
         filter: on && effect === "dip" ? "brightness(0.75)" : undefined,
-        ...(on && effect === "glow" ? { boxShadow: "0 0 0 2px var(--w-accent, #fff), 0 0 14px var(--w-accent, #fff)" } : null),
+        ...(on && effect === "glow" ? { boxShadow: "0 0 0 2px var(--w-accent), 0 0 14px var(--w-accent)" } : null),
       } as CSSProperties}
     >
       {shown && (
@@ -332,11 +332,11 @@ export default function StreamDeck(p: StreamDeckProps) {
                 <div className="flex shrink-0 items-center gap-3 text-caption tabular-nums text-[color:var(--w-muted)]" style={{ height: PAGE_ROW }}>
                   {pages && (
                     <>
-                      <button type="button" aria-label="Previous page" onClick={() => turn("prev")} className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-white/[0.07]">
+                      <button type="button" aria-label="Previous page" onClick={() => turn("prev")} className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-w-wash-2">
                         <Icon name="chevron_left" className="text-display" />
                       </button>
                       <span>{pageText(deck.page.current, deck.page.total)}</span>
-                      <button type="button" aria-label="Next page" onClick={() => turn("next")} className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-white/[0.07]">
+                      <button type="button" aria-label="Next page" onClick={() => turn("next")} className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-w-wash-2">
                         <Icon name="chevron_right" className="text-display" />
                       </button>
                     </>
