@@ -9,6 +9,7 @@
 import { type Declaration, parseCss, type Rule, type Token, writeRules, writeString, writeTokens } from "./css-syntax";
 import { commaParts, type Lane, lengthDefinitions, looseColour, PSEUDO_ONLY, pseudoLane, shapeIssue } from "./pack-css-values";
 import { packCssIssues, packPath, URL_FUNCS } from "./pack-urls";
+import { stillRules, throughStills } from "./pack-stills";
 
 export { commaParts };
 
@@ -290,10 +291,29 @@ function mounted(rules: Rule[], base: string | undefined): Rule[] {
  * bundle's are written as they are. CSS that
  * fails `lintPackCss`, or a user pack's that names a URL outside the pack, gives "" (nothing is mounted).
  */
-export function scopePackCss(id: string, css: string, { user = false, base }: { user?: boolean; base?: string } = {}): string {
+export function scopePackCss(id: string, css: string, { user = false, base, stills = {} }: { user?: boolean; base?: string; stills?: Readonly<Record<string, string>> } = {}): string {
   if (lintPackCss(css).length || (user && packCssIssues(css).length)) return "";
   // a theme package's files are served from the package store (`/api/packages/<id>/<its folder>`): its loader says where
   const rules = mounted(parseCss(css, []), user ? (base ?? `/api/packs/${encodeURIComponent(id)}/`) : undefined);
   const global = (r: Rule) => r.at === "keyframes" || r.at === "font-face";
-  return `@layer look{${writeRules(rules.filter(global))}@scope ([data-look=${writeString(id)}]){${writeRules(rules.filter((r) => !global(r)))}}}`;
+  // an animated image is read through its still variable, which the pack's root rule sets to the still copy while the page allows no motion
+  const scoped = throughStills(writeRules(rules.filter((r) => !global(r)).map(withRoot)), stills);
+  return `@layer look{${writeRules(rules.filter(global))}${stillRules(stills)}@scope ([data-look=${writeString(id)}]){${scoped}}}`;
+}
+
+/** A selector that starts at the card: the card is the scope's root (it carries `data-look`), and a scope's selectors match its root only through `:scope`. */
+const CARD_FIRST = /^\s*\[data-part=(?:"card"|'card'|card)\]/;
+
+/**
+ * A scoped rule whose selectors start at the card also as `:scope` (`[data-part="card"]::before` gets `:scope[data-part="card"]::before`),
+ * so the card's own paint and its `::before`/`::after` reach the card that is the scope's root as well as a card inside it.
+ */
+function withRoot(r: Rule): Rule {
+  if (r.rules) return { ...r, rules: r.rules.map(withRoot) };
+  if (r.at !== undefined) return r;
+  const parts = commaParts(r.prelude).map((part) => writeTokens(part).trim());
+  if (!parts.some((p) => CARD_FIRST.test(p))) return r;
+  const selector = parts.flatMap((p) => (CARD_FIRST.test(p) ? [`:scope${p}`, p] : [p])).join(", ");
+  const prelude = parseCss(`${selector}{}`, [])[0]?.prelude;
+  return prelude ? { ...r, prelude } : r;
 }

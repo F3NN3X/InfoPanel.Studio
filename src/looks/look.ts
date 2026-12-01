@@ -35,6 +35,10 @@ export interface LookMaterial {
   shadow?: string;
   clip?: string;
   "text-shadow"?: string;
+  /** The card's own faint text and gauge track (the small print, a ring's or bar's empty part), over the ones its tone gives: a vivid
+   * card (Glass's gradients) that the dark tone's grey can't be read on. `faint` is an opaque colour, `track` may carry an alpha. */
+  faint?: string;
+  track?: string;
   export?: string | null;
 }
 
@@ -147,6 +151,12 @@ export function deriveColour(base: string, d: VariantDerive): string | undefined
 }
 
 /**
+ * The card id a pack Look's material is worn as: its default material is `look-<id>` (the Look's card), any other `look-<id>--<name>`.
+ * A pack's loader rewrites a variant's `surface` that names one of its materials to this (`withVariantCards`), so the variant wears it.
+ */
+export const lookMaterialId = (look: Pick<Look, "id" | "t2">, name: string): string => (name === look.t2?.default ? `look-${look.id}` : `look-${look.id}--${name}`);
+
+/**
  * A variant's values as the Variant knob writes them: an alias read through the Look, an `oklch()` as its `#rrggbb`, and a derived
  * colour worked out from the variant's own accent (else the Look's, in `mode`). A derive that cannot be worked out is left out.
  */
@@ -169,6 +179,20 @@ export function resolveVariant(look: Pick<Look, "t0" | "t1" | "modes">, variant:
     if (out !== undefined) values[key] = out;
   }
   return { id: variant.id, name: variant.name, values };
+}
+
+/**
+ * A pack Look as it is worn under `id`: each variant whose `surface` names one of its own materials (by its key in `t2.materials`) names
+ * the card that material is registered as. A built-in Look's materials are the app's, and it never comes through here.
+ */
+export function withVariantCards(look: Look, id: string): Look {
+  const materials = look.t2?.materials;
+  if (!look.variants || !materials) return { ...look, id };
+  const variants = look.variants.map((v) => {
+    const at = v.values.surface;
+    return typeof at === "string" && Object.hasOwn(materials, at) ? { ...v, values: { ...v.values, surface: lookMaterialId({ id, t2: look.t2 }, at) } } : v;
+  });
+  return { ...look, id, variants };
 }
 
 /** A Look's variants as the knob writes them, resolved in its first mode. */

@@ -1423,6 +1423,14 @@ may instead be **derived from the variant's accent** in OKLCH, so one rule serve
 (lightness 0 to 1) or `lMin` (at least that light), `c` (chroma 0 to 0.4), `cMul` (0 to 2) or `cMax`, and `alpha` (only for
 `borderColor`, `glowColor` and `numGlowColor`). The app works the colour out when the variant is picked, so the contrast check
 reads it like any other colour: a variant that sets such a colour is refused when its text is under 4.5:1 on the pack's cards.
+A variant can also bring its own card: its `surface` names one of the Look's `t2.materials` by its key (`"surface": "dusk"`), and
+picking the variant wears that material, so Glass's Aurora, Dusk, Graphite and Lagoon are four skies, and Cozy's Latte and Cabin a
+cream and a brown card. Every material is a card the app can draw; the default one is the Look's own. A variant on its own card is
+read on that card alone, with its own colours (the Look's where it sets none), so one Look can hold a light palette and a dark one;
+the Look's own colours are read on its default card and the materials no variant names. An app material's name (`glass`, `solid`)
+still works as it did. A material's `background` may also name the pack's own images (`url(assets/snow.svg)`), so each palette can
+have art of its own, and an image there or in `pack.css` may be an animated SVG: it moves at Full Effects and is drawn as its still
+copy below Full, in lite mode and with reduced animations, at most 4 of them on a pack's cards.
 The labels (the small names over a value, in the tone's grey by default) take the Look's `label-color` in `look.json`'s `t3`:
 `{accent}`, `{fg}` or `{muted}` follow that colour, so a variant that changes it recolours them too, or a `#rrggbb`; it is held to
 4.5:1 like the text.

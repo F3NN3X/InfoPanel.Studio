@@ -120,9 +120,9 @@ describe("an animated SVG in the validator", () => {
     expect(issues(withOrbit([{ image: "orbit.svg" }])).map((i) => `${i.rule} ${i.severity}`)).toEqual(["svg-animation error"]);
   });
 
-  it("refuses one pack.css uses: only the stage can hold it still", () => {
+  it("takes one pack.css uses on the cards: the loader draws its still copy where the screen allows no motion (pack-stills.ts)", () => {
     const src = withOrbit([{ image: "orbit.svg", animated: true }], `${BASE.css}\n[data-part="card"] { mask-image: url(orbit.svg); }`);
-    expect(issues(src).filter((i) => i.file === "pack.css").map((i) => i.rule)).toEqual(["svg-animation"]);
+    expect(issues(src).filter((i) => i.rule === "svg-animation")).toEqual([]);
   });
 
   it("warns on a layer declared animated whose SVG is still, and refuses animated on a layer that is not an SVG", () => {

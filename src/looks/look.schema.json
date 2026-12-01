@@ -375,6 +375,14 @@
           "type": "string",
           "maxLength": 2000
         },
+        "faint": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "track": {
+          "type": "string",
+          "maxLength": 64
+        },
         "export": {
           "type": [
             "string",

@@ -7,7 +7,8 @@
 // its signature (L94). The loader's checks (`packIssues`) run on it again.
 import { cappedBlur } from "@/components/widget-style";
 import { LOOK_IDS, registerUserLooks } from "./ids";
-import type { Look } from "./look";
+import { lookMaterialId, type Look, withVariantCards } from "./look";
+import { servedUrls, stillsOf, throughStills } from "./pack-stills";
 import { m, type Material, type MaterialKind } from "./materials";
 import { addPackFonts, stageChrome } from "./pack-assets";
 import { registerUserPack, unregisterUserPack } from "./pack-load";
@@ -132,10 +133,10 @@ const rgba = (value: string | undefined, factor = 1): string | undefined => {
   return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, c.alpha * factor))})`;
 };
 
-/** The Look's card as a material: the paint of its default T2 material (fill, fill-alpha, fill-2, fill-angle, blur, border, or its own
+/** A Look's card as a material: the paint of one of its T2 materials (its default unless `name` names another) (fill, fill-alpha, fill-2, fill-angle, blur, border, or its own
  * background, shadow, clip and text-shadow). A blur's fallback is `resolveMaterial`'s own (`BLUR_FALLBACK_ALPHA`): the card is never painted under 0.9 where the blur is off. */
-export function cardOf(id: string, look: Look): Material | undefined {
-  const mat = look.t2?.materials?.[look.t2.default];
+export function cardOf(id: string, look: Look, name = look.t2?.default ?? "", served?: { root: string; stills?: Readonly<Record<string, string>> }): Material | undefined {
+  const mat = look.t2?.materials?.[name];
   if (!mat) return undefined;
   const tone = mat.tone === "light" ? "light" : "dark";
   const alpha = mat["fill-alpha"] ?? 1;
@@ -146,14 +147,22 @@ export function cardOf(id: string, look: Look): Material | undefined {
   const edge = rgba(mat.border);
   // the material's own CSS (checked by the validator as a card rule) takes the place of the fill and the edge
   const paint = m(mat.kind as MaterialKind, "", {
-    background: mat.background ?? (second ? `linear-gradient(${angle}, ${first}, ${second})` : first),
+    // a pack image in the paint is served from the pack's folder, an animated one read through its still (pack-stills.ts)
+    background: mat.background !== undefined ? (served ? throughStills(servedUrls(mat.background, served.root), served.stills ?? {}) : mat.background) : second ? `linear-gradient(${angle}, ${first}, ${second})` : first,
     ...(mat.shadow ? { boxShadow: mat.shadow } : edge ? { boxShadow: `inset 0 0 0 1px ${edge}` } : null),
     ...(mat.clip ? { clipPath: mat.clip } : null),
     ...(mat["text-shadow"] ? { textShadow: mat["text-shadow"] } : null),
     ...(blur > 0 ? { backdropFilter: `blur(${cappedBlur(blur)})`, WebkitBackdropFilter: `blur(${cappedBlur(blur)})` } : null),
   }, mat.export ?? undefined);
-  return { id: `look-${id}`, origin: "sample", tone, ...paint };
+  const text = { ...(mat.faint ? { faint: mat.faint } : null), ...(mat.track ? { track: mat.track } : null) };
+  return { id: lookMaterialId({ id, t2: look.t2 }, name), origin: "sample", tone, ...paint, ...(Object.keys(text).length ? { text } : null) };
 }
+
+/** Every card a Look's materials give: its default first, then the others a variant's `surface` may name. */
+const cardsOf = (id: string, look: Look, served?: { root: string; stills?: Readonly<Record<string, string>> }): Material[] => {
+  const names = Object.keys(look.t2?.materials ?? {});
+  return [look.t2?.default ?? "", ...names.filter((n) => n !== look.t2?.default)].flatMap((n) => cardOf(id, look, n, served) ?? []);
+};
 
 /** The widget-style values the Look sets under its level's own (the Look layer): its card, accent, text and status colours, resolved in its first mode. */
 function layerOf(id: string, look: Look): Record<string, string> {
@@ -178,7 +187,8 @@ const faces = new Map<string, FontFace[]>();
 export function userPackOf(src: PackSource, candidate = false, as?: { id: string; base: string }): Pack {
   const meta = src.pack as PackJson;
   const id = as?.id ?? meta.id;
-  const look = (as ? { ...(src.look as Look), id } : src.look) as Look;
+  // a variant that names one of the Look's materials wears the card it is registered as (look.ts `withVariantCards`)
+  const look = withVariantCards(src.look as Look, id);
   const base = as?.base ?? `${ROUTE}/${meta.id}/assets/`;
   const { frame, ornaments } = packDecor(meta);
   if (!candidate) faces.set(id, addPackFonts({ base, names: Object.fromEntries(meta.fonts.map((f) => [f.file, f.file])) }, meta.fonts));
@@ -187,6 +197,8 @@ export function userPackOf(src: PackSource, candidate = false, as?: { id: string
     look,
     base,
     css: fontCss(look.fonts) + (src.css ?? ""),
+    // the still copy of each animated SVG, by the URL the cards read it at (the pack's folder: the CSS's base, `register`'s root)
+    stills: stillsOf(src.files, as ? as.base.replace(/assets\/$/, "") : `${ROUTE}/${encodeURIComponent(meta.id)}/`),
     assets: (meta.assets ?? []).map((a) => a.file),
     slots: { icons: src.icons as NonNullable<Pack["slots"]>["icons"] },
     stage: { layers: meta.stage.layers, effects: meta.stage.effects, overlayMinSizeClass: meta.stage.overlayMinSizeClass, ...stageChrome(meta.stage) },
@@ -207,9 +219,10 @@ const registered = new Set<string>();
 
 /** Registers a checked pack like a built-in one: its id a pack, its card and Look layer where the theme resolution looks; `cssBase` is a theme package's folder. */
 export function register(id: string, pack: Pack, cssBase?: string): boolean {
-  const card = cardOf(id, pack.look);
-  if (!card || !registerUserPack(id, async () => ({ default: pack }), cssBase)) return false;
-  sampleCards[card.id] = card;
+  // the pack's folder as served (a theme package's in the package store, a user pack's under its route): its images' URLs start there
+  const cards = cardsOf(id, pack.look, { root: cssBase ?? `${ROUTE}/${encodeURIComponent(id)}/`, stills: pack.stills });
+  if (cards[0]?.id !== `look-${id}` || !registerUserPack(id, async () => ({ default: pack }), cssBase)) return false;
+  for (const card of cards) sampleCards[card.id] = card;
   lookLayers[id] = layerOf(id, pack.look);
   lookNames[id] = pack.look.name;
   return true;
@@ -257,7 +270,7 @@ export function forgetUserPack(id: string): void {
   faces.delete(id);
   unregisterUserPack(id);
   registerUserLooks([id], false);
-  delete sampleCards[`look-${id}`];
+  for (const key of Object.keys(sampleCards)) if (key === `look-${id}` || key.startsWith(`look-${id}--`)) delete sampleCards[key];
   delete lookLayers[id];
   delete lookNames[id];
 }
