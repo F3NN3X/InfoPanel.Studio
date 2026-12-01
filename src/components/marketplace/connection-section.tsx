@@ -439,7 +439,7 @@ export default function ConnectionSection({ pkg, value, onChange }: ConnectionSe
             <Button small variant="ghost" onClick={() => setDraft(null)}>
               Cancel
             </Button>
-            <Button small variant="primary" disabled={busy || !draft.address.trim()} onClick={() => void save()}>
+            <Button small variant="primary" disabled={busy || (!fileAuth(auth(draft)) && !draft.address.trim())} onClick={() => void save()}>
               {busy ? "Saving…" : "Save and test"}
             </Button>
           </div>

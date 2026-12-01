@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The left panel after D3: Layers is the body, Add widget opens the picker as a popover that stays open until closed, and
+// The left panel after D3: Layers is the body, Add widget opens the picker as a popover that a press outside closes, and
 // "/" opens it from anywhere.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
@@ -34,11 +34,13 @@ describe("LeftPanelFrame", () => {
     expect(screen.queryByTestId("picker")).toBeNull();
   });
 
-  it("stays open on a click outside, closes with Close and with Esc, and '/' opens it", () => {
+  it("closes on a press outside but not inside, closes with Close and with Esc, and '/' opens it", () => {
     render(<Host start="add" />);
-    fireEvent.pointerDown(document.body);
-    fireEvent.click(document.body);
+    fireEvent.pointerDown(screen.getByTestId("picker"));
     expect(screen.getByTestId("picker")).toBeTruthy();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByTestId("picker")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add widget" }));
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByTestId("picker")).toBeNull();
     fireEvent.keyDown(window, { key: "/" });
