@@ -44,4 +44,18 @@ describe("the inspector", () => {
     learnManifest(mod, undefined);
     expect(zoneDefs(zone).length).toBe(before);
   });
+
+  it("leaves out a setting with a standard row's key, and learning the manifest again adds no rows", () => {
+    const id = "plugin.example.clash";
+    const zone = { id: "z1", module: id, colStart: 1, rowStart: 1, colSpan: 3, rowSpan: 2, visible: true } as Placement;
+    const mod = recipeModule(id)!;
+    const before = zoneDefs(zone).length;
+    const manifest = { ...EXAMPLE, settings: [{ id: "graph", label: "Graph shows", type: "choice", default: "60", options: [{ value: "5", label: "5 minutes" }, { value: "60", label: "1 hour" }] }, { id: "units", label: "Units", type: "toggle" }] };
+    const info = { id, kind: "widget", origin: "import", manifest } as PackageInfo;
+    for (let i = 0; i < 3; i++) learnManifest(mod, widgetManifest(info));
+    const rows = zoneDefs(zone);
+    expect(rows.length).toBe(before + 1);
+    expect(rows.filter((r) => r.key === "graph").map((r) => r.label)).toEqual(["Graph style"]);
+    expect(rows.filter((r) => r.group === "Options").map((r) => r.key)).toEqual(["units"]);
+  });
 });

@@ -196,6 +196,13 @@ const INLINE_LABEL = 11;
 export const segmentedInline = (labels: readonly string[]): boolean =>
   labels.length <= 3 && labels.every((l) => l.length <= INLINE_LABEL);
 
+/** The most characters four buttons' labels may hold in all and still fit the inspector's width without scrolling. */
+const SEGMENTED_CHARS = 32;
+
+/** A choice shows as a segmented set when it has up to four options whose labels fit across the inspector; else a select. */
+export const segmentedFits = (labels: readonly string[]): boolean =>
+  labels.length <= 4 && labels.reduce((n, l) => n + l.length, 0) <= SEGMENTED_CHARS;
+
 export function SegmentedRow({
   options,
   value,
