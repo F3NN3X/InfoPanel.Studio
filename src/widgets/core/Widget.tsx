@@ -12,6 +12,7 @@ import type { ModuleSettings } from "@/modules/types";
 import { DESIGN_SIZE, ROOMY_SCALE, RoomyCtx, heroPx, roomy, summaryShape, useBox, type Box } from "./layout";
 import { accentVars } from "./tokens";
 import { SkinCtx, resolveSurface, textVars } from "./theme";
+import { cardHex, contractVars, readableInk } from "@/looks/contract";
 import { bodyFlags, forcedTier, resolveAccent, shellPad, skinContext, untitled, withUserLook } from "./look";
 import { ensureSkinFonts } from "./fonts";
 import { CardFrame, CardLayer } from "./card-frame";
@@ -172,9 +173,14 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
   const frame = ctx.decor?.frame;
   const clip = frameClip(frame);
   const big = roomy(box.w, box.h);
-  const text = { ...textVars(surf.tone, chrome), ...(surf.text?.faint ? { "--w-faint": surf.text.faint } : null), ...(surf.text?.track ? { "--w-track": surf.text.track } : null) };
+  // The card's flat colour (its export colour; the theme card's is the screen's `--card`), and the ink that reads on it (docs/theming.md).
+  const flatCard = cardHex(mat.export);
+  const ink = useMemo(() => readableInk(chrome, flatCard), [chrome, flatCard]);
+  const text = { ...textVars(surf.tone, ink), ...(surf.text?.faint ? { "--w-faint": surf.text.faint } : null), ...(surf.text?.track ? { "--w-track": surf.text.track } : null) };
   // Only the default accent darkens on a light card: an accent the user or the Look set is theirs (G1).
   const accentStyle = accentVars(resolveAccent(chrome?.accent || accent, sk, surf.tone), chrome?.accent || accent ? undefined : surf.tone);
+  const lightCard = surf.tone === "light" || (surf.tone === "theme" && onLightPage);
+  const contract = contractVars(lightCard ? "light" : "dark", flatCard ?? (surf.tone === "theme" ? "hsl(var(--card))" : mat.patch), accentStyle["--w-accent"]);
   const rootStyle = {
     // The look's Corner radius, else the theme's (Theme › Shape & spacing, `--radius`), like panels.
     borderRadius: chrome?.radius ?? radius ?? "var(--radius, 1rem)",
@@ -183,8 +189,9 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
     // a pack frame that cuts or notches its corners clips the card's paint, over the material's own
     ...(clip ? { clipPath: clip } : null),
     ...(pad.pad !== undefined ? { "--wp-pad": `${pad.pad * zoom}px`, ...(zoom !== 1 ? { "--wp-zoom": zoom } : null) } : null),
+    ...contract,
     ...text,
-    ...chromeVars(chrome),
+    ...chromeVars(ink),
     ...accentStyle,
     color: "var(--w-fg)",
     ...(ctx.focusOutline ? { "--w-focus-outline": ctx.focusOutline } : null),

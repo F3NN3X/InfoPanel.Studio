@@ -7,6 +7,8 @@
  * text-foreground, border-border, ...) which map to hsl(var(--token)).
  */
 
+import { lookColours } from "@/looks/sample-cards";
+
 export interface ThemeTokens {
   background: string;
   foreground: string;
@@ -253,12 +255,73 @@ export function normalizeThemePatch(input: unknown): Partial<ThemeTokens> | unde
 /** The built-in corner radius in rem (shadcn --radius). */
 export const DEFAULT_RADIUS = 0.5;
 
-/** The theme a screen shows: its own colours / radius over the built-in ones (each screen owns its look since config v16). */
-export function resolveTheme(profile?: { theme?: Partial<ThemeTokens>; radius?: number }): { tokens: ThemeTokens; radius: number } {
+/** A screen (or the page of it that is shown) as `resolveTheme` reads it. */
+export interface ThemeHolder {
+  theme?: Partial<ThemeTokens>;
+  radius?: number;
+  /** The screen's widget theme: its Look (`values.lookId`) and locks. */
+  widgetTheme?: { values?: Record<string, unknown>; locks?: Partial<Record<string, boolean>> };
+  /** What the last theme picked at the screen wrote: colours that still equal its `tokens` are the theme's, not the screen's own. */
+  appliedTheme?: { tokens?: Partial<ThemeTokens> };
+}
+
+/** The Look a screen shows on a page: the page's own where its Look section is its own (and not locked), else the screen's. */
+export function shownLookId(screen: Pick<ThemeHolder, "widgetTheme"> | undefined, page?: { widgetTheme?: { values?: Record<string, unknown>; follow?: Partial<Record<string, boolean>> } }): string | undefined {
+  const own = page?.widgetTheme?.follow?.skin === false && screen?.widgetTheme?.locks?.skin !== true ? page.widgetTheme.values?.lookId : undefined;
+  const id = own ?? screen?.widgetTheme?.values?.lookId;
+  return typeof id === "string" ? id : undefined;
+}
+
+/**
+ * The colour tokens a Look sets (docs/theming.md, "The Look owns the colour tokens"): its T1 colours as the shadcn tokens, so the theme card,
+ * panels, the island and Tailwind's `bg-card` / `text-foreground` follow the Look. Undefined for a Look with no T1 colours (Classic, the skins).
+ */
+export function lookThemeTokens(lookId: string | undefined): ThemeTokens | undefined {
+  const c = lookId === undefined ? undefined : lookColours[lookId];
+  if (!c?.bg || !c.surface || !c.fg) return undefined;
+  const h = (name: string, fallback: string) => (c[name] ? hexToHsl(c[name]) : fallback);
+  const fg = hexToHsl(c.fg);
+  const surface2 = h("surface-2", hexToHsl(c.surface));
   return {
-    tokens: profile?.theme ? { ...DEFAULT_THEME, ...profile.theme } : DEFAULT_THEME,
-    radius: profile?.radius ?? DEFAULT_RADIUS,
+    background: hexToHsl(c.bg),
+    foreground: fg,
+    card: hexToHsl(c.surface),
+    "card-foreground": fg,
+    popover: hexToHsl(c.surface),
+    "popover-foreground": fg,
+    primary: h("accent", fg),
+    "primary-foreground": h("accent-on", hexToHsl(c.surface)),
+    secondary: surface2,
+    "secondary-foreground": fg,
+    muted: surface2,
+    "muted-foreground": h("muted", fg),
+    accent: surface2,
+    "accent-foreground": fg,
+    destructive: h("crit", DEFAULT_THEME.destructive),
+    "destructive-foreground": h("accent-on", DEFAULT_THEME["destructive-foreground"]),
+    border: h("border", surface2),
+    input: h("border", surface2),
+    ring: h("focus-ring", h("accent", fg)),
   };
+}
+
+const sameTokens = (a: Partial<ThemeTokens> | undefined, b: Partial<ThemeTokens> | undefined): boolean => {
+  const keys = new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})]) as Set<keyof ThemeTokens>;
+  return [...keys].every((k) => a?.[k] === b?.[k]);
+};
+
+/**
+ * The theme a screen shows (on `page`, when given): its own colours / radius over the built-in ones (each screen owns its look since
+ * config v16). A Look with colours (a pack's) sets them instead, unless the screen's colours are its own: changed since the last theme
+ * picked there wrote them. A page that wears a Look of its own shows that Look's colours.
+ */
+export function resolveTheme(profile?: ThemeHolder, page?: Parameters<typeof shownLookId>[1]): { tokens: ThemeTokens; radius: number } {
+  const radius = profile?.radius ?? DEFAULT_RADIUS;
+  const ownColours = profile?.theme !== undefined && (profile.appliedTheme?.tokens === undefined || !sameTokens(profile.theme, profile.appliedTheme.tokens));
+  const pageLook = page && shownLookId(profile, page) !== shownLookId(profile);
+  const fromLook = pageLook || !ownColours ? lookThemeTokens(shownLookId(profile, page)) : undefined;
+  if (fromLook) return { tokens: fromLook, radius };
+  return { tokens: profile?.theme ? { ...DEFAULT_THEME, ...profile.theme } : DEFAULT_THEME, radius };
 }
 
 /** A theme (+ corner radius) as CSS variables (`--background`, ..., `--radius`). */

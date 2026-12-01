@@ -56,8 +56,11 @@ describe("v8 render parity", () => {
   vi.setSystemTime(new Date(2026, 9, 12, 20, 49, 26));
   const after = renders(config);
   vi.useRealTimers();
+  // The card's token contract (docs/theming.md) came later than the frozen v7 markup and is the shell's, not the settings': left out on both sides.
+  const CONTRACT = /--w-(card|border|accent-on|ok|warn|crit|s[1-6]):[^;"]*;?|color-scheme:[a-z]+;?/g;
+  const bare = (r: { markup: string; props?: unknown } | undefined) => r && { ...r, markup: r.markup.replace(CONTRACT, "") };
   it("renders every case as it did under v7", () => {
-    for (const { id } of PARITY_CASES) expect(after[id], id).toEqual(parity.renders[id as keyof typeof parity.renders]);
+    for (const { id } of PARITY_CASES) expect(bare(after[id]), id).toEqual(bare(parity.renders[id as keyof typeof parity.renders]));
   });
 });
 

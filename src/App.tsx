@@ -29,7 +29,7 @@ import { RailHostContext, type RailHost } from "@/components/rail-host";
 import { runTouchAction } from "@/lib/touch-actions";
 import { resolveBackground } from "@/lib/appearance";
 import { appearanceOf, zoneResolver } from "@/lib/style-resolve";
-import { applyTheme, resolveTheme } from "@/lib/theme";
+import { applyTheme, resolveTheme, shownLookId } from "@/lib/theme";
 import { msUntilNextRefresh, REFRESH_JITTER_MS } from "@/lib/kiosk-refresh";
 import { fontStack, formatClock, resolveFont, resolveGeneral } from "@/lib/general";
 import { barRowTemplate, profileGap, profilePadding } from "@/lib/profile-grid";
@@ -666,11 +666,14 @@ export default function App({ fixture }: AppProps = {}) {
   // Apply the theme as CSS variables on :root: the shown screen's. The
   // studio's chrome has its own ui-* tokens (:root keeps the built-in
   // theme); its canvas scopes the edited screen's.
-  const shownTheme = studio ? undefined : profile;
+  // A pack Look the screen (or the shown page) wears sets the colours (docs/theming.md).
+  const shownTheme = studio ? undefined : stored;
+  const shownPage = studio ? undefined : pageOf(stored, profile.pageId);
+  const shownLook = shownLookId(shownTheme, shownPage);
   useEffect(() => {
-    const { tokens, radius } = resolveTheme(shownTheme && { theme: shownTheme.theme, radius: shownTheme.radius });
+    const { tokens, radius } = resolveTheme(shownTheme, shownPage);
     applyTheme(tokens, radius);
-  }, [shownTheme?.theme, shownTheme?.radius]);
+  }, [shownTheme?.theme, shownTheme?.radius, shownTheme?.appliedTheme, shownLook]);
 
   // Track window size for automatic profile selection.
   useEffect(() => {

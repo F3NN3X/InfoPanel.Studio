@@ -45,10 +45,28 @@ describe("Widget look", () => {
     expect(render({ radius: "12" }, { skin: "macos" })).toContain("border-radius:12px");
   });
 
+  it("inks a card with its tone where a level's text colours would not read on it (docs/theming.md)", () => {
+    // navy on near-black and white on near-white: under 3:1 and 2:1, so the tone's ink stands
+    const dark = render({ surface: "glass", textColor: "#1e2240", mutedColor: "#202020" });
+    expect(dark).toContain("--w-fg:#f4f4f5");
+    expect(dark).toContain("--w-muted:#a1a1aa");
+    expect(dark).not.toContain("#1e2240");
+    const light = render({ surface: "matte-light", textColor: "#ffffff" });
+    expect(light).toContain("--w-fg:#18181b");
+  });
+
+  it("sets the whole token contract on every card (docs/theming.md)", async () => {
+    const { CONTRACT_TOKENS } = await import("@/looks/contract");
+    for (const surface of ["glass", "matte-light", "theme", "solid"]) {
+      const html = render({ surface });
+      for (const token of CONTRACT_TOKENS) expect(html, `${surface} ${token}`).toContain(`${token}:`);
+    }
+  });
+
   it("carries the text colour override on a legacy surface: the shell's text variables", () => {
-    const html = render({ surface: "matte-light", textColor: "#ff0000", mutedColor: "#00ff00" });
+    const html = render({ surface: "matte-light", textColor: "#ff0000", mutedColor: "#2f7a2f" });
     expect(html).toContain("--w-fg:#ff0000");
-    expect(html).toContain("--w-muted:#00ff00");
+    expect(html).toContain("--w-muted:#2f7a2f");
     expect(html).not.toContain("--wp-fg");
     expect(html).not.toContain("--wp-muted");
     expect(html).toContain("color:var(--w-fg)");
@@ -68,11 +86,11 @@ describe("Widget look", () => {
   });
 
   it("applies title, accent, text colours, zoom, padding and custom CSS", () => {
-    const html = render({ label: "My CPU", accent: "#ff0000", textColor: "#123456", scale: 150, padding: "8", customCss: ":scope { outline: 1px solid red }" }, { skin: "synth" });
+    const html = render({ label: "My CPU", accent: "#ff0000", textColor: "#f0d0ff", scale: 150, padding: "8", customCss: ":scope { outline: 1px solid red }" }, { skin: "synth" });
     expect(html).toContain("My CPU");
     expect(html).not.toContain("Template title");
     expect(html).toContain("--w-accent:#ff0000");
-    expect(html).toContain("--w-fg:#123456");
+    expect(html).toContain("--w-fg:#f0d0ff");
     expect(html).toContain("zoom:1.5");
     expect(html).toContain("padding:5.33px");
     expect(html).toContain("@scope");
@@ -95,7 +113,7 @@ describe("Widget look", () => {
     expect(html).toContain("rgb(244, 244, 245)");
   });
 
-  it("marks a light card with data-mode and its status variables, darkens a failing accent, and leaves a dark card as it was (D3, D27)", () => {
+  it("marks a light card with data-mode and its status variables, darkens a failing accent, and gives a dark card the dark status set (D3, D27; docs/theming.md: every card carries the whole contract)", () => {
     const light = render({ surface: "matte-light" });
     expect(light).toContain('data-mode="light"');
     expect(light).toContain("--w-ok:#15803d");
@@ -105,7 +123,7 @@ describe("Widget look", () => {
     const dark = render({ surface: "glass" });
     expect(dark).not.toContain("data-mode");
     expect(dark).toContain("--w-accent:#34d399");
-    expect(dark).not.toContain("--w-ok");
+    expect(dark).toContain("--w-ok:#3CC97F");
   });
 
   it("hands the shell's status variables to a LedLadder on a light card only: a theme card on a dark page keeps the literals (G1)", () => {

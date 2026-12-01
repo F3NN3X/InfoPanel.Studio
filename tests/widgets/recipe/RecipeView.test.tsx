@@ -14,6 +14,9 @@ const draw = (recipe: Recipe, saved?: ModuleSettings, extra: Record<string, unkn
 /** The block types a markup draws (the root card is the shell: `data-recipe`). */
 const typesIn = (html: string): string[] => [...new Set([...html.matchAll(/data-recipe-block="([\w-]+)"/g)].map((m) => m[1]))];
 
+/** The markup under the card's own style: the card root carries the whole token contract (docs/theming.md), the status colours too. */
+const inner = (html: string): string => html.replace(/^<div style="[^"]*"/, "<div");
+
 describe("RecipeView", () => {
   it("draws every block type", () => {
     const seen = new Set<string>();
@@ -225,13 +228,13 @@ describe("RecipeView, Phase C", () => {
   });
 
   it("low is bad: warning at the warning level and under, critical at the critical level and under (G27)", () => {
-    const at = (v: string) => draw(cpuWith([{ type: "value", bind: { sensor: "system.ram.free" }, color: "thresholds", thresholds: { warn: 30, crit: 10, low: true } }]), undefined, { data: { "system.ram.free": v }, sample: false });
+    const at = (v: string) => inner(draw(cpuWith([{ type: "value", bind: { sensor: "system.ram.free" }, color: "thresholds", thresholds: { warn: 30, crit: 10, low: true } }]), undefined, { data: { "system.ram.free": v }, sample: false }));
     expect(at("34.4 %")).not.toContain("--w-warn");
     expect(at("30 %")).toContain("--w-warn");
     expect(at("10.5 %")).toContain("--w-warn");
     expect(at("10 %")).toContain("--w-crit");
     // high is bad, unchanged: from the levels up
-    const high = (v: string) => draw(cpuWith([{ type: "value", bind: { sensor: "system.ram.free" }, color: "thresholds", thresholds: { warn: 30, crit: 90 } }]), undefined, { data: { "system.ram.free": v }, sample: false });
+    const high = (v: string) => inner(draw(cpuWith([{ type: "value", bind: { sensor: "system.ram.free" }, color: "thresholds", thresholds: { warn: 30, crit: 90 } }]), undefined, { data: { "system.ram.free": v }, sample: false }));
     expect(high("20 %")).not.toContain("--w-warn");
     expect(high("30 %")).toContain("--w-warn");
   });
@@ -240,7 +243,7 @@ describe("RecipeView, Phase C", () => {
     const r = fixtureRecipe("cpu-card");
     r.root.children = [{ type: "value", bind: { sensor: "system.ram.free" }, color: "thresholds", thresholds: { warn: 95, crit: 10 } }];
     expect(r.format).toBe(1);
-    const at = (v: string) => draw(r, undefined, { data: { "system.ram.free": v }, sample: false });
+    const at = (v: string) => inner(draw(r, undefined, { data: { "system.ram.free": v }, sample: false }));
     expect(at("5 %")).not.toMatch(/--w-(warn|crit)/);
     expect(at("50 %")).toContain("--w-crit");
     expect(at("96 %")).toContain("--w-crit");
