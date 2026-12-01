@@ -1,5 +1,8 @@
 # Writing widgets for InfoPanel Studio
 
+For the whole path (built-in or package, layout, colour rules, the checks and the theme audit) see
+[docs/creating-a-widget.md](../docs/creating-a-widget.md).
+
 Widget packages are how anyone adds a widget to InfoPanel Studio: a folder with a `widget.json`, installed from a file, from
 Themely's Marketplace, or tested straight from your disk. This is the walkthrough; the reference is
 [docs/package-format.md](../docs/package-format.md), the SDK is `example/infopanel.d.ts` (a connector's is

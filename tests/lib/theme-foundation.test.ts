@@ -2,12 +2,12 @@
 // screen's colour tokens, and the order of precedence app → screen → page → widget → explicit override. Checked on the owner's own
 // screen (tests/fixtures/theming/my-default.json, Anime worn at the screen and on Page 8) and on each row of the order.
 import { readFileSync } from "node:fs";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { resolveStyle } from "@/lib/style-resolve";
 import { hexToHsl, resolveTheme } from "@/lib/theme";
 import type { ThemeLevels } from "@/lib/theme-model";
 import type { ModuleSettings } from "@/modules/types";
-import { samplePackSource, wearSamplePacks } from "../fixtures/packs/sample";
+import { forgetSamplePacks, samplePackSource, wearSamplePacks } from "../fixtures/packs/sample";
 
 const ANIME = "theme.f3nn3x.anime";
 const screen = JSON.parse(readFileSync("tests/fixtures/theming/my-default.json", "utf8")).profile;
@@ -21,6 +21,12 @@ beforeAll(async () => {
   registerUserLooks([ANIME]);
   await wearSamplePacks(["paper", "cyberspec"]);
   layers = (await import("@/looks/sample-cards")).lookLayers;
+});
+// the Node files share a worker's modules: take the packs off again, or a later file sees them registered (pack-wiring's "no Look
+// of the app is a pack" failed on the packs this file wore)
+afterAll(async () => {
+  forgetSamplePacks(["paper", "cyberspec"]);
+  (await import("@/looks/user-packs")).forgetUserPack(ANIME);
 });
 
 const resolve = (levels: ThemeLevels, own?: ModuleSettings, follow?: Parameters<typeof resolveStyle>[0]["follow"]) => resolveStyle({ levels, own, follow }).settings;

@@ -704,6 +704,10 @@ effect scripts** in Browse themes, or `PACK_SCRIPTS=off` on the server, turns ev
    ornaments, spines and text run out of room.
 5. **Every variant and level**: pick each variant in Quick changes, and set Effects to Full, Calm and Off, with lite mode and
    reduced motion too.
+6. **The theme audit**: `node tools/qa/theme-audit.mjs --themes <themes checkout> --looks <theme id> --jobs 8` reads every widget
+   at every size and view under the pack and each of its variants, with the QA page's overflow probe and theme check, and groups
+   what it finds in `summary.txt`. [Creating a theme](creating-a-theme.md#the-theme-audit) has its options and what its findings
+   usually mean.
 
 ## 14. Limits we hit and how we solved them
 

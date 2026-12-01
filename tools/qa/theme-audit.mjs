@@ -2,8 +2,9 @@
 // The theme audit (docs/theming.md): every widget on the Widget QA page under every Look the app can wear, and every page palette,
 // read with the page's own checks: the overflow probe (`issues`) and the adoption check (`flags`: colours that are not the Look's,
 // text outside a pack's fonts, pack decoration on chrome, and text that does not read on its ground: `contrast`). One scratch server
-// (DASHBOARD_DEBUG=1, the seeded fixture data) with every theme package of a themes checkout installed, and the scripted widgets of a
-// plugins checkout; then per Look (the built-in ones, each installed package and each of its variants) and per palette under Classic,
+// (DASHBOARD_DEBUG=1, the seeded fixture data) with every theme package of a themes checkout installed (and, with --plugins, the
+// widget packages of a plugins checkout: installed only, since the QA page draws the built-in widgets alone; a plugin is checked
+// under themes by the plugins repository's scripts/render.mjs); then per Look (the built-in ones, each installed package and each of its variants) and per palette under Classic,
 // `window.__qa.report()`. Needs `npm run build` and the debug ips-server.
 //   node tools/qa/theme-audit.mjs --themes ../infopanel-themes [--plugins ../infopanel-plugins] [--looks a,b] [--no-variants]
 //                                 [--no-palettes] [--spans 2x2,4x2] [--module a,b] [--jobs 8] [--out .cache/theme-audit] [--resume]
