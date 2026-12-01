@@ -41,7 +41,9 @@ A script runs in a QuickJS sandbox with no DOM, network or storage of its own. I
 `input`) that the app checks and draws with its own components, so every theme applies to it. `widget.css` styles it, scoped to
 its box: it may use `@container` queries (the box is a size container), `@keyframes`, and `@font-face` with a font from the
 package (`url("assets/x.woff2")`). Markup may carry a `style` attribute of layout and colour properties; anything that loads
-is dropped.
+is dropped. Every colour reads the card's token contract (`var(--w-fg)`, `var(--w-muted)`, `var(--w-card)`, `var(--w-accent)`, … :
+[docs/theming.md](../docs/theming.md)): the app paints the card, light under a light pack and dark under a dark one, and your view
+draws on it in its ink.
 
 ## Reading your own server
 

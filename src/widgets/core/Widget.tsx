@@ -136,8 +136,9 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
   // A see-through card (flat, outline: no colour of its own) is inked for the page under it, like the theme's card (docs/theming.md).
   const seeThrough = exportOf(surf) === null;
   // The theme's card on a light page draws the light status colours too (L56); a light card always does.
-  const onLightPage = usePageLight(ref, surf.tone === "theme" || seeThrough);
-  const tone = seeThrough ? (onLightPage ? "light" : "dark") : surf.tone;
+  const onLightPage = usePageLight(ref, surf.tone === "theme");
+  const onLightGround = usePageLight(ref, seeThrough, "page");
+  const tone = seeThrough ? (onLightGround ? "light" : "dark") : surf.tone;
   // A pack Look that sets its own `ok` has the ok tone draw it (L58); Classic and the sample Looks keep the accent.
   const packOk = !!packId && !!chrome?.ok;
   const skinCtx = useMemo(() => {
@@ -183,7 +184,7 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
   // Only the default accent darkens on a light card: an accent the user or the Look set is theirs (G1).
   const accentStyle = accentVars(resolveAccent(chrome?.accent || accent, sk, tone), chrome?.accent || accent ? undefined : tone);
   const lightCard = tone === "light" || (tone === "theme" && onLightPage);
-  const contract = contractVars(lightCard ? "light" : "dark", flatCard ?? (surf.tone === "theme" ? "hsl(var(--card))" : seeThrough ? "hsl(var(--background))" : mat.patch), accentStyle["--w-accent"]);
+  const contract = contractVars(lightCard ? "light" : "dark", seeThrough ? undefined : (flatCard ?? (surf.tone === "theme" ? "hsl(var(--card))" : mat.patch)), accentStyle["--w-accent"]);
   const rootStyle = {
     // The look's Corner radius, else the theme's (Theme › Shape & spacing, `--radius`), like panels.
     borderRadius: chrome?.radius ?? radius ?? "var(--radius, 1rem)",

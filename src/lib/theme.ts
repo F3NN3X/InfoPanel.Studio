@@ -338,10 +338,14 @@ export const cardMode = (card: string): "dark" | "light" => (Number.parseFloat(c
 /** The mode a theme draws in: light when its card is light. */
 export const themeMode = (tokens: ThemeTokens): "dark" | "light" => cardMode(tokens.card);
 
-/** Write a theme (+ corner radius) to the document root as CSS variables, and its mode as `data-mode`. */
+/** The mode the page itself draws in (`data-page-mode`): light when its background is light. A see-through card is inked for it. */
+export const pageMode = (tokens: ThemeTokens): "dark" | "light" => cardMode(tokens.background);
+
+/** Write a theme (+ corner radius) to the document root as CSS variables, its mode as `data-mode` and its page's as `data-page-mode`. */
 export function applyTheme(tokens: ThemeTokens, radius = 0.5): void {
   const root = document.documentElement;
   root.dataset.mode = themeMode(tokens);
+  root.dataset.pageMode = pageMode(tokens);
   for (const [key, value] of Object.entries(themeVars(tokens, radius))) {
     root.style.setProperty(key, value);
   }

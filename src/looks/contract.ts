@@ -55,12 +55,14 @@ export function accentOn(accent: string | undefined): string {
 
 /**
  * The rest of the contract on a card root, under what the tone, the Look and the look keys set: the card colour, its lines, the text
- * on the accent, the status colours of the tone (the dark set too), the series and `color-scheme`.
+ * on the accent, the status colours of the tone (the dark set too), the series and `color-scheme`. `card` undefined: a see-through card,
+ * which keeps the `--w-card` it inherits.
  */
-export function contractVars(tone: "dark" | "light", card: string, accent: string | undefined): CSSProperties {
+export function contractVars(tone: "dark" | "light", card: string | undefined, accent: string | undefined): CSSProperties {
   const status = tone === "light" ? STATUS_LIGHT : STATUS;
   return {
-    "--w-card": card,
+    // a see-through card (no colour of its own) inherits the one under it: its parent card's, else the page's (`:root` in index.css)
+    ...(card === undefined ? null : { "--w-card": card }),
     "--w-border": "color-mix(in oklab, var(--w-fg) 14%, transparent)",
     "--w-accent-on": accentOn(accent),
     "--w-ok": status.ok,
@@ -82,6 +84,8 @@ export function contractVars(tone: "dark" | "light", card: string, accent: strin
  * art under it is dark or scrimmed dark whatever the Look. Defined here once; a widget sets it on the part that sits on the art.
  */
 export const ON_ART = {
+  // what the text sits on: the art, dimmed or scrimmed dark (the checks read the ink's contrast against it)
+  "--w-card": "#18181b",
   "--w-fg": "#f4f4f5",
   "--w-muted": "#d4d4d8",
   "--w-faint": "#a1a1aa",

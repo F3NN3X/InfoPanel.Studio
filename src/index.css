@@ -419,6 +419,11 @@
 /* The look's Number glow (lib/effects/glow.ts): the widget shell and panels set data-wp-numglow to off, soft or strong
    (and --w-num-c for a colour). Every numeral under the scope takes it: HTML as a text-shadow, SVG text as a filter
    (which SVG text needs). The variables sit on the scope, so the nearest scope wins when they nest. */
+/* A see-through card inherits the --w-card of what it sits on (docs/theming.md); on the page itself that is the page's colour. */
+:root,
+[data-theme-scope] {
+  --w-card: hsl(var(--background));
+}
 /* The card's token contract as Tailwind colours (docs/theming.md): `text-w-fg`, `text-w-muted`, `bg-w-wash`, `border-w-border`, ...
    Inline, so each utility reads the variable on the element it styles (the card's), never :root's. Their own names, so theming the
    studio chrome (--ui-*) never recolours a widget. `w-hub` is the vinyl's centre: drawn art, not a surface. */

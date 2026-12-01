@@ -2,7 +2,7 @@
 // Screenshots of a whole screen under theme packages: every page of a stored screen (a config or screen file), drawn by the kiosk on a
 // scratch server, once per theme. For the theming checks (docs/theming.md): the before and after of a change to how Looks apply.
 //   node tools/theming/screen-shots.mjs --config <file.json> --themes <theme folder>,… [--plugins <infopanel-plugins checkout>]
-//                                       [--out dir] [--label name] [--dist dist]
+//                                       [--pages 1,7] [--out dir] [--label name] [--dist dist]
 // 1. The scratch server (tools/perf/scratch.mjs): this checkout's web build (--dist, default dist/; run `npm run build` first), the debug
 //    ips-server, the fake Data API for the sensors. Nothing of yours is touched.
 // 2. Each scripted widget the screen places (`plugin.<publisher>.<name>`) installed unpacked from --plugins (plugins/<name>), with a
@@ -23,12 +23,13 @@ import { startScratch } from "../perf/scratch.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 function args(argv) {
-  const o = { config: null, themes: [], plugins: null, out: path.join(ROOT, ".cache", "theming-shots"), label: "now", dist: path.join(ROOT, "dist") };
+  const o = { config: null, themes: [], pages: null, plugins: null, out: path.join(ROOT, ".cache", "theming-shots"), label: "now", dist: path.join(ROOT, "dist") };
   for (let i = 0; i < argv.length; i++) {
     const [k, v] = [argv[i], argv[i + 1]];
     if (k === "--config") o.config = path.resolve(v);
     else if (k === "--themes") o.themes = v.split(",").filter(Boolean).map((t) => path.resolve(t));
     else if (k === "--plugins") o.plugins = path.resolve(v);
+    else if (k === "--pages") o.pages = v.split(",").map(Number);
     else if (k === "--out") o.out = path.resolve(v);
     else if (k === "--label") o.label = v;
     else if (k === "--dist") o.dist = path.resolve(v);
@@ -173,6 +174,7 @@ try {
     mkdirSync(path.join(out, run.tag), { recursive: true });
     report.themes[run.tag] = [];
     for (const [i, pg] of run.screen.pages.entries()) {
+      if (opts.pages && !opts.pages.includes(i + 1)) continue;
       const page = await browser.newPage({ viewport: { width: run.screen.width, height: run.screen.height }, timezoneId: "UTC", locale: "en-US" });
       await page.route("http://127.0.0.1:3921/**", (r) => r.abort("connectionrefused"));
       await page.goto(`${base}/?kiosk=1&profile=${run.id}&page=${encodeURIComponent(pg.id)}`, { waitUntil: "domcontentloaded" });
@@ -186,7 +188,19 @@ try {
         [...document.querySelectorAll('[data-part="card"]')].map((el) => {
           const cs = getComputedStyle(el);
           const v = (n) => cs.getPropertyValue(n).trim();
-          return { mat: el.getAttribute("data-mat"), tone: el.getAttribute("data-tone"), look: el.getAttribute("data-look"), card: v("--w-card"), fg: v("--w-fg"), muted: v("--w-muted") };
+          // the contract's colours as the browser resolves them on the card, and their contrast (docs/theming.md)
+          const probe = document.createElement("span");
+          probe.style.cssText = "position:absolute;visibility:hidden;background:var(--w-card);color:var(--w-fg);border:1px solid var(--w-muted)";
+          el.append(probe);
+          const p = getComputedStyle(probe);
+          const rgb = (s) => (s.match(/[\d.]+/g) ?? []).map(Number);
+          const flat = (c, under) => (c.length > 3 && c[3] < 1 ? c.slice(0, 3).map((x, i) => x * c[3] + under[i] * (1 - c[3])) : c.slice(0, 3));
+          const lum = (c) => { const [r, g, b] = c.map((x) => ((x /= 255) <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+          const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100; };
+          const bg = flat(rgb(p.backgroundColor), [0, 0, 0]);
+          const out = { module: el.closest("[data-zone-id]")?.getAttribute("data-zone-id") ?? "", mat: el.getAttribute("data-mat"), tone: el.getAttribute("data-tone"), look: el.getAttribute("data-look"), card: v("--w-card"), fg: v("--w-fg"), muted: v("--w-muted"), fgRatio: ratio(flat(rgb(p.color), bg), bg), mutedRatio: ratio(flat(rgb(p.borderTopColor), bg), bg) };
+          probe.remove();
+          return out;
         }),
       );
       report.themes[run.tag].push({ page: pg.name, shot: path.relative(out, shot), cards });

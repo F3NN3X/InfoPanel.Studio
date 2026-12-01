@@ -61,7 +61,9 @@ export default function widget(sdk) {
 - `reads` lists the sensor key prefixes you need (at most 16); `render` gets the readings under them and the option values.
 - `settings` are the options people change in the studio's Content tab: `boolean`, `number`, `text` or `select`, at most 16.
 - Studio draws the card around `render` (title, theme, pack), as for a built-in widget. The SDK's `Ring`, `Num`, `Bar`, `Icon`
-  and `Empty` draw in the theme's look; `sdk.format(reading)` writes a reading with its unit.
+  and `Empty` draw in the theme's look; `sdk.format(reading)` writes a reading with its unit. Anything you colour yourself reads
+  the card's token contract (`var(--w-fg)`, `var(--w-muted)`, `var(--w-card)`, … : [theming.md](theming.md)), never a fixed colour,
+  so a light pack gives your widget a light card with dark text.
 
 Studio checks what your function returns before it registers anything: a wrong shape, or a function that throws, draws "Widget
 not available" with the reason. If `render` throws while it draws, only your widget's zone shows the error.
