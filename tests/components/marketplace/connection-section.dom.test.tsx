@@ -71,6 +71,22 @@ describe("the Connection section", () => {
     expect(document.body.textContent).not.toContain("secret-uuid");
   });
 
+  it("saves a sign-in file's connection with nothing typed, at the file's one origin", async () => {
+    const file = { file: { path: "~/.claude/.credentials.json", origin: "https://api.anthropic.com", headers: { Authorization: "Bearer {/claudeAiOauth/accessToken}" } } };
+    const calls = server({ min: 1, auth: "none", address: "origin", types: [{ id: "claude", label: "Claude", auth: file, test: ["api/oauth/usage"] }] });
+    await refreshPackages();
+    const onChange = vi.fn();
+    render(<ConnectionSection pkg={PKG} value={undefined} onChange={onChange} />);
+    fireEvent.change(await screen.findByRole("combobox", { name: "Connection" }), { target: { value: "+new" } });
+    expect(screen.queryByLabelText("Address")).toBeNull();
+    const save = screen.getByRole("button", { name: "Save and test" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(false);
+    fireEvent.click(save);
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("c1"));
+    const sent = JSON.parse(calls.find((c) => c.url === "/api/connections" && c.method === "POST")!.body!);
+    expect(sent).toMatchObject({ package: PKG, type: "claude", address: "https://api.anthropic.com" });
+  });
+
   it("keeps a saved key unless it is replaced or removed", async () => {
     const saved = [{ id: "c1", package: PKG, type: null, name: "Lab", address: "https://10.0.0.5:8006", username: "root@pam!studio", ownCertificate: false, hasCredential: true }];
     const calls = server(SOURCES, saved);

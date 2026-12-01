@@ -41,8 +41,8 @@ const ADD_BUTTON = 'button[aria-label="Add widget"]';
 
 /**
  * The left panel's frame: the Layers body under a header with Add widget, which opens the picker (`add`) as a popover over the
- * canvas. The picker stays open while the canvas is worked on (a tile drags onto it), so a click outside does not close it:
- * its Close, the button again or Esc do. A grid page's and a Free page's share it; `tab` "add" means the picker is open.
+ * canvas. A press outside it closes it, as do its Close, the button again and Esc; a tile dragged from it onto the canvas
+ * starts inside, so the picker stays open through the drop. A grid page's and a Free page's share it; `tab` "add" means the picker is open.
  */
 export function LeftPanelFrame({ tab, onTab, width, onCollapse, add, children }: Pick<DesignLeftPanelProps, "tab" | "onTab" | "width" | "onCollapse"> & { add: ReactNode; children: ReactNode }) {
   const open = tab === "add";
@@ -68,6 +68,18 @@ export function LeftPanelFrame({ tab, onTab, width, onCollapse, add, children }:
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+  // A press outside the picker closes it: not on the Add widget button (it toggles), nor in a menu or dialog opened over it.
+  const popover = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (!t || popover.current?.contains(t) || t.closest(`${ADD_BUTTON}, [role=dialog], [role=menu], [role=listbox], [data-radix-popper-content-wrapper]`)) return;
+      latest.current.onTab("layers");
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
   }, [open]);
   const toggle = () => {
     if (open) {
@@ -111,6 +123,7 @@ export function LeftPanelFrame({ tab, onTab, width, onCollapse, add, children }:
       {children}
       {open && (
         <section
+          ref={popover}
           id="add-widget-popover"
           data-add-popover=""
           aria-label="Add widget"
