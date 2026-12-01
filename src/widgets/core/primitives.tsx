@@ -2,6 +2,7 @@
 // Text and track colours come from the shell's --w-* variables (decision 5); labels, alignment and gaps follow
 // the standard look's --wp-* variables, with the primitive's own value as the fallback.
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { ON_ART } from "@/looks/contract";
 import { GLIDE_MS, RING_GAP, RING_T, RING_TRACK } from "@/looks/data-viz";
 import { MotionText } from "@/looks/motion-render";
 import { ScriptSignalsCtx } from "@/looks/pack-script/signal-ctx";
@@ -1035,7 +1036,7 @@ export function RangeBar({ from, to, horizontal }: { from: number; to: number; h
   );
 }
 export const Dot = ({ ok, className = "" }: { ok?: boolean; className?: string }) => (
-  <span data-part="status" className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${className}`} style={{ background: ok ? "#4ade80" : "#52525b", boxShadow: ok ? "0 0 6px #4ade80" : "none" }} />
+  <span data-part="status" className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${className}`} style={{ background: ok ? "var(--w-ok)" : "var(--w-faint)", boxShadow: ok ? "0 0 6px var(--w-ok)" : "none" }} />
 );
 export const Chip = ({ children, className = "", state }: { children?: ReactNode; className?: string; /** The chip's reading, where a Look draws chips as slabs by state. */ state?: Tone }) => (
   <span data-part="chip" {...slabAttrs(useSkin(), "chip", state)} className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-[color:var(--w-track)] px-1.5 py-0.5 text-micro font-medium text-[color:var(--w-fg)] ${className}`}>{children}</span>
@@ -1086,9 +1087,9 @@ export function LegendRow({ color, label, value, className = "text-small", tag }
     </div>
   );
 }
-/** A dark frosted pill for overlays on artwork: a chip, so a pack's badge style reaches it (`data-part="chip"`). */
+/** A dark frosted pill for overlays on artwork: a chip, so a pack's badge style reaches it (`data-part="chip"`). Its plate is the art's (theme-ok), its text the on-art ink. */
 export const GlassPill = ({ children, className = "" }: { children?: ReactNode; className?: string }) => (
-  <span data-part="chip" {...slabAttrs(useSkin(), "chip")} className={`inline-flex shrink-0 items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1 text-micro font-medium text-zinc-100 ring-1 ring-white/10 backdrop-blur-[min(12px,var(--wp-blur-cap,12px))] ${className}`} data-wp-inner-blur="">{children}</span>
+  <span data-part="chip" data-theme-ok="a plate over the art" {...slabAttrs(useSkin(), "chip")} style={ON_ART} className={`inline-flex shrink-0 items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1 text-micro font-medium text-w-fg ring-1 ring-w-border backdrop-blur-[min(12px,var(--wp-blur-cap,12px))] ${className}`} data-wp-inner-blur="">{children}</span>
 );
 /** Set by the QA page (`widget-qa/Frame.tsx`): `Empty` then marks itself `data-wp-empty`, so its parity check can tell an empty state from content. Elsewhere the markup stays as it is. */
 export const MarkEmptyCtx = createContext(false);
@@ -1128,7 +1129,7 @@ export function Num({ children, className = "", style, weight = 700, ipKey: key,
   );
 }
 // Status pill: state 'ok' | 'warn' | 'crit' | 'off' — filled dot for live states, hollow dot for off.
-const PILL: Record<string, string> = { ok: STATE.ok, warn: STATE.warn, crit: STATE.crit, off: "#a1a1aa" };
+const PILL: Record<string, string> = { ok: STATE.ok, warn: STATE.warn, crit: STATE.crit, off: "var(--w-faint)" };
 export function Pill({ state = "ok", children, className = "" }: { state?: Tone | "off"; children?: ReactNode; className?: string }) {
   const c = PILL[state] ?? PILL.off;
   const slab = slabAttrs(useSkin(), "chip", state === "off" ? undefined : state);

@@ -7,7 +7,7 @@ const ACCENT: Record<Accent, string> = { 1: TONES.ok, 2: hue(55), 3: hue(-70) };
 const accentOf = (sk: Pick<SkinContext, "series">, a: Accent): string => (a === 1 ? ACCENT[1] : seriesColour(sk, a, ACCENT[a]));
 
 /** The inner ring's colour by temperature: yellow, then the warn and crit tones. */
-const heatOf = (c: number): string => (c >= 80 ? TONES.crit : c >= 60 ? TONES.warn : "#FFD60A");
+const heatOf = (c: number): string => (c >= 80 ? TONES.crit : c >= 60 ? TONES.warn : "var(--w-accent)");
 
 const caption = (color: string, px: number): CSSProperties => ({ color, fontSize: px, fontWeight: 700, letterSpacing: "0.05em", lineHeight: 1.1 });
 const quiet = (px: number): CSSProperties => ({ color: "var(--w-muted)", fontSize: px, lineHeight: 1.1 });

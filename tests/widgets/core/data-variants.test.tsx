@@ -71,7 +71,7 @@ describe("spike shapes", () => {
 
 describe("fader knob shapes", () => {
   const knob = (tokens: Partial<SkinTokens>, vertical = false) =>
-    under(tokens, <MixFader value={40} color="red" segs={8} mode="bar" vertical={vertical} onChange={() => {}} />).match(/class="[^"]*bg-white[^"]*"/)?.[0] ?? "";
+    under(tokens, <MixFader value={40} color="red" segs={8} mode="bar" vertical={vertical} onChange={() => {}} />).match(/class="[^"]*bg-w-fg[^"]*"/)?.[0] ?? "";
   it("keeps the pill, and draws a bar, a square or a notch", () => {
     expect(knob({})).toContain("rounded-full");
     expect(knob({ knob: "bar" })).not.toContain("rounded-full");

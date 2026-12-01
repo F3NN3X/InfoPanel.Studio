@@ -132,7 +132,7 @@ export default function MenuBar(p: MenuBarProps) {
             </div>
             {/* the detail needs the bar (~44px) plus its own ~110px; shorter zones keep just the selected tab */}
             {it && detailKey && h >= 160 && (
-              <div className="flex min-h-0 flex-1 flex-col gap-2 rounded-10 border border-[color:var(--w-track)] bg-black/25 p-3 shadow-[0_8px_24px_-12px_rgba(0,0,0,.5)]">
+              <div className="flex min-h-0 flex-1 flex-col gap-2 rounded-10 border border-[color:var(--w-track)] bg-w-wash-2 p-3 shadow-[0_8px_24px_-12px_rgba(0,0,0,.5)]">
                 <div className="flex items-baseline justify-between gap-3">
                   <b className="text-sm font-semibold">{it.k}</b>
                   <span className="text-stat font-bold leading-none tabular-nums" style={{ ...numFont(sk) }}>

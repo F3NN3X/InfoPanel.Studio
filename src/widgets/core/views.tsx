@@ -1,6 +1,7 @@
 // Shared layouts: CompactView (tile / strip / column), StudioView (variant="studio") and the per-skin headers.
 // Text and track colours come from the shell's --w-* variables; label case follows the look (`--wp-label-case`).
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { ON_ART } from "@/looks/contract";
 import { labelStyle } from "@/components/widget-style";
 import { MotionText } from "@/looks/motion-render";
 import { clamp, fmt } from "./data";
@@ -62,13 +63,13 @@ export function CompactView({ c, shape, w, h, icon }: { c: Compact; shape: Shape
   // Over a cover image the text sits on a black scrim, so it stays light on every surface.
   if (c.img && shape !== "strip")
     return (
-      <div className="absolute inset-0 text-zinc-100">
+      <div className="absolute inset-0" style={ON_ART}>
         <Img src={c.img} icon={c.icon ?? icon} className="absolute inset-0 h-full w-full" />
         <div className="absolute inset-0" style={{ background: "linear-gradient(to top, rgb(0 0 0 / 0.78) 0, rgb(0 0 0 / 0.55) 45%, transparent 85%)" }} />
         <div className="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 p-3">
           <span {...c.ip} className="line-clamp-2 text-sm font-semibold leading-tight">{val}</span>
-          {c.sub && <span className="truncate text-micro text-zinc-300">{c.sub}</span>}
-          {c.viz ? <div className="mt-1.5">{c.viz("h-6")}</div> : Number.isFinite(c.pct) && <Bar value={c.pct!} className="mt-1.5 h-1" track="bg-white/20" />}
+          {c.sub && <span className="truncate text-micro text-w-muted">{c.sub}</span>}
+          {c.viz ? <div className="mt-1.5">{c.viz("h-6")}</div> : Number.isFinite(c.pct) && <Bar value={c.pct!} className="mt-1.5 h-1" track="bg-w-track" />}
         </div>
       </div>
     );
@@ -165,7 +166,7 @@ export function StudioView({ c, w, h, icon }: { c: Studio; w: number; h: number;
   const toneC = c.t && c.t !== "ok" ? TONES[c.t] : undefined;
   const label = (className = "") => (c.label || c.right || c.live != null) && (
     <div className={`flex min-w-0 shrink-0 items-center gap-1.5 text-micro uppercase tracking-[0.06em] text-[color:var(--w-muted)] ${className}`} style={{ ...mono, ...labelStyle() }}>
-      {c.live != null && <span className="h-1.25 w-1.25 shrink-0 rounded-full" style={{ background: c.live ? "oklch(0.75 0.15 150)" : "#52525b" }} />}
+      {c.live != null && <span className="h-1.25 w-1.25 shrink-0 rounded-full" style={{ background: c.live ? "var(--w-ok)" : "var(--w-faint)" }} />}
       {c.label && <span data-part="label" className="truncate"><MotionText part="label">{c.label}</MotionText></span>}
       {c.right && <span className="ml-auto shrink-0 normal-case tracking-normal text-[color:var(--w-muted)]">{c.right}</span>}
     </div>
@@ -257,7 +258,7 @@ export function StudioView({ c, w, h, icon }: { c: Studio; w: number; h: number;
             <div key={i} className="flex min-w-0 flex-col gap-0.75">
               <div className="flex min-w-0 items-baseline justify-between gap-2 text-micro">
                 <span className="flex min-w-0 items-center gap-1.5 font-medium">
-                  {r.dot != null && <span className="h-1.25 w-1.25 shrink-0 rounded-full" style={{ background: r.dot ? "oklch(0.75 0.15 150)" : "#52525b" }} />}
+                  {r.dot != null && <span className="h-1.25 w-1.25 shrink-0 rounded-full" style={{ background: r.dot ? "var(--w-ok)" : "var(--w-faint)" }} />}
                   <span className="truncate">{r.n}</span>
                 </span>
                 <span className="min-w-0 truncate tabular-nums text-[color:var(--w-muted)]">{r.v}</span>
@@ -355,7 +356,7 @@ function useTuiRightFits(on: boolean) {
 /** The most space under a section header the look's gap may add. */
 export const HEADER_GAP_MAX = 12;
 
-export function SkinHeader({ kind, title: text, icon, right, bleed, bg = "#0b0b0d", w }: SkinHeaderProps) {
+export function SkinHeader({ kind, title: text, icon, right, bleed, bg = "var(--w-card)", w }: SkinHeaderProps) {
   const sk = useSkin();
   // The title decodes when it arrives on a pack with motion (`MotionText`; the plain text otherwise); its length and fit read the text itself.
   const title = <MotionText part="label">{text}</MotionText>;
@@ -370,9 +371,9 @@ export function SkinHeader({ kind, title: text, icon, right, bleed, bg = "#0b0b0
     return (
       <>
         <div ref={tuiRight.leftRef} data-part="header" {...slab} className="absolute left-3 top-1.25 z-10 flex max-w-[70%] -translate-y-1/2 items-center px-1 text-[11px] leading-none" style={{ background: bg }}>
-          <span style={{ color: mix(55, "#52525b") }}>┐</span>
+          <span style={{ color: mix(55, "var(--w-faint)") }}>┐</span>
           <span className="truncate px-0.5 font-semibold lowercase text-[color:var(--w-accent)]" style={{ textTransform: "var(--wp-label-case, lowercase)" as CSSProperties["textTransform"] }}>{title}</span>
-          <span style={{ color: mix(55, "#52525b") }}>┌</span>
+          <span style={{ color: mix(55, "var(--w-faint)") }}>┌</span>
         </div>
         {right && tuiRight.fits && <div ref={tuiRight.rightRef} className="absolute right-3 top-1.25 z-10 flex -translate-y-1/2 items-center gap-1 px-1 text-micro leading-none text-[color:var(--w-muted)]" style={{ background: bg }}>{right}</div>}
       </>
@@ -421,7 +422,7 @@ export function SkinHeader({ kind, title: text, icon, right, bleed, bg = "#0b0b0
     return (
       <header data-part="header" {...slab} className={`${base} mb-2.5 gap-2 text-[13px] font-medium`} style={{ color: mix(55, "var(--w-fg)"), ...st("none") }}>
         {icon && (
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full" style={{ background: mix(28, "#1b1b1f") }}>
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full" style={{ background: mix(28, "var(--w-card)") }}>
             <Icon name={icon} fill className="text-head" />
           </span>
         )}
@@ -501,7 +502,7 @@ export function SkinHeader({ kind, title: text, icon, right, bleed, bg = "#0b0b0
   if (kind === "brutal")
     return (
       <header data-part="header" {...slab} className={`${base} -mx-0.5 -mt-0.5 mb-3 gap-2`} style={st("uppercase")}>
-        <span className="truncate bg-[var(--w-accent)] px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-black">{title}</span>
+        <span className="truncate bg-[var(--w-accent)] px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-w-accent-on">{title}</span>
         {r}
       </header>
     );

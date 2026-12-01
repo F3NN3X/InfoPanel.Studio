@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { ON_ART_SHADOWED } from "@/looks/contract";
 import { Widget, GlassPill, shell, get, num, fmt, has, Img, Icon, Bar, Ring, Dot, MediaProgress, KenBurns, Logo, useIpTag, type ShellProps } from "../kit";
 import type { ModuleSettings } from "@/modules/types";
 import { sizeTierOf } from "@/modules/setting-readers";
@@ -10,7 +10,7 @@ import { meta } from "./meta";
 export { meta };
 
 // Everything here sits on artwork behind a dark scrim, so the text stays light on every surface.
-const ON_ART = { color: "#f4f4f5", textShadow: "0 1px 3px rgba(0,0,0,0.55)", "--w-fg": "#f4f4f5", "--w-muted": "#d4d4d8", "--w-faint": "#a1a1aa", "--w-track": "rgba(255,255,255,0.15)" } as CSSProperties;
+const ON_ART = ON_ART_SHADOWED;
 
 /** A playtime sensor ("263.3999… hrs") as "263.4 h"; other text passes through. */
 export const hoursText = (v: string): string => {
@@ -146,8 +146,8 @@ export default function GameSpotlight(p: GameSpotlightProps) {
           return (
             <div className="relative flex h-full items-center gap-4 overflow-hidden px-4" style={ON_ART}>
               <KenBurns src={banner} on={motion} className="opacity-45" />
-              <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/60 to-black/20" />
-              <Img src={icon} icon="stadia_controller" className="relative aspect-square h-[58%] shrink-0 rounded-xl ring-1 ring-white/15" />
+              <div data-theme-ok="scrim over the art" className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/60 to-black/20" />
+              <Img src={icon} icon="stadia_controller" className="relative aspect-square h-[58%] shrink-0 rounded-xl ring-1 ring-w-border" />
               <div className="relative flex min-w-0 flex-1 flex-col gap-1">
                 <span className="flex items-center gap-1.5 text-micro font-medium uppercase tracking-[0.12em] text-[color:var(--w-muted)]">
                   <Dot ok />
@@ -181,9 +181,9 @@ export default function GameSpotlight(p: GameSpotlightProps) {
           return (
             <div className={`relative flex h-full overflow-hidden ${tall ? "flex-col" : "flex-row"}`} style={ON_ART}>
               <KenBurns src={banner} on={false} className="scale-110 opacity-60 blur-2xl" />
-              <div className="absolute inset-0 bg-black/55" />
+              <div data-theme-ok="scrim over the art" className="absolute inset-0 bg-black/55" />
               <div className={`relative p-3 ${tall ? "min-h-0 flex-1" : "h-full shrink-0"}`}>
-                <Img src={poster} icon="image" className={`h-full rounded-xl object-cover shadow-2xl ring-1 ring-white/10 ${tall ? "w-full" : "aspect-[2/3]"}`} />
+                <Img src={poster} icon="image" className={`h-full rounded-xl object-cover shadow-2xl ring-1 ring-w-border ${tall ? "w-full" : "aspect-[2/3]"}`} />
               </div>
               <div className={`relative flex min-w-0 flex-col gap-3 ${tall ? "shrink-0 p-3 pt-0" : "flex-1 justify-between p-4 pl-1"}`}>
                 <div className="flex flex-col gap-1">
@@ -206,7 +206,7 @@ export default function GameSpotlight(p: GameSpotlightProps) {
                         {fmt(un)}/{fmt(tot)}
                       </span>
                     </div>
-                    <Bar value={ach} className="h-1.5" track="bg-white/15" />
+                    <Bar value={ach} className="h-1.5" track="bg-w-track" />
                   </div>
                 )}
               </div>
@@ -217,7 +217,7 @@ export default function GameSpotlight(p: GameSpotlightProps) {
           return (
             <div className="relative flex h-full min-w-0 flex-col items-center justify-center gap-1.5 overflow-hidden p-2 text-center" style={ON_ART}>
               <KenBurns src={banner} on={motion} className="opacity-60" />
-              <div className="absolute inset-0 bg-black/55" />
+              <div data-theme-ok="scrim over the art" className="absolute inset-0 bg-black/55" />
               <Logo src={logo} name={game} size="text-sm" className="relative mx-auto max-h-[55%] max-w-full !object-center text-center" />
               {h >= 56 && (
                 <span className="relative flex max-w-full items-center gap-1.5 text-micro text-[color:var(--w-fg)]">
@@ -263,7 +263,7 @@ export default function GameSpotlight(p: GameSpotlightProps) {
               <div className="mt-auto flex flex-col gap-3">
                 <Logo src={logo} name={game} size={big} ip={tag(logo ? steam("SteamAPI-Profile.game_logo_url") : undefined, { kind: "image" })} className={`${h > 220 ? "max-h-24" : "max-h-14"} max-w-[65%]`} />
                 {lay === "combo" && has(track) ? (
-                  <div className="flex max-w-md items-center gap-3 rounded-2xl bg-black/45 p-2.5 ring-1 ring-white/10 backdrop-blur-[min(24px,var(--wp-blur-cap,24px))]" data-wp-inner-blur="">
+                  <div data-theme-ok="plate over the art" className="flex max-w-md items-center gap-3 rounded-2xl bg-black/45 p-2.5 ring-1 ring-w-border backdrop-blur-[min(24px,var(--wp-blur-cap,24px))]" data-wp-inner-blur="">
                     <Img src={widgetImage(get(d, `${ms}.cover-art`))} icon="music_note" className="h-10 w-10 shrink-0 rounded-lg" />
                     <div className="flex min-w-0 flex-1 flex-col gap-1">
                       <span className="truncate text-xs font-semibold">{track}</span>
@@ -292,12 +292,12 @@ export default function GameSpotlight(p: GameSpotlightProps) {
                         <div className="ml-auto flex min-w-37.5 max-w-55 flex-1 flex-col gap-1">
                           <div className="flex justify-between text-micro">
                             <span className="flex items-center gap-1 text-[color:var(--w-faint)]">
-                              <Icon name="trophy" className="text-sm text-amber-300" />
+                              <Icon name="trophy" className="text-sm text-w-warn" />
                               {achOf("latest-achievement")}
                             </span>
                             <span {...tag(steam("SteamAPI-Achievements.current-achievements"), { decimals: 0, unit: "%" })} className="shrink-0 tabular-nums text-[color:var(--w-fg)]">{fmt(ach)}%</span>
                           </div>
-                          <Bar value={ach} className="h-1.5" track="bg-white/15" />
+                          <Bar value={ach} className="h-1.5" track="bg-w-track" />
                         </div>
                       )}
                     </div>

@@ -1061,14 +1061,26 @@ exports[`WebPage > files its rows as drawn 1`] = `
   "Data (disabled)": [],
   "Style": [
     {
+      "Theme": [
+        "lookId",
+      ],
+    },
+    {
       "Colors": [
         "accent",
+        "textColor",
+        "mutedColor",
       ],
     },
     {
       "Shape & spacing": [
         "scale",
         "radius",
+      ],
+    },
+    {
+      "Surface & effects": [
+        "surface",
       ],
     },
     {

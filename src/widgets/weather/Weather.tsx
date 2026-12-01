@@ -210,7 +210,7 @@ function Current(p: WeatherProps) {
                       </div>
                     )}
                     {showLo && <span className="text-micro tabular-nums text-[color:var(--w-muted)]">{fmt(toUnitOf(f.lo), 0)}°</span>}
-                    {showRain && f.rain > 0 && <span className="whitespace-nowrap text-micro tabular-nums text-sky-300">{`${f.rain} mm`}</span>}
+                    {showRain && f.rain > 0 && <span className="whitespace-nowrap text-micro tabular-nums text-w-accent">{`${f.rain} mm`}</span>}
                   </div>
                 ))}
               </div>

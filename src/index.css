@@ -419,12 +419,30 @@
 /* The look's Number glow (lib/effects/glow.ts): the widget shell and panels set data-wp-numglow to off, soft or strong
    (and --w-num-c for a colour). Every numeral under the scope takes it: HTML as a text-shadow, SVG text as a filter
    (which SVG text needs). The variables sit on the scope, so the nearest scope wins when they nest. */
-/* Widget surfaces and ink that skins do not paint themselves. Their own tokens, so theming the studio chrome (--ui-*) never recolours a widget. */
+/* The card's token contract as Tailwind colours (docs/theming.md): `text-w-fg`, `text-w-muted`, `bg-w-wash`, `border-w-border`, ...
+   Inline, so each utility reads the variable on the element it styles (the card's), never :root's. Their own names, so theming the
+   studio chrome (--ui-*) never recolours a widget. `w-hub` is the vinyl's centre: drawn art, not a surface. */
+@theme inline {
+  --color-w-card: var(--w-card);
+  --color-w-fg: var(--w-fg);
+  --color-w-muted: var(--w-muted);
+  --color-w-faint: var(--w-faint);
+  --color-w-accent: var(--w-accent);
+  --color-w-accent-on: var(--w-accent-on);
+  --color-w-track: var(--w-track);
+  --color-w-border: var(--w-border);
+  --color-w-ok: var(--w-ok);
+  --color-w-warn: var(--w-warn);
+  --color-w-crit: var(--w-crit);
+  /* a faint and a stronger wash of the card's own ink: a panel, a well, a hovered row on any card, light or dark */
+  --color-w-wash: color-mix(in oklab, var(--w-fg) 6%, transparent);
+  --color-w-wash-2: color-mix(in oklab, var(--w-fg) 11%, transparent);
+  --color-w-ink: var(--w-accent-on);
+  --color-w-osd: color-mix(in oklab, var(--w-card) 92%, var(--w-fg));
+  --color-w-badge: var(--w-card);
+}
 @theme {
-  --color-w-ink: #0c0c0e;
   --color-w-hub: #0c0c0e;
-  --color-w-osd: #17171b;
-  --color-w-badge: #141418;
 }
 [data-wp-numglow="soft"] {
   --w-num-glow: 0 0 3px var(--w-num-c, var(--w-accent)), 0 0 12px var(--w-num-c, var(--w-accent));

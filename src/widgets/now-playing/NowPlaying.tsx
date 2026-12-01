@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { ON_ART } from "@/looks/contract";
 import { makeSurfacePalette, type ModernStyle } from "@/looks/materials";
 import type { ModuleSettings } from "@/modules/types";
 import { Widget, shell, has, Img, Chip, MediaProgress, roomy, scaleX, type MediaProgressMode, type ShellProps } from "../kit";
@@ -30,12 +31,12 @@ function Vinyl({ art, playing, className = "" }: { art?: string; playing: boolea
     <div className={`relative aspect-square shrink-0 ${className}`}>
       <div className={`absolute inset-0 rounded-full ${playing ? "animate-spin" : ""}`} style={{ animationDuration: "3.2s", background: "repeating-radial-gradient(circle at 50% 50%, #0b0b0d 0 1.5px, #1a1a1e 1.5px 3px)", boxShadow: "0 10px 30px -8px rgba(0,0,0,.8), inset 0 0 0 1px rgba(255,255,255,.06)" }}>
         <div className="absolute inset-0 rounded-full" style={{ background: "conic-gradient(from 30deg, transparent 0 20%, rgba(255,255,255,.08) 25%, transparent 32% 70%, rgba(255,255,255,.06) 75%, transparent 82%)" }} />
-        <div className="absolute inset-[31%] overflow-hidden rounded-full ring-2 ring-black/60">
+        <div className="absolute inset-[31%] overflow-hidden rounded-full ring-2 ring-black/60" data-theme-ok="the vinyl's label ring">
           <Img src={art} icon="album" className="h-full w-full" />
         </div>
         <div className="absolute left-1/2 top-1/2 h-[5%] w-[5%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-w-hub" />
       </div>
-      <div className="absolute -right-[4%] top-[2%] h-[62%] w-[3%] origin-top rounded-full bg-gradient-to-b from-zinc-300 to-zinc-500 transition-transform duration-700" style={{ transform: `rotate(${playing ? 24 : 8}deg)` }} />
+      <div data-theme-ok="the tonearm" className="absolute -right-[4%] top-[2%] h-[62%] w-[3%] origin-top rounded-full bg-gradient-to-b from-zinc-300 to-zinc-500 transition-transform duration-700" style={{ transform: `rotate(${playing ? 24 : 8}deg)` }} />
     </div>
   );
 }
@@ -106,7 +107,10 @@ export default function NowPlaying(p: NowPlayingProps) {
   const surfaceName = String(p.look?.surface ?? p.surface ?? "glass");
   const palette = artTint && TINTABLE.includes(surfaceName) ? makeSurfacePalette(surfaceName as ModernStyle, artTint) : null;
   const sh = shell(p);
-  const style: CSSProperties | undefined = palette ? { ...sh.style, ...tintedCardVars(surfaceName, p.look, palette) } : sh.style;
+  // over the dimmed cover art the text takes the on-art ink (docs/theming.md), whatever the card under it
+  const onArt = p.artBackground === true && !!cover;
+  const tinted: CSSProperties | undefined = palette ? { ...sh.style, ...tintedCardVars(surfaceName, p.look, palette) } : sh.style;
+  const style: CSSProperties | undefined = onArt ? { ...tinted, ...ON_ART } : tinted;
   const backdrop =
     p.artBackground && cover ? (
       <div
@@ -125,24 +129,24 @@ export default function NowPlaying(p: NowPlayingProps) {
         <span>-{m.remaining}</span>
       </div>
     );
-  const vizBlock = (h: string, onImage = false) => (
+  const vizBlock = (h: string) => (
     <div className="flex min-w-0 flex-col gap-1">
       {miniViz(h)}
       {p.showTimeline !== false && (
-        <div className={`h-px w-full ${onImage ? "bg-white/10" : "bg-[color:var(--w-track)]"}`}>
-          <div className={`h-full w-full transition-transform duration-500 ${onImage ? "bg-white/50" : "bg-[color:var(--w-muted)]"}`} style={scaleX(pct)} />
+        <div className={`h-px w-full bg-w-track`}>
+          <div className={`h-full w-full transition-transform duration-500 bg-w-muted`} style={scaleX(pct)} />
         </div>
       )}
-      {times(onImage ? "text-zinc-300" : "text-[color:var(--w-muted)]")}
+      {times("text-w-muted")}
     </div>
   );
-  const waveBlock = (h: string, onImage = false) =>
+  const waveBlock = (h: string) =>
     !showProgress ? null : viz ? (
-      vizBlock(h, onImage)
+      vizBlock(h)
     ) : (
       <div className="flex flex-col gap-1">
         {media("wave")}
-        {times(onImage ? "text-zinc-300" : "text-[color:var(--w-muted)]")}
+        {times("text-w-muted")}
       </div>
     );
   return (
@@ -167,10 +171,10 @@ export default function NowPlaying(p: NowPlayingProps) {
     >
       {({ size, w, h, outerW, outerH }) => {
         // The title takes two lines before it is cut short.
-        const text = (big: string, onImage = false) => (
+        const text = (big: string) => (
           <div className="flex min-w-0 flex-col">
-            <span className={`${big} line-clamp-2 break-words font-semibold leading-tight ${onImage ? "text-white" : ""}`}>{m.track || "—"}</span>
-            <span className={`truncate text-xs ${onImage ? "text-zinc-300" : "text-[color:var(--w-muted)]"}`}>
+            <span className={`${big} line-clamp-2 break-words font-semibold leading-tight`}>{m.track || "—"}</span>
+            <span className={`truncate text-xs text-w-muted`}>
               {has(m.artist) ? m.artist : ""}
               {size === "lg" && has(m.album) ? ` · ${m.album}` : ""}
             </span>
@@ -187,7 +191,7 @@ export default function NowPlaying(p: NowPlayingProps) {
         const lay = p.layout ?? "card";
         if (lay === "backdrop" && size !== "xs")
           return (
-            <div className="absolute -inset-5 overflow-hidden">
+            <div className="absolute -inset-5 overflow-hidden" style={ON_ART}>
               <Img src={cover} icon="album" className="absolute inset-0 h-full w-full scale-125 opacity-70 blur-2xl [[data-lite-motion]_&]:blur-none" />
               <div className="absolute inset-0" style={{ background: "linear-gradient(160deg, color-mix(in oklab, var(--w-accent) 35%, transparent), rgba(0,0,0,.55) 55%, rgba(0,0,0,.8))" }} />
               <div className="relative flex h-full items-end gap-4 p-5">
@@ -195,10 +199,10 @@ export default function NowPlaying(p: NowPlayingProps) {
                 <div className="flex min-w-0 flex-1 flex-col gap-2.5 pb-1">
                   <div className="flex items-center gap-2">
                     <Eq on={m.playing} />
-                    <span className="text-micro uppercase tracking-[0.1em] text-zinc-300">{m.app}</span>
+                    <span className="text-micro uppercase tracking-[0.1em] text-w-muted">{m.app}</span>
                   </div>
-                  {text(size === "lg" ? "text-2xl" : "text-base", true)}
-                  {waveBlock(size === "lg" ? "h-12" : "h-9", true)}
+                  {text(size === "lg" ? "text-2xl" : "text-base")}
+                  {waveBlock(size === "lg" ? "h-12" : "h-9")}
                 </div>
               </div>
             </div>

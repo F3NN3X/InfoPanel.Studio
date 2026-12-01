@@ -62,7 +62,7 @@ export function MixFader({ value, color, segs, mode, vertical = false, label, on
     <div
       ref={ref}
       data-fader=""
-      className={`relative h-full w-full ${live ? `cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/70 before:absolute before:content-[''] ${vertical ? "before:-inset-x-3 before:inset-y-0" : "before:-inset-y-3 before:inset-x-0"}` : ""}`}
+      className={`relative h-full w-full ${live ? `cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-w-fg/70 before:absolute before:content-[''] ${vertical ? "before:-inset-x-3 before:inset-y-0" : "before:-inset-y-3 before:inset-x-0"}` : ""}`}
       style={{ touchAction: "none" }}
       role="slider"
       aria-label={label}
@@ -111,7 +111,7 @@ export function MixFader({ value, color, segs, mode, vertical = false, label, on
       )}
       {live && (
       <div
-        className={`pointer-events-none absolute ${knob === "bar" ? "" : knob === "square" ? "rounded-2" : "rounded-full"} bg-white shadow-[0_0_0_2px_rgba(0,0,0,.5)] ${knob === "square" ? "h-3 w-3" : vertical ? `${knob === "notch" ? "left-0 right-0" : "-left-1 -right-1"} h-0.75 -translate-y-1/2` : `${knob === "notch" ? "bottom-0 top-0" : "-bottom-1 -top-1"} w-0.75 -translate-x-1/2`}`}
+        className={`pointer-events-none absolute ${knob === "bar" ? "" : knob === "square" ? "rounded-2" : "rounded-full"} bg-w-fg shadow-[0_0_0_2px_var(--w-card)] ${knob === "square" ? "h-3 w-3" : vertical ? `${knob === "notch" ? "left-0 right-0" : "-left-1 -right-1"} h-0.75 -translate-y-1/2` : `${knob === "notch" ? "bottom-0 top-0" : "-bottom-1 -top-1"} w-0.75 -translate-x-1/2`}`}
         style={knob === "square" ? (vertical ? { bottom: `${shown}%`, left: "50%", transform: "translate(-50%,50%)" } : { left: `${shown}%`, top: "50%", transform: "translate(-50%,-50%)" }) : vertical ? { bottom: `${shown}%`, transform: "translateY(50%)" } : { left: `${shown}%` }}
       />
       )}

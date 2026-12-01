@@ -1,5 +1,5 @@
-// The D9 scans, gates since P7: colour literals outside src/looks/, blur outside the blur cap, and ui-* tokens in
-// widgets. `scan()` returns the hits; tests/looks/scan.test.ts holds each file to its count in
+// The D9 scans, gates since P7: colour literals outside src/looks/, blur outside the blur cap, Tailwind palette classes and ui-*
+// tokens in widgets. `scan()` returns the hits; tests/looks/scan.test.ts holds each file to its count in
 // tests/looks/scan-baseline.json (a ratchet: counts only go down, a new file starts at 0).
 //   node tools/looks/scan.mjs [--files]    prints the counts per rule and per file; --files lists the lines too
 //   node tools/looks/scan.mjs --save       rewrites the baseline from the tree (only to lower it)
@@ -39,6 +39,15 @@ export const RULES = [
     // the cap helper's own lines are skipped below; allowed: the privacy blur, the cover art, page media, island keyframes
     skip: under(["src/widgets/core/views.tsx", "src/widgets/network-adapters/NetworkAdapters.tsx", "src/widgets/now-playing/NowPlaying.tsx", "src/lib/appearance.ts", "src/index.css", "src/widgets/widget-qa/"]),
     lineSkip: /wp-blur-cap/,
+  },
+  {
+    // A widget's colours come from its card (docs/theming.md): Tailwind's fixed palette (bg-white/10, text-zinc-500, from-black/90)
+    // ignores the Look, so a light pack gets white-on-white or a dark patch. Only `[data-theme-ok]`-marked lines (art scrims) pass.
+    name: "palette class in widgets",
+    pattern: /(?<![\w-])(?:[\w-]+:)*(?:bg|text|border|ring|from|via|to|fill|stroke|outline|shadow|divide|decoration|placeholder|caret)-(?:white|black|slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)(?:-\d{2,3})?(?:\/(?:\d{1,3}|\[[\d.]+\]))?(?![\w-])/g,
+    only: under(["src/widgets/", "src/components/widgets/"]),
+    skip: under(["src/widgets/widget-qa/", "src/widgets/__fixtures__/", "src/widgets/core/viz/viz-gallery.tsx"]),
+    lineSkip: /theme-ok/,
   },
   {
     name: "ui-* in widgets",

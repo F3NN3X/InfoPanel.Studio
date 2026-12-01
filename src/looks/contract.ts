@@ -76,3 +76,20 @@ export function contractVars(tone: "dark" | "light", card: string, accent: strin
   } as CSSProperties;
 }
 
+
+/**
+ * Ink for text drawn over cover or game art (a backdrop, a banner, a scrim), the one place a card's text does not follow its card: the
+ * art under it is dark or scrimmed dark whatever the Look. Defined here once; a widget sets it on the part that sits on the art.
+ */
+export const ON_ART = {
+  "--w-fg": "#f4f4f5",
+  "--w-muted": "#d4d4d8",
+  "--w-faint": "#a1a1aa",
+  "--w-track": "rgba(255,255,255,0.15)",
+  "--w-border": "rgba(255,255,255,0.18)",
+  color: "var(--w-fg)",
+  colorScheme: "dark",
+} as CSSProperties;
+
+/** `ON_ART` with a soft shadow under the text, for art with no scrim of its own. */
+export const ON_ART_SHADOWED = { ...ON_ART, textShadow: "0 1px 3px rgba(0,0,0,0.55)" } as CSSProperties;

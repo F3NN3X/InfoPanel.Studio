@@ -85,14 +85,14 @@ export function PanelOverlay({ panel, sensors, title, icon, edge, selection, stu
           Skipped for panels whose background art carries its own
           contrast (panel.scrim === false). */}
       {panel.scrim !== false && (
-        <div className="wp-panel-scrim absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/20" />
+        <div data-theme-ok="the scrim over the panel's image" className="wp-panel-scrim absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/20" />
       )}
       {title && (
         <PanelTitle
           title={title}
           icon={icon}
           style={badge}
-          className="absolute right-3 top-3 z-20 rounded-full bg-black/50 px-2.5 py-1 text-foreground/90 backdrop-blur-[min(8px,var(--wp-blur-cap,8px))]"
+          data-theme-ok="badge over the image" className="absolute right-3 top-3 z-20 rounded-full bg-black/50 px-2.5 py-1 text-foreground/90 backdrop-blur-[min(8px,var(--wp-blur-cap,8px))]"
         />
       )}
       <div

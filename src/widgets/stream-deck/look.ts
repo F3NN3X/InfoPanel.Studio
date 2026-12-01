@@ -4,6 +4,7 @@
 // the surface's background never is, or it would hide the icon.
 import type { CSSProperties } from "react";
 import { MATERIALS, type SurfaceTone } from "@/looks/materials";
+import { sampleCards } from "@/looks/sample-cards";
 import { mix } from "../core/tokens";
 import { resolveSurface, textVars } from "../core/theme";
 import type { SkinContext } from "../core/types";
@@ -26,7 +27,7 @@ export interface KeyLook {
   overlay: { className: string; style: CSSProperties } | null;
 }
 
-const PLAIN = { className: "bg-white/[0.06]", style: { boxShadow: "inset 0 0 0 1px rgba(255,255,255,.05)" } };
+const PLAIN = { className: "bg-w-wash", style: { boxShadow: "inset 0 0 0 1px var(--w-border)" } };
 
 /** A skin's surfaces are drawn for widget-sized cards: fixed px (cyber's chamfer) shrink with the key, from this side down. */
 const DESIGN_SIDE = 160;
@@ -38,10 +39,11 @@ const FRAME: Record<KeyFrame, number> = { none: 0, thin: 0.05, thick: 0.1 };
 
 /**
  * The widget frame's surface: a skin's card (`auto`, or a skin-native name a chosen skin brought in) is the keys' look,
- * so the frame keeps the default; a surface picked by name stays.
+ * so the frame keeps the default; a surface picked by name stays, and so does a pack Look's card (`look-<id>`): the frame
+ * wears the Look like every other card (docs/theming.md).
  */
 export const frameSurface = (surface: string | undefined): string | undefined =>
-  surface && surface in MATERIALS && MATERIALS[surface].origin !== "skin" ? surface : undefined;
+  surface && ((surface in MATERIALS && MATERIALS[surface].origin !== "skin") || surface in sampleCards) ? surface : undefined;
 
 /** The over-icon layer for `kind` at `strength` (0–100 %). Skin = the surface's border and shadow, or a faint accent ring when it has none. */
 function overlayOf(kind: IconOverlay, strength: number, size: number, edge: { className: string; style: CSSProperties } | null, clipPath: string | undefined): KeyLook["overlay"] {

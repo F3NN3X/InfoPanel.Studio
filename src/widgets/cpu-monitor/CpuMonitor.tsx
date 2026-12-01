@@ -125,7 +125,7 @@ export default function CpuMonitor(p: CpuMonitorProps) {
                       key={c.i}
                       title={`Core ${c.i} · ${fmt(c.load, 0)}% · ${fmt(c.mhz, 0)} MHz · ${fmt(c.vid, 2)} V · ${fmt(c.w, 1)} W`}
                       className={`flex items-center justify-center ${sq} text-micro font-medium tabular-nums`}
-                      style={{ background: heat(v, p.heatRamp ?? "accent"), color: v > 55 ? "#0c0c0e" : "#a1a1aa" }}
+                      style={{ background: heat(v, p.heatRamp ?? "accent"), color: v > 55 ? "#0c0c0e" : "var(--w-muted)" }}
                     >
                       {size === "lg" && (metric === "clock" ? fmt(c.mhz / 1000, 1) : fmt(c.load, 0))}
                     </div>

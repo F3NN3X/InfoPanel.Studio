@@ -33,7 +33,7 @@ export default function SteamProfile(p: SteamProfileProps) {
             </div>
             <div className="flex min-w-0 flex-col">
               <span className={`${size === "lg" || size === "sm" ? "text-stat leading-tight" : "text-base"} truncate font-semibold`}>{profOf("player-name")}</span>
-              <span className="truncate text-caption" style={{ color: online ? "#4ade80" : "var(--w-muted)" }}>
+              <span className="truncate text-caption" style={{ color: online ? "var(--w-ok)" : "var(--w-muted)" }}>
                 {profOf("online-status")}
                 {size === "sm" && ` · Lv ${profOf("steam-level")}`}
               </span>

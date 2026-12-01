@@ -59,7 +59,7 @@ function Tile({ onClick, active, radius, span = 1, label, children }: TileProps)
       type={onClick ? "button" : undefined}
       onClick={onClick}
       aria-label={label}
-      className={`relative flex min-h-0 min-w-0 flex-col overflow-hidden bg-white/[0.04] p-2.5 text-left lite:bg-[color:var(--w-track)] lite:[--tile-ring:var(--w-fg)] lite:[--tile-edge:var(--w-track)] ${onClick ? "transition hover:bg-white/[0.07] lite:hover:bg-[color:var(--w-track)] active:scale-[0.97]" : ""}`}
+      className={`relative flex min-h-0 min-w-0 flex-col overflow-hidden bg-w-wash p-2.5 text-left [--tile-ring:var(--w-fg)] [--tile-edge:var(--w-track)] ${onClick ? "transition hover:bg-w-wash-2 active:scale-[0.97]" : ""}`}
       style={{ gridColumn: `span ${span}`, borderRadius: radius, boxShadow: active ? "inset 0 0 0 2px var(--tile-ring, rgba(255,255,255,.92))" : "inset 0 0 0 1px var(--tile-edge, rgba(255,255,255,.05))" }}
     >
       {children}
@@ -87,18 +87,18 @@ export default function StreamControl(p: StreamControlProps) {
   // outside the card's skin context: the Look's series from its T3 values (a pack's scenes and mic take its series)
   const marks = t3Tokens(p.t3);
   const micColor = seriesColour(marks, 2, hue(-75));
-  const mutedColor = marks.series?.length ? "var(--w-faint)" : "#52525b";
+  const mutedColor = "var(--w-faint)";
   const scenes = obs.scenes.map((s, i) => ({ ...s, i, icon: s.icon || "movie", color: seriesColour(marks, ((i % SCENE_HUES.length) + 1) as 1 | 2 | 3 | 4 | 5 | 6, hue(SCENE_HUES[i % SCENE_HUES.length])) }));
   const showMic = p.showMic !== false && mic !== null;
   const showReplay = p.showReplay !== false && obs.replay !== null;
   const viewers =
     tw !== undefined && yt !== undefined ? (
       <>
-        <span className="text-zinc-500 lite:text-[color:var(--w-faint)]">TW</span> {fmt(tw)} <span className="text-zinc-500 lite:text-[color:var(--w-faint)]">· YT</span> {fmt(yt)}
+        <span className="text-w-faint">TW</span> {fmt(tw)} <span className="text-w-faint">· YT</span> {fmt(yt)}
       </>
     ) : total > 0 ? (
       <>
-        {fmt(total)} <span className="text-zinc-500 lite:text-[color:var(--w-faint)]">watching</span>
+        {fmt(total)} <span className="text-w-faint">watching</span>
       </>
     ) : null;
   // The tile's corner follows the shell's.
@@ -150,20 +150,20 @@ export default function StreamControl(p: StreamControlProps) {
               if (cell.kind === "live")
                 return (
                   <Tile key="live" span={cell.span} radius={radius}>
-                    <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-micro font-semibold uppercase tracking-[0.14em] text-zinc-400 lite:text-[color:var(--w-muted)]">
-                      <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: live ? STATE.crit : "#52525b", boxShadow: live ? `0 0 6px ${STATE.crit}` : "none" }} />
+                    <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-micro font-semibold uppercase tracking-[0.14em] text-w-muted">
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: live ? STATE.crit : "var(--w-faint)", boxShadow: live ? `0 0 6px ${STATE.crit}` : "none" }} />
                       {live ? "Live" : up ? "Offline" : "Not connected"}
-                      {obs.recording && <span className="text-zinc-500 lite:text-[color:var(--w-faint)]">· Rec</span>}
-                      {viewers && colW * cell.span > 200 && <span className="ml-auto truncate text-micro normal-case tracking-normal tabular-nums text-zinc-200 lite:text-[color:var(--w-fg)]">{viewers}</span>}
+                      {obs.recording && <span className="text-w-faint">· Rec</span>}
+                      {viewers && colW * cell.span > 200 && <span className="ml-auto truncate text-micro normal-case tracking-normal tabular-nums text-w-fg">{viewers}</span>}
                     </div>
                     <Num className="mt-1.5 block leading-none tracking-tight" style={{ fontSize: fs }}>
                       {live ? clock(uptime) : "0:00:00"}
                     </Num>
                     {tileH > 100 && (
                       <div className="mt-2 flex min-h-0 flex-1 flex-col gap-1">
-                        <div className="flex justify-between text-micro text-zinc-400 lite:text-[color:var(--w-muted)]">
+                        <div className="flex justify-between text-micro text-w-muted">
                           <span>Viewers</span>
-                          <span className="tabular-nums text-zinc-200 lite:text-[color:var(--w-fg)]">{fmt(total)}</span>
+                          <span className="tabular-nums text-w-fg">{fmt(total)}</span>
                         </div>
                         <Spark values={vHist} min={0} className="min-h-0 flex-1" />
                       </div>
@@ -197,7 +197,7 @@ export default function StreamControl(p: StreamControlProps) {
                     <Badge icon="replay" color={hue(0)} />
                     <div className="mt-auto min-w-0 pt-2">
                       <div className="truncate text-lead font-semibold leading-tight">Replay</div>
-                      {tileH > 96 && <div className="mt-0.5 truncate text-micro text-zinc-500 lite:text-[color:var(--w-faint)]">{obs.replay?.active ? "Save clip" : "Buffer off"}</div>}
+                      {tileH > 96 && <div className="mt-0.5 truncate text-micro text-w-faint">{obs.replay?.active ? "Save clip" : "Buffer off"}</div>}
                     </div>
                   </Tile>
                 );
@@ -207,11 +207,11 @@ export default function StreamControl(p: StreamControlProps) {
                 <Tile key={s.id} radius={radius} active={on} onClick={act && (() => void act({ op: "scene", id: s.id }))} label={s.name}>
                   <div className="flex items-start justify-between gap-2">
                     <Badge icon={s.icon} color={s.color} />
-                    {on && live && <span className="whitespace-nowrap rounded bg-white px-1.5 py-0.5 text-micro font-bold uppercase tracking-[0.1em] text-zinc-950 lite:bg-zinc-900 lite:text-white">On air</span>}
+                    {on && live && <span className="whitespace-nowrap rounded bg-w-fg px-1.5 py-0.5 text-micro font-bold uppercase tracking-[0.1em] text-w-card">On air</span>}
                   </div>
                   <div className="mt-auto min-w-0 pt-2">
                     <div className="line-clamp-2 text-lead font-semibold leading-tight">{s.name}</div>
-                    {s.sub && tileH > 96 && <div className="mt-0.5 truncate text-micro text-zinc-500 lite:text-[color:var(--w-faint)]">{s.sub}</div>}
+                    {s.sub && tileH > 96 && <div className="mt-0.5 truncate text-micro text-w-faint">{s.sub}</div>}
                   </div>
                 </Tile>
               );

@@ -44,7 +44,7 @@ export interface CodingAgentsProps extends ShellProps {
 }
 
 /** The state's dot colour: the agent's own while it works or is done, amber while it waits, red on an error. */
-const STATE_COLOR = { waiting: "#f59e0b", error: "#ef4444", idle: "var(--w-faint)" } as const;
+const STATE_COLOR = { waiting: "var(--w-warn)", error: "var(--w-crit)", idle: "var(--w-faint)" } as const;
 const dotColor = (sk: Pick<SkinContext, "series">, s: AgentSession) => (s.state === "waiting" || s.state === "error" || s.state === "idle" ? STATE_COLOR[s.state] : agentColour(sk, s.agent));
 
 const useAgents = (): Agents => useSyncExternalStore(extras.subscribe, () => extras.getState().agents, () => extras.getState().agents);

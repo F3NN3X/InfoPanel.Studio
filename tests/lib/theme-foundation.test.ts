@@ -17,7 +17,7 @@ beforeAll(async () => {
   const { register } = await import("@/looks/user-packs");
   const { registerUserLooks } = await import("@/looks/ids");
   // Anime as the theme package the screen names, the two sample packs as a light and a dark Look
-  if (!register(ANIME, (await samplePackSource("anime")()).default)) throw new Error("anime was not registered");
+  if (!register(ANIME, (await samplePackSource("f3nn3x-anime")()).default)) throw new Error("anime was not registered");
   registerUserLooks([ANIME]);
   await wearSamplePacks(["paper", "cyberspec"]);
   layers = (await import("@/looks/sample-cards")).lookLayers;

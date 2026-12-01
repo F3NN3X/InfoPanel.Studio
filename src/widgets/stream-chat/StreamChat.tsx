@@ -91,24 +91,24 @@ export default function StreamChat(p: StreamChatProps) {
                     style={{ fontSize: fs, background: mentions(m.text, highlight) ? "color-mix(in oklab, var(--w-accent) 14%, transparent)" : undefined }}
                   >
                     {m.badge && <span role="img" aria-label={m.badge} title={m.badge} className="mr-1.5 inline-block h-[0.8em] w-[0.8em] rounded-3 align-[-0.05em]" style={{ background: BADGE_COLOR[m.badge] }} />}
-                    {source === "both" && <span className="mr-1.5 rounded bg-white/[0.08] px-1 align-[0.1em] text-[0.68em] font-semibold text-zinc-400">{TAG[m.platform]}</span>}
+                    {source === "both" && <span className="mr-1.5 rounded bg-w-wash-2 px-1 align-[0.1em] text-[0.68em] font-semibold text-w-muted">{TAG[m.platform]}</span>}
                     <span className="font-semibold" style={{ color: (p.nameColors !== "accent" && m.color) || hue(nameHue(m.user)) }}>
                       {m.user}
                     </span>
-                    <span className="text-zinc-200"> {m.text}</span>
+                    <span className="text-w-fg"> {m.text}</span>
                   </div>
                 ))}
               </div>
             )}
             {sending && (
-              <form onSubmit={(e) => void send(e)} className="flex h-11 shrink-0 items-center gap-2 rounded-lg bg-white/[0.05] pl-3 pr-1">
+              <form onSubmit={(e) => void send(e)} className="flex h-11 shrink-0 items-center gap-2 rounded-lg bg-w-wash pl-3 pr-1">
                 <input
                   value={draft}
                   maxLength={target === "youtube" ? 200 : 500}
                   aria-label="Chat message"
                   onChange={(e) => setDraft(e.target.value)}
                   placeholder={error || (source === "both" ? `Send to ${target === "youtube" ? "YouTube" : "Twitch"}` : "Send a message")}
-                  className="min-w-0 flex-1 bg-transparent text-body text-zinc-100 outline-none placeholder:text-zinc-500"
+                  className="min-w-0 flex-1 bg-transparent text-body text-w-fg outline-none placeholder:text-w-faint"
                 />
                 <button type="submit" aria-label="Send" disabled={!draft.trim()} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md disabled:opacity-40" style={{ color: "var(--w-accent)" }}>
                   <Icon name="send" className="text-display" />

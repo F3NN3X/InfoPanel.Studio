@@ -249,8 +249,8 @@ describe("header modes", () => {
 });
 
 describe("Web Page", () => {
-  it("offers only the few look settings it has, each in its normal section, and no custom CSS", () => {
-    expect(titles(sectionsFor(webpage, "style"))).toEqual(["Colors", "Shape & spacing", "Border & glow"]);
+  it("offers only the few look settings it has (the Look and its card among them: its notes sit on the card), each in its normal section, and no custom CSS", () => {
+    expect(titles(sectionsFor(webpage, "style"))).toEqual(["Theme", "Colors", "Shape & spacing", "Surface & effects", "Border & glow"]);
     expect(keysOf(sectionsFor(webpage, "style"))).toContain("scale");
     expect(keysOf(sectionsFor(webpage, "style"))).not.toContain("customCss");
     expect(titles(sectionsFor(webpage, "show"))).toEqual(["Page"]);

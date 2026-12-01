@@ -27,7 +27,7 @@ export default function AudioFader(p: AudioFaderProps) {
   const audio = useAudio();
   const readOnly = audioRefusal.use();
   const c = findChannel(audio, p.channel ?? "master", p.mix);
-  const color = !c || c.mute ? "#52525b" : c.master ? MASTER_COLOR : hue(95);
+  const color = !c || c.mute ? "var(--w-faint)" : c.master ? MASTER_COLOR : hue(95);
   const name = p.name || c?.name || "Audio";
   return (
     <Widget {...shell(p)} title={p.title ?? name} icon="tune" showHeader={p.showHeader ?? false}>
@@ -39,12 +39,12 @@ export default function AudioFader(p: AudioFaderProps) {
         const wanted = Math.round(clamp(Math.min(w, h) * 0.5, 28, 44));
         const tile = vertical ? wanted : Math.min(wanted, Math.max(24, w - 60));
         const mute = (
-          <button type="button" onClick={() => toggleMute(c)} aria-label={c.mute ? `Unmute ${name}` : `Mute ${name}`} className="flex shrink-0 items-center justify-center rounded-lg bg-white/[0.05] active:scale-95" style={{ width: tile, height: tile, color }}>
+          <button type="button" onClick={() => toggleMute(c)} aria-label={c.mute ? `Unmute ${name}` : `Mute ${name}`} className="flex shrink-0 items-center justify-center rounded-lg bg-w-wash active:scale-95" style={{ width: tile, height: tile, color }}>
             <Icon name={iconOf(c)} className="text-[20px]" />
           </button>
         );
         const value = (
-          <Num className={`text-center leading-none ${c.mute ? "text-zinc-500" : ""}`} style={{ fontSize: 15 }}>
+          <Num className={`text-center leading-none ${c.mute ? "text-w-faint" : ""}`} style={{ fontSize: 15 }}>
             {fmt(c.vol)}
           </Num>
         );
@@ -57,7 +57,7 @@ export default function AudioFader(p: AudioFaderProps) {
               <MixFader label={name} value={clamp(c.vol)} color={color} segs={clamp(h * 0.7 / 8, 8, 40)} mode={mode} vertical onChange={readOnly ? undefined : (v) => setVolume(c, v)} />
             </div>
             <div className="flex flex-col items-center gap-4">
-              <Num className={`leading-none ${c.mute ? "text-zinc-500" : ""}`} style={{ fontSize: 56 }}>
+              <Num className={`leading-none ${c.mute ? "text-w-faint" : ""}`} style={{ fontSize: 56 }}>
                 {fmt(c.vol)}
               </Num>
               {mute}
