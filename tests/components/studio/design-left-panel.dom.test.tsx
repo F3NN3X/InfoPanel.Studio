@@ -1,12 +1,19 @@
 // @vitest-environment happy-dom
 // The left panel after D3: Layers is the body, Add widget opens the picker as a popover that a press outside closes, and
 // "/" opens it from anywhere.
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useEffect, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { LeftPanelFrame, takeSearchRequest, type LeftTab } from "@/components/studio/design-left-panel";
 
 afterEach(cleanup);
+
+/** A picker whose search renders a moment after it opens (its list loading). */
+function Late() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => void setTimeout(() => setReady(true), 30), []);
+  return ready ? <input type="search" aria-label="Search widgets" /> : <p>Loading</p>;
+}
 
 function Host({ start = "layers" as LeftTab }) {
   const [tab, setTab] = useState<LeftTab>(start);
@@ -47,5 +54,14 @@ describe("LeftPanelFrame", () => {
     expect(screen.getByTestId("picker")).toBeTruthy();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByTestId("picker")).toBeNull();
+  });
+
+  it("focuses the picker's search once it renders, however it opened", async () => {
+    render(
+      <LeftPanelFrame tab="add" onTab={() => {}} width={280} add={<Late />}>
+        <section aria-label="Layers" />
+      </LeftPanelFrame>
+    );
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Search widgets" })));
   });
 });

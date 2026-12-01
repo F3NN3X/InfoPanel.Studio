@@ -61,7 +61,7 @@ async function importAndWear(page: Page, base: string, dir: string) {
   const section = page.getByRole("region", { name: "Import a pack" });
   await section.locator("[data-pack-folder]").setInputFiles(dir);
   await expect(section.locator("[data-pack-report]")).toContainText("Imported Mine");
-  await page.getByRole("region", { name: "Yours" }).locator('[data-look-card="mine"]').click();
+  await page.getByRole("region", { name: "Installed" }).locator('[data-look-card="mine"]').click();
   await page.getByRole("complementary", { name: "Theme detail" }).getByRole("button", { name: /^Apply to/ }).click();
   await expect.poll(async () => JSON.stringify(await (await fetch(`${base}/api/config`)).json()).includes('"lookId":"mine"')).toBe(true);
 }

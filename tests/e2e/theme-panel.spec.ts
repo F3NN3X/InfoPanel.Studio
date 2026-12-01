@@ -64,9 +64,13 @@ test("Browse has one filter row: the kind filter and a Style dropdown, All style
   await page.getByRole("combobox", { name: "Style" }).click();
   await page.getByRole("option", { name: "All styles" }).click();
   await expect(page.locator("[data-look-card]")).toHaveCount(all);
-  await page.getByRole("radio", { name: /^Packs/ }).click();
-  await expect(page.getByRole("region", { name: "Theme packs" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Plain themes" })).toHaveCount(0);
+  // the installed Term sample pack under Installed, beside Favourites, apart from the built-in themes
+  await page.getByRole("radio", { name: /^Installed/ }).click();
+  await expect(page.getByRole("region", { name: "Installed" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Built-in themes" })).toHaveCount(0);
+  await page.getByRole("radio", { name: /^Built-in/ }).click();
+  await expect(page.getByRole("region", { name: "Built-in themes" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Installed" })).toHaveCount(0);
 });
 
 test("⋯ › Import a pack works from Customise, and shows the report there", async ({ page, scratch }) => {

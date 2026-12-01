@@ -48,7 +48,7 @@ async function fetchAllSensors(): Promise<SensorMap | null> {
   }
 }
 
-const DEFAULT_DEPS: SnapshotDeps = { current: () => sensorStore.getValues(), fetchAll: fetchAllSensors, fetchServer: fetchServerNamespace, now: () => Date.now() };
+export const DEFAULT_DEPS: SnapshotDeps = { current: () => sensorStore.getValues(), fetchAll: fetchAllSensors, fetchServer: fetchServerNamespace, now: () => Date.now() };
 
 /**
  * The frozen canvas's values. `take()` snapshots the page's current values merged over one complete read of the

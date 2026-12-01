@@ -4,15 +4,16 @@ import { FrozenSensorsContext } from "@/hooks/use-preview-data";
 import { presetTokens, type AppearancePreset } from "@/lib/appearance-presets";
 import { CONFIG_VERSION, type DashboardConfig, type MonitorProfile, type Placement } from "@/lib/layout";
 import { mainPage } from "@/lib/pages";
-import { previewSnapshot } from "@/lib/preview-data";
+import { DEFAULT_DEPS, PreviewSnapshot } from "@/lib/preview-data";
 import { cn } from "@/lib/utils";
 import { ProfilePage } from "./profile-page";
 
 /**
- * A Look's thumbnail drawn by the real renderer (investigation 7 F4): three real widgets on a small screen that wears
- * the preset's colours, corners, background and widget style, so a skin's header, rings and numerals and a card's
- * glow show as they do on the canvas. Mounted only once scrolled into view, one per frame, on the frozen snapshot
- * (no stream per thumbnail) with reduced motion; nothing in it is interactive.
+ * A Look's thumbnail drawn by the real renderer (investigation 7 F4): six real widgets on a small screen that wears
+ * the preset's colours, corners, background and widget style, so a skin's header, rings, bars, graphs and numerals and
+ * a card's glow show as they do on the canvas. Mounted only once scrolled into view, one per frame, on one frozen
+ * snapshot (no stream per thumbnail) with reduced motion; nothing in it is interactive. With no live values (no Data
+ * API, a computer without the sensors) the snapshot is the sample set the widget gallery uses, so no card is blank.
  */
 
 /** The thumbnail screen's size (px); the card scales it down. */
@@ -30,8 +31,25 @@ const zone = (id: string, module: string, colStart: number, rowStart: number, co
   visible: true,
 });
 
-/** The three widgets every thumbnail shows: a CPU card with its graph, a clock and the GPU rings. */
-const ZONES: readonly Placement[] = [zone("thumb-cpu", "CpuMonitor", 1, 1, 2, 2), zone("thumb-clock", "Clock", 3, 1, 1, 1), zone("thumb-gpu", "GpuMonitor", 3, 2, 1, 1, { view: "rings" })];
+/** The widgets every thumbnail shows: a CPU card with its graph, a clock, the GPU rings, memory, the network graph and the drives. */
+const ZONES: readonly Placement[] = [
+  zone("thumb-cpu", "CpuMonitor", 1, 1, 2, 2),
+  zone("thumb-clock", "Clock", 3, 1, 2, 1),
+  zone("thumb-gpu", "GpuMonitor", 3, 2, 1, 1, { view: "rings" }),
+  zone("thumb-ram", "MemoryUsage", 4, 2, 1, 1),
+  zone("thumb-net", "NetworkThroughput", 1, 3, 2, 1),
+  zone("thumb-drives", "DriveSpace", 3, 3, 2, 1),
+];
+
+/** The thumbnails' one snapshot: the live values, or the sample set when there are none. */
+const thumbSnapshot = new PreviewSnapshot({
+  ...DEFAULT_DEPS,
+  fetchAll: async () => {
+    const live = await DEFAULT_DEPS.fetchAll();
+    if (live && Object.keys(live).length > 0) return live;
+    return (await import("@/widgets/__fixtures__")).fixtureSensors();
+  },
+});
 
 /** The small screen a preset is drawn on. */
 export function thumbProfile(preset: AppearancePreset): MonitorProfile {
@@ -40,11 +58,11 @@ export function thumbProfile(preset: AppearancePreset): MonitorProfile {
     name: preset.name,
     width: THUMB_W,
     height: THUMB_H,
-    cols: 3,
-    rows: 2,
+    cols: 4,
+    rows: 3,
     fit: "fill",
-    gap: 10,
-    padding: 10,
+    gap: 8,
+    padding: 8,
     pages: [mainPage([...ZONES])],
     widgetTheme: { values: { ...preset.style } },
     theme: presetTokens(preset),
@@ -119,7 +137,7 @@ export const LookThumb = memo(function LookThumb({ preset, width, className }: L
   const dashboard = useMemo<DashboardConfig>(() => ({ version: CONFIG_VERSION, activeProfile: "auto", profiles: [profile] }), [profile]);
   const scale = width / THUMB_W;
   useEffect(() => {
-    if (shown && previewSnapshot.getState().takenAt === null) void previewSnapshot.take();
+    if (shown && thumbSnapshot.getState().takenAt === null) void thumbSnapshot.take();
   }, [shown]);
   return (
     <div
@@ -131,7 +149,7 @@ export const LookThumb = memo(function LookThumb({ preset, width, className }: L
     >
       {shown && (
         <div className="pointer-events-none absolute left-0 top-0 origin-top-left" style={{ scale: String(scale) }} inert>
-          <FrozenSensorsContext.Provider value={previewSnapshot}>
+          <FrozenSensorsContext.Provider value={thumbSnapshot}>
             <MotionOverride reduce>
               <ProfilePage profile={profile} dashboard={dashboard} stage still />
             </MotionOverride>
