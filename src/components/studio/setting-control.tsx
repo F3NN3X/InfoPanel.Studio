@@ -13,6 +13,7 @@ import { MediaField } from "./media-field";
 import {
   ColorRow,
   SegmentedRow,
+  segmentedFits,
   SelectRow,
   SliderRow,
   StackRow,
@@ -276,8 +277,8 @@ export function SettingRow({
         if (applies) onApply?.(applies);
       };
       const choices = options.map((o) => ({ value: o.value, label: o.label, title: o.label }));
-      // Up to four options share a row; Density (five) does too, the other long lists are selects.
-      return (options.length <= 4 || def.key === "sizeTier") && options.length > 0 ? (
+      // Up to four short options share a row; Density (five) does too, the other lists, and ones too long to fit, are selects.
+      return (segmentedFits(options.map((o) => o.label)) || def.key === "sizeTier") && options.length > 0 ? (
         <SegmentedRow {...label} options={choices} value={String(value)} onChange={apply} />
       ) : (
         <SelectRow {...label} options={choices} value={String(value)} onChange={apply} previewFonts={def.key === "font"} />

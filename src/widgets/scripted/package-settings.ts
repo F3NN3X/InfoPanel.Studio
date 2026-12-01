@@ -40,9 +40,15 @@ export function guestSettings(m: WidgetManifest, saved: Record<string, unknown> 
   return out;
 }
 
-/** The module's rows, name and floor from the manifest (none: forget them, back to its standard rows). */
+/**
+ * The module's rows, name and floor from the manifest (none: forget them, back to its standard rows). A manifest setting with
+ * a standard row's key (a package's `graph` beside every widget's Graph style) is left out: the placement keeps one value per
+ * key, so both rows would set the same one. Learning the manifest again replaces its rows rather than adding to them.
+ */
 export function learnManifest(mod: DashboardModule, m: WidgetManifest | undefined): void {
-  mod.settings = [...(mod.settings ?? []).filter((s) => STANDARD_KEYS.has(s.key)), ...(m?.settings ?? []).map(settingRow)];
+  const own = (m?.settings ?? []).filter((s) => !STANDARD_KEYS.has(s.id));
+  const standard = (mod.settings ?? []).filter((s) => STANDARD_KEYS.has(s.key));
+  mod.settings = [...standard.filter((s, i) => standard.findIndex((o) => o.key === s.key) === i), ...own.map(settingRow)];
   mod.title = m?.title ?? mod.id.split(".")[2] ?? mod.id;
   mod.minCols = m?.size.min[0] ?? 1;
   mod.minRows = m?.size.min[1] ?? 1;
