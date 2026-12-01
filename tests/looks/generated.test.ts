@@ -24,3 +24,14 @@ describe("the hand-written CSS beside a generated block", () => {
     expect(byHand).toEqual([]);
   });
 });
+
+// The CLI runs the sources under plain Node (no bundler, no `@/` aliases): a source it loads that imports through an alias breaks
+// `npm run looks:gen` while the test above, under vitest, still passes.
+describe("the generator under plain Node", () => {
+  it("runs as `npm run looks:gen -- --check` does", async () => {
+    const { spawnSync } = await import("node:child_process");
+    const run = spawnSync(process.execPath, ["tools/looks/generate.mjs", "--check"], { encoding: "utf8" });
+    expect(run.stderr.split("\n").find((l) => /Error/.test(l)) ?? "", run.stderr.slice(0, 400)).toBe("");
+    expect(run.status).toBe(0);
+  });
+});

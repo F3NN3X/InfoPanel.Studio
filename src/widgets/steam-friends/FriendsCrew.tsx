@@ -4,8 +4,8 @@
 // online. The first friend in a game is the list's current row. The data and colours are the standard layout's.
 import { useState } from "react";
 import { Empty, Num, Part, Widget, fitRows, get, has, seriesColour, shell } from "../kit";
-import { t3Tokens } from "../core/t3-tokens";
-import { FRIEND_COLORS, friendsOf, type Friend } from "../shared/friends-data";
+import { packMarks } from "../core/t3-tokens";
+import { FRIEND_COLORS, STEAM_COLOURS, friendsOf, idleOf, type Friend } from "../shared/friends-data";
 import { HexBadge, KitTabs, ToneChip, initials } from "../shared/layout-kit";
 import type { SteamFriendsProps } from "./SteamFriends";
 
@@ -22,9 +22,9 @@ export const crewOf = (friends: readonly Friend[], tab: Tab): Friend[] =>
 
 export function FriendsCrew(p: SteamFriendsProps) {
   const socialOf = (s: string) => get(p.data, `plugins.InfoPanel.SteamAPI.SteamAPI-Social.${s}`);
-  const marks = t3Tokens(p.t3);
+  const marks = packMarks(p);
   const colors = { ...FRIEND_COLORS, ingame: seriesColour(marks, 1, FRIEND_COLORS.ingame), offline: seriesColour(marks, 2, FRIEND_COLORS.offline), ...p.colors };
-  const colorOf = (f: Friend) => (f.idle ? `color-mix(in srgb, ${colors.ingame} 60%, transparent)` : colors[f.status]);
+  const colorOf = (f: Friend) => (f.idle ? idleOf(colors.ingame) : colors[f.status]);
   const friends = friendsOf(socialOf("friends-activity"), p.sort ?? "status", p.ingameOnly ?? false);
   const playing = friends.filter((f) => !!f.game).length;
   const [picked, setTab] = useState<Tab | null>(null);
@@ -60,7 +60,7 @@ export function FriendsCrew(p: SteamFriendsProps) {
             {shown.length === 0 ? (
               <Empty icon="group" label={tab === "ingame" ? "No friends in-game" : "No friends online"} />
             ) : (
-              <ul className="flex min-h-0 flex-col overflow-hidden">
+              <ul {...STEAM_COLOURS} className="flex min-h-0 flex-col overflow-hidden">
                 {shown.slice(0, n).map((f, i) => (
                   <Part as="li" kind="row" current={i === lead} rowKey={f.name} key={`${f.name}${i}`} className="flex min-w-0 items-center gap-2.5 py-1.25" style={{ height: rowH }}>
                     <HexBadge text={initials(f.name)} color={colorOf(f)} size={badge} />

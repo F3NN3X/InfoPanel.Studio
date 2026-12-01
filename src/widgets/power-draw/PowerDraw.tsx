@@ -1,6 +1,7 @@
 import { readSystemFlat } from "@/lib/system-metrics";
 import type { ModuleSettings } from "@/modules/types";
-import { Unit, roomy, StatGrid, Widget, shell, get, num, fmt, unitStat, Spark, useHistory, hue, hw, Num, ShareBar, type ShellProps } from "../kit";
+import { seriesColour, Unit, roomy, StatGrid, Widget, shell, get, num, fmt, unitStat, Spark, useHistory, hue, hw, Num, ShareBar, type ShellProps } from "../kit";
+import { packMarks } from "../core/t3-tokens";
 import { meta } from "./meta";
 
 export { meta };
@@ -20,7 +21,7 @@ export default function PowerDraw(p: PowerDrawProps) {
   const total = cw + gw,
     budget = p.budget ?? 750;
   const hist = useHistory(total);
-  const gpuColor = hue(70);
+  const gpuColor = seriesColour(packMarks(p), 2, hue(70));
   return (
     <Widget {...shell(p)} title={p.title ?? "Power"} icon="bolt" compact={{ label: "Power", value: total, unit: "W", sub: `CPU ${fmt(cw, 0)} · GPU ${fmt(gw, 0)}`, hist, min: 0 }}>
       {({ size, w, h }) => {

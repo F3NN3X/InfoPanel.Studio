@@ -20,6 +20,11 @@ export interface SvgOptions {
   height?: number;
   /** "face": only the ring's face (a static layer); "body": everything else. All of it by default. */
   layer?: "face" | "body";
+  /**
+   * The face of text that names none: the system's (unset), what InfoPanel draws, so Classic's card shows the export as it will look;
+   * `inherit` the card's, under a pack Look whose own faces the card wears.
+   */
+  font?: "inherit";
 }
 
 const esc = (s: string) => s.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -90,7 +95,7 @@ export function gaugeSvg(g: VectorGauge, p: number, opts: SvgOptions = {}): stri
         );
       }
       case "text": {
-        const font = esc(prim.font.replace(/[^\w\s,'.-]/g, "") || DEFAULT_FONT);
+        const font = esc(prim.font.replace(/[^\w\s,'.-]/g, "") || (opts.font === "inherit" ? "inherit" : DEFAULT_FONT));
         const anchor = prim.anchor === "start" || prim.anchor === "end" ? prim.anchor : "middle";
         return (
           `<text x="${fmt(prim.x)}" y="${fmt(prim.y)}" text-anchor="${anchor}" dominant-baseline="central"` +

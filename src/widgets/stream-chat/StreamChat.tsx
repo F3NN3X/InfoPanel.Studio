@@ -1,7 +1,7 @@
 import { useRef, useState, type SubmitEvent } from "react";
 import { chatRefusal, chatSend, useChat, type ChatBadge, type ChatPlatform } from "@/lib/chat";
 import type { ModuleSettings } from "@/modules/types";
-import { Widget, shell, fmt, Icon, Chip, Dot, Empty, hue, STATE, type ShellProps } from "../kit";
+import { Widget, shell, fmt, Icon, Chip, Dot, Empty, hue, STATUS_INK, type ShellProps } from "../kit";
 import { canSend, mentions, mergeChat, nameHue, platformsOf, sendTarget, type ChatSource } from "./merge";
 import { useWholeRows } from "./whole-rows";
 import { useExtras } from "../time-hooks";
@@ -26,7 +26,13 @@ export interface StreamChatProps extends ShellProps {
   nameColors?: "platform" | "accent";
 }
 
-const BADGE_COLOR: Record<Exclude<ChatBadge, "">, string> = { mod: STATE.ok, vip: STATE.warn, broadcaster: STATE.crit, sub: "var(--w-accent)" };
+/**
+ * A chatter's own colour as a name that reads on the card: its hue and chroma, its lightness held to what reads on the card's tone
+ * (`color-scheme`, which the contract sets on the card): at most 0.48 on a light card, at least 0.72 on a dark one (Twitch allows any colour).
+ */
+export const readableName = (c: string): string => `light-dark(oklch(from ${c} min(l, 0.48) c h), oklch(from ${c} max(l, 0.72) c h))`;
+
+const BADGE_COLOR: Record<Exclude<ChatBadge, "">, string> = { mod: STATUS_INK.ok, vip: STATUS_INK.warn, broadcaster: STATUS_INK.crit, sub: "var(--w-accent)" };
 const TAG: Record<ChatPlatform, string> = { twitch: "TW", youtube: "YT" };
 const TITLE: Record<ChatSource, string> = { twitch: "Twitch chat", youtube: "YouTube chat", both: "Stream chat" };
 
@@ -92,7 +98,7 @@ export default function StreamChat(p: StreamChatProps) {
                   >
                     {m.badge && <span role="img" aria-label={m.badge} title={m.badge} className="mr-1.5 inline-block h-[0.8em] w-[0.8em] rounded-3 align-[-0.05em]" style={{ background: BADGE_COLOR[m.badge] }} />}
                     {source === "both" && <span className="mr-1.5 rounded bg-w-wash-2 px-1 align-[0.1em] text-[0.68em] font-semibold text-w-muted">{TAG[m.platform]}</span>}
-                    <span className="font-semibold" style={{ color: (p.nameColors !== "accent" && m.color) || hue(nameHue(m.user)) }}>
+                    <span className="font-semibold" data-theme-data={p.nameColors !== "accent" && m.color ? "the chatter's own colour" : undefined} style={{ color: p.nameColors !== "accent" && m.color ? readableName(m.color) : hue(nameHue(m.user)) }}>
                       {m.user}
                     </span>
                     <span className="text-w-fg"> {m.text}</span>

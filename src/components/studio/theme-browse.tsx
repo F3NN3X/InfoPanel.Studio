@@ -16,7 +16,7 @@ import { BROWSE_FILTERS, browseCounts, browseGroups, browseItems, TAG_FILTERS, t
 import { ThemeNameInput } from "./theme-name-input";
 import { bringsRows, kindText } from "./theme-pack-model";
 import type { PackImporterHandle } from "./user-packs";
-import type { ImportedPack } from "./use-imported-packs";
+import type { ImportedPack, RefusedPack } from "./use-imported-packs";
 import { usePack } from "@/looks/pack";
 import { PackTrustNote } from "./pack-trust-badge";
 
@@ -32,6 +32,8 @@ export interface ThemeBrowseProps {
   currentPresetId?: string;
   saved: readonly AppearancePreset[];
   packs: readonly ImportedPack[];
+  /** Theme packages installed and not worn, with why: each gets a notice, so a theme never just goes missing. */
+  refusedPacks?: readonly RefusedPack[];
   /** Packs are turned off on this server. */
   packsOff: boolean;
   /** The pack importer the editor mounts: Remove this pack goes through it. */
@@ -331,6 +333,19 @@ export function ThemeBrowse(p: ThemeBrowseProps) {
               Remove
             </Button>
           </p>
+        ))}
+        {(p.refusedPacks ?? []).map((k) => (
+          <div key={k.id} data-pack-refused={k.id} className="flex flex-col gap-1 text-caption text-ui-3">
+            <p className="flex items-center gap-2">
+              <TriangleAlert className="h-3.5 w-3.5 shrink-0 text-ui-warn" aria-hidden />
+              {k.name} is installed but can't be shown:
+            </p>
+            <ul className="ml-5.5 list-disc">
+              {k.reasons.slice(0, 4).map((r) => (
+                <li key={r}>{r}</li>
+              ))}
+            </ul>
+          </div>
         ))}
         {failed.map((id) => (
           <p key={id} className="flex items-center gap-3 text-caption text-ui-3">

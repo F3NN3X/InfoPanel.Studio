@@ -88,6 +88,21 @@ describe("bad packs, one per rule", () => {
     expect(rules(bad({ pack: { assets: [{ file: "hazard.svg", bytes: hazard.size + 1 }] } }))).toContain("asset-listed");
   });
 
+  it("an SVG checked out with CRLF line ends (Git's autocrlf on Windows) is the size it is listed at; any other difference is refused", async () => {
+    const { sameButLineEnds } = await import("@/looks/pack-validate");
+    const hazard = BASE.files.find((f) => f.path === "assets/hazard.svg")!;
+    const lf = new TextDecoder().decode(hazard.bytes).replace(/\r\n/g, "\n");
+    const crlf = new TextEncoder().encode(lf.replace(/\n/g, "\r\n"));
+    const lfSize = new TextEncoder().encode(lf).length;
+    expect(crlf.length).toBeGreaterThan(lfSize);
+    expect(sameButLineEnds({ bytes: crlf, size: crlf.length }, lfSize)).toBe(true);
+    expect(sameButLineEnds({ bytes: crlf, size: crlf.length }, lfSize + 1)).toBe(false);
+    const withCrlf = { ...BASE, files: BASE.files.map((f) => (f.path === "assets/hazard.svg" ? { ...f, bytes: crlf, size: crlf.length } : f)) };
+    const listed = (src: typeof BASE, bytesOf: (f: (typeof BASE.files)[number]) => number) => ({ ...src, pack: { ...(src.pack as object), assets: src.files.filter((f) => f.path.startsWith("assets/")).map((f) => ({ file: f.path.slice(7), bytes: bytesOf(f) })) } });
+    expect(rules(listed(withCrlf, (f) => (f.path === "assets/hazard.svg" ? lfSize : f.size)))).toEqual([]);
+    expect(rules(listed(withCrlf, (f) => (f.path === "assets/hazard.svg" ? lfSize - 1 : f.size)))).toContain("asset-listed");
+  });
+
   it("an asset list that names every file passes; a file it leaves out is refused", () => {
     const listed = BASE.files.filter((f) => f.path.startsWith("assets/")).map((f) => ({ file: f.path.slice(7), bytes: f.size }));
     expect(rules(bad({ pack: { assets: listed } }))).toEqual([]);

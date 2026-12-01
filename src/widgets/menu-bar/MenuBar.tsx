@@ -144,7 +144,7 @@ export default function MenuBar(p: MenuBarProps) {
                 <div className="grid gap-x-4 gap-y-1 text-xs" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(100px, 1fr))" }}>
                   {it.more.map(([a, b, u]) => (
                     <div key={a} className="flex flex-col">
-                      <span className="text-micro uppercase tracking-[0.06em] text-[color:var(--w-faint)]">{a}</span>
+                      <span className="text-micro uppercase tracking-[0.06em] text-[color:var(--w-muted)]">{a}</span>
                       <span className="font-medium tabular-nums">
                         {b}
                         {u && <span className="ml-0.5 text-[color:var(--w-muted)]">{u}</span>}

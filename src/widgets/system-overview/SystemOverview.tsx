@@ -5,7 +5,7 @@ import { diskMetric, filterDisks, formatTemp, netMetric, pickAdapter, pickDisk, 
 import { MetricGauges, MetricGraphs, type MetricRow } from "./SystemOverviewViews";
 import { SKINS } from "../core/theme";
 import { accentVars, useFitRows, Widget, shell, get, num, fmt, fmtRate, pretty, Ring, RingStack, Spark, Bar, Empty, heat, useHistory, tone, TONES, hw, Num, scaleY, useSkin, useIpTag, ToneCue, seriesColour, type ShellProps, type Tone } from "../kit";
-import { t3Tokens } from "../core/t3-tokens";
+import { packMarks } from "../core/t3-tokens";
 import { meta } from "./meta";
 // the power layout loads only where a Look or the zone names it, so a screen that does not fetches none of the kit's layout parts
 // (a chunk the kiosk would otherwise request with every System Overview: tests/e2e/kiosk-budget.spec.ts)
@@ -288,7 +288,7 @@ function SystemPanel(p: SystemOverviewProps) {
   const label = (k: Section) => p.labels?.[k] || LABEL[k];
   const skinned = p.skin && p.skin !== "default";
   // outside the card's skin context: the Look's series from its T3 values
-  const marks = t3Tokens(p.t3);
+  const marks = packMarks(p);
   const col = (k: Section): string | undefined => (p.unifiedColor ? undefined : p.colors?.[k] || (skinned ? (SKINS[p.skin!]?.plainSections ? undefined : seriesColour(marks, SERIES[k], sectionColor(k))) : seriesColour(marks, SERIES[k], DEF[k])));
   const vars = (k: Section) => {
     const c = col(k);

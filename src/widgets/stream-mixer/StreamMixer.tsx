@@ -3,7 +3,7 @@ import { meterKey, useWavelinkMeter } from "@/lib/wavelink";
 import { audioAct, audioRefusal, useAudio, type AudioState } from "@/lib/audio-control";
 import type { ModuleSettings } from "@/modules/types";
 import { Widget, shell, num, fmt, clamp, Icon, ChannelRow, CHANNEL_TRACK, Empty, hue, seriesColour, type ShellProps } from "../kit";
-import { t3Tokens } from "../core/t3-tokens";
+import { packMarks } from "../core/t3-tokens";
 import type { MixerLook } from "../core/mixer-look";
 import { useDeviceLevel } from "../core/level-source";
 import { MixerViewBody, PERCENT, fitMixer, toneOf, type StripChannel } from "../core/mixer-views";
@@ -58,7 +58,7 @@ export default function StreamMixer(p: StreamMixerProps) {
   const [picking, setPicking] = useState(false);
   let ci = 0;
   // outside the card's skin context: the Look's series from its T3 values (a pack's channels take its series, in order)
-  const marks = t3Tokens(p.t3);
+  const marks = packMarks(p);
   const muted = marks.series?.length ? MUTED_INK : MUTED_COLOR;
   const rows = pickChannels(allChannels(audio, source, p.mix), p.channels ?? []).map((c) => {
     const icon = p.icons?.[c.id] ?? c.icon;

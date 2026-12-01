@@ -1,4 +1,5 @@
-import { Widget, shell, get, num, fmt, rows, roomy, Num, LegendRow, useIpTag, type ShellProps } from "../kit";
+import { seriesColour, Widget, shell, get, num, fmt, rows, roomy, Num, LegendRow, useIpTag, type ShellProps } from "../kit";
+import { packMarks } from "../core/t3-tokens";
 import { meta } from "./meta";
 import { PALETTE } from "./palette";
 
@@ -14,7 +15,9 @@ export default function PlaytimeShare(p: PlaytimeShareProps) {
   const libOf = (s: string) => get(d, `plugins.InfoPanel.SteamAPI.SteamAPI-Library.${s}`);
   const games = rows(libOf("recent-games")).map(([name, two, total]) => ({ name, two: num(two), total: num(total) }));
   const sum = games.reduce((a, g) => a + (g.two || 0), 0) || 1;
-  const pal = p.colors?.length ? p.colors : PALETTE;
+  // the slices: the card's series under a pack Look (the last, "other", a wash of its ink), else the accent turned round the wheel
+  const marks = packMarks(p);
+  const pal = p.colors?.length ? p.colors : marks.packLook ? PALETTE.map((c, i) => (i < 5 ? seriesColour(marks, (i + 1) as 1 | 2 | 3 | 4 | 5, c) : "color-mix(in oklab, var(--w-fg) 35%, transparent)")) : PALETTE;
   const tag = useIpTag();
   const lib = (s: string) => `plugins.InfoPanel.SteamAPI.SteamAPI-Library.${s}`;
   return (

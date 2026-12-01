@@ -25,3 +25,27 @@ describe("widget SDK types", () => {
     expect(stale.map((s) => s.path)).toEqual([]);
   });
 });
+
+// The tool itself, run on the project's TypeScript 7 (`tsc` as a command; it has no compiler API in JS): the hashes above pass without
+// TypeScript, so a compiler the tool cannot drive only shows when it runs.
+describe("the SDK types tool", () => {
+  it("runs, compiles the SDK and finds it up to date", async () => {
+    const { spawnSync } = await import("node:child_process");
+    const run = spawnSync(process.execPath, ["tools/widgets/sdk-types.mjs", "--check"], { encoding: "utf8" });
+    expect(run.stderr + run.stdout, "the tool's output").not.toMatch(/Error|does not compile|out of date/);
+    expect(run.status).toBe(0);
+  }, 120_000);
+
+  it("writes the file exactly as it is committed", async () => {
+    const { generate } = await import("../../../tools/widgets/sdk-types.mjs");
+    expect(generate()).toBe(text.replace(/\r\n/g, "\n"));
+  }, 120_000);
+
+  it("finds the SDK clean, and catches one a widget cannot build against", async () => {
+    const { compileErrors } = await import("../../../tools/widgets/sdk-types.mjs");
+    expect(compileErrors(text)).toEqual([]);
+    expect(compileErrors(text.replaceAll("defineWidget", "defineWidgetX")).join("\n")).toMatch(/use\.ts\(\d+,\d+\): error TS\d+: .*defineWidget/);
+    expect(compileErrors(`${text}\ndeclare module "infopanel-studio/x" { const a: number; export const b: typeof a & "s" = 1; }\n`).join("\n")).toMatch(/sdk\.d\.ts\(\d+,\d+\): error TS\d+/);
+    expect(compileErrors(`${text}\n}}}\n`).length).toBeGreaterThan(0);
+  }, 120_000);
+});

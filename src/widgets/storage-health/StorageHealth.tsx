@@ -1,5 +1,5 @@
 import type { ModuleSettings } from "@/modules/types";
-import { roomy, TickBar, StatGrid, Widget, hue, shell, get, num, fmt, fmtGB, gbStat, unitStat, fmtRate, diskShort, firstDisk, Metric, Ring, Spark, Stat, Bar, Num, useHistory, useSkin, tone, Empty, LegendRow, hw, type ShellProps } from "../kit";
+import { seriesColour, roomy, TickBar, StatGrid, Widget, hue, shell, get, num, fmt, fmtGB, gbStat, unitStat, fmtRate, diskShort, firstDisk, Metric, Ring, Spark, Stat, Bar, Num, useHistory, useSkin, tone, Empty, LegendRow, hw, type ShellProps } from "../kit";
 import { meta } from "./meta";
 
 export { meta };
@@ -15,10 +15,12 @@ function RateGraph({ rH, wH, rd, wr, capped }: { rH: number[]; wH: number[]; rd:
   // At 4x4 the graph keeps a band of the card, so the SMART block below has room.
   const cap = capped ? "max-h-24 min-h-16" : "";
   const marks = capped ? "last" : undefined;
+  // the write series: the card's second under a pack Look, else the accent turned (inside the card: `useSkin` is the card's)
+  const wc = seriesColour(useSkin(), 2, hue(70));
   const legend = (
     <>
       <LegendRow color="var(--w-accent)" label="read" value={fmtRate(rd)} className="text-micro" />
-      <LegendRow color={hue(70)} label="write" value={fmtRate(wr)} className="text-micro" />
+      <LegendRow color={wc} label="write" value={fmtRate(wr)} className="text-micro" />
     </>
   );
   if (useSkin().graph === "braille")
@@ -26,14 +28,14 @@ function RateGraph({ rH, wH, rd, wr, capped }: { rH: number[]; wH: number[]; rd:
       <div className={cap ? `flex min-h-0 flex-1 flex-col gap-1 ${cap}` : "flex min-h-0 flex-1 flex-col gap-1"}>
         <div className="grid grid-cols-2 gap-3">{legend}</div>
         <Spark values={rH} min={0} className="min-h-0 flex-1" />
-        <Spark values={wH} min={0} color={hue(70)} className="min-h-0 flex-1" />
+        <Spark values={wH} min={0} color={wc} className="min-h-0 flex-1" />
       </div>
     );
   // Capped: the lines come first and the legend sits right under them, so a flat series (all at the floor) still reads with its legend.
   const graph = (
     <div className="relative min-h-0 flex-1">
       <Spark values={rH} min={0} marks={marks} format={fmtRate} className="absolute inset-0 h-full" />
-      <Spark values={wH} min={0} fill={false} color={hue(70)} marks={marks} className="absolute inset-0 h-full" />
+      <Spark values={wH} min={0} fill={false} color={wc} marks={marks} className="absolute inset-0 h-full" />
     </div>
   );
   return (

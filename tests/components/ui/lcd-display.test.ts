@@ -19,4 +19,13 @@ describe("LcdDisplay appearance", () => {
   it("draws the light glass for a light surface", () => {
     expect(classOf(lcdAppearanceFor("auto", "light"))).not.toContain("[--lcd-display-glass:oklch(0.15_0.004_200)]");
   });
+
+  it("follows the card as drawn: a theme card on a light page (the Paper palette's white card) takes the light glass", () => {
+    // the theme audit: the dark glass there drew the page's near-black --primary as its ink, at 1:1
+    expect(lcdAppearanceFor("auto", "theme", "light")).toBe("light");
+    expect(lcdAppearanceFor("auto", "theme", "dark")).toBe("dark");
+    expect(lcdAppearanceFor("auto", "theme")).toBe("dark");
+    // a Look's own appearance is kept
+    expect(lcdAppearanceFor("dark", "theme", "light")).toBe("dark");
+  });
 });

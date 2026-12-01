@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({ extras: null as Extras | null, chat: null as C
 vi.mock("@/widgets/time-hooks", async (original) => ({ ...(await original<typeof import("@/widgets/time-hooks")>()), useExtras: () => mocks.extras }));
 vi.mock("@/lib/chat", async (original) => ({ ...(await original<typeof import("@/lib/chat")>()), useChat: () => mocks.chat, chatSend: mocks.send }));
 
-import StreamChat from "@/widgets/stream-chat/StreamChat";
+import StreamChat, { readableName } from "@/widgets/stream-chat/StreamChat";
 
 const m = (id: string, ts: number, user: string, text: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({ id, platform: "twitch", user, text, color: "", badge: "", ts, ...extra });
 const state = (messages: ChatMessage[], connected = true): ChatState => ({ messages, platforms: { twitch: { connected, channel: "me" } } });
@@ -29,7 +29,10 @@ describe("StreamChat", () => {
     const lines = [...container.querySelectorAll("div.shrink-0")];
     expect(lines.map((l) => l.textContent)).toEqual(["Alice hello @me", "Bob plain"]);
     expect(lines[0].querySelector("[title=mod]")).not.toBeNull();
-    expect((lines[0].querySelector("span.font-semibold") as HTMLElement).style.color).toBe("#ff0000");
+    // the chatter's own colour, held to a lightness that reads on the card (`readableName`: light-dark(), which happy-dom does not parse)
+    const name = lines[0].querySelector("span.font-semibold") as HTMLElement;
+    expect(name.dataset.themeData).toBe("the chatter's own colour");
+    expect(readableName("#ff0000")).toBe("light-dark(oklch(from #ff0000 min(l, 0.48) c h), oklch(from #ff0000 max(l, 0.72) c h))");
     expect(lines.map((l) => l.hasAttribute("data-mention"))).toEqual([true, false]);
     expect(screen.getByText(/7 watching/)).toBeTruthy();
   });

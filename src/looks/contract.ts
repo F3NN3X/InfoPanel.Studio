@@ -2,7 +2,7 @@
 // with no fallback, and the guard that keeps a card's ink readable on it. No React; the shell (`Widget.tsx`) sets these.
 import type { CSSProperties } from "react";
 import { flatOver } from "./colour";
-import { STATUS, STATUS_LIGHT, contrastOf } from "./status";
+import { STATUS, STATUS_LIGHT, contrastOf, lightHex, oklabMix, overHex, statusInk } from "./status";
 
 /** The contract's names, in the order docs/theming.md lists them: a card root sets every one. */
 export const CONTRACT_TOKENS = [
@@ -54,6 +54,13 @@ export function accentOn(accent: string | undefined): string {
 }
 
 /**
+ * The series past the first: the accent's hue turned by sixths. On a light card no lighter than OKLab L 0.48, where every hue reads
+ * on a light card as text (4.5:1): at the accent's own lightness Field Kit's turned hues held 4.3:1 on its cream as a legend's figures.
+ */
+const turned = (cap: string) => Object.fromEntries([2, 3, 4, 5, 6].map((n) => [`--w-s${n}`, `oklch(from var(--w-accent) ${cap} c calc(h + ${(n - 1) * 60}))`]));
+const SERIES = { dark: turned("l"), light: turned("min(l, 0.48)") } as const;
+
+/**
  * The rest of the contract on a card root, under what the tone, the Look and the look keys set: the card colour, its lines, the text
  * on the accent, the status colours of the tone (the dark set too), the series and `color-scheme`. `card` undefined: a see-through card,
  * which keeps the `--w-card` it inherits.
@@ -69,15 +76,55 @@ export function contractVars(tone: "dark" | "light", card: string | undefined, a
     "--w-warn": status.warn,
     "--w-crit": status.crit,
     "--w-s1": "var(--w-accent)",
-    "--w-s2": "oklch(from var(--w-accent) l c calc(h + 60))",
-    "--w-s3": "oklch(from var(--w-accent) l c calc(h + 120))",
-    "--w-s4": "oklch(from var(--w-accent) l c calc(h + 180))",
-    "--w-s5": "oklch(from var(--w-accent) l c calc(h + 240))",
-    "--w-s6": "oklch(from var(--w-accent) l c calc(h + 300))",
+    ...SERIES[tone],
     colorScheme: tone,
   } as CSSProperties;
 }
 
+
+/**
+ * The grounds a card paints under its own text, as shares of an ink over the card: the OSD panel (`--color-w-osd` in index.css: the
+ * card mixed toward `--w-fg` in OKLab), the stronger wash (`--color-w-wash-2`: `--w-fg` at 11 %, a well or a panel), and a status
+ * chip's own tint (the status ink at up to 18 %, a badge's or a notice's wash). The text inks are held to them as well as to the card;
+ * on a dark card not to the wash (Classic's faint ink, the reference, is a label's on the card, not on a well).
+ */
+export const OSD_TINT = 0.08;
+export const WASH_TINT = 0.11;
+export const CHIP_TINT = 0.18;
+
+const STATUS_KEYS = new Set<string>(["--w-ok", "--w-warn", "--w-crit"]);
+const READ_AT = 4.55;
+
+/** The inks a card draws text in: each is held to body text's 4.5:1 on the card and on the OSD panel it paints (`readableInks`). */
+export const TEXT_INKS = ["--w-fg", "--w-muted", "--w-faint", "--w-ok", "--w-warn", "--w-crit"] as const;
+
+/**
+ * The text inks (`TEXT_INKS`) a card's final style carries, each moved only as far as it must be to read (4.5:1, `statusInk`) on that
+ * card and on the grounds it paints under its text (`OSD_TINT`, `WASH_TINT`, `CHIP_TINT`): darker on a light card (the light set is tuned for white: Field Kit's cream card held its warning
+ * at 4.25:1), lighter on a dark one (macOS's raised panel held the crit red at 3.6:1, iOS's card the faint ink at 4.1:1). An ink that
+ * reads stays; a card colour or an ink that is not a plain hex is left as it is.
+ */
+export function readableInks(vars: Readonly<Record<string, unknown>>, card: string | undefined): Record<string, string> {
+  const flat = card ? cardHex(card) : undefined;
+  if (!flat) return {};
+  const fg = vars["--w-fg"];
+  // a light card's wash and chips darken the ground under inks tuned for white; a dark card's inks are held to the card and its OSD
+  // panel (Classic's set reads on both, and is the reference: v8 parity)
+  const light = lightHex(flat);
+  const panels = typeof fg === "string" ? [oklabMix(flat, fg, OSD_TINT), light ? overHex(flat, fg, WASH_TINT) : undefined] : [];
+  const grounds = [flat, ...panels.filter((g): g is string => g !== undefined)];
+  const out: Record<string, string> = {};
+  for (const k of TEXT_INKS) {
+    const v = vars[k];
+    if (typeof v !== "string" || !/^#[\da-f]{6}$/i.test(v)) continue;
+    // a status ink also sits on its own tint (a chip, a notice)
+    const chip = STATUS_KEYS.has(k) ? overHex(flat, v, CHIP_TINT) : undefined;
+    // one that has to move goes a little over 4.5:1: a browser's reading of the drawn colour rounds a hair under this one
+    const ink = statusInk(v, chip ? [...grounds, chip] : grounds, 4.5, READ_AT);
+    if (ink.toLowerCase() !== v.toLowerCase()) out[k] = ink;
+  }
+  return out;
+}
 
 /**
  * Ink for text drawn over cover or game art (a backdrop, a banner, a scrim), the one place a card's text does not follow its card: the
@@ -91,6 +138,11 @@ export const ON_ART = {
   "--w-faint": "#a1a1aa",
   "--w-track": "rgba(255,255,255,0.15)",
   "--w-border": "rgba(255,255,255,0.18)",
+  // the accent and the status inks for a dark ground: the card's accent lifted (index.css), the dark status set
+  "--w-accent": "var(--w-accent-art)",
+  "--w-ok": STATUS.ok,
+  "--w-warn": STATUS.warn,
+  "--w-crit": STATUS.crit,
   color: "var(--w-fg)",
   colorScheme: "dark",
 } as CSSProperties;

@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import type { ModuleSettings } from "@/modules/types";
-import { bodyGap, fillRows, roomy, SummaryHero, SUMMARY_H, useFitRows, Widget, shell, get, num, fmt, STATE, hw, Chip, type ShellProps } from "../kit";
+import { bodyGap, fillRows, roomy, SummaryHero, SUMMARY_H, useFitRows, Widget, shell, get, num, fmt, hw, Chip, type ShellProps, STATUS_INK } from "../kit";
 import { meta } from "./meta";
 
 export { meta };
@@ -105,7 +105,7 @@ export default function StatusTracker(p: StatusTrackerProps) {
             <div className="flex h-6 min-w-0 gap-0.5 overflow-hidden" style={fill.rowH ? { height: fill.rowH - 4 } : undefined}>
               {few && <span className="flex min-w-0 flex-1 items-center truncate text-micro text-[color:var(--w-faint)]">collecting · {real.length} / {N}</span>}
               {(few ? real : all.slice(-cells)).map((c, i) => (
-                <i key={i} title={`${t.label}: ${c.v}`} className={`self-end rounded-2 ${few ? "w-1.5 shrink-0" : "min-w-0 flex-1"}`} style={{ background: c.st === "none" ? "var(--w-track)" : STATE[c.st], height: c.st === "warn" ? "66%" : c.st === "crit" ? "33%" : "100%" }} />
+                <i key={i} title={`${t.label}: ${c.v}`} className={`self-end rounded-2 ${few ? "w-1.5 shrink-0" : "min-w-0 flex-1"}`} style={{ background: c.st === "none" ? "var(--w-track)" : STATUS_INK[c.st], height: c.st === "warn" ? "66%" : c.st === "crit" ? "33%" : "100%" }} />
               ))}
             </div>
           </div>
@@ -133,7 +133,7 @@ export default function StatusTracker(p: StatusTrackerProps) {
                     ] as const
                   ).map(([s, l]) => (
                     <span key={s} className="flex items-center gap-1.5 text-micro text-[color:var(--w-muted)]">
-                      <i className="h-1.5 w-1.5 rounded-full" style={{ background: s === "none" ? "var(--w-track)" : STATE[s] }} />
+                      <i className="h-1.5 w-1.5 rounded-full" style={{ background: s === "none" ? "var(--w-track)" : STATUS_INK[s] }} />
                       {l}
                     </span>
                   ))}

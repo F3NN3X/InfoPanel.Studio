@@ -1,7 +1,7 @@
 // The audiocn views of the mixer widgets (StreamMixer, VolumeMixer, WaveLink): console strips of a fader on its track
 // and dB scale, a meter and an LCD readout (`strips`), or one LCD screen with a line per channel (`lcd`). Each widget
 // hands over its channels; this file draws them. Imported by the widgets only, so the audiocn code loads with them.
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChannelStrip, ChannelStripControls, ChannelStripDescription, ChannelStripFader, ChannelStripHeader, ChannelStripIcon, ChannelStripMeter, ChannelStripStatus, ChannelStripText, ChannelStripTitle, ChannelStripValue } from "@/components/ui/audiocn/channel-strip";
 import { ClipIndicator } from "@/components/ui/audiocn/clip-indicator";
 import { DbReadout } from "@/components/ui/audiocn/db-readout";
@@ -19,7 +19,7 @@ import { Icon } from "./primitives";
 import { MIXER_GAP, mixerFit, thinTicks, type MixerFit } from "./mixer-fit";
 import type { MixerLook } from "./mixer-look";
 import type { SurfaceTone } from "@/looks/materials";
-import { resolveSurface, useSkin } from "./theme";
+import { CardModeCtx, resolveSurface, useSkin } from "./theme";
 import "./mixer-views.css";
 
 /** A fader's range and how its values read. */
@@ -82,8 +82,13 @@ export interface MixerViewProps {
 /** How long a moved value is kept after release, for the server's answer to arrive (as the rows view's fader). */
 const HOLD_MS = 500;
 
-/** The LCD appearance for the widget's surface: `auto` follows its tone, never the page's colour scheme. */
-export const lcdAppearanceFor = (a: LcdDisplayAppearance, tone: SurfaceTone): Exclude<LcdDisplayAppearance, "auto"> => (a !== "auto" ? a : tone === "light" ? "light" : "dark");
+/**
+ * The LCD appearance for the widget's card: `auto` follows the card as drawn (`mode`, CardModeCtx: a theme card on a light page is
+ * light) else its surface tone, never the OS colour scheme. A theme card on the Paper palette drew the dark glass with the page's
+ * near-black `--primary` as its ink (1:1).
+ */
+export const lcdAppearanceFor = (a: LcdDisplayAppearance, tone: SurfaceTone, mode?: "light" | "dark"): Exclude<LcdDisplayAppearance, "auto"> =>
+  a !== "auto" ? a : (mode ?? (tone === "light" ? "light" : "dark"));
 
 /** A fader on its track: writable (a thumb, pointer and keyboard) with `onChange`, else a track and fill with no knob. */
 function StripFader({ c, unit, look, label, dense, bare }: { c: StripChannel; unit: FaderUnit; look: MixerLook; label: string; dense: boolean; bare: boolean }) {
@@ -140,17 +145,18 @@ function StripFader({ c, unit, look, label, dense, bare }: { c: StripChannel; un
 }
 
 /**
- * The dim labels at 80 % (backlit) or 85 % (glowing) of the lit ink instead of audiocn's 40 %, which read under 4.5:1
- * against the glass in every ink (measured: 1.9 to 2.9 glowing, about 3 backlit).
+ * The dim labels at 80 % of the lit ink (backlit) instead of audiocn's 40 %, which read under 4.5:1 against the glass in every ink
+ * (measured: 1.9 to 2.9 glowing, about 3 backlit); on the glowing glass the lit ink itself, as 85 % held a red ink (Cyberspec Crimson)
+ * at 4.25:1. The labels keep their place by their size and case.
  */
 const LABELS = {
   light: { "--lcd-display-ink-dim": "color-mix(in oklab, var(--lcd-display-lit) 80%, transparent)" },
-  dark: { "--lcd-display-ink-dim": "color-mix(in oklab, var(--lcd-display-lit) 85%, transparent)" },
+  dark: { "--lcd-display-ink-dim": "var(--lcd-display-lit)" },
 } as Record<"light" | "dark", CSSProperties>;
 
 /** The LCD readout of a strip, or the whole LCD view (`font` = its text size, px, sized to the zone). */
 function Lcd({ look, tone, live, className, font, children }: { look: MixerLook; tone: SurfaceTone; live: boolean; className?: string; font?: number; children: ReactNode }) {
-  const appearance = lcdAppearanceFor(look.lcdAppearance, tone);
+  const appearance = lcdAppearanceFor(look.lcdAppearance, tone, useContext(CardModeCtx));
   // square cells: the bezel and the screen lose their corners with the Look's
   const square = useSkin().cellSquare;
   return (

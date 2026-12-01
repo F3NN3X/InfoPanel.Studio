@@ -101,9 +101,10 @@ export function ageLabel(alert: ActiveAlert, now: number): string {
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h`;
 }
 
-export const WARNING_COLOR = "hsl(38 92% 50%)";
+/** The warning line, ring and icon: the widgets' warn amber (`--alert-warning`, darker on a light page), as critical takes their crit red. */
+export const WARNING_COLOR = "var(--alert-warning)";
 
-/** The severity accent: info = primary, warning = amber, critical = --alert-critical (destructive is a fill, too dark as a line). */
+/** The severity accent: info = primary, warning = --alert-warning, critical = --alert-critical (destructive is a fill, too dark as a line). */
 export function severityColor(severity: Severity): string {
   if (severity === "warning") return WARNING_COLOR;
   return severity === "critical" ? "var(--alert-critical)" : "hsl(var(--primary))";

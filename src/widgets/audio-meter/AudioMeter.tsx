@@ -1,8 +1,8 @@
 import type { ModuleSettings } from "@/modules/types";
 import { useFastSensors } from "@/hooks/useSensors";
 import { AUDIO } from "../shared/audio-device";
-import { Metric, Stat, Widget, roomy, useFitRows, shell, fmt, Num, Spark, LedLadder, slideX, STATE, meterColour, hue, useHistory, useMeterBallistics, clamp, type BallisticsPreset, type ShellProps } from "../kit";
-import { t3Tokens } from "../core/t3-tokens";
+import { seriesColour, Metric, Stat, Widget, roomy, useFitRows, shell, fmt, Num, Spark, LedLadder, slideX, STATE, STATUS_INK, meterColour, hue, useHistory, useMeterBallistics, clamp, type BallisticsPreset, type ShellProps } from "../kit";
+import { packMarks } from "../core/t3-tokens";
 import { audioIdsIn, pickedIds, readDevice, type AudioDevice, type FlowFilter } from "../shared/audio-data";
 import { meta, AUDIO_WARN_DB, AUDIO_HOT_DB } from "./meta";
 
@@ -87,7 +87,7 @@ export default function AudioMeter(p: AudioMeterProps) {
   const rH = useHistory(one.r, 72, 0.6);
   const step = useMeterBallistics(p.ballistics ?? "peak");
   const st = p.meterStyle ?? "led";
-  const lc = meterColour(t3Tokens(p.t3), p.levelColor, p.levelOwn);
+  const lc = meterColour(packMarks(p), p.levelColor, p.levelOwn);
   const hc = p.hotColor || STATE.crit;
   const warnAt = pctOf(p.warnDb ?? AUDIO_WARN_DB),
     hotAt = pctOf(p.hotDb ?? AUDIO_HOT_DB);
@@ -121,7 +121,7 @@ export default function AudioMeter(p: AudioMeterProps) {
       right={
         bridge ? undefined : (
           <span className="flex items-center gap-1.5 font-mono text-micro text-[color:var(--w-muted)]">
-            {showMute && one.muted && <span style={{ color: STATE.crit }}>Muted</span>}
+            {showMute && one.muted && <span style={{ color: STATUS_INK.crit }}>Muted</span>}
             {fmt(one.peak, 1)} dB
           </span>
         )
@@ -147,12 +147,12 @@ export default function AudioMeter(p: AudioMeterProps) {
                       <span className="flex min-w-0 flex-col text-xs leading-tight">
                         <span className="flex items-center gap-1">
                           <span className="truncate font-semibold">{m.name}</span>
-                          {mute && !tall && <span className="shrink-0 text-micro font-semibold" style={{ color: STATE.crit }}>M</span>}
+                          {mute && !tall && <span className="shrink-0 text-micro font-semibold" style={{ color: STATUS_INK.crit }}>M</span>}
                         </span>
                         {size !== "xs" && tall && (
                           <span className="text-micro tabular-nums text-[color:var(--w-faint)]">
                             {p.showVolume && Number.isFinite(m.vol) ? `${fmt(m.vol)}%` : ""}
-                            {mute && <span style={{ color: STATE.crit }}> muted</span>}
+                            {mute && <span style={{ color: STATUS_INK.crit }}> muted</span>}
                           </span>
                         )}
                       </span>
@@ -193,7 +193,7 @@ export default function AudioMeter(p: AudioMeterProps) {
                       <span className="w-full truncate text-center text-micro text-[color:var(--w-muted)]" title={m.full}>
                         {m.name}
                         {p.showVolume && Number.isFinite(m.vol) ? ` · ${fmt(m.vol)}%` : ""}
-                        {showMute && m.muted && <span style={{ color: STATE.crit }}> · muted</span>}
+                        {showMute && m.muted && <span style={{ color: STATUS_INK.crit }}> · muted</span>}
                       </span>
                     )}
                     {size !== "xs" && showDetails && <span className="font-mono text-micro tabular-nums text-[color:var(--w-faint)]">{fmt(m.peak, 1)} dB</span>}
@@ -279,7 +279,7 @@ export default function AudioMeter(p: AudioMeterProps) {
             ) : st === "wave" ? (
               <div className="relative min-h-0 flex-1">
                 <Spark values={lH} min={0} max={100} graph="area" className="absolute inset-x-0 top-0 h-1/2" color={p.levelColor} />
-                <Spark values={rH} min={0} max={100} graph="area" className="absolute inset-x-0 bottom-0 h-1/2 -scale-y-100" color={p.levelColor || hue(60)} />
+                <Spark values={rH} min={0} max={100} graph="area" className="absolute inset-x-0 bottom-0 h-1/2 -scale-y-100" color={p.levelColor || seriesColour(packMarks(p), 2, hue(60))} />
                 <div className="absolute inset-x-0 top-1/2 h-px bg-[color:var(--w-track)]" />
               </div>
             ) : (

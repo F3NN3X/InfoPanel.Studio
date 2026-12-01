@@ -25,8 +25,12 @@ export interface AppliedOutcome {
 
 const REPLACED: Record<ThemeLevel, string> = { screen: "Replaced this screen's theme", page: "Replaced this page's theme" };
 
-/** The toast after a theme is applied (SPEC §5.4). */
-export function appliedToast(name: string, level: ThemeLevel, outcome: AppliedOutcome, screen: string): ToastText {
+/** The pages a pick at the screen took back to it (`pagesReleased`): "Page 8 follows MyDefault again." */
+export const releasedText = (pages: readonly string[], screen: string): string =>
+  pages.length === 0 ? "" : ` ${listText(pages)} ${pages.length === 1 ? "follows" : "follow"} ${screen} again.`;
+
+/** The toast after a theme is applied (SPEC §5.4); `released`: the pages a pick at the screen took back to it. */
+export function appliedToast(name: string, level: ThemeLevel, outcome: AppliedOutcome, screen: string, released: readonly string[] = []): ToastText {
   const { replaced, background, kept, widgets } = outcome;
   const parts =
     level === "page"
@@ -38,7 +42,7 @@ export function appliedToast(name: string, level: ThemeLevel, outcome: AppliedOu
           : "Colors, widget style and corners changed. Background kept.";
   const keptText = kept > 0 ? ` ${kept} fine-tune ${kept === 1 ? "change" : "changes"} kept.` : "";
   const widgetText = widgets > 0 ? ` ${widgets} ${widgets === 1 ? "widget keeps its" : "widgets keep their"} own style.` : "";
-  return { title: `Applied ${name}.`, sub: `${parts}${keptText}${widgetText}` };
+  return { title: `Applied ${name}.`, sub: `${parts}${keptText}${widgetText}${level === "page" ? "" : releasedText(released, screen)}` };
 }
 
 /** The toast after a theme is applied to several screens at once (the current one and at least one more). */
@@ -50,12 +54,12 @@ export const appliedToScreensToast = (name: string, screens: number, keepBackgro
 export const paletteToast = (name: string): ToastText => ({ title: `Colors changed to ${name}.`, sub: "Widget style, corners, background and the rest of the fine-tune kept." });
 
 /** A Look picked in the gallery: the level keeps its own values (a page's palette, corners and background are its screen's). */
-export const lookToast = (name: string, level: ThemeLevel, background: boolean, screen: string): ToastText => ({
+export const lookToast = (name: string, level: ThemeLevel, background: boolean, screen: string, released: readonly string[] = []): ToastText => ({
   title: `Theme changed to ${name}.`,
   sub:
     level === "page"
       ? `Your fine-tune changes kept. ${pageParts(screen)}`
-      : `Your colors, corners and fine-tune changes kept.${background ? " Background changed." : ""}`,
+      : `Your colors, corners and fine-tune changes kept.${background ? " Background changed." : ""}${releasedText(released, screen)}`,
 });
 
 export const resetToast = (name: string, level: ThemeLevel, levelName: string, screen: string): ToastText => ({

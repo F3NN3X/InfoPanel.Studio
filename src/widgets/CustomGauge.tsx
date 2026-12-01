@@ -38,9 +38,11 @@ export function FittedVectorGauge({ gauge, p, id, width, height, label }: { gaug
   const named = !!label && height >= 160;
   const room = named ? height - LABEL_H : height;
   const k = width > 0 && height > 0 ? Math.min(width / gauge.width, room / gauge.height) : 1;
+  // under a pack Look the text takes the card's face; under Classic the system's, as the InfoPanel export draws it
+  const font = useSkin().packLook ? "inherit" : undefined;
   return (
     <div className="flex h-full w-full flex-col items-center justify-center overflow-hidden">
-      <VectorGaugeSvg gauge={gauge} p={p} id={id} width={Math.floor(gauge.width * k)} height={Math.floor(gauge.height * k)} />
+      <VectorGaugeSvg gauge={gauge} p={p} id={id} width={Math.floor(gauge.width * k)} height={Math.floor(gauge.height * k)} font={font} />
       {named && <span className="mt-1.5 max-w-full shrink-0 truncate px-4 text-center text-micro text-[color:var(--w-muted)]">{label}</span>}
     </div>
   );

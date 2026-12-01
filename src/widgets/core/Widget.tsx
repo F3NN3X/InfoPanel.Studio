@@ -11,8 +11,8 @@ import { chromeOf } from "@/modules/standard-settings";
 import type { ModuleSettings } from "@/modules/types";
 import { DESIGN_SIZE, ROOMY_SCALE, RoomyCtx, heroPx, roomy, summaryShape, useBox, type Box } from "./layout";
 import { accentVars } from "./tokens";
-import { SkinCtx, resolveSurface, textVars } from "./theme";
-import { cardHex, contractVars, readableInk } from "@/looks/contract";
+import { CardModeCtx, SkinCtx, resolveSurface, textVars } from "./theme";
+import { cardHex, contractVars, readableInk, readableInks } from "@/looks/contract";
 import { bodyFlags, forcedTier, resolveAccent, shellPad, skinContext, untitled, withUserLook } from "./look";
 import { ensureSkinFonts } from "./fonts";
 import { CardFrame, CardLayer } from "./card-frame";
@@ -78,6 +78,7 @@ type ShellInput = Partial<ShellProps> & { look?: ModuleSettings; iconOverride?: 
 
 /** The widget surface (its classes and box style), for a view that draws it on parts of its own instead of the whole zone. */
 export const PaneCtx = createContext<{ className: string; style: CSSProperties }>({ className: "", style: {} });
+
 export const usePane = () => useContext(PaneCtx);
 
 export const shell = (p: ShellInput): Partial<WidgetProps> => ({
@@ -182,8 +183,10 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
   const ink = useMemo(() => readableInk(chrome, flatCard), [chrome, flatCard]);
   const text = { ...textVars(tone, ink), ...(surf.text?.faint ? { "--w-faint": surf.text.faint } : null), ...(surf.text?.track ? { "--w-track": surf.text.track } : null) };
   // Only the default accent darkens on a light card: an accent the user or the Look set is theirs (G1).
-  const accentStyle = accentVars(resolveAccent(chrome?.accent || accent, sk, tone), chrome?.accent || accent ? undefined : tone);
   const lightCard = tone === "light" || (tone === "theme" && onLightPage);
+  // on a light card the default accent is darkened as far as it must be to read (`accentInk`: 4.5:1), a theme card's on a light page as
+  // well (Classic's green on the Paper palette's white card was 1.9:1); an accent the user picked is drawn as picked (D3, D27)
+  const accentStyle = accentVars(resolveAccent(chrome?.accent || accent, sk, tone), chrome?.accent || accent ? undefined : lightCard ? "light" : tone);
   const contract = contractVars(lightCard ? "light" : "dark", seeThrough ? undefined : (flatCard ?? (surf.tone === "theme" ? "hsl(var(--card))" : mat.patch)), accentStyle["--w-accent"]);
   const rootStyle = {
     // The look's Corner radius, else the theme's (Theme › Shape & spacing, `--radius`), like panels.
@@ -195,6 +198,8 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
     ...(pad.pad !== undefined ? { "--wp-pad": `${pad.pad * zoom}px`, ...(zoom !== 1 ? { "--wp-zoom": zoom } : null) } : null),
     ...contract,
     ...text,
+    // on a card of a known colour, each text ink moved as far as it must be to read there and on the OSD panel it paints
+    ...readableInks({ ...contract, ...text }, seeThrough ? undefined : (flatCard ?? mat.patch)),
     ...chromeVars(ink),
     ...accentStyle,
     color: "var(--w-fg)",
@@ -254,6 +259,7 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
       <MotionCtx.Provider value={motion}>
       <RoomyCtx.Provider value={big}>
       <PaneCtx.Provider value={{ className: mat.className, style: surfBox }}>
+      <CardModeCtx.Provider value={lightCard ? "light" : "dark"}>
       {framesOutside(frame) && frame ? (
         // a frame that draws outside the card sits in a host the card's own size, beside it: the card and its body keep their rects
         <div data-pack-frame-host="" data-frame-tone={frame.tone} className="relative h-full w-full min-w-0">
@@ -263,6 +269,7 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
       ) : (
         card
       )}
+      </CardModeCtx.Provider>
       </PaneCtx.Provider>
       </RoomyCtx.Provider>
       </MotionCtx.Provider>

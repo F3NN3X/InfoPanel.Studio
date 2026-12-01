@@ -14,7 +14,7 @@ import { deletePalette, duplicatePalette, paletteName, paletteUsers, renamePalet
 import type { TemplatePresetGroup } from "@/lib/screen-templates/template-presets";
 import { templateThemeRows } from "@/lib/screen-templates/template-rows";
 import { DEFAULT_RADIUS, hexToHsl, hslToHex, resolveTheme } from "@/lib/theme";
-import { applyThemeToLevel, themeState, themeUses } from "@/lib/theme-apply";
+import { applyThemeToLevel, pagesReleased, themeState, themeUses } from "@/lib/theme-apply";
 import { allLocked, isLocked, SECTION_KEYS, themedOf } from "@/lib/theme-model";
 import { lookIdOf } from "@/lib/theme-model";
 import type { ModuleSettings } from "@/modules/types";
@@ -391,11 +391,12 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
     const replaced = !state.applied;
     const kept = replaced ? 0 : state.own.length;
     const widgets = widgetsKeepingAfter(applyThemeToLevel(config, p, target, { keepBackground }), at, p);
+    const released = at.level === "page" ? [] : pagesReleased(config, at.profileId);
     presets.apply(p, at, keepBackground);
     setDrill("main");
     const background = at.level !== "page" && !keepBackground && p.background !== undefined;
     show({
-      ...appliedToast(p.name, at.level, { replaced, background, kept, widgets }, profile.name),
+      ...appliedToast(p.name, at.level, { replaced, background, kept, widgets }, profile.name, released),
       ...(kept > 0 ? { reset: { label: `Reset to ${p.name}`, run: () => resetTo(p, p.name) } } : {}),
       ...(widgets > 0 ? { follow: { label: "Make them follow", run: () => setConfig((c) => followAll(c, widgetsKeeping(c, at, p))) } } : {}),
     });
@@ -403,9 +404,10 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
   /** A gallery Look: its id, the level's own colors, corners and fine-tune kept (one undo step). */
   const pickLook = (p: AppearancePreset, keepBackground: boolean) => {
     live.cancel();
+    const released = at.level === "page" ? [] : pagesReleased(config, at.profileId);
     presets.applyLook(p, at, keepBackground);
     const background = at.level !== "page" && !keepBackground && p.background !== undefined;
-    show({ ...lookToast(p.name, at.level, background, profile.name), reset: { label: `Reset to ${p.name}`, run: () => resetTo(p, p.name) } });
+    show({ ...lookToast(p.name, at.level, background, profile.name, released), reset: { label: `Reset to ${p.name}`, run: () => resetTo(p, p.name) } });
   };
   /** The screens a screen's theme can go on as well (Apply to other screens…, beside Save and in Saved and template themes). */
   const otherScreens =
@@ -838,6 +840,7 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
           currentPresetId={state.applied?.id}
           saved={presets.presets}
           packs={imported.packs}
+          refusedPacks={imported.refused}
           packsOff={imported.off}
           importer={importer}
           onRemovePackage={(id, name) => void removeThemePackage(id, name)}

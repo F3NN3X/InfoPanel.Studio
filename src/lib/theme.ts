@@ -7,7 +7,8 @@
  * text-foreground, border-border, ...) which map to hsl(var(--token)).
  */
 
-import { lookColours } from "@/looks/sample-cards";
+// relative, with its extension: the Node tools (tools/looks/generate.mjs) load this file without the bundler's aliases
+import { lookColours } from "../looks/look-colours.ts";
 
 export interface ThemeTokens {
   background: string;

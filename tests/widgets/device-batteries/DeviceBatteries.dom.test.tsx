@@ -2,8 +2,8 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fixtureSensors } from "@/widgets/__fixtures__";
-import DeviceBatteries, { batteryDevices, type DeviceBatteriesProps } from "@/widgets/device-batteries/DeviceBatteries";
-import { STATE } from "@/widgets/kit";
+import DeviceBatteries, { ASLEEP, batteryDevices, type DeviceBatteriesProps } from "@/widgets/device-batteries/DeviceBatteries";
+import { STATUS_INK } from "@/widgets/kit";
 import { toFlat } from "@/widgets/shared/data-adapter";
 
 // The widget's own fixture data: the shared sensors plus extra.json's two devices (a mouse charging at 93 %, a keyboard
@@ -70,25 +70,29 @@ describe("the list view", () => {
     expect(container.textContent).not.toContain("2 devices · updated");
   });
 
-  it("fades an asleep device's row and keeps its last charge", () => {
+  it("dims an asleep device's row and keeps its last charge, its text in the card's muted ink (a row faded whole fell under 3:1)", () => {
     const { container } = draw();
     const keyboard = rowOf(container, KEYBOARD) as HTMLElement;
     expect(keyboard.hasAttribute("data-asleep")).toBe(true);
-    expect(keyboard.className).toContain("opacity-60");
+    expect(keyboard.className).toContain(ASLEEP);
+    expect(keyboard.className).not.toMatch(/(^| )opacity-60( |$)/);
     expect(keyboard.querySelector('[data-part="name"]')?.className).toContain("--w-faint");
+    expect([...keyboard.querySelectorAll<HTMLElement>("[style]")].some((el) => el.textContent === "12%" && el.style.color === "var(--w-muted)")).toBe(true);
     expect(keyboard.textContent).toContain("12%");
   });
 
   it("colours a low device with the Critical role, and the rest with the accent", () => {
+    // the low keyboard is asleep: its figure is in the card's muted ink, its charge bar keeps the role (the list view draws one)
     const { container } = draw();
-    const low = numOf(container, KEYBOARD);
+    const low = rowOf(container, KEYBOARD) as HTMLElement;
     const rest = numOf(container, MOUSE);
-    expect(low.style.color).toBe(kept(STATE.crit));
-    expect(rest.style.color).not.toBe(kept(STATE.crit));
+    expect(numOf(container, KEYBOARD).style.color).toBe("var(--w-muted)");
+    expect((low.querySelector('[data-part="charge-bar"]') as HTMLElement).style.background).toBe(kept(STATUS_INK.crit));
+    expect(rest.style.color).not.toBe(kept(STATUS_INK.crit));
     cleanup();
     // an own colour wins over the role
     const own = draw({ batteryLowColor: "#123456" });
-    expect(numOf(own.container, KEYBOARD).style.color).toBe(kept("#123456"));
+    expect((rowOf(own.container, KEYBOARD)!.querySelector('[data-part="charge-bar"]') as HTMLElement).style.background).toBe(kept("#123456"));
   });
 
   it("leaves a disconnected device out unless Options show them, and keeps asleep ones either way", () => {
@@ -173,7 +177,7 @@ describe("the rail presets", () => {
     const { container } = draw({ view: "list", size: "xs" });
     const barOf = (id: string) => rowOf(container, id)?.querySelector('[data-part="charge-bar"]') as HTMLElement | null;
     expect(barOf(MOUSE)?.style.background).toBe(kept("var(--w-accent)"));
-    expect(barOf(KEYBOARD)?.style.background).toBe(kept(STATE.crit));
+    expect(barOf(KEYBOARD)?.style.background).toBe(kept(STATUS_INK.crit));
   });
 
   it("the list preset with the charge hidden draws every device as icon and glyph, two columns past five", () => {

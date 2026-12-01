@@ -43,4 +43,23 @@ describe("the session cards", () => {
     // and nothing is asked of the server for it
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("keeps only the cards that end inside the list, measured on its first draw (the theme audit found every second card clipped)", () => {
+    // the list is 246 px tall; each card is 149 px, 12 px apart: the second ends at 310, past its bottom
+    const tall = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.tagName === "UL" ? 246 : 0;
+    });
+    const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const i = this.tagName === "LI" ? [...this.parentElement!.children].indexOf(this) : -1;
+      const bottom = i < 0 ? 0 : 149 * (i + 1) + 12 * i;
+      return { top: 0, bottom, left: 0, right: 0, width: 0, height: bottom, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    try {
+      const { container } = render(<SessionCards sessions={[WAITING, WORKING, { ...WORKING, key: "ghi" }]} rows={3} />);
+      expect(container.querySelectorAll("li")).toHaveLength(1);
+    } finally {
+      tall.mockRestore();
+      box.mockRestore();
+    }
+  });
 });

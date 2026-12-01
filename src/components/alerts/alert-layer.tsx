@@ -235,11 +235,13 @@ function AlertCard({ alert, now, from, leaving, reduced, onAck, slab, cards }: A
       data-part="alert"
       onClick={() => onAck(alert.id)}
       className={cn(
-        "pointer-events-auto relative cursor-pointer select-none overflow-hidden border bg-card text-card-foreground shadow-xl",
+        "pointer-events-auto relative cursor-pointer select-none overflow-hidden border border-[color:var(--alert-tone)] bg-card text-card-foreground shadow-xl",
         cardClasses(alert),
         !reduced && (leaving ? "alert-out" : `alert-in-${from}`)
       )}
-      style={{ borderColor: color, boxShadow: `0 8px 30px -8px ${color}`, ...(tone ? ({ "--pack-chrome-fill": tone.fill, background: tone.fill, color: tone.title } as CSSProperties) : null) }}
+      // the tone is one variable the border class reads, not an inline border-color: it changes cleanly when the pack loads (a DOM may keep
+      // an inline border-color set from a var())
+      style={{ "--alert-tone": color, boxShadow: `0 8px 30px -8px ${color}`, ...(tone ? { "--pack-chrome-fill": tone.fill, background: tone.fill, color: tone.title } : null) } as CSSProperties}
     >
       <div className={cn("flex items-start gap-3", overlay && "gap-5")}>
         <Icon className={cn("mt-0.5 shrink-0", overlay ? "h-10 w-10" : "h-[1.4em] w-[1.4em]")} style={{ color }} aria-hidden />

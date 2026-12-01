@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSPropertie
 import { flushSync } from "react-dom";
 import { modules } from "@/modules";
 import { INSERT_CATEGORIES } from "@/components/studio/insert-panel";
-import { THEME_PRESETS, themeVars } from "@/lib/theme";
+import { THEME_PRESETS, pageMode, themeMode, themeVars } from "@/lib/theme";
 import { CLASSIC_LOOK, DEFAULT_SKIN_LOOK } from "@/looks/ids";
 import { TEMPLATE_MODULES } from "@/widgets/registry";
 import { WIDGET_MERGES } from "@/lib/settings-migrate.v19";
@@ -68,11 +68,13 @@ const CATEGORY_ORDER = INSERT_CATEGORIES.filter((c) => !["All", "Layouts", "My p
 const PACK_CHECK = new URLSearchParams(window.location.search).has("pack-check");
 const PackCheck = lazy(() => import("./pack-check"));
 
-/** The fonts the adoption check holds a worn pack's text to: its Look's faces and the families its CSS names; none for a Look that is not a pack. */
+/** The fonts the adoption check holds a worn pack's text to: its Look's faces, its pack faces and the family each of its CSS rules sets first; none for a Look that is not a pack. */
 function packFonts(theme: QaTheme): string[] {
   const pack = theme.pack;
   if (!pack) return [];
-  return [...new Set([...Object.values(pack.look.fonts ?? {}).filter((f): f is string => !!f), ...(pack.css?.match(/pack-[\w-]+/g) ?? [])])];
+  // the first family of each `font-family` its CSS sets is its own choice (Paper's labels: ui-monospace), as are its pack faces
+  const named = [...(pack.css ?? "").matchAll(/font-family\s*:\s*([^;}]+)/g)].map((m) => m[1].split(",")[0].trim().replace(/^["']|["']$/g, ""));
+  return [...new Set([...Object.values(pack.look.fonts ?? {}).filter((f): f is string => !!f), ...(pack.css?.match(/pack-[\w-]+/g) ?? []), ...named])];
 }
 
 /** Imports a pack folder or zip for this page only: checked as the studio's import checks it, worn as a candidate, never stored. */
@@ -114,8 +116,9 @@ function WidgetQa() {
   useEffect(() => document.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.scrollIntoView({ block: "center" }), []);
   const theme = THEME_PRESETS.find((p) => p.name === state.theme);
   const worn = useQaTheme(state.look, state.lookVariant);
-  // the adoption check runs under a worn Look only, never Classic's: its colours are what the others are held to
-  const adoption = useMemo((): CheckOptions | undefined => (state.look && state.look !== CLASSIC_LOOK && state.look !== DEFAULT_SKIN_LOOK ? { colours: lookColours(worn.pack?.look, worn.pack?.css), fonts: packFonts(worn) } : undefined), [state.look, worn]);
+  // the colour and font checks run under a worn Look only, never Classic's: its colours are what the others are held to; under Classic
+  // (and the default skin) the check reads contrast alone, which every Look is held to (docs/theming.md)
+  const adoption = useMemo((): CheckOptions => (state.look && state.look !== CLASSIC_LOOK && state.look !== DEFAULT_SKIN_LOOK ? { colours: lookColours(worn.pack?.look, worn.pack?.css, worn.variant), fonts: packFonts(worn) } : { colours: [], fonts: [], contrastOnly: true }), [state.look, worn]);
   const spans = useMemo(() => parseSpans(state.spans), [state.spans]);
   const settings = useMemo(() => placementSettings(state), [state]);
   const picked = useMemo(() => pickModules([...modules, ...MERGED], [...TEMPLATE_MODULES, ...MERGED], state.module).filter((m) => !state.noted || allNotes()[m.id]), [state.module, state.noted]);
@@ -149,12 +152,15 @@ function WidgetQa() {
   const galleryMod = state.gallery ? modules.find((m) => m.id === state.gallery) : undefined;
   const galleries = useMemo(() => galleriesFor(galleryMod), [galleryMod]);
   const style = theme ? ({ ...themeVars(theme.tokens), background: `hsl(${theme.tokens.background})`, color: `hsl(${theme.tokens.foreground})` } as CSSProperties) : undefined;
+  // the palette's mode as the app writes it with the palette (applyTheme): a theme card reads it to ink itself, so the Paper palette's
+  // white cards were drawn as dark ones without it
+  const modes = theme ? { "data-mode": themeMode(theme.tokens), "data-page-mode": pageMode(theme.tokens) } : undefined;
   // a pack that draws the page (its stage) shows through, as on a kiosk; a page background is the frames column's own
   const pageBg = wornBackground(worn) ? "text-zinc-100" : "bg-ui-app text-zinc-100";
   const surfacesShown = state.surfaces && !state.module && !state.q && !state.focus;
   return (
     <QaScreen theme={worn} fx={state.fx} script={state.script}>
-    <main className={`min-h-screen px-6 pb-10 ${pageBg}`} style={style}>
+    <main className={`min-h-screen px-6 pb-10 ${pageBg}`} style={style} {...modes}>
       {/* The page's own chrome (`data-qa-ui`): on the studio's tokens, solid, never under a `[data-look]` element, so no worn Look or
           page background restyles it, and never an ancestor of the frames, whose inherited colour the theme check reads. */}
       <header ref={bar} data-qa-ui="" className="sticky top-0 z-10 -mx-6 space-y-2 border-b border-ui-subtle bg-ui-chrome px-6 py-2.5 font-ui text-ui-2">
@@ -191,7 +197,7 @@ function WidgetQa() {
         <WidgetList state={state} sections={sections} merged={MERGED_INTO} surfacesShown={surfacesShown} flagsChecked={!!adoption} bar={bar} onChange={(patch) => apply({ ...state, ...patch })} />
         {/* The frames column carries the page background, so the chrome beside it keeps its own colours. The surfaces and the
             galleries stay first in the DOM (the adoption reports list frames in document order) and are drawn after the widgets. */}
-        <div className="flex min-w-0 flex-1 flex-col self-stretch" style={style}>
+        <div className="flex min-w-0 flex-1 flex-col self-stretch" style={style} {...modes}>
           {surfacesShown && (
             <div id="surfaces" className="scroll-mt-32" style={AFTER_WIDGETS}>
               <h2 className="mt-6 text-xs font-semibold uppercase tracking-wider opacity-70">Surfaces</h2>

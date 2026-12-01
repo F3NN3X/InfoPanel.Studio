@@ -1,6 +1,6 @@
 import type { ModuleSettings } from "@/modules/types";
 import { Widget, shell, get, num, fmt, gbStat, fmtRate, rateUnitOf, adapterOf, pretty, hue, seriesColour, Spark, Stat, Icon, Num, roomy, useHistory, useIpTag, Empty, type RateUnit, type ShellProps } from "../kit";
-import { t3Tokens } from "../core/t3-tokens";
+import { packMarks } from "../core/t3-tokens";
 import { meta } from "./meta";
 import { NetworkSignal } from "./NetworkSignal";
 
@@ -60,7 +60,7 @@ function StandardNetwork(p: NetworkThroughputProps) {
       </Widget>
     );
   // outside the card's skin context: the Look's series from its T3 values
-  const marks = t3Tokens(p.t3);
+  const marks = packMarks(p);
   const dlColor = p.downloadColor || seriesColour(marks, 1, "var(--w-accent)");
   const ulColor = p.uploadColor || seriesColour(marks, 2, hue(70));
   const showTotals = p.showTotals !== false;

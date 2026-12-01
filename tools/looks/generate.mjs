@@ -55,15 +55,18 @@ export async function generate() {
       "}",
     ]),
   );
-  // Critical alert lines, rings and icons take the widgets' crit red (D7, owner call 5): the page's data-mode picks the light one.
+  // Critical alert lines, rings and icons take the widgets' crit red (D7, owner call 5), and warning ones their warn amber the same way:
+  // the page's data-mode picks the light one.
   out.set(
     css,
     replaceBlock(out.get(css), "alert-critical", "STATUS and STATUS_LIGHT (src/looks/status.ts)", [
       ":root {",
       `  --alert-critical: ${STATUS.crit};`,
+      `  --alert-warning: ${STATUS.warn};`,
       "}",
       ":root[data-mode=light] {",
       `  --alert-critical: ${STATUS_LIGHT.crit};`,
+      `  --alert-warning: ${STATUS_LIGHT.warn};`,
       "}",
     ]),
   );

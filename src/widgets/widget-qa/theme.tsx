@@ -23,6 +23,8 @@ export interface QaTheme {
   appearance?: Appearance;
   pack?: Pack;
   variants: readonly ResolvedVariant[];
+  /** The worn variant, when one is (`lookVariant=`). */
+  variant?: ResolvedVariant;
   /** The worn Look's name, once it has loaded (the top bar's Look button). */
   name?: string;
 }
@@ -72,7 +74,7 @@ export function useQaTheme(look: string, variantId: string): QaTheme {
   const variants = useMemo(() => (source ? resolveVariants(source) : []), [source]);
   const variant = variants.find((v) => v.id === variantId);
   const appearance = useMemo(() => lookLevel(look, variant), [look, variant]);
-  return { appearance, pack, variants, name: source?.name };
+  return { appearance, pack, variants, variant, name: source?.name };
 }
 
 /** The page under a worn Look: its effects level, the pack's page layers and overlay, and its script (unless `script` is off). */

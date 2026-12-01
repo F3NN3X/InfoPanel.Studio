@@ -1,6 +1,6 @@
 import { audioAct, audioRefusal, useAudio } from "@/lib/audio-control";
 import type { ModuleSettings } from "@/modules/types";
-import { Widget, shell, ButtonTile, STATE, type ShellProps } from "../kit";
+import { Widget, shell, ButtonTile, type ShellProps, STATUS_INK } from "../kit";
 import { findChannel, iconOf } from "../stream-mixer/channels";
 import { toggleMute } from "../stream-mixer/control";
 import { ReadOnly } from "../shared/ReadOnly";
@@ -33,7 +33,7 @@ export default function AudioButton(p: AudioButtonProps) {
   const active = output ? !!device?.default : !!channel?.mute;
   const name = p.name || (output ? (device?.name ?? "Output") : (channel?.name ?? "Audio"));
   const icon = p.symbol || (output ? "volume_up" : channel ? iconOf(channel) : "volume_off");
-  const tint = output ? "var(--w-accent)" : STATE.crit;
+  const tint = output ? "var(--w-accent)" : STATUS_INK.crit;
   const ready = output ? !!device : !!channel;
   const press = () => {
     if (output && device) void audioAct({ target: "windows", op: "default", id: device.id });

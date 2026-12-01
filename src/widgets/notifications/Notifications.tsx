@@ -1,7 +1,7 @@
 import type { ModuleSettings } from "@/modules/types";
 import { MotionRow } from "@/looks/motion-render";
 import { entryText } from "../entries";
-import { Widget, shell, num, roomy, Chip, Empty, Metric, STATE, type ShellProps } from "../kit";
+import { Widget, shell, num, roomy, Chip, Empty, Metric, STATUS_INK, type ShellProps } from "../kit";
 import { meta, P } from "./meta";
 import { NotificationsFeed } from "./NotificationsFeed";
 
@@ -22,7 +22,7 @@ interface Line {
 }
 
 /** Error and Warning keep their semantic colours; every other type is neutral. */
-const typeColor = (type: string): string | undefined => (type === "Error" ? STATE.crit : type === "Warning" ? STATE.warn : undefined);
+const typeColor = (type: string): string | undefined => (type === "Error" ? STATUS_INK.crit : type === "Warning" ? STATUS_INK.warn : undefined);
 
 /** The standard layout, or the `feed` one the zone's Look or Layout pick names (`meta.layouts`). */
 export default function Notifications(p: NotificationsProps) {

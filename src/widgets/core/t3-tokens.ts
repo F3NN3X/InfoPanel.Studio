@@ -220,6 +220,12 @@ export function t3Tokens(t3: Readonly<Record<string, string | number>> | undefin
   return out;
 }
 
+/**
+ * A widget's marks outside its card's skin context: its Look's T3 tokens (`t3Tokens`), and `packLook` when the Look is a pack's
+ * (`packId`, which module.tsx sets only for a pack: Classic and the skins draw the widget's own series, as before).
+ */
+export const packMarks = (p: { t3?: Readonly<Record<string, string | number>>; packId?: string }): Partial<SkinTokens> => ({ ...t3Tokens(p.t3), ...(p.packId ? { packLook: true } : null) });
+
 /** The card's `--w-s1` to `--w-s6` for the series a Look sets (`seriesColour` reads them); none for a Look that sets none. */
 export function seriesVars(series: readonly string[] | undefined): CSSProperties | undefined {
   const v = Object.fromEntries((series ?? []).flatMap((c, i) => (c ? [[`--w-s${i + 1}`, c]] : [])));

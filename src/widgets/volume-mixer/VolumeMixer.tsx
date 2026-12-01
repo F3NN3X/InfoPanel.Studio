@@ -1,7 +1,7 @@
 import type { ModuleSettings } from "@/modules/types";
 import { alignOf } from "@/modules/setting-readers";
-import { bodyGap, fillRows, roomy, clamp, ChannelBar, ChannelRow, useFitRows, Widget, shell, get, num, fmt, Num, Ring, Icon, Dot, Chip, STATE, meterColour, type ShellProps } from "../kit";
-import { t3Tokens } from "../core/t3-tokens";
+import { bodyGap, fillRows, roomy, clamp, ChannelBar, ChannelRow, useFitRows, Widget, shell, get, num, fmt, Num, Ring, Icon, Dot, Chip, meterColour, type ShellProps, STATUS_INK } from "../kit";
+import { packMarks } from "../core/t3-tokens";
 import { inFlow, levelContainerOf, volumeFlowOf, volumePicked, type FlowFilter } from "../shared/audio-data";
 import type { MixerLook } from "../core/mixer-look";
 import { useDeviceLevel } from "../core/level-source";
@@ -40,7 +40,7 @@ export default function VolumeMixer(p: VolumeMixerProps) {
   const def = ch.find((c) => c.id === "default") ?? ch[0];
   const flow = p.flow ?? "all";
   const list = ch.filter((c) => (p.devices ? volumePicked(c.id, p.devices) : c.id !== "default") && inFlow(c.id === "default" ? "output" : volumeFlowOf(d, c.id), flow));
-  const fill = meterColour(t3Tokens(p.t3), p.levelColor, p.levelOwn);
+  const fill = meterColour(packMarks(p), p.levelColor, p.levelOwn);
   const wl = get(d, "plugins.wavelink-plugin.wavelink.status") === "up";
   // The audiocn views: read-only (the plugin has no write path), a knobless fader beside the device's level meter. A device the
   // level-meter plugin doesn't report draws its meter at silence.
@@ -109,7 +109,7 @@ export default function VolumeMixer(p: VolumeMixerProps) {
                 minHeight={rowFill.rowH}
                 muted={c.mute}
                 lead={
-                  <span className="flex items-center justify-center" style={{ color: c.mute ? STATE.crit : "var(--w-muted)" }}>
+                  <span className="flex items-center justify-center" style={{ color: c.mute ? STATUS_INK.crit : "var(--w-muted)" }}>
                     <Icon name={c.mute ? "volume_off" : c.vol < 35 ? "volume_down" : "volume_up"} className="text-[17px]" />
                   </span>
                 }

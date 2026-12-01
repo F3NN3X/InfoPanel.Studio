@@ -230,6 +230,12 @@ export interface SkinTokens {
   knob: "bar" | "square" | "notch";
   /** `series-1` to `series-6` as CSS colours ("" for one the Look leaves to the widget): what `seriesColour` draws over a widget's own. */
   series: readonly string[];
+  /**
+   * A pack Look is worn (module.tsx's `packId`): a series it leaves unset draws the card's contract series (`--w-s<n>`: the accent turned
+   * round the hue wheel, docs/theming.md), the kit's info tone its accent and a gauge's unnamed text its face, not the widget's own. Unset
+   * under Classic and the skins, which keep the widget's own (v8 parity).
+   */
+  packLook: boolean;
   /** `meter-ok`: a level meter's colour when the Look's is not Classic's (`meterColour`), over the theme's OK the level rows follow. */
   meterOk: string;
   /** `icon-color`: the icons' colour when the Look's is not Classic's text colour (the weather glyphs). */
