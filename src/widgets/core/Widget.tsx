@@ -172,7 +172,7 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
   const frame = ctx.decor?.frame;
   const clip = frameClip(frame);
   const big = roomy(box.w, box.h);
-  const text = textVars(surf.tone, chrome);
+  const text = { ...textVars(surf.tone, chrome), ...(surf.text?.faint ? { "--w-faint": surf.text.faint } : null), ...(surf.text?.track ? { "--w-track": surf.text.track } : null) };
   // Only the default accent darkens on a light card: an accent the user or the Look set is theirs (G1).
   const accentStyle = accentVars(resolveAccent(chrome?.accent || accent, sk, surf.tone), chrome?.accent || accent ? undefined : surf.tone);
   const rootStyle = {

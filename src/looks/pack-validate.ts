@@ -87,6 +87,14 @@ export const FILE_COUNT_MAX = 64;
 export const FILE_MAX_BYTES = 256_000;
 /** At most this many effects animate at the `full` FX level. */
 export const MAX_ANIMATED = 2;
+/** A material's own paint (look.json `t2.materials.<name>.background`), the one Look string that may hold a `url()` of the pack's own. */
+const MATERIAL_PAINT = /^\$\.t2\.materials\.[a-z][a-z0-9-]*\.background$/;
+/** A `url()` in such a paint (what is left must pass the injection check like any other string). */
+const MATERIAL_URL = /url\(\s*(?:"[^"()]*"|'[^'()]*'|[^)\s"'(]*)\s*\)/gi;
+/** An image a card may paint. */
+const IMAGE_FILE = /\.(svg|png|webp|avif|jpe?g|gif)$/i;
+/** At most this many animated SVGs on the cards (pack.css and the materials together). */
+export const ANIMATED_CARD_IMAGES_MAX = 4;
 /** At most this many stage layers animate (a full-page animated SVG costs a 20-card page about 70 ms of main-thread work a second at Full, measured). */
 export const ANIMATED_LAYERS_MAX = 1;
 /** A chamfer cuts at most this many px (twice the smallest card padding). */
@@ -523,7 +531,7 @@ export const SHELL_TONES: Record<"dark" | "light", { faint: string; track: strin
 export const TRACK_MIN = 1.1;
 
 /** What each Look in the pack is drawn on: the surface and every material's flat colours (its export, its fill and fill-2 laid over each backdrop by their alpha, and again by the blur fallback's), per mode; a colour the check cannot read is an issue. */
-function cardsOf(look: Look, mode: string, surface: string, back: Backdrops, issues: PackIssue[], user: boolean): string[] {
+function cardsOf(look: Look, mode: string, surface: string, back: Backdrops, issues: PackIssue[], user: boolean, byName?: Map<string, string[]>): string[] {
   const cards = [surface];
   for (const [name, m] of Object.entries(look.t2?.materials ?? {})) {
     const own: string[] = [];
@@ -549,7 +557,8 @@ function cardsOf(look: Look, mode: string, surface: string, back: Backdrops, iss
     // the material's own CSS is a card rule: the user-pack grammar reads it as one (a layered background, a few shadows, a clip)
     const css = materialCss(m);
     if (css && mode === look.modes.supported[0]) for (const why of userCssIssues(css)) issues.push(issue("material-css", "look.json", `material ${name}: ${why}`));
-    if (user) toneIssues(name, m.tone, mode, own, issues);
+    if (user) toneIssues(name, m, mode, own, issues);
+    byName?.set(name, own);
     cards.push(...own);
   }
   return [...new Set(cards)];
@@ -566,15 +575,24 @@ export function materialCss(m: { background?: string; shadow?: string; clip?: st
 }
 
 /** M-1: the shell sets `--w-faint` and `--w-track` from a material's tone, so the tone must be the side of the card's luminance the pack's own cards are. */
-function toneIssues(name: string, tone: string | undefined, mode: string, cards: string[], issues: PackIssue[]): void {
+function toneIssues(name: string, m: { tone?: string; faint?: string; track?: string }, mode: string, cards: string[], issues: PackIssue[]): void {
+  const tone = m.tone;
   const shell = SHELL_TONES[tone === "light" ? "light" : "dark"];
   if (tone !== undefined && tone !== "dark" && tone !== "light") return void issues.push(issue("tone", "look.json", `material ${name} tone ${tone}: a user pack names dark or light (theme and auto take colours no pack file can know)`));
+  // a material's own faint text and track take the tone's place (look.ts LookMaterial): the faint text is opaque, the track may carry an alpha
+  const ownFaint = m.faint === undefined ? undefined : parseColour(m.faint);
+  const ownTrack = m.track === undefined ? undefined : parseColour(m.track);
+  if (m.faint !== undefined && !(ownFaint?.hex && ownFaint.alpha >= 1)) issues.push(issue("tone", "look.json", `material ${name} faint ${m.faint.slice(0, 40)}: an opaque #rgb, #rrggbb, rgb() or hsl()`));
+  if (m.track !== undefined && !ownTrack?.hex) issues.push(issue("tone", "look.json", `material ${name} track ${m.track.slice(0, 40)}: a colour (#rgb, #rrggbb, #rrggbbaa, rgb(), rgba() or hsl())`));
+  const faintHex = ownFaint?.hex && ownFaint.alpha >= 1 ? ownFaint.hex : shell.faint;
+  const [trackHex, trackAlpha] = ownTrack?.hex ? [ownTrack.hex, ownTrack.alpha] : [shell.track, shell.trackAlpha];
+  const whose = (own: boolean, what: string) => (own ? `its own ${what}` : `the shell's ${what}`);
   for (const card of cards) {
-    const faint = contrastOf(shell.faint, card);
-    const track = contrastOf(over(shell.track, shell.trackAlpha, card), card);
+    const faint = contrastOf(faintHex, card);
+    const track = contrastOf(over(trackHex, trackAlpha, card), card);
     if (faint === undefined || track === undefined) continue;
-    if (faint < TEXT_MIN) issues.push(issue("tone", "look.json", `${mode} material ${name} tone ${tone ?? "dark"}: the shell's faint text ${shell.faint} is ${faint.toFixed(2)}:1 on the card ${card}, under ${TEXT_MIN}:1 (the tone is the wrong side of the card)`));
-    if (track < TRACK_MIN) issues.push(issue("tone", "look.json", `${mode} material ${name} tone ${tone ?? "dark"}: the shell's gauge track is ${track.toFixed(2)}:1 on the card ${card}, under ${TRACK_MIN}:1`));
+    if (faint < TEXT_MIN) issues.push(issue("tone", "look.json", `${mode} material ${name} tone ${tone ?? "dark"}: ${whose(faintHex !== shell.faint, "faint text")} ${faintHex} is ${faint.toFixed(2)}:1 on the card ${card}, under ${TEXT_MIN}:1 (${m.faint === undefined ? "the tone is the wrong side of the card, or set the material's faint" : "set a faint the card's text can be read in"})`));
+    if (track < TRACK_MIN) issues.push(issue("tone", "look.json", `${mode} material ${name} tone ${tone ?? "dark"}: ${whose(trackHex !== shell.track, "gauge track")} is ${track.toFixed(2)}:1 on the card ${card}, under ${TRACK_MIN}:1`));
   }
 }
 
@@ -616,6 +634,8 @@ function variantValueIssue(key: string, value: string | VariantDerive): string |
 
 /** The roles a variant sets that are read as text on the card: each is held to the same ratio as the Look's own. */
 const VARIANT_TEXTS = ["accent", "textColor", "mutedColor", "ok", "warn", "crit"] as const;
+/** The Look's own colour each of those stands in for. */
+const VARIANT_T1: Record<(typeof VARIANT_TEXTS)[number], T1Name> = { accent: "accent", textColor: "fg", mutedColor: "muted", ok: "ok", warn: "warn", crit: "crit" };
 
 function lookIssues(look: Look, layers: LayerPaint[], user: boolean): { issues: PackIssue[]; cards: string[]; texts: string[] } {
   const issues: PackIssue[] = [];
@@ -639,9 +659,22 @@ function lookIssues(look: Look, layers: LayerPaint[], user: boolean): { issues: 
     // L93: the chrome (the island's pill, the alert cards) takes the surface verbatim, so it is a literal and opaque
     const surface = parseColour(t1.surface);
     if (!surface?.hex || surface.alpha < 1 || !/^#([\da-f]{3}|[\da-f]{6})$/i.test(t1.surface)) issues.push(issue("chrome-surface", "look.json", `${mode} surface ${t1.surface} must be an opaque #rgb or #rrggbb: the chrome and the contrast check read it as written`));
-    const modeCards = cardsOf(look, mode, t1.surface, backdropsOf(opaqueHex(t1.bg), layers), issues, user);
-    for (const card of modeCards) {
-      cards.push(card);
+    const byName = new Map<string, string[]>();
+    const modeCards = cardsOf(look, mode, t1.surface, backdropsOf(opaqueHex(t1.bg), layers), issues, user, byName);
+    // a variant whose surface names one of the Look's own materials (other than its default) wears that card with its colours: the card
+    // is that variant's, read with them below, and the Look's own colours are read on the others (the default's and those no variant names)
+    const claimed = new Map<string, string[]>();
+    if (mode === look.modes.supported[0]) for (const v of look.variants ?? []) {
+      const at = v.values.surface;
+      if (typeof at === "string" && byName.has(at)) claimed.set(v.id, byName.get(at)!);
+    }
+    const claimedCards = new Set([...claimed.values()].flat());
+    const ownCards = (() => {
+      const own = modeCards.filter((c) => !claimedCards.has(c) || (byName.get(look.t2?.default ?? "") ?? []).includes(c) || c === t1.surface);
+      return own.length ? own : modeCards;
+    })();
+    for (const card of modeCards) cards.push(card);
+    for (const card of ownCards) {
       for (const name of TEXT_PAIRS) {
         // L-8: a text with an alpha is read as drawn, laid over the card
         const ratio = contrastOf(flatOver(t1[name], card), card);
@@ -660,15 +693,24 @@ function lookIssues(look: Look, layers: LayerPaint[], user: boolean): { issues: 
       for (const [key, value] of Object.entries(v.values)) if (typeof value !== "string" && isVariantColour(key) && key !== "accent" && set[key] === undefined) issues.push(issue("variant", "look.json", `variant ${v.id} ${key} cannot be derived: the accent is not a colour that can be read`));
       // a variant that sets none of the new colour roles is an accent swap as packs have always had them, and is not held to a ratio it was never checked for
       const roles = Object.keys(v.values).some((key) => isVariantColour(key) && key !== "accent");
-      for (const key of roles ? VARIANT_TEXTS : []) for (const card of modeCards) {
-        if (set[key] === undefined) continue;
-        const ratio = contrastOf(flatOver(set[key], card), card);
-        if (ratio === undefined) issues.push(issue("contrast", "look.json", `variant ${v.id} ${key} ${set[key]} on ${card} cannot be checked: use #rgb or #rrggbb`));
-        else if (ratio < TEXT_MIN) issues.push(issue("contrast", "look.json", `variant ${v.id} ${key} ${set[key]} is ${ratio.toFixed(2)}:1 on the card ${card}, under ${TEXT_MIN}:1`));
+      // on a card of its own every text role is read, the Look's colour where the variant sets none
+      const own = claimed.get(v.id);
+      const worn = own ? { ...Object.fromEntries(VARIANT_TEXTS.map((k) => [k, t1[VARIANT_T1[k]]])), ...set } : set;
+      for (const key of roles || own ? VARIANT_TEXTS : []) for (const card of own ?? modeCards) {
+        if (worn[key] === undefined) continue;
+        const ratio = contrastOf(flatOver(worn[key], card), card);
+        if (ratio === undefined) issues.push(issue("contrast", "look.json", `variant ${v.id} ${key} ${worn[key]} on ${card} cannot be checked: use #rgb or #rrggbb`));
+        else if (ratio < TEXT_MIN) issues.push(issue("contrast", "look.json", `variant ${v.id} ${key} ${worn[key]} is ${ratio.toFixed(2)}:1 on the card ${card}, under ${TEXT_MIN}:1`));
+      }
+      // its data marks (labels, series, meters) are read on its own card in its own colours
+      if (own) {
+        const vt1 = { ...t1, ...(worn.accent ? { accent: worn.accent } : null), ...(worn.textColor ? { fg: worn.textColor, "fg-2": worn.textColor } : null), ...(worn.mutedColor ? { muted: worn.mutedColor } : null), ...(worn.ok ? { ok: worn.ok } : null), ...(worn.warn ? { warn: worn.warn } : null), ...(worn.crit ? { crit: worn.crit } : null) };
+        for (const i of t3Issues(look, vt1 as Record<T1Name, string>, mode, own)) issues.push({ ...i, message: `variant ${v.id}: ${i.message}` });
+        for (const name of ["textColor", "mutedColor"] as const) for (const card of own) if (worn[name] && parseColour(worn[name])?.hex) texts.push(flatOver(worn[name], card));
       }
     }
-    for (const name of ["fg", "fg-2", "muted"] as const) for (const card of modeCards) if (parseColour(t1[name])?.hex) texts.push(flatOver(t1[name], card));
-    issues.push(...t3Issues(look, t1 as Record<T1Name, string>, mode, modeCards));
+    for (const name of ["fg", "fg-2", "muted"] as const) for (const card of ownCards) if (parseColour(t1[name])?.hex) texts.push(flatOver(t1[name], card));
+    issues.push(...t3Issues(look, t1 as Record<T1Name, string>, mode, ownCards));
     const variants = mode === look.modes.supported[0] ? (look.variants ?? []).map((v) => ({ id: v.id, set: resolveVariant(look, v, mode).values })) : [];
     issues.push(...slabIssues(look, t1, mode, variants));
   }
@@ -707,7 +749,11 @@ function validate(src: PackSource, source: "builtin" | "user", scriptAt: "files"
   for (const m of lookErrors) add("schema", "look.json", m);
   // every string a Look or pack carries ends up in a style or a page: no URL function, script, import or tag, and in a Look no character that ends a declaration
   for (const [file, value] of [["pack.json", src.pack], ["look.json", src.look], ["icons.json", src.icons]] as const) {
-    for (const [, str] of jsonStrings(value, PROSE_PATHS)) if (INJECTION.test(str) || (file === "look.json" && STYLE_BREAKERS.test(withoutAliases(str)))) add("injection", file, `the value ${str.slice(0, 40)} holds markup, a URL function or a character that ends a style rule`);
+    for (const [at, str] of jsonStrings(value, PROSE_PATHS)) {
+      // a material's own paint may name the pack's images (a card rule the user-CSS grammar reads, its urls checked below as pack files)
+      const read = file === "look.json" && MATERIAL_PAINT.test(at) ? str.replace(MATERIAL_URL, "") : str;
+      if (INJECTION.test(read) || (file === "look.json" && STYLE_BREAKERS.test(withoutAliases(str)))) add("injection", file, `the value ${str.slice(0, 40)} holds markup, a URL function or a character that ends a style rule`);
+    }
   }
 
   // material, tone and token keys are plain names
@@ -771,6 +817,12 @@ function validate(src: PackSource, source: "builtin" | "user", scriptAt: "files"
   pack.stage.layers.forEach((l) => l.image !== undefined && refer("pack.json", l.image, "assets/"));
   pack.fonts.forEach((f) => refer("pack.json", f.file, "assets/"));
   if (src.css !== undefined) for (const u of cssUrls(src.css)) refer("pack.css", u, "", user);
+  // a material's images are named from the pack's folder, as pack.css names them (`assets/snow.svg`)
+  const materialUrls = Object.entries((src.look as Look | undefined)?.t2?.materials ?? {}).flatMap(([name, m]) => (typeof m.background === "string" ? cssUrls(`a{background:${m.background}}`).map((u) => [name, u] as const) : []));
+  for (const [name, u] of materialUrls) {
+    if (!IMAGE_FILE.test(u.replace(/[?#].*$/, ""))) add("asset-missing", "look.json", `material ${name}: ${u} is not an image of the pack (svg, png, webp, avif, jpg, gif)`);
+    else refer("look.json", u, "", true);
+  }
 
   // the asset list matches the files (a user pack must list every asset)
   const assets = [...files.keys()].filter((p) => p.startsWith("assets/"));
@@ -813,12 +865,14 @@ function validate(src: PackSource, source: "builtin" | "user", scriptAt: "files"
     if (path && moving.has(path) && l.animated !== true) add("svg-animation", "pack.json", `stage layer ${i}'s ${l.image} animates: declare the layer animated, so the app holds it still where the screen allows no motion`);
     if (l.animated === true && !(path && moving.has(path))) add("svg-animation", "pack.json", `stage layer ${i} is declared animated and its image does not animate`, "warn");
   });
-  if (src.css !== undefined) {
-    for (const u of cssUrls(src.css)) {
-      const path = isPackRelativeUrl(u) ? (user ? [packPath(u)].find((p) => files.has(p)) : resolve(u, "")) : undefined;
-      if (path && moving.has(path)) add("svg-animation", "pack.css", `${u} animates: an animated SVG is drawn only as a stage layer, where the app holds it still below Full`);
-    }
+  // on a card (pack.css, a material's paint) one may move too: the loader draws its still copy where the screen allows no motion
+  // (pack-stills.ts); every card repaints while one moves, so a pack uses a few at most
+  const onCards = new Set<string>();
+  for (const u of [...(src.css !== undefined ? cssUrls(src.css) : []), ...materialUrls.map(([, u]) => u)]) {
+    const path = isPackRelativeUrl(u) ? (user ? [packPath(u)].find((p) => files.has(p)) : resolve(u, "")) : undefined;
+    if (path && moving.has(path)) onCards.add(path);
   }
+  if (onCards.size > ANIMATED_CARD_IMAGES_MAX) add("svg-animation", "look.json", `${onCards.size} animated images on the cards, at most ${ANIMATED_CARD_IMAGES_MAX}: every card repaints while one moves`);
 
   // fonts: woff2 with a licence file (OFL) and a copyright line
   const licence = [...files.values()].find((f) => LICENCE_FILE.test(f.path));

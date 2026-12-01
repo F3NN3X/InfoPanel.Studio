@@ -141,6 +141,8 @@ export interface Material {
   s: CSSProperties;
   /** The app's materials keep their colour set, so the look keys apply through `surfaceBox`. */
   colors?: Surface;
+  /** A pack material's own faint text and gauge track (`faint`, `track` in look.json), over the ones its tone gives. */
+  text?: { faint?: string; track?: string };
 }
 
 export type Paint = Omit<Material, "id" | "tone" | "origin"> & { tone?: SurfaceTone };

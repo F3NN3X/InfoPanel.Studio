@@ -177,6 +177,20 @@ an `export` colour (what a flat copy of the card is), and its paint. The simple 
 | `shadow` | up to 4 shadows, inset ones with a spread from -12 to 4 px (an edge ring, an inner line, a glow pulled in) | the card's `box-shadow` |
 | `clip` | a clip, such as two cut corners | the card's `clip-path` |
 | `text-shadow` | one glow on the card's text | the card's `text-shadow` |
+| `faint`, `track` | the card's own faint text (an opaque colour) and gauge track (a colour, alpha allowed), over the ones the `tone` gives | the card's `--w-faint` and `--w-track` |
+
+The `tone` picks the small print and the empty part of a ring or bar: a grey on a dark card, a darker grey on a light one. On a
+vivid card (a saturated gradient, a bright blue) neither grey can be read, so the material names its own: Glass's skies take
+`"faint": "#E4E6FF", "track": "#FFFFFF33"`. The faint text is held to 4.5:1 on the card like the tone's.
+
+A material's `background` may name the pack's own images, written from the pack's folder as `pack.css` names them
+(`url(assets/lights.svg) top left/96px 16px repeat-x`): the loader serves them from the pack's route. An image may be an animated
+SVG (the subset of section 6); on a card it is drawn as its still copy where the screen allows no motion (Effects Calm or Off, lite
+mode, reduced animations), like an animated stage layer. Every card repaints while one moves, so a pack uses at most 4 animated
+images on its cards (in `pack.css` and its materials together). Holiday's twinkling lights, falling flakes and confetti are three.
+
+A Look can have more materials than its default, one per variant: a variant whose `surface` names a material's key wears that card
+(section 3), and is read on it with its own colours.
 
 Each is checked as the card rule it stands for (`[data-part="card"] { … }`), by the same grammar as `pack.css`. Overdrive's card is
 one of them (a `materials` entry, not a whole file):

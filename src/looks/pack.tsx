@@ -99,6 +99,8 @@ export interface Pack {
   base?: string;
   /** Pack CSS (paint only); refused unless `packCssIssues` finds nothing. */
   css?: string;
+  /** The still copy of each animated SVG the cards may draw, by its served URL (pack-stills.ts): drawn where the screen allows no motion. */
+  stills?: Record<string, string>;
   /** Every file the pack names, relative to `base`; refused unless each is pack-relative. */
   assets?: string[];
   slots?: PackSlots;
