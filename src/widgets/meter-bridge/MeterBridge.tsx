@@ -2,8 +2,8 @@ import { useRef } from "react";
 import { useFastSensors } from "@/hooks/useSensors";
 import { AUDIO } from "../shared/audio-device";
 import type { ModuleSettings } from "@/modules/types";
-import { useFitRows, Widget, shell, fmt, Dot, Icon, LedLadder, HoldMark, scaleX, scaleY, slideX, STATE, meterColour, useMeterBallistics, type BallisticsPreset, type ShellProps } from "../kit";
-import { t3Tokens } from "../core/t3-tokens";
+import { useFitRows, Widget, shell, fmt, Dot, Icon, LedLadder, HoldMark, scaleX, scaleY, slideX, STATE, STATUS_INK, meterColour, useMeterBallistics, type BallisticsPreset, type ShellProps } from "../kit";
+import { packMarks } from "../core/t3-tokens";
 import { audioIdsIn, pickedIds, readDevice, type FlowFilter } from "../shared/audio-data";
 import { meta } from "./meta";
 
@@ -98,12 +98,12 @@ export default function MeterBridge(p: MeterBridgeProps) {
       r = side(c.id, "r", pr);
     return { ...c, l: l.db, r: r.db, lh: l.held ?? holdOf(c.id + "l", l.db), rh: r.held ?? holdOf(c.id + "r", r.db) };
   });
-  const lc = meterColour(t3Tokens(p.t3), p.levelColor, p.levelOwn),
+  const lc = meterColour(packMarks(p), p.levelColor, p.levelOwn),
     hc = p.hotColor || STATE.crit;
   const showName = p.showName !== false,
     showDetails = p.showDetails !== false,
     showMute = p.showMute !== false;
-  const mute = (c: Channel) => showMute && c.muted && <span role="img" aria-label="Muted" className="shrink-0 text-body" style={{ color: STATE.crit }} title="Muted"><Icon name="volume_off" /></span>;
+  const mute = (c: Channel) => showMute && c.muted && <span role="img" aria-label="Muted" className="shrink-0 text-body" style={{ color: STATUS_INK.crit }} title="Muted"><Icon name="volume_off" /></span>;
   const pos = (db: number) => Math.min(100, Math.max(0, ((Math.max(floor, db) - floor) / -floor) * 100));
   const vertical = p.orientation !== "horizontal";
   const anyLive = ch.some((c) => c.l > floor || c.r > floor);

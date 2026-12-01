@@ -102,6 +102,20 @@ export async function readPackageTheme(info: PackageInfo): Promise<PackSource | 
   return { pack: packOut, look: lookOut, icons: json(icons), css: cssText(css), files };
 }
 
+/**
+ * A theme package the store holds that is not worn, and why: the server's problems with it, or the validator's errors, or files that
+ * could not be read. The Theme page names them, so a theme never just goes missing.
+ */
+export interface RefusedTheme {
+  id: string;
+  title: string;
+  /** The server's problems (text), or the validator's errors (issues: `describeIssue` words them). */
+  problems: string[];
+  issues: PackIssue[];
+}
+const refused = new Map<string, RefusedTheme>();
+const titleOf = (info: PackageInfo) => String((info.manifest as { title?: unknown })?.title ?? info.title ?? info.id);
+
 /** The theme packages registered now, by id, with the signed manifest each was read at. */
 const registered = new Map<string, { sha?: string; theme: PackageTheme }>();
 let stopWatch: (() => void) | undefined;
@@ -118,18 +132,20 @@ function forget(id: string): void {
 
 /** Reads, checks and registers one theme package; its warnings, or undefined when it is refused. */
 async function registerOne(info: PackageInfo): Promise<PackageTheme | undefined> {
+  const no = (problems: string[], issues: PackIssue[] = []) => void refused.set(info.id, { id: info.id, title: titleOf(info), problems, issues });
   const src = await readPackageTheme(info);
-  if (!src) return undefined;
+  if (!src) return no(["its files could not be read from the package store"]);
   const issues = userPackIssues(src, "route");
-  if (issues.some((i) => i.severity === "error")) return undefined;
+  if (issues.some((i) => i.severity === "error")) return no([], issues.filter((i) => i.severity === "error"));
   const { dir, root } = folderOf(info);
   const pack = userPackOf(src, false, { id: info.id, base: `${root}assets/` });
-  if (!register(info.id, pack, root)) return undefined;
+  if (!register(info.id, pack, root)) return no(["its card could not be registered (its id or its default material)"]);
+  refused.delete(info.id);
   const scriptFile = pack.script?.file;
   if (scriptFile) packageScripts.set(info.id, { url: `${packageBase(info.id)}${encodePath(`${dir}assets/${scriptFile}`)}`, runs: scriptRuns(info) });
   return {
     id: info.id,
-    title: String((info.manifest as { title?: unknown })?.title ?? info.title ?? info.id),
+    title: titleOf(info),
     version: info.version,
     origin: info.origin,
     trust: info.trust!,
@@ -147,9 +163,11 @@ export async function registerPackageThemes(only?: readonly string[]): Promise<s
   const loaded: string[] = [];
   for (const info of wanted) {
     const known = registered.get(info.id);
-    const refused = !!info.problems?.length || !info.trust || info.trust.state === "modified" || info.trust.state === "revoked";
-    if (refused) {
+    const blocked = !!info.problems?.length || !info.trust || info.trust.state === "modified" || info.trust.state === "revoked";
+    if (blocked) {
       if (known) forget(info.id);
+      const why = info.problems?.length ? info.problems.map(String) : [!info.trust ? "the server gave no word on its signature" : `its signature is ${info.trust.state}${info.trust.reason ? `: ${info.trust.reason}` : ""}`];
+      refused.set(info.id, { id: info.id, title: titleOf(info), problems: why, issues: [] });
       continue;
     }
     if (known && known.sha === info.manifestSha256) {
@@ -157,13 +175,14 @@ export async function registerPackageThemes(only?: readonly string[]): Promise<s
       continue;
     }
     if (known) forget(info.id);
-    const theme = await registerOne(info).catch(() => undefined);
+    const theme = await registerOne(info).catch((e: unknown) => void refused.set(info.id, { id: info.id, title: titleOf(info), problems: [`it could not be loaded: ${String(e).slice(0, 200)}`], issues: [] }));
     if (!theme) continue;
     registered.set(info.id, { sha: info.manifestSha256, theme });
     loaded.push(info.id);
   }
   // a registered package the store no longer has (removed, a folder no longer tested) goes, unless the caller asked for others only
   if (!only) for (const id of [...registered.keys()]) if (!list.some((p) => p.id === id)) forget(id);
+  if (!only) for (const id of [...refused.keys()]) if (!list.some((p) => p.id === id)) refused.delete(id);
   registerUserLooks(loaded);
   follow();
   return loaded;
@@ -182,6 +201,9 @@ function follow(): void {
     stopWatch = undefined;
   }
 }
+
+/** The theme packages the store holds and the app does not wear, with why (`RefusedTheme`), for the Theme page. */
+export const refusedPackageThemes = (): RefusedTheme[] => [...refused.values()];
 
 /** The theme packages registered now, for the Theme page. */
 export const packageThemes = (): PackageTheme[] => [...registered.values()].map((r) => r.theme);

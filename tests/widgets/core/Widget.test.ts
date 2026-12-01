@@ -10,6 +10,8 @@ import { chromeOf } from "@/modules/standard-settings";
 import { Widget, type LayoutBox } from "@/widgets/core/Widget";
 import { CardLayer } from "@/widgets/core/card-frame";
 import type { Compact, Shape, Studio, Tier } from "@/widgets/core/types";
+import { CHIP_TINT, OSD_TINT, WASH_TINT, readableInks } from "@/looks/contract";
+import { STATUS_LIGHT, contrastOf, oklabMix, overHex } from "@/looks/status";
 
 const compact: Compact = { label: "CPU", value: 62.5, d: 1, unit: "%", pct: 62.5, hist: [10, 40, 30, 62], icon: "memory", sub: "8 cores" };
 const studio: Studio = { label: "CPU", value: 62.5, unit: "%", pct: 62.5, live: true, rows: [{ n: "Core 0", v: "40%", pct: 40, dot: true }] };
@@ -116,7 +118,11 @@ describe("Widget look", () => {
   it("marks a light card with data-mode and its status variables, darkens a failing accent, and gives a dark card the dark status set (D3, D27; docs/theming.md: every card carries the whole contract)", () => {
     const light = render({ surface: "matte-light" });
     expect(light).toContain('data-mode="light"');
-    expect(light).toContain("--w-ok:#15803d");
+    // the light set's green, moved only as far as it must be to read on the card and the grounds it paints (its panel, its wash, its chip)
+    const ok = /--w-ok:(#[\da-f]{6})/i.exec(light)![1];
+    expect(ok).toBe(readableInks({ "--w-fg": "#18181b", "--w-ok": STATUS_LIGHT.ok }, "#f4f4f5")["--w-ok"]);
+    for (const ground of ["#f4f4f5", oklabMix("#f4f4f5", "#18181b", OSD_TINT)!, overHex("#f4f4f5", "#18181b", WASH_TINT)!, overHex("#f4f4f5", ok, CHIP_TINT)!])
+      expect(contrastOf(ok, ground)!).toBeGreaterThanOrEqual(4.5);
     expect(light).toContain("--w-accent:#27795d");
     expect(light).not.toContain("--accent:#34d399");
     expect(render({ surface: "matte-light", accent: "#ac8ff8" })).toContain("--w-accent:#ac8ff8");
@@ -138,8 +144,9 @@ describe("Widget look", () => {
   });
 
   it("takes a Look's status colours over the mode's own (L33)", () => {
-    const html = render({ surface: "matte-light", warn: "#8A5A00", crit: "#A8340F" });
-    expect(html).toContain("--w-warn:#8A5A00");
+    // a colour that reads on the card and its OSD panel stays as written; one just short of it is moved only as far as it must be
+    const html = render({ surface: "matte-light", warn: "#7A4F00", crit: "#A8340F" });
+    expect(html).toContain("--w-warn:#7A4F00");
     expect(html).toContain("--w-crit:#A8340F");
   });
 });

@@ -43,6 +43,12 @@ interface Core {
   vid: number;
 }
 
+/** The ink a heat cell's text takes on its fill (a CSS colour): exactly white on a dark fill, black on a light one. */
+export const cellInk = (fill: string) => `oklch(from ${fill} round(nearest, clamp(0, (0.565 - l) * 1000, 1), 1) 0 0 / 1)`;
+
+/** An empty cell: the card with a wash of its own ink, opaque, so a cell's ink is read from what it is drawn on. */
+const CELL_BASE = "color-mix(in srgb, var(--w-fg) 9%, var(--w-card))";
+
 export default function CoreHeatmap(p: CoreHeatmapProps) {
   const d = p.data;
   const id = p.cpu ?? hw(d).cpu;
@@ -108,8 +114,11 @@ export default function CoreHeatmap(p: CoreHeatmapProps) {
       })
     );
   });
-  // Light text on every fill short of the brightest: dark text on a mid fill fell under 4.5:1; the light text gets a soft shadow for the mid fills.
-  const text = (v: number) => (v > 72 && ramp !== "magma" && ramp !== "viridis" ? "#0c0c0e" : "var(--w-fg)");
+  // A cell's fill, opaque (the track as a wash of the card's own ink over the card), and its ink read off that fill: white below OKLab
+  // L 0.565 (where white and black hold the same ~4.6:1), black above it. A load threshold picked the ink before, and a
+  // monochrome Look's mid-grey cells held white at 2.9:1; a see-through fill gave the ink its alpha and a ground it was not read from.
+  const fill = (v: number) => `color-mix(in srgb, ${heat(v, ramp)} ${Math.round(18 + v * 0.82)}%, ${CELL_BASE})`;
+  const text = (v: number) => cellInk(fill(v));
   return (
     <Widget
       {...shell(p)}
@@ -211,7 +220,7 @@ export default function CoreHeatmap(p: CoreHeatmapProps) {
                   key={c.i}
                   title={`Core ${c.i} · ${fmt(c.load, 0)}% · ${fmt(c.mhz, 0)} MHz · ${fmt(c.vid, 2)} V`}
                   className="flex min-h-0 items-center justify-center rounded-md text-micro font-semibold tabular-nums"
-                  style={{ background: `color-mix(in srgb, ${heat(v, ramp)} ${Math.round(18 + v * 0.82)}%, var(--w-track))`, color: text(v), gridColumn: `${lastRow > 0 && idx === n - lastRow ? `${cols - lastRow + 1} / ` : ""}span 2`, textShadow: v > 72 ? undefined : "0 0 2px rgb(0 0 0 / .45)", outline: v > hotLine ? `2px solid ${STATE.crit}` : "none", outlineOffset: -2 }}
+                  style={{ background: fill(v), color: text(v), gridColumn: `${lastRow > 0 && idx === n - lastRow ? `${cols - lastRow + 1} / ` : ""}span 2`, outline: v > hotLine ? `2px solid ${STATE.crit}` : "none", outlineOffset: -2 }}
                 >
                   {/* the load is tagged for the InfoPanel conversion; the other metrics are scaled, so they stay in its picture */}
                   {(p.showValues ?? size !== "xs") && (ip ? <span {...tag(c.key)}>{label(c)}</span> : label(c))}

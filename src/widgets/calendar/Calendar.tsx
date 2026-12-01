@@ -14,8 +14,9 @@ export interface CalendarProps extends ShellProps {
   weekStart?: number;
 }
 
-// Today's pill: near-black text on a light accent, white on a dark one (the class's dark text stays where relative colours are unsupported).
-const TODAY = { background: "var(--w-accent)", color: "oklch(from var(--w-accent) clamp(0, (0.7 - l) * 1000, 1) 0 0)" };
+// Today's pill: the card's text on its accent (`--w-accent-on`: white or near-black, whichever reads by contrast). A lightness cut-off
+// put white on orange and violet accents at about 3:1.
+const TODAY = { background: "var(--w-accent)", color: "var(--w-accent-on)" };
 
 /** The weekday letters' row at 4x4, px. */
 const HEAD_H = 20;

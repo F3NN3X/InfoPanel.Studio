@@ -1,4 +1,5 @@
 import { Bot, Folder, MinusCircle, Sparkles } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { AgentSession } from "@/lib/agents";
 import { AGENT_FULL_NAMES, ANSWER_ELSEWHERE } from "@/lib/agent-requests";
 import { TONES, useSkin, type SkinContext } from "../kit";
@@ -37,7 +38,7 @@ function Card({ s }: { s: AgentSession }) {
   return (
     <li
       data-agent-card={s.key}
-      className="relative flex min-h-0 items-center gap-4 overflow-hidden rounded-2xl py-4 pl-6 pr-4"
+      className="relative flex shrink-0 items-center gap-4 overflow-hidden rounded-2xl py-4 pl-6 pr-4"
       style={{ background: "color-mix(in oklab, var(--w-fg) 4%, transparent)", boxShadow: `inset 0 0 0 1px ${s.state === "waiting" ? `color-mix(in oklab, ${TONES.warn} 35%, transparent)` : "var(--w-track)"}` }}
     >
       <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: tone(sk, s) }} />
@@ -77,6 +78,41 @@ export interface SessionCardsProps {
 /** The heading's count and the cards. */
 export function SessionCards({ sessions, rows }: SessionCardsProps) {
   const waiting = sessions.filter((s) => s.state === "waiting").length;
+  // `rows` is an estimate (a waiting card wraps its "answer in" line, as tall as the width makes it): the cards keep their height, and
+  // the list keeps the ones that end inside it, measured. With no fit known it draws the estimate and counts what ends in its box; a
+  // new size of the list's box or of a card forgets the fit. A server render draws the estimate.
+  // The fit is kept with what it was measured for (the rows and the sessions): sessions coming or going ask again. (A reset effect run on
+  // mount after the measure set the fit back to undefined in the same batch, so the list never left the estimate.)
+  const list = useRef<HTMLUListElement | null>(null);
+  const asked = `${rows}|${sessions.length}`;
+  const [measured, setMeasured] = useState<{ asked: string; n: number } | undefined>();
+  const fit = measured?.asked === asked ? measured.n : undefined;
+  useLayoutEffect(() => {
+    const ul = list.current;
+    if (!ul || fit !== undefined) return;
+    const top = ul.getBoundingClientRect().top;
+    const room = ul.clientHeight;
+    const ends = [...ul.children].map((li) => li.getBoundingClientRect().bottom - top);
+    setMeasured({ asked, n: Math.max(1, ends.filter((end) => end <= room + 0.5).length) });
+  }, [fit, asked]);
+  // the list's box, and each card's (a web font landing makes a card taller in a box of the same size)
+  useLayoutEffect(() => {
+    const ul = list.current;
+    if (!ul || typeof ResizeObserver === "undefined") return;
+    const sizes = new Map<Element, string>();
+    const ro = new ResizeObserver((entries) => {
+      let changed = false;
+      for (const e of entries) {
+        const next = `${Math.round(e.contentRect.width)}x${Math.round(e.contentRect.height)}`;
+        if (sizes.has(e.target) && sizes.get(e.target) !== next) changed = true;
+        sizes.set(e.target, next);
+      }
+      if (changed) setMeasured(undefined);
+    });
+    for (const el of [ul, ...ul.children]) ro.observe(el);
+    return () => ro.disconnect();
+  }, [fit]);
+  const shown = Math.min(fit ?? rows, rows);
   return (
     <div className="flex h-full min-h-0 flex-col gap-3" style={{ color: "var(--w-fg)" }}>
       <header className="flex shrink-0 items-baseline gap-3">
@@ -90,8 +126,8 @@ export function SessionCards({ sessions, rows }: SessionCardsProps) {
           </span>
         )}
       </header>
-      <ul className="flex min-h-0 flex-col gap-3">
-        {sessions.slice(0, rows).map((s) => (
+      <ul ref={list} className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+        {sessions.slice(0, shown).map((s) => (
           <Card key={s.key} s={s} />
         ))}
       </ul>

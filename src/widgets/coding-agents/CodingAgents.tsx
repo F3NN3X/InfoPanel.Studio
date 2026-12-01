@@ -5,7 +5,7 @@ import { extras } from "@/lib/extras";
 import { useNow } from "@/components/widgets/hooks";
 import { PulseDot } from "@/components/pulse-dot";
 import { Empty, Widget, fitRows, shell, useSkin, type ShellProps, type SkinContext } from "../kit";
-import { t3Tokens } from "../core/t3-tokens";
+import { packMarks } from "../core/t3-tokens";
 import { BarLimits, RingLimits, barDensity, densityH, ringLayout, type Density, type LimitStyle, type Percent, type PlanEntry, type RingLayout } from "./limits";
 import { Breakdown, breakdownH, breakdownOf, tokensToday } from "./breakdown";
 import { LimitsView, SummaryView } from "./summary";
@@ -145,7 +145,7 @@ export function CodingAgentsView({ all, ...p }: CodingAgentsProps & { all: Agent
   const week = weeks[weeks.length - 1].reduce((sum, c) => sum + c.v, 0);
   const todayKey = dayKey(new Date(now));
   // outside the card's skin context: the Look's series from its T3 values
-  const marks = t3Tokens(p.t3);
+  const marks = packMarks(p);
   const color = agentColour(marks, ids[0] ?? "claude");
   const waiting = sessions.filter((s) => s.state === "waiting").length;
   const headline = waiting ? `${waiting} waiting` : active.length ? `${active.length} working` : "idle";

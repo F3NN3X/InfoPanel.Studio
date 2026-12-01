@@ -59,7 +59,12 @@ const ROW_H = 18;
 const FOOT_H = 16;
 const LIMIT_BIG_H = 44;
 
-const Heading = ({ children }: { children: string }) => <div className="shrink-0 text-micro font-semibold uppercase tracking-wider text-[color:var(--w-faint)]">{children}</div>;
+// every part keeps the height the view plans with (a monospace Look's taller lines ran the summary 2 px past the card under TUI)
+const Heading = ({ children }: { children: string }) => (
+  <div className="shrink-0 truncate text-micro font-semibold uppercase tracking-wider text-[color:var(--w-faint)]" style={{ height: HEAD_H, lineHeight: `${HEAD_H}px` }}>
+    {children}
+  </div>
+);
 
 /** Limits view: only the limit rows, large, spread over the height. */
 export function LimitsView({ plans, percent, now, h }: { plans: PlanEntry[]; percent: Percent; now: number; h: number }) {
@@ -120,8 +125,8 @@ export function SummaryView({ plans, ids, usage, sessions, percent, now, todayKe
       {nLimits > 0 && (
         <div className="flex min-w-0 flex-col" style={{ gap: LIMIT_GAP }}>
           {rows.slice(0, nLimits).map((r) => (
-            <div key={r.key} className="flex min-w-0 flex-col gap-1.5" style={{ opacity: r.stale && !r.reset ? 0.55 : undefined }}>
-              <div className="flex min-w-0 items-baseline gap-2 text-xs">
+            <div key={r.key} className="flex min-w-0 flex-col justify-between overflow-hidden" style={{ height: LIMIT_H, opacity: r.stale && !r.reset ? 0.55 : undefined }}>
+              <div className="flex min-w-0 items-baseline gap-2 text-xs leading-none">
                 <span className="truncate font-semibold text-[color:var(--w-fg)]">{r.label}</span>
                 <span className="ml-auto shrink-0 font-mono text-micro tabular-nums text-[color:var(--w-muted)]">{rightText(r, percent, now)}</span>
               </div>
@@ -133,7 +138,7 @@ export function SummaryView({ plans, ids, usage, sessions, percent, now, todayKe
       {showToday && (
         <div className="flex min-w-0 flex-col gap-1">
           <Heading>Today</Heading>
-          <div className="flex min-w-0 items-baseline gap-2 text-xs">
+          <div className="flex min-w-0 items-center gap-2 overflow-hidden text-xs" style={{ height: ROW_H }}>
             <span className="truncate text-[color:var(--w-fg)]">{topModel ? modelLabel(topModel.name) : "Tokens"}</span>
             <span className="ml-auto shrink-0 font-mono text-micro tabular-nums text-[color:var(--w-muted)]">
               {shortTokens(output)} out · {shortTokens(input)} in
@@ -156,7 +161,7 @@ export function SummaryView({ plans, ids, usage, sessions, percent, now, todayKe
         </div>
       )}
       {age && (
-        <div className="mt-auto flex min-w-0 shrink-0 items-baseline gap-2 text-micro text-[color:var(--w-muted)]" style={{ height: FOOT_H }}>
+        <div className="mt-auto flex min-w-0 shrink-0 items-center gap-2 overflow-hidden text-micro leading-none text-[color:var(--w-muted)]" style={{ height: FOOT_H }}>
           <span className="truncate">
             {age.stale ? "stale" : "live"}
             {age.age > 0 ? ` · ${shortDuration(age.age)} ago` : ""}

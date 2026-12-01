@@ -1,4 +1,6 @@
-import { Widget, shell, get, num, fmt, has, clamp, Metric, Ring, Spark, Stat, Chip, Num, ToneCue, hue, useHistory, frameSample, frameBudgets, frameTimeTop, clampSpikes, Icon, TONES, type ShellProps, type Tier, type Tone } from "../kit";
+import { useLayoutEffect, useRef, useState } from "react";
+import { seriesColour, Widget, shell, get, num, fmt, has, clamp, Metric, Ring, Spark, Stat, Chip, Num, ToneCue, hue, useHistory, frameSample, frameBudgets, frameTimeTop, clampSpikes, Icon, TONES, type ShellProps, type Tier, type Tone } from "../kit";
+import { packMarks } from "../core/t3-tokens";
 import { fpsSubLine } from "../shared/fps-line";
 import FramePacing, { type FramePacingProps } from "./FramePacing";
 import { meta } from "./meta";
@@ -75,6 +77,16 @@ interface GaugeViewProps {
 /** The FPS ring against the refresh rate, with 1% low, frame time, metrics and the display facts around it. */
 export function GaugeView({ idle, size, w, h, fps, low, low01, ft, hz, maxFps, targeted, tone, ringColor, sparkColor, hist, source, gpu, resolution, title, extras }: GaugeViewProps) {
   const color = ringColor || undefined;
+  // the column beside the ring keeps what fits, measured: the facts go first, then the metrics (a monospace Look's wider text ran them
+  // 4 to 8 px past the card); a new size asks again
+  const column = useRef<HTMLDivElement>(null);
+  const asked = `${w}x${h}|${extras.length}`;
+  const [cut, setCut] = useState({ asked: "", n: 0 });
+  const dropped = cut.asked === asked ? cut.n : 0;
+  useLayoutEffect(() => {
+    const el = column.current;
+    if (el && dropped < 2 && el.scrollHeight > el.clientHeight + 1) setCut({ asked, n: dropped + 1 });
+  });
   const tall = h >= w * 0.72;
   const ringSize = Math.max(40, tall ? Math.min(w * 0.7, h * 0.45, 150) : Math.min(h - (size === "xs" ? 4 : 24), w * 0.34, 140));
   const numColor = color ?? (tone !== "ok" ? TONES[tone] : undefined);
@@ -110,7 +122,7 @@ export function GaugeView({ idle, size, w, h, fps, low, low01, ft, hz, maxFps, t
       </div>
     );
   const stats = (
-    <div className="flex items-center gap-5">
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
       {low > 0 && <Stat label="1% low" value={fmt(low)} unit="fps" />}
       {low01 > 0 && <Stat label="0.1% low" value={fmt(low01)} unit="fps" />}
       {ft > 0 && <Stat label="Frame time" value={fmt(ft, 1)} unit="ms" />}
@@ -120,7 +132,8 @@ export function GaugeView({ idle, size, w, h, fps, low, low01, ft, hz, maxFps, t
   const metrics = shown.length > 0 && (
     <div className="flex flex-wrap gap-x-3 gap-y-1 text-micro text-[color:var(--w-faint)]">
       {shown.map(([l, v]) => (
-        <span key={l}>
+        // a pair stays on one line, cut at the column's edge
+        <span key={l} className="max-w-full truncate whitespace-nowrap">
           {l} <span className="font-semibold tabular-nums text-[color:var(--w-fg)]">{v}</span>
         </span>
       ))}
@@ -157,11 +170,11 @@ export function GaugeView({ idle, size, w, h, fps, low, low01, ft, hz, maxFps, t
         {ring}
         {sourceLine}
       </div>
-      <div className="flex min-w-0 flex-1 flex-col justify-center gap-2">
+      <div ref={column} className="flex min-h-0 min-w-0 flex-1 flex-col justify-center gap-2 self-stretch overflow-hidden">
         {stats}
         {spark}
-        {metrics}
-        {facts}
+        {dropped < 2 && metrics}
+        {dropped < 1 && facts}
       </div>
       {side && (
         <div className="w-[26%] max-w-55 shrink-0 text-right">
@@ -248,7 +261,7 @@ function Fps(p: FpsMonitorProps) {
     >
       {({ size, w, h }) =>
         gauge ? (
-          <GaugeView idle={idle} size={size} w={w} h={h} fps={fps} low={low} low01={low01} ft={frame} hz={hz} maxFps={maxFps} targeted={targeted} tone={gt} ringColor={p.ringColor} sparkColor={p.sparkColor || hue(120)} hist={spark ? fpsH : undefined} source={source} gpu={k("gpu-name")} resolution={k("resolution")} title={title} extras={p.showMetrics === false ? [] : extraMetrics(k, live)} />
+          <GaugeView idle={idle} size={size} w={w} h={h} fps={fps} low={low} low01={low01} ft={frame} hz={hz} maxFps={maxFps} targeted={targeted} tone={gt} ringColor={p.ringColor} sparkColor={p.sparkColor || seriesColour(packMarks(p), 2, hue(120))} hist={spark ? fpsH : undefined} source={source} gpu={k("gpu-name")} resolution={k("resolution")} title={title} extras={p.showMetrics === false ? [] : extraMetrics(k, live)} />
         ) : idle && size !== "xs" ? (
           <div className="flex h-full flex-col items-center justify-center gap-1 text-center">
             <Icon name="sports_esports" className="text-3xl text-[color:var(--w-faint)]" />

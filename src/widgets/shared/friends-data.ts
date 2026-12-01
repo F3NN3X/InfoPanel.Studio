@@ -7,6 +7,16 @@ export type FriendSort = "status" | "name" | "plugin";
 /** Steam's own status colours. */
 export const FRIEND_COLORS: Record<FriendStatus, string> = { ingame: "#90ba3c", online: "#57cbde", away: "#5a8a9c", busy: "#d94b4b", offline: "#898989" };
 
+/**
+ * A friend's state in Steam's own colours (in-game green, online blue: as Steam shows them), which the theme check takes as data, not the
+ * Look's; under a pack Look the series. Their text still reads on the card.
+ */
+export const STEAM_COLOURS = { "data-theme-data": "Steam's status colours" } as const;
+
+/** An idle in-game friend: the in-game colour toward the card's muted ink (a fade to 60 % held the text at 3.5:1), so it still reads. */
+export const idleOf = (ingame: string) => `color-mix(in oklab, ${ingame} 55%, var(--w-muted))`;
+
+
 export interface Friend {
   name: string;
   state: string;

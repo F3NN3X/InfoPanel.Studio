@@ -1,5 +1,6 @@
 import type { ModuleSettings } from "@/modules/types";
-import { roomy, useFitRows, Widget, shell, hue, get, num, fmt, fmtRate, diskShort, Spark, Metric, useHistory, slideX, ShareBar, hw, type ShellProps } from "../kit";
+import { seriesColour, roomy, useFitRows, Widget, shell, hue, get, num, fmt, fmtRate, diskShort, Spark, Metric, useHistory, slideX, ShareBar, hw, type ShellProps } from "../kit";
+import { packMarks } from "../core/t3-tokens";
 import { meta } from "./meta";
 
 export { meta };
@@ -24,7 +25,7 @@ export default function DiskIO(p: DiskIOProps) {
   const total = disks.reduce((a, x) => a + (x.r || 0) + (x.w || 0), 0);
   const hist = useHistory(total);
   const rc = p.readColor || "var(--w-accent)",
-    wc = p.writeColor || hue(70);
+    wc = p.writeColor || seriesColour(packMarks(p), 2, hue(70));
   const showHistory = p.showHistory !== false;
   const max = Math.max(1, ...disks.flatMap((x) => [x.r, x.w]));
   return (

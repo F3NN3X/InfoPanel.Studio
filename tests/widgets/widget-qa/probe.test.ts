@@ -48,3 +48,30 @@ describe("probeBox overlaps", () => {
     expect(probeBox(root).filter((i) => i.kind === "overlaps")).toHaveLength(1);
   });
 });
+
+// The theme audit's every run flagged StreamMixer's strips "clipped": the range input Base UI puts in a fader's thumb for a screen reader,
+// hidden with an inline clip rather than the `sr-only` class.
+describe("visually hidden content", () => {
+  it("is hidden whether `sr-only`, a zero clip or a 50% clip-path writes it", async () => {
+    const { visuallyHidden } = await import("@/widgets/widget-qa/probe");
+    const el = (cls = "") => Object.assign(document.createElement("input"), { className: cls });
+    const none = { clip: "auto", clipPath: "none" };
+    expect(visuallyHidden(el("sr-only"), none)).toBe(true);
+    expect(visuallyHidden(el(), { clip: "rect(0px, 0px, 0px, 0px)", clipPath: "none" })).toBe(true);
+    expect(visuallyHidden(el(), { clip: "auto", clipPath: "inset(50%)" })).toBe(true);
+    expect(visuallyHidden(el(), none)).toBe(false);
+    expect(visuallyHidden(el(), { clip: "auto", clipPath: "inset(10%)" })).toBe(false);
+  });
+});
+
+// MenuBar's stats at 4x2: a label over its value, the unit's content area a pixel into the label's line (12px text on a 16px line).
+describe("text a line apart", () => {
+  it("does not overlap where the boxes meet by a pixel, and does where they cross", async () => {
+    const { overlaps } = await import("@/widgets/qa-geometry");
+    const label = { left: 317, top: 373, right: 442, bottom: 388 };
+    expect(overlaps(label, { left: 340, top: 387, right: 351, bottom: 404 }, 2, 1.5)).toBe(0);
+    expect(overlaps(label, { left: 340, top: 380, right: 351, bottom: 404 }, 2, 1.5)).toBeGreaterThan(0);
+    // the default keeps its meaning for the other callers
+    expect(overlaps(label, { left: 340, top: 387, right: 351, bottom: 404 })).toBe(11);
+  });
+});

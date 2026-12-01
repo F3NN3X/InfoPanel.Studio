@@ -47,7 +47,8 @@ export function forcedTier(look: ModuleSettings | undefined, size: Tier | "auto"
  * A Look's T3 values (`t3`) set the tokens they differ from Classic in, over the skin's.
  */
 export function skinContext(skin: string, opts: { graph?: string; meter?: string; chrome?: ModernChrome; t3?: Record<string, string | number>; slots?: PackSlots; packed?: boolean } = {}): SkinContext {
-  const sk = { ...(SKINS[skin] ?? SKINS.default), ...t3Tokens(opts.t3) };
+  // a pack Look: the series it leaves unset are the card's (`seriesColour`)
+  const sk = { ...(SKINS[skin] ?? SKINS.default), ...t3Tokens(opts.t3), ...(opts.packed ? { packLook: true } : null) };
   const { graph, meter, chrome } = opts;
   const stroke = chrome?.stroke && chrome.stroke > 0 ? chrome.stroke : 1;
   // A worn pack draws its own faces (pack.css), so the look's Font does not reach it: inline styles would beat the pack's rules (L80).

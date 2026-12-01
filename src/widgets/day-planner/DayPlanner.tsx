@@ -105,7 +105,7 @@ function TimeRail(p: DayPlannerProps) {
                 <span className="tabular-nums">
                   {unit(lo)}° to {unit(hi)}°{p.units === "F" ? "F" : "C"}
                 </span>
-                <span className="inline-block h-1.5 w-3 rounded-sm" style={{ background: RAIN, opacity: 0.7 }} />
+                <span data-theme-data="rain" className="inline-block h-1.5 w-3 rounded-sm" style={{ background: RAIN, opacity: 0.7 }} />
                 <span>rain</span>
               </div>
             )}

@@ -6,7 +6,7 @@ import { useLayoutEffect, useRef, type RefObject } from "react";
 import { readSystemFlat } from "@/lib/system-metrics";
 import { DEFAULT_ACCENT } from "@/looks/palette";
 import { Widget, shell, fmt, ShareBar, seriesColour, Empty } from "../kit";
-import { t3Tokens } from "../core/t3-tokens";
+import { packMarks } from "../core/t3-tokens";
 import { RulerRow, ToneChip } from "../shared/layout-kit";
 import { Reading, SectionLabel } from "../shared/layout-parts";
 import type { Section, SystemOverviewProps } from "./SystemOverview";
@@ -46,7 +46,7 @@ function useWholeRows(ref: RefObject<HTMLDivElement | null>): void {
 
 export function SystemPower(p: SystemOverviewProps) {
   const r = readSystemFlat(p.data ?? {}, p.names);
-  const marks = t3Tokens(p.t3);
+  const marks = packMarks(p);
   const colorOf = (k: Section) => p.colors?.[k] || seriesColour(marks, SERIES[k] ?? 1, k === "cpu" ? "var(--w-accent)" : DEFAULT_ACCENT);
   const sections = (p.sections ?? ["cpu", "gpu", "ram"]).filter((s) => s in LABEL);
   const rows = sections.flatMap((k): { k: Section; label: string; pct: number; value: string }[] => {

@@ -1,7 +1,8 @@
 import { useGeneral } from "@/hooks/use-general";
 import { hour12Of } from "@/modules/setting-readers";
 import type { ModuleSettings } from "@/modules/types";
-import { Widget, shell, get, num, hue, pretty, sensorLabel, Num, RingStack, TONES, type ShellProps } from "../kit";
+import { seriesColour, Widget, shell, get, num, hue, pretty, sensorLabel, Num, RingStack, TONES, type ShellProps } from "../kit";
+import { packMarks } from "../core/t3-tokens";
 import { dayFraction, nextEvent, rangeFraction, secondFraction, untilText, weekFraction, yearFraction } from "./fractions";
 import { useExtras, useNow } from "../time-hooks";
 import { meta } from "./meta";
@@ -45,12 +46,13 @@ export default function RadialClockStack(p: RadialClockStackProps) {
   const sensor = p.sensor ?? "";
   const span = p.span ?? "year";
 
+  const marks = packMarks(p);
   const rows: RingRow[] = [
-    ...(secs ? [{ key: "s", label: "Second", value: String(new Date(now).getSeconds()), v: secondFraction(now) * 100, color: hue(-60) }] : []),
+    ...(secs ? [{ key: "s", label: "Second", value: String(new Date(now).getSeconds()), v: secondFraction(now) * 100, color: seriesColour(marks, 3, hue(-60)) }] : []),
     { key: "d", label: "Day", value: pct(dayFraction(now)), v: dayFraction(now) * 100, color: "var(--w-accent)" },
     span === "week"
-      ? { key: "w", label: "Week", value: pct(weekFraction(now, p.weekStart ?? 1)), v: weekFraction(now, p.weekStart ?? 1) * 100, color: hue(55) }
-      : { key: "y", label: "Year", value: pct(yearFraction(now)), v: yearFraction(now) * 100, color: hue(55) },
+      ? { key: "w", label: "Week", value: pct(weekFraction(now, p.weekStart ?? 1)), v: weekFraction(now, p.weekStart ?? 1) * 100, color: seriesColour(marks, 2, hue(55)) }
+      : { key: "y", label: "Year", value: pct(yearFraction(now)), v: yearFraction(now) * 100, color: seriesColour(marks, 2, hue(55)) },
     ...(sensor
       ? [
           {
@@ -58,7 +60,7 @@ export default function RadialClockStack(p: RadialClockStackProps) {
             label: sensorLabel(sensor, p.names, pretty(sensor.split(".").pop() ?? sensor)),
             value: get(p.data, sensor, "–"),
             v: rangeFraction(num(get(p.data, sensor)), p.sensorMin ?? 0, p.sensorMax ?? 100) * 100,
-            color: hue(130),
+            color: seriesColour(marks, 4, hue(130)),
           },
         ]
       : []),

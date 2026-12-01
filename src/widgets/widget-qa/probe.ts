@@ -29,12 +29,22 @@ function clipped(el: Element, root: Element, axis: "x" | "y"): boolean {
   return false;
 }
 
+/** Hidden but read by a screen reader: `sr-only`, or clipped to nothing (`clip: rect(0 0 0 0)`, `clip-path: inset(50%)`), however it is written. */
+export function visuallyHidden(el: Element, cs: Pick<CSSStyleDeclaration, "clip" | "clipPath">): boolean {
+  if (el.classList.contains("sr-only")) return true;
+  if (/^rect\(0(px)?,? 0(px)?,? 0(px)?,? 0(px)?\)$/.test(cs.clip)) return true;
+  return /^inset\((50%|100%)\)$/.test(cs.clipPath);
+}
+
 /** An issue with the element it is about (an overlap: both), so the inspector can outline it in its frame. */
 export interface Probed {
   issue: Issue;
   el: Element;
   other?: Element;
 }
+
+/** Text boxes that meet by less than this (px, either way) do not overlap: a line's content area pokes a pixel past its line box. */
+const TEXT_SLIVER = 1.5;
 
 /** What overflows, overlaps or is clipped inside one zone box (`[data-qa-box]`). */
 export function probeBox(root: Element): Issue[] {
@@ -58,8 +68,9 @@ export function probeElements(root: Element): Probed[] {
     if (dx || dy) issues.push({ issue: { selector: selectorOf(el, root), kind: "exceeds", dx, dy }, el });
     if (el.children.length === 0 && el.textContent?.trim()) leaves.push({ el, boxes: [...el.getClientRects()].map(toBox) });
     const cs = getComputedStyle(el);
-    // screen-reader-only text (a tone cue's "warning: ") is a 1px clip by design
-    if (el.classList.contains("sr-only")) continue;
+    // screen-reader-only content is a clip by design: a tone cue's "warning: " (`sr-only`), a slider's own range input (Base UI hides it
+    // with an inline clip)
+    if (visuallyHidden(el, cs)) continue;
     const cut = clippedContent({
       tag: el.tagName,
       overflowX: cs.overflowX,
@@ -77,7 +88,7 @@ export function probeElements(root: Element): Probed[] {
   }
   for (let i = 0; i < leaves.length; i++) {
     for (let j = i + 1; j < leaves.length; j++) {
-      const area = Math.max(0, ...leaves[i].boxes.flatMap((a) => leaves[j].boxes.map((b) => overlaps(a, b, 2))));
+      const area = Math.max(0, ...leaves[i].boxes.flatMap((a) => leaves[j].boxes.map((b) => overlaps(a, b, 2, TEXT_SLIVER))));
       if (area) issues.push({ issue: { selector: `${selectorOf(leaves[i].el, root)}  X  ${selectorOf(leaves[j].el, root)}`, kind: "overlaps", dx: area, dy: 0 }, el: leaves[i].el, other: leaves[j].el });
     }
   }

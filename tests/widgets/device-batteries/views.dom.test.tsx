@@ -2,8 +2,8 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fixtureSensors } from "@/widgets/__fixtures__";
-import DeviceBatteries, { type DeviceBatteriesProps } from "@/widgets/device-batteries/DeviceBatteries";
-import { STATE } from "@/widgets/kit";
+import DeviceBatteries, { ASLEEP, type DeviceBatteriesProps } from "@/widgets/device-batteries/DeviceBatteries";
+import { STATUS_INK } from "@/widgets/kit";
 import { toFlat } from "@/widgets/shared/data-adapter";
 
 // Charge as, the pills, the battery glyph, the one-device rail item and the 1x1 body, over the widget's fixture devices
@@ -85,7 +85,7 @@ describe("the pills view", () => {
     expect(mouse.querySelectorAll('[data-part="icon"]')).toHaveLength(2);
     expect(mouse.querySelector('[data-part="battery-glyph"]')).not.toBeNull();
     expect(mouse.textContent).toContain("93%");
-    expect(rowOf(container, KEYBOARD)?.className).toContain("opacity-60");
+    expect(rowOf(container, KEYBOARD)?.className).toContain(ASLEEP);
   });
 
   it("leaves a disconnected device out unless Options show them", () => {
@@ -104,7 +104,7 @@ describe("the battery glyph", () => {
     // 17.5 units of room inside the shell
     expect(Number(mouse.getAttribute("width"))).toBeCloseTo(17.5 * 0.93, 5);
     expect(Number(keyboard.getAttribute("width"))).toBeCloseTo(17.5 * 0.12, 5);
-    expect(keyboard.style.fill).toBe(kept(STATE.crit));
+    expect(keyboard.style.fill).toBe(kept(STATUS_INK.crit));
     expect(mouse.style.fill).toBe(kept("var(--w-accent)"));
   });
 

@@ -2,7 +2,7 @@
 // charge. Reads the Data API keys `battery.<id>.{name,percent,charging,kind,via,low,connected,asleep,detail,…}` — the
 // server's own source (ips-server devices.rs); `battery.status` is the source's line, not a device.
 import type { ModuleSettings } from "@/modules/types";
-import { Bar, Chip, Empty, Icon, Num, Ring, STATE, Widget, fitGrid, fmt, roomy, shell, slideX, type Box, type ShellProps } from "../kit";
+import { Bar, Chip, Empty, Icon, Num, Ring, STATUS_INK, Widget, fitGrid, fmt, roomy, shell, slideX, type Box, type ShellProps } from "../kit";
 import { BatteryGlyph } from "./battery-glyph";
 import { batteryDevices, filterDevices, type BatteryDevice, type DevicesMode } from "./devices";
 import { meta } from "./meta";
@@ -54,6 +54,12 @@ const isSmall = (outerW: number, outerH: number): boolean => outerW > 0 && outer
 const KIND_ICON: Record<string, string> = { mouse: "mouse", keyboard: "keyboard", headset: "headset_mic", controller: "sports_esports", phone: "smartphone", other: "battery_3_bar" };
 const iconOf = (kind: string): string => KIND_ICON[kind] ?? KIND_ICON.other;
 
+/**
+ * An asleep device's row: its text in the card's muted ink, and its icons, glyph and bar dimmed. A row faded whole held its text under
+ * 3:1 on the card (the theme audit, every Look).
+ */
+export const ASLEEP = "[--w-fg:var(--w-muted)] [&_svg]:opacity-60 [&_[data-part=charge-bar]]:opacity-60";
+
 export default function DeviceBatteries(p: DeviceBatteriesProps) {
   const every = batteryDevices(p.data);
   const all = filterDevices(every, p.devices, p.devicesMode);
@@ -74,7 +80,9 @@ export default function DeviceBatteries(p: DeviceBatteriesProps) {
   const countLabel = `${count} device${count === 1 ? "" : "s"}`;
   /** The crit / warn / accent colour of a device's charge, the theme's roles unless the widget sets its own. */
   const colour = (d: BatteryDevice): string =>
-    d.low ? p.batteryLowColor || STATE.crit : d.percent !== undefined && d.percent <= WARN_AT ? p.batteryWarnColor || STATE.warn : "var(--w-accent)";
+    d.low ? p.batteryLowColor || STATUS_INK.crit : d.percent !== undefined && d.percent <= WARN_AT ? p.batteryWarnColor || STATUS_INK.warn : "var(--w-accent)";
+  /** A charge's figure: the tone's colour, an asleep device's in the card's muted ink (its bar and glyph keep the tone, dimmed). */
+  const figure = (d: BatteryDevice): string => (d.asleep ? "var(--w-muted)" : colour(d));
   const toneOf = (d: BatteryDevice): "crit" | "warn" | "ok" => (d.low ? "crit" : d.percent !== undefined && d.percent <= WARN_AT ? "warn" : "ok");
   /** The ring's own colour, only when the widget set one: otherwise the tone's role. */
   const inkOf = (d: BatteryDevice): string | undefined => (d.low ? p.batteryLowColor || undefined : d.percent !== undefined && d.percent <= WARN_AT ? p.batteryWarnColor || undefined : undefined);
@@ -85,7 +93,7 @@ export default function DeviceBatteries(p: DeviceBatteriesProps) {
 
   // A row (list and lowest): the device, its charge and a bar in the charge's colour.
   const row = (d: BatteryDevice, big = false) => (
-    <div key={d.id} data-device={d.id} data-asleep={d.asleep ? "" : undefined} data-charging={d.charging ? "" : undefined} title={`${d.name}${doing(d) ? ` — ${doing(d)}` : ""}${showNum ? "" : ` ${pctText(d)}`}`} className={`min-w-0 ${d.asleep ? "opacity-60" : ""}`}>
+    <div key={d.id} data-device={d.id} data-asleep={d.asleep ? "" : undefined} data-charging={d.charging ? "" : undefined} title={`${d.name}${doing(d) ? ` — ${doing(d)}` : ""}${showNum ? "" : ` ${pctText(d)}`}`} className={`min-w-0 ${d.asleep ? ASLEEP : ""}`}>
       <div className="flex min-w-0 items-baseline gap-2">
         {showIcon && <Icon name={iconOf(d.kind)} className="shrink-0 text-sm text-[color:var(--w-muted)]" />}
         <span data-part="name" className={`truncate text-sm font-semibold ${d.asleep ? "text-[color:var(--w-faint)]" : "text-[color:var(--w-fg)]"}`}>
@@ -93,25 +101,25 @@ export default function DeviceBatteries(p: DeviceBatteriesProps) {
         </span>
         {showCharging && d.charging && <Icon name="bolt" className="shrink-0 text-xs text-[color:var(--w-accent)]" />}
         {showNum && (
-          <Num className={`ml-auto shrink-0 ${big ? "text-stat" : "text-base"}`} style={{ color: colour(d) }}>
+          <Num className={`ml-auto shrink-0 ${big ? "text-stat" : "text-base"}`} style={{ color: figure(d) }}>
             {pctText(d)}
           </Num>
         )}
       </div>
       {showBar && (
         <div className={`mt-1 overflow-hidden rounded-full bg-[color:var(--w-track)] ${big ? "h-1.5" : "h-1.25"}`}>
-          {d.percent !== undefined && <div className="h-full w-full rounded-full" style={{ ...slideX(Math.round(d.percent)), background: colour(d) }} />}
+          {d.percent !== undefined && <div data-part="charge-bar" className="h-full w-full rounded-full" style={{ ...slideX(Math.round(d.percent)), background: colour(d) }} />}
         </div>
       )}
     </div>
   );
   // A rail row: icon, charge and a thin bar under them; 72 px of card has no room for the name.
   const miniRow = (d: BatteryDevice) => (
-    <div key={d.id} data-device={d.id} data-asleep={d.asleep ? "" : undefined} data-charging={d.charging ? "" : undefined} title={`${d.name} ${pctText(d)}`} className={`min-w-0 ${d.asleep ? "opacity-60" : ""}`}>
+    <div key={d.id} data-device={d.id} data-asleep={d.asleep ? "" : undefined} data-charging={d.charging ? "" : undefined} title={`${d.name} ${pctText(d)}`} className={`min-w-0 ${d.asleep ? ASLEEP : ""}`}>
       <div className="flex min-w-0 items-center gap-1">
         {showIcon && <Icon name={iconOf(d.kind)} className="shrink-0 text-[11px] text-[color:var(--w-muted)]" />}
         {showNum && (
-          <Num className="ml-auto shrink-0 text-[11px] leading-none" style={{ color: colour(d) }}>
+          <Num className="ml-auto shrink-0 text-[11px] leading-none" style={{ color: figure(d) }}>
             {pctText(d)}
           </Num>
         )}
@@ -139,7 +147,7 @@ export default function DeviceBatteries(p: DeviceBatteriesProps) {
     return (
       <div className="grid h-full content-center justify-center gap-x-2 overflow-hidden" style={{ gridTemplateColumns: `repeat(${cols}, auto)`, rowGap: gap }}>
         {list.map((d) => (
-          <div key={d.id} data-device={d.id} data-asleep={d.asleep ? "" : undefined} data-charging={d.charging ? "" : undefined} title={`${d.name} ${pctText(d)}${doing(d) ? ` — ${doing(d)}` : ""}`} className={`flex min-w-0 items-center gap-0.75 leading-none ${d.asleep ? "opacity-60" : ""}`}>
+          <div key={d.id} data-device={d.id} data-asleep={d.asleep ? "" : undefined} data-charging={d.charging ? "" : undefined} title={`${d.name} ${pctText(d)}${doing(d) ? ` — ${doing(d)}` : ""}`} className={`flex min-w-0 items-center gap-0.75 leading-none ${d.asleep ? ASLEEP : ""}`}>
             {showIcon && (
               <span className="flex shrink-0 text-[color:var(--w-muted)]" style={{ fontSize: s }}>
                 <Icon name={iconOf(d.kind)} />
@@ -164,13 +172,13 @@ export default function DeviceBatteries(p: DeviceBatteriesProps) {
       data-asleep={d.asleep ? "" : undefined}
       data-charging={d.charging ? "" : undefined}
       title={`${d.name} ${pctText(d)}${doing(d) ? ` — ${doing(d)}` : ""}`}
-      className={`inline-flex min-w-0 items-center gap-1.5 rounded-full border border-[color:color-mix(in_oklab,var(--w-muted)_28%,transparent)] bg-[color:var(--w-track)] px-2.5 py-1 ${d.asleep ? "opacity-60" : ""}`}
+      className={`inline-flex min-w-0 items-center gap-1.5 rounded-full border border-[color:color-mix(in_oklab,var(--w-muted)_28%,transparent)] bg-[color:var(--w-track)] px-2.5 py-1 ${d.asleep ? ASLEEP : ""}`}
     >
       {showIcon && <Icon name={iconOf(d.kind)} className="shrink-0 text-sm text-[color:var(--w-muted)]" />}
       {showBar && <BatteryGlyph percent={d.percent} colour={colour(d)} />}
       {showCharging && d.charging && <Icon name="bolt" className="shrink-0 text-xs text-[color:var(--w-accent)]" />}
       {showNum && (
-        <Num className="shrink-0 text-xs leading-none" style={{ color: colour(d) }}>
+        <Num className="shrink-0 text-xs leading-none" style={{ color: figure(d) }}>
           {pctText(d)}
         </Num>
       )}
@@ -179,7 +187,7 @@ export default function DeviceBatteries(p: DeviceBatteriesProps) {
   // One device stacked and centred: the kind icon over the glyph and the charge. The rail's 72 x 76 slot and a 1x1 zone.
   // `side` (a 1x1 zone) sizes the parts from the body's short side; the rail's slot is a fixed 72 x 76.
   const stack = (d: BatteryDevice, side?: number) => (
-    <div data-device={d.id} data-asleep={d.asleep ? "" : undefined} data-charging={d.charging ? "" : undefined} title={`${d.name} ${pctText(d)}${doing(d) ? ` — ${doing(d)}` : ""}`} className={`flex h-full min-w-0 flex-col items-center justify-center gap-0.5 overflow-hidden ${d.asleep ? "opacity-60" : ""}`}>
+    <div data-device={d.id} data-asleep={d.asleep ? "" : undefined} data-charging={d.charging ? "" : undefined} title={`${d.name} ${pctText(d)}${doing(d) ? ` — ${doing(d)}` : ""}`} className={`flex h-full min-w-0 flex-col items-center justify-center gap-0.5 overflow-hidden ${d.asleep ? ASLEEP : ""}`}>
       {showIcon && (
         <span className="flex shrink-0 leading-none text-[color:var(--w-muted)]" style={{ fontSize: side ? Math.max(12, Math.round(side * 0.28)) : 18 }}>
           <Icon name={iconOf(d.kind)} />
@@ -192,7 +200,7 @@ export default function DeviceBatteries(p: DeviceBatteriesProps) {
         </span>
       )}
       {showNum && (
-        <Num className="shrink-0 leading-none" style={{ color: colour(d), fontSize: side ? Math.max(10, Math.round(side * 0.2)) : 13 }}>
+        <Num className="shrink-0 leading-none" style={{ color: figure(d), fontSize: side ? Math.max(10, Math.round(side * 0.2)) : 13 }}>
           {pctText(d)}
         </Num>
       )}
@@ -201,7 +209,7 @@ export default function DeviceBatteries(p: DeviceBatteriesProps) {
   );
   // One device on one line, centred: the kind icon, the glyph (the bolt after it) and the charge. Sized from the short side.
   const line = (d: BatteryDevice, side: number) => (
-    <div data-device={d.id} data-asleep={d.asleep ? "" : undefined} data-charging={d.charging ? "" : undefined} title={`${d.name} ${pctText(d)}${doing(d) ? ` — ${doing(d)}` : ""}`} className={`flex h-full min-w-0 items-center justify-center gap-2 overflow-hidden ${d.asleep ? "opacity-60" : ""}`}>
+    <div data-device={d.id} data-asleep={d.asleep ? "" : undefined} data-charging={d.charging ? "" : undefined} title={`${d.name} ${pctText(d)}${doing(d) ? ` — ${doing(d)}` : ""}`} className={`flex h-full min-w-0 items-center justify-center gap-2 overflow-hidden ${d.asleep ? ASLEEP : ""}`}>
       {showIcon && (
         <span className="flex shrink-0 leading-none text-[color:var(--w-muted)]" style={{ fontSize: Math.max(12, Math.round(side * 0.42)) }}>
           <Icon name={iconOf(d.kind)} />
@@ -214,7 +222,7 @@ export default function DeviceBatteries(p: DeviceBatteriesProps) {
         </span>
       )}
       {showNum && (
-        <Num className="shrink-0 leading-none" style={{ color: colour(d), fontSize: Math.max(11, Math.round(side * 0.38)) }}>
+        <Num className="shrink-0 leading-none" style={{ color: figure(d), fontSize: Math.max(11, Math.round(side * 0.38)) }}>
           {pctText(d)}
         </Num>
       )}
@@ -225,7 +233,7 @@ export default function DeviceBatteries(p: DeviceBatteriesProps) {
   const ring = (d: BatteryDevice, size: number) => (
     <div className="shrink-0" style={{ width: size, height: size }}>
       <Ring value={d.percent ?? 0} t={toneOf(d)} color={inkOf(d)} className="h-full">
-        <Num className="font-semibold leading-none" style={{ fontSize: `${Math.max(16, Math.round(size * 0.26))}px`, color: colour(d) }}>
+        <Num className="font-semibold leading-none" style={{ fontSize: `${Math.max(16, Math.round(size * 0.26))}px`, color: figure(d) }}>
           {d.percent !== undefined ? fmt(d.percent, 0) : "–"}
           {d.percent !== undefined && <span className="ml-[0.12em] text-[0.5em] text-[color:var(--w-muted)]">%</span>}
         </Num>
@@ -296,7 +304,7 @@ export default function DeviceBatteries(p: DeviceBatteriesProps) {
           return (
             <div className="grid h-full min-h-0 content-center justify-center gap-2 overflow-hidden" style={{ gridTemplateColumns: `repeat(${grid.cols}, minmax(0, ${Math.max(48, grid.cell)}px))` }}>
               {tiles.map((d) => (
-                <div key={d.id} data-device={d.id} data-asleep={d.asleep ? "" : undefined} data-charging={d.charging ? "" : undefined} title={`${d.name}${doing(d) ? ` — ${doing(d)}` : ""}`} className={`flex min-h-0 min-w-0 flex-col items-center justify-center gap-1 ${d.asleep ? "opacity-60" : ""}`}>
+                <div key={d.id} data-device={d.id} data-asleep={d.asleep ? "" : undefined} data-charging={d.charging ? "" : undefined} title={`${d.name}${doing(d) ? ` — ${doing(d)}` : ""}`} className={`flex min-h-0 min-w-0 flex-col items-center justify-center gap-1 ${d.asleep ? ASLEEP : ""}`}>
                   {ring(d, Math.max(48, Math.min(grid.cell, 110)))}
                   <span className="flex w-full min-w-0 items-center justify-center gap-1 text-micro">
                     {showIcon && <Icon name={iconOf(d.kind)} className="shrink-0 text-[11px] text-[color:var(--w-muted)]" />}
@@ -325,7 +333,7 @@ export default function DeviceBatteries(p: DeviceBatteriesProps) {
                 <span className="truncate text-xs text-[color:var(--w-muted)]">{sub(target) ?? "—"}</span>
                 {showBar && <Bar value={target.percent ?? 0} t={toneOf(target)} color={inkOf(target)} className="mt-0.5 h-1.5 max-w-55" track="bg-[color:var(--w-track)]" />}
                 {target.low && target.percent !== undefined && (
-                  <span className="text-micro font-medium" style={{ color: colour(target) }}>
+                  <span className="text-micro font-medium" style={{ color: figure(target) }}>
                     Low — charge it
                   </span>
                 )}
@@ -349,7 +357,7 @@ export default function DeviceBatteries(p: DeviceBatteriesProps) {
                 {lowest.name}
               </span>
               {showNum && (
-                <Num className="ml-auto shrink-0 text-sm" style={{ color: colour(lowest) }}>
+                <Num className="ml-auto shrink-0 text-sm" style={{ color: figure(lowest) }}>
                   {pctText(lowest)}
                 </Num>
               )}

@@ -3,7 +3,7 @@
 // series on one dashed 0 / 50 / 100 % grid with the download as an area and a marker on its last reading, and the session totals
 // as a mono footer. The data and colours are the standard layout's: the adapter's readings and the theme's Series 1 and 2.
 import { Widget, shell, get, num, fmt, fmtRate, gbStat, rateUnitOf, adapterOf, pretty, hue, seriesColour, useHistory, Empty, type RateUnit } from "../kit";
-import { t3Tokens } from "../core/t3-tokens";
+import { packMarks } from "../core/t3-tokens";
 import { useSkin } from "../core/theme";
 import { Reading, SignalGraph } from "../shared/layout-parts";
 import type { NetworkThroughputProps } from "./NetworkThroughput";
@@ -32,7 +32,7 @@ export function NetworkSignal(p: NetworkThroughputProps) {
         <Empty />
       </Widget>
     );
-  const marks = t3Tokens(p.t3);
+  const marks = packMarks(p);
   // the kit draws its signal in the info tone: a Look that draws slabs has one (`slab-info`), else the theme's Series 1
   const dlColor = p.downloadColor || (sk.slab ? "var(--wp-slab-info)" : seriesColour(marks, 1, "var(--w-accent)"));
   const ulColor = p.uploadColor || seriesColour(marks, 2, hue(70));

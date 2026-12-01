@@ -10,9 +10,16 @@ import { Part } from "../core/treatments";
 
 export type KitTone = "accent" | "info" | "ok" | "warn" | "crit";
 
-/** A tone's colour on a card (the accent, else the card's status colour with the app's as the fallback). */
-export const toneColor = (tone: KitTone): string =>
-  tone === "accent" ? "var(--w-accent)" : tone === "info" ? `var(--wp-slab-info, ${SLAB_INFO_DEFAULT})` : `var(--w-${tone}, ${STATE[tone]})`;
+/**
+ * A kit tone's colour on the card: the accent, or the card's status colour with the app's as the fallback. Info is the Look's slab info
+ * where it draws slabs; else, under any Look but Classic (`ownLook`: a pack, or a skin), its accent, which reads on its card (the skins
+ * have no cyan: the theme audit flagged it under every one); else the kit's signal cyan, as Classic draws it.
+ */
+export const toneColor = (tone: KitTone, ownLook = false): string =>
+  tone === "accent" ? "var(--w-accent)" : tone === "info" ? `var(--wp-slab-info, ${ownLook ? "var(--w-accent)" : SLAB_INFO_DEFAULT})` : `var(--w-${tone}, ${STATE[tone]})`;
+
+/** Whether the card wears a Look of its own (a pack, or a skin), not Classic's kit colours. */
+export const ownLook = (sk: { packLook?: boolean; skin?: string }): boolean => !!sk.packLook || (sk.skin ?? "default") !== "default";
 
 /** Two letters for a name: the first of its first two words, else its first two characters. */
 export function initials(name: string): string {
@@ -57,7 +64,7 @@ export function ToneChip({ tone, children, lamp = true }: { tone: KitTone; child
     );
   // the tone is a class, not an inline colour, so a pack that paints chips a bar (Field Kit's dark one) gives them its ink as well
   return (
-    <span data-part="chip" className={`${cls} text-[color:var(--kit-tone)]`} style={{ "--kit-tone": toneColor(tone), boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${toneColor(tone)} 60%, transparent)` } as CSSProperties}>
+    <span data-part="chip" className={`${cls} text-[color:var(--kit-tone)]`} style={{ "--kit-tone": toneColor(tone, ownLook(sk)), boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${toneColor(tone, !!sk.packLook)} 60%, transparent)` } as CSSProperties}>
       {body}
     </span>
   );

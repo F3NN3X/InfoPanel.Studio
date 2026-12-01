@@ -43,6 +43,14 @@ describe("the theme-adoption check's colours", () => {
     expect(colours).toEqual(expect.arrayContaining(["#FF3B45", "#1B3A42", "#0B0B12", "#5EF6FF"]));
   });
 
+  it("takes a material's colours (T2) and the worn variant's as the Look's: Gaming's RGB rig card is its own gradient", () => {
+    const gaming = { t2: { materials: { "rgb-rig": { background: "linear-gradient(90deg, #FF2A55, #FF8A1F) top/100% 2px no-repeat", shadow: "inset 0 0 12px -4px #5A6BFF26" } } } };
+    const colours = lookColours(gaming, "", { values: { accent: "#1FD8FF", surface: "rgb-rig" } });
+    expect(colours).toEqual(expect.arrayContaining(["#FF2A55", "#FF8A1F", "#5A6BFF26", "#1FD8FF"]));
+    const palette = colours.map((c) => parseColour(c)!).filter(Boolean);
+    expect(adopted(lch("rgb(255, 138, 31)"), palette), "the card's own orange stop").toBe(true);
+  });
+
   it("reports the flagged frames worst first, with each flag under its frame", () => {
     const flag = { kind: "colour" as const, at: "div[fader-range]", prop: "background-color", value: "#0f0" };
     const text = adoptionText([
@@ -58,5 +66,25 @@ describe("the theme-adoption check's colours", () => {
       "StreamMixer 4x2: 1",
       "  colour background-color #0f0 at div[fader-range]",
     ]);
+  });
+});
+
+describe("the contrast reading (docs/theming.md: ink must read on its card)", () => {
+  it("is WCAG's ratio, and holds body text to 4.5:1 and large text to 3:1", async () => {
+    const { contrastRatio, TEXT_CONTRAST } = await import("@/widgets/widget-qa/adoption");
+    expect(contrastRatio([0, 0, 0], [255, 255, 255])).toBeCloseTo(21, 5);
+    expect(contrastRatio([255, 255, 255], [255, 255, 255])).toBeCloseTo(1, 5);
+    // Anime's navy on its sakura card, and on the zinc card it once drew on
+    expect(contrastRatio([0x1e, 0x22, 0x40], [0xff, 0xea, 0xf1])).toBeGreaterThan(TEXT_CONTRAST.body);
+    expect(contrastRatio([0x1e, 0x22, 0x40], [0x09, 0x09, 0x0b])).toBeLessThan(TEXT_CONTRAST.large);
+  });
+
+  it("takes a mix of two of the Look's colours as the Look's (Term's blocks ramp, OK through its warning), and not a colour off that line", () => {
+    const ok = lch("#3cc97f"), warn = lch("#edb232");
+    const [a, b] = [ok, warn].map((x) => [x.l, x.c * Math.cos((x.h * Math.PI) / 180), x.c * Math.sin((x.h * Math.PI) / 180)]);
+    const mid = a.map((v, i) => (v + b[i]) / 2);
+    const midLch = { l: mid[0], c: Math.hypot(mid[1], mid[2]), h: ((Math.atan2(mid[2], mid[1]) * 180) / Math.PI + 360) % 360, a: 1 };
+    expect(adopted(midLch, [ok, warn])).toBe(true);
+    expect(adopted(lch("#6366f1"), [ok, warn])).toBe(false);
   });
 });

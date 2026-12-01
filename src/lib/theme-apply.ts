@@ -158,6 +158,36 @@ function nextBackground(current: PageBackground | undefined, preset: AppearanceP
 }
 
 
+/**
+ * A page taken back to its screen by a pick at the screen (the screen's theme reaches every page): each section the page made its own
+ * that a theme picked on the page wrote (its values still equal the page's snapshot) follows the screen again, those values gone, and
+ * what that pick wrote into the page's widgets is put back. A value the page set of its own after the pick stays, and keeps its section
+ * custom. Without a snapshot the page's theme is its own (made by hand) and stays.
+ */
+function releasedPage(page: ProfilePage, locks: WidgetTheme["locks"]): ProfilePage {
+  const last = page.appliedTheme;
+  if (!last) return page;
+  const written = last.values ?? {};
+  let theme = page.widgetTheme;
+  for (const sec of SECTION_IDS) {
+    if (locks?.[sec] === true || theme?.follow?.[sec] !== false) continue;
+    const keys = SECTION_KEYS[sec];
+    const own = Object.fromEntries(Object.entries(pick(theme?.values, keys)).filter(([key, value]) => !theirs(key, value, written[key])));
+    theme = withThemeValues(theme, orNone({ ...omit(theme?.values, keys), ...own }));
+    if (Object.keys(own).length === 0) theme = withSectionFlag(theme, "follow", sec, true);
+  }
+  const placements = last.zones ? rezoned(page.placements, undefined, last.zones).placements : page.placements;
+  const { widgetTheme: _theme, appliedTheme: _applied, ...rest } = page;
+  return { ...rest, placements, ...(theme ? { widgetTheme: theme } : {}) };
+}
+
+/** The pages of a screen a pick at the screen takes back to it (`releasedPage`): their names, for the toast. */
+export function pagesReleased(config: DashboardConfig, profileId: string): string[] {
+  const p = config.profiles.find((x) => x.id === profileId);
+  if (!p) return [];
+  return p.pages.filter((pg) => pg.appliedTheme && JSON.stringify(releasedPage(pg, p.widgetTheme?.locks).widgetTheme ?? null) !== JSON.stringify(pg.widgetTheme ?? null)).map((pg) => pg.name);
+}
+
 function atScreen(config: DashboardConfig, profileId: string, preset: AppearancePreset, mode: Mode, keep: boolean): DashboardConfig {
   return withProfile(config, profileId, (p) => {
     const last = p.appliedTheme;
@@ -168,7 +198,9 @@ function atScreen(config: DashboardConfig, profileId: string, preset: Appearance
     const bg = nextBackground(p.background, preset, last, mode, keep);
     const own = p.widgetTheme?.values ?? {};
     const values = merged(own, writtenAt(last, own, mode), next, mode === "refresh" ? NONE : PART_KEYS);
-    const { pages, zones } = mode === "refresh" ? { pages: p.pages, zones: last?.zones } : rezonedPages(p.pages, mode === "pick" ? preset.zoneLook : undefined, last?.zones);
+    // a pick at the screen reaches every page: the pages a theme was picked on follow the screen again first (`releasedPage`)
+    const released = mode === "refresh" ? p.pages : p.pages.map((pg) => releasedPage(pg, p.widgetTheme?.locks));
+    const { pages, zones } = mode === "refresh" ? { pages: p.pages, zones: last?.zones } : rezonedPages(released, mode === "pick" ? preset.zoneLook : undefined, last?.zones);
     const out: MonitorProfile = {
       ...p,
       theme: keepTokens ? p.theme : { ...tokens },

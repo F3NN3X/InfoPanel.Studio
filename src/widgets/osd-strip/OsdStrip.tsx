@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Widget, shell, get, num, fmt, has, stacksIn, useSkin, useIpTag, ToneCue, hw, STATE, type IpTagExtra, type ShellProps } from "../kit";
+import { Widget, shell, get, num, fmt, has, stacksIn, useSkin, useIpTag, ToneCue, hw, TONES, type IpTagExtra, type ShellProps } from "../kit";
 import { fpsSubLine } from "../shared/fps-line";
 import { meta } from "./meta";
 
@@ -14,12 +14,11 @@ export interface OsdStripProps extends ShellProps {
   target?: number;
 }
 
-// The strip is a dark panel of its own, so its text stays light on every surface.
 /** The content height (px) under which a cell's label and value go on one line. */
 const INLINE_H = 52;
-/** The colours a dropped frame rate takes: below half and below three quarters of the target. */
-const DROP_CRIT = STATE.crit;
-const DROP_WARN = STATE.warn;
+/** The colours a dropped frame rate takes: below half and below three quarters of the target; the card's, readable on a light pack too. */
+const DROP_CRIT = TONES.crit;
+const DROP_WARN = TONES.warn;
 
 /** A stacked cell's height (px) at its value size, for how many rows fit. */
 const STACK_CELL_H = { 28: 66, 32: 70 } as const;

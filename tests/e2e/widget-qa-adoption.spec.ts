@@ -51,3 +51,37 @@ test("the mixers draw in the Look's colours and fonts under a pack", async ({ pa
   await expect(thumb).toBeAttached();
   expect(await thumb.evaluate((el) => getComputedStyle(el).borderRadius)).toBe("0px");
 });
+
+test("a label cut to keep its box (a ring's, at opacity 0) is not drawn, so it is not read for contrast", async ({ page }) => {
+  test.setTimeout(90_000);
+  // the theme audit read the GPU rings' hidden "VRAM" at 1.00:1 under every Look
+  await page.goto(`${qa.base}/?widget-qa&look=ink&module=GpuRings&spans=1x2&eager=1`);
+  await page.waitForFunction(() => window.__qaMountAll && window.__qaAdoption);
+  await page.evaluate(() => window.__qaMountAll!());
+  await expect(page.locator("span.truncate.opacity-0").first()).toBeAttached({ timeout: 15_000 });
+  await page.waitForTimeout(1000);
+  expect(flagsOf(await report(page), (f) => f.startsWith("GpuRings")).filter((f) => f.includes(" contrast "))).toEqual([]);
+});
+
+test("an inactive control's text is not held to contrast (WCAG 1.4.3 leaves it out)", async ({ page }) => {
+  test.setTimeout(90_000);
+  // the OBS buttons with OBS not connected: faded, nothing to press (the theme audit read them at 3.1:1 on the Paper palette)
+  await page.goto(`${qa.base}/?widget-qa&theme=paper&surface=theme&module=ObsButton&spans=1x1,2x1&eager=1`);
+  await page.waitForFunction(() => window.__qaMountAll && window.__qaAdoption);
+  await page.evaluate(() => window.__qaMountAll!());
+  await expect(page.locator("button:disabled").first()).toBeAttached({ timeout: 15_000 });
+  await page.waitForTimeout(1000);
+  expect(flagsOf(await report(page), (f) => f.startsWith("ObsButton")).filter((f) => f.includes(" contrast "))).toEqual([]);
+});
+
+test("an alert is page chrome: under a skin it draws in the screen's palette, which the check takes as its own", async ({ page }) => {
+  test.setTimeout(90_000);
+  // the theme audit flagged the alerts' age and text (the screen's muted ink) under every skin
+  await page.goto(`${qa.base}/?widget-qa&look=ink&spans=9x9&eager=1`);
+  await page.waitForFunction(() => window.__qaMountAll && window.__qaAdoption);
+  await page.evaluate(() => window.__qaMountAll!());
+  await expect(page.locator('[data-qa-surface="alerts"] [data-part="alert"]').first()).toBeAttached({ timeout: 15_000 });
+  const alerts = await report(page, "surface:alerts");
+  expect(alerts.length).toBeGreaterThan(0);
+  expect(flagsOf(alerts, () => true).filter((f) => f.includes(": colour "))).toEqual([]);
+});

@@ -97,6 +97,12 @@ export const accentOf = (el: Element | null, fb = DEFAULT_ACCENT): string =>
 export const GRAPH_STYLES = ["area", "line", "step", "bars", "dots", "braille"];
 export const METER_STYLES = ["bar", "pill", "segments", "blocks", "hair", "wave", "square"];
 export const SkinCtx = createContext<SkinContext>({ skin: "default", graph: "area", meter: "bar", stroke: 1 });
+
+/**
+ * Whether the card is light or dark as drawn: a light material, or a theme card or a see-through one on a light page (a Paper palette's
+ * white card). Undefined outside a card. A part that picks its own ground by the card (the mixers' LCD) reads this, not the surface tone.
+ */
+export const CardModeCtx = createContext<"light" | "dark" | undefined>(undefined);
 export const useSkin = (): SkinContext => useContext(SkinCtx);
 // Skin-aware numeral style for widgets that draw big numbers directly
 /** A length that is negative below 18px and huge from there: clamped, it switches a stroke or a blur on at that font size without knowing it. */
@@ -129,13 +135,20 @@ export const numFont = (sk: Partial<SkinTokens>, weight = 700): CSSProperties =>
 export const STATE = STATUS;
 // Tone → colour: ok follows the accent; warn / crit are the semantic STATE colours.
 // On light / theme surfaces the shell's --w-warn / --w-crit darken them for contrast.
+/**
+ * The card's status colours (`--w-ok`, `--w-warn`, `--w-crit`, darker on a light card), the literal STATE set under them for a scope with
+ * no card: what a status dot, badge, label or ramp on the card draws. STATE itself stays the literal set for the places that need the
+ * colour itself (the InfoPanel export, the shell's status ladder).
+ */
+export const STATUS_INK: Record<"ok" | "warn" | "crit", string> = { ok: `var(--w-ok, ${STATE.ok})`, warn: `var(--w-warn, ${STATE.warn})`, crit: `var(--w-crit, ${STATE.crit})` };
 export const TONES: Record<Tone | "muted", string> = { ok: "var(--w-accent)", warn: `var(--w-warn, ${STATE.warn})`, crit: `var(--w-crit, ${STATE.crit})`, muted: "var(--w-faint, #8a8a94)" };
 /**
- * A series colour: the Look's `series-<n>` (T3, in the skin context `sk`) as the card's `--w-s<n>`, else the widget's own `own`, so a Look
- * that sets none draws (and writes its markup) as before. The card resolves the variable, so a scope that sets its own `--w-accent` from it
- * (System Overview's sections) does not read itself. A colour a widget or the theme's palette row sets is passed instead of this.
+ * A series colour: the card's `--w-s<n>` under a pack Look (its `series-<n>`, else the contract's turn of the accent, docs/theming.md),
+ * else the widget's own `own`, so Classic and the skins draw (and write their markup) as before. The card resolves the variable, so a
+ * scope that sets its own `--w-accent` from it (System Overview's sections) does not read itself. A colour a widget or the theme's palette
+ * row sets is passed instead of this.
  */
-export const seriesColour = (sk: Pick<SkinContext, "series">, n: 1 | 2 | 3 | 4 | 5 | 6, own: string): string => (sk.series?.[n - 1] ? `var(--w-s${n})` : own);
+export const seriesColour = (sk: Partial<Pick<SkinContext, "series" | "packLook">>, n: 1 | 2 | 3 | 4 | 5 | 6, own: string): string => (sk.series?.[n - 1] || sk.packLook ? `var(--w-s${n})` : own);
 /**
  * A level meter's colour: one set on the widget (`own`) stays; the theme's (its OK, which the level rows follow) gives way to the
  * Look's meter colour (T3 `meter-ok`, in the skin context `sk`); none is the accent.

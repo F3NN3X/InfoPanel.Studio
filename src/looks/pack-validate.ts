@@ -35,6 +35,18 @@ const parseLiteral = (value: string): Colour | undefined => (isOklch(value) ? un
 import { T3_TOKENS } from "./t3";
 import { READOUT_DECIMALS_MIN, READOUT_SCALE_MAX, SLAB_INFO_DEFAULT, SLAB_INK_DEFAULT, SLAB_LINE_ALPHA, SLAB_NOTCH_MAX, type SlabTone, slabLine, slabTones, TREATMENT_WORDS } from "./treatments";
 
+/**
+ * Whether a text file is the size it is listed at once its line ends are read as LF: a checkout on Windows writes an SVG or a script with
+ * CRLF (Git's autocrlf), each line a byte longer than the pack lists it, and the file is the same file. Any other difference stays one.
+ */
+export function sameButLineEnds(f: Pick<PackFile, "bytes" | "size">, listed: number): boolean {
+  const bytes = f.bytes;
+  if (!bytes || bytes.length !== f.size || bytes.length <= listed) return false;
+  let crlf = 0;
+  for (let i = 1; i < bytes.length; i++) if (bytes[i] === 10 && bytes[i - 1] === 13) crlf++;
+  return bytes.length - crlf === listed;
+}
+
 export interface PackFile {
   /** Relative to the pack folder, `/` separated (`assets/hazard.svg`). */
   path: string;
@@ -835,7 +847,7 @@ function validate(src: PackSource, source: "builtin" | "user", scriptAt: "files"
       if (!f) {
         if (!(scriptAt === "route" && `assets/${a.file}` === scriptPath)) add("asset-listed", "pack.json", `${a.file} is listed and not in the pack's files`);
       }
-      else if (f.size !== a.bytes) add("asset-listed", "pack.json", `${a.file} is listed as ${a.bytes} bytes and is ${f.size}`);
+      else if (f.size !== a.bytes && !sameButLineEnds(f, a.bytes)) add("asset-listed", "pack.json", `${a.file} is listed as ${a.bytes} bytes and is ${f.size}`);
     }
     for (const p of assets) if (!listed.has(p)) add("asset-listed", p, "not in pack.json's asset list: anything not listed is refused");
   }

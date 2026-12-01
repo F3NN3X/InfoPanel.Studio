@@ -8,7 +8,7 @@ import { MotionText } from "@/looks/motion-render";
 import { ScriptSignalsCtx } from "@/looks/pack-script/signal-ctx";
 import { has, clamp, fmt } from "./data";
 import { mix } from "./tokens";
-import { useSkin, STATE, TONES, tone, numGlowStyle } from "./theme";
+import { useSkin, STATE, STATUS_INK, TONES, tone, numGlowStyle } from "./theme";
 import { gradientStops } from "./t3-tokens";
 import { iconFor } from "./icons";
 import type { SkinContext, SkinTokens, Tone } from "./types";
@@ -119,7 +119,15 @@ export function Metric({ label, value, unit, d = 0, scale = "md", sub, t = "ok",
 }
 
 // Meter styles: bar · pill · segments · blocks (btop gradient) · hair · wave · square
-const blockColor = (i: number, n: number) => `oklch(0.78 0.16 ${150 - (i / Math.max(1, n - 1)) * 125})`;
+/**
+ * The blocks style's ramp (btop's): low cells the card's OK, through its warning, to its critical at the top, so the ramp keeps its meaning
+ * and wears the card's status colours (`--w-ok`, `--w-warn`, `--w-crit`: darker on a light card).
+ */
+export const blockColor = (i: number, n: number): string => {
+  const p = i / Math.max(1, n - 1);
+  const [from, to, at] = p <= 0.5 ? ["var(--w-ok)", "var(--w-warn)", p * 2] : ["var(--w-warn)", "var(--w-crit)", (p - 0.5) * 2];
+  return `color-mix(in oklab, ${from}, ${to} ${Math.round(at * 100)}%)`;
+};
 export interface BarProps {
   value: number;
   max?: number;
@@ -649,7 +657,7 @@ function Braille({ values, lo, hi, className }: { values: number[]; lo: number; 
   return (
     <div ref={ref} data-part="spark" className={`overflow-hidden whitespace-pre font-mono text-nano leading-2.5 ${className}`} style={{ fontFamily: "'JetBrains Mono','Geist Mono',monospace" }}>
       {lines.map((l, i) => (
-        <div key={i} style={{ color: `color-mix(in oklab, var(--w-accent) ${Math.round(100 - (1 - i / Math.max(1, nRows - 1)) * 70)}%, ${STATE.crit})` }}>{l}</div>
+        <div key={i} style={{ color: `color-mix(in oklab, var(--w-accent) ${Math.round(100 - (1 - i / Math.max(1, nRows - 1)) * 70)}%, var(--w-crit))` }}>{l}</div>
       ))}
     </div>
   );
@@ -1025,6 +1033,7 @@ export function RangeBar({ from, to, horizontal }: { from: number; to: number; h
   return (
     <div data-part="range" className={`relative rounded-full bg-[color:var(--w-track)] ${horizontal ? "h-1.5 flex-1" : "h-full w-1.5"}`}>
       <div
+        data-theme-data="a temperature scale, cold to warm"
         className="absolute rounded-full"
         style={
           horizontal
@@ -1129,7 +1138,7 @@ export function Num({ children, className = "", style, weight = 700, ipKey: key,
   );
 }
 // Status pill: state 'ok' | 'warn' | 'crit' | 'off' — filled dot for live states, hollow dot for off.
-const PILL: Record<string, string> = { ok: STATE.ok, warn: STATE.warn, crit: STATE.crit, off: "var(--w-faint)" };
+const PILL: Record<string, string> = { ...STATUS_INK, off: "var(--w-faint)" };
 export function Pill({ state = "ok", children, className = "" }: { state?: Tone | "off"; children?: ReactNode; className?: string }) {
   const c = PILL[state] ?? PILL.off;
   const slab = slabAttrs(useSkin(), "chip", state === "off" ? undefined : state);

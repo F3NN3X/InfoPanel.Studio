@@ -17,11 +17,14 @@ export function exceeds(rect: Box, box: Box, tol = 1): { dx: number; dy: number 
   return { dx: out(rect.left, rect.right, box.left, box.right), dy: out(rect.top, rect.bottom, box.top, box.bottom) };
 }
 
-/** The intersection area of two rects when it exceeds `tol` px², else 0. */
-export function overlaps(a: Box, b: Box, tol = 2): number {
+/**
+ * The intersection area of two rects when it exceeds `tol` px², else 0. `minSide`: an intersection that thin either way is none (two
+ * stacked lines of text whose content areas, a little taller than their line, meet by a pixel: no glyph touches another).
+ */
+export function overlaps(a: Box, b: Box, tol = 2, minSide = 0): number {
   const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
   const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-  if (w <= 0 || h <= 0) return 0;
+  if (w <= minSide || h <= minSide) return 0;
   const area = w * h;
   return area > tol ? Math.round(area * 10) / 10 : 0;
 }

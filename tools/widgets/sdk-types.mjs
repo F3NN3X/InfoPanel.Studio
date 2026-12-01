@@ -4,10 +4,11 @@
 //   node tools/widgets/sdk-types.mjs           write public/widget-sdk/infopanel-widget-sdk.d.ts
 //   node tools/widgets/sdk-types.mjs --check   exit 1 when it is out of date
 // Its header lists each source file with the SHA-256 of its text (line ends as LF): tests/tools/widgets/sdk-types.test.mjs fails,
-// without running TypeScript, when one of them changed and the file was not written again.
+// without running TypeScript, when one of them changed and the file was not written again. TypeScript is the project's own (7, the
+// native `tsc`), run as a command.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -22,29 +23,58 @@ export const sourceHash = (rel) => createHash("sha256").update(readFileSync(join
 /** The `// source <path> <sha256>` lines of a written SDK file. */
 export const listedSources = (text) => [...text.matchAll(/^\/\/ source (\S+) ([0-9a-f]{64})$/gm)].map((m) => ({ path: m[1], sha256: m[2] }));
 
-const OPTIONS = (ts) => ({
-  target: ts.ScriptTarget.ES2022,
-  module: ts.ModuleKind.ESNext,
-  moduleResolution: ts.ModuleResolutionKind.Bundler,
-  jsx: ts.JsxEmit.ReactJSX,
+/**
+ * The project's own compiler, TypeScript 7 (the native `tsc`), run as a command: it has no compiler API in JS, so the tool writes a
+ * tsconfig into `.cache/<dir>`, runs `tsc -p` on it and reads what it wrote. The options are the app's (tsconfig.json), with paths
+ * absolute so the config may live anywhere.
+ */
+const TSC = join(root, "node_modules", "typescript", "bin", "tsc");
+const OPTIONS = {
+  target: "es2022",
+  module: "esnext",
+  moduleResolution: "bundler",
+  jsx: "react-jsx",
   strict: true,
   skipLibCheck: true,
-  baseUrl: root,
-  paths: { "@/*": ["./src/*"] },
+  paths: { "@/*": [`${root}/src/*`] },
   rootDir: root,
   allowImportingTsExtensions: true,
   resolveJsonModule: true,
   types: [],
-  lib: ["lib.es2022.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"],
-});
+  lib: ["es2022", "dom", "dom.iterable"],
+};
+
+/**
+ * Runs `tsc` in `.cache/<dir>` (emptied first) on `files`: paths, or `{ name: text }` written there first. Its exit status and its
+ * output, one diagnostic per line (`--pretty false`: `<file>(<line>,<col>): error TS<n>: …`).
+ */
+function tsc(dir, files, options) {
+  const at = join(root, ".cache", dir);
+  rmSync(at, { recursive: true, force: true });
+  mkdirSync(at, { recursive: true });
+  const list = Array.isArray(files) ? files : Object.entries(files).map(([name, text]) => (writeFileSync(join(at, name), text), `${at}/${name}`));
+  const config = join(at, "tsconfig.json");
+  writeFileSync(config, JSON.stringify({ compilerOptions: options, files: list }, null, 1));
+  const run = spawnSync(process.execPath, [TSC, "-p", config, "--pretty", "false"], { cwd: root, encoding: "utf8" });
+  if (run.error) throw run.error;
+  return { status: run.status, lines: `${run.stdout}${run.stderr}`.split(/\r?\n/).filter((l) => l.trim()) };
+}
+
+/** Every file under `dir`, as paths relative to it with `/`. */
+const filesUnder = (dir, rel = "") =>
+  readdirSync(join(dir, rel), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? filesUnder(dir, posix.join(rel, e.name)) : [posix.join(rel, e.name)]));
 
 /** The SDK file's text. */
 export function generate() {
-  const ts = createRequire(join(root, "package.json"))("typescript");
-  const program = ts.createProgram([`${root}/${ENTRY}.ts`], { ...OPTIONS(ts), declaration: true, emitDeclarationOnly: true, outDir: `${root}/.sdk-out` });
-  const emitted = new Map();
-  const result = program.emit(undefined, (file, text) => emitted.set(file.replace(/\\/g, "/").replace(`${root}/.sdk-out/`, "").replace(/\.d\.ts$/, ""), text), undefined, true);
-  if (result.diagnostics.length) throw new Error(ts.formatDiagnostics(result.diagnostics, { getCanonicalFileName: (f) => f, getCurrentDirectory: () => root, getNewLine: () => "\n" }));
+  const out = join(root, ".cache", "widget-sdk-emit", "out");
+  const run = tsc("widget-sdk-emit", [`${root}/${ENTRY}.ts`], { ...OPTIONS, declaration: true, emitDeclarationOnly: true, outDir: out });
+  if (run.status !== 0 || run.lines.length) throw new Error(`tsc could not emit the SDK's declarations:\n${run.lines.join("\n") || `exit ${run.status}`}`);
+  const emitted = new Map(
+    filesUnder(out)
+      .filter((f) => f.endsWith(".d.ts"))
+      .map((f) => [f.replace(/\.d\.ts$/, ""), readFileSync(join(out, f), "utf8").replace(/\r\n/g, "\n")]),
+  );
+  if (!emitted.has(ENTRY)) throw new Error(`tsc wrote no ${ENTRY}.d.ts`);
   const resolve = (from, spec) => {
     const base = spec.startsWith("@/") ? `src/${spec.slice(2)}` : spec.startsWith(".") ? posix.normalize(posix.join(posix.dirname(from), spec)) : null;
     if (base === null) return null;
@@ -94,14 +124,14 @@ export function generate() {
 
 /** The TypeScript errors of an SDK file's text used the way a widget would use it, or `[]`. */
 export function compileErrors(text) {
-  const ts = createRequire(join(root, "package.json"))("typescript");
-  const dir = join(root, ".cache", "widget-sdk-check");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "sdk.d.ts"), text);
-  writeFileSync(join(dir, "use.ts"), 'import { defineWidget, type WidgetBundle } from "infopanel-studio/widget-sdk";\nconst bundle: WidgetBundle = (sdk) => sdk.defineWidget({ name: "x", reads: ["cpu."], defaultSize: [2, 2], render: ({ sensors }) => sdk.React.createElement(sdk.Ring, { value: sensors["cpu.load"]?.value }) });\nexport const used = [defineWidget, bundle];\n');
-  const program = ts.createProgram([join(dir, "sdk.d.ts"), join(dir, "use.ts")], { ...OPTIONS(ts), skipLibCheck: false, noEmit: true, types: ["react"], typeRoots: [join(root, "node_modules/@types")], paths: {} });
-  const own = ts.getPreEmitDiagnostics(program).filter((d) => !d.file || d.file.fileName.replace(/\\/g, "/").includes("/.cache/widget-sdk-check/"));
-  return own.map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"));
+  const use = 'import { defineWidget, type WidgetBundle } from "infopanel-studio/widget-sdk";\nconst bundle: WidgetBundle = (sdk) => sdk.defineWidget({ name: "x", reads: ["cpu."], defaultSize: [2, 2], render: ({ sensors }) => sdk.React.createElement(sdk.Ring, { value: sensors["cpu.load"]?.value }) });\nexport const used = [defineWidget, bundle];\n';
+  const { paths: _paths, ...options } = OPTIONS;
+  const run = tsc("widget-sdk-check", { "sdk.d.ts": text, "use.ts": use }, { ...options, rootDir: undefined, skipLibCheck: false, noEmit: true, types: ["react"], typeRoots: [`${root}/node_modules/@types`] });
+  // its own errors: those in the two files, and any that names no file (a bad option); React's own types are not this tool's
+  const located = /^(.*)\(\d+,\d+\): error /;
+  const own = run.lines.filter((l) => (located.test(l) ? l.replace(/\\/g, "/").match(located)[1].includes(".cache/widget-sdk-check/") : /\berror\b/i.test(l)));
+  // a failed run with nothing of its own to show still fails, with what tsc printed
+  return own.length || run.status === 0 ? own : run.lines.length ? run.lines : [`tsc exited ${run.status}`];
 }
 
 function main(args) {

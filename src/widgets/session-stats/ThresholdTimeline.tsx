@@ -1,6 +1,6 @@
 // Session Stats' lanes view: one green, amber and red lane per sensor, drawn as the Threshold Timeline widget drew it
 // before it merged into Session Stats (config v19).
-import { Widget, shell, get, num, fmt, pretty, sensorLabel, shortLabel, rowLabel, fitRows, rowsFor, roomy, ROOMY_SCALE, tone, TONES, STATE, Num, type ShellProps, type Tone } from "../kit";
+import { Widget, shell, get, num, fmt, pretty, sensorLabel, shortLabel, rowLabel, fitRows, rowsFor, roomy, ROOMY_SCALE, tone, TONES, STATUS_INK, Num, type ShellProps, type Tone } from "../kit";
 import { useSeries, type Sample, type SeriesLimits } from "../core/history";
 import { laneColumns, laneRuns, laneStats, type LaneRun } from "../core/lanes";
 import { roleData, unitOf } from "../shared/role-data";
@@ -20,7 +20,7 @@ const COLUMNS = 120;
 /** Samples one sensor keeps, whatever the window: the gap between samples widens with it. */
 const MAX_SAMPLES = 600;
 
-const LANE_COLOR: Record<Tone, string> = { ok: STATE.ok, warn: TONES.warn, crit: TONES.crit };
+const LANE_COLOR: Record<Tone, string> = { ok: STATUS_INK.ok, warn: TONES.warn, crit: TONES.crit };
 /** Fewer samples than this and a lane draws a tick of its own for each, so it is not an empty rectangle. */
 const FEW = 8;
 

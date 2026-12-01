@@ -1,7 +1,8 @@
 // GPU Monitor's rings view: VRAM, core load and temperature as stacked rings, drawn as the GPU Rings widget drew them before
 // it merged into GPU Monitor (config v19).
 import type { ModuleSettings } from "@/modules/types";
-import { Widget, shell, get, num, fmt, roomy, pretty, useSkin, numFont, hue, hw, RingStack, RING_TEXT, LegendRow, useIpTag, type ShellProps } from "../kit";
+import { seriesColour, Widget, shell, get, num, fmt, roomy, pretty, useSkin, numFont, hue, hw, RingStack, RING_TEXT, LegendRow, useIpTag, type ShellProps } from "../kit";
+import { packMarks } from "../core/t3-tokens";
 
 type Ring = "vram" | "load" | "power" | "fan";
 
@@ -33,7 +34,7 @@ export default function GpuRings(p: GpuRingsProps) {
   const outer = M[p.outer ?? "vram"],
     inner = M[p.inner ?? "load"];
   const cO = p.colors?.outer ?? "var(--w-accent)",
-    cI = p.colors?.inner ?? hue(70);
+    cI = p.colors?.inner ?? seriesColour(packMarks(p), 2, hue(70));
   const legend: [string | null, string, string, string?][] = [
     [cO, outer.l, outer.txt, outer === M.vram ? undefined : outer.k],
     [cI, inner.l, inner.txt, inner === M.vram ? undefined : inner.k],

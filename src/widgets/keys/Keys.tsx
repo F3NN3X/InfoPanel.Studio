@@ -9,7 +9,7 @@ import { keyGrid, keyMark, keyMore, keyRoom, keySide, keyTap, keyWindow, type Ke
 import type { TouchAction, TouchGesture } from "@/lib/pinned";
 import { actionOn } from "@/lib/rail";
 import type { ModuleSettings } from "@/modules/types";
-import { ButtonTile, Widget, shell, STATE, type ShellProps } from "../kit";
+import { ButtonTile, Widget, shell, STATUS_INK, seriesColour, useSkin, type ShellProps } from "../kit";
 import { series } from "../page-rail/series";
 import { useGestures } from "../shared/use-gestures";
 import { meta } from "./meta";
@@ -105,6 +105,8 @@ interface KeyProps {
 }
 
 function Key({ k, side, corner, on, gestures }: KeyProps) {
+  // inside the card: the Look's series for a key's glyph under a pack Look, else the accent turned (`series`)
+  const sk = useSkin();
   const g = useGestures(gestures, "press");
   const mark = keyMark(k);
   const more = keyMore(k);
@@ -126,10 +128,10 @@ function Key({ k, side, corner, on, gestures }: KeyProps) {
         h={side}
         icon=""
         glyph={<Glyph k={k} size={glyph} />}
-        glyphColor={k.series ? series(k.series) : undefined}
+        glyphColor={k.series ? seriesColour(sk, ((k.series - 1) % 6) + 1 as 1 | 2 | 3 | 4 | 5 | 6, series(k.series)) : undefined}
         name={name}
         label={[k.name, more].filter(Boolean).join(", ")}
-        tint={STATE.crit}
+        tint={STATUS_INK.crit}
         active={on === true}
         plain={on === undefined}
         nameStyle={nameStyle}

@@ -1,6 +1,6 @@
 // Shared layouts: CompactView (tile / strip / column), StudioView (variant="studio") and the per-skin headers.
 // Text and track colours come from the shell's --w-* variables; label case follows the look (`--wp-label-case`).
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { ON_ART } from "@/looks/contract";
 import { labelStyle } from "@/components/widget-style";
 import { MotionText } from "@/looks/motion-render";
@@ -21,6 +21,103 @@ const tokenFit = (v: unknown, avail: number, base: number): CSSProperties | unde
   typeof v === "string" && v.length > 0 && !/\s/.test(v) ? { fontSize: Math.max(11, Math.min(base, avail / (v.length * 0.6))) } : undefined;
 const NO_VALUE: CSSProperties = { color: "var(--w-faint)", fontWeight: 400, textShadow: "none", WebkitTextStroke: "0" };
 
+/**
+ * A figure on one line that fits its width: drawn at the size it is given (an estimate from its length), then, measured, shrunk by as
+ * much as it runs over. A pack's figures can be wider than the estimate's 0.62 em (Anime's and Holo's ran 2 to 7 px past the card); a
+ * new text, width or face (a web font landing) draws the estimate again and measures anew.
+ */
+export function FitNum({ style, ...rest }: ComponentProps<"span">) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [px, setPx] = useState<number>();
+  const [, redraw] = useState(0);
+  const seen = useRef("");
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || el.clientWidth === 0) return;
+    const now = `${el.textContent}|${el.clientWidth}|${String(style?.fontSize ?? "")}`;
+    if (px !== undefined && seen.current !== now) {
+      setPx(undefined);
+      return;
+    }
+    if (el.scrollWidth > el.clientWidth + 0.5) {
+      const cur = Number.parseFloat(getComputedStyle(el).fontSize);
+      const next = Math.max(9, Math.floor(((cur * el.clientWidth) / el.scrollWidth) * 10) / 10);
+      if (next < cur) {
+        seen.current = now;
+        setPx(next);
+      }
+    }
+  });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const again = () => redraw((n) => n + 1);
+    const ro = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(again);
+    ro?.observe(el);
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    const face = () => {
+      setPx(undefined);
+      again();
+    };
+    fonts?.addEventListener?.("loadingdone", face);
+    return () => {
+      ro?.disconnect();
+      fonts?.removeEventListener?.("loadingdone", face);
+    };
+  }, []);
+  return <span ref={ref} style={px === undefined ? style : { ...style, fontSize: px }} {...rest} />;
+}
+
+/**
+ * A list that keeps the rows that end inside it, measured: it draws the rows it is given (an estimate of what fits), counts those whose
+ * bottom is inside its box, and keeps those. A row taller than its estimate (a monospace Look's wider text wrapping a line: Departures
+ * under TUI drew a third 60 px row in 172 px) no longer runs past the card. A new box size, row size or font asks again.
+ */
+export function FitList({ children, className, style }: { children: ReactNode[]; className?: string; style?: CSSProperties }) {
+  const list = useRef<HTMLDivElement>(null);
+  const asked = children.length;
+  const [measured, setMeasured] = useState<{ asked: number; n: number }>();
+  const fit = measured?.asked === asked ? measured.n : undefined;
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el || fit !== undefined || el.clientHeight === 0) return;
+    const top = el.getBoundingClientRect().top;
+    const room = el.clientHeight;
+    const ends = [...el.children].map((row) => row.getBoundingClientRect().bottom - top);
+    setMeasured({ asked, n: Math.max(1, ends.filter((end) => end <= room + 0.5).length) });
+  });
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const sizes = new Map<Element, string>();
+    const ro =
+      typeof ResizeObserver === "undefined"
+        ? undefined
+        : new ResizeObserver((entries) => {
+            let changed = false;
+            for (const e of entries) {
+              const next = `${Math.round(e.contentRect.width)}x${Math.round(e.contentRect.height)}`;
+              if (sizes.has(e.target) && sizes.get(e.target) !== next) changed = true;
+              sizes.set(e.target, next);
+            }
+            if (changed) setMeasured(undefined);
+          });
+    for (const row of [el, ...el.children]) ro?.observe(row);
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    const again = () => setMeasured(undefined);
+    fonts?.addEventListener?.("loadingdone", again);
+    return () => {
+      ro?.disconnect();
+      fonts?.removeEventListener?.("loadingdone", again);
+    };
+  }, [fit]);
+  return (
+    <div ref={list} className={className} style={style}>
+      {fit === undefined ? children : children.slice(0, fit)}
+    </div>
+  );
+}
+
 /* Compact views — rendered automatically for tile / strip / column shapes when a widget passes `compact`.
    compact = { label, value, unit, d, sub, icon, t, pct, hist, img, kind: 'spark' | 'bar' | 'ring' | 'text' } */
 export function CompactView({ c, shape, w, h, icon }: { c: Compact; shape: Shape; w: number; h: number; icon?: string }) {
@@ -39,10 +136,10 @@ export function CompactView({ c, shape, w, h, icon }: { c: Compact; shape: Shape
   const readout = none ? undefined : sk.readout;
   const fit = (base: number, avail: number) => ({ fontSize: Math.round(Math.max(13, Math.min(base, avail / (Math.max(2.5, textLen) * 0.62 * (sk.numWide ?? 1))))) });
   const value = (cls: string, base?: number, avail = 0) => (
-    <span data-part="num" {...c.ip} {...stateAttr(sk, c.t)} className={`${cls} ${c.blur ? "blur-xs hover:blur-0" : ""} block max-w-full overflow-x-clip whitespace-nowrap font-semibold leading-none tracking-tight tabular-nums`} style={{ ...(base ? fit(base, avail) : null), fontFamily: sk.num, fontWeight: sk.numWeight, ...(sk.numGlow || sk.numFill || sk.numChroma ? { ...(sk.numChroma && !sk.numGlow && !sk.numFill ? null : NUM_TINT), ...numGlowStyle(sk) } : null), ...(c.t && c.t !== "ok" ? { color: TONES[c.t] } : null), ...(none ? NO_VALUE : null) }}>
+    <FitNum data-part="num" {...c.ip} {...stateAttr(sk, c.t)} className={`${cls} ${c.blur ? "blur-xs hover:blur-0" : ""} block max-w-full overflow-x-clip whitespace-nowrap font-semibold leading-none tracking-tight tabular-nums`} style={{ ...(base ? fit(base, avail) : null), fontFamily: sk.num, fontWeight: sk.numWeight, ...(sk.numGlow || sk.numFill || sk.numChroma ? { ...(sk.numChroma && !sk.numGlow && !sk.numFill ? null : NUM_TINT), ...numGlowStyle(sk) } : null), ...(c.t && c.t !== "ok" ? { color: TONES[c.t] } : null), ...(none ? NO_VALUE : null) }}>
       {readout ? <Readout spec={readout} value={val ?? "–"} unit={inlineUnit && <Unit>{inlineUnit}</Unit>} /> : <MotionText part="num">{val ?? "–"}</MotionText>}
       {!readout && inlineUnit && !none && <Unit>{inlineUnit}</Unit>}
-    </span>
+    </FitNum>
   );
   const caption = word && !none && <span className="truncate text-micro text-[color:var(--w-muted)]">{c.unit}</span>;
   // a 1x1 whose label would be cut ("ACHIEVEM…") shows the icon alone, faint, and keeps the label as its title
@@ -182,10 +279,10 @@ export function StudioView({ c, w, h, icon }: { c: Studio; w: number; h: number;
     c.kind === "text" ? (
       <span {...c.ip} className="line-clamp-2 text-title font-semibold leading-snug">{val ?? "—"}</span>
     ) : (
-      <span data-part="num" {...c.ip} className="block max-w-full overflow-x-clip whitespace-nowrap font-semibold leading-[1.05] tracking-[-0.02em] tabular-nums" style={{ fontSize: fitPx(max), fontFamily: sk.num, fontWeight: sk.numWeight ?? 600, color: toneC, ...glow, ...(isNoValue(val) ? NO_VALUE : null) }}>
+      <FitNum data-part="num" {...c.ip} className="block max-w-full overflow-x-clip whitespace-nowrap font-semibold leading-[1.05] tracking-[-0.02em] tabular-nums" style={{ fontSize: fitPx(max), fontFamily: sk.num, fontWeight: sk.numWeight ?? 600, color: toneC, ...glow, ...(isNoValue(val) ? NO_VALUE : null) }}>
         <MotionText part="num">{val ?? "–"}</MotionText>
         {c.unit && !isNoValue(val) && <Unit>{c.unit}</Unit>}
-      </span>
+      </FitNum>
     );
   // single-row zones: label ← → value
   if (h < 100 || (w / h >= 2.6 && h < 130))

@@ -1,7 +1,7 @@
 import { Empty, fillRows, fitRows, roomy, Widget, shell, get, has, useIpTag, seriesColour, Part, type ShellProps } from "../kit";
-import { t3Tokens } from "../core/t3-tokens";
+import { packMarks } from "../core/t3-tokens";
 import { meta } from "./meta";
-import { FRIEND_COLORS, friendsOf, friendStatus, type Friend, type FriendSort, type FriendStatus } from "../shared/friends-data";
+import { FRIEND_COLORS, STEAM_COLOURS, friendsOf, friendStatus, idleOf, type Friend, type FriendSort, type FriendStatus } from "../shared/friends-data";
 import { FriendsCrew } from "./FriendsCrew";
 
 export { meta, FRIEND_COLORS, friendsOf, friendStatus, type Friend, type FriendSort, type FriendStatus };
@@ -34,9 +34,9 @@ function FriendsList(p: SteamFriendsProps) {
   const d = p.data;
   const socialOf = (s: string) => get(d, `plugins.InfoPanel.SteamAPI.SteamAPI-Social.${s}`);
   // in-game and offline are the theme's Series 1 and 2 (widget.ts): the Look's series colours come before Steam's own
-  const marks = t3Tokens(p.t3);
+  const marks = packMarks(p);
   const colors = { ...FRIEND_COLORS, ingame: seriesColour(marks, 1, FRIEND_COLORS.ingame), offline: seriesColour(marks, 2, FRIEND_COLORS.offline), ...p.colors };
-  const colorOf = (f: Friend) => (f.idle ? `color-mix(in srgb, ${colors.ingame} 60%, transparent)` : colors[f.status]);
+  const colorOf = (f: Friend) => (f.idle ? idleOf(colors.ingame) : colors[f.status]);
   const friends = friendsOf(socialOf("friends-activity"), p.sort ?? "status", p.ingameOnly ?? false);
   const showTime = p.showTime ?? true;
   const counts = `${socialOf("friends-online")} online · ${socialOf("friends-ingame")} in-game · ${socialOf("total-friends")} friends`;
@@ -76,7 +76,7 @@ function FriendsList(p: SteamFriendsProps) {
             {table ? (
               <FriendTable friends={shown} colorOf={colorOf} showTime={showTime} w={w} rowH={rowH} ip={tag("plugins.InfoPanel.SteamAPI.SteamAPI-Social.friends-activity", { kind: "table", rows: shown.length })} />
             ) : (
-              <ul className={`flex min-h-0 flex-col overflow-hidden ${twoLine ? "gap-2.5" : "gap-1.5"}`}>
+              <ul {...STEAM_COLOURS} className={`flex min-h-0 flex-col overflow-hidden ${twoLine ? "gap-2.5" : "gap-1.5"}`}>
                 {shown.map((f, i) => (
                   <Part as="li" kind="row" current={i === lead} rowKey={f.name} key={i} className="flex min-w-0 items-center gap-2 text-caption leading-[1.333]">
                     {twoLine ? (
@@ -120,7 +120,7 @@ function FriendTable({ friends, colorOf, showTime, w, rowH, ip }: { friends: Fri
   // Tagged for InfoPanel, each header names the plugin's column it heads.
   const col = (i: number) => (ip["data-ip-key"] ? { "data-ip-col": i } : {});
   return (
-    <div {...ip} className="grid min-h-0 content-start items-center gap-x-3 overflow-hidden text-caption leading-[1.333]" style={{ gridTemplateColumns: cols, gridAutoRows: `${rowH}px` }}>
+    <div {...ip} {...STEAM_COLOURS} className="grid min-h-0 content-start items-center gap-x-3 overflow-hidden text-caption leading-[1.333]" style={{ gridTemplateColumns: cols, gridAutoRows: `${rowH}px` }}>
       <span />
       <Part as="span" kind="row-head" className={`${cell} text-micro font-medium uppercase tracking-[0.06em] text-[color:var(--w-faint)]`} {...col(0)}>Friend</Part>
       {status && <Part as="span" kind="row-head" className={`${cell} text-micro font-medium uppercase tracking-[0.06em] text-[color:var(--w-faint)]`} {...col(1)}>Status</Part>}

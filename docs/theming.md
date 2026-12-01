@@ -30,7 +30,7 @@ The older shadcn tokens (`--card`, `--foreground`, `--muted-foreground`, …) st
 
 ### Text over art
 
-Text over cover or game art (a backdrop, a banner, a poster) is the one place the ink does not follow the card: the art is dark or scrimmed dark whatever the Look. Set `ON_ART` (or `ON_ART_SHADOWED`, `src/looks/contract.ts`) on the part that sits on the art; it re-points `--w-fg`, `--w-muted`, `--w-faint`, `--w-track` and `--w-border` there, so the code inside keeps reading the contract. The scrim itself may be a literal; mark its element `data-theme-ok="why"`.
+Text over cover or game art (a backdrop, a banner, a poster) is the one place the ink does not follow the card: the art is dark or scrimmed dark whatever the Look. Set `ON_ART` (or `ON_ART_SHADOWED`, `src/looks/contract.ts`) on the part that sits on the art; it re-points `--w-fg`, `--w-muted`, `--w-faint`, `--w-track` and `--w-border` there, the status inks to the dark set and `--w-accent` to the card's accent lifted to read on the art (`--w-accent-art`, set on the card in index.css), so the code inside keeps reading the contract. The scrim itself may be a literal; mark its element `data-theme-ok="why"`.
 
 ## The order of precedence
 
@@ -62,7 +62,28 @@ A pack Look's T1 colours become the screen's colour tokens (`lookThemeTokens`, `
 - Paint no card. The shell paints it; your root is transparent. A panel or well inside the card is a wash of `--w-fg`, not a colour.
 - Read only `--w-*` (or the `w-*` Tailwind colours) for anything on the card: no hex, `rgb()`, `hsl()`, `oklch()` literal, no `bg-white/…`, `text-zinc-…`, `from-black/…`.
 - Data colours that mean something regardless of the Look (a weather condition, a brand's status colour, a temperature ramp) may be literals; draw them as marks (a dot, an icon, a bar), never as the text or the ground.
-- Status reads `--w-ok`, `--w-warn`, `--w-crit`: they are darker on a light card for you.
+  Mark the element `data-theme-data="what it is"`: the rendered check passes its colour and still holds its text to contrast. A data
+  colour that has to be text (a chatter's own name colour) is held to a lightness that reads on the card's tone (`light-dark()`, as
+  StreamChat's `readableName` does).
+- A second series is `seriesColour(sk, n, own)`, never `hue(n)` alone: under a pack Look it draws the card's `--w-s<n>` (the Look's
+  series, else the accent turned round the wheel), under Classic and the skins the widget's own. Outside the card's skin context, pass
+  `packMarks(p)` (`src/widgets/core/t3-tokens.ts`).
+- Status reads `--w-ok`, `--w-warn`, `--w-crit` (`STATUS_INK` in the kit, `TONES` for a tone). `STATE` is the literal set, for the InfoPanel export and the meter ladders only.
+- The shell holds every text ink (`--w-fg`, `--w-muted`, `--w-faint` and the status inks) to 4.5:1 on the card and on the grounds the
+  card paints under text: the OSD panel (`bg-w-osd`) on any card, and on a light card the stronger wash and a status ink's own chip
+  (`readableInks`, `src/looks/contract.ts`; each ink moves only as far as it must). On a dark card's wash, label in `--w-muted`, not
+  `--w-faint`. A light card's series past the first are no lighter than OKLab L 0.48, so they read as text too.
+- A kit tone's info colour is the accent under any Look but Classic (`ownLook(sk)`, `src/widgets/shared/layout-kit.tsx`); the kit's
+  signal cyan is Classic's.
+- Dim an inactive row by its inks (`--w-muted`), not `opacity` on its text: a row faded whole falls under 3:1. Fade only its marks (an
+  icon, a bar). A disabled control's faded text is fine (WCAG leaves it out, and the check does too).
+- A figure on one line fits its width measured (`FitNum`, `src/widgets/core/views.tsx`), not by a per-character estimate alone: a
+  pack's figures can be wider.
+- A fill with text on it picks the text's ink from the fill (`cellInk`, CoreHeatmap: white below OKLab L 0.565, near black above), not
+  from the value that chose the fill.
+- A part that picks its own ground by the card (the mixers' LCD) reads `CardModeCtx` (`src/widgets/core/theme.ts`): whether the card
+  is light or dark as drawn, which a theme card's surface tone does not say.
+- Text on the accent reads `--w-accent-on` (picked by contrast), not a lightness cut-off.
 - Canvas drawing reads the variables from the element (`getComputedStyle(el).getPropertyValue("--w-fg")`) and redraws when they change.
 
 ## Rules for scripted plugins
@@ -74,6 +95,10 @@ Scripted widgets render in the same document as the card (the worker only builds
 - **Static** (`tools/looks/scan.mjs`, `tests/looks/scan.test.ts`): hex and `rgb()`/`hsl()`/`oklch()` literals outside `src/looks/` and Tailwind palette classes in widget code, held to a baseline that only goes down. A line with `theme-ok` on it (a `data-theme-ok` attribute, a comment) passes.
 - **Unit** (`tests/lib/theme-foundation.test.ts`, `tests/widgets/core/Widget.test.ts`): the order of precedence, the owner's screen as a fixture (`tests/fixtures/theming/my-default.json`), the whole contract on every material, and the readability floor.
 - **Rendered** (`tests/e2e/theme-contract.spec.ts`): every built-in widget, and the scripted widgets the fixture screen uses, drawn under a light pack (Anime) and a dark pack (Cyberspec); from computed styles, each card follows the Look's tone and its text keeps 4.5:1 (secondary 3:1) against `--w-card`.
+- **Audit** (`tools/qa/theme-audit.mjs`): the Widget QA page's own checks (overflow, and the adoption check: colours that are not the
+  Look's, text outside a pack's fonts, text under 4.5:1 / 3:1 on the ground it is painted on) for every widget under every Look the app
+  can wear: the built-in ones, every theme package of a themes checkout and each of its variants, and each page palette. `--resume`
+  goes on from the reports a run already wrote. It takes about two hours at `--jobs 8`; run it before a theme or kit change ships.
 - **Speed** (`tests/perf/theme-switch.perf.ts`): the cost of switching the screen's Look on a kiosk-sized page.
 - **Screenshots** (`tools/theming/screen-shots.mjs`): every page of a stored screen under each theme, with the cards each page drew, for a before and after.
 

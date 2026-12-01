@@ -2,8 +2,8 @@ import { useRef, type ReactNode } from "react";
 import { obsAct, obsRefusal } from "@/lib/obs-control";
 import { READ_ONLY_HINT } from "@/lib/write-refusal";
 import type { ModuleSettings } from "@/modules/types";
-import { Widget, shell, fmt, clamp, Icon, Chip, Dot, Num, Spark, Empty, useHistory, hue, seriesColour, STATE, type ShellProps } from "../kit";
-import { t3Tokens } from "../core/t3-tokens";
+import { Widget, shell, fmt, clamp, Icon, Chip, Dot, Num, Spark, Empty, useHistory, hue, seriesColour, STATUS_INK, type ShellProps } from "../kit";
+import { packMarks } from "../core/t3-tokens";
 import { ReadOnly } from "../shared/ReadOnly";
 import { clock, GAP, planTiles } from "./layout";
 import { useExtras, useInStudio, useNow } from "../time-hooks";
@@ -85,7 +85,7 @@ export default function StreamControl(p: StreamControlProps) {
   const vHist = useHistory(!up ? Number.NaN : live ? total : 0, 48, 1);
   const mHist = useHistory(!up ? Number.NaN : muted || !mic ? 0 : mic.level, 24, 0.6);
   // outside the card's skin context: the Look's series from its T3 values (a pack's scenes and mic take its series)
-  const marks = t3Tokens(p.t3);
+  const marks = packMarks(p);
   const micColor = seriesColour(marks, 2, hue(-75));
   const mutedColor = "var(--w-faint)";
   const scenes = obs.scenes.map((s, i) => ({ ...s, i, icon: s.icon || "movie", color: seriesColour(marks, ((i % SCENE_HUES.length) + 1) as 1 | 2 | 3 | 4 | 5 | 6, hue(SCENE_HUES[i % SCENE_HUES.length])) }));
@@ -151,7 +151,7 @@ export default function StreamControl(p: StreamControlProps) {
                 return (
                   <Tile key="live" span={cell.span} radius={radius}>
                     <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-micro font-semibold uppercase tracking-[0.14em] text-w-muted">
-                      <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: live ? STATE.crit : "var(--w-faint)", boxShadow: live ? `0 0 6px ${STATE.crit}` : "none" }} />
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: live ? STATUS_INK.crit : "var(--w-faint)", boxShadow: live ? `0 0 6px ${STATUS_INK.crit}` : "none" }} />
                       {live ? "Live" : up ? "Offline" : "Not connected"}
                       {obs.recording && <span className="text-w-faint">· Rec</span>}
                       {viewers && colW * cell.span > 200 && <span className="ml-auto truncate text-micro normal-case tracking-normal tabular-nums text-w-fg">{viewers}</span>}
@@ -174,9 +174,9 @@ export default function StreamControl(p: StreamControlProps) {
                 return (
                   <Tile key="mic" radius={radius} onClick={act && (() => void act({ op: "mic" }))} label={muted ? "Unmute mic" : "Mute mic"}>
                     <div className="flex items-start justify-between gap-2">
-                      <Badge icon={muted ? "mic_off" : "mic"} color={muted ? STATE.crit : micColor} />
+                      <Badge icon={muted ? "mic_off" : "mic"} color={muted ? STATUS_INK.crit : micColor} />
                       {muted && (
-                        <span className="rounded px-1.5 py-0.5 text-micro font-bold uppercase tracking-[0.1em]" style={{ background: tint(STATE.crit, 20), color: STATE.crit }}>
+                        <span className="rounded px-1.5 py-0.5 text-micro font-bold uppercase tracking-[0.1em]" style={{ background: tint(STATUS_INK.crit, 20), color: STATUS_INK.crit }}>
                           Muted
                         </span>
                       )}
@@ -194,7 +194,7 @@ export default function StreamControl(p: StreamControlProps) {
               if (cell.kind === "replay")
                 return (
                   <Tile key="replay" radius={radius} onClick={act && (() => void act({ op: "replay" }))} label="Save replay">
-                    <Badge icon="replay" color={hue(0)} />
+                    <Badge icon="replay" color={seriesColour(marks, 1, hue(0))} />
                     <div className="mt-auto min-w-0 pt-2">
                       <div className="truncate text-lead font-semibold leading-tight">Replay</div>
                       {tileH > 96 && <div className="mt-0.5 truncate text-micro text-w-faint">{obs.replay?.active ? "Save clip" : "Buffer off"}</div>}
