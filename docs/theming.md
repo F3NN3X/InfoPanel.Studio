@@ -59,6 +59,8 @@ A pack Look's T1 colours become the screen's colour tokens (`lookThemeTokens`, `
 
 ## Rules for widget authors
 
+The step-by-step paths are [Creating a widget](creating-a-widget.md) and [Creating a theme](creating-a-theme.md).
+
 - Paint no card. The shell paints it; your root is transparent. A panel or well inside the card is a wash of `--w-fg`, not a colour.
 - Read only `--w-*` (or the `w-*` Tailwind colours) for anything on the card: no hex, `rgb()`, `hsl()`, `oklch()` literal, no `bg-white/…`, `text-zinc-…`, `from-black/…`.
 - Data colours that mean something regardless of the Look (a weather condition, a brand's status colour, a temperature ramp) may be literals; draw them as marks (a dot, an icon, a bar), never as the text or the ground.

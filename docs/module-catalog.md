@@ -322,6 +322,8 @@ The whole library shares one design system, in `src/widgets/core/`:
 
 ## Adding a new module
 
+The full path, with the layout and colour rules and the checks, is [Creating a widget](creating-a-widget.md). In short:
+
 1. Make the folder `src/widgets/<kebab-id>/`: `meta.ts` (`id`, `name`,
    `category`, `icon`, `prefixes`, `defaultSize`, `minSize`, `description`, and
    `views` if it has any) and a component that renders `<Widget {...shell(p)}>`

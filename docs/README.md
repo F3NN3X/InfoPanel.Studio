@@ -3,6 +3,10 @@
 The project overview, install steps and server endpoints are in the [top-level README](../README.md). Help for
 using the app is inside the app itself (the Help view).
 
+- [Creating a theme](creating-a-theme.md) - **start here for a new theme**: which kind to make, the folder, colours, card,
+  data styles, variants, pack CSS, the checks and the theme audit, reading its findings, publishing, and a checklist.
+- [Creating a widget](creating-a-widget.md) - **start here for a new widget**: built-in or package, the folder and its files,
+  laying out for every size, the colour rules, Classic's parity, the tests and the audit, and a checklist.
 - [Customization guide](customization-guide.md) - making a widget look the way you want from the studio: scaling,
   alignment, colours, borders, custom CSS, themes and backgrounds, fonts, and the Dynamic Island.
 - [Theming: the token contract](theming.md) - the `--w-*` colours every widget and plugin reads from its card, the order of
