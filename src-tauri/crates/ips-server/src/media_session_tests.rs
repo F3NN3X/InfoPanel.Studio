@@ -90,10 +90,13 @@ fn the_position_moves_only_while_playing_and_stops_at_the_end() {
     // a clock that reads before the report doesn't run it backwards
     assert_eq!(position_now(10_000, 101_000, 100_000, true, None), 10_000);
     // never past the end, never below zero
-    assert_eq!(position_now(299_000, 0, 100_000, true, Some(300_000)), 300_000);
+    assert_eq!(position_now(299_000, 1, 100_000, true, Some(300_000)), 300_000);
     assert_eq!(position_now(-5, 0, 0, false, None), 0);
+    // a player that never stamped its report leaves the system's default time (1601): counted as made now, not 1.8e13 ms ago
+    assert_eq!(position_now(10_000, -11_644_473_600_000, 100_000, true, None), 10_000);
+    assert_eq!(position_now(10_000, 0, 100_000, true, None), 10_000);
     // no length known: it just counts
-    assert_eq!(position_now(1_000, 0, 5_000, true, None), 6_000);
+    assert_eq!(position_now(1_000, 1, 5_001, true, None), 6_000);
 }
 
 #[test]
@@ -133,4 +136,100 @@ fn an_unchanged_snapshot_is_not_published_again() {
     rx.borrow_and_update();
     session.publish(Some(snapshot()), ArtChange::Keep);
     assert!(!rx.has_changed().unwrap());
+}
+
+fn step(state: &mut ArtTrack, key: &str, held: Option<u64>, cover: Option<&[u8]>) -> ArtChange {
+    art_step(state, key, held, || cover.map(<[u8]>::to_vec))
+}
+
+fn kind(change: &ArtChange) -> &'static str {
+    match change {
+        ArtChange::Keep => "keep",
+        ArtChange::Set(_) => "set",
+        ArtChange::Clear => "clear",
+    }
+}
+
+#[test]
+fn a_new_track_never_shows_the_last_tracks_cover_while_the_player_catches_up() {
+    let mut state = ArtTrack::default();
+    let old = b"old-cover";
+    // the first track: its cover is taken at once
+    assert_eq!(kind(&step(&mut state, "a", None, Some(old))), "set");
+    assert!(!state.pending());
+    // the next track is named first and the thumbnail still reads as the old one: no cover, and another look is due
+    let held = Some(hash_bytes(old));
+    assert_eq!(kind(&step(&mut state, "b", held, Some(old))), "clear");
+    assert!(state.pending());
+    assert_eq!(kind(&step(&mut state, "b", None, Some(old))), "keep");
+    // the player swaps it: the new cover is taken and the track is settled
+    match step(&mut state, "b", None, Some(b"new-cover")) {
+        ArtChange::Set(bytes) => assert_eq!(bytes, b"new-cover"),
+        other => panic!("expected the new cover, got {}", kind(&other)),
+    }
+    assert!(!state.pending());
+    assert_eq!(kind(&step(&mut state, "b", Some(hash_bytes(b"new-cover")), Some(b"other"))), "keep");
+}
+
+#[test]
+fn a_cover_shared_with_the_last_track_is_taken_once_the_tries_are_spent() {
+    let mut state = ArtTrack::default();
+    let album = b"album-cover";
+    let held = Some(hash_bytes(album));
+    assert_eq!(kind(&step(&mut state, "t1", None, Some(album))), "set");
+    let mut kinds = Vec::new();
+    for _ in 0..ART_TRIES {
+        kinds.push(kind(&step(&mut state, "t2", held, Some(album))));
+    }
+    assert_eq!(kinds, ["clear", "keep", "keep", "set"]);
+    assert!(!state.pending());
+}
+
+#[test]
+fn a_track_without_a_thumbnail_gives_up_after_its_tries() {
+    let mut state = ArtTrack::default();
+    assert_eq!(kind(&step(&mut state, "a", Some(7), None)), "clear");
+    for _ in 1..ART_TRIES {
+        assert_eq!(kind(&step(&mut state, "a", None, None)), "keep");
+    }
+    assert!(!state.pending());
+    // no more reads: the fetch is not even called
+    let mut called = false;
+    let change = art_step(&mut state, "a", None, || {
+        called = true;
+        None
+    });
+    assert!(!called && kind(&change) == "keep");
+}
+
+#[test]
+fn a_failed_read_keeps_the_last_state_but_no_session_empties_it() {
+    let read = || Some((snapshot(), ArtChange::Keep));
+    assert!(matches!(observed(true, read()), Some((Some(_), _))));
+    assert!(observed(true, None).is_none());
+    assert!(matches!(observed(false, None), Some((None, ArtChange::Clear))));
+    // no session with a read can't happen, and a read wins
+    assert!(matches!(observed(false, read()), Some((Some(_), _))));
+}
+
+#[test]
+fn a_timeline_event_that_adds_up_is_not_published_again() {
+    let last = snapshot();
+    // 2 s later the position is where the last publish predicts: nothing new
+    let later = Snapshot { position_ms: Some(32_000), sampled_at: last.sampled_at + 2_000, ..last.clone() };
+    assert!(!worth_publishing(Some(&last), &later, true));
+    // the same event off by more than the drift is a seek
+    let seek = Snapshot { position_ms: Some(120_000), ..later.clone() };
+    assert!(worth_publishing(Some(&last), &seek, true));
+    // a paused track that moved is news too (it predicts no movement)
+    let paused = Snapshot { status: Status::Paused, ..last.clone() };
+    assert!(worth_publishing(Some(&last), &paused, true));
+    let paused_later = Snapshot { position_ms: Some(32_000), sampled_at: last.sampled_at + 2_000, ..paused.clone() };
+    assert!(worth_publishing(Some(&paused), &paused_later, true));
+    // another kind of event, a changed track, a first publish, and the heartbeat all publish
+    assert!(worth_publishing(Some(&last), &later, false));
+    assert!(worth_publishing(Some(&last), &Snapshot { title: "Other".into(), ..later.clone() }, true));
+    assert!(worth_publishing(None, &later, true));
+    let heartbeat = Snapshot { position_ms: Some(35_000), sampled_at: last.sampled_at + 5_000, ..last.clone() };
+    assert!(worth_publishing(Some(&last), &heartbeat, true));
 }

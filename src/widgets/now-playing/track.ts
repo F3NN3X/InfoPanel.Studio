@@ -23,18 +23,37 @@ export const clock = (ms: number): string => {
   return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}:${s}` : `${m}:${s}`;
 };
 
+/** When a reading of the position reached this page, by its stamp: the clock it counts from is this page's own. */
+export interface Arrival {
+  stamp: string;
+  at: number;
+}
+
 /**
- * What Windows reports as playing (the server's `media.*`, ips-server media_session.rs), or undefined when it reports no session.
- * A player gives the position once, when it changes; while it plays the time since it was sampled is added, so `now` (ms) decides.
+ * The stamp of the position the server last sent: its value, its sample stamp (`media.position-at`, the server's clock, never
+ * compared with this page's) and the status. It changes when the server sends the position again, and not otherwise.
  */
-export const nativeTrack = (d: Data, now: number): Track | undefined => {
+export const positionStamp = (d: Data): string => `${get(d, "media.position")}|${get(d, "media.position-at")}|${get(d, "media.status")}`;
+
+/** `prev` while the position is the one it saw arrive, else a new arrival at `now` (ms, this page's clock). */
+export const arrivalOf = (prev: Arrival | undefined, d: Data, now: number): Arrival => {
+  const stamp = positionStamp(d);
+  return prev && prev.stamp === stamp ? prev : { stamp, at: now };
+};
+
+/**
+ * What Windows reports as playing (the server's `media.*`, ips-server media_session.rs), or undefined when it reports nothing
+ * worth showing: no session, or one with no title that is not playing (a closed or stopped player must not hide a plugin's track).
+ * The server sends the position as of when it sent it; while the track plays, `sinceArrival` (ms the page has held that reading,
+ * by its own clock, so a kiosk whose clock is off shows the right time) is added.
+ */
+export const nativeTrack = (d: Data, sinceArrival = 0): Track | undefined => {
   const status = get(d, "media.status");
-  if (!status) return undefined;
   const playing = status === "playing";
+  if (!status || (!playing && !get(d, "media.title"))) return undefined;
   const duration = num(get(d, "media.duration"));
-  const at = num(get(d, "media.position-at"));
   const hasPosition = get(d, "media.position") !== "";
-  const position = hasPosition ? Math.max(0, Math.min(duration > 0 ? duration : Infinity, num(get(d, "media.position")) + (playing && at > 0 ? Math.max(0, now - at) : 0))) : 0;
+  const position = hasPosition ? Math.max(0, Math.min(duration > 0 ? duration : Infinity, num(get(d, "media.position")) + (playing ? Math.max(0, sinceArrival) : 0))) : 0;
   const timed = hasPosition && duration > 0;
   return {
     track: get(d, "media.title"),
@@ -72,9 +91,9 @@ const SOURCES: Record<string, (d: Data) => Track> = {
 };
 
 /** The track of the chosen source: Windows' own session when it reports one (Auto and Windows), else the plugins; Auto takes Spotify unless its plugin reports idle. */
-export const trackOf = (d: Data, source: TrackSource | undefined, now: number = Date.now()): Track => {
+export const trackOf = (d: Data, source: TrackSource | undefined, sinceArrival = 0): Track => {
   if (!source || source === "auto" || source === "media") {
-    const native = nativeTrack(d, now);
+    const native = nativeTrack(d, sinceArrival);
     if (native) return native;
   }
   const src = source && source !== "auto" ? source : /idle/i.test(get(d, "plugins.spotify-plugin.spotify.current-track")) ? "media" : "spotify";

@@ -65,6 +65,8 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphic
 # there because the `interface` macro names it. Foundation, Media_Control and Storage_Streams: the system's media session
 # and its cover (media_session.rs).
 windows-core = "0.62"
+# The async types the media controls return (0.3, the version `windows` itself uses): waited for with a limit (media_session.rs).
+windows-future = "0.3"
 windows = { version = "0.62", features = ["Foundation", "Media_Control", "Storage_Streams", "Win32_Devices_FunctionDiscovery", "Win32_Foundation", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Registry", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem"] }
 
 [target.'cfg(unix)'.dependencies]

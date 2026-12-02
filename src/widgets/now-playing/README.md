@@ -15,12 +15,13 @@ Windows itself, first: the server reads the system's media session (the one in t
 any player that registers there) and streams it as `media.*`, with no plugin or sign-in. `media.title`, `media.artist`,
 `media.album`, `media.album-artist` (text; the last two only when the player names them), `media.status` (`playing`,
 `paused`, `stopped`, `changing`, `opened`, `closed`), `media.app` and `media.app-id` (the player's name and its raw id),
-`media.position` and `media.duration` (ms), `media.position-at` (ms since 1970 on the server's clock: when the position was
-sampled; the widget adds the time since while it plays) and `media.art` (`/api/media/art?t=<token>`, the cover, its token
+`media.position` and `media.duration` (ms; the position as of when the server sent it, sent again at least every 5 s while
+it plays), `media.position-at` (a stamp on the server's clock that changes whenever the position is sent; the widget never
+compares it with its own clock, it counts the time since the position arrived while the track plays) and `media.art` (`/api/media/art?t=<token>`, the cover, its token
 new for every cover). The set is empty with nothing playing or off Windows, and `MEDIA_SESSION=off` stops the reading. Only
 the current session is followed. The play, next and previous controls stay on the media keys.
 
-The widget falls back to the plugins when Windows reports no session. The media plugin, `plugins.media-plugin.media.*`: `current-track`, `artist`, `album`, `cover-art`, `track-progress`,
+The widget falls back to the plugins when Windows reports no session, or a stopped or closed one with no title. The media plugin, `plugins.media-plugin.media.*`: `current-track`, `artist`, `album`, `cover-art`, `track-progress`,
 `elapsed-time`, `remaining-time`, `playback-state` (2 or 4 = playing). The Spotify plugin, `plugins.spotify-plugin.spotify.*`
 (the same names), with pushed `spotify.track` / `artist` / `album` / `art` / `progress` / `playing` winning over it. The
 visualiser reads the audio level meter, `plugins.audio-level-meter.*`, without owning it.

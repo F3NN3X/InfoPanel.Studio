@@ -100,9 +100,10 @@ pub fn app_name(app_id: &str) -> String {
 }
 
 /// The position now, from the one the player reported at `updated_at`: while it plays that much time has gone by (never past
-/// the end), otherwise it stands where it was. All ms.
+/// the end), otherwise it stands where it was. A player that never stamped its report leaves the system's default time (the
+/// year 1601, so `updated_at` is at or before 1970): the report then counts as made now. All ms.
 pub fn position_now(reported: i64, updated_at: i64, now: i64, playing: bool, duration: Option<i64>) -> i64 {
-    let moved = if playing { (now - updated_at).max(0) } else { 0 };
+    let moved = if playing && updated_at > 0 { (now - updated_at).max(0) } else { 0 };
     let at = (reported + moved).max(0);
     duration.map_or(at, |d| at.min(d))
 }
@@ -136,11 +137,106 @@ pub fn readings(snapshot: Option<&Snapshot>, art_token: Option<&str>) -> Reading
     all
 }
 
-/// A cover and the token its URL carries.
+/// A cover, the token its URL carries and a hash of its bytes (to tell a new cover from the old one sent again).
 #[derive(Clone)]
 pub struct Art {
     pub token: String,
     pub bytes: Bytes,
+    pub hash: u64,
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn hash_bytes(bytes: &[u8]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    bytes.hash(&mut h);
+    h.finish()
+}
+
+/// Reads of a track's cover before taking whatever the system gives: a player can name the track a moment before it swaps the
+/// thumbnail, so the cover read right after a change may still be the last track's.
+#[cfg_attr(not(windows), allow(dead_code))]
+const ART_TRIES: u32 = 4;
+
+/// Where the current track's cover stands.
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Default)]
+pub struct ArtTrack {
+    key: String,
+    /// The hash of the cover held when the track began: a cover that still hashes to it is probably the last track's.
+    previous: Option<u64>,
+    tries: u32,
+    settled: bool,
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+impl ArtTrack {
+    /// Whether another read of the cover is due even with no event (the watcher looks again after a moment).
+    pub fn pending(&self) -> bool {
+        !self.key.is_empty() && !self.settled && self.tries < ART_TRIES
+    }
+}
+
+/// What to do about the cover of the track `key` (title, artist, album and player), with `held` the hash of the cover now held.
+/// `fetch` reads the system's thumbnail and is called only when a read is due: on a new track, then on each later call until a
+/// cover that is not the previous track's arrives, or `ART_TRIES` reads are spent (an album's next track keeps its cover).
+/// Until then a new track shows no cover rather than the last one's.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn art_step(state: &mut ArtTrack, key: &str, held: Option<u64>, fetch: impl FnOnce() -> Option<Vec<u8>>) -> ArtChange {
+    let new_track = state.key != key;
+    if new_track {
+        *state = ArtTrack { key: key.to_string(), previous: held, tries: 0, settled: false };
+    }
+    if state.settled || state.tries >= ART_TRIES {
+        return ArtChange::Keep;
+    }
+    state.tries += 1;
+    let spent = state.tries >= ART_TRIES;
+    match fetch() {
+        Some(bytes) if state.previous != Some(hash_bytes(&bytes)) || spent => {
+            state.settled = true;
+            ArtChange::Set(bytes)
+        }
+        _ if new_track => ArtChange::Clear,
+        _ => ArtChange::Keep,
+    }
+}
+
+/// What the watcher publishes after a read: the snapshot with its cover change; no session at all is an empty set; a session
+/// whose read failed (the system answers late or errs now and then) publishes nothing, so the last good state stays.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn observed(session: bool, read: Option<(Snapshot, ArtChange)>) -> Option<(Option<Snapshot>, ArtChange)> {
+    match (read, session) {
+        (Some((snapshot, art)), _) => Some((Some(snapshot), art)),
+        (None, false) => Some((None, ArtChange::Clear)),
+        (None, true) => None,
+    }
+}
+
+/// A position held this long is sent again even when it still adds up, so a reader joining late starts within this of right.
+#[cfg_attr(not(windows), allow(dead_code))]
+const HEARTBEAT_MS: i64 = 5_000;
+/// How far the position a timeline event reports may be from the one the last publish predicts and still not be news.
+#[cfg_attr(not(windows), allow(dead_code))]
+const DRIFT_MS: i64 = 1_500;
+
+/// Whether `next` is worth sending after `last`. A timeline-only event whose position is where `last` already predicts (within
+/// `DRIFT_MS`) is not, until `HEARTBEAT_MS` have passed since `last`; anything else that differs is.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn worth_publishing(last: Option<&Snapshot>, next: &Snapshot, timeline_only: bool) -> bool {
+    let Some(last) = last else { return true };
+    let same = Snapshot { position_ms: last.position_ms, sampled_at: last.sampled_at, ..next.clone() } == *last;
+    if !same || !timeline_only || next.sampled_at - last.sampled_at >= HEARTBEAT_MS {
+        return true;
+    }
+    match (last.position_ms, next.position_ms) {
+        (Some(was), Some(now)) => {
+            let predicted = position_now(was, last.sampled_at, next.sampled_at, last.status == Status::Playing, last.duration_ms);
+            (predicted - now).abs() > DRIFT_MS
+        }
+        (None, None) => false,
+        _ => true,
+    }
 }
 
 /// What the watcher says about the cover when it publishes.
@@ -197,10 +293,16 @@ impl MediaSession {
         self.lock().art.clone()
     }
 
-    /// Whether a cover is held (the watcher fetches one when the track has none yet).
+    /// The hash of the cover held.
     #[cfg_attr(not(windows), allow(dead_code))]
-    fn has_art(&self) -> bool {
-        self.lock().art.is_some()
+    fn art_hash(&self) -> Option<u64> {
+        self.lock().art.as_ref().map(|a| a.hash)
+    }
+
+    /// What was last published.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    fn snapshot(&self) -> Option<Snapshot> {
+        self.lock().snapshot.clone()
     }
 
     /// Takes in what the session says now (None: no session) and sends the readings to the streams when they changed.
@@ -212,7 +314,7 @@ impl MediaSession {
                 ArtChange::Clear => st.art = None,
                 ArtChange::Set(bytes) => {
                     st.last_token = now_ms().max(st.last_token + 1);
-                    st.art = Some(Art { token: format!("{:x}", st.last_token), bytes: Bytes::from(bytes) });
+                    st.art = Some(Art { token: format!("{:x}", st.last_token), hash: hash_bytes(&bytes), bytes: Bytes::from(bytes) });
                 }
             }
             if snapshot.is_none() {
@@ -253,7 +355,7 @@ impl MediaSession {
 }
 
 /// The WinRT side: the system's session manager, read on one thread of its own (a call there waits for the system, so it never
-/// runs on the async runtime).
+/// runs on the async runtime). Every wait on the system has a limit, so a player that never answers costs one read, not the thread.
 #[cfg(windows)]
 mod watcher {
     use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
@@ -263,51 +365,88 @@ mod watcher {
     use windows::Foundation::TypedEventHandler;
     use windows::Media::Control::{
         GlobalSystemMediaTransportControlsSession as Session, GlobalSystemMediaTransportControlsSessionManager as Manager,
+        GlobalSystemMediaTransportControlsSessionMediaProperties as Properties,
     };
     use windows::Storage::Streams::{DataReader, IInputStream};
     use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+    use windows_future::{AsyncOperationCompletedHandler, IAsyncOperation};
 
     use super::*;
 
     /// How long a burst of events (a track change fires several) settles before the session is read.
     const SETTLE: Duration = Duration::from_millis(150);
-    /// How often the loop looks at the shutdown flag while idle.
+    /// How often the loop looks at the shutdown flag, and at what is due without an event (a cover, a heartbeat).
     const IDLE: Duration = Duration::from_secs(1);
-    /// Tries at a track's cover before its next property event: a player publishes the cover a moment after the title.
-    const ART_TRIES: u32 = 3;
+    /// The longest one call to the system is waited for.
+    const CALL_LIMIT: Duration = Duration::from_secs(3);
     /// 100 ns ticks from 1601 (a WinRT DateTime) to 1970.
     const EPOCH_TICKS: i64 = 116_444_736_000_000_000;
+
+    /// What woke the loop.
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Wake {
+        /// Only the position moved.
+        Timeline,
+        Other,
+    }
 
     /// The handlers on the session being followed, removed when it goes.
     struct Followed {
         session: Session,
-        tokens: [i64; 3],
+        /// Its AppUserModelId: two reads of the "same" session are not always the same COM object, but they have the same id.
+        id: String,
+        tokens: Vec<i64>,
     }
 
     impl Followed {
-        fn new(session: Session, wake: &Sender<()>) -> windows::core::Result<Self> {
-            let tokens = [
-                session.MediaPropertiesChanged(&waker(wake))?,
-                session.PlaybackInfoChanged(&waker(wake))?,
-                session.TimelinePropertiesChanged(&waker(wake))?,
-            ];
-            Ok(Self { session, tokens })
+        fn new(session: Session, id: String, wake: &Sender<Wake>) -> windows::core::Result<Self> {
+            let mut followed = Self { session, id, tokens: Vec::new() };
+            // a failure part way removes what was added (Drop)
+            followed.tokens.push(followed.session.MediaPropertiesChanged(&waker(wake, Wake::Other))?);
+            followed.tokens.push(followed.session.PlaybackInfoChanged(&waker(wake, Wake::Other))?);
+            followed.tokens.push(followed.session.TimelinePropertiesChanged(&waker(wake, Wake::Timeline))?);
+            Ok(followed)
         }
+    }
 
-        fn release(&self) {
-            let _ = self.session.RemoveMediaPropertiesChanged(self.tokens[0]);
-            let _ = self.session.RemovePlaybackInfoChanged(self.tokens[1]);
-            let _ = self.session.RemoveTimelinePropertiesChanged(self.tokens[2]);
+    impl Drop for Followed {
+        fn drop(&mut self) {
+            let [media, playback, timeline] = [0, 1, 2].map(|i| self.tokens.get(i).copied());
+            if let Some(t) = media {
+                let _ = self.session.RemoveMediaPropertiesChanged(t);
+            }
+            if let Some(t) = playback {
+                let _ = self.session.RemovePlaybackInfoChanged(t);
+            }
+            if let Some(t) = timeline {
+                let _ = self.session.RemoveTimelinePropertiesChanged(t);
+            }
         }
     }
 
     /// A handler that only wakes the loop: the event says something changed, the loop reads what.
-    fn waker<S: RuntimeType + 'static, A: RuntimeType + 'static>(wake: &Sender<()>) -> TypedEventHandler<S, A> {
+    fn waker<S: RuntimeType + 'static, A: RuntimeType + 'static>(wake: &Sender<Wake>, kind: Wake) -> TypedEventHandler<S, A> {
         let wake = wake.clone();
         TypedEventHandler::new(move |_, _| {
-            let _ = wake.send(());
+            let _ = wake.send(kind);
             Ok(())
         })
+    }
+
+    /// The result of `op`, or None when it fails or is not done in `limit` (it is then cancelled).
+    fn wait<T: RuntimeType + 'static>(op: windows::core::Result<IAsyncOperation<T>>, limit: Duration) -> Option<T> {
+        let op = op.ok()?;
+        let (done, finished) = channel::<()>();
+        op.SetCompleted(&AsyncOperationCompletedHandler::new(move |_, _| {
+            let _ = done.send(());
+            Ok(())
+        }))
+        .ok()?;
+        if finished.recv_timeout(limit).is_err() {
+            let _ = op.Cancel();
+            return None;
+        }
+        op.GetResults().ok()
     }
 
     fn unix_ms(ticks: i64) -> i64 {
@@ -319,28 +458,27 @@ mod watcher {
         value.map(|h| h.to_string()).unwrap_or_default()
     }
 
-    /// The cover's bytes, None when there is none or it is too big.
-    fn read_art(props: &windows::Media::Control::GlobalSystemMediaTransportControlsSessionMediaProperties) -> Option<Vec<u8>> {
-        let stream = props.Thumbnail().ok()?.OpenReadAsync().ok()?.join().ok()?;
+    /// The cover's bytes, None when there is none, it is too big or the system does not hand it over in time.
+    fn read_art(props: &Properties) -> Option<Vec<u8>> {
+        let stream = wait(props.Thumbnail().ok()?.OpenReadAsync(), CALL_LIMIT)?;
         let size = stream.Size().ok()?;
         if size == 0 || size > ART_MAX_BYTES {
             return None;
         }
         let input: IInputStream = stream.cast().ok()?;
         let reader = DataReader::CreateDataReader(&input).ok()?;
-        let loaded = reader.LoadAsync(size as u32).ok()?.join().ok()? as usize;
+        let loaded = wait(reader.LoadAsync(size as u32), CALL_LIMIT)? as usize;
         let mut bytes = vec![0u8; loaded];
         reader.ReadBytes(&mut bytes).ok()?;
         Some(bytes)
     }
 
-    /// The session's snapshot and, when a cover was due, what became of it.
-    fn read(session: &Session, key_before: &mut String, tries: &mut u32, have_art: bool) -> Option<(Snapshot, ArtChange)> {
-        let props = session.TryGetMediaPropertiesAsync().ok()?.join().ok()?;
+    /// The session's snapshot with what became of its cover; None when the system could not say.
+    fn read(session: &Session, id: &str, art: &mut ArtTrack, held: Option<u64>) -> Option<(Snapshot, ArtChange)> {
+        let props = wait(session.TryGetMediaPropertiesAsync(), CALL_LIMIT)?;
         let title = text(props.Title());
         let artist = text(props.Artist());
         let album = text(props.AlbumTitle());
-        let app_id = text(session.SourceAppUserModelId());
         let now = now_ms();
         let status = session
             .GetPlaybackInfo()
@@ -353,37 +491,22 @@ mod watcher {
         let duration = timeline.as_ref().and_then(|t| t.EndTime().ok()).map(|t| t.Duration / 10_000 - start).filter(|d| *d > 0);
         let position = timeline.as_ref().and_then(|t| {
             let reported = t.Position().ok()?.Duration / 10_000 - start;
-            let updated = t.LastUpdatedTime().ok().map_or(now, |d| unix_ms(d.UniversalTime));
+            let updated = t.LastUpdatedTime().ok().map_or(0, |d| unix_ms(d.UniversalTime));
             Some(position_now(reported, updated, now, status == Status::Playing, duration))
         });
-        let key = format!("{app_id}\n{title}\n{artist}\n{album}");
-        let new_track = key != *key_before;
-        if new_track {
-            *key_before = key;
-            *tries = 0;
-        }
-        let art = if (new_track || !have_art) && *tries < ART_TRIES {
-            *tries += 1;
-            match read_art(&props) {
-                Some(bytes) => ArtChange::Set(bytes),
-                None if new_track => ArtChange::Clear,
-                None => ArtChange::Keep,
-            }
-        } else {
-            ArtChange::Keep
-        };
+        let change = art_step(art, &format!("{id}\n{title}\n{artist}\n{album}"), held, || read_art(&props));
         let snapshot = Snapshot {
             title,
             artist,
             album,
             album_artist: text(props.AlbumArtist()),
-            app_id,
+            app_id: id.to_string(),
             status,
             position_ms: position,
             duration_ms: duration,
             sampled_at: now,
         };
-        Some((snapshot, art))
+        Some((snapshot, change))
     }
 
     pub fn run(me: &Arc<MediaSession>, shutdown: &watch::Receiver<bool>) {
@@ -392,54 +515,65 @@ mod watcher {
             log::warn!("media session: COM did not start");
             return;
         }
-        let manager = match Manager::RequestAsync().and_then(|op| op.join()) {
-            Ok(m) => m,
-            Err(e) => {
-                log::info!("media session: the system's media controls are not available ({e})");
-                return;
-            }
+        let Some(manager) = wait(Manager::RequestAsync(), CALL_LIMIT * 2) else {
+            log::info!("media session: the system's media controls are not available");
+            return;
         };
-        let (wake, events) = channel::<()>();
-        let manager_token = manager.CurrentSessionChanged(&waker(&wake)).ok();
+        let (wake, events) = channel::<Wake>();
+        let manager_token = manager.CurrentSessionChanged(&waker(&wake, Wake::Other)).ok();
         let mut followed: Option<Followed> = None;
-        let mut key = String::new();
-        let mut tries = 0;
-        let _ = wake.send(());
+        let mut art = ArtTrack::default();
+        // a read that failed is tried again after a beat, with the session followed afresh
+        let mut failed = false;
+        let _ = wake.send(Wake::Other);
         loop {
-            match events.recv_timeout(IDLE) {
-                Ok(()) => {
-                    std::thread::sleep(SETTLE);
-                    while events.try_recv().is_ok() {}
-                }
-                Err(RecvTimeoutError::Timeout) => {
-                    if *shutdown.borrow() {
-                        break;
-                    }
-                    continue;
-                }
-                Err(RecvTimeoutError::Disconnected) => break,
-            }
             if *shutdown.borrow() {
                 break;
             }
-            let current = manager.GetCurrentSession().ok();
-            if followed.as_ref().map(|f| &f.session) != current.as_ref() {
-                if let Some(old) = followed.take() {
-                    old.release();
+            let timeline_only = match events.recv_timeout(IDLE) {
+                Ok(first) => {
+                    std::thread::sleep(SETTLE);
+                    let mut only_timeline = first == Wake::Timeline;
+                    while let Ok(next) = events.try_recv() {
+                        only_timeline &= next == Wake::Timeline;
+                    }
+                    only_timeline
                 }
-                followed = current.and_then(|s| Followed::new(s, &wake).ok());
-                key.clear();
-                tries = 0;
+                Err(RecvTimeoutError::Timeout) => {
+                    let playing = me.snapshot().is_some_and(|s| s.status == Status::Playing);
+                    if !(failed || art.pending() || playing) {
+                        continue;
+                    }
+                    // due with no event: a cover to look for again, a failed read, or the heartbeat (which `worth_publishing` times)
+                    true
+                }
+                Err(RecvTimeoutError::Disconnected) => break,
+            };
+            let current = manager.GetCurrentSession().ok();
+            let current_id = current.as_ref().map(|s| text(s.SourceAppUserModelId()));
+            let session_present = current.is_some();
+            if followed.as_ref().map(|f| &f.id) != current_id.as_ref() || failed {
+                // the old handlers go before the new ones come
+                drop(followed.take());
+                followed = current.zip(current_id).and_then(|(s, id)| Followed::new(s, id, &wake).ok());
             }
-            let read = followed.as_ref().and_then(|f| read(&f.session, &mut key, &mut tries, me.has_art()));
-            match read {
-                Some((snapshot, art)) => me.publish(Some(snapshot), art),
-                None => me.publish(None, ArtChange::Clear),
+            let read = followed.as_ref().and_then(|f| read(&f.session, &f.id, &mut art, me.art_hash()));
+            failed = session_present && read.is_none();
+            let Some((snapshot, change)) = observed(session_present, read) else { continue };
+            match snapshot {
+                Some(snapshot) => {
+                    let news = !matches!(change, ArtChange::Keep) || worth_publishing(me.snapshot().as_ref(), &snapshot, timeline_only);
+                    if news {
+                        me.publish(Some(snapshot), change);
+                    }
+                }
+                None => {
+                    art = ArtTrack::default();
+                    me.publish(None, ArtChange::Clear);
+                }
             }
         }
-        if let Some(f) = followed {
-            f.release();
-        }
+        drop(followed);
         if let Some(token) = manager_token {
             let _ = manager.RemoveCurrentSessionChanged(token);
         }
