@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrivalOf, clock, nativeTrack, positionStamp, trackOf } from "@/widgets/now-playing/track";
+import { arrivalOf, clock, heldFor, nativeTrack, positionStamp, trackOf } from "@/widgets/now-playing/track";
 
 // the flat strings a widget reads: text as it is, a number followed by its unit
 const native = {
@@ -96,6 +96,30 @@ describe("the position's clock is this page's own", () => {
     // a pause is a new arrival too, though the position is the same
     const paused = { ...(native as object), "media.status": "paused" } as never;
     expect(arrivalOf(first, paused, 6000).at).toBe(6000);
+  });
+});
+
+describe("the time a reading has been held", () => {
+  const at = (position: string, status = "playing") => ({ ...(native as object), "media.position": position, "media.status": status, "media.position-at": `${position}@${status}` }) as never;
+
+  it("does not count a pause: resuming after ten minutes continues from the same position", () => {
+    const playing = heldFor(undefined, at("30000 ms"), 0);
+    const paused = heldFor(playing.arrival, at("40000 ms", "paused"), 10_000);
+    // the page drew nothing for ten minutes; the server sends the position again on resume
+    const resumed = heldFor(paused.arrival, at("40000 ms"), 610_000);
+    expect(resumed.since).toBe(0);
+    expect(nativeTrack(at("40000 ms"), resumed.since)?.elapsed).toBe("0:40");
+    expect(nativeTrack(at("40000 ms"), heldFor(resumed.arrival, at("40000 ms"), 612_000).since)?.elapsed).toBe("0:42");
+  });
+
+  it("keeps counting from the first arrival until the server sends again, and a resend does not shift the position", () => {
+    const first = heldFor(undefined, at("30000 ms"), 1000);
+    expect(heldFor(first.arrival, at("30000 ms"), 4000).since).toBe(3000);
+    // the server's resend mid-play carries the position as of then: 35 s, and the count starts over from it
+    const resend = heldFor(first.arrival, at("35000 ms"), 6000);
+    expect(resend.since).toBe(0);
+    expect(nativeTrack(at("35000 ms"), resend.since)?.elapsed).toBe("0:35");
+    expect(nativeTrack(at("35000 ms"), heldFor(resend.arrival, at("35000 ms"), 7000).since)?.elapsed).toBe("0:36");
   });
 });
 

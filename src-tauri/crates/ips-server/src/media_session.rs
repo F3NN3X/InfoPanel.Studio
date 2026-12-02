@@ -163,6 +163,9 @@ const ART_TRIES: u32 = 4;
 #[derive(Default)]
 pub struct ArtTrack {
     key: String,
+    /// The album of the track before, and whether this track's is the same: a cover held for one album stays for the next track.
+    album: String,
+    same_album: bool,
     /// The hash of the cover held when the track began: a cover that still hashes to it is probably the last track's.
     previous: Option<u64>,
     tries: u32,
@@ -177,15 +180,22 @@ impl ArtTrack {
     }
 }
 
-/// What to do about the cover of the track `key` (title, artist, album and player), with `held` the hash of the cover now held.
-/// `fetch` reads the system's thumbnail and is called only when a read is due: on a new track, then on each later call until a
-/// cover that is not the previous track's arrives, or `ART_TRIES` reads are spent (an album's next track keeps its cover).
-/// Until then a new track shows no cover rather than the last one's.
+/// What to do about the cover of the track `key` (title, artist, album and player; `album` apart), with `held` the hash of the
+/// cover now held. `fetch` reads the system's thumbnail and is called only when a read is due: on a new track, then on each later
+/// call until a cover that is not the previous track's arrives, or `ART_TRIES` reads are spent. Until then a track of the same
+/// album keeps the cover it has (no new URL, no reload), and one of another album shows none rather than the last album's.
 #[cfg_attr(not(windows), allow(dead_code))]
-pub fn art_step(state: &mut ArtTrack, key: &str, held: Option<u64>, fetch: impl FnOnce() -> Option<Vec<u8>>) -> ArtChange {
+pub fn art_step(state: &mut ArtTrack, key: &str, album: &str, held: Option<u64>, fetch: impl FnOnce() -> Option<Vec<u8>>) -> ArtChange {
     let new_track = state.key != key;
     if new_track {
-        *state = ArtTrack { key: key.to_string(), previous: held, tries: 0, settled: false };
+        *state = ArtTrack {
+            key: key.to_string(),
+            album: album.to_string(),
+            same_album: state.album == album,
+            previous: held,
+            tries: 0,
+            settled: false,
+        };
     }
     if state.settled || state.tries >= ART_TRIES {
         return ArtChange::Keep;
@@ -193,12 +203,33 @@ pub fn art_step(state: &mut ArtTrack, key: &str, held: Option<u64>, fetch: impl 
     state.tries += 1;
     let spent = state.tries >= ART_TRIES;
     match fetch() {
-        Some(bytes) if state.previous != Some(hash_bytes(&bytes)) || spent => {
+        Some(bytes) if state.previous != Some(hash_bytes(&bytes)) => {
             state.settled = true;
             ArtChange::Set(bytes)
         }
-        _ if new_track => ArtChange::Clear,
+        // the last read still gives the cover held: it is this track's too (the same album's, kept as it is), or the player's
+        // only one for it, which is shown after the gap
+        Some(bytes) if spent => {
+            state.settled = true;
+            if state.same_album {
+                ArtChange::Keep
+            } else {
+                ArtChange::Set(bytes)
+            }
+        }
+        _ if new_track && !state.same_album => ArtChange::Clear,
         _ => ArtChange::Keep,
+    }
+}
+
+/// Whether the handlers must be put on the session again: the one followed is not the system's current one (another id, or
+/// another session with the same id, as two browser windows have), or its last read failed. With no current session only a
+/// followed one needs dropping.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn needs_follow(followed_id: Option<&str>, current_id: Option<&str>, same_object: bool, failed: bool) -> bool {
+    match current_id {
+        None => followed_id.is_some(),
+        Some(id) => failed || followed_id != Some(id) || !same_object,
     }
 }
 
@@ -221,16 +252,20 @@ const HEARTBEAT_MS: i64 = 5_000;
 const DRIFT_MS: i64 = 1_500;
 
 /// Whether `next` is worth sending after `last`. A timeline-only event whose position is where `last` already predicts (within
-/// `DRIFT_MS`) is not, until `HEARTBEAT_MS` have passed since `last`; anything else that differs is.
+/// `DRIFT_MS`) is not, until `HEARTBEAT_MS` have passed since `last`; anything else that differs is. A track with no known
+/// position (a player that never stamps its timeline) has nothing to resend, so a timeline event for it is never news.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn worth_publishing(last: Option<&Snapshot>, next: &Snapshot, timeline_only: bool) -> bool {
     let Some(last) = last else { return true };
     let same = Snapshot { position_ms: last.position_ms, sampled_at: last.sampled_at, ..next.clone() } == *last;
-    if !same || !timeline_only || next.sampled_at - last.sampled_at >= HEARTBEAT_MS {
+    if !same || !timeline_only {
         return true;
     }
     match (last.position_ms, next.position_ms) {
         (Some(was), Some(now)) => {
+            if next.sampled_at - last.sampled_at >= HEARTBEAT_MS {
+                return true;
+            }
             let predicted = position_now(was, last.sampled_at, next.sampled_at, last.status == Status::Playing, last.duration_ms);
             (predicted - now).abs() > DRIFT_MS
         }
@@ -489,12 +524,13 @@ mod watcher {
         let timeline = session.GetTimelineProperties().ok();
         let start = timeline.as_ref().and_then(|t| t.StartTime().ok()).map_or(0, |t| t.Duration / 10_000);
         let duration = timeline.as_ref().and_then(|t| t.EndTime().ok()).map(|t| t.Duration / 10_000 - start).filter(|d| *d > 0);
+        // a player that never stamps its timeline (the system's default time) has no position to move on from: unknown
         let position = timeline.as_ref().and_then(|t| {
             let reported = t.Position().ok()?.Duration / 10_000 - start;
-            let updated = t.LastUpdatedTime().ok().map_or(0, |d| unix_ms(d.UniversalTime));
-            Some(position_now(reported, updated, now, status == Status::Playing, duration))
+            let updated = unix_ms(t.LastUpdatedTime().ok()?.UniversalTime);
+            (updated > 0).then(|| position_now(reported, updated, now, status == Status::Playing, duration))
         });
-        let change = art_step(art, &format!("{id}\n{title}\n{artist}\n{album}"), held, || read_art(&props));
+        let change = art_step(art, &format!("{id}\n{title}\n{artist}\n{album}"), &album, held, || read_art(&props));
         let snapshot = Snapshot {
             title,
             artist,
@@ -540,7 +576,7 @@ mod watcher {
                     only_timeline
                 }
                 Err(RecvTimeoutError::Timeout) => {
-                    let playing = me.snapshot().is_some_and(|s| s.status == Status::Playing);
+                    let playing = me.snapshot().is_some_and(|s| s.status == Status::Playing && s.position_ms.is_some());
                     if !(failed || art.pending() || playing) {
                         continue;
                     }
@@ -552,7 +588,8 @@ mod watcher {
             let current = manager.GetCurrentSession().ok();
             let current_id = current.as_ref().map(|s| text(s.SourceAppUserModelId()));
             let session_present = current.is_some();
-            if followed.as_ref().map(|f| &f.id) != current_id.as_ref() || failed {
+            let same_object = followed.as_ref().zip(current.as_ref()).is_some_and(|(f, c)| f.session == *c);
+            if needs_follow(followed.as_ref().map(|f| f.id.as_str()), current_id.as_deref(), same_object, failed) {
                 // the old handlers go before the new ones come
                 drop(followed.take());
                 followed = current.zip(current_id).and_then(|(s, id)| Followed::new(s, id, &wake).ok());

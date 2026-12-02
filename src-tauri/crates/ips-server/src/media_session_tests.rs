@@ -138,8 +138,9 @@ fn an_unchanged_snapshot_is_not_published_again() {
     assert!(!rx.has_changed().unwrap());
 }
 
+/// A step for the track `key`, whose album is the key's part before a dash (`x-1` and `x-2` share album `x`).
 fn step(state: &mut ArtTrack, key: &str, held: Option<u64>, cover: Option<&[u8]>) -> ArtChange {
-    art_step(state, key, held, || cover.map(<[u8]>::to_vec))
+    art_step(state, key, key.split('-').next().unwrap_or(key), held, || cover.map(<[u8]>::to_vec))
 }
 
 fn kind(change: &ArtChange) -> &'static str {
@@ -155,34 +156,68 @@ fn a_new_track_never_shows_the_last_tracks_cover_while_the_player_catches_up() {
     let mut state = ArtTrack::default();
     let old = b"old-cover";
     // the first track: its cover is taken at once
-    assert_eq!(kind(&step(&mut state, "a", None, Some(old))), "set");
+    assert_eq!(kind(&step(&mut state, "a-1", None, Some(old))), "set");
     assert!(!state.pending());
-    // the next track is named first and the thumbnail still reads as the old one: no cover, and another look is due
+    // a track of another album is named first and the thumbnail still reads as the old one: no cover, and another look is due
     let held = Some(hash_bytes(old));
-    assert_eq!(kind(&step(&mut state, "b", held, Some(old))), "clear");
+    assert_eq!(kind(&step(&mut state, "b-1", held, Some(old))), "clear");
     assert!(state.pending());
-    assert_eq!(kind(&step(&mut state, "b", None, Some(old))), "keep");
+    assert_eq!(kind(&step(&mut state, "b-1", None, Some(old))), "keep");
     // the player swaps it: the new cover is taken and the track is settled
-    match step(&mut state, "b", None, Some(b"new-cover")) {
+    match step(&mut state, "b-1", None, Some(b"new-cover")) {
         ArtChange::Set(bytes) => assert_eq!(bytes, b"new-cover"),
         other => panic!("expected the new cover, got {}", kind(&other)),
     }
     assert!(!state.pending());
-    assert_eq!(kind(&step(&mut state, "b", Some(hash_bytes(b"new-cover")), Some(b"other"))), "keep");
+    assert_eq!(kind(&step(&mut state, "b-1", Some(hash_bytes(b"new-cover")), Some(b"other"))), "keep");
 }
 
 #[test]
-fn a_cover_shared_with_the_last_track_is_taken_once_the_tries_are_spent() {
+fn the_next_track_of_an_album_keeps_the_cover_it_has_with_no_new_url() {
     let mut state = ArtTrack::default();
     let album = b"album-cover";
     let held = Some(hash_bytes(album));
-    assert_eq!(kind(&step(&mut state, "t1", None, Some(album))), "set");
-    let mut kinds = Vec::new();
-    for _ in 0..ART_TRIES {
-        kinds.push(kind(&step(&mut state, "t2", held, Some(album))));
-    }
+    assert_eq!(kind(&step(&mut state, "x-1", None, Some(album))), "set");
+    let kinds: Vec<_> = (0..ART_TRIES).map(|_| kind(&step(&mut state, "x-2", held, Some(album)))).collect();
+    assert_eq!(kinds, ["keep", "keep", "keep", "keep"]);
+    assert!(!state.pending());
+}
+
+#[test]
+fn another_albums_identical_cover_is_shown_after_the_gap() {
+    let mut state = ArtTrack::default();
+    let cover = b"same-image";
+    let held = Some(hash_bytes(cover));
+    assert_eq!(kind(&step(&mut state, "x-1", None, Some(cover))), "set");
+    let kinds: Vec<_> = (0..ART_TRIES).map(|_| kind(&step(&mut state, "y-1", held, Some(cover)))).collect();
     assert_eq!(kinds, ["clear", "keep", "keep", "set"]);
     assert!(!state.pending());
+}
+
+#[test]
+fn the_handlers_follow_the_current_session_not_just_its_id() {
+    // nothing followed, nothing current: nothing to do; a followed session with none current goes
+    assert!(!needs_follow(None, None, false, false));
+    assert!(needs_follow(Some("chrome.exe"), None, false, false));
+    // the same session: left alone, unless its last read failed
+    assert!(!needs_follow(Some("chrome.exe"), Some("chrome.exe"), true, false));
+    assert!(needs_follow(Some("chrome.exe"), Some("chrome.exe"), true, true));
+    // another player, or another window of the same one (same id, not the same session)
+    assert!(needs_follow(Some("chrome.exe"), Some("Spotify.exe"), false, false));
+    assert!(needs_follow(Some("chrome.exe"), Some("chrome.exe"), false, false));
+    // a session appearing
+    assert!(needs_follow(None, Some("chrome.exe"), false, false));
+}
+
+#[test]
+fn a_track_with_no_known_position_is_never_resent_for_its_timeline() {
+    let last = Snapshot { position_ms: None, ..snapshot() };
+    let later = Snapshot { sampled_at: last.sampled_at + 60_000, ..last.clone() };
+    assert!(!worth_publishing(Some(&last), &later, true));
+    // the position becoming known is news
+    assert!(worth_publishing(Some(&last), &Snapshot { position_ms: Some(1_000), ..later }, true));
+    // and so is a track change
+    assert!(worth_publishing(Some(&last), &Snapshot { title: "Other".into(), ..last.clone() }, true));
 }
 
 #[test]
@@ -195,7 +230,7 @@ fn a_track_without_a_thumbnail_gives_up_after_its_tries() {
     assert!(!state.pending());
     // no more reads: the fetch is not even called
     let mut called = false;
-    let change = art_step(&mut state, "a", None, || {
+    let change = art_step(&mut state, "a", "a", None, || {
         called = true;
         None
     });

@@ -41,6 +41,12 @@ export const arrivalOf = (prev: Arrival | undefined, d: Data, now: number): Arri
   return prev && prev.stamp === stamp ? prev : { stamp, at: now };
 };
 
+/** The arrival of the position `d` carries and how long this page has held it (ms), both by the clock `now` is read from. */
+export const heldFor = (prev: Arrival | undefined, d: Data, now: number): { arrival: Arrival; since: number } => {
+  const arrival = arrivalOf(prev, d, now);
+  return { arrival, since: Math.max(0, now - arrival.at) };
+};
+
 /**
  * What Windows reports as playing (the server's `media.*`, ips-server media_session.rs), or undefined when it reports nothing
  * worth showing: no session, or one with no title that is not playing (a closed or stopped player must not hide a plugin's track).
