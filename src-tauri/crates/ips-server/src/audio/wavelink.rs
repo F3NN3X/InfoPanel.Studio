@@ -19,7 +19,7 @@ use tokio_tungstenite::tungstenite::Message;
 use super::act::WlAct;
 use super::meters::{MeterHub, MeterStore};
 use super::state::{WaveLinkState, WlStatus};
-use super::wire::{self, classify, Incoming, Reads};
+use super::wire::{self, classify, is_meter_notification, Incoming, Reads};
 
 /// Notifications arriving together are read once.
 const DEBOUNCE: Duration = Duration::from_millis(50);
@@ -27,6 +27,8 @@ const DEBOUNCE: Duration = Duration::from_millis(50);
 const SAFETY_REFRESH: Duration = Duration::from_secs(30);
 /// Requests waiting for an answer; beyond this Wave Link has stopped answering.
 const MAX_PENDING: usize = 256;
+/// A meter reading older than this when a stream opens is no longer its level: it reads as silence until Wave Link says more.
+const METER_MAX_AGE: Duration = Duration::from_secs(1);
 
 /// Where Wave Link leaves its port, under the user's local app data.
 pub fn ws_info_path(local_app_data: &Path) -> PathBuf {
@@ -203,6 +205,8 @@ impl WaveLink {
         let mut next_id = 0u64;
         // The reads not yet answered once (Up needs them all), and the ones to ask for now.
         let (mut first, mut dirty) = (Reads::ALL, Reads::ALL);
+        // Whether Wave Link has answered anything yet: an old one that ignores a read it doesn't know still answers the others.
+        let mut answered = false;
         let mut due = Some(Instant::now());
         let mut refresh = interval(SAFETY_REFRESH);
         refresh.tick().await;
@@ -210,6 +214,7 @@ impl WaveLink {
         let mut meter_tick = interval(self.timing.meter_tick);
         meter_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
         let mut store = MeterStore::default();
+        let mut was_open = self.meters.subscribers() > 0;
         // The mixes whose meter this connection has asked for: Wave Link sends the others unasked, the mixes' on request.
         let mut subscribed: HashSet<String> = HashSet::new();
         let mut subscribers = self.meters.watch_subscribers();
@@ -240,13 +245,15 @@ impl WaveLink {
                         }
                         continue;
                     };
-                    // Meters arrive about 20 times a second whether anyone looks or not: unread while no stream is open.
-                    if data.as_str().contains("\"levelMeterChanged\"") && self.meters.subscribers() == 0 {
+                    // Meters arrive about 20 times a second whether anyone looks or not: unread while no stream is open. Only the
+                    // notification: an answer to a request is always read.
+                    if self.meters.subscribers() == 0 && is_meter_notification(data.as_str()) {
                         continue;
                     }
                     match classify(data.as_str()) {
                         Incoming::Response { id, result } => match (pending.remove(&id).map(|(kind, _)| kind), result) {
                             (Some(Pending::Read(read)), result) => {
+                                answered = true;
                                 let before = self.meter_keys();
                                 let up = first.minus(read).is_empty();
                                 first = first.minus(read);
@@ -262,7 +269,9 @@ impl WaveLink {
                                     }
                                 }
                                 let after = self.meter_keys();
-                                store.retain(|key| after.contains(key) || !before.contains(key));
+                                // What left the inventory goes, and an input meter with its device: its sub id isn't in the inventory.
+                                let left = |key: &str| before.contains(key) && !after.contains(key);
+                                store.retain(|key, owner| !left(key) && !owner.is_some_and(left));
                                 if read == Reads::MIXES {
                                     subscribe_due = true;
                                 }
@@ -306,6 +315,20 @@ impl WaveLink {
                     }
                 }
                 _ = sweep.tick() => {
+                    // A first read that never gets an answer, from a Wave Link that has answered the others, is one it doesn't
+                    // have (an older version): go on without it, as with one it refuses.
+                    if answered && !first.is_empty() {
+                        let silent: Vec<u64> = pending.iter().filter(|(_, (kind, sent))| matches!(kind, Pending::Read(read) if first.contains(*read)) && sent.elapsed() > self.timing.request).map(|(id, _)| *id).collect();
+                        for id in silent {
+                            if let Some((Pending::Read(read), _)) = pending.remove(&id) {
+                                log::debug!(target: "server", "Wave Link never answered {}", read.method());
+                                first = first.minus(read);
+                            }
+                        }
+                        if first.is_empty() {
+                            self.update(|s| s.status = WlStatus::Up);
+                        }
+                    }
                     // Wave Link has stopped answering: this connection is no good.
                     if pending.values().any(|(_, sent)| sent.elapsed() > self.timing.request) {
                         return;
@@ -320,11 +343,15 @@ impl WaveLink {
                 }
                 _ = subscribers.changed() => {
                     subscribers.borrow_and_update();
-                    if self.meters.subscribers() == 0 {
-                        store.clear();
-                    } else {
+                    let open = self.meters.subscribers() > 0;
+                    if open {
+                        // Opened from none: nothing was read while it was shut, so what is kept is as old as that.
+                        if !was_open {
+                            store.expire(std::time::Instant::now(), METER_MAX_AGE);
+                        }
                         subscribe_due = true;
                     }
+                    was_open = open;
                 }
             }
         }
@@ -365,6 +392,10 @@ mod tests {
         withhold: Option<&'static str>,
         /// A read it answers with an error.
         refuse: Option<&'static str>,
+        /// Waits this long before answering a meter subscription, and answers it with the notification's words in it.
+        slow_subscriptions: Option<Duration>,
+        /// Hangs up after reporting this many requests that aren't reads.
+        hang_up_after: Option<usize>,
     }
 
     fn result_of(frame: &str) -> Value {
@@ -376,8 +407,25 @@ mod tests {
 
     /// A one-connection Wave Link: checks the origin, answers the five reads from the captured frames, announces a channel change
     /// after a write, and reports every frame that isn't a read (writes, subscriptions).
-    #[allow(clippy::result_large_err)]
     async fn fake_wave_link(listener: TcpListener, writes: mpsc::UnboundedSender<Value>, fake: Fake) {
+        fake_connection(&listener, &writes, fake).await;
+    }
+
+    /// The same for every connection that comes, counting them.
+    async fn fake_wave_link_forever(
+        listener: TcpListener,
+        writes: mpsc::UnboundedSender<Value>,
+        fake: Fake,
+        connections: Arc<AtomicUsize>,
+    ) {
+        loop {
+            connections.fetch_add(1, Ordering::SeqCst);
+            fake_connection(&listener, &writes, fake).await;
+        }
+    }
+
+    #[allow(clippy::result_large_err)]
+    async fn fake_connection(listener: &TcpListener, writes: &mpsc::UnboundedSender<Value>, fake: Fake) {
         let (stream, _) = listener.accept().await.unwrap();
         let mut socket = tokio_tungstenite::accept_hdr_async(
             stream,
@@ -393,6 +441,7 @@ mod tests {
         let mut tick = interval(Duration::from_millis(10));
         let mut sent = 0usize;
         let mut music_level = 0.4;
+        let mut reported = 0usize;
         loop {
             let data = tokio::select! {
                 frame = socket.next() => match frame {
@@ -433,6 +482,18 @@ mod tests {
                         music_level = level;
                     }
                     writes.send(frame).unwrap();
+                    reported += 1;
+                    if method == "setSubscription" {
+                        if let Some(wait) = fake.slow_subscriptions {
+                            sleep(wait).await;
+                        }
+                        let echo = json!({ "levelMeterChanged": { "type": "mix", "isEnabled": true } });
+                        socket.send(Message::text(reply(echo))).await.unwrap();
+                        if fake.hang_up_after == Some(reported) {
+                            return;
+                        }
+                        continue;
+                    }
                     socket.send(Message::text(reply(json!({})))).await.unwrap();
                     if method == "setChannel" {
                         socket
@@ -476,6 +537,8 @@ mod tests {
         link: Arc<WaveLink>,
         written: mpsc::UnboundedReceiver<Value>,
         server: tokio::task::JoinHandle<()>,
+        /// How many connections the fake has taken.
+        connections: Arc<AtomicUsize>,
         task: tokio::task::JoinHandle<()>,
         _dir: tempfile::TempDir,
     }
@@ -495,13 +558,14 @@ mod tests {
         let info = dir.path().join("ws-info.json");
         std::fs::write(&info, format!(r#"{{"port":{port}}}"#)).unwrap();
         let (writes, written) = mpsc::unbounded_channel();
-        let server = tokio::spawn(fake_wave_link(listener, writes, fake));
+        let connections = Arc::new(AtomicUsize::new(0));
+        let server = tokio::spawn(fake_wave_link_forever(listener, writes, fake, Arc::clone(&connections)));
         let link = Arc::new(WaveLink::new(Some(info), || {}).with_timing(fast()));
         let task = tokio::spawn({
             let link = Arc::clone(&link);
             async move { link.run().await }
         });
-        Rig { link, written, server, task, _dir: dir }
+        Rig { link, written, server, connections, task, _dir: dir }
     }
 
     #[tokio::test]
@@ -560,8 +624,8 @@ mod tests {
     #[tokio::test]
     async fn is_connecting_until_every_read_has_been_answered() {
         let rig = rig(Fake { withhold: Some("getMixes"), ..Fake::default() }).await;
-        // The channels arrive and the mixes never do (past the request timeout it gives the connection up and retries): never Up.
-        for _ in 0..20 {
+        // The channels arrive and the mixes never do (Up comes only after the request timeout, which this stays inside): not Up.
+        for _ in 0..8 {
             assert_ne!(rig.link.state().status, WlStatus::Up);
             sleep(Duration::from_millis(15)).await;
         }
@@ -669,7 +733,7 @@ mod tests {
         assert!(rig.written.try_recv().is_err(), "no meter subscription without a stream");
         let hub = rig.link.meters();
         assert_eq!(hub.subscribers(), 0);
-        let (snapshot, mut rx, guard) = hub.subscribe();
+        let ((_, snapshot), mut rx, guard) = hub.subscribe("t").unwrap();
         assert_eq!(event_of(&snapshot)["meters"], json!({}), "nothing was kept for a stream that was not there");
         // Opening one starts it all: the mixes' meters are asked for, and the changes flow.
         let mut asked = HashSet::new();
@@ -682,7 +746,7 @@ mod tests {
         let expected: HashSet<String> =
             result_of(MIXES)["mixes"].as_array().unwrap().iter().map(|m| m["id"].as_str().unwrap().to_string()).collect();
         assert_eq!(asked, expected);
-        let first = event_of(&tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.unwrap().unwrap());
+        let first = event_of(&tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.unwrap().unwrap().1);
         assert!(keys_of(&first).contains(&"channel:PCM_OUT_00_V_04_SD3".to_string()));
         assert!(first["meters"]["channel:PCM_OUT_00_V_04_SD3"]["left"].as_f64().unwrap() > 0.0);
 
@@ -693,9 +757,9 @@ mod tests {
         sleep(Duration::from_millis(200)).await;
         assert!(rx.try_recv().is_err(), "no meter events after the last stream closed");
         assert_eq!(hub.subscribers(), 0);
-        assert_eq!(event_of(&hub.snapshot())["meters"], json!({}));
+        assert_eq!(event_of(&hub.snapshot().1)["meters"], json!({}));
         // Asked for once per connection, not again for the next stream.
-        let (_, _rx2, _guard2) = hub.subscribe();
+        let (_, _rx2, _guard2) = hub.subscribe("t").unwrap();
         sleep(Duration::from_millis(150)).await;
         assert!(rig.written.try_recv().is_err(), "the mixes' meters are already on");
     }
@@ -704,18 +768,86 @@ mod tests {
     async fn takes_the_meters_away_when_the_connection_drops() {
         let rig = rig(Fake { push_meters: true, ..Fake::default() }).await;
         tokio::time::timeout(Duration::from_secs(5), until_up(&rig.link)).await.expect("connects");
-        let (_, mut rx, _guard) = rig.link.meters().subscribe();
-        let first = event_of(&tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.unwrap().unwrap());
+        let (_, mut rx, _guard) = rig.link.meters().subscribe("t").unwrap();
+        let first = event_of(&tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.unwrap().unwrap().1);
         assert!(!keys_of(&first).is_empty());
         rig.server.abort();
         // The delta that follows lists them as removed, so a page drops them to silence.
         let removed = loop {
-            let event = event_of(&tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.unwrap().unwrap());
+            let event = event_of(&tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.unwrap().unwrap().1);
             if !event["removed"].as_array().unwrap().is_empty() {
                 break event["removed"].as_array().unwrap().len();
             }
         };
         assert!(removed >= first["meters"].as_object().unwrap().len());
-        assert_eq!(event_of(&rig.link.meters().snapshot())["meters"], json!({}));
+        assert_eq!(event_of(&rig.link.meters().snapshot().1)["meters"], json!({}));
+    }
+
+    #[tokio::test]
+    async fn reads_the_answer_to_a_subscription_that_comes_after_the_last_stream_closed() {
+        let mut rig = rig(Fake { push_meters: true, slow_subscriptions: Some(Duration::from_millis(40)), ..Fake::default() }).await;
+        tokio::time::timeout(Duration::from_secs(5), until_up(&rig.link)).await.expect("connects");
+        let (_, _rx, guard) = rig.link.meters().subscribe("t").unwrap();
+        // The first subscription reaches Wave Link, and the stream closes before it answers.
+        let frame = tokio::time::timeout(Duration::from_secs(5), rig.written.recv()).await.unwrap().unwrap();
+        assert_eq!(frame["method"], "setSubscription");
+        drop(guard);
+        // Wave Link answers each subscription late, with the notification's words in it. An answer that went unread would
+        // leave a request pending past the timeout and cost the connection: it must be read, and the connection kept.
+        sleep(Duration::from_millis(900)).await;
+        assert_eq!(rig.link.state().status, WlStatus::Up);
+        assert_eq!(rig.connections.load(Ordering::SeqCst), 1, "the connection was never given up");
+    }
+
+    #[tokio::test]
+    async fn asks_for_the_mixes_meters_again_on_a_new_connection_while_a_stream_is_open() {
+        let mut rig = rig(Fake { push_meters: true, hang_up_after: Some(5), ..Fake::default() }).await;
+        tokio::time::timeout(Duration::from_secs(5), until_up(&rig.link)).await.expect("connects");
+        let (_, _rx, _guard) = rig.link.meters().subscribe("t").unwrap();
+        let mut asked: Vec<String> = Vec::new();
+        // Ten requests: the five mixes on the first connection, which Wave Link then drops, and the five again on the next.
+        while asked.len() < 10 {
+            let frame = tokio::time::timeout(Duration::from_secs(5), rig.written.recv()).await.expect("subscribes again").unwrap();
+            assert_eq!(frame["method"], "setSubscription");
+            asked.push(frame["params"]["levelMeterChanged"]["id"].as_str().unwrap().to_string());
+        }
+        let (first, second) = asked.split_at(5);
+        let (mut first, mut second) = (first.to_vec(), second.to_vec());
+        first.sort();
+        second.sort();
+        assert_eq!(first, second);
+        assert!(rig.connections.load(Ordering::SeqCst) >= 2);
+    }
+
+    #[tokio::test]
+    async fn goes_up_without_a_list_an_old_wave_link_never_answers() {
+        let rig = rig(Fake { withhold: Some("getOutputDevices"), ..Fake::default() }).await;
+        // It answers the other reads and ignores the unknown one: after the request timeout it is Up without that list, on
+        // the same connection, not Connecting for good.
+        tokio::time::timeout(Duration::from_secs(5), until_up(&rig.link)).await.expect("up past the silence");
+        let state = rig.link.state();
+        assert!(state.output_devices.is_empty() && !state.input_devices.is_empty() && !state.mixes.is_empty());
+        assert_eq!(rig.connections.load(Ordering::SeqCst), 1);
+        sleep(Duration::from_millis(700)).await;
+        assert_eq!(rig.link.state().status, WlStatus::Up);
+        assert_eq!(rig.connections.load(Ordering::SeqCst), 1, "and it stays");
+    }
+
+    #[tokio::test]
+    async fn a_stream_opened_soon_after_the_last_closed_starts_from_the_levels_kept() {
+        let rig = rig(Fake { push_meters: true, ..Fake::default() }).await;
+        tokio::time::timeout(Duration::from_secs(5), until_up(&rig.link)).await.expect("connects");
+        let hub = rig.link.meters();
+        let (_, mut rx, guard) = hub.subscribe("t").unwrap();
+        let first = event_of(&tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.unwrap().unwrap().1);
+        assert!(!keys_of(&first).is_empty());
+        drop(guard);
+        sleep(Duration::from_millis(100)).await;
+        // Nothing is read while shut; opened again inside the age limit, the levels it had are the first thing it says (the
+        // frames the fake pushes are the same few, so the values are known).
+        let (snapshot, mut rx, _guard) = hub.subscribe("t").unwrap();
+        assert_eq!(event_of(&snapshot.1)["meters"], json!({}), "the snapshot is what was sent, and nothing was");
+        let again = event_of(&tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.unwrap().unwrap().1);
+        assert!(keys_of(&again).contains(&"channel:PCM_OUT_00_V_04_SD3".to_string()));
     }
 }

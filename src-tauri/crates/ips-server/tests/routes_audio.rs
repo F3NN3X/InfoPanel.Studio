@@ -171,6 +171,55 @@ Host: localhost:{}
 }
 
 #[tokio::test]
+async fn gives_one_client_four_meter_streams_and_turns_the_fifth_away() {
+    let s = start().await;
+    let mut open = Vec::new();
+    for _ in 0..4 {
+        let mut stream = TcpStream::connect(("127.0.0.1", s.port)).await.unwrap();
+        stream
+            .write_all(
+                format!(
+                    "GET /events/wavelink-meters HTTP/1.1
+Host: localhost:{}
+
+",
+                    s.port
+                )
+                .as_bytes(),
+            )
+            .await
+            .unwrap();
+        let mut buf = [0u8; 512];
+        let read = tokio::time::timeout(Duration::from_secs(5), stream.read(&mut buf)).await.unwrap().unwrap();
+        assert!(String::from_utf8_lossy(&buf[..read]).starts_with("HTTP/1.1 200"));
+        open.push(stream);
+    }
+    assert_eq!(send(s.port, "GET", "/events/wavelink-meters", &[], "").await.status, 429);
+    // One closed makes room.
+    drop(open.pop());
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let mut stream = TcpStream::connect(("127.0.0.1", s.port)).await.unwrap();
+    stream
+        .write_all(
+            format!(
+                "GET /events/wavelink-meters HTTP/1.1
+Host: localhost:{}
+
+",
+                s.port
+            )
+            .as_bytes(),
+        )
+        .await
+        .unwrap();
+    let mut buf = [0u8; 512];
+    let read = tokio::time::timeout(Duration::from_secs(5), stream.read(&mut buf)).await.unwrap().unwrap();
+    assert!(String::from_utf8_lossy(&buf[..read]).starts_with("HTTP/1.1 200"));
+    drop(open);
+    s.stop().await;
+}
+
+#[tokio::test]
 async fn guards_and_validates_a_write_before_asking_a_backend() {
     let s = start().await;
     let ok = r#"{"target":"windows","op":"volume","kind":"output","id":"x","value":10}"#;

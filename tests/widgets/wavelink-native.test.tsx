@@ -26,7 +26,7 @@ describe("Service Health's Wave Link row", () => {
   };
 
   it("says what the server's own connection says, with no plugin key to read", () => {
-    expect(row("up")).toContain("connected");
+    expect(row("up")).toMatch(/Wave Link<span[^>]*>up</);
     expect(row("connecting")).toContain("not answering");
     expect(row("absent")).toContain("not running");
   });

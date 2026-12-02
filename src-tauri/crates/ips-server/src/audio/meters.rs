@@ -2,17 +2,20 @@
 // event carries a full snapshot, which is too much to send at that pace. Readings gather in a `MeterStore` (the peak of each
 // meter since the last report); every tick the connection hands them to the `MeterHub`, which sends the meters that changed
 // to the streams open on `/events/wavelink-meters`, and sends nothing while none is open. A stream starts with every meter as
-// it stands, so a page that opens late doesn't wait for a quiet meter to move.
+// it stands, so a page that opens late doesn't wait for a quiet meter to move. While no stream is open the connection reads no
+// meter frames, so the store's values age: when a stream opens again, the ones older than a second are zeroed (see `expire`)
+// and the rest, which are current to within that second, are kept. The hub also caps the streams, per client and in all.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use axum::body::Bytes;
 use serde_json::{json, Map, Value};
 use tokio::sync::{broadcast, watch};
 
 use super::scale;
-use crate::sse;
+use crate::sse::{self, Sequenced};
 
 /// What a meter measures; selects the key it is sent under.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -48,6 +51,8 @@ pub struct MeterReading {
     pub id: String,
     pub left: Option<f64>,
     pub right: Option<f64>,
+    /// The key of the device an input meter's `subId` belongs to: when the device goes, so does the meter.
+    pub owner: Option<String>,
 }
 
 /// A meter as it is sent: each side as a percent (0..100, 2 decimals) and as dBFS (None for silence).
@@ -77,6 +82,9 @@ impl MeterEntry {
 }
 
 struct Slot {
+    owner: Option<String>,
+    /// When a reading last arrived.
+    at: Instant,
     last: (f64, f64),
     peak: (f64, f64),
     fresh: bool,
@@ -91,7 +99,15 @@ pub struct MeterStore {
 
 impl MeterStore {
     pub fn update(&mut self, reading: &MeterReading) {
-        let slot = self.slots.entry(reading.kind.key(&reading.id)).or_insert(Slot { last: (0.0, 0.0), peak: (0.0, 0.0), fresh: false });
+        let slot = self.slots.entry(reading.kind.key(&reading.id)).or_insert(Slot {
+            owner: None,
+            at: Instant::now(),
+            last: (0.0, 0.0),
+            peak: (0.0, 0.0),
+            fresh: false,
+        });
+        slot.owner.clone_from(&reading.owner);
+        slot.at = Instant::now();
         // A reading with one side keeps the other at its last value.
         let (left, right) = (reading.left.unwrap_or(slot.last.0), reading.right.unwrap_or(slot.last.1));
         slot.last = (left, right);
@@ -111,13 +127,17 @@ impl MeterStore {
             .collect()
     }
 
-    /// Drops the meters whose key `keep` refuses (what left Wave Link's inventory).
-    pub fn retain(&mut self, keep: impl Fn(&str) -> bool) {
-        self.slots.retain(|key, _| keep(key));
+    /// Drops the meters `keep` refuses, given a meter's key and its owner's (what left Wave Link's inventory).
+    pub fn retain(&mut self, keep: impl Fn(&str, Option<&str>) -> bool) {
+        self.slots.retain(|key, slot| keep(key, slot.owner.as_deref()));
     }
 
-    pub fn clear(&mut self) {
-        self.slots.clear();
+    /// Sets to silence the meters no reading has updated for `max_age` as of `now`: what Wave Link last said of them is too old
+    /// to show as their level.
+    pub fn expire(&mut self, now: Instant, max_age: Duration) {
+        for slot in self.slots.values_mut().filter(|slot| now.saturating_duration_since(slot.at) > max_age) {
+            (slot.last, slot.peak, slot.fresh) = ((0.0, 0.0), (0.0, 0.0), false);
+        }
     }
 }
 
@@ -125,24 +145,40 @@ impl MeterStore {
 struct Inner {
     /// What the streams have been sent so far, by key.
     current: BTreeMap<String, MeterEntry>,
+    /// The number of the last event sent, which a snapshot carries so a reader can tell older events from newer.
+    seq: u64,
+    /// The open streams by client.
+    clients: HashMap<String, usize>,
 }
+
+/// The streams one client may hold open, and all clients together: each is a stream of work on this PC, and a kiosk is not
+/// the one asking.
+const PER_CLIENT_MAX: usize = 4;
+const TOTAL_MAX: usize = 32;
 
 /// The meters the open streams carry, and how many streams are open.
 pub struct MeterHub {
     inner: Mutex<Inner>,
-    events: broadcast::Sender<Bytes>,
+    events: broadcast::Sender<Sequenced>,
     subscribers: watch::Sender<usize>,
 }
 
 /// Holds one open stream's place in the hub's count; dropping it (the client left) gives it up.
 pub struct MeterGuard {
     hub: Arc<MeterHub>,
+    client: String,
 }
 
 impl Drop for MeterGuard {
     fn drop(&mut self) {
         let mut inner = self.hub.inner.lock().unwrap_or_else(PoisonError::into_inner);
         self.hub.subscribers.send_modify(|n| *n = n.saturating_sub(1));
+        if let Some(open) = inner.clients.get_mut(&self.client) {
+            *open -= 1;
+            if *open == 0 {
+                inner.clients.remove(&self.client);
+            }
+        }
         if *self.hub.subscribers.borrow() == 0 {
             inner.current.clear();
         }
@@ -164,18 +200,24 @@ impl MeterHub {
         self.subscribers.subscribe()
     }
 
-    /// Opens a stream's place: every meter as it stands now (an event), the changes after it, and the guard to keep while it lives.
-    /// The snapshot and the receiver are taken together, so no change falls between them.
-    pub fn subscribe(self: &Arc<Self>) -> (Bytes, broadcast::Receiver<Bytes>, MeterGuard) {
-        let inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+    /// Opens a stream's place for `client`: every meter as it stands now (an event), the changes after it, and the guard to keep
+    /// while it lives. The snapshot and the receiver are taken together, so no change falls between them. None when that client
+    /// already holds its share of streams, or all are taken.
+    pub fn subscribe(self: &Arc<Self>, client: &str) -> Option<(Sequenced, broadcast::Receiver<Sequenced>, MeterGuard)> {
+        let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        if *self.subscribers.borrow() >= TOTAL_MAX || inner.clients.get(client).copied().unwrap_or(0) >= PER_CLIENT_MAX {
+            return None;
+        }
+        *inner.clients.entry(client.to_string()).or_default() += 1;
         self.subscribers.send_modify(|n| *n += 1);
-        let snapshot = full_event(&inner.current);
-        (snapshot, self.events.subscribe(), MeterGuard { hub: Arc::clone(self) })
+        let snapshot = (inner.seq, full_event(&inner.current));
+        Some((snapshot, self.events.subscribe(), MeterGuard { hub: Arc::clone(self), client: client.to_string() }))
     }
 
     /// Every meter as it stands, for a stream that fell behind and lost changes.
-    pub fn snapshot(&self) -> Bytes {
-        full_event(&self.inner.lock().unwrap_or_else(PoisonError::into_inner).current)
+    pub fn snapshot(&self) -> Sequenced {
+        let inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        (inner.seq, full_event(&inner.current))
     }
 
     /// Sends the meters in `entries` that differ from what the streams have, and the ones missing from it as removed. `entries` is
@@ -191,8 +233,9 @@ impl MeterHub {
         }
         let event = sse::event(&json!({ "meters": changed, "removed": removed }).to_string());
         inner.current = next;
+        inner.seq += 1;
         // No receiver is no one to tell.
-        let _ = self.events.send(event);
+        let _ = self.events.send((inner.seq, event));
     }
 }
 
@@ -206,7 +249,7 @@ mod tests {
     use super::*;
 
     fn reading(kind: MeterKind, id: &str, left: Option<f64>, right: Option<f64>) -> MeterReading {
-        MeterReading { kind, id: id.into(), left, right }
+        MeterReading { kind, id: id.into(), left, right, owner: None }
     }
 
     fn entry(key: &str, left: f64) -> MeterEntry {
@@ -251,10 +294,36 @@ mod tests {
         store.update(&reading(MeterKind::Mix, "x", Some(0.1), None));
         store.update(&reading(MeterKind::Channel, "x", Some(0.2), None));
         assert_eq!(store.take().iter().map(|e| e.key.as_str()).collect::<Vec<_>>(), ["channel:x", "mix:x"]);
-        store.retain(|key| key != "mix:x");
+        store.retain(|key, _| key != "mix:x");
         assert_eq!(store.take().len(), 1);
-        store.clear();
-        assert!(store.take().is_empty());
+    }
+
+    #[test]
+    fn an_input_meter_goes_with_its_device_whatever_its_sub_id() {
+        let mut store = MeterStore::default();
+        let mut sub = reading(MeterKind::Input, "mic.sub1", Some(0.5), Some(0.5));
+        sub.owner = Some("input:mic".into());
+        store.update(&sub);
+        store.update(&reading(MeterKind::Input, "line", Some(0.5), Some(0.5)));
+        store.retain(|_, owner| owner != Some("input:mic"));
+        assert_eq!(store.take().iter().map(|e| e.key.as_str()).collect::<Vec<_>>(), ["input:line"]);
+    }
+
+    #[test]
+    fn meters_older_than_the_limit_are_zeroed_and_the_newer_kept() {
+        let mut store = MeterStore::default();
+        store.update(&reading(MeterKind::Channel, "old", Some(0.8), Some(0.8)));
+        let later = Instant::now() + Duration::from_secs(5);
+        store.expire(later, Duration::from_secs(1));
+        store.update(&reading(MeterKind::Channel, "new", Some(0.6), Some(0.6)));
+        let entries = store.take();
+        assert_eq!((entries[0].key.as_str(), entries[0].left, entries[0].left_db), ("channel:new", 60.0, Some(-24.0)));
+        assert_eq!((entries[1].key.as_str(), entries[1].left, entries[1].right, entries[1].left_db), ("channel:old", 0.0, 0.0, None));
+        // Within the limit nothing is touched.
+        let mut recent = MeterStore::default();
+        recent.update(&reading(MeterKind::Mix, "m", Some(0.8), Some(0.8)));
+        recent.expire(Instant::now() + Duration::from_millis(200), Duration::from_secs(1));
+        assert_eq!(recent.take()[0].left, 80.0);
     }
 
     fn data(event: &Bytes) -> Value {
@@ -262,16 +331,22 @@ mod tests {
         serde_json::from_str(text.strip_prefix("data: ").unwrap().trim_end()).unwrap()
     }
 
+    fn open(hub: &Arc<MeterHub>, client: &str) -> (Sequenced, broadcast::Receiver<Sequenced>, MeterGuard) {
+        hub.subscribe(client).expect("a stream")
+    }
+
     #[test]
     fn publishing_sends_only_what_changed_and_what_went() {
         let hub = MeterHub::new();
-        let (snapshot, mut rx, _guard) = hub.subscribe();
-        assert_eq!(data(&snapshot), json!({ "full": true, "meters": {} }));
+        let (snapshot, mut rx, _guard) = open(&hub, "a");
+        assert_eq!(data(&snapshot.1), json!({ "full": true, "meters": {} }));
 
         hub.publish(vec![entry("channel:a", 0.5), entry("mix:b", 0.25)]);
-        let first = data(&rx.try_recv().unwrap());
+        let (seq, bytes) = rx.try_recv().unwrap();
+        let first = data(&bytes);
         assert_eq!(first["meters"]["channel:a"], json!({ "left": 50.0, "right": 50.0, "leftDb": -30.0, "rightDb": -30.0 }));
         assert_eq!(first["removed"], json!([]));
+        assert!(seq > snapshot.0, "events are numbered after the snapshot");
 
         // The same meters again: nothing to say.
         hub.publish(vec![entry("channel:a", 0.5), entry("mix:b", 0.25)]);
@@ -279,42 +354,65 @@ mod tests {
 
         // One moved, one left.
         hub.publish(vec![entry("channel:a", 0.75)]);
-        let delta = data(&rx.try_recv().unwrap());
+        let delta = data(&rx.try_recv().unwrap().1);
         assert_eq!(delta["meters"].as_object().unwrap().keys().collect::<Vec<_>>(), ["channel:a"]);
         assert_eq!(delta["removed"], json!(["mix:b"]));
 
         // Silence has no dB.
         hub.publish(vec![entry("channel:a", 0.0)]);
-        assert_eq!(data(&rx.try_recv().unwrap())["meters"]["channel:a"]["leftDb"], Value::Null);
+        assert_eq!(data(&rx.try_recv().unwrap().1)["meters"]["channel:a"]["leftDb"], Value::Null);
     }
 
     #[test]
     fn a_late_stream_starts_from_every_meter_and_the_hub_forgets_them_when_the_last_closes() {
         let hub = MeterHub::new();
         assert_eq!(hub.subscribers(), 0);
-        let (_, _rx, first) = hub.subscribe();
+        let (_, _rx, first) = open(&hub, "a");
         hub.publish(vec![entry("channel:a", 0.5)]);
-        let (late, _rx2, second) = hub.subscribe();
+        let (late, _rx2, second) = open(&hub, "b");
         assert_eq!(hub.subscribers(), 2);
-        assert_eq!(data(&late)["meters"]["channel:a"]["left"], json!(50.0));
-        assert_eq!(data(&hub.snapshot())["full"], json!(true));
+        assert_eq!(data(&late.1)["meters"]["channel:a"]["left"], json!(50.0));
+        assert_eq!(late.0, hub.snapshot().0);
+        assert_eq!(data(&hub.snapshot().1)["full"], json!(true));
 
         drop(first);
         assert_eq!(hub.subscribers(), 1);
-        assert_eq!(data(&hub.snapshot())["meters"].as_object().unwrap().len(), 1);
+        assert_eq!(data(&hub.snapshot().1)["meters"].as_object().unwrap().len(), 1);
         drop(second);
         assert_eq!(hub.subscribers(), 0);
-        assert_eq!(data(&hub.snapshot())["meters"], json!({}), "a stream opened next starts clean, not from stale levels");
+        assert_eq!(data(&hub.snapshot().1)["meters"], json!({}), "a stream opened next starts clean, not from stale levels");
     }
 
     #[test]
     fn a_subscriber_count_change_wakes_the_watcher() {
         let hub = MeterHub::new();
         let mut watcher = hub.watch_subscribers();
-        let (_, _rx, guard) = hub.subscribe();
+        let (_, _rx, guard) = open(&hub, "a");
         assert!(watcher.has_changed().unwrap());
         assert_eq!(*watcher.borrow_and_update(), 1);
         drop(guard);
         assert_eq!(*watcher.borrow_and_update(), 0);
+    }
+
+    #[test]
+    fn a_client_and_all_clients_together_hold_only_so_many_streams() {
+        let hub = MeterHub::new();
+        let mut held = Vec::new();
+        for _ in 0..PER_CLIENT_MAX {
+            held.push(open(&hub, "kiosk"));
+        }
+        assert!(hub.subscribe("kiosk").is_none(), "that client has its share");
+        assert!(hub.subscribe("other").is_some(), "another still gets one");
+        // A closed stream gives its place back.
+        held.pop();
+        assert!(hub.subscribe("kiosk").is_some());
+        drop(held);
+        assert_eq!(hub.subscribers(), 0, "every place was given back");
+
+        let hub = MeterHub::new();
+        let all: Vec<_> = (0..TOTAL_MAX).map(|i| open(&hub, &format!("client-{i}"))).collect();
+        assert!(hub.subscribe("one-more").is_none(), "the total is full");
+        drop(all);
+        assert!(hub.subscribe("one-more").is_some());
     }
 }

@@ -154,10 +154,12 @@ pub fn handle_events(app: &App) -> Response<Body> {
 
 /// /events/wavelink-meters: every Wave Link meter as it stands now, then only the meters that changed (`{"meters":{key:{left,right,
 /// leftDb,rightDb}},"removed":[key]}`, ~20 a second; `"full":true` on the first and after a stretch the reader missed). While no
-/// stream is open the connection neither asks for nor keeps meters.
-pub fn handle_meter_events(app: &App) -> Response<Body> {
+/// stream is open the connection neither asks for nor reads meters. 429 once a client holds 4 streams or 32 are open in all.
+pub fn handle_meter_events(app: &App, req: &Req) -> Response<Body> {
     let hub = Arc::clone(app.audio.wavelink.meters());
-    let (first, rx, guard) = hub.subscribe();
+    let Some((first, rx, guard)) = hub.subscribe(&req.peer) else {
+        return http::text(429, "Too many Wave Link meter streams are open.");
+    };
     let client = app.debug.sse_open("wavelink-meters");
     let resync = Box::new({
         let hub = Arc::clone(&hub);

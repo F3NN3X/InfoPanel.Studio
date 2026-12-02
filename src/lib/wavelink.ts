@@ -246,6 +246,9 @@ class WavelinkClient {
   private source: EventSource | null = null;
   private watching = 0;
   private closeTimer: ReturnType<typeof setTimeout> | undefined;
+  /** After a refusal: not before this time, and the timer that opens it then. */
+  private retryAt = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** The current inventory snapshot (stable reference until it changes). */
   getState = (): WlState => this.state;
@@ -318,7 +321,7 @@ class WavelinkClient {
   }
 
   private open(): void {
-    if (this.source || typeof EventSource === "undefined") return;
+    if (this.source || typeof EventSource === "undefined" || Date.now() < this.retryAt) return;
     const es = trackEventSource(openEvents(WL_METERS_URL));
     this.source = es;
     es.onmessage = (event: MessageEvent<string>) => {
@@ -332,10 +335,14 @@ class WavelinkClient {
     // closes it for good: meters fall silent, and it opens again later while still wanted.
     es.onerror = () => {
       if (es.readyState !== EventSource.CLOSED) return;
+      // Closed for good: give it up (so it is no longer counted open), and try again after the delay, however it is wanted meanwhile.
+      es.close();
       this.source = null;
       this.meters = {};
       this.silenceAll();
-      setTimeout(() => {
+      this.retryAt = Date.now() + RETRY_MS;
+      clearTimeout(this.retryTimer);
+      this.retryTimer = setTimeout(() => {
         if (this.watching > 0) this.open();
       }, RETRY_MS);
     };

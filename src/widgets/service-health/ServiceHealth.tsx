@@ -8,8 +8,8 @@ import { meta } from "./meta";
 
 export { meta };
 
-/** What the server's own Wave Link connection says: it has its own state, not a plugin's. */
-const WAVE_LINK_NOTE: Record<WavelinkStatus, string> = { up: "connected", connecting: "not answering", absent: "not running" };
+/** What the server's own Wave Link connection says: `up` as it always read, and what the two ways of not being up mean. */
+const WAVE_LINK_NOTE: Record<WavelinkStatus, string> = { up: "up", connecting: "not answering", absent: "not running" };
 
 export interface ServiceHealthProps extends ShellProps {
   look?: ModuleSettings;

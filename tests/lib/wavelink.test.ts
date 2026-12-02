@@ -231,8 +231,13 @@ describe("the Wave Link client", () => {
     refused.readyState = 2;
     refused.onerror?.();
     expect(lastFrame(emitter)).toEqual([SILENCE_DB, SILENCE_DB]);
+    expect(refused.closed, "the refused stream is closed, not just dropped").toBe(true);
+    // A listener that arrives meanwhile doesn't reopen it early.
+    const early = wavelink.meterEmitter(meterKey.mix("m")).subscribe(() => {});
+    expect(FakeSource.all.filter((s) => s.url === "/events/wavelink-meters")).toHaveLength(1);
     vi.advanceTimersByTime(5100);
     expect(FakeSource.all.filter((s) => s.url === "/events/wavelink-meters")).toHaveLength(2);
+    early();
     off();
   });
 });

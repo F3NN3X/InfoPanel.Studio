@@ -85,6 +85,18 @@ pub enum Incoming {
     Other,
 }
 
+/// Whether a frame is a `levelMeterChanged` notification, read without its payload: a response (it has an `id`) never is, and
+/// must not be taken for one however its text reads.
+pub fn is_meter_notification(text: &str) -> bool {
+    #[derive(serde::Deserialize)]
+    struct Head<'a> {
+        #[serde(borrow)]
+        method: Option<std::borrow::Cow<'a, str>>,
+        id: Option<serde::de::IgnoredAny>,
+    }
+    serde_json::from_str::<Head>(text).is_ok_and(|head| head.id.is_none() && head.method.as_deref() == Some("levelMeterChanged"))
+}
+
 pub fn classify(text: &str) -> Incoming {
     let Ok(frame) = serde_json::from_str::<Value>(text) else {
         return Incoming::Other;
@@ -122,10 +134,14 @@ pub fn meters_of(params: &Value) -> Vec<MeterReading> {
         ("mixes", MeterKind::Mix),
     ] {
         for m in list(params, group) {
-            let sub = text(m, "subId");
-            let id = if kind == MeterKind::Input && !sub.is_empty() { sub } else { text(m, "id") };
+            let (sub, device) = (text(m, "subId"), text(m, "id"));
+            let (id, owner) = if kind == MeterKind::Input && !sub.is_empty() {
+                (sub, (!device.is_empty()).then(|| MeterKind::Input.key(&device)))
+            } else {
+                (device, None)
+            };
             if !id.is_empty() {
-                out.push(MeterReading { kind, id, left: side(m, "levelLeftPercentage"), right: side(m, "levelRightPercentage") });
+                out.push(MeterReading { kind, id, left: side(m, "levelLeftPercentage"), right: side(m, "levelRightPercentage"), owner });
             }
         }
     }
@@ -469,9 +485,33 @@ mod tests {
         let keys: Vec<String> = readings.iter().map(|r| r.kind.key(&r.id)).collect();
         assert_eq!(keys, ["channel:c", "input:mic.1", "input:line"]);
         assert_eq!((readings[0].left, readings[0].right), (Some(0.0), Some(0.4)));
+        // A meter keyed by its sub id belongs to its device's id.
+        assert_eq!((readings[1].owner.as_deref(), readings[2].owner.as_deref()), (Some("input:mic"), None));
         assert_eq!((readings[1].left, readings[1].right), (Some(0.1), None));
         assert_eq!(readings[2].right, Some(1.0));
         assert!(meters_of(&Value::Null).is_empty());
+    }
+
+    #[test]
+    fn a_meter_notification_is_known_without_reading_it_and_a_response_never_is() {
+        for text in [
+            r#"{"jsonrpc":"2.0","method":"levelMeterChanged","params":{"channels":[]}}"#,
+            "{
+  \"jsonrpc\": \"2.0\",
+  \"method\": \"levelMeterChanged\",
+  \"params\": {}
+}",
+        ] {
+            assert!(is_meter_notification(text), "{text}");
+        }
+        for text in [
+            r#"{"jsonrpc":"2.0","id":9,"result":{"note":"levelMeterChanged"}}"#,
+            r#"{"jsonrpc":"2.0","id":9,"method":"levelMeterChanged","result":{}}"#,
+            r#"{"jsonrpc":"2.0","method":"channelChanged","params":{"x":"levelMeterChanged"}}"#,
+            "not json",
+        ] {
+            assert!(!is_meter_notification(text), "{text}");
+        }
     }
 
     #[test]

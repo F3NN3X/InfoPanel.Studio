@@ -15,7 +15,7 @@ One reading per source, to tell whether it answers: `system.bridge.status` and `
 and `current-track`, `plugins.media-plugin.media.session-state` and `current-track`,
 `plugins.InfoPanel.SteamAPI.SteamAPI-Profile.player-name` and `online-status`, `plugins.weather-plugin.weather.weather`
 and `plugins.network-info-plugin.public-ip.ipv4`. Wave Link is the one source that is not a key: its row reads the
-dashboard server's own Wave Link connection (connected, not answering, or not running), with no plugin.
+dashboard server's own Wave Link connection (up, not answering, or not running), with no plugin.
 
 ## Options
 

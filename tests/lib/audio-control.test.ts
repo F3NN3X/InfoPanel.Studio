@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { audio, audioAct, audioActThrottled, EMPTY_AUDIO, parseAudio, THROTTLE_MS, type AudioAction } from "@/lib/audio-control";
+import { EMPTY_AUDIO, parseAudio, THROTTLE_MS, type AudioAction } from "@/lib/audio-control";
 
 const volume = (value: number): AudioAction => ({ target: "windows", op: "volume", kind: "app", id: "discord.exe", value });
 
@@ -77,9 +77,16 @@ describe("parseAudio", () => {
 });
 
 describe("the writes", () => {
+  // The client is a singleton holding a refusal flag, an open stream and the throttle's slots: each test gets a fresh one, so
+  // the order the tests run in (the flake gate shuffles it) can't leak a refusal from one into the next.
+  let audio: typeof import("@/lib/audio-control").audio;
+  let audioAct: typeof import("@/lib/audio-control").audioAct;
+  let audioActThrottled: typeof import("@/lib/audio-control").audioActThrottled;
   const sent: AudioAction[] = [];
   let status = 204;
-  beforeEach(() => {
+  beforeEach(async () => {
+    vi.resetModules();
+    ({ audio, audioAct, audioActThrottled } = await import("@/lib/audio-control"));
     vi.useFakeTimers();
     sent.length = 0;
     status = 204;

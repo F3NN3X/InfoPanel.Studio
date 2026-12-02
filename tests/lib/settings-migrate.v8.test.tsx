@@ -15,6 +15,12 @@ import { migratePlacementV8, migrateProfileV8, migrateSettingsV8 } from "@/lib/s
 import { PARITY_CASES } from "@/lib/settings-migrate.v8.cases";
 import { appearanceOf, resolveWith } from "@/lib/style-resolve";
 
+// The frozen v7 markup was captured with Wave Link up (through its plugin's keys); the server's own state says so here.
+vi.mock("@/lib/audio-control", async (orig) => {
+  const real = await orig<typeof import("@/lib/audio-control")>();
+  return { ...real, useAudio: () => ({ ...real.EMPTY_AUDIO, wavelink: { ...real.EMPTY_AUDIO.wavelink, status: "up" as const } }) };
+});
+
 const seen = vi.hoisted(() => [] as unknown[]);
 vi.mock("@/widgets/now-playing/NowPlaying", async (orig) => {
   const m = await orig<typeof import("@/widgets/now-playing/NowPlaying")>();
