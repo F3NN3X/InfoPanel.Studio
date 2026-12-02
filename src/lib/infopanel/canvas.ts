@@ -139,6 +139,12 @@ export class KeyHistory {
     }
   }
 
+  /** A key's recorded past (the server's history), put before the samples taken since; at most 4096 in all. */
+  seed(key: string, past: readonly number[]): void {
+    const list = [...past, ...(this.samples.get(key) ?? [])];
+    this.samples.set(key, list.slice(-GRAPH_HISTORY));
+  }
+
   get(key: string): readonly number[] {
     return this.samples.get(key) ?? [];
   }

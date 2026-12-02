@@ -115,6 +115,16 @@ describe("KeyHistory", () => {
     expect(h.get("a")).toHaveLength(4096);
     expect(h.get("a")[0]).toBe(4);
   });
+
+  it("puts a seeded past before the samples taken, within the 4096", () => {
+    const h = new KeyHistory();
+    h.record(["a"], { a: { value: 9 } });
+    h.seed("a", [1, 2, 3]);
+    expect(h.get("a")).toEqual([1, 2, 3, 9]);
+    h.seed("b", Array.from({ length: 5000 }, (_, i) => i));
+    expect(h.get("b")).toHaveLength(4096);
+    expect(h.get("b")[0]).toBe(904);
+  });
 });
 
 describe("fitScale", () => {

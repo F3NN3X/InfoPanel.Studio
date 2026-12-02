@@ -7,6 +7,7 @@ import { Bar as SkinBar, Ring, Spark } from "@/widgets/core/primitives";
 import { useHistory } from "@/widgets/core/layout";
 import { isImageUrl, resolveImageUrl } from "@/lib/image";
 import { sensorAt } from "@/lib/sensors";
+import { seeded, useStudioHistory } from "@/lib/studio-history";
 import { Marquee } from "@/components/ui/marquee";
 import { customClockText } from "@/lib/clock-format";
 import { formatClock } from "@/lib/general";
@@ -241,11 +242,14 @@ function VectorGaugeWidget({ widget, sensor }: { widget: Widget; sensor?: Sensor
 }
 
 function Sparkline({ widget, sensor }: { widget: Widget; sensor?: SensorValue }) {
-  const eased = useHistory(sensor?.value ?? NaN, widget.history ?? 40, 1);
+  const len = widget.history ?? 40;
+  const eased = useHistory(sensor?.value ?? NaN, len, 1);
   // The core seeds a first sample as two points; this panel always drew it as one.
-  const history = eased.length === 2 && eased[0] === eased[1] ? eased.slice(0, 1) : eased;
+  const live = eased.length === 2 && eased[0] === eased[1] ? eased.slice(0, 1) : eased;
+  // The server's recorded past goes before the live samples, so the graph opens drawn; the value shown is only ever live.
+  const history = seeded(useStudioHistory(widget.sensor, len), live, len);
   const sk = usePanelSkin();
-  const last = history[history.length - 1];
+  const last = live[live.length - 1];
   const W = 200;
   const H = 48;
 

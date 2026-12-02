@@ -10,6 +10,7 @@ import { useFound, useStore } from "../store";
 import type { AppInfo } from "../types";
 import { Button } from "@/components/ui/button";
 import { Group, HeroCard, useFlag } from "../ui";
+import { HistoryGroup } from "./history-card";
 
 const ISSUES_URL = "https://github.com/F3NN3X/InfoPanel.Studio/issues/new";
 
@@ -106,6 +107,8 @@ export function AboutSection() {
           ))}
         </div>
       </Group>
+
+      <HistoryGroup />
 
       <div className="flex flex-wrap gap-2">
         <Button onClick={() => go("changelog")}>

@@ -112,6 +112,7 @@ export const SEARCH_INDEX: SearchEntry[] = [
   { row: "logs", label: "Logs", section: "logs" },
   { row: "about-hero", label: "Version", section: "about" },
   { row: "about-files", label: "Data folder", section: "about" },
+  { row: "about-history", label: "Sensor history (clear)", section: "about" },
   { row: "changelog", label: "Changelog", section: "changelog" },
   { row: "releases", label: "All releases on GitHub", section: "changelog" },
 ];

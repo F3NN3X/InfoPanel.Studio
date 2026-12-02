@@ -140,7 +140,7 @@ fn load_history(file: &std::path::Path, now: f64) -> Vec<Value> {
 }
 
 /// The Data API's base URL from the config: its `dataApiUrl` when that is an http(s) URL, else the default.
-fn api_base(config: &Value) -> String {
+pub(crate) fn api_base(config: &Value) -> String {
     let text = match get(config, "dataApiUrl") {
         None | Some(Value::Null) => String::new(),
         v => js::to_property_key(v),
@@ -152,7 +152,7 @@ fn api_base(config: &Value) -> String {
 }
 
 /// `encodeURIComponent`.
-fn encode_component(s: &str) -> String {
+pub(crate) fn encode_component(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
