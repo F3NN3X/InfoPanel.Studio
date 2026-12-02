@@ -25,6 +25,7 @@ const claimedPrefixes = [
   "plugins.InfoPanel.RTSS.",
   "plugins.fps-plugin.",
   "plugins.audio-level-meter.",
+  "plugins.RustPanel.AudioMeter.",
   "plugins.InfoPanel.VBZ.",
   "plugins.bluetooth-battery-plugin.",
   "plugins.InfoPanel.Notifications.",

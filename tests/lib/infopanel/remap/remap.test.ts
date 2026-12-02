@@ -256,3 +256,35 @@ describe("the remap panel's rows", () => {
     expect(candidateReason(g, { key: "k", score: 1, strong: false })).toBe("Similar name");
   });
 });
+
+describe("an imported InfoPanel audio-level-meter reading on Rust Panel's Data API", () => {
+  const RP = "plugins.RustPanel.AudioMeter.";
+  const rust = indexCatalog(
+    buildCatalog({
+      [`${RP}default-output.level`]: { value: 50, unit: "%", name: "Default output · Level", ref: "plugin:/RustPanel.AudioMeter/default-output/level" },
+      [`${RP}default-output.peak-db`]: { value: -20, unit: "dB", name: "Default output · Peak", ref: "plugin:/RustPanel.AudioMeter/default-output/peak-db" },
+      [`${RP}out-1a2b3c4d.left`]: { value: 30, unit: "%", name: "Output · Left channel", ref: "plugin:/RustPanel.AudioMeter/out-1a2b3c4d/left" },
+    }),
+  );
+  const [level, peak, left, other] = groupBindings(
+    parse(
+      item("Sensor", plugin("Level", "/audio-level-meter/default-audio/audio-level")) +
+        item("Sensor", plugin("Peak", "/audio-level-meter/default-audio/peak-level")) +
+        item("Sensor", plugin("Left", "/audio-level-meter/audio-meter-0-0-0-00000000-1a2b3c4d-62a0-43d7-98d5-8b227c5ac3ce/left-channel")) +
+        item("Sensor", plugin("Left", "/audio-level-meter/audio-meter-0-0-0-00000000-ffffffff-62a0-43d7-98d5-8b227c5ac3ce/left-channel")),
+    ),
+  );
+
+  it("maps to the same reading in the same unit, as an exact match", () => {
+    expect(resolveGroup(level, rust, new Map())).toEqual({ key: `${RP}default-output.level`, via: "plugin-key" });
+    expect(resolveGroup(peak, rust, new Map())).toEqual({ key: `${RP}default-output.peak-db`, via: "plugin-key" });
+    expect(resolveGroup(left, rust, new Map())).toEqual({ key: `${RP}out-1a2b3c4d.left`, via: "plugin-key" });
+    expect(statusOf(level, resolveGroup(level, rust, new Map()), new Map())).toBe("exact");
+  });
+
+  it("leaves a device the Data API doesn't have unresolved, and keeps the old key when it is there", () => {
+    expect(resolveGroup(other, rust, new Map())).toBeNull();
+    const both = indexCatalog(buildCatalog({ ...rust.catalog.sensors, "plugins.audio-level-meter.default-audio.audio-level": { value: 9, ref: "plugin:/audio-level-meter/default-audio/audio-level" } }));
+    expect(resolveGroup(level, both, new Map())).toEqual({ key: "plugins.audio-level-meter.default-audio.audio-level", via: "ref" });
+  });
+});

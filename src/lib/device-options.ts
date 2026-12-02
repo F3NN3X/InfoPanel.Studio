@@ -1,4 +1,5 @@
-import { audioIds, deviceLabel, type Flow } from "@/widgets/shared/audio-data";
+import { audioGet, audioIds, audioKey, defaultInputId, defaultOutputId, deviceLabel, type Flow } from "@/widgets/shared/audio-data";
+import { toFlat } from "@/widgets/shared/data-adapter";
 import { detect, diskName, fmtRate, hw, pretty } from "@/widgets/core/data";
 import type { DeviceKind, SensorMap } from "@/modules/types";
 
@@ -43,15 +44,18 @@ export function deviceOptions(kind: DeviceKind, sensors: SensorMap): DeviceOptio
       ];
     case "adapter":
       return [auto, ...slugs(hw(data).adapters)];
-    case "audio":
+    case "audio": {
+      // the containers of whichever audio plugin runs (Rust Panel's AudioMeter or InfoPanel's audio-level-meter)
+      const flat = toFlat(sensors);
       return [
         auto,
-        ...audioIds(data).map((id) => ({
+        ...audioIds(flat).map((id) => ({
           value: id,
-          label: deviceLabel(id, text(sensors, `plugins.audio-level-meter.${id}.device-name`)) || id,
-          flow: text(sensors, `plugins.audio-level-meter.${id}.data-flow`) === "input" ? ("input" as const) : ("output" as const),
+          label: deviceLabel(id, audioGet(flat, id, "name") ?? "") || id,
+          flow: audioGet(flat, id, "flow") === "input" ? ("input" as const) : ("output" as const),
         })),
       ];
+    }
     case "drive": {
       const ids = [...new Set(Object.keys(sensors).map((k) => k.match(DRIVE_NAME)?.[1]).filter((id): id is string => !!id))];
       return [
@@ -92,7 +96,7 @@ function activity(kind: DeviceKind, id: string, sensors: SensorMap): number | un
       return down === undefined && up === undefined ? undefined : (down ?? 0) + (up ?? 0);
     }
     case "audio":
-      return reading(sensors, `plugins.audio-level-meter.${id}.audio-level`);
+      return reading(sensors, audioKey(toFlat(sensors), id, "level"));
     case "drive": {
       const used = reading(sensors, `plugins.drive-info-plugin.${id}.used_space`);
       const total = reading(sensors, `plugins.drive-info-plugin.${id}.total_size`);
@@ -117,7 +121,8 @@ export function deviceReading(kind: DeviceKind, id: string, sensors: SensorMap):
 export function autoDevice(kind: DeviceKind, sensors: SensorMap, flow?: Flow): string | undefined {
   const ids = deviceOptions(kind, sensors).flatMap((o) => (o.value && (!flow || o.flow === flow) ? [o.value] : []));
   if (kind === "audio") {
-    const fallback = flow === "input" ? "default-input" : "default-audio";
+    const flat = toFlat(sensors);
+    const fallback = flow === "input" ? defaultInputId(flat) : defaultOutputId(flat);
     return ids.includes(fallback) ? fallback : ids[0];
   }
   if (kind !== "adapter") return ids[0];

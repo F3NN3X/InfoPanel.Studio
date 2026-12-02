@@ -1,21 +1,26 @@
 // Which AudioMeter plugin container an audio widget reads, and its real spectrum.
 import { useRef } from "react";
-import { parseSpectrum, SPECTRUM_ENTRY } from "@/lib/audio/spectrum";
-import { get, has, num } from "../core/data";
+import { parseSpectrum } from "@/lib/audio/spectrum";
+import { has, num } from "../core/data";
 import type { Data } from "../core/types";
+import { audioGet, defaultOutputId, nativeId, sourceOf } from "./audio-data";
 
-/** The AudioMeter plugin's namespace (`plugins.audio-level-meter.<device>.<entry>`). */
+/**
+ * The AudioMeter plugin's namespace (`plugins.audio-level-meter.<device>.<entry>`): the key a widget opens its fast
+ * stream with. On Rust Panel the stream of its AudioMeter (`plugins.RustPanel.AudioMeter.`) opens beside it
+ * (`useFastSensors`); the readings go through `audio-data.ts`, whichever plugin answers.
+ */
 export const AUDIO = "plugins.audio-level-meter.";
 
 /**
- * The audio-level-meter container to read: unset = `default-audio`; a pinned one while it reports a
- * level; else ("" or a device gone quiet) the loudest live one, so music routed to a virtual or
- * secondary device still drives the visualiser. A level is the `audio-level` entry, or one the
- * plugin names "Level" (`names`).
+ * The audio container to read: unset = the default output; a pinned one (a saved id of either plugin) while it
+ * reports a level; else ("" or a device gone quiet) the loudest live one, so music routed to a virtual or
+ * secondary device still drives the visualiser. A level is the plugin's level entry, or one it names "Level" (`names`).
  */
 export function levelDevice(d: Data, wanted: string | undefined, names?: Record<string, string>): string {
-  if (wanted === undefined) return "default-audio";
-  if (wanted && has(get(d, `${AUDIO}${wanted}.audio-level`))) return wanted;
+  if (wanted === undefined) return defaultOutputId(d);
+  const own = wanted ? nativeId(d, wanted) : undefined;
+  if (own && has(audioGet(d, own, "level"))) return own;
   let best = wanted;
   let top = -Infinity;
   for (const [device, v] of Object.entries(deviceLevels(d, names))) {
@@ -27,13 +32,15 @@ export function levelDevice(d: Data, wanted: string | undefined, names?: Record<
   return best;
 }
 
-/** Each device's level (0–100): its `audio-level` entry, or one the plugin names "Level" (`names`). */
+/** Each device's level (0–100): its level entry, or one the plugin names "Level" (`names`). */
 export function deviceLevels(d: Data, names?: Record<string, string>): Record<string, number> {
   const out: Record<string, number> = {};
+  const { prefix, entries } = sourceOf(d);
+  const levelEntry = `.${entries.level}`;
   for (const key of Object.keys(d)) {
-    if (!key.startsWith(AUDIO) || !(key.endsWith(".audio-level") || names?.[key] === "Level")) continue;
-    const v = num(get(d, key));
-    if (Number.isFinite(v)) out[key.slice(AUDIO.length).split(".")[0]] = v;
+    if (!key.startsWith(prefix) || !(key.endsWith(levelEntry) || names?.[key] === "Level")) continue;
+    const v = num(d[key]);
+    if (Number.isFinite(v)) out[key.slice(prefix.length).split(".")[0]] = v;
   }
   return out;
 }
@@ -75,18 +82,19 @@ export function stickyDevice(levels: Record<string, number>, hold: DeviceHold | 
   return now - hold.since >= SWITCH_MS ? { device: loudest } : hold;
 }
 
-/** The device's spectrum bands (0..1), or null before plugin v1.3.0 / with the spectrum off. */
-export const spectrumOf = (d: Data, device: string): Float32Array | null => parseSpectrum(get(d, `${AUDIO}${device}.${SPECTRUM_ENTRY}`));
+/** The device's spectrum bands (0..1), as many as the plugin sends, or null before plugin v1.3.0 / with the spectrum off / for a device without one. */
+export const spectrumOf = (d: Data, device: string): Float32Array | null => parseSpectrum(audioGet(d, device, "spectrum"));
 
 /**
- * `levelDevice` with a sticky Auto (`stickyDevice`): unset = `default-audio`; a pinned device while it
+ * `levelDevice` with a sticky Auto (`stickyDevice`): unset = the default output; a pinned device while it
  * reports; else ("" or a pinned device gone quiet) Auto, which holds its pick between renders. `among`
  * limits Auto to those containers: the loudest of the devices a widget has picked.
  */
 export function useLevelDevice(d: Data, wanted: string | undefined, names?: Record<string, string>, among?: readonly string[]): string {
   const hold = useRef<DeviceHold | null>(null);
-  if (wanted === undefined) return "default-audio";
-  if (wanted && has(get(d, `${AUDIO}${wanted}.audio-level`))) return wanted;
+  if (wanted === undefined) return defaultOutputId(d);
+  const own = wanted ? nativeId(d, wanted) : undefined;
+  if (own && has(audioGet(d, own, "level"))) return own;
   const levels = Object.entries(deviceLevels(d, names)).filter(([id]) => !among || among.includes(id));
   hold.current = stickyDevice(Object.fromEntries(levels), hold.current, performance.now());
   return hold.current.device || wanted;

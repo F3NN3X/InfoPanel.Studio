@@ -9,6 +9,8 @@
  * GPU figures, InfoPanel's lack of a 0.1% low) comes from another plugin that is live. Every widget, preset and import goes through this table; no one keeps key strings.
  */
 
+import type { StandInPair } from "./stand-ins.ts";
+
 export type FpsRole =
   | "fps"
   | "frametime"
@@ -209,3 +211,6 @@ export function withFpsStandIns(prefixes: string[], rustPanel: boolean): string[
   const bound = rustPanel && namesOldFpsKey(prefixes);
   return bound && !prefixes.includes(PRIMARY.prefix) ? [...prefixes, PRIMARY.prefix] : prefixes;
 }
+
+/** The pair for the stand-in mechanism (`stand-ins.ts`): InfoPanel's RTSS and PresentMon keys read Rust Panel's RTSS when it runs alone. */
+export const FPS_PAIR: StandInPair = { from: FPS_SOURCES.slice(1).map((s) => s.prefix), to: PRIMARY.prefix, map: (key) => fpsStandIn(key) };

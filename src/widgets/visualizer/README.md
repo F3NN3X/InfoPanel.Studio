@@ -9,7 +9,7 @@ scrolling view, at up to 60 fps. A dense view only; small zones keep the visuali
 
 ## Data it needs
 
-The audio level meter plugin's spectrum, `plugins.audio-level-meter.*` (read, not owned). It draws the loudest device unless
+The audio level meter plugin's spectrum, `plugins.audio-level-meter.*` (read, not owned), or Rust Panel's AudioMeter, `plugins.RustPanel.AudioMeter.*`, with as many bands as it sends. It draws the loudest device unless
 **Audio devices** picks some.
 
 ## Options

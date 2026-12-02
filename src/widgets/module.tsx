@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, type ComponentType } from "react";
 import { compactOf } from "@/modules/setting-readers";
 import { STANDARD_SETTINGS } from "@/modules/standard-settings";
 import { withHwinfoAliases } from "@/lib/hwinfo-aliases";
+import { standInPrefixes } from "@/lib/stand-ins";
 import { usePack } from "@/looks/pack";
 import { motionKnobsOf } from "@/looks/motion";
 import { slotsWithDecor } from "@/looks/pack-frame";
@@ -77,10 +78,15 @@ export function withSkinSurface(look: ModuleSettings, saved: ModuleSettings | un
 const sensorless = new Set<string>();
 export const SENSORLESS: ReadonlySet<string> = sensorless;
 
-/** Whether the map holds a key under any prefix (`null`: any key; `[]`, a zone that reads no key: yes). */
+/**
+ * Whether the map holds a key under any prefix (`null`: any key; `[]`, a zone that reads no key: yes). A prefix of an old
+ * plugin also counts the plugin that stands in for it on Rust Panel (`stand-ins.ts`), so a widget reading the old keys has data there.
+ */
 function hasKeys(sensors: SensorMap, prefixes: readonly string[] | null): boolean {
   const keys = Object.keys(sensors);
-  return prefixes === null ? keys.length > 0 : prefixes.length === 0 || keys.some((k) => prefixes.some((p) => k.startsWith(p)));
+  if (prefixes === null) return keys.length > 0;
+  const wanted = prefixes.flatMap(standInPrefixes);
+  return wanted.length === 0 || keys.some((k) => wanted.some((p) => k.startsWith(p)));
 }
 
 /** Whether two looks hold the same values (shallow: a stored array keeps its identity while the saved values do). */

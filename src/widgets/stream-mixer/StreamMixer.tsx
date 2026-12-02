@@ -7,7 +7,7 @@ import { packMarks } from "../core/t3-tokens";
 import type { MixerLook } from "../core/mixer-look";
 import { useDeviceLevel } from "../core/level-source";
 import { MixerViewBody, PERCENT, fitMixer, toneOf, type StripChannel } from "../core/mixer-views";
-import { audioIds } from "../shared/audio-data";
+import { nativeId } from "../shared/audio-data";
 import { allChannels, iconOf, pickChannels, type AudioSource, type MixChannel } from "./channels";
 
 /** The master channel's colour: near white on a dark card, `--w-master` (light and theme cards) otherwise. */
@@ -71,7 +71,7 @@ export default function StreamMixer(p: StreamMixerProps) {
   // a Wave Link channel's or mix's meter, or the level-meter plugin's for the default output and input; an app has none (its meter
   // stays at silence).
   const look = p.mixerLook;
-  const deviceOf = (container: string) => () => useDeviceLevel((d) => (audioIds(d).includes(container) ? container : undefined));
+  const deviceOf = (container: string) => () => useDeviceLevel((d) => nativeId(d, container));
   const levelHookOf = (c: MixChannel): StripChannel["useLevel"] => {
     const r = c.route;
     if (r.t === "wl-channel") return () => useWavelinkMeter(meterKey.channel(r.id));

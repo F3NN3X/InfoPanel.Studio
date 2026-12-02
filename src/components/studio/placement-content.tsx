@@ -8,6 +8,7 @@ import { PlacementKeysContext } from "@/components/rail-host";
 import type { SensorValue } from "@/hooks/useSensors";
 import { useSensors } from "@/hooks/useSensors";
 import { AUDIO_PREFIX } from "@/lib/sensor-stream";
+import { standInPrefixes } from "@/lib/stand-ins";
 import { isServerOwned } from "@/lib/sensor-store";
 import { PanelView } from "@/components/widgets/PanelView";
 import type { PanelSelection } from "@/components/widgets/panel-parts";
@@ -82,7 +83,7 @@ const boundKeys = (p: Placement): string[] =>
 export function quietPrefix(p: Placement): string | undefined {
   const mod = moduleOf(p.module);
   if (!mod || placementReads(mod, p.settings) !== null) return undefined;
-  return boundKeys(p).some((k) => k.startsWith(AUDIO_PREFIX) || AUDIO_PREFIX.startsWith(k)) ? undefined : AUDIO_PREFIX;
+  return boundKeys(p).some((k) => standInPrefixes(AUDIO_PREFIX).some((a) => k.startsWith(a) || a.startsWith(k))) ? undefined : AUDIO_PREFIX;
 }
 
 /**

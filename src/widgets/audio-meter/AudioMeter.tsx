@@ -3,7 +3,7 @@ import { useFastSensors } from "@/hooks/useSensors";
 import { AUDIO } from "../shared/audio-device";
 import { seriesColour, Metric, Stat, Widget, roomy, useFitRows, shell, fmt, Num, Spark, LedLadder, slideX, STATE, STATUS_INK, meterColour, hue, useHistory, useMeterBallistics, clamp, type BallisticsPreset, type ShellProps } from "../kit";
 import { packMarks } from "../core/t3-tokens";
-import { audioIdsIn, pickedIds, readDevice, type AudioDevice, type FlowFilter } from "../shared/audio-data";
+import { audioIdsIn, audioKey, defaultInputId, defaultOutputId, pickedIds, readDevice, type AudioDevice, type FlowFilter } from "../shared/audio-data";
 import { meta, AUDIO_WARN_DB, AUDIO_HOT_DB } from "./meta";
 
 export { meta, AUDIO_WARN_DB, AUDIO_HOT_DB };
@@ -38,7 +38,7 @@ function Vu({ v, label, color, hot }: { v: number; label: string; color: string;
 
 export interface AudioMeterProps extends ShellProps {
   look?: ModuleSettings;
-  /** container id, default "default-audio" */
+  /** container id (either plugin's), default the default output */
   device?: string;
   /** Bridge only: the devices with a column, container ids; default all. */
   devices?: string[];
@@ -81,7 +81,7 @@ export default function AudioMeter(p: AudioMeterProps) {
   const all = audioIdsIn(d, p.flow ?? "all");
   const bridge = p.mode === "bridge";
   // Auto: the default device of the flow shown (the default input for Inputs), else the first
-  const auto = p.flow === "input" ? "default-input" : "default-audio";
+  const auto = p.flow === "input" ? defaultInputId(d) : defaultOutputId(d);
   const one = readDevice(d, p.device ?? (all.includes(auto) ? auto : all[0] ?? ""));
   const lH = useHistory(one.l, 72, 0.6);
   const rH = useHistory(one.r, 72, 0.6);
@@ -305,7 +305,7 @@ export default function AudioMeter(p: AudioMeterProps) {
                       </div>
                     ) : (
                       <div className="flex h-full flex-1">
-                        <LedLadder ipKey={`plugins.audio-level-meter.${one.id}.${c === "L" ? "left" : "right"}-channel`} zones={zones} value={v} n={p.segments ?? (size === "sm" ? 20 : 32)} color={lc} hotColor={hc} hold={marker} />
+                        <LedLadder ipKey={audioKey(d, one.id, c === "L" ? "left" : "right")} zones={zones} value={v} n={p.segments ?? (size === "sm" ? 20 : 32)} color={lc} hotColor={hc} hold={marker} />
                       </div>
                     )}
                   </div>

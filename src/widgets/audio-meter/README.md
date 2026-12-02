@@ -13,7 +13,7 @@ their own.
 The audio level meter plugin, `plugins.audio-level-meter.*` (it owns the prefix), grouped by container (device): the entries
 are found by their key suffix (`audio-level`, `peak-level`, `rms-level`, `left-channel`, `right-channel`, `device-name`),
 and the legacy plain names (`Level`, `Peak`, ...) are the fallback. The `default-audio` container is labelled "Default
-device". Volume and mute come from the volume plugin when shown.
+device". Volume and mute come from the volume plugin when shown. Rust Panel's AudioMeter plugin, `plugins.RustPanel.AudioMeter.*`, is read the same way (`default-output`, `out-<id>`, `in-<id>`; `peak-db`, `rms-db`, `peak-hold-db`, `left`, `right`, `level`): a card reads one plugin, Rust Panel's first, and a device picked against the other plugin is found by its device ID.
 
 ## Options
 

@@ -2,6 +2,7 @@ import type { ApiHwinfoDevice, ApiSources } from "@/lib/catalog";
 import type { SensorMap } from "@/modules/types";
 import { YR_FORECAST_KEY, YR_FORECAST_RE } from "@/lib/sensors";
 import { fixUnit } from "@/lib/infopanel/sensors";
+import { isDefaultOutput } from "@/lib/audio-sources";
 
 /**
  * The studio's view of "sources": every plugin the Data API exposes with
@@ -83,10 +84,8 @@ function pluginGroups(sources: ApiSources | null, sensors: SensorMap): PluginGro
           };
         }),
       }))
-      // The audio meter's "default device" container leads its list.
-      .sort((a, b) =>
-        a.id === "default-audio" ? -1 : b.id === "default-audio" ? 1 : byLabel(a, b)
-      ),
+      // The audio meter's "default device" container (either plugin's) leads its list.
+      .sort((a, b) => (isDefaultOutput(a.id) ? -1 : isDefaultOutput(b.id) ? 1 : byLabel(a, b))),
   }));
 }
 

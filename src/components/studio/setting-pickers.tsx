@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { meterKey, useWavelinkState } from "@/lib/wavelink";
 import { batteryDevices, batteryDeviceOptions, filterDevices, splitIds } from "@/widgets/device-batteries/devices";
 import { toFlat } from "@/widgets/shared/data-adapter";
-import { shortName } from "@/widgets/shared/audio-data";
+import { audioGet, shortName } from "@/widgets/shared/audio-data";
 import { allChannels } from "@/widgets/stream-mixer/channels";
 import type { DeviceKind, ModuleSetting, ModuleSettings, ModuleSettingValue } from "@/modules/types";
 import { ChipsField } from "./alerts-fields";
@@ -303,7 +303,7 @@ export function DevicePicker({ def, kind, value, onChange, lead, hint, flow }: P
   const now = live.some((o) => o.value === auto) ? auto : undefined;
   // a default-device container is named for the device it follows right now
   const nowName = (id: string) =>
-    (id.startsWith("default-") && shortName(String(sensors[`plugins.audio-level-meter.${id}.device-name`]?.text ?? ""))) || labelOf(id);
+    (id.startsWith("default-") && shortName(audioGet(toFlat(sensors), id, "name") ?? "")) || labelOf(id);
   const ruleText = kind === "audio" && shown === "input" ? "Default input" : AUTO_RULES[kind];
   const rule = `${ruleText}${now ? ` · now ${nowName(now)}` : ""}`;
   return (
