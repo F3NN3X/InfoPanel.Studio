@@ -359,7 +359,10 @@
       "summary": "The media keys a touch action presses (pinned layer P6): POST /api/media/act on the server (SendInput of play/pause, next and previous) and its client.",
       "paths": [
         "src-tauri/crates/ips-server/src/media.rs",
+        "src-tauri/crates/ips-server/src/media_session.rs",
+        "src-tauri/crates/ips-server/src/media_session_tests.rs",
         "src-tauri/crates/ips-server/tests/routes_media_keys.rs",
+        "src-tauri/crates/ips-server/tests/routes_media_session.rs",
         "src/lib/media-control.ts"
       ],
       "tests": ["tests/lib/media-control.test.ts", "tests/e2e/request-guard.spec.ts"],

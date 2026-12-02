@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { ON_ART } from "@/looks/contract";
 import { makeSurfacePalette, type ModernStyle } from "@/looks/materials";
 import type { ModuleSettings } from "@/modules/types";
@@ -77,7 +77,15 @@ const artPx = (size: string, w: number, h: number): number => (size === "sm" ? 5
 
 export default function NowPlaying(p: NowPlayingProps) {
   const d = p.data;
-  const m = trackOf(d, p.source);
+  const [now, setNow] = useState(() => Date.now());
+  const m = trackOf(d, p.source, now);
+  // Windows reports the position when it changes, so while it plays the widget moves it on itself
+  const ticking = m.native === true && m.playing;
+  useEffect(() => {
+    if (!ticking) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [ticking]);
   const pct = m.progress > 1 ? m.progress : m.progress * 100;
   const cover = widgetImage(m.art);
   const art = p.showArt !== false;

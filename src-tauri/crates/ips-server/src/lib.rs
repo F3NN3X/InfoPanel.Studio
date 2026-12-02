@@ -50,6 +50,7 @@ pub mod library;
 pub mod locale;
 pub mod marketplace;
 pub mod media;
+pub mod media_session;
 pub mod obs;
 pub mod obs_control;
 pub mod pack_revocation;
@@ -242,6 +243,8 @@ pub struct App {
     me: std::sync::OnceLock<std::sync::Weak<App>>,
     pub weather: Arc<Weather>,
     pub ping: Arc<Ping>,
+    /// What Windows says is playing (media_session.rs).
+    pub media_session: Arc<media_session::MediaSession>,
     /// Device batteries (the ported batterymon core; Windows-only, off by default).
     pub devices: Arc<Devices>,
     pub canvases: Arc<CanvasStore>,
@@ -425,6 +428,9 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
         move || ping.reconfigure()
     });
     ping.start(&shutdown);
+    // Now playing from Windows' media controls; a server bound with `bind_with_home` (a test) never reads this PC's session.
+    let media_session = media_session::MediaSession::new(media_session::MediaSession::enabled_from_env());
+    media_session.start(live_audio, &shutdown);
     // Device batteries: the ported batterymon core polls wireless peripherals. The task always runs; it polls while
     // the integrations' `peripherals.enabled` is on (read live, so a save takes effect without a restart) and
     // DEVICE_BATTERIES does not force the source off. A server bound with `bind_with_home` (a test) never polls this
@@ -478,6 +484,7 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
         me: std::sync::OnceLock::new(),
         weather,
         ping,
+        media_session,
         devices,
         canvases,
         library,
@@ -603,6 +610,7 @@ async fn route(app: &App, mut req: Req) -> Result<Response<Body>, String> {
         "/api/audio/act" => audio::handle_act(app, req).await.map_err(io),
         "/api/obs/act" => obs_control::handle_act(app, req).await.map_err(io),
         "/api/media/act" => media::handle_act(app, req).await.map_err(io),
+        "/api/media/art" => Ok(media::handle_art(app, &req)),
         p if is_family(p, "/api/actions") => actions::handle(app, req).await.map_err(io),
         "/api/streamdeck" => Ok(streamdeck::routes::handle_state(app, &req)),
         "/api/streamdeck/icon" => Ok(streamdeck::routes::handle_icon(app, &req)),

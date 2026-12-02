@@ -35,6 +35,7 @@ pub fn stream_for(app: &App, req: &Req) -> Option<Response<Body>> {
         "/events/chat" => crate::twitch::routes::handle_chat_events(app),
         "/events/touch" => crate::touch_hub::handle_events(app, req),
         "/events/weather" => crate::weather::handle_events(app, req),
+        "/events/media" => crate::media_session::handle_events(app, req),
         "/events/ping" => crate::ping::handle_events(app, req),
         "/events/devices" => crate::devices::handle_events(app, req),
         _ => return None,

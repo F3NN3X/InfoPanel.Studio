@@ -11,7 +11,44 @@ export interface Track {
   playing: boolean;
   art: string;
   app: string;
+  /** Windows' own session: `progress` and the times are worked out for the instant asked, so the widget keeps ticking while it plays. */
+  native?: boolean;
 }
+
+/** `m:ss` (`h:mm:ss` from an hour) of a length in ms. */
+export const clock = (ms: number): string => {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const s = String(total % 60).padStart(2, "0");
+  const m = Math.floor(total / 60);
+  return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}:${s}` : `${m}:${s}`;
+};
+
+/**
+ * What Windows reports as playing (the server's `media.*`, ips-server media_session.rs), or undefined when it reports no session.
+ * A player gives the position once, when it changes; while it plays the time since it was sampled is added, so `now` (ms) decides.
+ */
+export const nativeTrack = (d: Data, now: number): Track | undefined => {
+  const status = get(d, "media.status");
+  if (!status) return undefined;
+  const playing = status === "playing";
+  const duration = num(get(d, "media.duration"));
+  const at = num(get(d, "media.position-at"));
+  const hasPosition = get(d, "media.position") !== "";
+  const position = hasPosition ? Math.max(0, Math.min(duration > 0 ? duration : Infinity, num(get(d, "media.position")) + (playing && at > 0 ? Math.max(0, now - at) : 0))) : 0;
+  const timed = hasPosition && duration > 0;
+  return {
+    track: get(d, "media.title"),
+    artist: get(d, "media.artist"),
+    album: get(d, "media.album"),
+    elapsed: timed ? clock(position) : undefined,
+    remaining: timed ? clock(duration - position) : undefined,
+    progress: timed ? position / duration : 0,
+    playing,
+    art: get(d, "media.art"),
+    app: get(d, "media.app") || "Windows",
+    native: true,
+  };
+};
 
 /** Where the track comes from: Auto, the media plugin, the Spotify plugin, or values pushed to `spotify.*`. */
 export type TrackSource = "auto" | "media" | "spotify" | "pushed";
@@ -34,8 +71,12 @@ const SOURCES: Record<string, (d: Data) => Track> = {
   },
 };
 
-/** The track of the chosen source; Auto takes Spotify unless its plugin reports idle. */
-export const trackOf = (d: Data, source: TrackSource | undefined): Track => {
+/** The track of the chosen source: Windows' own session when it reports one (Auto and Windows), else the plugins; Auto takes Spotify unless its plugin reports idle. */
+export const trackOf = (d: Data, source: TrackSource | undefined, now: number = Date.now()): Track => {
+  if (!source || source === "auto" || source === "media") {
+    const native = nativeTrack(d, now);
+    if (native) return native;
+  }
   const src = source && source !== "auto" ? source : /idle/i.test(get(d, "plugins.spotify-plugin.spotify.current-track")) ? "media" : "spotify";
   return (SOURCES[src] ?? SOURCES.media)(d);
 };

@@ -24,6 +24,7 @@
     ]
   },
   "reads": [
+    "media.",
     "plugins.media-plugin.",
     "plugins.spotify-plugin.",
     "spotify."
