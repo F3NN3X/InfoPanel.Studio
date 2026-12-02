@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ON_ART } from "@/looks/contract";
 import { makeSurfacePalette, type ModernStyle } from "@/looks/materials";
 import type { ModuleSettings } from "@/modules/types";
@@ -10,7 +10,7 @@ import { AUDIO, levelDevice, useLevelDevice } from "../shared/audio-device";
 import { audioIdsIn, pickedIds, type FlowFilter } from "../shared/audio-data";
 import { useFastSensors } from "@/hooks/useSensors";
 import { meta } from "./meta";
-import { trackOf, type Track, type TrackSource } from "./track";
+import { heldFor, trackOf, type Arrival, type Track, type TrackSource } from "./track";
 
 export { meta, trackOf, type Track };
 
@@ -77,7 +77,20 @@ const artPx = (size: string, w: number, h: number): number => (size === "sm" ? 5
 
 export default function NowPlaying(p: NowPlayingProps) {
   const d = p.data;
-  const m = trackOf(d, p.source);
+  const [, tick] = useState(0);
+  // the position counts on from when this page received it, by its own clock (read afresh on every render, so a pause's wait
+  // is never counted): the server's clock is never compared with it
+  const arrival = useRef<Arrival | undefined>(undefined);
+  const held = heldFor(arrival.current, d, Date.now());
+  arrival.current = held.arrival;
+  const m = trackOf(d, p.source, held.since);
+  // Windows reports the position when it changes, so while it plays the widget redraws each second to move it on itself
+  const ticking = m.native === true && m.playing;
+  useEffect(() => {
+    if (!ticking) return;
+    const id = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(id);
+  }, [ticking]);
   const pct = m.progress > 1 ? m.progress : m.progress * 100;
   const cover = widgetImage(m.art);
   const art = p.showArt !== false;

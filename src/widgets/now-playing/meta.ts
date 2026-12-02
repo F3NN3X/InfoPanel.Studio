@@ -6,7 +6,7 @@ export const meta: WidgetMeta = {
   name: "Now Playing",
   category: "Media",
   icon: "music_note",
-  prefixes: ["plugins.media-plugin.", "plugins.spotify-plugin.", "spotify."],
+  prefixes: ["media.", "plugins.media-plugin.", "plugins.spotify-plugin.", "spotify."],
   defaultSize: [3, 1],
   minSize: [1, 1],
   blurb: "Track, artist and cover art",

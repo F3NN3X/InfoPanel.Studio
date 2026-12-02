@@ -2,12 +2,18 @@
 // that media key on this PC, as a keyboard's would, so whatever player Windows routes media keys to answers. It is the
 // touch actions' `media` op, guarded as the audio and OBS writes are: another machine only with remote editing on, the
 // control header, JSON. No other key can be named, and nothing else is read or sent. Elsewhere than Windows it answers 503.
+//
+// GET /api/media/art?t=<token> serves the cover of what Windows says is playing (media_session.rs): the bytes as the player gave
+// them, their image type read from the bytes themselves (never an SVG, which could carry script on this origin), `nosniff`, and
+// 404 when nothing is playing, there is no cover, or the token is missing or of an earlier track's (the reading `media.art`
+// carries the current one, so a page never asks for a stale cover on purpose).
 
 use axum::body::Body;
-use axum::http::{Method, Response};
+use axum::http::{HeaderValue, Method, Response};
 use serde_json::Value;
 
 use crate::http::{self, Req};
+use crate::media_session::Art;
 use crate::request_guard::control_write_refusal;
 use crate::App;
 
@@ -60,6 +66,32 @@ fn press(_key: MediaKey) -> bool {
     false
 }
 
+/// The MIME type of a cover's bytes: a raster image type by its signature, None for anything else (an SVG included).
+pub fn art_type(bytes: &[u8]) -> Option<&'static str> {
+    crate::asset_types::sniff_type(bytes).filter(|t| t.kind == "image" && t.ext != "svg").map(|t| t.mime)
+}
+
+/// GET /api/media/art.
+pub fn handle_art(app: &App, req: &Req) -> Response<Body> {
+    if req.method != Method::GET {
+        return http::empty(405);
+    }
+    art_response(app.media_session.art(), req.query("t").as_deref())
+}
+
+/// The cover `art` as the answer to a request carrying `token`: only the current cover's own token gets it (and may be kept
+/// for an hour, the token being new for every cover); no token, another one or no cover is a 404, which `http::empty` sends
+/// `no-store`.
+fn art_response(art: Option<Art>, token: Option<&str>) -> Response<Body> {
+    let Some(art) = art.filter(|a| token == Some(a.token.as_str())) else { return http::empty(404) };
+    let Some(mime) = art_type(&art.bytes) else { return http::empty(404) };
+    let mut response = http::send(200, art.bytes, mime);
+    let headers = response.headers_mut();
+    headers.insert("X-Content-Type-Options", HeaderValue::from_static("nosniff"));
+    headers.insert("Cache-Control", HeaderValue::from_static("private, max-age=3600"));
+    response
+}
+
 /// POST /api/media/act.
 pub async fn handle_act(app: &App, mut req: Req) -> std::io::Result<Response<Body>> {
     if req.method != Method::POST {
@@ -85,6 +117,37 @@ pub async fn handle_act(app: &App, mut req: Req) -> std::io::Result<Response<Bod
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cover_is_a_raster_image_by_its_bytes_or_nothing() {
+        assert_eq!(art_type(&[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]), Some("image/png"));
+        assert_eq!(art_type(&[0xff, 0xd8, 0xff, 0xe0, 0, 0]), Some("image/jpeg"));
+        assert_eq!(art_type(b"GIF89a\x01\x00"), Some("image/gif"));
+        assert_eq!(art_type(br#"<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>"#), None);
+        assert_eq!(art_type(b"<html>not an image</html>"), None);
+        assert_eq!(art_type(b""), None);
+    }
+
+    fn art(bytes: &[u8]) -> Art {
+        Art { token: "1f".into(), bytes: axum::body::Bytes::copy_from_slice(bytes), hash: 0 }
+    }
+
+    #[test]
+    fn a_cover_is_served_to_its_own_token_only() {
+        let png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0];
+        let ok = art_response(Some(art(&png)), Some("1f"));
+        assert_eq!(ok.status(), 200);
+        assert_eq!(ok.headers()["content-type"], "image/png");
+        assert_eq!(ok.headers()["x-content-type-options"], "nosniff");
+        assert_eq!(ok.headers()["cache-control"], "private, max-age=3600");
+        for (held, token) in
+            [(Some(art(&png)), None), (Some(art(&png)), Some("2e")), (None, Some("1f")), (Some(art(b"<svg/>")), Some("1f"))]
+        {
+            let refused = art_response(held, token);
+            assert_eq!(refused.status(), 404);
+            assert_eq!(refused.headers()["cache-control"], "no-store");
+        }
+    }
 
     #[test]
     fn reads_the_three_keys_and_nothing_else() {

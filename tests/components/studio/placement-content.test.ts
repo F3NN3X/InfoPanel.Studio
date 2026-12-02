@@ -15,6 +15,7 @@ describe("placementPrefixes", () => {
   it("reads a module's owned and read prefixes", () => {
     expect(placementPrefixes(place({ module: "Departures" }))).toEqual(["plugins.InfoPanel.VBZ."]);
     expect(placementPrefixes(place({ module: "NowPlaying" }))).toEqual([
+      "media.",
       "plugins.media-plugin.",
       "plugins.spotify-plugin.",
       "spotify.",
