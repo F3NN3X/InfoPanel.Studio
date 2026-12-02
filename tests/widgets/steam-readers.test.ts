@@ -37,14 +37,13 @@ describe("the Steam widgets", () => {
   });
 
   it.each(["SteamProfile", "SteamGame", "Achievements"])("%s prefers the server's readings and falls back to the plugin's", (id) => {
-    const status = (s: string): SensorMap => ({ "steam.status": { text: s, unit: "" } });
-    const native = text(id, { ...both("plugins.InfoPanel.SteamAPI.", "Plugin"), ...both("steam.", "Native"), ...status("ok") });
+    const native = text(id, { ...both("plugins.InfoPanel.SteamAPI.", "Plugin"), ...both("steam.", "Native"), "steam.status": { text: "error", unit: "" } });
+    // the server holds a profile: its readings, whatever its last status
     expect(native).toContain("Native");
     expect(native).not.toContain("Plugin");
     expect(text(id, both("plugins.InfoPanel.SteamAPI.", "Plugin"))).toContain("Plugin");
-    // a refused key: what the server still holds is not shown, the plugin's is
-    const refused = text(id, { ...both("plugins.InfoPanel.SteamAPI.", "Plugin"), ...both("steam.", "Native"), ...status("error") });
+    // a refused key clears what it held: the status alone, so the plugin's show
+    const refused = text(id, { ...both("plugins.InfoPanel.SteamAPI.", "Plugin"), "steam.status": { text: "error", unit: "" } });
     expect(refused).toContain("Plugin");
-    expect(refused).not.toContain("Native");
   });
 });

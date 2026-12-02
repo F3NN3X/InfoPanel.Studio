@@ -34,6 +34,8 @@ describe("the Steam client calls", () => {
 
   it("reads the state and the detected accounts tolerantly", async () => {
     expect(steamStatusOf({ status: "ok", connected: true, private: ["games", 3], player: "Gabe", polling: true, error: null })).toEqual({ connected: true, status: "ok", error: null, private: ["games"], player: "Gabe", polling: true });
+    // what a LAN device gets: no name, no error
+    expect(steamStatusOf({ status: "error", connected: true, private: [], polling: true })).toMatchObject({ status: "error", error: null, player: null });
     expect(steamStatusOf({ obs: {} })).toBeNull();
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ installed: true, accounts: [{ steamId: "76561197960287930", personaName: "Gabe", active: true }, { steamId: "x" }] }) })));
     expect(await fetchSteamAccounts()).toEqual([{ steamId: "76561197960287930", personaName: "Gabe", active: true }]);

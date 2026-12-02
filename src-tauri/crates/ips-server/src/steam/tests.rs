@@ -587,7 +587,8 @@ async fn a_refused_key_is_an_error_asked_about_again_on_the_backoff_and_clears_w
     let before = f.hits().len();
     round(&s, now + 3_000).await;
     assert_eq!(text_of(&s, "status"), "error");
-    assert!(text_of(&s, "error").contains("refused the Web API key"));
+    assert!(s.status(true)["error"].as_str().is_some_and(|e| e.contains("refused the Web API key")));
+    assert!(!s.readings().contains_key("steam.error"), "the words stay off the stream every LAN device reads");
     assert!(!s.readings().keys().any(|k| k.contains("SteamAPI-")), "nothing read with the refused key is shown");
     assert_eq!(f.hits().len(), before + 1, "every group stopped");
     for (t, calls) in [(3_000 + 29_000, 1), (3_000 + 30_000, 2), (3_000 + 30_000 + 59_000, 2), (3_000 + 30_000 + 60_000, 3)] {
@@ -981,4 +982,58 @@ async fn the_account_and_the_last_error_are_said_only_to_this_computer() {
     let here = s.status(true);
     assert_eq!(here["steamId"], ME);
     assert!(here["error"].as_str().is_some_and(|e| e.contains("refused")));
+}
+
+#[tokio::test]
+async fn a_key_refused_in_the_middle_of_a_round_stops_it_and_nothing_fills_in_again() {
+    let summaries = Arc::new(AtomicUsize::new(0));
+    let n = Arc::clone(&summaries);
+    let base = public(Arc::new(Mutex::new(None)));
+    let f = fake(Arc::new(move |line: &str, body: &str| {
+        if line.contains("GetFriendList") {
+            let friends: Vec<Value> = (0..500_u64).map(|i| json!({ "steamid": (76_561_197_960_300_000 + i).to_string() })).collect();
+            return (200, json!({ "friendslist": { "friends": friends } }).to_string());
+        }
+        // the player's first summary answers, the next one (between the friends' calls) is refused
+        if line.contains(&format!("steamids={ME}&")) && n.fetch_add(1, Ordering::SeqCst) > 0 {
+            return (403, "{}".into());
+        }
+        base(line, body)
+    }))
+    .await;
+    let s = Steam::new(Options { spacing: Duration::from_millis(700), ..options_on(&f) });
+    let now = now_ms();
+    s.refresh(now).await;
+    s.poll_player(&creds(), now).await;
+    s.poll_social(&creds(), now).await;
+    s.publish(now).await;
+    assert_eq!(summaries.load(Ordering::SeqCst), 2, "refused between the friends' calls");
+    assert!(f.count("GetPlayerSummaries") < 2 + 5, "the friends' calls after the refusal never went");
+    assert!(!s.readings().keys().any(|k| k.contains("SteamAPI-")), "{:?}", s.readings().keys().collect::<Vec<_>>());
+    assert_eq!(text_of(&s, "status"), "error");
+    // a lookup with another key still goes
+    assert_eq!(s.resolve("gaben", Some("FEDCBA9876543210FEDCBA9876543210")).await.unwrap_err().0, 502, "asked, and the fake has no answer");
+    assert_eq!(f.count("ResolveVanityURL"), 1);
+}
+
+#[tokio::test]
+async fn one_odd_answer_after_good_ones_keeps_what_is_held_on_the_stream() {
+    let odd = Arc::new(AtomicBool::new(false));
+    let o = Arc::clone(&odd);
+    let base = public(Arc::new(Mutex::new(Some((570, "Dota 2")))));
+    let f = fake(Arc::new(move |line: &str, body: &str| {
+        if o.load(Ordering::SeqCst) && line.contains(&format!("steamids={ME}&")) {
+            return (404, "{}".into());
+        }
+        base(line, body)
+    }))
+    .await;
+    let s = source(&f, None, on(), on());
+    let now = now_ms();
+    round(&s, now).await;
+    odd.store(true, Ordering::SeqCst);
+    round(&s, now + 3_000).await;
+    assert_eq!(text_of(&s, "status"), "error");
+    assert_eq!(text_of(&s, "SteamAPI-Profile.player-name"), "Player One", "the widgets keep Studio's readings");
+    assert!(!s.readings().contains_key("steam.error"));
 }

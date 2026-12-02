@@ -209,6 +209,8 @@ impl Gate {
 pub enum CallError {
     /// Backing off (a 429, a 5xx, no answer): the readings held stay.
     Limited(String),
+    /// Steam refused the key: the round stops, so nothing fills in again what the refusal cleared.
+    Refused,
 }
 
 /// The groups, in the order a tie is broken.
@@ -435,8 +437,8 @@ impl Steam {
         Duration::ZERO
     }
 
-    /// One call to the Web API: in the slot it books, unless the queue is backing off by then. Any status but a 429 or a 5xx
-    /// is the caller's to read, with the answer's JSON (null when it is not JSON). `method` names it in an error; the URL never
+    /// One call to the Web API: in the slot it books, unless the queue is backing off by then or the key was refused (any
+    /// call but one carrying another key, a lookup's). Any status but a 429 or a 5xx is the caller's to read, with the answer's JSON (null when it is not JSON). `method` names it in an error; the URL never
     /// does. `now` is when the caller began; the time spent waiting and asking is added to it.
     async fn call(&self, method: &str, path: &str, query: &[(&str, &str)], now: i64) -> Result<(u16, Value), CallError> {
         let began = tokio::time::Instant::now();
@@ -444,7 +446,12 @@ impl Steam {
         tokio::time::sleep_until(slot).await;
         {
             let mut st = lock(&self.state);
-            if st.gate.blocked_until > now + began.elapsed().as_millis() as i64 {
+            let at = now + began.elapsed().as_millis() as i64;
+            let other_key = query.iter().any(|(k, v)| *k == "key" && st.creds.as_ref().is_none_or(|c| c.key != *v));
+            if st.gate.refused_until > at && !other_key {
+                return Err(CallError::Refused);
+            }
+            if st.gate.blocked_until > at {
                 return Err(CallError::Limited(format!("{method}: waiting after Steam asked to slow down")));
             }
             st.calls += 1;
@@ -475,6 +482,13 @@ impl Steam {
                 st.gate.refused(now, None);
                 Err(CallError::Limited(format!("{method}: {message}")))
             }
+        }
+    }
+
+    /// A call that went unanswered: backing off is the status; a refused key has said so already.
+    fn failed(&self, e: CallError) {
+        if let CallError::Limited(why) = e {
+            self.report("limited", Some(why));
         }
     }
 
@@ -512,7 +526,7 @@ impl Steam {
         lock(&self.state).due_in(Group::Player, now + PLAYER_EVERY);
         let query = [("key", creds.key.as_str()), ("steamids", creds.steam_id.as_str())];
         let refusal = match self.call("GetPlayerSummaries", "ISteamUser/GetPlayerSummaries/v2/", &query, now).await {
-            Err(CallError::Limited(why)) => return self.report("limited", Some(why)),
+            Err(e) => return self.failed(e),
             Ok((401 | 403, _)) => {
                 let why = "Steam refused the Web API key. Check it at steamcommunity.com/dev/apikey and save it again.".to_string();
                 self.note(why.clone());
@@ -587,7 +601,7 @@ impl Steam {
         lock(&self.state).due_in(Group::Social, now + SOCIAL_EVERY);
         let query = [("key", creds.key.as_str()), ("steamid", creds.steam_id.as_str()), ("relationship", "friend")];
         let ids = match self.call("GetFriendList", "ISteamUser/GetFriendList/v1/", &query, now).await {
-            Err(CallError::Limited(why)) => return self.report("limited", Some(why)),
+            Err(e) => return self.failed(e),
             Ok((401 | 403, _)) => {
                 let mut st = lock(&self.state);
                 st.set_private("friends", true);
@@ -609,7 +623,7 @@ impl Steam {
                 Ok((200, Value::Null)) => return self.strike(Group::Social, now, "GetPlayerSummaries: Steam's answer wasn't JSON".into()),
                 Ok((200, body)) => friends.extend(api::parse_players(&body)),
                 Ok((status, _)) => return self.strike(Group::Social, now, format!("GetPlayerSummaries: Steam answered HTTP {status}")),
-                Err(CallError::Limited(why)) => return self.report("limited", Some(why)),
+                Err(e) => return self.failed(e),
             }
         }
         let mut st = lock(&self.state);
@@ -633,7 +647,7 @@ impl Steam {
                 ("include_played_free_games", "1"),
             ];
             match self.call("GetOwnedGames", "IPlayerService/GetOwnedGames/v1/", &query, now).await {
-                Err(CallError::Limited(why)) => return self.report("limited", Some(why)),
+                Err(e) => return self.failed(e),
                 Ok((200, Value::Null)) => return self.strike(Group::Library, now, "GetOwnedGames: Steam's answer wasn't JSON".into()),
                 Ok((200, body)) => {
                     let games = api::parse_games(&body);
@@ -649,7 +663,7 @@ impl Steam {
         let now = self.between(creds, began).await;
         let query = [("key", creds.key.as_str()), ("steamid", creds.steam_id.as_str())];
         match self.call("GetRecentlyPlayedGames", "IPlayerService/GetRecentlyPlayedGames/v1/", &query, now).await {
-            Err(CallError::Limited(why)) => return self.report("limited", Some(why)),
+            Err(e) => return self.failed(e),
             Ok((200, Value::Null)) => return self.strike(Group::Library, now, "GetRecentlyPlayedGames: Steam's answer wasn't JSON".into()),
             Ok((200, body)) => {
                 let recent = api::parse_games(&body).or_else(|| api::recent_is_empty_public(&body).then(Vec::new));
@@ -701,7 +715,7 @@ impl Steam {
         let app_text = app.to_string();
         let query = [("key", creds.key.as_str()), ("steamid", creds.steam_id.as_str()), ("appid", app_text.as_str()), ("l", "english")];
         let answer = match self.call("GetPlayerAchievements", "ISteamUserStats/GetPlayerAchievements/v1/", &query, now).await {
-            Err(CallError::Limited(why)) => return self.report("limited", Some(why)),
+            Err(e) => return self.failed(e),
             Ok((status, Value::Null)) => {
                 return self.strike(Group::Achievements, now, format!("GetPlayerAchievements: Steam answered HTTP {status} without JSON"))
             }
@@ -793,7 +807,7 @@ impl Steam {
         let title = match shown {
             Some(app) => match newest(app).await {
                 Ok(post) => post.map(|p| p.title),
-                Err(CallError::Limited(why)) => return self.report("limited", Some(why)),
+                Err(e) => return self.failed(e),
             },
             None => None,
         };
@@ -802,7 +816,7 @@ impl Steam {
             match newest(app).await {
                 Ok(Some(post)) => posts.push((if name.is_empty() { format!("App {app}") } else { name }, post)),
                 Ok(None) => {}
-                Err(CallError::Limited(why)) => return self.report("limited", Some(why)),
+                Err(e) => return self.failed(e),
             }
         }
         posts.sort_by_key(|p| std::cmp::Reverse(p.1.date));
@@ -891,6 +905,7 @@ impl Steam {
             Ok((401 | 403, _)) => Err((400, "Steam refused the Web API key.".into())),
             Ok((status, _)) => Err((502, format!("Steam answered HTTP {status}."))),
             Err(CallError::Limited(why)) => Err((502, why)),
+            Err(CallError::Refused) => Err((400, "Steam refused the Web API key.".into())),
         }
     }
 

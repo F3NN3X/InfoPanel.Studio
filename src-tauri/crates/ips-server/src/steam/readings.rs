@@ -4,7 +4,8 @@
 // `friends-activity`, `library-news`). Pure: the poller's snapshot and the session log in, the readings out.
 //
 // A group Steam has not answered yet, or answers as private, is left out: the widget then falls back to the plugin's keys,
-// and `steam.status`, `steam.error` and `steam.private` (Studio's own) say why.
+// and `steam.status` and `steam.private` (Studio's own) say why. The error itself is not a reading: the stream goes to any
+// device on the LAN, and an error's words are GET /api/steam's, for this computer (or remote editing).
 
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
@@ -126,9 +127,6 @@ pub fn readings(s: &Snapshot, derived: &Derived, now: i64, tz: &TimeZone) -> Rea
         all.insert(format!("{PREFIX}{key}"), v);
     };
     put("status", text(s.status));
-    if let Some(error) = &s.error {
-        put("error", text(error));
-    }
     if !s.private.is_empty() {
         put("private", text(&s.private.join(",")));
     }

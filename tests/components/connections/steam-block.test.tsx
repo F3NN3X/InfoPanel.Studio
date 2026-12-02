@@ -26,6 +26,8 @@ describe("SteamBlock", () => {
     expect(steamStatus({ steamId: ID, hasKey: false }, null).text).toBe("Needs a Web API key");
     expect(steamStatus({ steamId: "", hasKey: true }, null).text).toBe("Needs an account");
     expect(steamStatus({ steamId: ID, hasKey: true }, live)).toEqual({ tone: "ok", text: "Connected as Gabe" });
+    // Settings opened from the LAN without remote editing: the server leaves the name out
+    expect(steamStatus({ steamId: ID, hasKey: true }, { ...live, player: null })).toEqual({ tone: "ok", text: "Connected" });
     expect(steamStatus({ steamId: ID, hasKey: true }, { ...live, status: "waiting", polling: false }).text).toBe("Saved · no Steam widget placed");
   });
 
