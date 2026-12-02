@@ -171,10 +171,10 @@ Host: localhost:{}
 }
 
 #[tokio::test]
-async fn gives_one_client_four_meter_streams_and_turns_the_fifth_away() {
+async fn gives_one_client_sixteen_meter_streams_and_turns_the_next_away() {
     let s = start().await;
     let mut open = Vec::new();
-    for _ in 0..4 {
+    for _ in 0..16 {
         let mut stream = TcpStream::connect(("127.0.0.1", s.port)).await.unwrap();
         stream
             .write_all(

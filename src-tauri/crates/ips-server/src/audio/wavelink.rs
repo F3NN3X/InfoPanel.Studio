@@ -23,8 +23,6 @@ use super::wire::{self, classify, is_meter_notification, Incoming, Reads};
 
 /// Notifications arriving together are read once.
 const DEBOUNCE: Duration = Duration::from_millis(50);
-/// A full read when no notification asked for one (a missed event).
-const SAFETY_REFRESH: Duration = Duration::from_secs(30);
 /// Requests waiting for an answer; beyond this Wave Link has stopped answering.
 const MAX_PENDING: usize = 256;
 /// A meter reading older than this when a stream opens is no longer its level: it reads as silence until Wave Link says more.
@@ -52,6 +50,8 @@ pub struct Timing {
     /// Between connection attempts to a port that is there: it doubles from the first up to the second while they fail.
     pub reconnect_min: Duration,
     pub reconnect_max: Duration,
+    /// A full read when no notification asked for one (a missed event).
+    pub refresh: Duration,
     /// Between the meter reports (about 20 a second) while a stream is open on them.
     pub meter_tick: Duration,
 }
@@ -64,6 +64,7 @@ impl Default for Timing {
             request: Duration::from_secs(3),
             reconnect_min: Duration::from_secs(5),
             reconnect_max: Duration::from_secs(60),
+            refresh: Duration::from_secs(30),
             meter_tick: Duration::from_millis(50),
         }
     }
@@ -207,8 +208,10 @@ impl WaveLink {
         let (mut first, mut dirty) = (Reads::ALL, Reads::ALL);
         // Whether Wave Link has answered anything yet: an old one that ignores a read it doesn't know still answers the others.
         let mut answered = false;
+        // The reads Wave Link has been left waiting on for good: it doesn't answer them, so they are not asked for again.
+        let mut unanswered = Reads::NONE;
         let mut due = Some(Instant::now());
-        let mut refresh = interval(SAFETY_REFRESH);
+        let mut refresh = interval(self.timing.refresh);
         refresh.tick().await;
         let mut sweep = interval(self.timing.request / 2);
         let mut meter_tick = interval(self.timing.meter_tick);
@@ -306,7 +309,7 @@ impl WaveLink {
                     if pending.len() > MAX_PENDING {
                         return;
                     }
-                    for read in std::mem::replace(&mut dirty, Reads::NONE).each() {
+                    for read in std::mem::replace(&mut dirty, Reads::NONE).minus(unanswered).each() {
                         next_id += 1;
                         pending.insert(next_id, (Pending::Read(read), Instant::now()));
                         if socket.send(Message::text(wire::request(next_id, read.method(), None))).await.is_err() {
@@ -315,17 +318,18 @@ impl WaveLink {
                     }
                 }
                 _ = sweep.tick() => {
-                    // A first read that never gets an answer, from a Wave Link that has answered the others, is one it doesn't
-                    // have (an older version): go on without it, as with one it refuses.
-                    if answered && !first.is_empty() {
-                        let silent: Vec<u64> = pending.iter().filter(|(_, (kind, sent))| matches!(kind, Pending::Read(read) if first.contains(*read)) && sent.elapsed() > self.timing.request).map(|(id, _)| *id).collect();
+                    // A read that never gets an answer, from a Wave Link that has answered others, is one it doesn't have (an
+                    // older version): go on without it, as with one it refuses, and never ask for it again on this connection.
+                    if answered {
+                        let silent: Vec<u64> = pending.iter().filter(|(_, (kind, sent))| matches!(kind, Pending::Read(_)) && sent.elapsed() > self.timing.request).map(|(id, _)| *id).collect();
                         for id in silent {
                             if let Some((Pending::Read(read), _)) = pending.remove(&id) {
                                 log::debug!(target: "server", "Wave Link never answered {}", read.method());
+                                unanswered = unanswered.union(read);
                                 first = first.minus(read);
                             }
                         }
-                        if first.is_empty() {
+                        if first.is_empty() && self.state().status != WlStatus::Up {
                             self.update(|s| s.status = WlStatus::Up);
                         }
                     }
@@ -525,6 +529,7 @@ mod tests {
             request: Duration::from_millis(300),
             reconnect_min: Duration::from_millis(50),
             reconnect_max: Duration::from_millis(100),
+            refresh: Duration::from_millis(100),
             meter_tick: Duration::from_millis(20),
         }
     }
@@ -828,8 +833,11 @@ mod tests {
         let state = rig.link.state();
         assert!(state.output_devices.is_empty() && !state.input_devices.is_empty() && !state.mixes.is_empty());
         assert_eq!(rig.connections.load(Ordering::SeqCst), 1);
-        sleep(Duration::from_millis(700)).await;
-        assert_eq!(rig.link.state().status, WlStatus::Up);
+        // Through many refresh cycles (every 100 ms here) it stays up on the one connection: the silent read isn't asked for again.
+        for _ in 0..120 {
+            assert_eq!(rig.link.state().status, WlStatus::Up, "Up never drops");
+            sleep(Duration::from_millis(10)).await;
+        }
         assert_eq!(rig.connections.load(Ordering::SeqCst), 1, "and it stays");
     }
 

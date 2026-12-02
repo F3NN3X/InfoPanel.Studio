@@ -152,8 +152,8 @@ struct Inner {
 }
 
 /// The streams one client may hold open, and all clients together: each is a stream of work on this PC, and a kiosk is not
-/// the one asking.
-const PER_CLIENT_MAX: usize = 4;
+/// the one asking. A PC with several windows, or kiosks behind one address, shares a client.
+const PER_CLIENT_MAX: usize = 16;
 const TOTAL_MAX: usize = 32;
 
 /// The meters the open streams carry, and how many streams are open.
