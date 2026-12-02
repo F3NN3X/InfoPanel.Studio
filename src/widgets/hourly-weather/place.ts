@@ -15,7 +15,7 @@ export function firstPlace(stored: unknown): Place | undefined {
   }
   if (!Array.isArray(list)) return undefined;
   const p = list.find((x): x is Place => !!x && typeof x === "object" && Number.isFinite(x.lat) && Number.isFinite(x.lon) && Math.abs(x.lat) <= 90 && Math.abs(x.lon) <= 180);
-  return p && { name: typeof p.name === "string" ? p.name : "", lat: p.lat, lon: p.lon };
+  return p && { name: typeof p.name === "string" ? p.name : "", lat: p.lat, lon: p.lon, ...(p.provider === "met-norway" && { provider: p.provider }), ...(typeof p.timezone === "string" && { timezone: p.timezone }) };
 }
 
 /** One forecast hour; the temperature in °C as the server sends it. */

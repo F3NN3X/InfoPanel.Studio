@@ -2,7 +2,7 @@
 // ips-server weather.rs), which asks Open-Meteo's geocoding; the studio never calls the provider itself, and a place goes nowhere
 // else. "Use this PC's location first" puts a place the person picked once at the top of a list (marked `here`), never one found by
 // IP; the pick is kept in this browser so the next list that turns it on does not ask again.
-import type { Place } from "@/widgets/recipe/types";
+import type { Place, PlaceProvider } from "@/widgets/recipe/types";
 import { ITEMS_MAX, placesOf } from "@/widgets/recipe/validate";
 
 const ROUTE = "/api/weather/places";
@@ -16,6 +16,8 @@ export interface FoundPlace {
   country: string;
   lat: number;
   lon: number;
+  /** The IANA zone, when the search sent one. */
+  timezone?: string;
 }
 
 /** The places for `query`, or why there are none (the server's words: off, too many searches, the provider failed). */
@@ -27,7 +29,7 @@ export async function searchPlaces(query: string, lang = "en"): Promise<{ found:
     if (!res.ok) return { found: [], error: res.headers.get("X-Weather") === "off" ? "Weather by place is off on this server" : (await res.text()) || `the server said ${res.status}` };
     const raw: unknown = await res.json();
     const found = (Array.isArray(raw) ? raw : []).flatMap((r): FoundPlace[] =>
-      r && typeof r.name === "string" && typeof r.lat === "number" && typeof r.lon === "number" ? [{ name: r.name.slice(0, 60), admin1: String(r.admin1 ?? ""), country: String(r.country ?? ""), lat: r.lat, lon: r.lon }] : [],
+      r && typeof r.name === "string" && typeof r.lat === "number" && typeof r.lon === "number" ? [{ name: r.name.slice(0, 60), admin1: String(r.admin1 ?? ""), country: String(r.country ?? ""), lat: r.lat, lon: r.lon, ...(typeof r.timezone === "string" && { timezone: r.timezone }) }] : [],
     );
     return { found };
   } catch {
@@ -36,7 +38,12 @@ export async function searchPlaces(query: string, lang = "en"): Promise<{ found:
 }
 
 /** What a hit is stored as in a list: its name and its coordinates to 0.01 degree (the server's cache key, about 1 km). */
-export const placeOf = (f: Pick<FoundPlace, "name" | "lat" | "lon">): Place => ({ name: f.name.slice(0, 60), lat: Math.round(f.lat * 100) / 100, lon: Math.round(f.lon * 100) / 100 });
+export const placeOf = (f: Pick<FoundPlace, "name" | "lat" | "lon" | "timezone">): Place => ({
+  name: f.name.slice(0, 60),
+  lat: Math.round(f.lat * 100) / 100,
+  lon: Math.round(f.lon * 100) / 100,
+  ...(f.timezone && { timezone: f.timezone }),
+});
 
 /** A stored place list (JSON text or a list) as places; anything else is none. */
 export function placeList(value: unknown): Place[] {
@@ -48,6 +55,26 @@ export function placeList(value: unknown): Place[] {
 export function addPlace(list: readonly Place[], place: Place): Place[] {
   if (list.length >= ITEMS_MAX || list.some((p) => p.lat === place.lat && p.lon === place.lon)) return [...list];
   return [...list, place];
+}
+
+/** `list` with the place at `index` on `provider`; Open-Meteo, the default, is stored as no provider at all, so older lists stay as they were. */
+export function withProvider(list: readonly Place[], index: number, provider: PlaceProvider): Place[] {
+  return list.map((p, k) => {
+    if (k !== index) return p;
+    const { provider: _old, ...rest } = p;
+    return provider === "open-meteo" ? rest : { ...rest, provider };
+  });
+}
+
+/** The zone of a place stored without one: the timezone of the search hit by its name that sits on its coordinates, if the search has one. */
+export async function zoneFor(place: Pick<Place, "name" | "lat" | "lon">): Promise<string | undefined> {
+  const { found } = await searchPlaces(place.name);
+  return found.find((f) => f.timezone && Math.abs(f.lat - place.lat) < 0.02 && Math.abs(f.lon - place.lon) < 0.02)?.timezone;
+}
+
+/** `list` with `timezone` on the place at those coordinates, unless it already has one. */
+export function withZone(list: readonly Place[], lat: number, lon: number, timezone: string): Place[] {
+  return list.map((p) => (p.lat === lat && p.lon === lon && !p.timezone ? { ...p, timezone } : p));
 }
 
 /** `list` with the entry at `from` moved to `to`. */

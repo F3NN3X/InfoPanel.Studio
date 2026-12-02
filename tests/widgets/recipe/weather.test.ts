@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { followed, oneOf, wholeIn } from "@/widgets/recipe/follow";
-import { inUnits, liveItem, placeId, placePrefix, placeState } from "@/widgets/recipe/weather";
+import { creditOf, inUnits, liveItem, placeId, placePrefix, placeState } from "@/widgets/recipe/weather";
 
 // Weather by place on the page: the place id the server writes its keys under (the same cases as ips-server's weather_tests.rs),
 // an item from the server's readings in the units and hours asked for, and a setting that follows an option.
@@ -64,5 +64,19 @@ describe("followed", () => {
     expect(followed({ option: "bad" }, values, n, 8)).toBe(8);
     expect(followed(undefined, values, n, 8)).toBe(8);
     expect(followed({ option: "layout", map: { grid: "columns" } }, values, oneOf(["rows", "columns"]), "rows")).toBe("columns");
+  });
+});
+
+describe("a place's provider", () => {
+  it("is on its id as the server writes it: an m on MET Norway's, nothing on Open-Meteo's", () => {
+    expect(placeId(59.9139, 10.7522, "met-norway")).toBe("n5991e1075m");
+    expect(placeId(59.9139, 10.7522, "open-meteo")).toBe("n5991e1075");
+    expect(placePrefix({ lat: 59.91, lon: 10.75, provider: "met-norway" })).toBe("weather.place.n5991e1075m.");
+  });
+
+  it("is credited under the data, each provider once, MET Norway's in its own words", () => {
+    expect(creditOf([])).toBe("Weather data by Open-Meteo.com · CC BY 4.0");
+    expect(creditOf([{ provider: "met-norway" }])).toBe("Data from MET Norway · CC BY 4.0");
+    expect(creditOf([{}, { provider: "met-norway" }, { provider: "open-meteo" }])).toBe("Weather data by Open-Meteo.com · Data from MET Norway · CC BY 4.0");
   });
 });

@@ -11,7 +11,7 @@ import { isFollow } from "./follow";
 import { basePx, cellBasePx, cellsOf, RAIL_SLOT, TEXT_FLOOR } from "./metrics";
 import recipeSchema from "./recipe.schema.json";
 import { DEVICE_ITEMS_MAX, isDeviceSource, SOURCE_FIELDS } from "./sources";
-import { BLOCK_TYPES, type Binding, type Block, type Cells, type Condition, DEVICE_ID, DEVICE_KINDS, type Manifest, OPTION_TYPES, type PackageFile, RECIPE_FORMAT, type Recipe, type RecipeOption, type RepeatBlock, type Thresholds, WEATHER_PLACE_FIELDS } from "./types";
+import { BLOCK_TYPES, type Binding, type Block, type Cells, type Condition, DEVICE_ID, DEVICE_KINDS, type Manifest, OPTION_TYPES, type PackageFile, PLACE_PROVIDERS, RECIPE_FORMAT, type Recipe, type RecipeOption, type RepeatBlock, type Thresholds, WEATHER_PLACE_FIELDS } from "./types";
 
 export interface RecipeIssue {
   rule: string;
@@ -307,11 +307,16 @@ export function placesOf(value: unknown): unknown {
   }
 }
 
+/** An IANA zone name as a search hit has it (`Europe/Oslo`, `America/Argentina/Buenos_Aires`, `UTC`). */
+const TIMEZONE = /^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+){0,2}$/;
+
 const isPlace = (p: unknown): boolean => {
-  const x = p as { name?: unknown; lat?: unknown; lon?: unknown; here?: unknown } | null;
-  // `here`: the place "Use this PC's location first" put at the top, the one other key a place may have
-  const keys = x ? Object.keys(x).length - (x.here === true ? 1 : 0) : 0;
-  return !!x && typeof x.name === "string" && x.name.length > 0 && x.name.length <= 60 && typeof x.lat === "number" && Math.abs(x.lat) <= 90 && typeof x.lon === "number" && Math.abs(x.lon) <= 180 && keys === 3;
+  const x = p as { name?: unknown; lat?: unknown; lon?: unknown; here?: unknown; provider?: unknown; timezone?: unknown } | null;
+  // `here`: the place "Use this PC's location first" put at the top; `provider`: where its weather comes from. The two other keys a place may have
+  const keys = x ? Object.keys(x).length - (x.here === true ? 1 : 0) - (x.provider === undefined ? 0 : 1) - (x.timezone === undefined ? 0 : 1) : 0;
+  const provider = x?.provider === undefined || (PLACE_PROVIDERS as readonly unknown[]).includes(x.provider);
+  const zone = x?.timezone === undefined || (typeof x.timezone === "string" && TIMEZONE.test(x.timezone));
+  return provider && zone && !!x && typeof x.name === "string" && x.name.length > 0 && x.name.length <= 60 && typeof x.lat === "number" && Math.abs(x.lat) <= 90 && typeof x.lon === "number" && Math.abs(x.lon) <= 180 && keys === 3;
 };
 
 /** Why a value does not suit an option, or undefined. */

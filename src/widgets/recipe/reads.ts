@@ -95,8 +95,8 @@ export function recipeReads(recipe: Recipe): (saved: ModuleSettings | undefined)
     const chosen = options.flatMap((o) => String(saved?.[o.key] ?? o.default ?? "").split(",").filter(Boolean));
     const weather = lists.flatMap((o) => {
       const stored = placesOf(saved?.[o.key]);
-      const list = (Array.isArray(stored) ? stored : o.default) as { lat?: unknown; lon?: unknown }[];
-      return (Array.isArray(list) ? list : []).flatMap((p) => (typeof p?.lat === "number" && typeof p.lon === "number" ? [placePrefix({ lat: p.lat, lon: p.lon })] : []));
+      const list = (Array.isArray(stored) ? stored : o.default) as { lat?: unknown; lon?: unknown; provider?: unknown }[];
+      return (Array.isArray(list) ? list : []).flatMap((p) => (typeof p?.lat === "number" && typeof p.lon === "number" ? [placePrefix({ lat: p.lat, lon: p.lon, provider: p.provider === "met-norway" ? "met-norway" : undefined })] : []));
     });
     return [...new Set([...bound, ...chosen, ...weather, ...devices])].sort();
   };

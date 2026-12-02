@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addPlace, movePlace, placeList, placeOf, searchPlaces, usesHere, withHere } from "@/components/studio/place-list/place-search";
+import { addPlace, movePlace, placeList, placeOf, searchPlaces, usesHere, withHere, withProvider, withZone, zoneFor } from "@/components/studio/place-list/place-search";
 
 // Place lists of Weather by place: the search goes to the dashboard server's route only (never the provider), a hit is stored to
 // the server's precision, and "Use this PC's location first" puts the picked place first once.
@@ -58,5 +58,33 @@ describe("a place list", () => {
     expect(withHere(here, TOKYO)).toHaveLength(3);
     expect(withHere(here, undefined)).toEqual([OSLO, TOKYO]);
     expect(usesHere([OSLO])).toBe(false);
+  });
+});
+
+describe("a place's weather source", () => {
+  it("is stored only when it is not Open-Meteo, so an older list is unchanged", () => {
+    const met = withProvider([OSLO, TOKYO], 1, "met-norway");
+    expect(met).toEqual([OSLO, { ...TOKYO, provider: "met-norway" }]);
+    expect(withProvider(met, 1, "open-meteo")).toEqual([OSLO, TOKYO]);
+    expect(withProvider([OSLO], 0, "open-meteo")).toEqual([OSLO]);
+  });
+
+  it("keeps the zone its search hit had, and none when it had none", () => {
+    expect(placeOf({ name: "Oslo", lat: 59.9139, lon: 10.7522, timezone: "Europe/Oslo" })).toEqual({ ...OSLO, timezone: "Europe/Oslo" });
+    expect(placeOf({ name: "Oslo", lat: 59.9139, lon: 10.7522 })).toEqual(OSLO);
+  });
+
+  it("finds the zone of a place stored without one from its search hit, and adds it where it has none", async () => {
+    vi.stubGlobal("fetch", async () =>
+      new Response(JSON.stringify([{ name: "Oslo", admin1: "", country: "Norway", lat: 59.9127, lon: 10.7461, timezone: "Europe/Oslo" }, { name: "Oslo", lat: 36.5, lon: -90.2, timezone: "America/Chicago" }]), { status: 200 }),
+    );
+    expect(await zoneFor(OSLO)).toBe("Europe/Oslo");
+    expect(await zoneFor({ name: "Oslo", lat: 10, lon: 10 })).toBeUndefined();
+    expect(withZone([OSLO, TOKYO], 59.91, 10.75, "Europe/Oslo")).toEqual([{ ...OSLO, timezone: "Europe/Oslo" }, TOKYO]);
+    expect(withZone([{ ...OSLO, timezone: "Europe/Stockholm" }], 59.91, 10.75, "Europe/Oslo")[0].timezone).toBe("Europe/Stockholm");
+  });
+
+  it("survives the stored text", () => {
+    expect(placeList(JSON.stringify([{ ...OSLO, provider: "met-norway" }]))).toEqual([{ ...OSLO, provider: "met-norway" }]);
   });
 });

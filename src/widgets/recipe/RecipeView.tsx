@@ -25,7 +25,7 @@ import { DEVICE_ITEMS_MAX, deviceItems, isDeviceSource } from "./sources";
 import { keyOf } from "./store";
 import type { BackgroundLayer, Binding, Block, CardBlock, Cells, Condition, GridBlock, OpacityStep, Place, Recipe, RecipeColour, RepeatBlock, RepeatDirection, TextColour, TextWeight, Thresholds, WeatherUnits } from "./types";
 import { placesOf, sizeHolds } from "./validate";
-import { ATTRIBUTION, HOURS_DEFAULT, HOURS_MAX, inUnits, type Item, LICENCE, liveItem, placeState } from "./weather";
+import { creditOf, HOURS_DEFAULT, HOURS_MAX, inUnits, type Item, liveItem, placeState } from "./weather";
 
 export interface RecipeViewProps extends ShellProps {
   look?: ModuleSettings;
@@ -644,12 +644,13 @@ function WeatherFooter({ repeats }: { repeats: RepeatBlock[] }) {
         Sample weather
       </span>
     );
-  const states = repeats.flatMap((b) => placesIn(b.over ?? "", ctx.values).slice(0, repeatShape(b, ctx.values).max)).map((p) => placeState(ctx.data, p));
+  const shown = repeats.flatMap((b) => placesIn(b.over ?? "", ctx.values).slice(0, repeatShape(b, ctx.values).max));
+  const states = shown.map((p) => placeState(ctx.data, p));
   const late = Math.max(0, ...states.filter((s) => s.status === "stale" && Number.isFinite(s.age)).map((s) => s.age));
   const none = states.length > 0 && states.every((s) => s.status === "" || s.status === "waiting" || s.status === "error");
   return (
     <span data-recipe-attribution="" className="block shrink-0 text-right leading-tight text-[color:var(--w-muted)]" style={{ fontSize: 11 }}>
-      {ATTRIBUTION} · {LICENCE}
+      {creditOf(shown)}
       {none ? " · no weather data yet" : late > 0 ? ` · ${late} min old` : ""}
     </span>
   );
