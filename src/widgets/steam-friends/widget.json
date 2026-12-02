@@ -23,6 +23,7 @@
     ]
   },
   "reads": [
+    "steam.SteamAPI-Social.",
     "plugins.InfoPanel.SteamAPI.SteamAPI-Social."
   ]
 }

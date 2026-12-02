@@ -11,7 +11,8 @@ dense view of their own.
 
 ## Data it needs
 
-The Steam API plugin, `plugins.InfoPanel.SteamAPI.`: Profile (`player-name`, `online-status`, `steam-level`,
+Steam itself first: the dashboard server's own `steam.*` readings (Settings › Connections › Steam), under the plugin's entry
+names (`steam.SteamAPI-Profile.player-name`), and the plugin's key wherever the server has none. The Steam API plugin, `plugins.InfoPanel.SteamAPI.`: Profile (`player-name`, `online-status`, `steam-level`,
 `profile_image_url`, `current_game_banner_url`, `game_logo_url`, `game_icon_url`), Session (`current-game`,
 `current-game-playtime`, `current-session-time`, `session-start-time`), Library (`total-games`), Achievements
 (`current-achievements`, `latest-achievement`, `latest-achievement-icon`), Social (`friends-online`, `total-friends`) and

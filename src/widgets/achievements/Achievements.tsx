@@ -1,5 +1,6 @@
-import { Widget, shell, get, num, fmt, has, roomy, Ring, RING_TEXT, Img, Icon, useSkin, numFont, type ShellProps } from "../kit";
+import { Widget, shell, num, fmt, has, roomy, Ring, RING_TEXT, Img, Icon, useSkin, numFont, type ShellProps } from "../kit";
 import { widgetImage } from "../shared/data-adapter";
+import { steamGet, steamOf } from "../shared/steam-data";
 import { meta } from "./meta";
 
 export { meta };
@@ -12,8 +13,8 @@ export interface AchievementsProps extends ShellProps {
 export default function Achievements(p: AchievementsProps) {
   const d = p.data;
   const sk = useSkin();
-  const achOf = (s: string) => get(d, `plugins.InfoPanel.SteamAPI.SteamAPI-Achievements.${s}`);
-  const game = get(d, "plugins.InfoPanel.SteamAPI.SteamAPI-Session.current-game");
+  const achOf = steamOf(d, "Achievements");
+  const game = steamGet(d, "SteamAPI-Session.current-game");
   const un = num(achOf("achievements-unlocked")),
     tot = num(achOf("achievements-total")),
     pct = (un / tot) * 100;

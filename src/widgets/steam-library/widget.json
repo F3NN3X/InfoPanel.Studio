@@ -23,6 +23,8 @@
     ]
   },
   "reads": [
+    "steam.SteamAPI-Library.",
+    "steam.SteamAPI-News.",
     "plugins.InfoPanel.SteamAPI.SteamAPI-Library.",
     "plugins.InfoPanel.SteamAPI.SteamAPI-News."
   ]

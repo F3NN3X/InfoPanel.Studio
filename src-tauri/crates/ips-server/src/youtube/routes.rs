@@ -50,7 +50,7 @@ fn escape(text: &str) -> String {
 }
 
 /// A small page for the browser tab Google sent back: no scripts, no external resources, this server's security headers.
-fn page(status: u16, heading: &str, message: &str) -> Response<Body> {
+pub(crate) fn page(status: u16, heading: &str, message: &str) -> Response<Body> {
     let html = format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{title}</title>\
          <style>body{{font:16px/1.5 system-ui,sans-serif;background:#16181d;color:#e8eaee;display:grid;place-items:center;min-height:100vh;margin:0}}main{{max-width:30rem;padding:2rem;text-align:center}}h1{{font-size:1.25rem;margin:0 0 .5rem}}p{{margin:0;color:#aab0bb}}</style></head>\

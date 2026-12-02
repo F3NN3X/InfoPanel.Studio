@@ -1,5 +1,6 @@
-import { roomy, Widget, shell, get, rows, has, Img, Dot, Stat, Chip, type ShellProps } from "../kit";
+import { roomy, Widget, shell, rows, has, Img, Dot, Stat, Chip, type ShellProps } from "../kit";
 import { widgetImage } from "../shared/data-adapter";
+import { steamOf } from "../shared/steam-data";
 import { meta } from "./meta";
 
 export { meta };
@@ -8,8 +9,8 @@ export type SteamProfileProps = ShellProps;
 
 export default function SteamProfile(p: SteamProfileProps) {
   const d = p.data;
-  const profOf = (s: string) => get(d, `plugins.InfoPanel.SteamAPI.SteamAPI-Profile.${s}`);
-  const socialOf = (s: string) => get(d, `plugins.InfoPanel.SteamAPI.SteamAPI-Social.${s}`);
+  const profOf = steamOf(d, "Profile");
+  const socialOf = steamOf(d, "Social");
   const online = /online|in-game/i.test(profOf("online-status"));
   const friends = rows(socialOf("friends-activity")).map(([name, state, game, when]) => ({ name, state, game, when }));
   const avatar = widgetImage(profOf("profile_image_url"));

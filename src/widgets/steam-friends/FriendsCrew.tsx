@@ -3,10 +3,11 @@
 // ruled row per friend: a hexagon badge with their initials, the name over the game or status in its colour, and when they were last
 // online. The first friend in a game is the list's current row. The data and colours are the standard layout's.
 import { useState } from "react";
-import { Empty, Num, Part, Widget, fitRows, get, has, seriesColour, shell } from "../kit";
+import { Empty, Num, Part, Widget, fitRows, has, seriesColour, shell } from "../kit";
 import { packMarks } from "../core/t3-tokens";
 import { FRIEND_COLORS, STEAM_COLOURS, friendsOf, idleOf, type Friend } from "../shared/friends-data";
 import { HexBadge, KitTabs, ToneChip, initials } from "../shared/layout-kit";
+import { steamOf } from "../shared/steam-data";
 import type { SteamFriendsProps } from "./SteamFriends";
 
 type Tab = "ingame" | "online" | "all";
@@ -21,7 +22,7 @@ export const crewOf = (friends: readonly Friend[], tab: Tab): Friend[] =>
   tab === "ingame" ? friends.filter((f) => !!f.game) : tab === "online" ? friends.filter((f) => f.status !== "offline") : [...friends];
 
 export function FriendsCrew(p: SteamFriendsProps) {
-  const socialOf = (s: string) => get(p.data, `plugins.InfoPanel.SteamAPI.SteamAPI-Social.${s}`);
+  const socialOf = steamOf(p.data, "Social");
   const marks = packMarks(p);
   const colors = { ...FRIEND_COLORS, ingame: seriesColour(marks, 1, FRIEND_COLORS.ingame), offline: seriesColour(marks, 2, FRIEND_COLORS.offline), ...p.colors };
   const colorOf = (f: Friend) => (f.idle ? idleOf(colors.ingame) : colors[f.status]);

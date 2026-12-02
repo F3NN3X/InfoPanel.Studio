@@ -32,6 +32,8 @@ const PLUGIN_ICON: Record<string, LucideIcon> = {
   "network-info-plugin": Network,
   "spotify-plugin": ListMusic,
   "InfoPanel.SteamAPI": Gamepad2,
+  // the dashboard server's own Steam readings (lib/catalog.ts `serverSource`)
+  steam: Gamepad2,
   "system-info-plugin": Activity,
   "volume-plugin": Volume2,
   "wavelink-plugin": SlidersHorizontal,

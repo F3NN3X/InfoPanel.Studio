@@ -7,8 +7,9 @@ import { get, has, rows } from "../core/data";
 import { widgetImage } from "../shared/data-adapter";
 import { boolSetting, numberSetting } from "../shared/settings-kit";
 import { fpsReader } from "../shared/fps-data";
+import { STEAM, STEAM_PLUGIN, steamGet } from "../shared/steam-data";
 
-const STEAM_GAME = "plugins.InfoPanel.SteamAPI.SteamAPI-Session.current-game";
+const STEAM_GAME = "SteamAPI-Session.current-game";
 
 /** RTSS pads the window title with zero-width characters. */
 const clean = (s: string): string => s.replace(/[​﻿]/g, "").trim();
@@ -19,7 +20,7 @@ export function gameOf(d: Data): { name: string; fps: number } | null {
   const fps = r.live("fps");
   const title = clean(r.text("windowTitle") || r.text("game"));
   if (!Number.isFinite(fps) || fps <= 0 || /no games|nothing to capture/i.test(title)) return null;
-  const steam = clean(get(d, STEAM_GAME));
+  const steam = clean(steamGet(d, STEAM_GAME));
   const name = (has(title) && title !== "-" ? title : "") || (has(steam) ? steam : "") || "Game";
   return { name, fps };
 }
@@ -55,7 +56,7 @@ export const fpsIsland: DataSourceDef = {
   },
 };
 
-const ACH = "plugins.InfoPanel.SteamAPI.SteamAPI-Achievements.";
+const ACH = "SteamAPI-Achievements.";
 
 /** A new latest achievement, with its icon. */
 export const achievementsIsland: DataSourceDef = {
@@ -63,23 +64,23 @@ export const achievementsIsland: DataSourceDef = {
   hint: "An achievement unlocked, with its icon",
   defaultOn: false,
   group: "Achievements",
-  reads: [ACH, STEAM_GAME],
+  reads: [STEAM + ACH, STEAM + STEAM_GAME, STEAM_PLUGIN + ACH, STEAM_PLUGIN + STEAM_GAME],
   derive(prev, next) {
-    const name = get(next, `${ACH}latest-achievement`);
-    const was = prev ? get(prev, `${ACH}latest-achievement`) : "";
+    const name = steamGet(next, `${ACH}latest-achievement`);
+    const was = prev ? steamGet(prev, `${ACH}latest-achievement`) : "";
     // The streams arrive one by one: a pass before this key came is no baseline.
     if (!has(was) || !has(name) || name === was) return {};
-    const image = widgetImage(get(next, `${ACH}latest-achievement-icon`));
-    const game = get(next, STEAM_GAME);
+    const image = widgetImage(steamGet(next, `${ACH}latest-achievement-icon`));
+    const game = steamGet(next, STEAM_GAME);
     return {
       notices: [{ id: `ach:${name}`, group: has(game) ? game : "achievements", severity: "info", title: "Achievement unlocked", body: has(game) ? `${name} · ${game}` : name, ...(image ? { image } : {}), ttl: 6000 }],
     };
   },
 };
 
-const NEWS = "plugins.InfoPanel.SteamAPI.SteamAPI-News.library-news";
+const NEWS = "SteamAPI-News.library-news";
 /** "Game, Title (may hold commas), Mon DD" rows as `game` and `title`. */
-const newsOf = (d: Data) => rows(get(d, NEWS)).map((r) => ({ game: r[0], title: r.slice(1, -1).join(", ") }));
+const newsOf = (d: Data) => rows(steamGet(d, NEWS)).map((r) => ({ game: r[0], title: r.slice(1, -1).join(", ") }));
 
 /** A post that was not in the list before: the first new one per refresh, so a reload raises one. */
 export const steamNewsIsland: DataSourceDef = {
@@ -87,9 +88,9 @@ export const steamNewsIsland: DataSourceDef = {
   hint: "A new post for a game in your library",
   defaultOn: false,
   group: "Steam news",
-  reads: [NEWS],
+  reads: [STEAM + NEWS, STEAM_PLUGIN + NEWS],
   derive(prev, next) {
-    if (!prev || !has(get(prev, NEWS))) return {};
+    if (!prev || !has(steamGet(prev, NEWS))) return {};
     const seen = new Set(newsOf(prev).map((n) => `${n.game}|${n.title}`));
     const fresh = newsOf(next).find((n) => n.title !== "" && !seen.has(`${n.game}|${n.title}`));
     return fresh ? { notices: [{ id: `news:${fresh.game}|${fresh.title}`, group: "news", severity: "info", title: fresh.game, body: fresh.title, ttl: 6000, cooldownMs: 86_400_000 }] } : {};

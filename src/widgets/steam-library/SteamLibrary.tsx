@@ -1,4 +1,5 @@
-import { Widget, shell, get, num, fmt, rows, Metric, Bar, Icon, type ShellProps } from "../kit";
+import { Widget, shell, num, fmt, rows, Metric, Bar, Icon, type ShellProps } from "../kit";
+import { steamOf } from "../shared/steam-data";
 import { meta } from "./meta";
 
 export { meta };
@@ -10,8 +11,8 @@ export interface SteamLibraryProps extends ShellProps {
 
 export default function SteamLibrary(p: SteamLibraryProps) {
   const d = p.data;
-  const libOf = (s: string) => get(d, `plugins.InfoPanel.SteamAPI.SteamAPI-Library.${s}`);
-  const newsOf = (s: string) => get(d, `plugins.InfoPanel.SteamAPI.SteamAPI-News.${s}`);
+  const libOf = steamOf(d, "Library");
+  const newsOf = steamOf(d, "News");
   const recent = rows(libOf("recent-games")).map(([name, two, total]) => ({ name, two: num(two), total: num(total) }));
   const news = rows(newsOf("library-news")).map((r) => ({ game: r[0], title: r.slice(1, -1).join(", "), date: r.at(-1) }));
   const maxTwo = Math.max(1, ...recent.map((r) => r.two));

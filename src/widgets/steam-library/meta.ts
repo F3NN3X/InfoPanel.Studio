@@ -6,7 +6,7 @@ export const meta: WidgetMeta = {
   name: "Steam Library",
   category: "Gaming",
   icon: "library_books",
-  prefixes: ["plugins.InfoPanel.SteamAPI.SteamAPI-Library.", "plugins.InfoPanel.SteamAPI.SteamAPI-News."],
+  prefixes: ["steam.SteamAPI-Library.", "steam.SteamAPI-News.", "plugins.InfoPanel.SteamAPI.SteamAPI-Library.", "plugins.InfoPanel.SteamAPI.SteamAPI-News."],
   defaultSize: [3, 2],
   minSize: [1, 1],
   blurb: "Games owned and recent playtime",

@@ -1,8 +1,9 @@
-import { Empty, fillRows, fitRows, roomy, Widget, shell, get, has, useIpTag, seriesColour, Part, type ShellProps } from "../kit";
+import { Empty, fillRows, fitRows, roomy, Widget, shell, has, useIpTag, seriesColour, Part, type ShellProps } from "../kit";
 import { packMarks } from "../core/t3-tokens";
 import { meta } from "./meta";
 import { FRIEND_COLORS, STEAM_COLOURS, friendsOf, friendStatus, idleOf, type Friend, type FriendSort, type FriendStatus } from "../shared/friends-data";
 import { FriendsCrew } from "./FriendsCrew";
+import { steamKey, steamOf } from "../shared/steam-data";
 
 export { meta, FRIEND_COLORS, friendsOf, friendStatus, type Friend, type FriendSort, type FriendStatus };
 
@@ -32,7 +33,7 @@ export default function SteamFriends(p: SteamFriendsProps) {
 
 function FriendsList(p: SteamFriendsProps) {
   const d = p.data;
-  const socialOf = (s: string) => get(d, `plugins.InfoPanel.SteamAPI.SteamAPI-Social.${s}`);
+  const socialOf = steamOf(d, "Social");
   // in-game and offline are the theme's Series 1 and 2 (widget.ts): the Look's series colours come before Steam's own
   const marks = packMarks(p);
   const colors = { ...FRIEND_COLORS, ingame: seriesColour(marks, 1, FRIEND_COLORS.ingame), offline: seriesColour(marks, 2, FRIEND_COLORS.offline), ...p.colors };
@@ -74,7 +75,7 @@ function FriendsList(p: SteamFriendsProps) {
           <div className="flex h-full min-h-0 flex-col gap-3">
             {p.showCounts && <div className="shrink-0 truncate text-caption leading-4 text-[color:var(--w-muted)]">{counts}</div>}
             {table ? (
-              <FriendTable friends={shown} colorOf={colorOf} showTime={showTime} w={w} rowH={rowH} ip={tag("plugins.InfoPanel.SteamAPI.SteamAPI-Social.friends-activity", { kind: "table", rows: shown.length })} />
+              <FriendTable friends={shown} colorOf={colorOf} showTime={showTime} w={w} rowH={rowH} ip={tag(steamKey(d, "SteamAPI-Social.friends-activity"), { kind: "table", rows: shown.length })} />
             ) : (
               <ul {...STEAM_COLOURS} className={`flex min-h-0 flex-col overflow-hidden ${twoLine ? "gap-2.5" : "gap-1.5"}`}>
                 {shown.map((f, i) => (

@@ -38,6 +38,7 @@ pub fn stream_for(app: &App, req: &Req) -> Option<Response<Body>> {
         "/events/media" => crate::media_session::handle_events(app, req),
         "/events/ping" => crate::ping::handle_events(app, req),
         "/events/devices" => crate::devices::handle_events(app, req),
+        "/events/steam" => crate::steam::routes::handle_events(app, req),
         _ => return None,
     })
 }

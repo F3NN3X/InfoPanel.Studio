@@ -371,6 +371,21 @@
       "note": "No test presses a real key: the route tests send a good key only off Windows (503 there), and the e2e guard cases send an unknown key."
     },
     {
+      "id": "steam-native",
+      "summary": "Steam read by the server itself (the InfoPanel SteamAPI plugin ported): the connection in Settings (sealed Web API key, the account detected, signed in through Steam or pasted), the poller and its steam. readings, game sessions in studio.db, and the widgets' steam.-first resolver.",
+      "paths": [
+        "src-tauri/crates/ips-server/src/steam/**",
+        "src-tauri/crates/ips-server/migrations/0002_steam.sql",
+        "src-tauri/crates/ips-server/tests/routes_steam.rs",
+        "src/lib/steam.ts",
+        "src/widgets/shared/steam-data.ts",
+        "src/components/connections/steam-block.tsx"
+      ],
+      "tests": ["tests/lib/steam.test.ts", "tests/widgets/shared/steam-data.test.ts", "tests/widgets/steam-readers.test.ts", "tests/components/connections/steam-block.test.tsx"],
+      "checks": ["typecheck", "unit", "cargo-server", "cargo-app"],
+      "note": "Every Rust test talks to a local fake Steam (STEAM_BASE_URL in the route test, its own binary); none reaches Steam or reads this PC's Steam client. Overlaps with server-core, widgets and twitch-chat (the connection blocks) are deliberate, as with weather.rs."
+    },
+    {
       "id": "twitch-chat",
       "summary": "Twitch (device-code sign-in, chat over IRC, viewers) and YouTube (the user's own Google client, loopback OAuth with PKCE, live chat and viewers within the daily quota) on the server, the merged chat stream and send route, their clients and the sign-in blocks of the Connections settings.",
       "paths": [

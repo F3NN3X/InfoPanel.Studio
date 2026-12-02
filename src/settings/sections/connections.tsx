@@ -3,6 +3,7 @@ import { ConnectionStatus, type StatusTone } from "@/components/connections/conn
 import { CalendarBlock } from "@/components/connections/calendar-block";
 import { ObsBlock, obsStatus } from "@/components/connections/obs-block";
 import { PeripheralsBlock } from "@/components/connections/peripherals-block";
+import { SteamBlock, steamStatus } from "@/components/connections/steam-block";
 import { overall, overallTone, StreamDeckBlock } from "@/components/connections/streamdeck-block";
 import { TwitchBlock, twitchStatus } from "@/components/connections/twitch-block";
 import { YoutubeBlock, youtubeStatus } from "@/components/connections/youtube-block";
@@ -10,6 +11,7 @@ import { pageEnv } from "@/help/env";
 import { EMPTY_TWITCH, EMPTY_YOUTUBE } from "@/lib/extras";
 import { fetchIntegrations, saveIntegrations, type IntegrationsPatch, type PublicIntegrations } from "@/lib/integrations";
 import { twitchSignin, twitchSignout, useTwitchPending } from "@/lib/twitch";
+import { fetchSteamAccounts, resolveSteamAccount, steamSignin, useSteamStatus, type SteamAccount } from "@/lib/steam";
 import { deckAct, useStreamDeck, useStreamDeckLink } from "@/lib/streamdeck";
 import { youtubeSignin, youtubeSignout, useYoutubePending } from "@/lib/youtube";
 import { useExtras } from "@/widgets/time-hooks";
@@ -43,6 +45,33 @@ export function ConnectionsSection() {
   const youtubePending = useYoutubePending(youtube.pending);
   const streamDeck = useStreamDeck();
   const streamDeckLink = useStreamDeckLink();
+  const steamLive = useSteamStatus(true);
+  const [steamAccounts, setSteamAccounts] = useState<SteamAccount[]>([]);
+  // a sign-in through Steam finishes in the browser: the saved account is read again until it changes (10 minutes at most)
+  const [steamSigningIn, setSteamSigningIn] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void fetchSteamAccounts().then((a) => alive && setSteamAccounts(a));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const steamId = stored?.steam?.steamId ?? "";
+  useEffect(() => {
+    if (!steamSigningIn) return;
+    const started = Date.now();
+    const t = setInterval(() => {
+      if (Date.now() - started > 10 * 60_000) setSteamSigningIn(false);
+      void fetchIntegrations()
+        .then((s) => {
+          if ((s.steam?.steamId ?? "") === steamId) return;
+          setStored(s);
+          setSteamSigningIn(false);
+        })
+        .catch(() => {});
+    }, 3000);
+    return () => clearInterval(t);
+  }, [steamSigningIn, steamId]);
   useEffect(() => {
     let alive = true;
     setLoadError(null);
@@ -68,6 +97,7 @@ export function ConnectionsSection() {
   const tw = twitchStatus(twitch, pending !== null || twitch.pending);
   const yt = youtubeStatus(youtube, stored.streaming?.youtube?.clientConfigured ?? false, youtubePending !== null || youtube.pending);
   const calendarLinks = stored.calendar.links.length;
+  const steam = steamStatus(stored.steam, steamLive);
   return (
     <>
       <ConnectionFold id="obs" title="OBS" {...obs}>
@@ -96,6 +126,21 @@ export function ConnectionsSection() {
           onSignin={youtubeSignin}
           onCancel={() => void youtubeSignout()}
           onSignout={() => void youtubeSignout()}
+          onOpen={pageEnv().openExternal}
+        />
+      </ConnectionFold>
+      <ConnectionFold id="steam" title="Steam" {...steam}>
+        <SteamBlock
+          stored={stored.steam}
+          live={steamLive}
+          accounts={steamAccounts}
+          onSave={save}
+          onResolve={resolveSteamAccount}
+          onSignin={async () => {
+            const res = await steamSignin();
+            if (res.ok) setSteamSigningIn(true);
+            return res;
+          }}
           onOpen={pageEnv().openExternal}
         />
       </ConnectionFold>
