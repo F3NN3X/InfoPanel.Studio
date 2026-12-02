@@ -10,9 +10,9 @@ It sends to the Dynamic Island.
 
 ## Data it needs
 
-The volume plugin, `plugins.volume-plugin.*` (one container per device, with `short_name`, volume and mute), and
-`plugins.wavelink-plugin.*` for the Wave Link status (it owns both prefixes); the meters read the audio level
-meter plugin.
+The volume plugin, `plugins.volume-plugin.*` (one container per device, with `short_name`, volume and mute); the meters
+read the audio level meter plugin. The Wave Link status comes from the dashboard server's own Wave Link connection, with no
+plugin.
 
 ## Options
 

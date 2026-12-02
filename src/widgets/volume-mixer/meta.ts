@@ -7,7 +7,7 @@ export const meta: WidgetMeta = {
   name: "Volume Mixer",
   category: "Audio",
   icon: "tune",
-  prefixes: ["plugins.volume-plugin.", "plugins.wavelink-plugin."],
+  prefixes: ["plugins.volume-plugin."],
   defaultSize: [2, 2],
   minSize: [1, 1],
   blurb: "Volume and mute per device",

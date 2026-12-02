@@ -11,10 +11,11 @@ get a summary card and a dense view of their own.
 ## Data it needs
 
 One reading per source, to tell whether it answers: `system.bridge.status` and `system.bridge.time`, `libre.*`,
-`plugins.InfoPanel.RTSS.rtss.fps`, `plugins.wavelink-plugin.wavelink.status`, `plugins.spotify-plugin.spotify.auth-state`
+`plugins.InfoPanel.RTSS.rtss.fps`, `plugins.spotify-plugin.spotify.auth-state`
 and `current-track`, `plugins.media-plugin.media.session-state` and `current-track`,
 `plugins.InfoPanel.SteamAPI.SteamAPI-Profile.player-name` and `online-status`, `plugins.weather-plugin.weather.weather`
-and `plugins.network-info-plugin.public-ip.ipv4`.
+and `plugins.network-info-plugin.public-ip.ipv4`. Wave Link is the one source that is not a key: its row reads the
+dashboard server's own Wave Link connection (connected, not answering, or not running), with no plugin.
 
 ## Options
 

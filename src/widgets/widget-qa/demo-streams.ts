@@ -2,12 +2,12 @@ import { AUDIO_EVENTS_URL } from "@/lib/audio-control";
 import { CHAT_EVENTS_URL } from "@/lib/chat";
 import { EXTRAS_EVENTS_URL } from "@/lib/extras";
 import { STREAMDECK_EVENTS_URL } from "@/lib/streamdeck";
-import { WL_PREFIX } from "@/lib/wavelink";
-import { WL_LIVE } from "../__fixtures__/wavelink";
+import { WL_METERS_URL } from "@/lib/wavelink";
+import { wavelinkAudio } from "../__fixtures__/wavelink";
 
 /**
  * Demo streams for `?widget-qa` on fixture data (the default): the streaming widgets read OBS, chat, audio, the
- * coding agents and the Stream Deck from the server's event streams, so the page answers those four URLs itself (6 OBS
+ * coding agents and the Stream Deck from the server's event streams, so the page answers those URLs itself (6 OBS
  * scenes, 40 chat lines on both platforms, 6 mixer channels, three agent sessions with plan use and two weeks of tokens,
  * a 5x3 Stream Deck "demo" with titles and no icons: the icon route has no deck behind it here) and leaves every other
  * stream to the real EventSource. Dev-only, like the rest of `widget-qa`.
@@ -90,7 +90,7 @@ const audio = () => ({
     inputs: [device("in1", "Wave:3 microphone", 86, false, true)],
     apps: [["game.exe", "Game", 64], ["discord.exe", "Discord", 50], ["spotify.exe", "Spotify", 36], ["chrome.exe", "Chrome", 28]].map(([id, name, volume]) => ({ id, name: L(name as string), volume, muted: false, deviceId: "out1" })),
   },
-  wavelink: { status: "absent", channels: [], mixes: [] },
+  wavelink: wavelinkAudio(),
 });
 
 const KEY_TITLES = ["Scene 1", "Scene 2", "Mute mic", "Replay", "Go live", "Chat", "Music", "Lights", "BRB", "Clip", "Zoom", "Discord", "Macro", "Volume", ""];
@@ -100,16 +100,20 @@ const streamdeck = () => ({
   devices: [{ id: "demo", name: "IPStudio", cols: 5, rows: 3, status: "ready", page: { current: 0, total: 3 }, keys: KEY_TITLES.flatMap((title, index) => (title ? [{ index, title: L(title), icon: null }] : [])) }],
 });
 
-const STREAMS: Record<string, () => unknown> = { [EXTRAS_EVENTS_URL]: extras, [AUDIO_EVENTS_URL]: audio, [CHAT_EVENTS_URL]: chat, [STREAMDECK_EVENTS_URL]: streamdeck };
+/** The Wave Link meters at rest: the demo mixer has no live levels, so they all read silence. */
+const wavelinkMeters = () => ({ full: true, meters: {} });
 
-/** The Wave Link client reads its plugin's two sensors off the sensor stream (`/events?prefix=…`): a connected Wave Link. */
-const wavelink = () => ({ sensors: { [`${WL_PREFIX}status`]: { text: "up" }, [`${WL_PREFIX}state`]: { text: JSON.stringify(WL_LIVE) } } });
+const STREAMS: Record<string, () => unknown> = {
+  [EXTRAS_EVENTS_URL]: extras,
+  [AUDIO_EVENTS_URL]: audio,
+  [WL_METERS_URL]: wavelinkMeters,
+  [CHAT_EVENTS_URL]: chat,
+  [STREAMDECK_EVENTS_URL]: streamdeck,
+};
 
 /** The demo payload for a stream URL, or undefined for one the page leaves to the real EventSource. */
 function demoFor(url: string): (() => unknown) | undefined {
-  if (url in STREAMS) return STREAMS[url];
-  const u = new URL(url, window.location.href);
-  return u.pathname.endsWith("/events") && u.searchParams.get("prefix") === WL_PREFIX ? wavelink : undefined;
+  return STREAMS[url];
 }
 
 class DemoEventSource {

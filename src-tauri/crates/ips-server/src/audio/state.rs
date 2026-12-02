@@ -1,5 +1,5 @@
 // The audio state kiosks read (GET /api/audio, /events/audio): Windows' own endpoints and per-app sessions, and Elgato
-// Wave Link's channels and mixes. Levels are whole percents (0-100).
+// Wave Link's channels, mixes and devices. Levels are whole percents (0-100); a dB is None for silence.
 
 use serde::Serialize;
 
@@ -40,20 +40,31 @@ pub struct WindowsState {
 pub enum WlStatus {
     /// Wave Link isn't there (no `ws-info.json`).
     Absent,
-    /// It left its port but doesn't answer.
-    Down,
+    /// It left its port and the first read isn't done: it doesn't answer yet, or not any more.
+    Connecting,
+    /// Its channels, mixes and devices have been read.
     Up,
 }
 
 /// A channel's level and mute on one mix.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct WlRoute {
     pub id: String,
     pub level: u8,
     pub muted: bool,
+    /// The send's gain in dB.
+    #[serde(rename = "levelDb")]
+    pub level_db: Option<f64>,
 }
 
+/// An app Wave Link routes to a channel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WlApp {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct WlChannel {
     pub id: String,
     pub name: String,
@@ -61,31 +72,99 @@ pub struct WlChannel {
     pub kind: String,
     pub level: u8,
     pub muted: bool,
+    /// The fader's gain in dB.
+    #[serde(rename = "levelDb")]
+    pub level_db: Option<f64>,
     pub mixes: Vec<WlRoute>,
+    pub apps: Vec<WlApp>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct WlMix {
     pub id: String,
     pub name: String,
     pub level: u8,
     pub muted: bool,
+    /// The master's gain in dB.
+    #[serde(rename = "levelDb")]
+    pub level_db: Option<f64>,
+}
+
+/// An input's gain: `value` between `min` and `max` as Wave Link keeps it, `valueDb` the gain in dB (a third-party interface has none).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct WlGain {
+    pub value: Option<f64>,
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    #[serde(rename = "valueDb")]
+    pub value_db: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct WlInput {
+    pub id: String,
+    pub name: String,
+    pub muted: bool,
+    pub gain: Option<WlGain>,
+}
+
+/// A hardware input device (a Wave mic, an audio interface) and its inputs.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct WlInputDevice {
+    pub id: String,
+    pub name: String,
+    #[serde(rename = "deviceType")]
+    pub device_type: String,
+    pub inputs: Vec<WlInput>,
+}
+
+/// An output of an output device: the mix it plays and its level and mute.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WlOutput {
+    pub id: String,
+    pub name: String,
+    pub muted: bool,
+    pub level: Option<u8>,
+    #[serde(rename = "mixId")]
+    pub mix_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WlOutputDevice {
+    pub id: String,
+    pub name: String,
+    #[serde(rename = "deviceType")]
+    pub device_type: String,
+    pub outputs: Vec<WlOutput>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct WaveLinkState {
     pub status: WlStatus,
+    #[serde(rename = "appVersion")]
+    pub app_version: String,
     pub channels: Vec<WlChannel>,
     pub mixes: Vec<WlMix>,
+    #[serde(rename = "inputDevices")]
+    pub input_devices: Vec<WlInputDevice>,
+    #[serde(rename = "outputDevices")]
+    pub output_devices: Vec<WlOutputDevice>,
 }
 
 impl WaveLinkState {
     pub const fn new(status: WlStatus) -> Self {
-        Self { status, channels: Vec::new(), mixes: Vec::new() }
+        Self {
+            status,
+            app_version: String::new(),
+            channels: Vec::new(),
+            mixes: Vec::new(),
+            input_devices: Vec::new(),
+            output_devices: Vec::new(),
+        }
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct AudioState {
     pub windows: WindowsState,
     pub wavelink: WaveLinkState,

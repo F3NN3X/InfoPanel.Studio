@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import type { ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { audioRefusal, type AudioState } from "@/lib/audio-control";
+import { audioRefusal, EMPTY_AUDIO, type AudioState } from "@/lib/audio-control";
 import type { ModuleSettings, SensorMap } from "@/modules/types";
 import snapshot from "@/widgets/__fixtures__/snapshot.json";
 import { lcdAppearanceFor } from "@/widgets/core/mixer-views";
@@ -17,11 +17,11 @@ import WaveLink from "@/widgets/wave-link/WaveLink";
 vi.mock("@/lib/wavelink", async (orig) => ({ ...(await orig<typeof import("@/lib/wavelink")>()), ...(await import("@/widgets/__fixtures__/wavelink")).wavelinkMock() }));
 let AUDIO: AudioState = {
   windows: { available: true, outputs: [{ id: "o1", name: "Speakers", volume: 30, muted: false, default: true }], inputs: [{ id: "i1", name: "Mic", volume: 60, muted: true, default: true }], apps: ["Spotify", "Discord", "Game", "Chrome"].map((name, i) => ({ id: `${name.toLowerCase()}.exe`, name, volume: 20 + i * 15, muted: false, deviceId: "o1" })) },
-  wavelink: { status: "absent", channels: [], mixes: [] },
+  wavelink: EMPTY_AUDIO.wavelink,
 };
 const AUDIO_SAVED = AUDIO;
 const mocksWavelink = () => {
-  AUDIO = { ...AUDIO, wavelink: { status: "up", channels: [{ id: "c1", name: "Music", type: "Channel", level: 40, muted: false, mixes: [] }, { id: "c2", name: "Game", type: "Channel", level: 60, muted: false, mixes: [] }], mixes: [{ id: "m1", name: "Stream", level: 80, muted: false }] } };
+  AUDIO = { ...AUDIO, wavelink: { ...EMPTY_AUDIO.wavelink, status: "up", channels: [{ id: "c1", name: "Music", type: "Channel", level: 40, muted: false, levelDb: null, mixes: [], apps: [] }, { id: "c2", name: "Game", type: "Channel", level: 60, muted: false, levelDb: null, mixes: [], apps: [] }], mixes: [{ id: "m1", name: "Stream", level: 80, muted: false, levelDb: null }] } };
 };
 // The level-meter plugin's containers, as the meters of VolumeMixer and StreamMixer read them from the store (none when
 // `LEVELS` is empty). The fast stream is a spy: the real store would open an EventSource.

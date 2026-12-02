@@ -111,7 +111,7 @@ export interface ModuleSetting {
    *   `enumerateDevices()`, no Data API involved). Used for the Web-Audio
    *   live-capture source binding.
    * - `"wavelink"` — the Wave Link app's meter inventory (channels + output
-   *   devices) from the wavelink-plugin; options are the meter keys the
+   *   devices) from the server's Wave Link connection; options are the meter keys the
    *   widget filters on, "" = all meters.
    * - `"audio-control"` — what the server's audio control offers now (`AudioControlPicker`): by the row's
    *   key, channels (`channel`, `channels`), Wave Link mixes (`mix`) or output devices (`device`).

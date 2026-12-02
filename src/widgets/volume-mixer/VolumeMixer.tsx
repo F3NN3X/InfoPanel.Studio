@@ -1,4 +1,5 @@
 import type { ModuleSettings } from "@/modules/types";
+import { useAudio } from "@/lib/audio-control";
 import { alignOf } from "@/modules/setting-readers";
 import { bodyGap, fillRows, roomy, clamp, ChannelBar, ChannelRow, useFitRows, Widget, shell, get, num, fmt, Num, Ring, Icon, Dot, Chip, meterColour, type ShellProps, STATUS_INK } from "../kit";
 import { packMarks } from "../core/t3-tokens";
@@ -41,7 +42,7 @@ export default function VolumeMixer(p: VolumeMixerProps) {
   const flow = p.flow ?? "all";
   const list = ch.filter((c) => (p.devices ? volumePicked(c.id, p.devices) : c.id !== "default") && inFlow(c.id === "default" ? "output" : volumeFlowOf(d, c.id), flow));
   const fill = meterColour(packMarks(p), p.levelColor, p.levelOwn);
-  const wl = get(d, "plugins.wavelink-plugin.wavelink.status") === "up";
+  const wl = useAudio().wavelink.status === "up";
   // The audiocn views: read-only (the plugin has no write path), a knobless fader beside the device's level meter. A device the
   // level-meter plugin doesn't report draws its meter at silence.
   const look = p.mixerLook;
