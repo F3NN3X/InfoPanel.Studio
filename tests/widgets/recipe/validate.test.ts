@@ -235,6 +235,13 @@ describe("validateRecipe", () => {
     expect(errors(await weather((r) => (places(r).default = [{ name: "Oslo", lat: 59.9, lon: 10.7, provider: "yr" } as never])))).toContain("schema");
   });
 
+  it("place-list: a place may carry the zone its search hit had, a zone name only", async () => {
+    const weather = (edit: (r: Recipe) => void) => variant("weather-places", edit);
+    const places = (r: Recipe) => r.options.find((o) => o.key === "places")!;
+    expect(errors(await weather((r) => (places(r).default = [{ name: "Oslo", lat: 59.9, lon: 10.7, provider: "met-norway", timezone: "Europe/Oslo" }])))).toEqual([]);
+    expect(errors(await weather((r) => (places(r).default = [{ name: "Oslo", lat: 59.9, lon: 10.7, timezone: "<script>" }])))).toContain("schema");
+  });
+
   it("image: a file of the package, whose bytes are the image its name says", async () => {
     expect(errors(await variant("gpu-card", () => {}, []))).toEqual(["image"]);
     expect(errors(await variant("gpu-card", () => {}, [{ path: "images/logo.png", bytes: enc.encode("not a png") }]))).toEqual(["image"]);

@@ -55,7 +55,7 @@ fn words<'a>(r: &'a Readings, key: &str) -> &'a str {
 
 #[test]
 fn reads_the_hours_the_current_conditions_and_the_symbols() {
-    let r = parse_forecast(&body(), 59.91, 10.75).unwrap();
+    let r = parse_forecast(&body(), 59.91, 10.75, None).unwrap();
     assert_eq!((value(&r, "temp"), value(&r, "humidity"), value(&r, "wind"), value(&r, "precip")), (2.0, 90.0, 18.0, 0.4), "wind in km/h");
     assert_eq!((value(&r, "code"), words(&r, "condition"), value(&r, "is_day")), (61.0, "Light rain", 0.0));
     assert!(!r.contains_key("feels"), "MET has no apparent temperature");
@@ -70,7 +70,7 @@ fn reads_the_hours_the_current_conditions_and_the_symbols() {
 
 #[test]
 fn a_day_is_the_places_local_day_not_the_utc_one() {
-    let r = parse_forecast(&body(), 59.91, 10.75).unwrap();
+    let r = parse_forecast(&body(), 59.91, 10.75, None).unwrap();
     // 22:00 and 23:00 UTC on the 1st are 23:00 and 00:00 local: the second belongs to the 2nd
     assert_eq!(
         (value(&r, "daily.0.high"), value(&r, "daily.0.low")),
@@ -88,10 +88,10 @@ fn a_day_is_the_places_local_day_not_the_utc_one() {
 
 #[test]
 fn an_answer_with_no_forecast_or_temperature_is_an_error() {
-    assert_eq!(parse_forecast(&json!({}), 0.0, 0.0), Err("the answer has no forecast".into()));
-    assert_eq!(parse_forecast(&json!({ "properties": { "timeseries": [] } }), 0.0, 0.0), Err("the answer has no forecast".into()));
+    assert_eq!(parse_forecast(&json!({}), 0.0, 0.0, None), Err("the answer has no forecast".into()));
+    assert_eq!(parse_forecast(&json!({ "properties": { "timeseries": [] } }), 0.0, 0.0, None), Err("the answer has no forecast".into()));
     let no_temp = json!({ "properties": { "timeseries": [{ "time": "2026-12-01T21:00:00Z", "data": { "instant": { "details": {} } } }] } });
-    assert_eq!(parse_forecast(&no_temp, 0.0, 0.0), Err("the answer has no temperature".into()));
+    assert_eq!(parse_forecast(&no_temp, 0.0, 0.0, None), Err("the answer has no temperature".into()));
 }
 
 #[test]
@@ -334,4 +334,70 @@ async fn reaches_only_api_met_no() {
     w.poll_once(0).await;
     assert_eq!(f.heads().len(), 0);
     assert_eq!(w.readings()[&key(&met_oslo(), "error")]["text"], crate::guarded_net::NOT_LISTED);
+}
+
+/// Hourly entries from `from` (UTC) at one-hour steps, `n` of them, all with a symbol.
+fn hours(from: &str, n: usize) -> Value {
+    let start = from.parse::<jiff::Timestamp>().unwrap();
+    let series: Vec<Value> = (0..n)
+        .map(|k| {
+            let at = start + jiff::SignedDuration::from_hours(k as i64);
+            entry(&at.to_string(), k as f64, Some(block("cloudy", 0.1, json!({}))), None)
+        })
+        .collect();
+    json!({ "properties": { "timeseries": series } })
+}
+
+#[test]
+fn a_zone_gives_local_hours_with_summer_time_where_longitude_cannot() {
+    let answer = hours("2026-07-01T21:00:00Z", 6);
+    let by_zone = parse_forecast(&answer, 59.91, 10.75, Some("Europe/Oslo")).unwrap();
+    let by_longitude = parse_forecast(&answer, 59.91, 10.75, None).unwrap();
+    assert_eq!(words(&by_zone, "hourly.0.time"), "23:00", "CEST, two hours ahead");
+    assert_eq!(words(&by_longitude, "hourly.0.time"), "22:00", "without a zone: an hour out");
+    assert_eq!(
+        words(&parse_forecast(&answer, 59.91, 10.75, Some("Not/AZone")).unwrap(), "hourly.0.time"),
+        "22:00",
+        "an unknown zone falls back"
+    );
+}
+
+#[test]
+fn a_summer_day_ends_at_local_midnight_which_is_22_utc() {
+    // 21:00Z is 23:00 in Oslo in July, 22:00Z is 00:00 the next day: two days, with the first hour alone in the first
+    let r = parse_forecast(&hours("2026-07-01T21:00:00Z", 6), 59.91, 10.75, Some("Europe/Oslo")).unwrap();
+    assert_eq!((value(&r, "daily.0.high"), value(&r, "daily.0.low")), (0.0, 0.0), "one hour on the 1st");
+    assert_eq!((value(&r, "daily.1.high"), value(&r, "daily.1.low")), (5.0, 1.0), "five on the 2nd");
+    assert_eq!(words(&r, "hourly.1.time"), "00:00");
+}
+
+#[test]
+fn the_offset_follows_the_switch_dates() {
+    let oslo = TimeZone::get("Europe/Oslo").unwrap();
+    let at = |s: &str| s.parse::<jiff::Timestamp>().unwrap().as_second();
+    let off_h = |s: &str| offset(Some(&oslo), 10.75, at(s)) / 3600;
+    // spring forward 2026-03-29 at 01:00 UTC, back 2026-10-25 at 01:00 UTC
+    assert_eq!((off_h("2026-03-29T00:59:00Z"), off_h("2026-03-29T01:00:00Z")), (1, 2));
+    assert_eq!((off_h("2026-10-25T00:59:00Z"), off_h("2026-10-25T01:00:00Z")), (2, 1));
+    // the labels cross the switch: 00:00Z..03:00Z on 29 March read 01:00, 03:00, 04:00, 05:00
+    let r = parse_forecast(&hours("2026-03-29T00:00:00Z", 4), 59.91, 10.75, Some("Oslo_is_not_a_zone")).unwrap();
+    assert_eq!(words(&r, "hourly.0.time"), "01:00", "longitude fallback has no switch");
+    let r = parse_forecast(&hours("2026-03-29T00:00:00Z", 4), 59.91, 10.75, Some("Europe/Oslo")).unwrap();
+    let labels: Vec<&str> = (0..4).map(|n| words(&r, &format!("hourly.{n}.time"))).collect();
+    assert_eq!(labels, ["01:00", "03:00", "04:00", "05:00"]);
+    let r = parse_forecast(&hours("2026-10-25T00:00:00Z", 4), 59.91, 10.75, Some("Europe/Oslo")).unwrap();
+    let labels: Vec<&str> = (0..4).map(|n| words(&r, &format!("hourly.{n}.time"))).collect();
+    assert_eq!(labels, ["02:00", "02:00", "03:00", "04:00"], "the repeated hour");
+}
+
+#[test]
+fn a_zone_goes_from_the_search_hit_to_the_place() {
+    let none = |_: &str| None;
+    let config = json!({ "profiles": [{ "placements": [
+        { "module": "HourlyWeather", "settings": { "places": "[{\"name\":\"Oslo\",\"lat\":59.91,\"lon\":10.75,\"provider\":\"met-norway\",\"timezone\":\"Europe/Oslo\"}]" } },
+        { "module": "HourlyWeather", "settings": { "places": "[{\"name\":\"Bergen\",\"lat\":60.39,\"lon\":5.32,\"timezone\":\"Mars/Olympus\"}]" } },
+        { "module": "HourlyWeather", "settings": { "places": "[{\"name\":\"Tromso\",\"lat\":69.65,\"lon\":18.96}]" } }
+    ] }] });
+    let zones: Vec<Option<String>> = referenced_places(&config, &none, 48).into_iter().map(|p| p.tz).collect();
+    assert_eq!(zones, [Some("Europe/Oslo".to_string()), None, None], "an old place has none and an unknown zone is dropped");
 }

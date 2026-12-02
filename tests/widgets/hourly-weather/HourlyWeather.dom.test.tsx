@@ -36,6 +36,7 @@ describe("the place setting", () => {
     expect(firstPlace([OSLO])).toEqual(OSLO);
     expect(firstPlace([{ ...OSLO, provider: "met-norway" }])).toEqual({ ...OSLO, provider: "met-norway" });
     expect(firstPlace([{ ...OSLO, provider: "yr" }])).toEqual(OSLO);
+    expect(firstPlace([{ ...OSLO, provider: "met-norway", timezone: "Europe/Oslo" }])).toEqual({ ...OSLO, provider: "met-norway", timezone: "Europe/Oslo" });
     expect(firstPlace(JSON.stringify([{ name: "Nowhere", lat: 91, lon: 0 }, OSLO]))).toEqual(OSLO);
   });
 

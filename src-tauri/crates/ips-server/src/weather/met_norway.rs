@@ -5,10 +5,12 @@
 // "Data from MET Norway".
 //
 // Differences from Open-Meteo, handled here so the widgets need not care: the answer has no time zone, so a place's local day is
-// worked out from its longitude (15 degrees an hour; no daylight saving), and whether it is day from the sun's position;
+// worked out from the IANA zone the place was stored with (its search hit's `timezone`, daylight saving included), else from its
+// longitude (15 degrees an hour, no daylight saving), and whether it is day from the sun's position;
 // the hours are `next_1_hours` where the answer has them and `next_6_hours` beyond; there is no apparent temperature, so `feels`
 // is left out; the chance of rain per hour is MET's `probability_of_precipitation` when it sends one; wind is m/s there, km/h here.
 
+use jiff::tz::TimeZone;
 use serde_json::Value;
 
 use super::{condition_of, reading, text, Answer, Place, Readings, Weather, DAYS, FORECAST_MAX_BYTES, HOURS};
@@ -49,7 +51,7 @@ pub(super) async fn fetch(w: &Weather, place: &Place, known: Option<&str>) -> Re
         200..=299 => {
             let body = serde_json::from_slice::<Value>(&fetched.body).map_err(|_| "the answer is not JSON".to_string())?;
             Ok(Answer::Fresh {
-                readings: parse_forecast(&body, place.lat, place.lon)?,
+                readings: parse_forecast(&body, place.lat, place.lon, place.tz.as_deref())?,
                 expires,
                 last_modified: header("last-modified").map(str::to_string),
             })
@@ -144,13 +146,16 @@ fn step(entry: &Value) -> Option<Step<'_>> {
     Some(Step { at, instant: data.get("instant")?, one: data.get("next_1_hours"), six: data.get("next_6_hours") })
 }
 
-/// A place's local offset from UTC in seconds, by its longitude: the answer carries no zone and there is no database of them here.
-fn offset(lon: f64) -> i64 {
-    (lon / 15.0).round() as i64 * 3600
+/// A place's local offset from UTC in seconds at `unix`: by its zone, else by its longitude.
+fn offset(zone: Option<&TimeZone>, lon: f64, unix: i64) -> i64 {
+    match zone {
+        Some(z) => i64::from(z.to_offset(jiff::Timestamp::from_second(unix).unwrap_or(jiff::Timestamp::UNIX_EPOCH)).seconds()),
+        None => (lon / 15.0).round() as i64 * 3600,
+    }
 }
 
 /// A forecast answer as readings by key under the place's prefix (the keys Open-Meteo's gives), or why it is not one.
-pub fn parse_forecast(v: &Value, lat: f64, lon: f64) -> Result<Readings, String> {
+pub fn parse_forecast(v: &Value, lat: f64, lon: f64, tz: Option<&str>) -> Result<Readings, String> {
     let series = v.pointer("/properties/timeseries").and_then(Value::as_array).ok_or("the answer has no forecast")?;
     let steps: Vec<Step> = series.iter().filter_map(step).collect();
     let now = steps.first().ok_or("the answer has no forecast")?;
@@ -171,7 +176,8 @@ pub fn parse_forecast(v: &Value, lat: f64, lon: f64) -> Result<Readings, String>
         out.insert("code".to_string(), reading(code as f64, ""));
         out.insert("condition".to_string(), text(words));
     }
-    let off = offset(lon);
+    let zone = tz.and_then(|name| TimeZone::get(name).ok());
+    let off = |at: i64| offset(zone.as_ref(), lon, at);
     for (n, s) in steps.iter().take(HOURS).enumerate() {
         if let Some(t) = s.detail("air_temperature") {
             out.insert(format!("hourly.{n}.temp"), reading(t, "°C"));
@@ -184,19 +190,19 @@ pub fn parse_forecast(v: &Value, lat: f64, lon: f64) -> Result<Readings, String>
         if let Some(p) = s.chance() {
             out.insert(format!("hourly.{n}.precip"), reading(p, "%"));
         }
-        out.insert(format!("hourly.{n}.time"), text(&format!("{:02}:00", (s.at + off).rem_euclid(86_400) / 3600)));
+        out.insert(format!("hourly.{n}.time"), text(&format!("{:02}:00", (s.at + off(s.at)).rem_euclid(86_400) / 3600)));
     }
     // days in the place's local time, in order; a six-hour block counts toward a day only when it ends within it
     let mut days: Vec<(i64, Vec<&Step>)> = Vec::new();
     for s in &steps {
-        let day = (s.at + off).div_euclid(86_400);
+        let day = (s.at + off(s.at)).div_euclid(86_400);
         match days.last_mut() {
             Some((d, list)) if *d == day => list.push(s),
             _ => days.push((day, vec![s])),
         }
     }
     for (n, (_, list)) in days.iter().take(DAYS).enumerate() {
-        let local = |s: &Step| (s.at + off).rem_euclid(86_400);
+        let local = |s: &Step| (s.at + off(s.at)).rem_euclid(86_400);
         let whole = |s: &Step| local(s) + 6 * 3600 <= 86_400;
         let temps = list.iter().filter_map(|s| s.detail("air_temperature"));
         let spans = list.iter().filter(|s| whole(s)).filter_map(|s| s.six).flat_map(|b| {

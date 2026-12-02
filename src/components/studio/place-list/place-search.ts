@@ -16,6 +16,8 @@ export interface FoundPlace {
   country: string;
   lat: number;
   lon: number;
+  /** The IANA zone, when the search sent one. */
+  timezone?: string;
 }
 
 /** The places for `query`, or why there are none (the server's words: off, too many searches, the provider failed). */
@@ -27,7 +29,7 @@ export async function searchPlaces(query: string, lang = "en"): Promise<{ found:
     if (!res.ok) return { found: [], error: res.headers.get("X-Weather") === "off" ? "Weather by place is off on this server" : (await res.text()) || `the server said ${res.status}` };
     const raw: unknown = await res.json();
     const found = (Array.isArray(raw) ? raw : []).flatMap((r): FoundPlace[] =>
-      r && typeof r.name === "string" && typeof r.lat === "number" && typeof r.lon === "number" ? [{ name: r.name.slice(0, 60), admin1: String(r.admin1 ?? ""), country: String(r.country ?? ""), lat: r.lat, lon: r.lon }] : [],
+      r && typeof r.name === "string" && typeof r.lat === "number" && typeof r.lon === "number" ? [{ name: r.name.slice(0, 60), admin1: String(r.admin1 ?? ""), country: String(r.country ?? ""), lat: r.lat, lon: r.lon, ...(typeof r.timezone === "string" && { timezone: r.timezone }) }] : [],
     );
     return { found };
   } catch {
@@ -36,7 +38,12 @@ export async function searchPlaces(query: string, lang = "en"): Promise<{ found:
 }
 
 /** What a hit is stored as in a list: its name and its coordinates to 0.01 degree (the server's cache key, about 1 km). */
-export const placeOf = (f: Pick<FoundPlace, "name" | "lat" | "lon">): Place => ({ name: f.name.slice(0, 60), lat: Math.round(f.lat * 100) / 100, lon: Math.round(f.lon * 100) / 100 });
+export const placeOf = (f: Pick<FoundPlace, "name" | "lat" | "lon" | "timezone">): Place => ({
+  name: f.name.slice(0, 60),
+  lat: Math.round(f.lat * 100) / 100,
+  lon: Math.round(f.lon * 100) / 100,
+  ...(f.timezone && { timezone: f.timezone }),
+});
 
 /** A stored place list (JSON text or a list) as places; anything else is none. */
 export function placeList(value: unknown): Place[] {

@@ -69,6 +69,11 @@ describe("a place's weather source", () => {
     expect(withProvider([OSLO], 0, "open-meteo")).toEqual([OSLO]);
   });
 
+  it("keeps the zone its search hit had, and none when it had none", () => {
+    expect(placeOf({ name: "Oslo", lat: 59.9139, lon: 10.7522, timezone: "Europe/Oslo" })).toEqual({ ...OSLO, timezone: "Europe/Oslo" });
+    expect(placeOf({ name: "Oslo", lat: 59.9139, lon: 10.7522 })).toEqual(OSLO);
+  });
+
   it("survives the stored text", () => {
     expect(placeList(JSON.stringify([{ ...OSLO, provider: "met-norway" }]))).toEqual([{ ...OSLO, provider: "met-norway" }]);
   });

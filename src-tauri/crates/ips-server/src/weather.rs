@@ -136,6 +136,8 @@ pub struct Place {
     pub lat: f64,
     pub lon: f64,
     pub provider: Provider,
+    /// The IANA zone the place was stored with (a search hit's `timezone`), when it has one: MET Norway's answer has none.
+    pub tz: Option<String>,
 }
 
 /// Hundredths of a degree.
@@ -164,7 +166,7 @@ pub fn place_with(lat: f64, lon: f64, provider: Provider) -> Option<Place> {
         Provider::OpenMeteo => place_id(lat, lon),
         Provider::MetNorway => format!("{}m", place_id(lat, lon)),
     };
-    Some(Place { id, lat: la as f64 / 100.0, lon: lo as f64 / 100.0, provider })
+    Some(Place { id, lat: la as f64 / 100.0, lon: lo as f64 / 100.0, provider, tz: None })
 }
 
 /// The places of a stored place list, JSON text (a placement's setting) or an array (a recipe's default); `None` when it is not a
@@ -178,7 +180,11 @@ fn places_in(value: &Value) -> Option<Vec<Place>> {
         parsed
             .as_array()?
             .iter()
-            .filter_map(|p| place_with(p.get("lat")?.as_f64()?, p.get("lon")?.as_f64()?, Provider::of_stored(p.get("provider"))))
+            .filter_map(|p| {
+                let place = place_with(p.get("lat")?.as_f64()?, p.get("lon")?.as_f64()?, Provider::of_stored(p.get("provider")))?;
+                let tz = p.get("timezone").and_then(Value::as_str).filter(|name| jiff::tz::TimeZone::get(name).is_ok()).map(str::to_string);
+                Some(Place { tz, ..place })
+            })
             .collect(),
     )
 }
@@ -611,7 +617,12 @@ impl Weather {
                 let (lat, lon) = (r.get("latitude")?.as_f64()?, r.get("longitude")?.as_f64()?);
                 place_of(lat, lon)?;
                 let words = |k: &str| r.get(k).and_then(Value::as_str).unwrap_or("").chars().take(60).collect::<String>();
-                Some(json!({ "name": words("name"), "admin1": words("admin1"), "country": words("country"), "lat": four(lat), "lon": four(lon) }))
+                let mut hit = json!({ "name": words("name"), "admin1": words("admin1"), "country": words("country"), "lat": four(lat), "lon": four(lon) });
+                // the zone goes with the place, for a provider whose answer has none (MET Norway); an unknown name is dropped
+                if let Some(zone) = r.get("timezone").and_then(Value::as_str).filter(|z| jiff::tz::TimeZone::get(z).is_ok()) {
+                    hit["timezone"] = json!(zone);
+                }
+                Some(hit)
             })
             .filter(|r| r["name"] != "")
             .take(SEARCH_RESULTS)
