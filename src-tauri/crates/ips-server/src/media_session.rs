@@ -181,9 +181,11 @@ impl ArtTrack {
 }
 
 /// What to do about the cover of the track `key` (title, artist, album and player; `album` apart), with `held` the hash of the
-/// cover now held. `fetch` reads the system's thumbnail and is called only when a read is due: on a new track, then on each later
-/// call until a cover that is not the previous track's arrives, or `ART_TRIES` reads are spent. Until then a track of the same
-/// album keeps the cover it has (no new URL, no reload), and one of another album shows none rather than the last album's.
+/// cover now held. `album` names the album with its player and artist, empty when the player names none: two albums called
+/// "Greatest Hits", or two tracks with no album, are not the same album. `fetch` reads the system's thumbnail and is called only
+/// when a read is due: on a new track, then on each later call until a cover that is not the previous track's arrives, or
+/// `ART_TRIES` reads are spent. Until then a track of the same album keeps the cover it has (no new URL, no reload), and one of
+/// another album shows none rather than the last album's. A track whose reads all come back empty has no cover.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn art_step(state: &mut ArtTrack, key: &str, album: &str, held: Option<u64>, fetch: impl FnOnce() -> Option<Vec<u8>>) -> ArtChange {
     let new_track = state.key != key;
@@ -191,7 +193,7 @@ pub fn art_step(state: &mut ArtTrack, key: &str, album: &str, held: Option<u64>,
         *state = ArtTrack {
             key: key.to_string(),
             album: album.to_string(),
-            same_album: state.album == album,
+            same_album: !album.is_empty() && state.album == album,
             previous: held,
             tries: 0,
             settled: false,
@@ -218,6 +220,11 @@ pub fn art_step(state: &mut ArtTrack, key: &str, album: &str, held: Option<u64>,
             }
         }
         _ if new_track && !state.same_album => ArtChange::Clear,
+        // every read empty: this track has none, so the album's cover kept meanwhile goes too (another album's went at once)
+        None if spent && state.same_album => {
+            state.settled = true;
+            ArtChange::Clear
+        }
         _ => ArtChange::Keep,
     }
 }
@@ -530,12 +537,18 @@ mod watcher {
             let updated = unix_ms(t.LastUpdatedTime().ok()?.UniversalTime);
             (updated > 0).then(|| position_now(reported, updated, now, status == Status::Playing, duration))
         });
-        let change = art_step(art, &format!("{id}\n{title}\n{artist}\n{album}"), &album, held, || read_art(&props));
+        let album_artist = text(props.AlbumArtist());
+        let album_of = if album.is_empty() {
+            String::new()
+        } else {
+            format!("{id}\n{}\n{album}", if album_artist.is_empty() { &artist } else { &album_artist })
+        };
+        let change = art_step(art, &format!("{id}\n{title}\n{artist}\n{album}"), &album_of, held, || read_art(&props));
         let snapshot = Snapshot {
             title,
             artist,
             album,
-            album_artist: text(props.AlbumArtist()),
+            album_artist,
             app_id: id.to_string(),
             status,
             position_ms: position,

@@ -195,6 +195,27 @@ fn another_albums_identical_cover_is_shown_after_the_gap() {
 }
 
 #[test]
+fn a_track_with_no_album_never_keeps_the_last_tracks_cover() {
+    let mut state = ArtTrack::default();
+    let old = b"old-cover";
+    let held = Some(hash_bytes(old));
+    assert_eq!(kind(&art_step(&mut state, "a", "", None, || Some(old.to_vec()))), "set");
+    // the next track names no album either: not "the same album", so the old cover goes while the player catches up
+    assert_eq!(kind(&art_step(&mut state, "b", "", held, || Some(old.to_vec()))), "clear");
+}
+
+#[test]
+fn the_next_track_of_an_album_without_a_thumbnail_loses_the_albums_cover() {
+    let mut state = ArtTrack::default();
+    let album = b"album-cover";
+    let held = Some(hash_bytes(album));
+    assert_eq!(kind(&step(&mut state, "x-1", None, Some(album))), "set");
+    let kinds: Vec<_> = (0..ART_TRIES).map(|_| kind(&step(&mut state, "x-2", held, None))).collect();
+    assert_eq!(kinds, ["keep", "keep", "keep", "clear"]);
+    assert!(!state.pending());
+}
+
+#[test]
 fn the_handlers_follow_the_current_session_not_just_its_id() {
     // nothing followed, nothing current: nothing to do; a followed session with none current goes
     assert!(!needs_follow(None, None, false, false));
