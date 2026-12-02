@@ -3,24 +3,21 @@
 // baseline and raises nothing.
 import type { DataSourceDef, SourceNotice } from "@/lib/island/sources";
 import type { Data } from "../core/types";
-import { get, has, num, rows } from "../core/data";
+import { get, has, rows } from "../core/data";
 import { widgetImage } from "../shared/data-adapter";
 import { boolSetting, numberSetting } from "../shared/settings-kit";
+import { fpsReader } from "../shared/fps-data";
 
-const RTSS = "plugins.InfoPanel.RTSS.rtss.";
-const PRESENTMON = "plugins.fps-plugin.fps.";
 const STEAM_GAME = "plugins.InfoPanel.SteamAPI.SteamAPI-Session.current-game";
-
-/** The first non-zero reading of `id` from RTSS, then the PresentMon plugin. */
-const live = (d: Data, id: string): number => [num(get(d, RTSS + id)), num(get(d, PRESENTMON + id))].find((v) => Number.isFinite(v) && v !== 0) ?? NaN;
 
 /** RTSS pads the window title with zero-width characters. */
 const clean = (s: string): string => s.replace(/[​﻿]/g, "").trim();
 
 /** The running game (name and FPS), or null when nothing is captured. */
 export function gameOf(d: Data): { name: string; fps: number } | null {
-  const fps = live(d, "fps");
-  const title = clean(get(d, `${RTSS}windowtitle`) || get(d, `${PRESENTMON}windowtitle`));
+  const r = fpsReader(d);
+  const fps = r.live("fps");
+  const title = clean(r.text("windowTitle") || r.text("game"));
   if (!Number.isFinite(fps) || fps <= 0 || /no games|nothing to capture/i.test(title)) return null;
   const steam = clean(get(d, STEAM_GAME));
   const name = (has(title) && title !== "-" ? title : "") || (has(steam) ? steam : "") || "Game";
@@ -44,7 +41,7 @@ export const fpsIsland: DataSourceDef = {
     const now = gameOf(next);
     const activity = now ? { id: "game", title: now.name, subtitle: `${Math.round(now.fps)} FPS` } : null;
     // The streams arrive one by one: a pass before the FPS keys came is no baseline.
-    if (!prev || !(has(get(prev, `${RTSS}fps`)) || has(get(prev, `${PRESENTMON}fps`)))) return { activity };
+    if (!prev || !has(fpsReader(prev).text("fps"))) return { activity };
     const was = gameOf(prev);
     const notices: SourceNotice[] = [];
     if (now && settings.islandStart === true && (!was || was.name !== now.name)) {

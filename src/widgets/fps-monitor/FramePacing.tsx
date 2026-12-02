@@ -1,6 +1,8 @@
 // FPS Monitor's pacing view: the frame-time graph with budget lines, drawn as the Frame Pacing widget drew it before it
-// merged into FPS Monitor (config v19). RTSS only, as it was.
-import { Widget, shell, get, num, fmt, useHistory, frameSample, frameBudgets, frameTimeTop, sparkY, Spark, ThresholdLine, ChartAxis, ChartYAxis, Num, type ShellProps } from "../kit";
+// merged into FPS Monitor (config v19). RTSS only, as it was: Rust Panel's plugin or InfoPanel's, whichever runs.
+import { Widget, shell, fmt, useHistory, frameSample, frameBudgets, frameTimeTop, sparkY, Spark, ThresholdLine, ChartAxis, ChartYAxis, Num, type ShellProps } from "../kit";
+import { fpsReader } from "../shared/fps-data";
+import { useFrameRows } from "../shared/use-frame-rows";
 
 export interface FramePacingProps extends ShellProps {
   /** Budget lines in Hz; default = [refresh rate, 60]. */
@@ -11,23 +13,26 @@ export interface FramePacingProps extends ShellProps {
 
 export default function FramePacing(p: FramePacingProps) {
   const d = p.data;
-  const rtssOf = (s: string) => get(d, `plugins.InfoPanel.RTSS.rtss.${s}`);
-  const fps = num(rtssOf("fps")),
-    ft = num(rtssOf("current frame time")),
-    hz = num(rtssOf("refreshrate"));
+  const r = fpsReader(d, true);
+  const fps = r.value("fps"),
+    ft = r.value("frametime"),
+    hz = r.value("refresh");
   const idle = !(fps > 0);
   // One reading a second, checked against the frame rate (`frameSample`); raw, so a stutter isn't eased away.
   const frame = frameSample(ft, fps);
   const samples = p.window ?? 120;
-  const hist = useHistory(idle ? NaN : frame, samples, 1);
+  const sampled = useHistory(idle ? NaN : frame, samples, 1);
+  // Rust Panel's RTSS reports its last frames: the graph draws those (every frame, not a second's average), else the one reading a second.
+  const frames = useFrameRows(r.history(), idle, fps);
+  const hist = frames ?? sampled;
   const budgets = frameBudgets(p.budgets ?? [hz, 60]);
   // A slow frame rises, as on RTSS's own graph; the scale steps (`frameTimeTop`), so a single spike doesn't squash the line.
   const top = frameTimeTop(hist, budgets.map((b) => b.ms));
   const graph = hist;
   const stats = [
-    ["Average", fmt(num(rtssOf("avg-fps"))), "fps"],
-    ["1% low", fmt(num(rtssOf("1% low fps"))), "fps"],
-    ["Min / max", `${fmt(num(rtssOf("min-fps")))} / ${fmt(num(rtssOf("max-fps")))}`, ""],
+    ["Average", fmt(r.value("avg")), "fps"],
+    ["1% low", fmt(r.value("low1")), "fps"],
+    ["Min / max", `${fmt(r.value("min"))} / ${fmt(r.value("max"))}`, ""],
     ["Frame time", fmt(frame, 1), "ms"],
   ];
   const cell = ([l, v, u]: string[]) => (
@@ -53,7 +58,7 @@ export default function FramePacing(p: FramePacingProps) {
       </>
     ),
   }));
-  const span = samples >= 60 ? `−${Math.round(samples / 60)} min` : `−${samples}s`;
+  const span = frames ? `−${frames.length} frames` : samples >= 60 ? `−${Math.round(samples / 60)} min` : `−${samples}s`;
   return (
     <Widget
       {...shell(p)}
@@ -64,7 +69,7 @@ export default function FramePacing(p: FramePacingProps) {
           ? { label: "Frame time", value: idle ? "—" : frame, d: 1, unit: idle ? "" : "ms", sub: idle ? "No game running" : `${fmt(fps)} fps`, idle: idle ? "No game running" : undefined, hist: idle ? undefined : graph, min: 0, max: top, kind: idle ? "value" : "spark" }
           : undefined
       }
-      studio={{ label: "Frame pacing", live: !idle, value: idle ? "—" : frame, d: 1, unit: idle ? "" : "ms", sub: idle ? "No game running" : `${fmt(fps)} fps · 1% ${fmt(num(rtssOf("1% low fps")))}`, hist: idle ? undefined : graph, min: 0, max: top }}
+      studio={{ label: "Frame pacing", live: !idle, value: idle ? "—" : frame, d: 1, unit: idle ? "" : "ms", sub: idle ? "No game running" : `${fmt(fps)} fps · 1% ${fmt(r.value("low1"))}`, hist: idle ? undefined : graph, min: 0, max: top }}
     >
       {({ w, h }) =>
         idle ? (
@@ -78,7 +83,7 @@ export default function FramePacing(p: FramePacingProps) {
             {h > 140 && <p className="m-0 max-w-[34ch] text-body text-[color:var(--w-muted)]">RivaTuner has nothing to capture. FPS and frame time show here when a game starts.</p>}
             {h > 180 && (
               <span className="text-micro text-[color:var(--w-faint)]">
-                {rtssOf("gpu-name")} · {rtssOf("resolution")} · {fmt(hz)} Hz
+                {r.text("gpuName")} · {r.text("resolution")} · {fmt(hz)} Hz
               </span>
             )}
           </div>

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Widget, shell, get, num, fmt, has, stacksIn, useSkin, useIpTag, ToneCue, hw, TONES, type IpTagExtra, type ShellProps } from "../kit";
 import { fpsSubLine } from "../shared/fps-line";
+import { fpsReader } from "../shared/fps-data";
 import { meta } from "./meta";
 
 export { meta };
@@ -31,18 +32,18 @@ export default function OsdStrip(p: OsdStripProps) {
   const sk = useSkin();
   // under a pack the values leave the OSD's own face (IBM Plex) to the pack's fonts: the app's mono, which a pack's CSS may set
   const packMono = p.packId && !sk.numReadout ? " font-mono" : "";
-  const rtssOf = (s: string) => get(d, `plugins.InfoPanel.RTSS.rtss.${s}`);
+  const r = fpsReader(d);
   const cpu = hw(d).cpu,
     gpu = hw(d).gpu;
   const libreOf = (k: string) => num(get(d, `libre.${k}`));
-  const fps = num(rtssOf("fps")),
-    low = num(rtssOf("1% low fps")),
-    ft = num(rtssOf("current frame time")),
-    hz = num(rtssOf("refreshrate"));
+  const fps = r.value("fps"),
+    low = r.value("low1"),
+    ft = r.value("frametime"),
+    hz = r.value("refresh");
   const idle = !(fps > 0);
   const target = p.target ?? hz;
   const drop = (v: number): string | null => (idle || !Number.isFinite(v) ? null : v < target * 0.5 ? DROP_CRIT : v < target * 0.75 ? DROP_WARN : null);
-  const res = String(rtssOf("resolution")).replace(/\s/g, ""),
+  const res = String(r.text("resolution")).replace(/\s/g, ""),
     resL = /3840x2160/.test(res) ? "4K" : /2560x1440/.test(res) ? "1440p" : /1920x1080/.test(res) ? "1080p" : res;
   const ALL: Record<OsdCell, [string, string, string | null]> = {
     fps: ["FPS", idle ? "—" : fmt(fps), drop(fps)],
@@ -56,11 +57,10 @@ export default function OsdStrip(p: OsdStripProps) {
   const keys = (p.cells ?? (Object.keys(ALL) as OsdCell[])).filter((k) => k in ALL);
   // Each cell's readings for InfoPanel: one per part of its text (the GPU cell is a load and a temperature).
   const tag = useIpTag();
-  const rtss = (s: string) => `plugins.InfoPanel.RTSS.rtss.${s}`;
   const IP: Partial<Record<OsdCell, [string, IpTagExtra][]>> = {
-    fps: [[rtss("fps"), { decimals: 0, unit: "" }]],
-    low: [[rtss("1% low fps"), { decimals: 0, unit: "" }]],
-    ft: [[rtss("current frame time"), { decimals: 1, unit: " ms" }]],
+    fps: [[r.key("fps"), { decimals: 0, unit: "" }]],
+    low: [[r.key("low1"), { decimals: 0, unit: "" }]],
+    ft: [[r.key("frametime"), { decimals: 1, unit: " ms" }]],
     gpu: [[`libre.${gpu}_gpu_core_load`, { decimals: 0, unit: "%" }], [`libre.${gpu}_gpu_core`, { decimals: 0, unit: "°" }]],
     cpu: [[`libre.${cpu}_cpu_total`, { decimals: 0, unit: "%" }]],
     vram: [[`libre.${gpu}_gpu_memory_used`, { decimals: 1, unit: " GB", mul: 1 / 1024 }]],
@@ -111,8 +111,8 @@ export default function OsdStrip(p: OsdStripProps) {
                 })}
               </div>
               <span className="truncate text-micro text-[color:var(--w-faint)]">
-                RTSS: {has(rtssOf("windowtitle")) ? rtssOf("windowtitle") : "—"}
-                {/✓|enabled/i.test(rtssOf("benchmark-mode")) ? " · benchmark mode on" : ""}
+                RTSS: {has(r.text("windowTitle")) ? r.text("windowTitle") : "—"}
+                {/✓|enabled/i.test(r.text("benchmark")) ? " · benchmark mode on" : ""}
               </span>
             </div>
           );
@@ -141,8 +141,8 @@ export default function OsdStrip(p: OsdStripProps) {
             </div>
             {h > 90 && (
               <span className="truncate text-micro text-[color:var(--w-faint)]">
-                RTSS: {has(rtssOf("windowtitle")) ? rtssOf("windowtitle") : "—"}
-                {/✓|enabled/i.test(rtssOf("benchmark-mode")) ? " · benchmark mode on" : ""}
+                RTSS: {has(r.text("windowTitle")) ? r.text("windowTitle") : "—"}
+                {/✓|enabled/i.test(r.text("benchmark")) ? " · benchmark mode on" : ""}
               </span>
             )}
           </div>

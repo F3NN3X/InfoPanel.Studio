@@ -24,8 +24,8 @@ export const RULES: Record<Role, readonly Rule[]> = {
   "gpu.temp": [{ name: /\bGPU Core$/i, unit: "°C" }, { name: /^GPU Temperature$/i }],
   "vram.used": [{ name: /\bGPU Memory Used$/i }, { name: /^GPU Memory Allocated$/i }],
   "vram.total": [{ name: /\bGPU Memory Total$/i }],
-  fps: [{ name: /^RTSS\W+Frames Per Second$/i }, { name: /^Framerate( \(Presented\))?$/i }],
-  frametime: [{ name: /^RTSS\W+Current Frame Time$/i }, { name: /^Frame Time$/i, unit: "ms" }],
+  fps: [{ name: /^RTSS\W+FPS$/i }, { name: /^RTSS\W+Frames Per Second$/i }, { name: /^Framerate( \(Presented\))?$/i }],
+  frametime: [{ name: /^RTSS\W+Frame Time$/i }, { name: /^RTSS\W+Current Frame Time$/i }, { name: /^Frame Time$/i, unit: "ms" }],
 };
 
 export interface RoleReading {

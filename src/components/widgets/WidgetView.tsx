@@ -645,7 +645,7 @@ function WidgetBody({ widget, sensors }: Omit<WidgetViewProps, "studio">) {
   if (!widget.visible) return null;
   const s = widget.sensor ? sensorAt(sensors, widget.sensor) : undefined;
   const { text, unit } = widgetValue(s, widget);
-  const subS = widget.subSensor ? sensors[widget.subSensor] : undefined;
+  const subS = widget.subSensor ? sensorAt(sensors, widget.subSensor) : undefined;
   const sub = subS ? widgetValue(subS, widget).text : undefined;
   const ctx: Ctx = { widget, sensor: s, text, unit, sub };
 

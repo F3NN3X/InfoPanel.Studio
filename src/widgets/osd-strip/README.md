@@ -9,7 +9,7 @@ No header; small zones get a summary card and a dense view of their own.
 
 ## Data it needs
 
-The RTSS plugin, `plugins.InfoPanel.RTSS.rtss.*` (`fps`, `1% low fps`, `current frame time`, `refreshrate`,
+The RTSS plugin, Rust Panel's (`plugins.RustPanel.RTSS.rtss.*`) or else InfoPanel's, `plugins.InfoPanel.RTSS.rtss.*` (`fps`, `1% low fps`, `current frame time`, `refreshrate`,
 `windowtitle`), and LibreHardwareMonitor's GPU load, temperature and memory and CPU load, `libre.*`. It owns no prefix.
 
 ## Options

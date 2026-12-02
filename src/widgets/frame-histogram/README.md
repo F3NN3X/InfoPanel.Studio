@@ -10,7 +10,7 @@ falls back to it.
 
 ## Data it needs
 
-The sensor roles, not fixed keys (`role-data.ts`, owning no prefix): `fps` and `frametime` (RTSS's Current Frame Time, or a reading named Frame Time in ms).
+The sensor roles, not fixed keys (`role-data.ts`, owning no prefix): `fps` and `frametime` (RTSS's Current Frame Time, or a reading named Frame Time in ms). With Rust Panel's RTSS plugin it counts the frames of its `frametime-history` table instead.
 
 ## Options
 

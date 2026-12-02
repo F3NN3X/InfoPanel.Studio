@@ -13,6 +13,18 @@ const RTSS = "plugins.InfoPanel.RTSS.rtss.";
 const game = (fps: string, title = "​ARC Raiders​"): Data => ({ [`${RTSS}fps`]: fps, [`${RTSS}windowtitle`]: title });
 
 describe("FPS Monitor on the island", () => {
+  it("takes a live InfoPanel RTSS over an idle Rust Panel one", () => {
+    const RP = "plugins.RustPanel.RTSS.rtss.";
+    expect(gameOf({ [`${RP}fps`]: "0 FPS", [`${RP}status`]: "Nothing to capture", ...game("120 FPS") })).toEqual({ name: "ARC Raiders", fps: 120 });
+  });
+
+  it("reads Rust Panel's RTSS plugin on its own, and stays quiet while it has no game", () => {
+    const RP = "plugins.RustPanel.RTSS.rtss.";
+    expect(gameOf({ [`${RP}fps`]: "142 FPS", [`${RP}window-title`]: "ARC Raiders", [`${RP}status`]: "Running" })).toEqual({ name: "ARC Raiders", fps: 142 });
+    expect(gameOf({ [`${RP}fps`]: "142 FPS", [`${RP}window-title`]: "", [`${RP}game`]: "arcraiders" })).toEqual({ name: "arcraiders", fps: 142 });
+    expect(gameOf({ [`${RP}fps`]: "0 FPS", [`${RP}status`]: "Nothing to capture" })).toBeNull();
+  });
+
   it("shows the game and its FPS as the activity, with zero-width characters stripped", () => {
     expect(gameOf(game("142 FPS"))).toEqual({ name: "ARC Raiders", fps: 142 });
     expect(derive(fpsIsland, null, game("142 FPS")).activity).toEqual({ id: "game", title: "ARC Raiders", subtitle: "142 FPS" });

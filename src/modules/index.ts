@@ -21,6 +21,7 @@ const claimedPrefixes = [
   "libre.",
   "hwinfo.",
   "plugins.yr-weather-plugin.",
+  "plugins.RustPanel.RTSS.",
   "plugins.InfoPanel.RTSS.",
   "plugins.fps-plugin.",
   "plugins.audio-level-meter.",

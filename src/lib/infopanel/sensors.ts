@@ -8,6 +8,7 @@
  */
 import type { SensorReading } from "./sensor-text.ts";
 import type { DisplayItem } from "./schema.ts";
+import { fpsStandIn } from "../fps-sources.ts";
 
 /** One value of `/api/sensors`. */
 export interface DataApiValue {
@@ -146,6 +147,10 @@ export function mapBinding(item: BoundItem, catalog: Catalog): Match | null {
   if (item.SensorType === "Plugin" && item.PluginSensorId) {
     const key = catalog.byLowerKey.get(pluginKey(item.PluginSensorId).toLowerCase());
     if (key) return { key, via: "plugin-key" };
+    // An InfoPanel RTSS or PresentMon reading, on a Data API that runs Rust Panel's RTSS plugin instead (`fps-sources.ts`).
+    const standIn = fpsStandIn(pluginKey(item.PluginSensorId));
+    const moved = standIn ? catalog.byLowerKey.get(standIn.toLowerCase()) : undefined;
+    if (moved) return { key: moved, via: "plugin-key" };
   }
 
   // InfoPanel re-binds an imported HWiNFO item to the first reading whose

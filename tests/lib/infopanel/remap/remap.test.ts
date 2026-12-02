@@ -174,6 +174,44 @@ describe("search", () => {
   });
 });
 
+describe("an imported InfoPanel RTSS or PresentMon reading on Rust Panel's Data API", () => {
+  const RP = "plugins.RustPanel.RTSS.rtss.";
+  const rust = indexCatalog(
+    buildCatalog({
+      [`${RP}fps`]: { value: 144, name: "RTSS · FPS", ref: "plugin:/RustPanel.RTSS/rtss/fps" },
+      [`${RP}fps-low-1`]: { value: 90, name: "RTSS · 1% Low FPS", ref: "plugin:/RustPanel.RTSS/rtss/fps-low-1" },
+      [`${RP}frametime`]: { value: 7, unit: "ms", name: "RTSS · Frame Time", ref: "plugin:/RustPanel.RTSS/rtss/frametime" },
+      [`${RP}fps-low-0.1`]: { value: 60, name: "RTSS · 0.1% Low FPS", ref: "plugin:/RustPanel.RTSS/rtss/fps-low-0.1" },
+    }),
+  );
+  const [fps, low, frame, benchmark, pmLow] = groupBindings(
+    parse(
+      item("Sensor", plugin("Frames Per Second", "/InfoPanel.RTSS/rtss/fps")) +
+        item("Sensor", plugin("1% Low FPS", "/InfoPanel.RTSS/rtss/1% low fps")) +
+        item("Sensor", plugin("Current Frame Time", "/InfoPanel.RTSS/rtss/current frame time")) +
+        item("Sensor", plugin("Benchmark Mode", "/InfoPanel.RTSS/rtss/benchmark-mode")) +
+        item("Sensor", plugin("0.1% Low", "/fps-plugin/fps/0.1% low")),
+    ),
+  );
+
+  it("maps to the same reading of Rust Panel's RTSS, as an exact match", () => {
+    expect(resolveGroup(fps, rust, new Map())).toEqual({ key: `${RP}fps`, via: "plugin-key" });
+    expect(resolveGroup(low, rust, new Map())).toEqual({ key: `${RP}fps-low-1`, via: "plugin-key" });
+    expect(resolveGroup(frame, rust, new Map())).toEqual({ key: `${RP}frametime`, via: "plugin-key" });
+    expect(resolveGroup(pmLow, rust, new Map())).toEqual({ key: `${RP}fps-low-0.1`, via: "plugin-key" });
+    expect(statusOf(fps, resolveGroup(fps, rust, new Map()), new Map())).toBe("exact");
+  });
+
+  it("leaves a reading Rust Panel dropped unresolved", () => {
+    expect(resolveGroup(benchmark, rust, new Map())).toBeNull();
+  });
+
+  it("keeps the InfoPanel key when the Data API has it", () => {
+    const both = indexCatalog(buildCatalog({ ...rust.catalog.sensors, "plugins.InfoPanel.RTSS.rtss.fps": { value: 60, ref: "plugin:/InfoPanel.RTSS/rtss/fps" } }));
+    expect(resolveGroup(fps, both, new Map())).toEqual({ key: "plugins.InfoPanel.RTSS.rtss.fps", via: "ref" });
+  });
+});
+
 describe("the remap panel's rows", () => {
   const items = parse(
     item("Sensor", plugin("FPS", "/fps-plugin/fps/fps")) +

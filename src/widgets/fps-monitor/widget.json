@@ -23,6 +23,7 @@
     ]
   },
   "reads": [
+    "plugins.RustPanel.RTSS.",
     "plugins.InfoPanel.RTSS.",
     "plugins.fps-plugin."
   ]

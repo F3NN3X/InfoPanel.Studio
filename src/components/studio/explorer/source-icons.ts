@@ -27,6 +27,7 @@ const PLUGIN_ICON: Record<string, LucideIcon> = {
   "clock-plugin": Clock,
   "drive-info-plugin": HardDrive,
   "InfoPanel.RTSS": Gauge,
+  "RustPanel.RTSS": Gauge,
   "media-plugin": Music,
   "network-info-plugin": Network,
   "spotify-plugin": ListMusic,
