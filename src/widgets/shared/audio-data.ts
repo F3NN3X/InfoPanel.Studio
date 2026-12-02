@@ -129,7 +129,7 @@ const guidIn = (id: string): string | undefined => id.match(/([0-9a-f]{8}-[0-9a-
  */
 function isDeviceOf(container: string, g: string): boolean {
   const full = guidOf(container);
-  if (full) return full === g;
+  if (full) return full.toLowerCase() === g.toLowerCase();
   const g8 = guid8Of(container);
   return !!g8 && g8 === g.slice(0, 8).toLowerCase();
 }
@@ -170,7 +170,7 @@ export function volumeEntry(d: Data, id: string, suffix: "volume" | "mute"): str
   }
   const full = guidOf(id);
   const g8 = full ? undefined : guid8Of(id);
-  const has = (k: string) => (full ? k.includes(`{${full}}`) : !!g8 && k.toLowerCase().includes(`{${g8}`));
+  const has = (k: string) => (full ? k.toLowerCase().includes(`{${full.toLowerCase()}}`) : !!g8 && k.toLowerCase().includes(`{${g8}`));
   const key = (full || g8) && Object.keys(d).find((k) => k.startsWith("plugins.volume-plugin") && has(k) && k.endsWith(`.${suffix}`));
   return key ? get(d, key) : undefined;
 }
@@ -204,7 +204,8 @@ export function levelsOf(d: Data, id: string): { l: number; r: number; level: nu
     level = num(audioGet(d, id, "level"));
   const peak = num(audioGet(d, id, "peak"));
   if (sourceOf(d).id !== "rust-panel-audiometer" || !Number.isFinite(peak) || !(Number.isFinite(l) || Number.isFinite(r))) return { l, r, level };
-  const loud = peak <= -96 ? 0 : 100 * 10 ** (peak / 20);
+  // a peak over 0 dBFS (inter-sample clipping) is full scale
+  const loud = peak <= -96 ? 0 : Math.min(100, 100 * 10 ** (peak / 20));
   const top = Math.max(l || 0, r || 0);
   // a plugin tick that has the peak but no channel yet: both sides at the peak
   const side = (v: number) => (top > 0 ? ((v || 0) / top) * loud : loud);

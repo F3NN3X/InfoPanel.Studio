@@ -185,6 +185,12 @@ describe("InfoPanel endpoints that share their first 8 GUID digits", () => {
     expect(volumeFlowOf(flat, `{0.0.0.00000000}.{${B}}`)).toBe("input");
   });
 
+  it("matches the GUID whatever its case in either plugin", () => {
+    const upper = toFlat({ ...oldContainer(idA, "Speakers", "output", 50), ...volume(A.toUpperCase(), 30, "False") });
+    expect(readDevice(upper, idA)).toMatchObject({ vol: 30, muted: false });
+    expect(levelContainerOf(upper, `{0.0.0.00000000}.{${A.toUpperCase()}}`)).toBe(idA);
+  });
+
   it("picks only the picked one", () => {
     expect(volumePicked(`{0.0.0.00000000}.{${A}}`, [idA])).toBe(true);
     expect(volumePicked(`{0.0.0.00000000}.{${B}}`, [idA])).toBe(false);
@@ -249,6 +255,10 @@ describe("levels on Rust Panel's AudioMeter, whatever its scale setting", () => 
   it("silence is zero, and a channel missing for a tick follows the peak", () => {
     expect(readDevice(dev(-96, 0, 0, 0), "default-output")).toMatchObject({ l: 0, r: 0, level: 0 });
     expect(readDevice(dev(-20, 0, 0, 0), "default-output").l).toBeCloseTo(10, 6);
+  });
+
+  it("a peak over 0 dBFS reads full scale, never over 100 %", () => {
+    expect(readDevice(dev(3, 90, 45, 90), "default-output")).toMatchObject({ l: 100, r: 50, level: 100 });
   });
 
   it("InfoPanel's % are read as reported", () => {
