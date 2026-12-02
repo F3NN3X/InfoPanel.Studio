@@ -16,5 +16,5 @@ export const meta: WidgetMeta = {
   minSize: [1, 1],
   blurb: "The next hours: temperature and rain chance",
   tags: "weather forecast hours hourly rain temperature next today open-meteo",
-  description: "The next hours of weather for one place you search for: the condition, temperature and chance of rain each hour, from Open-Meteo (CC BY 4.0). The place goes to that provider only, through the server.",
+  description: "The next hours of weather for one place you search for: the condition, temperature and chance of rain each hour, from Open-Meteo or MET Norway (CC BY 4.0), as you choose per place. The place goes to that source only, through the server.",
 };

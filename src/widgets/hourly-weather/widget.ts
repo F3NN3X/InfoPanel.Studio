@@ -19,7 +19,7 @@ export default defineWidget({
   inspector: { header: "yes", compact: CARD, fmt: ["tempUnit"] },
   settings: [
     // The place list is one place long here: the server fetches the first. Edited as places, with place search.
-    { key: "places", label: "Place", type: "text", default: "[]", places: true, group: "Place", tab: "data", hint: "Search for a place; its name and position go to Open-Meteo through this server only" },
+    { key: "places", label: "Place", type: "text", default: "[]", places: true, group: "Place", tab: "data", hint: "Search for a place; its position goes to the weather source you pick (Open-Meteo or MET Norway) through this server only" },
     numberSetting("hours", "Hours", HOURS_DEFAULT, { group: "Display", min: 2, max: HOURS_MAX, step: 1, hint: "As many as fit are drawn" }),
     boolSetting("showRain", "Chance of rain", true, { group: "Display" }),
     formatSetting("tempUnit"),

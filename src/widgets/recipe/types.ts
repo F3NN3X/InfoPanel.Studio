@@ -313,13 +313,19 @@ export type Block = CardBlock | RowBlock | GridBlock | RepeatBlock | RingBlock |
 /** The blocks that hold others. */
 export type Container = CardBlock | RowBlock | GridBlock | RepeatBlock;
 
+/** Where a place's weather comes from; Open-Meteo when a place names none. */
+export const PLACE_PROVIDERS = ["open-meteo", "met-norway"] as const;
+export type PlaceProvider = (typeof PLACE_PROVIDERS)[number];
+
 /** A place of a `place-list` option: what the placement stores (as JSON text, since a setting is a scalar). `here`: the place
- * "Use this PC's location first" put at the top (picked once by the person, never looked up by IP). */
+ * "Use this PC's location first" put at the top (picked once by the person, never looked up by IP). `provider`: stored only when
+ * it is not the default, so older lists read as they did. */
 export interface Place {
   name: string;
   lat: number;
   lon: number;
   here?: true;
+  provider?: PlaceProvider;
 }
 
 /** The `ModuleSetting` types a recipe option may take, `place-list`, and `device` (a CPU, GPU, drive or adapter, Auto by default). */

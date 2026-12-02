@@ -1,15 +1,17 @@
 // A place list's editor (Phase 5c): the builder's Options tab (a recipe's default places) and a recipe placement's Content tab (its
 // own). Places are found by name through the dashboard server's place search, which asks the weather provider and nothing else; the
 // line under the search says so. A place can move up or down or go; "Use this PC's location first" puts the place this PC is at
-// first, picked once by name (never looked up by IP).
+// first, picked once by name (never looked up by IP). Each place says where its weather comes from, Open-Meteo or MET Norway;
+// the search is Open-Meteo's for both.
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, MapPin, Search, X } from "lucide-react";
 import { FOCUS_RING } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
 import { cn } from "@/lib/utils";
-import type { Place } from "@/widgets/recipe/types";
+import type { Place, PlaceProvider } from "@/widgets/recipe/types";
+import { PROVIDER_NAMES, providerOf } from "@/widgets/recipe/weather";
 import { ITEMS_MAX } from "@/widgets/recipe/validate";
-import { addPlace, type FoundPlace, herePlace, movePlace, placeOf, rememberHere, searchPlaces, usesHere, withHere } from "./place-search";
+import { addPlace, type FoundPlace, herePlace, movePlace, placeOf, rememberHere, searchPlaces, usesHere, withHere, withProvider } from "./place-search";
 
 export interface PlaceListEditorProps {
   places: readonly Place[];
@@ -92,6 +94,18 @@ export function PlaceListEditor({ places, onChange, label }: PlaceListEditorProp
           <span className="font-ui-mono text-micro text-ui-3">
             {p.lat.toFixed(2)}, {p.lon.toFixed(2)}
           </span>
+          <select
+            aria-label={`Weather source for ${p.name}`}
+            value={providerOf(p)}
+            onChange={(e) => onChange(withProvider(places, k, e.target.value as PlaceProvider))}
+            className={cn("h-6 rounded-ui-sm border border-ui-strong bg-ui-app px-1 text-micro text-ui-2", FOCUS_RING)}
+          >
+            {(Object.keys(PROVIDER_NAMES) as PlaceProvider[]).map((id) => (
+              <option key={id} value={id}>
+                {PROVIDER_NAMES[id]}
+              </option>
+            ))}
+          </select>
           <button type="button" aria-label={`Move ${p.name} up`} disabled={k === 0 || (here && k === 1) || p.here} onClick={() => onChange(movePlace(places, k, k - 1))} className={ICON_BUTTON}>
             <ArrowUp className="h-3.5 w-3.5" />
           </button>
@@ -121,7 +135,7 @@ export function PlaceListEditor({ places, onChange, label }: PlaceListEditorProp
           }}
         />
       )}
-      <span className="text-micro text-ui-hint">Place names and coordinates go only to Open-Meteo, the weather provider, through this dashboard's server.</span>
+      <span className="text-micro text-ui-hint">Place names go only to Open-Meteo, for the search; coordinates go to the weather source you pick (Open-Meteo or MET Norway), through this dashboard's server.</span>
     </div>
   );
 }

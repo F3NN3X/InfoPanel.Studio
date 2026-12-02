@@ -1,6 +1,13 @@
 // Weather by place (Phase 5c): the weather for the places recipe widgets show, from Open-Meteo (keyless, CC BY 4.0; Gate 0
-// answer 1), fetched here so a kiosk never calls the provider and a place goes to that provider only. Studio's first weather of
-// its own: the plugins' weather (`plugins.yr-weather-plugin.`) is a separate thing and is left alone.
+// answer 1) or MET Norway (keyless, CC BY 4.0), as each place chooses, fetched here so a kiosk never calls the provider and a place
+// goes to its provider only. Studio's first weather of its own: the plugins' weather (`plugins.yr-weather-plugin.`) is a separate
+// thing and is left alone.
+//
+// The providers: each lives in its own file under `weather/` (`open_meteo.rs`, `met_norway.rs`) and fills the same reading keys, so
+// the poller, the cache, the place list and the widgets are shared and do not know which one answered. A place names its provider
+// (`"provider": "met-norway"` in the stored list; none is Open-Meteo, so older configs read as before) and a MET Norway place's id
+// carries an `m` (`n5991e1075m`), so one spot asked of both providers is two places. MET Norway has no place search; places are
+// found with Open-Meteo's for both.
 //
 // Which places: those the stored placements reference, nothing else. An Hourly Weather placement (`module: "HourlyWeather"`) names
 // one in its `places` setting. A recipe placement (`module: "recipe:<id>"`) names its
@@ -10,13 +17,14 @@
 // `n5991e1075` is 59.91 N 10.75 E.
 //
 // How often: each place is fetched when it is first wanted, then every `POLL` (15 min; `POLL_FLOOR`, 10 min, is the fastest
-// any place is ever asked for again). A failed fetch backs off from `POLL_FLOOR`, doubling up to `BACKOFF_MAX`, and keeps the
+// any place is ever asked for again; MET Norway's `Expires` pushes a place further out, never nearer, and an unchanged answer (304 to
+// `If-Modified-Since`) keeps the cached one). A failed fetch backs off from `POLL_FLOOR`, doubling up to `BACKOFF_MAX`, and keeps the
 // last good answer. Every call to the provider, forecast or place search, takes a slot of one global cap (`CALLS_PER_HOUR`,
 // about 7 200 a day at most, under the free tier's 10 000) and at most `PLACES_MAX` places are polled. A place no placement
 // references any more stops being fetched; its answer stays cached for `CACHE_KEEP` in case it comes back.
 //
 // What the kiosks get: Data API-shaped readings under `weather.place.<id>.` (`temp`, `feels`, `humidity`, `wind`, `precip`,
-// `code`, `condition`, `is_day`, `high`, `low`, `hourly.<n>.{temp,code,condition,is_day,precip,time}` for 24 hours, `daily.<n>.{high,low,code,
+// `code`, `condition`, `is_day`, `provider`, `high`, `low`, `hourly.<n>.{temp,code,condition,is_day,precip,time}` for 24 hours, `daily.<n>.{high,low,code,
 // condition}` for 7 days, and `updated`, `age` (minutes), `status` (`ok`, `stale`, `error`, `waiting`) and `error`), on
 // `/events/weather?prefix=...`, the Data API's own stream format (a full set on connect, then the changed and removed keys), so
 // the page's sensor store reads them like any other namespace. Errors and stale data are readings too; the source never stops.
@@ -28,7 +36,7 @@
 //
 // The switch: `WEATHER=off` (or `0`) fetches nothing; the stream sends an empty set, search is 403, and every answer says
 // `X-Weather: off`. A debug build reads `WEATHER_BASE_URL` (a local fake provider for the tests and the screenshots); a release
-// build never does, and reaches only the two Open-Meteo hosts (`guarded_net::check_listed`).
+// build never does, and reaches only the two Open-Meteo hosts and api.met.no (`guarded_net::check_listed`).
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::convert::Infallible;
@@ -43,10 +51,15 @@ use tokio::task::JoinHandle;
 use tokio::time::{interval_at, Instant};
 
 use crate::config::now_ms;
-use crate::guarded_net::GuardedClient;
+use crate::guarded_net::{Fetched, GuardedClient};
 use crate::http::{self, Req};
 use crate::json as jsonc;
 use crate::{sse, supervisor, App};
+
+mod met_norway;
+mod open_meteo;
+
+pub use open_meteo::{condition_of, parse_forecast};
 
 /// How often a place is fetched, and the fastest it is ever fetched again.
 pub const POLL: Duration = Duration::from_secs(15 * 60);
@@ -90,12 +103,39 @@ impl Default for Limits {
     }
 }
 
-/// A place as the source keys it: its coordinates rounded to 0.01 degree and the id they make.
+/// Where a place's weather comes from.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Provider {
+    #[default]
+    OpenMeteo,
+    MetNorway,
+}
+
+impl Provider {
+    /// The name the readings and the status carry.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::OpenMeteo => "Open-Meteo",
+            Self::MetNorway => "MET Norway",
+        }
+    }
+
+    /// The provider a stored place names (`provider`); anything but MET Norway's value is the default.
+    fn of_stored(value: Option<&Value>) -> Self {
+        match value.and_then(Value::as_str) {
+            Some("met-norway") => Self::MetNorway,
+            _ => Self::OpenMeteo,
+        }
+    }
+}
+
+/// A place as the source keys it: its coordinates rounded to 0.01 degree, its provider, and the id they make.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Place {
     pub id: String,
     pub lat: f64,
     pub lon: f64,
+    pub provider: Provider,
 }
 
 /// Hundredths of a degree.
@@ -109,13 +149,22 @@ pub fn place_id(lat: f64, lon: f64) -> String {
     format!("{}{}{}{}", if la < 0 { 's' } else { 'n' }, la.abs(), if lo < 0 { 'w' } else { 'e' }, lo.abs())
 }
 
-/// A place from coordinates, rounded, or `None` outside the globe.
+/// A place from coordinates, rounded, on the default provider, or `None` outside the globe.
 pub fn place_of(lat: f64, lon: f64) -> Option<Place> {
+    place_with(lat, lon, Provider::OpenMeteo)
+}
+
+/// A place from coordinates, rounded, on `provider`: a MET Norway place's id ends in `m`.
+pub fn place_with(lat: f64, lon: f64, provider: Provider) -> Option<Place> {
     if !lat.is_finite() || !lon.is_finite() || lat.abs() > 90.0 || lon.abs() > 180.0 {
         return None;
     }
     let (la, lo) = (hundredths(lat), hundredths(lon));
-    Some(Place { id: place_id(lat, lon), lat: la as f64 / 100.0, lon: lo as f64 / 100.0 })
+    let id = match provider {
+        Provider::OpenMeteo => place_id(lat, lon),
+        Provider::MetNorway => format!("{}m", place_id(lat, lon)),
+    };
+    Some(Place { id, lat: la as f64 / 100.0, lon: lo as f64 / 100.0, provider })
 }
 
 /// The places of a stored place list, JSON text (a placement's setting) or an array (a recipe's default); `None` when it is not a
@@ -125,7 +174,13 @@ fn places_in(value: &Value) -> Option<Vec<Place>> {
         Value::String(text) => jsonc::parse(text)?,
         other => other.clone(),
     };
-    Some(parsed.as_array()?.iter().filter_map(|p| place_of(p.get("lat")?.as_f64()?, p.get("lon")?.as_f64()?)).collect())
+    Some(
+        parsed
+            .as_array()?
+            .iter()
+            .filter_map(|p| place_with(p.get("lat")?.as_f64()?, p.get("lon")?.as_f64()?, Provider::of_stored(p.get("provider"))))
+            .collect(),
+    )
 }
 
 /// The places the config's recipe placements reference, in order, once each, at most `max`: each place-list option's stored value,
@@ -210,33 +265,6 @@ pub fn backoff(failures: u32) -> Duration {
     POLL_FLOOR.saturating_mul(1 << failures.saturating_sub(1).min(16)).min(BACKOFF_MAX)
 }
 
-/// The words for a WMO weather code (Open-Meteo's `weather_code`), in the words the widgets' icons read.
-pub fn condition_of(code: i64) -> &'static str {
-    match code {
-        0 => "Clear",
-        1 => "Mainly clear",
-        2 => "Partly cloudy",
-        3 => "Overcast",
-        45 | 48 => "Fog",
-        51 | 53 | 55 => "Drizzle",
-        56 | 57 => "Freezing drizzle",
-        61 => "Light rain",
-        63 => "Rain",
-        65 => "Heavy rain",
-        66 | 67 => "Freezing rain",
-        71 => "Light snow",
-        73 => "Snow",
-        75 => "Heavy snow",
-        77 => "Snow grains",
-        80 | 81 => "Rain showers",
-        82 => "Heavy rain showers",
-        85 | 86 => "Snow showers",
-        95 => "Thunderstorm",
-        96 | 99 => "Thunderstorm with hail",
-        _ => "Unknown",
-    }
-}
-
 fn reading(value: f64, unit: &str) -> Value {
     json!({ "value": (value * 10.0).round() / 10.0, "unit": unit })
 }
@@ -245,83 +273,14 @@ fn text(t: &str) -> Value {
     json!({ "text": t, "unit": "" })
 }
 
-/// A forecast answer as readings by key under the place's prefix (`temp`, `hourly.0.temp`, ...), or why it is not one.
-pub fn parse_forecast(v: &Value) -> Result<BTreeMap<String, Value>, String> {
-    let current = v.get("current").filter(|c| c.is_object()).ok_or("the answer has no current conditions")?;
-    let num = |o: &Value, k: &str| o.get(k).and_then(Value::as_f64);
-    let temp = num(current, "temperature_2m").ok_or("the answer has no temperature")?;
-    let mut out = BTreeMap::new();
-    out.insert("temp".to_string(), reading(temp, "°C"));
-    for (key, field, unit) in [
-        ("feels", "apparent_temperature", "°C"),
-        ("humidity", "relative_humidity_2m", "%"),
-        ("wind", "wind_speed_10m", "km/h"),
-        ("precip", "precipitation", "mm"),
-        ("is_day", "is_day", ""),
-    ] {
-        if let Some(x) = num(current, field) {
-            out.insert(key.to_string(), reading(x, unit));
-        }
-    }
-    if let Some(code) = num(current, "weather_code") {
-        out.insert("code".to_string(), reading(code, ""));
-        out.insert("condition".to_string(), text(condition_of(code as i64)));
-    }
-    let series = |block: &str, field: &str| -> Vec<Option<f64>> {
-        v.get(block).and_then(|b| b.get(field)).and_then(Value::as_array).map_or_else(Vec::new, |a| a.iter().map(Value::as_f64).collect())
-    };
-    let offset = num(v, "utc_offset_seconds").unwrap_or(0.0) as i64;
-    let (times, temps, codes, chances, days) = (
-        series("hourly", "time"),
-        series("hourly", "temperature_2m"),
-        series("hourly", "weather_code"),
-        series("hourly", "precipitation_probability"),
-        series("hourly", "is_day"),
-    );
-    for n in 0..temps.len().min(HOURS) {
-        let at = |list: &[Option<f64>]| list.get(n).copied().flatten();
-        if let Some(t) = at(&temps) {
-            out.insert(format!("hourly.{n}.temp"), reading(t, "°C"));
-        }
-        if let Some(c) = at(&codes) {
-            out.insert(format!("hourly.{n}.code"), reading(c, ""));
-            out.insert(format!("hourly.{n}.condition"), text(condition_of(c as i64)));
-        }
-        if let Some(d) = at(&days) {
-            out.insert(format!("hourly.{n}.is_day"), reading(d, ""));
-        }
-        if let Some(p) = at(&chances) {
-            out.insert(format!("hourly.{n}.precip"), reading(p, "%"));
-        }
-        if let Some(t) = at(&times) {
-            out.insert(format!("hourly.{n}.time"), text(&format!("{:02}:00", ((t as i64 + offset).rem_euclid(86_400)) / 3600)));
-        }
-    }
-    let (highs, lows, day_codes) =
-        (series("daily", "temperature_2m_max"), series("daily", "temperature_2m_min"), series("daily", "weather_code"));
-    for n in 0..highs.len().min(DAYS) {
-        let at = |list: &[Option<f64>]| list.get(n).copied().flatten();
-        for (key, value, unit) in [("high", at(&highs), "°C"), ("low", at(&lows), "°C"), ("code", at(&day_codes), "")] {
-            if let Some(x) = value {
-                out.insert(format!("daily.{n}.{key}"), reading(x, unit));
-                if n == 0 && key != "code" {
-                    out.insert(key.to_string(), reading(x, unit));
-                }
-            }
-        }
-        if let Some(c) = at(&day_codes) {
-            out.insert(format!("daily.{n}.condition"), text(condition_of(c as i64)));
-        }
-    }
-    Ok(out)
-}
-
-/// Where the source fetches: the two Open-Meteo endpoints and the client that may reach only their hosts.
+/// Where the source fetches: the Open-Meteo endpoints, MET Norway's forecast, and the client that may reach only their hosts.
 #[derive(Clone)]
 pub struct Endpoints {
     pub forecast: url::Url,
     pub search: url::Url,
     pub hosts: Vec<String>,
+    pub met_forecast: url::Url,
+    pub met_hosts: Vec<String>,
     pub client: GuardedClient,
 }
 
@@ -332,6 +291,8 @@ impl Endpoints {
             forecast: url::Url::parse("https://api.open-meteo.com/v1/forecast").map_err(|e| e.to_string())?,
             search: url::Url::parse("https://geocoding-api.open-meteo.com/v1/search").map_err(|e| e.to_string())?,
             hosts: vec!["api.open-meteo.com".into(), "geocoding-api.open-meteo.com".into()],
+            met_forecast: url::Url::parse("https://api.met.no/weatherapi/locationforecast/2.0/complete").map_err(|e| e.to_string())?,
+            met_hosts: vec!["api.met.no".into()],
             client: GuardedClient::new(true)?,
         })
     }
@@ -342,6 +303,8 @@ impl Endpoints {
             forecast: url::Url::parse("http://127.0.0.1:9/v1/forecast").map_err(|e| e.to_string())?,
             search: url::Url::parse("http://127.0.0.1:9/v1/search").map_err(|e| e.to_string())?,
             hosts: vec!["127.0.0.1".into()],
+            met_forecast: url::Url::parse("http://127.0.0.1:9/weatherapi/locationforecast/2.0/complete").map_err(|e| e.to_string())?,
+            met_hosts: vec!["127.0.0.1".into()],
             client: GuardedClient::new(true)?,
         })
     }
@@ -354,6 +317,8 @@ impl Endpoints {
         Ok(Self {
             forecast: base.join("/v1/forecast").map_err(|e| e.to_string())?,
             search: base.join("/v1/search").map_err(|e| e.to_string())?,
+            met_forecast: base.join("/weatherapi/locationforecast/2.0/complete").map_err(|e| e.to_string())?,
+            met_hosts: vec![host.clone()],
             hosts: vec![host],
             client: GuardedClient::with(crate::guarded_net::os_lookup(), Arc::new(|_| false))?,
         })
@@ -383,6 +348,8 @@ struct Entry {
     failures: u32,
     /// Not fetched before this (ms).
     next_at: i64,
+    /// The provider's `Last-Modified` for the readings held, sent back as `If-Modified-Since` (MET Norway).
+    last_modified: Option<String>,
     /// Last referenced (ms).
     wanted_at: i64,
 }
@@ -400,6 +367,13 @@ struct State {
 
 /// The readings, by key.
 pub type Readings = BTreeMap<String, Value>;
+
+/// What a provider call came to: new readings (with when the provider says to ask again and the validator to send back), or the
+/// readings already held are still current.
+enum Answer {
+    Fresh { readings: Readings, expires: Option<i64>, last_modified: Option<String> },
+    Unchanged { expires: Option<i64> },
+}
 
 /// The source: `run` is its task, `reconfigure` reads the places again now (after a config save).
 pub struct Weather {
@@ -486,6 +460,7 @@ impl Weather {
                     error: None,
                     failures: 0,
                     next_at: 0,
+                    last_modified: None,
                     wanted_at: now,
                 });
                 entry.wanted_at = now;
@@ -503,16 +478,24 @@ impl Weather {
             if !self.take_call(now) {
                 break;
             }
-            let result = self.fetch(&place).await;
+            let known = self.lock().cache.get(&place.id).filter(|e| e.readings.is_some()).and_then(|e| e.last_modified.clone());
+            let result = self.fetch(&place, known.as_deref()).await;
             let mut st = self.lock();
             if let Some(entry) = st.cache.get_mut(&place.id) {
                 match result {
-                    Ok(readings) => {
-                        entry.readings = Some(readings);
+                    Ok(answer) => {
+                        let expires = match answer {
+                            Answer::Fresh { readings, expires, last_modified } => {
+                                entry.readings = Some(readings);
+                                entry.last_modified = last_modified;
+                                expires
+                            }
+                            Answer::Unchanged { expires } => expires,
+                        };
                         entry.fetched = Some(now);
                         entry.error = None;
                         entry.failures = 0;
-                        entry.next_at = now + POLL.as_millis() as i64;
+                        entry.next_at = (now + POLL.as_millis() as i64).max(expires.unwrap_or(0));
                     }
                     Err(message) => {
                         log::warn!(target: "server", "Weather {}: {message}", place.id);
@@ -544,6 +527,7 @@ impl Weather {
                     _ => "ok",
                 };
                 all.insert(format!("{prefix}status"), text(status));
+                all.insert(format!("{prefix}provider"), text(place.provider.name()));
                 if let Some(at) = e.fetched {
                     all.insert(format!("{prefix}updated"), json!({ "value": at / 1000, "unit": "" }));
                     all.insert(format!("{prefix}age"), json!({ "value": (now - at).max(0) / 60_000, "unit": "min" }));
@@ -562,36 +546,32 @@ impl Weather {
         });
     }
 
-    /// One place's forecast from the provider, as readings.
-    async fn fetch(&self, place: &Place) -> Result<Readings, String> {
-        let mut url = self.endpoints.forecast.clone();
-        url.query_pairs_mut()
-            .append_pair("latitude", &format!("{:.2}", place.lat))
-            .append_pair("longitude", &format!("{:.2}", place.lon))
-            .append_pair(
-                "current",
-                "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day,precipitation",
-            )
-            .append_pair("hourly", "temperature_2m,weather_code,precipitation_probability,is_day")
-            .append_pair("daily", "temperature_2m_max,temperature_2m_min,weather_code")
-            .append_pair("timezone", "auto")
-            .append_pair("forecast_hours", &HOURS.to_string())
-            .append_pair("forecast_days", &DAYS.to_string())
-            .append_pair("timeformat", "unixtime");
-        let body = self.get(&url, FORECAST_MAX_BYTES).await?;
-        parse_forecast(&body)
+    /// One place's forecast from its provider; `known` is the `Last-Modified` of the readings held, if any.
+    async fn fetch(&self, place: &Place, known: Option<&str>) -> Result<Answer, String> {
+        match place.provider {
+            Provider::OpenMeteo => {
+                let body = self.get(&open_meteo::forecast_url(&self.endpoints.forecast, place), FORECAST_MAX_BYTES).await?;
+                Ok(Answer::Fresh { readings: open_meteo::parse_forecast(&body)?, expires: None, last_modified: None })
+            }
+            Provider::MetNorway => met_norway::fetch(self, place, known).await,
+        }
     }
 
     /// A GET to the provider (its hosts only), its JSON.
     async fn get(&self, url: &url::Url, max_bytes: usize) -> Result<Value, String> {
         let ua = format!("InfoPanel-Studio/{}", crate::env::version());
+        let fetched = self.get_raw(url, &self.endpoints.hosts, &[("Accept", "application/json"), ("User-Agent", &ua)], max_bytes).await?;
+        if !(200..300).contains(&fetched.status) {
+            return Err(format!("HTTP {}", fetched.status));
+        }
+        serde_json::from_slice::<Value>(&fetched.body).map_err(|_| "the answer is not JSON".to_string())
+    }
+
+    /// A GET to a host on `hosts`, the answer whatever its status (a caller that reads a 304 wants it).
+    async fn get_raw(&self, url: &url::Url, hosts: &[String], headers: &[(&str, &str)], max_bytes: usize) -> Result<Fetched, String> {
         let call = async {
-            self.endpoints.client.check_listed(url, &self.endpoints.hosts).await?;
-            let fetched = self.endpoints.client.get(url, &[("Accept", "application/json"), ("User-Agent", &ua)], max_bytes).await?;
-            if !(200..300).contains(&fetched.status) {
-                return Err(format!("HTTP {}", fetched.status));
-            }
-            serde_json::from_slice::<Value>(&fetched.body).map_err(|_| "the answer is not JSON".to_string())
+            self.endpoints.client.check_listed(url, hosts).await?;
+            self.endpoints.client.get(url, headers, max_bytes).await
         };
         tokio::time::timeout(FETCH_TIMEOUT, call).await.unwrap_or_else(|_| Err("timed out".into()))
     }
@@ -656,7 +636,7 @@ impl Weather {
             .wanted
             .iter()
             .filter_map(|p| st.cache.get(&p.id))
-            .map(|e| json!({ "id": e.place.id, "lat": e.place.lat, "lon": e.place.lon, "updated": e.fetched.map(|t| t / 1000), "error": e.error, "failures": e.failures }))
+            .map(|e| json!({ "id": e.place.id, "lat": e.place.lat, "lon": e.place.lon, "provider": e.place.provider.name(), "updated": e.fetched.map(|t| t / 1000), "error": e.error, "failures": e.failures }))
             .collect();
         json!({
             "enabled": self.enabled,

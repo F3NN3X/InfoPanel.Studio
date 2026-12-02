@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addPlace, movePlace, placeList, placeOf, searchPlaces, usesHere, withHere } from "@/components/studio/place-list/place-search";
+import { addPlace, movePlace, placeList, placeOf, searchPlaces, usesHere, withHere, withProvider } from "@/components/studio/place-list/place-search";
 
 // Place lists of Weather by place: the search goes to the dashboard server's route only (never the provider), a hit is stored to
 // the server's precision, and "Use this PC's location first" puts the picked place first once.
@@ -58,5 +58,18 @@ describe("a place list", () => {
     expect(withHere(here, TOKYO)).toHaveLength(3);
     expect(withHere(here, undefined)).toEqual([OSLO, TOKYO]);
     expect(usesHere([OSLO])).toBe(false);
+  });
+});
+
+describe("a place's weather source", () => {
+  it("is stored only when it is not Open-Meteo, so an older list is unchanged", () => {
+    const met = withProvider([OSLO, TOKYO], 1, "met-norway");
+    expect(met).toEqual([OSLO, { ...TOKYO, provider: "met-norway" }]);
+    expect(withProvider(met, 1, "open-meteo")).toEqual([OSLO, TOKYO]);
+    expect(withProvider([OSLO], 0, "open-meteo")).toEqual([OSLO]);
+  });
+
+  it("survives the stored text", () => {
+    expect(placeList(JSON.stringify([{ ...OSLO, provider: "met-norway" }]))).toEqual([{ ...OSLO, provider: "met-norway" }]);
   });
 });

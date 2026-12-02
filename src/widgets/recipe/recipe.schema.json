@@ -107,7 +107,8 @@
         "name": { "type": "string", "pattern": "^[^<>]{1,60}$" },
         "lat": { "type": "number", "minimum": -90, "maximum": 90 },
         "lon": { "type": "number", "minimum": -180, "maximum": 180 },
-        "here": { "const": true }
+        "here": { "const": true },
+        "provider": { "enum": ["open-meteo", "met-norway"] }
       }
     },
     "follow": {

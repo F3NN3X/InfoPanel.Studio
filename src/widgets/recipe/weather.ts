@@ -3,13 +3,25 @@
 // rounded to 0.01 degree, worked out exactly as the server does (`place_id`), so the page reads the keys the server writes.
 import { get, num } from "../core/data";
 import type { Data } from "../core/types";
-import type { Place, WeatherUnits } from "./types";
+import type { Place, PlaceProvider, WeatherUnits } from "./types";
 
 /** The readings' prefix: `weather.place.<id>.`. */
 export const WEATHER_PREFIX = "weather.place.";
 /** The provider's credit (CC BY 4.0), drawn under the data by the renderer whenever weather by place is shown. */
 export const ATTRIBUTION = "Weather data by Open-Meteo.com";
 export const LICENCE = "CC BY 4.0";
+/** The names of the providers, as the server's `provider` reading spells them. */
+export const PROVIDER_NAMES: Record<PlaceProvider, string> = { "open-meteo": "Open-Meteo", "met-norway": "MET Norway" };
+const CREDITS: Record<PlaceProvider, string> = { "open-meteo": ATTRIBUTION, "met-norway": "Data from MET Norway" };
+
+/** The provider a place is on: its own, else Open-Meteo. */
+export const providerOf = (p: Pick<Place, "provider"> | undefined): PlaceProvider => p?.provider ?? "open-meteo";
+
+/** The credit to draw under the data of `places`: each provider's once, in the order the places come. */
+export function creditOf(places: readonly Pick<Place, "provider">[]): string {
+  const used = [...new Set((places.length ? places : [{}]).map(providerOf))];
+  return `${used.map((p) => CREDITS[p]).join(" · ")} · ${LICENCE}`;
+}
 /** Forecast hours an item carries by default, and at most (the server sends 24). */
 export const HOURS_DEFAULT = 8;
 export const HOURS_MAX = 24;
@@ -17,15 +29,15 @@ export const HOURS_MAX = 24;
 /** Hundredths of a degree, a half rounded away from zero (Rust's `f64::round`, which the server uses). */
 const hundredths = (x: number): number => Math.sign(x) * Math.round(Math.abs(x * 100));
 
-/** A place's id: `n`/`s` and its latitude in hundredths, `e`/`w` and its longitude (`n5991e1075`). */
-export function placeId(lat: number, lon: number): string {
+/** A place's id: `n`/`s` and its latitude in hundredths, `e`/`w` and its longitude (`n5991e1075`), and an `m` on MET Norway's. */
+export function placeId(lat: number, lon: number, provider?: PlaceProvider): string {
   const la = hundredths(lat);
   const lo = hundredths(lon);
-  return `${la < 0 ? "s" : "n"}${Math.abs(la)}${lo < 0 ? "w" : "e"}${Math.abs(lo)}`;
+  return `${la < 0 ? "s" : "n"}${Math.abs(la)}${lo < 0 ? "w" : "e"}${Math.abs(lo)}${provider === "met-norway" ? "m" : ""}`;
 }
 
 /** The prefix of a place's readings. */
-export const placePrefix = (p: Pick<Place, "lat" | "lon">): string => `${WEATHER_PREFIX}${placeId(p.lat, p.lon)}.`;
+export const placePrefix = (p: Pick<Place, "lat" | "lon" | "provider">): string => `${WEATHER_PREFIX}${placeId(p.lat, p.lon, p.provider)}.`;
 
 /** One field set of a Repeat's item. */
 export type Item = Record<string, string | number | number[]>;

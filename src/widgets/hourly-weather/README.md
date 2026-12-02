@@ -18,7 +18,7 @@ provider, and a place goes to it only. `WEATHER=off` turns the source off.
 
 ## Options
 
-- **Place**: search for a place; the first of the list is shown. Its name and position go to Open-Meteo through the server.
+- **Place**: search for a place; the first of the list is shown. Its position goes to the weather source set on it, Open-Meteo (the default) or MET Norway, through the server; the name goes to Open-Meteo's search only.
 - **Hours**: how many to ask for (2 to 24); **Chance of rain**: the rain line.
 - **Temperature** (themed unit): °C or °F.
 

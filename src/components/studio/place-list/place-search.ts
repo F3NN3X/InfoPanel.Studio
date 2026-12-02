@@ -2,7 +2,7 @@
 // ips-server weather.rs), which asks Open-Meteo's geocoding; the studio never calls the provider itself, and a place goes nowhere
 // else. "Use this PC's location first" puts a place the person picked once at the top of a list (marked `here`), never one found by
 // IP; the pick is kept in this browser so the next list that turns it on does not ask again.
-import type { Place } from "@/widgets/recipe/types";
+import type { Place, PlaceProvider } from "@/widgets/recipe/types";
 import { ITEMS_MAX, placesOf } from "@/widgets/recipe/validate";
 
 const ROUTE = "/api/weather/places";
@@ -48,6 +48,15 @@ export function placeList(value: unknown): Place[] {
 export function addPlace(list: readonly Place[], place: Place): Place[] {
   if (list.length >= ITEMS_MAX || list.some((p) => p.lat === place.lat && p.lon === place.lon)) return [...list];
   return [...list, place];
+}
+
+/** `list` with the place at `index` on `provider`; Open-Meteo, the default, is stored as no provider at all, so older lists stay as they were. */
+export function withProvider(list: readonly Place[], index: number, provider: PlaceProvider): Place[] {
+  return list.map((p, k) => {
+    if (k !== index) return p;
+    const { provider: _old, ...rest } = p;
+    return provider === "open-meteo" ? rest : { ...rest, provider };
+  });
 }
 
 /** `list` with the entry at `from` moved to `to`. */

@@ -2,7 +2,7 @@ import type { ModuleSettings } from "@/modules/types";
 import { weatherKind } from "@/lib/weather-icons";
 import { Widget, shell, get, num, fmt, Empty, Icon, WeatherGlyph, weatherIcon, type ShellProps } from "../kit";
 import type { Place } from "../recipe/types";
-import { ATTRIBUTION, LICENCE, placePrefix, placeState } from "../recipe/weather";
+import { creditOf, PROVIDER_NAMES, placePrefix, placeState, providerOf } from "../recipe/weather";
 import { hoursOf, type Hour } from "./place";
 import { meta } from "./meta";
 
@@ -34,6 +34,7 @@ export default function HourlyWeather(p: HourlyWeatherProps) {
   const deg = (c: number) => fmt(F ? (c * 9) / 5 + 32 : c, 0);
   const showRain = p.showRain !== false;
   const name = place?.name || "Weather";
+  const source = PROVIDER_NAMES[providerOf(place)];
   const now = place ? num(get(d, `${placePrefix(place)}temp`)) : Number.NaN;
   const first = hours[0];
   const late = state?.status === "stale" && Number.isFinite(state.age) ? ` · ${state.age} min old` : "";
@@ -43,10 +44,10 @@ export default function HourlyWeather(p: HourlyWeatherProps) {
       {...shell(p)}
       title={p.title ?? name}
       icon="schedule"
-      right={<span className="truncate text-micro text-[color:var(--w-faint)]">Open-Meteo</span>}
+      right={<span className="truncate text-micro text-[color:var(--w-faint)]">{source}</span>}
       compact={
         first
-          ? { label: name, value: deg(Number.isFinite(now) ? now : first.temp), unit: F ? "°F" : "°C", sub: `${first.condition} · Open-Meteo`, icon: weatherIcon(first.condition), kind: "value" }
+          ? { label: name, value: deg(Number.isFinite(now) ? now : first.temp), unit: F ? "°F" : "°C", sub: `${first.condition} · ${source}`, icon: weatherIcon(first.condition), kind: "value" }
           : { label: name, value: "–", sub: place ? "Waiting for weather" : "No place set", icon: "schedule", kind: "value" }
       }
     >
@@ -55,7 +56,7 @@ export default function HourlyWeather(p: HourlyWeatherProps) {
         if (!hours.length) return <Empty icon="cloud_off" label={state?.status === "error" ? "Weather unavailable" : "Waiting for weather"} />;
         const credit = h >= CREDIT_H && (
           <span data-part="credit" className="block shrink-0 text-right text-micro leading-tight text-[color:var(--w-muted)]">
-            {ATTRIBUTION} · {LICENCE}
+            {creditOf(place ? [place] : [])}
             {late}
           </span>
         );

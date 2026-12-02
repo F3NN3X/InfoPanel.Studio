@@ -34,6 +34,8 @@ describe("the place setting", () => {
   it("is the first place of the stored list, whatever the text around it", () => {
     expect(firstPlace(JSON.stringify([OSLO, { name: "Bergen", lat: 60.39, lon: 5.32 }]))).toEqual(OSLO);
     expect(firstPlace([OSLO])).toEqual(OSLO);
+    expect(firstPlace([{ ...OSLO, provider: "met-norway" }])).toEqual({ ...OSLO, provider: "met-norway" });
+    expect(firstPlace([{ ...OSLO, provider: "yr" }])).toEqual(OSLO);
     expect(firstPlace(JSON.stringify([{ name: "Nowhere", lat: 91, lon: 0 }, OSLO]))).toEqual(OSLO);
   });
 
@@ -80,6 +82,15 @@ describe("HourlyWeather", () => {
     const { container } = drawIn(180, 420, <HourlyWeather data={DATA} place={OSLO} />);
     expect(container.querySelectorAll("li").length).toBeGreaterThan(5);
     expect(container.querySelector('[data-part="credit"]')?.textContent).toContain("Weather data by Open-Meteo.com · CC BY 4.0");
+  });
+
+  it("credits MET Norway for a place that takes its weather from there, and reads the keys under that place's id", () => {
+    const met = { ...OSLO, provider: "met-norway" as const };
+    const data = Object.fromEntries(Object.entries(DATA).map(([k, v]) => [k.replace("n5991e1075.", "n5991e1075m."), v]));
+    const { container } = drawIn(180, 420, <HourlyWeather data={data} place={met} />);
+    expect(container.querySelectorAll("li").length).toBeGreaterThan(5);
+    expect(container.querySelector('[data-part="credit"]')?.textContent).toContain("Data from MET Norway · CC BY 4.0");
+    expect(container.textContent).toContain("MET Norway");
   });
 
   it("names the provider in the header even where the full credit has no room", () => {
