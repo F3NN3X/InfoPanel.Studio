@@ -62,12 +62,21 @@ describe("FPS Monitor on Rust Panel's RTSS plugin", () => {
     expect(text(draw("FpsMonitor", idle))).toContain("No game running");
   });
 
-  it("draws the pacing view's graph from the frame times table, else from the once-a-second reading", () => {
-    const withTable = draw("FpsMonitor", RUST_ONLY, { view: "pacing" });
-    const empty = draw("FpsMonitor", { ...RUST_ONLY, [`${RP}frametime-history`]: t("-") }, { view: "pacing" });
-    expect(text(withTable)).toContain("Average 141");
-    expect(text(empty)).toContain("Average 141");
-    expect(withTable).not.toEqual(empty);
+  it("smooths the frame-time graph from the once-a-second reading, and draws every frame only when chosen", () => {
+    const smooth = draw("FpsMonitor", RUST_ONLY);
+    const noTable = draw("FpsMonitor", { ...RUST_ONLY, [`${RP}frametime-history`]: t("-") });
+    expect(smooth).toEqual(noTable);
+    expect(draw("FpsMonitor", RUST_ONLY, { graphDetail: "frames" })).not.toEqual(smooth);
+  });
+
+  it("draws the pacing view's graph from the once-a-second reading unless Every frame is chosen", () => {
+    const smooth = draw("FpsMonitor", RUST_ONLY, { view: "pacing" });
+    const smoothEmpty = draw("FpsMonitor", { ...RUST_ONLY, [`${RP}frametime-history`]: t("-") }, { view: "pacing" });
+    expect(text(smooth)).toContain("Average 141");
+    expect(text(smoothEmpty)).toContain("Average 141");
+    expect(smooth).toEqual(smoothEmpty);
+    const frames = draw("FpsMonitor", RUST_ONLY, { view: "pacing", graphDetail: "frames" });
+    expect(frames).not.toEqual(smoothEmpty);
   });
 });
 

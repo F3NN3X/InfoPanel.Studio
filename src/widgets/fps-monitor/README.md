@@ -15,7 +15,7 @@ which made every Frame Pacing zone this view; it still reads RTSS only and draws
 
 One FPS plugin per card, the first present: Rust Panel's RTSS (`plugins.RustPanel.RTSS.rtss.*`: `fps`, `frametime`,
 `fps-avg`, `fps-low-1`, `fps-low-0.1`, `fps-min`, `fps-max`, `refresh-rate`, `window-title`, `gpu-name`, `display-resolution`,
-`graphics-api`, `display-mode`, and the `frametime-history` table the graphs draw when it has rows), else InfoPanel's RTSS
+`graphics-api`, `display-mode`, and the `frametime-history` table the graphs draw only when **Every frame** is chosen), else InfoPanel's RTSS
 (`plugins.InfoPanel.RTSS.rtss.*`: `fps`, `current frame time`, `refreshrate`, `avg-fps`, `1% low fps`, `min-fps`, `max-fps`,
 `windowtitle`, `gpu-name`, `resolution`, `graphics-api`, `display-mode`, `benchmark-mode`), else, in the first three views,
 the PresentMon plugin (`plugins.fps-plugin.fps.*`) for the same figures. The PresentMon GPU and latency readings show with
@@ -25,6 +25,9 @@ any of them. The key table is `src/lib/fps-sources.ts`. The pacing view owns no 
 
 - **View**: Frame-time graph, Gauge, Trend or Frame pacing.
 - **FPS target** (0 = the refresh rate; not in Frame pacing).
+- **Graph detail**: Smooth (one reading a second, the default) or Every frame (Rust Panel's raw frame table, a second or
+  two of frames), for the frame-time and pacing graphs. Smooth is what InfoPanel's RTSS gives; Every frame shows each
+  frame's jitter.
 - **Extra metrics**, **Trend sparkline** and the **Ring** and **Trend sparkline** colours (Gauge and Trend).
 - **Budget lines** (Hz, comma-separated; empty = the refresh rate and 60) and **Samples** kept (Frame pacing).
 - **Send to island**: the running game and its FPS, with optional start and low-FPS notices.
