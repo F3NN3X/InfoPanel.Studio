@@ -66,6 +66,17 @@ export function withProvider(list: readonly Place[], index: number, provider: Pl
   });
 }
 
+/** The zone of a place stored without one: the timezone of the search hit by its name that sits on its coordinates, if the search has one. */
+export async function zoneFor(place: Pick<Place, "name" | "lat" | "lon">): Promise<string | undefined> {
+  const { found } = await searchPlaces(place.name);
+  return found.find((f) => f.timezone && Math.abs(f.lat - place.lat) < 0.02 && Math.abs(f.lon - place.lon) < 0.02)?.timezone;
+}
+
+/** `list` with `timezone` on the place at those coordinates, unless it already has one. */
+export function withZone(list: readonly Place[], lat: number, lon: number, timezone: string): Place[] {
+  return list.map((p) => (p.lat === lat && p.lon === lon && !p.timezone ? { ...p, timezone } : p));
+}
+
 /** `list` with the entry at `from` moved to `to`. */
 export function movePlace(list: readonly Place[], from: number, to: number): Place[] {
   if (to < 0 || to >= list.length || from === to) return [...list];

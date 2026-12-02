@@ -45,6 +45,28 @@ fn body() -> Value {
     ] } })
 }
 
+/// An answer as readings at the epoch (every hour is still to come), with nothing carried from before.
+fn parse(v: &Value, lat: f64, lon: f64, tz: Option<&str>) -> Result<Readings, String> {
+    parse_forecast(v, lat, lon, tz, 0, None).map(|r| r.0)
+}
+
+fn ms(at: &str) -> i64 {
+    at.parse::<jiff::Timestamp>().unwrap().as_millisecond()
+}
+
+/// Hourly entries from `from` (UTC), one per temperature.
+fn series(from: &str, temps: &[f64]) -> Value {
+    let start = from.parse::<jiff::Timestamp>().unwrap();
+    let list: Vec<Value> = temps
+        .iter()
+        .enumerate()
+        .map(|(k, t)| {
+            entry(&(start + jiff::SignedDuration::from_hours(k as i64)).to_string(), *t, Some(block("cloudy", 0.0, json!({}))), None)
+        })
+        .collect();
+    json!({ "properties": { "timeseries": list } })
+}
+
 fn value(r: &Readings, key: &str) -> f64 {
     r[key]["value"].as_f64().unwrap_or(f64::NAN)
 }
@@ -55,7 +77,7 @@ fn words<'a>(r: &'a Readings, key: &str) -> &'a str {
 
 #[test]
 fn reads_the_hours_the_current_conditions_and_the_symbols() {
-    let r = parse_forecast(&body(), 59.91, 10.75, None).unwrap();
+    let r = parse(&body(), 59.91, 10.75, None).unwrap();
     assert_eq!((value(&r, "temp"), value(&r, "humidity"), value(&r, "wind"), value(&r, "precip")), (2.0, 90.0, 18.0, 0.4), "wind in km/h");
     assert_eq!((value(&r, "code"), words(&r, "condition"), value(&r, "is_day")), (61.0, "Light rain", 0.0));
     assert!(!r.contains_key("feels"), "MET has no apparent temperature");
@@ -70,7 +92,7 @@ fn reads_the_hours_the_current_conditions_and_the_symbols() {
 
 #[test]
 fn a_day_is_the_places_local_day_not_the_utc_one() {
-    let r = parse_forecast(&body(), 59.91, 10.75, None).unwrap();
+    let r = parse(&body(), 59.91, 10.75, None).unwrap();
     // 22:00 and 23:00 UTC on the 1st are 23:00 and 00:00 local: the second belongs to the 2nd
     assert_eq!(
         (value(&r, "daily.0.high"), value(&r, "daily.0.low")),
@@ -88,10 +110,10 @@ fn a_day_is_the_places_local_day_not_the_utc_one() {
 
 #[test]
 fn an_answer_with_no_forecast_or_temperature_is_an_error() {
-    assert_eq!(parse_forecast(&json!({}), 0.0, 0.0, None), Err("the answer has no forecast".into()));
-    assert_eq!(parse_forecast(&json!({ "properties": { "timeseries": [] } }), 0.0, 0.0, None), Err("the answer has no forecast".into()));
+    assert_eq!(parse(&json!({}), 0.0, 0.0, None), Err("the answer has no forecast".into()));
+    assert_eq!(parse(&json!({ "properties": { "timeseries": [] } }), 0.0, 0.0, None), Err("the answer has no forecast".into()));
     let no_temp = json!({ "properties": { "timeseries": [{ "time": "2026-12-01T21:00:00Z", "data": { "instant": { "details": {} } } }] } });
-    assert_eq!(parse_forecast(&no_temp, 0.0, 0.0, None), Err("the answer has no temperature".into()));
+    assert_eq!(parse(&no_temp, 0.0, 0.0, None), Err("the answer has no temperature".into()));
 }
 
 #[test]
@@ -108,18 +130,19 @@ fn symbols_map_onto_the_widgets_codes_day_or_night() {
         ("heavyrain", 65, "Heavy rain"),
         ("lightrainshowers_day", 80, "Rain showers"),
         ("heavyrainshowers_night", 82, "Heavy rain showers"),
-        ("lightsleet", 67, "Sleet"),
-        ("heavysleetshowers_day", 67, "Sleet"),
+        ("lightsleet", 68, "Sleet"),
+        ("heavysleetshowers_day", 68, "Sleet"),
         ("lightsnow", 71, "Light snow"),
         ("snow", 73, "Snow"),
         ("heavysnow", 75, "Heavy snow"),
         ("snowshowers_night", 85, "Snow showers"),
         ("rainandthunder", 95, "Thunderstorm"),
         ("heavysnowshowersandthunder_day", 95, "Thunderstorm"),
-        ("somethingnew", -1, "Unknown"),
     ] {
-        assert_eq!(symbol(code), (wmo, words), "{code}");
+        assert_eq!(symbol(code), Some((wmo, words)), "{code}");
+        assert_eq!(condition_of(wmo), words, "{code}: the code and the words agree");
     }
+    assert_eq!(symbol("somethingnew"), None);
 }
 
 #[test]
@@ -156,6 +179,10 @@ struct Fake {
     /// The `Expires` it sends next (an HTTP date).
     expires: Arc<Mutex<String>>,
     fail: Arc<std::sync::atomic::AtomicBool>,
+    /// A status to answer with instead (and its extra header lines); 203 still carries the answer.
+    special: Arc<Mutex<Option<(u16, String)>>>,
+    /// The MET answer it gives.
+    met_body: Arc<Mutex<Value>>,
 }
 
 impl Fake {
@@ -170,6 +197,10 @@ impl Fake {
     fn expires_in(&self, ms: i64) {
         *self.expires.lock().unwrap() = jiff::Timestamp::from_millisecond(ms).unwrap().strftime("%a, %d %b %Y %H:%M:%S GMT").to_string();
     }
+
+    fn weatherapi_heads(&self) -> Vec<String> {
+        self.heads().into_iter().filter(|h| h.contains("/weatherapi/")).collect()
+    }
 }
 
 async fn fake() -> Fake {
@@ -178,11 +209,13 @@ async fn fake() -> Fake {
     let heads = Arc::new(Mutex::new(Vec::new()));
     let expires = Arc::new(Mutex::new(String::new()));
     let fail = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let (h, e, f) = (Arc::clone(&heads), Arc::clone(&expires), Arc::clone(&fail));
+    let special = Arc::new(Mutex::new(None::<(u16, String)>));
+    let met_body = Arc::new(Mutex::new(body()));
+    let (h, e, f, sp, mb) = (Arc::clone(&heads), Arc::clone(&expires), Arc::clone(&fail), Arc::clone(&special), Arc::clone(&met_body));
     tokio::spawn(async move {
         loop {
             let Ok((mut stream, _)) = listener.accept().await else { return };
-            let (h, e, f) = (Arc::clone(&h), Arc::clone(&e), Arc::clone(&f));
+            let (h, e, f, sp, mb) = (Arc::clone(&h), Arc::clone(&e), Arc::clone(&f), Arc::clone(&sp), Arc::clone(&mb));
             tokio::spawn(async move {
                 let mut raw = Vec::new();
                 let mut buf = [0u8; 4096];
@@ -195,16 +228,19 @@ async fn fake() -> Fake {
                 let head = String::from_utf8_lossy(&raw).to_string();
                 h.lock().unwrap().push(head.clone());
                 let expires = e.lock().unwrap().clone();
-                let answer = if f.load(std::sync::atomic::Ordering::SeqCst) {
+                let special = sp.lock().unwrap().clone().filter(|_| head.contains("/weatherapi/"));
+                let answer = if let Some((status, extra)) = special.clone().filter(|(status, _)| *status != 203) {
+                    format!("HTTP/1.1 {status} Special\r\n{extra}Content-Length: 0\r\nConnection: close\r\n\r\n")
+                } else if f.load(std::sync::atomic::Ordering::SeqCst) {
                     "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string()
                 } else if head.to_lowercase().contains(&format!("if-modified-since: {}", LAST_MODIFIED.to_lowercase())) {
                     format!("HTTP/1.1 304 Not Modified\r\nExpires: {expires}\r\nConnection: close\r\n\r\n")
                 } else if head.contains("/weatherapi/") {
-                    let body = body().to_string();
-                    format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nExpires: {expires}\r\nLast-Modified: {LAST_MODIFIED}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+                    let body = mb.lock().unwrap().to_string();
+                    let status = if special.is_some() { "203 Non-Authoritative Information" } else { "200 OK" };
+                    format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nExpires: {expires}\r\nLast-Modified: {LAST_MODIFIED}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
                 } else {
-                    let body = json!({ "utc_offset_seconds": 0, "current": { "temperature_2m": 4.0, "weather_code": 61, "is_day": 1 } })
-                        .to_string();
+                    let body = json!({ "utc_offset_seconds": 0, "timezone": "Europe/Oslo", "current": { "temperature_2m": 4.0, "weather_code": 61, "is_day": 1 } }).to_string();
                     format!(
                         "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                         body.len()
@@ -214,7 +250,7 @@ async fn fake() -> Fake {
             });
         }
     });
-    Fake { base, heads, expires, fail }
+    Fake { base, heads, expires, fail, special, met_body }
 }
 
 fn met_oslo() -> Place {
@@ -235,7 +271,7 @@ async fn asks_with_an_identifying_user_agent_and_the_cut_coordinates() {
     f.expires_in(20 * MIN);
     let w = source(&f, vec![met_oslo()]);
     w.poll_once(0).await;
-    let head = f.heads().remove(0).to_lowercase();
+    let head = f.weatherapi_heads().remove(0).to_lowercase();
     assert!(head.starts_with("get /weatherapi/locationforecast/2.0/complete?lat=59.9100&lon=10.7500 "), "{head}");
     assert!(head.contains("user-agent: infopanel.studio/") && head.contains("https://github.com/f3nn3x/infopanel.studio"), "{head}");
     assert!(!head.contains("if-modified-since"), "nothing to be unmodified from yet");
@@ -259,12 +295,16 @@ async fn never_asks_before_expires_and_a_304_keeps_the_readings() {
     w.poll_once(40 * MIN).await;
     assert_eq!(f.count("/weatherapi/"), 2);
     assert!(
-        f.heads()[1].to_lowercase().contains(&format!("if-modified-since: {}", LAST_MODIFIED.to_lowercase())),
+        f.weatherapi_heads()[1].to_lowercase().contains(&format!("if-modified-since: {}", LAST_MODIFIED.to_lowercase())),
         "the last Last-Modified goes back"
     );
     let r = w.readings();
     assert_eq!(r[&key(&met_oslo(), "temp")]["value"], 2.0, "the 304 kept the answer");
-    assert_eq!((r[&key(&met_oslo(), "status")]["text"].as_str(), r[&key(&met_oslo(), "age")]["value"].as_i64()), (Some("ok"), Some(0)));
+    assert_eq!(
+        (r[&key(&met_oslo(), "status")]["text"].as_str(), r[&key(&met_oslo(), "age")]["value"].as_i64()),
+        (Some("ok"), Some(40)),
+        "the age is the data's, not the 304's"
+    );
     w.poll_once(69 * MIN).await;
     assert_eq!(f.count("/weatherapi/"), 2, "the 304's Expires holds too");
     w.poll_once(70 * MIN).await;
@@ -294,7 +334,7 @@ async fn each_place_goes_to_its_own_provider_and_one_spot_can_be_both() {
     let open_meteo = place_of(59.91, 10.75).unwrap();
     let w = source(&f, vec![open_meteo.clone(), met_oslo()]);
     w.poll_once(0).await;
-    assert_eq!((f.count("/weatherapi/"), f.count("/v1/forecast")), (1, 1));
+    assert_eq!((f.count("/weatherapi/"), f.count("/v1/forecast")), (1, 2), "and one more for the zone of the place that has none");
     assert_eq!((open_meteo.id.as_str(), met_oslo().id.as_str()), ("n5991e1075", "n5991e1075m"));
     let r = w.readings();
     assert_eq!(r[&key(&open_meteo, "provider")]["text"], "Open-Meteo");
@@ -332,7 +372,7 @@ async fn reaches_only_api_met_no() {
     endpoints.met_hosts = vec!["api.met.no".into()];
     let w = Weather::new(true, endpoints, Limits::default(), || vec![met_oslo()]);
     w.poll_once(0).await;
-    assert_eq!(f.heads().len(), 0);
+    assert_eq!(f.count("/weatherapi/"), 0);
     assert_eq!(w.readings()[&key(&met_oslo(), "error")]["text"], crate::guarded_net::NOT_LISTED);
 }
 
@@ -351,21 +391,17 @@ fn hours(from: &str, n: usize) -> Value {
 #[test]
 fn a_zone_gives_local_hours_with_summer_time_where_longitude_cannot() {
     let answer = hours("2026-07-01T21:00:00Z", 6);
-    let by_zone = parse_forecast(&answer, 59.91, 10.75, Some("Europe/Oslo")).unwrap();
-    let by_longitude = parse_forecast(&answer, 59.91, 10.75, None).unwrap();
+    let by_zone = parse(&answer, 59.91, 10.75, Some("Europe/Oslo")).unwrap();
+    let by_longitude = parse(&answer, 59.91, 10.75, None).unwrap();
     assert_eq!(words(&by_zone, "hourly.0.time"), "23:00", "CEST, two hours ahead");
     assert_eq!(words(&by_longitude, "hourly.0.time"), "22:00", "without a zone: an hour out");
-    assert_eq!(
-        words(&parse_forecast(&answer, 59.91, 10.75, Some("Not/AZone")).unwrap(), "hourly.0.time"),
-        "22:00",
-        "an unknown zone falls back"
-    );
+    assert_eq!(words(&parse(&answer, 59.91, 10.75, Some("Not/AZone")).unwrap(), "hourly.0.time"), "22:00", "an unknown zone falls back");
 }
 
 #[test]
 fn a_summer_day_ends_at_local_midnight_which_is_22_utc() {
     // 21:00Z is 23:00 in Oslo in July, 22:00Z is 00:00 the next day: two days, with the first hour alone in the first
-    let r = parse_forecast(&hours("2026-07-01T21:00:00Z", 6), 59.91, 10.75, Some("Europe/Oslo")).unwrap();
+    let r = parse(&hours("2026-07-01T21:00:00Z", 6), 59.91, 10.75, Some("Europe/Oslo")).unwrap();
     assert_eq!((value(&r, "daily.0.high"), value(&r, "daily.0.low")), (0.0, 0.0), "one hour on the 1st");
     assert_eq!((value(&r, "daily.1.high"), value(&r, "daily.1.low")), (5.0, 1.0), "five on the 2nd");
     assert_eq!(words(&r, "hourly.1.time"), "00:00");
@@ -380,12 +416,12 @@ fn the_offset_follows_the_switch_dates() {
     assert_eq!((off_h("2026-03-29T00:59:00Z"), off_h("2026-03-29T01:00:00Z")), (1, 2));
     assert_eq!((off_h("2026-10-25T00:59:00Z"), off_h("2026-10-25T01:00:00Z")), (2, 1));
     // the labels cross the switch: 00:00Z..03:00Z on 29 March read 01:00, 03:00, 04:00, 05:00
-    let r = parse_forecast(&hours("2026-03-29T00:00:00Z", 4), 59.91, 10.75, Some("Oslo_is_not_a_zone")).unwrap();
+    let r = parse(&hours("2026-03-29T00:00:00Z", 4), 59.91, 10.75, Some("Oslo_is_not_a_zone")).unwrap();
     assert_eq!(words(&r, "hourly.0.time"), "01:00", "longitude fallback has no switch");
-    let r = parse_forecast(&hours("2026-03-29T00:00:00Z", 4), 59.91, 10.75, Some("Europe/Oslo")).unwrap();
+    let r = parse(&hours("2026-03-29T00:00:00Z", 4), 59.91, 10.75, Some("Europe/Oslo")).unwrap();
     let labels: Vec<&str> = (0..4).map(|n| words(&r, &format!("hourly.{n}.time"))).collect();
     assert_eq!(labels, ["01:00", "03:00", "04:00", "05:00"]);
-    let r = parse_forecast(&hours("2026-10-25T00:00:00Z", 4), 59.91, 10.75, Some("Europe/Oslo")).unwrap();
+    let r = parse(&hours("2026-10-25T00:00:00Z", 4), 59.91, 10.75, Some("Europe/Oslo")).unwrap();
     let labels: Vec<&str> = (0..4).map(|n| words(&r, &format!("hourly.{n}.time"))).collect();
     assert_eq!(labels, ["02:00", "02:00", "03:00", "04:00"], "the repeated hour");
 }
@@ -400,4 +436,161 @@ fn a_zone_goes_from_the_search_hit_to_the_place() {
     ] }] });
     let zones: Vec<Option<String>> = referenced_places(&config, &none, 48).into_iter().map(|p| p.tz).collect();
     assert_eq!(zones, [Some("Europe/Oslo".to_string()), None, None], "an old place has none and an unknown zone is dropped");
+}
+
+#[test]
+fn today_covers_the_whole_local_day_by_carrying_the_hours_already_past() {
+    // Oslo in July: 04:00Z is 06:00 local. The morning's answer, then an afternoon one that no longer holds the morning.
+    let morning = series("2026-07-01T04:00:00Z", &[5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0]);
+    let afternoon = series("2026-07-01T12:00:00Z", &[20.0, 18.0, 16.0]);
+    let at = |t: &str| ms(t) / 1000;
+    let (_, kept) = parse_forecast(&morning, 59.91, 10.75, Some("Europe/Oslo"), at("2026-07-01T04:00:00Z"), None).unwrap();
+    let (late, _) = parse_forecast(&afternoon, 59.91, 10.75, Some("Europe/Oslo"), at("2026-07-01T14:30:00Z"), kept.as_ref()).unwrap();
+    assert_eq!((value(&late, "daily.0.high"), value(&late, "daily.0.low")), (20.0, 5.0), "the morning's low stays");
+    assert_eq!((value(&late, "high"), value(&late, "low")), (20.0, 5.0));
+    let (alone, _) = parse_forecast(&afternoon, 59.91, 10.75, Some("Europe/Oslo"), at("2026-07-01T14:30:00Z"), None).unwrap();
+    assert_eq!(value(&alone, "low"), 16.0, "with nothing before it, only what the answer holds");
+}
+
+#[test]
+fn what_was_carried_from_yesterday_is_not_todays() {
+    let morning = series("2026-07-01T04:00:00Z", &[5.0, 6.0]);
+    let tomorrow = series("2026-07-02T08:00:00Z", &[15.0, 16.0]);
+    let at = |t: &str| ms(t) / 1000;
+    let (_, kept) = parse_forecast(&morning, 59.91, 10.75, Some("Europe/Oslo"), at("2026-07-01T04:00:00Z"), None).unwrap();
+    let (r, _) = parse_forecast(&tomorrow, 59.91, 10.75, Some("Europe/Oslo"), at("2026-07-02T08:00:00Z"), kept.as_ref()).unwrap();
+    assert_eq!(value(&r, "low"), 15.0);
+}
+
+#[test]
+fn a_held_answer_reads_from_the_hour_the_clock_is_in() {
+    let held = series("2026-07-01T04:00:00Z", &[5.0, 6.0, 7.0, 8.0, 9.0, 10.0]);
+    let at = ms("2026-07-01T07:30:00Z") / 1000;
+    let (r, _) = parse_forecast(&held, 59.91, 10.75, Some("Europe/Oslo"), at, None).unwrap();
+    assert_eq!(
+        (value(&r, "temp"), value(&r, "hourly.0.temp"), words(&r, "hourly.0.time")),
+        (8.0, 8.0, "09:00"),
+        "07:00Z is the hour 07:30Z is in"
+    );
+    assert_eq!(value(&r, "hourly.2.temp"), 10.0);
+    assert!(!r.contains_key("hourly.3.temp"), "the hours past are gone");
+    assert_eq!(value(&r, "low"), 5.0, "though today's low still counts them");
+}
+
+#[test]
+fn a_symbol_it_does_not_know_leaves_the_code_out() {
+    let mut v = series("2026-07-01T04:00:00Z", &[5.0, 6.0]);
+    v["properties"]["timeseries"][0]["data"]["next_1_hours"]["summary"]["symbol_code"] = json!("somethingnew");
+    let r = parse(&v, 59.91, 10.75, None).unwrap();
+    assert!(!r.contains_key("code") && !r.contains_key("condition") && !r.contains_key("hourly.0.code"));
+    assert!(r.contains_key("hourly.1.code"));
+}
+
+#[test]
+fn retry_after_is_seconds_or_a_date() {
+    assert_eq!(retry_after(Some("120"), 0), Some(Duration::from_secs(120)));
+    assert_eq!(retry_after(Some("Thu, 01 Jan 1970 00:10:00 GMT"), 5 * MIN), Some(Duration::from_secs(300)));
+    assert_eq!(retry_after(Some("Thu, 01 Jan 1970 00:10:00 GMT"), 20 * MIN), Some(Duration::ZERO), "a date past");
+    assert_eq!((retry_after(Some("soon"), 0), retry_after(None, 0)), (None, None));
+}
+
+#[tokio::test]
+async fn a_place_with_no_zone_gets_one_once_and_reads_summer_time() {
+    let f = fake().await;
+    *f.met_body.lock().unwrap() = series("2026-07-01T21:00:00Z", &[1.0, 2.0, 3.0, 4.0]);
+    let w = source(&f, vec![met_oslo()]);
+    let now = ms("2026-07-01T21:10:00Z");
+    w.poll_once(now).await;
+    assert_eq!(f.count("timezone=auto"), 1, "Open-Meteo's forecast names the zone");
+    assert_eq!(w.readings()[&key(&met_oslo(), "hourly.0.time")]["text"], "23:00", "CEST, not the longitude's 22:00");
+    w.poll_once(now + 16 * MIN).await;
+    assert_eq!(f.count("timezone=auto"), 1, "kept");
+    assert_eq!(f.count("/weatherapi/"), 2);
+}
+
+#[tokio::test]
+async fn an_unchanged_answer_moves_on_with_the_clock_and_keeps_the_datas_age() {
+    let f = fake().await;
+    *f.met_body.lock().unwrap() = series("2026-07-01T21:00:00Z", &[1.0, 2.0, 3.0, 4.0]);
+    let t0 = ms("2026-07-01T21:10:00Z");
+    f.expires_in(t0 + 20 * MIN);
+    let w = source(&f, vec![met_oslo()]);
+    w.poll_once(t0).await;
+    assert_eq!(w.readings()[&key(&met_oslo(), "temp")]["value"], 1.0);
+    w.poll_once(t0 + 55 * MIN).await;
+    let r = w.readings();
+    assert_eq!(
+        (r[&key(&met_oslo(), "temp")]["value"].as_f64(), r[&key(&met_oslo(), "hourly.0.time")]["text"].as_str()),
+        (Some(2.0), Some("00:00"))
+    );
+    assert_eq!(f.count("/weatherapi/"), 2, "the 304 came on the poll that was due");
+    assert!(f.weatherapi_heads()[1].to_lowercase().contains("if-modified-since"));
+    assert_eq!(r[&key(&met_oslo(), "age")]["value"], 55, "the age is the data's, not the 304's");
+    assert_eq!(r[&key(&met_oslo(), "status")]["text"], "ok", "an unchanged answer is still an answer");
+}
+
+#[tokio::test]
+async fn a_403_is_an_error_that_backs_off_and_says_what_to_check() {
+    let f = fake().await;
+    *f.special.lock().unwrap() = Some((403, String::new()));
+    let w = source(&f, vec![met_oslo()]);
+    w.poll_once(0).await;
+    let error = w.readings()[&key(&met_oslo(), "error")]["text"].as_str().unwrap().to_string();
+    assert!(error.starts_with("HTTP 403") && error.contains("coordinates") && error.contains("User-Agent"), "{error}");
+    w.poll_once(9 * MIN).await;
+    assert_eq!(f.count("/weatherapi/"), 1, "not before the floor");
+    w.poll_once(10 * MIN).await;
+    w.poll_once(29 * MIN).await;
+    assert_eq!(f.count("/weatherapi/"), 2, "and then it doubles");
+}
+
+#[tokio::test]
+async fn a_429_waits_as_long_as_retry_after_asks() {
+    let f = fake().await;
+    *f.special.lock().unwrap() = Some((429, "Retry-After: 2400\r\n".into()));
+    let w = source(&f, vec![met_oslo()]);
+    w.poll_once(0).await;
+    assert_eq!(w.readings()[&key(&met_oslo(), "error")]["text"], "HTTP 429");
+    w.poll_once(39 * MIN).await;
+    assert_eq!(f.count("/weatherapi/"), 1, "the floor is 10 minutes, MET said 40");
+    *f.special.lock().unwrap() = None;
+    w.poll_once(40 * MIN).await;
+    assert_eq!(f.count("/weatherapi/"), 2);
+    assert_eq!(w.readings()[&key(&met_oslo(), "status")]["text"], "ok");
+}
+
+#[tokio::test]
+async fn a_503_without_retry_after_is_the_ordinary_backoff() {
+    let f = fake().await;
+    *f.special.lock().unwrap() = Some((503, String::new()));
+    let w = source(&f, vec![met_oslo()]);
+    w.poll_once(0).await;
+    w.poll_once(9 * MIN).await;
+    assert_eq!(f.count("/weatherapi/"), 1);
+    w.poll_once(10 * MIN).await;
+    assert_eq!(f.count("/weatherapi/"), 2);
+}
+
+#[tokio::test]
+async fn a_203_still_answers() {
+    let f = fake().await;
+    *f.special.lock().unwrap() = Some((203, String::new()));
+    let w = source(&f, vec![met_oslo()]);
+    w.poll_once(0).await;
+    assert_eq!(w.readings()[&key(&met_oslo(), "status")]["text"], "ok");
+    assert_eq!(w.readings()[&key(&met_oslo(), "temp")]["value"], 2.0);
+}
+
+#[tokio::test]
+async fn a_past_or_malformed_expires_falls_back_to_the_poll_and_a_far_one_is_capped() {
+    for (expires, again) in [("Thu, 01 Jan 1970 00:00:01 GMT", 15), ("whenever", 15), ("Fri, 01 Jan 2100 00:00:00 GMT", 120)] {
+        let f = fake().await;
+        *f.expires.lock().unwrap() = expires.to_string();
+        let w = source(&f, vec![met_oslo()]);
+        w.poll_once(0).await;
+        w.poll_once((again - 1) * MIN).await;
+        assert_eq!(f.count("/weatherapi/"), 1, "{expires}: not before {again} minutes");
+        w.poll_once(again * MIN).await;
+        assert_eq!(f.count("/weatherapi/"), 2, "{expires}");
+    }
 }

@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import type { Place, PlaceProvider } from "@/widgets/recipe/types";
 import { PROVIDER_NAMES, providerOf } from "@/widgets/recipe/weather";
 import { ITEMS_MAX } from "@/widgets/recipe/validate";
-import { addPlace, type FoundPlace, herePlace, movePlace, placeOf, rememberHere, searchPlaces, usesHere, withHere, withProvider } from "./place-search";
+import { addPlace, type FoundPlace, herePlace, movePlace, placeOf, rememberHere, searchPlaces, usesHere, withHere, withProvider, withZone, zoneFor } from "./place-search";
 
 export interface PlaceListEditorProps {
   places: readonly Place[];
@@ -73,6 +73,17 @@ function PlaceSearch({ label, onPick, disabled }: { label: string; onPick: (f: F
 
 export function PlaceListEditor({ places, onChange, label }: PlaceListEditorProps) {
   const [pickingHere, setPickingHere] = useState(false);
+  // the list as it is when a lookup comes back, not as it was when asked
+  const latest = useRef(places);
+  latest.current = places;
+  // a place switched to MET Norway with no zone gets the one its search hit has; the server finds one itself when this cannot
+  const switchProvider = (k: number, provider: PlaceProvider) => {
+    const place = places[k];
+    onChange(withProvider(places, k, provider));
+    if (provider === "met-norway" && place && !place.timezone) {
+      void zoneFor(place).then((zone) => zone && onChange(withZone(latest.current, place.lat, place.lon, zone)));
+    }
+  };
   const here = usesHere(places);
   const full = places.length >= ITEMS_MAX;
   const turnHere = (on: boolean) => {
@@ -97,7 +108,7 @@ export function PlaceListEditor({ places, onChange, label }: PlaceListEditorProp
           <select
             aria-label={`Weather source for ${p.name}`}
             value={providerOf(p)}
-            onChange={(e) => onChange(withProvider(places, k, e.target.value as PlaceProvider))}
+            onChange={(e) => switchProvider(k, e.target.value as PlaceProvider)}
             className={cn("h-6 rounded-ui-sm border border-ui-strong bg-ui-app px-1 text-micro text-ui-2", FOCUS_RING)}
           >
             {(Object.keys(PROVIDER_NAMES) as PlaceProvider[]).map((id) => (

@@ -22,6 +22,8 @@ pub fn condition_of(code: i64) -> &'static str {
         63 => "Rain",
         65 => "Heavy rain",
         66 | 67 => "Freezing rain",
+        // not Open-Meteo's own: the code MET Norway's sleet maps to (WMO 68 and 69 are rain and snow mixed)
+        68 | 69 => "Sleet",
         71 => "Light snow",
         73 => "Snow",
         75 => "Heavy snow",

@@ -356,6 +356,12 @@ struct Entry {
     next_at: i64,
     /// The provider's `Last-Modified` for the readings held, sent back as `If-Modified-Since` (MET Norway).
     last_modified: Option<String>,
+    /// When the provider last confirmed the readings, an unchanged answer included (ms); `fetched` is when they came.
+    checked: Option<i64>,
+    /// MET Norway's whole answer, kept so the hours and the current values can be worked out again for the clock's hour without a
+    /// request; and today's high and low over the hours already past, which a later answer no longer holds.
+    held: Option<Value>,
+    earlier: Option<met_norway::Extremes>,
     /// Last referenced (ms).
     wanted_at: i64,
 }
@@ -366,6 +372,8 @@ struct State {
     calls: RateCap,
     searches: RateCap,
     found: HashMap<String, (i64, Value)>,
+    /// The time zone found for a place that was stored without one, by place id.
+    zones: HashMap<String, String>,
     /// Calls made: in all, and today (UTC day number, count).
     total: u64,
     today: (i64, u64),
@@ -377,8 +385,20 @@ pub type Readings = BTreeMap<String, Value>;
 /// What a provider call came to: new readings (with when the provider says to ask again and the validator to send back), or the
 /// readings already held are still current.
 enum Answer {
-    Fresh { readings: Readings, expires: Option<i64>, last_modified: Option<String> },
-    Unchanged { expires: Option<i64> },
+    Fresh {
+        readings: Readings,
+        expires: Option<i64>,
+        last_modified: Option<String>,
+        held: Option<Value>,
+    },
+    Unchanged {
+        expires: Option<i64>,
+    },
+    /// The provider said to wait (429, 503): an error, with how long it asked for.
+    Refused {
+        message: String,
+        retry_after: Option<Duration>,
+    },
 }
 
 /// The source: `run` is its task, `reconfigure` reads the places again now (after a config save).
@@ -400,6 +420,7 @@ impl Weather {
             calls: RateCap::new(Duration::from_secs(3600), limits.calls_per_hour),
             searches: RateCap::new(Duration::from_secs(60), limits.searches_per_minute),
             found: HashMap::new(),
+            zones: HashMap::new(),
             total: 0,
             today: (0, 0),
         };
@@ -467,6 +488,9 @@ impl Weather {
                     failures: 0,
                     next_at: 0,
                     last_modified: None,
+                    checked: None,
+                    held: None,
+                    earlier: None,
                     wanted_at: now,
                 });
                 entry.wanted_at = now;
@@ -484,35 +508,94 @@ impl Weather {
             if !self.take_call(now) {
                 break;
             }
+            let place = self.with_zone(place, now).await;
             let known = self.lock().cache.get(&place.id).filter(|e| e.readings.is_some()).and_then(|e| e.last_modified.clone());
-            let result = self.fetch(&place, known.as_deref()).await;
+            let result = match self.fetch(&place, known.as_deref(), now).await {
+                Ok(Answer::Refused { message, retry_after }) => Err((message, retry_after)),
+                Ok(answer) => Ok(answer),
+                Err(message) => Err((message, None)),
+            };
             let mut st = self.lock();
             if let Some(entry) = st.cache.get_mut(&place.id) {
                 match result {
                     Ok(answer) => {
                         let expires = match answer {
-                            Answer::Fresh { readings, expires, last_modified } => {
+                            Answer::Fresh { readings, expires, last_modified, held } => {
                                 entry.readings = Some(readings);
                                 entry.last_modified = last_modified;
+                                entry.held = held;
+                                entry.fetched = Some(now);
                                 expires
                             }
+                            // the readings stay the ones fetched: their age is the data's, not this answer's
                             Answer::Unchanged { expires } => expires,
+                            Answer::Refused { .. } => None,
                         };
-                        entry.fetched = Some(now);
+                        entry.checked = Some(now);
                         entry.error = None;
                         entry.failures = 0;
-                        entry.next_at = (now + POLL.as_millis() as i64).max(expires.unwrap_or(0));
+                        // never sooner than the provider's `Expires`, and never a header's word for more than the longest backoff
+                        let expires = expires.map_or(0, |at| at.min(now + BACKOFF_MAX.as_millis() as i64));
+                        entry.next_at = (now + POLL.as_millis() as i64).max(expires);
                     }
-                    Err(message) => {
+                    Err((message, retry_after)) => {
                         log::warn!(target: "server", "Weather {}: {message}", place.id);
                         entry.error = Some(message);
                         entry.failures += 1;
-                        entry.next_at = now + backoff(entry.failures).as_millis() as i64;
+                        let wait = backoff(entry.failures).max(retry_after.unwrap_or_default().min(BACKOFF_MAX));
+                        entry.next_at = now + wait.as_millis() as i64;
                     }
                 }
             }
         }
+        self.rederive(now);
         self.publish(now);
+    }
+
+    /// MET Norway's places read again from the answers held, for the hour the clock is at: the hours and the current values move on
+    /// with time between requests, and after an unchanged answer.
+    fn rederive(&self, now: i64) {
+        let mut st = self.lock();
+        let zones = st.zones.clone();
+        for e in st.cache.values_mut() {
+            let Some(body) = &e.held else { continue };
+            let tz = e.place.tz.clone().or_else(|| zones.get(&e.place.id).cloned());
+            if let Ok((readings, today)) =
+                met_norway::parse_forecast(body, e.place.lat, e.place.lon, tz.as_deref(), now / 1000, e.earlier.as_ref())
+            {
+                e.readings = Some(readings);
+                e.earlier = today;
+            }
+        }
+    }
+
+    /// A MET Norway place stored without a time zone, with the one Open-Meteo's forecast names for its coordinates (asked once, kept).
+    /// A place that cannot be resolved goes on without, by longitude.
+    async fn with_zone(&self, place: Place, now: i64) -> Place {
+        if place.provider != Provider::MetNorway || place.tz.is_some() {
+            return place;
+        }
+        if let Some(tz) = self.lock().zones.get(&place.id) {
+            return Place { tz: Some(tz.clone()), ..place };
+        }
+        if !self.take_call(now) {
+            return place;
+        }
+        let mut url = self.endpoints.forecast.clone();
+        url.query_pairs_mut()
+            .append_pair("latitude", &format!("{:.2}", place.lat))
+            .append_pair("longitude", &format!("{:.2}", place.lon))
+            .append_pair("current", "temperature_2m")
+            .append_pair("forecast_days", "1")
+            .append_pair("timezone", "auto");
+        let zone = self.get(&url, FORECAST_MAX_BYTES).await.ok().and_then(|v| v.get("timezone")?.as_str().map(str::to_string));
+        match zone.filter(|z| jiff::tz::TimeZone::get(z).is_ok()) {
+            Some(tz) => {
+                self.lock().zones.insert(place.id.clone(), tz.clone());
+                Place { tz: Some(tz), ..place }
+            }
+            None => place,
+        }
     }
 
     /// Every wanted place's readings, with their age and status, sent to the streams when they changed.
@@ -526,10 +609,15 @@ impl Weather {
                 for (key, value) in e.readings.iter().flatten() {
                     all.insert(format!("{prefix}{key}"), value.clone());
                 }
+                // stale: an error since, or nothing heard from the provider for a while and a fetch overdue (an unchanged answer counts as heard)
                 let status = match (e.fetched, &e.error) {
                     (None, None) => "waiting",
                     (None, Some(_)) => "error",
-                    (Some(at), error) if error.is_some() || now - at > STALE_AFTER.as_millis() as i64 => "stale",
+                    (Some(at), error)
+                        if error.is_some() || (now - e.checked.unwrap_or(at) > STALE_AFTER.as_millis() as i64 && now >= e.next_at) =>
+                    {
+                        "stale"
+                    }
                     _ => "ok",
                 };
                 all.insert(format!("{prefix}status"), text(status));
@@ -553,13 +641,13 @@ impl Weather {
     }
 
     /// One place's forecast from its provider; `known` is the `Last-Modified` of the readings held, if any.
-    async fn fetch(&self, place: &Place, known: Option<&str>) -> Result<Answer, String> {
+    async fn fetch(&self, place: &Place, known: Option<&str>, now: i64) -> Result<Answer, String> {
         match place.provider {
             Provider::OpenMeteo => {
                 let body = self.get(&open_meteo::forecast_url(&self.endpoints.forecast, place), FORECAST_MAX_BYTES).await?;
-                Ok(Answer::Fresh { readings: open_meteo::parse_forecast(&body)?, expires: None, last_modified: None })
+                Ok(Answer::Fresh { readings: open_meteo::parse_forecast(&body)?, expires: None, last_modified: None, held: None })
             }
-            Provider::MetNorway => met_norway::fetch(self, place, known).await,
+            Provider::MetNorway => met_norway::fetch(self, place, known, now).await,
         }
     }
 

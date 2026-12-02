@@ -13,7 +13,13 @@
 use jiff::tz::TimeZone;
 use serde_json::Value;
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
 use super::{condition_of, reading, text, Answer, Place, Readings, Weather, DAYS, FORECAST_MAX_BYTES, HOURS};
+
+/// MET marks a retired product with a 203; it is logged once, not every fetch.
+static DEPRECATED_SAID: AtomicBool = AtomicBool::new(false);
 
 fn user_agent() -> String {
     format!("InfoPanel.Studio/{} https://github.com/F3NN3X/InfoPanel.Studio", crate::env::version())
@@ -35,8 +41,16 @@ fn http_date(value: Option<&str>) -> Option<i64> {
     jiff::fmt::rfc2822::parse(value?).ok().map(|at| at.timestamp().as_millisecond())
 }
 
+/// `Retry-After`: seconds, or an HTTP date, as how long to wait from `now` (ms).
+fn retry_after(value: Option<&str>, now: i64) -> Option<Duration> {
+    let value = value?.trim();
+    let ms =
+        value.parse::<u64>().ok().map(|s| s.saturating_mul(1000)).or_else(|| http_date(Some(value)).map(|at| (at - now).max(0) as u64))?;
+    Some(Duration::from_millis(ms))
+}
+
 /// One place's forecast: asked with `known` (the last answer's `Last-Modified`) so MET can say nothing changed.
-pub(super) async fn fetch(w: &Weather, place: &Place, known: Option<&str>) -> Result<Answer, String> {
+pub(super) async fn fetch(w: &Weather, place: &Place, known: Option<&str>, now: i64) -> Result<Answer, String> {
     let url = forecast_url(&w.endpoints.met_forecast, place);
     let ua = user_agent();
     let mut headers = vec![("Accept", "application/json"), ("User-Agent", ua.as_str())];
@@ -49,26 +63,30 @@ pub(super) async fn fetch(w: &Weather, place: &Place, known: Option<&str>) -> Re
     match fetched.status {
         304 if known.is_some() => Ok(Answer::Unchanged { expires }),
         200..=299 => {
+            if fetched.status == 203 && !DEPRECATED_SAID.swap(true, Ordering::Relaxed) {
+                log::warn!(target: "server", "MET Norway says the locationforecast product is deprecated (203); it still answers");
+            }
             let body = serde_json::from_slice::<Value>(&fetched.body).map_err(|_| "the answer is not JSON".to_string())?;
-            Ok(Answer::Fresh {
-                readings: parse_forecast(&body, place.lat, place.lon, place.tz.as_deref())?,
-                expires,
-                last_modified: header("last-modified").map(str::to_string),
-            })
+            let (readings, _) = parse_forecast(&body, place.lat, place.lon, place.tz.as_deref(), now / 1000, None)?;
+            Ok(Answer::Fresh { readings, expires, last_modified: header("last-modified").map(str::to_string), held: Some(body) })
         }
+        status @ (429 | 503) => {
+            Ok(Answer::Refused { message: format!("HTTP {status}"), retry_after: retry_after(header("retry-after"), now) })
+        }
+        403 => Err("HTTP 403: MET Norway refused the request (its terms want valid coordinates and an identifying User-Agent)".into()),
         status => Err(format!("HTTP {status}")),
     }
 }
 
-/// A MET symbol code (`lightrainshowers_day`) as the WMO code and words the widgets read. Day and night share them: `is_day` is
-/// its own reading.
-fn symbol(code: &str) -> (i64, &'static str) {
+/// A MET symbol code (`lightrainshowers_day`) as the WMO code and words the widgets read, or none for a symbol this does not know.
+/// Day and night share them: `is_day` is its own reading.
+fn symbol(code: &str) -> Option<(i64, &'static str)> {
     let base = code.split('_').next().unwrap_or("");
     let (light, heavy, showers) = (base.starts_with("light"), base.starts_with("heavy"), base.contains("showers"));
     let wmo = if base.contains("thunder") {
         95
     } else if base.contains("sleet") {
-        return (67, "Sleet");
+        68
     } else if base.contains("snow") {
         match (showers, light, heavy) {
             (true, ..) => 85,
@@ -91,10 +109,10 @@ fn symbol(code: &str) -> (i64, &'static str) {
             "partlycloudy" => 2,
             "cloudy" => 3,
             "fog" => 45,
-            _ => -1,
+            _ => return None,
         }
     };
-    (wmo, condition_of(wmo))
+    Some((wmo, condition_of(wmo)))
 }
 
 /// Whether the sun is up (its centre above -0.833 degrees: the horizon with refraction) at `lat`, `lon` at `unix` seconds. NOAA's
@@ -154,25 +172,45 @@ fn offset(zone: Option<&TimeZone>, lon: f64, unix: i64) -> i64 {
     }
 }
 
-/// A forecast answer as readings by key under the place's prefix (the keys Open-Meteo's gives), or why it is not one.
-pub fn parse_forecast(v: &Value, lat: f64, lon: f64, tz: Option<&str>) -> Result<Readings, String> {
+/// The high and low of one local day over the hours seen so far (`day` is the local day number).
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Extremes {
+    day: i64,
+    high: f64,
+    low: f64,
+}
+
+/// A forecast answer as readings by key under the place's prefix (the keys Open-Meteo's gives), or why it is not one; `now` is unix
+/// seconds. The hours and the current values are those from the hour `now` is in on, so an answer held for a while still reads right.
+/// Day 0 is the local day `now` is in. An answer starts at the hour it was made, so the hours of that day already past are not in it:
+/// `earlier` (the day's extremes from the answers before, returned here for the next call) carries them. A place whose first answer of
+/// the day comes late has nothing earlier to carry, and its high and low cover the rest of the day only.
+pub(super) fn parse_forecast(
+    v: &Value,
+    lat: f64,
+    lon: f64,
+    tz: Option<&str>,
+    now: i64,
+    earlier: Option<&Extremes>,
+) -> Result<(Readings, Option<Extremes>), String> {
     let series = v.pointer("/properties/timeseries").and_then(Value::as_array).ok_or("the answer has no forecast")?;
-    let steps: Vec<Step> = series.iter().filter_map(step).collect();
-    let now = steps.first().ok_or("the answer has no forecast")?;
-    let temp = now.detail("air_temperature").ok_or("the answer has no temperature")?;
+    let all: Vec<Step> = series.iter().filter_map(step).collect();
+    let steps: Vec<&Step> = all.iter().filter(|s| s.at + 3600 > now).collect();
+    let cur = *steps.first().ok_or("the answer has no forecast")?;
+    let temp = cur.detail("air_temperature").ok_or("the answer has no temperature")?;
     let mut out = Readings::new();
     out.insert("temp".to_string(), reading(temp, "°C"));
-    if let Some(x) = now.detail("relative_humidity") {
+    if let Some(x) = cur.detail("relative_humidity") {
         out.insert("humidity".to_string(), reading(x, "%"));
     }
-    if let Some(x) = now.detail("wind_speed") {
+    if let Some(x) = cur.detail("wind_speed") {
         out.insert("wind".to_string(), reading(x * 3.6, "km/h"));
     }
-    if let Some(x) = amount(now.one) {
+    if let Some(x) = amount(cur.one) {
         out.insert("precip".to_string(), reading(x, "mm"));
     }
-    out.insert("is_day".to_string(), reading(f64::from(u8::from(is_day(lat, lon, now.at))), ""));
-    if let Some((code, words)) = now.symbol().map(symbol) {
+    out.insert("is_day".to_string(), reading(f64::from(u8::from(is_day(lat, lon, cur.at))), ""));
+    if let Some((code, words)) = cur.symbol().and_then(symbol) {
         out.insert("code".to_string(), reading(code as f64, ""));
         out.insert("condition".to_string(), text(words));
     }
@@ -182,7 +220,7 @@ pub fn parse_forecast(v: &Value, lat: f64, lon: f64, tz: Option<&str>) -> Result
         if let Some(t) = s.detail("air_temperature") {
             out.insert(format!("hourly.{n}.temp"), reading(t, "°C"));
         }
-        if let Some((code, words)) = s.symbol().map(symbol) {
+        if let Some((code, words)) = s.symbol().and_then(symbol) {
             out.insert(format!("hourly.{n}.code"), reading(code as f64, ""));
             out.insert(format!("hourly.{n}.condition"), text(words));
         }
@@ -192,32 +230,42 @@ pub fn parse_forecast(v: &Value, lat: f64, lon: f64, tz: Option<&str>) -> Result
         }
         out.insert(format!("hourly.{n}.time"), text(&format!("{:02}:00", (s.at + off(s.at)).rem_euclid(86_400) / 3600)));
     }
-    // days in the place's local time, in order; a six-hour block counts toward a day only when it ends within it
+    // days in the place's local time, in order, from today; the entries before the current hour still count toward today's extremes.
+    // A six-hour block counts toward a day only when it ends within it.
+    let today = (now + off(now)).div_euclid(86_400);
     let mut days: Vec<(i64, Vec<&Step>)> = Vec::new();
-    for s in &steps {
+    for s in &all {
         let day = (s.at + off(s.at)).div_euclid(86_400);
+        if day < today {
+            continue;
+        }
         match days.last_mut() {
             Some((d, list)) if *d == day => list.push(s),
             _ => days.push((day, vec![s])),
         }
     }
-    for (n, (_, list)) in days.iter().take(DAYS).enumerate() {
+    let mut kept = None;
+    for (n, (day, list)) in days.iter().take(DAYS).enumerate() {
         let local = |s: &Step| (s.at + off(s.at)).rem_euclid(86_400);
         let whole = |s: &Step| local(s) + 6 * 3600 <= 86_400;
         let temps = list.iter().filter_map(|s| s.detail("air_temperature"));
         let spans = list.iter().filter(|s| whole(s)).filter_map(|s| s.six).flat_map(|b| {
             ["air_temperature_max", "air_temperature_min"].map(|k| b.pointer(&format!("/details/{k}")).and_then(Value::as_f64))
         });
-        let all: Vec<f64> = temps.chain(spans.flatten()).collect();
-        let (high, low) = (all.iter().copied().fold(f64::NAN, f64::max), all.iter().copied().fold(f64::NAN, f64::min));
-        if all.is_empty() {
+        let mut seen: Vec<f64> = temps.chain(spans.flatten()).collect();
+        if n == 0 {
+            seen.extend(earlier.filter(|e| e.day == *day).into_iter().flat_map(|e| [e.high, e.low]));
+        }
+        if seen.is_empty() {
             continue;
         }
+        let (high, low) = (seen.iter().copied().fold(f64::NAN, f64::max), seen.iter().copied().fold(f64::NAN, f64::min));
         out.insert(format!("daily.{n}.high"), reading(high, "°C"));
         out.insert(format!("daily.{n}.low"), reading(low, "°C"));
         if n == 0 {
             out.insert("high".to_string(), reading(high, "°C"));
             out.insert("low".to_string(), reading(low, "°C"));
+            kept = Some(Extremes { day: *day, high, low });
         }
         let rain: Vec<f64> =
             list.iter().filter_map(|s| amount(s.one).or_else(|| amount(s.six).filter(|_| s.one.is_none() && whole(s)))).collect();
@@ -226,14 +274,15 @@ pub fn parse_forecast(v: &Value, lat: f64, lon: f64, tz: Option<&str>) -> Result
         }
         // the day's weather: the six hours from the entry nearest noon
         let noon = list.iter().filter(|s| s.symbol().is_some()).min_by_key(|s| (local(s) - 12 * 3600).abs());
-        if let Some((code, words)) =
-            noon.and_then(|s| [s.six, s.one].into_iter().flatten().find_map(|b| b.pointer("/summary/symbol_code")?.as_str())).map(symbol)
+        if let Some((code, words)) = noon
+            .and_then(|s| [s.six, s.one].into_iter().flatten().find_map(|b| b.pointer("/summary/symbol_code")?.as_str()))
+            .and_then(symbol)
         {
             out.insert(format!("daily.{n}.code"), reading(code as f64, ""));
             out.insert(format!("daily.{n}.condition"), text(words));
         }
     }
-    Ok(out)
+    Ok((out, kept))
 }
 
 #[cfg(test)]
