@@ -49,10 +49,19 @@ pub enum Refused {
     Cancelled,
 }
 
+/// The fields Steam's signature must cover (`openid.signed`): an unsigned one could be swapped after Steam signed the rest.
+const MUST_SIGN: [&str; 6] = ["op_endpoint", "claimed_id", "identity", "return_to", "response_nonce", "assoc_handle"];
+
 /// The account of an assertion's `openid.*` parameters, once they are checked to answer the sign-in `pending` asked for:
-/// mode `id_res`, our `return_to`, Steam's endpoint, and a claimed id that is a Steam account and the same as the identity.
-/// The caller must still have Steam confirm it (`verification_form`, `is_valid`).
+/// mode `id_res`, our `return_to`, Steam's endpoint, a claimed id that is a Steam account and the same as the identity, each
+/// `openid.*` key once, and `MUST_SIGN` all signed. The caller must still have Steam confirm it (`verification_form`,
+/// `is_valid`).
 pub fn assertion_account(params: &[(String, String)], pending: &Pending, endpoint: &str) -> Result<String, Refused> {
+    let mut keys: Vec<&str> = params.iter().map(|(k, _)| k.as_str()).filter(|k| k.starts_with("openid.")).collect();
+    keys.sort_unstable();
+    if keys.windows(2).any(|w| w[0] == w[1]) {
+        return Err(Refused::NotOurs);
+    }
     let get = |name: &str| params.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str());
     match get("openid.mode") {
         Some("id_res") => {}
@@ -63,6 +72,10 @@ pub fn assertion_account(params: &[(String, String)], pending: &Pending, endpoin
         || get("openid.return_to") != Some(pending.return_to.as_str())
         || get("openid.op_endpoint") != Some(endpoint)
     {
+        return Err(Refused::NotOurs);
+    }
+    let signed: Vec<&str> = get("openid.signed").unwrap_or("").split(',').collect();
+    if !MUST_SIGN.iter().all(|field| signed.contains(field)) {
         return Err(Refused::NotOurs);
     }
     let claimed = get("openid.claimed_id").ok_or(Refused::NotOurs)?;
@@ -155,6 +168,29 @@ mod tests {
         assert_eq!(with("openid.mode", "cancel"), Err(Refused::Cancelled));
         assert_eq!(with("openid.mode", "check_authentication"), Err(Refused::NotOurs));
         assert_eq!(assertion_account(&assertion("https://evil.example/id/1"), &pending(), ENDPOINT), Err(Refused::NotOurs));
+    }
+
+    #[test]
+    fn an_assertion_with_a_key_twice_or_a_field_left_unsigned_is_refused() {
+        let claimed = "https://steamcommunity.com/openid/id/76561197960287930";
+        // a second claimed id after the one Steam signed
+        let mut twice = assertion(claimed);
+        twice.push(("openid.claimed_id".into(), "https://steamcommunity.com/openid/id/76561197960287931".into()));
+        assert_eq!(assertion_account(&twice, &pending(), ENDPOINT), Err(Refused::NotOurs));
+        // our own `state` twice is not an `openid.*` key
+        let mut state = assertion(claimed);
+        state.push(("state".into(), "s1".into()));
+        assert_eq!(assertion_account(&state, &pending(), ENDPOINT).as_deref(), Ok("76561197960287930"));
+        let all = "signed,op_endpoint,claimed_id,identity,return_to,response_nonce,assoc_handle";
+        for field in MUST_SIGN {
+            let mut a = assertion(claimed);
+            let without: Vec<&str> = all.split(',').filter(|f| *f != field).collect();
+            a.iter_mut().filter(|(k, _)| k == "openid.signed").for_each(|(_, v)| *v = without.join(","));
+            assert_eq!(assertion_account(&a, &pending(), ENDPOINT), Err(Refused::NotOurs), "{field} unsigned");
+        }
+        let mut none = assertion(claimed);
+        none.retain(|(k, _)| k != "openid.signed");
+        assert_eq!(assertion_account(&none, &pending(), ENDPOINT), Err(Refused::NotOurs));
     }
 
     #[test]

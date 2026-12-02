@@ -6,7 +6,7 @@ export const meta: WidgetMeta = {
   name: "Steam Friends",
   category: "Gaming",
   icon: "group",
-  prefixes: ["steam.SteamAPI-Social.", "plugins.InfoPanel.SteamAPI.SteamAPI-Social."],
+  prefixes: ["steam.status", "steam.SteamAPI-Social.", "plugins.InfoPanel.SteamAPI.SteamAPI-Social."],
   defaultSize: [2, 2],
   minSize: [1, 1],
   blurb: "Friends by status, in-game first",

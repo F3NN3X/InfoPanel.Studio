@@ -23,6 +23,7 @@
     ]
   },
   "reads": [
+    "steam.",
     "steam.SteamAPI-Session.",
     "steam.SteamAPI-Achievements.",
     "steam.SteamAPI-Profile.",

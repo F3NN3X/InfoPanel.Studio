@@ -3,11 +3,12 @@
 // baseline and raises nothing.
 import type { DataSourceDef, SourceNotice } from "@/lib/island/sources";
 import type { Data } from "../core/types";
-import { get, has, rows } from "../core/data";
+import { has, rows } from "../core/data";
 import { widgetImage } from "../shared/data-adapter";
 import { boolSetting, numberSetting } from "../shared/settings-kit";
 import { fpsReader } from "../shared/fps-data";
-import { STEAM, STEAM_PLUGIN, steamGet } from "../shared/steam-data";
+import { FPS_PREFIXES } from "@/lib/fps-sources";
+import { STEAM, STEAM_PLUGIN, STEAM_STATUS, steamGet } from "../shared/steam-data";
 
 const STEAM_GAME = "SteamAPI-Session.current-game";
 
@@ -34,6 +35,8 @@ export const fpsIsland: DataSourceDef = {
   hint: "The running game and its FPS beside the time",
   defaultOn: false,
   group: "Content",
+  // the FPS plugins, and Steam's game name when the window title has none (keeps the server's Steam poller running)
+  reads: [...FPS_PREFIXES, STEAM_STATUS, STEAM + STEAM_GAME, STEAM_PLUGIN + STEAM_GAME],
   options: [
     boolSetting("islandStart", "Game started notice", false, { hint: "Open the island when a game starts" }),
     numberSetting("islandFloor", "Low FPS warning below", 0, { min: 0, max: 240, step: 5, hint: "0 = off. Two readings in a row under it raise a warning (every 2 min at most)" }),
@@ -64,7 +67,7 @@ export const achievementsIsland: DataSourceDef = {
   hint: "An achievement unlocked, with its icon",
   defaultOn: false,
   group: "Achievements",
-  reads: [STEAM + ACH, STEAM + STEAM_GAME, STEAM_PLUGIN + ACH, STEAM_PLUGIN + STEAM_GAME],
+  reads: [STEAM_STATUS, STEAM + ACH, STEAM + STEAM_GAME, STEAM_PLUGIN + ACH, STEAM_PLUGIN + STEAM_GAME],
   derive(prev, next) {
     const name = steamGet(next, `${ACH}latest-achievement`);
     const was = prev ? steamGet(prev, `${ACH}latest-achievement`) : "";
@@ -88,7 +91,7 @@ export const steamNewsIsland: DataSourceDef = {
   hint: "A new post for a game in your library",
   defaultOn: false,
   group: "Steam news",
-  reads: [STEAM + NEWS, STEAM_PLUGIN + NEWS],
+  reads: [STEAM_STATUS, STEAM + NEWS, STEAM_PLUGIN + NEWS],
   derive(prev, next) {
     if (!prev || !has(steamGet(prev, NEWS))) return {};
     const seen = new Set(newsOf(prev).map((n) => `${n.game}|${n.title}`));

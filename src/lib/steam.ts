@@ -14,12 +14,13 @@ export const STEAM_KEY_PAGE = "https://steamcommunity.com/dev/apikey";
 /** What the server says about the source; null fields when it doesn't know. */
 export interface SteamStatus {
   connected: boolean;
-  /** `off` (not connected), `waiting`, `ok`, `limited` (backing off) or `error`. */
+  /** `off` (not connected), `paused` (nothing placed reads Steam), `waiting`, `ok`, `limited` (backing off) or `error`. */
   status: string;
+  /** The last error, said to this computer only (or with remote editing on). */
   error: string | null;
   /** What Steam keeps private from the key: `games`, `friends`. */
   private: string[];
-  /** The account's persona name, once Steam answered. */
+  /** The account's persona name, once Steam answered (to this computer only, or with remote editing on). */
   player: string | null;
   /** Whether a stored placement reads Steam (the server reads it only then). */
   polling: boolean;

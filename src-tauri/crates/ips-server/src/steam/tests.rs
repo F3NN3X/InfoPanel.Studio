@@ -2,6 +2,7 @@
 // clock the test holds, the sign-in through Steam and the key kept out of everything the server says. Every call goes to a
 // local fake Steam (`Fake`); nothing here reaches the network or reads this PC's Steam client.
 
+use std::collections::HashMap;
 use std::sync::atomic::AtomicUsize;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -9,7 +10,7 @@ use tokio::net::TcpListener;
 
 use super::api::{Game, Post};
 use super::readings::{readings, Snapshot};
-use super::sessions::{Derived, Session, GAP};
+use super::sessions::{Derived, Session, RESUME};
 use super::*;
 
 const ME: &str = "76561197960287930";
@@ -204,10 +205,29 @@ fn the_queue_backs_off_doubling_and_takes_steams_retry_after() {
     assert_eq!(gate.blocked_until, 302_000, "Steam asked for longer than the backoff");
     gate.answered();
     assert_eq!((gate.blocked_until, gate.failures), (0, 0));
-    assert_eq!(Gate::default().wait(SPACING), Duration::ZERO, "the first call never waits");
-    let mut sent = Gate::default();
-    sent.sent();
-    assert!(sent.wait(SPACING) > Duration::from_millis(1000), "the next waits out the spacing");
+    // "not like this" answers back their group off on the same schedule
+    assert_eq!([gate.strike(0), gate.strike(0), gate.strike(1)], [30_000, 60_000, 30_000]);
+}
+
+#[tokio::test]
+async fn each_call_books_its_own_slot_so_two_callers_never_go_together() {
+    let mut gate = Gate::default();
+    let start = tokio::time::Instant::now();
+    let first = gate.book(SPACING);
+    let (second, third) = (gate.book(SPACING), gate.book(SPACING));
+    assert!(first <= start + Duration::from_millis(50), "the first call never waits");
+    assert_eq!((second - first, third - second), (SPACING, SPACING), "booked back to back, each a spacing apart");
+    // Two calls at once on one source (the poller and a lookup): the second goes a spacing after the first.
+    let f = fake(public(Arc::new(Mutex::new(None)))).await;
+    let s = Steam::new(Options { spacing: Duration::from_millis(300), ..options_on(&f) });
+    let began = tokio::time::Instant::now();
+    let query = [("key", KEY), ("steamids", ME)];
+    let (a, b) = tokio::join!(
+        s.call("GetPlayerSummaries", "ISteamUser/GetPlayerSummaries/v2/", &query, 0),
+        s.call("GetPlayerSummaries", "ISteamUser/GetPlayerSummaries/v2/", &query, 0)
+    );
+    assert!(a.is_ok() && b.is_ok());
+    assert!(began.elapsed() >= Duration::from_millis(300));
 }
 
 #[test]
@@ -420,12 +440,12 @@ async fn a_session_left_open_by_a_stop_closes_at_its_last_seen_time_on_the_next_
         [Session { app_id: 570, name: "Dota 2".into(), started_at: 0, last_seen: 10 * MIN, ended_at: Some(10 * MIN) }],
         "closed at the last-seen time written"
     );
-    // Not seen for longer than the gap: the session ended when last seen (too short here, so dropped), and a new one starts.
+    // Not seen for longer than `RESUME`: the session ended when last seen (too short here, so dropped), and a new one starts.
     log.observe(Some((440, "TF2")), 61 * MIN).await;
-    log.observe(Some((440, "TF2")), 61 * MIN + GAP + 1).await;
+    log.observe(Some((440, "TF2")), 61 * MIN + RESUME + 1).await;
     let s = log.sessions();
     assert_eq!(s.len(), 2);
-    assert_eq!((s[1].started_at, s[1].ended_at), (61 * MIN + GAP + 1, None));
+    assert_eq!((s[1].started_at, s[1].ended_at), (61 * MIN + RESUME + 1, None));
 }
 
 #[tokio::test]
@@ -462,7 +482,7 @@ async fn a_public_profile_fills_every_group_and_never_shows_the_key() {
     // The key went to Steam in the query, and nowhere else.
     assert!(f.hits().iter().filter(|h| !h.contains("GetNewsForApp")).all(|h| h.contains(&format!("key={KEY}"))));
     assert!(!f.hits().iter().any(|h| h.contains("GetNewsForApp") && h.contains("key=")), "the news takes no key");
-    let said = format!("{}{}", json!(*s.readings()), s.status());
+    let said = format!("{}{}", json!(*s.readings()), s.status(true));
     assert!(!said.contains(KEY) && !said.to_lowercase().contains(&KEY.to_lowercase()), "{said}");
     // The schema is kept in studio.db: the next achievements round asks Steam for the player's, not the schema again.
     let kept: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM steam_app_schema").fetch_one(db.pool()).await.unwrap();
@@ -510,11 +530,20 @@ async fn a_private_profile_says_so_once_and_is_asked_again_only_every_ten_minute
 
 #[tokio::test]
 async fn a_429_backs_every_call_off_and_keeps_the_readings() {
+    backs_off_on(429).await;
+}
+
+#[tokio::test]
+async fn a_server_error_backs_every_call_off_and_keeps_the_readings() {
+    backs_off_on(503).await;
+}
+
+async fn backs_off_on(status: u16) {
     let limited = Arc::new(AtomicBool::new(false));
     let l = Arc::clone(&limited);
     let base = public(Arc::new(Mutex::new(None)));
     let f =
-        fake(Arc::new(move |line: &str, body: &str| if l.load(Ordering::SeqCst) { (429, "{}".into()) } else { base(line, body) })).await;
+        fake(Arc::new(move |line: &str, body: &str| if l.load(Ordering::SeqCst) { (status, "{}".into()) } else { base(line, body) })).await;
     let s = source(&f, None, on(), on());
     let now = now_ms();
     round(&s, now).await;
@@ -530,22 +559,42 @@ async fn a_429_backs_every_call_off_and_keeps_the_readings() {
     }
     assert_eq!(f.hits().len(), after, "no call while backing off");
     limited.store(false, Ordering::SeqCst);
-    round(&s, now + 3_000 + 120_001).await;
+    // the wait counts from when the refused call came back: a moment after it was sent
+    round(&s, now + 3_000 + 121_000).await;
     assert_eq!(text_of(&s, "status"), "ok");
 }
 
 #[tokio::test]
-async fn a_refused_key_is_an_error_asked_about_again_after_ten_minutes() {
-    let f = fake(Arc::new(|_: &str, _: &str| (403, "<html>Forbidden</html>".into()))).await;
+async fn a_refused_key_is_an_error_asked_about_again_on_the_backoff_and_clears_what_was_read() {
+    let refused = Arc::new(AtomicBool::new(false));
+    let r = Arc::clone(&refused);
+    let base = public(Arc::new(Mutex::new(Some((570, "Dota 2")))));
+    let f = fake(Arc::new(
+        move |line: &str, body: &str| {
+            if r.load(Ordering::SeqCst) {
+                (403, "<html>Forbidden</html>".into())
+            } else {
+                base(line, body)
+            }
+        },
+    ))
+    .await;
     let s = source(&f, None, on(), on());
     let now = now_ms();
     round(&s, now).await;
+    assert_eq!(text_of(&s, "SteamAPI-Profile.player-name"), "Player One");
+    refused.store(true, Ordering::SeqCst);
+    let before = f.hits().len();
+    round(&s, now + 3_000).await;
     assert_eq!(text_of(&s, "status"), "error");
     assert!(text_of(&s, "error").contains("refused the Web API key"));
-    round(&s, now + 5 * MIN).await;
-    assert_eq!(f.hits().len(), 1);
-    round(&s, now + REFUSED_RETRY).await;
-    assert_eq!(f.hits().len(), 2);
+    assert!(!s.readings().keys().any(|k| k.contains("SteamAPI-")), "nothing read with the refused key is shown");
+    assert_eq!(f.hits().len(), before + 1, "every group stopped");
+    for (t, calls) in [(3_000 + 29_000, 1), (3_000 + 30_000, 2), (3_000 + 30_000 + 59_000, 2), (3_000 + 30_000 + 60_000, 3)] {
+        round(&s, now + t).await;
+        assert_eq!(f.hits().len(), before + calls, "at {t}");
+    }
+    assert_eq!(s.status(true)["status"], "error");
 }
 
 #[tokio::test]
@@ -612,6 +661,8 @@ fn assertion(s: &Steam, url: &url::Url, claimed: &str) -> Vec<(String, String)> 
         ("openid.identity", claimed),
         ("openid.return_to", return_to.as_str()),
         ("openid.response_nonce", "2026-12-02T10:00:00Z0"),
+        ("openid.assoc_handle", "1234567890"),
+        ("openid.signed", "signed,op_endpoint,claimed_id,identity,return_to,response_nonce,assoc_handle"),
         ("openid.sig", "sig"),
     ]
     .into_iter()
@@ -653,4 +704,281 @@ async fn a_sign_in_is_trusted_only_when_steam_confirms_it_and_its_state_is_used_
     let url = s.signin(3922, 0);
     assert!(s.callback(&assertion(&s, &url, "https://evil.example/openid/id/1"), 4).await.unwrap_err().contains("doesn't match"));
     assert_eq!(asked.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn service_health_and_an_fps_monitor_sending_to_the_island_read_steam() {
+    assert!(referenced(&json!({ "profiles": [{ "placements": [{ "module": "ServiceHealth" }] }] })));
+    let fps =
+        |island: Value| json!({ "profiles": [{ "pinned": { "items": [{ "module": "FpsMonitor", "settings": { "island": island } }] } }] });
+    assert!(referenced(&fps(json!(true))));
+    assert!(!referenced(&fps(json!(false))), "its island off, an FPS Monitor reads no Steam");
+    assert!(!referenced(&json!({ "profiles": [{ "placements": [{ "module": "FpsMonitor" }] }] })));
+}
+
+/// A source whose account and key the test changes as it goes.
+fn switchable(f: &Fake, creds: Arc<Mutex<Credentials>>) -> Arc<Steam> {
+    Steam::new(Options { credentials: Box::new(move || Some(creds.lock().unwrap().clone())), ..options_on(f) })
+}
+
+#[tokio::test]
+async fn a_settings_save_keeps_the_backoff_and_only_a_new_key_lifts_a_refused_ones_wait() {
+    let answer = Arc::new(Mutex::new(429_u16));
+    let a = Arc::clone(&answer);
+    let f = fake(Arc::new(move |_: &str, _: &str| (*a.lock().unwrap(), "{}".into()))).await;
+    let account = Arc::new(Mutex::new(creds()));
+    let s = switchable(&f, Arc::clone(&account));
+    let now = now_ms();
+    round(&s, now).await;
+    assert_eq!(f.hits().len(), 1);
+    // Another account saved while Steam asked to wait 120 s: the wait stands, and the new account's log opens.
+    account.lock().unwrap().steam_id = FRIEND.into();
+    s.reconfigure();
+    round(&s, now + 1_000).await;
+    assert_eq!(f.hits().len(), 1, "a save is no way around the backoff");
+    assert_eq!(s.log.lock().await.as_ref().map(|l| l.steam_id().to_string()).as_deref(), Some(FRIEND));
+    // Past it, the key is refused: another account with the same key waits too, a new key is asked about at once.
+    *answer.lock().unwrap() = 403;
+    round(&s, now + 121_000).await;
+    assert_eq!((f.hits().len(), text_of(&s, "status")), (2, "error".into()));
+    account.lock().unwrap().steam_id = ME.into();
+    round(&s, now + 122_000).await;
+    assert_eq!(f.hits().len(), 2, "the same refused key waits out its backoff");
+    account.lock().unwrap().key = "FEDCBA9876543210FEDCBA9876543210".into();
+    round(&s, now + 123_000).await;
+    assert_eq!(f.hits().len(), 3, "a new key is tried now");
+    assert!(f.hits()[2].contains("key=FEDCBA9876543210FEDCBA9876543210"));
+}
+
+#[tokio::test]
+async fn a_player_summary_that_says_not_like_this_backs_off_instead_of_asking_every_tick() {
+    let bodies: [(u16, &str); 3] = [(404, "{}"), (200, "<html>maintenance</html>"), (200, r#"{ "response": { "players": [] } }"#)];
+    for (status, body) in bodies {
+        let f = fake(Arc::new(move |line: &str, _: &str| {
+            if line.contains("GetPlayerSummaries") {
+                return (status, body.to_string());
+            }
+            (200, json!({ "response": {} }).to_string())
+        }))
+        .await;
+        let s = source(&f, None, on(), on());
+        let now = now_ms();
+        round(&s, now).await;
+        assert_eq!(text_of(&s, "status"), "error", "{status} {body}");
+        for (t, calls) in [(3_000, 1), (29_000, 1), (30_000, 2), (89_000, 2), (90_000, 3)] {
+            round(&s, now + t).await;
+            assert_eq!(f.count("GetPlayerSummaries"), calls, "{status} {body} at {t}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn friends_and_library_answers_that_say_not_like_this_back_their_group_off() {
+    let f = fake(Arc::new(|line: &str, _: &str| {
+        if line.contains("GetPlayerSummaries") {
+            return (200, me_body(None));
+        }
+        if line.contains("GetFriendList") {
+            return (400, "{}".into());
+        }
+        if line.contains("GetOwnedGames") {
+            return (200, "not json".into());
+        }
+        (200, json!({ "response": {} }).to_string())
+    }))
+    .await;
+    let s = source(&f, None, on(), on());
+    let now = now_ms();
+    round(&s, now).await;
+    round(&s, now + 15_000).await;
+    assert_eq!((f.count("GetFriendList"), f.count("GetOwnedGames")), (1, 1), "not on their own cadence");
+    round(&s, now + 30_000).await;
+    assert_eq!((f.count("GetFriendList"), f.count("GetOwnedGames")), (2, 2));
+    round(&s, now + 30_000 + 59_000).await;
+    assert_eq!((f.count("GetFriendList"), f.count("GetOwnedGames")), (2, 2), "doubling");
+    assert_eq!(text_of(&s, "status"), "ok", "the player summary still reads");
+}
+
+#[tokio::test]
+async fn achievements_without_json_back_off_and_keep_nothing_stale() {
+    let f = fake(Arc::new(|line: &str, body: &str| {
+        if line.contains("GetPlayerAchievements") {
+            return (200, "<html></html>".into());
+        }
+        public(Arc::new(Mutex::new(Some((570, "Dota 2")))))(line, body)
+    }))
+    .await;
+    let s = source(&f, None, on(), on());
+    let now = now_ms();
+    round(&s, now).await;
+    assert!(!s.readings().contains_key("steam.SteamAPI-Achievements.achievements-unlocked"), "nothing for the game shown");
+    for (t, calls) in [(29_000, 1), (30_000, 2), (89_000, 2), (90_000, 3)] {
+        round(&s, now + t).await;
+        assert_eq!(f.count("GetPlayerAchievements"), calls, "at {t}");
+    }
+}
+
+#[tokio::test]
+async fn a_schema_is_kept_in_studio_db_for_a_week_and_in_memory_for_the_last_32_games() {
+    let f = fake(public(Arc::new(Mutex::new(Some((570, "Dota 2")))))).await;
+    let (_dir, db) = db().await;
+    let now = now_ms();
+    round(&source(&f, Some(Arc::clone(&db)), on(), on()), now).await;
+    assert_eq!(f.count("GetSchemaForGame"), 1);
+    // A new run (nothing in memory) reads studio.db's.
+    let again = source(&f, Some(Arc::clone(&db)), on(), on());
+    round(&again, now + 60_000).await;
+    assert_eq!(f.count("GetSchemaForGame"), 1, "read back from studio.db");
+    assert_eq!(text_of(&again, "SteamAPI-Achievements.latest-achievement"), "Ten Wins");
+    // A week on, it is asked for again.
+    assert!(sessions::cached_schema(&db, 570, now + sessions::SCHEMA_KEEP - 1).await.is_some());
+    assert!(sessions::cached_schema(&db, 570, now + sessions::SCHEMA_KEEP + 1).await.is_none());
+    round(&source(&f, Some(Arc::clone(&db)), on(), on()), now + sessions::SCHEMA_KEEP + 1).await;
+    assert_eq!(f.count("GetSchemaForGame"), 2);
+    // In memory: the last used last, 32 at most.
+    for app in 1..=40 {
+        again.hold_schema(app, now, json!({ "app": app }));
+    }
+    again.hold_schema(10, now, json!({ "app": 10 }));
+    let held: Vec<u32> = lock(&again.state).schemas.iter().map(|(app, _, _)| *app).collect();
+    assert_eq!(held.len(), 32);
+    assert_eq!((held[0], held[31]), (9, 10), "the least used went first; a game used again moves last");
+}
+
+#[tokio::test]
+async fn a_session_goes_on_through_a_gap_our_polling_left_and_splits_after_a_long_one() {
+    let mut log = SessionLog::open(None, ME, 0).await;
+    play(&mut log, Some((570, "Dota 2")), 0, 10).await;
+    // 20 minutes unseen (a backoff, the PC asleep): its time stands still and it doesn't show as running.
+    let d = log.derived(25 * MIN, 0);
+    assert_eq!((d.session_minutes, d.running, d.today_minutes), (Some(10), false, 10));
+    // The same game again within `RESUME`: the same session.
+    play(&mut log, Some((570, "Dota 2")), 30, 40).await;
+    assert_eq!(log.sessions().len(), 1);
+    assert_eq!(log.derived(40 * MIN, 0).session_minutes, Some(40));
+    // Unseen for longer than `RESUME`: it ended when last seen, and the same game again is a new session.
+    log.observe(Some((570, "Dota 2")), 40 * MIN + RESUME + 1).await;
+    let s = log.sessions();
+    assert_eq!(s.iter().map(|s| (s.started_at, s.ended_at)).collect::<Vec<_>>(), [(0, Some(40 * MIN)), (40 * MIN + RESUME + 1, None)]);
+    // Another game after a short gap: the first ended when last seen, not when the other was seen.
+    let mut log = SessionLog::open(None, ME, 0).await;
+    play(&mut log, Some((570, "Dota 2")), 0, 10).await;
+    log.observe(Some((440, "TF2")), 20 * MIN).await;
+    assert_eq!(log.sessions()[0].ended_at, Some(10 * MIN));
+}
+
+#[tokio::test]
+async fn a_clock_stepped_back_neither_deletes_a_session_nor_moves_it_back() {
+    let (_dir, db) = db().await;
+    let mut log = SessionLog::open(Some(Arc::clone(&db)), ME, 0).await;
+    play(&mut log, Some((570, "Dota 2")), 100, 110).await;
+    // An hour back, still playing: nothing moves.
+    log.observe(Some((570, "Dota 2")), 50 * MIN).await;
+    assert_eq!(log.sessions()[0].last_seen, 110 * MIN);
+    // Quitting with the clock still behind: it ends when last seen, not before it began, and is kept.
+    log.observe(None, 51 * MIN).await;
+    assert_eq!(
+        log.sessions(),
+        [Session { app_id: 570, name: "Dota 2".into(), started_at: 100 * MIN, last_seen: 110 * MIN, ended_at: Some(110 * MIN) }]
+    );
+    let kept: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM steam_sessions").fetch_one(db.pool()).await.unwrap();
+    assert_eq!(kept, 1);
+    assert_eq!(log.derived(52 * MIN, 0).session_minutes, Some(10));
+}
+
+#[test]
+fn today_starts_at_local_midnight_through_a_daylight_saving_change() {
+    let tz = jiff::tz::TimeZone::get("Europe/Oslo").unwrap();
+    let ms = |at: &str| at.parse::<jiff::Timestamp>().unwrap().as_millisecond();
+    // 29 March 2026 has 23 hours in Oslo: it starts at 23:00 UTC (CET) and the next day at 22:00 UTC (CEST).
+    assert_eq!(readings::midnight(ms("2026-03-29T12:00:00Z"), &tz), ms("2026-03-28T23:00:00Z"));
+    assert_eq!(readings::midnight(ms("2026-03-29T21:59:59Z"), &tz), ms("2026-03-28T23:00:00Z"));
+    assert_eq!(readings::midnight(ms("2026-03-29T22:00:00Z"), &tz), ms("2026-03-29T22:00:00Z"));
+    // and back: 25 October 2026 has 25 hours
+    assert_eq!(readings::midnight(ms("2026-10-25T23:30:00Z"), &tz), ms("2026-10-25T23:00:00Z"));
+    assert_eq!(readings::midnight(ms("2026-10-25T22:59:00Z"), &tz), ms("2026-10-24T22:00:00Z"));
+}
+
+#[tokio::test]
+async fn todays_play_counts_from_local_midnight_when_a_session_runs_across_it() {
+    let tz = jiff::tz::TimeZone::get("Europe/Oslo").unwrap();
+    let start = "2026-03-29T21:30:00Z".parse::<jiff::Timestamp>().unwrap().as_millisecond() / MIN;
+    let mut log = SessionLog::open(None, ME, 0).await;
+    play(&mut log, Some((570, "Dota 2")), start, start + 60).await;
+    let now = (start + 60) * MIN;
+    let d = log.derived(now, readings::midnight(now, &tz));
+    assert_eq!((d.session_minutes, d.today_minutes), (Some(60), 30), "the half hour after midnight is today's");
+}
+
+#[tokio::test]
+async fn nothing_reading_steam_pauses_the_readings_and_a_restart_after_a_long_pause_starts_a_new_session() {
+    let f = fake(public(Arc::new(Mutex::new(Some((570, "Dota 2")))))).await;
+    let wanted = on();
+    let s = source(&f, None, on(), Arc::clone(&wanted));
+    let now = now_ms();
+    round(&s, now).await;
+    round(&s, now + 3_000).await;
+    assert_eq!(text_of(&s, "status"), "ok");
+    wanted.store(false, Ordering::SeqCst);
+    round(&s, now + 6_000).await;
+    assert_eq!(s.readings().keys().collect::<Vec<_>>(), ["steam.status"]);
+    assert_eq!((text_of(&s, "status"), s.status(true)["status"].clone()), ("paused".into(), json!("paused")));
+    let calls = f.hits().len();
+    round(&s, now + 30 * MIN).await;
+    assert_eq!(f.hits().len(), calls, "nothing is asked while paused");
+    // An hour on, read again: everything is asked for at once, and the game still on is a new session.
+    wanted.store(true, Ordering::SeqCst);
+    round(&s, now + 60 * MIN).await;
+    assert_eq!(text_of(&s, "status"), "ok");
+    assert!(f.count("GetFriendList") >= 2 && f.count("GetOwnedGames") >= 2);
+    let log = s.log.lock().await;
+    let sessions = log.as_ref().unwrap().sessions();
+    assert_eq!(sessions.iter().map(|x| (x.started_at - now, x.ended_at.map(|e| e - now))).collect::<Vec<_>>(), [(60 * MIN, None)]);
+}
+
+#[tokio::test]
+async fn a_long_friends_round_lets_the_player_summary_in_so_its_cadence_holds() {
+    let base = public(Arc::new(Mutex::new(None)));
+    let f = fake(Arc::new(move |line: &str, body: &str| {
+        if line.contains("GetFriendList") {
+            let friends: Vec<Value> = (0..500_u64).map(|i| json!({ "steamid": (76_561_197_960_300_000 + i).to_string() })).collect();
+            return (200, json!({ "friendslist": { "friends": friends } }).to_string());
+        }
+        base(line, body)
+    }))
+    .await;
+    let s = Steam::new(Options { spacing: Duration::from_millis(700), ..options_on(&f) });
+    let now = now_ms();
+    s.refresh(now).await;
+    s.poll_player(&creds(), now).await;
+    s.poll_social(&creds(), now).await;
+    // the round takes about 5 s at this spacing: one player summary or more went between the friends' calls
+    assert!(f.count(&format!("steamids={ME}&")) >= 2, "the player summary went between the friends' calls");
+    s.publish(now).await;
+    assert_eq!(value_of(&s, "SteamAPI-Social.total-friends"), 500.0);
+}
+
+#[tokio::test]
+async fn a_custom_url_lookup_goes_one_at_a_time_and_not_in_a_loop() {
+    let f = fake(Arc::new(|_: &str, _: &str| (200, json!({ "response": { "steamid": ME, "success": 1 } }).to_string()))).await;
+    let s = Steam::new(Options { spacing: Duration::from_millis(200), ..options_on(&f) });
+    let (a, b) = tokio::join!(s.resolve("gaben", None), s.resolve("gaben", None));
+    assert_eq!([a.is_ok(), b.is_ok()].iter().filter(|ok| **ok).count(), 1, "one at a time");
+    assert_eq!(s.resolve("gaben", None).await.unwrap_err().0, 429, "and not right after another");
+    assert_eq!(f.hits().len(), 1);
+    // a pasted SteamID64 needs no lookup, so no wait
+    assert_eq!(s.resolve(ME, None).await.as_deref(), Ok(ME));
+}
+
+#[tokio::test]
+async fn the_account_and_the_last_error_are_said_only_to_this_computer() {
+    let f = fake(Arc::new(|_: &str, _: &str| (403, "{}".into()))).await;
+    let s = source(&f, None, on(), on());
+    round(&s, now_ms()).await;
+    let lan = s.status(false);
+    assert!(lan.get("steamId").is_none() && lan.get("error").is_none() && lan.get("player").is_none(), "{lan}");
+    assert_eq!(lan["status"], "error");
+    let here = s.status(true);
+    assert_eq!(here["steamId"], ME);
+    assert!(here["error"].as_str().is_some_and(|e| e.contains("refused")));
 }

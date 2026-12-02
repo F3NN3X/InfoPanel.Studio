@@ -4,23 +4,27 @@
 // (src/widgets/shared/steam-data.ts). SteamGridDB and the plugin's local image server are not ported: the images are Steam's CDN
 // addresses, which the page loads through /api/image-proxy like any other.
 //
-// One task, one queue: every call waits until `SPACING` (1.1 s, the plugin's) has passed since the one before, so the groups
-// never burst together. The groups and how often (the plugin's cadences): the player summary every 3 s (and the Steam level
-// every 15 min), friends every 15 s, the library every 45 s (the owned games every 10 min), the achievements of the game shown
-// every 60 s, the news of the games played lately every 30 min or when the games change. A 429, a 5xx or no answer at all
-// backs every call off from `BACKOFF_FIRST`, doubling to `BACKOFF_MAX` (or Steam's Retry-After); the readings already held stay.
-// A key Steam refuses is asked about again after `REFUSED_RETRY`, or as soon as the settings change. What the key may not see (a
-// private library or friends list) is the reading `steam.private`, asked about again every `PRIVATE_EVERY`, never an error a
-// tick.
+// One task, one queue: every call books its slot `SPACING` (1.1 s, the plugin's) after the one before (`Gate::book`, under the
+// lock, so the poller and a lookup never share one), so the groups never burst together. The groups and how often (the plugin's
+// cadences): the player summary every 3 s (and the Steam level every 15 min), friends every 15 s, the library every 45 s (the
+// owned games every 10 min), the achievements of the game shown every 60 s, the news of the games played lately every 30 min or
+// when the games change. A long round (hundreds of friends, five games' news) lets the player summary in between its calls, so
+// its 3 s holds. A 429, a 5xx or no answer at all backs every call off from `BACKOFF_FIRST`, doubling to `BACKOFF_MAX` (or
+// Steam's Retry-After); the readings already held stay. An answer that says "not like this" (a refused key, a 400 or 404, no
+// JSON, no such profile) backs its group off on the same schedule; a refused key stops every group and clears the readings
+// until a new key is saved or the wait is over. What the key may not see (a private library or friends list) is the reading
+// `steam.private`, asked about again every `PRIVATE_EVERY`, never an error a tick. The queue's clock outlives a settings save.
 //
-// Which readings: only while a stored placement reads Steam (one of `READERS`, or a key under `steam.`; the config is read again
-// after every save, as weather's places are) and Steam is connected. Not connected, the set is empty and the widgets fall back
-// to the plugin. Sessions (steam/sessions.rs) go to studio.db when there is one.
+// Which readings: only while a stored placement reads Steam (one of `READERS`, an FPS Monitor sending to the island, or a key
+// under `steam.`; the config is read again after every save, as weather's places are) and Steam is connected. Not connected,
+// the set is empty and the widgets fall back to the plugin; connected but read by nothing, only `steam.status` (`paused`).
+// Sessions (steam/sessions.rs) go to studio.db when there is one.
 //
 // The key: in the `key=` query only, to Steam's hosts only (`guarded_net::check_listed`). A URL is never logged, never put in an
 // error (guarded_net's `describe` leaves it out) and never answered; the studio sees `hasKey`.
 //
-// GET  /api/steam            the source's state: connected, the account, status, what is private, the calls made
+// GET  /api/steam            the source's state: connected, status, what is private, the calls made; the account, the
+//                            player's name and the last error to this computer only (or with remote editing on)
 // GET  /api/steam/accounts   the Steam client's accounts on this PC (this computer only, or with remote editing on)
 // POST /api/steam/resolve    `{ input, key? }` → `{ steamId }`: a pasted profile address, SteamID64 or custom URL name
 // POST /api/steam/signin     `{ authUrl }`: "Sign in through Steam" (OpenID, steam/openid.rs)
@@ -29,7 +33,6 @@
 //
 // The switch: `STEAM=off` (or `0`) fetches nothing. A debug build reads `STEAM_BASE_URL` (a local fake Steam for the tests).
 
-use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -61,8 +64,20 @@ use sessions::SessionLog;
 pub const NAMESPACE: &str = "steam.";
 /// The built-in widgets that read Steam: a stored placement of one keeps the poller running. tests/widgets/steam-readers.test.ts
 /// checks the list against the widgets that read `steam.`.
-pub const READERS: &[&str] =
-    &["Achievements", "GameSpotlight", "PlaytimeShare", "SteamFriends", "SteamGame", "SteamLibrary", "SteamNews", "SteamProfile"];
+pub const READERS: &[&str] = &[
+    "Achievements",
+    "GameSpotlight",
+    "PlaytimeShare",
+    "ServiceHealth",
+    "SteamFriends",
+    "SteamGame",
+    "SteamLibrary",
+    "SteamNews",
+    "SteamProfile",
+];
+/// The widgets whose island source reads Steam (the game's name): a placement of one with "Send to island" on keeps it running.
+/// The same test checks it against the island sources that read `steam.`.
+pub const ISLAND_READERS: &[&str] = &["FpsMonitor"];
 
 /// The least time between two calls, any kind (the plugin's 1.1 s).
 pub const SPACING: Duration = Duration::from_millis(1100);
@@ -76,9 +91,7 @@ const LEVEL_KEEP: i64 = 15 * 60_000;
 const OWNED_KEEP: i64 = 10 * 60_000;
 /// A private library or friends list is asked about again this often.
 pub const PRIVATE_EVERY: i64 = 10 * 60_000;
-/// A refused key is tried again after this, unless the settings change first.
-pub const REFUSED_RETRY: i64 = 10 * 60_000;
-/// The first wait after a 429, a server error or no answer, doubling to the last.
+/// The first wait after a 429, a server error, no answer or an answer that says "not like this", doubling to the last.
 pub const BACKOFF_FIRST: i64 = 30_000;
 pub const BACKOFF_MAX: i64 = 15 * 60_000;
 /// The connection and whether Steam is read are checked again this often (and after every save).
@@ -91,6 +104,10 @@ const FRIENDS_PER_CALL: usize = 100;
 const FRIENDS_MAX: usize = 500;
 /// The recently played games whose news is read.
 const NEWS_GAMES: usize = 5;
+/// The achievement schemas held in memory (studio.db keeps every one).
+const SCHEMAS_HELD: usize = 32;
+/// A custom URL name is looked up one at a time, and at most once in this many of the queue's slots.
+const RESOLVE_SLOTS: u32 = 3;
 
 /// The account and its key, as the poller uses them. Never printed with the key.
 #[derive(Clone, PartialEq)]
@@ -119,7 +136,11 @@ pub fn referenced(config: &Value) -> bool {
         match v {
             Value::Array(items) => stack.extend(items.iter()),
             Value::Object(o) => {
-                if o.get("module").and_then(Value::as_str).is_some_and(|m| READERS.contains(&m)) {
+                let module = o.get("module").and_then(Value::as_str).unwrap_or("");
+                if READERS.contains(&module) {
+                    return true;
+                }
+                if ISLAND_READERS.contains(&module) && o.get("settings").and_then(|s| s.get("island")) == Some(&Value::Bool(true)) {
                     return true;
                 }
                 stack.extend(o.values());
@@ -136,24 +157,36 @@ pub fn backoff(failures: u32) -> i64 {
     BACKOFF_FIRST.saturating_mul(1 << failures.saturating_sub(1).min(16)).min(BACKOFF_MAX)
 }
 
-/// The queue's clock: when the last call went (monotonic, for the spacing) and until when every call waits (ms, after a 429,
-/// a server error or no answer).
+/// The queue's clock: the slot the last call booked (monotonic, for the spacing), until when every call waits (ms, after a
+/// 429, a server error or no answer), the "not like this" answers in a row by group, and until when a refused key waits.
 #[derive(Debug, Default)]
 pub struct Gate {
     last: Option<tokio::time::Instant>,
     pub blocked_until: i64,
     pub failures: u32,
+    pub strikes: [u32; 5],
+    pub refused_until: i64,
 }
 
 impl Gate {
-    /// How long the next call waits for the spacing.
-    pub fn wait(&self, spacing: Duration) -> Duration {
-        self.last.map_or(Duration::ZERO, |at| (at + spacing).saturating_duration_since(tokio::time::Instant::now()))
+    /// Books the next call's slot: `spacing` after the last one booked, or now. Called under the state's lock, so two callers
+    /// never book the same slot.
+    pub fn book(&mut self, spacing: Duration) -> tokio::time::Instant {
+        let now = tokio::time::Instant::now();
+        let slot = self.last.map_or(now, |at| (at + spacing).max(now));
+        self.last = Some(slot);
+        slot
     }
 
-    /// A call went now.
-    pub fn sent(&mut self) {
-        self.last = Some(tokio::time::Instant::now());
+    /// Until when nothing is asked (ms).
+    pub fn closed_until(&self) -> i64 {
+        self.blocked_until.max(self.refused_until)
+    }
+
+    /// Group `i` was answered "not like this" once more: how long it waits before asking again (ms).
+    pub fn strike(&mut self, i: usize) -> i64 {
+        self.strikes[i] = self.strikes[i].saturating_add(1);
+        backoff(self.strikes[i])
     }
 
     /// Steam answered: the backoff is over.
@@ -190,6 +223,13 @@ enum Group {
 
 const GROUPS: [Group; 5] = [Group::Player, Group::Social, Group::Library, Group::Achievements, Group::News];
 
+impl Group {
+    /// Its place in `GROUPS` (and in `State::due`, `Gate::strikes`).
+    fn index(self) -> usize {
+        GROUPS.iter().position(|g| *g == self).unwrap_or(0)
+    }
+}
+
 struct State {
     creds: Option<Credentials>,
     wanted: bool,
@@ -200,8 +240,8 @@ struct State {
     owned_at: Option<i64>,
     /// The game shown and the recent games the news was read for.
     news_for: Option<(Option<u32>, Vec<u32>)>,
-    /// Schemas fetched this run, by app id, with when (ms).
-    schemas: HashMap<u32, (i64, Value)>,
+    /// Schemas fetched this run: app id, when (ms), the schema; the last used last, `SCHEMAS_HELD` at most.
+    schemas: Vec<(u32, i64, Value)>,
     gate: Gate,
     calls: u64,
     /// The last error logged, so a lasting one is logged once.
@@ -218,7 +258,7 @@ impl State {
             level_at: None,
             owned_at: None,
             news_for: None,
-            schemas: HashMap::new(),
+            schemas: Vec::new(),
             gate: Gate::default(),
             calls: 0,
             logged: None,
@@ -226,7 +266,23 @@ impl State {
     }
 
     fn due_in(&mut self, group: Group, at: i64) {
-        self.due[GROUPS.iter().position(|g| *g == group).unwrap_or(0)] = at;
+        self.due[group.index()] = at;
+    }
+
+    /// Group `group` was answered "not like this": it asks again after its backoff.
+    fn strike(&mut self, group: Group, now: i64) {
+        let wait = self.gate.strike(group.index());
+        self.due_in(group, now + wait);
+    }
+
+    /// Steam refused the key: nothing is asked until the backoff is over or a new key is saved, and nothing held is shown (the
+    /// sessions stop counting with the player summary).
+    fn refused(&mut self, now: i64, error: String) {
+        let wait = self.gate.strike(Group::Player.index());
+        self.gate.refused_until = now + wait;
+        self.due = [now + wait; 5];
+        self.snapshot = Snapshot { status: "error", error: Some(error), ..Snapshot::default() };
+        (self.level_at, self.owned_at, self.news_for) = (None, None, None);
     }
 
     fn set_private(&mut self, what: &'static str, private: bool) {
@@ -255,6 +311,9 @@ pub struct Steam {
     state: Mutex<State>,
     log: tokio::sync::Mutex<Option<SessionLog>>,
     pending: Mutex<Option<openid::Pending>>,
+    /// A custom URL name lookup under way, and when the last began: one at a time, `RESOLVE_SLOTS` slots apart.
+    lookup: tokio::sync::Semaphore,
+    looked_up: Mutex<Option<tokio::time::Instant>>,
     map: watch::Sender<Arc<Readings>>,
     dirty: AtomicBool,
     wake: Notify,
@@ -277,6 +336,8 @@ impl Steam {
             state: Mutex::new(State::new()),
             log: tokio::sync::Mutex::new(None),
             pending: Mutex::new(None),
+            lookup: tokio::sync::Semaphore::new(1),
+            looked_up: Mutex::new(None),
             map: watch::channel(Arc::new(Readings::new())).0,
             dirty: AtomicBool::new(true),
             wake: Notify::new(),
@@ -317,7 +378,8 @@ impl Steam {
     }
 
     /// Reads the connection and the config again. A new account or key starts over: nothing held is kept, and the session log
-    /// is the new account's (the old one's running session closed).
+    /// is the new account's (the old one's running session closed). The queue's clock stays (a save is no way around a
+    /// backoff); a new key lifts a refused key's wait.
     pub async fn refresh(&self, now: i64) {
         let creds = if self.options.enabled { (self.options.credentials)() } else { None };
         let wanted = creds.is_some() && (self.options.wanted)();
@@ -325,9 +387,13 @@ impl Steam {
             let mut st = lock(&self.state);
             let account_changed = st.creds.as_ref().map(|c| &c.steam_id) != creds.as_ref().map(|c| &c.steam_id);
             if st.creds != creds {
-                let calls = st.calls;
-                *st = State { calls, ..State::new() };
-                st.due = [now; 5];
+                let new_key = st.creds.as_ref().map(|c| &c.key) != creds.as_ref().map(|c| &c.key);
+                let (calls, mut gate) = (st.calls, std::mem::take(&mut st.gate));
+                if new_key {
+                    gate.refused_until = 0;
+                }
+                *st = State { calls, gate, ..State::new() };
+                st.due = [now.max(st.gate.refused_until); 5];
             }
             st.creds = creds.clone();
             st.wanted = wanted;
@@ -350,8 +416,8 @@ impl Steam {
         let (group, creds) = {
             let st = lock(&self.state);
             let Some(creds) = st.creds.clone().filter(|_| st.wanted) else { return RECHECK };
-            if st.gate.blocked_until > now {
-                return Duration::from_millis((st.gate.blocked_until - now) as u64);
+            if st.gate.closed_until() > now {
+                return Duration::from_millis((st.gate.closed_until() - now) as u64);
             }
             let (i, at) = st.due.iter().enumerate().min_by_key(|(_, at)| **at).map_or((0, now), |(i, at)| (i, *at));
             if at > now {
@@ -364,24 +430,23 @@ impl Steam {
             Group::Social => self.poll_social(&creds, now).await,
             Group::Library => self.poll_library(&creds, now).await,
             Group::Achievements => self.poll_achievements(&creds, now).await,
-            Group::News => self.poll_news(now).await,
+            Group::News => self.poll_news(&creds, now).await,
         }
         Duration::ZERO
     }
 
-    /// One call to the Web API: after the spacing, unless the queue is backing off. Any status but a 429 or a 5xx is the
-    /// caller's to read, with the answer's JSON (null when it is not JSON). `method` names it in an error; the URL never does.
+    /// One call to the Web API: in the slot it books, unless the queue is backing off by then. Any status but a 429 or a 5xx
+    /// is the caller's to read, with the answer's JSON (null when it is not JSON). `method` names it in an error; the URL never
+    /// does. `now` is when the caller began; the time spent waiting and asking is added to it.
     async fn call(&self, method: &str, path: &str, query: &[(&str, &str)], now: i64) -> Result<(u16, Value), CallError> {
-        let wait = lock(&self.state).gate.wait(self.options.spacing);
-        if !wait.is_zero() {
-            tokio::time::sleep(wait).await;
-        }
+        let began = tokio::time::Instant::now();
+        let slot = lock(&self.state).gate.book(self.options.spacing);
+        tokio::time::sleep_until(slot).await;
         {
             let mut st = lock(&self.state);
-            if st.gate.blocked_until > now {
+            if st.gate.blocked_until > now + began.elapsed().as_millis() as i64 {
                 return Err(CallError::Limited(format!("{method}: waiting after Steam asked to slow down")));
             }
-            st.gate.sent();
             st.calls += 1;
         }
         let url = self.options.endpoints.method(path, query);
@@ -391,6 +456,7 @@ impl Steam {
             self.options.endpoints.client.get(&url, &[("Accept", "application/json"), ("User-Agent", &ua)], ANSWER_MAX_BYTES).await
         };
         let fetched = tokio::time::timeout(FETCH_TIMEOUT, fetch).await.unwrap_or_else(|_| Err("timed out".into()));
+        let now = now + began.elapsed().as_millis() as i64;
         let mut st = lock(&self.state);
         match fetched {
             Ok(f) if f.status == 429 || f.status >= 500 => {
@@ -445,25 +511,26 @@ impl Steam {
     async fn poll_player(&self, creds: &Credentials, now: i64) {
         lock(&self.state).due_in(Group::Player, now + PLAYER_EVERY);
         let query = [("key", creds.key.as_str()), ("steamids", creds.steam_id.as_str())];
-        let player = match self.call("GetPlayerSummaries", "ISteamUser/GetPlayerSummaries/v2/", &query, now).await {
+        let refusal = match self.call("GetPlayerSummaries", "ISteamUser/GetPlayerSummaries/v2/", &query, now).await {
             Err(CallError::Limited(why)) => return self.report("limited", Some(why)),
             Ok((401 | 403, _)) => {
-                let mut st = lock(&self.state);
-                st.due = [now + REFUSED_RETRY; 5];
-                drop(st);
-                return self.report(
-                    "error",
-                    Some("Steam refused the Web API key. Check it at steamcommunity.com/dev/apikey and save it again.".into()),
-                );
+                let why = "Steam refused the Web API key. Check it at steamcommunity.com/dev/apikey and save it again.".to_string();
+                self.note(why.clone());
+                return lock(&self.state).refused(now, why);
             }
-            Ok((status, _)) if !(200..300).contains(&status) => {
-                return self.report("error", Some(format!("GetPlayerSummaries: Steam answered HTTP {status}")))
-            }
+            Ok((status, _)) if !(200..300).contains(&status) => format!("GetPlayerSummaries: Steam answered HTTP {status}"),
+            Ok((_, Value::Null)) => "GetPlayerSummaries: Steam's answer wasn't JSON".to_string(),
             Ok((_, body)) => match api::parse_players(&body).into_iter().find(|p| p.steam_id == creds.steam_id) {
-                Some(p) => p,
-                None => return self.report("error", Some("Steam has no profile for this SteamID.".into())),
+                Some(player) => return self.player_seen(creds, player, now).await,
+                None => "Steam has no profile for this SteamID.".to_string(),
             },
         };
+        lock(&self.state).strike(Group::Player, now);
+        self.report("error", Some(refusal));
+    }
+
+    /// The player summary answered: the session log sees the game, and the level is asked for when it is due.
+    async fn player_seen(&self, creds: &Credentials, player: Player, now: i64) {
         let playing = player.game.clone();
         {
             let mut log = self.log.lock().await;
@@ -473,6 +540,7 @@ impl Steam {
         }
         let level_due = {
             let mut st = lock(&self.state);
+            st.gate.strikes[Group::Player.index()] = 0;
             let was = st.snapshot.player.as_ref().and_then(|p| p.game.as_ref().map(|g| g.0));
             if was != playing.as_ref().map(|g| g.0) {
                 // another game: its achievements and news now
@@ -493,8 +561,29 @@ impl Steam {
         }
     }
 
+    /// Between the calls of a long round (`began`: when it started, wall clock and monotonic): the player summary when it is
+    /// due, so its 3 s holds. The time now.
+    async fn between(&self, creds: &Credentials, began: (i64, tokio::time::Instant)) -> i64 {
+        let now = began.0 + began.1.elapsed().as_millis() as i64;
+        let due = {
+            let st = lock(&self.state);
+            st.due[Group::Player.index()] <= now && st.gate.closed_until() <= now
+        };
+        if due {
+            self.poll_player(creds, now).await;
+        }
+        now
+    }
+
+    /// Group `group` was answered "not like this": noted, and asked again after its backoff.
+    fn strike(&self, group: Group, now: i64, why: String) {
+        lock(&self.state).strike(group, now);
+        self.note(why);
+    }
+
     /// The friends list and the friends' summaries; a private list is `steam.private` `friends`.
     async fn poll_social(&self, creds: &Credentials, now: i64) {
+        let began = (now, tokio::time::Instant::now());
         lock(&self.state).due_in(Group::Social, now + SOCIAL_EVERY);
         let query = [("key", creds.key.as_str()), ("steamid", creds.steam_id.as_str()), ("relationship", "friend")];
         let ids = match self.call("GetFriendList", "ISteamUser/GetFriendList/v1/", &query, now).await {
@@ -506,21 +595,25 @@ impl Steam {
                 st.due_in(Group::Social, now + PRIVATE_EVERY);
                 return;
             }
+            Ok((200, Value::Null)) => return self.strike(Group::Social, now, "GetFriendList: Steam's answer wasn't JSON".into()),
             Ok((200, body)) => api::parse_friend_ids(&body),
-            Ok((status, _)) => return self.note(format!("GetFriendList: Steam answered HTTP {status}")),
+            Ok((status, _)) => return self.strike(Group::Social, now, format!("GetFriendList: Steam answered HTTP {status}")),
         };
         let total = ids.len();
         let mut friends: Vec<Player> = Vec::new();
         for chunk in ids.chunks(FRIENDS_PER_CALL).take(FRIENDS_MAX / FRIENDS_PER_CALL) {
+            let now = self.between(creds, began).await;
             let list = chunk.join(",");
             let query = [("key", creds.key.as_str()), ("steamids", list.as_str())];
             match self.call("GetPlayerSummaries", "ISteamUser/GetPlayerSummaries/v2/", &query, now).await {
+                Ok((200, Value::Null)) => return self.strike(Group::Social, now, "GetPlayerSummaries: Steam's answer wasn't JSON".into()),
                 Ok((200, body)) => friends.extend(api::parse_players(&body)),
-                Ok((status, _)) => return self.note(format!("GetPlayerSummaries: Steam answered HTTP {status}")),
+                Ok((status, _)) => return self.strike(Group::Social, now, format!("GetPlayerSummaries: Steam answered HTTP {status}")),
                 Err(CallError::Limited(why)) => return self.report("limited", Some(why)),
             }
         }
         let mut st = lock(&self.state);
+        st.gate.strikes[Group::Social.index()] = 0;
         st.set_private("friends", false);
         st.snapshot.friends = Some((friends, total));
     }
@@ -528,6 +621,7 @@ impl Steam {
     /// The owned games (every `OWNED_KEEP`) and the ones played in the last two weeks; a private library is `steam.private`
     /// `games`.
     async fn poll_library(&self, creds: &Credentials, now: i64) {
+        let began = (now, tokio::time::Instant::now());
         lock(&self.state).due_in(Group::Library, now + LIBRARY_EVERY);
         let owned_due = lock(&self.state).owned_at.is_none_or(|at| now - at >= OWNED_KEEP);
         let mut private = false;
@@ -540,6 +634,7 @@ impl Steam {
             ];
             match self.call("GetOwnedGames", "IPlayerService/GetOwnedGames/v1/", &query, now).await {
                 Err(CallError::Limited(why)) => return self.report("limited", Some(why)),
+                Ok((200, Value::Null)) => return self.strike(Group::Library, now, "GetOwnedGames: Steam's answer wasn't JSON".into()),
                 Ok((200, body)) => {
                     let games = api::parse_games(&body);
                     private = games.is_none();
@@ -548,12 +643,14 @@ impl Steam {
                     st.owned_at = Some(now);
                 }
                 Ok((401 | 403, _)) => private = true,
-                Ok((status, _)) => return self.note(format!("GetOwnedGames: Steam answered HTTP {status}")),
+                Ok((status, _)) => return self.strike(Group::Library, now, format!("GetOwnedGames: Steam answered HTTP {status}")),
             }
         }
+        let now = self.between(creds, began).await;
         let query = [("key", creds.key.as_str()), ("steamid", creds.steam_id.as_str())];
         match self.call("GetRecentlyPlayedGames", "IPlayerService/GetRecentlyPlayedGames/v1/", &query, now).await {
             Err(CallError::Limited(why)) => return self.report("limited", Some(why)),
+            Ok((200, Value::Null)) => return self.strike(Group::Library, now, "GetRecentlyPlayedGames: Steam's answer wasn't JSON".into()),
             Ok((200, body)) => {
                 let recent = api::parse_games(&body).or_else(|| api::recent_is_empty_public(&body).then(Vec::new));
                 private |= recent.is_none();
@@ -562,9 +659,10 @@ impl Steam {
                 self.news_if_changed(&mut st, now);
             }
             Ok((401 | 403, _)) => private = true,
-            Ok((status, _)) => return self.note(format!("GetRecentlyPlayedGames: Steam answered HTTP {status}")),
+            Ok((status, _)) => return self.strike(Group::Library, now, format!("GetRecentlyPlayedGames: Steam answered HTTP {status}")),
         }
         let mut st = lock(&self.state);
+        st.gate.strikes[Group::Library.index()] = 0;
         st.set_private("games", private);
         if private {
             st.snapshot.owned = None;
@@ -604,9 +702,12 @@ impl Steam {
         let query = [("key", creds.key.as_str()), ("steamid", creds.steam_id.as_str()), ("appid", app_text.as_str()), ("l", "english")];
         let answer = match self.call("GetPlayerAchievements", "ISteamUserStats/GetPlayerAchievements/v1/", &query, now).await {
             Err(CallError::Limited(why)) => return self.report("limited", Some(why)),
-            Ok((_, Value::Null)) => return,
+            Ok((status, Value::Null)) => {
+                return self.strike(Group::Achievements, now, format!("GetPlayerAchievements: Steam answered HTTP {status} without JSON"))
+            }
             Ok((_, body)) => api::parse_achievements(app, &body),
         };
+        lock(&self.state).gate.strikes[Group::Achievements.index()] = 0;
         let view = match answer {
             AchievementsAnswer::Private => {
                 lock(&self.state).snapshot.achievements = None;
@@ -627,15 +728,29 @@ impl Steam {
         lock(&self.state).snapshot.achievements = Some(view);
     }
 
+    /// Holds a game's schema in memory, the last used last: past `SCHEMAS_HELD` the least used goes (studio.db keeps it).
+    fn hold_schema(&self, app: u32, at: i64, schema: Value) {
+        let mut st = lock(&self.state);
+        st.schemas.retain(|(id, _, _)| *id != app);
+        st.schemas.push((app, at, schema));
+        if st.schemas.len() > SCHEMAS_HELD {
+            st.schemas.remove(0);
+        }
+    }
+
     /// A game's achievement schema: held this run, else studio.db's (a week at most), else asked of Steam and kept.
     async fn schema(&self, app: u32, key: &str, now: i64) -> Option<Value> {
-        let held = lock(&self.state).schemas.get(&app).filter(|(at, _)| now - at < sessions::SCHEMA_KEEP).map(|(_, s)| s.clone());
-        if held.is_some() {
-            return held;
+        let held = {
+            let st = lock(&self.state);
+            st.schemas.iter().find(|(id, at, _)| *id == app && now - at < sessions::SCHEMA_KEEP).map(|(_, at, s)| (*at, s.clone()))
+        };
+        if let Some((at, schema)) = held {
+            self.hold_schema(app, at, schema.clone());
+            return Some(schema);
         }
         if let Some(db) = &self.options.db {
             if let Some(schema) = sessions::cached_schema(db, app, now).await {
-                lock(&self.state).schemas.insert(app, (now, schema.clone()));
+                self.hold_schema(app, now, schema.clone());
                 return Some(schema);
             }
         }
@@ -644,15 +759,19 @@ impl Steam {
         let Ok((200, schema)) = self.call("GetSchemaForGame", "ISteamUserStats/GetSchemaForGame/v2/", &query, now).await else {
             return None;
         };
+        if schema.is_null() {
+            return None;
+        }
         if let Some(db) = &self.options.db {
             sessions::store_schema(db, app, &schema, now).await;
         }
-        lock(&self.state).schemas.insert(app, (now, schema.clone()));
+        self.hold_schema(app, now, schema.clone());
         Some(schema)
     }
 
     /// The newest post of the game shown and of each of the games played lately (keyless).
-    async fn poll_news(&self, now: i64) {
+    async fn poll_news(&self, creds: &Credentials, now: i64) {
+        let began = (now, tokio::time::Instant::now());
         lock(&self.state).due_in(Group::News, now + NEWS_EVERY);
         let shown = self.shown_app(now).await;
         let mut recent: Vec<(u32, String)> = {
@@ -662,6 +781,7 @@ impl Steam {
             games.into_iter().take(NEWS_GAMES).map(|g| (g.app_id, g.name)).collect()
         };
         let newest = |app: u32| async move {
+            let now = self.between(creds, began).await;
             let app_text = app.to_string();
             let query = [("appid", app_text.as_str()), ("count", "1"), ("maxlength", "300")];
             match self.call("GetNewsForApp", "ISteamNews/GetNewsForApp/v2/", &query, now).await {
@@ -693,11 +813,13 @@ impl Steam {
         st.snapshot.library_news = Some(posts);
     }
 
-    /// The readings now, sent to the streams when they changed: none while Steam isn't connected.
+    /// The readings now, sent to the streams when they changed: none while Steam isn't connected, only `steam.status`
+    /// (`paused`) while nothing reads it, so a widget never shows what was read before the pause as current.
     pub async fn publish(&self, now: i64) {
         let snapshot = {
             let st = lock(&self.state);
-            st.creds.is_some().then(|| st.snapshot.clone())
+            let paused = || Snapshot { status: "paused", ..Snapshot::default() };
+            st.creds.is_some().then(|| if st.wanted { st.snapshot.clone() } else { paused() })
         };
         let all = match snapshot {
             None => Readings::new(),
@@ -715,25 +837,34 @@ impl Steam {
         });
     }
 
-    /// The source's state for GET /api/steam: never the key.
-    pub fn status(&self) -> Value {
+    /// The source's state for GET /api/steam: never the key; the account, the player's name and the last error only when
+    /// `trusted` (this computer, or remote editing on).
+    pub fn status(&self, trusted: bool) -> Value {
         let st = lock(&self.state);
-        json!({
+        let status = match (&st.creds, st.wanted) {
+            (None, _) => "off",
+            (Some(_), false) => "paused",
+            (Some(_), true) => st.snapshot.status,
+        };
+        let mut out = json!({
             "enabled": self.options.enabled,
             "connected": st.creds.is_some(),
-            "steamId": st.creds.as_ref().map(|c| c.steam_id.clone()),
             "polling": st.creds.is_some() && st.wanted,
-            "status": if st.creds.is_some() { st.snapshot.status } else { "off" },
-            "error": st.snapshot.error,
+            "status": status,
             "private": st.snapshot.private,
-            "player": st.snapshot.player.as_ref().map(|p| p.name.clone()),
             "history": self.options.db.is_some(),
             "calls": st.calls,
-        })
+        });
+        if trusted {
+            out["steamId"] = json!(st.creds.as_ref().map(|c| c.steam_id.clone()));
+            out["error"] = json!(st.snapshot.error);
+            out["player"] = json!(st.snapshot.player.as_ref().map(|p| p.name.clone()));
+        }
+        out
     }
 
     /// A pasted account as a SteamID64: as is, or a custom URL name resolved with `key` (the one given, else the saved one).
-    /// `Err((status, why))`: 400 not an account, 404 no such name, 502 Steam failed.
+    /// `Err((status, why))`: 400 not an account, 404 no such name, 429 another lookup under way or just made, 502 Steam failed.
     pub async fn resolve(&self, input: &str, key: Option<&str>) -> Result<String, (u16, String)> {
         let name = match steamid::parse_input(input) {
             Some(steamid::Input::Id(id)) => return Ok(id),
@@ -744,6 +875,16 @@ impl Steam {
         let Some(key) = key.filter(|k| steamid::is_api_key(k)).map(str::to_string).or(saved) else {
             return Err((400, "A custom URL name is looked up with your Web API key: enter the key first.".into()));
         };
+        // one at a time and `RESOLVE_SLOTS` apart: each lookup takes a slot in the poller's queue
+        let busy = || Err((429, "Another Steam lookup is under way: try again in a moment.".to_string()));
+        let Ok(_turn) = self.lookup.try_acquire() else { return busy() };
+        {
+            let mut at = lock(&self.looked_up);
+            if at.is_some_and(|t| t.elapsed() < self.options.spacing * RESOLVE_SLOTS) {
+                return busy();
+            }
+            *at = Some(tokio::time::Instant::now());
+        }
         let query = [("key", key.as_str()), ("vanityurl", name.as_str())];
         match self.call("ResolveVanityURL", "ISteamUser/ResolveVanityURL/v1/", &query, now_ms()).await {
             Ok((200, body)) => api::parse_vanity(&body).ok_or((404, format!("No Steam profile has the custom URL name \"{name}\"."))),

@@ -7,6 +7,7 @@
 // signed in, 0 otherwise). The account suggested first is the active one, else the one marked `MostRecent`, else the newest
 // `timestamp`. Without Steam (another OS, no client, an unreadable file) the list is empty and nothing complains.
 
+use std::io::Read;
 use std::path::Path;
 
 /// SteamID64 of an individual account in the public universe: this base plus the 32-bit account id.
@@ -217,12 +218,11 @@ pub fn ordered(mut accounts: Vec<Account>, active: Option<&str>) -> Vec<Account>
 /// too large or unreadable.
 pub fn accounts_in(steam_path: &Path, active_account: Option<u32>) -> Vec<Account> {
     let file = steam_path.join("config").join("loginusers.vdf");
-    let text = std::fs::metadata(&file)
-        .ok()
-        .filter(|m| m.is_file() && m.len() <= VDF_MAX_BYTES)
-        .and_then(|_| std::fs::read(&file).ok())
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-        .unwrap_or_default();
+    // read through the cap: the file may grow between a length check and the read
+    let mut bytes = Vec::new();
+    let read = std::fs::File::open(&file).and_then(|f| f.take(VDF_MAX_BYTES + 1).read_to_end(&mut bytes));
+    let text =
+        if read.is_ok() && bytes.len() as u64 <= VDF_MAX_BYTES { String::from_utf8_lossy(&bytes).into_owned() } else { String::new() };
     let active = active_account.and_then(of_account_id);
     ordered(parse_login_users(&text), active.as_deref())
 }
@@ -373,5 +373,9 @@ mod tests {
         std::fs::create_dir_all(dir.path().join("config")).unwrap();
         std::fs::write(dir.path().join("config").join("loginusers.vdf"), NO_MOST_RECENT).unwrap();
         assert_eq!(accounts_in(dir.path(), Some(0)).len(), 2, "ActiveUser 0: nobody signed in, no extra account");
+        // past the cap the file is not read at all
+        let big = format!("{NO_MOST_RECENT}{}", " ".repeat(VDF_MAX_BYTES as usize));
+        std::fs::write(dir.path().join("config").join("loginusers.vdf"), big).unwrap();
+        assert!(accounts_in(dir.path(), None).is_empty());
     }
 }

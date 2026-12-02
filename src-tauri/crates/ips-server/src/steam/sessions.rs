@@ -1,7 +1,12 @@
 // Game sessions, the plugin's 1,026-line session tracker replaced by a table (`steam_sessions`, migrations/0002_steam.sql). A
-// session opens when the player summary first shows a game, and closes when it shows another or none, or when it has not
-// been seen for `GAP` (Studio stopped, the poller paused, the PC slept): it then ends when it was last seen. On start every
-// session left open is closed at its `last_seen`. A session under `MIN_SESSION` is dropped, as the plugin did.
+// session opens when the player summary first shows a game, and closes when it shows another or none. A gap in what we saw
+// (a backoff, Steam offline, the poller paused, the PC asleep) is not the game's: the same game seen again within `RESUME`
+// goes on as the same session; after longer, or another game or none, the session ended when it was last seen. On start
+// every session left open is closed at its `last_seen`. A session under `MIN_SESSION` is dropped, as the plugin did. A
+// clock stepped back moves nothing backwards: `last_seen` only grows and no session ends before it began.
+//
+// A running session counts up to when it was last seen, not to now: while the player summary isn't read (a refused key,
+// nothing reading Steam), its time stands still, and after `GAP` unseen it no longer shows as running.
 //
 // The derived readings (this session's length and start, the average over 7 days, the count over 14, today's play) are worked
 // out here from the sessions of the last 14 days, kept in memory and written through to studio.db. Without a database
@@ -16,8 +21,10 @@ use sqlx::Row;
 
 use crate::db::Db;
 
-/// A session not seen for this long has ended (ms): a few missed polls are not a new session.
+/// A session not seen for this long no longer shows as running, and one shown otherwise after it ended when last seen (ms).
 pub const GAP: i64 = 2 * 60 * 1000;
+/// The same game seen again within this of when it was last seen is the same session (ms): a gap our polling left.
+pub const RESUME: i64 = 30 * 60 * 1000;
 /// Sessions shorter than this are not kept (ms).
 pub const MIN_SESSION: i64 = 30 * 1000;
 /// `last_seen` is written at most this often while a session runs (ms); in memory it is every poll.
@@ -38,8 +45,13 @@ pub struct Session {
 }
 
 impl Session {
-    fn minutes(&self, now: i64) -> i64 {
-        (self.ended_at.unwrap_or(now) - self.started_at).max(0) / 60_000
+    /// When it ended, or when it was last seen while it runs.
+    fn end(&self) -> i64 {
+        self.ended_at.unwrap_or(self.last_seen)
+    }
+
+    fn minutes(&self) -> i64 {
+        (self.end() - self.started_at).max(0) / 60_000
     }
 }
 
@@ -121,13 +133,15 @@ impl SessionLog {
                 let s = &self.sessions[i];
                 (playing.is_some_and(|(app, _)| app == s.app_id), s.last_seen, s.started_at)
             };
-            if same && now - seen <= GAP {
-                self.sessions[i].last_seen = now;
-                if now - self.seen_written >= SEEN_WRITE_EVERY {
-                    self.seen_written = now;
+            // a clock stepped back is no gap, and moves nothing back
+            let (gap, at) = ((now - seen).max(0), now.max(seen));
+            if same && gap <= RESUME {
+                self.sessions[i].last_seen = at;
+                if at - self.seen_written >= SEEN_WRITE_EVERY || gap > GAP {
+                    self.seen_written = at;
                     self.run(
                         sqlx::query("UPDATE steam_sessions SET last_seen = ? WHERE steam_id = ? AND started_at = ?")
-                            .bind(now)
+                            .bind(at)
                             .bind(&self.steam_id)
                             .bind(started),
                     )
@@ -136,7 +150,7 @@ impl SessionLog {
                 return;
             }
             // ended: now when it was seen a moment ago, else when it was last seen
-            self.close(i, if now - seen <= GAP { now } else { seen }).await;
+            self.close(i, if gap <= GAP { at } else { seen }).await;
         }
         if let Some((app_id, name)) = playing {
             self.seen_written = now;
@@ -156,9 +170,10 @@ impl SessionLog {
         self.sessions.retain(|s| s.started_at == newest || s.ended_at.is_none_or(|end| now - end <= KEEP));
     }
 
-    /// Ends session `i` at `end`; one too short to count is dropped.
+    /// Ends session `i` at `end` (never before it began); one too short to count is dropped.
     async fn close(&mut self, i: usize, end: i64) {
         let started = self.sessions[i].started_at;
+        let end = end.max(started);
         if end - started < MIN_SESSION {
             self.sessions.remove(i);
             self.run(sqlx::query("DELETE FROM steam_sessions WHERE steam_id = ? AND started_at = ?").bind(&self.steam_id).bind(started))
@@ -186,17 +201,18 @@ impl SessionLog {
         }
     }
 
-    /// The session readings at `now`; `midnight` is the start of today in the local zone (ms).
+    /// The session readings at `now`; `midnight` is the start of today in the local zone (ms). An open session counts to when
+    /// it was last seen, and is running while that was within `GAP`.
     pub fn derived(&self, now: i64, midnight: i64) -> Derived {
-        let running = self.sessions.iter().find(|s| s.ended_at.is_none());
-        let shown = running.or_else(|| self.sessions.iter().filter(|s| s.ended_at.is_some()).max_by_key(|s| s.started_at));
+        let open = self.sessions.iter().find(|s| s.ended_at.is_none());
+        let shown = open.or_else(|| self.sessions.iter().filter(|s| s.ended_at.is_some()).max_by_key(|s| s.started_at));
         let ended = |days: i64| self.sessions.iter().filter(move |s| s.ended_at.is_some() && s.started_at >= now - days * DAY);
-        let week: Vec<i64> = ended(7).map(|s| s.minutes(now)).collect();
-        let today_ms: i64 = self.sessions.iter().map(|s| (s.ended_at.unwrap_or(now).min(now) - s.started_at.max(midnight)).max(0)).sum();
+        let week: Vec<i64> = ended(7).map(Session::minutes).collect();
+        let today_ms: i64 = self.sessions.iter().map(|s| (s.end().min(now) - s.started_at.max(midnight)).max(0)).sum();
         Derived {
-            session_minutes: shown.map(|s| s.minutes(now)),
+            session_minutes: shown.map(Session::minutes),
             session_start: shown.map(|s| s.started_at),
-            running: running.is_some(),
+            running: open.is_some_and(|s| now - s.last_seen <= GAP),
             average_minutes: if week.is_empty() { 0.0 } else { week.iter().sum::<i64>() as f64 / week.len() as f64 },
             recent_sessions: ended(14).count(),
             today_minutes: today_ms / 60_000,

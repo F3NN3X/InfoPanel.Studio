@@ -6,7 +6,8 @@ export const meta: WidgetMeta = {
   name: "Playtime Share",
   category: "Gaming",
   icon: "stacked_bar_chart",
-  prefixes: [],
+  // Studio's own Steam readings and the plugin's (shared/steam-data.ts `STEAM_READS`): the server's are not part of "every sensor".
+  prefixes: ["steam.", "plugins.InfoPanel.SteamAPI."],
   defaultSize: [3, 2],
   minSize: [1, 1],
   blurb: "Two weeks of play, split by game",

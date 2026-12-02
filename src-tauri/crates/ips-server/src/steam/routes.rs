@@ -16,7 +16,8 @@ use crate::App;
 pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> {
     let steam = &app.steam;
     Ok(match req.path.as_str() {
-        "/api/steam" if req.method == Method::GET => http::json(200, &steam.status()),
+        // the account and the last error only to this computer (or with remote editing on): a kiosk reads `/events/steam`
+        "/api/steam" if req.method == Method::GET => http::json(200, &steam.status(app.refuse_remote_edit(&req).is_none())),
         "/api/steam" => http::empty(405),
         "/api/steam/accounts" => {
             if req.method != Method::GET {
@@ -26,7 +27,9 @@ pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> 
             if let Some(response) = app.refuse_remote_edit(&req) {
                 return Ok(response);
             }
-            let found = steam.detect();
+            // the registry and a file: off the async workers
+            let detecting = std::sync::Arc::clone(steam);
+            let found = tokio::task::spawn_blocking(move || detecting.detect()).await.unwrap_or_default();
             let accounts: Vec<Value> = found
                 .accounts
                 .iter()

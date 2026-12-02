@@ -2,7 +2,6 @@
 import type { ModuleSettings, PaletteRole } from "@/modules/types";
 import { BOTH, defineWidget } from "../define";
 import { colorSetting, listOf, type ColorEntry } from "../shared/settings-kit";
-import { STEAM_READS } from "../shared/steam-data";
 import type { PlaytimeShareProps } from "./PlaytimeShare";
 import { meta } from "./meta";
 import { PALETTE } from "./palette";
@@ -24,8 +23,6 @@ export default defineWidget({
   settings: PLAYTIME_COLORS.map((c, i) => colorSetting(c.key, c.label, { role: PLAYTIME_ROLES[i], more: false })),
   render: {
     load: () => import("./PlaytimeShare"),
-    // Studio's own Steam readings first, the plugin's after (shared/steam-data.ts): both streams, the server's not being part of "every sensor".
-    reads: STEAM_READS,
     toProps: (s: ModuleSettings): Partial<PlaytimeShareProps> => ({ colors: playtimeColors(s) }),
   },
 });
