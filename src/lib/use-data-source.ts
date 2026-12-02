@@ -38,10 +38,11 @@ export function useIdentity(base: string | null, version = 0): IdentityProbe | u
   return state.base === base ? state.probe : undefined;
 }
 
-/** What answers at the Data API address the dashboard reads from. */
-export function useDataSource(): IdentityProbe | undefined {
+/** What answers at the Data API address the dashboard reads from; `enabled` false asks nothing. */
+export function useDataSource(enabled = true): IdentityProbe | undefined {
   const [base, setBase] = useState<string | null>(null);
   useEffect(() => {
+    if (!enabled) return;
     let live = true;
     void apiBaseSettled().then(() => live && setBase(getApiBase()));
     const off = subscribeApiBase(setBase);
@@ -49,6 +50,6 @@ export function useDataSource(): IdentityProbe | undefined {
       live = false;
       off();
     };
-  }, []);
-  return useIdentity(base);
+  }, [enabled]);
+  return useIdentity(enabled ? base : null);
 }

@@ -4,8 +4,9 @@
  * FPS plugin. Both data sources are first-class: Rust Panel runs its own plugin, InfoPanel runs the other two (and Rust
  * Panel bridges InfoPanel's plugins as well), so which one is present depends on the PC, never on a preference.
  *
- * A widget reads from one source at a time (`fpsSourceOf`: the first with any key in the data), so the numbers on one
- * card never come from two plugins. Every widget, preset and import goes through this table; no one keeps key strings.
+ * A widget reads from one source at a time (`fpsChoice`: the first with a live frame rate, else the first present), so the
+ * numbers on one card never come from two plugins; only a reading the chosen plugin has no entry for at all (PresentMon's
+ * GPU figures, InfoPanel's lack of a 0.1% low) comes from another plugin that is live. Every widget, preset and import goes through this table; no one keeps key strings.
  */
 
 export type FpsRole =
@@ -121,61 +122,90 @@ export const FPS_SOURCES: readonly FpsSource[] = [
   },
 ];
 
-/** The roles only PresentMon reports: they read from any source that has them, whichever one the card's numbers come from. */
-export const FPS_EXTRA_ROLES: readonly FpsRole[] = ["gpuUtil", "gpuBusy", "cpuBusy", "displayLatency"];
-
 /** Every source's key prefix, for a widget's `reads`. */
 export const FPS_PREFIXES: readonly string[] = FPS_SOURCES.map((s) => s.prefix);
 
 /** The Rust Panel RTSS source: the one the other two's keys are read through when only it runs. */
 const [PRIMARY] = FPS_SOURCES;
 
-const chosen = new WeakMap<object, FpsSource | null>();
+interface Inspection {
+  /** The sources with any key in the data, in priority order. */
+  present: readonly FpsSource[];
+  /** Those whose frame rate is above zero (a game is running), in priority order. */
+  live: readonly FpsSource[];
+}
 
-/** The first source with any key in `sensors` (a sensor map or the widgets' flat data); undefined with none. Memoised per object. */
-export function fpsSourceOf(sensors: object | undefined): FpsSource | undefined {
-  if (!sensors) return undefined;
-  const hit = chosen.get(sensors);
-  if (hit !== undefined) return hit ?? undefined;
-  const present = new Set<FpsSource>();
+const inspected = new WeakMap<object, Inspection>();
+
+/** A reading of a flat string ("143.5 FPS"), a `{ value }` or a sensor value, as above zero. */
+function above0(v: unknown): boolean {
+  const raw = typeof v === "object" && v !== null ? ((v as { value?: unknown }).value ?? (v as { text?: unknown }).text) : v;
+  return (typeof raw === "number" ? raw : parseFloat(String(raw ?? "").replace(",", "."))) > 0;
+}
+
+/** Which sources are in `sensors` (a sensor map or the widgets' flat data) and which of them run a game. Memoised per object. */
+function inspect(sensors: object): Inspection {
+  const hit = inspected.get(sensors);
+  if (hit) return hit;
+  const seen = new Set<FpsSource>();
   for (const key in sensors) {
     const s = FPS_SOURCES.find((x) => key.startsWith(x.prefix));
-    if (s) present.add(s);
-    if (present.has(PRIMARY)) break;
+    if (s) seen.add(s);
+    if (seen.size === FPS_SOURCES.length) break;
   }
-  const found = FPS_SOURCES.find((s) => present.has(s));
-  chosen.set(sensors, found ?? null);
-  return found;
+  const present = FPS_SOURCES.filter((s) => seen.has(s));
+  const data = sensors as Record<string, unknown>;
+  const live = present.filter((s) => fpsKeys(s, "fps").some((k) => above0(data[k])));
+  const out = { present, live };
+  inspected.set(sensors, out);
+  return out;
 }
+
+/**
+ * The source a card reads, and the other live ones it may take a reading from that the source has no entry for.
+ * The source is the first with a live frame rate, else the first present (an idle card still shows its own status); a
+ * source that is present but idle never beats one that runs a game. `rtssOnly` leaves PresentMon out.
+ */
+export function fpsChoice(sensors: object | undefined, rtssOnly = false): { source: FpsSource | undefined; fallbacks: readonly FpsSource[] } {
+  if (!sensors) return { source: undefined, fallbacks: [] };
+  const { present, live } = inspect(sensors);
+  const allowed = (list: readonly FpsSource[]) => (rtssOnly ? list.filter((s) => s.id !== "fps-plugin") : list);
+  const source = allowed(live)[0] ?? allowed(present)[0];
+  return { source, fallbacks: allowed(live).filter((s) => s !== source) };
+}
+
+/** The source a card reads (`fpsChoice`); undefined with none. */
+export const fpsSourceOf = (sensors: object | undefined): FpsSource | undefined => fpsChoice(sensors).source;
 
 /** A role's full keys in `source`, preferred first. */
 export const fpsKeys = (source: FpsSource, role: FpsRole): string[] => (source.keys[role] ?? []).map((id) => source.prefix + id);
 
-/** A source's role key for the key's entry id, or undefined (not this source's key, or no such role). */
-function roleOf(source: FpsSource, key: string): FpsRole | undefined {
-  if (!key.startsWith(source.prefix)) return undefined;
-  const id = key.slice(source.prefix.length);
-  return (Object.keys(source.keys) as FpsRole[]).find((r) => source.keys[r]!.includes(id));
+/**
+ * The Rust Panel RTSS key that stands in for a key of InfoPanel's RTSS or the PresentMon plugin: the same role in the
+ * primary source. Keys match without regard to case, as the Data API's do. Undefined for any other key, for the
+ * primary source's own keys and for a role it has no entry for (benchmark mode). With `sensors`, also undefined while
+ * the bound key's plugin is in them (a plugin that runs is never replaced, whatever key it lacks for a moment).
+ */
+export function fpsStandIn(key: string, sensors?: object): string | undefined {
+  if (key.slice(0, 8).toLowerCase() !== "plugins.") return undefined;
+  const lower = key.toLowerCase();
+  const source = FPS_SOURCES.slice(1).find((s) => lower.startsWith(s.prefix.toLowerCase()));
+  if (!source || (sensors && inspect(sensors).present.includes(source))) return undefined;
+  const id = lower.slice(source.prefix.length);
+  const role = (Object.keys(source.keys) as FpsRole[]).find((r) => source.keys[r]!.some((k) => k.toLowerCase() === id));
+  return role ? fpsKeys(PRIMARY, role)[0] : undefined;
 }
 
-/**
- * The Rust Panel RTSS key that stands in for an InfoPanel RTSS or PresentMon key: the same role in the primary source.
- * Undefined for any other key, for the primary source's own keys and for a role it has no entry for (benchmark mode).
- */
-export function fpsStandIn(key: string): string | undefined {
-  for (const source of FPS_SOURCES.slice(1)) {
-    const role = roleOf(source, key);
-    if (role) return fpsKeys(PRIMARY, role)[0];
-  }
-  return undefined;
-}
+/** Whether one of `prefixes` names a key of InfoPanel's RTSS or the PresentMon plugin. */
+export const namesOldFpsKey = (prefixes: readonly string[]): boolean => prefixes.some((p) => FPS_SOURCES.slice(1).some((s) => p.startsWith(s.prefix)));
 
 /**
- * `prefixes` with Rust Panel's RTSS prefix added when one names a key of InfoPanel's RTSS or the PresentMon plugin: a
- * reading bound to such a key falls back to Rust Panel's (`fpsStandIn`), which needs that plugin's stream open and the
- * reader woken by its changes. Returns `prefixes` itself when none does.
+ * `prefixes` with Rust Panel's RTSS prefix added when `rustPanel` (the active data source) and one names a key of
+ * InfoPanel's RTSS or the PresentMon plugin: such a reading falls back to Rust Panel's (`fpsStandIn`), which needs that
+ * plugin's stream open and the reader woken by its changes. InfoPanel gets nothing new. Returns `prefixes` itself when
+ * nothing is added.
  */
-export function withFpsStandIns(prefixes: string[]): string[] {
-  const bound = prefixes.some((p) => FPS_SOURCES.slice(1).some((s) => p.startsWith(s.prefix)));
+export function withFpsStandIns(prefixes: string[], rustPanel: boolean): string[] {
+  const bound = rustPanel && namesOldFpsKey(prefixes);
   return bound && !prefixes.includes(PRIMARY.prefix) ? [...prefixes, PRIMARY.prefix] : prefixes;
 }

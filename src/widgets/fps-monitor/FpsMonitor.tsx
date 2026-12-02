@@ -3,6 +3,7 @@ import { seriesColour, Widget, shell, fmt, has, clamp, Metric, Ring, Spark, Stat
 import { packMarks } from "../core/t3-tokens";
 import { fpsSubLine } from "../shared/fps-line";
 import { fpsReader, type FpsReader } from "../shared/fps-data";
+import { useFrameRows } from "../shared/use-frame-rows";
 import FramePacing, { type FramePacingProps } from "./FramePacing";
 import { meta } from "./meta";
 
@@ -207,8 +208,7 @@ function Fps(p: FpsMonitorProps) {
   const frame = frameSample(ft, fps);
   const sampled = useHistory(frame, 90);
   // Rust Panel's RTSS reports its last frames: the graph draws those, else the one reading a second.
-  const frames = r.history();
-  const hist = frames.length >= 30 ? frames : sampled;
+  const hist = useFrameRows(r.history(), idle, fps) ?? sampled;
   const ftTop = frameTimeTop(hist, frameBudgets([hz, 60]).map((b) => b.ms));
   const fpsH = clampSpikes(useHistory(fps, 60));
   const pct = Number.isFinite(target) && target > 0 ? fps / target : 1;
@@ -226,7 +226,8 @@ function Fps(p: FpsMonitorProps) {
   const maxFps = targeted ? p.target! : hz > 0 ? hz : 144;
   const ratio = fps / maxFps;
   const gt: Tone = ratio >= 0.9 ? "ok" : ratio >= 0.6 ? "warn" : "crit";
-  const source = r.label;
+  // the plugin that supplies the live frame rate (PresentMon also by its GPU figure, as before)
+  const source = fps > 0 ? r.label : has(r.text("gpuUtil")) ? "PresentMon" : "FPS";
   const lowLine = fpsSubLine(low, frame);
   const gaugeCompact = {
     label: idle ? "FPS" : title || source,

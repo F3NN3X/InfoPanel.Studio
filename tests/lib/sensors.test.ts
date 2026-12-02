@@ -82,6 +82,15 @@ describe("sensorAt: an old FPS binding on a PC that runs Rust Panel's RTSS plugi
     expect(sensorAt(both, `${IP}fps`)?.value).toBe(0);
   });
 
+  it("stands in only while the plugin is absent: one missing key of a running plugin is not replaced", () => {
+    const running = { [`${IP}fps`]: fps(60), [`${RP}fps-low-1`]: fps(90) };
+    expect(sensorAt(running, `${IP}1% low fps`)).toBeUndefined();
+  });
+
+  it("matches the bound key without regard to case", () => {
+    expect(sensorAt({ [`${RP}fps-low-1`]: fps(90) }, `${IP}1% Low FPS`.toUpperCase())?.value).toBe(90);
+  });
+
   it("is not read the other way round, and not for a reading Rust Panel dropped", () => {
     expect(sensorAt({ [`${IP}fps`]: fps(60) }, `${RP}fps`)).toBeUndefined();
     expect(sensorAt({ [`${RP}fps`]: fps(144) }, `${IP}benchmark-mode`)).toBeUndefined();

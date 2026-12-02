@@ -117,3 +117,12 @@ describe("the status bar presets", () => {
     expect(renderToString(<CardView card={card} u={80} end={false} />)).toContain("row");
   });
 });
+
+describe("the status bar's FPS source", () => {
+  it("takes a live PresentMon over an RTSS at zero, and Rust Panel's RTSS alone", () => {
+    const d = { "plugins.InfoPanel.RTSS.rtss.fps": "0 FPS", "plugins.fps-plugin.fps.fps": "90 FPS", "plugins.fps-plugin.fps.1% low fps": "70 FPS" };
+    expect(fpsOf(d)).toMatchObject({ fps: 90, low: 70 });
+    const rust = { "plugins.RustPanel.RTSS.rtss.fps": "143 FPS", "plugins.RustPanel.RTSS.rtss.fps-low-1": "98 FPS" };
+    expect(fpsOf(rust)).toMatchObject({ fps: 143, low: 98, seen: true });
+  });
+});

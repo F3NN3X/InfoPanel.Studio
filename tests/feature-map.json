@@ -481,6 +481,7 @@
         "src/lib/weather-icons.ts",
         "src/widgets/shared/data-adapter.ts",
         "src/widgets/shared/fps-data.ts",
+        "src/widgets/shared/use-frame-rows.ts",
         "src/widgets/shared/hardware-readings.ts"
       ],
       "tests": [
@@ -512,6 +513,7 @@
         "tests/lib/weather-icons.test.ts",
         "tests/widgets/shared/data-adapter.test.ts",
         "tests/widgets/shared/fps-data.test.ts",
+        "tests/widgets/shared/use-frame-rows.dom.test.tsx",
         "tests/widgets/shared/hardware-readings.test.ts"
       ],
       "checks": ["typecheck", "unit"]

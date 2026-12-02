@@ -1,8 +1,9 @@
 import { useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { FrozenSensorsContext } from "@/hooks/use-preview-data";
 import type { PreviewSnapshot } from "@/lib/preview-data";
-import { withFpsStandIns } from "@/lib/fps-sources";
+import { namesOldFpsKey, withFpsStandIns } from "@/lib/fps-sources";
 import { sensorStore } from "@/lib/sensor-store";
+import { useDataSource } from "@/lib/use-data-source";
 import { touches } from "@/lib/sensor-stream";
 import type { SensorMap } from "@/modules/types";
 
@@ -66,11 +67,15 @@ function frozenView(frozen: PreviewSnapshot, list: string[] | null): View {
 export function useSensors(prefixes: readonly string[] | null, quiet?: string): SensorMap {
   const signature = prefixes === null ? "*" : prefixes.join("\n");
   const frozen = useContext(FrozenSensorsContext);
+  // Only a list that names an InfoPanel RTSS or PresentMon key asks which app answers: on Rust Panel its RTSS stream opens too.
+  const old = !frozen && namesOldFpsKey(signature.split(String.fromCharCode(10)));
+  const probe = useDataSource(old);
+  const rustPanel = probe?.ok === true && probe.identity.backend === "rust-panel";
   const view = useMemo(() => {
     const list = prefixes === null ? null : signature === "" ? [] : signature.split("\n");
-    return frozen ? frozenView(frozen, list) : liveView(list && withFpsStandIns(list), quiet);
+    return frozen ? frozenView(frozen, list) : liveView(list && withFpsStandIns(list, rustPanel), quiet);
     // `signature` captures `prefixes` by value.
-  }, [signature, frozen, quiet]);
+  }, [signature, frozen, quiet, rustPanel]);
   // The server snapshot is the same map (a static render, e.g. a test, reads the current values).
   return useSyncExternalStore(view.subscribe, view.getSnapshot, view.getSnapshot);
 }

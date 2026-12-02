@@ -97,9 +97,9 @@ const GPU = String.raw`^libre:\/gpu-[a-z]+\/0\/`;
 const DISK = String.raw`^libre:\/(?:nvme|ssd|hdd)\/\d+\/`;
 const re = (s: string) => new RegExp(s, "i");
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
-/** A role's ref in every FPS plugin that reports it (`fps-sources.ts`): Rust Panel's RTSS first, then InfoPanel's, then PresentMon. */
+/** A role's ref in each RTSS plugin that reports it (`fps-sources.ts`): Rust Panel's first, then InfoPanel's. PresentMon's were never templates' (they read names). */
 const fpsRefs = (role: FpsRole): Rule[] =>
-  FPS_SOURCES.flatMap((s) => fpsKeys(s, role).map((key) => ({ ref: new RegExp(`^${escapeRe(s.ref + key.slice(s.prefix.length))}$`, "i") })));
+  FPS_SOURCES.filter((s) => s.id !== "fps-plugin").flatMap((s) => fpsKeys(s, role).map((key) => ({ ref: new RegExp(`^${escapeRe(s.ref + key.slice(s.prefix.length))}$`, "i") })));
 
 const RULES: Record<Role, readonly Rule[]> = {
   "cpu.load": [{ ref: re(CPU + "load/0$") }, { name: /\bCPU Total$/i, unit: "%" }, { name: /^Total CPU Usage$/i }, { name: /^CPU Load$/i }],
@@ -147,7 +147,7 @@ const RULES: Record<Role, readonly Rule[]> = {
   uptime: [{ ref: /^plugin:\/.+\/uptime\/formatted$/i }, { name: /^Uptime · Formatted$/i }, { name: /^(System )?Uptime$/i }],
   // InfoPanel's clock plugin; the Data API names it "Clock · Second" (the dot may arrive mangled).
   "clock.second": [{ ref: /^plugin:\/clock-plugin\/clock\/second$/i }, { name: /^Clock\W+Second$/i }],
-  // RTSS through Rust Panel's plugin, then InfoPanel's (and PresentMon's, by ref); HWiNFO's own frame readings by name.
+  // RTSS through Rust Panel's plugin, then InfoPanel's; HWiNFO's own frame readings by name.
   fps: [...fpsRefs("fps"), { name: /^RTSS\W+FPS$/i }, { name: /^RTSS\W+Frames Per Second$/i }, { name: /^Framerate( \(Presented\))?$/i }],
   "fps.low1": [...fpsRefs("low1"), { name: /^RTSS\W+1% Low FPS$/i }, { name: /^Framerate 1% Low$/i }],
   "fps.low01": [...fpsRefs("low01"), { name: /^RTSS\W+0\.1% Low FPS$/i }, { name: /^Framerate 0\.1% Low$/i }],

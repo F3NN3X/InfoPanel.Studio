@@ -119,3 +119,23 @@ describe("Frame histogram", () => {
     expect(text(draw("FrameHistogram", INFOPANEL_ONLY))).not.toContain("frames");
   });
 });
+
+describe("an idle Rust Panel RTSS beside a working InfoPanel RTSS", () => {
+  const idleRust = { [`${RP}fps`]: n(0, "FPS"), [`${RP}status`]: t("Nothing to capture"), [`${RP}window-title`]: t("") };
+
+  it("FPS Monitor draws the InfoPanel one", () => {
+    const out = text(draw("FpsMonitor", { ...idleRust, ...INFOPANEL_ONLY }));
+    expect(out).toContain("61");
+    expect(out).not.toContain("No game running");
+  });
+
+  it("the source label is the plugin that supplies the live frame rate", () => {
+    expect(text(draw("FpsMonitor", PRESENTMON_ONLY, { view: "gauge" }))).toContain("PresentMon");
+    expect(text(draw("FpsMonitor", { ...INFOPANEL_ONLY, ...PRESENTMON_ONLY }, { view: "gauge" }))).toContain("RTSS");
+  });
+
+  it("the frame histogram honours its window in per-frame mode", () => {
+    // 143 fps over a 0.1 s window is 15 frames
+    expect(text(draw("FrameHistogram", RUST_ONLY, { window: 0.1 }))).toContain("last 15 frames");
+  });
+});

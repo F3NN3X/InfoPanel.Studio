@@ -2,6 +2,7 @@
 // merged into FPS Monitor (config v19). RTSS only, as it was: Rust Panel's plugin or InfoPanel's, whichever runs.
 import { Widget, shell, fmt, useHistory, frameSample, frameBudgets, frameTimeTop, sparkY, Spark, ThresholdLine, ChartAxis, ChartYAxis, Num, type ShellProps } from "../kit";
 import { fpsReader } from "../shared/fps-data";
+import { useFrameRows } from "../shared/use-frame-rows";
 
 export interface FramePacingProps extends ShellProps {
   /** Budget lines in Hz; default = [refresh rate, 60]. */
@@ -22,9 +23,8 @@ export default function FramePacing(p: FramePacingProps) {
   const samples = p.window ?? 120;
   const sampled = useHistory(idle ? NaN : frame, samples, 1);
   // Rust Panel's RTSS reports its last frames: the graph draws those (every frame, not a second's average), else the one reading a second.
-  const frames = r.history();
-  const real = !idle && frames.length >= 30;
-  const hist = real ? frames : sampled;
+  const frames = useFrameRows(r.history(), idle, fps);
+  const hist = frames ?? sampled;
   const budgets = frameBudgets(p.budgets ?? [hz, 60]);
   // A slow frame rises, as on RTSS's own graph; the scale steps (`frameTimeTop`), so a single spike doesn't squash the line.
   const top = frameTimeTop(hist, budgets.map((b) => b.ms));
@@ -58,7 +58,7 @@ export default function FramePacing(p: FramePacingProps) {
       </>
     ),
   }));
-  const span = real ? `−${frames.length} frames` : samples >= 60 ? `−${Math.round(samples / 60)} min` : `−${samples}s`;
+  const span = frames ? `−${frames.length} frames` : samples >= 60 ? `−${Math.round(samples / 60)} min` : `−${samples}s`;
   return (
     <Widget
       {...shell(p)}

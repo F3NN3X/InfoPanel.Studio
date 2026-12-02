@@ -58,6 +58,30 @@ describe("fpsReader", () => {
     expect(r.live("low01")).toBeNaN();
   });
 
+  it("an idle Rust Panel RTSS does not hide a live InfoPanel RTSS or PresentMon", () => {
+    const idle = { [`${RP}fps`]: "0 FPS", [`${RP}status`]: "Nothing to capture", [`${RP}window-title`]: "" };
+    expect(fpsReader({ ...idle, ...INFO }).live("fps")).toBe(60);
+    expect(fpsReader({ ...idle, ...PRESENT }).label).toBe("PresentMon");
+    // nothing live: the idle card still reads its own status
+    expect(fpsReader(idle).text("status")).toBe("Nothing to capture");
+  });
+
+  it("InfoPanel's RTSS with PresentMon keeps PresentMon's 0.1% low, a reading the RTSS has no entry for", () => {
+    const r = fpsReader({ ...INFO, ...PRESENT });
+    expect(r.live("fps")).toBe(60);
+    expect(r.live("low1")).toBe(48);
+    expect(r.live("low01")).toBe(50);
+  });
+
+  it("a role the source has an entry for is never read from another plugin", () => {
+    const r = fpsReader({ ...INFO, [`${IP}1% low fps`]: "0 FPS", ...PRESENT });
+    expect(r.live("low1")).toBeNaN();
+  });
+
+  it("takes no fallback from an idle source", () => {
+    expect(fpsReader({ [`${IP}fps`]: "0 FPS", [`${PM}fps`]: "0 FPS", [`${PM}0.1% low`]: "50 FPS" }).live("low01")).toBeNaN();
+  });
+
   it("reads the PresentMon-only figures whichever plugin gives the frame rate", () => {
     expect(fpsReader({ ...INFO, ...PRESENT }).live("gpuUtil")).toBe(91);
     expect(fpsReader(INFO).live("gpuUtil")).toBeNaN();
@@ -87,6 +111,17 @@ describe("the frametime-history table", () => {
   it("reads the live shape: one frame time a line, oldest first", () => {
     expect(fpsReader(RUST).history()).toEqual([6.9, 7.01, 16.35]);
     expect(frameHistory("8.00\n16.35")).toEqual([8, 16.35]);
+  });
+
+  it("is parsed once per data object: the same reader, the same array", () => {
+    const data = { ...RUST };
+    expect(fpsReader(data)).toBe(fpsReader(data));
+    expect(fpsReader(data).history()).toBe(fpsReader(data).history());
+    expect(fpsReader(data, true)).not.toBe(fpsReader(data));
+  });
+
+  it("tolerates a unit, blank lines and a dash", () => {
+    expect(frameHistory(["16.7 ms", "", "-", " 8.3 ms "].join(String.fromCharCode(10)))).toEqual([16.7, 8.3]);
   });
 
   it("is empty for an empty table ('-'), no entry or a plugin without one", () => {
