@@ -13,8 +13,7 @@ export default defineWidget({
   render: {
     load: () => import("./Calendar"),
     toProps: (s: ModuleSettings): Partial<CalendarProps> => ({ weekStart: numberOf(oneOf(String(s.weekStart), ["0", "1"])) }),
-    // The date comes from the clock plugin, owned by Clock.
-    reads: ["plugins.clock-plugin."],
+    // The date comes from the device's own clock.
   },
   // Migrations and sample stay central (the default): no migration steps of its own today; the sample is
   // src/widgets/__fixtures__/snapshot.json, with no widget-qa demo settings. It draws without sensor keys (module.tsx

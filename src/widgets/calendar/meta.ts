@@ -12,7 +12,7 @@ export const meta: WidgetMeta = {
   minSize: [1, 1],
   blurb: "Today and a month grid",
   tags: "date month",
-  description: "Today plus a month grid, driven by the clock plugin date. Week starts Monday by default.",
+  description: "Today plus a month grid, from this device's own clock. Week starts Monday by default.",
   layouts: [
     { id: "standard", name: "Standard" },
     { id: "grid-nav", name: "Month navigator" },

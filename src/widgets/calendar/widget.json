@@ -3,7 +3,7 @@
   "id": "Calendar",
   "title": "Calendar",
   "version": "1.0.0",
-  "description": "Today plus a month grid, driven by the clock plugin date. Week starts Monday by default.",
+  "description": "Today plus a month grid, from this device's own clock. Week starts Monday by default.",
   "category": "Info",
   "tags": [
     "date",

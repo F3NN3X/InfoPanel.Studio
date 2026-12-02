@@ -7,7 +7,7 @@ export const WIDGET_FILES: Readonly<Record<string, { folder: string; files: read
   AudioMeter: { folder: "audio-meter", files: ["widget.ts", "meta.ts", "AudioMeter.tsx", "presets.ts", "widget.json", "README.md"] },
   Bluetooth: { folder: "bluetooth", files: ["widget.ts", "meta.ts", "Bluetooth.tsx", "presets.ts", "widget.json", "README.md"] },
   BottleneckLens: { folder: "bottleneck-lens", files: ["widget.ts", "meta.ts", "BottleneckLens.tsx", "widget.json", "README.md"] },
-  Calendar: { folder: "calendar", files: ["widget.ts", "meta.ts", "Calendar.tsx", "CalendarNav.tsx", "widget.json", "README.md"] },
+  Calendar: { folder: "calendar", files: ["widget.ts", "meta.ts", "Calendar.tsx", "CalendarNav.tsx", "date.ts", "widget.json", "README.md"] },
   Clock: { folder: "clock", files: ["widget.ts", "meta.ts", "Clock.tsx", "presets.ts", "widget.json", "README.md"] },
   CodingAgents: { folder: "coding-agents", files: ["widget.ts", "meta.ts", "breakdown.tsx", "cards.tsx", "CodingAgents.tsx", "history.tsx", "limits.tsx", "summary.tsx", "colours.ts", "presets.ts", "widget.json", "README.md"] },
   CoreHeatmap: { folder: "core-heatmap", files: ["widget.ts", "meta.ts", "CoreHeatmap.tsx", "widget.json", "README.md"] },

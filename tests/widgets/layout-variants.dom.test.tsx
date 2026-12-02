@@ -21,7 +21,6 @@ import { fixtureSensors } from "@/widgets/__fixtures__";
 import { toFlat } from "@/widgets/shared/data-adapter";
 
 const event = (title: string, start: Date, minutes = 60): CalendarEvent => ({ id: `${title}@${start.getTime()}`, title, start: start.getTime(), end: start.getTime() + minutes * 60_000, allDay: false });
-const DATE = { "plugins.clock-plugin.clock.day": "24", "plugins.clock-plugin.clock.month": "11", "plugins.clock-plugin.clock.year": "2026" };
 
 const box = (w: number, h: number) =>
   class {
@@ -47,7 +46,7 @@ afterEach(() => {
 
 describe("Calendar's month navigator", () => {
   it("draws six weeks, today framed, the next event's day as the slab and its date in the footer", () => {
-    const el = drawIn(300, 300, <Calendar data={DATE} lookLayout="grid-nav" />);
+    const el = drawIn(300, 300, <Calendar data={{}} lookLayout="grid-nav" />);
     const nav = el.querySelector("[data-layout=grid-nav]")!;
     expect(nav).not.toBeNull();
     expect(nav.querySelectorAll("button")).toHaveLength(2);
@@ -61,7 +60,7 @@ describe("Calendar's month navigator", () => {
   });
 
   it("keeps a narrow footer to the selected day and the event's time, not its title cut short", () => {
-    const el = drawIn(220, 220, <Calendar data={DATE} lookLayout="grid-nav" />);
+    const el = drawIn(220, 220, <Calendar data={{}} lookLayout="grid-nav" />);
     const foot = el.querySelector("[data-layout=grid-nav] [data-part=mono]")!;
     expect(foot.textContent).toBe(new Date(2026, 10, 25, 10, 0).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }));
     expect(foot.getAttribute("title")).toContain("Standup //");
@@ -69,7 +68,7 @@ describe("Calendar's month navigator", () => {
   });
 
   it("hatches Sunday's column only and strikes its days through, as the kit's calendar does", () => {
-    const el = drawIn(300, 300, <Calendar data={DATE} lookLayout="grid-nav" />);
+    const el = drawIn(300, 300, <Calendar data={{}} lookLayout="grid-nav" />);
     const rest = [...el.querySelectorAll("[data-rest]")];
     // six weeks: one rest day a week, every one a Sunday
     expect(rest).toHaveLength(6);
@@ -82,7 +81,7 @@ describe("Calendar's month navigator", () => {
 
   it("selects today, and says so, when nothing is planned; pages the month with its buttons", () => {
     mocks.extras = { ...EMPTY_EXTRAS, calendar: { configured: false, events: [] } };
-    const el = drawIn(300, 300, <Calendar data={DATE} lookLayout="grid-nav" />);
+    const el = drawIn(300, 300, <Calendar data={{}} lookLayout="grid-nav" />);
     expect(el.querySelector("[data-selected]")?.textContent).toBe("24");
     expect(el.textContent).toContain("No calendar");
     fireEvent.click(el.querySelector("button[aria-label='Next month']")!);
@@ -93,7 +92,7 @@ describe("Calendar's month navigator", () => {
   });
 
   it("is the standard calendar when no layout is named", () => {
-    const el = drawIn(300, 300, <Calendar data={DATE} />);
+    const el = drawIn(300, 300, <Calendar data={{}} />);
     expect(el.querySelector("[data-layout]")).toBeNull();
     expect(el.querySelector("[data-selected]")).toBeNull();
   });

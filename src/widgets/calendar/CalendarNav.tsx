@@ -2,12 +2,13 @@
 // month, the month in the accent over a weekday row, six weeks with the neighbouring months' days dimmed and Sunday's column hatched
 // with its days struck through (the kit's rest day),
 // today framed with a corner flag, the selected day (the next event's, else today) a solid slab, and a footer readout of the
-// selected date beside the next event. Everything comes from the clock plugin's date and the calendar links; nothing is made up.
+// selected date beside the next event. Everything comes from the device's clock (today) and the calendar links; nothing is made up.
 import { useState } from "react";
 import type { CalendarEvent } from "@/lib/extras";
 import { Widget, shell, Num, Part, TONES, type Box } from "../kit";
 import { hatch } from "../shared/layout-parts";
 import { useExtras, useNow } from "../time-hooks";
+import { todayOf } from "./date";
 import type { CalendarProps } from "./Calendar";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -52,22 +53,23 @@ function NavButton({ dir, size, onClick }: { dir: -1 | 1; size: number; onClick:
   );
 }
 
-export function CalendarNav(p: CalendarProps & { day: number; month: number; year: number; week: number }) {
+export function CalendarNav(p: CalendarProps) {
   const calendar = useExtras().calendar;
   const now = useNow(60_000);
+  const { day, month, year, week } = todayOf(now);
   const [offset, setOffset] = useState(0);
   const ws = p.weekStart ?? 1;
-  const today = new Date(p.year, p.month - 1, p.day);
-  const shown = new Date(p.year, p.month - 1 + offset, 1);
+  const today = new Date(year, month - 1, day);
+  const shown = new Date(year, month - 1 + offset, 1);
   const cells = monthCells(shown.getFullYear(), shown.getMonth(), ws);
   const { day: selected, event } = selectedDay(today, calendar.events, now);
   const marked = new Set(calendar.events.map((e) => dayKey(new Date(e.start))));
   const time = event && !event.allDay ? new Date(event.start).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : event ? "All day" : undefined;
-  const aside = event ? `${event.title} // ${time}` : `W${p.week} // ${calendar.configured ? "No events" : "No calendar"}`;
+  const aside = event ? `${event.title} // ${time}` : `W${week} // ${calendar.configured ? "No events" : "No calendar"}`;
   // a narrow footer keeps the event's time or the week alone rather than cutting the words short
-  const short = event ? time! : `W${p.week}`;
+  const short = event ? time! : `W${week}`;
   return (
-    <Widget {...shell(p)} title={p.title} showHeader={false} compact={(box) => (navFits(box) ? undefined : { label: WEEKDAYS[today.getDay()], value: p.day, sub: `${MONTHS[p.month - 1]} ${p.year}`, kind: "value" as const, icon: "calendar_today" })}>
+    <Widget {...shell(p)} title={p.title} showHeader={false} compact={(box) => (navFits(box) ? undefined : { label: WEEKDAYS[today.getDay()], value: day, sub: `${MONTHS[month - 1]} ${year}`, kind: "value" as const, icon: "calendar_today" })}>
       {({ w, h }) => {
         const title = (px: number) => (
           <div className="flex min-w-0 items-baseline justify-center gap-[0.4em] truncate font-semibold uppercase leading-none tracking-[0.06em]" style={{ fontSize: px }}>
@@ -80,7 +82,7 @@ export function CalendarNav(p: CalendarProps & { day: number; month: number; yea
           return (
             <div data-layout="grid-nav" className="flex h-full min-w-0 flex-col justify-center gap-2">
               {title(clamp(11, w * 0.09, 16))}
-              <Num className="text-center leading-none text-[color:var(--w-fg)]" style={{ fontSize: clamp(18, h * 0.35, 48) }}>{p.day}</Num>
+              <Num className="text-center leading-none text-[color:var(--w-fg)]" style={{ fontSize: clamp(18, h * 0.35, 48) }}>{day}</Num>
             </div>
           );
         const navH = Math.round(clamp(22, h * 0.13, 36));

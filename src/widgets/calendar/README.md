@@ -9,8 +9,8 @@ get a summary card (a 2x2 draws the day and the week itself).
 
 ## Data it needs
 
-The clock plugin's date, `plugins.clock-plugin.clock.day`, `month` and `year` (read, not owned: Clock owns the prefix).
-It draws without sensor keys too.
+This device's own clock (`Date`) for today, and the calendar links under Settings › Connections for the events. It
+draws without sensor keys too.
 
 ## Options
 
