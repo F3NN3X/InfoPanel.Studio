@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AudioState } from "@/lib/audio-control";
+import { EMPTY_AUDIO, type AudioState } from "@/lib/audio-control";
 import { allChannels, findChannel, iconOf, mixOf, muteAction, overridesOf, pickChannels, routeKey, volumeAction } from "@/widgets/stream-mixer/channels";
 
 const STATE: AudioState = {
@@ -13,14 +13,15 @@ const STATE: AudioState = {
     apps: [{ id: "discord.exe", name: "Discord", volume: 55, muted: false, deviceId: "o2" }],
   },
   wavelink: {
+    ...EMPTY_AUDIO.wavelink,
     status: "up",
     channels: [
-      { id: "c1", name: "Music", type: "Channel", level: 90, muted: false, mixes: [{ id: "m2", level: 10, muted: true }] },
-      { id: "c2", name: "Game", type: "Channel", level: 70, muted: false, mixes: [] },
+      { id: "c1", name: "Music", type: "Channel", level: 90, muted: false, levelDb: null, mixes: [{ id: "m2", level: 10, muted: true, levelDb: null }], apps: [] },
+      { id: "c2", name: "Game", type: "Channel", level: 70, muted: false, levelDb: null, mixes: [], apps: [] },
     ],
     mixes: [
-      { id: "m1", name: "Monitor", level: 100, muted: false },
-      { id: "m2", name: "Stream", level: 50, muted: false },
+      { id: "m1", name: "Monitor", level: 100, muted: false, levelDb: null },
+      { id: "m2", name: "Stream", level: 50, muted: false, levelDb: null },
     ],
   },
 };

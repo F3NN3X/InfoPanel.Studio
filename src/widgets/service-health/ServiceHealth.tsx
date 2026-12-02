@@ -1,4 +1,5 @@
 import type { ModuleSettings } from "@/modules/types";
+import { useAudio, type WavelinkStatus } from "@/lib/audio-control";
 import { MotionRow } from "@/looks/motion-render";
 import { bodyGap, fillRows, roomy, SummaryHero, SUMMARY_H, useFitRows, Widget, shell, get, num, has, Dot, Pill, type ShellProps } from "../kit";
 import { fpsReader } from "../shared/fps-data";
@@ -6,6 +7,9 @@ import { steamGet } from "../shared/steam-data";
 import { meta } from "./meta";
 
 export { meta };
+
+/** What the server's own Wave Link connection says: `up` as it always read, and what the two ways of not being up mean. */
+const WAVE_LINK_NOTE: Record<WavelinkStatus, string> = { up: "up", connecting: "not answering", absent: "not running" };
 
 export interface ServiceHealthProps extends ShellProps {
   look?: ModuleSettings;
@@ -24,11 +28,12 @@ export default function ServiceHealth(p: ServiceHealthProps) {
   const g = (k: string) => get(d, k);
   const anyKey = (re: RegExp) => Object.keys(d || {}).some((k) => re.test(k));
   const fps = fpsReader(d).value("fps");
+  const wavelink = useAudio().wavelink;
   const list: Service[] = [
     { label: "Data API", ok: g("system.bridge.status") === "running", note: g("system.bridge.time") },
     { label: "LibreHardwareMonitor", ok: anyKey(/^libre\./), note: "sensors" },
     { label: "RTSS", ok: fps > 0, note: fps > 0 ? "capturing" : "idle", idle: true },
-    { label: "Wave Link", ok: g("plugins.wavelink-plugin.wavelink.status") === "up", note: g("plugins.wavelink-plugin.wavelink.status") },
+    { label: "Wave Link", ok: wavelink.status === "up", note: WAVE_LINK_NOTE[wavelink.status] },
     { label: "Spotify", ok: num(g("plugins.spotify-plugin.spotify.auth-state")) === 2, note: /idle/i.test(g("plugins.spotify-plugin.spotify.current-track")) ? "idle" : "playing" },
     { label: "Media session", ok: num(g("plugins.media-plugin.media.session-state")) >= 1, note: g("plugins.media-plugin.media.current-track") ? "active" : "none" },
     { label: "Steam", ok: has(steamGet(d, "SteamAPI-Profile.player-name")), note: steamGet(d, "SteamAPI-Profile.online-status") },

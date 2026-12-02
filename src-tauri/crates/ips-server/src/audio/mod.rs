@@ -1,13 +1,17 @@
 // The audio control the Stream Mixer and the audio buttons use: this PC's Windows audio (Core Audio) and Elgato Wave Link,
-// read into one state and written by POST /api/audio/act. GET /api/audio and the SSE /events/audio carry that state; a
+// read into one state and written by POST /api/audio/act. GET /api/audio and the SSE /events/audio carry that state; Wave Link's
+// level meters, which change about 20 times a second, have their own SSE, /events/wavelink-meters (see `meters`); a
 // write is refused from other machines (unless remote editing is on) and needs the control marker header. Windows' side
 // exists on Windows only; elsewhere it reports `available: false` and its writes answer 503.
 
 pub mod act;
 #[cfg(windows)]
 mod coreaudio;
+pub mod meters;
+mod scale;
 pub mod state;
 pub mod wavelink;
+pub mod wire;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -146,6 +150,22 @@ pub fn handle_events(app: &App) -> Response<Body> {
     let rx = app.audio.listen();
     let client = app.debug.sse_open("audio");
     sse::latest_response(rx, app.shutdown.clone(), Box::new(client))
+}
+
+/// /events/wavelink-meters: every Wave Link meter as it stands now, then only the meters that changed (`{"meters":{key:{left,right,
+/// leftDb,rightDb}},"removed":[key]}`, ~20 a second; `"full":true` on the first and after a stretch the reader missed). While no
+/// stream is open the connection neither asks for nor reads meters. 429 once a client holds 16 streams or 32 are open in all.
+pub fn handle_meter_events(app: &App, req: &Req) -> Response<Body> {
+    let hub = Arc::clone(app.audio.wavelink.meters());
+    let Some((first, rx, guard)) = hub.subscribe(&req.peer) else {
+        return http::text(429, "Too many Wave Link meter streams are open.");
+    };
+    let client = app.debug.sse_open("wavelink-meters");
+    let resync = Box::new({
+        let hub = Arc::clone(&hub);
+        move || hub.snapshot()
+    });
+    sse::broadcast_response(first, rx, resync, app.shutdown.clone(), Box::new((guard, client)))
 }
 
 /// POST /api/audio/act → 204 once the write is handed on. Needs a JSON body and `X-Dashboard-Control: 1`; 403 from another

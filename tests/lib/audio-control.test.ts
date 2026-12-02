@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { audio, audioAct, audioActThrottled, EMPTY_AUDIO, parseAudio, THROTTLE_MS, type AudioAction } from "@/lib/audio-control";
+import { EMPTY_AUDIO, parseAudio, THROTTLE_MS, type AudioAction } from "@/lib/audio-control";
 
 const volume = (value: number): AudioAction => ({ target: "windows", op: "volume", kind: "app", id: "discord.exe", value });
 
@@ -14,27 +14,79 @@ describe("parseAudio", () => {
       },
       wavelink: {
         status: "up",
-        channels: [{ id: "c1", name: "Music", type: "Channel", level: 40, muted: false, mixes: [{ id: "m1", level: 20, muted: true }, { level: 1 }] }],
-        mixes: [{ id: "m1", name: "Stream", level: 100, muted: false }],
+        appVersion: "3.5.0.5259",
+        channels: [
+          {
+            id: "c1",
+            name: "Music",
+            type: "Channel",
+            level: 40,
+            muted: false,
+            levelDb: -12.5,
+            mixes: [{ id: "m1", level: 20, muted: true, levelDb: null }, { level: 1 }],
+            apps: [{ id: "a", name: "Player" }, { name: "no id" }],
+          },
+        ],
+        mixes: [{ id: "m1", name: "Stream", level: 100, muted: false, levelDb: 0 }],
+        inputDevices: [{ id: "d1", name: "Wave Mic", deviceType: "commonWave", inputs: [{ id: "i1", name: "Wave Mic", muted: true, gain: { value: 0.5, min: 0, max: 40, valueDb: 20 } }, { id: "i2", gain: "bad" }, { name: "no id" }] }, { name: "no id" }],
+        outputDevices: [{ id: "o1", name: "Speakers", deviceType: "thirdParty", outputs: [{ id: "x1", name: "Speakers", muted: false, level: 49.6, mixId: "m1" }, { id: "x2", level: null, mixId: "" }] }],
       },
     });
     expect(state.windows.outputs).toEqual([{ id: "o1", name: "Speakers", volume: 33, muted: false, default: true }]);
     expect(state.windows.inputs[0]).toMatchObject({ name: "i1", volume: 100, muted: true });
     expect(state.windows.apps[0].deviceId).toBe("o1");
-    expect(state.wavelink.channels[0].mixes).toEqual([{ id: "m1", level: 20, muted: true }]);
+    expect(state.wavelink.channels[0].mixes).toEqual([{ id: "m1", level: 20, muted: true, levelDb: null }]);
+    expect(state.wavelink.channels[0]).toMatchObject({ levelDb: -12.5, apps: [{ id: "a", name: "Player" }] });
+    expect(state.wavelink.mixes[0].levelDb).toBe(0);
     expect(state.wavelink.status).toBe("up");
+    expect(state.wavelink.appVersion).toBe("3.5.0.5259");
+  });
+
+  it("reads Wave Link's input and output devices", () => {
+    const { inputDevices, outputDevices } = parseAudio({
+      wavelink: {
+        status: "up",
+        inputDevices: [{ id: "d1", name: "Wave Mic", deviceType: "commonWave", inputs: [{ id: "i1", name: "Wave Mic", muted: true, gain: { value: 0.5, min: 0, max: 40, valueDb: 20 } }, { id: "i2", gain: "bad" }, { name: "no id" }] }, { name: "no id" }],
+        outputDevices: [{ id: "o1", name: "Speakers", deviceType: "thirdParty", outputs: [{ id: "x1", name: "Speakers", muted: false, level: 49.6, mixId: "m1" }, { id: "x2", level: null, mixId: "" }] }],
+      },
+    }).wavelink;
+    expect(inputDevices).toEqual([
+      {
+        id: "d1",
+        name: "Wave Mic",
+        deviceType: "commonWave",
+        inputs: [
+          { id: "i1", name: "Wave Mic", muted: true, gain: { value: 0.5, min: 0, max: 40, valueDb: 20 } },
+          { id: "i2", name: "i2", muted: false, gain: null },
+        ],
+      },
+    ]);
+    expect(outputDevices[0].outputs).toEqual([
+      { id: "x1", name: "Speakers", muted: false, level: 50, mixId: "m1" },
+      { id: "x2", name: "x2", muted: false, level: null, mixId: null },
+    ]);
   });
 
   it("falls back to the empty state, and to absent for an unknown status", () => {
     for (const bad of [null, undefined, 5, "x", [], {}]) expect(parseAudio(bad)).toEqual(EMPTY_AUDIO);
     expect(parseAudio({ wavelink: { status: "weird" } }).wavelink.status).toBe("absent");
+    expect(parseAudio({ wavelink: { status: "connecting" } }).wavelink.status).toBe("connecting");
+    // The status the server sent before it had a connecting state is not one any more.
+    expect(parseAudio({ wavelink: { status: "down" } }).wavelink.status).toBe("absent");
   });
 });
 
 describe("the writes", () => {
+  // The client is a singleton holding a refusal flag, an open stream and the throttle's slots: each test gets a fresh one, so
+  // the order the tests run in (the flake gate shuffles it) can't leak a refusal from one into the next.
+  let audio: typeof import("@/lib/audio-control").audio;
+  let audioAct: typeof import("@/lib/audio-control").audioAct;
+  let audioActThrottled: typeof import("@/lib/audio-control").audioActThrottled;
   const sent: AudioAction[] = [];
   let status = 204;
-  beforeEach(() => {
+  beforeEach(async () => {
+    vi.resetModules();
+    ({ audio, audioAct, audioActThrottled } = await import("@/lib/audio-control"));
     vi.useFakeTimers();
     sent.length = 0;
     status = 204;

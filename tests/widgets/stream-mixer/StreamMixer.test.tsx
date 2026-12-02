@@ -31,7 +31,7 @@ const SAMPLE: AudioState = {
     inputs: [{ id: "i1", name: "Studio mic", volume: 60, muted: false, default: true }],
     apps: [],
   },
-  wavelink: { status: "absent", channels: [], mixes: [] },
+  wavelink: EMPTY_AUDIO.wavelink,
 };
 
 beforeEach(() => {
@@ -87,7 +87,7 @@ describe("StreamMixer", () => {
   });
 
   it("has no output picker or settings button for Wave Link", () => {
-    mocks.state = { ...SAMPLE, wavelink: { status: "up", channels: [{ id: "c1", name: "Music", type: "Channel", level: 40, muted: false, mixes: [] }], mixes: [] } };
+    mocks.state = { ...SAMPLE, wavelink: { ...EMPTY_AUDIO.wavelink, status: "up", channels: [{ id: "c1", name: "Music", type: "Channel", level: 40, muted: false, levelDb: null, mixes: [], apps: [] }] } };
     render(<StreamMixer data={{}} source="wavelink" />);
     expect(screen.queryByLabelText("Output device")).toBeNull();
     expect(screen.getByText("Music")).toBeTruthy();

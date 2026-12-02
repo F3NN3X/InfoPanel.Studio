@@ -31,6 +31,7 @@ pub fn stream_for(app: &App, req: &Req) -> Option<Response<Body>> {
         "/events/control" => crate::control_store::handle_events(app, req),
         "/events/extras" => crate::extras::handle_events(app),
         "/events/audio" => crate::audio::handle_events(app),
+        "/events/wavelink-meters" => crate::audio::handle_meter_events(app, req),
         "/events/streamdeck" => crate::streamdeck::routes::handle_events(app),
         "/events/chat" => crate::twitch::routes::handle_chat_events(app),
         "/events/touch" => crate::touch_hub::handle_events(app, req),

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AudioState } from "@/lib/audio-control";
+import { EMPTY_AUDIO, type AudioState } from "@/lib/audio-control";
 
 const mocks = vi.hoisted(() => ({ state: null as AudioState | null }));
 
@@ -16,7 +16,7 @@ const AUDIO: AudioState = {
     inputs: [],
     apps: [],
   },
-  wavelink: { status: "absent", channels: [], mixes: [] },
+  wavelink: EMPTY_AUDIO.wavelink,
 };
 
 afterEach(cleanup);

@@ -1,6 +1,7 @@
 /**
  * The audio control the Stream Mixer and the audio buttons use (ips-server's audio module): this PC's Windows audio
- * and Elgato Wave Link. Kiosks and the studio read the state over one shared EventSource (`/events/audio`) and write
+ * and Elgato Wave Link (its channels, mixes and devices; the live meters come on `/events/wavelink-meters`, read by
+ * `wavelink.ts`). Kiosks and the studio read the state over one shared EventSource (`/events/audio`) and write
  * with `POST /api/audio/act`; neither is config, so none of it enters the undo history.
  */
 
@@ -36,6 +37,13 @@ export interface WavelinkRoute {
   id: string;
   level: number;
   muted: boolean;
+  /** The send's gain in dB (null: silence). */
+  levelDb: number | null;
+}
+
+export interface WavelinkApp {
+  id: string;
+  name: string;
 }
 
 export interface WavelinkChannel {
@@ -44,8 +52,11 @@ export interface WavelinkChannel {
   type: string;
   level: number;
   muted: boolean;
+  /** The fader's gain in dB (null: silence). */
+  levelDb: number | null;
   /** Its level and mute on each mix. */
   mixes: WavelinkRoute[];
+  apps: WavelinkApp[];
 }
 
 export interface WavelinkMix {
@@ -53,18 +64,69 @@ export interface WavelinkMix {
   name: string;
   level: number;
   muted: boolean;
+  /** The master's gain in dB (null: silence). */
+  levelDb: number | null;
 }
 
-export type WavelinkStatus = "absent" | "down" | "up";
+/** An input's gain as Wave Link keeps it: `value` between `min` and `max`; `valueDb` in dB (a third-party interface has none). */
+export interface WavelinkGain {
+  value: number | null;
+  min: number | null;
+  max: number | null;
+  valueDb: number | null;
+}
+
+export interface WavelinkInput {
+  id: string;
+  name: string;
+  muted: boolean;
+  gain: WavelinkGain | null;
+}
+
+export interface WavelinkInputDevice {
+  id: string;
+  name: string;
+  deviceType: string;
+  inputs: WavelinkInput[];
+}
+
+export interface WavelinkOutput {
+  id: string;
+  name: string;
+  muted: boolean;
+  /** 0-100; null when Wave Link reports none. */
+  level: number | null;
+  /** The mix it plays, null for none. */
+  mixId: string | null;
+}
+
+export interface WavelinkOutputDevice {
+  id: string;
+  name: string;
+  deviceType: string;
+  outputs: WavelinkOutput[];
+}
+
+/** `absent`: no Wave Link. `connecting`: it has a port and hasn't answered everything yet (or has stopped). `up`: read. */
+export type WavelinkStatus = "absent" | "connecting" | "up";
+
+export interface WavelinkState {
+  status: WavelinkStatus;
+  appVersion: string;
+  channels: WavelinkChannel[];
+  mixes: WavelinkMix[];
+  inputDevices: WavelinkInputDevice[];
+  outputDevices: WavelinkOutputDevice[];
+}
 
 export interface AudioState {
   windows: { available: boolean; outputs: AudioDevice[]; inputs: AudioDevice[]; apps: AudioApp[] };
-  wavelink: { status: WavelinkStatus; channels: WavelinkChannel[]; mixes: WavelinkMix[] };
+  wavelink: WavelinkState;
 }
 
 export const EMPTY_AUDIO: AudioState = {
   windows: { available: false, outputs: [], inputs: [], apps: [] },
-  wavelink: { status: "absent", channels: [], mixes: [] },
+  wavelink: { status: "absent", appVersion: "", channels: [], mixes: [], inputDevices: [], outputDevices: [] },
 };
 
 /** What `POST /api/audio/act` takes. A volume is 0-100; `muted` unset on a Windows mute toggles. */
@@ -80,6 +142,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter(isObject) : []);
 const text = (v: unknown): string => (typeof v === "string" ? v : "");
 const level = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : 0);
+const finite = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 /** Tolerant read of the server's message: a malformed entry is dropped, never thrown on. */
 export function parseAudio(raw: unknown): AudioState {
@@ -100,7 +163,8 @@ export function parseAudio(raw: unknown): AudioState {
         .map((a) => ({ id: text(a.id), name: text(a.name) || text(a.id), volume: level(a.volume), muted: a.muted === true, deviceId: text(a.deviceId) })),
     },
     wavelink: {
-      status: l.status === "up" || l.status === "down" ? l.status : "absent",
+      status: l.status === "up" || l.status === "connecting" ? l.status : "absent",
+      appVersion: text(l.appVersion),
       channels: list(l.channels)
         .filter((c) => text(c.id))
         .map((c) => ({
@@ -109,13 +173,48 @@ export function parseAudio(raw: unknown): AudioState {
           type: text(c.type),
           level: level(c.level),
           muted: c.muted === true,
+          levelDb: finite(c.levelDb),
           mixes: list(c.mixes)
             .filter((m) => text(m.id))
-            .map((m) => ({ id: text(m.id), level: level(m.level), muted: m.muted === true })),
+            .map((m) => ({ id: text(m.id), level: level(m.level), muted: m.muted === true, levelDb: finite(m.levelDb) })),
+          apps: list(c.apps)
+            .filter((a) => text(a.id))
+            .map((a) => ({ id: text(a.id), name: text(a.name) || text(a.id) })),
         })),
       mixes: list(l.mixes)
         .filter((m) => text(m.id))
-        .map((m) => ({ id: text(m.id), name: text(m.name) || text(m.id), level: level(m.level), muted: m.muted === true })),
+        .map((m) => ({ id: text(m.id), name: text(m.name) || text(m.id), level: level(m.level), muted: m.muted === true, levelDb: finite(m.levelDb) })),
+      inputDevices: list(l.inputDevices)
+        .filter((d) => text(d.id))
+        .map((d) => ({
+          id: text(d.id),
+          name: text(d.name) || text(d.id),
+          deviceType: text(d.deviceType),
+          inputs: list(d.inputs)
+            .filter((i) => text(i.id))
+            .map((i) => ({
+              id: text(i.id),
+              name: text(i.name) || text(i.id),
+              muted: i.muted === true,
+              gain: isObject(i.gain) ? { value: finite(i.gain.value), min: finite(i.gain.min), max: finite(i.gain.max), valueDb: finite(i.gain.valueDb) } : null,
+            })),
+        })),
+      outputDevices: list(l.outputDevices)
+        .filter((d) => text(d.id))
+        .map((d) => ({
+          id: text(d.id),
+          name: text(d.name) || text(d.id),
+          deviceType: text(d.deviceType),
+          outputs: list(d.outputs)
+            .filter((o) => text(o.id))
+            .map((o) => ({
+              id: text(o.id),
+              name: text(o.name) || text(o.id),
+              muted: o.muted === true,
+              level: finite(o.level) === null ? null : level(o.level),
+              mixId: text(o.mixId) || null,
+            })),
+        })),
     },
   };
 }

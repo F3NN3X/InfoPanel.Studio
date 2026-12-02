@@ -10,8 +10,9 @@ sends to the Dynamic Island.
 
 ## Data it needs
 
-The Wave Link client the dashboard server keeps (`src/lib/wavelink.ts`), not sensor keys: it draws without them and shows
-an empty state until Wave Link is connected.
+The dashboard server's own Wave Link connection (`src/lib/wavelink.ts`), with no Wave Link plugin and no sensor keys: the
+channels, mixes and devices come from its audio state and the live meters from a stream of their own, which is open only
+while a meter is on screen. It shows an empty state until Wave Link is connected.
 
 ## Options
 

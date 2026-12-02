@@ -22,7 +22,6 @@
     ]
   },
   "reads": [
-    "plugins.volume-plugin.",
-    "plugins.wavelink-plugin."
+    "plugins.volume-plugin."
   ]
 }
