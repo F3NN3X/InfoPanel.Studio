@@ -129,7 +129,10 @@ mod tests {
     #[test]
     fn a_switch_that_is_off_and_missing_keys() {
         assert_eq!(parse_config("[api]\nenabled = false\n"), Some(Api { enabled: Some(false), address: None, port: None }));
-        assert_eq!(parse_config("[api] # the Data API\naddress = '127.0.0.1'\n"), Some(Api { enabled: None, address: Some("127.0.0.1".into()), port: None }));
+        assert_eq!(
+            parse_config("[api] # the Data API\naddress = '127.0.0.1'\n"),
+            Some(Api { enabled: None, address: Some("127.0.0.1".into()), port: None })
+        );
     }
 
     #[test]
