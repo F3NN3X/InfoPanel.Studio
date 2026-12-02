@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertDialogParts } from "@/components/ui/dialog";
 import { Check, RefreshCw, X } from "lucide-react";
 import { DEFAULT_API_BASE, normalizeApiBase } from "@/lib/data-api";
+import { BACKENDS, identityLabel, presetOf } from "@/lib/data-source";
 import { appSettings, isTauri, openHelp } from "@/lib/desktop";
 import type { MonitorProfile } from "@/lib/layout";
 import { SCREEN_TEMPLATES } from "@/lib/screen-templates/catalog";
@@ -22,12 +23,13 @@ import { WindowControls } from "../window-controls";
 import { DEFAULT_SIZE, needsHardware, type FirstRunChoices, type StartChoice } from "../first-run-model";
 import { AddressBar, CheckGroup, CheckRow, KioskCard } from "./check-list";
 import {
+  backendOf,
   CHECK_IDS,
-  DEFAULT_ADDRESS,
   hostPort,
   progressLabel,
   sensorsLine,
   tally,
+  type BackendChoice,
   type CheckAction,
   type CheckId,
   type CheckResult,
@@ -83,6 +85,7 @@ export default function FirstRunPage({ rerun, dataApiUrl, windowSize, onFinish, 
   const [visited, setVisited] = useState<ReadonlySet<number>>(() => new Set(rerun ? [0, 1, 2, 3, 4] : [0]));
   const [mode, setMode] = useState<Mode>(() => (isLoopback(saved) ? "local" : "remote"));
   const [address, setAddress] = useState(saved);
+  const [backendChoice, setBackendChoice] = useState<BackendChoice>("auto");
   const remembered = useRef(isLoopback(saved) ? "" : saved);
   const [size, setSize] = useState<Size>(DEFAULT_SIZE);
   const [source, setSource] = useState<SizeSource>("preset");
@@ -104,10 +107,14 @@ export default function FirstRunPage({ rerun, dataApiUrl, windowSize, onFinish, 
     () => needsHardware(SCREEN_TEMPLATES.flatMap((t) => Object.values(t.layouts).flatMap((l) => l?.pages.flat() ?? [])).flatMap((z) => Object.values(z.roles ?? {}))),
     [],
   );
-  const checks = useChecks(probes, { mode, address, hardwareNeeded });
+  const checks = useChecks(probes, { mode, address, hardwareNeeded, backend: backendChoice });
   const { results } = checks;
   const t = tally(results);
   const local = results.installed?.local ?? null;
+  // The app checks 1 to 4 read: the one picked, else the one the run found (null until it has).
+  const backend = backendChoice === "auto" ? backendOf(results) : backendChoice;
+  const backendDefault = BACKENDS[backend ?? "infopanel"].url;
+  const identity = results.reachable?.identity;
   const canAct = isTauri() && local?.setup === true;
 
   // The checks start as the setup opens; the session's rights end when it closes.
@@ -173,15 +180,25 @@ export default function FirstRunPage({ rerun, dataApiUrl, windowSize, onFinish, 
     if (next === "remote") {
       applyAddress(remembered.current, "remote");
       setTimeout(() => addressInput.current?.focus(), 0);
-    } else applyAddress(DEFAULT_ADDRESS, "local");
+    } else applyAddress(backendDefault, "local");
+  };
+  // Picking an app moves a default address to its default; a typed one stays.
+  const switchBackend = (next: BackendChoice) => {
+    if (next === backendChoice) return;
+    clearTimeout(debounce.current);
+    setBackendChoice(next);
+    const onDefault = mode === "local" && presetOf(address) !== "custom";
+    const to = next !== "auto" && onDefault ? BACKENDS[next].url : address;
+    setAddress(to);
+    checks.run("installed", { address: to, backend: next });
   };
 
   const act = async (id: CheckId, action: CheckAction) => {
     switch (action.kind) {
       case "default":
-        return applyAddress(DEFAULT_ADDRESS, "local");
+        return applyAddress(action.address ?? backendDefault, "local");
       case "address":
-        return applyAddress(action.address ?? DEFAULT_ADDRESS, mode, "switch");
+        return applyAddress(action.address ?? backendDefault, mode, "switch");
       case "show":
       case "start":
       case "restart": {
@@ -206,8 +223,17 @@ export default function FirstRunPage({ rerun, dataApiUrl, windowSize, onFinish, 
   const kioskUrl = server ? (server.network ?? server.local) : null;
   const sensors = results.live?.sensors ?? null;
   const noHardware = results.sensors?.status === "warn";
-  const profiles = mode === "local" && local?.settings ? local.profiles : null;
-  const noProfiles = mode === "remote" ? "Studio can only read profiles on this PC" : local === null && results.installed ? "Studio reads them from its desktop app" : "InfoPanel isn’t installed here";
+  // InfoPanel's installed profiles are in its data folder: Rust Panel has none.
+  const rustPanel = backend === "rust-panel";
+  const profiles = mode === "local" && !rustPanel && local?.settings ? local.profiles : null;
+  const noProfiles =
+    mode === "remote"
+      ? "Studio can only read profiles on this PC"
+      : rustPanel
+        ? "Rust Panel has no InfoPanel profiles. Import a .infopanel file instead."
+        : local === null && results.installed
+          ? "Studio reads them from its desktop app"
+          : "InfoPanel isn’t installed here";
   const templateName = SCREEN_KIT.entries.find((e) => e.id === (pick ?? SCREEN_KIT.entries.find((x) => x.fits.includes(shapeOf(size)))?.id))?.name;
   const importCount = profiles?.length ?? 0;
   const dataSub = t.running ? `Checking… ${Math.min(t.done + 1, 8)} of 8` : !t.api ? "Without live data" : t.fails > 0 ? `${t.fails} failed` : t.warns > 0 ? `${t.warns} ${t.warns === 1 ? "warning" : "warnings"}` : "All good";
@@ -277,7 +303,7 @@ export default function FirstRunPage({ rerun, dataApiUrl, windowSize, onFinish, 
       ? {
           icon: SUMMARY_ICONS.data,
           label: "Data",
-          value: `Connected to ${where}`,
+          value: identity ? `Connected to ${identityLabel(identity)} at ${where}` : `Connected to ${where}`,
           sub: t.warns > 0 ? CHECK_IDS.filter((id) => results[id]?.status === "warn").map((id) => results[id]?.result ?? "").join(" · ") : summary ? sensorsLine(summary) : "",
           tone: t.warns > 0 ? "warn" : "ok",
           step: DATA,
@@ -313,6 +339,7 @@ export default function FirstRunPage({ rerun, dataApiUrl, windowSize, onFinish, 
       first={i === 0}
       result={results[id] ?? { status: "waiting", result: "Waiting" }}
       address={address}
+      backend={backend}
       fixed={checks.fixed.has(id)}
       elapsed={results[id]?.status === "checking" ? Math.max(0, Math.floor((now - (checks.started[id] ?? now)) / 1000)) : 0}
       narrow={narrow}
@@ -331,7 +358,7 @@ export default function FirstRunPage({ rerun, dataApiUrl, windowSize, onFinish, 
             Check your data
           </h1>
           <p className="m-0 mt-1 max-w-140 text-body leading-[1.5] text-ui-3">
-            Studio checks each link between InfoPanel and your screens, in order. Nothing here blocks you: you can carry on without live data.
+            Studio checks each link between your data source (InfoPanel or Rust Panel) and your screens, in order. Nothing here blocks you: you can carry on without live data.
           </p>
         </div>
         <span aria-live="polite" className={cn("self-center text-micro", t.running ? "text-ui-3" : t.fails > 0 ? "text-ui-danger" : t.warns > 0 ? "text-ui-warn" : "text-ui-ok")}>
@@ -345,13 +372,16 @@ export default function FirstRunPage({ rerun, dataApiUrl, windowSize, onFinish, 
         mode={mode}
         address={address}
         invalid={address.trim() !== "" && where === null}
+        backend={backendChoice}
+        onBackend={switchBackend}
+        found={identity ? `Found ${identityLabel(identity)}` : backend && results.installed?.source?.how === "guessed" ? `Nothing answered yet · checking ${BACKENDS[backend].label}` : null}
         onMode={switchMode}
         onAddress={editAddress}
-        onDefault={() => applyAddress(DEFAULT_ADDRESS, "local")}
-        isDefault={normalizeApiBase(address) === DEFAULT_ADDRESS}
+        onDefault={() => applyAddress(backendDefault, "local")}
+        isDefault={normalizeApiBase(address) === backendDefault}
         inputRef={addressInput}
       />
-      <CheckGroup title="InfoPanel" note={mode === "local" ? "On this PC" : "Checks 1 to 4 need InfoPanel on this PC"}>
+      <CheckGroup title={backend ? BACKENDS[backend].label : "Data source"} note={mode === "local" ? "On this PC" : "Checks 1 to 4 need the data source on this PC"}>
         {(["installed", "running", "version", "switch", "reachable"] as const).map(row)}
       </CheckGroup>
       <CheckGroup title="Data" note="What the templates will read">
@@ -534,7 +564,7 @@ export default function FirstRunPage({ rerun, dataApiUrl, windowSize, onFinish, 
       <div className="flex h-6.5 shrink-0 items-center gap-4 border-t border-ui-subtle px-3 text-micro text-ui-3">
         <span className="flex items-center gap-1.5" title={strip.title}>
           <span className={cn("h-1.5 w-1.5 rounded-full", apiDot)} />
-          {t.api ? `Data API · ${where}` : results.reachable && results.reachable.status !== "checking" ? "Data API · not connected" : "Data API · checking…"}
+          {t.api ? `Data API · ${identity ? `${identityLabel(identity)} · ` : ""}${where}` : results.reachable && results.reachable.status !== "checking" ? "Data API · not connected" : "Data API · checking…"}
         </span>
         <span className="flex items-center gap-1.5">
           <span className={cn("h-1.5 w-1.5 rounded-full", server?.state === "running" ? "bg-ui-ok" : "bg-ui-4")} />

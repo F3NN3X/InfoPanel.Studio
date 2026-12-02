@@ -26,7 +26,7 @@ export function GeneralSection() {
     <>
       <Group title="Startup">
         <Card>
-          <Row id="run-setup" label="Run setup" hint="Checks the link to InfoPanel and its Data API again. Your screens are kept.">
+          <Row id="run-setup" label="Run setup" hint="Checks the link to your data source (InfoPanel or Rust Panel) and its Data API again. Your screens are kept.">
             <Button onClick={() => void ipc.runSetup().catch((e) => toast(errorText(e), true))}>Run setup</Button>
           </Row>
           <SwitchRow id="start-at-login" label="Start at login" hint="Starts in the tray so the kiosk has a server after a reboot" checked={settings.startAtLogin} onChange={(v) => void save("startAtLogin", v)} />

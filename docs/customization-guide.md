@@ -1712,7 +1712,9 @@ device's editor preferences.
 The **Page font** is a look: it is in Theme › Fine-tune › Text, from the [font
 catalog](#fonts). Every widget whose **Font** is *Theme* uses it; a Font set on
 the widget, or in the global style, still wins. The **Data API URL** is in Data ›
-Connection.
+Connection: a preset (**InfoPanel (3921)**, **Rust Panel (39210)** or **Custom**),
+the host and port, and **Answered by**, which names the app that answered and its
+version.
 
 **Settings › Studio** (kept per browser, not in the config) - **Quick bar**
 shows or hides the [quick bar](#the-quick-bar) (on by default); **Inspector

@@ -16,6 +16,7 @@ mod paths;
 mod probe;
 mod refresh;
 mod release;
+mod rust_panel_local;
 mod server_log;
 mod settings;
 mod state;
@@ -201,6 +202,7 @@ pub fn run() {
             commands::open_external,
             commands::default_browser_kind,
             commands::infopanel_local,
+            commands::rust_panel_local,
             commands::infopanel_start,
             commands::infopanel_restart,
             commands::port_owner,

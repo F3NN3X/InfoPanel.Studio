@@ -20,7 +20,7 @@ export function KioskWaitingForData() {
       role="status"
       className="pointer-events-none fixed inset-0 hidden items-center justify-center p-6 text-center text-sm text-muted-foreground [.grid:empty+&]:flex"
     >
-      {show ? "Waiting for data. Check that InfoPanel and its plugins are running." : null}
+      {show ? "Waiting for data. Check that your data source (InfoPanel or Rust Panel) and its plugins are running." : null}
     </p>
   );
 }

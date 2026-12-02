@@ -12,6 +12,8 @@ import { allPlacements } from "@/lib/pages";
 /** Probes that never answer: the setup must work without any of them. */
 const hanging: Probes = {
   local: () => new Promise(() => {}),
+  rustPanel: () => new Promise(() => {}),
+  identify: () => new Promise(() => {}),
   sources: () => new Promise(() => {}),
   sensors: () => new Promise(() => {}),
   portOwner: async () => null,

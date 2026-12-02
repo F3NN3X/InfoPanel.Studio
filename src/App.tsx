@@ -985,7 +985,7 @@ export default function App({ fixture }: AppProps = {}) {
               </h1>
               {!fill && (
                 <p className="text-sm text-muted-foreground">
-                  Live data from the InfoPanel Data API
+                  Live data from the Data API (InfoPanel or Rust Panel)
                 </p>
               )}
             </div>

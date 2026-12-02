@@ -33,9 +33,10 @@ const STUDIO_PERMISSIONS: &[&str] = &[
     "allow-update-state",
     // The rail's Settings, Ctrl+, and the links to a Settings page.
     "allow-open-settings",
-    // The first-run setup's reads: InfoPanel's checks, the port's owner and the kiosk's network address. Ending its
+    // The first-run setup's reads: InfoPanel's and Rust Panel's checks, the port's owner and the kiosk's network address. Ending its
     // session only takes rights away.
     "allow-infopanel-local",
+    "allow-rust-panel-local",
     "allow-port-owner",
     "allow-list-local-addresses",
     "allow-setup-end",

@@ -1,12 +1,13 @@
 /**
- * The first-run checks' probes on this machine: InfoPanel through the desktop app's commands (none in a browser), the
- * Data API over HTTP with check 5's 5 s timeout, and Studio's own server from the shell's status (in a browser, the
+ * The first-run checks' probes on this machine: InfoPanel and Rust Panel through the desktop app's commands (none in a
+ * browser), the Data API over HTTP with check 5's 5 s timeout, and Studio's own server from the shell's status (in a browser, the
  * page's own origin: it was served from there).
  */
 import { isTauri, serverStatus } from "@/lib/desktop";
-import { infopanelLocal, localAddresses, portOwner } from "./commands";
+import { probeIdentity } from "@/lib/data-source";
+import { infopanelLocal, localAddresses, portOwner, rustPanelLocal } from "./commands";
 import type { SensorMap } from "@/modules/types";
-import type { LocalInfo, Probes, ServerInfo, SourcesAnswer } from "./checks";
+import type { LocalInfo, Probes, RustPanelInfo, ServerInfo, SourcesAnswer } from "./checks";
 import { REACH_TIMEOUT_MS } from "./checks";
 
 /** Waits `ms`; rejects when the signal aborts. */
@@ -58,6 +59,8 @@ async function server(signal: AbortSignal): Promise<ServerInfo> {
 
 export const realProbes: Probes = {
   local: async () => (isTauri() ? ((await infopanelLocal<LocalInfo>()) ?? null) : null),
+  rustPanel: async () => (isTauri() ? ((await rustPanelLocal<RustPanelInfo>()) ?? null) : null),
+  identify: (base, signal) => probeIdentity(base, { signal, timeoutMs: REACH_TIMEOUT_MS }),
   sources: async (base, signal) => {
     const start = performance.now();
     try {

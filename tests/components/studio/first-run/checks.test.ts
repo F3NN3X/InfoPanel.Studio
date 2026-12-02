@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  chooseBackend,
   liveness,
   progressLabel,
   runChecks,
@@ -11,10 +12,12 @@ import {
   type Probes,
   type Results,
   type RunInput,
+  type RustPanelInfo,
   type ServerInfo,
   type SourcesAnswer,
   type SourcesProbe,
 } from "@/components/studio/first-run/checks";
+import { identify, type IdentityProbe } from "@/lib/data-source";
 import type { SensorMap } from "@/modules/types";
 
 const entry = (type: string) => ({ id: "e", name: "e", type, key: "k" });
@@ -43,29 +46,50 @@ const snapshot = (load: number): SensorMap => ({
   "hwinfo.gpu_core_load": { value: 12, unit: "%", name: "GPU Core Load" },
 });
 
+const RUST_INDEX = { name: "Rust Panel Data API", app: "rust-panel", version: "0.3.1", endpoints: [] };
+const INFOPANEL_INDEX = { name: "InfoPanel Data API", endpoints: [] };
+const RUST_LOCAL: RustPanelInfo = {
+  configPath: "C:\\Users\\me\\AppData\\Local\\RustPanel\\config.toml",
+  config: true,
+  api: { enabled: true, address: "127.0.0.1", port: 39210 },
+  process: { pid: 5120, exe: "C:\\Program Files\\Rust Panel\\rust-panel.exe" },
+};
+
 interface Fakes {
   local?: LocalInfo | null;
+  rust?: RustPanelInfo | null;
+  /** What `GET /api` answers per address; by default InfoPanel's index wherever the sources answer. */
+  index?: Record<string, unknown>;
   sources?: SourcesProbe | ((base: string) => SourcesProbe | Promise<SourcesProbe>);
   sensors?: SensorMap[];
   owner?: string | null;
   server?: ServerInfo;
 }
 
-function fake({ local = LOCAL, sources = { ok: true, ms: 12, sources: SOURCES }, sensors = [snapshot(18), snapshot(23), snapshot(21)], owner = null, server = SERVER }: Fakes = {}) {
+function fake({ local = LOCAL, rust = null, index, sources = { ok: true, ms: 12, sources: SOURCES }, sensors = [snapshot(18), snapshot(23), snapshot(21)], owner = null, server = SERVER }: Fakes = {}) {
   const asked: string[] = [];
+  const identified: string[] = [];
   let taken = 0;
+  const sourcesAt = async (base: string) => (typeof sources === "function" ? sources(base) : sources);
   const probes: Probes = {
     local: async () => local,
+    rustPanel: async () => rust,
+    identify: async (base): Promise<IdentityProbe> => {
+      identified.push(base);
+      const answer = index ? index[base] : (await sourcesAt(base)).ok ? INFOPANEL_INDEX : undefined;
+      const id = identify(answer);
+      return id ? { ok: true, ms: 2, identity: id } : { ok: false, timedOut: false };
+    },
     sources: async (base) => {
       asked.push(base);
-      return typeof sources === "function" ? sources(base) : sources;
+      return sourcesAt(base);
     },
     sensors: async () => sensors[Math.min(taken++, sensors.length - 1)] ?? null,
     portOwner: async () => owner,
     server: async () => server,
     sleep: async () => {},
   };
-  return { probes, asked };
+  return { probes, asked, identified };
 }
 
 const LOCAL_INPUT: RunInput = { mode: "local", address: "http://127.0.0.1:3921", hardwareNeeded: true };
@@ -89,7 +113,8 @@ describe("runChecks", () => {
       "installed:checking", "installed:ok", "running:checking", "running:ok", "version:checking", "version:ok", "switch:checking", "switch:ok",
       "reachable:checking", "reachable:ok", "sensors:checking", "sensors:ok", "live:checking", "live:ok", "server:checking", "server:ok",
     ]);
-    expect(results.reachable?.result).toBe("Answered in 12 ms · 2 plugins");
+    expect(results.reachable?.result).toBe("InfoPanel answered in 12 ms · 2 plugins");
+    expect(results.installed?.source).toMatchObject({ backend: "infopanel", how: "answered" });
     expect(results.version?.result).toBe("Has the Data API");
     expect(results.installed?.details?.[2]).toEqual(["Profiles", "1 found · you can import it in Start"]);
   });
@@ -121,7 +146,7 @@ describe("runChecks", () => {
     const { results } = await run(probes, { mode: "remote", address: "http://192.168.1.40:3921", hardwareNeeded: true });
     for (const id of ["installed", "running", "version", "switch"] as const) expect(results[id]).toMatchObject({ status: "skip", result: SKIP_REMOTE });
     expect(asked).toEqual(["http://192.168.1.40:3921"]);
-    expect(results.reachable?.result).toBe("Answered from 192.168.1.40:3921 in 12 ms · 2 plugins");
+    expect(results.reachable?.result).toBe("InfoPanel answered from 192.168.1.40:3921 in 12 ms · 2 plugins");
   });
 
   it("says why another PC doesn't answer, with InfoPanel's own names", async () => {
@@ -210,6 +235,102 @@ describe("runChecks", () => {
   it("reports a server that couldn't take its port", async () => {
     const { results } = await run(fake({ server: { ...SERVER, state: "port_in_use", owner: "node.exe" } }).probes);
     expect(results.server).toMatchObject({ status: "fail", result: "Port 3922 is in use by node.exe" });
+  });
+});
+
+describe("runChecks with Rust Panel", () => {
+  const RUST_URL = "http://127.0.0.1:39210";
+  const rustInput: RunInput = { ...LOCAL_INPUT, address: RUST_URL };
+  const onlyRust = (base: string): SourcesProbe => (base === RUST_URL ? { ok: true, ms: 8, sources: SOURCES } : { ok: false, timedOut: false });
+
+  it("checks config.toml and rust-panel.exe when Rust Panel answers, and skips InfoPanel's version check", async () => {
+    const { results } = await run(fake({ local: null, rust: RUST_LOCAL, index: { [RUST_URL]: RUST_INDEX }, sources: onlyRust }).probes, rustInput);
+    expect(statuses(results)).toMatchObject({ installed: "ok", running: "ok", version: "skip", switch: "ok", reachable: "ok", sensors: "ok", live: "ok", server: "ok" });
+    expect(results.installed?.source).toMatchObject({ backend: "rust-panel", how: "answered" });
+    expect(results.installed?.result).toBe("Found · config.toml");
+    expect(results.running?.details?.[0]).toEqual(["Process", "rust-panel.exe · PID 5120"]);
+    expect(results.version?.result).toBe("Skipped: Rust Panel always has the Data API");
+    expect(results.switch).toMatchObject({ result: "On · 127.0.0.1:39210", details: [["Read from", "config.toml"], ["Address", "127.0.0.1"], ["Port", "39210"]] });
+    expect(results.reachable?.result).toBe("Rust Panel 0.3.1 answered in 8 ms · 2 plugins");
+    expect(results.reachable?.identity).toMatchObject({ backend: "rust-panel", version: "0.3.1" });
+  });
+
+  it("finds Rust Panel at its default when the address set is InfoPanel's, and offers its address", async () => {
+    const { probes, identified } = fake({ local: { ...LOCAL, settings: false, dataApi: null, process: null }, rust: RUST_LOCAL, index: { [RUST_URL]: RUST_INDEX }, sources: onlyRust });
+    const first = await run(probes);
+    expect(identified).toEqual(["http://127.0.0.1:3921", RUST_URL]);
+    expect(first.results.installed?.source?.backend).toBe("rust-panel");
+    // Rust Panel's own checks pass; only the address is wrong.
+    expect(first.results.switch).toMatchObject({ status: "warn", result: "On, at port 39210 · Studio is set to 3921" });
+    expect(first.results.reachable).toMatchObject({ status: "fail", result: "No answer at 127.0.0.1:3921 · Rust Panel 0.3.1 answers at 127.0.0.1:39210" });
+    expect(first.results.reachable?.actions?.[0]).toMatchObject({ kind: "address", address: RUST_URL });
+    const again = await run(probes, rustInput, "switch", first.results);
+    expect(statuses(again.results)).toMatchObject({ switch: "ok", reachable: "ok" });
+  });
+
+  it("fails the switch when config.toml turns the API off, with its own key names, and skips 5", async () => {
+    const rust = { ...RUST_LOCAL, api: { enabled: false, address: "127.0.0.1", port: 39210 } };
+    const { results } = await run(fake({ rust, sources: { ok: false, timedOut: false } }).probes, { ...rustInput, backend: "rust-panel" });
+    expect(results.switch).toMatchObject({ status: "fail", result: "Off · config.toml has `enabled = false`" });
+    expect(results.switch?.steps?.[1]).toBe("Under `[api]`, set `enabled = true`.");
+    expect(results.reachable?.result).toBe("Skipped: the Data API is off");
+  });
+
+  it("takes Rust Panel's defaults when config.toml leaves the keys out, or isn't there while it runs", async () => {
+    const noKeys = { ...RUST_LOCAL, api: { enabled: null, address: null, port: null } };
+    const keys = await run(fake({ rust: noKeys, sources: onlyRust }).probes, { ...rustInput, backend: "rust-panel" });
+    expect(keys.results.switch?.result).toBe("On · 127.0.0.1:39210");
+    const noFile = await run(fake({ rust: { ...RUST_LOCAL, config: false, api: null }, sources: onlyRust }).probes, { ...rustInput, backend: "rust-panel" });
+    expect(noFile.results.installed?.result).toBe("Running with its defaults · no config.toml yet");
+    expect(noFile.results.switch?.details?.[0]).toEqual(["Read from", "Rust Panel’s defaults (no config.toml)"]);
+  });
+
+  it("fails running when rust-panel.exe isn't, and says Rust Panel in what it skips", async () => {
+    const { results } = await run(fake({ rust: { ...RUST_LOCAL, process: null }, sources: { ok: false, timedOut: false } }).probes, { ...rustInput, backend: "rust-panel" });
+    expect(results.running).toMatchObject({ status: "fail", result: "Installed, but not running" });
+    expect(results.running?.actions).toBeUndefined();
+    expect(results.switch?.result).toBe("Skipped until Rust Panel is running");
+  });
+
+  it("fails installed when there's neither config.toml nor rust-panel.exe", async () => {
+    const { results } = await run(fake({ rust: { ...RUST_LOCAL, config: false, api: null, process: null }, sources: { ok: false, timedOut: false } }).probes, { ...rustInput, backend: "rust-panel" });
+    expect(results.installed).toMatchObject({ status: "fail", result: "Not found on this PC" });
+    expect(results.running?.result).toBe("Skipped: Rust Panel isn’t installed");
+  });
+
+  it("names Rust Panel in the sensors and live copy", async () => {
+    const noHw = await run(fake({ rust: RUST_LOCAL, index: { [RUST_URL]: RUST_INDEX }, sources: () => ({ ok: true, ms: 5, sources: { ...SOURCES, hardware: { hwinfo: 0, libre: 0 } } }) }).probes, rustInput);
+    expect(noHw.results.sensors?.steps?.[0]).toBe("HWiNFO must be running with Rust Panel. Follow Rust Panel’s own HWiNFO setup instructions.");
+  });
+
+  it("gives Rust Panel's own steps for another PC on its port", async () => {
+    const { results } = await run(fake({ local: null, sources: { ok: false, timedOut: true } }).probes, { mode: "remote", address: "http://192.168.1.40:39210", hardwareNeeded: true });
+    expect(results.reachable?.result).toBe("No answer from 192.168.1.40:39210 after 5 s");
+    expect(results.reachable?.steps?.[1]).toContain("`[api]`");
+  });
+
+  it("starts again from check 1 when an edited address answers as another app", async () => {
+    const both = { "http://127.0.0.1:3921": INFOPANEL_INDEX, [RUST_URL]: RUST_INDEX };
+    const sources = () => ({ ok: true, ms: 4, sources: SOURCES }) as SourcesProbe;
+    const first = await run(fake({ rust: RUST_LOCAL, index: both, sources }).probes);
+    expect(first.results.installed?.source?.backend).toBe("infopanel");
+    const again = await run(fake({ rust: RUST_LOCAL, index: both, sources }).probes, rustInput, "reachable", first.results);
+    expect(again.order[0]).toBe("installed:checking");
+    expect(again.results.installed?.source?.backend).toBe("rust-panel");
+    expect(again.results.version?.result).toBe("Skipped: Rust Panel always has the Data API");
+  });
+});
+
+describe("chooseBackend", () => {
+  const rustId = { base: "http://127.0.0.1:39210", ms: 1, identity: { backend: "rust-panel" as const, name: "Rust Panel Data API", version: "0.3.1", app: "rust-panel" } };
+  const unknown = { ...rustId, identity: { backend: null, name: "Other", version: null, app: "other" } };
+  it("takes the one chosen, then the one that answered, then the address's port, then what is on this PC", () => {
+    expect(chooseBackend("infopanel", rustId, "", null, null)).toMatchObject({ backend: "infopanel", how: "chosen" });
+    expect(chooseBackend("auto", rustId, "http://127.0.0.1:3921", LOCAL, null)).toMatchObject({ backend: "rust-panel", how: "answered" });
+    expect(chooseBackend("auto", unknown, "http://10.0.0.2:39210", LOCAL, null)).toMatchObject({ backend: "rust-panel", how: "address" });
+    expect(chooseBackend("auto", null, "http://127.0.0.1:4000", { ...LOCAL, settings: false, process: null }, RUST_LOCAL)).toMatchObject({ backend: "rust-panel", how: "guessed" });
+    expect(chooseBackend("auto", null, "http://127.0.0.1:4000", LOCAL, RUST_LOCAL)).toMatchObject({ backend: "infopanel", how: "guessed" });
+    expect(chooseBackend("auto", null, "http://127.0.0.1:4000", null, null)).toMatchObject({ backend: "infopanel", how: "guessed" });
   });
 });
 

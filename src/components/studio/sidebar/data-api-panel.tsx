@@ -8,6 +8,7 @@ import { useToast } from "@/components/ui/toast";
 import { useDataModel } from "@/lib/use-data-model";
 import { BUILD_ID } from "@/lib/buildInfo";
 import type { DashboardConfig } from "@/lib/layout";
+import { ANY_SOURCE, answeredBy, PRESETS, type Preset } from "@/lib/data-source";
 import { cn } from "@/lib/utils";
 import { buildReport } from "../explorer/report";
 import { sourceIcon } from "../explorer/source-icons";
@@ -28,7 +29,7 @@ interface DataApiPanelProps {
 
 const NOTE = {
   reconnecting: "Screens keep showing their last reading while Studio reconnects. Nothing turns red unless this lasts more than 10 s.",
-  offline: "Studio can't reach the InfoPanel Data API at this address. Check that InfoPanel is running on this PC.",
+  offline: `Studio can't reach the Data API at this address. Check that your data source (${ANY_SOURCE}) is running.`,
 } as const;
 
 const PROBE = { idle: "", testing: "Testing", ok: "Reachable", fail: "Not reachable" } as const;
@@ -52,7 +53,7 @@ export default function DataApiPanel({ status, config, onAddress, onOpenData, he
   const { dataApi, apiHealth, server, retryApi } = status;
   const { link } = apiHealth;
   const downMs = useDownMs(apiHealth);
-  const { draft, edit, probe, base, valid, commit, test } = useApiAddress(config.dataApiUrl, onAddress);
+  const { draft, edit, probe, base, valid, commit, test, preset, choosePreset, identity } = useApiAddress(config.dataApiUrl, onAddress);
   const model = useDataModel();
   const now = Date.now();
   const down = link === "reconnecting" || link === "offline";
@@ -81,6 +82,20 @@ export default function DataApiPanel({ status, config, onAddress, onOpenData, he
       </div>
       {(link === "reconnecting" || link === "offline") && <p className="mt-2.5 text-caption leading-snug text-ui-2">{NOTE[link]}</p>}
       <div className="mt-2.5">
+        <Row label="Preset">
+          <select
+            value={preset}
+            aria-label="Data source"
+            onChange={(e) => choosePreset(e.target.value as Preset)}
+            className={cn(FIELD_BOX, "-mr-1.5 h-7 border-transparent bg-transparent px-1.5 text-right font-ui hover:border-ui-control")}
+          >
+            {PRESETS.map((p) => (
+              <option key={p.value} value={p.value}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </Row>
         <Row label="Address">
           <input
             type="text"
@@ -100,6 +115,11 @@ export default function DataApiPanel({ status, config, onAddress, onOpenData, he
             Enter an http(s) URL
           </p>
         )}
+        <Row label="Answered by">
+          <span className="truncate" title="What the Data API's /api says it is">
+            {valid ? answeredBy(identity) : "–"}
+          </span>
+        </Row>
         <Row label="Latency">
           <span className={cn(link === "slow" && "text-ui-warn")}>{down || typeof dataApi.latencyMs !== "number" ? "–" : `${dataApi.latencyMs} ms`}</span>
         </Row>

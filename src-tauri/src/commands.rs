@@ -9,7 +9,7 @@ use crate::probe::{self, ProcessInfo};
 use crate::settings::{self, Settings};
 use crate::state::{lock, AppState, Phase, RunningConfig, Status};
 use crate::updater::{self, UpdateState};
-use crate::{agents, control, debug, http, infopanel_local, kiosk, studio_target, windows};
+use crate::{agents, control, debug, http, infopanel_local, kiosk, rust_panel_local, studio_target, windows};
 use serde::Serialize;
 use serde_json::Value;
 use std::time::Duration;
@@ -613,6 +613,13 @@ pub async fn infopanel_local(app: AppHandle) -> CmdResult<infopanel_local::Local
     log::debug!("ipc: infopanel_local");
     let setup = setup_open(&app);
     blocking(move || infopanel_local::Local { setup, ..infopanel_local::local() }).await
+}
+
+/// Rust Panel on this PC: its config.toml's `[api]` table and the running rust-panel.exe (read-only).
+#[tauri::command]
+pub async fn rust_panel_local() -> CmdResult<rust_panel_local::Local> {
+    log::debug!("ipc: rust_panel_local");
+    blocking(rust_panel_local::local).await
 }
 
 fn setup_open(app: &AppHandle) -> bool {

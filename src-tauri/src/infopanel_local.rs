@@ -129,7 +129,8 @@ pub fn main_process(found: &[(u32, Option<u32>)]) -> Option<u32> {
     found.iter().filter(|(_, parent)| !parent.is_some_and(ours)).map(|(pid, _)| *pid).min()
 }
 
-fn running(name: &str) -> Option<Running> {
+/// The main process with this image name (Rust Panel's check uses it too).
+pub(crate) fn running(name: &str) -> Option<Running> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
     let mut sys = System::new().ok()?;
     sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet));
