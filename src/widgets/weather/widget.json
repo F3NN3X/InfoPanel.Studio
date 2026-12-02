@@ -3,12 +3,17 @@
   "id": "Weather",
   "title": "Weather",
   "version": "1.0.0",
-  "description": "Current conditions, feels-like, wind, humidity, pressure, rain/snow and 7-day forecast (MET/Yr or OpenWeatherMap).",
+  "description": "Current conditions, feels-like, wind, humidity, pressure, rain/snow and 7-day forecast for a place you search for, from Open-Meteo or MET Norway (CC BY 4.0), chosen per place; a zone made before places still reads the Yr or OpenWeatherMap plugin.",
   "category": "Info",
   "tags": [
     "temperature",
     "rain",
-    "wind"
+    "wind",
+    "open-meteo",
+    "met",
+    "norway",
+    "yr",
+    "place"
   ],
   "view": {
     "component": "widget.ts"
@@ -25,6 +30,18 @@
   },
   "reads": [
     "plugins.yr-weather-plugin.",
-    "plugins.weather-plugin."
+    "plugins.weather-plugin.",
+    "weather.place."
+  ],
+  "settings": [
+    {
+      "id": "places",
+      "label": "places",
+      "type": "text",
+      "role": "place"
+    }
+  ],
+  "permissions": [
+    "weather"
   ]
 }

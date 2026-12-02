@@ -2,21 +2,10 @@
 // `places` setting holds, and the hours the server sent for it. Pure.
 import { get, num } from "../core/data";
 import type { Data } from "../core/types";
-import { placePrefix } from "../recipe/weather";
+import { firstPlace, placePrefix } from "../recipe/weather";
 import type { Place } from "../recipe/types";
 
-/** The first place of a `places` setting (JSON text of `{ name, lat, lon }` items), or undefined when none is a place. */
-export function firstPlace(stored: unknown): Place | undefined {
-  let list: unknown;
-  try {
-    list = typeof stored === "string" ? JSON.parse(stored) : stored;
-  } catch {
-    return undefined;
-  }
-  if (!Array.isArray(list)) return undefined;
-  const p = list.find((x): x is Place => !!x && typeof x === "object" && Number.isFinite(x.lat) && Number.isFinite(x.lon) && Math.abs(x.lat) <= 90 && Math.abs(x.lon) <= 180);
-  return p && { name: typeof p.name === "string" ? p.name : "", lat: p.lat, lon: p.lon, ...(p.provider === "met-norway" && { provider: p.provider }), ...(typeof p.timezone === "string" && { timezone: p.timezone }) };
-}
+export { firstPlace };
 
 /** One forecast hour; the temperature in °C as the server sends it. */
 export interface Hour {

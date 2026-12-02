@@ -14,9 +14,9 @@ const MIN: i64 = 60_000;
 fn forecast_body() -> String {
     json!({
         "utc_offset_seconds": 3600,
-        "current": { "temperature_2m": 3.44, "apparent_temperature": 1.2, "relative_humidity_2m": 92, "weather_code": 3, "wind_speed_10m": 2.9, "is_day": 1, "precipitation": 0.0 },
+        "current": { "temperature_2m": 3.44, "apparent_temperature": 1.2, "relative_humidity_2m": 92, "weather_code": 3, "wind_speed_10m": 2.9, "wind_direction_10m": 222, "wind_gusts_10m": 9.0, "pressure_msl": 1023.0, "cloud_cover": 87, "is_day": 1, "precipitation": 0.0 },
         "hourly": { "time": [1_794_214_800, 1_794_218_400, 1_794_222_000], "temperature_2m": [3.4, 3.6, 3.9], "weather_code": [3, 2, 61], "precipitation_probability": [0, 10, 40], "is_day": [1, 1, 0] },
-        "daily": { "time": [1_794_178_800, 1_794_265_200], "temperature_2m_max": [4.2, 3.6], "temperature_2m_min": [1.8, 2.0], "weather_code": [3, 51] }
+        "daily": { "time": [1_794_178_800, 1_794_265_200], "temperature_2m_max": [4.2, 3.6], "temperature_2m_min": [1.8, 2.0], "weather_code": [3, 51], "precipitation_sum": [4.5, 0.8] }
     })
     .to_string()
 }
@@ -125,9 +125,9 @@ fn polls_only_the_places_the_stored_placements_reference() {
         { "module": "recipe:wx", "settings": { "places": "not json" } }
     ] }], "canvas": { "items": [{ "module": "recipe:wx", "settings": { "places": [{ "name": "Brevik", "lat": 59.05, "lon": 9.7 }] } }] } });
     let ids: Vec<String> = referenced_places(&config, &recipe_of, 48).into_iter().map(|p| p.id).collect();
-    // Tokyo and Oslo from the first, Oslo (the default) from the second and the unparsable sixth, nothing from "[]", the missing
-    // recipe or the built-in, Brevik from wherever a placement sits.
-    assert_eq!(ids, ["n3568e13969", "n5991e1075", "n5905e970"]);
+    // Tokyo and Oslo from the first, Oslo (the default) from the second and the unparsable sixth, Y from the built-in Weather
+    // placement's place list, nothing from "[]" or the missing recipe, Brevik from wherever a placement sits.
+    assert_eq!(ids, ["n3568e13969", "n5991e1075", "n200e200", "n5905e970"]);
     assert_eq!(referenced_places(&config, &recipe_of, 1).len(), 1, "at most the cap");
     assert!(referenced_places(&json!({}), &recipe_of, 48).is_empty());
 }
@@ -158,6 +158,12 @@ fn reads_an_answer_as_readings() {
     assert_eq!(r["hourly.2.code"]["value"], 61.0);
     assert_eq!(r["hourly.2.condition"]["text"], "Light rain");
     assert_eq!((r["hourly.1.is_day"]["value"].as_f64(), r["hourly.2.is_day"]["value"].as_f64()), (Some(1.0), Some(0.0)));
+    assert_eq!((r["wind"]["value"].as_f64(), r["wind"]["unit"].as_str()), (Some(2.9), Some("km/h")));
+    assert_eq!((r["wind_deg"]["value"].as_f64(), r["wind_deg"]["unit"].as_str()), (Some(222.0), Some("°")));
+    assert_eq!((r["gust"]["value"].as_f64(), r["gust"]["unit"].as_str()), (Some(9.0), Some("km/h")));
+    assert_eq!((r["pressure"]["value"].as_f64(), r["pressure"]["unit"].as_str()), (Some(1023.0), Some("hPa")));
+    assert_eq!((r["clouds"]["value"].as_f64(), r["clouds"]["unit"].as_str()), (Some(87.0), Some("%")));
+    assert_eq!((r["daily.0.precip"]["value"].as_f64(), r["daily.0.precip"]["unit"].as_str()), (Some(4.5), Some("mm")));
     assert_eq!(r["hourly.0.time"]["text"], "10:00", "local time by the place's offset");
     assert_eq!(r["daily.1.condition"]["text"], "Drizzle");
     assert!(!r.contains_key("hourly.3.temp"));

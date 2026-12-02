@@ -12,22 +12,33 @@ tint itself from the condition, draw an animated background and send the conditi
 
 ## Data it needs
 
-The Yr plugin, `plugins.yr-weather-plugin.<location>.*`: `temp`, `feels_like`, `weather_icon`, `weather_desc`, `name`,
-`wind_speed`, `wind_deg`, `wind_gust`, `humidity`, `pressure`, `clouds`, `rain`, `snow`, `last_refreshed` and the
-`forecast` table (date, condition, high / low, rain, wind). The OpenWeatherMap plugin, `plugins.weather-plugin.weather.*`,
-with the same names. The Forecast view reads only the Yr `forecast` table; with Empty card on it draws (empty) once any sensor exists,
-as the Forecast widget did.
+The **Place** option names the place whose weather the widget shows: the dashboard server's weather by place,
+`weather.place.<id>.*` (`ips-server weather.rs`, streamed on `/events/weather`): `temp`, `feels`, `humidity`, `wind`,
+`wind_deg`, `gust`, `pressure`, `clouds`, `precip`, `condition`, `is_day`, `provider`, `high`, `low`, the
+`daily.<n>.{high,low,precip,condition}` rows and `status` / `age` / `updated`. The server fetches the first place of the
+widget's list from Open-Meteo or MET Norway, as the place chooses, every 15 minutes at most; the page never calls the
+provider.
+
+A zone with no place reads the plugin it did before, so old screens are unchanged: the Yr plugin,
+`plugins.yr-weather-plugin.<location>.*`: `temp`, `feels_like`, `weather_icon`, `weather_desc`, `name`, `wind_speed`,
+`wind_deg`, `wind_gust`, `humidity`, `pressure`, `clouds`, `rain`, `snow`, `last_refreshed` and the `forecast` table
+(date, condition, high / low, rain, wind); the OpenWeatherMap plugin, `plugins.weather-plugin.weather.*`, with the same
+names. A zone with a place never reads the plugin, even when both report. For a zone with no place the Forecast view
+reads the Yr `forecast` table; with Empty card on it draws (empty) once any sensor exists, as the Forecast widget did.
 
 ## Options
 
 - **Preset** (the view) and its toggles: **Stats row**, **Feels-like**, **Forecast strip**.
 - **Forecast days**: 1-7; 0 = as many as fit in the Forecast view (5 in the others).
-- **Empty card without weather data** (Forecast view): off hides the zone until the weather plugin reports; on draws the
+- **Place**: search for a place; the weather source (Open-Meteo or MET Norway) is picked beside it in the same row. The
+  first place is the one drawn. The server fetches only the places your widgets name.
+- **Empty card without weather data** (Forecast view): off hides the zone until weather readings report; on draws the
   card, empty, once any sensor does, as the Forecast widget did (config v19 turns it on for a migrated Forecast zone).
 - **Tint from conditions**, and the **Animated background** with its intensity, particles, speed, wind, lightning,
   clouds, strength and preview (not in the Forecast view).
 - **Icon set** (app icons or Meteocons) with the Meteocons style and animation.
-- **Provider** (Auto, Yr, OpenWeatherMap), **Location** (blank = the first Yr location) and the themed **Temperature** unit.
+- A zone with no place keeps the old **Provider** (Auto, Yr, OpenWeatherMap) and **Location** (blank = the first Yr
+  location) rows, which hide once a place is named. The themed **Temperature** unit.
 - **Send to island**: the conditions beside the time.
 
 ## Presets

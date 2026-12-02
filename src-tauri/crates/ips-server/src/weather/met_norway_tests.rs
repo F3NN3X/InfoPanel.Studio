@@ -15,7 +15,7 @@ const MIN: i64 = 60_000;
 const LAST_MODIFIED: &str = "Tue, 01 Dec 2026 21:30:00 GMT";
 
 fn entry(time: &str, temp: f64, one: Option<Value>, six: Option<Value>) -> Value {
-    let mut data = json!({ "instant": { "details": { "air_temperature": temp, "relative_humidity": 90.0, "wind_speed": 5.0 } } });
+    let mut data = json!({ "instant": { "details": { "air_temperature": temp, "relative_humidity": 90.0, "wind_speed": 5.0, "wind_from_direction": 180.0, "wind_speed_of_gust": 8.0, "air_pressure_at_sea_level": 1012.5, "cloud_area_fraction": 62.5 } } });
     if let Some(b) = one {
         data["next_1_hours"] = b;
     }
@@ -79,6 +79,8 @@ fn words<'a>(r: &'a Readings, key: &str) -> &'a str {
 fn reads_the_hours_the_current_conditions_and_the_symbols() {
     let r = parse(&body(), 59.91, 10.75, None).unwrap();
     assert_eq!((value(&r, "temp"), value(&r, "humidity"), value(&r, "wind"), value(&r, "precip")), (2.0, 90.0, 18.0, 0.4), "wind in km/h");
+    assert_eq!((value(&r, "wind_deg"), value(&r, "gust")), (180.0, 28.8), "wind_deg in °, the gust m/s turned km/h");
+    assert_eq!((value(&r, "pressure"), value(&r, "clouds")), (1012.5, 62.5));
     assert_eq!((value(&r, "code"), words(&r, "condition"), value(&r, "is_day")), (61.0, "Light rain", 0.0));
     assert!(!r.contains_key("feels"), "MET has no apparent temperature");
     assert_eq!((words(&r, "hourly.0.time"), words(&r, "hourly.2.time")), ("22:00", "00:00"), "local time by longitude");

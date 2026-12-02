@@ -23,9 +23,9 @@
 // about 7 200 a day at most, under the free tier's 10 000) and at most `PLACES_MAX` places are polled. A place no placement
 // references any more stops being fetched; its answer stays cached for `CACHE_KEEP` in case it comes back.
 //
-// What the kiosks get: Data API-shaped readings under `weather.place.<id>.` (`temp`, `feels`, `humidity`, `wind`, `precip`,
-// `code`, `condition`, `is_day`, `provider`, `high`, `low`, `hourly.<n>.{temp,code,condition,is_day,precip,time}` for 24 hours, `daily.<n>.{high,low,code,
-// condition}` for 7 days, and `updated`, `age` (minutes), `status` (`ok`, `stale`, `error`, `waiting`) and `error`), on
+// What the kiosks get: Data API-shaped readings under `weather.place.<id>.` (`temp`, `feels`, `humidity`, `wind`, `wind_deg`,
+// `gust`, `pressure`, `clouds`, `precip`, `code`, `condition`, `is_day`, `provider`, `high`, `low`, `hourly.<n>.{temp,code,condition,is_day,precip,time}` for 24 hours, `daily.<n>.{high,low,precip,
+// code, condition}` for 7 days, and `updated`, `age` (minutes), `status` (`ok`, `stale`, `error`, `waiting`) and `error`), on
 // `/events/weather?prefix=...`, the Data API's own stream format (a full set on connect, then the changed and removed keys), so
 // the page's sensor store reads them like any other namespace. Errors and stale data are readings too; the source never stops.
 //

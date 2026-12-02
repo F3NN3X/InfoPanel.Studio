@@ -67,7 +67,7 @@ describe("placementPrefixes", () => {
   });
 
   it("subscribes a zone to its view's own prefixes where the view has them: Weather's forecast view with Empty card on reads every stream, as the Forecast widget did", () => {
-    const weather = ["plugins.yr-weather-plugin.", "plugins.weather-plugin."];
+    const weather = ["plugins.yr-weather-plugin.", "plugins.weather-plugin.", "weather.place."];
     expect(placementPrefixes(place({ module: "Weather" }))).toEqual(weather);
     expect(placementPrefixes(place({ module: "Weather", settings: { view: "now" } }))).toEqual(weather);
     expect(placementPrefixes(place({ module: "Weather", settings: { view: "forecast" } }))).toEqual(weather);

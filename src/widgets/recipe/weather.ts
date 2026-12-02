@@ -39,6 +39,19 @@ export function placeId(lat: number, lon: number, provider?: PlaceProvider): str
 /** The prefix of a place's readings. */
 export const placePrefix = (p: Pick<Place, "lat" | "lon" | "provider">): string => `${WEATHER_PREFIX}${placeId(p.lat, p.lon, p.provider)}.`;
 
+/** The first place of a `places` setting (JSON text of `{ name, lat, lon }` items), or undefined when none is a place. */
+export function firstPlace(stored: unknown): Place | undefined {
+  let list: unknown;
+  try {
+    list = typeof stored === "string" ? JSON.parse(stored) : stored;
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(list)) return undefined;
+  const p = list.find((x): x is Place => !!x && typeof x === "object" && Number.isFinite(x.lat) && Number.isFinite(x.lon) && Math.abs(x.lat) <= 90 && Math.abs(x.lon) <= 180);
+  return p && { name: typeof p.name === "string" ? p.name : "", lat: p.lat, lon: p.lon, ...(p.provider === "met-norway" && { provider: p.provider }), ...(typeof p.timezone === "string" && { timezone: p.timezone }) };
+}
+
 /** One field set of a Repeat's item. */
 export type Item = Record<string, string | number | number[]>;
 

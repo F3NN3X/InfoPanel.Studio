@@ -211,6 +211,18 @@ pub(super) fn parse_forecast(
     if let Some(x) = cur.detail("wind_speed") {
         out.insert("wind".to_string(), reading(x * 3.6, "km/h"));
     }
+    if let Some(x) = cur.detail("wind_from_direction") {
+        out.insert("wind_deg".to_string(), reading(x, "°"));
+    }
+    if let Some(x) = cur.detail("wind_speed_of_gust") {
+        out.insert("gust".to_string(), reading(x * 3.6, "km/h"));
+    }
+    if let Some(x) = cur.detail("air_pressure_at_sea_level") {
+        out.insert("pressure".to_string(), reading(x, "hPa"));
+    }
+    if let Some(x) = cur.detail("cloud_area_fraction") {
+        out.insert("clouds".to_string(), reading(x, "%"));
+    }
     if let Some(x) = amount(cur.one) {
         out.insert("precip".to_string(), reading(x, "mm"));
     }
