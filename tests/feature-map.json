@@ -164,6 +164,7 @@
       "summary": "ips-server routing, request guard, security headers, config API and downgrade guard, debug stats, image and font proxies, static files, the HTTP suite runner.",
       "paths": [
         "src-tauri/crates/ips-server/**",
+        "src-tauri/crates/ips-server/migrations/.gitattributes",
         "tools/parity/**",
         "tools/start.mjs",
         "start-dashboard.bat",

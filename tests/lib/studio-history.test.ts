@@ -9,7 +9,7 @@ const NOW = 1_800_000_000_000;
 const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 describe("fetchHistory", () => {
-  it("asks for the keys over the last `points` seconds and keeps the values of the keys that have some", async () => {
+  it("asks for the `points` seconds before the live samples began and keeps the values of the keys that have some", async () => {
     const fetchImpl = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
       answer({ enabled: true, tier: "raw", series: { "cpu.load": [[NOW - 2000, 10], [NOW - 1000, 20]], "gpu.load": [], "fan.rpm": [[NOW - 60_000, 900, 800, 1000]] } }),
     );
@@ -21,7 +21,8 @@ describe("fetchHistory", () => {
     const url = new URL(String(fetchImpl.mock.calls[0]?.[0]), "http://x");
     expect(url.pathname).toBe("/api/history");
     expect(url.searchParams.getAll("key")).toEqual(["cpu.load", "gpu.load", "fan.rpm"]);
-    expect([url.searchParams.get("from"), url.searchParams.get("to"), url.searchParams.get("points")]).toEqual([String(NOW - 40_000), String(NOW), "40"]);
+    // The second the first live sample may come from is left out, so the past never repeats it.
+    expect([url.searchParams.get("from"), url.searchParams.get("to"), url.searchParams.get("points")]).toEqual([String(NOW - 41_000), String(NOW - 1000), "40"]);
   });
 
   it("splits more than 32 keys over requests", async () => {
@@ -62,7 +63,9 @@ describe("seeded", () => {
 
 describe("the Settings calls", () => {
   it("reads the status, or null without a server", async () => {
-    expect(await historyStatus((async () => answer({ enabled: true, bytes: 4096, keys: 3 })) as typeof fetch)).toEqual({ enabled: true, bytes: 4096, keys: 3 });
+    const keep = { raw: 6 * 3_600_000, minute: 7 * 86_400_000 };
+    expect(await historyStatus((async () => answer({ enabled: true, bytes: 4096, keys: 3, recording: 2, keep })) as typeof fetch)).toEqual({ enabled: true, bytes: 4096, keys: 3, keep });
+    expect(await historyStatus((async () => answer({ enabled: true, bytes: 1, keys: 0, keep: { raw: "x" } })) as typeof fetch)).toEqual({ enabled: true, bytes: 1, keys: 0 });
     expect(await historyStatus((async () => answer({}, 500)) as typeof fetch)).toBeNull();
   });
 

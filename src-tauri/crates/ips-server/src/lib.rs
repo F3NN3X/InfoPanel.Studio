@@ -594,6 +594,8 @@ impl Bound {
         if let Err(e) = axum::serve(self.listener, service).with_graceful_shutdown(signal).await {
             log::error!(target: "server", "server failed: {e}");
         }
+        // The last readings written, the WAL checkpointed and studio.db closed.
+        self.app.history.stop().await;
     }
 }
 

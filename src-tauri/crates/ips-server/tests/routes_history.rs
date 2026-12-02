@@ -1,7 +1,8 @@
 // Sensor history over a real socket: a server whose data folder holds a damaged studio.db and whose config draws a sparkline
-// of a Ping time, the Ping aimed at a local listener. Checks that the server starts anyway with the damaged file moved aside,
-// that the server records the key from its own Ping source and answers it on GET /api/history, that the status reports the
-// file, and that a clear needs this computer and the control write headers. Nothing here leaves this computer.
+// of a Ping time, the Ping aimed at a local listener, and references a canvas not saved yet. Checks that the server starts
+// anyway with the damaged file moved aside, that the server records the key from its own Ping source and answers it on
+// GET /api/history, that saving the canvas adds its graph's key, that the status reports the file and the tiers, and that a
+// clear needs this computer and the control write headers. Nothing here leaves this computer.
 
 use std::time::Duration;
 
@@ -24,14 +25,14 @@ fn dechunk(mut raw: &[u8]) -> Vec<u8> {
     out
 }
 
-/// The status and body of `method path` with `headers`.
-async fn send(port: u16, method: &str, path: &str, headers: &[(&str, &str)]) -> (u16, String) {
+/// The status and body of `method path` with `headers` and `body`.
+async fn send_body(port: u16, method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> (u16, String) {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
     let mut request = format!("{method} {path} HTTP/1.1\r\nConnection: close\r\nHost: 127.0.0.1:{port}\r\n");
     for (k, v) in headers {
         request.push_str(&format!("{k}: {v}\r\n"));
     }
-    request.push_str("Content-Length: 0\r\n\r\n");
+    request.push_str(&format!("Content-Length: {}\r\n\r\n{body}", body.len()));
     stream.write_all(request.as_bytes()).await.unwrap();
     let mut raw = Vec::new();
     tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut raw)).await.unwrap().unwrap();
@@ -41,6 +42,10 @@ async fn send(port: u16, method: &str, path: &str, headers: &[(&str, &str)]) -> 
     let rest = &raw[split + 4..];
     let body = if head.contains("transfer-encoding: chunked") { dechunk(rest) } else { rest.to_vec() };
     (status, String::from_utf8_lossy(&body).into_owned())
+}
+
+async fn send(port: u16, method: &str, path: &str, headers: &[(&str, &str)]) -> (u16, String) {
+    send_body(port, method, path, headers, "").await
 }
 
 async fn get_json(port: u16, path: &str) -> Value {
@@ -59,9 +64,12 @@ async fn records_a_graphed_key_answers_it_and_survives_a_damaged_file() {
     let data = dir.path().join("data");
     std::fs::create_dir_all(&data).unwrap();
     std::fs::write(data.join("studio.db"), vec![0x5au8; 4096]).unwrap();
+    let canvas =
+        json!({ "format": "infopanel-canvas", "version": 1, "items": [{ "kind": "Graph", "$": { "key": "libre.cpu.load" } }] }).to_string();
     let config = json!({ "version": 21, "profiles": [{ "id": "p", "placements": [
         { "id": "a", "module": "Ping", "settings": { "host": "127.0.0.1", "port": open, "interval": 1 } },
-        { "id": "b", "module": "panel", "panel": { "widgets": [{ "id": "w", "kind": "sparkline", "sensor": key }] } }
+        { "id": "b", "module": "panel", "panel": { "widgets": [{ "id": "w", "kind": "sparkline", "sensor": key }] } },
+        { "id": "c", "module": "infopanel", "canvasRef": ips_server::canvases::canvas_id_of(&canvas) }
     ] }] });
     std::fs::write(data.join("config.json"), config.to_string()).unwrap();
     let cfg = ServerConfig {
@@ -94,7 +102,23 @@ async fn records_a_graphed_key_answers_it_and_survives_a_damaged_file() {
         .filter(|n| n.starts_with("studio.db.corrupt-"))
         .count();
     assert_eq!(aside, 1, "the damaged file is moved aside");
-    assert_eq!(get_json(port, "/api/history/status").await["enabled"], true);
+    let status = get_json(port, "/api/history/status").await;
+    assert_eq!(status["enabled"], true);
+    assert_eq!(status["keep"], json!({ "raw": 6 * 3_600_000, "minute": 7 * 86_400_000_i64 }));
+
+    // The canvas saved after its config: its graph's key joins the ones recorded.
+    let recording = || async { get_json(port, "/api/history/status").await["recording"].as_u64().unwrap() };
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while recording().await != 1 {
+        assert!(tokio::time::Instant::now() < deadline, "the sparkline's key is never recorded");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    let headers = [("Content-Type", "application/json"), ("X-Dashboard-Canvas", "1")];
+    assert_eq!(send_body(port, "POST", "/api/canvases", &headers, &canvas).await.0, 200);
+    while recording().await != 2 {
+        assert!(tokio::time::Instant::now() < deadline, "the canvas's graph key is never recorded");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
 
     // The recorder writes every few seconds; wait for the first rows.
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;

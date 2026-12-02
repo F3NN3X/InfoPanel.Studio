@@ -1,14 +1,17 @@
 // Sensor history, recorded by the server so a graph opens with its past instead of empty: the keys the stored graphs and the
 // alert rules read (history_keys.rs), sampled once a second while they have a number, written to studio.db
-// (history_store.rs) every few seconds in one transaction, rolled up and pruned every minute.
+// (history_store.rs) every few seconds in one transaction, rolled up and pruned every minute. Sampling and writing are two
+// tasks: a slow write or a long catch-up never holds up the next second's sample.
 //
 // Where the numbers come from: the Data API's keys over one stream per key prefix (the alert engine's reader, alerts.rs
-// `sse_connect`), the server's own namespaces (`weather.`, `battery.`, `ping.`) from their sources directly. A Data API key
-// is recorded while its stream was heard from in the last `STALE`, so a stopped InfoPanel leaves a gap, not a flat line;
-// every second is recorded, a steady value too, so a flat line still draws and the roll-ups' averages stay true.
+// `sse_connect`; a prefix both read is streamed twice for now, a shared stream being the follow-up), the server's own
+// namespaces (`weather.`, `battery.`, `ping.`) from their sources directly. A Data API key is recorded while its stream was
+// heard from in the last `STALE`, so a stopped InfoPanel leaves a gap, not a flat line. A reading is written when its value
+// changed, when the key comes back after a gap, or every `FLAT_EVERY` while it holds: a read draws the held value in between,
+// and the roll-ups weigh it by how long it held.
 //
 // GET /api/history?key=&key=&from=&to=&points=  the keys' points (history_store.rs `Answer`), any device, like the readings
-// GET /api/history/status                      `{ enabled, bytes, keys }` for Settings
+// GET /api/history/status                      `{ enabled, bytes, keys, recording, keep }` for Settings
 // DELETE /api/history                          clears it: this computer only, with X-Dashboard-Control
 //
 // Without a database (db.rs could not open one) nothing is recorded and a read answers `{ enabled: false }`.
@@ -26,16 +29,16 @@ use tokio::time::{interval_at, Instant, MissedTickBehavior};
 
 use crate::alerts::{Connector, OnMessage, StreamHandle};
 use crate::history_keys::{referenced_keys, streams_of, KEYS_MAX};
-use crate::history_store::{Sample, Store, HOUR};
+use crate::history_store::{Sample, Store, FLAT_EVERY, HOUR, MINUTE_KEEP, RAW_KEEP, SPAN_MAX};
 use crate::http::{self, Req};
 use crate::request_guard::control_write_refusal;
 use crate::weather::Readings;
 use crate::{supervisor, App};
 
 const TICK: Duration = Duration::from_secs(1);
-/// Ticks between writes, and between roll-ups.
-const FLUSH_EVERY: u64 = 5;
-const MAINTAIN_EVERY: u64 = 60;
+/// How often the writer runs, and every how many runs it rolls up and prunes.
+const WRITE_EVERY: Duration = Duration::from_secs(5);
+const MAINTAIN_EVERY: u64 = 12;
 /// How long a Data API stream may stay silent before its keys stop being recorded (ms).
 const STALE: i64 = 10_000;
 const POINTS_DEFAULT: i64 = 120;
@@ -67,13 +70,15 @@ struct Inner {
     /// When each stream last sent anything.
     heard: HashMap<String, i64>,
     streams: Vec<(String, StreamHandle)>,
+    /// Each key's last reading taken (its time and value), while it has one.
+    last: HashMap<String, (i64, f64)>,
     pending: Vec<Sample>,
 }
 
 pub struct History {
     store: Option<Store>,
     options: Options,
-    /// The keys are read again on the next tick (a config save).
+    /// The keys are read again on the next tick (a config or canvas save, or a config that could not be read).
     dirty: AtomicBool,
     me: Weak<History>,
     inner: Mutex<Inner>,
@@ -97,7 +102,7 @@ impl History {
         self.store.is_some()
     }
 
-    /// The config was saved: read the keys again on the next tick.
+    /// The config or a canvas was saved: read the keys again on the next tick.
     pub fn reconfigure(&self) {
         self.dirty.store(true, Ordering::SeqCst);
     }
@@ -107,15 +112,20 @@ impl History {
         lock(&self.inner).keys.clone()
     }
 
-    /// Reads the keys from the config and opens the streams they need, closing the rest; only changed streams reconnect.
+    /// Reads the keys from the config and opens the streams they need, closing the rest; only changed streams reconnect. A
+    /// config that can't be read (mid-write, say) keeps the keys as they are and is read again on the next tick.
     fn refresh(&self) {
-        let config = (self.options.read_config)().unwrap_or(Value::Null);
+        let Some(config) = (self.options.read_config)() else {
+            self.dirty.store(true, Ordering::SeqCst);
+            return;
+        };
         let keys = referenced_keys(&config, &*self.options.canvas_of, KEYS_MAX);
         let stream_of: HashMap<String, String> = streams_of(&config, &keys).into_iter().collect();
         let mut inner = lock(&self.inner);
         inner.streams.retain(|(url, _)| stream_of.values().any(|u| u == url));
         inner.latest.retain(|key, _| stream_of.contains_key(key));
         inner.heard.retain(|url, _| stream_of.values().any(|u| u == url));
+        inner.last.retain(|key, _| keys.contains(key));
         let mut wanted: Vec<&String> = stream_of.values().collect();
         wanted.sort();
         wanted.dedup();
@@ -156,26 +166,37 @@ impl History {
         }
     }
 
-    /// One reading of every key that has a number now, kept for the next write.
+    /// One reading of every key that has a number now, kept for the next write when it changed, came back, or is due again.
     pub fn sample(&self, now: i64) {
         let own: Vec<(&str, Arc<Readings>)> = self.options.sources.iter().map(|(ns, read)| (*ns, read())).collect();
-        let mut inner = lock(&self.inner);
-        let taken: Vec<Sample> = inner
+        let mut guard = lock(&self.inner);
+        let inner = &mut *guard;
+        let readings: Vec<(String, Option<f64>)> = inner
             .keys
             .iter()
-            .filter_map(|key| {
+            .map(|key| {
                 let value = match own.iter().find(|(ns, _)| key.starts_with(ns)) {
                     Some((_, readings)) => readings.get(key).and_then(number),
-                    None => {
-                        let url = inner.stream_of.get(key)?;
+                    None => inner.stream_of.get(key).and_then(|url| {
                         let fresh = inner.heard.get(url).is_some_and(|at| now - at <= STALE);
                         inner.latest.get(key).copied().filter(|_| fresh)
-                    }
-                }?;
-                Some(Sample { key: key.clone(), ts: now, value })
+                    }),
+                };
+                (key.clone(), value)
             })
             .collect();
-        inner.pending.extend(taken);
+        for (key, value) in readings {
+            let Some(value) = value else {
+                // Gone: its next reading is written whatever it is.
+                inner.last.remove(&key);
+                continue;
+            };
+            let due = inner.last.get(&key).is_none_or(|&(at, was)| was != value || now - at >= FLAT_EVERY);
+            if due {
+                inner.last.insert(key.clone(), (now, value));
+                inner.pending.push(Sample { key, ts: now, value });
+            }
+        }
     }
 
     /// The readings taken since the last write.
@@ -183,52 +204,88 @@ impl History {
         lock(&self.inner).pending.clone()
     }
 
-    /// Writes the readings taken; a failed write drops them (logged), so nothing piles up while the file is unwritable.
+    /// Writes the readings taken, taken under the writer's lock so a clear can't fall between. A failed write drops them
+    /// (logged), so nothing piles up while the file is unwritable.
     pub async fn flush(&self) {
-        let batch = std::mem::take(&mut lock(&self.inner).pending);
-        if let (Some(store), false) = (&self.store, batch.is_empty()) {
-            if let Err(e) = store.insert(&batch).await {
-                log::error!(target: "server", "history: {} readings not written: {e}", batch.len());
-            }
+        let Some(store) = &self.store else {
+            lock(&self.inner).pending.clear();
+            return;
+        };
+        let now = (self.options.now)();
+        if let Err(e) = store.write(now, || std::mem::take(&mut lock(&self.inner).pending)).await {
+            log::error!(target: "server", "history: readings not written: {e}");
         }
     }
 
-    /// One second of the recorder; `n` counts the ticks.
-    pub async fn tick(&self, n: u64) {
+    /// Deletes every reading, with what was taken and not written yet.
+    pub async fn clear(&self) -> Result<(), sqlx::Error> {
+        let Some(store) = &self.store else { return Ok(()) };
+        store
+            .clear(|| {
+                let mut inner = lock(&self.inner);
+                inner.pending.clear();
+                inner.last.clear();
+            })
+            .await
+    }
+
+    /// One second of the sampler.
+    pub fn sample_tick(&self) {
         if self.dirty.swap(false, Ordering::SeqCst) {
             self.refresh();
         }
-        let now = (self.options.now)();
-        self.sample(now);
-        if n.is_multiple_of(FLUSH_EVERY) || n.is_multiple_of(MAINTAIN_EVERY) {
-            self.flush().await;
-        }
+        self.sample((self.options.now)());
+    }
+
+    /// One run of the writer; `n` counts the runs. The roll-up goes after the write, so it sees every reading before its time.
+    pub async fn write_tick(&self, n: u64) {
+        self.flush().await;
         if let (Some(store), true) = (&self.store, n.is_multiple_of(MAINTAIN_EVERY)) {
-            if let Err(e) = store.maintain(now).await {
+            if let Err(e) = store.maintain((self.options.now)()).await {
                 log::error!(target: "server", "history: the roll-up failed: {e}");
             }
         }
     }
 
-    /// The recorder, until `shutdown`; nothing without a database.
+    /// The sampler and the writer, until `shutdown`; nothing without a database.
     pub fn start(self: &Arc<Self>, shutdown: &watch::Receiver<bool>) {
         if !self.enabled() {
             return;
         }
         let history = Arc::clone(self);
-        supervisor::spawn("history recorder", shutdown.clone(), move || {
+        supervisor::spawn("history sampler", shutdown.clone(), move || {
             let history = Arc::clone(&history);
             async move {
                 let mut ticks = interval_at(Instant::now() + TICK, TICK);
                 ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
+                loop {
+                    ticks.tick().await;
+                    history.sample_tick();
+                }
+            }
+        });
+        let history = Arc::clone(self);
+        supervisor::spawn("history writer", shutdown.clone(), move || {
+            let history = Arc::clone(&history);
+            async move {
+                let mut ticks = interval_at(Instant::now() + WRITE_EVERY, WRITE_EVERY);
+                ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
                 let mut n: u64 = 0;
                 loop {
                     ticks.tick().await;
                     n += 1;
-                    history.tick(n).await;
+                    history.write_tick(n).await;
                 }
             }
         });
+    }
+
+    /// The server is stopping: what was taken is written, the WAL checkpointed and the file closed.
+    pub async fn stop(&self) {
+        self.flush().await;
+        if let Some(store) = &self.store {
+            store.db().close().await;
+        }
     }
 }
 
@@ -244,7 +301,8 @@ pub struct ReadQuery {
 }
 
 /// A read's query (`?key=&key=&from=&to=&points=`, times in epoch ms): 1 to 32 keys, `to` now and `from` an hour before it
-/// unless given, `from` before `to`, `points` 120 unless given, at most 4096.
+/// unless given, `from` before `to` and at most `SPAN_MAX` before it (an earlier one is moved up), `points` 120 unless given,
+/// 1 to 4096.
 pub fn parse_read(search: &str, now: i64) -> Result<ReadQuery, &'static str> {
     let pairs: Vec<(String, String)> =
         url::form_urlencoded::parse(search.trim_start_matches('?').as_bytes()).map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
@@ -265,10 +323,11 @@ pub fn parse_read(search: &str, now: i64) -> Result<ReadQuery, &'static str> {
         }
     };
     let to = int("to")?.unwrap_or(now);
-    let from = int("from")?.unwrap_or(to - HOUR);
+    let from = int("from")?.unwrap_or(to.saturating_sub(HOUR));
     if from >= to {
         return Err("from is before to");
     }
+    let from = from.max(to.saturating_sub(SPAN_MAX));
     let points = int("points")?.unwrap_or(POINTS_DEFAULT).clamp(1, POINTS_MAX);
     Ok(ReadQuery { keys, from, to, points })
 }
@@ -292,12 +351,15 @@ async fn read(app: &App, search: &str) -> Response<Body> {
     }
 }
 
+/// What Settings shows: the file's size, the keys with readings and those recorded now, and how long each tier keeps them.
 async fn status(app: &App) -> Response<Body> {
+    let keep = json!({ "raw": RAW_KEEP, "minute": MINUTE_KEEP });
     let Some(store) = &app.history.store else {
-        return http::json(200, &json!({ "enabled": false, "bytes": 0, "keys": 0 }));
+        return http::json(200, &json!({ "enabled": false, "bytes": 0, "keys": 0, "recording": 0, "keep": keep }));
     };
     let keys = store.key_count().await.unwrap_or(0);
-    http::json(200, &json!({ "enabled": true, "bytes": store.db().size(), "keys": keys }))
+    let recording = app.history.keys().len();
+    http::json(200, &json!({ "enabled": true, "bytes": store.db().size(), "keys": keys, "recording": recording, "keep": keep }))
 }
 
 /// Why a clear is refused: from another computer, or without the control write headers.
@@ -313,9 +375,12 @@ async fn clear(app: &App) -> Response<Body> {
     let Some(store) = &app.history.store else {
         return http::text(503, "there is no history database");
     };
-    lock(&app.history.inner).pending.clear();
-    match store.clear().await {
-        Ok(()) => http::json(200, &json!({ "enabled": true, "bytes": store.db().size(), "keys": 0 })),
+    match app.history.clear().await {
+        Ok(()) => {
+            let keep = json!({ "raw": RAW_KEEP, "minute": MINUTE_KEEP });
+            let recording = app.history.keys().len();
+            http::json(200, &json!({ "enabled": true, "bytes": store.db().size(), "keys": 0, "recording": recording, "keep": keep }))
+        }
         Err(e) => {
             log::error!(target: "server", "history: clearing failed: {e}");
             http::text(500, "the history could not be cleared")
@@ -340,6 +405,7 @@ pub async fn handle(app: &App, req: Req) -> std::io::Result<Response<Body>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::Db;
     use std::sync::atomic::AtomicI64;
 
     struct Fake {
@@ -348,12 +414,12 @@ mod tests {
         clock: Arc<AtomicI64>,
     }
 
-    fn fake(read_config: impl Fn() -> Option<Value> + Send + Sync + 'static, ping: Readings) -> Fake {
+    fn fake_with(store: Option<Store>, read_config: impl Fn() -> Option<Value> + Send + Sync + 'static, ping: Readings) -> Fake {
         let opened = Arc::new(Mutex::new(Vec::new()));
         let clock = Arc::new(AtomicI64::new(1_000_000));
         let ping = Arc::new(ping);
         let history = History::new(
-            None,
+            store,
             Options {
                 read_config: Box::new(read_config),
                 canvas_of: Box::new(|_| None),
@@ -374,40 +440,59 @@ mod tests {
         Fake { history, opened, clock }
     }
 
+    fn fake(read_config: impl Fn() -> Option<Value> + Send + Sync + 'static, ping: Readings) -> Fake {
+        fake_with(None, read_config, ping)
+    }
+
     fn values(samples: &[Sample]) -> Vec<(&str, f64)> {
         samples.iter().map(|s| (s.key.as_str(), s.value)).collect()
     }
 
+    fn sparklines(keys: &[&str]) -> Value {
+        let widgets: Vec<Value> = keys.iter().map(|k| json!({ "kind": "sparkline", "sensor": k })).collect();
+        json!({ "profiles": [{ "placements": [{ "panel": { "widgets": widgets } }] }] })
+    }
+
     #[tokio::test]
-    async fn the_recorder_samples_its_keys_while_their_source_is_live() {
-        let config = json!({ "profiles": [{ "placements": [{ "panel": { "widgets": [
-            { "kind": "sparkline", "sensor": "gpu.load" },
-            { "kind": "sparkline", "sensor": "gpu.name" },
-            { "kind": "sparkline", "sensor": "ping.host.ms" },
-        ] } }] }] });
+    async fn the_recorder_takes_a_reading_when_it_changes_comes_back_or_is_due() {
+        let config = sparklines(&["gpu.load", "gpu.name", "ping.host.ms"]);
         let ping = Readings::from([("ping.host.ms".to_string(), json!({ "value": 12.5, "unit": "ms" }))]);
         let f = fake(move || Some(config.clone()), ping);
-        f.history.tick(1).await;
-        assert_eq!(*lock(&f.opened), ["http://127.0.0.1:3921/events?prefix=gpu.&interval=1000"], "one stream, none for ping.");
-        assert_eq!(values(&f.history.pending()), [("ping.host.ms", 12.5)], "no Data API number yet");
-
+        let t0 = f.clock.load(Ordering::SeqCst);
+        let at = |t: i64| f.clock.store(t, Ordering::SeqCst);
         let url = "http://127.0.0.1:3921/events?prefix=gpu.&interval=1000";
+        f.history.sample_tick();
+        assert_eq!(*lock(&f.opened), [url], "one stream, none for ping.");
+        assert_eq!(values(&f.history.pending()), [("ping.host.ms", 12.5)], "no Data API number yet");
+        f.history.flush().await;
+
         f.history
             .feed(url, &json!({ "sensors": { "gpu.load": { "value": 40 }, "gpu.name": { "text": "RTX" }, "gpu.temp": { "value": 60 } } }));
+        f.history.sample(t0 + 1000);
+        // A value that holds is not taken again until it is due; a changed one is taken at once.
+        f.history.sample(t0 + 2000);
+        at(t0 + 2500);
+        f.history.feed(url, &json!({ "sensors": { "gpu.load": { "value": 41 } } }));
+        f.history.sample(t0 + 3000);
+        assert_eq!(values(&f.history.pending()), [("gpu.load", 40.0), ("gpu.load", 41.0)]);
         f.history.flush().await;
-        f.history.sample(f.clock.load(Ordering::SeqCst));
-        // A steady value is taken every second: the graph's flat line.
-        f.history.sample(f.clock.load(Ordering::SeqCst) + 1000);
-        assert_eq!(values(&f.history.pending()), [("gpu.load", 40.0), ("ping.host.ms", 12.5), ("gpu.load", 40.0), ("ping.host.ms", 12.5)]);
+        at(t0 + FLAT_EVERY);
+        f.history.feed(url, &json!({ "sensors": {} }));
+        f.history.sample(t0 + FLAT_EVERY);
+        assert_eq!(values(&f.history.pending()), [("ping.host.ms", 12.5)], "the ping held 30 s, the load 27 s");
+        f.history.flush().await;
 
-        // A stream silent past STALE stops its keys; a removed key stops at once.
-        f.history.flush().await;
-        f.history.sample(f.clock.load(Ordering::SeqCst) + STALE + 1);
-        assert_eq!(values(&f.history.pending()), [("ping.host.ms", 12.5)]);
+        // A stream silent past STALE stops its keys; when it speaks again the held value is taken at once.
+        f.history.sample(t0 + FLAT_EVERY + STALE + 1);
+        assert!(f.history.pending().is_empty());
+        at(t0 + FLAT_EVERY + STALE + 2);
+        f.history.feed(url, &json!({ "sensors": {} }));
+        f.history.sample(t0 + FLAT_EVERY + STALE + 2);
+        assert_eq!(values(&f.history.pending()), [("gpu.load", 41.0)]);
         f.history.flush().await;
         f.history.feed(url, &json!({ "sensors": {}, "removed": ["gpu.load"] }));
-        f.history.sample(f.clock.load(Ordering::SeqCst));
-        assert_eq!(values(&f.history.pending()), [("ping.host.ms", 12.5)]);
+        f.history.sample(t0 + FLAT_EVERY + STALE + 3);
+        assert!(f.history.pending().is_empty());
     }
 
     #[tokio::test]
@@ -418,15 +503,15 @@ mod tests {
             let config = Arc::clone(&config);
             fake(move || Some(lock(&config).clone()), Readings::new())
         };
-        f.history.tick(1).await;
-        f.history.tick(2).await;
+        f.history.sample_tick();
+        f.history.sample_tick();
         assert_eq!(lock(&f.opened).len(), 1, "no save, no new stream");
         *lock(&config) = json!({ "alerts": { "rules": [
             { "id": "a", "source": { "kind": "sensor", "key": "cpu.temp" } },
             { "id": "b", "source": { "kind": "sensor", "key": "libre.fan" } },
         ] } });
         f.history.reconfigure();
-        f.history.tick(3).await;
+        f.history.sample_tick();
         assert_eq!(f.history.keys(), ["cpu.temp", "libre.fan"]);
         assert_eq!(
             *lock(&f.opened),
@@ -434,18 +519,84 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn a_config_that_cannot_be_read_keeps_the_keys_and_is_read_again() {
+        let config = Arc::new(Mutex::new(Some(sparklines(&["gpu.load"]))));
+        let f = {
+            let config = Arc::clone(&config);
+            fake(move || lock(&config).clone(), Readings::new())
+        };
+        f.history.sample_tick();
+        assert_eq!(f.history.keys(), ["gpu.load"]);
+        // Mid-write: unreadable. The keys stay, and every tick tries again until it reads.
+        *lock(&config) = None;
+        f.history.reconfigure();
+        f.history.sample_tick();
+        f.history.sample_tick();
+        assert_eq!(f.history.keys(), ["gpu.load"]);
+        assert_eq!(lock(&f.opened).len(), 1, "its stream stays open");
+        *lock(&config) = Some(sparklines(&["gpu.load", "cpu.load"]));
+        f.history.sample_tick();
+        assert_eq!(f.history.keys(), ["gpu.load", "cpu.load"]);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_clear_racing_a_flush_never_leaves_a_reading_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(Arc::new(Db::open(dir.path()).await.unwrap()));
+        let ping = Readings::from([("ping.host.ms".to_string(), json!({ "value": 1 }))]);
+        let f = fake_with(Some(store), || Some(sparklines(&["ping.host.ms"])), ping);
+        f.history.sample_tick();
+        for round in 0..30 {
+            f.history.sample(1_000_000 + (round + 1) * FLAT_EVERY);
+            let (flusher, clearer) = (Arc::clone(&f.history), Arc::clone(&f.history));
+            let flush = tokio::spawn(async move { flusher.flush().await });
+            let clear = tokio::spawn(async move { clearer.clear().await.unwrap() });
+            let _ = tokio::join!(flush, clear);
+            // Either order is fine; a reading the clear came after must not survive it.
+            let store = f.history.store.as_ref().unwrap();
+            let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM history_raw").fetch_one(store.db().pool()).await.unwrap();
+            let pending = f.history.pending().len() as i64;
+            assert_eq!((rows, pending), (0, 0), "round {round}");
+            f.history.clear().await.unwrap();
+        }
+    }
+
     #[test]
-    fn a_read_query_takes_its_keys_and_span_with_defaults() {
+    fn a_read_query_takes_its_keys_and_span_with_defaults_and_clamps() {
         let now = 10 * HOUR;
         assert_eq!(
             parse_read("?key=a.b&key=c&key=a.b&key=%20", now),
             Ok(ReadQuery { keys: vec!["a.b".into(), "c".into()], from: 9 * HOUR, to: now, points: 120 })
         );
         assert_eq!(parse_read("key=a&from=5&to=9&points=99999", now).map(|q| (q.from, q.to, q.points)), Ok((5, 9, 4096)));
+        assert_eq!(parse_read("key=a&points=-5", now).map(|q| q.points), Ok(1));
         assert!(parse_read("from=1", now).is_err());
         assert!(parse_read("key=a&from=9&to=9", now).is_err());
         assert!(parse_read("key=a&points=lots", now).is_err());
+        assert!(parse_read("key=a&to=99999999999999999999", now).is_err(), "past i64: not a whole number we take");
         let many: String = (0..33).map(|i| format!("key=k{i}&")).collect();
         assert!(parse_read(&many, now).is_err());
+        // The extremes: the span is cut to SPAN_MAX, nothing overflows.
+        let (min, max) = (i64::MIN, i64::MAX);
+        assert_eq!(parse_read(&format!("key=a&from={min}&to={max}"), now).map(|q| (q.from, q.to)), Ok((max - SPAN_MAX, max)));
+        assert_eq!(parse_read(&format!("key=a&to={min}"), now), Err("from is before to"));
+        assert_eq!(parse_read(&format!("key=a&from={min}&to={}", min + 1), now).map(|q| q.from), Ok(min));
+    }
+
+    #[tokio::test]
+    async fn a_read_at_the_extremes_answers_without_panicking() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(Arc::new(Db::open(dir.path()).await.unwrap()));
+        store.insert(&[Sample { key: "a".into(), ts: 5_000, value: 1.0 }]).await.unwrap();
+        for (search, now) in [
+            (format!("key=a&from={}&to={}&points=4096", i64::MIN, i64::MAX), i64::MAX),
+            (format!("key=a&from={}&to={}", i64::MIN, i64::MIN + 1), i64::MIN),
+            (format!("key=a&from={}&to={}&points=1", i64::MAX - 1, i64::MAX), 0),
+            ("key=a&from=0&to=10000&points=4096".to_string(), 10_000),
+        ] {
+            let q = parse_read(&search, now).unwrap();
+            assert!(store.read(&q.keys, q.from, q.to, q.points, now).await.is_ok(), "{search}");
+        }
     }
 }

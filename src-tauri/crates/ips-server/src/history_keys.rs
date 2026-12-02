@@ -1,8 +1,8 @@
 // Which keys the sensor history records (history.rs): only what something reads back. That is the keys the stored graphs
-// draw, wherever they sit in the config: a panel's sparkline (`kind: "sparkline"`, its `sensor`) and an InfoPanel item that
-// keeps a history (`Graph`, `Bar`, `Donut`, the import's key under `$.key`, as src/lib/infopanel/canvas.ts records them), in
-// the config or in a canvas file it references (`canvasRef`, canvases.rs); and the keys the alert rules watch. Read again after
-// every config save.
+// draw, wherever they sit in the config: a panel's sparkline (`kind: "sparkline"`, its `sensor`) and an InfoPanel Graph item
+// (the import's key under `$.key`), in the config or in a canvas file it references (`canvasRef`, canvases.rs); and the keys
+// the alert rules watch. Bars and donuts keep a history in the page too (canvas.ts), but only for their auto range, and they
+// start from the live values as InfoPanel does, so nothing is recorded for them. Read again after every config or canvas save.
 //
 // The keys of the server's own namespaces are read from their sources here; the rest come from the Data API, one stream per
 // key prefix as the alert engine opens them (alerts.rs `stream_urls`).
@@ -16,8 +16,8 @@ use crate::alerts_rules::{get, keys_of, prefix_of, NOTIFICATION_KEY};
 pub const KEYS_MAX: usize = 256;
 /// The namespaces this server publishes itself (src/lib/sensor-store.ts `SERVER_NS`).
 pub const SERVER_NAMESPACES: [&str; 3] = [crate::weather::NAMESPACE, crate::devices::NAMESPACE, crate::ping::NAMESPACE];
-/// The InfoPanel item kinds that keep a history per key (canvas.ts `HISTORY_KINDS`).
-const HISTORY_ITEMS: [&str; 3] = ["Graph", "Bar", "Donut"];
+/// The InfoPanel item kinds whose history is seeded from the server (CanvasZone.tsx).
+const HISTORY_ITEMS: [&str; 1] = ["Graph"];
 
 fn text(v: Option<&Value>) -> Option<&str> {
     v.and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
@@ -140,7 +140,7 @@ mod tests {
     #[test]
     fn the_keys_are_the_graphs_and_the_alert_rules_once_each() {
         let keys = referenced_keys(&config(), &canvas_of, KEYS_MAX);
-        assert_eq!(keys, ["gpu.load", "ping.host-1.ms", "libre.cpu.clock", "battery.mouse.percent", "cpu.temp"]);
+        assert_eq!(keys, ["gpu.load", "ping.host-1.ms", "libre.cpu.clock", "cpu.temp"], "no key for a donut");
         assert_eq!(referenced_keys(&config(), &canvas_of, 2), ["gpu.load", "ping.host-1.ms"]);
         assert!(referenced_keys(
             &json!({ "alerts": { "enabled": false, "rules": [{ "source": { "kind": "sensor", "key": "x.y" } }] } }),

@@ -5,13 +5,21 @@ import { useStore } from "../store";
 import { Button } from "@/components/ui/button";
 import { Card, Group, Row } from "../ui";
 
-/** What the row says of the server's sensor history: its size and what it keeps, or why there is none. */
-function hintOf(status: HistoryStatus | null | undefined): string {
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+const count = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+/** A tier's keep as the server says it: whole days, else hours. */
+const span = (ms: number) => (ms % DAY_MS === 0 ? count(ms / DAY_MS, "day") : count(Math.round(ms / HOUR_MS), "hour"));
+
+/** What the row says of the server's sensor history: its size on disk and how long it keeps what, or why there is none. */
+export function hintOf(status: HistoryStatus | null | undefined): string {
   if (status === undefined) return "Reading…";
   if (status === null) return "The server can't be reached. Check the Server page.";
   if (!status.enabled) return "Off: the server couldn't open its database. The logs say why.";
-  const sensors = status.keys === 1 ? "1 sensor" : `${status.keys} sensors`;
-  return `${formatBytes(status.bytes)}, ${sensors}. The sensors graphs and alert rules read, every second for a day, per minute for 30 days, then per hour.`;
+  const size = `${formatBytes(status.bytes)}, ${count(status.keys, "sensor")}.`;
+  const keep = status.keep;
+  if (!keep) return size;
+  return `${size} What graphs and alert rules read: as recorded for ${span(keep.raw)}, per minute for ${span(keep.minute)}, then per hour.`;
 }
 
 /** About › History: the size of the sensor history the server records (studio.db) and clearing it, asked twice. */

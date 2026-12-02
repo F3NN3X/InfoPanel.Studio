@@ -24,7 +24,9 @@ describe("a sparkline's recorded past", () => {
     vi.stubGlobal("fetch", fetchMock);
     const { container } = render(<WidgetView widget={widget} sensors={sensors} />);
     await waitFor(() => expect(drawn(container)).toBe(4));
-    expect(new URL(String(fetchMock.mock.calls[0]?.[0]), "http://x").searchParams.get("points")).toBe("10");
+    const asked = new URL(String(fetchMock.mock.calls[0]?.[0]), "http://x").searchParams;
+    expect(asked.get("points")).toBe("10");
+    expect(Number(asked.get("to"))).toBeLessThanOrEqual(Date.now() - 1000);
     expect(container.querySelector(".wp-value")?.textContent).toBe("50");
   });
 
