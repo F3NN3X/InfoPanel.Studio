@@ -57,7 +57,7 @@ describe("placementPrefixes", () => {
   it("subscribes a template to the streams it reads but does not own", () => {
     // the visualiser's levels (it read them only when another zone on the profile opened that stream)
     expect(placementPrefixes(place({ module: "NowPlaying" }))).toContain("plugins.audio-level-meter.");
-    expect(placementPrefixes(place({ module: "Calendar" }))).toEqual(["plugins.clock-plugin."]);
+    expect(placementPrefixes(place({ module: "Calendar" }))).toEqual([]);
   });
 
   it("subscribes a template to the sensor its settings bind, and to the weather it reads", () => {

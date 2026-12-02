@@ -6,11 +6,11 @@ export const meta: WidgetMeta = {
   name: "Clock",
   category: "Info",
   icon: "schedule",
-  prefixes: ["plugins.clock-plugin."],
+  prefixes: [],
   sensorless: true,
   defaultSize: [2, 1],
   minSize: [1, 1],
   blurb: "Digital or analog clock with date",
   tags: "time",
-  description: "Digital or analog clock with date, 12/24h and seconds.",
+  description: "Digital or analog clock with date, 12/24h and seconds, from this device's own clock.",
 };

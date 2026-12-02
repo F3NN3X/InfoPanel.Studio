@@ -9,8 +9,7 @@ date). The title only, no header bar; small zones get a dense view of their own.
 
 ## Data it needs
 
-The clock plugin, `plugins.clock-plugin.clock.*` (it owns the `plugins.clock-plugin.` prefix): `24-hour`, `12-hour`,
-`minute`, `second`, `day`, `month` and `year`. It draws without sensor keys too.
+This device's own clock (`Date`): no sensor keys and no plugin. It draws without sensor keys too.
 
 ## Options
 

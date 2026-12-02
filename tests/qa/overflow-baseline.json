@@ -3077,7 +3077,7 @@
     90
    ],
    "n": 14,
-   "text": "Monday12October 2026",
+   "text": "Thursday15January 2026",
    "view": "compact"
   },
   "Calendar@2x2": {
@@ -3096,7 +3096,7 @@
     204
    ],
    "n": 30,
-   "text": "MondayOctober 2026 · W4112M12T13W14T15F16S17S18",
+   "text": "ThursdayJanuary 2026 · W215M12T13W14T15F16S17S18",
    "view": "body"
   },
   "Calendar@4x2": {
@@ -3115,7 +3115,7 @@
     196
    ],
    "n": 53,
-   "text": "Monday12October 2026 · W41OctoberMTWTFSS12345678910111213141516171819202122232425262728293031",
+   "text": "Thursday15January 2026 · W2JanuaryMTWTFSS12345678910111213141516171819202122232425262728293031",
    "view": "body"
   },
   "Calendar@4x4": {
@@ -3134,7 +3134,7 @@
     432
    ],
    "n": 53,
-   "text": "MondayOctober 2026 · W4112OctoberMTWTFSS12345678910111213141516171819202122232425262728293031",
+   "text": "ThursdayJanuary 2026 · W215JanuaryMTWTFSS12345678910111213141516171819202122232425262728293031",
    "view": "body"
   },
   "Clock@1x1": {

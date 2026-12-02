@@ -3,7 +3,7 @@
   "id": "Clock",
   "title": "Clock",
   "version": "1.0.0",
-  "description": "Digital or analog clock with date, 12/24h and seconds.",
+  "description": "Digital or analog clock with date, 12/24h and seconds, from this device's own clock.",
   "category": "Info",
   "tags": [
     "time"
@@ -21,7 +21,5 @@
       1
     ]
   },
-  "reads": [
-    "plugins.clock-plugin."
-  ]
+  "reads": []
 }
