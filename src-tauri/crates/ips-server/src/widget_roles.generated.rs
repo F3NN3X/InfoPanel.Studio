@@ -5,6 +5,7 @@
 #[rustfmt::skip]
 pub const ROLES: &[(&str, &str, &str)] = &[
     ("Ping", "host", "host"),
+    ("Weather", "places", "place"),
     ("HourlyWeather", "places", "place"),
 ];
 

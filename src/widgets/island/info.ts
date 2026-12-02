@@ -4,6 +4,7 @@
 import type { DataSourceDef } from "@/lib/island/sources";
 import type { Data } from "../core/types";
 import { get, has, num } from "../core/data";
+import { firstPlace, placePrefix } from "../recipe/weather";
 import { boolSetting, textSetting } from "../shared/settings-kit";
 
 const YR = "plugins.yr-weather-plugin.";
@@ -14,22 +15,34 @@ function yrBase(d: Data, location: unknown): string | undefined {
   return slug ? `${YR}${slug}.` : undefined;
 }
 
-/** Rain or snow starting at the widget's location (the next hour's amount turning above 0). */
+/** Rain or snow starting at the widget's place: the server's precip amount turning above 0, or the Yr plugin's hourly rate. */
 export const weatherIsland: DataSourceDef = {
   from: "data",
-  hint: "Rain or snow starting (Yr)",
+  hint: "Rain or snow starting (the widget's place, or Yr)",
   defaultOn: false,
   group: "Current conditions",
   derive(prev, next, settings) {
+    const place = firstPlace(settings.places);
+    if (place) {
+      const base = placePrefix(place);
+      if (!prev) return {};
+      const now = num(get(next, `${base}precip`));
+      const was = num(get(prev, `${base}precip`));
+      if (!Number.isFinite(was) || was > 0 || !(now > 0)) return {};
+      const snow = /snow|sleet/i.test(get(next, `${base}condition`));
+      return {
+        notices: [{ id: snow ? "snow" : "rain", severity: "info", title: snow ? "Snow starting" : "Rain starting", body: `${now} mm${place.name ? ` · ${place.name}` : ""}`, ttl: 6000, cooldownMs: 3_600_000 }],
+      };
+    }
     const base = yrBase(next, settings.location);
     if (!prev || !base) return {};
-    const place = get(next, `${base}name`);
+    const name = get(next, `${base}name`);
     for (const kind of ["snow", "rain"] as const) {
       const now = num(get(next, `${base}${kind}`));
       const was = num(get(prev, `${base}${kind}`));
       if (Number.isFinite(was) && was <= 0 && now > 0) {
         return {
-          notices: [{ id: kind, severity: "info", title: kind === "snow" ? "Snow starting" : "Rain starting", body: `${now} mm/h${has(place) ? ` · ${place}` : ""}`, ttl: 6000, cooldownMs: 3_600_000 }],
+          notices: [{ id: kind, severity: "info", title: kind === "snow" ? "Snow starting" : "Rain starting", body: `${now} mm/h${has(name) ? ` · ${name}` : ""}`, ttl: 6000, cooldownMs: 3_600_000 }],
         };
       }
     }

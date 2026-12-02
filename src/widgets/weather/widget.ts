@@ -4,6 +4,7 @@ import { tempUnitOf } from "@/modules/setting-readers";
 import type { ModuleSetting, ModuleSettings } from "@/modules/types";
 import { BOTH, CARD, defineWidget } from "../define";
 import { weatherIsland } from "../island/info";
+import { firstPlace } from "../recipe/weather";
 import { boolSetting, enumSetting, formatSetting, iconsOf, numberOf, oneOf, pass, viewOnly, viewsExcept, viewSetting } from "../shared/settings-kit";
 import { meta } from "./meta";
 import type { WeatherProps } from "./Weather";
@@ -130,16 +131,31 @@ const fxOf = (s: ModuleSettings): Partial<WeatherProps> => {
 
 const yrLocation: ModuleSetting = { key: "location", label: "Location", type: "select", default: "", optionsFrom: "sources", sourcePlugin: "plugins.yr-weather-plugin.", group: "Source", tab: "data", hint: "Blank = the first Yr location" };
 
+/** The place the widget draws: the server fetches it (`roles` in meta.ts) and sends `weather.place.<id>.*`. */
+const placeRow: ModuleSetting = {
+  key: "places",
+  label: "Place",
+  type: "text",
+  default: "[]",
+  places: true,
+  group: "Place",
+  tab: "data",
+  hint: "Search for a place; pick its weather source beside it (Open-Meteo or MET Norway). The first place is the one drawn; it goes to that source only, through this server",
+};
+/** The Yr container rows stay for a zone made before places: a zone that names a place never reads the plugin. */
+const pluginOnly = (v: ModuleSettings) => !firstPlace(v.places);
+
 export default defineWidget({
   meta,
   // A summary card; the Forecast view (the Forecast widget until config v19) also has a dense view of its own.
   inspector: { header: "yes", compact: CARD, fmt: ["tempUnit"], byView: { forecast: { compact: BOTH } } },
   settings: [
+    placeRow,
     ...WEATHER_ROWS.map(WEATHER_GATE),
     EMPTY_CARD,
-    notForecast(enumSetting("provider", "Provider", "auto", [{ value: "auto", label: "Auto" }, { value: "yr", label: "Yr" }, { value: "owm", label: "OpenWeatherMap" }], { group: "Source", tab: "data" })),
-    // The Forecast view reads Yr whatever the provider.
-    { ...yrLocation, visibleIf: (v) => v.view === "forecast" || v.provider !== "owm" },
+    notForecast({ ...enumSetting("provider", "Provider", "auto", [{ value: "auto", label: "Auto" }, { value: "yr", label: "Yr" }, { value: "owm", label: "OpenWeatherMap" }], { group: "Source", tab: "data" }), visibleIf: pluginOnly }),
+    // The Forecast view's plugin location, and the Yr one a Weather zone made before places reads.
+    { ...yrLocation, visibleIf: (v) => pluginOnly(v) && (v.view === "forecast" || v.provider !== "owm") },
     formatSetting("tempUnit"),
   ],
   island: weatherIsland,
@@ -148,6 +164,7 @@ export default defineWidget({
     // `units` is the themed Temperature unit (config v7 moved `units` → `tempUnit`).
     toProps: (s: ModuleSettings, saved?: ModuleSettings): Partial<WeatherProps> => ({
       ...pass<Partial<WeatherProps>>("location")(s),
+      place: firstPlace(s.places),
       units: tempUnitOf(s) === "f" ? "F" : "C",
       provider: oneOf(s.provider, ["yr", "owm"]),
       view: s.view as WeatherProps["view"],

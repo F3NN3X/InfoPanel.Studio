@@ -6,12 +6,14 @@ export const meta: WidgetMeta = {
   name: "Weather",
   category: "Info",
   icon: "partly_cloudy_day",
-  prefixes: ["plugins.yr-weather-plugin.", "plugins.weather-plugin."],
+  prefixes: ["plugins.yr-weather-plugin.", "plugins.weather-plugin.", "weather.place."],
+  /** The server fetches the place a Weather zone names (ips-server `referenced_places`). */
+  roles: { places: "place" },
   defaultSize: [3, 2],
   minSize: [1, 1],
   blurb: "Current conditions and 7-day forecast",
-  tags: "temperature rain wind",
-  description: "Current conditions, feels-like, wind, humidity, pressure, rain/snow and 7-day forecast (MET/Yr or OpenWeatherMap).",
+  tags: "temperature rain wind open-meteo met norway yr place forecast",
+  description: "Current conditions, feels-like, wind, humidity, pressure, rain/snow and 7-day forecast for a place you search for, from Open-Meteo or MET Norway (CC BY 4.0), chosen per place; a zone made before places still reads the Yr or OpenWeatherMap plugin.",
   // Each view sets the three toggles in place; changed afterwards, the row reads Custom. Full = their defaults.
   views: [
     { id: "full", name: "Full", applies: { showForecast: true, showStats: true, showFeels: true } },

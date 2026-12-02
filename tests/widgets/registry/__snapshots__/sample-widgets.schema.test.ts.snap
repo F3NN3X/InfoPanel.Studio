@@ -971,6 +971,11 @@ exports[`Weather > files its rows as drawn 1`] = `
       "Bound data [boundData]": [],
     },
     {
+      "Place": [
+        "places",
+      ],
+    },
+    {
       "Source": [
         "provider",
         "location",

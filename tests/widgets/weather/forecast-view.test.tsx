@@ -49,8 +49,8 @@ function both(settings: ModuleSettings, sensors: SensorMap) {
 }
 
 const ALL = fixtureSensors();
-/** Other sensors, but no weather plugin: the Forecast widget drew its empty card. */
-const NO_WEATHER = Object.fromEntries(Object.entries(ALL).filter(([k]) => !k.startsWith("plugins.yr-weather-plugin.") && !k.startsWith("plugins.weather-plugin.")));
+/** Other sensors, but no weather plugin and no server weather place: the Forecast widget drew its empty card. */
+const NO_WEATHER = Object.fromEntries(Object.entries(ALL).filter(([k]) => !k.startsWith("plugins.yr-weather-plugin.") && !k.startsWith("plugins.weather-plugin.") && !k.startsWith("weather.place.")));
 
 describe("Weather's forecast view draws a migrated Forecast zone as the Forecast widget did", () => {
   it.each([
@@ -103,6 +103,43 @@ describe("Weather's own views keep their days", () => {
     // 0 is the Forecast view's Auto only: elsewhere it is the old default, 5
     expect(html(WEATHER.render(ALL, { view: "full", forecastDays: 0 }))).toEqual(html5);
     expect(html(WEATHER.render(ALL, { view: "forecast", forecastDays: 5 }))).not.toEqual(html(WEATHER.render(ALL, { view: "forecast", forecastDays: 0 })));
+  });
+});
+
+describe("Weather draws the server's weather for a zone that names a place", () => {
+  const OSLO = { name: "Oslo", lat: 59.91, lon: 10.75 };
+  const native = {
+    ...Object.fromEntries(Object.entries(fixtureSensors()).filter(([k]) => !k.startsWith("plugins."))),
+    "weather.place.n5991e1075.temp": { value: 7.4, unit: "°C" },
+    "weather.place.n5991e1075.condition": { text: "Light rain", unit: "" },
+    "weather.place.n5991e1075.provider": { text: "Open-Meteo", unit: "" },
+    "weather.place.n5991e1075.status": { text: "ok", unit: "" },
+    "weather.place.n5991e1075.daily.0.high": { value: 8.1, unit: "°C" },
+    "weather.place.n5991e1075.daily.0.low": { value: 4.2, unit: "°C" },
+    "weather.place.n5991e1075.daily.0.condition": { text: "Rain", unit: "" },
+  };
+  const settings = { places: JSON.stringify([OSLO]) } as ModuleSettings;
+
+  it("shows the place and its readings, with no plugin keys at all", () => {
+    const drawn = WEATHER.render(native, settings);
+    expect(drawn).not.toBeNull();
+    const markup = html(drawn)!;
+    expect(markup).toContain("Oslo");
+    expect(markup).toContain("7°");
+    expect(markup).toContain("Light rain");
+    expect(markup).toContain("Open-Meteo");
+    expect(markup).not.toContain("Brevik");
+  });
+
+  it("draws nothing for that zone until the server has its readings", () => {
+    expect(WEATHER.render({}, settings)).toBeNull();
+  });
+
+  it("keeps the plugin rows for its own settings, hidden once a place is named", () => {
+    const keys = (WEATHER.settings ?? []).filter((d) => ["places", "provider", "location"].includes(d.key));
+    const withPlace = settings;
+    expect(keys.find((d) => d.key === "places")?.places).toBe(true);
+    for (const row of keys.filter((d) => d.key !== "places")) expect(row.visibleIf?.(withPlace), row.key).toBe(false);
   });
 });
 

@@ -48,6 +48,10 @@ pub fn parse_forecast(v: &Value) -> Result<BTreeMap<String, Value>, String> {
         ("feels", "apparent_temperature", "°C"),
         ("humidity", "relative_humidity_2m", "%"),
         ("wind", "wind_speed_10m", "km/h"),
+        ("wind_deg", "wind_direction_10m", "°"),
+        ("gust", "wind_gusts_10m", "km/h"),
+        ("pressure", "pressure_msl", "hPa"),
+        ("clouds", "cloud_cover", "%"),
         ("precip", "precipitation", "mm"),
         ("is_day", "is_day", ""),
     ] {
@@ -89,10 +93,17 @@ pub fn parse_forecast(v: &Value) -> Result<BTreeMap<String, Value>, String> {
             out.insert(format!("hourly.{n}.time"), text(&format!("{:02}:00", ((t as i64 + offset).rem_euclid(86_400)) / 3600)));
         }
     }
-    let (highs, lows, day_codes) =
-        (series("daily", "temperature_2m_max"), series("daily", "temperature_2m_min"), series("daily", "weather_code"));
+    let (highs, lows, day_codes, day_rain) = (
+        series("daily", "temperature_2m_max"),
+        series("daily", "temperature_2m_min"),
+        series("daily", "weather_code"),
+        series("daily", "precipitation_sum"),
+    );
     for n in 0..highs.len().min(DAYS) {
         let at = |list: &[Option<f64>]| list.get(n).copied().flatten();
+        if let Some(x) = at(&day_rain) {
+            out.insert(format!("daily.{n}.precip"), reading(x, "mm"));
+        }
         for (key, value, unit) in [("high", at(&highs), "°C"), ("low", at(&lows), "°C"), ("code", at(&day_codes), "")] {
             if let Some(x) = value {
                 out.insert(format!("daily.{n}.{key}"), reading(x, unit));
@@ -114,9 +125,12 @@ pub(super) fn forecast_url(base: &url::Url, place: &Place) -> url::Url {
     url.query_pairs_mut()
         .append_pair("latitude", &format!("{:.2}", place.lat))
         .append_pair("longitude", &format!("{:.2}", place.lon))
-        .append_pair("current", "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day,precipitation")
+        .append_pair(
+            "current",
+            "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,cloud_cover,is_day,precipitation",
+        )
         .append_pair("hourly", "temperature_2m,weather_code,precipitation_probability,is_day")
-        .append_pair("daily", "temperature_2m_max,temperature_2m_min,weather_code")
+        .append_pair("daily", "temperature_2m_max,temperature_2m_min,weather_code,precipitation_sum")
         .append_pair("timezone", "auto")
         .append_pair("forecast_hours", &HOURS.to_string())
         .append_pair("forecast_days", &DAYS.to_string())
