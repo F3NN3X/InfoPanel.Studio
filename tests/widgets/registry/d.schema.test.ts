@@ -31,7 +31,7 @@ const MANIFEST: Record<string, Record<string, string[]>> = {
 };
 // Props the template has that its spec block does not list.
 const BEYOND_SPEC: Record<string, Record<string, string[]>> = {
-  FpsMonitor: { view: ["view"], showMetrics: ["showMetrics"], sparkline: ["sparkline"], ringColor: ["ringColor"], sparkColor: ["sparkColor"] },
+  FpsMonitor: { view: ["view"], showMetrics: ["showMetrics"], sparkline: ["sparkline"], ringColor: ["ringColor"], sparkColor: ["sparkColor"], detail: ["graphDetail"] },
   GameSpotlight: { showStats: ["showStats"], showNews: ["showNews"] },
   Achievements: { display: ["display"] },
   // the layout variant a Look names (src/widgets/layouts.ts): the Layout row
@@ -101,6 +101,11 @@ describe("group D dependent settings", () => {
       for (const view of [undefined, "gauge", "trend"]) expect(shown("FpsMonitor", view ? { view } : {}), `${k} in ${view}`).not.toContain(k);
     }
     for (const k of ["target", "showMetrics", "sparkline", "ringColor", "sparkColor"]) expect(pacing, k).not.toContain(k);
+  });
+
+  it("gives the FpsMonitor graph detail only to the views that draw a frame-time line", () => {
+    for (const view of [undefined, "pacing"]) expect(shown("FpsMonitor", view ? { view } : {}), `${view}`).toContain("graphDetail");
+    for (const view of ["gauge", "trend"]) expect(shown("FpsMonitor", { view }), view).not.toContain("graphDetail");
   });
 
   it("gates the GameSpotlight scrim, motion, music card and composite toggles on the layout", () => {

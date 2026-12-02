@@ -9,6 +9,8 @@ export interface FramePacingProps extends ShellProps {
   budgets?: number[];
   /** Samples kept; default 120. */
   window?: number;
+  /** `smooth` = one reading a second (the default), `frames` = Rust Panel's raw frame table. */
+  detail?: "smooth" | "frames";
 }
 
 export default function FramePacing(p: FramePacingProps) {
@@ -22,9 +24,11 @@ export default function FramePacing(p: FramePacingProps) {
   const frame = frameSample(ft, fps);
   const samples = p.window ?? 120;
   const sampled = useHistory(idle ? NaN : frame, samples, 1);
-  // Rust Panel's RTSS reports its last frames: the graph draws those (every frame, not a second's average), else the one reading a second.
+  // Rust Panel's RTSS reports its last frames: Every frame draws those (a second or two of raw frames), else the once-a-second
+  // readings the other plugins give the graph, which glides instead of showing every frame's jitter.
   const frames = useFrameRows(r.history(), idle, fps);
-  const hist = frames ?? sampled;
+  const useFrames = p.detail === "frames" && !!frames;
+  const hist = useFrames ? frames! : sampled;
   const budgets = frameBudgets(p.budgets ?? [hz, 60]);
   // A slow frame rises, as on RTSS's own graph; the scale steps (`frameTimeTop`), so a single spike doesn't squash the line.
   const top = frameTimeTop(hist, budgets.map((b) => b.ms));
@@ -58,7 +62,7 @@ export default function FramePacing(p: FramePacingProps) {
       </>
     ),
   }));
-  const span = frames ? `−${frames.length} frames` : samples >= 60 ? `−${Math.round(samples / 60)} min` : `−${samples}s`;
+  const span = useFrames ? `−${frames!.length} frames` : samples >= 60 ? `−${Math.round(samples / 60)} min` : `−${samples}s`;
   return (
     <Widget
       {...shell(p)}

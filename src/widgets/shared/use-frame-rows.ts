@@ -1,6 +1,7 @@
-// The per-frame mode of the frame-time graphs: Rust Panel's RTSS table of the last frames, drawn instead of the one
-// reading a second. The mode needs a table of at least ENTER rows to begin and keeps going through a thin one for
-// HOLD_MS (a table just emptied by a map load, a plugin restarting), so the graph does not flip between two scales.
+// The per-frame mode of the frame-time graphs: Rust Panel's RTSS table of the last frames, drawn when the widget's Graph
+// detail is Every frame, instead of the one reading a second. The mode needs a table of at least ENTER rows to begin and
+// keeps going through a thin one for HOLD_MS (a table just emptied by a map load, a plugin restarting), so the graph does
+// not flip between two scales.
 import { useMemo, useRef } from "react";
 import { frameSample } from "../core/frame-time";
 

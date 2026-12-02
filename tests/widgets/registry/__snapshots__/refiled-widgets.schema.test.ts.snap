@@ -1209,6 +1209,11 @@ exports[`FpsMonitor > files its rows by the rules 1`] = `
       ],
     },
     {
+      "History": [
+        "graphDetail",
+      ],
+    },
+    {
       "Budget lines": [
         "budgets",
       ],
@@ -1326,6 +1331,11 @@ exports[`FpsMonitor in the { view: 'pacing' } view > files its rows by the rules
     {
       "Display": [
         "view · preset",
+      ],
+    },
+    {
+      "History": [
+        "graphDetail",
       ],
     },
     {

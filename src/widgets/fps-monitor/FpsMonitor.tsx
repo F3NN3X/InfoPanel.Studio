@@ -14,6 +14,8 @@ export interface FpsMonitorProps extends ShellProps {
   target?: number;
   /** `gauge`: an FPS ring against the refresh rate; `trend`: the ring with a rolling FPS sparkline. Unset: the frame-time graph layout. */
   view?: "gauge" | "trend";
+  /** The line graphs' samples: `smooth` = one reading a second (the default), `frames` = Rust Panel's raw frame table. */
+  detail?: "smooth" | "frames";
   /** Extra metrics (API, display mode, benchmark, PresentMon figures) in the gauge view; default on. */
   showMetrics?: boolean;
   /** Rolling FPS sparkline in the gauge view. */
@@ -207,8 +209,10 @@ function Fps(p: FpsMonitorProps) {
   // on a scale that steps instead of following every spike. The FPS history has its menu and loading spikes cut.
   const frame = frameSample(ft, fps);
   const sampled = useHistory(frame, 90);
-  // Rust Panel's RTSS reports its last frames: the graph draws those, else the one reading a second.
-  const hist = useFrameRows(r.history(), idle, fps) ?? sampled;
+  // Rust Panel's RTSS reports its last frames: Every frame draws those (a second or two of raw frames), else the one reading a
+  // second the other plugins give the graph, which glides instead of showing every frame's jitter.
+  const frames = useFrameRows(r.history(), idle, fps);
+  const hist = (p.detail === "frames" && frames) || sampled;
   const ftTop = frameTimeTop(hist, frameBudgets([hz, 60]).map((b) => b.ms));
   const fpsH = clampSpikes(useHistory(fps, 60));
   const pct = Number.isFinite(target) && target > 0 ? fps / target : 1;
