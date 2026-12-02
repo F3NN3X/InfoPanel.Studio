@@ -33,6 +33,8 @@ const claimedPrefixes = [
   "battery.",
   // And Ping's (ips-server ping.rs).
   "ping.",
+  // And Steam's (ips-server steam/), the SteamAPI plugin's readings under the server's own namespace.
+  "steam.",
 ];
 
 /** True when a built-in widget covers the key. */

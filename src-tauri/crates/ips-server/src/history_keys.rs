@@ -15,7 +15,8 @@ use crate::alerts_rules::{get, keys_of, prefix_of, NOTIFICATION_KEY};
 /// The most keys recorded: a full dashboard draws 50 to 200.
 pub const KEYS_MAX: usize = 256;
 /// The namespaces this server publishes itself (src/lib/sensor-store.ts `SERVER_NS`).
-pub const SERVER_NAMESPACES: [&str; 3] = [crate::weather::NAMESPACE, crate::devices::NAMESPACE, crate::ping::NAMESPACE];
+pub const SERVER_NAMESPACES: [&str; 4] =
+    [crate::weather::NAMESPACE, crate::devices::NAMESPACE, crate::ping::NAMESPACE, crate::steam::NAMESPACE];
 /// The InfoPanel item kinds whose history is seeded from the server (CanvasZone.tsx).
 const HISTORY_ITEMS: [&str; 1] = ["Graph"];
 

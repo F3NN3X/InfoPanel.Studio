@@ -3,11 +3,11 @@
 // in, notices and the current activity out; `prev` null is the baseline and raises nothing.
 import { storeSource, type DataSourceDef, type SourceNotice } from "@/lib/island/sources";
 import { wavelink, type WlState } from "@/lib/wavelink";
-import { get } from "./kit";
 import { trackOf, type TrackSource } from "./now-playing/track";
 import { friendsOf } from "./shared/friends-data";
 import { widgetImage } from "./shared/data-adapter";
 import { boolSetting } from "./shared/settings-kit";
+import { steamGet } from "./shared/steam-data";
 import { fader } from "./wave-link/fader";
 
 const NP_SOURCES = ["auto", "media", "spotify", "pushed"] as const;
@@ -41,7 +41,7 @@ export const nowPlayingIsland: DataSourceDef = {
   },
 };
 
-const STEAM = "plugins.InfoPanel.SteamAPI.SteamAPI-Social.friends-activity";
+const STEAM = "SteamAPI-Social.friends-activity";
 /** One friend's notice at most this often (a flapping status raises it once). */
 export const FRIEND_COOLDOWN_MS = 600_000;
 
@@ -52,10 +52,10 @@ export const steamFriendsIsland: DataSourceDef = {
   defaultOn: false,
   group: "Steam friends",
   derive(prev, next) {
-    if (!prev || !get(prev, STEAM)) return {};
-    const before = new Map(friendsOf(get(prev, STEAM), "plugin").map((f) => [f.name, f]));
+    if (!prev || !steamGet(prev, STEAM)) return {};
+    const before = new Map(friendsOf(steamGet(prev, STEAM), "plugin").map((f) => [f.name, f]));
     const notices: SourceNotice[] = [];
-    for (const f of friendsOf(get(next, STEAM), "plugin")) {
+    for (const f of friendsOf(steamGet(next, STEAM), "plugin")) {
       const was = before.get(f.name);
       if (!was) continue;
       const started = f.game !== "" && f.game !== was.game;

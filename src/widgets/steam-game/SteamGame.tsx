@@ -1,6 +1,7 @@
 import { ON_ART } from "@/looks/contract";
-import { Widget, shell, get, num, fmt, has, Img, Bar, Stat, GlassPill, Icon, type ShellProps } from "../kit";
+import { Widget, shell, num, fmt, has, Img, Bar, Stat, GlassPill, Icon, type ShellProps } from "../kit";
 import { widgetImage } from "../shared/data-adapter";
+import { steamOf } from "../shared/steam-data";
 import { hoursText } from "../game-spotlight/GameSpotlight";
 import { meta } from "./meta";
 
@@ -19,9 +20,9 @@ export interface SteamGameProps extends ShellProps {
 
 export default function SteamGame(p: SteamGameProps) {
   const d = p.data;
-  const sessOf = (s: string) => get(d, `plugins.InfoPanel.SteamAPI.SteamAPI-Session.${s}`);
-  const achOf = (s: string) => get(d, `plugins.InfoPanel.SteamAPI.SteamAPI-Achievements.${s}`);
-  const profOf = (s: string) => get(d, `plugins.InfoPanel.SteamAPI.SteamAPI-Profile.${s}`);
+  const sessOf = steamOf(d, "Session");
+  const achOf = steamOf(d, "Achievements");
+  const profOf = steamOf(d, "Profile");
   const art = p.art ?? "banner";
   const bg = widgetImage(art === "grid" ? profOf("game_grid_url") : profOf("current_game_banner_url"));
   const unlocked = num(achOf("achievements-unlocked")),

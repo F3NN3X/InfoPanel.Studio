@@ -2,6 +2,7 @@ import type { ModuleSettings } from "@/modules/types";
 import { MotionRow } from "@/looks/motion-render";
 import { bodyGap, fillRows, roomy, SummaryHero, SUMMARY_H, useFitRows, Widget, shell, get, num, has, Dot, Pill, type ShellProps } from "../kit";
 import { fpsReader } from "../shared/fps-data";
+import { steamGet } from "../shared/steam-data";
 import { meta } from "./meta";
 
 export { meta };
@@ -30,7 +31,7 @@ export default function ServiceHealth(p: ServiceHealthProps) {
     { label: "Wave Link", ok: g("plugins.wavelink-plugin.wavelink.status") === "up", note: g("plugins.wavelink-plugin.wavelink.status") },
     { label: "Spotify", ok: num(g("plugins.spotify-plugin.spotify.auth-state")) === 2, note: /idle/i.test(g("plugins.spotify-plugin.spotify.current-track")) ? "idle" : "playing" },
     { label: "Media session", ok: num(g("plugins.media-plugin.media.session-state")) >= 1, note: g("plugins.media-plugin.media.current-track") ? "active" : "none" },
-    { label: "Steam", ok: has(g("plugins.InfoPanel.SteamAPI.SteamAPI-Profile.player-name")), note: g("plugins.InfoPanel.SteamAPI.SteamAPI-Profile.online-status") },
+    { label: "Steam", ok: has(steamGet(d, "SteamAPI-Profile.player-name")), note: steamGet(d, "SteamAPI-Profile.online-status") },
     { label: "Weather · Yr", ok: anyKey(/^plugins\.yr-weather-plugin\..+\.temp$/), note: "updated" },
     { label: "Weather · OWM", ok: has(g("plugins.weather-plugin.weather.weather")), note: has(g("plugins.weather-plugin.weather.weather")) ? "ok" : "no API key" },
     { label: "Public IP", ok: has(g("plugins.network-info-plugin.public-ip.ipv4")), note: "online" },

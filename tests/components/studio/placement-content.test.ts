@@ -47,7 +47,10 @@ describe("placementPrefixes", () => {
   });
 
   it("subscribes a template that reads unnamed keys to every stream, but not a sensorless one", () => {
-    for (const id of ["SystemOverview", "SensorValue", "Thermals", "GameSpotlight"]) expect(placementPrefixes(place({ module: id }))).toBeNull();
+    for (const id of ["SystemOverview", "SensorValue", "Thermals"]) expect(placementPrefixes(place({ module: id }))).toBeNull();
+    // Game Spotlight named every stream until it read the server's own Steam readings, which "every sensor" never opens: the
+    // plugins (Steam's, RTSS's, the music card's) and steam. now
+    expect(placementPrefixes(place({ module: "GameSpotlight" }))).toEqual(["steam.", "plugins."]);
     for (const id of ["WaveLink", "WebPage"]) expect(placementPrefixes(place({ module: id }))).toEqual([]);
   });
 

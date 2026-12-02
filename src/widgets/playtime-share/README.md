@@ -9,7 +9,8 @@ Small zones get a summary card and a dense view of their own.
 
 ## Data it needs
 
-The Steam API plugin's library container, `plugins.InfoPanel.SteamAPI.SteamAPI-Library.*` (read, not owned).
+Steam itself first: the dashboard server's own `steam.*` readings (Settings › Connections › Steam), under the plugin's entry
+names (`steam.SteamAPI-Profile.player-name`), and the plugin's key wherever the server has none. The Steam API plugin's library container, `plugins.InfoPanel.SteamAPI.SteamAPI-Library.*` (read, not owned).
 
 ## Options
 

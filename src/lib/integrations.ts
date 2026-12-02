@@ -37,6 +37,8 @@ export interface PublicIntegrations {
   streaming?: { obs: { mic: string; scenes: SceneLooks }; twitch?: { channel: string; login: string }; youtube?: { clientConfigured: boolean; channel: string; chatInterval: number }; streamdeck?: { enabled: boolean } };
   /** The whole section as stored; `EMPTY_PERIPHERALS` when the server doesn't have it. */
   peripherals: PeripheralsSettings;
+  /** The Steam connection: the account and whether a Web API key is saved (the key itself is never sent back). Absent until set. */
+  steam?: { steamId: string; hasKey: boolean };
 }
 
 /** A change: `password` replaces it ("" clears it, absent keeps it); `links` is the full list. */
@@ -47,6 +49,8 @@ export interface IntegrationsPatch {
   streaming?: { obs?: { mic?: string; scenes?: SceneLooks }; twitch?: { channel?: string }; youtube?: { client_id?: string; client_secret?: string; chat_interval?: number }; streamdeck?: { enabled?: boolean } };
   /** Field-wise; `hidden` and `names` are replaced whole when present. */
   peripherals?: { enabled?: boolean; intervalSec?: number; lowPercent?: number; hidden?: string[]; names?: Record<string, string> };
+  /** `key` replaces the Web API key ("" removes it, absent keeps it); `steamId` is a SteamID64 ("" forgets the account). */
+  steam?: { steamId?: string; key?: string };
 }
 
 const whole = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0);

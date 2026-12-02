@@ -5,6 +5,7 @@ import { sizeTierOf } from "@/modules/setting-readers";
 import type { VizStyle } from "../core/viz/types";
 import { fpsReader } from "../shared/fps-data";
 import { widgetImage } from "../shared/data-adapter";
+import { steamGet, steamKey, steamOf } from "../shared/steam-data";
 import { CompositeView } from "./GameSpotlightComposite";
 import { meta } from "./meta";
 
@@ -70,9 +71,9 @@ export function fitLayout(chosen: NonNullable<GameSpotlightProps["layout"]>, w: 
 
 export default function GameSpotlight(p: GameSpotlightProps) {
   const d = p.data;
-  const profOf = (s: string) => get(d, `plugins.InfoPanel.SteamAPI.SteamAPI-Profile.${s}`);
-  const sessOf = (s: string) => get(d, `plugins.InfoPanel.SteamAPI.SteamAPI-Session.${s}`);
-  const achOf = (s: string) => get(d, `plugins.InfoPanel.SteamAPI.SteamAPI-Achievements.${s}`);
+  const profOf = steamOf(d, "Profile");
+  const sessOf = steamOf(d, "Session");
+  const achOf = steamOf(d, "Achievements");
   const game = sessOf("current-game"),
     banner = widgetImage(profOf("current_game_banner_url")),
     logo = widgetImage(profOf("game_logo_url")),
@@ -82,7 +83,7 @@ export default function GameSpotlight(p: GameSpotlightProps) {
   const un = num(achOf("achievements-unlocked")),
     tot = num(achOf("achievements-total")),
     ach = (un / tot) * 100;
-  const inGame = num(get(d, "plugins.InfoPanel.SteamAPI.SteamAPI-Social.friends-ingame"));
+  const inGame = num(steamGet(d, "SteamAPI-Social.friends-ingame"));
   const ms = p.music === "spotify" ? "plugins.spotify-plugin.spotify" : "plugins.media-plugin.media";
   const track = get(d, `${ms}.current-track`),
     artist = get(d, `${ms}.artist`),
@@ -97,7 +98,7 @@ export default function GameSpotlight(p: GameSpotlightProps) {
     ...(fps > 0 ? [["FPS", fmt(fps), ""] as [string, string, string]] : []),
   ];
   const tag = useIpTag();
-  const steam = (entry: string) => (entry ? `plugins.InfoPanel.SteamAPI.${entry}` : undefined);
+  const steam = (entry: string) => (entry ? steamKey(d, entry) : undefined);
 
   return (
     <Widget
@@ -109,7 +110,7 @@ export default function GameSpotlight(p: GameSpotlightProps) {
     >
       {({ w, h, shape, packed }) => {
         if (p.layout === "composite") {
-          const N = (container: string, id: string) => get(d, `plugins.InfoPanel.SteamAPI.SteamAPI-${container}.${id}`);
+          const N = (container: string, id: string) => steamGet(d, `SteamAPI-${container}.${id}`);
           return (
             <CompositeView
               w={w}

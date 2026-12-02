@@ -9,7 +9,8 @@ get a summary card.
 
 ## Data it needs
 
-The Steam API plugin, `plugins.InfoPanel.SteamAPI.SteamAPI-Profile.*` and `plugins.InfoPanel.SteamAPI.SteamAPI-Social.*`
+Steam itself first: the dashboard server's own `steam.*` readings (Settings › Connections › Steam), under the plugin's entry
+names (`steam.SteamAPI-Profile.player-name`), and the plugin's key wherever the server has none. The Steam API plugin, `plugins.InfoPanel.SteamAPI.SteamAPI-Profile.*` and `plugins.InfoPanel.SteamAPI.SteamAPI-Social.*`
 (it owns both prefixes).
 
 ## Options

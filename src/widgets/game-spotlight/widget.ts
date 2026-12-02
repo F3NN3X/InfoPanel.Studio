@@ -2,6 +2,7 @@
 import type { ModuleSettings } from "@/modules/types";
 import { BOTH, defineWidget } from "../define";
 import { boolSetting, enumSetting, numberOf, numberSetting, oneOf, viewOnly, viewsExcept } from "../shared/settings-kit";
+import { STEAM } from "../shared/steam-data";
 import type { GameSpotlightProps } from "./GameSpotlight";
 import { meta } from "./meta";
 import { SPOTLIGHT_COMPOSITE_SETTINGS, SPOTLIGHT_LAYOUT_SETTING, compositeProps } from "./settings";
@@ -25,6 +26,8 @@ export default defineWidget({
   ],
   render: {
     load: () => import("./GameSpotlight"),
+    // Studio's own Steam readings, and the plugins: Steam's, RTSS's FPS and the music card's (shared/steam-data.ts).
+    reads: [STEAM, "plugins."],
     toProps: (s: ModuleSettings): Partial<GameSpotlightProps> => ({
       // The standard `layout` keeps its meaning; the template's own layout is stored as `spotlightLayout`.
       layout: oneOf(s.spotlightLayout, ["hero", "poster", "logo", "ticker", "combo", "composite"]),

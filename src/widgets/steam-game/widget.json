@@ -23,6 +23,9 @@
     ]
   },
   "reads": [
+    "steam.SteamAPI-Profile.",
+    "steam.SteamAPI-Session.",
+    "steam.SteamAPI-Achievements.",
     "plugins.InfoPanel.SteamAPI.SteamAPI-Session.",
     "plugins.InfoPanel.SteamAPI.SteamAPI-Achievements.",
     "plugins.InfoPanel.SteamAPI.SteamAPI-Profile."

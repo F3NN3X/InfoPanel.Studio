@@ -71,6 +71,7 @@ pub mod security_headers;
 pub mod snmp;
 pub mod sse;
 pub mod static_files;
+pub mod steam;
 pub mod store;
 pub mod streamdeck;
 pub mod streaming;
@@ -252,6 +253,8 @@ pub struct App {
     pub media_session: Arc<media_session::MediaSession>,
     /// Device batteries (the ported batterymon core; Windows-only, off by default).
     pub devices: Arc<Devices>,
+    /// Steam, read for the connected account (steam/).
+    pub steam: Arc<steam::Steam>,
     /// studio.db (db.rs); None when no database could be opened, and the server runs without it.
     pub db: Option<Arc<db::Db>>,
     /// The sensor history recorder and its routes (history.rs).
@@ -461,6 +464,37 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
     // Sensor history in studio.db: the keys the stored graphs and alert rules read, read again after every save. A file that
     // can't be opened leaves the server running without it.
     let db = db::Db::open(&cfg.data_dir).await.map(Arc::new);
+    // Steam: the connected account's readings while a stored placement reads them (the config read again after every save, the
+    // connection after every integrations change). A server that does not run its backends (a test) is given a Steam it cannot
+    // reach, unless a debug build names a fake one (STEAM_BASE_URL), and never reads this PC's Steam client.
+    let steam = steam::Steam::new(steam::Options {
+        enabled: steam::Steam::enabled_from_env(),
+        endpoints: steam::Endpoints::from_env(live_audio).map_err(StartError::Other)?,
+        spacing: steam::SPACING,
+        credentials: Box::new({
+            let integrations = Arc::clone(&extras.integrations);
+            move || steam::credentials_of(&integrations.get().steam)
+        }),
+        wanted: Box::new({
+            let config = Arc::clone(&config);
+            move || config.read().is_some_and(|c| steam::referenced(&c))
+        }),
+        detect: Box::new(if live_audio { steam::steamid::detect } else { steam::steamid::Detected::default }),
+        db: db.clone(),
+    });
+    config.on_saved({
+        let steam = Arc::clone(&steam);
+        move || steam.reconfigure()
+    });
+    extras.integrations.subscribe({
+        let steam = Arc::clone(&steam);
+        move |next, prev| {
+            if next.steam != prev.steam {
+                steam.reconfigure();
+            }
+        }
+    });
+    steam.start(&shutdown);
     let history = History::new(
         db.clone().map(history_store::Store::new),
         history::Options {
@@ -492,6 +526,13 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
                     Box::new({
                         let ping = Arc::clone(&ping);
                         move || ping.readings()
+                    }),
+                ),
+                (
+                    steam::NAMESPACE,
+                    Box::new({
+                        let steam = Arc::clone(&steam);
+                        move || steam.readings()
                     }),
                 ),
             ],
@@ -548,6 +589,7 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
         ping,
         media_session,
         devices,
+        steam,
         db,
         history,
         canvases,
@@ -706,6 +748,7 @@ async fn route(app: &App, mut req: Req) -> Result<Response<Body>, String> {
         p if is_family(p, "/api/connections") || is_family(p, "/api/sources") => connections::handle(app, req).await.map_err(io),
         "/api/widget-keys" => Ok(widgets::handle_keys(app, &req)),
         p if is_family(p, "/api/weather") => weather::handle(app, req).await.map_err(io),
+        p if is_family(p, "/api/steam") => steam::routes::handle(app, req).await.map_err(io),
         p if is_family(p, "/api/devices") => devices::handle(app, req).await.map_err(io),
         p if is_family(p, "/api/history") => history::handle(app, req).await.map_err(io),
         p if is_family(p, "/api/library") => library::handle(app, req).await.map_err(io),

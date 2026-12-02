@@ -21,5 +21,8 @@
       1
     ]
   },
-  "reads": []
+  "reads": [
+    "steam.",
+    "plugins.InfoPanel.SteamAPI."
+  ]
 }

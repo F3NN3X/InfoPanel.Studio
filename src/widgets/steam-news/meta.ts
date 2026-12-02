@@ -6,7 +6,8 @@ export const meta: WidgetMeta = {
   name: "Game News",
   category: "Gaming",
   icon: "newspaper",
-  prefixes: [],
+  // Studio's own Steam readings and the plugin's (shared/steam-data.ts `STEAM_READS`): the server's are not part of "every sensor".
+  prefixes: ["steam.", "plugins.InfoPanel.SteamAPI."],
   defaultSize: [3, 1],
   minSize: [1, 1],
   blurb: "Headlines for your games",

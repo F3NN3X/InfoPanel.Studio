@@ -1,5 +1,6 @@
 // The dashboard server's integrations (server/integrations.mjs): the OBS WebSocket connection and the calendar (ICS)
-// links. They hold secrets (the OBS password, the private calendar URLs), so they live in their own file beside the
+// links, and the Steam connection (steam/settings.rs). They hold secrets (the OBS password, the private calendar URLs, the
+// Steam key, sealed), so they live in their own file beside the
 // config, never in config.json: every kiosk downloads the config, and only the server reads this file. The studio sees
 // the public form (`public_view`) and writes changes with PUT /api/integrations (`apply_integrations`); a secret is
 // write-only.
@@ -10,6 +11,7 @@ use std::sync::Mutex;
 use serde_json::{json, Value};
 
 use crate::peripherals::{self, Peripherals};
+use crate::steam::settings::{self as steam, SteamSettings};
 use crate::streamdeck::settings::{ensure_key, StreamdeckSettings};
 use crate::streaming::{self, Streaming, TwitchAuth, YoutubeAuth};
 use crate::{js, store};
@@ -41,6 +43,8 @@ pub struct Integrations {
     pub streaming: Streaming,
     /// The device batteries' switch and read-out options (`peripherals.rs`); written only when set.
     pub peripherals: Peripherals,
+    /// The Steam connection (`steam/settings.rs`): the account and the sealed key; written only when set.
+    pub steam: SteamSettings,
 }
 
 pub fn empty_integrations() -> Integrations {
@@ -49,6 +53,7 @@ pub fn empty_integrations() -> Integrations {
         links: vec![],
         streaming: Streaming::default(),
         peripherals: Peripherals::default(),
+        steam: SteamSettings::default(),
     }
 }
 
@@ -130,6 +135,7 @@ pub fn normalize_integrations(raw: &Value) -> Integrations {
         .collect();
     state.streaming = streaming::normalize(raw.get("streaming"));
     state.peripherals = peripherals::normalize(raw.get("peripherals"));
+    state.steam = steam::normalize(raw.get("steam"));
     state
 }
 
@@ -152,6 +158,9 @@ pub fn public_view(s: &Integrations) -> Value {
     if let Some(section) = peripherals::to_json(&s.peripherals) {
         view["peripherals"] = section;
     }
+    if let Some(section) = steam::to_json(&s.steam) {
+        view["steam"] = section;
+    }
     view
 }
 
@@ -166,6 +175,9 @@ pub fn stored_form(s: &Integrations) -> Value {
     }
     if let Some(section) = peripherals::to_stored_json(&s.peripherals) {
         form["peripherals"] = section;
+    }
+    if let Some(section) = steam::to_stored_json(&s.steam) {
+        form["steam"] = section;
     }
     form
 }
@@ -214,6 +226,7 @@ fn apply_links(s: &Integrations, calendar: &Value, new_id: &mut dyn FnMut() -> S
 /// - `calendar.links`: the full list in order; { id, label? } keeps a stored link, { url, label? } adds one.
 /// - `streaming`: see `streaming::apply`.
 /// - `peripherals`: see `peripherals::apply` (the device batteries' switch and read-out options).
+/// - `steam`: see `steam::settings::apply` (the account, and the key, sealed and never read back).
 pub fn apply_integrations(s: &Integrations, patch: &Value, new_id: &mut dyn FnMut() -> String) -> Result<Integrations, String> {
     let Some(patch) = patch.as_object() else { return Err("expected a JSON object".into()) };
     let mut next = s.clone();
@@ -228,6 +241,9 @@ pub fn apply_integrations(s: &Integrations, patch: &Value, new_id: &mut dyn FnMu
     }
     if let Some(section) = patch.get("peripherals") {
         next.peripherals = peripherals::apply(&s.peripherals, section)?;
+    }
+    if let Some(section) = patch.get("steam") {
+        next.steam = steam::apply(&s.steam, section)?;
     }
     Ok(next)
 }
@@ -332,6 +348,14 @@ impl IntegrationsStore {
         }
         let mut next = state.clone();
         next.streaming.youtube.auth = auth;
+        self.commit(state, next)
+    }
+
+    /// Stores the Steam account a sign-in through Steam confirmed, and keeps everything else, the key included.
+    pub fn set_steam_id(&self, steam_id: &str) -> std::io::Result<()> {
+        let state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut next = state.clone();
+        next.steam.steam_id = steam_id.to_string();
         self.commit(state, next)
     }
 
@@ -539,6 +563,27 @@ mod tests {
         // Signing out leaves nothing of the tokens in the file.
         store.set_twitch_auth(TwitchAuth::default()).unwrap();
         assert!(!std::fs::read_to_string(&file).unwrap().contains("secret-"));
+    }
+
+    #[test]
+    fn keeps_the_steam_key_sealed_in_the_file_and_out_of_the_studio_view() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("integrations.json");
+        let store = IntegrationsStore::load(&file);
+        let key = "0123456789ABCDEF0123456789ABCDEF";
+        store.apply(&json!({ "steam": { "key": key, "steamId": "76561197960287930" } })).unwrap().unwrap();
+        let public = store.public().to_string();
+        assert!(!public.contains(key) && !public.contains(&store.get().steam.key_sealed), "{public}");
+        assert!(public.contains("\"hasKey\":true") && public.contains("76561197960287930"));
+        #[cfg(windows)]
+        assert!(!std::fs::read_to_string(&file).unwrap().contains(key), "DPAPI-sealed in the file");
+        // A sign-in through Steam changes the account and keeps the key.
+        store.set_steam_id("76561198000000001").unwrap();
+        let reloaded = IntegrationsStore::load(&file).get().steam;
+        assert_eq!((reloaded.steam_id.as_str(), reloaded.key().as_deref()), ("76561198000000001", Some(key)));
+        // Other sections' saves keep it too.
+        store.apply(&json!({ "obs": { "host": "obs-pc" } })).unwrap().unwrap();
+        assert_eq!(IntegrationsStore::load(&file).get().steam.key().as_deref(), Some(key));
     }
 
     #[test]

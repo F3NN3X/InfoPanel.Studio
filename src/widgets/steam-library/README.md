@@ -9,7 +9,8 @@ the dense view falls back to it.
 
 ## Data it needs
 
-The Steam API plugin, `plugins.InfoPanel.SteamAPI.SteamAPI-Library.*` and `SteamAPI-News.*` (it owns both).
+Steam itself first: the dashboard server's own `steam.*` readings (Settings › Connections › Steam), under the plugin's entry
+names (`steam.SteamAPI-Profile.player-name`), and the plugin's key wherever the server has none. The Steam API plugin, `plugins.InfoPanel.SteamAPI.SteamAPI-Library.*` and `SteamAPI-News.*` (it owns both).
 
 ## Options
 

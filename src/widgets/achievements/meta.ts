@@ -6,7 +6,8 @@ export const meta: WidgetMeta = {
   name: "Achievements",
   category: "Gaming",
   icon: "trophy",
-  prefixes: [],
+  // Studio's own Steam readings and the plugin's (shared/steam-data.ts `STEAM_READS`): the server's are not part of "every sensor".
+  prefixes: ["steam.", "plugins.InfoPanel.SteamAPI."],
   defaultSize: [2, 1],
   minSize: [1, 1],
   blurb: "Achievement progress for this game",

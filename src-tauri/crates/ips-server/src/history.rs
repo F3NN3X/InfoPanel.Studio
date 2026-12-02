@@ -5,7 +5,7 @@
 //
 // Where the numbers come from: the Data API's keys over one stream per key prefix (the alert engine's reader, alerts.rs
 // `sse_connect`; a prefix both read is streamed twice for now, a shared stream being the follow-up), the server's own
-// namespaces (`weather.`, `battery.`, `ping.`) from their sources directly. A Data API key is recorded while its stream was
+// namespaces (`weather.`, `battery.`, `ping.`, `steam.`) from their sources directly. A Data API key is recorded while its stream was
 // heard from in the last `STALE`, so a stopped InfoPanel leaves a gap, not a flat line. A reading is written when its value
 // changed, when the key comes back after a gap, or every `FLAT_EVERY` while it holds: a read draws the held value in between,
 // and the roll-ups weigh it by how long it held.
