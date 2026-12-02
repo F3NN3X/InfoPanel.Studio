@@ -15,7 +15,7 @@ export interface MediaProgressProps {
   pct: number;
   /** The sensor data the visualiser reads (the AudioMeter plugin). */
   data?: Data;
-  /** The resolved audio-level-meter container; default `default-audio`. */
+  /** The audio container (either plugin's id); default the default output (`default-audio`). */
   device?: string;
   vizMode?: VizStyle;
   vizLook?: Partial<VizLook>;

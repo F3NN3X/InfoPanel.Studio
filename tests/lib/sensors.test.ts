@@ -97,3 +97,29 @@ describe("sensorAt: an old FPS binding on a PC that runs Rust Panel's RTSS plugi
     expect(sensorAt({}, `${IP}fps`)).toBeUndefined();
   });
 });
+
+describe("sensorAt: an old audio binding on a PC that runs Rust Panel's AudioMeter plugin", () => {
+  const RP = "plugins.RustPanel.AudioMeter.";
+  const IP = "plugins.audio-level-meter.";
+  const OLD_OUT = "audio-meter-0-0-0-00000000-1a2b3c4d-62a0-43d7-98d5-8b227c5ac3ce";
+  const pct = (value: number) => ({ value, unit: "%" });
+  const db = (value: number) => ({ value, unit: "dB" });
+
+  it("reads the new plugin's entry for the same thing, dB for dB and % for %", () => {
+    const only = { [`${RP}default-output.level`]: pct(70), [`${RP}default-output.peak-db`]: db(-12), [`${RP}out-1a2b3c4d.left`]: pct(40) };
+    expect(sensorAt(only, `${IP}default-audio.audio-level`)).toEqual(pct(70));
+    expect(sensorAt(only, `${IP}default-audio.peak-level`)).toEqual(db(-12));
+    expect(sensorAt(only, `${IP}${OLD_OUT}.left-channel`)).toEqual(pct(40));
+  });
+
+  it("never replaces a key that is present, nor a running plugin's missing one", () => {
+    const both = { [`${RP}default-output.level`]: pct(70), [`${IP}default-audio.audio-level`]: pct(0) };
+    expect(sensorAt(both, `${IP}default-audio.audio-level`)?.value).toBe(0);
+    expect(sensorAt(both, `${IP}default-audio.left-channel`)).toBeUndefined();
+  });
+
+  it("is not read the other way round, nor for a device the new plugin lacks", () => {
+    expect(sensorAt({ [`${IP}default-audio.audio-level`]: pct(5) }, `${RP}default-output.level`)).toBeUndefined();
+    expect(sensorAt({ [`${RP}default-output.level`]: pct(70) }, `${IP}${OLD_OUT}.audio-level`)).toBeUndefined();
+  });
+});

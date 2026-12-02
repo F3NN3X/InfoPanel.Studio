@@ -11,7 +11,7 @@ meters.
 ## Data it needs
 
 The audio level meter plugin, `plugins.audio-level-meter.*`, and the volume plugin's volume and mute,
-`plugins.volume-plugin.*` (both read, not owned). Devices are found by container, as Audio Meter does; **Channels** picks
+`plugins.volume-plugin.*` (both read, not owned). Devices are found by container, as Audio Meter does (Rust Panel's AudioMeter, `plugins.RustPanel.AudioMeter.*`, works the same); **Channels** picks
 them (none = all).
 
 ## Options

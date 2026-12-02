@@ -4,7 +4,7 @@ import { AUDIO } from "../shared/audio-device";
 import type { ModuleSettings } from "@/modules/types";
 import { useFitRows, Widget, shell, fmt, Dot, Icon, LedLadder, HoldMark, scaleX, scaleY, slideX, STATE, STATUS_INK, meterColour, useMeterBallistics, type BallisticsPreset, type ShellProps } from "../kit";
 import { packMarks } from "../core/t3-tokens";
-import { audioIdsIn, pickedIds, readDevice, type FlowFilter } from "../shared/audio-data";
+import { audioIdsIn, defaultInputId, defaultOutputId, pickedIds, readDevice, type FlowFilter } from "../shared/audio-data";
 import { meta } from "./meta";
 
 export { meta };
@@ -74,7 +74,7 @@ export default function MeterBridge(p: MeterBridgeProps) {
     clipDb = p.clipDb ?? -6,
     holdMs = p.holdMs ?? 1500;
   const step = useMeterBallistics(p.ballistics);
-  const ids = audioIdsIn(d, p.flow ?? "all").filter((id) => p.includeDefault || (id !== "default-audio" && id !== "default-input"));
+  const ids = audioIdsIn(d, p.flow ?? "all").filter((id) => p.includeDefault || (id !== defaultOutputId(d) && id !== defaultInputId(d)));
   const found = ids.map((id) => {
     const m = readDevice(d, id);
     return { id, name: m.name, full: m.full, pl: m.l, pr: m.r, vol: m.vol, muted: m.muted };

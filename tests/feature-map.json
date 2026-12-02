@@ -488,6 +488,9 @@
         "src/lib/sample-keys.ts",
         "src/lib/gpu-pick.ts",
         "src/lib/fps-sources.ts",
+        "src/lib/audio-sources.ts",
+        "src/lib/stand-ins.ts",
+        "tests/fixtures/rust-panel-audiometer.json",
         "src/lib/sources.ts",
         "src/lib/catalog.ts",
         "src/lib/wavelink.ts",
@@ -520,6 +523,8 @@
         "tests/lib/sample-keys.test.ts",
         "tests/lib/gpu-pick.test.ts",
         "tests/lib/fps-sources.test.ts",
+        "tests/lib/audio-sources.test.ts",
+        "tests/lib/stand-ins.test.ts",
         "tests/lib/sources.test.ts",
         "tests/lib/catalog.test.ts",
         "tests/lib/wavelink.test.ts",
@@ -556,7 +561,8 @@
         "tests/lib/swipe.test.ts",
         "tests/lib/gesture.test.ts",
         "tests/lib/audio/**",
-        "tests/widgets/shared/audio-data.test.ts"
+        "tests/widgets/shared/audio-data.test.ts",
+        "tests/widgets/audio-meter/rustpanel-audiometer.test.tsx"
       ],
       "checks": ["typecheck", "unit"],
       "note": "Widely imported: `vitest related` on ticker.ts pulls in about half the suite. That is expected."

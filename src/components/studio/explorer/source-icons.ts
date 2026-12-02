@@ -24,6 +24,7 @@ import type { DataSource } from "@/lib/data-points";
 /** Icons of the known plugins, by plugin id. */
 const PLUGIN_ICON: Record<string, LucideIcon> = {
   "audio-level-meter": AudioLines,
+  "RustPanel.AudioMeter": AudioLines,
   "clock-plugin": Clock,
   "drive-info-plugin": HardDrive,
   "InfoPanel.RTSS": Gauge,

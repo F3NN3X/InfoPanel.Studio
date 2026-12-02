@@ -6,9 +6,11 @@ import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { MAX_FRAME_GAP_MS, subscribeFrame } from "@/lib/audio/frame-loop";
 import { AMBIENT_FPS } from "@/lib/ticker";
 import type { VisualFrame } from "@/lib/audio/types";
-import { get, has, num } from "../data";
+import { has, num } from "../data";
 import type { Data } from "../types";
-import { AUDIO, spectrumOf } from "../../shared/audio-device";
+import type { AudioRole } from "@/lib/audio-sources";
+import { audioGet } from "../../shared/audio-data";
+import { spectrumOf } from "../../shared/audio-device";
 import { BAND_COUNT, createInputState, stepInput, type Dynamics, type RawInput } from "./input";
 import type { VizInput } from "./types";
 
@@ -40,14 +42,14 @@ if (import.meta.env.DEV && typeof window !== "undefined") {
 
 /** The plugin's level for a device (0..1): the loudest of level, left and right; null when it reports none. */
 export function levelOf(d: Data, device: string): number | null {
-  const k = (s: string) => get(d, `${AUDIO}${device}.${s}`);
-  if (!has(k("audio-level"))) return null;
-  return Math.max(0, Math.min(1, Math.max(num(k("audio-level")) || 0, num(k("left-channel")) || 0, num(k("right-channel")) || 0) / 100));
+  const k = (role: AudioRole) => audioGet(d, device, role);
+  if (!has(k("level"))) return null;
+  return Math.max(0, Math.min(1, Math.max(num(k("level")) || 0, num(k("left")) || 0, num(k("right")) || 0) / 100));
 }
 
 export interface VizInputOptions {
   data: Data;
-  /** The resolved audio-level-meter container. */
+  /** The resolved audio container (either plugin's id). */
   device: string;
   /** A Web Audio input device to capture; unset = the plugin. */
   captureDeviceId?: string;

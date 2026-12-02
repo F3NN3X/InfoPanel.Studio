@@ -1,8 +1,8 @@
 import { useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { FrozenSensorsContext } from "@/hooks/use-preview-data";
 import type { PreviewSnapshot } from "@/lib/preview-data";
-import { namesOldFpsKey, withFpsStandIns } from "@/lib/fps-sources";
 import { sensorStore } from "@/lib/sensor-store";
+import { namesOldKey, withStandIns } from "@/lib/stand-ins";
 import { useDataSource } from "@/lib/use-data-source";
 import { touches } from "@/lib/sensor-stream";
 import type { SensorMap } from "@/modules/types";
@@ -57,6 +57,12 @@ function frozenView(frozen: PreviewSnapshot, list: string[] | null): View {
   };
 }
 
+/** Whether the Data API's app is Rust Panel; asks only when `enabled` (a list that names a key an old plugin has a stand-in for). */
+function useRustPanel(enabled: boolean): boolean {
+  const probe = useDataSource(enabled);
+  return probe?.ok === true && probe.identity.backend === "rust-panel";
+}
+
 /**
  * The live sensor map, re-rendering only when a key under one of
  * `prefixes` changes (`null` = any key, and every stream; a message whose changed keys all sit under `quiet` is skipped). Mounting it keeps
@@ -67,13 +73,11 @@ function frozenView(frozen: PreviewSnapshot, list: string[] | null): View {
 export function useSensors(prefixes: readonly string[] | null, quiet?: string): SensorMap {
   const signature = prefixes === null ? "*" : prefixes.join("\n");
   const frozen = useContext(FrozenSensorsContext);
-  // Only a list that names an InfoPanel RTSS or PresentMon key asks which app answers: on Rust Panel its RTSS stream opens too.
-  const old = !frozen && namesOldFpsKey(signature.split(String.fromCharCode(10)));
-  const probe = useDataSource(old);
-  const rustPanel = probe?.ok === true && probe.identity.backend === "rust-panel";
+  // Only a list that names a key of an old plugin with a Rust Panel stand-in (RTSS, PresentMon, audio-level-meter) asks which app answers: on Rust Panel the new plugin's stream opens too.
+  const rustPanel = useRustPanel(!frozen && namesOldKey(signature.split(String.fromCharCode(10))));
   const view = useMemo(() => {
     const list = prefixes === null ? null : signature === "" ? [] : signature.split("\n");
-    return frozen ? frozenView(frozen, list) : liveView(list && withFpsStandIns(list, rustPanel), quiet);
+    return frozen ? frozenView(frozen, list) : liveView(list && withStandIns(list, rustPanel), quiet);
     // `signature` captures `prefixes` by value.
   }, [signature, frozen, quiet, rustPanel]);
   // The server snapshot is the same map (a static render, e.g. a test, reads the current values).
@@ -93,8 +97,18 @@ export function useSensorsConnected(): boolean {
 /**
  * Keeps a fast (100 ms) stream open for `prefix` while mounted (`null` = none): the audio widgets'
  * levels and spectrum. The values reach `useSensors` readers through the same map. None on a frozen Design canvas.
+ * An old plugin's prefix (audio-level-meter) also keeps its Rust Panel stand-in's stream open, on Rust Panel only.
  */
 export function useFastSensors(prefix: string | null): void {
   const frozen = useContext(FrozenSensorsContext) !== null;
+  const rustPanel = useRustPanel(!frozen && prefix !== null && namesOldKey([prefix]));
+  // The prefix itself is held for as long as the widget is mounted, whatever the probe answers; Rust Panel's stand-in
+  // stream joins it once the probe says so, so nothing closes and reopens when the answer arrives.
   useEffect(() => (prefix && !frozen ? sensorStore.retainFast(prefix) : undefined), [prefix, frozen]);
+  const extra = prefix && rustPanel ? withStandIns([prefix], true).filter((p) => p !== prefix).join(",") : "";
+  useEffect(() => {
+    if (!extra || frozen) return;
+    const releases = extra.split(",").map((p) => sensorStore.retainFast(p));
+    return () => releases.forEach((release) => release());
+  }, [extra, frozen]);
 }
