@@ -8,7 +8,7 @@ verified: 1.3.0-beta.34
 
 Where every number on your dashboard comes from.
 
-InfoPanel collects readings from LibreHardwareMonitor, HWiNFO and its plugins (Spotify, weather, Steam, Bluetooth and more) and publishes them on its **Data API**, by default on port `3921`. The studio and kiosk read from there.
+Studio reads its readings from a data source: **InfoPanel** or **Rust Panel**. Either one collects readings from LibreHardwareMonitor, HWiNFO and plugins (Spotify, weather, Steam, Bluetooth and more) and publishes them on its **Data API**: InfoPanel by default on port `3921`, Rust Panel on port `39210`. Both serve the same Data API, with the same sensor names, so a layout works with either. The studio and kiosk read from there.
 
 The setup's **Data checks** step tests this link one piece at a time. The sections below cover what its fixes ask for.
 
@@ -29,9 +29,28 @@ If the setup says your InfoPanel doesn't have the Data API yet, its settings.xml
 
 InfoPanel only writes a setting to settings.xml when a setting changes. If your InfoPanel already has the Data API but you've never changed a setting, turning on **Enable Data API** once is enough for the setup to find it.
 
+## Rust Panel
+
+Rust Panel is a separate tray app that shows your Studio screens in borderless windows and serves the same Data API as InfoPanel, at `http://127.0.0.1:39210` by default. Use one or the other: Studio reads whichever answers.
+
+The setup finds it on its own: it asks the address you set, then InfoPanel's and Rust Panel's default addresses, and checks the app that answered. You can also pick **Rust Panel** as the **Data source** in the setup's **Data checks**. For Rust Panel, Studio reads its settings from `%LOCALAPPDATA%\RustPanel\config.toml`:
+
+```toml
+[api]
+enabled = true
+address = "127.0.0.1"
+port = 39210
+```
+
+1. Start **Rust Panel** and check that rust-panel.exe runs (it sits in the tray).
+2. In config.toml, under `[api]`, keep `enabled = true`. Leave the address and port unless another app uses that port.
+3. Changed config.toml? Restart Rust Panel so it reads it, then choose **Check again**.
+
+Rust Panel has no InfoPanel data folder, so **Installed in InfoPanel** in the import isn't offered with it. To bring an InfoPanel profile over, export it from InfoPanel as a `.infopanel` file and import that.
+
 ## A Data API on another PC
 
-The studio can read InfoPanel on another PC on your network. In the setup's **Data checks**, choose **Another PC** and type that PC's address, such as `http://192.168.1.40:3921`. Studio can't look at InfoPanel on another PC, so it skips the first four checks and asks the Data API directly.
+The studio can read InfoPanel or Rust Panel on another PC on your network. In the setup's **Data checks**, choose **Another PC** and type that PC's address, such as `http://192.168.1.40:3921`. Studio can't look at InfoPanel on another PC, so it skips the first four checks and asks the Data API directly.
 
 On the PC that runs InfoPanel:
 
@@ -62,8 +81,8 @@ The **⋯** menu in the header holds the Data API's tools: copy the push URL, **
 
 ## Changing the Data API address
 
-In the studio, open the status card at the bottom of the sidebar, go to its **Data API** section and set the address there. Press **Test connection** to check it. Only change it if InfoPanel runs on another PC or port.
+In the studio, open the status card at the bottom of the sidebar, go to its **Data API** section and set the address there, or use the **Connection** card on the **Data** page. Pick a preset, **InfoPanel (3921)** or **Rust Panel (39210)**, or **Custom** to type a host and port. **Answered by** shows which app answered and, for Rust Panel, its version. Press **Test connection** to check it. Only use Custom if your data source runs on another PC or port.
 
 :::warn
-If every widget shows dashes, the Data API is unreachable. Check InfoPanel is running and **Enable Data API** is on in its **Settings**, or run the setup's data checks again (Settings › General › **Run setup**). See [Common problems](problems).
+If every widget shows dashes, the Data API is unreachable. Check that your data source is running and its Data API is on (InfoPanel: **Enable Data API** in its **Settings**; Rust Panel: `enabled = true` under `[api]` in config.toml), or run the setup's data checks again (Settings › General › **Run setup**). See [Common problems](problems).
 :::

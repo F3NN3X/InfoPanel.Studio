@@ -59,7 +59,7 @@ export function welcomeStrip(results: Results): { state: "running" | "ok" | "war
 
 export function WelcomeStep({ headRef, rerun, narrow, results, onSeeChecks }: WelcomeProps) {
   const cards: { icon: LucideIcon; title: string; text: string; meta: string }[] = [
-    { icon: Radio, title: "InfoPanel", text: "Reads HWiNFO, system, network and media, and serves them through its Data API.", meta: "127.0.0.1:3921 · off by default" },
+    { icon: Radio, title: "Your data source", text: "InfoPanel or Rust Panel reads HWiNFO, system, network and media, and serves them through its Data API.", meta: "InfoPanel :3921 · Rust Panel :39210" },
     { icon: LayoutGrid, title: "Studio", text: "Where you design screens from templates, widgets and your sensors.", meta: "This app" },
     { icon: Cast, title: "Your panels", text: "Studio’s own server shows your screens to panels and browsers on your network.", meta: "Kiosk · port 3922" },
   ];
@@ -73,8 +73,8 @@ export function WelcomeStep({ headRef, rerun, narrow, results, onSeeChecks }: We
         </Heading>
         <p className="m-0 mt-1.5 max-w-150 text-body leading-[1.55] text-ui-2">
           {rerun
-            ? "Check the link to InfoPanel again, see your kiosk address, or add a screen. Nothing changes until you finish, and your screens are kept."
-            : "Design dashboards for the small screens on and around your PC: USB panels, case screens and bar displays. Studio reads your sensors from InfoPanel, a separate app, so it needs InfoPanel with the Data API installed. It’s already checking that link."}
+            ? "Check the link to your data source again, see your kiosk address, or add a screen. Nothing changes until you finish, and your screens are kept."
+            : "Design dashboards for the small screens on and around your PC: USB panels, case screens and bar displays. Studio reads your sensors from a data source, a separate app with a Data API: InfoPanel or Rust Panel. It’s already checking that link."}
         </p>
       </div>
       <ol className={cn("m-0 grid list-none items-stretch gap-0 p-0", narrow ? "grid-cols-1 gap-2" : "grid-cols-[1fr_auto_1fr_auto_1fr]")}>

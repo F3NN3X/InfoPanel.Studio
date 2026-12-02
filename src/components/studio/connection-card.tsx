@@ -1,6 +1,7 @@
 import { CircleAlert, CircleCheck, TriangleAlert } from "lucide-react";
+import { answeredBy, BACKENDS, identityLabel, PRESETS, type Preset } from "@/lib/data-source";
 import { cn } from "@/lib/utils";
-import { FIELD, StackRow } from "./setting-rows";
+import { FIELD, InlineRow, SELECT, StackRow } from "./setting-rows";
 import { useApiAddress } from "./use-api-address";
 import type { ApiLink } from "./use-data-api-grace";
 
@@ -34,11 +35,13 @@ const PILL = {
 } as const;
 
 /**
- * Data's Connection card (SPEC §10.2): the status pill, the Data API URL, Test connection and the
- * API index. It was Behaviour › Connection in the old profile inspector.
+ * Data's Connection card (SPEC §10.2): the status pill, the data source preset (InfoPanel, Rust Panel or custom), the
+ * Data API's address and port, which app answered, Test connection and the API index. It was Behaviour › Connection
+ * in the old profile inspector. The address is saved as `config.dataApiUrl`.
  */
 export function ConnectionCard({ value, onChange, dataApi }: ConnectionCardProps) {
-  const { draft, edit, probe, base, valid, commit, test } = useApiAddress(value, onChange);
+  const { draft, host, port, editHost, editPort, preset, choosePreset, probe, base, valid, commit, test, identity } = useApiAddress(value, onChange);
+  const onEnter = (e: { key: string }) => e.key === "Enter" && commit();
   const pill = connectionPill(dataApi);
   const Icon = PILL[pill.tone].icon;
 
@@ -51,31 +54,72 @@ export function ConnectionCard({ value, onChange, dataApi }: ConnectionCardProps
           {pill.text}
         </span>
       </div>
-      <StackRow label="Data API URL" hint="Where the dashboard reads sensor data from">
-        <input
-          type="text"
-          value={draft}
-          aria-label="Data API URL"
-          aria-invalid={!valid}
-          aria-describedby={valid ? undefined : "data-api-url-error"}
-          data-nav-control="url"
-          onChange={(e) => edit(e.target.value)}
-          onBlur={commit}
-          onKeyDown={(e) => e.key === "Enter" && commit()}
-          spellCheck={false}
-          className={cn(FIELD, "h-7.5 w-full font-ui-mono text-micro", !valid && "border-ui-danger")}
-        />
+      <InlineRow label="Data source" hint="InfoPanel or Rust Panel: both serve the same Data API. Custom keeps the address you type.">
+        <select
+          value={preset}
+          aria-label="Data source"
+          data-nav-control="preset"
+          onChange={(e) => choosePreset(e.target.value as Preset)}
+          className={cn(SELECT, "min-w-0 shrink")}
+        >
+          {PRESETS.map((p) => (
+            <option key={p.value} value={p.value}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+      </InlineRow>
+      <StackRow label="Data API address" hint="Where the dashboard reads sensor data from: the host (an IP address or name) and the port">
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={host}
+            aria-label="Data API host"
+            aria-invalid={!valid}
+            aria-describedby={valid ? undefined : "data-api-url-error"}
+            data-nav-control="url"
+            placeholder="127.0.0.1"
+            onChange={(e) => editHost(e.target.value)}
+            onBlur={commit}
+            onKeyDown={onEnter}
+            spellCheck={false}
+            className={cn(FIELD, "h-7.5 min-w-0 flex-1 font-ui-mono text-micro", !valid && "border-ui-danger")}
+          />
+          <input
+            type="text"
+            inputMode="numeric"
+            value={port}
+            aria-label="Data API port"
+            aria-invalid={!valid}
+            placeholder={String(BACKENDS.infopanel.port)}
+            onChange={(e) => editPort(e.target.value)}
+            onBlur={commit}
+            onKeyDown={onEnter}
+            spellCheck={false}
+            className={cn(FIELD, "h-7.5 w-18 shrink-0 font-ui-mono text-micro", !valid && "border-ui-danger")}
+          />
+        </div>
       </StackRow>
-      {!valid && (
+      {valid ? (
+        <div className="truncate font-ui-mono text-micro text-ui-4" title="The Data API URL Studio saves">
+          {draft}
+        </div>
+      ) : (
         <div id="data-api-url-error" role="alert" className="text-micro text-ui-danger">
-          Enter an http(s) URL.
+          Enter a host and a port from 1 to 65535.
         </div>
       )}
+      <div className="flex min-h-7 items-center gap-2 text-caption text-ui-3">
+        <span className="min-w-0 flex-1 truncate">Answered by</span>
+        <span role="status" aria-label="Answered by" className={cn("truncate font-ui-mono", identity ? "text-ui-1" : "text-ui-4")}>
+          {valid ? answeredBy(identity) : "–"}
+        </span>
+      </div>
       <div className="flex min-h-7 items-center gap-2 text-caption text-ui-3">
         <span className="min-w-0 flex-1 truncate">Test connection</span>
         <span role="status" className="flex items-center gap-2">
           {probe === "testing" && <span>testing…</span>}
-          {probe === "ok" && <span className="text-ui-ok">connected</span>}
+          {probe === "ok" && <span className="text-ui-ok">connected{identity ? ` · ${identityLabel(identity)}` : ""}</span>}
           {probe === "fail" && <span className="text-ui-danger">not reachable</span>}
         </span>
         <button

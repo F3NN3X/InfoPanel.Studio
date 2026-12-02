@@ -22,6 +22,7 @@ import {
   type OpenedSource,
 } from "@/lib/infopanel/import/session";
 import type { StoredCanvas } from "@/lib/infopanel/import/stored";
+import { useDataSource } from "@/lib/use-data-source";
 import { cn } from "@/lib/utils";
 import { RemapPanel } from "../remap-panel";
 import { ModeStep, Radio, ReviewStep, SaveStep, type Dest, type SaveChoices, type ShotState } from "./import-steps";
@@ -103,10 +104,13 @@ function SourceStep({
   const [canvases, setCanvases] = useState<LibraryItem[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
+  // InfoPanel's installed profiles live in its data folder; Rust Panel has none, so the list isn't read for it.
+  const dataSource = useDataSource();
+  const rustPanel = dataSource?.ok === true && dataSource.identity.backend === "rust-panel";
 
   useEffect(() => {
     setListError(null);
-    if (kind === "installed" && installed === null) {
+    if (kind === "installed" && installed === null && !rustPanel) {
       fetch(INSTALLED_URL, { cache: "no-store" })
         .then((r) => (r.ok ? (r.json() as Promise<InstalledProfile[]>) : Promise.reject(new Error(`The server answered ${r.status}`))))
         .then(setInstalled, (e: Error) => {
@@ -123,7 +127,7 @@ function SourceStep({
         },
       );
     }
-  }, [kind, installed, canvases]);
+  }, [kind, installed, canvases, rustPanel]);
 
   const openFile = (f: File) => onOpen(f.name, f.size, async () => openZip(f.name, await bytesOf(f)));
   const openFolder = (files: File[]) => {
@@ -139,9 +143,11 @@ function SourceStep({
     if (files.length === 1 && /\.(infopanel|zip)$/i.test(files[0].name)) openFile(files[0]);
   };
 
-  const sources: { value: SourceKind; icon: typeof Upload; title: string; text: string }[] = [
+  const sources: { value: SourceKind; icon: typeof Upload; title: string; text: string; disabled?: boolean }[] = [
     { value: "file", icon: Upload, title: "File or folder", text: ".infopanel, extracted folder or .canvas.zip" },
-    { value: "installed", icon: Monitor, title: "Installed in InfoPanel", text: "Read-only from %LOCALAPPDATA%\\InfoPanel" },
+    rustPanel
+      ? { value: "installed", icon: Monitor, title: "Installed in InfoPanel", text: "Not with Rust Panel: it has no InfoPanel profiles", disabled: true }
+      : { value: "installed", icon: Monitor, title: "Installed in InfoPanel", text: "Read-only from %LOCALAPPDATA%\\InfoPanel" },
     { value: "canvas", icon: Library, title: "Saved canvas", text: "Reopens with its mode, remap and fonts" },
   ];
   const upload = state?.upload;
@@ -158,11 +164,13 @@ function SourceStep({
               type="button"
               role="radio"
               aria-checked={on}
+              aria-disabled={s.disabled || undefined}
               tabIndex={on ? 0 : -1}
-              onClick={() => onKind(s.value)}
+              onClick={() => !s.disabled && onKind(s.value)}
               className={cn(
                 "flex flex-col gap-1.5 rounded-ui-lg border p-3.5 text-left transition-colors",
                 on ? "border-ui-accent bg-ui-accent-soft" : "border-ui-default bg-ui-tile hover:bg-ui-hover",
+                s.disabled && "cursor-not-allowed opacity-60 hover:bg-ui-tile",
               )}
             >
               <Icon className={cn("h-5.5 w-5.5", on ? "text-ui-accent" : "text-ui-3")} strokeWidth={1.75} />
@@ -254,7 +262,14 @@ function SourceStep({
         </div>
       )}
 
-      {kind === "installed" && (
+      {kind === "installed" && rustPanel && (
+        <div role="status" className="rounded-ui-lg border border-ui-default bg-ui-chrome p-3.5 text-caption leading-snug text-ui-3">
+          Your data source is Rust Panel, which has no InfoPanel data folder, so there are no installed profiles to read. Export a profile from
+          InfoPanel as a .infopanel file and import it under <strong className="font-medium text-ui-1">File or folder</strong>.
+        </div>
+      )}
+
+      {kind === "installed" && !rustPanel && (
         <div className="flex flex-col overflow-hidden rounded-ui-lg border border-ui-default">
           <div className="border-b border-ui-subtle bg-ui-chrome px-3 py-2 font-ui-mono text-micro text-ui-4">%LOCALAPPDATA%\InfoPanel\profiles · read-only</div>
           {installed === null && <span className="p-3 text-caption text-ui-4">Reading…</span>}

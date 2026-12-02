@@ -144,7 +144,7 @@ const ALERTS: ActiveAlert[] = [
   alert("qa-info", "info", "Backup done", "Nightly backup finished in 4 min", { position: "bottom-left" }),
   alert("qa-warning", "warning", "GPU hot", "GPU at 84 °C for 2 min", { position: "bottom" }),
   alert("qa-critical", "critical", "Drive failing", "Disk 2 reports reallocated sectors", { position: "bottom-right" }),
-  alert("qa-banner", "warning", "Data API", "InfoPanel's Data API is not answering", { style: "banner" }),
+  alert("qa-banner", "warning", "Data API", "The Data API is not answering", { style: "banner" }),
 ];
 
 /** A box the kiosk's fixed layers (the alerts, the action note) are drawn in: a transform makes it their containing block. */

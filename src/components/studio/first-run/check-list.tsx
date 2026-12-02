@@ -26,7 +26,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/lib/utils";
-import { CHECK_TITLES, checkingLine, type CheckAction, type CheckId, type CheckResult, type Chip, type Mode } from "./checks";
+import type { Backend } from "@/lib/data-source";
+import { checkTitle, checkingLine, type BackendChoice, type CheckAction, type CheckId, type CheckResult, type Chip, type Mode } from "./checks";
 import { QrCode } from "./qr-code";
 
 /** "**bold**" (UI names) and "`code`" (values) in the copy. */
@@ -89,6 +90,8 @@ interface CheckRowProps {
   id: CheckId;
   result: CheckResult;
   address: string;
+  /** The app checks 1 to 4 look at; null until the run has found it. */
+  backend: Backend | null;
   fixed: boolean;
   /** Seconds the check has been running (shown from 1 s). */
   elapsed: number;
@@ -99,16 +102,16 @@ interface CheckRowProps {
   onHelp: (target: NonNullable<CheckResult["help"]>) => void;
 }
 
-export function CheckRow({ id, result, address, fixed, elapsed, narrow, first, onAction, onAgain, onHelp }: CheckRowProps) {
+export function CheckRow({ id, result, address, backend, fixed, elapsed, narrow, first, onAction, onAgain, onHelp }: CheckRowProps) {
   const { status } = result;
-  const title = CHECK_TITLES[id];
+  const title = checkTitle(id, backend);
   const rich = status === "fail" || status === "warn";
   const more = !!(result.why || result.steps || result.details);
   // Failures and warnings open on their own; a person's toggle wins until the row runs again (the row's key).
   const [toggled, setToggled] = useState<boolean | null>(null);
   const open = more && (toggled ?? rich);
   const actions = result.actions ?? [];
-  const line = status === "checking" ? checkingLine(id, address, elapsed * 1000) : status === "waiting" ? "Waiting" : result.result;
+  const line = status === "checking" ? checkingLine(id, address, elapsed * 1000, backend) : status === "waiting" ? "Waiting" : result.result;
   const again: CheckAction = { kind: "default", label: "Check again" };
   return (
     <li className={cn("list-none", !first && "border-t border-s-divider", status === "fail" && "bg-ui-fail-row")}>
@@ -248,6 +251,11 @@ interface AddressBarProps {
   mode: Mode;
   address: string;
   invalid: boolean;
+  /** Which app the checks read: found (auto) or picked. */
+  backend: BackendChoice;
+  onBackend: (backend: BackendChoice) => void;
+  /** What the run found, for the auto choice's note ("Found Rust Panel 0.3.1"); null while it hasn't. */
+  found: string | null;
   onMode: (mode: Mode) => void;
   onAddress: (address: string) => void;
   onDefault: () => void;
@@ -255,17 +263,27 @@ interface AddressBarProps {
   inputRef: RefObject<HTMLInputElement | null>;
 }
 
-export function AddressBar({ mode, address, invalid, onMode, onAddress, onDefault, isDefault, inputRef }: AddressBarProps) {
+export function AddressBar({ mode, address, invalid, backend, onBackend, found, onMode, onAddress, onDefault, isDefault, inputRef }: AddressBarProps) {
   const modes: { value: Mode; label: string; icon: LucideIcon }[] = [
     { value: "local", label: "This PC", icon: Monitor },
     { value: "remote", label: "Another PC", icon: Network },
   ];
+  const backends: { value: BackendChoice; label: string }[] = [
+    { value: "auto", label: "Find it" },
+    { value: "infopanel", label: "InfoPanel" },
+    { value: "rust-panel", label: "Rust Panel" },
+  ];
   return (
     <div className="flex flex-col gap-2.5 rounded-ui-menu border border-ui-subtle bg-ui-panel p-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <span className="w-29.5 shrink-0 text-caption text-ui-2">InfoPanel runs on</span>
+        <span className="w-29.5 shrink-0 text-caption text-ui-2">Data source</span>
+        <Segmented label="Data source" value={backend} onChange={onBackend} options={backends} />
+        <span className="text-micro text-ui-4">{backend === "auto" ? (found ?? "Studio asks what answers: InfoPanel or Rust Panel") : "Checks this app only"}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span className="w-29.5 shrink-0 text-caption text-ui-2">It runs on</span>
         <Segmented
-          label="InfoPanel runs on"
+          label="The data source runs on"
           value={mode}
           onChange={onMode}
           options={modes.map((m) => ({
@@ -278,7 +296,7 @@ export function AddressBar({ mode, address, invalid, onMode, onAddress, onDefaul
             ),
           }))}
         />
-        <span className="text-micro text-ui-4">{mode === "local" ? "Studio can also read InfoPanel’s settings" : "Only the connection checks run"}</span>
+        <span className="text-micro text-ui-4">{mode === "local" ? "Studio can also read its settings" : "Only the connection checks run"}</span>
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <label htmlFor="first-run-address" className="w-29.5 shrink-0 text-caption text-ui-2">

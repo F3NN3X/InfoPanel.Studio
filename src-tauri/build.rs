@@ -51,6 +51,7 @@ fn main() {
         "open_external",
         "default_browser_kind",
         "infopanel_local",
+        "rust_panel_local",
         "infopanel_start",
         "infopanel_restart",
         "port_owner",
