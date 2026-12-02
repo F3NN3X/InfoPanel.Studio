@@ -206,10 +206,13 @@ impl WaveLink {
         let mut next_id = 0u64;
         // The reads not yet answered once (Up needs them all), and the ones to ask for now.
         let (mut first, mut dirty) = (Reads::ALL, Reads::ALL);
-        // Whether Wave Link has answered anything yet: an old one that ignores a read it doesn't know still answers the others.
-        let mut answered = false;
-        // The reads Wave Link has been left waiting on for good: it doesn't answer them, so they are not asked for again.
+        // When Wave Link last answered anything: an old one that ignores a read it doesn't know still answers the others, a hung
+        // one answers nothing.
+        let mut last_answer: Option<Instant> = None;
+        // The reads Wave Link has been left waiting on: it doesn't answer them, so they are not asked for again unless a late
+        // answer comes after all (kept by request id for that).
         let mut unanswered = Reads::NONE;
+        let mut dropped: HashMap<u64, Reads> = HashMap::new();
         let mut due = Some(Instant::now());
         let mut refresh = interval(self.timing.refresh);
         refresh.tick().await;
@@ -254,9 +257,17 @@ impl WaveLink {
                         continue;
                     }
                     match classify(data.as_str()) {
-                        Incoming::Response { id, result } => match (pending.remove(&id).map(|(kind, _)| kind), result) {
+                        Incoming::Response { id, result } => match ({
+                            last_answer = Some(Instant::now());
+                            // A read given up on that is answered after all: Wave Link has it, so it is asked for again.
+                            pending.remove(&id).map(|(kind, _)| kind).or_else(|| {
+                                dropped.remove(&id).map(|read| {
+                                    unanswered = unanswered.minus(read);
+                                    Pending::Read(read)
+                                })
+                            })
+                        }, result) {
                             (Some(Pending::Read(read)), result) => {
-                                answered = true;
                                 let before = self.meter_keys();
                                 let up = first.minus(read).is_empty();
                                 first = first.minus(read);
@@ -318,20 +329,26 @@ impl WaveLink {
                     }
                 }
                 _ = sweep.tick() => {
-                    // A read that never gets an answer, from a Wave Link that has answered others, is one it doesn't have (an
-                    // older version): go on without it, as with one it refuses, and never ask for it again on this connection.
-                    if answered {
-                        let silent: Vec<u64> = pending.iter().filter(|(_, (kind, sent))| matches!(kind, Pending::Read(_)) && sent.elapsed() > self.timing.request).map(|(id, _)| *id).collect();
-                        for id in silent {
-                            if let Some((Pending::Read(read), _)) = pending.remove(&id) {
-                                log::debug!(target: "server", "Wave Link never answered {}", read.method());
-                                unanswered = unanswered.union(read);
-                                first = first.minus(read);
-                            }
+                    // A read that never gets an answer while Wave Link answers what was asked after it is one it doesn't have (an
+                    // older version): go on without it, as with one it refuses, and don't ask for it again on this connection.
+                    // With no answer since it was sent, Wave Link is hung, and the check below gives the connection up.
+                    let silent: Vec<u64> = pending
+                        .iter()
+                        .filter(|(_, (kind, sent))| {
+                            matches!(kind, Pending::Read(_)) && sent.elapsed() > self.timing.request && last_answer.is_some_and(|at| at > *sent)
+                        })
+                        .map(|(id, _)| *id)
+                        .collect();
+                    for id in silent {
+                        if let Some((Pending::Read(read), _)) = pending.remove(&id) {
+                            log::debug!(target: "server", "Wave Link never answered {}", read.method());
+                            unanswered = unanswered.union(read);
+                            first = first.minus(read);
+                            dropped.insert(id, read);
                         }
-                        if first.is_empty() && self.state().status != WlStatus::Up {
-                            self.update(|s| s.status = WlStatus::Up);
-                        }
+                    }
+                    if last_answer.is_some() && first.is_empty() && self.state().status != WlStatus::Up {
+                        self.update(|s| s.status = WlStatus::Up);
                     }
                     // Wave Link has stopped answering: this connection is no good.
                     if pending.values().any(|(_, sent)| sent.elapsed() > self.timing.request) {
@@ -400,6 +417,8 @@ mod tests {
         slow_subscriptions: Option<Duration>,
         /// Hangs up after reporting this many requests that aren't reads.
         hang_up_after: Option<usize>,
+        /// Answers this many reads on a connection, then nothing more (a hung Wave Link with the socket still open).
+        silent_after: Option<usize>,
     }
 
     fn result_of(frame: &str) -> Value {
@@ -446,6 +465,7 @@ mod tests {
         let mut sent = 0usize;
         let mut music_level = 0.4;
         let mut reported = 0usize;
+        let mut answered = 0usize;
         loop {
             let data = tokio::select! {
                 frame = socket.next() => match frame {
@@ -462,8 +482,11 @@ mod tests {
             let id = frame["id"].clone();
             let method = frame["method"].as_str().unwrap().to_owned();
             let method = method.as_str();
-            if fake.withhold == Some(method) {
+            if fake.withhold == Some(method) || fake.silent_after.is_some_and(|n| answered >= n) {
                 continue;
+            }
+            if method.starts_with("get") {
+                answered += 1;
             }
             let reply = |result: Value| json!({ "jsonrpc": "2.0", "id": id, "result": result }).to_string();
             let text = match method {
@@ -839,6 +862,22 @@ mod tests {
             sleep(Duration::from_millis(10)).await;
         }
         assert_eq!(rig.connections.load(Ordering::SeqCst), 1, "and it stays");
+    }
+
+    #[tokio::test]
+    async fn gives_up_a_connection_that_stops_answering_after_it_was_up() {
+        // Up on the five first reads, then the socket stays open and nothing is answered: the refresh reads go unanswered with
+        // nothing answered after them, so the connection is hung and given up, not kept Up on stale lists.
+        let rig = rig(Fake { silent_after: Some(5), ..Fake::default() }).await;
+        tokio::time::timeout(Duration::from_secs(5), until_up(&rig.link)).await.expect("connects");
+        assert_eq!(rig.connections.load(Ordering::SeqCst), 1);
+        for _ in 0..300 {
+            if rig.connections.load(Ordering::SeqCst) >= 2 {
+                return;
+            }
+            sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the hung connection was never given up");
     }
 
     #[tokio::test]
