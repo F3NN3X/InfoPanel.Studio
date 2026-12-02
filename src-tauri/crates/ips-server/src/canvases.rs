@@ -240,7 +240,11 @@ pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> 
             return Ok(http::closing(http::empty(413)));
         };
         return Ok(match app.canvases.put(&text)? {
-            Ok(id) => http::json(200, &serde_json::json!({ "id": id })),
+            Ok(id) => {
+                // A canvas saved after the config that references it: the history reads its graph keys again.
+                app.history.reconfigure();
+                http::json(200, &serde_json::json!({ "id": id }))
+            }
             Err(error) => http::text(400, error),
         });
     }

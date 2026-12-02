@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { SensorMap } from "@/modules/types";
 import { useElementSize } from "@/hooks/use-element-size";
 import { getApiBase } from "@/lib/data-api";
+import { fetchHistory } from "@/lib/studio-history";
 import { canvasSensor, fitScale, keyOf, KeyHistory, openCanvas, type OpenCanvas } from "@/lib/infopanel/canvas.ts";
 import { FontLoader } from "@/lib/infopanel/font-loader.ts";
 import type { ConvertContext } from "@/lib/infopanel/native/convert.ts";
@@ -35,11 +36,26 @@ export function useNow(): Date {
   return now;
 }
 
-/** The graph history of the canvas's keys, one sample per change of the live values. */
+/**
+ * The graph history of the canvas's keys, one sample per update of the live values, after the past the server recorded
+ * for its graphs: one value a second up to when this history started (so none repeats a live sample), as many as each
+ * key's widest graph draws. It draws from the next update on; without that past the graphs start empty, as before.
+ */
 function useHistory(canvas: OpenCanvas, sensors: SensorMap): KeyHistory {
   const history = useMemo(() => new KeyHistory(), [canvas]);
   // Recorded during render so the frame that brings a value also draws it.
   useMemo(() => history.record(canvas.historyKeys, sensors), [history, canvas, sensors]);
+  useEffect(() => {
+    let alive = true;
+    const wanted = canvas.graphPoints;
+    const points = Math.max(0, ...wanted.values());
+    void fetchHistory([...wanted.keys()], points, history.since).then((found) => {
+      if (alive) for (const [key, past] of found) history.seed(key, past.slice(-(wanted.get(key) ?? 0)));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [history, canvas]);
   return history;
 }
 

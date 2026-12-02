@@ -26,6 +26,7 @@ pub mod connector;
 pub mod control;
 pub mod control_auto;
 pub mod control_store;
+pub mod db;
 pub mod debug;
 pub mod devices;
 pub mod env;
@@ -37,6 +38,9 @@ pub mod frame_check;
 pub mod frame_policy;
 pub mod fs_retry;
 pub mod guarded_net;
+pub mod history;
+pub mod history_keys;
+pub mod history_store;
 pub mod hook_auth;
 pub mod http;
 pub mod ical;
@@ -111,6 +115,7 @@ use crate::control_store::Control;
 use crate::debug::Debug;
 use crate::devices::Devices;
 use crate::extras::Extras;
+use crate::history::History;
 use crate::http::Req;
 use crate::library::LibraryStore;
 use crate::marketplace::Marketplace;
@@ -247,6 +252,10 @@ pub struct App {
     pub media_session: Arc<media_session::MediaSession>,
     /// Device batteries (the ported batterymon core; Windows-only, off by default).
     pub devices: Arc<Devices>,
+    /// studio.db (db.rs); None when no database could be opened, and the server runs without it.
+    pub db: Option<Arc<db::Db>>,
+    /// The sensor history recorder and its routes (history.rs).
+    pub history: Arc<History>,
     pub canvases: Arc<CanvasStore>,
     pub library: LibraryStore,
     /// The action runner's approvals, test mode and log (actions.rs).
@@ -449,6 +458,59 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
             }
         }
     });
+    // Sensor history in studio.db: the keys the stored graphs and alert rules read, read again after every save. A file that
+    // can't be opened leaves the server running without it.
+    let db = db::Db::open(&cfg.data_dir).await.map(Arc::new);
+    let history = History::new(
+        db.clone().map(history_store::Store::new),
+        history::Options {
+            read_config: Box::new({
+                let config = Arc::clone(&config);
+                move || config.read()
+            }),
+            canvas_of: Box::new({
+                let canvases = Arc::clone(&canvases);
+                move |id| canvases.get(id).and_then(|text| json::parse(&text))
+            }),
+            sources: vec![
+                (
+                    weather::NAMESPACE,
+                    Box::new({
+                        let weather = Arc::clone(&weather);
+                        move || weather.readings()
+                    }),
+                ),
+                (
+                    devices::NAMESPACE,
+                    Box::new({
+                        let devices = Arc::clone(&devices);
+                        move || devices.readings()
+                    }),
+                ),
+                (
+                    ping::NAMESPACE,
+                    Box::new({
+                        let ping = Arc::clone(&ping);
+                        move || ping.readings()
+                    }),
+                ),
+            ],
+            // A server that does not run its backends (a test) opens no Data API stream for history: a test's fake Data API
+            // sees the alert engine's streams only. Its own namespaces are still recorded.
+            connect: if live_audio {
+                let shutdown = shutdown.clone();
+                Arc::new(move |url: &str, on_message| alerts::sse_connect(url, on_message, shutdown.clone()))
+            } else {
+                Arc::new(|_: &str, _| alerts::StreamHandle::none())
+            },
+            now: Box::new(config::now_ms),
+        },
+    );
+    config.on_saved({
+        let history = Arc::clone(&history);
+        move || history.reconfigure()
+    });
+    history.start(&shutdown);
     let library = LibraryStore::new(cfg.data_dir.join("library"));
     let actions = actions::Actions::new(cfg.data_dir.clone());
     let approvals = approvals::Approvals::new(
@@ -486,6 +548,8 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
         ping,
         media_session,
         devices,
+        db,
+        history,
         canvases,
         library,
         actions,
@@ -530,6 +594,8 @@ impl Bound {
         if let Err(e) = axum::serve(self.listener, service).with_graceful_shutdown(signal).await {
             log::error!(target: "server", "server failed: {e}");
         }
+        // The last readings written, the WAL checkpointed and studio.db closed.
+        self.app.history.stop().await;
     }
 }
 
@@ -641,6 +707,7 @@ async fn route(app: &App, mut req: Req) -> Result<Response<Body>, String> {
         "/api/widget-keys" => Ok(widgets::handle_keys(app, &req)),
         p if is_family(p, "/api/weather") => weather::handle(app, req).await.map_err(io),
         p if is_family(p, "/api/devices") => devices::handle(app, req).await.map_err(io),
+        p if is_family(p, "/api/history") => history::handle(app, req).await.map_err(io),
         p if is_family(p, "/api/library") => library::handle(app, req).await.map_err(io),
         p if is_family(p, "/api/canvases") => canvases::handle(app, req).await.map_err(io),
         p if is_family(p, "/api/infopanel/installed") => infopanel_local::handle(app, &req).map_err(io),

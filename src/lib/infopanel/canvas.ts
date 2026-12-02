@@ -39,6 +39,8 @@ export interface OpenCanvas {
   keys: string[];
   /** Keys whose history a bar, graph or donut draws from. */
   historyKeys: ReadonlySet<string>;
+  /** The samples each graphed key's widest graph draws (its width over its step, as `graphParts` counts them). */
+  graphPoints: ReadonlyMap<string, number>;
   /** Every font the items ask for. */
   fonts: FontRequest[];
 }
@@ -60,6 +62,7 @@ function index(items: DisplayItem[], imports: ReadonlyMap<string, ItemImport>) {
   const pathOf = new Map<DisplayItem, string>();
   const keys = new Set<string>();
   const historyKeys = new Set<string>();
+  const graphPoints = new Map<string, number>();
   const fonts = new Map<string, FontRequest>();
   const walk = (list: DisplayItem[], prefix: string) =>
     list.forEach((item, i) => {
@@ -69,6 +72,10 @@ function index(items: DisplayItem[], imports: ReadonlyMap<string, ItemImport>) {
       if (key && isBound(item)) {
         keys.add(key);
         if (HISTORY_KINDS.has(item.kind)) historyKeys.add(key);
+        if (item.kind === "Graph") {
+          const drawn = Math.min(Math.floor(item.Width / Math.max(item.Step, 1)) + 2, GRAPH_HISTORY);
+          graphPoints.set(key, Math.max(graphPoints.get(key) ?? 0, drawn));
+        }
       }
       if ("Font" in item) {
         const r = { font: item.Font, style: item.FontStyle, bold: item.Bold, italic: item.Italic };
@@ -77,7 +84,7 @@ function index(items: DisplayItem[], imports: ReadonlyMap<string, ItemImport>) {
       if (item.kind === "Group") walk(item.DisplayItems, path);
     });
   walk(items, "");
-  return { pathOf, keys: [...keys].sort(), historyKeys, fonts: [...fonts.values()] };
+  return { pathOf, keys: [...keys].sort(), historyKeys, graphPoints, fonts: [...fonts.values()] };
 }
 
 const opened = new WeakMap<object, OpenCanvas>();
@@ -119,11 +126,15 @@ export function canvasSensor(
 
 /**
  * Numeric samples per key, oldest first, one per update, at most InfoPanel's 4096. Values that are
- * not numbers are skipped, as InfoPanel's graphs skip them.
+ * not numbers are skipped, as InfoPanel's graphs skip them. `since` is when the first update was
+ * recorded: a seeded past (`seed`) ends before it, so it never repeats a live sample.
  */
 export class KeyHistory {
   private readonly samples = new Map<string, number[]>();
+  private readonly seeded = new Set<string>();
   private last: object | null = null;
+
+  constructor(readonly since: number = Date.now()) {}
 
   /** One sample per values object: recording the same object again (a re-render) adds nothing. */
   record(keys: Iterable<string>, values: Readonly<Record<string, unknown>>): void {
@@ -137,6 +148,17 @@ export class KeyHistory {
       if (list.length > GRAPH_HISTORY) list.splice(0, list.length - GRAPH_HISTORY);
       this.samples.set(key, list);
     }
+  }
+
+  /**
+   * A key's recorded past (the server's history, one value per second up to `since`), put before the samples taken
+   * since; once per key, at most 4096 in all.
+   */
+  seed(key: string, past: readonly number[]): void {
+    if (this.seeded.has(key)) return;
+    this.seeded.add(key);
+    const list = [...past, ...(this.samples.get(key) ?? [])];
+    this.samples.set(key, list.slice(-GRAPH_HISTORY));
   }
 
   get(key: string): readonly number[] {

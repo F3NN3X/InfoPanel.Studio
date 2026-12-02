@@ -43,6 +43,9 @@ describe("openCanvas", () => {
     const graph = (c.items[1] as Extract<DisplayItem, { kind: "Group" }>).DisplayItems[0];
     expect(keyOf(c, graph)).toBe("libre.gpu");
     expect(keyOf(c, c.items[0])).toBe("libre.cpu");
+    // What the graph draws: its width over its step (graphParts), the seed's length.
+    const g = graph as Extract<DisplayItem, { kind: "Graph" }>;
+    expect([...c.graphPoints]).toEqual([["libre.gpu", Math.floor(g.Width / g.Step) + 2]]);
   });
 
   it("caches per stored object", () => {
@@ -114,6 +117,21 @@ describe("KeyHistory", () => {
     for (let i = 0; i < 4100; i++) h.record(["a"], { a: { value: i } });
     expect(h.get("a")).toHaveLength(4096);
     expect(h.get("a")[0]).toBe(4);
+  });
+
+  it("puts a seeded past before the samples taken, once per key, within the 4096", () => {
+    const h = new KeyHistory(1_000);
+    expect(h.since).toBe(1_000);
+    h.record(["a"], { a: { value: 9 } });
+    h.seed("a", [1, 2, 3]);
+    h.record(["a"], { a: { value: 10 } });
+    expect(h.get("a")).toEqual([1, 2, 3, 9, 10]);
+    // A second answer (a remount racing the first) never repeats the past.
+    h.seed("a", [1, 2, 3]);
+    expect(h.get("a")).toEqual([1, 2, 3, 9, 10]);
+    h.seed("b", Array.from({ length: 5000 }, (_, i) => i));
+    expect(h.get("b")).toHaveLength(4096);
+    expect(h.get("b")[0]).toBe(904);
   });
 });
 

@@ -47,6 +47,9 @@ sha1 = "0.11"
 aes = "0.8"
 des = "0.8"
 socket2 = { workspace = true }
+# Sensor history in studio.db (db.rs, history*.rs): SQLite, bundled so no system library is needed. Queries are built at
+# run time (no DATABASE_URL at build); `macros` is only for `migrate!`, which embeds migrations/.
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite-bundled", "migrate", "macros"] }
 sysinfo = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "fs", "time", "sync", "signal", "io-util"] }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "rustls-tls-native-roots"] }
