@@ -73,6 +73,8 @@ struct Inner {
     /// Each key's last reading taken (its time and value), while it has one.
     last: HashMap<String, (i64, f64)>,
     pending: Vec<Sample>,
+    /// The batch a write has taken and not finished: what `stop` writes again when the shutdown cut that write short.
+    in_flight: Vec<Sample>,
 }
 
 pub struct History {
@@ -205,15 +207,29 @@ impl History {
     }
 
     /// Writes the readings taken, taken under the writer's lock so a clear can't fall between. A failed write drops them
-    /// (logged), so nothing piles up while the file is unwritable.
+    /// (logged), so nothing piles up while the file is unwritable, and forgets them as taken: their keys' next readings are
+    /// taken whatever they are, so a value that changed in a dropped batch is not missing for up to `FLAT_EVERY`.
     pub async fn flush(&self) {
         let Some(store) = &self.store else {
             lock(&self.inner).pending.clear();
             return;
         };
         let now = (self.options.now)();
-        if let Err(e) = store.write(now, || std::mem::take(&mut lock(&self.inner).pending)).await {
-            log::error!(target: "server", "history: readings not written: {e}");
+        let written = store
+            .write(now, || {
+                let mut inner = lock(&self.inner);
+                let batch = std::mem::take(&mut inner.pending);
+                inner.in_flight = batch.clone();
+                batch
+            })
+            .await;
+        let mut inner = lock(&self.inner);
+        let batch = std::mem::take(&mut inner.in_flight);
+        if let Err(e) = written {
+            log::error!(target: "server", "history: {} readings not written: {e}", batch.len());
+            for sample in &batch {
+                inner.last.remove(&sample.key);
+            }
         }
     }
 
@@ -280,8 +296,16 @@ impl History {
         });
     }
 
-    /// The server is stopping: what was taken is written, the WAL checkpointed and the file closed.
+    /// The server is stopping: what was taken is written, the WAL checkpointed and the file closed. The shutdown aborts the
+    /// writer task, so a write it had under way may never have committed: its batch goes again, first. A batch written twice
+    /// is harmless, a reading's (key, time) row being replaced.
     pub async fn stop(&self) {
+        {
+            let mut inner = lock(&self.inner);
+            let mut again = std::mem::take(&mut inner.in_flight);
+            again.append(&mut inner.pending);
+            inner.pending = again;
+        }
         self.flush().await;
         if let Some(store) = &self.store {
             store.db().close().await;
@@ -560,6 +584,47 @@ mod tests {
             assert_eq!((rows, pending), (0, 0), "round {round}");
             f.history.clear().await.unwrap();
         }
+    }
+
+    async fn raw_count(dir: &std::path::Path) -> i64 {
+        let db = Db::open(dir).await.unwrap();
+        let n = sqlx::query_scalar("SELECT COUNT(*) FROM history_raw").fetch_one(db.pool()).await.unwrap();
+        db.close().await;
+        n
+    }
+
+    #[tokio::test]
+    async fn a_dropped_write_has_its_keys_taken_again_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(Arc::new(Db::open(dir.path()).await.unwrap()));
+        let ping = Readings::from([("ping.host.ms".to_string(), json!({ "value": 3 }))]);
+        let f = fake_with(Some(store), || Some(sparklines(&["ping.host.ms"])), ping);
+        f.history.sample_tick();
+        assert_eq!(f.history.pending().len(), 1);
+        // The file stops taking writes: the batch is dropped.
+        f.history.store.as_ref().unwrap().db().pool().close().await;
+        f.history.flush().await;
+        assert!(f.history.pending().is_empty());
+        // The same value a second later: taken again, not left out as written for 30 s.
+        f.history.sample(1_000_000 + 1000);
+        assert_eq!(values(&f.history.pending()), [("ping.host.ms", 3.0)]);
+    }
+
+    #[tokio::test]
+    async fn the_readings_taken_before_a_stop_are_in_the_file_after_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(Arc::new(Db::open(dir.path()).await.unwrap()));
+        let ping = Readings::from([("ping.host.ms".to_string(), json!({ "value": 3 }))]);
+        let f = fake_with(Some(store), || Some(sparklines(&["ping.host.ms"])), ping);
+        f.history.sample_tick();
+        // A write the shutdown aborted after it took its batch: in flight, never committed.
+        {
+            let mut inner = lock(&f.history.inner);
+            inner.in_flight = std::mem::take(&mut inner.pending);
+        }
+        f.history.sample(1_000_000 + FLAT_EVERY);
+        f.history.stop().await;
+        assert_eq!(raw_count(dir.path()).await, 2, "the cut-short batch and the last sample both written");
     }
 
     #[test]

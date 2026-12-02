@@ -4,10 +4,12 @@
 // Three tiers, each kept as long as one constant says. `history_raw` holds a key's reading when its value changed, or every
 // `FLAT_EVERY` while it holds, for `RAW_KEEP`; `history_1m` the minutes rolled up from it for `MINUTE_KEEP`; `history_1h` the
 // hours rolled up from the minutes, kept. A reading holds from its time until the next one, but never longer than `HOLD`
-// (a stopped source leaves a gap, not a line). A minute's `avg` weighs each reading by how long it held within the minute, so a
-// value that held 50 s counts 50 times one that held a second; `min` and `max` are the readings' own, `n` counts them and
-// `ms` is the time they cover, the weight when minutes roll up into hours or a read joins buckets. A raw read draws a flat
-// line the same way: a bucket without a reading of its own takes the one still holding.
+// (a stopped source leaves a gap, not a line), across minute edges. A minute's `avg` weighs each reading by how long it held
+// within the minute, so a value that held 50 s counts 50 times one that held a second; `min` and `max` are those of the
+// readings that held in it, `n` counts the minute's own readings (0 for a minute a reading only held into) and `ms` is the
+// time they cover, the weight when minutes roll up into hours or a read joins buckets. A raw read draws a flat line the same
+// way: a bucket without a reading of its own takes the one still holding. A read from a rolled tier ends with the raw
+// readings after the roll-up's mark, so its line runs up to now.
 //
 // A roll-up takes only whole buckets that have ended, at most `MINUTE_CHUNK` / `HOUR_CHUNK` of them per transaction, and
 // remembers how far it ran (`history_rollup`). Retention never drops a row its roll-up has not taken, so a server that was
@@ -130,11 +132,12 @@ pub struct Figures {
     pub ms: i64,
 }
 
-/// `rows` (oldest first) in buckets of `bucket` ms from `start` to `end` (exclusive). A reading counts from its time until the
-/// next one, `HOLD` after it or `end`, whichever is first. Without `spill` (a roll-up) it also stops at its own bucket's end and
-/// readings before `start` count nothing; with `spill` (a read) it carries on into the next buckets, and one before `start`
-/// into the first, which is how a flat line draws. Buckets nothing covers are left out.
-pub fn weigh(rows: &[(i64, f64)], start: i64, end: i64, bucket: i64, spill: bool) -> Vec<Figures> {
+/// `rows` (oldest first) in buckets of `bucket` ms laid from `origin`, counted from `start` to `end` (exclusive). A reading
+/// counts from its time until the next one, `HOLD` after it or `end`, whichever is first, across bucket edges: a reading at
+/// :50 that holds counts in the next minute too, and one before `start` counts from `start` on. That is how a flat line draws
+/// and why a minute holds what the raw readings show. `n` counts only a bucket's own readings, so a minute a reading held into
+/// has `n` 0. Buckets nothing covers are left out.
+pub fn weigh(rows: &[(i64, f64)], origin: i64, start: i64, end: i64, bucket: i64) -> Vec<Figures> {
     struct Acc {
         sum: f64,
         ms: i64,
@@ -143,8 +146,8 @@ pub fn weigh(rows: &[(i64, f64)], start: i64, end: i64, bucket: i64, spill: bool
         n: i64,
     }
     let bucket = bucket.max(1);
-    let index = |t: i64| t.saturating_sub(start) / bucket;
-    let edge_of = |k: i64| start.saturating_add(k.saturating_add(1).saturating_mul(bucket));
+    let index = |t: i64| t.saturating_sub(origin) / bucket;
+    let edge_of = |k: i64| origin.saturating_add(k.saturating_add(1).saturating_mul(bucket));
     let mut acc: BTreeMap<i64, Acc> = BTreeMap::new();
     fn touch(acc: &mut BTreeMap<i64, Acc>, k: i64, v: f64) -> &mut Acc {
         let a = acc.entry(k).or_insert(Acc { sum: 0.0, ms: 0, min: v, max: v, n: 0 });
@@ -156,17 +159,10 @@ pub fn weigh(rows: &[(i64, f64)], start: i64, end: i64, bucket: i64, spill: bool
         if ts >= end {
             break;
         }
-        let own = (ts >= start).then(|| index(ts));
-        if !spill && own.is_none() {
-            continue;
-        }
         let next = rows.get(i + 1).map_or(end, |r| r.0);
-        let mut stop = next.min(ts.saturating_add(HOLD)).min(end);
-        if let Some(k) = own {
-            touch(&mut acc, k, v).n += 1;
-            if !spill {
-                stop = stop.min(edge_of(k));
-            }
+        let stop = next.min(ts.saturating_add(HOLD)).min(end);
+        if ts >= start {
+            touch(&mut acc, index(ts), v).n += 1;
         }
         let mut from = ts.max(start);
         while from < stop {
@@ -184,7 +180,7 @@ pub fn weigh(rows: &[(i64, f64)], start: i64, end: i64, bucket: i64, spill: bool
     acc.into_iter()
         .filter(|(_, a)| a.ms > 0)
         .map(|(k, a)| Figures {
-            ts: start.saturating_add(k.saturating_mul(bucket)),
+            ts: origin.saturating_add(k.saturating_mul(bucket)),
             avg: a.sum / a.ms as f64,
             min: a.min,
             max: a.max,
@@ -265,15 +261,20 @@ async fn next_row(conn: &mut SqliteConnection, tier: Tier, keys: &[i64], from: i
 const UPSERT_ROLLED: &str = " ON CONFLICT (key_id, ts) DO UPDATE SET avg = excluded.avg, min = excluded.min, max = excluded.max, \
                               n = excluded.n, ms = excluded.ms";
 
+/// A key's raw readings of `[start, until)`, and those from `HOLD` before it that may still hold at `start`.
+async fn raw_rows(conn: &mut SqliteConnection, key_id: i64, start: i64, until: i64) -> Result<Vec<(i64, f64)>, sqlx::Error> {
+    sqlx::query_as("SELECT ts, value FROM history_raw WHERE key_id = ? AND ts >= ? AND ts < ? ORDER BY ts")
+        .bind(key_id)
+        .bind(start.saturating_sub(HOLD))
+        .bind(until)
+        .fetch_all(conn)
+        .await
+}
+
 /// Rolls a key's raw readings of `[start, until)` into its minutes, time-weighted (`weigh`); a minute rolled before is replaced.
 async fn roll_minutes(conn: &mut SqliteConnection, key_id: i64, start: i64, until: i64) -> Result<(), sqlx::Error> {
-    let rows: Vec<(i64, f64)> = sqlx::query_as("SELECT ts, value FROM history_raw WHERE key_id = ? AND ts >= ? AND ts < ? ORDER BY ts")
-        .bind(key_id)
-        .bind(start)
-        .bind(until)
-        .fetch_all(&mut *conn)
-        .await?;
-    let minutes = weigh(&rows, start, until, MINUTE, false);
+    let rows = raw_rows(conn, key_id, start, until).await?;
+    let minutes = weigh(&rows, start, start, until, MINUTE);
     for chunk in minutes.chunks(ROWS_PER_INSERT / 2) {
         let mut insert = QueryBuilder::<Sqlite>::new("INSERT INTO history_1m (key_id, ts, avg, min, max, n, ms) ");
         insert.push_values(chunk, |mut row, f| {
@@ -463,39 +464,51 @@ impl Store {
         now: i64,
     ) -> Result<Map<String, Value>, sqlx::Error> {
         let pool = self.db.pool();
+        let mut conn = pool.acquire().await?;
         let rolled = format!(
-            "SELECT MIN(ts), SUM(avg * ms) / SUM(ms), MIN(min), MAX(max) \
-             FROM (SELECT ts, avg, min, max, ms, (ts - ?) / ? AS b FROM {} WHERE key_id = ? AND ts >= ? AND ts <= ?) AS r \
-             GROUP BY b ORDER BY b",
+            "SELECT b, SUM(avg * ms), SUM(ms), MIN(min), MAX(max)              FROM (SELECT avg, min, max, ms, (ts - ?) / ? AS b FROM {} WHERE key_id = ? AND ts >= ? AND ts <= ? AND ts < ?) AS r              GROUP BY b ORDER BY b",
             tier.table()
         );
+        let end = to.saturating_add(1).min(now);
         let mut series = Map::new();
         for key in keys {
-            let id: Option<i64> = sqlx::query_scalar("SELECT id FROM history_keys WHERE key = ?").bind(key).fetch_optional(pool).await?;
+            let id: Option<i64> =
+                sqlx::query_scalar("SELECT id FROM history_keys WHERE key = ?").bind(key).fetch_optional(&mut *conn).await?;
             let points: Vec<Value> = match (id, tier) {
                 (None, _) => Vec::new(),
                 (Some(id), Tier::Raw) => {
                     // From a HOLD before `from`: the reading still holding at the start draws the first buckets.
-                    let rows: Vec<(i64, f64)> =
-                        sqlx::query_as("SELECT ts, value FROM history_raw WHERE key_id = ? AND ts >= ? AND ts <= ? ORDER BY ts")
-                            .bind(id)
-                            .bind(from.saturating_sub(HOLD))
-                            .bind(to)
-                            .fetch_all(pool)
-                            .await?;
-                    let end = to.saturating_add(1).min(now);
-                    weigh(&rows, from, end, bucket, true).into_iter().map(|f| json!([f.ts, f.avg])).collect()
+                    let rows = raw_rows(&mut conn, id, from, end).await?;
+                    weigh(&rows, from, from, end, bucket).into_iter().map(|f| json!([f.ts, f.avg])).collect()
                 }
                 (Some(id), _) => {
-                    let rows: Vec<(i64, f64, f64, f64)> = sqlx::query_as(AssertSqlSafe(rolled.as_str()))
+                    // What the roll-up has taken, then the raw readings after its mark, so the line runs on to `to` (or now)
+                    // instead of stopping at the last whole minute or hour.
+                    let done = done_until(&mut conn, tier).await?.unwrap_or(i64::MIN);
+                    let rows: Vec<(i64, f64, i64, f64, f64)> = sqlx::query_as(AssertSqlSafe(rolled.as_str()))
                         .bind(from)
                         .bind(bucket)
                         .bind(id)
                         .bind(from)
                         .bind(to)
-                        .fetch_all(pool)
+                        .bind(done)
+                        .fetch_all(&mut *conn)
                         .await?;
-                    rows.into_iter().map(|(ts, avg, min, max)| json!([ts, avg, min, max])).collect()
+                    let mut buckets: BTreeMap<i64, (f64, i64, f64, f64)> =
+                        rows.into_iter().map(|(b, sum, ms, min, max)| (b, (sum, ms, min, max))).collect();
+                    let tail = done.max(from);
+                    if tail < end {
+                        let raw = raw_rows(&mut conn, id, tail, end).await?;
+                        for f in weigh(&raw, from, tail, end, bucket) {
+                            let b = buckets.entry(f.ts.saturating_sub(from) / bucket).or_insert((0.0, 0, f.min, f.max));
+                            *b = (b.0 + f.avg * f.ms as f64, b.1 + f.ms, b.2.min(f.min), b.3.max(f.max));
+                        }
+                    }
+                    buckets
+                        .into_iter()
+                        .filter(|(_, b)| b.1 > 0)
+                        .map(|(k, (sum, ms, min, max))| json!([from.saturating_add(k.saturating_mul(bucket)), sum / ms as f64, min, max]))
+                        .collect()
                 }
             };
             series.insert(key.clone(), Value::Array(points));

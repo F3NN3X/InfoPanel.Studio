@@ -32,7 +32,7 @@ fn close(a: f64, b: f64) -> bool {
 fn a_reading_counts_for_as_long_as_it_held() {
     // 1 for a second, 2 for a second, 3 until HOLD runs out; 10 from 90 s to the minute's end.
     let rows = [(T0, 1.0), (T0 + SECOND, 2.0), (T0 + 2 * SECOND, 3.0), (T0 + 90 * SECOND, 10.0)];
-    let minutes = weigh(&rows, T0, T0 + 2 * MINUTE, MINUTE, false);
+    let minutes = weigh(&rows, T0, T0, T0 + 2 * MINUTE, MINUTE);
     assert_eq!(minutes.len(), 2);
     let held = (2 * SECOND + HOLD) as f64;
     assert!(close(minutes[0].avg, (1.0 * 1000.0 + 2.0 * 1000.0 + 3.0 * HOLD as f64) / held), "{minutes:?}");
@@ -40,7 +40,7 @@ fn a_reading_counts_for_as_long_as_it_held() {
     assert_eq!((minutes[1].ts, minutes[1].avg, minutes[1].n, minutes[1].ms), (T0 + MINUTE, 10.0, 1, 30 * SECOND));
 
     // A read carries a held value into the buckets after it, and one from before the start into the first.
-    let flat = weigh(&[(T0 - 10 * SECOND, 5.0), (T0 + 30 * SECOND, 7.0)], T0, T0 + MINUTE, SECOND, true);
+    let flat = weigh(&[(T0 - 10 * SECOND, 5.0), (T0 + 30 * SECOND, 7.0)], T0, T0, T0 + MINUTE, SECOND);
     let values: Vec<f64> = flat.iter().map(|f| f.avg).collect();
     // The 5 holds 25 s into the range (HOLD after it), then nothing until the 7 at 30 s, which holds to the end.
     assert_eq!(values.len(), 55, "{values:?}");
@@ -174,7 +174,7 @@ fn the_tier_is_the_coarsest_that_fits_a_point_and_still_holds_the_start() {
     // Extremes never overflow.
     assert_eq!(tier_for(i64::MIN, i64::MAX, 1, i64::MAX), Tier::Hour);
     assert!(bucket_for(Tier::Raw, i64::MIN, i64::MAX, 1) > 0);
-    assert!(weigh(&[(i64::MIN, 1.0), (i64::MAX - 1, 2.0)], i64::MIN, i64::MAX, i64::MAX, true).len() <= 2);
+    assert!(weigh(&[(i64::MIN, 1.0), (i64::MAX - 1, 2.0)], i64::MIN, i64::MIN, i64::MAX, i64::MAX).len() <= 2);
 }
 
 #[tokio::test]
@@ -257,4 +257,39 @@ async fn pruned_pages_go_back_to_the_disk() {
     let free: i64 = sqlx::query_scalar("PRAGMA freelist_count").fetch_one(store.db().pool()).await.unwrap();
     assert_eq!(free, 0, "no free page is left in the file");
     assert!(pages(&store).await < full, "the file shrank");
+}
+
+#[tokio::test]
+async fn a_reading_held_across_a_minute_edge_counts_in_the_next_minute() {
+    let (_dir, store) = store().await;
+    store.insert(&[sample("a", T0, 2.0), sample("a", T0 + 50 * SECOND, 4.0)]).await.unwrap();
+    store.maintain(T0 + 3 * MINUTE).await.unwrap();
+    let minutes = rolled(&store, Tier::Minute).await;
+    // 2 for 35 s, 4 for its last 10 s of the first minute; then 4 for the 25 s it still holds.
+    assert_eq!(minutes.len(), 2, "{minutes:?}");
+    assert!(close(minutes[0].1, (2.0 * 35.0 + 4.0 * 10.0) / 45.0));
+    assert_eq!((minutes[0].4, minutes[0].5), (2, 45 * SECOND));
+    assert_eq!(minutes[1], (T0 + MINUTE, 4.0, 4.0, 4.0, 0, HOLD - 10 * SECOND), "held into it: no reading of its own");
+    // The minute tier says what the raw readings draw.
+    let raw = store.read(&["a".to_string()], T0, T0 + 2 * MINUTE - 1, 2, T0 + 3 * MINUTE).await.unwrap();
+    assert_eq!(raw.tier, Tier::Raw);
+    let drawn: Vec<f64> = raw.series["a"].as_array().unwrap().iter().map(|p| p[1].as_f64().unwrap()).collect();
+    assert!(close(drawn[0], minutes[0].1) && close(drawn[1], 4.0), "{drawn:?}");
+}
+
+#[tokio::test]
+async fn a_rolled_read_runs_on_with_the_raw_readings_past_the_roll_ups_mark() {
+    let (_dir, store) = store().await;
+    let samples: Vec<Sample> = (0..600).map(|i| sample("a", T0 + i * SECOND, 1.0 + (i / 60) as f64)).collect();
+    store.insert(&samples).await.unwrap();
+    // Rolled up to five minutes in; the five after are raw only.
+    store.maintain(T0 + 5 * MINUTE + 5 * SECOND).await.unwrap();
+    let answer = store.read(&["a".to_string()], T0, T0 + 10 * MINUTE - 1, 5, T0 + 10 * MINUTE).await.unwrap();
+    assert_eq!(answer.tier, Tier::Minute);
+    let points = answer.series["a"].as_array().unwrap();
+    let times: Vec<i64> = points.iter().map(|p| p[0].as_i64().unwrap()).collect();
+    assert_eq!(times, [T0, T0 + 2 * MINUTE, T0 + 4 * MINUTE, T0 + 6 * MINUTE, T0 + 8 * MINUTE], "no hole at the end");
+    // The bucket the mark cuts: one rolled minute (5) and one raw minute (6).
+    assert!(close(points[2][1].as_f64().unwrap(), 5.5), "{points:?}");
+    assert_eq!(points[4], json!([T0 + 8 * MINUTE, 9.5, 9.0, 10.0]));
 }
