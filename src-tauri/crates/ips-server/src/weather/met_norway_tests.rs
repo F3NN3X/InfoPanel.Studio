@@ -239,6 +239,17 @@ async fn fake() -> Fake {
                     let body = mb.lock().unwrap().to_string();
                     let status = if special.is_some() { "203 Non-Authoritative Information" } else { "200 OK" };
                     format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nExpires: {expires}\r\nLast-Modified: {LAST_MODIFIED}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+                } else if head.contains("/v1/nozone") {
+                    let body = json!({ "utc_offset_seconds": 0, "current": { "temperature_2m": 4.0 } }).to_string();
+                    format!(
+                        "HTTP/1.1 200 OK
+Content-Type: application/json
+Content-Length: {}
+Connection: close
+
+{body}",
+                        body.len()
+                    )
                 } else {
                     let body = json!({ "utc_offset_seconds": 0, "timezone": "Europe/Oslo", "current": { "temperature_2m": 4.0, "weather_code": 61, "is_day": 1 } }).to_string();
                     format!(
@@ -444,7 +455,7 @@ fn today_covers_the_whole_local_day_by_carrying_the_hours_already_past() {
     let morning = series("2026-07-01T04:00:00Z", &[5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0]);
     let afternoon = series("2026-07-01T12:00:00Z", &[20.0, 18.0, 16.0]);
     let at = |t: &str| ms(t) / 1000;
-    let (_, kept) = parse_forecast(&morning, 59.91, 10.75, Some("Europe/Oslo"), at("2026-07-01T04:00:00Z"), None).unwrap();
+    let (_, kept) = parse_forecast(&morning, 59.91, 10.75, Some("Europe/Oslo"), at("2026-07-01T11:30:00Z"), None).unwrap();
     let (late, _) = parse_forecast(&afternoon, 59.91, 10.75, Some("Europe/Oslo"), at("2026-07-01T14:30:00Z"), kept.as_ref()).unwrap();
     assert_eq!((value(&late, "daily.0.high"), value(&late, "daily.0.low")), (20.0, 5.0), "the morning's low stays");
     assert_eq!((value(&late, "high"), value(&late, "low")), (20.0, 5.0));
@@ -457,7 +468,7 @@ fn what_was_carried_from_yesterday_is_not_todays() {
     let morning = series("2026-07-01T04:00:00Z", &[5.0, 6.0]);
     let tomorrow = series("2026-07-02T08:00:00Z", &[15.0, 16.0]);
     let at = |t: &str| ms(t) / 1000;
-    let (_, kept) = parse_forecast(&morning, 59.91, 10.75, Some("Europe/Oslo"), at("2026-07-01T04:00:00Z"), None).unwrap();
+    let (_, kept) = parse_forecast(&morning, 59.91, 10.75, Some("Europe/Oslo"), at("2026-07-01T05:30:00Z"), None).unwrap();
     let (r, _) = parse_forecast(&tomorrow, 59.91, 10.75, Some("Europe/Oslo"), at("2026-07-02T08:00:00Z"), kept.as_ref()).unwrap();
     assert_eq!(value(&r, "low"), 15.0);
 }
@@ -593,4 +604,90 @@ async fn a_past_or_malformed_expires_falls_back_to_the_poll_and_a_far_one_is_cap
         w.poll_once(again * MIN).await;
         assert_eq!(f.count("/weatherapi/"), 2, "{expires}");
     }
+}
+
+/// Oslo in July, a day's temperatures by the hour from 06:00Z (08:00 local); returns today's `high` after each answer in turn, the
+/// answers read at their own hour and again at the hour the next one comes (as the poller does every tick).
+fn highs_after(answers: &[(&str, &[f64])]) -> Vec<f64> {
+    let oslo = Some("Europe/Oslo");
+    let at = |t: &str| ms(t) / 1000;
+    let mut kept: Option<Extremes> = None;
+    let mut out = Vec::new();
+    for (k, (from, temps)) in answers.iter().enumerate() {
+        let body = series(from, temps);
+        let now = at(from);
+        let (r, next) = parse_forecast(&body, 59.91, 10.75, oslo, now, kept.as_ref()).unwrap();
+        kept = next;
+        // the ticks until the next answer: the hours roll over and what is past is kept
+        if let Some((next_from, _)) = answers.get(k + 1) {
+            let mut t = now;
+            while t < at(next_from) {
+                t += 3600;
+                kept = parse_forecast(&body, 59.91, 10.75, oslo, t.min(at(next_from)), kept.as_ref()).unwrap().1;
+            }
+        }
+        out.push(value(&r, "high"));
+    }
+    out
+}
+
+#[test]
+fn a_revised_down_afternoon_replaces_the_forecast_before_it() {
+    // 08:00Z says 20 degrees at 14:00Z; the 11:00Z answer says 15. The hour of 20 was never past, so it must not stay.
+    let first: Vec<f64> = vec![10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 18.0, 16.0];
+    let second: Vec<f64> = vec![13.0, 14.0, 15.0, 14.0, 13.0];
+    let highs = highs_after(&[("2026-07-01T06:00:00Z", &first), ("2026-07-01T11:00:00Z", &second)]);
+    // by 11:00Z the hours to 10:00Z are past (the hottest 18), the 20 at 11:00Z is not, so the newest answer's 15 does not meet it
+    assert_eq!(highs, [20.0, 18.0], "the 20 forecast at 08:00Z is gone once the 11:00Z answer says 15");
+}
+
+#[test]
+fn a_revised_up_afternoon_and_the_past_morning_both_count() {
+    let first: Vec<f64> = vec![9.0, 10.0, 11.0, 12.0, 12.0, 12.0, 11.0, 10.0];
+    let second: Vec<f64> = vec![13.0, 18.0, 22.0, 20.0, 18.0];
+    let oslo = Some("Europe/Oslo");
+    let at = |t: &str| ms(t) / 1000;
+    let a = series("2026-07-01T06:00:00Z", &first);
+    let (_, kept) = parse_forecast(&a, 59.91, 10.75, oslo, at("2026-07-01T06:00:00Z"), None).unwrap();
+    let (_, kept) = parse_forecast(&a, 59.91, 10.75, oslo, at("2026-07-01T11:00:00Z"), kept.as_ref()).unwrap();
+    let b = series("2026-07-01T11:00:00Z", &second);
+    let (r, _) = parse_forecast(&b, 59.91, 10.75, oslo, at("2026-07-01T11:00:00Z"), kept.as_ref()).unwrap();
+    assert_eq!((value(&r, "high"), value(&r, "low")), (22.0, 9.0), "the newest answer's 22, the morning's 9");
+}
+
+#[test]
+fn a_six_hour_block_is_carried_only_once_it_is_over() {
+    // one block 06:00Z to 12:00Z with a high of 25 forecast; at 09:00Z it is not past, at 12:00Z it is
+    let mut v = series("2026-07-01T06:00:00Z", &[10.0, 11.0, 12.0, 13.0, 12.0, 11.0, 10.0, 9.0]);
+    v["properties"]["timeseries"][0]["data"]["next_6_hours"] =
+        block("cloudy", 0.0, json!({ "air_temperature_max": 25.0, "air_temperature_min": 8.0 }));
+    let at = |t: &str| ms(t) / 1000;
+    let oslo = Some("Europe/Oslo");
+    let (r, kept) = parse_forecast(&v, 59.91, 10.75, oslo, at("2026-07-01T09:00:00Z"), None).unwrap();
+    assert_eq!(value(&r, "high"), 25.0, "still shown while it is the answer's forecast");
+    assert!(kept.as_ref().is_none_or(|k| k.high < 25.0), "but not carried: {kept:?}");
+    let (_, kept) = parse_forecast(&v, 59.91, 10.75, oslo, at("2026-07-01T12:00:00Z"), None).unwrap();
+    assert_eq!(kept.map(|k| (k.high, k.low)), Some((25.0, 8.0)));
+}
+
+#[tokio::test]
+async fn a_zone_that_could_not_be_found_is_not_asked_for_again_for_an_hour_and_is_forgotten_with_the_place() {
+    let f = fake().await;
+    let mut endpoints = Endpoints::at(&f.base).unwrap();
+    endpoints.forecast = url::Url::parse(&format!("{}/v1/nozone", f.base)).unwrap();
+    let places = Arc::new(Mutex::new(vec![met_oslo()]));
+    let shared = Arc::clone(&places);
+    let w = Weather::new(true, endpoints, Limits::default(), move || shared.lock().unwrap().clone());
+    w.poll_once(0).await;
+    w.poll_once(16 * MIN).await;
+    w.poll_once(32 * MIN).await;
+    assert_eq!(f.count("/v1/nozone"), 1, "asked once, and the MET polls went on without it");
+    assert!(f.count("/weatherapi/") >= 2);
+    w.poll_once(61 * MIN).await;
+    assert_eq!(f.count("/v1/nozone"), 2, "an hour on, again");
+    // the place goes and its entries with it
+    places.lock().unwrap().clear();
+    w.poll_once(61 * MIN + 2 * 3_600_000).await;
+    let st = w.lock();
+    assert!(st.zones.is_empty() && st.zone_retry.is_empty());
 }

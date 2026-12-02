@@ -71,6 +71,8 @@ const TICK: Duration = Duration::from_secs(60);
 /// An unreferenced place's answer is kept this long.
 const CACHE_KEEP: Duration = Duration::from_secs(60 * 60);
 /// Data older than this reads `stale`.
+/// A zone lookup that failed is tried again after this.
+const ZONE_RETRY: Duration = Duration::from_secs(60 * 60);
 const STALE_AFTER: Duration = Duration::from_secs(2 * 15 * 60);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(15);
 const FORECAST_MAX_BYTES: usize = 256 * 1024;
@@ -362,6 +364,8 @@ struct Entry {
     /// request; and today's high and low over the hours already past, which a later answer no longer holds.
     held: Option<Value>,
     earlier: Option<met_norway::Extremes>,
+    /// The hour (ms / 3 600 000) and zone `readings` were last worked out from `held` for; none when a new answer wants it done.
+    derived: Option<(i64, Option<String>)>,
     /// Last referenced (ms).
     wanted_at: i64,
 }
@@ -374,6 +378,8 @@ struct State {
     found: HashMap<String, (i64, Value)>,
     /// The time zone found for a place that was stored without one, by place id.
     zones: HashMap<String, String>,
+    /// A place whose zone could not be found is not asked about again before this (ms), by place id.
+    zone_retry: HashMap<String, i64>,
     /// Calls made: in all, and today (UTC day number, count).
     total: u64,
     today: (i64, u64),
@@ -421,6 +427,7 @@ impl Weather {
             searches: RateCap::new(Duration::from_secs(60), limits.searches_per_minute),
             found: HashMap::new(),
             zones: HashMap::new(),
+            zone_retry: HashMap::new(),
             total: 0,
             today: (0, 0),
         };
@@ -491,12 +498,18 @@ impl Weather {
                     checked: None,
                     held: None,
                     earlier: None,
+                    derived: None,
                     wanted_at: now,
                 });
                 entry.wanted_at = now;
             }
             let keep = CACHE_KEEP.as_millis() as i64;
             st.cache.retain(|id, e| wanted.iter().any(|p| &p.id == id) || now - e.wanted_at < keep);
+            {
+                let State { cache, zones, zone_retry, .. } = &mut *st;
+                zones.retain(|id, _| cache.contains_key(id));
+                zone_retry.retain(|id, _| cache.contains_key(id));
+            }
             st.wanted = wanted;
             // the longest-waiting first, so a place the cap held back is not passed over again
             let mut due: Vec<(i64, Place)> =
@@ -524,6 +537,7 @@ impl Weather {
                                 entry.readings = Some(readings);
                                 entry.last_modified = last_modified;
                                 entry.held = held;
+                                entry.derived = None;
                                 entry.fetched = Some(now);
                                 expires
                             }
@@ -553,13 +567,19 @@ impl Weather {
     }
 
     /// MET Norway's places read again from the answers held, for the hour the clock is at: the hours and the current values move on
-    /// with time between requests, and after an unchanged answer.
+    /// with time between requests, and after an unchanged answer. Done when the hour rolls over, a new answer came or the zone was
+    /// found, not on every tick: nothing in the hours changes in between.
     fn rederive(&self, now: i64) {
         let mut st = self.lock();
         let zones = st.zones.clone();
+        let hour = now.div_euclid(3_600_000);
         for e in st.cache.values_mut() {
             let Some(body) = &e.held else { continue };
             let tz = e.place.tz.clone().or_else(|| zones.get(&e.place.id).cloned());
+            if e.derived.as_ref().is_some_and(|(h, z)| *h == hour && *z == tz) {
+                continue;
+            }
+            e.derived = Some((hour, tz.clone()));
             if let Ok((readings, today)) =
                 met_norway::parse_forecast(body, e.place.lat, e.place.lon, tz.as_deref(), now / 1000, e.earlier.as_ref())
             {
@@ -575,8 +595,14 @@ impl Weather {
         if place.provider != Provider::MetNorway || place.tz.is_some() {
             return place;
         }
-        if let Some(tz) = self.lock().zones.get(&place.id) {
-            return Place { tz: Some(tz.clone()), ..place };
+        {
+            let st = self.lock();
+            if let Some(tz) = st.zones.get(&place.id) {
+                return Place { tz: Some(tz.clone()), ..place };
+            }
+            if st.zone_retry.get(&place.id).is_some_and(|at| now < *at) {
+                return place;
+            }
         }
         if !self.take_call(now) {
             return place;
@@ -594,7 +620,10 @@ impl Weather {
                 self.lock().zones.insert(place.id.clone(), tz.clone());
                 Place { tz: Some(tz), ..place }
             }
-            None => place,
+            None => {
+                self.lock().zone_retry.insert(place.id.clone(), now + ZONE_RETRY.as_millis() as i64);
+                place
+            }
         }
     }
 

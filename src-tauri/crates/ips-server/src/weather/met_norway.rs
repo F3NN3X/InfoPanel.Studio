@@ -134,6 +134,8 @@ fn is_day(lat: f64, lon: f64, unix: i64) -> bool {
 struct Step<'a> {
     /// Unix seconds.
     at: i64,
+    /// Seconds the entry stands for: to the next entry (the series goes from hourly to six-hourly), an hour for the last.
+    len: i64,
     instant: &'a Value,
     one: Option<&'a Value>,
     six: Option<&'a Value>,
@@ -161,7 +163,7 @@ fn amount(block: Option<&Value>) -> Option<f64> {
 fn step(entry: &Value) -> Option<Step<'_>> {
     let at = entry.get("time")?.as_str()?.parse::<jiff::Timestamp>().ok()?.as_second();
     let data = entry.get("data")?;
-    Some(Step { at, instant: data.get("instant")?, one: data.get("next_1_hours"), six: data.get("next_6_hours") })
+    Some(Step { at, len: 3600, instant: data.get("instant")?, one: data.get("next_1_hours"), six: data.get("next_6_hours") })
 }
 
 /// A place's local offset from UTC in seconds at `unix`: by its zone, else by its longitude.
@@ -194,7 +196,10 @@ pub(super) fn parse_forecast(
     earlier: Option<&Extremes>,
 ) -> Result<(Readings, Option<Extremes>), String> {
     let series = v.pointer("/properties/timeseries").and_then(Value::as_array).ok_or("the answer has no forecast")?;
-    let all: Vec<Step> = series.iter().filter_map(step).collect();
+    let mut all: Vec<Step> = series.iter().filter_map(step).collect();
+    for k in 1..all.len() {
+        all[k - 1].len = (all[k].at - all[k - 1].at).max(1);
+    }
     let steps: Vec<&Step> = all.iter().filter(|s| s.at + 3600 > now).collect();
     let cur = *steps.first().ok_or("the answer has no forecast")?;
     let temp = cur.detail("air_temperature").ok_or("the answer has no temperature")?;
@@ -248,13 +253,28 @@ pub(super) fn parse_forecast(
     for (n, (day, list)) in days.iter().take(DAYS).enumerate() {
         let local = |s: &Step| (s.at + off(s.at)).rem_euclid(86_400);
         let whole = |s: &Step| local(s) + 6 * 3600 <= 86_400;
-        let temps = list.iter().filter_map(|s| s.detail("air_temperature"));
-        let spans = list.iter().filter(|s| whole(s)).filter_map(|s| s.six).flat_map(|b| {
-            ["air_temperature_max", "air_temperature_min"].map(|k| b.pointer(&format!("/details/{k}")).and_then(Value::as_f64))
-        });
-        let mut seen: Vec<f64> = temps.chain(spans.flatten()).collect();
+        // the temperatures of the entries `instant` takes and of the whole six-hour blocks `block` takes
+        let temps_of = |instant: &dyn Fn(&Step) -> bool, block: &dyn Fn(&Step) -> bool| -> Vec<f64> {
+            let at = list.iter().filter(|s| instant(s)).filter_map(|s| s.detail("air_temperature"));
+            let spans = list.iter().filter(|s| whole(s) && block(s)).filter_map(|s| s.six).flat_map(|b| {
+                ["air_temperature_max", "air_temperature_min"].map(|k| b.pointer(&format!("/details/{k}")).and_then(Value::as_f64))
+            });
+            at.chain(spans.flatten()).collect()
+        };
+        let mut seen = temps_of(&|_| true, &|_| true);
         if n == 0 {
-            seen.extend(earlier.filter(|e| e.day == *day).into_iter().flat_map(|e| [e.high, e.low]));
+            // what to carry to the next answer is only what is past (the entry and, for a block, its six hours over): a forecast hour
+            // is the newest answer's to say, so a revised afternoon replaces the one before it
+            let mut past = temps_of(&|s| s.at + s.len <= now, &|s| s.at + 6 * 3600 <= now);
+            past.extend(earlier.filter(|e| e.day == *day).into_iter().flat_map(|e| [e.high, e.low]));
+            if !past.is_empty() {
+                kept = Some(Extremes {
+                    day: *day,
+                    high: past.iter().copied().fold(f64::NAN, f64::max),
+                    low: past.iter().copied().fold(f64::NAN, f64::min),
+                });
+            }
+            seen.extend(past);
         }
         if seen.is_empty() {
             continue;
@@ -265,7 +285,6 @@ pub(super) fn parse_forecast(
         if n == 0 {
             out.insert("high".to_string(), reading(high, "°C"));
             out.insert("low".to_string(), reading(low, "°C"));
-            kept = Some(Extremes { day: *day, high, low });
         }
         let rain: Vec<f64> =
             list.iter().filter_map(|s| amount(s.one).or_else(|| amount(s.six).filter(|_| s.one.is_none() && whole(s)))).collect();
