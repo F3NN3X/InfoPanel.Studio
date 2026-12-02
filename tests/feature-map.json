@@ -472,6 +472,7 @@
         "tests/fixtures/hwinfo-names.json",
         "src/lib/sample-keys.ts",
         "src/lib/gpu-pick.ts",
+        "src/lib/fps-sources.ts",
         "src/lib/sources.ts",
         "src/lib/catalog.ts",
         "src/lib/wavelink.ts",
@@ -479,6 +480,7 @@
         "src/lib/weather-days.ts",
         "src/lib/weather-icons.ts",
         "src/widgets/shared/data-adapter.ts",
+        "src/widgets/shared/fps-data.ts",
         "src/widgets/shared/hardware-readings.ts"
       ],
       "tests": [
@@ -501,6 +503,7 @@
         "tests/lib/hwinfo-names.test.ts",
         "tests/lib/sample-keys.test.ts",
         "tests/lib/gpu-pick.test.ts",
+        "tests/lib/fps-sources.test.ts",
         "tests/lib/sources.test.ts",
         "tests/lib/catalog.test.ts",
         "tests/lib/wavelink.test.ts",
@@ -508,6 +511,7 @@
         "tests/lib/weather-days.test.ts",
         "tests/lib/weather-icons.test.ts",
         "tests/widgets/shared/data-adapter.test.ts",
+        "tests/widgets/shared/fps-data.test.ts",
         "tests/widgets/shared/hardware-readings.test.ts"
       ],
       "checks": ["typecheck", "unit"]

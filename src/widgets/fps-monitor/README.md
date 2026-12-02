@@ -13,10 +13,13 @@ which made every Frame Pacing zone this view; it still reads RTSS only and draws
 
 ## Data it needs
 
-RTSS (`plugins.InfoPanel.RTSS.rtss.*`: `fps`, `current frame time`, `refreshrate`, `avg-fps`, `1% low fps`, `min-fps`,
-`max-fps`, `windowtitle`, `gpu-name`, `resolution`, `graphics-api`, `display-mode`, `benchmark-mode`) or, in the first three
-views, the PresentMon plugin (`plugins.fps-plugin.fps.*`) for the same figures and its GPU and latency readings. The pacing
-view owns no prefix and reads RTSS only.
+One FPS plugin per card, the first present: Rust Panel's RTSS (`plugins.RustPanel.RTSS.rtss.*`: `fps`, `frametime`,
+`fps-avg`, `fps-low-1`, `fps-low-0.1`, `fps-min`, `fps-max`, `refresh-rate`, `window-title`, `gpu-name`, `display-resolution`,
+`graphics-api`, `display-mode`, and the `frametime-history` table the graphs draw when it has rows), else InfoPanel's RTSS
+(`plugins.InfoPanel.RTSS.rtss.*`: `fps`, `current frame time`, `refreshrate`, `avg-fps`, `1% low fps`, `min-fps`, `max-fps`,
+`windowtitle`, `gpu-name`, `resolution`, `graphics-api`, `display-mode`, `benchmark-mode`), else, in the first three views,
+the PresentMon plugin (`plugins.fps-plugin.fps.*`) for the same figures. The PresentMon GPU and latency readings show with
+any of them. The key table is `src/lib/fps-sources.ts`. The pacing view owns no prefix and reads RTSS only.
 
 ## Options
 

@@ -2,6 +2,7 @@
 // it merged into GPU Monitor (config v19).
 import type { ModuleSettings } from "@/modules/types";
 import { seriesColour, Widget, shell, get, num, fmt, roomy, pretty, useSkin, numFont, hue, hw, RingStack, RING_TEXT, LegendRow, useIpTag, type ShellProps } from "../kit";
+import { fpsReader } from "../shared/fps-data";
 import { packMarks } from "../core/t3-tokens";
 
 type Ring = "vram" | "load" | "power" | "fan";
@@ -43,7 +44,7 @@ export default function GpuRings(p: GpuRingsProps) {
     [null, "Fans", fans.length ? `${fmt(fans.reduce((a, b) => a + b, 0) / fans.length, 0)} RPM · ${fmt(duty, 0)}%` : "idle"],
     [null, "Mem junction", `${fmt(gpuNumOf("gpu_memory_junction"), 0)}°C`, key("gpu_memory_junction")],
   ];
-  const name = (get(d, "plugins.InfoPanel.RTSS.rtss.gpu-name") || pretty(gpu ?? "")).replace(/^NVIDIA GeForce /, "");
+  const name = (fpsReader(d).text("gpuName") || pretty(gpu ?? "")).replace(/^NVIDIA GeForce /, "");
   const rings = (size: number) => (
     <RingStack rings={[{ v: outer.v, color: cO, ipKey: outer.k }, { v: inner.v, color: cI, ipKey: inner.k }]} className="shrink-0" style={{ width: size, height: size }}>
       <b {...tag(key("gpu_core"))} className="font-bold leading-none tabular-nums" style={{ fontSize: "19cqw", ...numFont(sk) }}>

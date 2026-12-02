@@ -2,6 +2,7 @@ import { Widget, shell, fmt, frameSample, ChartAxis, Num, TONES, type ShellProps
 import { frameHistogram, frameLows } from "../core/histogram";
 import { useSeries, type SeriesLimits } from "../core/history";
 import { roleData, roleValue } from "../shared/role-data";
+import { fpsReader } from "../shared/fps-data";
 import { meta } from "./meta";
 
 export { meta };
@@ -26,10 +27,12 @@ export default function FrameHistogram(p: FrameHistogramProps) {
   // One reading a second from RTSS, checked against the frame rate (`frameSample`); a store holds at most 700 of them.
   const limits: SeriesLimits = { maxAgeMs: windowS * 1000, maxCount: 700, minGapMs: 800 };
   const store = useSeries(p.data, { ft: idle ? Number.NaN : frameSample(roleValue(roles, "frametime"), fps) }, limits);
-  const frames = store.read("ft").map((s) => s.v);
+  // Rust Panel's RTSS reports its last frames: the histogram counts those (every frame, the stutters included), else the readings kept.
+  const real = fpsReader(p.data).history();
+  const frames = !idle && real.length >= 30 ? real : store.read("ft").map((s) => s.v);
   const hist = frameHistogram(frames, BINS);
   const lows = frameLows(frames);
-  const span = windowS >= 60 ? `last ${Math.round(windowS / 60)} min` : `last ${windowS} s`;
+  const span = frames === real ? `last ${frames.length} frames` : windowS >= 60 ? `last ${Math.round(windowS / 60)} min` : `last ${windowS} s`;
   const stats = [
     ["1% low", fmt(lows.low1Fps), "fps", `${fmt(lows.low1, 1)} ms`],
     ["0.1% low", fmt(lows.low01Fps), "fps", `${fmt(lows.low01, 1)} ms`],

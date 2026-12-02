@@ -3,6 +3,7 @@ import { Widget, GlassPill, shell, get, num, fmt, has, Img, Icon, Bar, Ring, Dot
 import type { ModuleSettings } from "@/modules/types";
 import { sizeTierOf } from "@/modules/setting-readers";
 import type { VizStyle } from "../core/viz/types";
+import { fpsReader } from "../shared/fps-data";
 import { widgetImage } from "../shared/data-adapter";
 import { CompositeView } from "./GameSpotlightComposite";
 import { meta } from "./meta";
@@ -77,7 +78,7 @@ export default function GameSpotlight(p: GameSpotlightProps) {
     logo = widgetImage(profOf("game_logo_url")),
     poster = widgetImage(profOf("game_grid_url")),
     icon = widgetImage(profOf("game_icon_url"));
-  const fps = num(get(d, "plugins.InfoPanel.RTSS.rtss.fps"));
+  const fps = fpsReader(d).value("fps");
   const un = num(achOf("achievements-unlocked")),
     tot = num(achOf("achievements-total")),
     ach = (un / tot) * 100;

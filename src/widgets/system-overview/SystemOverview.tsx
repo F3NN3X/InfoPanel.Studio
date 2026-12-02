@@ -5,6 +5,7 @@ import { diskMetric, filterDisks, formatTemp, netMetric, pickAdapter, pickDisk, 
 import { MetricGauges, MetricGraphs, type MetricRow } from "./SystemOverviewViews";
 import { SKINS } from "../core/theme";
 import { accentVars, useFitRows, Widget, shell, get, num, fmt, fmtRate, pretty, Ring, RingStack, Spark, Bar, Empty, heat, useHistory, tone, TONES, hw, Num, scaleY, useSkin, useIpTag, ToneCue, seriesColour, type ShellProps, type Tone } from "../kit";
+import { fpsReader } from "../shared/fps-data";
 import { packMarks } from "../core/t3-tokens";
 import { meta } from "./meta";
 // the power layout loads only where a Look or the zone names it, so a screen that does not fetches none of the kit's layout parts
@@ -242,7 +243,7 @@ function SystemPanel(p: SystemOverviewProps) {
     },
     gpu: {
       v: r.gpu.load ?? NaN,
-      name: on("names") ? (get(d, "plugins.InfoPanel.RTSS.rtss.gpu-name") || r.gpu.name || pretty(gpu ?? "")).replace(/^NVIDIA /, "") : "",
+      name: on("names") ? (fpsReader(d).text("gpuName") || r.gpu.name || pretty(gpu ?? "")).replace(/^NVIDIA /, "") : "",
       stats: [
         ...(on("temps") ? temp("Temp", r.gpu.temp, true, rk.gpuTemp) : []),
         // the die's hot spot; a card without one (RTX 50) shows its memory junction, named as such

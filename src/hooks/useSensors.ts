@@ -1,6 +1,7 @@
 import { useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { FrozenSensorsContext } from "@/hooks/use-preview-data";
 import type { PreviewSnapshot } from "@/lib/preview-data";
+import { withFpsStandIns } from "@/lib/fps-sources";
 import { sensorStore } from "@/lib/sensor-store";
 import { touches } from "@/lib/sensor-stream";
 import type { SensorMap } from "@/modules/types";
@@ -67,7 +68,7 @@ export function useSensors(prefixes: readonly string[] | null, quiet?: string): 
   const frozen = useContext(FrozenSensorsContext);
   const view = useMemo(() => {
     const list = prefixes === null ? null : signature === "" ? [] : signature.split("\n");
-    return frozen ? frozenView(frozen, list) : liveView(list, quiet);
+    return frozen ? frozenView(frozen, list) : liveView(list && withFpsStandIns(list), quiet);
     // `signature` captures `prefixes` by value.
   }, [signature, frozen, quiet]);
   // The server snapshot is the same map (a static render, e.g. a test, reads the current values).

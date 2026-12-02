@@ -1,16 +1,12 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { seriesColour, Widget, shell, get, num, fmt, has, clamp, Metric, Ring, Spark, Stat, Chip, Num, ToneCue, hue, useHistory, frameSample, frameBudgets, frameTimeTop, clampSpikes, Icon, TONES, type ShellProps, type Tier, type Tone } from "../kit";
+import { seriesColour, Widget, shell, fmt, has, clamp, Metric, Ring, Spark, Stat, Chip, Num, ToneCue, hue, useHistory, frameSample, frameBudgets, frameTimeTop, clampSpikes, Icon, TONES, type ShellProps, type Tier, type Tone } from "../kit";
 import { packMarks } from "../core/t3-tokens";
 import { fpsSubLine } from "../shared/fps-line";
+import { fpsReader, type FpsReader } from "../shared/fps-data";
 import FramePacing, { type FramePacingProps } from "./FramePacing";
 import { meta } from "./meta";
 
 export { meta };
-
-const RTSS = "plugins.InfoPanel.RTSS.rtss.";
-const PRESENTMON = "plugins.fps-plugin.fps.";
-
-
 
 export interface FpsMonitorProps extends ShellProps {
   /** Fps target line; default = refresh rate. */
@@ -27,25 +23,22 @@ export interface FpsMonitorProps extends ShellProps {
   sparkColor?: string;
 }
 
-type Lookup = (...ids: string[]) => string;
-type LiveLookup = (...ids: string[]) => number;
-
 /** The label / value pairs of the gauge view's metrics line: RTSS facts, then the PresentMon figures. */
-function extraMetrics(k: Lookup, live: LiveLookup): [string, string][] {
+function extraMetrics(r: FpsReader): [string, string][] {
   const out: [string, string][] = [];
-  const api = k("graphics-api");
+  const api = r.text("api");
   if (has(api)) out.push(["API", api]);
-  const display = k("display-mode");
+  const display = r.text("displayMode");
   if (has(display)) out.push(["Display", display]);
-  const bench = k("benchmark-mode");
+  const bench = r.text("benchmark");
   if (has(bench) && !bench.startsWith("Failed")) out.push(["Benchmark", bench]);
-  const gpuUtil = live("gpu utilization");
+  const gpuUtil = r.live("gpuUtil");
   if (Number.isFinite(gpuUtil)) out.push(["GPU util", `${Math.round(gpuUtil)}%`]);
-  const gpuBusy = live("gpu busy");
+  const gpuBusy = r.live("gpuBusy");
   if (Number.isFinite(gpuBusy)) out.push(["GPU busy", `${fmt(gpuBusy, 1)} ms`]);
-  const cpuBusy = live("cpu busy");
+  const cpuBusy = r.live("cpuBusy");
   if (Number.isFinite(cpuBusy)) out.push(["CPU busy", `${fmt(cpuBusy, 1)} ms`]);
-  const latency = live("display latency");
+  const latency = r.live("displayLatency");
   if (Number.isFinite(latency)) out.push(["Display lat", `${fmt(latency, 1)} ms`]);
   return out;
 }
@@ -199,21 +192,23 @@ export default function FpsMonitor(p: FpsMonitorWidgetProps) {
 
 function Fps(p: FpsMonitorProps) {
   const d = p.data;
-  // RTSS first, then the PresentMon plugin's key (and its alternative names).
-  const k: Lookup = (...ids) => ids.flatMap((id) => [get(d, RTSS + id), get(d, PRESENTMON + id)]).find(has) ?? "";
-  const live: LiveLookup = (...ids) => ids.flatMap((id) => [num(get(d, RTSS + id)), num(get(d, PRESENTMON + id))]).find((v) => Number.isFinite(v) && v !== 0) ?? NaN;
-  const fps = live("fps"),
-    low = live("1% low fps", "1% low"),
-    low01 = live("0.1% low"),
-    ft = live("current frame time", "frame time");
-  const hz = live("refreshrate"),
+  // One plugin for the whole card: Rust Panel's RTSS, else InfoPanel's, else PresentMon.
+  const r = fpsReader(d);
+  const fps = r.live("fps"),
+    low = r.live("low1"),
+    low01 = r.live("low01"),
+    ft = r.live("frametime");
+  const hz = r.live("refresh"),
     target = p.target ?? hz;
-  const title = k("windowtitle");
+  const title = r.text("windowTitle") || r.text("game");
   const idle = !fps || /no games/i.test(title);
   // The frame time checked against the frame rate (RTSS sometimes reports a fraction of a ms); a slow frame rises,
   // on a scale that steps instead of following every spike. The FPS history has its menu and loading spikes cut.
   const frame = frameSample(ft, fps);
-  const hist = useHistory(frame, 90);
+  const sampled = useHistory(frame, 90);
+  // Rust Panel's RTSS reports its last frames: the graph draws those, else the one reading a second.
+  const frames = r.history();
+  const hist = frames.length >= 30 ? frames : sampled;
   const ftTop = frameTimeTop(hist, frameBudgets([hz, 60]).map((b) => b.ms));
   const fpsH = clampSpikes(useHistory(fps, 60));
   const pct = Number.isFinite(target) && target > 0 ? fps / target : 1;
@@ -231,7 +226,7 @@ function Fps(p: FpsMonitorProps) {
   const maxFps = targeted ? p.target! : hz > 0 ? hz : 144;
   const ratio = fps / maxFps;
   const gt: Tone = ratio >= 0.9 ? "ok" : ratio >= 0.6 ? "warn" : "crit";
-  const source = num(get(d, RTSS + "fps")) > 0 ? "RTSS" : has(get(d, PRESENTMON + "gpu utilization")) ? "PresentMon" : "FPS";
+  const source = r.label;
   const lowLine = fpsSubLine(low, frame);
   const gaugeCompact = {
     label: idle ? "FPS" : title || source,
@@ -251,24 +246,24 @@ function Fps(p: FpsMonitorProps) {
       icon="speed"
       compact={gauge ? gaugeCompact : { label: idle ? "FPS" : title, value: idle ? "–" : fps, unit: idle ? "" : "FPS", sub: idle ? "No game running" : fpsSubLine(low, frame), idle: idle ? "No game running" : undefined, icon: "sports_esports", hist: idle ? undefined : fpsH, kind: idle ? "value" : "spark", t: idle ? "ok" : t }}
       right={
-        (!idle && !!title) || has(k("graphics-api")) ? (
+        (!idle && !!title) || has(r.text("api")) ? (
           <>
             {!idle && !!title && <Chip className="max-w-40 truncate">{title}</Chip>}
-            {has(k("graphics-api")) && <Chip>{k("graphics-api")}</Chip>}
+            {has(r.text("api")) && <Chip>{r.text("api")}</Chip>}
           </>
         ) : undefined
       }
     >
       {({ size, w, h }) =>
         gauge ? (
-          <GaugeView idle={idle} size={size} w={w} h={h} fps={fps} low={low} low01={low01} ft={frame} hz={hz} maxFps={maxFps} targeted={targeted} tone={gt} ringColor={p.ringColor} sparkColor={p.sparkColor || seriesColour(packMarks(p), 2, hue(120))} hist={spark ? fpsH : undefined} source={source} gpu={k("gpu-name")} resolution={k("resolution")} title={title} extras={p.showMetrics === false ? [] : extraMetrics(k, live)} />
+          <GaugeView idle={idle} size={size} w={w} h={h} fps={fps} low={low} low01={low01} ft={frame} hz={hz} maxFps={maxFps} targeted={targeted} tone={gt} ringColor={p.ringColor} sparkColor={p.sparkColor || seriesColour(packMarks(p), 2, hue(120))} hist={spark ? fpsH : undefined} source={source} gpu={r.text("gpuName")} resolution={r.text("resolution")} title={title} extras={p.showMetrics === false ? [] : extraMetrics(r)} />
         ) : idle && size !== "xs" ? (
           <div className="flex h-full flex-col items-center justify-center gap-1 text-center">
             <Icon name="sports_esports" className="text-3xl text-[color:var(--w-faint)]" />
             <span className="text-sm text-[color:var(--w-fg)]">No game running</span>
             {size !== "sm" && (
               <span className="text-micro text-[color:var(--w-faint)]">
-                {k("gpu-name")} · {k("resolution")} @ {fmt(hz)} Hz
+                {r.text("gpuName")} · {r.text("resolution")} @ {fmt(hz)} Hz
               </span>
             )}
           </div>
@@ -288,7 +283,7 @@ function Fps(p: FpsMonitorProps) {
               <Metric value={fps} unit="FPS" scale={size === "lg" ? "2xl" : "xl"} t={t} cue={false} />
               <div className="grid flex-1 grid-cols-3 gap-3">
                 <Stat label="1% low" value={lowValue} />
-                <Stat label="Avg" value={fmt(num(k("avg-fps")))} />
+                <Stat label="Avg" value={fmt(r.value("avg"))} />
                 <Stat label="Frame" value={fmt(frame, 1)} unit="ms" />
               </div>
             </div>
@@ -299,10 +294,10 @@ function Fps(p: FpsMonitorProps) {
             </div>
             {size === "lg" && (
               <div className="grid grid-cols-4 gap-3 border-t border-[color:var(--w-track)] pt-3">
-                <Stat label="Min / Max" value={`${fmt(num(k("min-fps")))} / ${fmt(num(k("max-fps")))}`} />
-                <Stat label="Display" value={k("resolution")} unit={`· ${fmt(hz)} Hz`} />
-                <Stat label="Mode" value={has(k("display-mode")) ? k("display-mode") : "–"} />
-                <Stat label="Benchmark" value={k("benchmark-mode") || "–"} />
+                <Stat label="Min / Max" value={`${fmt(r.value("min"))} / ${fmt(r.value("max"))}`} />
+                <Stat label="Display" value={r.text("resolution")} unit={`· ${fmt(hz)} Hz`} />
+                <Stat label="Mode" value={has(r.text("displayMode")) ? r.text("displayMode") : "–"} />
+                <Stat label="Benchmark" value={r.text("benchmark") || "–"} />
               </div>
             )}
           </div>

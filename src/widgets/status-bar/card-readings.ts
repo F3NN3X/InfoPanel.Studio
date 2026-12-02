@@ -5,21 +5,19 @@ import { inUnit } from "@/modules/setting-readers";
 import { fmt, get, hw, num, type Data } from "../kit";
 import type { Card, CardRow } from "./card-model";
 import type { CardKey } from "./item-keys";
+import { fpsReader } from "../shared/fps-data";
 
 export { CARD_ITEMS, type CardKey } from "./item-keys";
-
-const RTSS = "plugins.InfoPanel.RTSS.rtss.";
-const PRESENTMON = "plugins.fps-plugin.fps.";
 
 const L = (d: Data, k: string) => num(get(d, `libre.${k}`));
 const cap = (v: number, max: number) => Math.min(100, Math.max(0, (v / max) * 100));
 const watts = (v: number) => (Number.isFinite(v) ? `${fmt(v, 0)} W` : undefined);
 
-/** The frame rate and the 1% low from RTSS, else PresentMon; `seen` is whether either plugin is in the data at all. */
+/** The frame rate and the 1% low of the FPS plugin that runs (`fpsReader`); `seen` is whether one is in the data at all. */
 export function fpsOf(d: Data): { fps: number; low: number; seen: boolean } {
-  const live = (...ids: string[]) => ids.flatMap((id) => [num(get(d, RTSS + id)), num(get(d, PRESENTMON + id))]).find((v) => Number.isFinite(v) && v !== 0) ?? NaN;
-  const seen = ["fps", "1% low fps"].some((id) => [RTSS, PRESENTMON].some((p) => Number.isFinite(num(get(d, p + id)))));
-  return { fps: live("fps"), low: live("1% low fps", "1% low"), seen };
+  const r = fpsReader(d);
+  const seen = (["fps", "low1"] as const).some((role) => Number.isFinite(r.value(role)));
+  return { fps: r.live("fps"), low: r.live("low1"), seen };
 }
 
 /** A °C reading in the unit, "23°C" (no unit letter on a card: "23°"). */
@@ -96,8 +94,8 @@ export function cardReading(key: CardKey, d: Data, unit: "c" | "f"): Card | null
   const { fps, low, seen } = fpsOf(d);
   if (key === "fps") return seen ? { kind: "stat", label: "FPS", accent: 3, value: Number.isFinite(fps) ? fmt(fps, 0) : "–", idle: !Number.isFinite(fps), ...(Number.isFinite(low) ? { low: fmt(low, 0) } : {}) } : null;
   if (key === "frameTime") {
-    const ft = ["current frame time"].flatMap((id) => [num(get(d, RTSS + id)), num(get(d, PRESENTMON + id))]).find((v) => Number.isFinite(v) && v > 0);
-    return ft !== undefined && Number.isFinite(fps) ? { kind: "stat", label: "FT ms", accent: 3, value: fmt(ft, 1) } : null;
+    const ft = fpsReader(d).value("frametime");
+    return ft > 0 && Number.isFinite(fps) ? { kind: "stat", label: "FT ms", accent: 3, value: fmt(ft, 1) } : null;
   }
   // fpsLine: gone while no game runs
   return Number.isFinite(fps) ? { kind: "line", label: "FPS", accent: 3, values: [fmt(fps, 0), ...(Number.isFinite(low) ? [`1% ${fmt(low, 0)}`] : [])] } : null;

@@ -1,6 +1,7 @@
 import type { ModuleSettings } from "@/modules/types";
 import { MotionRow } from "@/looks/motion-render";
 import { bodyGap, fillRows, roomy, SummaryHero, SUMMARY_H, useFitRows, Widget, shell, get, num, has, Dot, Pill, type ShellProps } from "../kit";
+import { fpsReader } from "../shared/fps-data";
 import { meta } from "./meta";
 
 export { meta };
@@ -21,10 +22,11 @@ export default function ServiceHealth(p: ServiceHealthProps) {
   const d = p.data;
   const g = (k: string) => get(d, k);
   const anyKey = (re: RegExp) => Object.keys(d || {}).some((k) => re.test(k));
+  const fps = fpsReader(d).value("fps");
   const list: Service[] = [
     { label: "Data API", ok: g("system.bridge.status") === "running", note: g("system.bridge.time") },
     { label: "LibreHardwareMonitor", ok: anyKey(/^libre\./), note: "sensors" },
-    { label: "RTSS", ok: num(g("plugins.InfoPanel.RTSS.rtss.fps")) > 0, note: num(g("plugins.InfoPanel.RTSS.rtss.fps")) > 0 ? "capturing" : "idle", idle: true },
+    { label: "RTSS", ok: fps > 0, note: fps > 0 ? "capturing" : "idle", idle: true },
     { label: "Wave Link", ok: g("plugins.wavelink-plugin.wavelink.status") === "up", note: g("plugins.wavelink-plugin.wavelink.status") },
     { label: "Spotify", ok: num(g("plugins.spotify-plugin.spotify.auth-state")) === 2, note: /idle/i.test(g("plugins.spotify-plugin.spotify.current-track")) ? "idle" : "playing" },
     { label: "Media session", ok: num(g("plugins.media-plugin.media.session-state")) >= 1, note: g("plugins.media-plugin.media.current-track") ? "active" : "none" },

@@ -1,5 +1,6 @@
 import type { ModuleSettings } from "@/modules/types";
 import { roomy, StatGrid, Widget, shell, get, num, fmt, unitStat, pretty, Metric, Ring, Spark, Stat, BarRow, useHistory, tone, Empty, hw, STATE, Num, type ShellProps } from "../kit";
+import { fpsReader } from "../shared/fps-data";
 import GpuRings, { type GpuRingsProps } from "./GpuRings";
 import { meta } from "./meta";
 
@@ -45,7 +46,7 @@ function Monitor(p: GpuMonitorProps) {
         <Empty />
       </Widget>
     );
-  const name = p.title ?? (get(d, "plugins.InfoPanel.RTSS.rtss.gpu-name") || pretty(id)).replace(/^NVIDIA GeForce /i, "");
+  const name = p.title ?? (fpsReader(d).text("gpuName") || pretty(id)).replace(/^NVIDIA GeForce /i, "");
   const warnT = p.warnTemp ?? 75,
     critT = p.critTemp ?? 85;
   const tt = tone(temp, warnT, critT);

@@ -5,6 +5,7 @@ import type { ModuleSettings } from "@/modules/types";
 import { SKINS } from "../core/theme";
 import { fitFontPx } from "../fit-font";
 import { Unit, bodyGap, fitRows, Widget, shell, get, num, fmt, fmtRate, rateParts, toMBps, detect, Spark, useHistory, useSkin, tone, TONES, hw, type ShellProps } from "../kit";
+import { fpsReader } from "../shared/fps-data";
 
 type Metric = "cpu" | "gpu" | "ram" | "net" | "vram" | "fps";
 interface Vital {
@@ -71,7 +72,7 @@ export default function Vitals(p: VitalsProps) {
     ram: { label: "RAM", v: libreOf("total_memory_memory"), unit: "%", max: 100, sub: `${fmt(libreOf("total_memory_memory_used"), 1)} GB` },
     net: { label: "Net ↓", v: toMBps(net), text: rate.text, unit: rate.unit, sub: `↑ ${fmtRate(up)}` },
     vram: { label: "VRAM", v: (libreOf(`${gpu}_gpu_memory_used`) / libreOf(`${gpu}_gpu_memory_total`)) * 100, unit: "%", max: 100, sub: `${fmt(libreOf(`${gpu}_gpu_memory_used`) / 1024, 1)} GB` },
-    fps: { label: "FPS", v: num(get(d, "plugins.InfoPanel.RTSS.rtss.fps")), unit: "", sub: get(d, "plugins.InfoPanel.RTSS.rtss.resolution") },
+    fps: { label: "FPS", v: fpsReader(d).value("fps"), unit: "", sub: fpsReader(d).text("resolution") },
   };
   const keys = p.metrics ?? (["cpu", "gpu", "ram", "net"] as Metric[]);
   const H: Record<Metric, number[]> = { cpu: useHistory(all.cpu.v), gpu: useHistory(all.gpu.v), ram: useHistory(all.ram.v), net: useHistory(all.net.v), vram: useHistory(all.vram.v), fps: useHistory(all.fps.v) };

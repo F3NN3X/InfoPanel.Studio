@@ -1,5 +1,6 @@
 import type { SensorValue } from "@/hooks/useSensors";
 import type { SensorMap } from "@/modules/types";
+import { fpsStandIn } from "@/lib/fps-sources";
 
 export interface KeyedSensor {
   key: string;
@@ -15,12 +16,21 @@ export const YR_FORECAST_KEY = "plugins.yr-weather-plugin.*.forecast";
 export const YR_FORECAST_PREFIX = "plugins.yr-weather-plugin.";
 export const YR_FORECAST_RE = /^plugins\.yr-weather-plugin\.[^.]+\.forecast$/;
 
-/** `sensors[key]`, resolving the YR_FORECAST_KEY placeholder. */
+/**
+ * `sensors[key]`, resolving the YR_FORECAST_KEY placeholder. A key of InfoPanel's RTSS or the PresentMon plugin that
+ * is absent reads Rust Panel's RTSS entry for the same thing when that exists, so a screen bound before the switch
+ * keeps its data; a key that is present is never replaced, and the saved binding is never rewritten.
+ */
 export function sensorAt(
   sensors: SensorMap,
   key: string
 ): SensorValue | undefined {
-  if (key !== YR_FORECAST_KEY) return sensors[key];
+  if (key !== YR_FORECAST_KEY) {
+    const own = sensors[key];
+    if (own !== undefined) return own;
+    const standIn = fpsStandIn(key);
+    return standIn ? sensors[standIn] : undefined;
+  }
   const found = Object.keys(sensors).find((k) => YR_FORECAST_RE.test(k));
   return found ? sensors[found] : undefined;
 }
