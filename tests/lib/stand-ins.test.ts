@@ -18,7 +18,9 @@ describe("standInFor", () => {
     expect(standInFor(key, { [`${AUDIO_RP}default-output.level`]: "1" })).toBe(`${AUDIO_RP}default-output.level`);
     // the old plugin runs: a reading it lacks for a moment is not replaced
     expect(standInFor(key, { [`${AUDIO_IP}default-input.audio-level`]: "1" })).toBeUndefined();
-    expect(standInFor(key, { [`PLUGINS.AUDIO-LEVEL-METER.default-input.audio-level`]: "1" })).toBeUndefined();
+    // the plugin's presence is judged on the keys as the Data API writes them; the bound key matches in any case
+    expect(standInFor(key.toUpperCase(), { [`${AUDIO_RP}default-output.level`]: "1" })).toBe(`${AUDIO_RP}default-output.level`);
+    expect(standInFor("plugins.InfoPanel.RTSS.rtss.fps".toUpperCase(), { "plugins.infopanel.rtss.rtss.fps": "1" })).toBe(`${FPS_RP}fps`);
   });
 
   it("never maps the other way, nor a foreign key", () => {
@@ -49,5 +51,13 @@ describe("the streams a stand-in needs", () => {
   it("the quiet prefix of an old plugin covers the new one's", () => {
     expect(standInPrefixes(AUDIO_IP)).toEqual([AUDIO_IP, AUDIO_RP]);
     expect(standInPrefixes("libre.")).toEqual(["libre."]);
+  });
+});
+
+describe("the data gate of a widget that reads an old plugin's prefix", () => {
+  it("also counts the stand-in's keys, for FPS and for audio", () => {
+    expect(standInPrefixes("plugins.fps-plugin.fps.")).toEqual(["plugins.fps-plugin.fps.", FPS_RP]);
+    expect(standInPrefixes("plugins.InfoPanel.RTSS.rtss.")).toEqual(["plugins.InfoPanel.RTSS.rtss.", FPS_RP]);
+    expect(standInPrefixes(AUDIO_IP)).toEqual([AUDIO_IP, AUDIO_RP]);
   });
 });

@@ -102,7 +102,10 @@ export const AUDIO_PREFIX = "plugins.audio-level-meter.";
 export function touches(changed: readonly string[], prefixes: readonly string[] | null, quiet?: string): boolean {
   if (changed.length === 0) return false;
   // The quiet prefix of an old plugin is quiet for the plugin that stands in for it as well.
-  if (quiet && changed.every((key) => standInPrefixes(quiet).some((q) => key.startsWith(q)))) return false;
+  if (quiet) {
+    const quietList = standInPrefixes(quiet);
+    if (changed.every((key) => quietList.some((q) => key.startsWith(q)))) return false;
+  }
   if (prefixes === null) return true;
   return changed.some((key) => prefixes.some((p) => key.startsWith(p)));
 }

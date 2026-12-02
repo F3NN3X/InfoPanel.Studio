@@ -4,6 +4,9 @@
 import { AUDIO_SOURCES, audioSourceOf, guid8Of, isDefaultOutput, resolveContainer, type AudioRole, type AudioSource } from "@/lib/audio-sources";
 import { get, num, type Data } from "../kit";
 
+/** The whole device GUID an InfoPanel container id ends with (`audio-meter-0-0-0-00000000-<guid>`); none for Rust Panel's ids. */
+const guidOf = (id: string): string | undefined => id.match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i)?.[1];
+
 /** The plugin a card reads: Rust Panel's when it has any key in `d`, else InfoPanel's (also when neither runs). */
 export const sourceOf = (d: Data): AudioSource => audioSourceOf(d) ?? AUDIO_SOURCES[AUDIO_SOURCES.length - 1];
 
@@ -26,8 +29,32 @@ export function audioIds(d: Data): string[] {
   return out;
 }
 
-/** The card's container for `id` (a saved id of either plugin, or one of its own); undefined when it has no such device. */
-export const nativeId = (d: Data, id: string): string | undefined => resolveContainer(sourceOf(d), id, audioIds(d));
+const resolved = new WeakMap<object, Map<string, string | undefined>>();
+
+/** The device name a container id has in any audio plugin's keys of `d` (a saved id's own plugin may still be there), "" when none. */
+const nameIn = (d: Data, id: string): string => {
+  for (const s of AUDIO_SOURCES) {
+    const v = d[`${s.prefix}${id}.${s.entries.name}`];
+    if (v) return String(v);
+  }
+  return "";
+};
+
+/**
+ * The card's container for `id` (a saved id of either plugin, or one of its own); undefined when it has no such device.
+ * Where several containers share the saved device's 8 GUID digits, the one with its device name wins when the data
+ * still names the saved one. Memoised per data object and id: the viz reads it every frame.
+ */
+export function nativeId(d: Data, id: string): string | undefined {
+  const memo = resolved.get(d) ?? new Map<string, string | undefined>();
+  resolved.set(d, memo);
+  if (memo.has(id)) return memo.get(id);
+  const ids = audioIds(d);
+  const src = sourceOf(d);
+  const out = resolveContainer(src, id, ids, { wanted: nameIn(d, id), of: (c) => String(audioGet(d, c, "name") ?? "") });
+  memo.set(id, out);
+  return out;
+}
 
 /** The default output's container of the card's plugin. */
 export const defaultOutputId = (d: Data): string => sourceOf(d).defaultOutput;
@@ -93,13 +120,24 @@ export function loudestId(d: Data, ids: string[]): string | undefined {
 /** "Speakers (Realtek …)" → "Speakers". */
 export const shortName = (full: string): string => full.replace(/\s*\(.+\)$/, "");
 
-/** The first 8 hex digits of the device GUID inside any id (a volume-plugin entry id keeps its GUID in braces). */
-const guidIn = (id: string): string | undefined => id.match(/([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)?.[1].toLowerCase();
+/** The device GUID inside any id (a volume-plugin entry id keeps it in braces). */
+const guidIn = (id: string): string | undefined => id.match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i)?.[1];
+
+/**
+ * Whether a container is the device with GUID `g`: InfoPanel's container ids carry the whole GUID and match on all of it;
+ * only Rust Panel's (`out-<8 hex>`) match on the first 8 digits.
+ */
+function isDeviceOf(container: string, g: string): boolean {
+  const full = guidOf(container);
+  if (full) return full === g;
+  const g8 = guid8Of(container);
+  return !!g8 && g8 === g.slice(0, 8).toLowerCase();
+}
 
 /** The flow of a volume-plugin entry: that of the level-meter container with the same device GUID, else output. */
 export function volumeFlowOf(d: Data, volumeId: string): Flow {
   const g = guidIn(volumeId);
-  const container = g && audioIds(d).find((id) => guid8Of(id) === g);
+  const container = g && audioIds(d).find((id) => isDeviceOf(id, g));
   return container ? flowOf(d, container) : "output";
 }
 
@@ -108,12 +146,16 @@ export function levelContainerOf(d: Data, volumeId: string): string | undefined 
   const ids = audioIds(d);
   if (volumeId === "default") return ids.includes(defaultOutputId(d)) ? defaultOutputId(d) : undefined;
   const g = guidIn(volumeId);
-  return g ? ids.find((id) => guid8Of(id) === g) : undefined;
+  return g ? ids.find((id) => isDeviceOf(id, g)) : undefined;
 }
 
 /** Whether a volume-plugin entry is one of the picked devices (container ids of either plugin; a default output is the entry `default`). */
 export const volumePicked = (volumeId: string, picks: readonly string[]): boolean =>
-  picks.some((x) => (isDefaultOutput(x) ? volumeId === "default" : guid8Of(x) ? guidIn(volumeId) === guid8Of(x) : x === volumeId));
+  picks.some((x) => {
+    if (isDefaultOutput(x)) return volumeId === "default";
+    const g = guidIn(volumeId);
+    return guidOf(x) || guid8Of(x) ? !!g && isDeviceOf(x, g) : x === volumeId;
+  });
 
 /** The container that meters the active default device is labelled so it does not read as a duplicate. */
 export const deviceLabel = (id: string, full: string): string => (isDefaultOutput(id) ? "Default device" : shortName(full));
@@ -126,8 +168,10 @@ export function volumeEntry(d: Data, id: string, suffix: "volume" | "mute"): str
     const key = `plugins.volume-plugin.default.${suffix}`;
     return d?.[key] == null ? undefined : get(d, key);
   }
-  const g = guid8Of(id);
-  const key = g && Object.keys(d).find((k) => k.startsWith("plugins.volume-plugin") && k.toLowerCase().includes(`{${g}`) && k.endsWith(`.${suffix}`));
+  const full = guidOf(id);
+  const g8 = full ? undefined : guid8Of(id);
+  const has = (k: string) => (full ? k.includes(`{${full}}`) : !!g8 && k.toLowerCase().includes(`{${g8}`));
+  const key = (full || g8) && Object.keys(d).find((k) => k.startsWith("plugins.volume-plugin") && has(k) && k.endsWith(`.${suffix}`));
   return key ? get(d, key) : undefined;
 }
 
@@ -148,6 +192,25 @@ export interface AudioDevice {
   muted: boolean;
 }
 
+/**
+ * A device's left, right and overall level as % of full scale (linear amplitude, what the meters, their warn and hot zones
+ * and the dB ruler are drawn on). InfoPanel's plugin reports them so. Rust Panel's `left`, `right` and `level` are on the
+ * plugin's own `scale` and `floor_db` settings, so they only give the balance of the two channels: the louder one is
+ * placed where `peak-db` puts it, whatever the setting, and the other keeps its ratio to it.
+ */
+export function levelsOf(d: Data, id: string): { l: number; r: number; level: number } {
+  const l = num(audioGet(d, id, "left")),
+    r = num(audioGet(d, id, "right")),
+    level = num(audioGet(d, id, "level"));
+  const peak = num(audioGet(d, id, "peak"));
+  if (sourceOf(d).id !== "rust-panel-audiometer" || !Number.isFinite(peak) || !(Number.isFinite(l) || Number.isFinite(r))) return { l, r, level };
+  const loud = peak <= -96 ? 0 : 100 * 10 ** (peak / 20);
+  const top = Math.max(l || 0, r || 0);
+  // a plugin tick that has the peak but no channel yet: both sides at the peak
+  const side = (v: number) => (top > 0 ? ((v || 0) / top) * loud : loud);
+  return { l: side(l), r: side(r), level: loud };
+}
+
 export function readDevice(d: Data, id: string): AudioDevice {
   const k = (role: AudioRole) => audioGet(d, id, role);
   const hold = num(k("hold"));
@@ -156,9 +219,7 @@ export function readDevice(d: Data, id: string): AudioDevice {
     id,
     name: deviceLabel(id, full),
     full,
-    l: num(k("left")),
-    r: num(k("right")),
-    level: num(k("level")),
+    ...levelsOf(d, id),
     peak: num(k("peak")),
     rms: num(k("rms")),
     hold: hold < -200 ? -96 : hold,

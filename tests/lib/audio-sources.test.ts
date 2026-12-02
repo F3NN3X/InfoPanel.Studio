@@ -18,7 +18,8 @@ describe("the container each old id has in Rust Panel's AudioMeter", () => {
     [OLD_OUT.toUpperCase().replace("AUDIO-METER", "audio-meter"), "out-1a2b3c4d"],
     ["default-output", "default-output"],
     ["out-1a2b3c4d", "out-1a2b3c4d"],
-    ["in-9c0d1e2f-2", "in-9c0d1e2f"],
+    ["in-9c0d1e2f-2", "in-9c0d1e2f-2"],
+    ["OUT-1A2B3C4D-3", "out-1a2b3c4d-3"],
   ])("%s -> %s", (old, expected) => {
     expect(newContainer(old)).toBe(expected);
   });
@@ -96,6 +97,35 @@ describe("resolving a saved container against the containers a plugin has", () =
     expect(resolveContainer(rust, "default-audio", ["out-1a2b3c4d"])).toBeUndefined();
   });
 
+  // Rust Panel numbers a second device with the same first 8 digits `-2`; the saved old id carries the whole GUID.
+  describe("two devices sharing the first 8 digits", () => {
+    const shared = ["out-1a2b3c4d", "out-1a2b3c4d-2", "out-1a2b3c4d-3", "in-1a2b3c4d"];
+    const names: Record<string, string> = { "out-1a2b3c4d": "Speakers", "out-1a2b3c4d-2": "Headphones", "out-1a2b3c4d-3": "Monitor", "in-1a2b3c4d": "Microphone" };
+    const of = (c: string) => names[c];
+
+    it("a saved id whose device name is still known finds that container", () => {
+      expect(resolveContainer(rust, OLD_OUT, shared, { wanted: "Headphones", of })).toBe("out-1a2b3c4d-2");
+      expect(resolveContainer(rust, OLD_OUT, shared, { wanted: "monitor ", of })).toBe("out-1a2b3c4d-3");
+    });
+
+    it("falls back to the first when the name doesn't disambiguate, and keeps the flow", () => {
+      expect(resolveContainer(rust, OLD_OUT, shared)).toBe("out-1a2b3c4d");
+      expect(resolveContainer(rust, OLD_OUT, shared, { wanted: "Gone", of })).toBe("out-1a2b3c4d");
+      expect(resolveContainer(rust, OLD_IN.replace("9c0d1e2f", "1a2b3c4d"), shared, { wanted: "Speakers", of })).toBe("in-1a2b3c4d");
+    });
+
+    it("a suffixed id is kept as it is", () => {
+      expect(resolveContainer(rust, "out-1a2b3c4d-2", shared)).toBe("out-1a2b3c4d-2");
+    });
+
+    it("the other way, a new id finds the old container with the matching name", () => {
+      const oldA = `audio-meter-0-0-0-00000000-1a2b3c4d-0000-43d7-98d5-8b227c5ac3ce`;
+      const oldB = `audio-meter-0-0-0-00000000-1a2b3c4d-1111-43d7-98d5-8b227c5ac3ce`;
+      const oldNames: Record<string, string> = { [oldA]: "Speakers", [oldB]: "Headphones" };
+      expect(resolveContainer(old, "out-1a2b3c4d-2", [oldA, oldB], { wanted: "Headphones", of: (c) => oldNames[c] })).toBe(oldB);
+    });
+  });
+
   it("never confuses an output and an input with the same digits", () => {
     expect(resolveContainer(rust, OLD_OUT.replace("0-0-0-", "0-0-1-"), rustHas)).toBeUndefined();
   });
@@ -108,6 +138,15 @@ describe("which audio plugin a card reads", () => {
     expect(audioSourceOf({ [`${IP}default-audio.audio-level`]: "0", [`${RP}default-output.level`]: "0" })?.id).toBe("rust-panel-audiometer");
     expect(audioSourceOf({ "libre.cpu": "1" })).toBeUndefined();
     expect(audioSourceOf(undefined)).toBeUndefined();
+  });
+
+  it("Rust Panel's plugin loaded with no output device (only its status) never beats a live InfoPanel plugin", () => {
+    const statusOnly = { [`${RP}audiometer.status`]: "No active audio devices" };
+    const live = { [`${IP}default-audio.device-name`]: "Speakers", [`${IP}default-audio.audio-level`]: "5" };
+    expect(audioSourceOf({ ...statusOnly, ...live })?.id).toBe("audio-level-meter");
+    expect(audioSourceOf({ ...live, ...statusOnly })?.id).toBe("audio-level-meter");
+    expect(audioSourceOf(statusOnly)?.id).toBe("rust-panel-audiometer");
+    expect(audioSourceOf({ ...statusOnly, [`${RP}default-output.device-name`]: "Speakers", ...live })?.id).toBe("rust-panel-audiometer");
   });
 
   it("recognises either plugin's keys", () => {

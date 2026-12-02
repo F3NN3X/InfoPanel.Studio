@@ -1,4 +1,5 @@
 import type { DataModel } from "@/lib/data-points";
+import { standInPrefixes } from "@/lib/stand-ins";
 import { PANEL_ID, type DashboardConfig, type MonitorProfile, type Placement, type ProfileView } from "@/lib/layout";
 import { allPlacements, mapPlacements } from "@/lib/pages";
 import type { Widget } from "@/lib/panel-model";
@@ -100,8 +101,11 @@ export function computeUsage(
     if (!mod) continue;
     const prefixes = claimedPrefixes(pl, mod);
     if (prefixes.length === 0) continue;
+    // A zone that claims a whole old plugin also claims the keys of the plugin that stands in for it (Rust Panel's): only
+    // a Rust Panel Data API has them, and no stream opens for this.
+    const standIns = prefixes.some((p) => mod.prefixes.includes(p)) ? mod.prefixes.flatMap(standInPrefixes).filter((p) => !mod.prefixes.includes(p)) : [];
     for (const key of keys) {
-      if (prefixes.some((p) => key.startsWith(p))) add(key, { zoneId: pl.id, label: mod.title });
+      if (prefixes.some((p) => key.startsWith(p)) || standIns.some((p) => key.startsWith(p))) add(key, { zoneId: pl.id, label: mod.title });
     }
   }
   return { byKey, byZone: new Map([...zoneKeys].map(([zone, set]) => [zone, [...set]])) };

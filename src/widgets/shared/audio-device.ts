@@ -3,7 +3,7 @@ import { useRef } from "react";
 import { parseSpectrum } from "@/lib/audio/spectrum";
 import { has, num } from "../core/data";
 import type { Data } from "../core/types";
-import { audioGet, defaultOutputId, nativeId, sourceOf } from "./audio-data";
+import { audioGet, defaultOutputId, flowOf, nativeId, sourceOf } from "./audio-data";
 
 /**
  * The AudioMeter plugin's namespace (`plugins.audio-level-meter.<device>.<entry>`): the key a widget opens its fast
@@ -82,8 +82,21 @@ export function stickyDevice(levels: Record<string, number>, hold: DeviceHold | 
   return now - hold.since >= SWITCH_MS ? { device: loudest } : hold;
 }
 
-/** The device's spectrum bands (0..1), as many as the plugin sends, or null before plugin v1.3.0 / with the spectrum off / for a device without one. */
-export const spectrumOf = (d: Data, device: string): Float32Array | null => parseSpectrum(audioGet(d, device, "spectrum"));
+/**
+ * The device's spectrum bands (0..1), as many as the plugin sends, or null before plugin v1.3.0 / with the spectrum off.
+ * Rust Panel's plugin gives only the default devices a spectrum: a device without one borrows that of the default
+ * device of its flow when that is the same device (same name).
+ */
+export function spectrumOf(d: Data, device: string): Float32Array | null {
+  const own = parseSpectrum(audioGet(d, device, "spectrum"));
+  if (own) return own;
+  const id = nativeId(d, device);
+  if (!id) return null;
+  const src = sourceOf(d);
+  const fallback = flowOf(d, id) === "input" ? src.defaultInput : src.defaultOutput;
+  const name = audioGet(d, id, "name");
+  return id !== fallback && name && audioGet(d, fallback, "name") === name ? parseSpectrum(audioGet(d, fallback, "spectrum")) : null;
+}
 
 /**
  * `levelDevice` with a sticky Auto (`stickyDevice`): unset = the default output; a pinned device while it

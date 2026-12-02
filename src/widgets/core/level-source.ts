@@ -9,8 +9,7 @@ import { sensorStore } from "@/lib/sensor-store";
 import type { FrameSource, MeterFrame, MeterZone } from "@/lib/audio/types";
 import { toFlat, type FlatData } from "../shared/data-adapter";
 import { isAudioKey } from "@/lib/audio-sources";
-import { audioGet } from "../shared/audio-data";
-import { num } from "../kit";
+import { levelsOf } from "../shared/audio-data";
 import { AUDIO } from "../shared/audio-device";
 
 /** A frame of one level per channel, each in % of full scale (linear amplitude); nothing readable = silence. */
@@ -34,7 +33,8 @@ export function useDeviceLevel(find: (d: FlatData) => string | undefined): Frame
       const d = toFlat(sensorStore.getValues());
       const id = findRef.current(d);
       // Only the two channels, not `readDevice`'s whole row (it runs at the stream's 10 Hz, once per strip).
-      const frame = id ? levelFrame(num(audioGet(d, id, "left")), num(audioGet(d, id, "right"))) : levelFrame(0, 0);
+      const { l, r } = id ? levelsOf(d, id) : { l: 0, r: 0 };
+      const frame = levelFrame(l, r);
       if (!sameFrame(emitter.latest, frame)) emitter.emit(frame);
     };
     read();

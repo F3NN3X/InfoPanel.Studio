@@ -61,41 +61,66 @@ export const isDefaultOutput = (id: string): boolean => AUDIO_SOURCES.some((s) =
 const OLD_DEVICE = /^audio-meter-\d+-\d+-(\d+)-[0-9a-f]{8}-([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NEW_DEVICE = /^(out|in)-([0-9a-f]{8})(?:-\d+)?$/i;
 
-/** The first 8 hex digits of a container's device GUID (lower case), with its flow; undefined for a default or error container. */
-function deviceOf(container: string): { flow: "output" | "input"; guid8: string } | undefined {
+type DeviceId = { flow: "output" | "input"; guid8: string };
+const devices = new Map<string, DeviceId | null>();
+
+/** The first 8 hex digits of a container's device GUID (lower case), with its flow; undefined for a default or error container. Memoised per id: it runs for every reading at the meters' frame rate. */
+function deviceOf(container: string): DeviceId | undefined {
+  const hit = devices.get(container);
+  if (hit !== undefined) return hit ?? undefined;
   const old = OLD_DEVICE.exec(container);
-  if (old) return { flow: old[1] === "1" ? "input" : "output", guid8: old[2].toLowerCase() };
-  const next = NEW_DEVICE.exec(container);
-  return next ? { flow: next[1].toLowerCase() === "in" ? "input" : "output", guid8: next[2].toLowerCase() } : undefined;
+  const next = old ? null : NEW_DEVICE.exec(container);
+  const found: DeviceId | undefined = old
+    ? { flow: old[1] === "1" ? "input" : "output", guid8: old[2].toLowerCase() }
+    : next
+      ? { flow: next[1].toLowerCase() === "in" ? "input" : "output", guid8: next[2].toLowerCase() }
+      : undefined;
+  // saved ids are few; a stream of made-up ids must not grow the cache without end
+  if (devices.size < 512) devices.set(container, found ?? null);
+  return found;
 }
 
 /** The first 8 hex digits of the device GUID a container id names (either plugin's), lower case. */
 export const guid8Of = (container: string): string | undefined => deviceOf(container)?.guid8;
 
-/** The new plugin's container for one of the old plugin's (or its own), undefined for an id that names none. */
+/** The new plugin's container for one of the old plugin's (or its own, a `-2` collision suffix kept), undefined for an id that names none. */
 export function newContainer(container: string): string | undefined {
   const lower = container.toLowerCase();
   if (lower === "default-audio" || lower === "default-output") return RUST_PANEL.defaultOutput;
   if (lower === "default-input") return RUST_PANEL.defaultInput;
   if (lower === "audio-error" || lower === "audiometer") return "audiometer";
+  if (NEW_DEVICE.test(container)) return lower;
   const device = deviceOf(container);
   return device ? `${device.flow === "input" ? "in" : "out"}-${device.guid8}` : undefined;
 }
 
+/** What tells two devices that share the first 8 GUID digits apart: the saved device's name, and the name of each container. */
+export interface DeviceNames {
+  wanted?: string;
+  of(container: string): string;
+}
+
 /**
  * `container` (any plugin's id) as the id `source` uses for the same device, given the containers it has: an id it
- * has stays; a default maps to its default; a device is found by GUID prefix. Undefined when it has no such container.
+ * has stays; a default maps to its default; a device is found by GUID prefix and flow. When several share the prefix (Rust
+ * Panel numbers them `-2`, `-3`) the one whose name is the saved device's (`names`) wins, else the first.
  */
-export function resolveContainer(source: AudioSource, container: string, has: readonly string[]): string | undefined {
+export function resolveContainer(source: AudioSource, container: string, has: readonly string[], names?: DeviceNames): string | undefined {
   if (has.includes(container)) return container;
   const lower = container.toLowerCase();
   if (lower === "default-audio" || lower === "default-output") return has.find((c) => c === source.defaultOutput);
   if (lower === "default-input") return has.find((c) => c === source.defaultInput);
   const device = deviceOf(container);
-  return device && has.find((c) => { const o = deviceOf(c); return o && o.guid8 === device.guid8 && o.flow === device.flow; });
+  if (!device) return undefined;
+  const same = has.filter((c) => {
+    const o = deviceOf(c);
+    return o && o.guid8 === device.guid8 && o.flow === device.flow;
+  });
+  const wanted = names?.wanted?.trim().toLowerCase();
+  return (same.length > 1 && wanted ? same.find((c) => names!.of(c).trim().toLowerCase() === wanted) : undefined) ?? same[0];
 }
 
-const NEW_ENTRY: Record<string, string> = Object.fromEntries(
+const NEW_ENTRY = new Map<string, string>(
   (Object.keys(RUST_PANEL.entries) as AudioRole[]).filter((r) => INFOPANEL.entries[r]).map((r) => [INFOPANEL.entries[r]!, RUST_PANEL.entries[r]!])
 );
 
@@ -108,7 +133,7 @@ export function audioStandInKey(key: string): string | undefined {
   if (dot < 1) return undefined;
   const container = newContainer(rest.slice(0, dot));
   const id = rest.slice(dot + 1);
-  const entry = container === "audiometer" ? (id === "status" ? id : undefined) : NEW_ENTRY[id];
+  const entry = container === "audiometer" ? (id === "status" ? id : undefined) : NEW_ENTRY.get(id);
   return container && entry ? RUST_PANEL.prefix + container + "." + entry : undefined;
 }
 
@@ -117,16 +142,24 @@ export const AUDIO_PAIR: StandInPair = { from: [INFOPANEL.prefix], to: RUST_PANE
 
 const seen = new WeakMap<object, AudioSource | undefined>();
 
-/** The source a card reads: Rust Panel's when it has any key in `sensors` (a sensor map or the widgets' flat data), else InfoPanel's when it has. Memoised per object. */
+/**
+ * The source a card reads, from `sensors` (a sensor map or the widgets' flat data): the first with a device container
+ * (a key of the name entry), else the first with any key. Rust Panel's plugin loaded with no output device (only its
+ * status) never beats a live InfoPanel plugin. Memoised per object.
+ */
 export function audioSourceOf(sensors: object | undefined): AudioSource | undefined {
   if (!sensors) return undefined;
   if (seen.has(sensors)) return seen.get(sensors);
+  const withKey = new Set<AudioSource>();
   let found: AudioSource | undefined;
   for (const key in sensors) {
     const s = AUDIO_SOURCES.find((x) => key.startsWith(x.prefix));
-    if (s && (!found || AUDIO_SOURCES.indexOf(s) < AUDIO_SOURCES.indexOf(found))) found = s;
+    if (!s) continue;
+    withKey.add(s);
+    if (key.endsWith(`.${s.entries.name}`) && (!found || AUDIO_SOURCES.indexOf(s) < AUDIO_SOURCES.indexOf(found))) found = s;
     if (found === RUST_PANEL) break;
   }
+  found ??= AUDIO_SOURCES.find((s) => withKey.has(s));
   seen.set(sensors, found);
   return found;
 }

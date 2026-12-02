@@ -10,12 +10,14 @@ const mocks = vi.hoisted(() => ({
   retainFast: vi.fn((_prefix: string) => () => {}),
   asked: vi.fn(),
   backend: "rust-panel" as "rust-panel" | "infopanel",
+  /** False answers nothing yet (the probe is still asking). */
+  answered: true,
 }));
 vi.mock("@/lib/sensor-store", () => ({ sensorStore: { retain: mocks.retain, retainFast: mocks.retainFast, subscribe: () => () => {}, getValues: () => ({}) } }));
 vi.mock("@/lib/use-data-source", () => ({
   useDataSource: (enabled: boolean) => {
     mocks.asked(enabled);
-    return enabled ? { ok: true, ms: 1, identity: { backend: mocks.backend, name: "", version: null, app: null } } : undefined;
+    return enabled && mocks.answered ? { ok: true, ms: 1, identity: { backend: mocks.backend, name: "", version: null, app: null } } : undefined;
   },
 }));
 
@@ -24,6 +26,7 @@ const IP = "plugins.audio-level-meter.";
 const fastPrefixes = () => mocks.retainFast.mock.calls.map((c) => c[0]).sort();
 
 afterEach(() => {
+  mocks.answered = true;
   mocks.retain.mockClear();
   mocks.retainFast.mockClear();
   mocks.asked.mockClear();
@@ -54,6 +57,22 @@ describe("useFastSensors", () => {
     mocks.backend = "infopanel";
     renderHook(() => useFastSensors(IP));
     expect(fastPrefixes()).toEqual([IP]);
+  });
+
+  it("on Rust Panel does not close and reopen the old stream when the probe answers", () => {
+    mocks.backend = "rust-panel";
+    mocks.answered = false;
+    const release = vi.fn();
+    mocks.retainFast.mockImplementation(() => release);
+    const { rerender } = renderHook(() => useFastSensors(IP));
+    expect(fastPrefixes()).toEqual([IP]);
+    mocks.answered = true;
+    rerender();
+    expect(fastPrefixes()).toEqual([RP, IP]);
+    // the old prefix was retained once and never released on the way
+    expect(mocks.retainFast.mock.calls.filter((c) => c[0] === IP)).toHaveLength(1);
+    expect(release).not.toHaveBeenCalled();
+    mocks.retainFast.mockImplementation((_prefix: string) => () => {});
   });
 
   it("asks nothing and opens nothing for none, and releases on unmount", () => {

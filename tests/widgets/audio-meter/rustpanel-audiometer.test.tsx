@@ -57,12 +57,45 @@ describe("a device saved against the other plugin", () => {
   it("Audio Meter pinned to InfoPanel's container shows that device on Rust Panel", () => {
     const out = text(draw("AudioMeter", RUST_ONLY, { device: OLD_OUT }));
     expect(out).toContain("Speakers -30.0 dB");
-    expect(out).toContain("Level 33.0 %");
+    // Rust Panel's level is the peak's place on the amplitude scale: -30 dBFS is 3.2 %
+    expect(out).toContain("Level 3.2 %");
   });
 
   it("Audio Meter pinned to Rust Panel's container shows that device on InfoPanel", () => {
     const out = text(draw("AudioMeter", INFOPANEL_ONLY, { device: "out-1a2b3c4d" }));
     expect(out).toContain("Speakers -30.0 dB");
     expect(out).toContain("Level 33.0 %");
+  });
+});
+
+// Rust Panel's % entries follow the plugin's `scale` / `floor_db`; the meter, its zones and its ruler follow the dB entries.
+describe("Audio Meter on Rust Panel under either scale setting", () => {
+  const withScale = (left: number, right: number, level: number): SensorMap => ({
+    ...RUST_ONLY,
+    "plugins.RustPanel.AudioMeter.default-output.left": n(left, "%"),
+    "plugins.RustPanel.AudioMeter.default-output.right": n(right, "%"),
+    "plugins.RustPanel.AudioMeter.default-output.level": n(level, "%"),
+  });
+  // the fixture's default output peaks at -12.4 dBFS: 71 % on the dB scale, 90 % on the legacy curve, the right channel in ratio
+  const dbScale = withScale(71, 64, 71);
+  const legacy = withScale(90, (90 * 64) / 71, 90);
+
+  it.each(["led", "bar"])("draws the same %s meter", (meterStyle) => {
+    expect(draw("AudioMeter", dbScale, { meterStyle })).toBe(draw("AudioMeter", legacy, { meterStyle }));
+  });
+
+  it("places the warn and hot zones from the dB entries", () => {
+    expect(text(draw("AudioMeter", dbScale))).toContain("-12.4 dB");
+    expect(text(draw("AudioMeter", legacy))).toContain("-12.4 dB");
+    expect(draw("AudioMeter", dbScale, { warnDb: -18, hotDb: -6 })).toBe(draw("AudioMeter", legacy, { warnDb: -18, hotDb: -6 }));
+  });
+});
+
+describe("the data gate of a widget that reads the old plugin's prefix", () => {
+  it("opens on Rust Panel's keys alone, and stays closed on unrelated ones", () => {
+    expect(draw("AudioMeter", RUST_ONLY)).not.toBe("");
+    expect(draw("AudioMeter", { "libre.cpu": n(1, "%") })).toBe("");
+    // Rust Panel's plugin loaded with no device: its status alone is data
+    expect(draw("AudioMeter", { "plugins.RustPanel.AudioMeter.audiometer.status": t("No active audio devices") })).not.toBe("");
   });
 });

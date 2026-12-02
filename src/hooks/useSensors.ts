@@ -102,10 +102,13 @@ export function useSensorsConnected(): boolean {
 export function useFastSensors(prefix: string | null): void {
   const frozen = useContext(FrozenSensorsContext) !== null;
   const rustPanel = useRustPanel(!frozen && prefix !== null && namesOldKey([prefix]));
-  const signature = prefix ? withStandIns([prefix], rustPanel).join(",") : "";
+  // The prefix itself is held for as long as the widget is mounted, whatever the probe answers; Rust Panel's stand-in
+  // stream joins it once the probe says so, so nothing closes and reopens when the answer arrives.
+  useEffect(() => (prefix && !frozen ? sensorStore.retainFast(prefix) : undefined), [prefix, frozen]);
+  const extra = prefix && rustPanel ? withStandIns([prefix], true).filter((p) => p !== prefix).join(",") : "";
   useEffect(() => {
-    if (!signature || frozen) return;
-    const releases = signature.split(",").map((p) => sensorStore.retainFast(p));
+    if (!extra || frozen) return;
+    const releases = extra.split(",").map((p) => sensorStore.retainFast(p));
     return () => releases.forEach((release) => release());
-  }, [signature, frozen]);
+  }, [extra, frozen]);
 }

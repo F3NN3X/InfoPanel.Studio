@@ -19,9 +19,12 @@ export interface StandInPair {
 
 export const PAIRS: readonly StandInPair[] = [FPS_PAIR, AUDIO_PAIR];
 
+/** Each pair with its old prefixes in lower case, once. */
+const LOWERED = PAIRS.map((pair) => ({ pair, from: pair.from.map((f) => [f, f.toLowerCase()] as const) }));
+
 const present = new WeakMap<object, Map<string, boolean>>();
 
-/** Whether any key of `sensors` starts with `prefix` (lower case), without regard to case. Memoised per object and prefix. */
+/** Whether any key of `sensors` starts with `prefix` (as written: the Data API's keys have one case). Memoised per object and prefix. */
 function hasPlugin(sensors: object, prefix: string): boolean {
   const memo = present.get(sensors) ?? new Map<string, boolean>();
   present.set(sensors, memo);
@@ -29,7 +32,7 @@ function hasPlugin(sensors: object, prefix: string): boolean {
   if (hit === undefined) {
     hit = false;
     for (const key in sensors) {
-      if (key.length >= prefix.length && key.slice(0, prefix.length).toLowerCase() === prefix) {
+      if (key.startsWith(prefix)) {
         hit = true;
         break;
       }
@@ -40,26 +43,36 @@ function hasPlugin(sensors: object, prefix: string): boolean {
 }
 
 /**
- * The new plugin's key that stands in for `key`; undefined for any other key. With `sensors`, also undefined while the
- * old prefix `key` is under has any key in them (a plugin that runs is never replaced, whatever key it lacks for a moment).
+ * The new plugin's key that stands in for `key` (matched without regard to case); undefined for any other key. With
+ * `sensors`, also undefined while the old prefix `key` is under has any key in them (a plugin that runs is never
+ * replaced, whatever key it lacks for a moment).
  */
 export function standInFor(key: string, sensors?: object): string | undefined {
   if (key.slice(0, 8).toLowerCase() !== "plugins.") return undefined;
   const lower = key.toLowerCase();
-  for (const pair of PAIRS) {
-    const from = pair.from.map((f) => f.toLowerCase()).find((f) => lower.startsWith(f));
-    if (!from) continue;
-    if (sensors && hasPlugin(sensors, from)) return undefined;
+  for (const { pair, from } of LOWERED) {
+    const hit = from.find(([, l]) => lower.startsWith(l));
+    if (!hit) continue;
+    if (sensors && hasPlugin(sensors, hit[0])) return undefined;
     return pair.map(key);
   }
   return undefined;
 }
 
+const quiets = new Map<string, readonly string[]>();
+
+/** `prefix`, and the new plugin's prefix of each pair whose old plugin it names. Memoised: the quiet check asks it for every message. */
+export function standInPrefixes(prefix: string): readonly string[] {
+  let hit = quiets.get(prefix);
+  if (!hit) {
+    hit = [prefix, ...PAIRS.filter((pair) => pair.from.some((f) => prefix.startsWith(f))).map((pair) => pair.to)];
+    quiets.set(prefix, hit);
+  }
+  return hit;
+}
+
 /** Whether one of `prefixes` names a key of an old plugin that has a stand-in. */
 export const namesOldKey = (prefixes: readonly string[]): boolean => prefixes.some((p) => PAIRS.some((pair) => pair.from.some((f) => p.startsWith(f))));
-
-/** `prefix`, and the new plugin's prefix of each pair whose old plugin it names. */
-export const standInPrefixes = (prefix: string): string[] => [prefix, ...PAIRS.filter((pair) => pair.from.some((f) => prefix.startsWith(f))).map((pair) => pair.to)];
 
 /**
  * `prefixes` with each new plugin's prefix added when `rustPanel` (the active data source) and one names a key of its

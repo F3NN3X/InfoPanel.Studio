@@ -223,3 +223,20 @@ describe("screensUsing", () => {
     expect(used.has(dev("usb", "peak-level"))).toBe(false);
   });
 });
+
+describe("computeUsage on a Rust Panel Data API", () => {
+  const RP = "plugins.RustPanel.AudioMeter.";
+  const rustKeys = [`${RP}default-output.level`, `${RP}out-1a2b3c4d.left`, "libre.cpu_temp"];
+
+  it("a zone that claims the whole audio-level-meter also claims Rust Panel's AudioMeter keys", () => {
+    const whole = configWith([zone("a", "audio")]).profiles[0];
+    const usage = computeUsage(whole, rustKeys, mods);
+    expect(usage.byKey.get(`${RP}default-output.level`)).toEqual([{ zoneId: "a", label: "Audio" }]);
+    expect(usage.byKey.has("libre.cpu_temp")).toBe(false);
+  });
+
+  it("not while the zone is narrowed to one InfoPanel container", () => {
+    const narrowed = configWith([zone("a", "audio", { settings: { source: "usb" } })]).profiles[0];
+    expect(computeUsage(narrowed, rustKeys, mods).byKey.size).toBe(0);
+  });
+});
