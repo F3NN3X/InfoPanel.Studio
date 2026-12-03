@@ -39,7 +39,7 @@ export function ShowSteps({ url }: { url: string }) {
         </span>
       </li>
       <li>Show the profile full screen on the panel's display.</li>
-      <li>Turn Interactive off, so Windows doesn't get the touches as well and move the mouse.</li>
+      <li>Turn Interactive on, so the kiosk page gets the touches. Windows still won't see them: the touchscreen is on WinUSB.</li>
     </ol>
   );
 }

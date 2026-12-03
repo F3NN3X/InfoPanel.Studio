@@ -12,7 +12,7 @@ Use a USB touch display to drive the kiosk on it. Studio reads the touchscreen i
 
 - Studio reads the touchscreen itself, over USB.
 - InfoPanel shows the panel's kiosk page full screen on that display.
-- Interactive stays off in InfoPanel, or Windows gets the touches too and moves the mouse.
+- Interactive stays on in InfoPanel or Rust Panel: the kiosk page gets Studio's touches, and Windows still never sees them.
 
 The panel's kiosk is a display on **Screens**, named after the panel. Which screen it shows is chosen in Studio, never in its address.
 
@@ -30,7 +30,7 @@ On **Screens**, each display on this PC has a **Touch** row. Press **Set up touc
 2. **Pick the touchscreen.** If Windows owns it, the step shows the Zadig steps with its exact USB ID, and finishes by itself once the touchscreen is ready.
 3. **Pair it with its screen.** Touch the target on the panel's screen. Studio learns which touchscreen and which display belong together, and takes the panel's size from the display.
 4. **Size and rotation.** Check the size, turn touches to match a panel mounted sideways, and press **Looks right**.
-5. **Show its kiosk in InfoPanel.** Add a Web Page profile, set its URL to the address shown (**Copy**), show it full screen on the panel's display and turn Interactive off. This is the only time you copy it.
+5. **Show its kiosk in InfoPanel.** Add a Web Page profile, set its URL to the address shown (**Copy**), show it full screen on the panel's display and turn Interactive on. This is the only time you copy it.
 6. **Try a tap.** The tap shows in the setup, and the kiosk on the panel reacts. The display card on Screens then says **Ready**.
 
 A setup started from a named display gives the new panel the display's name, so the display and its panel are one card on Screens.
@@ -86,6 +86,7 @@ On a ready panel's display card, the **⋯** next to **Ready** has **Identify**,
 
 ## If touches don't work
 
+- The panel says **Ready** but touching does nothing: turn **Interactive** on in InfoPanel or Rust Panel. With it off, the app puts a click-blocking layer over the web view and every touch goes to that layer instead of the widgets.
 - The kiosk says what is wrong along its bottom edge: no connection to Studio, the touchscreen not found, touch turned off, or a page that doesn't fill the touch display.
 - Touches that land beside your finger: check Rotation and Mirror under the panel's **Advanced**, then calibrate.
 - The kiosk URL only works on the PC running InfoPanel Studio: it uses `127.0.0.1`, and the touch stream answers only there.
