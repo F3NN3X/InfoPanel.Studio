@@ -426,7 +426,7 @@ export function TouchSection() {
             </span>
             <span className="flex flex-col text-caption leading-[1.45] text-s-muted">
               <span>Studio reads the touchscreen over USB; InfoPanel shows the kiosk page on it.</span>
-              <span>Keep Interactive off in InfoPanel, or Windows moves the mouse too.</span>
+              <span>Keep Interactive on in InfoPanel or Rust Panel, so the kiosk page gets the touches. Windows still won't see them.</span>
             </span>
           </div>
           <Toggle checked={enabled} onChange={(v) => void toggle(v)} label="Touch panels" disabled={busy} />
