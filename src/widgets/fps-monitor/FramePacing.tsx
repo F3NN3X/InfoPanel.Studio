@@ -3,6 +3,7 @@
 import { Widget, shell, fmt, useHistory, frameSample, frameBudgets, frameTimeTop, sparkY, Spark, ThresholdLine, ChartAxis, ChartYAxis, Num, type ShellProps } from "../kit";
 import { fpsReader } from "../shared/fps-data";
 import { useFrameRows } from "../shared/use-frame-rows";
+import { invertFrameTimes } from "../core/frame-time";
 
 export interface FramePacingProps extends ShellProps {
   /** Budget lines in Hz; default = [refresh rate, 60]. */
@@ -30,9 +31,11 @@ export default function FramePacing(p: FramePacingProps) {
   const useFrames = p.detail === "frames" && !!frames;
   const hist = useFrames ? frames! : sampled;
   const budgets = frameBudgets(p.budgets ?? [hz, 60]);
-  // A slow frame rises, as on RTSS's own graph; the scale steps (`frameTimeTop`), so a single spike doesn't squash the line.
+  // A high frame rate sits high and a slow frame sits low: the line is the
+  // inverted frame time, and the budget lines move to their FPS height.
   const top = frameTimeTop(hist, budgets.map((b) => b.ms));
-  const graph = hist;
+  const graph = invertFrameTimes(hist, top);
+  const at = (ms: number) => sparkY(top - ms, 0, top);
   const stats = [
     ["Average", fmt(r.value("avg")), "fps"],
     ["1% low", fmt(r.value("low1")), "fps"],
@@ -48,12 +51,13 @@ export default function FramePacing(p: FramePacingProps) {
       </span>
     </div>
   );
-  // The dashed budget lines on the graph's own scale (`sparkY`): a frame above one missed that rate.
+  // The dashed budget lines on the graph's own scale (`sparkY`): a frame
+  // above one missed that rate. The inverted axis puts a high FPS near the top.
   const lines = () =>
-    budgets.map((b) => <ThresholdLine key={b.hz} at={sparkY(b.ms, 0, top)} />);
+    budgets.map((b) => <ThresholdLine key={b.hz} at={at(b.ms)} />);
   // Their labels on the y axis beside the graph, level with each line, so the line never runs through them.
   const yTicks = budgets.map((b) => ({
-    at: sparkY(b.ms, 0, top),
+    at: at(b.ms),
     label: (
       <>
         {fmt(b.hz)} fps
