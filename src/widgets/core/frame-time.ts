@@ -16,6 +16,13 @@ export function frameSample(ft: number, fps: number): number {
 /** The round tops (ms) a frame-time graph snaps to, so its scale only changes in steps. */
 const TOPS_MS = [10, 20, 25, 40, 50, 75, 100, 150, 200, 300, 500, 1000];
 
+/**
+ * A frame-time history drawn as a frame-rate line: `top - ms`, so a slow
+ * frame (a low frame rate) sits low and a fast frame sits high. The frame
+ * pacing graph keeps the frame-time scale (slow at the top).
+ */
+export const invertFrameTimes = (hist: readonly number[], top: number): number[] => hist.map((ms) => top - ms);
+
 /** The history's third-largest value: its two worst samples (a load, an alt-tab) don't set the scale. */
 const thirdLargest = (hist: readonly number[]): number => [...hist].filter(Number.isFinite).sort((a, b) => b - a)[2] ?? 0;
 

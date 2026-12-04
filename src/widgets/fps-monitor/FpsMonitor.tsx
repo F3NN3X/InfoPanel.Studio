@@ -4,6 +4,7 @@ import { packMarks } from "../core/t3-tokens";
 import { fpsSubLine } from "../shared/fps-line";
 import { fpsReader, type FpsReader } from "../shared/fps-data";
 import { useFrameRows } from "../shared/use-frame-rows";
+import { invertFrameTimes } from "../core/frame-time";
 import FramePacing, { type FramePacingProps } from "./FramePacing";
 import { meta } from "./meta";
 
@@ -214,6 +215,10 @@ function Fps(p: FpsMonitorProps) {
   const frames = useFrameRows(r.history(), idle, fps);
   const hist = (p.detail === "frames" && frames) || sampled;
   const ftTop = frameTimeTop(hist, frameBudgets([hz, 60]).map((b) => b.ms));
+  // The frame-time graph is drawn as its FPS reading: a high line is a high
+  // frame rate (a low frame time), so a slow left side sits low instead of
+  // high. The Frame pacing view keeps the frame-time scale (slow at the top).
+  const graph = invertFrameTimes(hist, ftTop);
   const fpsH = clampSpikes(useHistory(fps, 60));
   const pct = Number.isFinite(target) && target > 0 ? fps / target : 1;
   const t: Tone = pct >= 0.9 ? "ok" : pct >= 0.5 ? "warn" : "crit";
@@ -294,7 +299,7 @@ function Fps(p: FpsMonitorProps) {
             </div>
             <div className="flex min-h-0 flex-1 flex-col">
               <div className="relative min-h-0 flex-1">
-                <Spark values={hist} min={0} max={ftTop} curve={false} className="absolute inset-0 h-full" />
+                <Spark values={graph} min={0} max={ftTop} curve={false} className="absolute inset-0 h-full" />
               </div>
             </div>
             {size === "lg" && (
