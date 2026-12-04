@@ -195,7 +195,7 @@ export default function FpsMonitor(p: FpsMonitorWidgetProps) {
 
 function Fps(p: FpsMonitorProps) {
   const d = p.data;
-  // One plugin for the whole card: Rust Panel's RTSS, else InfoPanel's, else PresentMon.
+  // One family for the whole card, chosen in the widget's Data source setting.
   const r = fpsReader(d);
   const fps = r.live("fps"),
     low = r.live("low1"),
@@ -230,8 +230,8 @@ function Fps(p: FpsMonitorProps) {
   const maxFps = targeted ? p.target! : hz > 0 ? hz : 144;
   const ratio = fps / maxFps;
   const gt: Tone = ratio >= 0.9 ? "ok" : ratio >= 0.6 ? "warn" : "crit";
-  // the plugin that supplies the live frame rate (PresentMon also by its GPU figure, as before)
-  const source = fps > 0 ? r.label : has(r.text("gpuUtil")) ? "PresentMon" : "FPS";
+  // the plugin family this card reads (the widget's Data source, resolved on the active API)
+  const source = r.source ? r.label : "FPS";
   const lowLine = fpsSubLine(low, frame);
   const gaugeCompact = {
     label: idle ? "FPS" : title || source,

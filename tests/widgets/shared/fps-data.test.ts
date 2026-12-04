@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { setFpsSourceForData } from "@/lib/fps-source";
 import { fpsReader, frameHistory } from "@/widgets/shared/fps-data";
 
 const RP = "plugins.RustPanel.RTSS.rtss.";
 const IP = "plugins.InfoPanel.RTSS.rtss.";
+const RPF = "plugins.RustPanel.FPS.fps.";
 const PM = "plugins.fps-plugin.fps.";
 
-// Rust Panel's RTSS with a game running, as its Data API flattens it (a table's text is one line per row).
-const RUST = {
+const RUST_RTSS = {
   [`${RP}fps`]: "143.5 FPS",
   [`${RP}frametime`]: "6.97 ms",
   [`${RP}fps-low-1`]: "98.2 FPS",
@@ -15,13 +16,62 @@ const RUST = {
   [`${RP}window-title`]: "Sample Game",
   [`${RP}gpu-name`]: "Synthetic GPU 8000",
   [`${RP}frametime-history`]: "6.90\n7.01\n16.35",
+  [`${RP}status`]: "Capturing",
 };
-const INFO = { [`${IP}fps`]: "60 FPS", [`${IP}1% low fps`]: "48 FPS", [`${IP}current frame time`]: "16.6 ms", [`${IP}benchmark-mode`]: "Off" };
-const PRESENT = { [`${PM}fps`]: "90 FPS", [`${PM}1% low`]: "70 FPS", [`${PM}0.1% low`]: "50 FPS", [`${PM}gpu utilization`]: "91 %" };
+const INFO_RTSS = {
+  [`${IP}fps`]: "60 FPS",
+  [`${IP}current frame time`]: "16.6 ms",
+  [`${IP}1% low fps`]: "48 FPS",
+  [`${IP}avg-fps`]: "59 FPS",
+  [`${IP}benchmark-mode`]: "Off",
+  [`${IP}status`]: "Capturing",
+};
+const RUST_FPS = {
+  [`${RPF}fps`]: "90 FPS",
+  [`${RPF}frametime`]: "11.1 ms",
+  [`${RPF}fps-low-1`]: "70 FPS",
+  [`${RPF}fps-low-0.1`]: "50 FPS",
+  [`${RPF}refresh-rate`]: "240 Hz",
+  [`${RPF}window-title`]: "Battlefield 6",
+  [`${RPF}gpu-name`]: "NVIDIA GeForce RTX 5090",
+  [`${RPF}graphics-api`]: "DirectX (DXGI)",
+  [`${RPF}display-mode`]: "Borderless",
+  [`${RPF}frame-generation`]: "Not available",
+  [`${RPF}status`]: "Capturing",
+  [`${RPF}gpu-utilization`]: "91 %",
+  [`${RPF}gpu-busy`]: "8.2 ms",
+  [`${RPF}cpu-busy`]: "8.1 ms",
+  [`${RPF}display-latency`]: "27.7 ms",
+  [`${RPF}frametime-history`]: "10.9\n11.0\n16.4",
+};
+const INFO_FPS = {
+  [`${PM}fps`]: "90 FPS",
+  [`${PM}current frame time`]: "11.1 ms",
+  [`${PM}1% low fps`]: "70 FPS",
+  [`${PM}0.1% low`]: "50 FPS",
+  [`${PM}refreshrate`]: "240 Hz",
+  [`${PM}windowtitle`]: "Battlefield 6",
+  [`${PM}gpu-name`]: "NVIDIA GeForce RTX 5090",
+  [`${PM}graphics-api`]: "DirectX (DXGI)",
+  [`${PM}display-mode`]: "Borderless",
+  [`${PM}frame-generation`]: "Not available",
+  [`${PM}status`]: "Capturing",
+  [`${PM}gpu utilization`]: "91 %",
+  [`${PM}gpu busy`]: "8.2 ms",
+  [`${PM}cpu busy`]: "8.1 ms",
+  [`${PM}display latency`]: "27.7 ms",
+  [`${PM}frametime-history`]: "10.9\n11.0\n16.4",
+};
 
-describe("fpsReader", () => {
-  it("reads every role from Rust Panel's RTSS alone", () => {
-    const r = fpsReader(RUST);
+function choose(data: object, choice: "auto" | "rtss" | "presentmon") {
+  setFpsSourceForData(data, choice);
+  return fpsReader(data as never);
+}
+
+describe("fpsReader follows the widget's chosen family", () => {
+  it("reads Rust Panel's RTSS when RTSS is chosen", () => {
+    const r = choose(RUST_RTSS, "rtss");
+    expect(r.source?.id).toBe("rust-panel-rtss");
     expect(r.label).toBe("RTSS");
     expect(r.live("fps")).toBe(143.5);
     expect(r.live("frametime")).toBe(6.97);
@@ -29,95 +79,107 @@ describe("fpsReader", () => {
     expect(r.live("low01")).toBe(71);
     expect(r.live("refresh")).toBe(144);
     expect(r.text("windowTitle")).toBe("Sample Game");
-    expect(r.text("gpuName")).toBe("Synthetic GPU 8000");
     expect(r.key("fps")).toBe(`${RP}fps`);
+    expect(r.history()).toEqual([6.9, 7.01, 16.35]);
   });
 
-  it("reads InfoPanel's RTSS alone, and has no 0.1% low for it", () => {
-    const r = fpsReader(INFO);
+  it("reads InfoPanel's RTSS under the same roles when RTSS is chosen", () => {
+    const r = choose(INFO_RTSS, "rtss");
+    expect(r.source?.id).toBe("infopanel-rtss");
     expect(r.live("fps")).toBe(60);
     expect(r.live("frametime")).toBe(16.6);
     expect(r.live("low1")).toBe(48);
     expect(r.live("low01")).toBeNaN();
+    expect(r.live("avg")).toBe(59);
     expect(r.text("benchmark")).toBe("Off");
+    expect(r.key("frametime")).toBe(`${IP}current frame time`);
+  });
+
+  it("reads Rust Panel's PresentMon when PresentMon is chosen", () => {
+    const r = choose(RUST_FPS, "presentmon");
+    expect(r.source?.id).toBe("rust-panel-fps");
+    expect(r.label).toBe("PresentMon");
+    expect(r.live("fps")).toBe(90);
+    expect(r.live("frametime")).toBe(11.1);
+    expect(r.live("low1")).toBe(70);
+    expect(r.live("low01")).toBe(50);
+    expect(r.live("gpuUtil")).toBe(91);
+    expect(r.live("gpuBusy")).toBe(8.2);
+    expect(r.live("cpuBusy")).toBe(8.1);
+    expect(r.live("displayLatency")).toBe(27.7);
+    expect(r.text("api")).toBe("DirectX (DXGI)");
+    expect(r.text("displayMode")).toBe("Borderless");
+    expect(r.text("frameGeneration")).toBe("Not available");
+    expect(r.key("fps")).toBe(`${RPF}fps`);
+    expect(r.history()).toEqual([10.9, 11, 16.4]);
+  });
+
+  it("reads InfoPanel's PresentMon under the same roles when PresentMon is chosen", () => {
+    const r = choose(INFO_FPS, "presentmon");
+    expect(r.source?.id).toBe("fps-plugin");
+    expect(r.live("fps")).toBe(90);
+    expect(r.live("low1")).toBe(70);
+    expect(r.live("low01")).toBe(50);
+    expect(r.live("gpuUtil")).toBe(91);
+    expect(r.key("frametime")).toBe(`${PM}current frame time`);
+  });
+});
+
+describe("auto and unavailable sources", () => {
+  it("auto resolves a single family", () => {
+    expect(choose({ ...RUST_RTSS }, "auto").source?.id).toBe("rust-panel-rtss");
+    expect(choose({ ...RUST_FPS }, "auto").source?.id).toBe("rust-panel-fps");
+  });
+
+  it("auto is ambiguous with both families present: no plugin is chosen", () => {
+    const data = { ...RUST_RTSS, ...RUST_FPS };
+    const r = choose(data, "auto");
+    expect(r.source).toBeUndefined();
+    expect(r.label).toBe("FPS");
+    expect(r.live("fps")).toBeNaN();
+    expect(r.key("fps")).toBe("");
     expect(r.history()).toEqual([]);
   });
 
-  it("reads PresentMon alone, under its own alternative names", () => {
-    const r = fpsReader(PRESENT);
-    expect(r.label).toBe("PresentMon");
-    expect(r.live("low1")).toBe(70);
-    expect(r.live("low01")).toBe(50);
-  });
-
-  it("takes one plugin's numbers, never a mix: the top source's missing entry stays missing", () => {
-    const r = fpsReader({ ...INFO, ...PRESENT, [`${RP}fps`]: "144 FPS" });
-    expect(r.live("fps")).toBe(144);
-    // PresentMon has 1% and 0.1% low entries, Rust Panel's source has no 1% low in this data: neither borrows them
-    expect(r.live("low1")).toBeNaN();
+  it("never borrows the other family when the chosen family is absent", () => {
+    const data = { ...RUST_FPS };
+    const r = choose(data, "rtss");
+    expect(r.source).toBeUndefined();
+    expect(r.label).toBe("RTSS");
+    expect(r.live("fps")).toBeNaN();
     expect(r.live("low01")).toBeNaN();
+    expect(r.history()).toEqual([]);
   });
 
-  it("an idle Rust Panel RTSS does not hide a live InfoPanel RTSS or PresentMon", () => {
-    const idle = { [`${RP}fps`]: "0 FPS", [`${RP}status`]: "Nothing to capture", [`${RP}window-title`]: "" };
-    expect(fpsReader({ ...idle, ...INFO }).live("fps")).toBe(60);
-    expect(fpsReader({ ...idle, ...PRESENT }).label).toBe("PresentMon");
-    // nothing live: the idle card still reads its own status
-    expect(fpsReader(idle).text("status")).toBe("Nothing to capture");
-  });
-
-  it("InfoPanel's RTSS with PresentMon keeps PresentMon's 0.1% low, a reading the RTSS has no entry for", () => {
-    const r = fpsReader({ ...INFO, ...PRESENT });
-    expect(r.live("fps")).toBe(60);
-    expect(r.live("low1")).toBe(48);
-    expect(r.live("low01")).toBe(50);
-  });
-
-  it("a role the source has an entry for is never read from another plugin", () => {
-    const r = fpsReader({ ...INFO, [`${IP}1% low fps`]: "0 FPS", ...PRESENT });
-    expect(r.live("low1")).toBeNaN();
-  });
-
-  it("takes no fallback from an idle source", () => {
-    expect(fpsReader({ [`${IP}fps`]: "0 FPS", [`${PM}fps`]: "0 FPS", [`${PM}0.1% low`]: "50 FPS" }).live("low01")).toBeNaN();
-  });
-
-  it("reads the PresentMon-only figures whichever plugin gives the frame rate", () => {
-    expect(fpsReader({ ...INFO, ...PRESENT }).live("gpuUtil")).toBe(91);
-    expect(fpsReader(INFO).live("gpuUtil")).toBeNaN();
+  it("does not mix families: a role the selected family lacks stays empty", () => {
+    const data = { ...RUST_RTSS, ...RUST_FPS };
+    const r = choose(data, "rtss");
+    expect(r.live("fps")).toBe(143.5);
+    expect(r.live("gpuUtil")).toBeNaN();
+    expect(r.history()).toEqual([6.9, 7.01, 16.35]);
   });
 
   it("tells a zero from nothing: live skips a zero, value keeps it", () => {
-    const r = fpsReader({ [`${RP}fps`]: "0 FPS" });
+    const r = choose({ [`${RP}fps`]: "0 FPS" }, "rtss");
     expect(r.live("fps")).toBeNaN();
     expect(r.value("fps")).toBe(0);
   });
 
-  it("with no plugin, labels the card 'FPS' and tags Rust Panel's keys", () => {
-    const r = fpsReader({});
-    expect(r.label).toBe("FPS");
-    expect(r.source).toBeUndefined();
-    expect(r.live("fps")).toBeNaN();
-    expect(r.key("fps")).toBe(`${RP}fps`);
-  });
-
-  it("leaves PresentMon out for a card that never read it", () => {
-    expect(fpsReader(PRESENT, true).source).toBeUndefined();
-    expect(fpsReader({ ...PRESENT, ...INFO }, true).source?.id).toBe("infopanel-rtss");
+  it("caches one reader per data object and family", () => {
+    const data = { ...RUST_RTSS, ...RUST_FPS };
+    const rtss = choose(data, "rtss");
+    const present = choose(data, "presentmon");
+    expect(rtss).not.toBe(present);
+    expect(choose(data, "rtss")).toBe(rtss);
+    expect(choose(data, "presentmon")).toBe(present);
+    expect(rtss.history()).toBe(rtss.history());
+    expect(present.history()).toBe(present.history());
   });
 });
 
 describe("the frametime-history table", () => {
   it("reads the live shape: one frame time a line, oldest first", () => {
-    expect(fpsReader(RUST).history()).toEqual([6.9, 7.01, 16.35]);
     expect(frameHistory("8.00\n16.35")).toEqual([8, 16.35]);
-  });
-
-  it("is parsed once per data object: the same reader, the same array", () => {
-    const data = { ...RUST };
-    expect(fpsReader(data)).toBe(fpsReader(data));
-    expect(fpsReader(data).history()).toBe(fpsReader(data).history());
-    expect(fpsReader(data, true)).not.toBe(fpsReader(data));
   });
 
   it("tolerates a unit, blank lines and a dash", () => {
@@ -127,9 +189,8 @@ describe("the frametime-history table", () => {
   it("is empty for an empty table ('-'), no entry or a plugin without one", () => {
     expect(frameHistory("-")).toEqual([]);
     expect(frameHistory("")).toEqual([]);
-    expect(fpsReader({ [`${RP}fps`]: "0 FPS", [`${RP}frametime-history`]: "-" }).history()).toEqual([]);
-    expect(fpsReader({ [`${RP}fps`]: "0 FPS" }).history()).toEqual([]);
-    expect(fpsReader(INFO).history()).toEqual([]);
+    expect(choose({ [`${RP}fps`]: "0 FPS", [`${RP}frametime-history`]: "-" }, "rtss").history()).toEqual([]);
+    expect(choose({ [`${RP}fps`]: "0 FPS" }, "rtss").history()).toEqual([]);
   });
 
   it("drops a row that is no frame time", () => {

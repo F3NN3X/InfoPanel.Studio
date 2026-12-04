@@ -1234,6 +1234,11 @@ exports[`FpsMonitor > files its rows by the rules 1`] = `
         "target",
       ],
     },
+    {
+      "Data source": [
+        "fpsSource",
+      ],
+    },
   ],
   "Style": [
     {
@@ -1354,6 +1359,11 @@ exports[`FpsMonitor in the { view: 'pacing' } view > files its rows by the rules
     {
       "Bound data [boundData]": [],
     },
+    {
+      "Data source": [
+        "fpsSource",
+      ],
+    },
   ],
   "Style": [
     {
@@ -1464,6 +1474,11 @@ exports[`GameSpotlight > files its rows by the rules 1`] = `
   "Data": [
     {
       "Bound data [boundData]": [],
+    },
+    {
+      "Data source": [
+        "fpsSource",
+      ],
     },
   ],
   "Style": [
@@ -1579,6 +1594,11 @@ exports[`GpuMonitor > files its rows by the rules 1`] = `
         "device",
       ],
     },
+    {
+      "Data source": [
+        "fpsSource",
+      ],
+    },
   ],
   "Style": [
     {
@@ -1690,6 +1710,11 @@ exports[`GpuMonitor in the { view: 'rings' } view > files its rows by the rules 
         "device",
       ],
     },
+    {
+      "Data source": [
+        "fpsSource",
+      ],
+    },
   ],
   "Style": [
     {
@@ -1798,6 +1823,11 @@ exports[`KpiTiles > files its rows by the rules 1`] = `
   "Data": [
     {
       "Bound data [boundData]": [],
+    },
+    {
+      "Data source": [
+        "fpsSource",
+      ],
     },
   ],
   "Style": [
@@ -2587,6 +2617,11 @@ exports[`OsdStrip > files its rows by the rules 1`] = `
         "target",
       ],
     },
+    {
+      "Data source": [
+        "fpsSource",
+      ],
+    },
   ],
   "Style": [
     {
@@ -3112,6 +3147,11 @@ exports[`ServiceHealth > files its rows by the rules 1`] = `
   "Data": [
     {
       "Bound data [boundData]": [],
+    },
+    {
+      "Data source": [
+        "fpsSource",
+      ],
     },
   ],
   "Style": [

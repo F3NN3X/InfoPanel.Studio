@@ -78,11 +78,13 @@ describe("FPS Monitor's pacing view draws a migrated Frame Pacing zone as that w
     expect(both({}, {})).toEqual({ before: null, after: null });
   });
 
-  it("reads RTSS only, with no PresentMon fallback", () => {
-    const presentmon = { "plugins.fps-plugin.fps.fps": { value: 144, unit: "", name: "fps" } } as SensorMap;
-    const { before, after } = both({}, presentmon);
-    expect(after).toEqual(before);
-    expect(after).toContain("No game running");
+  it("follows the widget's source, with no PresentMon fallback for an explicit RTSS", () => {
+    const presentmon = { "plugins.fps-plugin.fps.fps": { value: 144, unit: "", name: "fps" }, "plugins.fps-plugin.fps.avg-fps": { value: 144, unit: "FPS", name: "avg" } } as SensorMap;
+    const auto = both({}, presentmon);
+    expect(auto.after).toEqual(auto.before);
+    expect(auto.after).toContain("144");
+    const rtss = both({ fpsSource: "rtss" }, presentmon);
+    expect(rtss.after).toContain("No game running");
   });
 
   it("keeps the Frame Pacing's size, minimum, category, header, small zones and gate", () => {

@@ -1,6 +1,7 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { modules } from "@/modules";
+import { setFpsSourceForData } from "@/lib/fps-source";
 import { fixtureSensors } from "@/widgets/__fixtures__";
 import { cardWidth, rowCount, sizeOf, type Card } from "@/widgets/status-bar/card-model";
 import { CARD_ITEMS, cardReading, fpsOf } from "@/widgets/status-bar/card-readings";
@@ -119,8 +120,9 @@ describe("the status bar presets", () => {
 });
 
 describe("the status bar's FPS source", () => {
-  it("takes a live PresentMon over an RTSS at zero, and Rust Panel's RTSS alone", () => {
+  it("takes an explicitly chosen PresentMon over an RTSS at zero, and Rust Panel's RTSS alone", () => {
     const d = { "plugins.InfoPanel.RTSS.rtss.fps": "0 FPS", "plugins.fps-plugin.fps.fps": "90 FPS", "plugins.fps-plugin.fps.1% low fps": "70 FPS" };
+    setFpsSourceForData(d, "presentmon");
     expect(fpsOf(d)).toMatchObject({ fps: 90, low: 70 });
     const rust = { "plugins.RustPanel.RTSS.rtss.fps": "143 FPS", "plugins.RustPanel.RTSS.rtss.fps-low-1": "98 FPS" };
     expect(fpsOf(rust)).toMatchObject({ fps: 143, low: 98, seen: true });

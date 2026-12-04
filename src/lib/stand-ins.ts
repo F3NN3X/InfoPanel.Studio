@@ -6,7 +6,7 @@
  * (`withStandIns`) and where an import maps a reference (`mapBinding`); a saved binding is never rewritten.
  */
 import { AUDIO_PAIR } from "./audio-sources.ts";
-import { FPS_PAIR } from "./fps-sources.ts";
+import { FPS_PAIRS } from "./fps-sources.ts";
 
 export interface StandInPair {
   /** The old plugin's key prefixes (compared without regard to case). */
@@ -17,7 +17,7 @@ export interface StandInPair {
   map(key: string): string | undefined;
 }
 
-export const PAIRS: readonly StandInPair[] = [FPS_PAIR, AUDIO_PAIR];
+export const PAIRS: readonly StandInPair[] = [...FPS_PAIRS, AUDIO_PAIR];
 
 /** Each pair with its old prefixes in lower case, once. */
 const LOWERED = PAIRS.map((pair) => ({ pair, from: pair.from.map((f) => [f, f.toLowerCase()] as const) }));

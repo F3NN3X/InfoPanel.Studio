@@ -48,7 +48,10 @@ function renders(config: ReturnType<typeof upgradeConfig>): Record<string, { mar
   for (const z of view.placements) {
     const mod = modules.find((m) => m.id === z.module)!;
     seen.length = 0;
-    const markup = renderToStaticMarkup(mod.render(fixtureSensors(), resolveWith(appearance, z.settings, z.follow, undefined, mod.settings)) as never);
+    const sensors = Object.fromEntries(Object.entries(fixtureSensors()).filter(([k]) => !k.startsWith("plugins.fps-plugin.")));
+    // InfoPanel's RTSS now reports the 0.1% low itself (the v7 markup read PresentMon's, its one fallback reading).
+    sensors["plugins.InfoPanel.RTSS.rtss.0.1% low"] = { value: 62, unit: "FPS", name: "0.1% Low FPS" };
+    const markup = renderToStaticMarkup(mod.render(sensors, resolveWith(appearance, z.settings, z.follow, undefined, mod.settings)) as never);
     out[z.id] = { markup, ...(z.module === "NowPlaying" ? { props: propsOf(seen.at(-1)) } : {}) };
   }
   return out;

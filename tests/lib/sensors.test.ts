@@ -67,11 +67,12 @@ describe("live values", () => {
 
 describe("sensorAt: an old FPS binding on a PC that runs Rust Panel's RTSS plugin", () => {
   const RP = "plugins.RustPanel.RTSS.rtss.";
+  const RPF = "plugins.RustPanel.FPS.fps.";
   const IP = "plugins.InfoPanel.RTSS.rtss.";
   const fps = (value: number) => ({ value, unit: "FPS" });
 
   it("reads the new entry when the bound key is absent", () => {
-    const only = { [`${RP}fps`]: fps(144), [`${RP}fps-low-1`]: fps(90) };
+    const only = { [`${RP}fps`]: fps(144), [`${RP}fps-low-1`]: fps(90), [`${RPF}fps`]: fps(144) };
     expect(sensorAt(only, `${IP}fps`)?.value).toBe(144);
     expect(sensorAt(only, `${IP}1% low fps`)?.value).toBe(90);
     expect(sensorAt(only, "plugins.fps-plugin.fps.fps")?.value).toBe(144);

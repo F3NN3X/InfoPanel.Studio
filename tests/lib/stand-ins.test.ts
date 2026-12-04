@@ -5,6 +5,7 @@ import { fpsStandIn } from "@/lib/fps-sources";
 const AUDIO_RP = "plugins.RustPanel.AudioMeter.";
 const AUDIO_IP = "plugins.audio-level-meter.";
 const FPS_RP = "plugins.RustPanel.RTSS.rtss.";
+const FPS_PM = "plugins.RustPanel.FPS.fps.";
 
 describe("standInFor", () => {
   it("serves FPS and audio keys through the one table, FPS as it always did", () => {
@@ -38,7 +39,7 @@ describe("the streams a stand-in needs", () => {
   });
 
   it("adds each pair once, FPS and audio together", () => {
-    expect(withStandIns(["plugins.fps-plugin.fps.fps", AUDIO_IP], true)).toEqual(["plugins.fps-plugin.fps.fps", AUDIO_IP, FPS_RP, AUDIO_RP]);
+    expect(withStandIns(["plugins.fps-plugin.fps.fps", AUDIO_IP], true)).toEqual(["plugins.fps-plugin.fps.fps", AUDIO_IP, FPS_PM, AUDIO_RP]);
     const withNew = [AUDIO_IP, AUDIO_RP];
     expect(withStandIns(withNew, true)).toBe(withNew);
   });
@@ -56,7 +57,7 @@ describe("the streams a stand-in needs", () => {
 
 describe("the data gate of a widget that reads an old plugin's prefix", () => {
   it("also counts the stand-in's keys, for FPS and for audio", () => {
-    expect(standInPrefixes("plugins.fps-plugin.fps.")).toEqual(["plugins.fps-plugin.fps.", FPS_RP]);
+    expect(standInPrefixes("plugins.fps-plugin.fps.")).toEqual(["plugins.fps-plugin.fps.", FPS_PM]);
     expect(standInPrefixes("plugins.InfoPanel.RTSS.rtss.")).toEqual(["plugins.InfoPanel.RTSS.rtss.", FPS_RP]);
     expect(standInPrefixes(AUDIO_IP)).toEqual([AUDIO_IP, AUDIO_RP]);
   });

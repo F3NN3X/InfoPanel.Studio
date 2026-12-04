@@ -15,7 +15,7 @@ export interface FramePacingProps extends ShellProps {
 
 export default function FramePacing(p: FramePacingProps) {
   const d = p.data;
-  const r = fpsReader(d, true);
+  const r = fpsReader(d);
   const fps = r.value("fps"),
     ft = r.value("frametime"),
     hz = r.value("refresh");
