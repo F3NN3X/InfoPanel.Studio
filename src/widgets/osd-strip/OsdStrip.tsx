@@ -111,7 +111,7 @@ export default function OsdStrip(p: OsdStripProps) {
                 })}
               </div>
               <span className="truncate text-micro text-[color:var(--w-faint)]">
-                RTSS: {has(r.text("windowTitle")) ? r.text("windowTitle") : "—"}
+                {r.label}: {has(r.text("windowTitle")) ? r.text("windowTitle") : "—"}
                 {/✓|enabled/i.test(r.text("benchmark")) ? " · benchmark mode on" : ""}
               </span>
             </div>
@@ -141,7 +141,7 @@ export default function OsdStrip(p: OsdStripProps) {
             </div>
             {h > 90 && (
               <span className="truncate text-micro text-[color:var(--w-faint)]">
-                RTSS: {has(r.text("windowTitle")) ? r.text("windowTitle") : "—"}
+                {r.label}: {has(r.text("windowTitle")) ? r.text("windowTitle") : "—"}
                 {/✓|enabled/i.test(r.text("benchmark")) ? " · benchmark mode on" : ""}
               </span>
             )}
