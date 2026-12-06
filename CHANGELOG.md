@@ -6,6 +6,8 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ## [Unreleased]
 
+## [1.4.0-beta.4] - 2026-12-06
+
 ### Added
 
 - **Audio widgets read Rust Panel's AudioMeter plugin.** Audio Meter, Meter Bridge, the Visualizer, the Now Playing and Game Spotlight visualisers, the Volume Mixer's and Stream Mixer's level meters and the audio device pickers now show Rust Panel's own AudioMeter plugin (`plugins.RustPanel.AudioMeter`) as well as InfoPanel's Audio Level Meter plugin, whichever your data source runs; a card reads one plugin at a time, Rust Panel's first. A device you picked against one plugin is found again under the other (by its device ID), peak, RMS and peak hold stay in dB and the levels stay in %, and the visualisers draw as many spectrum bands as the plugin sends. A screen or gauge bound to an Audio Level Meter reading shows Rust Panel's matching reading when the bound one is missing (saved screens are not changed), and importing an InfoPanel profile into Rust Panel maps its Audio Level Meter readings to Rust Panel's.
