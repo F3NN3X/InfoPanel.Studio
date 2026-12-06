@@ -5,7 +5,7 @@ import type { Place } from "@/widgets/recipe/types";
 import { fixtureSensors } from "@/widgets/__fixtures__";
 import { toFlat } from "@/widgets/shared/data-adapter";
 
-const OSLO: Place = { name: "Oslo", lat: 59.91, lon: 10.75 };
+const OSLO: Place = { name: "Oslo", lat: 59.91, lon: 10.75, timezone: "Europe/Oslo" };
 const P = "weather.place.n5991e1075.";
 const NOW = new Date("2026-10-12T22:30:00Z");
 
