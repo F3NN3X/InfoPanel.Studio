@@ -8,8 +8,8 @@ references rather than repeating them:
   [The widget shell](module-catalog.md#the-widget-shell): the built-in widgets' registry and shell.
 - [Writing widgets](../widgets/README.md): the walkthrough for widget packages, tiers, connectors and panel design.
 - [Package format](package-format.md): `widget.json`, grants, signatures.
-- The plugins repository's `AGENTS.md` ([F3NN3X/infopanel-plugins](https://github.com/F3NN3X/infopanel-plugins)): the rules
-  for its scripted plugins and what the app has taught us.
+- The widget packages repository's `AGENTS.md` ([F3NN3X/infopanel-plugins](https://github.com/F3NN3X/infopanel-plugins)): the
+  rules for its scripted widget packages and what the app has taught us.
 
 ## 1. Built-in or package?
 

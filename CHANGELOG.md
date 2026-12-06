@@ -13,6 +13,7 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 ### Fixed
 
 - **The Marketplace never shows a package kind it doesn't install.** The server already skipped Rust Panel plugins in Themely's catalog (since 1.4.0-beta.4); the Marketplace page now also drops any listing that isn't a widget or a theme, so one that slipped through can't appear under **All** labelled as a widget.
+- **Help says "plugin" only for InfoPanel's data-source plugins.** The welcome page now says the widgets and themes you download from the Marketplace use the network, and Problems says widgets that read from an InfoPanel plugin need that plugin enabled. A widget package's id still starts with `plugin.`, a historical prefix that means a widget; the developer docs now explain it.
 - **Touch panels no longer blame the driver for a missing touchscreen.** Pair and Set up said "give it the WinUSB driver first" whenever no touchscreen was ready, even when the driver was installed and the touchscreen had simply dropped off USB (a loose cable, or a display that needs a power cycle). They now say so: the driver advice only appears when a touchscreen Windows still owns is plugged in. A panel whose touchscreen goes missing after it was connected says when ("went missing at 23:44: check the display's USB cable"), and the app log records the loss as a warning. Settings › Touch no longer writes a log line for each of its once-a-second status checks, which used to fill the log in about a day and a half.
 
 ## [1.4.0-beta.4] - 2026-12-06

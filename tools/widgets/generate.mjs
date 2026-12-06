@@ -207,7 +207,7 @@ export async function generate() {
     ].join("\n"),
   );
 
-  // Each folder's widget.json (plugin packages, Phase 2): the widget described in the package format (docs/package-format.md),
+  // Each folder's widget.json (widget packages, Phase 2): the widget described in the package format (docs/package-format.md),
   // checked by ips-package as a bundled package (crates/ips-package/tests/fixtures.rs). The component stays the folder's widget.ts.
   for (const f of folders) out.set(`${WIDGETS}/${f.folder}/widget.json`, `${JSON.stringify(manifestOf(f.meta), null, 2)}\n`);
 

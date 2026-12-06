@@ -1,4 +1,4 @@
-// Package connectors (plugin packages, Phase 5; docs/package-format.md, `connector`): a widget package's own JavaScript, run in this
+// Package connectors (widget packages, Phase 5; docs/package-format.md, `connector`): a widget package's own JavaScript, run in this
 // server, for what declarative `data` routes can't do: several calls, paging, sign-in then call, live sockets, shaping an answer.
 // It runs in QuickJS (rquickjs) with no files, processes or network of its own; what it has is what this module gives it, in the
 // web's own shapes so a connector reads like ordinary JavaScript:

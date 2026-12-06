@@ -1,4 +1,4 @@
-// Package connections (plugin packages, Phase 5: docs/package-format.md, Sources): a widget package that declares `sources` talks
+// Package connections (widget packages, Phase 5: docs/package-format.md, Sources): a widget package that declares `sources` talks
 // to the user's own server (an address, maybe a username and an API key) through this server, which adds the credential itself.
 // The widget's script never sees the key, the address's credentials or any request: it gets the JSON its `data` routes answer and
 // asks for its `actions` by id.

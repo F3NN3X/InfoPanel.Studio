@@ -30,7 +30,7 @@ If the message says another InfoPanel Studio server is already running on that p
 
 - InfoPanel must be running with its Data API enabled.
 - The sensor may have a new name after a driver or hardware change. Re-pick it in the widget's **Data** tab.
-- Plugin widgets (Spotify, Weather, Steam and others) need that plugin enabled in InfoPanel.
+- Widgets that read from an InfoPanel plugin (Spotify, Weather, Steam and others) need that plugin enabled.
 - If **Data sources** shows the reading but a widget doesn't, attach a troubleshooting report to an issue: **Data sources** › **⋯** › **Copy troubleshooting report**.
 
 ## Edits don't show on the display

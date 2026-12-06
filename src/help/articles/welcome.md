@@ -17,7 +17,7 @@ Server — A local server on the PC running InfoPanel Studio hosts the result
 Kiosk — InfoPanel shows the kiosk URL on your display
 :::
 
-Everything runs on the PC running InfoPanel Studio. The studio saves to the local server as you edit, and every open kiosk updates within a second. Fonts and plugins you choose to download use the network; your dashboards stay on that PC.
+Everything runs on the PC running InfoPanel Studio. The studio saves to the local server as you edit, and every open kiosk updates within a second. Fonts, and the widgets and themes you choose to download from the Marketplace, use the network; your dashboards stay on that PC.
 
 ## What you can do
 

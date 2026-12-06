@@ -1,7 +1,7 @@
 # Dashledge audit: what to adopt, what to keep
 
 Compared on 2026-11-30: Dashledge v0.20.0 (`0041108`), its official plugins (`cbe7823`) and registry (`fe20466`), from the
-reference the owner gathered, against InfoPanel Studio's plugin packages as of `bc683b08`
+reference the owner gathered, against InfoPanel Studio's widget and theme packages as of `bc683b08`
 ([plugin-packages.md](plugin-packages.md)). Dashledge is the model our design follows, with one deliberate difference: its
 views run in sandboxed iframes, ours in a QuickJS guest whose output our own components draw.
 

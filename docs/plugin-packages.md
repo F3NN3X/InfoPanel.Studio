@@ -1,6 +1,12 @@
-# Plugin packages: architecture and rules
+# Widget and theme packages: architecture and rules
 
 Widgets and themes are becoming **packages**: folders described by a manifest, which the app reads instead of carrying per-widget or per-theme code paths. Users can then build, share and publish their own, and install other people's from a file or from Themely. This document records the design and the rules that keep it safe. The format itself is [package-format.md](package-format.md).
+
+The file keeps its old name, `plugin-packages.md`, so links to it keep working. Here "plugin" never means a data-source plugin (an InfoPanel or Rust Panel plugin that feeds sensors) or a Rust Panel native plugin on Themely.
+
+## Why widget ids start with `plugin.`
+
+A widget package's id is `plugin.<publisher>.<name>`; a theme's is `theme.<publisher>.<name>`. The `plugin.` prefix is historical and means **widget**. It is a wire format: it is in every signed statement, the install folders, placements on saved screens and Themely's database, so it is not renamed. It never names a Rust Panel native plugin: Themely lists those as `kind: "plugin"` with ids like `f3nn3x.themely.fps`, and since Themely 0.62.2 `plugin` and `theme` are reserved publisher names, so a plugin's id never starts with `plugin.` or `theme.` ([themely-contract.md](themely-contract.md)). The app never lists or installs those: the catalog skips them, and `plugin.<publisher>.<name>` is the only widget id the server and the studio accept.
 
 The model follows [Dashledge](https://github.com/dgruhin-hrizn/dashledge/blob/main/docs/widget-packages.md)'s widget packages, with one deliberate difference: **no widget runs in an iframe**.
 

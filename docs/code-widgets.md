@@ -7,7 +7,7 @@ for authors: how to build one, sign it, and get it onto a screen.
 If you can build what you want from Studio's own blocks, make a recipe instead (the Widgets page's **New widget**). A recipe needs
 no code, no key and no trust.
 
-> **Code widgets are deprecated** (plugin packages, decision 4). A code widget's `widget.js` runs in the page with the same access
+> **Code widgets are deprecated** (widget and theme packages, decision 4). A code widget's `widget.js` runs in the page with the same access
 > as a built-in widget. Widget packages (`plugin.<publisher>.<name>`) run their script in a sandbox instead: a QuickJS guest in a
 > shared worker whose output the app checks and draws with its own kit, so themes apply. Code widgets keep loading for one or two
 > releases, and the Widgets page now says they are being retired. New widgets should be packages; convert existing ones as below.
