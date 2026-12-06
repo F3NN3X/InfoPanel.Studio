@@ -4,6 +4,9 @@ import type { StatusTone } from "@/components/ui/status-chip";
 import type { PackageInfo } from "@/widgets/scripted/packages";
 import type { Listing, ListingVersion } from "./marketplace-api";
 
+/** Whether a listing is of a kind this app installs. The server already skips the rest (Rust Panel plugins); this holds if one slips through. */
+export const isKnownKind = (l: { kind: unknown }): boolean => l.kind === "widget" || l.kind === "theme";
+
 /** What a grant (docs/package-format.md, Grants) lets a package do, in a sentence. */
 export function grantText(grant: string): string {
   const [head, ...rest] = grant.split(":");
@@ -156,7 +159,7 @@ function compare(by: SortBy): (a: Listing, b: Listing) => number {
 export function filterListings(list: readonly Listing[], opts: { query: string; kind: KindFilter; show: ShowFilter; sort?: SortBy }): Listing[] {
   const q = opts.query.trim().toLowerCase();
   return list
-    .filter((l) => opts.kind === "all" || l.kind === opts.kind)
+    .filter((l) => isKnownKind(l) && (opts.kind === "all" || l.kind === opts.kind))
     .filter((l) => {
       const s = listingState(l);
       if (opts.show === "installed") return IS_INSTALLED.has(s);

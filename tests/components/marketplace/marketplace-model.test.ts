@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Listing } from "@/components/marketplace/marketplace-api";
-import { agoText, countText, filterListings, originOf, grantText, isWideGrant, listingState, localTrust, popularIds, priceText, ratingScore, sizeText, updateCount } from "@/components/marketplace/marketplace-model";
+import { agoText, countText, filterListings, isKnownKind, originOf, grantText, isWideGrant, listingState, localTrust, popularIds, priceText, ratingScore, sizeText, updateCount } from "@/components/marketplace/marketplace-model";
 import { packageItem } from "@/components/studio/recipe-item";
 import type { PackageInfo } from "@/widgets/scripted/packages";
 
@@ -53,6 +53,15 @@ describe("where a listing stands", () => {
     expect(ids({ query: "", kind: "all", show: "updates" })).toEqual(["Mid"]);
     expect(ids({ query: "plugin.b", kind: "all", show: "all" })).toEqual(["Mid"]);
     expect(updateCount(list)).toBe(1);
+  });
+
+  it("never shows a kind it doesn't install, not even under All", () => {
+    // A Rust Panel plugin as Themely lists it; the server skips these, so one here means something slipped through.
+    const plugin = { ...listing({ id: "f3nn3x.themely.fps", title: "FPS" }), kind: "plugin" } as unknown as Listing;
+    const list = [listing({ title: "GPU" }), plugin, listing({ id: "theme.a.night", kind: "theme", title: "Night" })];
+    expect(filterListings(list, { query: "", kind: "all", show: "all", sort: "name" }).map((l) => l.title)).toEqual(["GPU", "Night"]);
+    expect(filterListings(list, { query: "fps", kind: "all", show: "all" })).toEqual([]);
+    expect([plugin, ...list].map(isKnownKind)).toEqual([false, true, false, true]);
   });
 });
 

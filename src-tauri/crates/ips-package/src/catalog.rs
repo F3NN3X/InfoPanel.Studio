@@ -320,6 +320,15 @@ mod tests {
     }
 
     #[test]
+    fn a_catalog_of_only_plugins_is_empty_not_refused() {
+        let mut c = sample();
+        c["packages"] = json!([plugin("f3nn3x.themely.fps"), plugin("f3nn3x.themely.gpu")]);
+        let parsed = parse(&serde_json::to_vec(&c).unwrap()).unwrap();
+        assert!(parsed.packages.is_empty());
+        assert_eq!(parsed.skipped.len(), 2);
+    }
+
+    #[test]
     fn a_malformed_widget_listing_beside_a_plugin_still_refuses_the_catalog() {
         type Change = Box<dyn Fn(&mut Value)>;
         let broken: Vec<(&str, Change)> = vec![

@@ -257,6 +257,7 @@ async fn the_marketplace_installs_verified_packages_and_turns_off_pulled_ones() 
     let v = view(&s, false).await;
     assert_eq!((v["configured"].as_bool(), v["sequence"].as_u64(), v["current"].as_bool()), (Some(true), Some(7), Some(true)), "{v}");
     assert_eq!(v["packages"][0]["id"], ID);
+    assert_eq!(v["packages"].as_array().unwrap().len(), 1, "the catalog's Rust Panel plugin listing is skipped: {v}");
     assert_eq!(v["packages"][0]["offered"], "1.0.0");
     assert!(v["packages"][0]["installed"].is_null());
 

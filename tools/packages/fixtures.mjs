@@ -91,7 +91,7 @@ writeFileSync(
   `${JSON.stringify({ manifest, canonical: bytes.toString("utf8"), sha256: report(verified).manifestSha256 }, null, 2)}\n`,
 );
 
-// A catalog listing the verified package, and its signature.
+// A catalog listing the verified package and a plugin the app skips, and its signature.
 const packed = JSON.parse(execFileSync(cli, ["pack", verified, "--out", join(out, "verified.zip")], { encoding: "utf8" }));
 const catalog = {
   schema: 1,
@@ -119,6 +119,16 @@ const catalog = {
         },
       ],
       pulled: [{ version: "0.9.0", reason: "A test of pulling a version.", at: ISSUED }],
+    },
+    // A Rust Panel plugin, as Themely listed them before 0.62.1: the app must skip it and keep the rest.
+    {
+      id: "f3nn3x.themely.fps",
+      kind: "plugin",
+      title: "FPS",
+      author: { login: "f3nn3x", verified: true },
+      latest: "1.0.0",
+      versions: [],
+      pulled: [],
     },
   ],
 };

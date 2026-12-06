@@ -670,5 +670,9 @@ mod tests {
         for bad in ["plugin.alice", "plugin..x", "Plugin.a.b", "recipe.a.b", "plugin.a.b.c", "plugin.a/b.c", "theme.a.b/../c", ""] {
             assert!(!is_package_id(bad), "{bad}");
         }
+        // A Rust Panel plugin's id (Themely's plugin kind): no `plugin.` or `theme.` prefix, never installed here.
+        for bad in ["f3nn3x.themely.fps", "plugins.themely.fps", "themes.alice.neon"] {
+            assert!(!is_package_id(bad), "{bad}");
+        }
     }
 }
