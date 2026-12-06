@@ -3,7 +3,9 @@
 // is known, its sequence is no lower than the highest seen, and it hasn't expired. An expired catalog still pulls versions.
 //
 // Fields a catalog adds within schema 1 are ignored, so Themely can add display fields without breaking older apps; a field the
-// app must act on comes with a new schema.
+// app must act on comes with a new schema. So is a listing of a kind this app doesn't know (Themely lists Rust Panel plugins,
+// `kind: "plugin"`, beside widgets and themes): it is skipped, named in `Catalog::skipped`, and the rest of the catalog holds. A
+// widget or theme listing that is malformed still refuses the whole catalog.
 
 use serde_json::Value;
 
@@ -50,6 +52,8 @@ pub struct Catalog {
     pub issued_at: jiff::Timestamp,
     pub expires_at: jiff::Timestamp,
     pub packages: Vec<Listing>,
+    /// The listings skipped for a kind this app doesn't know: `(id, kind)`.
+    pub skipped: Vec<(String, String)>,
 }
 
 impl Catalog {
@@ -131,9 +135,13 @@ fn parse_version(v: &Value) -> Result<Version, String> {
     Ok(out)
 }
 
-fn parse_listing(v: &Value) -> Result<Listing, String> {
+/// A listing, or `(id, kind)` when its kind isn't one this app installs: nothing else of such a listing is read.
+fn parse_listing(v: &Value) -> Result<Result<Listing, (String, String)>, String> {
     let id = text(v, "id")?;
-    let kind = Kind::from_word(&text(v, "kind")?).ok_or(format!("{id}: kind is not widget or theme"))?;
+    let word = text(v, "kind")?;
+    let Some(kind) = Kind::from_word(&word) else {
+        return Ok(Err((id, word)));
+    };
     let author = v.get("author").ok_or(format!("{id}: author is missing"))?;
     let listing = Listing {
         kind,
@@ -169,7 +177,7 @@ fn parse_listing(v: &Value) -> Result<Listing, String> {
     if !listing.versions.iter().any(|v| v.version == listing.latest) && !listing.versions.is_empty() {
         return Err(format!("{}: latest is not one of its versions", listing.id));
     }
-    Ok(listing)
+    Ok(Ok(listing))
 }
 
 /// The catalog's content, without checking its signature (`verify` does both).
@@ -179,17 +187,19 @@ pub fn parse(bytes: &[u8]) -> Result<Catalog, String> {
         return Err("its schema is not 1".into());
     }
     let time = |k: &str| text(&v, k)?.parse::<jiff::Timestamp>().map_err(|_| format!("{k} is not an RFC 3339 time"));
+    let (mut packages, mut skipped) = (Vec::new(), Vec::new());
+    for listing in v.get("packages").and_then(Value::as_array).ok_or("packages is missing")? {
+        match parse_listing(listing)? {
+            Ok(l) => packages.push(l),
+            Err(other) => skipped.push(other),
+        }
+    }
     let catalog = Catalog {
         sequence: v.get("sequence").and_then(Value::as_u64).ok_or("sequence is missing")?,
         issued_at: time("issuedAt")?,
         expires_at: time("expiresAt")?,
-        packages: v
-            .get("packages")
-            .and_then(Value::as_array)
-            .ok_or("packages is missing")?
-            .iter()
-            .map(parse_listing)
-            .collect::<Result<_, _>>()?,
+        packages,
+        skipped,
     };
     if catalog.expires_at <= catalog.issued_at {
         return Err("it expires before it was issued".into());
@@ -272,6 +282,59 @@ mod tests {
         ];
         for (name, change) in cases {
             let mut c = sample();
+            change(&mut c);
+            assert!(parse(&serde_json::to_vec(&c).unwrap()).is_err(), "{name}");
+        }
+    }
+
+    /// A Rust Panel plugin as Themely lists it: a three-part id, no grants, its own review domain.
+    fn plugin(id: &str) -> Value {
+        json!({ "id": id, "kind": "plugin", "title": "FPS", "author": { "login": "f3nn3x", "verified": true }, "latest": "1.0.0",
+            "versions": [{ "version": "1.0.0", "minAppVersion": null, "sha256": "b".repeat(64), "size": 5000, "grants": [],
+                "grantsHash": crate::grants::hash(&[]), "reviewLevel": "automated",
+                "download": format!("/api/v1/packages/{id}/1.0.0.zip"), "statement": format!("/api/v1/packages/{id}/1.0.0/themely.json") }],
+            "pulled": [{ "version": "0.9.0", "reason": "crashed", "at": "2026-11-20T09:00:00Z" }] })
+    }
+
+    #[test]
+    fn a_plugin_listing_is_skipped_and_the_rest_holds() {
+        let mut c = sample();
+        let theme = json!({ "id": "theme.alice.neon", "kind": "theme", "title": "Neon", "author": { "login": "alice" }, "latest": "",
+            "versions": [], "pulled": [] });
+        let list = c["packages"].as_array_mut().unwrap();
+        list.insert(0, plugin("f3nn3x.themely.fps"));
+        list.push(theme);
+        // a pulled-only plugin whose product is gone, and a kind nobody has made yet
+        list.push(json!({ "id": "f3nn3x.themely.old", "kind": "plugin", "versions": [], "latest": "",
+            "pulled": [{ "version": "1.0.0", "reason": "x", "at": "2026-11-20T09:00:00Z" }] }));
+        list.push(json!({ "id": "a.b.c", "kind": "font", "anything": ["else"] }));
+        let parsed = parse(&serde_json::to_vec(&c).unwrap()).unwrap();
+        let ids: Vec<&str> = parsed.packages.iter().map(|l| l.id.as_str()).collect();
+        assert_eq!(ids, ["plugin.alice.gpu", "theme.alice.neon"], "only the widgets and themes are listed");
+        assert_eq!(
+            parsed.skipped,
+            [("f3nn3x.themely.fps", "plugin"), ("f3nn3x.themely.old", "plugin"), ("a.b.c", "font")]
+                .map(|(i, k)| (i.to_string(), k.to_string()))
+        );
+        assert_eq!(parsed.packages[0].pulled[0].version, "0.9.0", "the widget's pulls still apply");
+    }
+
+    #[test]
+    fn a_malformed_widget_listing_beside_a_plugin_still_refuses_the_catalog() {
+        type Change = Box<dyn Fn(&mut Value)>;
+        let broken: Vec<(&str, Change)> = vec![
+            ("grantsHash", Box::new(|c| c["packages"][1]["versions"][0]["grantsHash"] = json!("0".repeat(64)))),
+            ("plugin id as a widget", Box::new(|c| c["packages"][1]["id"] = json!("f3nn3x.themely.fps"))),
+            ("no kind", Box::new(|c| c["packages"][1].as_object_mut().unwrap().remove("kind").map(|_| ()).unwrap())),
+            ("a plugin with no id", Box::new(|c| c["packages"][0].as_object_mut().unwrap().remove("id").map(|_| ()).unwrap())),
+            ("sequence", Box::new(|c| c["sequence"] = json!(-1))),
+            ("issuedAt", Box::new(|c| c["issuedAt"] = json!("yesterday"))),
+            ("pulled", Box::new(|c| c["packages"][1]["pulled"][0]["version"] = json!(9))),
+        ];
+        for (name, change) in broken {
+            let mut c = sample();
+            c["packages"].as_array_mut().unwrap().insert(0, plugin("f3nn3x.themely.fps"));
+            assert!(parse(&serde_json::to_vec(&c).unwrap()).is_ok(), "the base case holds");
             change(&mut c);
             assert!(parse(&serde_json::to_vec(&c).unwrap()).is_err(), "{name}");
         }
