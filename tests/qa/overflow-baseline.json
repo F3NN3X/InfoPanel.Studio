@@ -303,7 +303,7 @@
     90
    ],
    "n": 14,
-   "text": "Sources9/10",
+   "text": "Sources8/10",
    "view": "compact"
   },
   "ServiceHealth@2x2": {
@@ -322,7 +322,7 @@
     204
    ],
    "n": 15,
-   "text": "Sources9/10Weather · OWM off",
+   "text": "Sources8/10FPS, Weather · OWM off",
    "view": "compact"
   },
   "ServiceHealth@4x2": {
@@ -341,7 +341,7 @@
     171.5
    ],
    "n": 52,
-   "text": "Sources9/10Data API20:49:27LibreHardwareMonitorsensorsRTSScapturingWave LinkupSpotifyplayingMedia sessionactiveSteamARC RaidersWeather · YrupdatedWeather · OWMno API keyPublic IPonline",
+   "text": "Sources8/10Data API20:49:27LibreHardwareMonitorsensorsFPSpick a sourceWave LinkupSpotifyplayingMedia sessionactiveSteamARC RaidersWeather · YrupdatedWeather · OWMno API keyPublic IPonline",
    "view": "body"
   },
   "ServiceHealth@4x4": {
@@ -360,7 +360,7 @@
     407.5
    ],
    "n": 62,
-   "text": "Sources9/10▲warning: 9/10Sources onlineWeather · OWM offData API20:49:27LibreHardwareMonitorsensorsRTSScapturingWave LinkupSpotifyplayingMedia sessionactiveSteamARC RaidersWeather · YrupdatedWeather · OWMno API keyPublic IPonline",
+   "text": "Sources8/10▲warning: 8/10Sources onlineFPS, Weather · OWM offData API20:49:27LibreHardwareMonitorsensorsFPSpick a sourceWave LinkupSpotifyplayingMedia sessionactiveSteamARC RaidersWeather · YrupdatedWeather · OWMno API keyPublic IPonline",
    "view": "body"
   },
   "StatusBar@4x2": {
@@ -4235,8 +4235,8 @@
     90,
     90
    ],
-   "n": 22,
-   "text": "78FPS",
+   "n": 15,
+   "text": "FPS–Pick a data source",
    "view": "compact"
   },
   "FpsMonitor@2x2": {
@@ -4254,8 +4254,8 @@
     204,
     204
    ],
-   "n": 24,
-   "text": "A​R​​​ C​ R​​a​ ​​​i d e​ rs78FPS1% low 0 · 12.6 ms",
+   "n": 11,
+   "text": "Pick a data source",
    "view": "compact"
   },
   "FpsMonitor@4x2": {
@@ -4269,12 +4269,12 @@
    ],
    "body": [
     16,
-    44.5,
+    40.5,
     432,
-    167.5
+    171.5
    ],
-   "n": 38,
-   "text": "FPS A​R​​​ C​ R​​a​ ​​​i d e​ rsD3D12critical: 78FPS1% low–Avg75Frame12.6ms",
+   "n": 17,
+   "text": "FPSPick a data sourceRTSS and PresentMon are both running: pick one in the widget's Data › Data source.",
    "view": "body"
   },
   "FpsMonitor@4x4": {
@@ -4288,12 +4288,12 @@
    ],
    "body": [
     16,
-    48.63,
+    40.5,
     432,
-    399.38
+    407.5
    ],
-   "n": 42,
-   "text": "FPS A​R​​​ C​ R​​a​ ​​​i d e​ rsD3D12critical: 78FPS1% low–Avg75Frame12.6ms",
+   "n": 17,
+   "text": "FPSPick a data sourceRTSS and PresentMon are both running: pick one in the widget's Data › Data source.",
    "view": "body"
   },
   "FrameHistogram@2x2": {
@@ -4368,8 +4368,8 @@
     204,
     204
    ],
-   "n": 22,
-   "text": "Frame time12.6ms78 fps",
+   "n": 9,
+   "text": "Pick a data source",
    "view": "compact"
   },
   "FramePacing@4x2": {
@@ -4387,8 +4387,8 @@
     432,
     171.5
    ],
-   "n": 46,
-   "text": "Frame pacingAverage75fps1% low0fpsMin / max0 / 141Frame time12.6ms240 fps4.2 ms60 fps16.7 ms",
+   "n": 14,
+   "text": "Frame pacingPick a data sourceRTSS and PresentMon are both running: pick one in the widget's Data › Data source.",
    "view": "body"
   },
   "FramePacing@4x4": {
@@ -4406,8 +4406,8 @@
     432,
     407.5
    ],
-   "n": 53,
-   "text": "Frame pacingAverage75fps1% low0fpsMin / max0 / 141Frame time12.6ms240 fps4.2 ms60 fps16.7 ms−2 minnow",
+   "n": 14,
+   "text": "Frame pacingPick a data sourceRTSS and PresentMon are both running: pick one in the widget's Data › Data source.",
    "view": "body"
   },
   "SteamNews@1x1": {
@@ -4577,8 +4577,8 @@
     204,
     204
    ],
-   "n": 15,
-   "text": "FPS781% low 0 · 12.6 ms",
+   "n": 11,
+   "text": "Pick a data source",
    "view": "compact"
   },
   "OsdStrip@4x2": {
@@ -4596,8 +4596,8 @@
     432,
     196
    ],
-   "n": 22,
-   "text": "FPS✕critical: 781% low✕critical: 0Frame time12.6 msGPU90% · 59°RTSS: A​R​​​ C​ R​​a​ ​​​i d e​ rs · benchmark mode on",
+   "n": 18,
+   "text": "FPS—1% low—Frame time—GPU90% · 59°FPS: Pick a data source",
    "view": "body"
   },
   "OsdStrip@4x4": {
@@ -4615,8 +4615,8 @@
     432,
     432
    ],
-   "n": 31,
-   "text": "FPS✕critical: 781% low✕critical: 0Frame time12.6 msGPU90% · 59°CPU54%VRAM11.4 GBDisplay4K · 240 HzRTSS: A​R​​​ C​ R​​a​ ​​​i d e​ rs · benchmark mode on",
+   "n": 27,
+   "text": "FPS—1% low—Frame time—GPU90% · 59°CPU54%VRAM11.4 GBDisplay—FPS: Pick a data source",
    "view": "body"
   },
   "PlaytimeShare@1x1": {

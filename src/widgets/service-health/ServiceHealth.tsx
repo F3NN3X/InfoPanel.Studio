@@ -33,7 +33,7 @@ export default function ServiceHealth(p: ServiceHealthProps) {
   const list: Service[] = [
     { label: "Data API", ok: g("system.bridge.status") === "running", note: g("system.bridge.time") },
     { label: "LibreHardwareMonitor", ok: anyKey(/^libre\./), note: "sensors" },
-    { label: r.label, ok: fps > 0, note: fps > 0 ? "capturing" : "idle", idle: true },
+    { label: r.label, ok: fps > 0, note: fps > 0 ? "capturing" : r.ambiguous ? "pick a source" : "idle", idle: true },
     { label: "Wave Link", ok: wavelink.status === "up", note: WAVE_LINK_NOTE[wavelink.status] },
     { label: "Spotify", ok: num(g("plugins.spotify-plugin.spotify.auth-state")) === 2, note: /idle/i.test(g("plugins.spotify-plugin.spotify.current-track")) ? "idle" : "playing" },
     { label: "Media session", ok: num(g("plugins.media-plugin.media.session-state")) >= 1, note: g("plugins.media-plugin.media.current-track") ? "active" : "none" },

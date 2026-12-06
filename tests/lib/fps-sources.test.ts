@@ -46,7 +46,7 @@ describe("resolving a widget's data source family", () => {
     const data = { [`${RP}fps`]: "60 FPS", [`${RPF}fps`]: "90 FPS" };
     expect(fpsChoice(data, "rtss")).toEqual({ source: source("rust-panel-rtss") });
     expect(fpsChoice(data, "presentmon")).toEqual({ source: source("rust-panel-fps") });
-    expect(fpsChoice({ [`${RP}fps`]: "0 FPS", [`${RPF}fps`]: "0 FPS" }, "auto")).toEqual({});
+    expect(fpsChoice({ [`${RP}fps`]: "0 FPS", [`${RPF}fps`]: "0 FPS" }, "auto")).toEqual({ ambiguous: true });
   });
 });
 

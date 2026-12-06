@@ -13,6 +13,8 @@ export interface FpsReader {
   source: FpsSource | undefined;
   /** "RTSS", "PresentMon", or "FPS" when no source runs. */
   label: string;
+  /** Auto found both RTSS and PresentMon: the card reads neither until the user picks one in its Data tab. */
+  ambiguous: boolean;
   /** The first of the role's entries with a value, as text; "" when none. */
   text(role: FpsRole): string;
   /** The first non-zero number of the role (zero is a plugin with nothing to report); NaN when none. */
@@ -24,6 +26,11 @@ export interface FpsReader {
   /** The frame times, oldest first, of a source that reports its last frames; [] when it doesn't. */
   history(): number[];
 }
+
+/** What an idle frame-rate card says: no game, or (with both families and Auto) that a source must be picked. */
+export const fpsIdleText = (r: FpsReader): string => (r.ambiguous ? "Pick a data source" : "No game running");
+/** The longer line under it, where there's room, when a source must be picked. */
+export const FPS_PICK_DETAIL = "RTSS and PresentMon are both running: pick one in the widget's Data › Data source.";
 
 const readers = new WeakMap<Data, Map<FpsSourceChoice, FpsReader>>();
 
@@ -41,7 +48,7 @@ export function fpsReader(d: Data): FpsReader {
 }
 
 function build(d: Data, choice: FpsSourceChoice): FpsReader {
-  const { source } = fpsChoice(d, choice);
+  const { source, ambiguous = false } = fpsChoice(d, choice);
   const label = source?.label ?? (choice === "rtss" ? "RTSS" : choice === "presentmon" ? "PresentMon" : "FPS");
   const keysOf = (role: FpsRole): string[] => (source ? fpsKeys(source, role) : []);
   const text = (role: FpsRole) => keysOf(role).map((k) => get(d, k)).find(has) ?? "";
@@ -50,6 +57,7 @@ function build(d: Data, choice: FpsSourceChoice): FpsReader {
   return {
     source,
     label,
+    ambiguous,
     text,
     live: (role) => nums(role).find((v) => Number.isFinite(v) && v !== 0) ?? NaN,
     value: (role) => nums(role).find(Number.isFinite) ?? NaN,

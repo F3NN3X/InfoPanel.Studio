@@ -44,7 +44,7 @@ export default function GpuRings(p: GpuRingsProps) {
     [null, "Fans", fans.length ? `${fmt(fans.reduce((a, b) => a + b, 0) / fans.length, 0)} RPM · ${fmt(duty, 0)}%` : "idle"],
     [null, "Mem junction", `${fmt(gpuNumOf("gpu_memory_junction"), 0)}°C`, key("gpu_memory_junction")],
   ];
-  const name = (fpsReader(d).text("gpuName") || pretty(gpu ?? "")).replace(/^NVIDIA GeForce /, "");
+  const name = (fpsReader(d).text("gpuName") || pretty(gpu ?? "")).replace(/^NVIDIA GeForce /i, "");
   const rings = (size: number) => (
     <RingStack rings={[{ v: outer.v, color: cO, ipKey: outer.k }, { v: inner.v, color: cI, ipKey: inner.k }]} className="shrink-0" style={{ width: size, height: size }}>
       <b {...tag(key("gpu_core"))} className="font-bold leading-none tabular-nums" style={{ fontSize: "19cqw", ...numFont(sk) }}>

@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { seriesColour, Widget, shell, fmt, has, clamp, Metric, Ring, Spark, Stat, Chip, Num, ToneCue, hue, useHistory, frameSample, frameBudgets, frameTimeTop, clampSpikes, Icon, TONES, type ShellProps, type Tier, type Tone } from "../kit";
 import { packMarks } from "../core/t3-tokens";
 import { fpsSubLine } from "../shared/fps-line";
-import { fpsReader, type FpsReader } from "../shared/fps-data";
+import { FPS_PICK_DETAIL, fpsIdleText, fpsReader, type FpsReader } from "../shared/fps-data";
 import { useFrameRows } from "../shared/use-frame-rows";
 import { invertFrameTimes } from "../core/frame-time";
 import FramePacing, { type FramePacingProps } from "./FramePacing";
@@ -49,6 +49,8 @@ function extraMetrics(r: FpsReader): [string, string][] {
 
 interface GaugeViewProps {
   idle: boolean;
+  /** What the idle card says (`fpsIdleText`). */
+  idleText: string;
   size: Tier;
   w: number;
   h: number;
@@ -72,7 +74,7 @@ interface GaugeViewProps {
 }
 
 /** The FPS ring against the refresh rate, with 1% low, frame time, metrics and the display facts around it. */
-export function GaugeView({ idle, size, w, h, fps, low, low01, ft, hz, maxFps, targeted, tone, ringColor, sparkColor, hist, source, gpu, resolution, title, extras }: GaugeViewProps) {
+export function GaugeView({ idle, idleText, size, w, h, fps, low, low01, ft, hz, maxFps, targeted, tone, ringColor, sparkColor, hist, source, gpu, resolution, title, extras }: GaugeViewProps) {
   const color = ringColor || undefined;
   // the column beside the ring keeps what fits, measured: the facts go first, then the metrics (a monospace Look's wider text ran them
   // 4 to 8 px past the card); a new size asks again
@@ -102,8 +104,8 @@ export function GaugeView({ idle, size, w, h, fps, low, low01, ft, hz, maxFps, t
       <div className="flex h-full items-center justify-center gap-4">
         {ring}
         <div className="flex min-w-0 flex-col gap-1">
-          <span className="text-sm text-[color:var(--w-fg)]">No game running</span>
-          {size !== "sm" && (
+          <span className="text-sm text-[color:var(--w-fg)]">{idleText}</span>
+          {size !== "sm" && (gpu || resolution) && (
             <span className="truncate text-micro text-[color:var(--w-faint)]">
               {gpu} · {resolution} @ {fmt(hz)} Hz
             </span>
@@ -206,6 +208,7 @@ function Fps(p: FpsMonitorProps) {
     target = p.target ?? hz;
   const title = r.text("windowTitle") || r.text("game");
   const idle = !fps || /no games/i.test(title);
+  const idleText = fpsIdleText(r);
   // The frame time checked against the frame rate (RTSS sometimes reports a fraction of a ms); a slow frame rises,
   // on a scale that steps instead of following every spike. The FPS history has its menu and loading spikes cut.
   const frame = frameSample(ft, fps);
@@ -242,7 +245,7 @@ function Fps(p: FpsMonitorProps) {
     label: idle ? "FPS" : title || source,
     value: idle ? "–" : fps,
     unit: idle ? "" : "FPS",
-    sub: idle ? "No game running" : lowLine,
+    sub: idle ? idleText : lowLine,
     pct: clamp(ratio * 100),
     hist: spark && !idle ? fpsH : undefined,
     kind: idle ? ("value" as const) : spark ? ("spark" as const) : ("ring" as const),
@@ -254,7 +257,7 @@ function Fps(p: FpsMonitorProps) {
       {...shell(p)}
       title={p.title ?? "FPS"}
       icon="speed"
-      compact={gauge ? gaugeCompact : { label: idle ? "FPS" : title, value: idle ? "–" : fps, unit: idle ? "" : "FPS", sub: idle ? "No game running" : fpsSubLine(low, frame), idle: idle ? "No game running" : undefined, icon: "sports_esports", hist: idle ? undefined : fpsH, kind: idle ? "value" : "spark", t: idle ? "ok" : t }}
+      compact={gauge ? gaugeCompact : { label: idle ? "FPS" : title, value: idle ? "–" : fps, unit: idle ? "" : "FPS", sub: idle ? idleText : fpsSubLine(low, frame), idle: idle ? idleText : undefined, icon: "sports_esports", hist: idle ? undefined : fpsH, kind: idle ? "value" : "spark", t: idle ? "ok" : t }}
       right={
         (!idle && !!title) || has(r.text("api")) ? (
           <>
@@ -266,14 +269,14 @@ function Fps(p: FpsMonitorProps) {
     >
       {({ size, w, h }) =>
         gauge ? (
-          <GaugeView idle={idle} size={size} w={w} h={h} fps={fps} low={low} low01={low01} ft={frame} hz={hz} maxFps={maxFps} targeted={targeted} tone={gt} ringColor={p.ringColor} sparkColor={p.sparkColor || seriesColour(packMarks(p), 2, hue(120))} hist={spark ? fpsH : undefined} source={source} gpu={r.text("gpuName")} resolution={r.text("resolution")} title={title} extras={p.showMetrics === false ? [] : extraMetrics(r)} />
+          <GaugeView idle={idle} idleText={idleText} size={size} w={w} h={h} fps={fps} low={low} low01={low01} ft={frame} hz={hz} maxFps={maxFps} targeted={targeted} tone={gt} ringColor={p.ringColor} sparkColor={p.sparkColor || seriesColour(packMarks(p), 2, hue(120))} hist={spark ? fpsH : undefined} source={source} gpu={r.text("gpuName")} resolution={r.text("resolution")} title={title} extras={p.showMetrics === false ? [] : extraMetrics(r)} />
         ) : idle && size !== "xs" ? (
           <div className="flex h-full flex-col items-center justify-center gap-1 text-center">
             <Icon name="sports_esports" className="text-3xl text-[color:var(--w-faint)]" />
-            <span className="text-sm text-[color:var(--w-fg)]">No game running</span>
+            <span className="text-sm text-[color:var(--w-fg)]">{idleText}</span>
             {size !== "sm" && (
               <span className="text-micro text-[color:var(--w-faint)]">
-                {r.text("gpuName")} · {r.text("resolution")} @ {fmt(hz)} Hz
+                {r.ambiguous ? FPS_PICK_DETAIL : `${r.text("gpuName")} · ${r.text("resolution")} @ ${fmt(hz)} Hz`}
               </span>
             )}
           </div>

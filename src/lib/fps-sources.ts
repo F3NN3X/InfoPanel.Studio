@@ -227,7 +227,8 @@ function isPresent(sensors: object, source: FpsSource): boolean {
  * idle selected family stays selected, so a card shows that plugin's status
  * rather than silently borrowing another.
  */
-export function fpsChoice(sensors: object | undefined, choice: FpsSourceChoice = "auto"): { source?: FpsSource } {
+/** The source a card reads for `choice`; `ambiguous` when Auto finds both families, so the user must pick one. */
+export function fpsChoice(sensors: object | undefined, choice: FpsSourceChoice = "auto"): { source?: FpsSource; ambiguous?: boolean } {
   if (!sensors) return {};
   const available = FPS_SOURCES.filter((s) => isPresent(sensors, s));
   if (available.length === 0) return {};
@@ -235,7 +236,7 @@ export function fpsChoice(sensors: object | undefined, choice: FpsSourceChoice =
   let family: FpsFamily | undefined;
   if (choice === "auto") {
     const families = new Set(available.map((s) => s.family));
-    if (families.size !== 1) return {};
+    if (families.size !== 1) return { ambiguous: true };
     family = [...families][0];
   } else {
     family = choice;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { setFpsSourceForData } from "@/lib/fps-source";
-import { fpsReader, frameHistory } from "@/widgets/shared/fps-data";
+import { fpsIdleText, fpsReader, frameHistory } from "@/widgets/shared/fps-data";
 
 const RP = "plugins.RustPanel.RTSS.rtss.";
 const IP = "plugins.InfoPanel.RTSS.rtss.";
@@ -139,6 +139,16 @@ describe("auto and unavailable sources", () => {
     expect(r.live("fps")).toBeNaN();
     expect(r.key("fps")).toBe("");
     expect(r.history()).toEqual([]);
+    expect(r.ambiguous).toBe(true);
+    expect(fpsIdleText(r)).toBe("Pick a data source");
+  });
+
+  it("an idle card says no game unless it is waiting for a pick", () => {
+    expect(choose({ ...RUST_RTSS }, "auto").ambiguous).toBe(false);
+    expect(fpsIdleText(choose({}, "auto"))).toBe("No game running");
+    const both = choose({ ...RUST_RTSS, ...RUST_FPS }, "rtss");
+    expect(both.ambiguous).toBe(false);
+    expect(fpsIdleText(both)).toBe("No game running");
   });
 
   it("never borrows the other family when the chosen family is absent", () => {
