@@ -1,11 +1,14 @@
-<!-- Mirrored from themely.dev's repository, _docs/contracts/infopanel-package-api.md at 32f79b66 (main, PR #161). Themely owns this
+<!-- Mirrored from themely.dev's repository, _docs/contracts/infopanel-package-api.md at 503d93ac (PR #172). Themely owns this
      document: change it there, then copy it here. The package format it refers to is this repository's docs/package-format.md. -->
 
 # Themely ↔ InfoPanel Studio: the package API contract
 
 **Contract 1.** This document is the HTTP contract between themely.dev and InfoPanel Studio for
-widget and theme packages. It is mirrored to InfoPanel Studio as `docs/themely-contract.md`, so it
-stands alone. The two sides own different things:
+widget and theme packages. Since 2026-12-06 it also covers Rust Panel native plugins (kind
+`plugin`) and the root-signed key list; see
+[Rust Panel plugins](#rust-panel-plugins) and [Keys and rotation](#keys-and-rotation). It is
+mirrored to InfoPanel Studio as `docs/themely-contract.md`, so it stands alone. The two sides own
+different things:
 
 - **InfoPanel Studio owns the package format** (`docs/package-format.md`, implemented by the
   `ips-package` crate): manifests, archive rules, grants, the signed manifest, the statement and
@@ -21,6 +24,7 @@ is a package id or a version is URL-encoded.
 - [Trust model](#trust-model)
 - [Signing](#signing)
 - [Keys and rotation](#keys-and-rotation)
+- [Rust Panel plugins](#rust-panel-plugins)
 - [The catalog](#the-catalog)
 - [The revoke list](#the-revoke-list)
 - [Packages](#packages)
@@ -41,6 +45,7 @@ The app trusts only what it verifies itself:
 | A package ZIP | Its SHA-256 equals the catalog's `sha256` for that version, and the grants the app computes equal the listed `grants` |
 | `themely.json` | Themely's signature, a `manifestSha256` that matches the files, and a `grantsHash` that matches the grants |
 | `revoked.json` | Themely's signature, a `version` not lower than the last held, an `expires` in the future |
+| `keys.json` | The root's signature with a pinned root key, a `sequence` at least the highest seen, `root` equal to that pinned root (only for clients that pin the root; see [Keys and rotation](#keys-and-rotation)) |
 | Display data (`/packages/{id}`, `/search`) | **Never trusted.** Shown only. |
 
 The app installs only bytes it verified itself. No endpoint redirects a download.
@@ -61,6 +66,9 @@ algorithm is never used. **Canonical JSON** is `ips_package::sign::canonical_jso
 | `themely.json`'s `statement` | `"infopanel-studio package review 1\n"` + canonical JSON of the statement | `<packageId> <version> <reviewLevel>` |
 | `revoked.json`'s `list` | `"infopanel-studio pack revocations 1\n"` + canonical JSON of the list | `revocations <sequence>` |
 | A publisher's `package.minisig` (not Themely's) | `"infopanel-studio package 1\n"` + canonical signed manifest | the publisher's choice |
+| `keys.json` (signed by the **root**, not a signing key) | `"themely signing keys 1\n"` + **the file's exact bytes** | `signing keys <sequence>` |
+| A Rust Panel plugin's `themely.json` statement | `"rust-panel plugin review 1\n"` + canonical JSON of the statement | `<packageId> <version> <reviewLevel>` |
+| A Rust Panel publisher's `package.minisig` | `"rust-panel plugin 1\n"` + canonical signed manifest | the publisher's choice |
 
 Trusted comments are informational. Verify the bytes, never the comment.
 
@@ -85,8 +93,13 @@ Trusted comments are informational. Verify the bytes, never the comment.
   no publisher signature. The author's Themely account vouches for them instead.
 - When it is set, Themely verified `package.minisig` against one of the author's registered keys
   at ingest.
-- `reviewLevel` is `automated` (checks only) or `reviewed` (a person reviewed these exact files and
-  grants).
+- `reviewLevel` is `automated` (checks only) or `reviewed` (a person reviewed these exact files
+  and grants by approving the version or marking it reviewed: anyone but its author, or a Themely
+  admin vouching for their own package). Uploading never counts as reviewing: an admin's own
+  upload goes live at once, signed `automated`.
+- `kind` is `widget`, `theme` or `plugin`. A plugin's statement is signed over the plugin review
+  domain, its `grantsHash` is the SHA-256 of empty input (plugins have no grants) and
+  `checksVersion` is 1.
 - `sourceHash` equals the catalog's `sha256` for the version.
 - Themely countersigns only packages in the new format (`widget.json` / `theme.json`), never legacy
   `pack.json` packs.
@@ -103,24 +116,89 @@ of `n`), writes the same `.minisig` text.
 
 ## Keys and rotation
 
-- **Format.** Themely's keys are minisign Ed25519 keys. The public key is the usual line
-  `RW…` (base64 of `"Ed"`, the 8-byte id and the 32-byte key). Its id is printed as minisign
-  prints it: 16 hex digits, the id read little-endian.
-- **Pinning.** The app pins a **list** of Themely public keys (`ips_package::Ring.themely`) and
-  accepts a signature from any of them. It never fetches keys at runtime.
-- **Published for reference.** `GET /keys.json` answers
-  `{ "keys": [{ "keyId", "key", "status": "active" | "next" }] }`. It is for people and CI only:
-  the app ignores it.
-- **Rotation:**
-  1. Themely generates the next key and configures it as standby
-     (`THEMELY_SIGNING_KEY_NEXT`). It then appears in `keys.json` as `next`.
-  2. InfoPanel Studio ships a release that pins both keys.
-  3. Once that release is widely installed, Themely makes the next key active. The catalog, new
-     statements and the revoke list are signed with it from the next rebuild.
-  4. The old public key stays pinned while statements it signed are still installed. Re-signing
-     a version produces a new statement with the new key.
-- **Compromise.** The app's update-shipped revoke list removes a leaked key. Themely rotates at
-  once.
+Themely has two kinds of keys. Both are minisign Ed25519 keys.
+
+| Key | Signs | Rotates without an app release? |
+| --- | --- | --- |
+| **Root** (`CE574864C4FFE2D0`) | only the key list, `keys.json` | no: a client pins it |
+| **Signing key** (today `ACE656E8D1ADA8FA`) | statements, the catalog and the revoke list | yes, for a client that follows the key list |
+
+- **Format.** A public key is the usual line `RW…` (base64 of `"Ed"`, the 8-byte id and the
+  32-byte key). Its id is printed as minisign prints it: 16 hex digits, the id read little-endian.
+- **The root's public line** is
+  `RWTQ4v/EZEhXzvqxQJpQ3577pEygaMwe69yRvcNEwodKMd+gP9nJYfXf`. It is safe to publish.
+
+### The key list
+
+```
+GET /keys.json
+GET /keys.json.minisig
+GET /keys/{sequence}.json
+GET /keys/{sequence}.json.minisig
+```
+
+```json
+{
+  "format": 1,
+  "sequence": 1,
+  "issuedAt": "2026-12-06T13:37:58Z",
+  "root": "CE574864C4FFE2D0",
+  "keys": [{ "keyId": "ACE656E8D1ADA8FA", "key": "RWT6…", "status": "active" }],
+  "revoked": [{ "keyId": "…", "reason": "…", "at": "2026-12-06T12:00:00Z" }]
+}
+```
+
+- **Bytes.** `keys.json` is served byte for byte as it was signed: canonical JSON, keys first by
+  key id, then the revoked ones. Verify the bytes you received; never re-serialize them.
+- **Strict shape.** Rust Panel refuses a list with any field not shown here (top level or in a
+  key), so format 1 never gains fields: a new field needs `format: 2`, shipped to the clients first.
+- **`sequence`** only rises. A client refuses a list older than the one it already accepted.
+- **`root`** names the root that signed the list. A client refuses a list whose `root` is not a
+  root it pins.
+- **`keys`** holds the `active` key and every `retired` one. A retired key no longer signs, but
+  statements it signed still verify. `next` appears only in the env-key fallback (below).
+- **`revoked`** wins over everything: a revoked key id is never trusted, even when it appears in
+  `keys` or in a client's built-in pins. A package whose statement only a revoked key signed is
+  invalid.
+- **Headers.** `X-Key-List-Sequence` and `X-Key-List-Root`. `keys.json` and its `.minisig` carry a
+  strong `ETag`, `304` on `If-None-Match`, and `Cache-Control: public, max-age=60, s-maxage=60,
+  stale-while-revalidate=60`. The by-sequence files are `public, max-age=31536000, immutable`.
+- **Before a root exists.** The list is served unsigned with `"root": null` and the `.minisig`
+  answers `404 not_configured`. A client must refuse an unsigned list. A deployment with no
+  managed keys at all serves the old env-key shape
+  `{ "keys": [{ "keyId", "key", "status": "active" | "next" }] }`, also unsigned.
+- **Unknown sequence:** `/keys/{n}.json` answers `404 not_found`; an unsigned snapshot's
+  `.minisig` answers `404 not_configured`.
+
+### How a client trusts a signing key
+
+- **Following the key list (Rust Panel, since 0.5.0).** The client pins only the root's public
+  line (`crates/native-plugins/src/signature.rs`, `PINNED_ROOT_KEYS`), fetches `keys.json` and its
+  `.minisig` at start and every six hours, verifies them, caches them in
+  `%LOCALAPPDATA%\RustPanel\keys.json` + `.minisig`, and trusts the listed keys minus `revoked`. A
+  rotation then needs no release; a client picks up the new key within six hours.
+- **Pinning signing keys (InfoPanel Studio today).** The client pins signing-key lines
+  (`ips-server/src/marketplace.rs`, `THEMELY_KEYS`, which holds `ACE656E8D1ADA8FA`) and ignores
+  `keys.json`. **Every rotation then needs an app release first**, and a managed rotation makes the
+  new key active at once, so its public line cannot be pinned in advance. InfoPanel Studio has to
+  adopt the key list (pin the root) before Themely rotates. See
+  [Changes needed in InfoPanel Studio](#changes-needed-in-infopanel-studio).
+
+### Rotation and revocation (Themely's side)
+
+1. A superadmin unlocks the root and rotates: a new signing key becomes active, the old one is
+   retired, a new key list is published, and the catalog and revoke list are re-signed with the
+   new key at once.
+2. Published versions keep their statements, signed by the retired key. Themely re-signs each one
+   with the new key, at the same review level, when its identical archive is submitted again or a
+   moderator marks an automated version reviewed. The re-signed `themely.json` is a new statement
+   with a new `issuedAt`; every other field is unchanged.
+3. Only when no published version depends on it is the retired key revoked. The key list is
+   republished with the key under `revoked`, and the catalog and revoke list are re-signed.
+4. **Compromise.** Rotate and revoke at once. Statements only the revoked key signed stop
+   verifying until they are re-signed.
+
+The operator's procedure is `_docs/knowledge-base/recipes/themely-signing-keys.md`.
 
 ## The catalog
 
@@ -168,12 +246,12 @@ The shape is InfoPanel Studio's catalog schema 1:
 - **Sequence.** It is stored with each snapshot and strictly rising, allocated under a lock, so no
   two catalogs share one. Snapshots are kept unchanged forever: `/catalog/{sequence}.json` always
   returns the bytes signed for that sequence.
-- **Expiry.** `expiresAt` is `issuedAt` + 30 days. Themely re-signs at least weekly (hourly job;
+- **Expiry.** `expiresAt` is `issuedAt` + 30 days. Themely re-signs at least weekly (a job every 5 minutes;
   a catalog older than 7 days is re-signed even when nothing changed), so a current catalog always
   has more than 3 weeks left. An expired catalog still applies `pulled` but offers no installs or
   updates.
 - **Rebuilds.** A rebuild follows each publish, approval, review upgrade and pull. A product's
-  publish or unpublish is picked up within an hour. Content changes give a new `sequence`;
+  publish or unpublish is picked up within 5 minutes. Content changes give a new `sequence`;
   unchanged content doesn't.
 - **Caching.** `catalog.json` and its `.minisig` are served with a strong `ETag` (the sha256 of the
   body), `304` on `If-None-Match`, `Cache-Control: public, max-age=60, s-maxage=300,
@@ -185,6 +263,12 @@ The shape is InfoPanel Studio's catalog schema 1:
 - **Unknown fields.** Within schema 1, the app ignores fields it doesn't know, so Themely may add
   display fields. A field the app must act on needs schema 2.
 - **No catalog yet.** `503 unavailable` while signing isn't set up.
+- **Plugins.** `kind` may be `plugin`, with an id `<author>.<publisher>.<name>`. **Known issue
+  (2026-12-06):** InfoPanel Studio's parser (`ips-package/src/catalog.rs`) refuses the whole catalog
+  when one listing's kind is not `widget` or `theme`, and Themely does not filter plugins out. No
+  plugin product is published today, so the catalog holds none; publishing one would stop every
+  InfoPanel Studio from accepting the catalog. Until that is fixed on one side, keep plugin products
+  unpublished.
 
 ## The revoke list
 
@@ -260,12 +344,15 @@ when it is used up the answer is `429 rate_limited`.
 
 `{ "statement", "publisherKey", "minisign" }`. `publisherKey` is a minisign key line or `null`.
 
+- Only a published version is served: one that is `live` or `superseded`. A pending or rejected
+  version answers `404 not_found`, and so does its `.zip`.
 - A pulled version keeps its statement, so the app can recognise what it disables.
-- After an `automated` → `reviewed` upgrade the document changes: it is a new statement with a new
-  `issuedAt`.
+- The document changes when the version is re-signed: after an `automated` → `reviewed` upgrade,
+  and after a signing-key rotation (same level, new key). It is then a new statement with a new
+  `issuedAt`; the other fields never change.
 - Caching: `public, max-age=300`.
 
-### `GET /search?q=&kind=widget|theme`
+### `GET /search?q=&kind=widget|theme|plugin`
 
 `{ "results": [{ "id", "kind", "title", "shortDescription", "author" }] }`, at most 50 results,
 matched on title or id. It is display data.
@@ -280,7 +367,18 @@ matched on title or id. It is display data.
   (`download` tokens after a year).
 - A `publish` token also needs its user to be a Themely author.
 
-**The device sign-in** (RFC 8628). The app gets a `download` token.
+**The device sign-in** (RFC 8628). Each client may ask only for its own scope:
+
+| `client_id` | Scope | Token |
+| --- | --- | --- |
+| `infopanel-studio` | `download` (the default) | `thm_app_…`, a year |
+| `rust-panel` | `publish` | `thm_pub_…` |
+
+A client that asks for another scope gets `400 invalid_scope`. **Known issue (2026-12-06):** an
+unknown `client_id` also gets `400 invalid_scope`, because the scope check runs first; the
+`401 invalid_client` below is what the endpoint should answer (`tests/integration/packages-api.test.ts`
+› "refuses an unknown client and grant" fails on this). The approval page names the app and what its token can do. The example below
+is InfoPanel Studio's:
 
 ```
 POST /device/code            form or JSON: client_id=infopanel-studio[&scope=download]
@@ -306,6 +404,20 @@ POST /device/token           grant_type=urn:ietf:params:oauth:grant-type:device_
 - Users see and revoke the app's tokens in Account settings › Security › Connected apps.
 - The app keeps the token server-side.
 
+### `GET /author`
+
+`Authorization: Bearer thm_pub_…`. Who the publish token belongs to, so a client can refuse to
+offer Publish before a build:
+
+```json
+{ "author": { "id": "…", "name": "…", "publisherName": "f3nn3x", "verified": true,
+              "verificationStatus": "verified", "isAdmin": false } }
+```
+
+`403 insufficient_scope` when the account has no author profile (an admin without one gets a
+synthetic `{ "name": "Admin", "publisherName": null, "verified": true, "isAdmin": true }`).
+`Cache-Control: no-store`.
+
 ## Submissions
 
 ```
@@ -317,8 +429,12 @@ POST /submissions            Authorization: Bearer thm_pub_…
 The pipeline:
 1. **Limits.** The archive is at most 8 MiB. The request must carry a `Content-Length`, and the
    body is read under a cap whatever the header says.
-2. **Checks.** Themely runs `ips-package check`, the same binary and rules as the app.
-3. **Refusals.** It refuses the submission when:
+2. **Checks.** Themely runs `ips-package check`, the same binary and rules as the app. An archive
+   that carries a `plugin.toml` is a Rust Panel plugin and is checked by Themely's own plugin
+   checker instead (see [Rust Panel plugins](#rust-panel-plugins)).
+3. **Refusals.** `ips-package check` refuses the reserved publishers (`infopanel`,
+   `infopanel-studio`, `themely`) itself: the app's bundled packages are never distributed
+   through Themely. Themely also refuses the submission when:
    - the id's publisher isn't the author's publisher name;
    - the id belongs to another author's product;
    - the version isn't higher than every version on record;
@@ -327,6 +443,11 @@ The pipeline:
 4. **Product.** A new id creates a draft Themely product. Otherwise the version is added to the
    id's product.
 5. **Background.** A theme's content check and the virus scan run in the background.
+6. **Retries.** Submitting the identical archive (the same SHA-256) for a version that exists
+   returns that version with `created: false` and changes nothing, except that a published version
+   (live or superseded, not pulled) signed by a retired key is re-signed with the active key at the
+   same review level. A pending or rejected version is never signed by a retry. The same version
+   with different bytes is `409 version_rejected`.
 
 **Answers.**
 - `202` returns:
@@ -364,6 +485,28 @@ A version goes live **signed `automated`** when its product is public, an earlie
 signed and not pulled, it adds no grant, and Themely's version rules allow it. Otherwise a
 moderator reviews it and it is signed **`reviewed`**.
 
+## Rust Panel plugins
+
+Rust Panel native plugins are a third package kind, `plugin`, listed and signed beside widgets and
+themes. The full guide is `_docs/knowledge-base/recipes/rust-panel-plugins.md`.
+
+- **Id.** `<author>.<publisher>.<name>`, lowercase, each part 1-32 (name 1-48) of `[a-z0-9-]`. The
+  first segment must be the author's publisher name; the second is where it is distributed from
+  (usually `themely`) and is not ownership-checked. Only a verified author (or an admin) may publish
+  one.
+- **Archive.** One `plugin.toml` (`id`, `name`, `version`, `protocol`, optional `elevated` and
+  `aliases`) and one Windows `.exe` beside it, at the root or in one folder; at most 8 MiB zipped
+  and unpacked and 256 files. No `themely.json` in the upload.
+- **Signed manifest.** `{ format: 1, kind: "plugin", id, version, files: [{ path, size, sha256 }] }`
+  over every file in the plugin's folder except `package.minisig` and `themely.json`, paths relative
+  to that folder in byte order, signed over `"rust-panel plugin 1\n"`.
+- **Statement.** As above with `kind: "plugin"`, `grantsHash` = SHA-256 of empty input,
+  `checksVersion` 1, signed over `"rust-panel plugin review 1\n"`.
+- **Publishing.** The device sign-in with `client_id=rust-panel&scope=publish`, `GET /author`, then
+  `POST /submissions` with the ZIP. The version goes live under the same rules as a widget.
+- **Download.** `/packages/{id}/{version}.zip` serves the original archive; the statement is
+  served separately at `.../themely.json`.
+
 ## Errors
 
 Every endpoint except the two device endpoints answers errors as
@@ -384,6 +527,7 @@ Every endpoint except the two device endpoints answers errors as
 | `too_large` / `quota_exceeded` | 413 | Over 8 MiB, or the author's storage is full |
 | `invalid_package` / `id_mismatch` / `not_a_package` / `bad_signature` | 422 | The package was refused |
 | `rate_limited` | 429 | See `Retry-After` |
+| `not_configured` | 404 | No root-signed key list exists yet (`keys.json.minisig`), or that snapshot is unsigned |
 | `unavailable` / `checker_unavailable` / `signing_unavailable` | 503 | No catalog signed yet, package checks are down, or signing isn't set up |
 
 ## Rate limits
@@ -407,17 +551,24 @@ A CDN in front absorbs most catalog traffic. The app should fetch the catalog wi
 Themely implements the format exactly as `docs/package-format.md` and `ips-package` define it. No
 format change was needed. What the app still needs to do:
 
-1. **Pin Themely's public key lines** in `ips_package::Ring.themely` once Themely's owner generates
-   them (`minisign -G -W`). They will be sent over. Until then, debug builds can use a test key.
-2. **Turn on the revoke-list fetch.** `pack_revocation::URL` already points at
+1. **Follow the root-signed key list instead of pinning signing keys.** InfoPanel Studio pins
+   `ACE656E8D1ADA8FA` directly today (`ips-server/src/marketplace.rs`, `THEMELY_KEYS`). Pin the root
+   (`RWTQ4v/EZEhXzvqxQJpQ3577pEygaMwe69yRvcNEwodKMd+gP9nJYfXf`, id `CE574864C4FFE2D0`), verify
+   `keys.json` over `"themely signing keys 1\n"` + its bytes, keep the highest `sequence` seen, and
+   trust its keys minus `revoked`. Until this ships, Themely cannot rotate ACE without breaking the
+   marketplace for every installed InfoPanel Studio.
+2. **Accept or skip `kind: "plugin"` listings in the catalog.** Today one plugin listing makes
+   `ips-package`'s catalog parser refuse the whole catalog. Skipping listings of an unknown kind
+   (within schema 1) is enough.
+3. **Turn on the revoke-list fetch.** `pack_revocation::URL` already points at
    `https://themely.dev/api/v1/revoked.json`. It stays off until the key is pinned.
-3. **Device sign-in.** Use `client_id=infopanel-studio`, keep only the `download` token, and send it
+4. **Device sign-in.** Use `client_id=infopanel-studio`, keep only the `download` token, and send it
    only to `themely.dev`.
-4. **Downloads.** Treat a 3xx from `/packages/{id}/{version}.zip` as an error (Themely never sends
+5. **Downloads.** Treat a 3xx from `/packages/{id}/{version}.zip` as an error (Themely never sends
    one). Check the ZIP's SHA-256 against the catalog, not against `X-Package-SHA256`.
-5. **CDN races.** On a catalog signature mismatch, refetch by `X-Catalog-Sequence`
+6. **CDN races.** On a catalog signature mismatch, refetch by `X-Catalog-Sequence`
    (`/catalog/{sequence}.json.minisig`), or keep the last good catalog.
-6. **Phase 3.** `theme.json` support in `tools/packs/themely-check.mjs` and a self-contained
+7. **Phase 3.** `theme.json` support in `tools/packs/themely-check.mjs` and a self-contained
    checker build, so Themely's production server can run theme content checks without an
    InfoPanel checkout.
 
