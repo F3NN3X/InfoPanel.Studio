@@ -9,8 +9,8 @@
 // - The publisher signs those bytes with minisign (`pack.minisig`), the scheme of the code widgets' signatures.
 // - Themely countersigns a statement, `{ manifestSha256, packId, version, publisherKeyId, checksVersion, reviewLevel,
 //   sourceHash, issuedAt }`, after `STATEMENT_DOMAIN`: `themely.json` holds `{ "statement", "publisherKey", "minisign" }`. Its
-//   key is pinned here (`THEMELY_PACK_KEY`), a slot of its own, never the code widgets' `THEMELY_KEY` or the updater's key, and
-//   it stays empty and off until the owner sets it. A debug build takes a test key from `PACK_THEMELY_TEST_KEY`.
+//   keys are Themely's signing keys as the root-signed key list names them (themely_keys.rs), never the code widgets'
+//   `THEMELY_KEY` or the updater's key. A debug build takes a test key from `PACK_THEMELY_TEST_KEY`.
 // - The states (`evaluate`): Verified (Themely's countersignature, a person's review and the publisher's signature, all over
 //   these bytes), Signed (by a key the user added in Settings › Widget publishers, not reviewed), Unverified (no signature, or
 //   one from a key this app does not know), Modified (a signature this app can check no longer matches the files) and Revoked
@@ -33,23 +33,8 @@ pub const COUNTERSIG: &str = "themely.json";
 /// The local render-check mark (pack_sign.rs), outside the manifest too.
 const LOCAL_MARK: &str = "pack.sig";
 
-/// Themely's pack key (minisign's key line); `THEMELY_PACK_ENABLED` turns the slot on. It is the key themely.dev signs its catalog
-/// and revoke list with today (`ACE656E8D1ADA8FA`, as `THEMELY_KEYS` in marketplace.rs), pinned on 2026-11-30 at the owner's word
-/// for testing: it turns the revoke list's fetch on (pack_revocation.rs) and lets a pack Themely countersigned read Verified. The
-/// owner rotates it before release.
-pub const THEMELY_PACK_KEY: Option<&str> = Some("RWT6qK3R6FbmrDCXjAa1f3B63TV4+fNCzVqqRsWdQyr+u9f0O/tNCClQ");
-pub const THEMELY_PACK_ENABLED: bool = true;
 /// The review level a statement needs for "Verified": the automated checks and a person's review.
 pub const REVIEWED: &str = "reviewed";
-
-/// The pinned Themely pack key: the built-in slot when it is set up, else (a debug build only) `PACK_THEMELY_TEST_KEY`.
-pub fn themely_key() -> Option<Key> {
-    #[cfg(debug_assertions)]
-    if let Some(line) = crate::env::non_empty("PACK_THEMELY_TEST_KEY") {
-        return Key::parse(&line).ok();
-    }
-    THEMELY_PACK_KEY.filter(|_| THEMELY_PACK_ENABLED).and_then(|k| Key::parse(k).ok())
-}
 
 /// One file in a manifest.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -123,10 +108,10 @@ pub struct Publisher {
     pub scripts: bool,
 }
 
-/// What a pack is checked against: Themely's pinned key, the user's publisher keys, and the revoke lists.
+/// What a pack is checked against: Themely's signing keys (themely_keys.rs), the user's publisher keys, and the revoke lists.
 #[derive(Clone, Debug, Default)]
 pub struct Ring {
-    pub themely: Option<Key>,
+    pub themely: Vec<Key>,
     pub publishers: Vec<Publisher>,
     /// Revoked keys (by id or key bytes), with the reason shown.
     pub revoked_keys: Vec<(Key, String)>,
@@ -250,19 +235,20 @@ pub fn statement_bytes(statement: &Value) -> Result<Vec<u8>, String> {
 /// (no file, no Themely key, another key's or a statement short of a person's review), `Err` with the state and reason when the
 /// pack is refused, else the publisher key it names.
 fn countersigned(text: &[u8], id: &str, version: &str, manifest: &str, ring: &Ring) -> Result<Option<Key>, (State, String)> {
-    let Some(themely) = &ring.themely else {
+    if ring.themely.is_empty() {
         return Ok(None);
-    };
+    }
     let modified = |why: &str| (State::Modified, why.to_string());
     let doc: Value = serde_json::from_slice(text).map_err(|_| modified("Themely's countersignature is damaged"))?;
     let sig = doc.get("minisign").and_then(Value::as_str).ok_or_else(|| modified("Themely's countersignature is damaged"))?;
     let key_id = widget_sign::sig_key_id(sig).ok_or_else(|| modified("Themely's countersignature is damaged"))?;
-    if let Some(why) = ring.revoked_id(&key_id).or_else(|| ring.revoked(themely).filter(|_| key_id == themely.id)) {
+    let themely = ring.themely.iter().find(|k| k.id == key_id);
+    if let Some(why) = ring.revoked_id(&key_id).or_else(|| themely.and_then(|k| ring.revoked(k))) {
         return Err((State::Revoked, format!("the review key was withdrawn ({why})")));
     }
-    if key_id != themely.id {
+    let Some(themely) = themely else {
         return Ok(None);
-    }
+    };
     let body = doc.get("statement").cloned().unwrap_or(Value::Null);
     let bytes = statement_bytes(&body).map_err(|_| modified("Themely's countersignature is damaged"))?;
     if !themely.verifies(&bytes, sig) {
@@ -522,7 +508,7 @@ mod tests {
 
     fn ring(themely: &Signer, publishers: &[(&Signer, &str, bool)]) -> Ring {
         Ring {
-            themely: Some(themely.key()),
+            themely: vec![themely.key()],
             publishers: publishers
                 .iter()
                 .map(|(s, name, scripts)| Publisher { name: name.to_string(), key: s.key(), scripts: *scripts })
@@ -599,7 +585,7 @@ mod tests {
         assert_eq!(evaluate("mine", &damaged, &[], &r).state, State::Modified);
 
         let reviewed = with_review("mine", by_acme.clone(), &publisher, &themely, REVIEWED);
-        let none = Ring { themely: Some(themely.key()), ..Ring::default() };
+        let none = Ring { themely: vec![themely.key()], ..Ring::default() };
         let trust = evaluate("mine", &reviewed, &[], &none);
         assert_eq!((trust.state, trust.scripts_allowed), (State::Verified, true), "{:?}", trust.reason);
         assert_eq!(evaluate("mine", &reviewed, &[], &r).publisher.as_deref(), Some("Acme"), "named when the user has the key too");
@@ -702,10 +688,7 @@ mod tests {
     }
 
     #[test]
-    fn the_themely_pack_slot_holds_the_pinned_key() {
-        const { assert!(THEMELY_PACK_ENABLED) };
-        let pinned = Key::parse(THEMELY_PACK_KEY.unwrap()).expect("the pinned key parses");
-        assert!(crate::marketplace::pinned_keys().iter().any(|k| k.bytes == pinned.bytes), "the catalog's key, the same Themely");
+    fn a_pack_signature_is_never_another_kind() {
         assert_ne!(DOMAIN, crate::widget_sign::DOMAIN, "a pack signature is never a widget package's");
         assert_ne!(DOMAIN, STATEMENT_DOMAIN);
     }

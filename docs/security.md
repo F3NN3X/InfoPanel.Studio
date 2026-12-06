@@ -395,10 +395,10 @@ never shown as verified.
   (`tests/fixtures/packs/canonical-vector.json` pins it for the server and `tools/packs/sign.mjs`). The publisher signs it
   with minisign (`pack.minisig`), the code widgets' scheme. Themely countersigns a statement
   `{ manifestSha256, packId, version, publisherKeyId, checksVersion, reviewLevel, sourceHash, issuedAt }` (`themely.json`).
-- **Keys.** Themely's pack key is pinned in the app, a slot of its own (`THEMELY_PACK_KEY`), never the code widgets'
-  Themely key or the updater's key. It holds themely.dev's current key (`ACE656E8D1ADA8FA`, the catalog's), pinned for testing at
-  the owner's word and to be rotated before release; with it the revoke list (`revoked.json`) is fetched. A debug build takes a test key from
-  `PACK_THEMELY_TEST_KEY`; a release build never reads it. Other publishers are the keys the user added in Settings ›
+- **Keys.** Themely's countersignature is checked with Themely's signing keys as its root-signed key list names them (see
+  [Themely marketplace](#themely-marketplace)), never the code widgets' Themely key or the updater's key; the revoke list
+  (`revoked.json`) is checked with the same keys. A debug build takes a test key from `PACK_THEMELY_TEST_KEY`; a release build
+  never reads it. Other publishers are the keys the user added in Settings ›
   Widget publishers (never from an import prompt), each with an "Allow pack scripts" switch that is off when the key is added.
 - **States and badges.** Built-in (the app's own); **Verified by Themely** (Themely's countersignature with
   `reviewLevel: "reviewed"` and the publisher's signature, both over these bytes: "Themely ran its automated checks and a
@@ -412,11 +412,10 @@ never shown as verified.
   never replaced by an unsigned one.
 - **Revocation.** The update-shipped list (`widget-keys-revoked.json`) now also holds withdrawn packs, by id (and version)
   for a signed pack or by manifest hash for any; a key on it refuses the packs it signed. Themely's `revoked.json` adds to it:
-  signed by the pinned pack key, with a `version` that only rises (an older list is refused as a rollback) and an
+  signed by one of Themely's signing keys, with a `version` that only rises (an older list is refused as a rollback) and an
   `expires` date (an expired list is refused, so a frozen copy cannot be replayed). The server fetches it once a day through
   the guarded, host-pinned client (as the weather source), sending only the request (`crates/ips-server/src/pack_revocation.rs`).
-  The URL is a constant that stays unset, so nothing is fetched, until the owner sets it up; `PACK_REVOCATION=off` turns the
-  fetch off. While the fetch is on and no list has been confirmed for 30 days, every pack's script
+  `PACK_REVOCATION=off` turns the fetch off. While the fetch is on and no list has been confirmed for 30 days, every pack's script
   stops; their declarative parts are not affected.
 - **Scripts.** `GET /api/packs/<id>/trust` says whether a pack's script runs (`scriptRuns`): it has one, `PACK_SCRIPTS` is not
   off, the studio's switch (`/api/pack-scripts`, stored server-side) is on, the pack is neither changed nor withdrawn, the
@@ -433,10 +432,19 @@ Widget and theme packages from Themely (`crates/ips-server/src/marketplace.rs`, 
 - **Network:** only themely.dev, through the guarded client: no redirects (a 3xx is an error), no proxy, private addresses
   blocked, every body capped, 30 s per request. A debug build can point at a test registry (`IPS_REGISTRY`, `IPS_REGISTRY_KEY`),
   kept in its own record and sign-in file; a release build ignores both.
-- **What is trusted:** the catalog only with Themely's signature from a pinned key (`THEMELY_KEYS`), a sequence no lower than the
-  highest seen (no replay) and an unexpired date; a download only when its SHA-256 is the catalog's, its grants are the listed
-  ones and Themely's countersignature holds for its files. The pinned key today is themely.dev's current one, pinned for testing
-  at the owner's word; it is to be rotated before release, with the old key kept while statements it signed are installed.
+- **Themely's keys:** the app pins only Themely's root key (`CE574864C4FFE2D0`, `themely_keys.rs` `ROOT_KEYS`). The root signs
+  nothing but the list of Themely's signing keys (`/api/v1/keys.json`), and the signing keys sign the catalog, the revoke list and
+  each package's `themely.json`. The list is fetched at start, every six hours and once when a signature names a key the app
+  doesn't know, through the same guarded client. It is accepted only when the pinned root's signature holds over its exact bytes,
+  its `root` is that root, its `sequence` is at least the highest accepted and its shape is exactly format 1; the accepted list is
+  kept in the data folder and checked again at every start (a copy that fails is ignored). Trusted signing keys are the list's
+  keys minus every key it revokes. A stolen or replaced signing key is handled by Themely publishing a new list, with no app
+  release; a stolen root needs one. Until a list has been accepted once, the key Themely signed with before the list existed
+  (`ACE656E8D1ADA8FA`) stands in, never once a list revokes it.
+- **What is trusted:** the catalog only with a signature from one of those signing keys, a sequence no lower than the highest
+  seen (no replay) and an unexpired date; a download only when its SHA-256 is the catalog's, its grants are the listed ones and
+  Themely's countersignature holds for its files. A statement signed only by a key the list has revoked no longer counts as
+  Themely's (the package reads as unreviewed) until Themely signs it again.
 - **What isn't:** the listing details (description, price, rating, downloads, links) are Themely's unsigned display data. They are
   shown as text, links are kept only on Themely's host, and they only order the list.
 - **Permissions:** the studio lists a package's grants before it installs, and an update that adds a grant waits for the user;

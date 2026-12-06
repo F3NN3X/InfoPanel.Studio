@@ -15,7 +15,7 @@ Decided 2026-11-30:
    - Instead, a widget's script runs in a **QuickJS guest in one shared worker**. That's the pattern theme pack effect scripts already use (`src/looks/pack-script/`).
    - The guest returns a UI tree. The app checks it against a schema, then renders it with its own components. Themes apply fully: skins, tokens, pack CSS, treatments and ornaments.
 4. **Signed `ext:` code widgets, which run unsandboxed in the page today, are deprecated.** They keep loading for one or two releases while authors convert them to scripted packages.
-5. **themely.dev is the marketplace and the signer** for both kinds. It countersigns what it checked and reviewed, and publishes a signed catalog. The app verifies everything itself, with Themely's pinned keys.
+5. **themely.dev is the marketplace and the signer** for both kinds. It countersigns what it checked and reviewed, and publishes a signed catalog. The app verifies everything itself, with the signing keys named by Themely's key list, which Themely's pinned root key signs.
 
 ## Widget tiers
 
@@ -135,8 +135,13 @@ The 4a harness has no canvas node or theme switch yet; both come with Phase 4.
 
 **The server** (`crates/ips-server/src/marketplace.rs`, routes under `/api/marketplace`):
 - **The catalog:** fetched from themely.dev through the guarded client (its host only, no redirects, capped bodies) and verified
-  with `ips-package` against the pinned key (`THEMELY_KEYS`), a sequence no lower than the highest seen, and its expiry. A
-  signature from another rebuild behind the CDN is fetched again by `X-Catalog-Sequence`; otherwise the last good catalog stays.
+  with `ips-package` against Themely's signing keys, a sequence no lower than the highest seen, and its expiry. A signature from
+  another rebuild behind the CDN is fetched again by `X-Catalog-Sequence`; otherwise the last good catalog stays. Listings of a
+  kind the app doesn't install (Rust Panel plugins) are skipped.
+- **Themely's keys** (`crates/ips-server/src/themely_keys.rs`): the app pins only Themely's root (`ROOT_KEYS`), which signs the
+  key list (`keys.json`). The list is fetched at start, every six hours and once when a signature names an unknown key, verified
+  over its exact bytes, kept in `DATA_DIR/themely-keys.json` (+ `.minisig`), and its keys minus `revoked` sign the catalog, the
+  revoke list and the statements. `FALLBACK_KEYS` (`ACE656E8D1ADA8FA`) stands in only until a list has been accepted.
 - **Installs and updates:** one path (`install_version`) for the studio's Install and Update and for automatic updates. It checks
   `minAppVersion`, the ZIP's SHA-256 against the catalog, the grants `ips-package` computes against the listed ones, and Themely's
   statement (stored beside the package as `themely.json`), which must make it Verified or Checked.
@@ -166,8 +171,8 @@ The 4a harness has no canvas node or theme switch yet; both come with Phase 4.
 it is signed, what it asks for, the publisher in its id), **Save ZIP** (`POST /api/packages/<id>/pack`: the folder as the check
 read it, from this computer only) and a link to Themely's Author settings › Packages, where the ZIP is submitted.
 
-**The revoke list** (`revoked.json`, `pack_revocation.rs`) is fetched now: `THEMELY_PACK_KEY` holds the same Themely key as the
-catalog, pinned for testing. Of the contract's "Changes needed" list ([themely-contract.md](themely-contract.md), Themely's
+**The revoke list** (`revoked.json`, `pack_revocation.rs`) is fetched now and checked with the same signing keys as the catalog.
+Of the contract's "Changes needed" list ([themely-contract.md](themely-contract.md), Themely's
 mirrored document), items 1 to 5 are done in the app; item 6 (theme content checks on Themely's server) is Themely's. Packs imported
 on the Theme page keep their own signature scheme (`pack_trust.rs`, the `pack.minisig` domain) so packs signed for it still
 verify; theme packages use `ips-package`'s, and the studio shows both in the same badges.

@@ -476,12 +476,20 @@ Themely publishes `catalog.json` and its signature `catalog.json.minisig`. The s
 ```
 
 **The app accepts a catalog only when all of these hold:**
-- its signature verifies with a pinned Themely key (more than one is allowed, for rotation);
+- its signature verifies with one of Themely's signing keys, as Themely's root-signed key list names them (see [Themely's keys](#themelys-keys));
 - `schema` is one it knows;
 - `sequence` is at least the highest it has seen;
 - `expiresAt` is in the future.
 
-An expired catalog still applies `pulled`, but offers no installs or updates. Within schema 1, the app ignores fields it doesn't know, so Themely can add display fields. A field the app must act on needs a new schema.
+An expired catalog still applies `pulled`, but offers no installs or updates. Within schema 1, the app ignores fields it doesn't know, so Themely can add display fields. A field the app must act on needs a new schema. A listing of a kind the app doesn't install (Themely also lists Rust Panel plugins, `kind: "plugin"`, with ids like `f3nn3x.themely.fps`) is skipped, and the rest of the catalog still holds; a malformed widget or theme listing still refuses the whole catalog.
+
+### Themely's keys
+
+Themely signs with two kinds of key, and the app treats them differently:
+- **The root key** (`CE574864C4FFE2D0`) signs one thing only: the list of Themely's signing keys (`/api/v1/keys.json`). It is built into the app and changes only with an app release.
+- **Signing keys** sign the catalog, the revoke list and every package's `themely.json`. The app doesn't build these in. It fetches the key list at start and every six hours, checks the root's signature over `"themely signing keys 1\n"` and the list's exact bytes, and trusts the keys the list names, minus any it lists as revoked. A list older than one already accepted is refused, and the accepted list is kept on disk so the app still verifies offline.
+
+So when Themely replaces a signing key, the app picks up the new one from the list, with no app update. A signature from a key the app doesn't know yet makes it fetch the list once more before deciding. Until the app has accepted a list once, it falls back to the key Themely signed with before the list existed (`ACE656E8D1ADA8FA`), unless a list has revoked it.
 
 **Before installing,** the app checks four things:
 - the ZIP's SHA-256 is the listed one;
