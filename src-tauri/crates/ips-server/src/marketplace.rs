@@ -1,10 +1,15 @@
 // The Themely marketplace (docs/themely-contract.md, Phase 7): the signed catalog of reviewed widget and theme packages, installs
 // and updates from it, the versions it pulls, and the sign-in that downloads paid ones. The app trusts only what it verifies itself
 // (`ips_package::catalog::verify`):
-// - the catalog: Themely's signature with a pinned key, a sequence at least the highest seen (kept in DATA_DIR/marketplace.json),
+// - the catalog: Themely's signature with one of its signing keys, a sequence at least the highest seen (kept in DATA_DIR/marketplace.json),
 //   an expiry in the future (an expired catalog still pulls versions but offers no installs);
 // - a download: its SHA-256 is the catalog's, the grants ips-package computes are the listed ones, and Themely's countersigned
 //   statement (fetched beside it, as themely.json) holds for these files, so the stored package evaluates Verified or Checked.
+//
+// Themely's signing keys are not pinned here: the app pins Themely's root key, which signs only the list of signing keys, and
+// trusts the keys that list names (themely_keys.rs). Themely can then rotate a signing key without an app release. A signature by
+// a key the app doesn't know yet (the catalog's, or a download's statement) fetches the key list once, then is checked again.
+// Listings of a kind this app doesn't install (Rust Panel plugins) are skipped (ips_package::catalog).
 //
 // Requests go only to themely.dev, through the guarded client (no redirects, no proxy, capped bodies). A catalog whose signature
 // doesn't verify is fetched again with the signature of the sequence the catalog says it is (a CDN can serve the two files from
@@ -31,8 +36,8 @@
 // The sign-in keeps only Themely's `download` token, in an owner-only file in the user's own folder (key_file.rs), and sends it only
 // with downloads, to Themely's host; free packages download without it.
 //
-// Themely's keys are pinned here (`THEMELY_KEYS`). A debug build can point at another registry with IPS_REGISTRY (its `/api/v1/` URL)
-// and IPS_REGISTRY_KEY (a key line), recorded in marketplace-dev.json (and its sign-in in the data folder) so a test registry never
+// A debug build can point at another registry with IPS_REGISTRY (its `/api/v1/` URL) and IPS_REGISTRY_KEY (a signing key line,
+// trusted alone, with no key list), recorded in marketplace-dev.json (and its sign-in in the data folder) so a test registry never
 // mixes with the real one. Release builds ignore both.
 
 use std::path::PathBuf;
@@ -51,18 +56,12 @@ use serde_json::{json, Value};
 
 use crate::guarded_net::{self, GuardedClient};
 use crate::http::{self, Req};
+use crate::themely_keys::ThemelyKeys;
 use crate::App;
 
 /// Themely's API, and the only host the marketplace reaches.
 pub const BASE: &str = "https://themely.dev/api/v1/";
 pub const HOSTS: [&str; 1] = ["themely.dev"];
-/// Themely's catalog, statement and revoke-list keys (minisign key lines), more than one while a key rotates
-/// (docs/themely-contract.md, Keys and rotation).
-///
-/// `ACE656E8D1ADA8FA` is the key themely.dev signs with today (its /api/v1/keys.json, `active`), pinned on 2026-11-30 at the
-/// owner's word for testing the marketplace end to end. The owner rotates it before release: pin the new key beside this one,
-/// then drop this one once nothing installed still carries a statement it signed.
-pub const THEMELY_KEYS: &[&str] = &["RWT6qK3R6FbmrDCXjAa1f3B63TV4+fNCzVqqRsWdQyr+u9f0O/tNCClQ"];
 /// The app's name at Themely's device sign-in.
 const CLIENT_ID: &str = "infopanel-studio";
 
@@ -83,10 +82,9 @@ const STATS_BUDGET: Duration = Duration::from_secs(6);
 const FIRST_CHECK: Duration = Duration::from_secs(120);
 const CHECK_EVERY: Duration = Duration::from_secs(6 * 3600);
 
-/// Where the marketplace reaches, with what keys, and where its record and sign-in are kept.
+/// Where the marketplace reaches, and where its record and sign-in are kept.
 struct Registry {
     base: url::Url,
-    keys: Vec<Key>,
     hosts: Vec<String>,
     client: GuardedClient,
     record: PathBuf,
@@ -107,6 +105,8 @@ struct Pending {
 
 pub struct Marketplace {
     registry: Option<Registry>,
+    /// Themely's signing keys (themely_keys.rs).
+    keys: Arc<ThemelyKeys>,
     cached: Mutex<Option<(Instant, Catalog)>>,
     /// Held across each read-change-write of the record.
     record_lock: Mutex<()>,
@@ -135,11 +135,6 @@ impl Failure {
     }
 }
 
-/// The pinned keys of a release build.
-pub fn pinned_keys() -> Vec<Key> {
-    THEMELY_KEYS.iter().filter_map(|k| Key::parse(k).ok()).collect()
-}
-
 /// Whether version `a` is newer than `b` (both semver; anything else is never newer).
 fn newer(a: &str, b: &str) -> bool {
     a != b && app_runs(a, b)
@@ -157,9 +152,12 @@ fn now() -> jiff::Timestamp {
 }
 
 impl Marketplace {
-    pub fn new(data_dir: &std::path::Path) -> Self {
+    /// The marketplace of `data_dir`, trusting `keys`. In a debug build pointed at a test registry, `keys` holds its key alone
+    /// (ThemelyKeys::new reads IPS_REGISTRY_KEY too).
+    pub fn new(data_dir: &std::path::Path, keys: Arc<ThemelyKeys>) -> Self {
         let build = |registry| Self {
             registry,
+            keys,
             cached: Mutex::new(None),
             record_lock: Mutex::new(()),
             signin: Mutex::new(None),
@@ -169,12 +167,11 @@ impl Marketplace {
         #[cfg(debug_assertions)]
         if let (Some(base), Some(key)) = (crate::env::non_empty("IPS_REGISTRY"), crate::env::non_empty("IPS_REGISTRY_KEY")) {
             // A test registry may be on this computer or the LAN: the client reaches any address, and only its own host.
-            let registry = url::Url::parse(&base).ok().zip(Key::parse(&key).ok()).map(|(base, key)| {
+            let registry = url::Url::parse(&base).ok().filter(|_| Key::parse(&key).is_ok()).map(|base| {
                 let hosts = base.host_str().map(|h| vec![h.to_string()]).unwrap_or_default();
                 let client = GuardedClient::with(guarded_net::os_lookup(), std::sync::Arc::new(|_| false)).expect("a client");
                 Registry {
                     base,
-                    keys: vec![key],
                     hosts,
                     client,
                     record: data_dir.join("marketplace-dev.json"),
@@ -183,11 +180,9 @@ impl Marketplace {
             });
             return build(registry);
         }
-        let keys = pinned_keys();
         let token = crate::key_file::key_file().with_file_name("themely-signin.json");
-        let registry = (!keys.is_empty()).then(|| Registry {
+        let registry = Some(Registry {
             base: url::Url::parse(BASE).expect("the base is a URL"),
-            keys,
             hosts: HOSTS.iter().map(|h| h.to_string()).collect(),
             client: GuardedClient::new(true).expect("a client"),
             record: data_dir.join("marketplace.json"),
@@ -200,9 +195,9 @@ impl Marketplace {
         self.registry.is_some()
     }
 
-    /// Themely's keys as the package trust uses them (packages.rs `ring`).
+    /// Themely's signing keys as the package trust uses them (packages.rs `ring_of`): none while the marketplace is off.
     pub fn keys(&self) -> Vec<Key> {
-        self.registry.as_ref().map(|r| r.keys.clone()).unwrap_or_default()
+        self.registry.as_ref().map(|_| self.keys.trusted()).unwrap_or_default()
     }
 
     /// The record: the highest sequence seen, what was installed from the marketplace, the pulled versions of those, the update
@@ -324,22 +319,24 @@ impl Marketplace {
         let seen = self.record().get("seen").and_then(Value::as_u64).unwrap_or(0);
         let body = self.get(r, "catalog.json", CATALOG_MAX).await?;
         let sig = self.get(r, "catalog.json.minisig", 16 * 1024).await?;
-        let text = String::from_utf8_lossy(&sig.body).into_owned();
-        let verified = match catalog::verify(&body.body, &text, &r.keys, seen) {
-            Err(Refused::Signature) => {
-                // The two files from different rebuilds behind a CDN: the signature of the sequence the catalog says it is.
-                let sequence = body.headers.get("x-catalog-sequence").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok());
-                match sequence {
-                    Some(n) => {
-                        let again = self.get(r, &format!("catalog/{n}.json.minisig"), 16 * 1024).await?;
-                        catalog::verify(&body.body, &String::from_utf8_lossy(&again.body), &r.keys, seen)
-                    }
-                    None => Err(Refused::Signature),
-                }
+        let mut text = String::from_utf8_lossy(&sig.body).into_owned();
+        let mut verified = catalog::verify(&body.body, &text, &self.keys.trusted(), seen);
+        if verified == Err(Refused::Signature) {
+            // The two files from different rebuilds behind a CDN: the signature of the sequence the catalog says it is.
+            let sequence = body.headers.get("x-catalog-sequence").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok());
+            if let Some(n) = sequence {
+                text = String::from_utf8_lossy(&self.get(r, &format!("catalog/{n}.json.minisig"), 16 * 1024).await?.body).into_owned();
+                verified = catalog::verify(&body.body, &text, &self.keys.trusted(), seen);
             }
-            other => other,
-        };
+        }
+        // Signed by a key not known yet (Themely rotated since the key list was fetched): the key list once, then again.
+        if verified == Err(Refused::Signature) && self.keys.learn(&text).await {
+            verified = catalog::verify(&body.body, &text, &self.keys.trusted(), seen);
+        }
         let c = verified.map_err(|e| e.to_string())?;
+        for (id, kind) in &c.skipped {
+            log::debug!(target: "server", "Marketplace: skipped {id}, a {kind} listing this app doesn't install");
+        }
         // What this app installed from the marketplace and Themely has pulled since: kept, so it stays off with no network.
         self.update_record(|record| {
             let installed = record.get("installed").cloned().unwrap_or_else(|| json!({}));
@@ -600,6 +597,10 @@ pub async fn install_version(app: &App, id: &str, want: Option<&str>) -> Result<
         return Err(fail(422, "mismatch", "the download isn't the file Themely's catalog lists"));
     }
     let statement = m.get(r, &version.statement, STATEMENT_MAX).await.map_err(|why| fail(502, "network", why))?.body;
+    // a statement signed by a key not known yet: Themely's key list once, before the trust below is worked out
+    if let Ok(cs) = ips_package::sign::Countersignature::parse(&statement) {
+        m.keys.learn(&cs.minisign).await;
+    }
     let mut files = archive::read_zip(&zip, &crate::packages::LIMITS).map_err(|p| fail(422, "invalid", p.join("; ")))?;
     // The statement Themely signs travels beside the package; it is stored with it, so the package verifies on every read.
     files.retain(|(p, _)| p != COUNTERSIG);
@@ -927,13 +928,6 @@ pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_pinned_keys_parse() {
-        let keys = pinned_keys();
-        assert_eq!(keys.len(), THEMELY_KEYS.len(), "every pinned key line parses");
-        assert!(!keys.is_empty());
-    }
 
     #[test]
     fn versions_compare_as_semver() {

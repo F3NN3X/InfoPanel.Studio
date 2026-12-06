@@ -128,8 +128,8 @@ impl Packages {
         self.enabled
     }
 
-    /// What packages are checked against, from this store alone: the user's publisher keys, the withdrawn keys, and Themely's
-    /// pack key slot. `ring_of` adds the marketplace's pinned keys and pulled versions.
+    /// What packages are checked against, from this store alone: the user's publisher keys and the withdrawn keys. `ring_of` adds
+    /// Themely's signing keys (themely_keys.rs) and the marketplace's pulled versions.
     fn base_ring(&self) -> Ring {
         let keyring = self.keys.keyring();
         let mut ring = Ring::default();
@@ -138,11 +138,6 @@ impl Packages {
                 Signer::Themely => ring.themely.push(t.key),
                 Signer::Owner => ring.trusted.push(Trusted { key: t.key, name: "InfoPanel Studio".into(), publishers: t.publishers }),
                 Signer::User(name) => ring.trusted.push(Trusted { key: t.key, name, publishers: t.publishers }),
-            }
-        }
-        if let Some(themely) = crate::pack_trust::themely_key() {
-            if !ring.themely.iter().any(|k| k.bytes == themely.bytes) {
-                ring.themely.push(themely);
             }
         }
         ring.revoked_keys = keyring.revoked;
@@ -399,7 +394,7 @@ impl Packages {
     }
 }
 
-/// Everything a package is checked against: this store's keys, Themely's pinned keys and the versions it pulled (marketplace.rs).
+/// Everything a package is checked against: this store's keys, Themely's signing keys and the versions it pulled (marketplace.rs).
 pub fn ring_of(app: &App) -> Ring {
     let mut ring = app.packages.base_ring();
     for key in app.marketplace.keys() {

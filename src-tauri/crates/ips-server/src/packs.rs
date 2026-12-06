@@ -41,8 +41,9 @@ use crate::pack_revocation::Revocations;
 use crate::pack_scripts::{self, SCRIPT_MAX_BYTES};
 use crate::pack_sign::{self, KEY_FILE};
 use crate::pack_trust::{self, Entry, Installed, Publisher, Ring, Trust, Withdrawn};
+use crate::themely_keys::ThemelyKeys;
 use crate::widget_keys::KeyStore;
-use crate::widget_sign::{Key, Signer};
+use crate::widget_sign::Signer;
 use crate::{js, store, App};
 
 /// A pack folder is at most this many bytes, a file at most `FILE_MAX_BYTES`, a pack at most `FILE_COUNT_MAX` files
@@ -145,8 +146,8 @@ pub struct Packs {
     write: Mutex<()>,
     /// The publisher keys the user added (Settings › Widget publishers) and the revoke list that ships with the app.
     keys: KeyStore,
-    /// Themely's pinned pack key (pack_trust.rs).
-    themely: Option<Key>,
+    /// Themely's signing keys, as its root-signed key list names them (themely_keys.rs).
+    themely: std::sync::Arc<ThemelyKeys>,
     /// Themely's revoke list, fetched (pack_revocation.rs).
     pub revocations: std::sync::Arc<Revocations>,
     /// `PACK_SCRIPTS=off` turns every pack script off.
@@ -155,10 +156,9 @@ pub struct Packs {
 
 impl Packs {
     /// The store in `dir` (DATA_DIR/packs), its signatures checked against `keys`. `USER_PACKS=off` (or `0`) is the rollback switch.
-    pub fn new(dir: PathBuf, allow_remote: bool, keys: KeyStore) -> Self {
+    pub fn new(dir: PathBuf, allow_remote: bool, keys: KeyStore, themely: std::sync::Arc<ThemelyKeys>) -> Self {
         let off = |name: &str| matches!(std::env::var(name).ok().as_deref(), Some("off" | "0"));
-        let themely = pack_trust::themely_key();
-        let revocations = std::sync::Arc::new(Revocations::new(dir.parent().unwrap_or(&dir), themely.clone()));
+        let revocations = std::sync::Arc::new(Revocations::new(dir.parent().unwrap_or(&dir), std::sync::Arc::clone(&themely)));
         let (enabled, scripts_env) = (!off("USER_PACKS"), !off("PACK_SCRIPTS"));
         let packs = Self { dir, enabled, allow_remote, write: Mutex::new(()), keys, themely, revocations, scripts_env };
         packs.sweep();
@@ -265,8 +265,9 @@ impl Packs {
     #[cfg(test)]
     fn with(dir: PathBuf, enabled: bool) -> Self {
         let keys = KeyStore::with(&dir, None, "{}");
-        let revocations = std::sync::Arc::new(Revocations::with(&dir, None, None));
-        Self { dir, enabled, allow_remote: false, write: Mutex::new(()), keys, themely: None, revocations, scripts_env: true }
+        let themely = std::sync::Arc::new(ThemelyKeys::fixed(&dir, vec![]));
+        let revocations = std::sync::Arc::new(Revocations::with(&dir, std::sync::Arc::clone(&themely), None));
+        Self { dir, enabled, allow_remote: false, write: Mutex::new(()), keys, themely, revocations, scripts_env: true }
     }
 
     /// The packs folder (the scripts' files sit in it, under names no pack id has).
@@ -303,7 +304,7 @@ impl Packs {
             .collect();
         let shipped = serde_json::from_str::<Value>(crate::widget_keys::REVOKED).unwrap_or(Value::Null);
         Ring {
-            themely: self.themely.clone(),
+            themely: self.themely.trusted(),
             publishers,
             revoked_keys: keyring.revoked.into_iter().map(|k| (k, "on the app's revoke list".to_string())).chain(fetched.keys).collect(),
             revoked_packs: Withdrawn::list(shipped.get("packs")).into_iter().chain(fetched.packs).collect(),

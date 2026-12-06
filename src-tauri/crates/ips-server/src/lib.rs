@@ -80,6 +80,7 @@ pub mod supervisor;
 pub mod svg_sanitize;
 #[cfg(test)]
 mod test_net;
+pub mod themely_keys;
 pub mod touch_hub;
 pub mod twitch;
 pub mod vault;
@@ -406,11 +407,19 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
     });
     sweeper.trigger();
     let assets = Assets::new(cfg.data_dir.join("assets"), cfg.allow_remote_upload);
-    let packs = Packs::new(cfg.data_dir.join("packs"), cfg.allow_remote_upload, widget_keys::KeyStore::new(&cfg.data_dir));
+    // Themely's signing keys, from its root-signed key list (themely_keys.rs): the catalog, the revoke list and package statements.
+    let themely_keys = Arc::new(themely_keys::ThemelyKeys::new(&cfg.data_dir, live_audio));
+    themely_keys.start(&shutdown);
+    let packs = Packs::new(
+        cfg.data_dir.join("packs"),
+        cfg.allow_remote_upload,
+        widget_keys::KeyStore::new(&cfg.data_dir),
+        Arc::clone(&themely_keys),
+    );
     packs.revocations.start(&shutdown, live_audio);
     let widgets = Arc::new(Widgets::new(cfg.data_dir.join("widgets"), widget_keys::KeyStore::new(&cfg.data_dir), cfg.allow_remote_upload));
     let packages = Packages::new(&cfg.data_dir, widget_keys::KeyStore::new(&cfg.data_dir), cfg.allow_remote_upload);
-    let marketplace = Marketplace::new(&cfg.data_dir);
+    let marketplace = Marketplace::new(&cfg.data_dir, themely_keys);
     let connections = crate::connections::Connections::new(&cfg.data_dir);
     let connectors = crate::connector::Connectors::new(&cfg.data_dir);
     // Weather by place: the places the stored recipe placements reference, read again after every save. A server that does not
