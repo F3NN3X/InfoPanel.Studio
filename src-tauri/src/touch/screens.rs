@@ -22,6 +22,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindow};
+use touch_core::discover::Touchscreen;
 use touch_core::{CalPoint, DeviceConfig, DeviceMsg, Output, PanelConfig, PointerKind, TouchDevice};
 
 /// What an overlay page hears from here (`app/touch.html`).
@@ -148,12 +149,25 @@ fn encode(s: &str) -> String {
 }
 
 fn ready_ports(device: &DeviceConfig) -> Result<Vec<String>, String> {
-    let ports: Vec<String> =
-        touch_core::usb::candidates(device).map_err(|e| e.to_string())?.into_iter().filter(|t| t.ready).map(|t| t.port).collect();
-    if ports.is_empty() {
-        return Err("No touchscreen is ready: give it the WinUSB driver first (Touchscreens, below).".into());
+    ready_or_why(&touch_core::usb::candidates(device).map_err(|e| e.to_string())?)
+}
+
+/// The ports of the ready touchscreens in `found`; when there are none, why: one Windows still owns needs the driver,
+/// while none at all is a cable or the display, which no driver fixes.
+pub fn ready_or_why(found: &[Touchscreen]) -> Result<Vec<String>, String> {
+    let ports: Vec<String> = found.iter().filter(|t| t.ready).map(|t| t.port.clone()).collect();
+    if !ports.is_empty() {
+        return Ok(ports);
     }
-    Ok(ports)
+    match found.first() {
+        Some(t) => {
+            let name = t.product.clone().unwrap_or_else(|| format!("{:04x}:{:04x}", t.vid, t.pid));
+            Err(format!("{name} is plugged in, but Windows still owns it: give it the WinUSB driver first (Touchscreens, below)."))
+        }
+        None => Err("No touchscreen is plugged in. Check the touch display's USB cable; if it is in, unplug the display for a few \
+                     seconds and plug it back in."
+            .into()),
+    }
 }
 
 /// One device per port, mapping onto `panel`; each finger down comes out tagged with its port.
@@ -604,6 +618,19 @@ mod tests {
         assert_eq!(out[0]["panel"]["rotation"], "180");
         assert_eq!(out[0]["monitor"]["name"], "D4");
         assert!(out[1].get("monitor").is_none());
+    }
+
+    fn screen(port: &str, ready: bool) -> Touchscreen {
+        Touchscreen { vid: 0x222a, pid: 1, port: port.into(), serial: None, product: Some("ILITEK-TP".into()), driver: None, ready }
+    }
+
+    #[test]
+    fn no_ready_touchscreen_blames_the_driver_only_when_one_is_plugged_in() {
+        assert_eq!(ready_or_why(&[screen("a", false), screen("b", true)]), Ok(vec!["b".to_string()]));
+        let owned = ready_or_why(&[screen("a", false)]).unwrap_err();
+        assert!(owned.starts_with("ILITEK-TP is plugged in") && owned.contains("WinUSB"), "{owned}");
+        let none = ready_or_why(&[]).unwrap_err();
+        assert!(none.contains("USB cable") && !none.contains("WinUSB"), "a missing touchscreen isn't a driver problem: {none}");
     }
 
     #[test]

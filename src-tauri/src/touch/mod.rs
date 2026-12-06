@@ -36,8 +36,8 @@ struct Running {
     index: Option<usize>,
     /// A virtual panel's mapping; it has no config entry to take one from.
     virtual_panel: Option<PanelConfig>,
-    /// The device's last status, for Settings.
-    status: Arc<Mutex<Option<Status>>>,
+    /// The device's last status and when it lost its touchscreen, for Settings.
+    health: Arc<Mutex<Health>>,
     /// Where a finger down goes while calibration listens, besides the kiosk.
     taps: Taps,
     device: TouchDevice,
@@ -54,6 +54,29 @@ pub struct PanelState {
     pub is_virtual: bool,
     /// `None` until the device's first status.
     pub status: Option<Status>,
+    /// Wall-clock ms when it went from connected to not; `None` while connected or before it ever connected.
+    pub lost_ms: Option<f64>,
+}
+
+/// A device's last status, and when it was last lost.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Health {
+    status: Option<Status>,
+    lost_ms: Option<f64>,
+}
+
+impl Health {
+    /// The health after `status` arrives at wall-clock `now_ms`: a connection clears the loss, the first status that
+    /// isn't connected after one records it, and later ones keep the first time.
+    fn next(&self, status: Status, now_ms: f64) -> Self {
+        let was_connected = matches!(self.status, Some(Status::Connected { .. }));
+        let lost_ms = match status {
+            Status::Connected { .. } => None,
+            _ if was_connected => Some(now_ms),
+            _ => self.lost_ms,
+        };
+        Self { status: Some(status), lost_ms }
+    }
 }
 
 /// What Settings shows: whether touch is on, the config in effect, and how each panel is doing.
@@ -98,11 +121,15 @@ impl Touch {
             panels: inner
                 .running
                 .iter()
-                .map(|r| PanelState {
-                    id: r.id.clone(),
-                    name: r.name.clone(),
-                    is_virtual: r.index.is_none(),
-                    status: lock(&r.status).clone(),
+                .map(|r| {
+                    let health = lock(&r.health).clone();
+                    PanelState {
+                        id: r.id.clone(),
+                        name: r.name.clone(),
+                        is_virtual: r.index.is_none(),
+                        status: health.status,
+                        lost_ms: health.lost_ms,
+                    }
                 })
                 .collect(),
         }
@@ -276,10 +303,10 @@ fn start_all(cfg: &TouchConfig, hub: &Arc<TouchHub>) -> Vec<Running> {
             cfg.panels.iter().enumerate().filter(|(j, _)| *j != i).filter_map(|(_, p)| p.device.port.clone()).collect();
         hub.publish(&entry.id, &setup(cfg, &entry.name, &entry.panel), Some(Keep::Setup));
         let (tx, rx) = std::sync::mpsc::channel();
-        let (status, taps) = (Arc::default(), Taps::default());
-        forward(&entry.id, rx, hub.clone(), Arc::clone(&status), Arc::clone(&taps));
+        let (health, taps) = (Arc::default(), Taps::default());
+        forward(&entry.id, rx, hub.clone(), Arc::clone(&health), Arc::clone(&taps));
         let device = TouchDevice::spawn(entry.touch(&cfg.gestures), taken, tx);
-        running.push(Running { id: entry.id.clone(), name: entry.name.clone(), index: Some(i), virtual_panel: None, status, taps, device });
+        running.push(Running { id: entry.id.clone(), name: entry.name.clone(), index: Some(i), virtual_panel: None, health, taps, device });
     }
     if cfg.testing.enabled {
         match testing::recording(&cfg.testing.replay) {
@@ -291,11 +318,11 @@ fn start_all(cfg: &TouchConfig, hub: &Arc<TouchHub>) -> Vec<Running> {
                     let name = format!("Virtual {k}");
                     hub.publish(&id, &setup(cfg, &name, &panel), Some(Keep::Setup));
                     let (tx, rx) = std::sync::mpsc::channel();
-                    let (status, taps) = (Arc::default(), Taps::default());
-                    forward(&id, rx, hub.clone(), Arc::clone(&status), Arc::clone(&taps));
+                    let (health, taps) = (Arc::default(), Taps::default());
+                    forward(&id, rx, hub.clone(), Arc::clone(&health), Arc::clone(&taps));
                     let device = TouchDevice::replay(copy(&rec), format!("virtual:{k}"), panel.clone(), cfg.gestures.clone(), tx);
                     log::info!("touch: {id} plays {}", cfg.testing.replay);
-                    running.push(Running { id, name, index: None, virtual_panel: Some(panel.clone()), status, taps, device });
+                    running.push(Running { id, name, index: None, virtual_panel: Some(panel.clone()), health, taps, device });
                 }
             }
             Err(e) => log::error!("touch: testing.replay: {e}"),
@@ -310,7 +337,7 @@ fn copy(rec: &touch_core::Recording) -> touch_core::Recording {
 }
 
 /// Hands a panel's device messages to the hub until its device stops.
-fn forward(id: &str, rx: Receiver<DeviceMsg>, hub: Arc<TouchHub>, status: Arc<Mutex<Option<Status>>>, taps: Taps) {
+fn forward(id: &str, rx: Receiver<DeviceMsg>, hub: Arc<TouchHub>, health: Arc<Mutex<Health>>, taps: Taps) {
     let id = id.to_owned();
     std::thread::Builder::new()
         .name("touch-forward".into())
@@ -318,8 +345,14 @@ fn forward(id: &str, rx: Receiver<DeviceMsg>, hub: Arc<TouchHub>, status: Arc<Mu
             for msg in rx {
                 match &msg {
                     DeviceMsg::Status(s) => {
-                        log::info!("touch: {id}: {s:?}");
-                        *lock(&status) = Some(s.clone());
+                        let mut h = lock(&health);
+                        let next = h.next(s.clone(), wall_ms());
+                        if next.lost_ms.is_some() && next.lost_ms != h.lost_ms {
+                            log::warn!("touch: {id} lost its touchscreen: {s:?}");
+                        } else {
+                            log::info!("touch: {id}: {s:?}");
+                        }
+                        *h = next;
                     }
                     // While calibration listens, touches are its alone: the kiosk under its targets gets none.
                     DeviceMsg::Output(out) => {
@@ -392,6 +425,20 @@ mod tests {
         );
         assert_eq!(parse(wire(&DeviceMsg::Status(Status::Disconnected), 1.0)), json!({"status": "Disconnected", "sent_ms": 1.0}));
         assert_eq!(wire(&DeviceMsg::Output(Output::Ignored { report_id: 2 }), 1.0), None);
+    }
+
+    #[test]
+    fn health_records_when_a_connected_panel_loses_its_touchscreen() {
+        let connected = Status::Connected { interface: 0, report_len: 64, port: "p".into() };
+        let start = Health::default().next(Status::Disconnected, 1.0);
+        assert_eq!(start.lost_ms, None, "never connected: nothing was lost");
+        let up = start.next(connected.clone(), 2.0);
+        assert_eq!(up.lost_ms, None);
+        let down = up.next(Status::Disconnected, 3.0);
+        assert_eq!(down.lost_ms, Some(3.0));
+        let still = down.next(Status::Error { message: "x".into() }, 4.0);
+        assert_eq!(still.lost_ms, Some(3.0), "keeps the time it was first lost");
+        assert_eq!(still.next(connected, 5.0).lost_ms, None, "a reconnect clears it");
     }
 
     #[test]

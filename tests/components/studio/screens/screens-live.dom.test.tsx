@@ -54,7 +54,7 @@ const display: ControlDisplay = { name: "wall", screen: "p1", firstSeen: 0, last
 /** touch_view with one panel, Left bar (panel-1), in the given state. */
 function touchView({ status, port = null }: { status: unknown; port?: string | null }) {
   const entry = { id: "panel-1", name: "Left bar", device: { vid: null, pid: null, port }, monitor: null, panel: { width_px: 1920, height_px: 550, rotation: "0", flip_x: false, flip_y: false, calibration: null } };
-  return { enabled: true, file: {}, file_error: null, effective: { panels: [entry] }, defaults: {}, issues: [], panels: [{ id: "panel-1", name: "Left bar", is_virtual: false, status }], path: "" };
+  return { enabled: true, file: {}, file_error: null, effective: { panels: [entry] }, defaults: {}, issues: [], panels: [{ id: "panel-1", name: "Left bar", is_virtual: false, status, lost_ms: null }], path: "" };
 }
 
 /** Renders the last `view()` again with other props. */

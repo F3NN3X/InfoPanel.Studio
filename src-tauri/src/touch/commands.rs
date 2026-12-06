@@ -28,7 +28,7 @@ pub struct TouchView {
 
 #[tauri::command]
 pub fn touch_view(touch: State<'_, Touch>) -> TouchView {
-    log::debug!("ipc: touch_view");
+    // Not logged: Settings › Touch polls it every second, which would rotate everything else out of the log.
     let snapshot = touch.snapshot();
     let (file, file_error) = match std::fs::read_to_string(touch.path()) {
         Ok(text) => match serde_json::from_str::<Value>(&text) {
@@ -62,7 +62,7 @@ pub fn touch_set(touch: State<'_, Touch>, key: String, value: Value) -> Result<(
 /// Every touchscreen plugged in, with its driver: whether this app can read it or Windows still owns it.
 #[tauri::command]
 pub async fn touch_screens() -> Result<Vec<touch_core::discover::Touchscreen>, String> {
-    log::debug!("ipc: touch_screens");
+    // Not logged: polled every 2 s while Settings › Touch is open.
     tauri::async_runtime::spawn_blocking(|| touch_core::discover::touchscreens().map_err(|e| e.to_string()))
         .await
         .map_err(|e| e.to_string())?
