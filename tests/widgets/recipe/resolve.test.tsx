@@ -6,7 +6,7 @@ import type { Placement } from "@/lib/layout";
 import { STANDARD_KEYS } from "@/modules/standard-settings";
 import RecipeWidget from "@/widgets/recipe/RecipeWidget";
 import { recipeReads } from "@/widgets/recipe/reads";
-import { isRecipeId, loadReads, recipeModule, subscribeReads } from "@/widgets/recipe/resolve";
+import { isPackageId, isRecipeId, loadReads, recipeModule, subscribeReads } from "@/widgets/recipe/resolve";
 import { placementTitle } from "@/components/studio/studio-modules";
 import { forgetRecipe, listUserWidgets, loadRecipe, removeWidget, storePackage } from "@/widgets/recipe/store";
 import type { PackageFile } from "@/widgets/recipe/types";
@@ -42,6 +42,11 @@ describe("the recipe resolve hook", () => {
     for (const ok of ["recipe:a", "recipe:cpu-card", `recipe:${"a".repeat(48)}`]) expect(isRecipeId(ok), ok).toBe(true);
     for (const bad of ["GpuMonitor", "recipe:", "recipe:A", "recipe:-a", "recipe:a.b", "recipe.a", "ext:me.a", `recipe:${"a".repeat(49)}`, undefined]) expect(isRecipeId(bad), String(bad)).toBe(false);
     expect(recipeModule("GpuMonitor")).toBeUndefined();
+  });
+
+  it("takes widget package ids, never a Rust Panel plugin's id from Themely", () => {
+    expect(isPackageId("plugin.alice.gpu")).toBe(true);
+    for (const bad of ["f3nn3x.themely.fps", "theme.alice.neon", "plugins.alice.gpu", "Plugin.alice.gpu", "plugin.alice"]) expect(isPackageId(bad), bad).toBe(false);
   });
 
   it("makes one module per id, with the standard look rows, drawn only with data as the built-ins are", () => {

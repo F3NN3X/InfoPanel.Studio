@@ -2,6 +2,7 @@
 // verified it, installs and updates, the device sign-in for paid packages, and the local package folders a developer tests
 // (`/api/packages/unpacked`). The server checks and decides everything; this module only asks and types the answers.
 import { refreshPackages, type PackageInfo } from "@/widgets/scripted/packages";
+import { isKnownKind } from "./marketplace-model";
 import { reloadRecipes } from "@/widgets/recipe/use-recipes";
 
 /** Every write to the package store and the marketplace carries this header (packages.rs `write_refusal`). */
@@ -150,7 +151,11 @@ export async function storeChanged(): Promise<void> {
   await refreshPackages();
 }
 
-export const marketplace = (refresh = false) => call<MarketplaceView>(refresh ? "/api/marketplace?refresh=1" : "/api/marketplace");
+/** The catalog view, without a listing of a kind this app doesn't install. */
+export async function marketplace(refresh = false): Promise<MarketplaceView> {
+  const view = await call<MarketplaceView>(refresh ? "/api/marketplace?refresh=1" : "/api/marketplace");
+  return Array.isArray(view.packages) ? { ...view, packages: view.packages.filter(isKnownKind) } : view;
+}
 
 export const details = (id: string) => call<Details>(`/api/marketplace/details?id=${encodeURIComponent(id)}`);
 

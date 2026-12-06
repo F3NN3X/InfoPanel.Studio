@@ -17,7 +17,7 @@
         {
           "version": "1.0.0",
           "minAppVersion": "1.5.0",
-          "sha256": "15db48b85464c3ad51a72ddc7ac186a78eea798f2a94d2e85e159d4d3f123485",
+          "sha256": "7dd1c09c2ad9fc46ba8d5625bddfb2df2c655c18b3ca00eff0c15b923775295f",
           "size": 2795,
           "grants": [
             "permission:storage",
@@ -36,6 +36,18 @@
           "at": "2026-12-01T12:00:00Z"
         }
       ]
+    },
+    {
+      "id": "f3nn3x.themely.fps",
+      "kind": "plugin",
+      "title": "FPS",
+      "author": {
+        "login": "f3nn3x",
+        "verified": true
+      },
+      "latest": "1.0.0",
+      "versions": [],
+      "pulled": []
     }
   ]
 }

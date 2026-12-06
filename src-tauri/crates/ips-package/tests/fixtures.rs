@@ -116,6 +116,8 @@ fn the_packed_zip_matches_the_folder_and_the_catalog() {
     let bytes = std::fs::read(fixtures().join("catalog.json")).unwrap();
     let sig = std::fs::read_to_string(fixtures().join("catalog.json.minisig")).unwrap();
     let c = catalog::verify(&bytes, &sig, &[key("themely")], 0).unwrap();
+    assert_eq!(c.packages.len(), 1, "the plugin listing is skipped after the signature over the whole file verified");
+    assert_eq!(c.skipped, [("f3nn3x.themely.fps".to_string(), "plugin".to_string())]);
     let listed = &c.packages[0].versions[0];
     assert_eq!(listed.sha256, sign::sha256_hex(&zip));
     let report = check(&files("verified"), &Options::default()).unwrap();

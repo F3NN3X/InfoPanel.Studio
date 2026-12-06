@@ -12,5 +12,5 @@
     "issuedAt": "2026-12-01T12:00:00Z"
   },
   "publisherKey": null,
-  "minisign": "untrusted comment: signature from minisign secret key C1D4823CEF9CA7B6\nRUS2p5zvPILUwY3oQAeVpTRq621gI4xqTm9uNM6yUD0XOO+h5vmT4/tQYcg9l0jFbeQwsLIK/nyz8pBYAr0a1wdWUz9on3GPqw8=\ntrusted comment: plugin.test.gpu-temps 1.0.0 reviewed\nK8qOqwDFaBPTz5X/eE55Li1OES8uii+k6M4yuC9HMGOrwKGgQygSC4xTK04/ccGxhKUoZpz2UIe71xAm+pa+BQ==\n"
+  "minisign": "untrusted comment: signature from minisign secret key 8E489AE2C941FF0D\nRUQN/0HJ4ppIjmlLQRhsPhlx+3sFGudHenk1Nw/jXPPlbgNwb7A/Vd0FBuqCYVpX2W9sAa4v+EeOxoGMbUTMq+UYp34qBENylQA=\ntrusted comment: plugin.test.gpu-temps 1.0.0 reviewed\nwyX0b8GBs0ItJUAqquM3Fv260LerNYvjaFh7vzC3FstglHIg4GC+SE7iT7AtZ6ghNk2hzlFpGnQskf7v089NDw==\n"
 }

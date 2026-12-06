@@ -24,7 +24,7 @@ const LISTING = {
 };
 
 /** A stand-in for the app's server: the marketplace routes as marketplace.rs answers them. */
-function server(install: (body: string) => Response) {
+function server(install: (body: string) => Response, packages: unknown[] = [LISTING]) {
   const calls: { url: string; method: string; body?: string }[] = [];
   const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { "Content-Type": "application/json" } });
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -36,7 +36,7 @@ function server(install: (body: string) => Response) {
     if (url === "/api/marketplace/account/signin")
       return json({ configured: true, signedIn: false, expiresAt: null, pending: { userCode: "BCDF-2345", verificationUri: "https://themely.dev/device", verificationUriComplete: null, expiresAt: "2026-11-30T12:10:00Z", interval: 5 } });
     if (url === "/api/marketplace/install") return install(String(init?.body));
-    if (url.startsWith("/api/marketplace")) return json({ configured: true, appVersion: "1.4.0", current: true, sequence: 2, autoUpdate: true, lastCheck: null, signedIn: false, packages: [LISTING] });
+    if (url.startsWith("/api/marketplace")) return json({ configured: true, appVersion: "1.4.0", current: true, sequence: 2, autoUpdate: true, lastCheck: null, signedIn: false, packages });
     if (url === "/api/packages") return json([]);
     return json({}, 404);
   });
@@ -85,6 +85,15 @@ describe("the Marketplace page", () => {
     fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "downloads" } });
     expect(localStorage.getItem("studio.marketplace.sort")).toBe("downloads");
     expect(screen.getAllByText("1.2k").length).toBeGreaterThan(0);
+  });
+
+  it("drops a listing of a kind it doesn't install, even a popular one, instead of calling it a widget", async () => {
+    const plugin = { ...LISTING, id: "f3nn3x.themely.fps", kind: "plugin", title: "FPS plugin", stats: { ...LISTING.stats, downloads: 9000 } };
+    server(() => new Response("{}"), [plugin, LISTING]);
+    page();
+    expect(await screen.findByRole("heading", { name: "GPU temperatures" })).toBeTruthy();
+    expect(screen.getAllByTestId("listing").length).toBe(1);
+    expect(screen.queryByText("FPS plugin")).toBeNull();
   });
 
   it("starts the Themely sign-in when a paid download needs it", async () => {
