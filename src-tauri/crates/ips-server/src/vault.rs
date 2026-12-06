@@ -1,4 +1,4 @@
-// The vault (plugin packages, Phase 5; docs/security.md): the secrets of package connections (an API key, a password), sealed before
+// The vault (widget packages, Phase 5; docs/security.md): the secrets of package connections (an API key, a password), sealed before
 // they touch the disk and opened only by the server, which adds them to requests itself. No widget, script or page ever reads one.
 //
 // - Windows: DPAPI (`CryptProtectData`, current user, no UI), so only this Windows account on this computer opens them. A copied data
