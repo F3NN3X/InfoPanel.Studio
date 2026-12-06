@@ -1,4 +1,4 @@
-<!-- Mirrored from themely.dev's repository, _docs/contracts/infopanel-package-api.md at ac0f4da5 (PR #173). Themely owns this
+<!-- Mirrored from themely.dev's repository, _docs/contracts/infopanel-package-api.md at 8450f0b5 (PR #174). Themely owns this
      document: change it there, then copy it here. The package format it refers to is this repository's docs/package-format.md. -->
 
 # Themely ↔ InfoPanel Studio: the package API contract
@@ -299,6 +299,12 @@ It is signed with each catalog snapshot:
 
 ## Packages
 
+**Ids and kinds.** A widget's id is `plugin.<publisher>.<name>` and a theme's is
+`theme.<publisher>.<name>`. The `plugin.` prefix is historical: it means **widget**, never a Rust
+Panel plugin. A Rust Panel plugin's id (`<author>.<publisher>.<name>`) never starts with `plugin.`
+or `theme.`: since 0.62.2 those words are never a publisher name, and the database refuses such a
+plugin id even for an admin. So the prefix alone tells a widget or theme id from a plugin id.
+
 ### `GET /packages/{id}`
 
 Display data. It is unsigned and never trusted.
@@ -356,7 +362,8 @@ when it is used up the answer is `429 rate_limited`.
 ### `GET /search?q=&kind=widget|theme|plugin`
 
 `{ "results": [{ "id", "kind", "title", "shortDescription", "author" }] }`, at most 50 results,
-matched on title or id. It is display data.
+matched on title or id. It is display data. Without `kind` it also returns Rust Panel plugins;
+InfoPanel Studio does not call it, and a client that does should pass `kind`.
 
 ## Auth: tokens and the device sign-in
 
@@ -493,7 +500,8 @@ themes. The full guide is `_docs/knowledge-base/recipes/rust-panel-plugins.md`.
 - **Id.** `<author>.<publisher>.<name>`, lowercase, each part 1-32 (name 1-48) of `[a-z0-9-]`. The
   first segment must be the author's publisher name; the second is where it is distributed from
   (usually `themely`) and is not ownership-checked. Only a verified author (or an admin) may publish
-  one.
+  one. The first segment is never `plugin` or `theme` (since 0.62.2), so a plugin id never looks
+  like a widget or theme id.
 - **Archive.** One `plugin.toml` (`id`, `name`, `version`, `protocol`, optional `elevated` and
   `aliases`) and one Windows `.exe` beside it, at the root or in one folder; at most 8 MiB zipped
   and unpacked and 256 files. No `themely.json` in the upload.
