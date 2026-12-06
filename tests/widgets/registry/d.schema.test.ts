@@ -44,9 +44,11 @@ const MERGED_SPECS: Record<string, string[]> = { FpsMonitor: ["FramePacing"] };
 const SENSORS = (snapshot as unknown as { sensors: SensorMap }).sensors;
 const STANDARD_KEYS = new Set(STANDARD_SETTINGS.map((s) => s.key));
 // The island's "Send to island" toggle and its options are shared like the standard block: they reach no widget prop;
-// nor does a read-only status row (SteamProfile's source).
+// nor does a read-only status row (SteamProfile's source), nor the per-placement FPS source the renderer attaches to the
+// widget's data (`lib/fps-source.ts`) rather than passing as a prop.
+const RENDERER_KEYS = new Set(["fpsSource"]);
 const OWN_KEYS = (id: string): string[] =>
-  (GROUP_D.find((m) => m.id === id)!.settings ?? []).filter((s) => !STANDARD_KEYS.has(s.key) && !isIslandKey(s.key) && s.type !== "status").map((s) => s.key);
+  (GROUP_D.find((m) => m.id === id)!.settings ?? []).filter((s) => !STANDARD_KEYS.has(s.key) && !isIslandKey(s.key) && !RENDERER_KEYS.has(s.key) && s.type !== "status").map((s) => s.key);
 
 describe("group D inspector schema", () => {
   for (const [id, props] of Object.entries(MANIFEST)) {

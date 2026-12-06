@@ -1,15 +1,20 @@
 /**
- * The plugins that report frame rate and frame time, and the key each one uses for every reading a widget wants.
- * Three sources, in the order Studio trusts them: Rust Panel's RTSS plugin, InfoPanel's RTSS plugin and the PresentMon
- * FPS plugin. Both data sources are first-class: Rust Panel runs its own plugin, InfoPanel runs the other two (and Rust
- * Panel bridges InfoPanel's plugins as well), so which one is present depends on the PC, never on a preference.
+ * The plugins that report frame rate and frame time, grouped into the two
+ * interchangeable families a widget can choose from: RTSS and PresentMon.
  *
- * A widget reads from one source at a time (`fpsChoice`: the first with a live frame rate, else the first present), so the
- * numbers on one card never come from two plugins; only a reading the chosen plugin has no entry for at all (PresentMon's
- * GPU figures, InfoPanel's lack of a 0.1% low) comes from another plugin that is live. Every widget, preset and import goes through this table; no one keeps key strings.
+ * A widget picks a family (`lib/fps-source.ts`); the table resolves it to the
+ * concrete plugin the active Data API provides. InfoPanel and Rust Panel
+ * versions of the same family use the same roles and display names, so moving
+ * the Data API from 3921 to 39210 does not require editing a widget.
+ *
+ * A widget never falls back to the other family. If the chosen family is not
+ * present, its readings are empty until the user chooses another source.
  */
 
 import type { StandInPair } from "./stand-ins.ts";
+import type { FpsSourceChoice } from "./fps-source.ts";
+
+export type FpsFamily = "rtss" | "presentmon";
 
 export type FpsRole =
   | "fps"
@@ -37,10 +42,11 @@ export type FpsRole =
   | "cpuBusy"
   | "displayLatency";
 
-export type FpsSourceId = "rust-panel-rtss" | "infopanel-rtss" | "fps-plugin";
+export type FpsSourceId = "rust-panel-rtss" | "infopanel-rtss" | "rust-panel-fps" | "fps-plugin";
 
 export interface FpsSource {
   id: FpsSourceId;
+  family: FpsFamily;
   /** What the widgets call it ("RTSS", "PresentMon"). */
   label: string;
   /** The keys' common prefix, plugin and container. */
@@ -51,166 +57,254 @@ export interface FpsSource {
   keys: Partial<Record<FpsRole, readonly string[]>>;
 }
 
-/** In priority order. */
+const NEW_RTSS_KEYS: Partial<Record<FpsRole, readonly string[]>> = {
+  fps: ["fps"],
+  frametime: ["frametime"],
+  avg: ["fps-avg"],
+  min: ["fps-min"],
+  max: ["fps-max"],
+  low1: ["fps-low-1"],
+  low01: ["fps-low-0.1"],
+  refresh: ["refresh-rate"],
+  resolution: ["display-resolution"],
+  gameResolution: ["game-resolution"],
+  windowTitle: ["window-title"],
+  game: ["game"],
+  gpuName: ["gpu-name"],
+  api: ["graphics-api"],
+  architecture: ["architecture"],
+  displayMode: ["display-mode"],
+  frameGeneration: ["frame-generation"],
+  status: ["status"],
+  history: ["frametime-history"],
+  benchmark: ["benchmark-mode"],
+};
+
+const OLD_RTSS_KEYS: Partial<Record<FpsRole, readonly string[]>> = {
+  fps: ["fps"],
+  frametime: ["current frame time"],
+  avg: ["avg-fps"],
+  min: ["min-fps"],
+  max: ["max-fps"],
+  low1: ["1% low fps"],
+  low01: ["0.1% low"],
+  refresh: ["refreshrate"],
+  resolution: ["resolution"],
+  gameResolution: ["game-resolution"],
+  windowTitle: ["windowtitle"],
+  game: ["game"],
+  gpuName: ["gpu-name"],
+  api: ["graphics-api"],
+  architecture: ["architecture"],
+  displayMode: ["display-mode"],
+  status: ["status"],
+  history: ["frametime-history"],
+  benchmark: ["benchmark-mode"],
+};
+
+const NEW_PRESENTMON_KEYS: Partial<Record<FpsRole, readonly string[]>> = {
+  fps: ["fps"],
+  frametime: ["frametime"],
+  avg: ["fps-avg"],
+  min: ["fps-min"],
+  max: ["fps-max"],
+  low1: ["fps-low-1"],
+  low01: ["fps-low-0.1"],
+  refresh: ["refresh-rate"],
+  resolution: ["resolution"],
+  gameResolution: ["resolution"],
+  windowTitle: ["window-title"],
+  // PresentMon has no separate game name; the window title is the same fact.
+  game: ["window-title"],
+  gpuName: ["gpu-name"],
+  api: ["graphics-api"],
+  displayMode: ["display-mode"],
+  frameGeneration: ["frame-generation"],
+  status: ["status"],
+  history: ["frametime-history"],
+  gpuUtil: ["gpu-utilization"],
+  gpuBusy: ["gpu-busy"],
+  cpuBusy: ["cpu-busy"],
+  displayLatency: ["display-latency"],
+};
+
+const OLD_PRESENTMON_KEYS: Partial<Record<FpsRole, readonly string[]>> = {
+  fps: ["fps"],
+  frametime: ["current frame time", "frame time"],
+  avg: ["avg-fps"],
+  min: ["min-fps"],
+  max: ["max-fps"],
+  low1: ["1% low fps", "1% low"],
+  low01: ["0.1% low"],
+  refresh: ["refreshrate"],
+  resolution: ["resolution"],
+  gameResolution: ["resolution"],
+  windowTitle: ["windowtitle"],
+  game: ["windowtitle"],
+  gpuName: ["gpu-name"],
+  api: ["graphics-api"],
+  displayMode: ["display-mode"],
+  frameGeneration: ["frame-generation"],
+  status: ["status"],
+  history: ["frametime-history"],
+  gpuUtil: ["gpu utilization"],
+  gpuBusy: ["gpu busy"],
+  cpuBusy: ["cpu busy"],
+  displayLatency: ["display latency"],
+};
+
 export const FPS_SOURCES: readonly FpsSource[] = [
   {
     id: "rust-panel-rtss",
+    family: "rtss",
     label: "RTSS",
     prefix: "plugins.RustPanel.RTSS.rtss.",
     ref: "plugin:/RustPanel.RTSS/rtss/",
-    keys: {
-      fps: ["fps"],
-      frametime: ["frametime"],
-      avg: ["fps-avg"],
-      min: ["fps-min"],
-      max: ["fps-max"],
-      low1: ["fps-low-1"],
-      low01: ["fps-low-0.1"],
-      refresh: ["refresh-rate"],
-      resolution: ["display-resolution"],
-      gameResolution: ["game-resolution"],
-      windowTitle: ["window-title"],
-      game: ["game"],
-      gpuName: ["gpu-name"],
-      api: ["graphics-api"],
-      architecture: ["architecture"],
-      displayMode: ["display-mode"],
-      frameGeneration: ["frame-generation"],
-      status: ["status"],
-      history: ["frametime-history"],
-    },
+    keys: NEW_RTSS_KEYS,
   },
   {
     id: "infopanel-rtss",
+    family: "rtss",
     label: "RTSS",
     prefix: "plugins.InfoPanel.RTSS.rtss.",
     ref: "plugin:/InfoPanel.RTSS/rtss/",
-    keys: {
-      fps: ["fps"],
-      frametime: ["current frame time"],
-      avg: ["avg-fps"],
-      min: ["min-fps"],
-      max: ["max-fps"],
-      low1: ["1% low fps"],
-      refresh: ["refreshrate"],
-      resolution: ["resolution"],
-      windowTitle: ["windowtitle"],
-      gpuName: ["gpu-name"],
-      api: ["graphics-api"],
-      architecture: ["architecture"],
-      displayMode: ["display-mode"],
-      benchmark: ["benchmark-mode"],
-    },
+    keys: OLD_RTSS_KEYS,
+  },
+  {
+    id: "rust-panel-fps",
+    family: "presentmon",
+    label: "PresentMon",
+    prefix: "plugins.RustPanel.FPS.fps.",
+    ref: "plugin:/RustPanel.FPS/fps/",
+    keys: NEW_PRESENTMON_KEYS,
   },
   {
     id: "fps-plugin",
+    family: "presentmon",
     label: "PresentMon",
     prefix: "plugins.fps-plugin.fps.",
     ref: "plugin:/fps-plugin/fps/",
-    keys: {
-      fps: ["fps"],
-      frametime: ["current frame time", "frame time"],
-      low1: ["1% low fps", "1% low"],
-      low01: ["0.1% low"],
-      refresh: ["refreshrate"],
-      resolution: ["resolution"],
-      windowTitle: ["windowtitle"],
-      gpuName: ["gpu-name"],
-      gpuUtil: ["gpu utilization"],
-      gpuBusy: ["gpu busy"],
-      cpuBusy: ["cpu busy"],
-      displayLatency: ["display latency"],
-    },
+    keys: OLD_PRESENTMON_KEYS,
   },
 ];
 
 /** Every source's key prefix, for a widget's `reads`. */
 export const FPS_PREFIXES: readonly string[] = FPS_SOURCES.map((s) => s.prefix);
 
-/** The Rust Panel RTSS source: the one the other two's keys are read through when only it runs. */
-const [PRIMARY] = FPS_SOURCES;
+/** Where each family's keys live on the other API, for the legacy stand-ins. */
+const MODERN_RTSS = FPS_SOURCES.find((s) => s.id === "rust-panel-rtss")!;
+const MODERN_FPS = FPS_SOURCES.find((s) => s.id === "rust-panel-fps")!;
+const MODERN: Readonly<Record<FpsFamily, FpsSource>> = { rtss: MODERN_RTSS, presentmon: MODERN_FPS };
 
-interface Inspection {
-  /** The sources with any key in the data, in priority order. */
-  present: readonly FpsSource[];
-  /** Those whose frame rate is above zero (a game is running), in priority order. */
-  live: readonly FpsSource[];
-}
+/** The old InfoPanel plugins that a Rust Panel source stands in for. */
+const LEGACY: readonly FpsSource[] = FPS_SOURCES.filter((s) => s.id === "infopanel-rtss" || s.id === "fps-plugin");
 
-const inspected = new WeakMap<object, Inspection>();
+const present = new WeakMap<object, Map<FpsSource, boolean>>();
 
-/** A reading of a flat string ("143.5 FPS"), a `{ value }` or a sensor value, as above zero. */
-function above0(v: unknown): boolean {
-  const raw = typeof v === "object" && v !== null ? ((v as { value?: unknown }).value ?? (v as { text?: unknown }).text) : v;
-  return (typeof raw === "number" ? raw : parseFloat(String(raw ?? "").replace(",", "."))) > 0;
-}
-
-/** Which sources are in `sensors` (a sensor map or the widgets' flat data) and which of them run a game. Memoised per object. */
-function inspect(sensors: object): Inspection {
-  const hit = inspected.get(sensors);
-  if (hit) return hit;
-  const seen = new Set<FpsSource>();
-  for (const key in sensors) {
-    const s = FPS_SOURCES.find((x) => key.startsWith(x.prefix));
-    if (s) seen.add(s);
-    if (seen.size === FPS_SOURCES.length) break;
+/** Whether `sensors` has any key under `source`'s prefix. Memoised per object. */
+function isPresent(sensors: object, source: FpsSource): boolean {
+  const memo = present.get(sensors) ?? new Map<FpsSource, boolean>();
+  present.set(sensors, memo);
+  let hit = memo.get(source);
+  if (hit === undefined) {
+    hit = false;
+    for (const key in sensors) {
+      if (key.startsWith(source.prefix)) {
+        hit = true;
+        break;
+      }
+    }
+    memo.set(source, hit);
   }
-  const present = FPS_SOURCES.filter((s) => seen.has(s));
-  const data = sensors as Record<string, unknown>;
-  const live = present.filter((s) => fpsKeys(s, "fps").some((k) => above0(data[k])));
-  const out = { present, live };
-  inspected.set(sensors, out);
-  return out;
+  return hit;
 }
 
 /**
- * The source a card reads, and the other live ones it may take a reading from that the source has no entry for.
- * The source is the first with a live frame rate, else the first present (an idle card still shows its own status); a
- * source that is present but idle never beats one that runs a game. `rtssOnly` leaves PresentMon out.
+ * The source of the chosen family. `auto` resolves only when exactly one
+ * family is present; with both, the widget must choose. Within a family (an
+ * API that somehow exposes both the old and the new plugin) the live one is
+ * used, else the Rust Panel one. No liveness preference across families: an
+ * idle selected family stays selected, so a card shows that plugin's status
+ * rather than silently borrowing another.
  */
-export function fpsChoice(sensors: object | undefined, rtssOnly = false): { source: FpsSource | undefined; fallbacks: readonly FpsSource[] } {
-  if (!sensors) return { source: undefined, fallbacks: [] };
-  const { present, live } = inspect(sensors);
-  const allowed = (list: readonly FpsSource[]) => (rtssOnly ? list.filter((s) => s.id !== "fps-plugin") : list);
-  const source = allowed(live)[0] ?? allowed(present)[0];
-  return { source, fallbacks: allowed(live).filter((s) => s !== source) };
+/** The source a card reads for `choice`; `ambiguous` when Auto finds both families, so the user must pick one. */
+export function fpsChoice(sensors: object | undefined, choice: FpsSourceChoice = "auto"): { source?: FpsSource; ambiguous?: boolean } {
+  if (!sensors) return {};
+  const available = FPS_SOURCES.filter((s) => isPresent(sensors, s));
+  if (available.length === 0) return {};
+
+  let family: FpsFamily | undefined;
+  if (choice === "auto") {
+    const families = new Set(available.map((s) => s.family));
+    if (families.size !== 1) return { ambiguous: true };
+    family = [...families][0];
+  } else {
+    family = choice;
+  }
+
+  const inFamily = available.filter((s) => s.family === family);
+  if (inFamily.length === 1) return { source: inFamily[0] };
+  if (inFamily.length === 0) return {};
+  // Both APIs' plugins of one family: a live frame rate first, then the
+  // modern (Rust Panel) plugin, so the choice is never arbitrary.
+  return { source: inFamily.find((s) => isLive(sensors, s)) ?? inFamily.find((s) => s.id.startsWith("rust-panel")) ?? inFamily[0] };
 }
 
-/** The source a card reads (`fpsChoice`); undefined with none. */
-export const fpsSourceOf = (sensors: object | undefined): FpsSource | undefined => fpsChoice(sensors).source;
+/** Whether `source` reports a frame rate above zero in `sensors`. */
+function isLive(sensors: object, source: FpsSource): boolean {
+  for (const id of source.keys.fps ?? []) {
+    const value = (sensors as Record<string, unknown>)[source.prefix + id];
+    const n = typeof value === "number" ? value : typeof value === "string" ? Number.parseFloat(value) : Number((value as { value?: unknown } | undefined)?.value);
+    if (Number.isFinite(n) && n > 0) return true;
+  }
+  return false;
+}
+
+/** The source a card reads (`fpsChoice`); undefined with none or an ambiguous choice. */
+export const fpsSourceOf = (sensors: object | undefined, choice: FpsSourceChoice = "auto"): FpsSource | undefined =>
+  fpsChoice(sensors, choice).source;
 
 /** A role's full keys in `source`, preferred first. */
 export const fpsKeys = (source: FpsSource, role: FpsRole): string[] => (source.keys[role] ?? []).map((id) => source.prefix + id);
 
-/**
- * The Rust Panel RTSS key that stands in for a key of InfoPanel's RTSS or the PresentMon plugin: the same role in the
- * primary source. Keys match without regard to case, as the Data API's do. Undefined for any other key, for the
- * primary source's own keys and for a role it has no entry for (benchmark mode). With `sensors`, also undefined while
- * the bound key's plugin is in them (a plugin that runs is never replaced, whatever key it lacks for a moment).
- */
+/** The role an old plugin's key names, and the same role's key in its Rust Panel source. */
+function mapLegacyKey(old: FpsSource, key: string): string | undefined {
+  if (key.slice(0, 8).toLowerCase() !== "plugins.") return undefined;
+  const lower = key.toLowerCase();
+  if (!lower.startsWith(old.prefix.toLowerCase())) return undefined;
+  const id = lower.slice(old.prefix.length);
+  const role = (Object.keys(old.keys) as FpsRole[]).find((r) => old.keys[r]!.some((k) => k.toLowerCase() === id));
+  if (!role) return undefined;
+  return fpsKeys(MODERN[old.family], role)[0];
+}
+
+/** The Rust Panel key that stands in for an old InfoPanel key, preserving its family. */
 export function fpsStandIn(key: string, sensors?: object): string | undefined {
   if (key.slice(0, 8).toLowerCase() !== "plugins.") return undefined;
   const lower = key.toLowerCase();
-  const source = FPS_SOURCES.slice(1).find((s) => lower.startsWith(s.prefix.toLowerCase()));
-  if (!source || (sensors && inspect(sensors).present.includes(source))) return undefined;
-  const id = lower.slice(source.prefix.length);
-  const role = (Object.keys(source.keys) as FpsRole[]).find((r) => source.keys[r]!.some((k) => k.toLowerCase() === id));
-  return role ? fpsKeys(PRIMARY, role)[0] : undefined;
+  const old = LEGACY.find((s) => lower.startsWith(s.prefix.toLowerCase()));
+  if (!old) return undefined;
+  // A plugin that runs is never replaced, whatever key it lacks for a moment.
+  if (sensors && isPresent(sensors, old)) return undefined;
+  return mapLegacyKey(old, key);
 }
 
-/** Whether one of `prefixes` names a key of InfoPanel's RTSS or the PresentMon plugin. */
-export const namesOldFpsKey = (prefixes: readonly string[]): boolean => prefixes.some((p) => FPS_SOURCES.slice(1).some((s) => p.startsWith(s.prefix)));
+/** Whether one of `prefixes` names a key of an old InfoPanel FPS/RTSS plugin. */
+export const namesOldFpsKey = (prefixes: readonly string[]): boolean =>
+  prefixes.some((p) => LEGACY.some((s) => p.startsWith(s.prefix)));
 
-/**
- * `prefixes` with Rust Panel's RTSS prefix added when `rustPanel` (the active data source) and one names a key of
- * InfoPanel's RTSS or the PresentMon plugin: such a reading falls back to Rust Panel's (`fpsStandIn`), which needs that
- * plugin's stream open and the reader woken by its changes. InfoPanel gets nothing new. Returns `prefixes` itself when
- * nothing is added.
- */
+/** `prefixes` with the Rust Panel source of each legacy family they name. */
 export function withFpsStandIns(prefixes: string[], rustPanel: boolean): string[] {
-  const bound = rustPanel && namesOldFpsKey(prefixes);
-  return bound && !prefixes.includes(PRIMARY.prefix) ? [...prefixes, PRIMARY.prefix] : prefixes;
+  if (!rustPanel) return prefixes;
+  const add = LEGACY.filter((s) => prefixes.some((p) => p.startsWith(s.prefix)))
+    .map((s) => MODERN[s.family].prefix)
+    .filter((p) => !prefixes.includes(p));
+  return add.length > 0 ? [...prefixes, ...add] : prefixes;
 }
 
-/** The pair for the stand-in mechanism (`stand-ins.ts`): InfoPanel's RTSS and PresentMon keys read Rust Panel's RTSS when it runs alone. */
-export const FPS_PAIR: StandInPair = { from: FPS_SOURCES.slice(1).map((s) => s.prefix), to: PRIMARY.prefix, map: (key) => fpsStandIn(key) };
+/** One stand-in pair per family: old InfoPanel plugin → its Rust Panel plugin. */
+export const FPS_PAIRS: readonly StandInPair[] = LEGACY.map((old) => ({
+  from: [old.prefix],
+  to: MODERN[old.family].prefix,
+  map: (key: string) => mapLegacyKey(old, key),
+}));

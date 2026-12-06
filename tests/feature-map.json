@@ -488,6 +488,7 @@
         "src/lib/sample-keys.ts",
         "src/lib/gpu-pick.ts",
         "src/lib/fps-sources.ts",
+        "src/lib/fps-source.ts",
         "src/lib/audio-sources.ts",
         "src/lib/stand-ins.ts",
         "tests/fixtures/rust-panel-audiometer.json",

@@ -1,61 +1,67 @@
-// What the frame-rate widgets read from the widgets' flat data: one FPS source for the whole card (`lib/fps-sources.ts`),
-// so a card never shows one plugin's frame rate beside another's 1% low. The source is the first plugin with a live frame
-// rate, else the first present (Rust Panel's RTSS before InfoPanel's before PresentMon). A reading the source has no
-// entry for at all (PresentMon's GPU figures, a 0.1% low on InfoPanel's RTSS) comes from another plugin that is live; a
-// reading it has an entry for but no value stays absent.
-import { FPS_SOURCES, fpsChoice, fpsKeys, type FpsRole, type FpsSource } from "@/lib/fps-sources";
+// What the frame-rate widgets read from the widgets' flat data. Each widget
+// chooses one family (`fpsSource`: RTSS or PresentMon, resolved to the plugin
+// the active Data API provides); a card never shows one family's frame rate
+// beside another family's low. A role the selected family has no entry for
+// stays empty rather than borrowing the other family.
+import { fpsSourceForData, type FpsSourceChoice } from "@/lib/fps-source";
+import { fpsChoice, fpsKeys, type FpsRole, type FpsSource } from "@/lib/fps-sources";
 import { get, has, num, rows } from "../core/data";
 import type { Data } from "../core/types";
 
 export interface FpsReader {
-  /** The plugin the numbers come from; undefined when none runs. */
+  /** The plugin the numbers come from; undefined when the family is absent or ambiguous. */
   source: FpsSource | undefined;
   /** "RTSS", "PresentMon", or "FPS" when no source runs. */
   label: string;
+  /** Auto found both RTSS and PresentMon: the card reads neither until the user picks one in its Data tab. */
+  ambiguous: boolean;
   /** The first of the role's entries with a value, as text; "" when none. */
   text(role: FpsRole): string;
   /** The first non-zero number of the role (zero is a plugin with nothing to report); NaN when none. */
   live(role: FpsRole): number;
   /** The role's number, a zero kept; NaN when absent. */
   value(role: FpsRole): number;
-  /** The role's key in the card's source, for a tag or a binding; the first source's (Rust Panel's) when none runs. */
+  /** The role's key in the card's source, for a tag or a binding; "" when no source. */
   key(role: FpsRole): string;
-  /** The frame times, oldest first, of a source that reports its last frames (Rust Panel's `frametime-history`); [] when it doesn't. The same array on every call. */
+  /** The frame times, oldest first, of a source that reports its last frames; [] when it doesn't. */
   history(): number[];
 }
 
-const readers = new WeakMap<Data, { any?: FpsReader; rtss?: FpsReader }>();
+/** What an idle frame-rate card says: no game, or (with both families and Auto) that a source must be picked. */
+export const fpsIdleText = (r: FpsReader): string => (r.ambiguous ? "Pick a data source" : "No game running");
+/** The longer line under it, where there's room, when a source must be picked. */
+export const FPS_PICK_DETAIL = "RTSS and PresentMon are both running: pick one in the widget's Data › Data source.";
 
-/**
- * The reader of a data object, built once per object. `rtssOnly`: a card that never read PresentMon (Frame Pacing)
- * leaves it out.
- */
-export function fpsReader(d: Data, rtssOnly = false): FpsReader {
-  const slot = readers.get(d) ?? {};
-  readers.set(d, slot);
-  const name = rtssOnly ? "rtss" : "any";
-  return (slot[name] ??= build(d, rtssOnly));
+const readers = new WeakMap<Data, Map<FpsSourceChoice, FpsReader>>();
+
+/** The reader of a data object for the widget's chosen family. */
+export function fpsReader(d: Data): FpsReader {
+  const choice = fpsSourceForData(d);
+  const byChoice = readers.get(d) ?? new Map<FpsSourceChoice, FpsReader>();
+  readers.set(d, byChoice);
+  let reader = byChoice.get(choice);
+  if (!reader) {
+    reader = build(d, choice);
+    byChoice.set(choice, reader);
+  }
+  return reader;
 }
 
-function build(d: Data, rtssOnly: boolean): FpsReader {
-  const { source, fallbacks } = fpsChoice(d, rtssOnly);
-  const keysOf = (role: FpsRole): string[] => {
-    const own = source ? fpsKeys(source, role) : [];
-    return own.length > 0 ? own : fallbacks.flatMap((s) => fpsKeys(s, role));
-  };
+function build(d: Data, choice: FpsSourceChoice): FpsReader {
+  const { source, ambiguous = false } = fpsChoice(d, choice);
+  const label = source?.label ?? (choice === "rtss" ? "RTSS" : choice === "presentmon" ? "PresentMon" : "FPS");
+  const keysOf = (role: FpsRole): string[] => (source ? fpsKeys(source, role) : []);
   const text = (role: FpsRole) => keysOf(role).map((k) => get(d, k)).find(has) ?? "";
   const nums = (role: FpsRole) => keysOf(role).map((k) => num(get(d, k)));
   let history: number[] | undefined;
   return {
     source,
-    label: source?.label ?? "FPS",
+    label,
+    ambiguous,
     text,
     live: (role) => nums(role).find((v) => Number.isFinite(v) && v !== 0) ?? NaN,
     value: (role) => nums(role).find(Number.isFinite) ?? NaN,
-    key: (role) => {
-      const keys = fpsKeys(source ?? FPS_SOURCES[0], role);
-      return keys.find((k) => k in d) ?? keys[0] ?? "";
-    },
+    key: (role) => keysOf(role).find((k) => k in d) ?? keysOf(role)[0] ?? "",
     history: () => (history ??= frameHistory(text("history"))),
   };
 }

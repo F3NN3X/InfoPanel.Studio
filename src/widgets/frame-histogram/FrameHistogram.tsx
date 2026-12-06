@@ -2,7 +2,7 @@ import { Widget, shell, fmt, frameSample, ChartAxis, Num, TONES, type ShellProps
 import { frameHistogram, frameLows } from "../core/histogram";
 import { useSeries, type SeriesLimits } from "../core/history";
 import { roleData, roleValue } from "../shared/role-data";
-import { fpsReader } from "../shared/fps-data";
+import { FPS_PICK_DETAIL, fpsIdleText, fpsReader } from "../shared/fps-data";
 import { useFrameRows } from "../shared/use-frame-rows";
 import { meta } from "./meta";
 
@@ -24,13 +24,15 @@ export default function FrameHistogram(p: FrameHistogramProps) {
   const { roles } = roleData(p.data, p.names);
   const fps = roleValue(roles, "fps");
   const idle = !(fps > 0);
+  const reader = fpsReader(p.data);
+  const idleText = fpsIdleText(reader);
   const windowS = p.window ?? 60;
   // One reading a second from RTSS, checked against the frame rate (`frameSample`); a store holds at most 700 of them.
   const limits: SeriesLimits = { maxAgeMs: windowS * 1000, maxCount: 700, minGapMs: 800 };
   const store = useSeries(p.data, { ft: idle ? Number.NaN : frameSample(roleValue(roles, "frametime"), fps) }, limits);
   // Rust Panel's RTSS reports its last frames: the histogram counts those (every frame, the stutters included), else the readings kept.
   // `window` seconds of frames at the frame rate, as many as the table holds.
-  const real = useFrameRows(fpsReader(p.data).history(), idle, fps)?.slice(-Math.max(1, Math.ceil(windowS * fps)));
+  const real = useFrameRows(reader.history(), idle, fps)?.slice(-Math.max(1, Math.ceil(windowS * fps)));
   const frames = real ?? store.read("ft").map((s) => s.v);
   const hist = frameHistogram(frames, BINS);
   const lows = frameLows(frames);
@@ -71,10 +73,10 @@ export default function FrameHistogram(p: FrameHistogramProps) {
       right={idle ? undefined : <span className="font-mono text-micro text-[color:var(--w-faint)]">{span}</span>}
       compact={(box) =>
         box.shape === "tile" || box.shape === "column"
-          ? { label: "1% low", value: idle || !frames.length ? "—" : lows.low1Fps, d: 0, unit: idle || !frames.length ? "" : "fps", sub: idle ? "No game running" : `0.1% ${fmt(lows.low01Fps)} fps`, idle: idle ? "No game running" : undefined, kind: "value" }
+          ? { label: "1% low", value: idle || !frames.length ? "—" : lows.low1Fps, d: 0, unit: idle || !frames.length ? "" : "fps", sub: idle ? idleText : `0.1% ${fmt(lows.low01Fps)} fps`, idle: idle ? idleText : undefined, kind: "value" }
           : undefined
       }
-      studio={{ label: "Frame histogram", live: !idle, value: idle || !frames.length ? "—" : lows.low1Fps, d: 0, unit: idle || !frames.length ? "" : "fps", sub: idle ? "No game running" : `1% low · 0.1% ${fmt(lows.low01Fps)} fps` }}
+      studio={{ label: "Frame histogram", live: !idle, value: idle || !frames.length ? "—" : lows.low1Fps, d: 0, unit: idle || !frames.length ? "" : "fps", sub: idle ? idleText : `1% low · 0.1% ${fmt(lows.low01Fps)} fps` }}
     >
       {({ w, h }) =>
         idle ? (
@@ -84,8 +86,8 @@ export default function FrameHistogram(p: FrameHistogramProps) {
                 <path d="M2 30 H118" fill="none" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.5" strokeDasharray="3 4" />
               </svg>
             )}
-            <b className="text-sm font-semibold">No game running</b>
-            {h > 140 && <p className="m-0 max-w-[34ch] text-body text-[color:var(--w-muted)]">Frame times collect here when a game starts.</p>}
+            <b className="text-sm font-semibold">{idleText}</b>
+            {h > 140 && <p className="m-0 max-w-[34ch] text-body text-[color:var(--w-muted)]">{reader.ambiguous ? FPS_PICK_DETAIL : "Frame times collect here when a game starts."}</p>}
           </div>
         ) : h < 106 ? (
           <div className="flex h-full min-w-0 items-center gap-4">

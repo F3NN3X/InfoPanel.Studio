@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampSpikes, frameBudgets, frameSample, frameTimeTop } from "@/widgets/core/frame-time";
+import { clampSpikes, frameBudgets, frameSample, frameTimeTop, invertFrameTimes } from "@/widgets/core/frame-time";
 
 describe("frameSample", () => {
   it("keeps a reading that fits the frame rate, stutters included", () => {
@@ -49,8 +49,17 @@ describe("frameBudgets", () => {
   });
 });
 
-describe("clampSpikes", () => {
-  it("cuts a loading-screen spike to 1.25× the third-largest reading", () => {
+describe("invertFrameTimes", () => {
+  it("puts a slow frame low and a fast frame high", () => {
+    expect(invertFrameTimes([16.7, 8.3, 4.2], 25)).toEqual([8.3, 16.7, 20.8]);
+  });
+
+  it("keeps a missing sample missing", () => {
+    expect(invertFrameTimes([16.7, Number.NaN], 25)).toEqual([8.3, Number.NaN]);
+  });
+});
+
+describe("clampSpikes", () => {  it("cuts a loading-screen spike to 1.25× the third-largest reading", () => {
     expect(clampSpikes([60, 61, 59, 708, 60])).toEqual([60, 61, 59, 75, 60]);
   });
 

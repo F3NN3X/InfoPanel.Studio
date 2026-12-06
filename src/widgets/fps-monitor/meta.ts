@@ -6,7 +6,7 @@ export const meta: WidgetMeta = {
   name: "FPS Monitor",
   category: "Gaming",
   icon: "speed",
-  prefixes: ["plugins.RustPanel.RTSS.", "plugins.InfoPanel.RTSS.", "plugins.fps-plugin."],
+  prefixes: ["plugins.RustPanel.RTSS.", "plugins.InfoPanel.RTSS.", "plugins.RustPanel.FPS.", "plugins.fps-plugin."],
   defaultSize: [3, 2],
   minSize: [1, 1],
   blurb: "Frame rate, 1% low and frame time",

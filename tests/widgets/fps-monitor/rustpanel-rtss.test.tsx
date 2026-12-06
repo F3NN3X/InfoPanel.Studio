@@ -140,7 +140,7 @@ describe("an idle Rust Panel RTSS beside a working InfoPanel RTSS", () => {
 
   it("the source label is the plugin that supplies the live frame rate", () => {
     expect(text(draw("FpsMonitor", PRESENTMON_ONLY, { view: "gauge" }))).toContain("PresentMon");
-    expect(text(draw("FpsMonitor", { ...INFOPANEL_ONLY, ...PRESENTMON_ONLY }, { view: "gauge" }))).toContain("RTSS");
+    expect(text(draw("FpsMonitor", { ...INFOPANEL_ONLY, ...PRESENTMON_ONLY }, { view: "gauge", fpsSource: "rtss" }))).toContain("RTSS");
   });
 
   it("the frame histogram honours its window in per-frame mode", () => {

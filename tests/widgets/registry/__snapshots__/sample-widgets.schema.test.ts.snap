@@ -730,6 +730,11 @@ exports[`SystemOverview > files its rows as drawn 1`] = `
       ],
     },
     {
+      "Data source": [
+        "fpsSource",
+      ],
+    },
+    {
       "Units & format": [
         "tempUnit",
         "decimals",

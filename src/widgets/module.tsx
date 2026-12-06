@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, type ComponentType } from "react";
 import { compactOf } from "@/modules/setting-readers";
 import { STANDARD_SETTINGS } from "@/modules/standard-settings";
 import { withHwinfoAliases } from "@/lib/hwinfo-aliases";
+import { FPS_READING_WIDGETS, FPS_SOURCE_SETTING, normalizeFpsSource, setFpsSourceForData } from "@/lib/fps-source";
 import { standInPrefixes } from "@/lib/stand-ins";
 import { usePack } from "@/looks/pack";
 import { motionKnobsOf } from "@/looks/motion";
@@ -116,7 +117,10 @@ export function useZoneLook(defs: ModuleSetting[], saved: ModuleSettings | undef
 export function templateModule<P extends object>({ meta, Component, settings, toProps, prefixes, title, base, island }: TemplateOptions<P>): DashboardModule {
   // a widget with layout variants gets the Layout row (Theme's choice, or one of its layouts)
   const layouts = meta.layouts && meta.layouts.length > 1 ? [layoutSetting(meta.layouts)] : [];
-  const all = [...(base ?? STANDARD_SETTINGS), ...settings, ...layouts, ...(island ? islandSettings(island) : [])];
+  // A widget that reads frame rate lets the user choose RTSS or PresentMon for
+  // this placement; the choice resolves to the plugin the active API provides.
+  const source = FPS_READING_WIDGETS.has(meta.id) ? [FPS_SOURCE_SETTING] : [];
+  const all = [...(base ?? STANDARD_SETTINGS), ...settings, ...source, ...layouts, ...(island ? islandSettings(island) : [])];
   const surfaceDefault = String(all.find((d) => d.key === "surface")?.default ?? "glass");
   if (meta.sensorless) sensorless.add(meta.id);
   const mod: DashboardModule = {
@@ -152,6 +156,8 @@ export function templateModule<P extends object>({ meta, Component, settings, to
     const data = useMemo(() => toFlat(aliased), [aliased]);
     const names = useMemo(() => toNames(aliased), [aliased]);
     const look = useZoneLook(all, saved, surfaceDefault);
+    // The existing fpsReader(data) call sites read the widget's choice here.
+    setFpsSourceForData(data, normalizeFpsSource(look.fpsSource));
     // A pack Look's T3 values and slots (none for Classic, the skins and the sample Looks).
     const pack = usePack(typeof look.lookId === "string" ? look.lookId : undefined);
     // A pack's motion goes with its decoration (Decoration off drops both), with the knobs the zone's level sets (L117).

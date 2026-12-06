@@ -6,6 +6,10 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ## [Unreleased]
 
+### Added
+
+- **Choose RTSS or PresentMon per FPS widget.** Every widget that reads a frame rate — FPS Monitor (all views), Frame pacing, Frame histogram, the OSD strip, the status bar's FPS items, the game island, Vitals, the GPU and system widgets and Service Health — now has a **Data source** option in its Data tab: **Auto**, **RTSS** or **PresentMon**. The choice is a family, not one API's plugin: RTSS resolves to Rust Panel's or InfoPanel's RTSS plugin, PresentMon to Rust Panel's FPS or InfoPanel's FPS plugin, whichever the active Data API provides, so the same screen works on either API. **Auto** resolves when one family is present; when both are, the card reads neither and says **Pick a data source** (Service Health shows "pick a source") until you choose one; a card never falls back to the other family. Rust Panel's FPS plugin now publishes a `frametime-history` table, so both FPS plugins give the frame-time graphs every frame.
+
 ## [1.4.0-beta.4] - 2026-12-06
 
 ### Added

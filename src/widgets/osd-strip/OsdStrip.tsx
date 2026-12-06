@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Widget, shell, get, num, fmt, has, stacksIn, useSkin, useIpTag, ToneCue, hw, TONES, type IpTagExtra, type ShellProps } from "../kit";
 import { fpsSubLine } from "../shared/fps-line";
-import { fpsReader } from "../shared/fps-data";
+import { fpsIdleText, fpsReader } from "../shared/fps-data";
 import { meta } from "./meta";
 
 export { meta };
@@ -41,6 +41,7 @@ export default function OsdStrip(p: OsdStripProps) {
     ft = r.value("frametime"),
     hz = r.value("refresh");
   const idle = !(fps > 0);
+  const idleText = fpsIdleText(r);
   const target = p.target ?? hz;
   const drop = (v: number): string | null => (idle || !Number.isFinite(v) ? null : v < target * 0.5 ? DROP_CRIT : v < target * 0.75 ? DROP_WARN : null);
   const res = String(r.text("resolution")).replace(/\s/g, ""),
@@ -52,7 +53,7 @@ export default function OsdStrip(p: OsdStripProps) {
     gpu: ["GPU", `${fmt(libreOf(`${gpu}_gpu_core_load`), 0)}% · ${fmt(libreOf(`${gpu}_gpu_core`), 0)}°`, null],
     cpu: ["CPU", `${fmt(libreOf(`${cpu}_cpu_total`), 0)}%`, null],
     vram: ["VRAM", `${fmt(libreOf(`${gpu}_gpu_memory_used`) / 1024, 1)} GB`, null],
-    display: ["Display", `${resL} · ${fmt(hz)} Hz`, null],
+    display: ["Display", resL || hz > 0 ? `${resL} · ${fmt(hz)} Hz` : "—", null],
   };
   const keys = (p.cells ?? (Object.keys(ALL) as OsdCell[])).filter((k) => k in ALL);
   // Each cell's readings for InfoPanel: one per part of its text (the GPU cell is a load and a temperature).
@@ -82,7 +83,7 @@ export default function OsdStrip(p: OsdStripProps) {
       {...shell(p)}
       showHeader={false}
       compact={(box) =>
-        box.shape === "strip" ? undefined : { label: "FPS", value: idle ? "—" : fps, sub: idle ? "No game running" : fpsSubLine(low, ft), idle: idle ? "No game running" : undefined, kind: "value", icon: idle ? "sports_esports" : "videogame_asset", t: drop(fps) === DROP_CRIT ? "crit" : drop(fps) ? "warn" : "ok" }
+        box.shape === "strip" ? undefined : { label: "FPS", value: idle ? "—" : fps, sub: idle ? idleText : fpsSubLine(low, ft), idle: idle ? idleText : undefined, kind: "value", icon: idle ? "sports_esports" : "videogame_asset", t: drop(fps) === DROP_CRIT ? "crit" : drop(fps) ? "warn" : "ok" }
       }
       studio={{ label: "OSD", live: !idle, value: idle ? "—" : fps, unit: idle ? "" : "fps", rows: keys.map((k) => ({ n: ALL[k][0], v: ALL[k][1] })) }}
     >
@@ -111,7 +112,7 @@ export default function OsdStrip(p: OsdStripProps) {
                 })}
               </div>
               <span className="truncate text-micro text-[color:var(--w-faint)]">
-                RTSS: {has(r.text("windowTitle")) ? r.text("windowTitle") : "—"}
+                {r.label}: {r.ambiguous ? idleText : has(r.text("windowTitle")) ? r.text("windowTitle") : "—"}
                 {/✓|enabled/i.test(r.text("benchmark")) ? " · benchmark mode on" : ""}
               </span>
             </div>
@@ -141,7 +142,7 @@ export default function OsdStrip(p: OsdStripProps) {
             </div>
             {h > 90 && (
               <span className="truncate text-micro text-[color:var(--w-faint)]">
-                RTSS: {has(r.text("windowTitle")) ? r.text("windowTitle") : "—"}
+                {r.label}: {r.ambiguous ? idleText : has(r.text("windowTitle")) ? r.text("windowTitle") : "—"}
                 {/✓|enabled/i.test(r.text("benchmark")) ? " · benchmark mode on" : ""}
               </span>
             )}

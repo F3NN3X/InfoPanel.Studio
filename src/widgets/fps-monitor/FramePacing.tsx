@@ -1,8 +1,9 @@
 // FPS Monitor's pacing view: the frame-time graph with budget lines, drawn as the Frame Pacing widget drew it before it
 // merged into FPS Monitor (config v19). RTSS only, as it was: Rust Panel's plugin or InfoPanel's, whichever runs.
 import { Widget, shell, fmt, useHistory, frameSample, frameBudgets, frameTimeTop, sparkY, Spark, ThresholdLine, ChartAxis, ChartYAxis, Num, type ShellProps } from "../kit";
-import { fpsReader } from "../shared/fps-data";
+import { FPS_PICK_DETAIL, fpsIdleText, fpsReader } from "../shared/fps-data";
 import { useFrameRows } from "../shared/use-frame-rows";
+import { invertFrameTimes } from "../core/frame-time";
 
 export interface FramePacingProps extends ShellProps {
   /** Budget lines in Hz; default = [refresh rate, 60]. */
@@ -15,11 +16,12 @@ export interface FramePacingProps extends ShellProps {
 
 export default function FramePacing(p: FramePacingProps) {
   const d = p.data;
-  const r = fpsReader(d, true);
+  const r = fpsReader(d);
   const fps = r.value("fps"),
     ft = r.value("frametime"),
     hz = r.value("refresh");
   const idle = !(fps > 0);
+  const idleText = fpsIdleText(r);
   // One reading a second, checked against the frame rate (`frameSample`); raw, so a stutter isn't eased away.
   const frame = frameSample(ft, fps);
   const samples = p.window ?? 120;
@@ -30,9 +32,11 @@ export default function FramePacing(p: FramePacingProps) {
   const useFrames = p.detail === "frames" && !!frames;
   const hist = useFrames ? frames! : sampled;
   const budgets = frameBudgets(p.budgets ?? [hz, 60]);
-  // A slow frame rises, as on RTSS's own graph; the scale steps (`frameTimeTop`), so a single spike doesn't squash the line.
+  // A high frame rate sits high and a slow frame sits low: the line is the
+  // inverted frame time, and the budget lines move to their FPS height.
   const top = frameTimeTop(hist, budgets.map((b) => b.ms));
-  const graph = hist;
+  const graph = invertFrameTimes(hist, top);
+  const at = (ms: number) => sparkY(top - ms, 0, top);
   const stats = [
     ["Average", fmt(r.value("avg")), "fps"],
     ["1% low", fmt(r.value("low1")), "fps"],
@@ -48,12 +52,13 @@ export default function FramePacing(p: FramePacingProps) {
       </span>
     </div>
   );
-  // The dashed budget lines on the graph's own scale (`sparkY`): a frame above one missed that rate.
+  // The dashed budget lines on the graph's own scale (`sparkY`): a frame
+  // above one missed that rate. The inverted axis puts a high FPS near the top.
   const lines = () =>
-    budgets.map((b) => <ThresholdLine key={b.hz} at={sparkY(b.ms, 0, top)} />);
+    budgets.map((b) => <ThresholdLine key={b.hz} at={at(b.ms)} />);
   // Their labels on the y axis beside the graph, level with each line, so the line never runs through them.
   const yTicks = budgets.map((b) => ({
-    at: sparkY(b.ms, 0, top),
+    at: at(b.ms),
     label: (
       <>
         {fmt(b.hz)} fps
@@ -70,10 +75,10 @@ export default function FramePacing(p: FramePacingProps) {
       icon="timeline"
       compact={(box) =>
         box.shape === "tile" || box.shape === "column"
-          ? { label: "Frame time", value: idle ? "—" : frame, d: 1, unit: idle ? "" : "ms", sub: idle ? "No game running" : `${fmt(fps)} fps`, idle: idle ? "No game running" : undefined, hist: idle ? undefined : graph, min: 0, max: top, kind: idle ? "value" : "spark" }
+          ? { label: "Frame time", value: idle ? "—" : frame, d: 1, unit: idle ? "" : "ms", sub: idle ? idleText : `${fmt(fps)} fps`, idle: idle ? idleText : undefined, hist: idle ? undefined : graph, min: 0, max: top, kind: idle ? "value" : "spark" }
           : undefined
       }
-      studio={{ label: "Frame pacing", live: !idle, value: idle ? "—" : frame, d: 1, unit: idle ? "" : "ms", sub: idle ? "No game running" : `${fmt(fps)} fps · 1% ${fmt(r.value("low1"))}`, hist: idle ? undefined : graph, min: 0, max: top }}
+      studio={{ label: "Frame pacing", live: !idle, value: idle ? "—" : frame, d: 1, unit: idle ? "" : "ms", sub: idle ? idleText : `${fmt(fps)} fps · 1% ${fmt(r.value("low1"))}`, hist: idle ? undefined : graph, min: 0, max: top }}
     >
       {({ w, h }) =>
         idle ? (
@@ -83,9 +88,9 @@ export default function FramePacing(p: FramePacingProps) {
                 <path d="M2 30 H118" fill="none" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.5" strokeDasharray="3 4" />
               </svg>
             )}
-            <b className="text-sm font-semibold">No game running</b>
-            {h > 140 && <p className="m-0 max-w-[34ch] text-body text-[color:var(--w-muted)]">RivaTuner has nothing to capture. FPS and frame time show here when a game starts.</p>}
-            {h > 180 && (
+            <b className="text-sm font-semibold">{idleText}</b>
+            {h > 140 && <p className="m-0 max-w-[34ch] text-body text-[color:var(--w-muted)]">{r.ambiguous ? FPS_PICK_DETAIL : "RivaTuner has nothing to capture. FPS and frame time show here when a game starts."}</p>}
+            {h > 180 && !r.ambiguous && (
               <span className="text-micro text-[color:var(--w-faint)]">
                 {r.text("gpuName")} · {r.text("resolution")} · {fmt(hz)} Hz
               </span>
