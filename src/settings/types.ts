@@ -244,6 +244,8 @@ export interface TouchPanelState {
   name: string;
   is_virtual: boolean;
   status: TouchStatus | null;
+  /** Wall-clock ms when it lost its touchscreen; null while connected or before it ever connected. */
+  lost_ms: number | null;
 }
 
 /** Settings › Touch: touch.json, the config in effect and the running panels (`touch_view`). */

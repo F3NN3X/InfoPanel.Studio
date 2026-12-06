@@ -66,6 +66,13 @@ export function linkPin(display: Pick<ControlDisplay, "screen" | "shows"> | unde
   return display.shows;
 }
 
+/** When a panel lost its touchscreen, in the viewer's words: the time today, else the date and time. */
+export function lostAtText(lostMs: number, now: Date = new Date()): string {
+  const at = new Date(lostMs);
+  const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return at.toDateString() === now.toDateString() ? time : `${at.toLocaleDateString()} ${time}`;
+}
+
 /** A monitor's Windows name without its device prefix: `\\.\DISPLAY4` → `DISPLAY4`. */
 export const monitorLabel = (name: string): string => name.replace(/^\\\\\.\\/, "");
 
@@ -73,7 +80,12 @@ export const monitorLabel = (name: string): string => name.replace(/^\\\\\.\\/, 
  * Settings › Touch's one line for a panel: where it stands in plain words, given whether a kiosk shows it now. The
  * device's own trouble (an error, a missing touchscreen) is said by `statusText` as the kiosk's status strip says it.
  */
-export function panelLine(state: PanelState, entry: Pick<TouchPanelEntry, "name" | "monitor">, kioskOnline: boolean): string {
+export function panelLine(
+  state: PanelState,
+  entry: Pick<TouchPanelEntry, "name" | "monitor">,
+  kioskOnline: boolean,
+  lostAt?: string,
+): string {
   const on = entry.monitor?.name ? monitorLabel(entry.monitor.name) : "its display";
   switch (state) {
     case "ready":
@@ -83,7 +95,8 @@ export function panelLine(state: PanelState, entry: Pick<TouchPanelEntry, "name"
     case "needs-driver":
       return "Windows still owns the touchscreen: it needs the WinUSB driver";
     case "not-connected":
-      return "Its touchscreen isn't connected";
+      // A panel that was connected and dropped out: a cable or the display, not the driver.
+      return lostAt ? `Its touchscreen went missing at ${lostAt}: check the display's USB cable` : "Its touchscreen isn't connected";
     case "off":
       return "Touch panels are off";
   }

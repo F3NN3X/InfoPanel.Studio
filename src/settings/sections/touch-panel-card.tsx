@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Check, ChevronRight, Copy, Trash2 } from "lucide-react";
 import { DISPLAY_FOLLOW, postControl, type ControlDisplay } from "@/lib/control";
 import { statusText } from "@/lib/touch/kiosk";
-import { displayOfPanel, linkPin, panelKioskUrl, panelLine, panelState, type PanelState } from "@/lib/touch/panels";
+import { displayOfPanel, linkPin, lostAtText, panelKioskUrl, panelLine, panelState, type PanelState } from "@/lib/touch/panels";
 import { cn } from "@/lib/utils";
 import { useFound } from "../found";
 import { ipc } from "../ipc";
@@ -69,7 +69,9 @@ export function PanelCard({ view, entry, index, setKey, steps, screens, displays
   const [confirm, setConfirm] = useState(confirmRemove);
   useEffect(() => setConfirm(confirmRemove), [confirmRemove]);
   const found = useFound(`panel-${entry.id}`);
-  const status = view.panels.find((p) => !p.is_virtual && p.id === entry.id)?.status;
+  const running = view.panels.find((p) => !p.is_virtual && p.id === entry.id);
+  const status = running?.status;
+  const lostAt = running?.lost_ms ? lostAtText(running.lost_ms) : undefined;
   const connectedPort = status?.status === "Connected" ? status.port : null;
   const state = panelState({ enabled: view.enabled, entry, status, screens });
   const display = displayOfPanel(displays, entry);
@@ -86,7 +88,7 @@ export function PanelCard({ view, entry, index, setKey, steps, screens, displays
         <div className="flex flex-wrap items-center gap-3 px-4.5 py-3.5">
           <div className="flex min-w-40 flex-1 flex-col gap-0.75">
             <span className="text-lead font-medium">{entry.name}</span>
-            <span className={cn("text-caption", LINE_TONE[state === "ready" && !online ? "not-paired" : state])}>{panelLine(state, entry, online)}</span>
+            <span className={cn("text-caption", LINE_TONE[state === "ready" && !online ? "not-paired" : state])}>{panelLine(state, entry, online, lostAt)}</span>
             {trouble && <span className="text-caption text-s-muted">{trouble}</span>}
           </div>
           {!ready && (
