@@ -1,4 +1,4 @@
-<!-- Mirrored from themely.dev's repository, _docs/contracts/infopanel-package-api.md at 503d93ac (PR #172). Themely owns this
+<!-- Mirrored from themely.dev's repository, _docs/contracts/infopanel-package-api.md at ac0f4da5 (PR #173). Themely owns this
      document: change it there, then copy it here. The package format it refers to is this repository's docs/package-format.md. -->
 
 # Themely ↔ InfoPanel Studio: the package API contract
@@ -236,8 +236,9 @@ The shape is InfoPanel Studio's catalog schema 1:
 }
 ```
 
-- **What is listed.** Packages whose Themely product is published and not archived, plus any
-  package with a pulled version, whatever happened to its product since. Such an entry has
+- **What is listed.** Widgets and themes whose Themely product is published and not archived, plus
+  any widget or theme with a pulled version, whatever happened to its product since. Rust Panel
+  plugins are never listed (see Plugins below). Such an entry has
   `versions: []` and `latest: ""`, so the app keeps disabling the pulled versions. `versions`
   holds every signed, unpulled version whose file is kept, newest first. `latest` is the first of
   them, or `""` when every version is pulled. `minAppVersion` may be `null`.
@@ -263,12 +264,12 @@ The shape is InfoPanel Studio's catalog schema 1:
 - **Unknown fields.** Within schema 1, the app ignores fields it doesn't know, so Themely may add
   display fields. A field the app must act on needs schema 2.
 - **No catalog yet.** `503 unavailable` while signing isn't set up.
-- **Plugins.** `kind` may be `plugin`, with an id `<author>.<publisher>.<name>`. **Known issue
-  (2026-12-06):** InfoPanel Studio's parser (`ips-package/src/catalog.rs`) refuses the whole catalog
-  when one listing's kind is not `widget` or `theme`, and Themely does not filter plugins out. No
-  plugin product is published today, so the catalog holds none; publishing one would stop every
-  InfoPanel Studio from accepting the catalog. Until that is fixed on one side, keep plugin products
-  unpublished.
+- **Plugins.** The catalog is InfoPanel Studio's and never lists a Rust Panel plugin (kind
+  `plugin`), published or pulled (since 0.62.1). InfoPanel Studio's parser
+  (`ips-package/src/catalog.rs`) refused the whole catalog when one listing's kind was not `widget`
+  or `theme`, and installed copies keep that parser, so Themely keeps plugins out regardless of what
+  newer app releases accept. A plugin is reached by version through `/packages/{id}/{version}.zip`
+  and its `themely.json`; a pulled plugin version is still named in the revoke list.
 
 ## The revoke list
 
@@ -374,10 +375,9 @@ matched on title or id. It is display data.
 | `infopanel-studio` | `download` (the default) | `thm_app_…`, a year |
 | `rust-panel` | `publish` | `thm_pub_…` |
 
-A client that asks for another scope gets `400 invalid_scope`. **Known issue (2026-12-06):** an
-unknown `client_id` also gets `400 invalid_scope`, because the scope check runs first; the
-`401 invalid_client` below is what the endpoint should answer (`tests/integration/packages-api.test.ts`
-› "refuses an unknown client and grant" fails on this). The approval page names the app and what its token can do. The example below
+An unknown `client_id` gets `401 invalid_client`, whatever scope it asks for (before 0.62.1 it
+got `400 invalid_scope`). A known client that asks for another client's scope gets
+`400 invalid_scope`. The approval page names the app and what its token can do. The example below
 is InfoPanel Studio's:
 
 ```
@@ -557,9 +557,10 @@ format change was needed. What the app still needs to do:
    `keys.json` over `"themely signing keys 1\n"` + its bytes, keep the highest `sequence` seen, and
    trust its keys minus `revoked`. Until this ships, Themely cannot rotate ACE without breaking the
    marketplace for every installed InfoPanel Studio.
-2. **Accept or skip `kind: "plugin"` listings in the catalog.** Today one plugin listing makes
-   `ips-package`'s catalog parser refuse the whole catalog. Skipping listings of an unknown kind
-   (within schema 1) is enough.
+2. **Skip listings of an unknown kind in the catalog.** Themely never lists plugins (since 0.62.1),
+   but `ips-package`'s catalog parser still refuses the whole catalog when one listing's kind is not
+   `widget` or `theme`. Skipping an unknown kind within schema 1 keeps a future kind from breaking
+   the app.
 3. **Turn on the revoke-list fetch.** `pack_revocation::URL` already points at
    `https://themely.dev/api/v1/revoked.json`. It stays off until the key is pinned.
 4. **Device sign-in.** Use `client_id=infopanel-studio`, keep only the `download` token, and send it
