@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { repoRoot } from "../setup/repo-root.mjs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { listenOnGoodPort, startServer } from "./harness.mjs";
+import { isolatedEnv, listenOnGoodPort, startServer } from "./harness.mjs";
 
 const root = repoRoot;
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
@@ -19,6 +19,18 @@ function isolatedHome(dataDir) {
 }
 
 const start = (env) => startServer({ ...isolatedHome(env.DASHBOARD_DATA_DIR), ...env });
+
+describe("the harness", () => {
+  it("never gives a server under test the user's own data or key file", () => {
+    const local = path.join(os.tmpdir(), "local-app-data");
+    expect(() => isolatedEnv({}, local)).toThrow(/DASHBOARD_DATA_DIR/);
+    expect(() => isolatedEnv({ DASHBOARD_DATA_DIR: path.join(local, "InfoPanel", "Dashboard") }, local)).toThrow(/own dashboard data/);
+    expect(() => isolatedEnv({ DASHBOARD_DATA_DIR: path.join(local, "InfoPanel", "Dashboard", "sub") }, local)).toThrow(/own dashboard data/);
+    const data = path.join(os.tmpdir(), "ipd-x", "data");
+    expect(isolatedEnv({ DASHBOARD_DATA_DIR: data }, local)).toEqual({ DASHBOARD_DATA_DIR: data, INFOPANEL_STUDIO_CONFIG_DIR: path.join(data, "config") });
+    expect(isolatedEnv({ DASHBOARD_DATA_DIR: data, INFOPANEL_STUDIO_CONFIG_DIR: "c" }, local).INFOPANEL_STUDIO_CONFIG_DIR).toBe("c");
+  });
+});
 
 describe("server", () => {
   let dir, plain, debug, upstream, upstreamPort;
