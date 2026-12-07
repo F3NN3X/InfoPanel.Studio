@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import path from "node:path";
 import { serverCommand } from "../../tools/perf/server-command.mjs";
 
 // Shared by the HTTP suite: start ips-server on a port the OS picks (PORT=0, read back from its start line) and stop it
@@ -19,9 +20,23 @@ export async function listenOnGoodPort(httpServer) {
   }
 }
 
+/**
+ * The environment a server under test gets: never the user's own data. It needs its own DASHBOARD_DATA_DIR (unset, the server
+ * opens the installed app's dashboard), and its key file goes beside that folder unless the test names another
+ * (INFOPANEL_STUDIO_CONFIG_DIR unset, the server reads and writes the user's real agent hook key).
+ */
+export function isolatedEnv(env, localAppData = process.env.LOCALAPPDATA) {
+  const data = env.DASHBOARD_DATA_DIR;
+  if (!data) throw new Error("startServer needs DASHBOARD_DATA_DIR: unset, the server opens the user's own dashboard data");
+  const live = localAppData && path.resolve(localAppData, "InfoPanel", "Dashboard").toLowerCase();
+  const resolved = path.resolve(data).toLowerCase();
+  if (live && (resolved === live || resolved.startsWith(live + path.sep))) throw new Error(`startServer refuses the user's own dashboard data: ${data}`);
+  return { INFOPANEL_STUDIO_CONFIG_DIR: path.join(data, "config"), ...env };
+}
+
 function launch(env) {
   const server = serverCommand();
-  const child = spawn(server.cmd, server.args, { env: { ...process.env, ...env, PORT: "0", HOST: "127.0.0.1" }, windowsHide: true });
+  const child = spawn(server.cmd, server.args, { env: { ...process.env, ...isolatedEnv(env), PORT: "0", HOST: "127.0.0.1" }, windowsHide: true });
   let out = "";
   const exited = new Promise((done) => (child.exitCode !== null ? done() : child.once("exit", done)));
   child.stdout.on("data", (c) => (out += c));
