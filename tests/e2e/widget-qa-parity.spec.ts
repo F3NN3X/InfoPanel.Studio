@@ -1,5 +1,5 @@
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
-import { expect, test } from "./fixtures";
+import { expect, mountAll, test } from "./fixtures";
 
 // The QA page is the testing and reference page for every widget, so every widget on it draws content from the fixture
 // data (and the demo streams and settings): a frame with nothing in it, or an empty state (`Empty`, marked
@@ -16,7 +16,7 @@ test.afterAll(() => qa.stop());
 test("every widget on the QA page draws content on fixture data", async ({ page }) => {
   await page.goto(`${qa.base}/?widget-qa&eager=1&spans=2x2,4x4`);
   await page.waitForSelector("figure[data-qa-module] [data-qa-box] *");
-  await page.evaluate(() => window.__qaMountAll?.());
+  await mountAll(page);
   const sections = await page.$$eval("section[id]", (all) => all.map((s) => s.id));
   const frames = await page.$$eval("figure[data-qa-module]", (figs) =>
     figs.map((f) => {

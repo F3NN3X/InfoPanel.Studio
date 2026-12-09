@@ -1,7 +1,7 @@
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
 import { PACK_STYLES } from "../fixtures/packs/sample/styles.mjs";
 import { measurePack, readMaskImages, renderRefusals } from "../../src/looks/pack-render-measures";
-import { expect, installSamplePack, test } from "./fixtures";
+import { expect, installSamplePack, mountAll, test } from "./fixtures";
 
 // The shape measures of the render check: what a pack's clip-path, mask-image and ::before/::after do to the text and the card, read from
 // what the browser drew. The sheet goes straight into the page as a `<style data-pack>` (the attribute the bare twin switches off), so
@@ -32,7 +32,7 @@ async function judge(page: import("@playwright/test").Page, sheets: Record<strin
   const settings = encodeURIComponent(JSON.stringify(PACK_STYLES.term));
   await page.goto(`${qa.base}/?widget-qa&eager=1&spans=1x1,2x2,4x4&settings=${settings}`);
   await page.waitForFunction(() => window.__qaMountAll);
-  await page.evaluate(() => window.__qaMountAll?.());
+  await mountAll(page);
   await expect(page.locator(`${CARD}`).first()).toBeAttached({ timeout: 10_000 });
   if (base) await page.addStyleTag({ content: base });
   const out: Record<string, string[]> = {};

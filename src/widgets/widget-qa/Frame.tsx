@@ -66,11 +66,15 @@ export function forceMountAll() {
   listeners.forEach((fn) => fn());
 }
 
+/** How many 250 ms samples `mountAllSettled` takes at most: 30 s. */
+const SETTLE_SAMPLES = 120;
+
 /**
  * Mounts every frame and waits for the page to settle: the element count and the number of fetched files (a lazy chunk, a pack's
  * parts) unchanged over 0.75 s of samples. Lazy chunks and ResizeObserver re-renders land at load-dependent times, so a fixed
  * wait let a slow run read a half-built frame (ledger L50, L60). Text is left out: the demo streams keep changing it and would
- * never settle. Bounded at 6 s; a cap that is reached is logged and returned as false.
+ * never settle. Bounded at 30 s (a full page settles in about 5 s; 6 s, the cap before, was reached on a loaded runner and the
+ * measures after it read a page still mounting); a cap that is reached is logged and returned as false.
  */
 export async function mountAllSettled(): Promise<boolean> {
   flushSync(forceMountAll);
@@ -79,13 +83,13 @@ export async function mountAllSettled(): Promise<boolean> {
   performance.setResourceTimingBufferSize(5000);
   let last = -1;
   let still = 0;
-  for (let i = 0; i < 24 && still < 3; i++) {
+  for (let i = 0; i < SETTLE_SAMPLES && still < 3; i++) {
     await new Promise((r) => setTimeout(r, 250));
     const now = document.body.getElementsByTagName("*").length + performance.getEntriesByType("resource").length / 1e4;
     still = now === last ? still + 1 : 0;
     last = now;
   }
-  if (still < 3) console.warn("__qaMountAll: the page did not settle within 6 s");
+  if (still < 3) console.warn(`__qaMountAll: the page did not settle within ${(SETTLE_SAMPLES * 250) / 1000} s`);
   return still >= 3;
 }
 

@@ -1,5 +1,5 @@
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
-import { expect, installSamplePack, test } from "./fixtures";
+import { expect, installSamplePack, mountAll, test } from "./fixtures";
 
 // The theme-adoption check (src/widgets/widget-qa/adoption.ts) on the Widget QA page under Cyberspec Crimson, worn as a screen
 // wears it: the page rail's items are chrome (no pack frame, band, tab or card edge on a slot widget, the device status included),
@@ -24,7 +24,7 @@ test("the page rail's items wear no pack frame or card edge, and every slot kind
   // no widget frame fits a 9x9 span's placeholder: the page draws the surfaces, the views and the layouts
   await page.goto(`${qa.base}/?widget-qa&${WORN}&spans=9x9&eager=1`);
   await page.waitForFunction(() => window.__qaMountAll && window.__qaAdoption);
-  await page.evaluate(() => window.__qaMountAll!());
+  await mountAll(page);
   const rail = page.locator('[data-qa-surface="rail"]');
   await expect(rail.locator('[data-wp-tier][data-look="cyberspec"]').first()).toBeAttached({ timeout: 15_000 });
   await expect(rail.locator('[data-rail-slot^="widget:DeviceBatteries"]').first()).toBeAttached();
@@ -39,7 +39,7 @@ test("the mixers draw in the Look's colours and fonts under a pack", async ({ pa
   test.setTimeout(90_000);
   await page.goto(`${qa.base}/?widget-qa&${WORN}&module=StreamMixer,VolumeMixer,WaveLink&spans=2x2,4x2&eager=1`);
   await page.waitForFunction(() => window.__qaMountAll && window.__qaAdoption);
-  await page.evaluate(() => window.__qaMountAll!());
+  await mountAll(page);
   await expect(page.locator('[data-wp-tier][data-look="cyberspec"]').first()).toBeAttached({ timeout: 15_000 });
   // the frames check themselves once they settle; the report reads them all again
   await page.waitForTimeout(2000);
@@ -57,7 +57,7 @@ test("a label cut to keep its box (a ring's, at opacity 0) is not drawn, so it i
   // the theme audit read the GPU rings' hidden "VRAM" at 1.00:1 under every Look
   await page.goto(`${qa.base}/?widget-qa&look=ink&module=GpuRings&spans=1x2&eager=1`);
   await page.waitForFunction(() => window.__qaMountAll && window.__qaAdoption);
-  await page.evaluate(() => window.__qaMountAll!());
+  await mountAll(page);
   await expect(page.locator("span.truncate.opacity-0").first()).toBeAttached({ timeout: 15_000 });
   await page.waitForTimeout(1000);
   expect(flagsOf(await report(page), (f) => f.startsWith("GpuRings")).filter((f) => f.includes(" contrast "))).toEqual([]);
@@ -68,7 +68,7 @@ test("an inactive control's text is not held to contrast (WCAG 1.4.3 leaves it o
   // the OBS buttons with OBS not connected: faded, nothing to press (the theme audit read them at 3.1:1 on the Paper palette)
   await page.goto(`${qa.base}/?widget-qa&theme=paper&surface=theme&module=ObsButton&spans=1x1,2x1&eager=1`);
   await page.waitForFunction(() => window.__qaMountAll && window.__qaAdoption);
-  await page.evaluate(() => window.__qaMountAll!());
+  await mountAll(page);
   await expect(page.locator("button:disabled").first()).toBeAttached({ timeout: 15_000 });
   await page.waitForTimeout(1000);
   expect(flagsOf(await report(page), (f) => f.startsWith("ObsButton")).filter((f) => f.includes(" contrast "))).toEqual([]);
@@ -79,7 +79,7 @@ test("an alert is page chrome: under a skin it draws in the screen's palette, wh
   // the theme audit flagged the alerts' age and text (the screen's muted ink) under every skin
   await page.goto(`${qa.base}/?widget-qa&look=ink&spans=9x9&eager=1`);
   await page.waitForFunction(() => window.__qaMountAll && window.__qaAdoption);
-  await page.evaluate(() => window.__qaMountAll!());
+  await mountAll(page);
   await expect(page.locator('[data-qa-surface="alerts"] [data-part="alert"]').first()).toBeAttached({ timeout: 15_000 });
   const alerts = await report(page, "surface:alerts");
   expect(alerts.length).toBeGreaterThan(0);

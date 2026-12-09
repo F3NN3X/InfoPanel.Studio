@@ -1,5 +1,5 @@
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
-import { expect, installSamplePack, test } from "./fixtures";
+import { expect, installSamplePack, mountAll, test } from "./fixtures";
 
 // The token contract under a pack (docs/theming.md): every built-in widget on the Widget QA page, wearing a light pack (Anime) and a
 // dark pack (Cyberspec) at the screen level as a kiosk does (`look=`, resolved per widget by the kiosk's own parts). Read from computed
@@ -86,7 +86,7 @@ for (const pack of PACKS) {
     await page.setViewportSize({ width: 1600, height: 1000 });
     await page.goto(`${qa.base}/?widget-qa&eager=1&data=fixtures&spans=2x2,4x4&look=${pack.id}`);
     await page.waitForFunction(() => window.__qaMountAll);
-    await page.evaluate(() => window.__qaMountAll?.());
+    await mountAll(page);
     await expect(page.locator(`[data-part="card"][data-look="${pack.id}"]`).first()).toBeAttached({ timeout: 20_000 });
     const cards = await page.evaluate(readCards);
     expect(cards.length).toBeGreaterThan(50);
@@ -112,7 +112,7 @@ test("a screen that kept the theme card from before its Look wears the Look's ca
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto(`${qa.base}/?widget-qa&eager=1&data=fixtures&spans=4x4&module=CpuMonitor,NetworkThroughput,FpsMonitor,WaveLink,Calendar,Weather&look=f3nn3x-anime&settings=${settings}`);
   await page.waitForFunction(() => window.__qaMountAll);
-  await page.evaluate(() => window.__qaMountAll?.());
+  await mountAll(page);
   await expect(page.locator('[data-part="card"][data-look="f3nn3x-anime"]').first()).toBeAttached({ timeout: 20_000 });
   const cards = await page.evaluate(readCards);
   expect(cards.length).toBeGreaterThan(0);

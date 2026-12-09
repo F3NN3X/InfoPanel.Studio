@@ -189,8 +189,8 @@ test("the summary counts the frames, and its theme flags count and the widget ro
   // the filter chips moved from the row under the bar into the widget list (widget-qa-list.spec.ts)
   await list(page).getByRole("button", { name: "Notes", exact: true }).click();
   await expect(page).toHaveURL(param("noted", "1"));
-  // with no Look worn the theme check does not run, so there is no Theme flags chip to press
-  await expect(list(page).getByRole("button", { name: "Theme flags", exact: true })).toHaveCount(0);
+  // with no Look worn the theme check still runs (contrast alone), so its chip is there
+  await expect(list(page).getByRole("button", { name: "Theme flags", exact: true })).toBeVisible();
   // the issues count is the Issues filter
   const issues = header.getByRole("button", { name: /^\d+ issues?$/ });
   await issues.click();

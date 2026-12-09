@@ -280,6 +280,22 @@ const covers = (el: Element, b: CSSStyleDeclaration): boolean => {
  * text: a tone slab), laid over the boxes under it down to what the frame sits on (the page's background above it, else the card colour,
  * `--w-card`); a gradient or an image on the way: undefined (not read). The opacity: its own and every box's above it.
  */
+/**
+ * A card colour by the `--w-card` value an element inherits, as the browser computed it (its variables already resolved): painted once
+ * per value for the page's life. A probe put in the page makes the browser restyle it before the next read, so one probe per element
+ * read, for every frame, was most of a worn pack's check (27 s of a full page's); the value itself is read without touching the page.
+ */
+const CARD_COLOURS = new Map<string, number[]>();
+
+function paintedCard(el: Element): number[] {
+  const probe = document.createElement("span");
+  probe.style.cssText = "position:absolute;visibility:hidden;background:var(--w-card, transparent)";
+  el.append(probe);
+  const c = painted(getComputedStyle(probe).backgroundColor);
+  probe.remove();
+  return c && c[3] > 0 ? c.slice(0, 3) : [0, 0, 0];
+}
+
 function groundReader(root: Element) {
   const grounds = new Map<Element, number[] | undefined>();
   const opacities = new Map<Element, number>();
@@ -294,12 +310,10 @@ function groundReader(root: Element) {
     return cardColour(el);
   };
   const cardColour = (el: Element): number[] => {
-    const probe = document.createElement("span");
-    probe.style.cssText = "position:absolute;visibility:hidden;background:var(--w-card, transparent)";
-    el.append(probe);
-    const c = painted(getComputedStyle(probe).backgroundColor);
-    probe.remove();
-    return c && c[3] > 0 ? c.slice(0, 3) : [0, 0, 0];
+    const key = getComputedStyle(el).getPropertyValue("--w-card");
+    let c = CARD_COLOURS.get(key);
+    if (!c) CARD_COLOURS.set(key, (c = paintedCard(el)));
+    return c;
   };
   const ground = (el: Element): number[] | undefined => {
     if (grounds.has(el)) return grounds.get(el);

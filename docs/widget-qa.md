@@ -6,7 +6,7 @@ settles:
 
 - **Issues**: something that overflows, overlaps or is cut off.
 - **Empty**: the frame draws its empty state ("No data", "Pick a data source").
-- **Theme flags**: under a worn Look, colours and fonts that aren't the Look's.
+- **Theme flags**: text that doesn't read on its ground (under every Look), and under a worn Look, colours and fonts that aren't the Look's.
 
 It is the reference for what a widget looks like, and the place to work on one.
 
