@@ -299,8 +299,13 @@
       "value": 8.5,
       "unit": "ms"
     },
+    "plugins.fps-plugin.fps.frametime-history": {
+      "text": "8.5\n8.9\n8.6\n8.8\n8.4\n8.0\n8.4\n8.4\n8.7\n9.0\n8.5\n8.4\n8.3\n8.0\n8.7\n8.8\n8.7\n8.8\n8.2\n8.1\n8.4\n8.3\n8.9\n8.9\n8.4\n8.5\n8.1\n8.1\n8.7\n8.7\n8.8\n8.8\n8.1\n8.2\n8.3\n8.3\n9.0\n14.2\n8.5\n8.5\n8.0\n8.3\n8.7\n8.6\n9.0\n8.7\n8.1\n8.3\n8.2\n8.5\n9.0\n8.7\n8.7\n8.4\n8.0\n8.4\n8.5\n8.7\n9.0\n8.5\n8.3\n8.3\n8.1\n8.6\n22.8\n8.6\n8.8\n8.3\n8.0\n8.5\n8.4\n8.8\n9.0\n8.4\n8.4\n8.2\n8.1\n8.7\n8.7\n8.7\n8.8\n8.1\n8.2\n8.4\n8.4\n8.9\n8.8\n8.4\n14.2\n8.1\n8.2\n8.8\n8.6\n8.9\n8.7\n8.1\n8.3\n8.3\n8.4\n9.0\n8.7\n8.5\n8.4\n8.0\n8.4\n8.7\n8.6\n9.0\n8.5\n8.2\n8.3\n8.1\n8.6\n9.0\n8.6\n8.7\n8.3\n8.0\n8.5\n8.5",
+      "unit": "ms",
+      "name": "Frame time history"
+    },
     "plugins.fps-plugin.fps.gpu-name": {
-      "text": "Synthetic GPU 8000",
+      "text": "NVIDIA GeForce RTX 5090",
       "unit": ""
     },
     "plugins.fps-plugin.fps.resolution": {

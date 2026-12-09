@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { VectorGaugeSvg } from "@/components/infopanel/VectorGaugeSvg";
 import { STARTERS } from "@/lib/infopanel/gauges/presets";
 import { fraction, normalizeGauge, type VectorGauge } from "@/lib/infopanel/gauges/vector";
@@ -30,20 +30,37 @@ export function parseGaugeSetting(raw: unknown): VectorGauge {
   }
 }
 
-/** The label line under a gauge in a tall body, px (11px text and its gap). */
+/** The label line under a gauge in a tall body, px (11px text and its gap), until it is measured. */
 const LABEL_H = 22;
+
+/**
+ * The room the label line takes under the gauge: measured, since a roomy box scales the type up (`Widget`'s type scale) and the line
+ * grows with it; before the first measure, `LABEL_H`.
+ */
+function useLabelRoom(named: boolean) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [room, setRoom] = useState(LABEL_H);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!named || !el) return;
+    const gap = Number.parseFloat(getComputedStyle(el).marginTop) || 0;
+    setRoom(Math.ceil(el.getBoundingClientRect().height + gap));
+  });
+  return [ref, named ? room : 0] as const;
+}
 
 /** The spec's shape scaled to fit a `w` × `h` body (before it is measured: its own size, clipped); a `label` takes a line under it from 160px tall. */
 export function FittedVectorGauge({ gauge, p, id, width, height, label }: { gauge: VectorGauge; p: number; id: string; width: number; height: number; label?: string }) {
   const named = !!label && height >= 160;
-  const room = named ? height - LABEL_H : height;
+  const [labelRef, labelRoom] = useLabelRoom(named);
+  const room = height - labelRoom;
   const k = width > 0 && height > 0 ? Math.min(width / gauge.width, room / gauge.height) : 1;
   // under a pack Look the text takes the card's face; under Classic the system's, as the InfoPanel export draws it
   const font = useSkin().packLook ? "inherit" : undefined;
   return (
     <div className="flex h-full w-full flex-col items-center justify-center overflow-hidden">
       <VectorGaugeSvg gauge={gauge} p={p} id={id} width={Math.floor(gauge.width * k)} height={Math.floor(gauge.height * k)} font={font} />
-      {named && <span className="mt-1.5 max-w-full shrink-0 truncate px-4 text-center text-micro text-[color:var(--w-muted)]">{label}</span>}
+      {named && <span ref={labelRef} className="mt-1.5 max-w-full shrink-0 truncate px-4 text-center text-micro text-[color:var(--w-muted)]">{label}</span>}
     </div>
   );
 }
@@ -56,7 +73,8 @@ export function FittedVectorGauge({ gauge, p, id, width, height, label }: { gaug
 function LookRing({ g, v, width, height, label }: { g: VectorGauge; v: number; width: number; height: number; label?: string }) {
   const { min = 0, max = 100, unit = "", decimals = 0 } = g.scale ?? {};
   const named = !!label && height >= 160;
-  const side = Math.max(0, Math.min(width, (named ? height - LABEL_H : height) - 8));
+  const [labelRef, labelRoom] = useLabelRoom(named);
+  const side = Math.max(0, Math.min(width, height - labelRoom - 8));
   const known = Number.isFinite(v);
   const t = !known ? "ok" : g.fill.crit !== undefined && v >= g.fill.crit ? "crit" : g.fill.warn !== undefined && v >= g.fill.warn ? "warn" : "ok";
   return (
@@ -67,7 +85,7 @@ function LookRing({ g, v, width, height, label }: { g: VectorGauge; v: number; w
           <Metric value={known ? v : "–"} unit={(known && unit.trim()) || undefined} d={Math.max(1, decimals ?? 0)} px={Math.max(11, Math.round(side * 0.2))} t={t} align="center" />
         </Ring>
       </div>
-      {named && <span className="mt-1.5 max-w-full shrink-0 truncate px-4 text-center text-micro text-[color:var(--w-muted)]">{label}</span>}
+      {named && <span ref={labelRef} className="mt-1.5 max-w-full shrink-0 truncate px-4 text-center text-micro text-[color:var(--w-muted)]">{label}</span>}
     </div>
   );
 }

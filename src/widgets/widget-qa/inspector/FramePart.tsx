@@ -133,6 +133,11 @@ export function FramePart({ frame, now }: { frame: InspectedFrame; now: { curren
           {!read ? <Quiet>{notRead}</Quiet> : read.probed.length ? <IssueRows box={box} probed={read.probed} /> : <Quiet>None: nothing pokes out, overlaps or is cut off.</Quiet>}
         </Block>
       )}
+      {!surface && read?.empty && (
+        <Block title="Empty state">
+          <p className="text-caption text-ui-warn-text">{`It draws its empty state: "${read.empty}". On fixture data that means its demo data or demo settings miss something it reads, unless its data is set to empty.`}</p>
+        </Block>
+      )}
       <Block title="Theme flags" count={adoption ? read?.flags.length : undefined}>
         {!adoption ? <Quiet>Not checked: the theme check runs while a Look other than Classic is worn (Look in the top bar).</Quiet> : !read ? <Quiet>{notRead}</Quiet> : read.flags.length ? <FlagRows flags={read.flags} /> : <Quiet>None: everything it draws is the Look's.</Quiet>}
       </Block>

@@ -75,3 +75,26 @@ describe("text a line apart", () => {
     expect(overlaps(label, { left: 340, top: 387, right: 351, bottom: 404 })).toBe(11);
   });
 });
+
+describe("emptyState", () => {
+  it("reads the first marked empty state's text, and nothing from a frame that draws content", async () => {
+    const { emptyState } = await import("@/widgets/widget-qa/probe");
+    const box = document.createElement("div");
+    box.innerHTML = '<div><span>CPU</span><span>54%</span></div>';
+    expect(emptyState(box)).toBeUndefined();
+    box.innerHTML = '<div data-wp-empty=""><i>sports_esports</i>\n  <span>Pick a data source</span></div><div data-wp-empty="">No data</div>';
+    expect(emptyState(box)).toBe("sports_esports Pick a data source");
+    box.innerHTML = '<div data-wp-empty=""></div>';
+    expect(emptyState(box)).toBe("an empty state");
+  });
+});
+
+describe("emptyState of a frame that draws nothing", () => {
+  it("names a mounted frame with nothing in it, and leaves a frame that has not mounted yet", async () => {
+    const { emptyState, NOTHING } = await import("@/widgets/widget-qa/probe");
+    const box = document.createElement("div");
+    expect(emptyState(box)).toBeUndefined();
+    box.setAttribute("data-qa-mounted", "");
+    expect(emptyState(box)).toBe(NOTHING);
+  });
+});

@@ -7,7 +7,7 @@ import { wavelinkAudio } from "../__fixtures__/wavelink";
 
 /**
  * Demo streams for `?widget-qa` on fixture data (the default): the streaming widgets read OBS, chat, audio, the
- * coding agents and the Stream Deck from the server's event streams, so the page answers those URLs itself (6 OBS
+ * coding agents, the calendar and the Stream Deck from the server's event streams, so the page answers those URLs itself (6 OBS
  * scenes, 40 chat lines on both platforms, 6 mixer channels, three agent sessions with plan use and two weeks of tokens,
  * a 5x3 Stream Deck "demo" with titles and no icons: the icon route has no deck behind it here) and leaves every other
  * stream to the real EventSource. Dev-only, like the rest of `widget-qa`.
@@ -75,11 +75,32 @@ const agents = () => {
   };
 };
 
+const HOUR = 3_600_000;
+/** Today's calendar around now: one meeting done, one on now, three ahead (one with a place) and an all-day event. */
+const calendar = () => {
+  const now = Date.now();
+  const at = (h: number) => Math.round((now + h * HOUR) / 900_000) * 900_000;
+  const day = new Date(now).setHours(0, 0, 0, 0);
+  const event = (id: string, title: string, start: number, end: number, more: { allDay?: true; location?: string } = {}) => ({ id, title: L(title), start, end, ...more });
+  return {
+    configured: true,
+    events: [
+      event("e1", "Stand-up", at(-2.5), at(-2.25)),
+      event("e2", "Design review", at(-0.5), at(0.5), { location: "Room 4" }),
+      event("e3", "Lunch with Ola", at(1.25), at(2)),
+      event("e4", "Stream: ranked night", at(4), at(6.5)),
+      event("e5", "Gym", at(7), at(8)),
+      event("e6", "Release day", day, day + 24 * HOUR, { allDay: true }),
+    ],
+  };
+};
+
 const extras = () => ({
   obs: { configured: true, connected: true, streaming: true, recording: false, scenes: scenes(), currentScene: "scene-1", uptime: 5196, kbps: 6000, fps: 60, mic: { name: "Mic/Aux", muted: false, level: 40 }, replay: { active: true }, inputs: ["Mic/Aux"] },
   twitch: { configured: true, signedIn: true, login: "demo", channel: "demo", connected: true, live: true, viewers: 1243 },
   youtube: { clientConfigured: true, signedIn: true, channel: "Demo", live: true, viewers: 312, connected: true },
   agents: agents(),
+  calendar: calendar(),
 });
 
 const device = (id: string, name: string, volume: number, muted = false, def = false) => ({ id, name: L(name), volume, muted, default: def });

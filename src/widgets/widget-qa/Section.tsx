@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 import { migratePlacementV19 } from "@/lib/settings-migrate.v19";
 import { LAYOUT_KEY } from "../layouts";
 import { checkAdoption, type CheckOptions, type Flag } from "./adoption";
@@ -11,9 +11,9 @@ import { Frame } from "./Frame";
 import { FrameMenu } from "./FrameMenu";
 import { forgetRead, readFrame } from "./inspector/reads";
 import { noteStatus, noteText, useWidgetNotes } from "./notes";
-import { frameId } from "./params";
-import { framePlan, layoutPlans, placement, spanSize, viewPlans } from "./plan";
-import { probeElements, type Issue } from "./probe";
+import { frameId, parseFree, spanOf, type WidgetData } from "./params";
+import { framePlan, gallerySpan, layoutPlans, placement, spanSize, viewPlans } from "./plan";
+import { emptyState, probeElements, type Issue } from "./probe";
 import { SectionHead } from "./SectionHead";
 import { getSelection, select, subscribe } from "./selection";
 import { forgetFrame, tallyFrame } from "./tally";
@@ -43,6 +43,8 @@ export interface View {
   claude?: (id: string) => Promise<string>;
   /** The page's own chrome around the frames; unset (the render check's page): the frames alone, as before. */
   chrome?: SectionChrome;
+  /** A widget's own settings (over `settings`) and data (`ws=`, `wdata=`); unset: none, the page's for every widget. */
+  own?: (id: string) => { settings: ModuleSettings; data: WidgetData };
 }
 
 /**
@@ -56,6 +58,9 @@ export interface SectionChrome {
   /** The focused widget (`focus=`), "" for none. */
   focus: string;
   onFocus: (id: string) => void;
+  /** Focus mode's free-size frame, `<w>x<h>` px (`free=`), "" for none; `onFree` sets it ("" removes it). */
+  free: string;
+  onFree: (size: string) => void;
 }
 
 // What the adoption check found per frame (by frame id), for the "flagged only" filter; a frame not read yet is not in it.
@@ -90,6 +95,10 @@ function GridOverlay({ c, r, cell, gap }: { c: number; r: number; cell: number; 
 // the studio's), which the QA page must not grow.
 const RING = { inset: -6 };
 const FLAG_CORNER = { top: -10, right: -10, borderTop: "10px solid var(--color-amber-400)", borderLeft: "10px solid transparent" };
+/** The grey "empty" badge beside a caption. */
+const EMPTY_BADGE = { background: "rgb(113 113 122 / 0.25)", color: "#d4d4d8" };
+/** The free frame's corner handle: two accent edges, just outside the box. */
+const HANDLE = { right: -10, bottom: -10, borderStyle: "solid", borderWidth: "0 2px 2px 0" };
 
 /**
  * The selected frame's ring, outside its box. Its own component, so a selection re-renders the ring and never the frame (a frame's
@@ -117,7 +126,7 @@ function FrameNote({ module, frameKey, w }: { module: string; frameKey: string; 
 
 interface FigureProps {
   mod: DashboardModule;
-  /** The frame's key: its span (`2x1`) or view (`view:gauge`), as notes and references name it. */
+  /** The frame's key: its span (`2x1`), view (`view:gauge`), layout or `free`, as notes and references name it. */
   frameKey: string;
   c: number;
   r: number;
@@ -126,6 +135,45 @@ interface FigureProps {
   caption: string;
   /** What the frame is to the probes and sweeps. */
   attrs: Record<string, string>;
+  /** The widget's own data (`wdata=`). */
+  data?: WidgetData;
+  /** The zone's size in px, in place of the span's (the free frame). */
+  px?: [number, number];
+  /** Draws a corner handle that resizes the zone: `done` once the drag ends (the free frame). */
+  onResize?: (w: number, h: number, done: boolean) => void;
+}
+
+/** The free frame's corner: drag it to resize the zone (Shift snaps to the grid's cells); the size lands in the URL on release. */
+function ResizeHandle({ w, h, snap, onResize }: { w: number; h: number; snap: (px: number) => number; onResize: (w: number, h: number, done: boolean) => void }) {
+  const from = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+  const size = (e: ReactPointerEvent, f: NonNullable<typeof from.current>): [number, number] => {
+    const at = (v: number) => Math.min(2000, Math.max(40, Math.round(v)));
+    const [nw, nh] = [at(f.w + e.clientX - f.x), at(f.h + e.clientY - f.y)];
+    return e.shiftKey ? [snap(nw), snap(nh)] : [nw, nh];
+  };
+  return (
+    <div
+      data-qa-ui=""
+      role="separator"
+      aria-label="Resize the free frame"
+      title="Drag to resize (Shift snaps to the grid's cells)"
+      className="absolute z-30 h-4 w-4 cursor-nwse-resize rounded-sm border-ui-accent"
+      style={HANDLE}
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        from.current = { x: e.clientX, y: e.clientY, w, h };
+      }}
+      onPointerMove={(e) => from.current && onResize(...size(e, from.current), false)}
+      onPointerUp={(e) => {
+        if (!from.current) return;
+        onResize(...size(e, from.current), true);
+        from.current = null;
+      }}
+    />
+  );
 }
 
 /**
@@ -134,12 +182,13 @@ interface FigureProps {
  * (the `__qaOverflow` probe, run on this frame alone); a note from `notes.json` shows under it. On the render check's page (no chrome)
  * the caption copies the reference, as before.
  */
-function Figure({ mod, frameKey, c, r, settings, view, caption, attrs }: FigureProps) {
+function Figure({ mod, frameKey, c, r, settings, view, caption, attrs, data, px, onResize }: FigureProps) {
   const [issues, setIssues] = useState<Issue[]>([]);
   const [flags, setFlags] = useState<Flag[]>([]);
+  const [empty, setEmpty] = useState<string>();
   const [copied, setCopied] = useState("");
-  const w = spanSize(c, view.cell, view.gap);
-  const h = spanSize(r, view.cell, view.gap);
+  const w = px?.[0] ?? spanSize(c, view.cell, view.gap);
+  const h = px?.[1] ?? spanSize(r, view.cell, view.gap);
   const id = frameId(mod.id, frameKey);
   const chrome = view.chrome;
   // The page renders after load, so CSS :target never matches; a copied frame link outlines its frame by the hash itself.
@@ -158,14 +207,16 @@ function Figure({ mod, frameKey, c, r, settings, view, caption, attrs }: FigureP
   return (
     <figure id={id} {...attrs} className={`m-0 flex scroll-mt-40 flex-col gap-1 rounded ${targeted ? "outline outline-2 outline-offset-4 outline-sky-400" : ""}`}>
       <div className={`relative rounded ${issues.length ? "outline outline-1 outline-offset-2 outline-red-500/70" : ""}`} onClick={chrome ? () => select(id) : undefined}>
-        <Frame p={{ ...migratePlacementV19(placement(mod.id, c, r, withDemo(mod.id, settings, view.live))), id: `qa-${mod.id}-${attrs["data-qa-view"] ?? ""}${c}x${r}` }} w={w} h={h} live={view.live} eager={view.eager} appearance={view.appearance} onSettled={(box) => {
+        <Frame p={{ ...migratePlacementV19(placement(mod.id, c, r, data === "empty" ? settings : withDemo(mod.id, settings, view.live && !data))), id: `qa-${mod.id}-${attrs["data-qa-view"] ?? ""}${c}x${r}` }} w={w} h={h} live={view.live} eager={view.eager} appearance={view.appearance} data={data} onSettled={(box) => {
           const probed = probeElements(box);
           const list = probed.map((p) => p.issue);
           setIssues(list);
+          const blank = emptyState(box);
+          setEmpty(blank);
           const out = view.adoption ? checkAdoption(box, view.adoption) : [];
           // the top bar's summary counts (`tally.ts`) and the inspector's lists (`inspector/reads.ts`), outside the frames' render path
           tallyFrame(id, list.length, out.length);
-          if (chrome) readFrame(id, { probed, flags: out });
+          if (chrome) readFrame(id, { probed, flags: out, ...(blank ? { empty: blank } : {}) });
           if (!view.adoption) return;
           setFlags(out);
           report(id, out.length);
@@ -174,6 +225,7 @@ function Figure({ mod, frameKey, c, r, settings, view, caption, attrs }: FigureP
         {chrome && view.adoption && flags.length > 0 && <span data-qa-ui="" aria-hidden className="pointer-events-none absolute z-20 h-0 w-0" style={FLAG_CORNER} />}
         {chrome && <SelectedRing id={id} />}
         {chrome && <FrameMenu name={`${mod.id} ${frameKey}`} reference={() => view.frameRef(mod.id, frameKey)} claude={view.claude ? () => view.claude!(id) : undefined} onInspect={() => select(id)} />}
+        {chrome && onResize && <ResizeHandle w={w} h={h} snap={(v) => spanSize(spanOf(v, view.cell, view.gap), view.cell, view.gap)} onResize={onResize} />}
       </div>
       <figcaption className="flex items-center gap-2 font-mono text-nano">
         <button
@@ -189,6 +241,11 @@ function Figure({ mod, frameKey, c, r, settings, view, caption, attrs }: FigureP
         {issues.length > 0 && (
           <span title={issues.map((x) => `${x.kind} ${x.dx}/${x.dy}  ${x.selector}`).join("\n")} className="rounded bg-red-500/20 px-1 text-red-400">
             {issues.length} {issues.length === 1 ? "issue" : "issues"}
+          </span>
+        )}
+        {empty && (
+          <span data-qa-empty="" title={`It draws its empty state: ${empty}`} className="rounded px-1" style={EMPTY_BADGE}>
+            empty
           </span>
         )}
         {view.adoption && flags.length > 0 && (
@@ -213,6 +270,13 @@ export function WidgetSection({ mod, view }: { mod: DashboardModule; view: View 
   const chrome = view.chrome;
   const focused = !!chrome && chrome.focus === mod.id;
   const [step, setStep] = useState("");
+  // the widget's own settings over the page's, and its own data (`ws=`, `wdata=`)
+  const own = view.own?.(mod.id);
+  const base = own && Object.keys(own.settings).length ? { ...view.settings, ...own.settings } : view.settings;
+  const data = own?.data || undefined;
+  // the free frame (focus mode): its size from the URL, and the size it is dragged to until the drag ends
+  const [dragged, setDragged] = useState<[number, number]>();
+  const free = focused ? (dragged ?? parseFree(chrome.free)) : undefined;
   useSyncExternalStore(watch, () => version);
   const hidden = !!view.flagged && clean(mod.id);
   const plan = framePlan(mod, view.spans);
@@ -232,6 +296,12 @@ export function WidgetSection({ mod, view }: { mod: DashboardModule; view: View 
             setStep(s);
             if (s) select(frameId(mod.id, s));
           }}
+          free={chrome.free}
+          onFree={(on) => {
+            const [c, r] = gallerySpan(mod, [2, 2]);
+            chrome.onFree(on ? `${spanSize(c, view.cell, view.gap)}x${spanSize(r, view.cell, view.gap)}` : "");
+            if (on) select(frameId(mod.id, "free"));
+          }}
         />
       )}
       <div className="flex min-w-0 max-w-full flex-col gap-4">
@@ -245,10 +315,32 @@ export function WidgetSection({ mod, view }: { mod: DashboardModule; view: View 
                 <span className="font-mono text-nano">{`${c}x${r}`}</span>
               </div>
             ) : (
-              <Figure key={`${c}x${r}`} mod={mod} frameKey={`${c}x${r}`} c={c} r={r} settings={view.settings} view={view} caption={`${c}x${r}`} attrs={{ "data-qa-module": mod.id, "data-qa-span": `${c}x${r}` }} />
+              <Figure key={`${c}x${r}`} mod={mod} frameKey={`${c}x${r}`} c={c} r={r} settings={base} view={view} caption={`${c}x${r}`} attrs={{ "data-qa-module": mod.id, "data-qa-span": `${c}x${r}` }} data={data} />
             )
           )}
         </div>
+        {free && (
+          <div>
+            <p className="mb-1.5 text-nano font-semibold uppercase tracking-wider opacity-50">Free size</p>
+            <Figure
+              mod={mod}
+              frameKey="free"
+              c={spanOf(free[0], view.cell, view.gap)}
+              r={spanOf(free[1], view.cell, view.gap)}
+              px={free}
+              settings={base}
+              view={view}
+              caption={`free · ${spanOf(free[0], view.cell, view.gap)}x${spanOf(free[1], view.cell, view.gap)} cells`}
+              attrs={{ "data-qa-module": mod.id, "data-qa-span": "free", "data-qa-free": `${free[0]}x${free[1]}` }}
+              data={data}
+              onResize={(w, h, done) => {
+                if (!done) return setDragged([w, h]);
+                setDragged(undefined);
+                chrome!.onFree(`${w}x${h}`);
+              }}
+            />
+          </div>
+        )}
         {under > 0 && (
           <button type="button" data-qa-ui="" title="Show the sizes under each widget's minimum as placeholders (below=1)" onClick={chrome?.onBelow} className="self-start font-mono text-nano opacity-60 underline decoration-current/30 underline-offset-2 hover:opacity-100">
             {under} {under === 1 ? "size" : "sizes"} under the minimum ({min})
@@ -259,7 +351,7 @@ export function WidgetSection({ mod, view }: { mod: DashboardModule; view: View 
             <p className="mb-1.5 text-nano font-semibold uppercase tracking-wider opacity-50">Views</p>
             <div className="flex min-w-0 flex-wrap items-start gap-6">
               {views.map((v) => (
-                <Figure key={v.id} mod={mod} frameKey={`view:${v.id}`} c={v.c} r={v.r} settings={{ ...view.settings, ...v.settings }} view={view} caption={`${v.name} · ${v.c}x${v.r}`} attrs={{ "data-qa-view": v.id, "data-qa-view-of": mod.id }} />
+                <Figure key={v.id} mod={mod} frameKey={`view:${v.id}`} c={v.c} r={v.r} settings={{ ...base, ...v.settings }} view={view} caption={`${v.name} · ${v.c}x${v.r}`} attrs={{ "data-qa-view": v.id, "data-qa-view-of": mod.id }} data={data} />
               ))}
             </div>
           </div>
@@ -269,7 +361,7 @@ export function WidgetSection({ mod, view }: { mod: DashboardModule; view: View 
             <p className="mb-1.5 text-nano font-semibold uppercase tracking-wider opacity-50">Layouts</p>
             <div className="flex min-w-0 flex-wrap items-start gap-6">
               {layouts.map((l) => (
-                <Figure key={l.id} mod={mod} frameKey={`layout:${l.id}`} c={l.c} r={l.r} settings={{ ...view.settings, [LAYOUT_KEY]: l.id }} view={view} caption={`${l.name} · ${l.c}x${l.r}`} attrs={{ "data-qa-layout": l.id, "data-qa-layout-of": mod.id }} />
+                <Figure key={l.id} mod={mod} frameKey={`layout:${l.id}`} c={l.c} r={l.r} settings={{ ...base, [LAYOUT_KEY]: l.id }} view={view} caption={`${l.name} · ${l.c}x${l.r}`} attrs={{ "data-qa-layout": l.id, "data-qa-layout-of": mod.id }} data={data} />
               ))}
             </div>
           </div>

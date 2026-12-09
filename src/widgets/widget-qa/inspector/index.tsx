@@ -25,7 +25,9 @@ interface Target {
  * (`CpuMonitor--2x1`, which also brings its widget), a surface by `surface:<name>`, or the notes queue. Gone from the page (a filter,
  * other sizes): none.
  */
-function resolve(sel: string | null): Target | undefined {
+function resolve(sel: string | null, drawn: readonly DashboardModule[] = []): Target | undefined {
+  // the page's own list first: a widget package or recipe is only in it
+  const find = (id: string) => drawn.find((m) => m.id === id) ?? ALL.find((m) => m.id === id);
   if (!sel) return undefined;
   if (sel === NOTES_QUEUE) return { queue: true };
   if (sel.startsWith("surface:")) {
@@ -34,12 +36,12 @@ function resolve(sel: string | null): Target | undefined {
   }
   const el = document.getElementById(sel);
   if (el?.tagName === "SECTION") {
-    const mod = ALL.find((m) => m.id === sel);
+    const mod = find(sel);
     return mod ? { mod } : undefined;
   }
   if (el?.tagName !== "FIGURE") return undefined;
   const parts = partsOf(el);
-  return { mod: ALL.find((m) => m.id === parts.module), frame: { el, id: sel, ...parts } };
+  return { mod: find(parts.module), frame: { el, id: sel, ...parts } };
 }
 
 /** The sticky top bar's height (`main > header`), so the inspector sticks under it. */
@@ -85,11 +87,11 @@ export function Inspector({ now }: { now: { current: Now } }) {
   const sel = useSyncExternalStore(subscribe, () => getSelection().frame);
   const top = useBarHeight();
   useEscape(now);
-  const target = resolve(sel);
+  const target = resolve(sel, now.current.modules);
   // a selection made with the change that draws its frame (focus mode's strip) is read before that frame is in the DOM: read it again
   const [, again] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
-    if (sel && !resolve(sel)) again();
+    if (sel && !resolve(sel, now.current.modules)) again();
   }, [sel]);
   if (!sel) return null;
   return (

@@ -10,6 +10,8 @@ import type { Probed } from "../probe";
 export interface FrameRead {
   probed: Probed[];
   flags: Flag[];
+  /** The empty state it draws, as its text (`emptyState`); unset: content. */
+  empty?: string;
 }
 
 const reads = new Map<string, FrameRead>();

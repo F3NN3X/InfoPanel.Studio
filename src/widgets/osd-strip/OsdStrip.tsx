@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Widget, shell, get, num, fmt, has, stacksIn, useSkin, useIpTag, ToneCue, hw, TONES, type IpTagExtra, type ShellProps } from "../kit";
+import { Widget, shell, get, num, fmt, has, stacksIn, useSkin, useIpTag, ToneCue, hw, TONES, useEmptyMark, type IpTagExtra, type ShellProps } from "../kit";
 import { fpsSubLine } from "../shared/fps-line";
 import { fpsIdleText, fpsReader } from "../shared/fps-data";
 import { meta } from "./meta";
@@ -42,6 +42,8 @@ export default function OsdStrip(p: OsdStripProps) {
     hz = r.value("refresh");
   const idle = !(fps > 0);
   const idleText = fpsIdleText(r);
+  // a source to pick is an empty state: the strip reads nothing until one is chosen
+  const pickMark = useEmptyMark();
   const target = p.target ?? hz;
   const drop = (v: number): string | null => (idle || !Number.isFinite(v) ? null : v < target * 0.5 ? DROP_CRIT : v < target * 0.75 ? DROP_WARN : null);
   const res = String(r.text("resolution")).replace(/\s/g, ""),
@@ -111,7 +113,7 @@ export default function OsdStrip(p: OsdStripProps) {
                   );
                 })}
               </div>
-              <span className="truncate text-micro text-[color:var(--w-faint)]">
+              <span {...(r.ambiguous ? pickMark : {})} className="truncate text-micro text-[color:var(--w-faint)]">
                 {r.label}: {r.ambiguous ? idleText : has(r.text("windowTitle")) ? r.text("windowTitle") : "—"}
                 {/✓|enabled/i.test(r.text("benchmark")) ? " · benchmark mode on" : ""}
               </span>
@@ -141,7 +143,7 @@ export default function OsdStrip(p: OsdStripProps) {
               })}
             </div>
             {h > 90 && (
-              <span className="truncate text-micro text-[color:var(--w-faint)]">
+              <span {...(r.ambiguous ? pickMark : {})} className="truncate text-micro text-[color:var(--w-faint)]">
                 {r.label}: {r.ambiguous ? idleText : has(r.text("windowTitle")) ? r.text("windowTitle") : "—"}
                 {/✓|enabled/i.test(r.text("benchmark")) ? " · benchmark mode on" : ""}
               </span>

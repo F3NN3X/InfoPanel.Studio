@@ -8,10 +8,19 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ### Added
 
+- **Widget QA: work on one widget at a time.** For contributors. On the `?widget-qa` page, the inspector edits a widget's own
+  settings (`ws=`) and its own data (empty or stress, `wdata=`) without touching the other widgets. Focus mode gains a free-size frame
+  you resize by dragging its corner. A frame that draws its empty state gets an "empty" badge. Widget packages, recipes and code
+  widgets the server holds are drawn after the built-ins. `npm run qa:widget -- <Id>` writes one widget's report, Copy for Claude text
+  and screenshots from a Vite dev server, so it needs no build. The demo data now draws FPS Monitor, Frame Pacing, the OSD strip,
+  Frame histogram, Day Planner and Custom Gauge with content instead of an empty state. See docs/widget-qa.md.
+
 - **Choose RTSS or PresentMon per FPS widget.** Every widget that reads a frame rate — FPS Monitor (all views), Frame pacing, Frame histogram, the OSD strip, the status bar's FPS items, the game island, Vitals, the GPU and system widgets and Service Health — now has a **Data source** option in its Data tab: **Auto**, **RTSS** or **PresentMon**. The choice is a family, not one API's plugin: RTSS resolves to Rust Panel's or InfoPanel's RTSS plugin, PresentMon to Rust Panel's FPS or InfoPanel's FPS plugin, whichever the active Data API provides, so the same screen works on either API. **Auto** resolves when one family is present; when both are, the card reads neither and says **Pick a data source** (Service Health shows "pick a source") until you choose one; a card never falls back to the other family. Rust Panel's FPS plugin now publishes a `frametime-history` table, so both FPS plugins give the frame-time graphs every frame.
 
 ### Fixed
 
+- **Custom Gauge no longer cuts off the bottom of its gauge in a large tile.** A roomy tile draws the label under the gauge in larger type, and the gauge left room only for the smaller line, so its last 2 px were clipped. It now measures the label.
+- **Widget QA checks every frame as it settles, and fast.** For contributors. The page checked frames one after another, 1.5 s apart, so a long page took minutes to report. It now checks the frames that settle together in one pass. The theme check reads each card's palette only when a worn Look's colours are checked, and reads every card at once, so "Mount every frame" settles in seconds.
 - **The Marketplace never shows a package kind it doesn't install.** The server already skipped Rust Panel plugins in Themely's catalog (since 1.4.0-beta.4); the Marketplace page now also drops any listing that isn't a widget or a theme, so one that slipped through can't appear under **All** labelled as a widget.
 - **Help says "plugin" only for InfoPanel's data-source plugins.** The welcome page now says the widgets and themes you download from the Marketplace use the network, and Problems says widgets that read from an InfoPanel plugin need that plugin enabled. A widget package's id still starts with `plugin.`, a historical prefix that means a widget; the developer docs now explain it.
 - **Touch panels no longer blame the driver for a missing touchscreen.** Pair and Set up said "give it the WinUSB driver first" whenever no touchscreen was ready, even when the driver was installed and the touchscreen had simply dropped off USB (a loose cable, or a display that needs a power cycle). They now say so: the driver advice only appears when a touchscreen Windows still owns is plugged in. A panel whose touchscreen goes missing after it was connected says when ("went missing at 23:44: check the display's USB cable"), and the app log records the loss as a warning. Settings › Touch no longer writes a log line for each of its once-a-second status checks, which used to fill the log in about a day and a half.

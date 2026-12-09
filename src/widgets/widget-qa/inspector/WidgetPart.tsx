@@ -3,7 +3,8 @@ import type { DashboardModule } from "@/modules/types";
 import { ClaudeButton } from "../ClaudeButton";
 import { claudeText, widgetFiles, type Now } from "../console";
 import { noteStatus, noteText, useWidgetNotes } from "../notes";
-import { frameId, widgetLinks } from "../params";
+import { Segmented } from "@/components/ui/segmented";
+import { frameId, widgetData, widgetLinks, widgetSettings, withWidgetData, withWidgetSettings, type WidgetData } from "../params";
 import { layoutPlans, viewPlans } from "../plan";
 import { select } from "../selection";
 import { NoteEditor } from "./NoteEditor";
@@ -41,7 +42,9 @@ function FrameLinks({ module, items, prefix }: { module: string; items: { id: st
  * paths (`files.generated.ts`) and its settings, searchable.
  */
 export function WidgetPart({ mod, now, frame }: { mod: DashboardModule; now: { current: Now }; frame: boolean }) {
-  const { state } = now.current;
+  const { state, apply } = now.current;
+  const own = { values: widgetSettings(state, mod.id), onPatch: (patch: Parameters<typeof withWidgetSettings>[2]) => apply(withWidgetSettings(now.current.state, mod.id, patch)) };
+  const ownData = widgetData(state, mod.id);
   const links = widgetLinks(state, mod.id);
   const views = viewPlans(mod);
   const layouts = layoutPlans(mod);
@@ -75,8 +78,28 @@ export function WidgetPart({ mod, now, frame }: { mod: DashboardModule; now: { c
           <a href={links.skins} className={ACTION}>
             Open in galleries
           </a>
+          {state.focus !== mod.id && (
+            <button type="button" title="This widget alone: its sizes one at a time, a free-size frame and its galleries (focus=)" onClick={() => apply({ ...now.current.state, focus: mod.id })} className={ACTION}>
+              Focus
+            </button>
+          )}
         </div>
       )}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-micro text-ui-3" title="What this widget alone draws from (wdata=): the page's data, no sensors and no demo settings (its empty states), or the stress data">
+          Data
+        </span>
+        <Segmented<WidgetData>
+          label="This widget's data"
+          options={[
+            { value: "", label: "Page's" },
+            { value: "empty", label: "Empty" },
+            { value: "stress", label: "Stress" },
+          ]}
+          value={ownData}
+          onChange={(d) => apply(withWidgetData(now.current.state, mod.id, d))}
+        />
+      </div>
       <Facts rows={facts} />
       {(mod.blurb || mod.description) && (
         <div className="space-y-1 text-caption">
@@ -107,7 +130,9 @@ export function WidgetPart({ mod, now, frame }: { mod: DashboardModule; now: { c
         )}
       </Block>
       <Block title="Files">
-        {files ? (
+        {files && !files.files.length ? (
+          <Quiet>{`Not in this repo: ${files.folder}.`}</Quiet>
+        ) : files ? (
           <ul className="space-y-0.5">
             <li>
               <Copyable text={files.folder} />
@@ -124,7 +149,7 @@ export function WidgetPart({ mod, now, frame }: { mod: DashboardModule; now: { c
       </Block>
       {mod.settings && mod.settings.length > 0 && (
         <Block title="Settings" count={mod.settings.filter((d) => !d.hidden).length}>
-          <SettingsList mod={mod} />
+          <SettingsList mod={mod} own={own} />
         </Block>
       )}
     </div>

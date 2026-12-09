@@ -142,27 +142,67 @@ const SCREEN_STATUS: Partial<Record<string, string>> = { "--w-warn": "var(--aler
 /** The screen palette's tokens (index.css), which page chrome draws in. */
 const SCREEN_TOKENS = ["--background", "--foreground", "--card", "--card-foreground", "--muted", "--muted-foreground", "--border", "--primary", "--primary-foreground"] as const;
 
-/** The palette a card draws from: each variable resolved on the card (a probe's colour), its own background and text, and `extra`. */
-export function cardPalette(card: Element, extra: readonly string[]): Lch[] {
-  const probe = document.createElement("span");
-  probe.style.display = "none";
-  card.append(probe);
-  const out: Lch[] = [];
-  const read = (value: string) => {
-    probe.style.color = "";
-    probe.style.color = value;
-    const c = parseColour(getComputedStyle(probe).color);
-    if (c && c.a > 0) out.push({ ...c, a: 1 });
-  };
-  for (const v of PALETTE_VARS) read(`var(${v}, ${SCREEN_STATUS[v] ?? "transparent"})`);
+/** Where a part sets its own tokens (the ink over cover art, an OSD's panel), so the colours in it are held to its palette. */
+const CARD = '[style*="--w-fg"], [data-wp-tier]';
+
+/** The probes that read a card's palette: one hidden span per value, held in one hidden span, not yet in the page. */
+function paletteProbes(card: Element): HTMLElement {
   // a frame with no card contract (an alert, the island) is page chrome: it draws in the screen's own palette, which a skin leaves as
   // it is (an alert's age and text in the screen's muted ink under Ink); a card is held to its own
   // (`:root` carries the contract's fallbacks, so a frame is chrome by where it sits: neither a card nor inside one)
-  const chrome = card.closest('[data-part="card"], [style*="--w-fg"], [data-wp-tier]') === null;
-  if (chrome) for (const t of SCREEN_TOKENS) read(`hsl(var(${t}))`);
-  probe.remove();
+  const chrome = card.closest(`[data-part="card"], ${CARD}`) === null;
+  const values = [...PALETTE_VARS.map((v) => `var(${v}, ${SCREEN_STATUS[v] ?? "transparent"})`), ...(chrome ? SCREEN_TOKENS.map((t) => `hsl(var(${t}))`) : [])];
+  // hidden and boxed in, not `display: none`: the browser works out a hidden subtree's style on demand, one read at a time, and these
+  // are styled with the page's restyle, so a thousand reads after it cost nothing
+  const probes = document.createElement("span");
+  probes.style.cssText = "position:absolute;width:0;height:0;overflow:hidden;visibility:hidden;contain:strict;pointer-events:none";
+  for (const value of values) {
+    const probe = document.createElement("span");
+    probe.style.color = value;
+    probes.append(probe);
+  }
+  return probes;
+}
+
+/** The colours a card's probes read, then its own background and text: read once the probes are in the card. */
+function paletteRead(card: Element, probes: HTMLElement): string[] {
   const own = getComputedStyle(card);
-  for (const v of [own.backgroundColor, own.color, ...extra]) {
+  return [...[...probes.children].map((probe) => getComputedStyle(probe).color), own.backgroundColor, own.color];
+}
+
+// What `primePalettes` read, by card, until the checks it was read for have run.
+let primed: WeakMap<Element, string[]> | undefined;
+
+/**
+ * Reads the palette of every card in `roots` (each root and each part in it that sets its own tokens) in one pass, for the theme checks
+ * about to run on them; the returned function forgets them. A probe put in the page makes the browser restyle it before the next read,
+ * so a card read on its own costs a restyle of the whole page: checked frame by frame, that was most of a full page's check. Primed,
+ * every probe goes in first, the page is restyled once, and every read comes after.
+ */
+export function primePalettes(roots: readonly Element[]): () => void {
+  const cards = roots.flatMap((root) => [root, ...root.querySelectorAll(CARD)]);
+  const probes = cards.map((card) => paletteProbes(card));
+  cards.forEach((card, i) => card.append(probes[i]));
+  const read = new WeakMap<Element, string[]>();
+  cards.forEach((card, i) => read.set(card, paletteRead(card, probes[i])));
+  for (const p of probes) p.remove();
+  primed = read;
+  return () => {
+    if (primed === read) primed = undefined;
+  };
+}
+
+/** The palette a card draws from: each variable resolved on the card (a probe's colour), its own background and text, and `extra`. */
+export function cardPalette(card: Element, extra: readonly string[]): Lch[] {
+  let read = primed?.get(card);
+  if (!read) {
+    const probes = paletteProbes(card);
+    card.append(probes);
+    read = paletteRead(card, probes);
+    probes.remove();
+  }
+  const out: Lch[] = [];
+  for (const v of [...read, ...extra]) {
     const c = parseColour(v);
     if (c && c.a > 0) out.push({ ...c, a: 1 });
   }
@@ -311,7 +351,7 @@ export function checkAdoption(root: Element, o: CheckOptions): Flag[] {
   const palettes = new Map<Element, Lch[]>();
   // the tokens where they are set: the card, or a part of it that sets its own (the ink over cover art, an OSD's panel)
   const paletteOf = (el: Element): Lch[] => {
-    const card = el.closest('[style*="--w-fg"], [data-wp-tier]') ?? root;
+    const card = el.closest(CARD) ?? root;
     let p = palettes.get(card);
     if (!p) palettes.set(card, (p = cardPalette(card, o.colours)));
     return p;
@@ -330,11 +370,12 @@ export function checkAdoption(root: Element, o: CheckOptions): Flag[] {
     if (el.closest(SKIP) || el.closest("[data-pack-decor]")) continue;
     const s = getComputedStyle(el);
     if (s.display === "none" || s.visibility === "hidden") continue;
-    const palette = paletteOf(el);
     // a data colour (`data-theme-data`: a chatter's own colour, a temperature scale) is not the Look's and need not be; its text must still read
     const data = el.closest("[data-theme-data]") !== null;
     const check = (prop: string, value: string) => {
       if (o.contrastOnly || data) return;
+      // read only when a colour is held to it: reading it restyles the page (`cardPalette`), and the contrast check needs none
+      const palette = paletteOf(el);
       for (const text of coloursIn(value)) {
         const c = parseColour(text);
         if (c && !adopted(c, palette)) add({ kind: "colour", at: nameOf(el), prop, value: text });
