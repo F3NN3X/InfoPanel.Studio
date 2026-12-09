@@ -121,12 +121,12 @@ pub fn enum_hid() -> Vec<HidColl> {
             let mut c = HidColl { path, ..Default::default() };
             let mut a: HIDD_ATTRIBUTES = std::mem::zeroed();
             a.Size = std::mem::size_of::<HIDD_ATTRIBUTES>() as u32;
-            if HidD_GetAttributes(h, &mut a) {
+            if HidD_GetAttributes(h, &mut a) != 0 {
                 c.vid = a.VendorID;
                 c.pid = a.ProductID;
             }
             let mut pp: isize = 0;
-            if HidD_GetPreparsedData(h, &mut pp) {
+            if HidD_GetPreparsedData(h, &mut pp) != 0 {
                 let mut caps: HIDP_CAPS = std::mem::zeroed();
                 if HidP_GetCaps(pp, &mut caps) != 0 {
                     c.caps = HidCaps {
@@ -381,7 +381,7 @@ impl HidIo for WinHidDev {
             let io_pending = !pending && windows_sys::Win32::Foundation::GetLastError() == ERROR_IO_PENDING;
             let mut done = false;
             if pending || io_pending {
-                let sent = HidD_SetOutputReport(self.h, out.as_ptr() as *const _, out.len() as u32);
+                let sent = HidD_SetOutputReport(self.h, out.as_ptr() as *const _, out.len() as u32) != 0;
                 if sent && timeout_ms > 0 && WaitForSingleObject(ov.hEvent, timeout_ms) == WAIT_OBJECT_0 {
                     done = GetOverlappedResult(self.h, &mut ov, &mut got, 0) != 0;
                 } else {
@@ -413,7 +413,7 @@ impl HidIo for WinHidDev {
         let mut buf = vec![0u8; self.coll.feat_len() as usize];
         let n = buf.len().min(data.len());
         buf[..n].copy_from_slice(&data[..n]);
-        unsafe { HidD_SetFeature(self.h, buf.as_ptr() as *const _, buf.len() as u32) }
+        unsafe { HidD_SetFeature(self.h, buf.as_ptr() as *const _, buf.len() as u32) != 0 }
     }
 
     fn get_feature(&mut self, report_id: u8, out: &mut Vec<u8>) -> bool {
@@ -423,7 +423,7 @@ impl HidIo for WinHidDev {
         out.clear();
         out.resize(self.coll.feat_len() as usize, 0);
         out[0] = report_id;
-        unsafe { HidD_GetFeature(self.h, out.as_mut_ptr() as *mut _, out.len() as u32) }
+        unsafe { HidD_GetFeature(self.h, out.as_mut_ptr() as *mut _, out.len() as u32) != 0 }
     }
 
     fn get_input_report(&mut self, report_id: u8, out: &mut Vec<u8>) -> bool {
@@ -433,7 +433,7 @@ impl HidIo for WinHidDev {
         out.clear();
         out.resize(self.coll.in_len() as usize, 0);
         out[0] = report_id;
-        unsafe { HidD_GetInputReport(self.h, out.as_mut_ptr() as *mut _, out.len() as u32) }
+        unsafe { HidD_GetInputReport(self.h, out.as_mut_ptr() as *mut _, out.len() as u32) != 0 }
     }
 }
 
@@ -462,7 +462,7 @@ fn hid_product_live(c: &HidColl) -> String {
     }
     let mut name = [0u16; 128];
     unsafe {
-        if !HidD_GetProductString(h, name.as_mut_ptr() as *mut _, ((name.len() - 1) * 2) as u32) {
+        if HidD_GetProductString(h, name.as_mut_ptr() as *mut _, ((name.len() - 1) * 2) as u32) == 0 {
             name[0] = 0;
         }
         CloseHandle(h);

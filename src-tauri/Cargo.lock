@@ -2360,7 +2360,7 @@ dependencies = [
  "url",
  "uuid",
  "windows 0.101.0",
- "windows-core 0.62.2",
+ "windows-core 0.101.0",
  "windows-future 0.101.0",
  "windows-sys 0.101.0",
  "zeroize",

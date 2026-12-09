@@ -307,7 +307,7 @@ fn run(
         ctx.eval::<(), _>(spec.source.as_str()).catch(&ctx).map_err(show)?;
         Ok(())
     })?;
-    drain_jobs(&rt);
+    drain_jobs(&ctx);
     disarm(&deadline);
 
     for event in rx.iter() {
@@ -353,7 +353,7 @@ fn run(
             let dispatch: Function = ctx.globals().get("__infopanel_dispatch").map_err(|e| e.to_string())?;
             dispatch.call::<_, ()>((payload.to_string(),)).catch(&ctx).map_err(show)
         });
-        drain_jobs(&rt);
+        drain_jobs(&ctx);
         disarm(&deadline);
         if let Err(e) = outcome {
             push_log(&shared, "error", &e);
@@ -367,14 +367,12 @@ fn run(
     Ok(())
 }
 
-/// Runs the promise jobs the last call queued (an async function's continuations), under the same watchdog.
-fn drain_jobs(rt: &rquickjs::Runtime) {
-    for _ in 0..10_000 {
-        match rt.execute_pending_job() {
-            Ok(true) => continue,
-            _ => break,
-        }
-    }
+/// Runs the promise jobs the last call queued (an async function's continuations), under the same watchdog: it interrupts a job
+/// chain that never ends, as it does a call. A job that throws stops the drain, as before; the rest run with the next call's.
+fn drain_jobs(ctx: &rquickjs::Context) {
+    ctx.with(|ctx| {
+        let _ = ctx.drain_jobs();
+    });
 }
 
 /// Where a connector's request may go: (the connection it is on, the path on it) or a declared host's URL.
