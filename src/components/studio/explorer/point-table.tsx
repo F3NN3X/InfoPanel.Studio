@@ -204,37 +204,39 @@ function PointRow({ point, tabIndex, cols, values, recorder, usedBy, selected, o
   const used = usedInChips(screens, alerts);
   const unit = point.type === "number" ? (split?.unit ?? values[point.key]?.unit ?? point.unit) : "";
   return (
+    // The row is a box, not a button: its copy and bind actions are buttons, and a button holds no other (axe
+    // nested-interactive). The name column is the row's button (the keyboard's stop, what a screen reader reads); a click
+    // anywhere else on the row selects it too.
     <div
-      data-row
-      role="button"
-      tabIndex={tabIndex}
-      aria-current={selected}
-      aria-label={`${point.name}, ${cell.text}`}
       onClick={() => onSelect(point.key)}
-      onKeyDown={(e) => {
-        if (e.target !== e.currentTarget) return;
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onSelect(point.key);
-        }
-      }}
       style={{ height: POINT_ROW_H }}
       className={cn(
-        "group relative grid cursor-pointer items-center gap-3 border-b border-ui-row px-4 transition-colors duration-(--ui-dur-fast) ease-ui focus-visible:-outline-offset-2",
-        FOCUS_RING,
+        "group relative grid cursor-pointer items-center gap-3 border-b border-ui-row px-4 transition-colors duration-(--ui-dur-fast) ease-ui",
+        "has-[[data-row]:focus-visible]:outline-2 has-[[data-row]:focus-visible]:-outline-offset-2 has-[[data-row]:focus-visible]:outline-ui-accent",
         cols,
         selected ? "bg-ui-raised after:absolute after:inset-y-0 after:left-0 after:w-0.5 after:bg-ui-accent" : "hover:bg-ui-hover"
       )}
     >
-      <div className="flex min-w-0 items-center gap-3">
+      <button
+        type="button"
+        data-row
+        tabIndex={tabIndex}
+        aria-current={selected || undefined}
+        aria-label={`${point.name}, ${cell.text}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelect(point.key);
+        }}
+        className="flex min-w-0 cursor-pointer items-center gap-3 text-left outline-none"
+      >
         <span className="grid h-7 w-7 shrink-0 place-items-center rounded-ui-md bg-ui-raised">
           <TypeIcon type={point.type} image={image} className="h-4 w-4 text-ui-hint" />
         </span>
-        <div className="flex min-w-0 flex-col">
+        <span className="flex min-w-0 flex-col">
           <span className="truncate text-body text-ui-1">{point.name}</span>
           <span className="truncate font-ui-mono text-caption text-ui-hint">{point.key}</span>
-        </div>
-      </div>
+        </span>
+      </button>
       <span
         title={cell.text}
         className={cn(

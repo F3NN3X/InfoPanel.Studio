@@ -5,7 +5,7 @@ import { useGeneral } from "@/hooks/use-general";
 import { localeHour12 } from "@/lib/general";
 import type { CalendarEvent } from "@/lib/extras";
 import { hour12Of } from "@/modules/setting-readers";
-import { Widget, shell, Num, STATE, TONES as TONE } from "../kit";
+import { Widget, shell, Num, STATE, TONES as TONE, EmptyBox } from "../kit";
 import { SectionLabel } from "../shared/layout-parts";
 import { useExtras, useInStudio, useNow } from "../time-hooks";
 import type { DayPlannerProps } from "./DayPlanner";
@@ -53,9 +53,9 @@ export function DayBoard(p: DayPlannerProps) {
               <Num className="shrink-0 leading-none text-[color:var(--w-fg)]" style={{ fontSize: px }}>{timeText(now)}</Num>
             </div>
             {shown.length === 0 ? (
-              <div className="flex flex-1 items-center text-caption text-[color:var(--w-muted)]">
+              <EmptyBox className="flex flex-1 items-center text-caption text-[color:var(--w-muted)]">
                 {calendar.configured ? "Nothing planned" : studio ? "No calendar yet. Add an ICS link under Settings › Connections." : "No calendar"}
-              </div>
+              </EmptyBox>
             ) : (
               <ul className="flex min-h-0 flex-col">
                 {shown.map((e, i) => {

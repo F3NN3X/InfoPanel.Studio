@@ -122,12 +122,13 @@ describe("the plan", () => {
     expect(unitCmd(plan(["src/a/x.ts"], { tracked: many }))).toBe("vt all");
   });
 
-  it("runs a check's smoke list in place of the features' specs, with the changed specs, and every spec in --full", () => {
+  it("runs a check's smoke list with the features' specs and the changed specs, and every spec in --full", () => {
     const smoke = { ...map, checks: { ...map.checks, e2e: { ...map.checks.e2e, smoke: ["tests/e2e/s.spec.ts"] } } };
     const all = [...tracked, "tests/e2e/s.spec.ts", "tests/e2e/b.spec.ts"];
     const e2e = (changed, extra = {}) => plan(changed, { map: smoke, tracked: all, ...extra }).steps.find((s) => s.id === "e2e").cmd;
-    expect(e2e(["src/a/x.ts"])).toBe("pw tests/e2e/s.spec.ts");
-    expect(e2e(["src/a/x.ts", "tests/e2e/a.spec.ts"])).toBe("pw tests/e2e/s.spec.ts tests/e2e/a.spec.ts");
+    // feature a's own spec runs too: smoke in its place let a change skip the specs that check it
+    expect(e2e(["src/a/x.ts"])).toBe("pw tests/e2e/s.spec.ts tests/e2e/a.spec.ts");
+    expect(e2e(["src/a/x.ts", "tests/e2e/b.spec.ts"])).toBe("pw tests/e2e/s.spec.ts tests/e2e/a.spec.ts tests/e2e/b.spec.ts");
     expect(e2e(["src/a/x.ts"], { mode: "full" })).toBe("pw all");
   });
 });

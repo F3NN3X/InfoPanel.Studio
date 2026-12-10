@@ -73,9 +73,21 @@ jobs:
         with:
           path: .cache/actionlint
           key: actionlint-${{ runner.os }}-${{ hashFiles('tools/ci/actionlint.mjs') }}
-      - run: node tools/verify.mjs --full --allow-incomplete
+      # --keep-going: every check runs and reports, whatever failed before it. Without it the first failure stopped the
+      # run, and for weeks a failing e2e left one-editor, overflow and the cargo checks unrun every night.
+      - run: node tools/verify.mjs --full --allow-incomplete --keep-going
         env:
           GITHUB_TOKEN: ${{ github.token }}
+      # What a failed spec saw (its error context, trace and screenshot): a night that fails can be read, not guessed at.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-linux
+          path: .cache/playwright
+          # .cache is a hidden folder, which upload-artifact leaves out by default
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 14
 
   # Windows: the unsigned installer build (what release.yml does without the updater key, so packaging breaks show here
   # first), then every check with cargo-app running against the real resources it just prepared.
@@ -105,9 +117,17 @@ jobs:
         with:
           path: .cache/actionlint
           key: actionlint-${{ runner.os }}-${{ hashFiles('tools/ci/actionlint.mjs') }}
-      - run: node tools/verify.mjs --full --allow-incomplete
+      - run: node tools/verify.mjs --full --allow-incomplete --keep-going
         env:
           GITHUB_TOKEN: ${{ github.token }}
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-windows
+          path: .cache/playwright
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 14
 
   # The perf suites measure and never gate (_docs/performance.md). The JSON goes up as an artifact, and the table against
   # the previous nightly's artifact lands in the run summary.

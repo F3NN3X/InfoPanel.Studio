@@ -12,7 +12,7 @@ interface VirtualRowsProps<T> {
   isSticky?: (row: T) => boolean;
   /** The pinned copy of a sticky row: for the pointer only (the real row stays in the list). */
   renderPinned?: (row: T) => ReactNode;
-  /** Rows the keyboard lands on (default all). A focusable row draws `data-row` and takes the `tabIndex` it is given. */
+  /** Rows the keyboard lands on (default all). A focusable row draws `data-row` (on the row, or on the button inside it that stands for it) and takes the `tabIndex` it is given. */
   isFocusable?: (row: T) => boolean;
   renderRow: (row: T, tabIndex: 0 | -1) => ReactNode;
   /** The rows now drawn (the window over the list), reported when it changes. Keep it stable between renders. */
@@ -29,10 +29,9 @@ function onListKeyDown(e: KeyboardEvent<HTMLDivElement>) {
   if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
   const here = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-row]") : null;
   if (!here || e.target !== here) return;
-  const step = (el: Element | null | undefined) => (e.key === "ArrowDown" ? el?.nextElementSibling : el?.previousElementSibling);
-  let next = step(here.parentElement);
-  while (next && !next.querySelector("[data-row]")) next = step(next);
-  const row = next?.querySelector<HTMLElement>("[data-row]");
+  // the drawn rows in document order: a row's focusable part may sit anywhere inside it (the points list's name column)
+  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-row]")];
+  const row = rows[rows.indexOf(here) + (e.key === "ArrowDown" ? 1 : -1)];
   if (!row) return;
   e.preventDefault();
   row.focus();
@@ -131,7 +130,7 @@ export function VirtualRows<T>({ rows, rowKey, rowHeight, isSticky, renderPinned
         focusPending();
       }}
       onFocus={(e) => {
-        const key = e.target instanceof Element && e.target.hasAttribute("data-row") ? e.target.parentElement?.getAttribute("data-key") : null;
+        const key = e.target instanceof Element && e.target.hasAttribute("data-row") ? e.target.closest("[data-key]")?.getAttribute("data-key") : null;
         if (key) setActive(key);
       }}
       className={cn("relative min-h-0 flex-1 overflow-y-auto", className)}

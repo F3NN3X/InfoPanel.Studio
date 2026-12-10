@@ -75,6 +75,15 @@ export async function saveConfig(base: string, config: unknown): Promise<Respons
  * Waits until the page has stopped moving: the fonts are loaded and the rects of `selector` and of the island, and the count of rings, numbers, bars and meters, have not changed for 8
  * frames in a row and no pack motion (a text decoding, `data-mo-on`) is running, which would leave a text's ink transparent. A pack spec reads geometry, text and layers after it, in place of a fixed wait that a slow run could beat (L77).
  */
+/**
+ * Mounts every Widget QA frame (`__qaMountAll`) and fails unless the page settled. A page still mounting when the measures start
+ * reads a half-built frame and fails later, as noise (a text count that differs between two reads, a measure that runs out of time).
+ */
+export async function mountAll(page: Page): Promise<void> {
+  await page.waitForFunction(() => window.__qaMountAll);
+  expect(await page.evaluate(() => window.__qaMountAll?.()), "the Widget QA page settled after mounting every frame").toBe(true);
+}
+
 export async function settled(page: Page, selector: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
   await page.waitForFunction(

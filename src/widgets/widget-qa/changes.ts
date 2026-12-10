@@ -1,4 +1,4 @@
-import { DEFAULT_STATE, type QaState } from "./params";
+import { DEFAULT_STATE, widgetDataMap, widgetSettingsMap, withWidgetData, withWidgetSettings, type QaState } from "./params";
 
 /** One setting away from its default, as the active changes row shows it: a label and the patch its × applies. */
 export interface Change {
@@ -53,6 +53,13 @@ export function activeChanges(s: QaState, names: LookNames = {}): Change[] {
   if (s.issues) add("issues", "Issues only", { issues: false });
   if (s.below) add("below", "Sizes under the minimum shown", { below: false });
   if (s.focus) add("focus", `Focus: ${s.focus}`, { focus: "" });
+  // a widget's own settings and data: one chip each, its × clears that widget's alone
+  for (const [id, own] of Object.entries(widgetSettingsMap(s))) {
+    const text = JSON.stringify(own);
+    add(`ws:${id}`, `${id} settings: ${text.length > 32 ? `${text.slice(0, 31)}…` : text}`, { ws: withWidgetSettings(s, id, null).ws });
+  }
+  for (const [id, data] of Object.entries(widgetDataMap(s))) add(`wdata:${id}`, `${id} data: ${cap(data)}`, { wdata: withWidgetData(s, id, "").wdata });
+  if (s.free) add("free", `Free size: ${s.free}`, { free: "" });
   return out;
 }
 

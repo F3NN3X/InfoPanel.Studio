@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { seriesColour, Widget, shell, fmt, has, clamp, Metric, Ring, Spark, Stat, Chip, Num, ToneCue, hue, useHistory, frameSample, frameBudgets, frameTimeTop, clampSpikes, Icon, TONES, type ShellProps, type Tier, type Tone } from "../kit";
+import { seriesColour, Widget, shell, fmt, has, clamp, Metric, Ring, Spark, Stat, Chip, Num, ToneCue, hue, useHistory, frameSample, frameBudgets, frameTimeTop, clampSpikes, Icon, TONES, EmptyBox, type ShellProps, type Tier, type Tone } from "../kit";
 import { packMarks } from "../core/t3-tokens";
 import { fpsSubLine } from "../shared/fps-line";
 import { FPS_PICK_DETAIL, fpsIdleText, fpsReader, type FpsReader } from "../shared/fps-data";
@@ -101,7 +101,7 @@ export function GaugeView({ idle, idleText, size, w, h, fps, low, low01, ft, hz,
   );
   if (idle && size !== "xs")
     return (
-      <div className="flex h-full items-center justify-center gap-4">
+      <EmptyBox className="flex h-full items-center justify-center gap-4">
         {ring}
         <div className="flex min-w-0 flex-col gap-1">
           <span className="text-sm text-[color:var(--w-fg)]">{idleText}</span>
@@ -111,7 +111,7 @@ export function GaugeView({ idle, idleText, size, w, h, fps, low, low01, ft, hz,
             </span>
           )}
         </div>
-      </div>
+      </EmptyBox>
     );
   if (size === "xs")
     return (
@@ -271,7 +271,7 @@ function Fps(p: FpsMonitorProps) {
         gauge ? (
           <GaugeView idle={idle} idleText={idleText} size={size} w={w} h={h} fps={fps} low={low} low01={low01} ft={frame} hz={hz} maxFps={maxFps} targeted={targeted} tone={gt} ringColor={p.ringColor} sparkColor={p.sparkColor || seriesColour(packMarks(p), 2, hue(120))} hist={spark ? fpsH : undefined} source={source} gpu={r.text("gpuName")} resolution={r.text("resolution")} title={title} extras={p.showMetrics === false ? [] : extraMetrics(r)} />
         ) : idle && size !== "xs" ? (
-          <div className="flex h-full flex-col items-center justify-center gap-1 text-center">
+          <EmptyBox className="flex h-full flex-col items-center justify-center gap-1 text-center">
             <Icon name="sports_esports" className="text-3xl text-[color:var(--w-faint)]" />
             <span className="text-sm text-[color:var(--w-fg)]">{idleText}</span>
             {size !== "sm" && (
@@ -279,7 +279,7 @@ function Fps(p: FpsMonitorProps) {
                 {r.ambiguous ? FPS_PICK_DETAIL : `${r.text("gpuName")} · ${r.text("resolution")} @ ${fmt(hz)} Hz`}
               </span>
             )}
-          </div>
+          </EmptyBox>
         ) : size === "xs" ? (
           <Metric value={idle ? "–" : fps} unit="FPS" scale="lg" sub={idle ? "Idle" : fpsSubLine(low, 0)} t={idle ? "ok" : t} cue={false} className="h-full justify-center" />
         ) : size === "sm" ? (

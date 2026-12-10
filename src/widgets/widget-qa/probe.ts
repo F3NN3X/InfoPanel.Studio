@@ -100,6 +100,22 @@ function probe(fig: Element): Issue[] {
   return root ? probeBox(root) : [];
 }
 
+/** What `emptyState` says of a mounted frame that drew nothing at all. */
+export const NOTHING = "nothing: the widget drew nothing (no data for it, so a kiosk zone stays empty)";
+
+/**
+ * The empty state a frame draws, as its text: the first element marked `data-wp-empty` inside the zone box (`Empty`, or a widget's own
+ * idle card through `useEmptyMark`), or undefined when it draws content. On the QA page an empty state means the demo data or the demo
+ * settings miss something the widget needs (`demo-settings.ts`, `__fixtures__`), or the frame's data is `empty` on purpose (`wdata=`).
+ */
+export function emptyState(box: Element): string | undefined {
+  const el = box.querySelector("[data-wp-empty]");
+  // a mounted frame with nothing in it: the widget drew nothing, as a kiosk zone with no data for it
+  if (!el) return box.hasAttribute("data-qa-mounted") && box.childElementCount === 0 ? NOTHING : undefined;
+  const text = (el.textContent ?? "").replace(/\s+/g, " ").trim();
+  return (text || "an empty state").slice(0, 120);
+}
+
 /** Gallery figures carry `data-qa-gallery` instead, so the sweeps never see them. */
 export const PROBE_SELECTOR = "figure[data-qa-module]";
 
