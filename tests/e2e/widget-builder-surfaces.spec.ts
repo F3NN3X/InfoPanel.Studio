@@ -114,7 +114,9 @@ test("the Phase E keys drawn on the kiosk under Classic, Paper, Liquid Glass and
   await expect
     .poll(async () => (await (await fetch(`${scratch.base}/api/config`)).json()).profiles.find((p: { id: string }) => p.id === "desk").pages[0].placements.map((z: { module: string }) => z.module), { timeout: 5000 })
     .toEqual(["recipe:surfaces"]);
-  await page.goto(`${scratch.base}/?profile=desk`);
+  // The kiosk itself: a page without kiosk=1 pushes the config it read 400 ms later, and on a slow runner that push
+  // landed after the next Look's save and put the old Look back (Nightly, every night on Windows).
+  await page.goto(`${scratch.base}/?kiosk=1&profile=desk`);
   const card = page.locator('[data-recipe="recipe:surfaces"]');
   const shell = page.locator('[data-part="card"]:has([data-recipe="recipe:surfaces"])');
   await expect(card.locator('[data-recipe-path="1"] g[transform="rotate(-90 50 50)"]')).toHaveCount(1);
@@ -129,8 +131,9 @@ test("the Phase E keys drawn on the kiosk under Classic, Paper, Liquid Glass and
   const drawn: Record<string, number> = {};
   for (const look of ["classic", "paper", "liquid-glass", "holo"] as const) {
     const profiles = config.profiles.map((p: { id: string }) => (p.id === "desk" && look !== "classic" ? { ...p, widgetTheme: { values: PACK_STYLES[look] } } : p));
-    expect((await saveConfig(scratch.base, { ...config, profiles })).ok).toBe(true);
+    // the pack first: the kiosk follows a saved config live, and would ask for a Look whose files aren't there yet
     await installSamplePacksNamed(scratch.base, { ...config, profiles });
+    expect((await saveConfig(scratch.base, { ...config, profiles })).ok).toBe(true);
     await page.reload();
     await expect(shell).toHaveAttribute("data-mat", look === "classic" ? "glass" : `look-${look}`, { timeout: 10_000 });
     const raised = card.locator('[data-recipe-path="0"] > div');
