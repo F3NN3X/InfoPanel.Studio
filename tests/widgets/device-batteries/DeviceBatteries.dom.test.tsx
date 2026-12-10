@@ -77,16 +77,19 @@ describe("the list view", () => {
     expect(keyboard.className).toContain(ASLEEP);
     expect(keyboard.className).not.toMatch(/(^| )opacity-60( |$)/);
     expect(keyboard.querySelector('[data-part="name"]')?.className).toContain("--w-faint");
-    expect([...keyboard.querySelectorAll<HTMLElement>("[style]")].some((el) => el.textContent === "12%" && el.style.color === "var(--w-muted)")).toBe(true);
     expect(keyboard.textContent).toContain("12%");
+    cleanup();
+    // an asleep device with a healthy charge reads its figure in the card's muted ink
+    const healthy = draw({ data: { ...DATA, [`battery.${KEYBOARD}.percent`]: "80 %", [`battery.${KEYBOARD}.low`]: "no" } });
+    expect(numOf(healthy.container, KEYBOARD).style.color).toBe("var(--w-muted)");
   });
 
-  it("colours a low device with the Critical role, and the rest with the accent", () => {
-    // the low keyboard is asleep: its figure is in the card's muted ink, its charge bar keeps the role (the list view draws one)
+  it("colours a low device with the Critical role, asleep or not, and the rest with the accent", () => {
+    // the low keyboard is asleep: a sleeping device still needs charging, so its figure and its charge bar keep the role
     const { container } = draw();
     const low = rowOf(container, KEYBOARD) as HTMLElement;
     const rest = numOf(container, MOUSE);
-    expect(numOf(container, KEYBOARD).style.color).toBe("var(--w-muted)");
+    expect(numOf(container, KEYBOARD).style.color).toBe(kept(STATUS_INK.crit));
     expect((low.querySelector('[data-part="charge-bar"]') as HTMLElement).style.background).toBe(kept(STATUS_INK.crit));
     expect(rest.style.color).not.toBe(kept(STATUS_INK.crit));
     cleanup();
