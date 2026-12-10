@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyNoteEdit, editProblem, noteAt, noteOf, noteStatus, notesJson, notesProblems, noteText, type NotesFile } from "@/qa/engine/notes-file";
+import { applyNoteEdit, AT_MAX, editProblem, importEdits, NOTE_MAX, noteAt, noteOf, NOTES_MAX_BYTES, noteStatus, notesJson, notesProblems, noteText, noteWhere, sizeProblem, WIDGET_ID_MAX, writtenNote, type NoteEdit, type NotesFile } from "@/qa/engine/notes-file";
+import rules from "../../fixtures/qa/notes-rules.json";
 
 // The notes file is the owner's queue: an edit that drops or garbles another widget's note loses it, so the edits are pinned here.
 const file: NotesFile = {
@@ -110,5 +111,85 @@ describe("where a note was seen (at)", () => {
     expect(notesProblems({ A: { "1x1": { text: "t", at: 3 } } })).toEqual(["A 1x1: at is not text"]);
     expect(editProblem({ module: "A", key: "1x1", note: { text: "t", at: {} } })).toBe("at is not text");
     expect(editProblem({ module: "A", key: "1x1", note: { text: "t", at: "here" } })).toBeUndefined();
+  });
+});
+
+// tests/fixtures/qa/notes-rules.json is the rules' one source of truth: ips-server's qa_notes.rs is tested against the same cases
+describe("the shared rules (notes-rules.json)", () => {
+  it("checks each edit to the letter", () => {
+    for (const c of rules.edits) expect(editProblem(c.edit) ?? null, JSON.stringify(c.edit).slice(0, 80)).toBe(c.problem);
+  });
+
+  it("checks each file to the letter", () => {
+    for (const c of rules.files) expect(notesProblems(c.file)).toEqual(c.problems);
+  });
+
+  it("applies each edit, keys in order", () => {
+    for (const c of rules.applies) expect(JSON.stringify(applyNoteEdit(c.file as NotesFile, c.edit as NoteEdit))).toBe(JSON.stringify(c.after));
+  });
+
+  it("holds the same limits: a note, an at, a widget id and the whole file", () => {
+    expect({ note: NOTE_MAX, at: AT_MAX, widgetId: WIDGET_ID_MAX, fileBytes: NOTES_MAX_BYTES }).toEqual(rules.limits);
+    for (const c of rules.sizes) expect(sizeProblem(c.bytes) ?? null).toBe(c.problem);
+  });
+});
+
+describe("a note's at, written from a frame", () => {
+  const panel = { width: 1920, height: 550, cols: 12, rows: 12 };
+  const screen = { name: "MyDefault", page: 1, grid: { cols: 12, rows: 12 } };
+
+  it("names the layout, the Panel's size, the page and the frame's px on a screen", () => {
+    expect(noteWhere({ canvas: "screen", px: { w: 475.01, h: 87 }, panel, screen })).toBe("MyDefault 1920x550 p1 · 475x87 px");
+  });
+
+  it("adds the grid only when the Panel's is not the layout's own", () => {
+    expect(noteWhere({ canvas: "screen", px: { w: 311, h: 87 }, panel: { ...panel, cols: 16 }, screen: { ...screen, page: 2 } })).toBe("MyDefault 1920x550 p2 · 311x87 px · cells 16x12");
+  });
+
+  it("names the Panel's size on Free, and is none on Sizes (or a screen frame with no screen built)", () => {
+    expect(noteWhere({ canvas: "free", px: { w: 360, h: 228.4 }, panel })).toBe("Free 1920x550 · 360x228 px");
+    expect(noteWhere({ canvas: "sizes", px: { w: 315, h: 42 }, panel })).toBeUndefined();
+    expect(noteWhere({ canvas: "screen", px: { w: 315, h: 42 }, panel })).toBeUndefined();
+  });
+});
+
+describe("a note as written", () => {
+  const panel = { width: 1920, height: 550, cols: 12, rows: 12 };
+  const seen = { canvas: "screen" as const, px: { w: 475, h: 87 }, panel, screen: { name: "MyDefault", page: 1, grid: { cols: 12, rows: 12 } } };
+
+  it("takes its at from the frame it is written on: a Screen or Free frame sets it, a Sizes frame drops it", () => {
+    expect(writtenNote("t", "open", { text: "t", at: "old" }, seen)).toEqual({ text: "t", status: "open", at: "MyDefault 1920x550 p1 · 475x87 px" });
+    expect(writtenNote("t", "fixed", { text: "t", at: "old" }, { canvas: "sizes", px: { w: 1, h: 1 }, panel })).toEqual({ text: "t", status: "fixed" });
+  });
+
+  it("keeps the at it had when written from a card or the widget with no frame: a text edit never moves where it was seen", () => {
+    expect(writtenNote("New text.", "open", { text: "Old.", at: "MyDefault 1920x550 p1 · 475x87 px" })).toEqual({ text: "New text.", status: "open", at: "MyDefault 1920x550 p1 · 475x87 px" });
+    expect(writtenNote("t", "open", "t")).toEqual({ text: "t", status: "open" });
+    expect(writtenNote("t", "open", undefined)).toEqual({ text: "t", status: "open" });
+  });
+});
+
+describe("an import", () => {
+  it("adds what is new, replaces what differs (the imported note wins) and counts what is the same", () => {
+    const imported: NotesFile = {
+      CodingAgents: { "1x1": " Sparkline. ", "2x1": "Beside the count, again.", "4x2": { text: "Wide.", at: "MyDefault 1920x550 p1 · 311x87 px" } },
+      Clock: { "*": { text: "Seconds.", status: "fixed" } },
+    };
+    const merge = importEdits(file, imported);
+    expect({ added: merge.added, replaced: merge.replaced, same: merge.same }).toEqual({ added: 2, replaced: 1, same: 1 });
+    expect(merge.edits.map((e) => ("module" in e ? `${e.module} ${e.key}` : "other"))).toEqual(["CodingAgents 2x1", "CodingAgents 4x2", "Clock *"]);
+    const after = merge.edits.reduce(applyNoteEdit, file);
+    expect(after.CodingAgents).toEqual({ "1x1": "Sparkline.", "2x1": "Beside the count, again.", "4x2": { text: "Wide.", at: "MyDefault 1920x550 p1 · 311x87 px" } });
+    expect(after.Clock).toEqual({ "*": { text: "Seconds.", status: "fixed" } });
+    expect(after.CpuMonitor).toEqual(file.CpuMonitor);
+  });
+
+  it("never reads a note from the prototype (a widget named constructor is new)", () => {
+    expect(importEdits({}, { constructor: { "1x1": "t" } })).toMatchObject({ added: 1, replaced: 0 });
+  });
+
+  it("counts a status change as a replace, and an empty file as nothing", () => {
+    expect(importEdits(file, { CpuMonitor: { "*": { text: "Whole widget.", status: "fixed" } } })).toMatchObject({ added: 0, replaced: 1, same: 0 });
+    expect(importEdits(file, {})).toEqual({ edits: [], added: 0, replaced: 0, same: 0 });
   });
 });

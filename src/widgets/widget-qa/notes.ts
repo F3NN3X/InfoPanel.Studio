@@ -46,6 +46,6 @@ export async function writeNote(edit: NoteEdit): Promise<void> {
 /** What a build copies in place of a write: the edited widget's notes as a fragment of `notes.json`, or the whole file after Clear fixed. */
 export function editJson(edit: NoteEdit): string {
   const next = applyNoteEdit(live, edit);
-  if ("clear" in edit) return notesJson(next);
+  if (!("module" in edit)) return notesJson(next);
   return JSON.stringify({ [edit.module]: next[edit.module] ?? {} }, null, 2);
 }

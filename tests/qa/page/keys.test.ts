@@ -11,6 +11,7 @@ describe("qa page keys", () => {
     expect(keyAction(key("ArrowRight"), false)).toEqual({ type: "frame", by: 1 });
     expect(keyAction(key("ArrowLeft"), false)).toEqual({ type: "frame", by: -1 });
     expect(keyAction(key("c"), false)).toEqual({ type: "check-all" });
+    expect(keyAction(key("n"), false)).toEqual({ type: "note" });
     expect(keyAction(key("1"), false)).toEqual({ type: "canvas", canvas: "sizes" });
     expect(keyAction(key("2"), false)).toEqual({ type: "canvas", canvas: "screen" });
     expect(keyAction(key("3"), false)).toEqual({ type: "canvas", canvas: "free" });
@@ -28,6 +29,7 @@ describe("qa page keys", () => {
 
   it("takes a held `c` once: its repeats never start and cancel Check all", () => {
     expect(keyAction({ ...key("c"), repeat: true }, false)).toBeUndefined();
+    expect(keyAction({ ...key("n"), repeat: true }, false)).toBeUndefined();
     expect(keyAction({ ...key("j"), repeat: true }, false)).toEqual({ type: "widget", by: 1 });
   });
 

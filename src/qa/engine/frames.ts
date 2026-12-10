@@ -103,8 +103,8 @@ export interface Plan {
   refused?: string;
   /** Screen: what the build could not do (roles with no sensor here). */
   note?: string;
-  /** Screen: what was built, and the page drawn (past the last page, the last). */
-  screen?: { profile: MonitorProfile; applied?: AppliedTheme; page: number };
+  /** Screen: what was built, the page drawn (past the last page, the last) and the layout's own grid (a note's `at` names a grid that differs). */
+  screen?: { profile: MonitorProfile; applied?: AppliedTheme; page: number; grid: { cols: number; rows: number } };
 }
 
 const DEFAULT_SPAN_LIST = parseSpans(DEFAULT_SPANS);
@@ -154,7 +154,7 @@ export async function planScreen(input: Pick<PlanInput, "widget" | "panel" | "la
         ...(placeholder ? { placeholder } : {}),
       };
     });
-  return { frames, ...(built.note ? { note: built.note } : {}), screen: { profile: built.profile, applied: built.applied, page: n } };
+  return { frames, ...(built.note ? { note: built.note } : {}), screen: { profile: built.profile, applied: built.applied, page: n, grid: built.grid } };
 }
 
 /** The frames a canvas draws. Sizes and free without a widget (or free without a size) draw none. */

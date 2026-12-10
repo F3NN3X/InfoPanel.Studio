@@ -18,7 +18,8 @@ export interface ScreenLayout {
 /** The layouts a screen view offers: the owner's MyDefault, then every shipped screen template. */
 export const SCREEN_LAYOUTS: readonly ScreenLayout[] = [{ id: "my-default", name: "MyDefault" }, ...SCREEN_TEMPLATES.map((t) => ({ id: t.id, name: t.name }))];
 
-export type ScreenBuild = { profile: MonitorProfile; applied?: AppliedTheme; note?: string } | { refused: string };
+/** A screen built, with its layout's own grid (`grid`, before the ask's cells), or why it could not be. */
+export type ScreenBuild = { profile: MonitorProfile; applied?: AppliedTheme; note?: string; grid: { cols: number; rows: number } } | { refused: string };
 
 let myDefault: Promise<MonitorProfile> | undefined;
 /** The owner's MyDefault, read as a profile import reads a file (so it is migrated and normalised the same way). */
@@ -82,13 +83,14 @@ export async function buildScreen(ask: ScreenAsk, sensors?: TemplateInput["senso
     built = { ...stable, ...(made.unbound.length ? { note: `No sensor here for: ${made.unbound.join(", ")}` } : {}) };
   }
   let { profile } = built;
+  const grid = { cols: profile.cols, rows: profile.rows };
   if (ask.cells) {
     const r = regrid(profile, ask.cells.cols, ask.cells.rows, zoneName);
     if ("refused" in r) return { refused: r.refused };
     profile = r.profile;
   }
   if (ask.spacing) profile = { ...profile, gap: ask.spacing.gap, padding: ask.spacing.padding };
-  return { ...built, profile };
+  return { ...built, profile, grid };
 }
 
 /** A page number from the URL, 1-based; anything but a whole number from 1: 1. */

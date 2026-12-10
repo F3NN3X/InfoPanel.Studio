@@ -6,14 +6,15 @@ export type KeyAction =
   | { type: "widget"; by: 1 | -1 }
   | { type: "frame"; by: 1 | -1 }
   | { type: "check-all" }
+  | { type: "note" }
   | { type: "canvas"; canvas: Canvas }
   | { type: "clear" };
 
 const CANVAS_KEYS: Readonly<Record<string, Canvas>> = { "1": "sizes", "2": "screen", "3": "free" };
 
 /**
- * The page's keys: `/` search, j/k widget, ←/→ frame, `c` Check all, 1/2/3 canvas, Esc clears the selection. None while a modifier is
- * held, and none but Esc in a control with keys of its own (`ownsKeys`).
+ * The page's keys: `/` search, j/k widget, ←/→ frame, `c` Check all, `n` a note on the frame (none selected: on the widget), 1/2/3
+ * canvas, Esc clears the selection. None while a modifier is held, and none but Esc in a control with keys of its own (`ownsKeys`).
  */
 export function keyAction(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey"> & Partial<Pick<KeyboardEvent, "repeat">>, typing: boolean): KeyAction | undefined {
   if (e.ctrlKey || e.metaKey || e.altKey) return undefined;
@@ -24,6 +25,7 @@ export function keyAction(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" |
   if (e.key === "ArrowRight" || e.key === "ArrowLeft") return { type: "frame", by: e.key === "ArrowRight" ? 1 : -1 };
   // held down, `c` would start and cancel Check all over and over
   if (e.key === "c") return e.repeat ? undefined : { type: "check-all" };
+  if (e.key === "n") return e.repeat ? undefined : { type: "note" };
   const canvas = CANVAS_KEYS[e.key];
   return canvas ? { type: "canvas", canvas } : undefined;
 }

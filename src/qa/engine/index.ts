@@ -25,8 +25,8 @@ export { BATCH_MS, createBatcher, SETTLE_MS, type Batcher, type Prepare } from "
 /** The cache: results by frame, cell px, Look, data and build, in a bounded LRU. */
 export { CACHE_MAX, cacheKey, createCache, type Cache, type CacheScope } from "./cache";
 
-/** The owner's notes file (`notes.json`): its shape, and a note's text, status and where it was seen. */
-export { noteAt, noteStatus, noteText, type Note, type NotesFile, type NoteStatus, type WidgetNotes } from "./notes-file";
+/** The owner's notes file (`notes.json`): its shape, a note's text, status and where it was seen (`noteWhere`, the one rule for `at`), and an import's merge. */
+export { importEdits, noteAt, noteStatus, noteText, noteWhere, writtenNote, type Note, type NoteEdit, type NotesFile, type NotesImport, type NoteStatus, type SeenOn, type WidgetNotes } from "./notes-file";
 
 /** The `?qa` URL. */
 export { DEFAULT_QA_URL, formatQaUrl, parseQaUrl, QA_DATA, type QaData, type QaUrl } from "./url";

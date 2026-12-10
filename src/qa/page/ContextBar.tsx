@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FIELD_BOX } from "@/components/ui/field";
@@ -74,9 +74,11 @@ interface ContextBarProps {
   /** Everything the page holds now (`__qa2.findings()`). */
   total: number;
   onCopy: () => Promise<boolean>;
+  /** The page's ⋯ menu (`NotesMenu`). */
+  menu: ReactNode;
 }
 
-/** The context bar: the Panel, Look and data every canvas draws with, Check all and Copy for Claude. */
+/** The context bar: the Panel, Look and data every canvas draws with, Check all, Copy for Claude and the page's menu. */
 export function ContextBar(p: ContextBarProps) {
   const [copied, setCopied] = useState<boolean>();
   const pct = p.job?.total ? Math.round((p.job.done / p.job.total) * 100) : 0;
@@ -147,6 +149,7 @@ export function ContextBar(p: ContextBarProps) {
       >
         {copied === undefined ? "Copy for Claude" : copied ? "Copied" : "Copy failed"}
       </Button>
+      {p.menu}
     </header>
   );
 }

@@ -15,6 +15,8 @@ const NOW_PLAYING = "NowPlaying@zone:NowPlaying-mv6n6z2q-368";
 let qa: Scratch;
 test.beforeAll(async () => {
   qa = await startScratch({ env: { DASHBOARD_DEBUG: "1" } });
+  // a built page reads its notes from the app server's store (qa-notes.json in the data folder): the scratch one holds the repo's
+  fs.copyFileSync(path.resolve("src/qa/data/notes.json"), path.join(qa.dataDir, "qa-notes.json"));
 });
 test.afterAll(() => qa.stop());
 test.use({ viewport: { width: 1920, height: 1080 } });

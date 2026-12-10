@@ -18,14 +18,21 @@ export type NotesFile = Record<string, WidgetNotes>;
 
 /** The dev server's notes endpoint (`notes-dev.ts`); only `npm run dev` answers it. */
 export const NOTES_ENDPOINT = "/__qa/notes";
+/** The app server's notes (ips-server `qa_notes.rs`, `<data dir>/qa-notes.json`): GET the file, POST an edit. Debug mode only. */
+export const QA_NOTES_ENDPOINT = "/api/qa/notes";
 /** The header a write must carry: a cross-site page cannot send it without a preflight, which the endpoint never answers. */
 export const NOTES_HEADER = "X-QA-Notes";
 /** Longest note text the writer accepts. */
 export const NOTE_MAX = 2000;
+/** Longest `at`, widget id, and whole file (in UTF-8 bytes, as written) the writers accept: a store never grows without bound. */
+export const AT_MAX = 300;
+export const WIDGET_ID_MAX = 64;
+export const NOTES_MAX_BYTES = 1024 * 1024;
 
 /** A frame a note can name: a span, a view or the widget. Layouts and surfaces take no notes. */
 export const NOTE_KEY = /^(\*|\d+x\d+|view:[\w-]+)$/;
 const WIDGET_ID = /^[A-Za-z][\w-]*$/;
+const isWidgetId = (id: string) => id.length <= WIDGET_ID_MAX && WIDGET_ID.test(id);
 
 export const noteText = (n: Note): string => (typeof n === "string" ? n : n.text);
 export const noteStatus = (n: Note): NoteStatus => (typeof n === "string" ? "open" : (n.status ?? "open"));
@@ -35,8 +42,16 @@ export const noteAt = (n: Note): string | undefined => (typeof n === "string" ? 
 /** A note as the file writes it: an open note is its text alone, a fixed one `{ text, status }`, and `at` makes either the object form. */
 export const noteOf = (text: string, status: NoteStatus, at?: string): Note => (at ? { text, ...(status === "fixed" ? { status } : {}), at } : status === "fixed" ? { text, status } : text);
 
-/** An edit to the file: one note set (`note`, whose `at` is written as given: an edit from a gallery frame carries none) or removed (`note: null`), or every fixed note cleared. */
-export type NoteEdit = { module: string; key: string; note: Note | null } | { clear: "fixed" };
+/**
+ * An edit to the file: one note set (`note`, whose `at` is written as given: an edit from a gallery frame carries none) or removed
+ * (`note: null`), every fixed note cleared, or a batch (`edits`, an import's), checked whole and applied in order, all or nothing.
+ */
+export type NoteEdit = { module: string; key: string; note: Note | null } | { clear: "fixed" } | { edits: NoteEdit[] };
+
+/**
+ * The rules here are ported to ips-server (`qa_notes.rs`) for the app's store; tests/fixtures/qa/notes-rules.json holds the cases both
+ * are tested against, so a change to a rule is a change to that file first.
+ */
 
 /** What is wrong with one note; none: `undefined`. */
 function noteProblem(n: unknown): string | undefined {
@@ -50,6 +65,7 @@ function noteProblem(n: unknown): string | undefined {
     if (status !== undefined && !NOTE_STATUSES.includes(status as NoteStatus)) return `status ${JSON.stringify(status)} is not open or fixed`;
     const at = (n as { at?: unknown }).at;
     if (at !== undefined && typeof at !== "string") return "at is not text";
+    if (typeof at === "string" && at.length > AT_MAX) return `at longer than ${AT_MAX} characters`;
   }
   return undefined;
 }
@@ -58,7 +74,7 @@ function noteProblem(n: unknown): string | undefined {
 export function notesProblems(file: unknown): string[] {
   if (!file || typeof file !== "object" || Array.isArray(file)) return ["not an object of widgets"];
   return Object.entries(file as Record<string, unknown>).flatMap(([id, byKey]) => {
-    if (!WIDGET_ID.test(id)) return [`${id}: not a widget id`];
+    if (!isWidgetId(id)) return [`${id}: not a widget id`];
     if (!byKey || typeof byKey !== "object" || Array.isArray(byKey)) return [`${id}: not an object of frames`];
     return Object.entries(byKey as Record<string, unknown>).flatMap(([key, n]) => {
       if (!NOTE_KEY.test(key)) return [`${id} ${key}: not a span, a view or *`];
@@ -69,30 +85,97 @@ export function notesProblems(file: unknown): string[] {
 }
 
 /** What is wrong with an edit before it is applied; none: `undefined`. */
-export function editProblem(edit: unknown): string | undefined {
+export function editProblem(edit: unknown, inBatch = false): string | undefined {
   if (!edit || typeof edit !== "object") return "not an edit";
   const e = edit as Record<string, unknown>;
-  if ("clear" in e) return e.clear === "fixed" ? undefined : "clear takes only fixed";
-  if (typeof e.module !== "string" || !WIDGET_ID.test(e.module)) return "no widget id";
+  if (Object.hasOwn(e, "clear")) return e.clear === "fixed" ? undefined : "clear takes only fixed";
+  if (Object.hasOwn(e, "edits")) {
+    if (inBatch) return "a batch inside a batch";
+    if (!Array.isArray(e.edits)) return "edits is not a list";
+    const at = e.edits.findIndex((one) => editProblem(one, true) !== undefined);
+    return at < 0 ? undefined : `edit ${at + 1}: ${editProblem(e.edits[at], true)}`;
+  }
+  if (typeof e.module !== "string" || !isWidgetId(e.module)) return "no widget id";
   if (typeof e.key !== "string" || !NOTE_KEY.test(e.key)) return `${String(e.key)}: not a span, a view or *`;
   return e.note === null ? undefined : noteProblem(e.note);
 }
 
 /** The file after an edit; a widget left with no notes leaves the file. Keys keep their order; a new one goes last. */
 export function applyNoteEdit(file: NotesFile, edit: NoteEdit): NotesFile {
-  if ("clear" in edit)
+  if (Object.hasOwn(edit, "clear"))
     return Object.fromEntries(
       Object.entries(file)
         .map(([id, byKey]) => [id, Object.fromEntries(Object.entries(byKey).filter(([, n]) => noteStatus(n) !== "fixed"))] as const)
         .filter(([, byKey]) => Object.keys(byKey).length > 0)
     );
-  const { module, key, note } = edit;
-  const byKey = { ...file[module] };
+  if (Object.hasOwn(edit, "edits")) return (edit as { edits: NoteEdit[] }).edits.reduce(applyNoteEdit, file);
+  const { module, key, note } = edit as Extract<NoteEdit, { module: string }>;
+  const has = Object.hasOwn(file, module);
+  const byKey = { ...(has ? file[module] : {}) };
   if (note === null) delete byKey[key];
   else byKey[key] = noteOf(noteText(note).trim(), noteStatus(note), noteAt(note));
   if (!Object.keys(byKey).length) return Object.fromEntries(Object.entries(file).filter(([id]) => id !== module));
-  return module in file ? Object.fromEntries(Object.entries(file).map(([id, v]) => [id, id === module ? byKey : v])) : { ...file, [module]: byKey };
+  return has ? Object.fromEntries(Object.entries(file).map(([id, v]) => [id, id === module ? byKey : v])) : { ...file, [module]: byKey };
 }
 
 /** The file as written: two-space JSON and a final line end, as it is checked in. */
 export const notesJson = (file: NotesFile, eol = "\n"): string => `${JSON.stringify(file, null, 2)}\n`.replace(/\n/g, eol);
+
+/** What is wrong with a file of `bytes` (UTF-8, as written); none: `undefined`. The writers answer it with 409. */
+export const sizeProblem = (bytes: number): string | undefined => (bytes > NOTES_MAX_BYTES ? `the notes would be ${bytes} bytes, over ${NOTES_MAX_BYTES}` : undefined);
+
+/** Where a note written on a frame was seen: the canvas, the frame's px, the Panel and, on a screen, the layout's name, page and own grid. */
+export interface SeenOn {
+  canvas: "sizes" | "screen" | "free";
+  px: { w: number; h: number };
+  panel: { width: number; height: number; cols: number; rows: number };
+  screen?: { name: string; page: number; grid: { cols: number; rows: number } };
+}
+
+/**
+ * A note's `at`, the one rule for it: on a screen `MyDefault 1920x550 p1 · 475x87 px`, with `· cells <c>x<r>` only when the Panel's grid
+ * is not the layout's own; on Free `Free 1920x550 · 360x228 px`; on Sizes none (the span says it all, and an `at` there is dropped).
+ */
+export function noteWhere(s: SeenOn): string | undefined {
+  const px = `${Math.round(s.px.w)}x${Math.round(s.px.h)} px`;
+  const size = `${s.panel.width}x${s.panel.height}`;
+  if (s.canvas === "free") return `Free ${size} · ${px}`;
+  if (s.canvas !== "screen" || !s.screen) return undefined;
+  const { name, page, grid } = s.screen;
+  const cells = grid.cols !== s.panel.cols || grid.rows !== s.panel.rows ? ` · cells ${s.panel.cols}x${s.panel.rows}` : "";
+  return `${name} ${size} p${page} · ${px}${cells}`;
+}
+
+/**
+ * A note as written. From a frame (`seen`, the Note bar or `n` on a Screen, Free or Sizes frame) its `at` is that frame's (`noteWhere`:
+ * Sizes has none); from a finding's card, or the widget with no frame, the `at` it had stays: a text edit never moves where it was seen.
+ */
+export function writtenNote(text: string, status: NoteStatus, was: Note | undefined, seen?: SeenOn): Note {
+  const at = seen ? noteWhere(seen) : was && noteAt(was);
+  return { text, status, ...(at ? { at } : {}) };
+}
+
+/** What an import does: the edits that bring it in, and how many notes it adds, replaces (the imported text wins) and finds the same. */
+export interface NotesImport {
+  edits: NoteEdit[];
+  added: number;
+  replaced: number;
+  same: number;
+}
+
+/** An imported notes file (checked with `notesProblems` first) merged into `current`: a note not there is added, one that differs replaces it. */
+export function importEdits(current: Readonly<NotesFile>, imported: Readonly<NotesFile>): NotesImport {
+  const out: NotesImport = { edits: [], added: 0, replaced: 0, same: 0 };
+  const written = (n: Note) => JSON.stringify(noteOf(noteText(n).trim(), noteStatus(n), noteAt(n)));
+  for (const [module, byKey] of Object.entries(imported))
+    for (const [key, note] of Object.entries(byKey)) {
+      const was = Object.hasOwn(current, module) && Object.hasOwn(current[module], key) ? current[module][key] : undefined;
+      if (was !== undefined && written(was) === written(note)) {
+        out.same++;
+        continue;
+      }
+      out[was === undefined ? "added" : "replaced"]++;
+      out.edits.push({ module, key, note });
+    }
+  return out;
+}

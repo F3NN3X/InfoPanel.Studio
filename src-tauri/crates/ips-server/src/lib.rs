@@ -66,6 +66,7 @@ pub mod packs;
 pub mod peripherals;
 pub mod ping;
 pub mod proxy;
+pub mod qa_notes;
 pub mod request_guard;
 pub mod security_headers;
 pub mod snmp;
@@ -266,6 +267,8 @@ pub struct App {
     pub actions: actions::Actions,
     /// The agents' permission requests waiting for the panel (approvals.rs).
     pub approvals: approvals::Approvals,
+    /// Widget QA's notes in the data folder, for a built `?qa` page (qa_notes.rs).
+    pub qa_notes: qa_notes::QaNotes,
     prefs: StudioPrefs,
     pub shutdown: watch::Receiver<bool>,
 }
@@ -563,6 +566,7 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
     history.start(&shutdown);
     let library = LibraryStore::new(cfg.data_dir.join("library"));
     let actions = actions::Actions::new(cfg.data_dir.clone());
+    let qa_notes = qa_notes::QaNotes::new(&cfg.data_dir);
     let approvals = approvals::Approvals::new(
         cfg.agent_approvals.clone(),
         approvals::WAIT,
@@ -605,6 +609,7 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
         library,
         actions,
         approvals,
+        qa_notes,
         prefs,
         shutdown,
     };
@@ -750,6 +755,7 @@ async fn route(app: &App, mut req: Req) -> Result<Response<Body>, String> {
         "/api/agents/permission" | "/api/agents/requests" | "/api/agents/requests/log" | "/api/agents/answer" => {
             approvals::handle(app, req).await.map_err(io)
         }
+        "/api/qa/notes" => qa_notes::handle(app, req).await.map_err(io),
         "/api/image-proxy" => proxy::handle(req).await,
         "/api/font-proxy" => font_proxy::handle(app, req).await,
         "/api/frame-check" => frame_check::handle(req).await,

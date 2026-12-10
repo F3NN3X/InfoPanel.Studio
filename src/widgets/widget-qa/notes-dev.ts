@@ -2,7 +2,7 @@ import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { IncomingHttpHeaders } from "node:http";
 import path from "node:path";
 import type { Plugin } from "vite";
-import { applyNoteEdit, editProblem, NOTES_ENDPOINT, NOTES_HEADER, NOTES_PATH, notesJson, notesProblems, type NoteEdit, type NotesFile } from "./notes-file.ts";
+import { applyNoteEdit, editProblem, NOTES_ENDPOINT, NOTES_HEADER, NOTES_PATH, notesJson, notesProblems, sizeProblem, type NoteEdit, type NotesFile } from "./notes-file.ts";
 
 /**
  * The dev server's notes writer: the Widget QA inspector saves a note through it (`notes.ts`, `writeNote`). Node only, loaded by
@@ -76,7 +76,8 @@ export function notesHandler(file: string, onWrite: (text: string) => void = () 
     let before: string;
     let current: NotesFile;
     try {
-      before = readFileSync(file, "utf8");
+      // a BOM an editor left reads as nothing
+      before = readFileSync(file, "utf8").replace(/^\uFEFF/, "");
       current = JSON.parse(before) as NotesFile;
     } catch (e) {
       return send(res, 500, `notes: ${path.basename(file)} could not be read: ${(e as Error).message}`);
@@ -87,6 +88,8 @@ export function notesHandler(file: string, onWrite: (text: string) => void = () 
     const after = notesProblems(next);
     if (after.length) return send(res, 400, `notes: ${after[0]}`);
     const text = notesJson(next, before.includes("\r\n") ? "\r\n" : "\n");
+    const large = sizeProblem(Buffer.byteLength(text));
+    if (large) return send(res, 409, `notes: ${large}`);
     const tmp = `${file}.${process.pid}.tmp`;
     writeFileSync(tmp, text);
     renameSync(tmp, file);

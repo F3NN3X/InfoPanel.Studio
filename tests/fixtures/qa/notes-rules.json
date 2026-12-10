@@ -1,0 +1,966 @@
+{
+  "limits": {
+    "note": 2000,
+    "at": 300,
+    "widgetId": 64,
+    "fileBytes": 1048576
+  },
+  "sizes": [
+    {
+      "bytes": 1048576,
+      "problem": null
+    },
+    {
+      "bytes": 1048577,
+      "problem": "the notes would be 1048577 bytes, over 1048576"
+    }
+  ],
+  "about": "The notes file's rules as cases, the one source of truth for both checkers: src/qa/engine/notes-file.ts (tests/qa/engine/notes-file.test.ts) and ips-server's qa_notes.rs (its unit tests). A problem is the checker's exact text; null: none.",
+  "edits": [
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": "Text."
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "*",
+        "note": {
+          "text": "t",
+          "status": "fixed",
+          "at": "MyDefault 1920x550 p1 · 475x87 px"
+        }
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "view:gauge",
+        "note": null
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "module": "My-Widget_2",
+        "key": "12x10",
+        "note": {
+          "text": "t",
+          "status": "open"
+        }
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "clear": "fixed"
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "clear": "fixed",
+        "module": "bad id"
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "clear": "open"
+      },
+      "problem": "clear takes only fixed"
+    },
+    {
+      "edit": "x",
+      "problem": "not an edit"
+    },
+    {
+      "edit": null,
+      "problem": "not an edit"
+    },
+    {
+      "edit": 3,
+      "problem": "not an edit"
+    },
+    {
+      "edit": [],
+      "problem": "no widget id"
+    },
+    {
+      "edit": {},
+      "problem": "no widget id"
+    },
+    {
+      "edit": {
+        "module": "bad id",
+        "key": "2x1",
+        "note": "t"
+      },
+      "problem": "no widget id"
+    },
+    {
+      "edit": {
+        "module": "2Fast",
+        "key": "2x1",
+        "note": "t"
+      },
+      "problem": "no widget id"
+    },
+    {
+      "edit": {
+        "module": "../x",
+        "key": "2x1",
+        "note": "t"
+      },
+      "problem": "no widget id"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "zone:x",
+        "note": "t"
+      },
+      "problem": "zone:x: not a span, a view or *"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "2x1\n",
+        "note": "t"
+      },
+      "problem": "2x1\n: not a span, a view or *"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "x2",
+        "note": "t"
+      },
+      "problem": "x2: not a span, a view or *"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "view:",
+        "note": "t"
+      },
+      "problem": "view:: not a span, a view or *"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "note": "t"
+      },
+      "problem": "undefined: not a span, a view or *"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": 3,
+        "note": "t"
+      },
+      "problem": "3: not a span, a view or *"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": null,
+        "note": "t"
+      },
+      "problem": "null: not a span, a view or *"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "2x1"
+      },
+      "problem": "no text"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "2x1",
+        "note": " \n\t"
+      },
+      "problem": "no text"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "2x1",
+        "note": {
+          "text": ""
+        }
+      },
+      "problem": "no text"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "2x1",
+        "note": [
+          "t"
+        ]
+      },
+      "problem": "no text"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "2x1",
+        "note": 5
+      },
+      "problem": "no text"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "2x1",
+        "note": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "problem": "longer than 2000 characters"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "2x1",
+        "note": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "2x1",
+        "note": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      },
+      "problem": "longer than 2000 characters"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "status": "done"
+        }
+      },
+      "problem": "status \"done\" is not open or fixed"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "status": null
+        }
+      },
+      "problem": "status null is not open or fixed"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "at": 5
+        }
+      },
+      "problem": "at is not text"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "by": "me",
+          "x": 1
+        }
+      },
+      "problem": "unknown field by, x"
+    },
+    {
+      "edit": {
+        "module": "Wxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "key": "2x1",
+        "note": "t"
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "module": "Wxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "key": "2x1",
+        "note": "t"
+      },
+      "problem": "no widget id"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "at": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "at": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "problem": "at longer than 300 characters"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "at": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+        }
+      },
+      "problem": "at longer than 300 characters"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "2x1",
+        "note": " ﻿ 　"
+      },
+      "problem": "no text"
+    },
+    {
+      "edit": {
+        "module": "constructor",
+        "key": "1x1",
+        "note": "t"
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "edits": []
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "edits": [
+          {
+            "module": "A",
+            "key": "1x1",
+            "note": "t"
+          },
+          {
+            "clear": "fixed"
+          },
+          {
+            "module": "B",
+            "key": "*",
+            "note": null
+          }
+        ]
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "edits": {
+          "module": "A"
+        }
+      },
+      "problem": "edits is not a list"
+    },
+    {
+      "edit": {
+        "edits": [
+          {
+            "module": "A",
+            "key": "1x1",
+            "note": "t"
+          },
+          {
+            "module": "A",
+            "key": "zone:z",
+            "note": "t"
+          }
+        ]
+      },
+      "problem": "edit 2: zone:z: not a span, a view or *"
+    },
+    {
+      "edit": {
+        "edits": [
+          {
+            "edits": []
+          }
+        ]
+      },
+      "problem": "edit 1: a batch inside a batch"
+    },
+    {
+      "edit": {
+        "edits": [
+          "x"
+        ]
+      },
+      "problem": "edit 1: not an edit"
+    },
+    {
+      "edit": {
+        "clear": "fixed",
+        "edits": "x"
+      },
+      "problem": null
+    }
+  ],
+  "files": [
+    {
+      "file": {},
+      "problems": []
+    },
+    {
+      "file": {
+        "A": {
+          "1x1": "Open.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          }
+        },
+        "B": {
+          "*": "Whole."
+        }
+      },
+      "problems": []
+    },
+    {
+      "file": [],
+      "problems": [
+        "not an object of widgets"
+      ]
+    },
+    {
+      "file": null,
+      "problems": [
+        "not an object of widgets"
+      ]
+    },
+    {
+      "file": "x",
+      "problems": [
+        "not an object of widgets"
+      ]
+    },
+    {
+      "file": {
+        "Wxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx": {
+          "1x1": "t"
+        },
+        "Wxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx": {
+          "1x1": "t"
+        },
+        "A": {
+          "1x1": {
+            "text": "t",
+            "at": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      },
+      "problems": [
+        "Wxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx: not a widget id",
+        "A 1x1: at longer than 300 characters"
+      ]
+    },
+    {
+      "file": {
+        "bad id": {},
+        "A": [],
+        "C": null,
+        "B": {
+          "layout:x": "x",
+          "2x1": " ",
+          "1x1": {
+            "text": "t",
+            "status": "done"
+          },
+          "1x2": {
+            "text": "t",
+            "extra": 1
+          },
+          "view:v": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "*": {
+            "text": "t",
+            "at": "MyDefault 1920x550 p1 · 475x87 px"
+          }
+        }
+      },
+      "problems": [
+        "bad id: not a widget id",
+        "A: not an object of frames",
+        "C: not an object of frames",
+        "B layout:x: not a span, a view or *",
+        "B 2x1: no text",
+        "B 1x1: status \"done\" is not open or fixed",
+        "B 1x2: unknown field extra",
+        "B view:v: longer than 2000 characters"
+      ]
+    }
+  ],
+  "applies": [
+    {
+      "file": {
+        "A": {
+          "1x1": "Open.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          }
+        },
+        "B": {
+          "*": "Whole."
+        }
+      },
+      "edit": {
+        "module": "A",
+        "key": "1x1",
+        "note": {
+          "text": " Now done. ",
+          "status": "fixed"
+        }
+      },
+      "after": {
+        "A": {
+          "1x1": {
+            "text": "Now done.",
+            "status": "fixed"
+          },
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          }
+        },
+        "B": {
+          "*": "Whole."
+        }
+      }
+    },
+    {
+      "file": {
+        "A": {
+          "1x1": "Open.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          }
+        },
+        "B": {
+          "*": "Whole."
+        }
+      },
+      "edit": {
+        "module": "A",
+        "key": "2x1",
+        "note": {
+          "text": "Done.",
+          "status": "open"
+        }
+      },
+      "after": {
+        "A": {
+          "1x1": "Open.",
+          "2x1": "Done."
+        },
+        "B": {
+          "*": "Whole."
+        }
+      }
+    },
+    {
+      "file": {
+        "A": {
+          "1x1": "Open.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          }
+        },
+        "B": {
+          "*": "Whole."
+        }
+      },
+      "edit": {
+        "module": "A",
+        "key": "3x2",
+        "note": {
+          "text": "Seen.",
+          "at": "MyDefault 1920x550 p1 · 475x87 px"
+        }
+      },
+      "after": {
+        "A": {
+          "1x1": "Open.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          },
+          "3x2": {
+            "text": "Seen.",
+            "at": "MyDefault 1920x550 p1 · 475x87 px"
+          }
+        },
+        "B": {
+          "*": "Whole."
+        }
+      }
+    },
+    {
+      "file": {
+        "A": {
+          "1x1": "Open.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          }
+        },
+        "B": {
+          "*": "Whole."
+        }
+      },
+      "edit": {
+        "module": "A",
+        "key": "1x1",
+        "note": {
+          "text": "Open.",
+          "status": "fixed",
+          "at": ""
+        }
+      },
+      "after": {
+        "A": {
+          "1x1": {
+            "text": "Open.",
+            "status": "fixed"
+          },
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          }
+        },
+        "B": {
+          "*": "Whole."
+        }
+      }
+    },
+    {
+      "file": {
+        "A": {
+          "1x1": "Open.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          }
+        },
+        "B": {
+          "*": "Whole."
+        }
+      },
+      "edit": {
+        "module": "C",
+        "key": "view:list",
+        "note": "New."
+      },
+      "after": {
+        "A": {
+          "1x1": "Open.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          }
+        },
+        "B": {
+          "*": "Whole."
+        },
+        "C": {
+          "view:list": "New."
+        }
+      }
+    },
+    {
+      "file": {
+        "A": {
+          "1x1": "Open.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          }
+        },
+        "B": {
+          "*": "Whole."
+        }
+      },
+      "edit": {
+        "module": "A",
+        "key": "1x1",
+        "note": null
+      },
+      "after": {
+        "A": {
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          }
+        },
+        "B": {
+          "*": "Whole."
+        }
+      }
+    },
+    {
+      "file": {
+        "A": {
+          "1x1": "Open.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          }
+        },
+        "B": {
+          "*": "Whole."
+        }
+      },
+      "edit": {
+        "module": "B",
+        "key": "*",
+        "note": null
+      },
+      "after": {
+        "A": {
+          "1x1": "Open.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          }
+        }
+      }
+    },
+    {
+      "file": {
+        "A": {
+          "1x1": "Open.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          }
+        },
+        "B": {
+          "*": "Whole."
+        }
+      },
+      "edit": {
+        "module": "Nope",
+        "key": "1x1",
+        "note": null
+      },
+      "after": {
+        "A": {
+          "1x1": "Open.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          }
+        },
+        "B": {
+          "*": "Whole."
+        }
+      }
+    },
+    {
+      "file": {
+        "A": {
+          "1x1": "Open.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          }
+        },
+        "B": {
+          "*": "Whole."
+        }
+      },
+      "edit": {
+        "clear": "fixed"
+      },
+      "after": {
+        "A": {
+          "1x1": "Open."
+        },
+        "B": {
+          "*": "Whole."
+        }
+      }
+    },
+    {
+      "file": {
+        "A": {
+          "1x1": {
+            "text": "t",
+            "status": "fixed"
+          }
+        }
+      },
+      "edit": {
+        "clear": "fixed"
+      },
+      "after": {}
+    },
+    {
+      "file": {},
+      "edit": {
+        "module": "A",
+        "key": "1x1",
+        "note": " ﻿ Text 　"
+      },
+      "after": {
+        "A": {
+          "1x1": "Text"
+        }
+      }
+    },
+    {
+      "file": {},
+      "edit": {
+        "module": "constructor",
+        "key": "1x1",
+        "note": "t"
+      },
+      "after": {
+        "constructor": {
+          "1x1": "t"
+        }
+      }
+    },
+    {
+      "file": {
+        "A": {
+          "1x1": "Open.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          }
+        },
+        "B": {
+          "*": "Whole."
+        }
+      },
+      "edit": {
+        "module": "constructor",
+        "key": "1x1",
+        "note": null
+      },
+      "after": {
+        "A": {
+          "1x1": "Open.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          }
+        },
+        "B": {
+          "*": "Whole."
+        }
+      }
+    },
+    {
+      "file": {
+        "A": {
+          "1x1": "Open.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          }
+        },
+        "B": {
+          "*": "Whole."
+        }
+      },
+      "edit": {
+        "edits": [
+          {
+            "module": "C",
+            "key": "1x1",
+            "note": "New."
+          },
+          {
+            "clear": "fixed"
+          },
+          {
+            "module": "A",
+            "key": "1x1",
+            "note": {
+              "text": "Open.",
+              "status": "fixed"
+            }
+          }
+        ]
+      },
+      "after": {
+        "A": {
+          "1x1": {
+            "text": "Open.",
+            "status": "fixed"
+          }
+        },
+        "B": {
+          "*": "Whole."
+        },
+        "C": {
+          "1x1": "New."
+        }
+      }
+    },
+    {
+      "file": {
+        "A": {
+          "1x1": "Open.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          }
+        },
+        "B": {
+          "*": "Whole."
+        }
+      },
+      "edit": {
+        "edits": []
+      },
+      "after": {
+        "A": {
+          "1x1": "Open.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          }
+        },
+        "B": {
+          "*": "Whole."
+        }
+      }
+    }
+  ]
+}
