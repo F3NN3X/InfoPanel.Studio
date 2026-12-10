@@ -81,8 +81,11 @@ export default function DeviceBatteries(p: DeviceBatteriesProps) {
   /** The crit / warn / accent colour of a device's charge, the theme's roles unless the widget sets its own. */
   const colour = (d: BatteryDevice): string =>
     d.low ? p.batteryLowColor || STATUS_INK.crit : d.percent !== undefined && d.percent <= WARN_AT ? p.batteryWarnColor || STATUS_INK.warn : "var(--w-accent)";
-  /** A charge's figure: the tone's colour, an asleep device's in the card's muted ink (its bar and glyph keep the tone, dimmed). */
-  const figure = (d: BatteryDevice): string => (d.asleep ? "var(--w-muted)" : colour(d));
+  /**
+   * A charge's figure: the tone's colour. An asleep device with a healthy charge reads in the card's muted ink (its bar and glyph keep
+   * the tone, dimmed); a low or warning charge keeps its tone asleep too, since a sleeping device still needs charging.
+   */
+  const figure = (d: BatteryDevice): string => (d.asleep && toneOf(d) === "ok" ? "var(--w-muted)" : colour(d));
   const toneOf = (d: BatteryDevice): "crit" | "warn" | "ok" => (d.low ? "crit" : d.percent !== undefined && d.percent <= WARN_AT ? "warn" : "ok");
   /** The ring's own colour, only when the widget set one: otherwise the tone's role. */
   const inkOf = (d: BatteryDevice): string | undefined => (d.low ? p.batteryLowColor || undefined : d.percent !== undefined && d.percent <= WARN_AT ? p.batteryWarnColor || undefined : undefined);

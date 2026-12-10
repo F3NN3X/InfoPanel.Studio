@@ -21,6 +21,9 @@ for (const material of MATERIALS) {
     test.setTimeout(180_000);
     // A fixed clock and zone: reset times and clocks on the fixtures are "now plus".
     await page.clock.setFixedTime(new Date("2026-01-15T12:00:00Z"));
+    // The fixtures' images on localhost (Steam's logo, the media plugin's cover) come from InfoPanel plugins' own servers, up only
+    // while those plugins run: refused, the widgets draw their fallback on every machine. The scratch server is 127.0.0.1, not refused.
+    await page.route(/^http:\/\/localhost:\d+\//, (route) => route.abort("connectionrefused"));
     await page.setViewportSize({ width: 1800, height: 1000 });
     // below=1: the sizes under a widget's minimum stay in its row as placeholders, as the baselines have them.
     await page.goto(`${qa.base}/?widget-qa&spans=${SPANS}&${CELL}&eager=1&surface=${material}&below=1`);

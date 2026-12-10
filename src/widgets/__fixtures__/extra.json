@@ -295,6 +295,18 @@
       "value": 62,
       "unit": "FPS"
     },
+    "plugins.fps-plugin.fps.avg-fps": {
+      "value": 116,
+      "unit": "FPS"
+    },
+    "plugins.fps-plugin.fps.min-fps": {
+      "value": 44,
+      "unit": "FPS"
+    },
+    "plugins.fps-plugin.fps.max-fps": {
+      "value": 125,
+      "unit": "FPS"
+    },
     "plugins.fps-plugin.fps.current frame time": {
       "value": 8.5,
       "unit": "ms"
