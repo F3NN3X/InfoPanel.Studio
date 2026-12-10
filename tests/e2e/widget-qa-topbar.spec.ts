@@ -98,7 +98,10 @@ test("Grid: cell size, gap, sizes and the grid overlay", async ({ page }) => {
   const panel = popup(page);
   await panel.getByRole("radio", { name: "150" }).click();
   await expect(page).toHaveURL(param("cell", "150"));
-  await panel.getByLabel("Cell size in px").fill("120");
+  // Width and height are separate fields: one alone makes a non-square cell, both equal serialise as one number again.
+  await panel.getByLabel("Cell width in px").fill("120");
+  await expect(page).toHaveURL(param("cell", "120x150"));
+  await panel.getByLabel("Cell height in px").fill("120");
   await expect(page).toHaveURL(param("cell", "120"));
   await panel.getByLabel("Gap").fill("4");
   await expect(page).toHaveURL(param("gap", "4"));
