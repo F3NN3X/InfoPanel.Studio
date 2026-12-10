@@ -73,7 +73,7 @@ const params = { ...Object.fromEntries(PARAMS.filter((k) => args[k] !== undefine
 const filter = { ...(args.frame ? { frame: args.frame } : {}), ...(args.all ? { all: true } : {}), ...(args.notes ? { notes: args.notes } : {}) };
 const fileSafe = (s) => s.replace(/[^\w.-]+/g, "_");
 // The notes as the repo holds them now, not as the build bundled them: a note saved or fixed since the last build is read as it is.
-const notes = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../../src/widgets/widget-qa/notes.json"), "utf8"));
+const notes = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../../src/qa/data/notes.json"), "utf8"));
 
 let qa;
 try {

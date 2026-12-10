@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { modules } from "@/modules";
 import { INSERT_CATEGORIES } from "@/components/studio/insert-panel";
 import { THEME_PRESETS, pageMode, themeMode, themeVars } from "@/lib/theme";
-import { CLASSIC_LOOK, DEFAULT_SKIN_LOOK } from "@/looks/ids";
+import { adoptionOptions } from "@/qa/look/adoption";
 import { TEMPLATE_MODULES } from "@/widgets/registry";
 import { WIDGET_MERGES } from "@/lib/settings-migrate.v19";
 import { Gallery, galleriesFor } from "./Gallery";
@@ -27,11 +27,11 @@ import { screenPage, screenZones } from "./screens";
 import { namedUserModules, USER_CATEGORIES, useUserModules } from "./packages";
 import { filterModules, framePlan, groupByCategory, layoutPlans, mergedModules, pickModules, viewPlans } from "./plan";
 import { installDemoStreams } from "./demo-streams";
-import { adoptionReport, adoptionText, lookColours, primePalettes, type CheckOptions, type FrameFlags } from "./adoption";
+import { adoptionReport, adoptionText, primePalettes, type CheckOptions, type FrameFlags } from "./adoption";
 import { diffSnapshots, qaSnapshot, type QaSnapshot, type TripDiff } from "./round-trip";
 import { Surfaces } from "./Surfaces";
 import { claudeText, installConsole, type Now } from "./console";
-import { QaScreen, qaLookIds, registerQaPacks, useQaTheme, wornBackground, type QaTheme } from "./theme";
+import { QaScreen, qaLookIds, registerQaPacks, useQaTheme, wornBackground } from "./theme";
 
 /**
  * Dev-only oracle and reference page for the widget library (`?widget-qa`): every registered widget (or exactly the
@@ -74,15 +74,6 @@ const CATEGORY_ORDER = [...INSERT_CATEGORIES.filter((c) => !["All", "Layouts", "
 const PACK_CHECK = new URLSearchParams(window.location.search).has("pack-check");
 const PackCheck = lazy(() => import("./pack-check"));
 
-/** The fonts the adoption check holds a worn pack's text to: its Look's faces, its pack faces and the family each of its CSS rules sets first; none for a Look that is not a pack. */
-function packFonts(theme: QaTheme): string[] {
-  const pack = theme.pack;
-  if (!pack) return [];
-  // the first family of each `font-family` its CSS sets is its own choice (Paper's labels: ui-monospace), as are its pack faces
-  const named = [...(pack.css ?? "").matchAll(/font-family\s*:\s*([^;}]+)/g)].map((m) => m[1].split(",")[0].trim().replace(/^["']|["']$/g, ""));
-  return [...new Set([...Object.values(pack.look.fonts ?? {}).filter((f): f is string => !!f), ...(pack.css?.match(/pack-[\w-]+/g) ?? []), ...named])];
-}
-
 /** Imports a pack folder or zip for this page only: checked as the studio's import checks it, worn as a candidate, never stored. */
 async function importPack(files: FileList): Promise<{ id?: string; error?: string }> {
   const [{ checkImport, describeIssue, filesOfInput }, { wearCandidate }] = await Promise.all([import("@/looks/user-pack-import"), import("@/looks/user-packs")]);
@@ -124,9 +115,7 @@ function WidgetQa() {
   useEffect(() => document.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.scrollIntoView({ block: "center" }), []);
   const theme = THEME_PRESETS.find((p) => p.name === state.theme);
   const worn = useQaTheme(state.look, state.lookVariant);
-  // the colour and font checks run under a worn Look only, never Classic's: its colours are what the others are held to; under Classic
-  // (and the default skin) the check reads contrast alone, which every Look is held to (docs/theming.md)
-  const adoption = useMemo((): CheckOptions => (state.look && state.look !== CLASSIC_LOOK && state.look !== DEFAULT_SKIN_LOOK ? { colours: lookColours(worn.pack?.look, worn.pack?.css, worn.variant), fonts: packFonts(worn) } : { colours: [], fonts: [], contrastOnly: true }), [state.look, worn]);
+  const adoption = useMemo((): CheckOptions => adoptionOptions(state.look, worn), [state.look, worn]);
   // a worn Look's colour check reads each card's palette: read for every frame of a batch at once (`primePalettes`)
   useEffect(() => {
     prepareChecks(adoption.contrastOnly ? undefined : primePalettes);

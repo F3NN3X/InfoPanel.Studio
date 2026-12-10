@@ -1,4 +1,4 @@
-import { installDemoStreams } from "@/widgets/widget-qa/demo-streams";
+import { installDemoStreams } from "@/qa/data/demo-streams";
 import { FIXTURE_SIZES, isFixtureLook, isFixtureSize } from "./look";
 import { LookProvider, PanelStage } from "./stage";
 import { SCENES, SCENE_NAMES, type SceneName } from "./states";

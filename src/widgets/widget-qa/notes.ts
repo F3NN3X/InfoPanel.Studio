@@ -1,26 +1,19 @@
 import { useSyncExternalStore } from "react";
-import notes from "./notes.json";
+import { NOTES, startNotes } from "@/qa/data/notes";
 import { applyNoteEdit, NOTES_ENDPOINT, NOTES_HEADER, noteStatus, notesJson, type NoteEdit, type NotesFile, type WidgetNotes } from "./notes-file";
 
 export { noteAt, noteStatus, noteText, type Note, type NoteEdit, type NoteStatus, type WidgetNotes } from "./notes-file";
 
 /**
  * Redesign notes, by widget id, then by frame: a span (`2x1`), a view (`view:gauge`) or `*` for the widget as a whole; each is its
- * text, or `{ text, status }` once it is fixed (`notes-file.ts`). They live in `notes.json` (tracked), so a note asked for against a
+ * text, or `{ text, status }` once it is fixed (`notes-file.ts`). They live in `notes.json` (tracked, `src/qa/data/`), so a note asked for against a
  * copied frame reference ("CodingAgents 2x1") is a one-line edit, and the page shows each note beside its frame.
  * tests/widgets/widget-qa/notes.test.ts keeps every key real. `NOTES` is the file as the page was built with it; the page reads the
  * live copy (`notesFor`, `useNotes`), which a note saved from the inspector replaces under `npm run dev`.
  */
-export const NOTES: Readonly<NotesFile> = notes as NotesFile;
+export { NOTES };
 
-declare global {
-  interface Window {
-    /** The notes to read in place of the built ones: `report.mjs` passes the repo's file as it is now, which may be newer than the build. */
-    __qaNotes?: NotesFile;
-  }
-}
-
-let live: Readonly<NotesFile> = (typeof window !== "undefined" && window.__qaNotes) || NOTES;
+let live: Readonly<NotesFile> = startNotes();
 const watchers = new Set<() => void>();
 const watch = (fn: () => void) => (watchers.add(fn), () => void watchers.delete(fn));
 

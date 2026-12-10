@@ -4,6 +4,7 @@ import { WIDGET_MERGES } from "@/lib/settings-migrate.v19";
 import { LAYOUTS } from "../layouts";
 
 export { framePlan, spanSize, type FramePlan } from "@/qa/engine/frames";
+export { categoryId, filterModules, groupByCategory, type Section } from "@/qa/data/catalog";
 
 /** Which modules the page shows: exactly the `module=` ids, else the template widgets. */
 export function pickModules(all: DashboardModule[], templates: DashboardModule[], ids?: string[]): DashboardModule[] {
@@ -22,33 +23,6 @@ export function mergedModules(templates: DashboardModule[]): DashboardModule[] {
     const min = to?.views?.find((v) => v.id === m.view)?.minSize;
     return to ? [{ ...to, id: m.from, title: m.name, views: undefined, viewKey: undefined, ...(min ? { minCols: min[0], minRows: min[1] } : {}) }] : [];
   });
-}
-
-/** The filter box: a case-insensitive match on id or title. */
-export function filterModules(mods: DashboardModule[], q: string): DashboardModule[] {
-  const needle = q.trim().toLowerCase();
-  return needle ? mods.filter((m) => m.id.toLowerCase().includes(needle) || m.title.toLowerCase().includes(needle)) : mods;
-}
-
-export const categoryId = (category: string) => category.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-
-export interface Section {
-  category: string;
-  /** Anchor id, `cat-<x>`. */
-  id: string;
-  mods: DashboardModule[];
-}
-
-/** Sections in `order` (empty ones dropped; an unknown or missing category counts as Generic), each sorted by title. */
-export function groupByCategory(mods: DashboardModule[], order: readonly string[]): Section[] {
-  const known = (c?: string) => (c && order.includes(c) ? c : "Generic");
-  return order
-    .map((category) => ({
-      category,
-      id: `cat-${categoryId(category)}`,
-      mods: mods.filter((m) => known(m.category) === category).sort((a, b) => a.title.localeCompare(b.title)),
-    }))
-    .filter((s) => s.mods.length > 0);
 }
 
 export interface ViewPlan {

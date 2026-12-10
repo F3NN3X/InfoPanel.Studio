@@ -1,0 +1,214 @@
+import fs from "node:fs";
+import path from "node:path";
+import type { Page } from "@playwright/test";
+import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
+import { expect, test } from "./fixtures";
+
+// Widget QA v2 (`?qa`, src/qa/page): the context bar, the widget list, the three canvases, the findings and `window.__qa2`, on fixture
+// data and a pinned Panel. MyDefault's own Panel (1920x550, 12x12, gap and padding 4) has cells of 155.67x41.5 px. The page is served in
+// debug mode only (ips-server's gate), so this runs on its own scratch server with DASHBOARD_DEBUG=1.
+
+const MY_DEFAULT = "1920x550/12x12/4,4";
+// a known finding on MyDefault page 1 (tests/e2e/widget-qa-screen.spec.ts allowlists it): the track row is cut at 475x87
+const NOW_PLAYING = "NowPlaying@zone:NowPlaying-mv6n6z2q-368";
+
+let qa: Scratch;
+test.beforeAll(async () => {
+  qa = await startScratch({ env: { DASHBOARD_DEBUG: "1" } });
+});
+test.afterAll(() => qa.stop());
+test.use({ viewport: { width: 1920, height: 1080 } });
+
+const open = async (page: Page, query: string) => {
+  await page.goto(`${qa.base}/?qa&data=fixtures&${query}`);
+  await page.waitForFunction(() => window.__qa2);
+  await expect(page.locator("[data-qa2-canvas]")).toBeVisible();
+};
+const state = (page: Page) => page.evaluate(() => window.__qa2!.state());
+const box = (page: Page, key: string) => page.locator(`[data-qa2-frame="${key}"] [data-qa-mounted]`);
+
+test("opens with a widget, its Sizes frames at the Panel's real cell px", async ({ page }) => {
+  await open(page, `w=CodingAgents&panel=${MY_DEFAULT}`);
+  await expect(page.locator('[data-qa2-widget="CodingAgents"]')).toHaveAttribute("aria-current", "true");
+  await expect(page.locator("[data-qa2-frame]")).toHaveCount(6);
+  const two = await box(page, "CodingAgents@2x1").boundingBox();
+  expect(two!.width).toBeCloseTo(315.33, 0);
+  expect(two!.height).toBeCloseTo(41.5, 0);
+  await expect(page.locator('[data-qa2-frame="CodingAgents@2x1"] figcaption')).toHaveText("2x1 · 315×42");
+  await expect(page.getByLabel("Panel")).toHaveValue(MY_DEFAULT);
+});
+
+test("the owner's notes from notes.json show for CodingAgents", async ({ page }) => {
+  await open(page, `w=CodingAgents&panel=${MY_DEFAULT}`);
+  const notes = page.locator("[data-qa2-finding]", { hasText: "Room for a sparkline of today's tokens" });
+  await expect(notes).toHaveCount(2);
+  await expect(page.locator('[data-qa2-chip="notes"]')).toHaveText("Notes 2");
+  await page.locator('[data-qa2-chip="notes"]').click();
+  await expect(page.locator("[data-qa2-finding]")).toHaveCount(2);
+});
+
+test("Check all on a search checks the listed widgets, and each one's own findings add up to what the page holds", async ({ page }) => {
+  test.setTimeout(90_000);
+  await open(page, `w=CpuMonitor&panel=${MY_DEFAULT}`);
+  await page.keyboard.press("/");
+  await page.keyboard.type("cpu");
+  await page.keyboard.press("Escape");
+  const listed = page.locator("[data-qa2-widget]");
+  const ids = await listed.evaluateAll((els) => els.map((el) => el.getAttribute("data-qa2-widget") ?? ""));
+  expect(ids.length).toBeGreaterThan(0);
+  await expect(page.locator("[data-qa2-check-all]")).toHaveText(`Check ${ids.length} listed`);
+  const summary = await page.evaluate(() => window.__qa2!.checkAll());
+  const held = await page.evaluate(() => window.__qa2!.findings());
+  expect(summary.total).toBe(held.length);
+  await expect(page.locator("[data-qa2-check-all]")).toHaveAttribute("data-qa2-total", String(held.length));
+  await expect(listed.and(page.locator('[data-qa2-status="unchecked"]'))).toHaveCount(0);
+  // independently: each widget's own frames, drawn on the stage from the cache, and its findings list
+  let own = 0;
+  for (const id of ids) {
+    await listed.and(page.locator(`[data-qa2-widget="${id}"]`)).click();
+    await expect(page.locator("[data-qa2-frame]").first()).toBeVisible();
+    await expect(page.locator("[data-qa2-frame]:not([data-qa2-checked])")).toHaveCount(0);
+    own += Number(await page.locator("[data-qa2-count]").getAttribute("data-qa2-count"));
+  }
+  expect(own).toBe(held.length);
+});
+
+test("Check all with no search checks every widget (at one span every widget's minimum fits, to keep it short)", async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page, `w=CpuMonitor&spans=6x6&panel=${MY_DEFAULT}`);
+  await expect(page.locator("[data-qa2-check-all]")).toHaveText("Check all");
+  const summary = await page.evaluate(() => window.__qa2!.checkAll());
+  expect(summary.total).toBe((await page.evaluate(() => window.__qa2!.findings())).length);
+  await expect(page.locator('[data-qa2-widget][data-qa2-status="unchecked"]')).toHaveCount(0);
+  expect(await page.locator("[data-qa2-widget]").count()).toBeGreaterThan(40);
+});
+
+test("a Look that is not there draws Classic, says so, and Check all still runs", async ({ page }) => {
+  await open(page, `w=CpuMonitor&spans=1x1&look=no-such-look&panel=${MY_DEFAULT}`);
+  await expect(page.locator("[data-qa2-look-missing]")).toHaveText("Look not found: no-such-look, drawn as Classic");
+  await expect(page.locator("[data-qa2-check-all]")).toBeEnabled();
+  await expect(page.locator('[data-qa2-frame="CpuMonitor@1x1"]')).toHaveAttribute("data-qa2-checked", "", { timeout: 15_000 });
+});
+
+test("Screen: MyDefault page 1 shows the NowPlaying clip, and its card selects the zone", async ({ page }) => {
+  test.setTimeout(60_000);
+  await open(page, `canvas=screen&layout=my-default&page=1&panel=${MY_DEFAULT}`);
+  const grid = await page.locator("[data-qa-screen-grid]").boundingBox();
+  expect([Math.round(grid!.width), Math.round(grid!.height)]).toEqual([1920, 550]);
+  const card = page.locator("[data-qa2-finding]", { hasText: "NowPlaying · 3x2" }).filter({ hasText: "clipped" });
+  await expect(card.first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("[data-qa2-finding]", { hasText: "zone:" })).toHaveCount(0);
+  await card.first().click();
+  await expect(page.locator("[data-qa2-inspector]")).toHaveAttribute("data-qa2-inspector", NOW_PLAYING);
+  expect((await state(page)).sel).toBe(await card.first().getAttribute("data-qa2-finding"));
+  await expect(page.locator(`[data-qa2-frame="${NOW_PLAYING}"] > [data-qa2-mark]`)).toHaveCSS("outline-style", "solid");
+});
+
+test("Screen: a grid too small for the layout is refused, with the reason", async ({ page }) => {
+  await open(page, "canvas=screen&layout=my-default&panel=1920x550/12x6/4,4");
+  await expect(page.locator("[data-qa2-refused]")).toBeVisible();
+  await expect(page.locator("[data-qa2-frame]")).toHaveCount(0);
+});
+
+test("keys: j/k step the widget list, 1/2/3 the canvas, ←/→ the frame, Esc clears it", async ({ page }) => {
+  await open(page, `w=CodingAgents&panel=${MY_DEFAULT}`);
+  const ids = await page.locator("[data-qa2-widget]").evaluateAll((els) => els.map((el) => el.getAttribute("data-qa2-widget")));
+  const at = ids.indexOf("CodingAgents");
+  await page.keyboard.press("j");
+  expect((await state(page)).w).toBe(ids[at + 1]);
+  await page.keyboard.press("k");
+  expect((await state(page)).w).toBe("CodingAgents");
+  await page.keyboard.press("ArrowRight");
+  expect((await state(page)).sel).toBe("CodingAgents@1x1");
+  await page.keyboard.press("ArrowRight");
+  expect((await state(page)).sel).toBe("CodingAgents@2x1");
+  await expect(page.locator('[data-qa2-frame="CodingAgents@2x1"]')).toHaveAttribute("data-qa2-selected", "");
+  await page.keyboard.press("Escape");
+  expect((await state(page)).sel).toBe("");
+  for (const [k, canvas] of [["2", "screen"], ["3", "free"], ["1", "sizes"]] as const) {
+    await page.keyboard.press(k);
+    expect((await state(page)).canvas).toBe(canvas);
+    await expect(page.locator("[data-qa2-canvas]")).toHaveAttribute("data-qa2-canvas", canvas);
+  }
+  // j on a Screen goes to the next widget's Sizes, as a click in the list does
+  await page.keyboard.press("2");
+  await page.keyboard.press("j");
+  expect(await state(page)).toMatchObject({ canvas: "sizes", w: ids[at + 1] });
+  // an arrow in the canvas tabs moves the tabs, not the frame selection
+  await page.getByRole("tab", { name: "Sizes" }).focus();
+  await page.keyboard.press("ArrowRight");
+  expect(await state(page)).toMatchObject({ canvas: "screen", sel: "" });
+});
+
+test("Free: dragging the corner changes the frame's px, keeps it selected, and the size lands in the URL", async ({ page }) => {
+  await open(page, `w=CodingAgents&canvas=free&free=320x100&panel=${MY_DEFAULT}`);
+  await expect(box(page, "CodingAgents@free:320x100")).toHaveCount(1);
+  await box(page, "CodingAgents@free:320x100").click();
+  expect((await state(page)).sel).toBe("CodingAgents@free:320x100");
+  const handle = await page.locator("[data-qa2-resize]").boundingBox();
+  await page.mouse.move(handle!.x + handle!.width / 2, handle!.y + handle!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle!.x + handle!.width / 2 + 80, handle!.y + handle!.height / 2 + 40, { steps: 4 });
+  await page.mouse.up();
+  await expect(box(page, "CodingAgents@free:400x140")).toHaveCount(1);
+  const drawn = await box(page, "CodingAgents@free:400x140").boundingBox();
+  expect([Math.round(drawn!.width), Math.round(drawn!.height)]).toEqual([400, 140]);
+  expect(new URL(page.url()).searchParams.get("free")).toBe("400x140");
+  expect((await state(page)).sel).toBe("CodingAgents@free:400x140");
+  await expect(page.locator('[data-qa2-frame="CodingAgents@free:400x140"]')).toHaveAttribute("data-qa2-selected", "");
+});
+
+const reloaded = async (page: Page) => {
+  const before = await state(page);
+  await page.reload();
+  await page.waitForFunction(() => window.__qa2);
+  expect(await state(page)).toEqual(before);
+  return before;
+};
+
+test("the URL round-trips on reload: widget, canvas, Panel, Look, free size and a frame selected", async ({ page }) => {
+  await open(page, `w=CpuMonitor&panel=1024x600/12x6`);
+  await page.locator('[data-qa2-frame="CpuMonitor@2x2"] [data-qa-mounted]').click();
+  await page.evaluate(() => window.__qa2!.set({ look: "classic" }));
+  expect(await reloaded(page)).toMatchObject({ w: "CpuMonitor", canvas: "sizes", look: "classic", sel: "CpuMonitor@2x2" });
+  await expect(page.locator('[data-qa2-frame="CpuMonitor@2x2"]')).toHaveAttribute("data-qa2-selected", "");
+
+  await open(page, `w=CodingAgents&canvas=free&free=300x120&sel=CodingAgents@free:300x120&panel=${MY_DEFAULT}`);
+  expect(await reloaded(page)).toMatchObject({ canvas: "free", free: [300, 120], sel: "CodingAgents@free:300x120" });
+  await expect(page.locator('[data-qa2-frame="CodingAgents@free:300x120"]')).toHaveAttribute("data-qa2-selected", "");
+});
+
+test("the URL round-trips on reload on a Screen: a zone selected, then a finding selected", async ({ page }) => {
+  test.setTimeout(60_000);
+  await open(page, `canvas=screen&layout=my-default&panel=${MY_DEFAULT}`);
+  await page.locator(`[data-qa2-frame="${NOW_PLAYING}"] [data-zone-id]`).click();
+  expect(await reloaded(page)).toMatchObject({ canvas: "screen", layout: "my-default", sel: NOW_PLAYING });
+  await expect(page.locator("[data-qa2-inspector]")).toHaveAttribute("data-qa2-inspector", NOW_PLAYING);
+
+  const card = page.locator("[data-qa2-finding]", { hasText: "NowPlaying · 3x2" }).first();
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  await card.click();
+  const id = await card.getAttribute("data-qa2-finding");
+  expect(await reloaded(page)).toMatchObject({ sel: id });
+  await expect(page.locator(`[data-qa2-finding="${id}"]`)).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
+  await expect(page.locator("[data-qa2-inspector]")).toHaveAttribute("data-qa2-inspector", NOW_PLAYING);
+});
+
+test("the studio's Widget QA entry opens the page", async ({ page }) => {
+  const local = fs.readFileSync(path.join(qa.dataDir, "config.json"), "utf8");
+  await page.addInitScript((value) => localStorage.setItem("infopanel-dashboard:config:v1", value), local);
+  await page.goto(`${qa.base}/?studio=1`);
+  const [popup] = await Promise.all([page.waitForEvent("popup"), page.getByRole("complementary", { name: "Studio sidebar" }).getByRole("button", { name: "Widget QA" }).click()]);
+  await popup.waitForLoadState();
+  expect(new URL(popup.url()).searchParams.has("qa")).toBe(true);
+  await expect(popup.locator("[data-qa2-canvas]")).toBeVisible();
+});
+
+test("out of debug mode the studio has no Widget QA entry, and the server refuses the page", async ({ page, scratch }) => {
+  const local = fs.readFileSync(path.join(scratch.dataDir, "config.json"), "utf8");
+  await page.addInitScript((value) => localStorage.setItem("infopanel-dashboard:config:v1", value), local);
+  await page.goto(`${scratch.base}/?studio=1`);
+  await expect(page.getByRole("complementary", { name: "Studio sidebar" }).getByRole("button", { name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Studio sidebar" }).getByRole("button", { name: "Widget QA" })).toHaveCount(0);
+  expect((await page.request.get(`${scratch.base}/?qa`)).status()).toBe(404);
+});

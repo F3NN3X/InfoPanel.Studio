@@ -219,7 +219,7 @@ or test the drawn result in Playwright (`tests/e2e/`).
 The [Widget QA page](widget-qa.md) is where you work on one widget: Focus draws it alone, the inspector's Settings rows change its
 settings for it alone (`ws=`), Data draws it empty or stressed (`wdata=`), and Free size gives a frame to drag to any size. The demo
 data must give your widget content: add its sample keys to `src/widgets/__fixtures__/extra.json` and anything it needs set to
-`src/widgets/widget-qa/demo-settings.ts`, or the parity check fails on its empty state. `npm run qa:widget -- <Id>` writes its
+`src/qa/data/demo-settings.ts`, or the parity check fails on its empty state. `npm run qa:widget -- <Id>` writes its
 report, the Copy for Claude text and a PNG per frame to `.cache/qa/<Id>/`, the loop to give a coding agent.
 
 On the Widget QA page, `look=<id>` wears a Look, `spans=1x1,2x2` picks sizes, `theme=paper&surface=theme` puts Classic on the

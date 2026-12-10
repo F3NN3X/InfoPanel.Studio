@@ -1,0 +1,44 @@
+import type { Canvas } from "@/qa/engine";
+
+/** What a key does on the page (the footer's hint line names them). */
+export type KeyAction =
+  | { type: "search" }
+  | { type: "widget"; by: 1 | -1 }
+  | { type: "frame"; by: 1 | -1 }
+  | { type: "check-all" }
+  | { type: "canvas"; canvas: Canvas }
+  | { type: "clear" };
+
+const CANVAS_KEYS: Readonly<Record<string, Canvas>> = { "1": "sizes", "2": "screen", "3": "free" };
+
+/**
+ * The page's keys: `/` search, j/k widget, ←/→ frame, `c` Check all, 1/2/3 canvas, Esc clears the selection. None while a modifier is
+ * held, and none but Esc in a control with keys of its own (`ownsKeys`).
+ */
+export function keyAction(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey"> & Partial<Pick<KeyboardEvent, "repeat">>, typing: boolean): KeyAction | undefined {
+  if (e.ctrlKey || e.metaKey || e.altKey) return undefined;
+  if (e.key === "Escape") return { type: "clear" };
+  if (typing) return undefined;
+  if (e.key === "/") return { type: "search" };
+  if (e.key === "j" || e.key === "k") return { type: "widget", by: e.key === "j" ? 1 : -1 };
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") return { type: "frame", by: e.key === "ArrowRight" ? 1 : -1 };
+  // held down, `c` would start and cancel Check all over and over
+  if (e.key === "c") return e.repeat ? undefined : { type: "check-all" };
+  const canvas = CANVAS_KEYS[e.key];
+  return canvas ? { type: "canvas", canvas } : undefined;
+}
+
+/**
+ * Whether a key lands in a control that has keys of its own: something that takes text (an input, a select, a text area, an editable
+ * element), or a tab list or radio group, whose arrows move it.
+ */
+export const ownsKeys = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName) || !!target.closest('[role="tablist"], [role="radiogroup"]'));
+
+/** The item `by` steps from `current` to: none yet starts at the first (or the last), and the ends hold. */
+export function stepIn<T>(items: readonly T[], current: T | undefined, by: 1 | -1): T | undefined {
+  if (!items.length) return undefined;
+  const at = current === undefined ? -1 : items.indexOf(current);
+  if (at < 0) return by > 0 ? items[0] : items[items.length - 1];
+  return items[Math.min(items.length - 1, Math.max(0, at + by))];
+}

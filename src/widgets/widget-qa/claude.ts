@@ -263,6 +263,6 @@ export function notesMarkdown(entries: readonly NoteEntry[], ctx: Pick<ReportCon
   const what = which === "all" ? "note" : `${which} note`;
   const head = `Widget QA · notes queue · ${entries.length} ${entries.length === 1 ? what : `${what}s`} (${frameLook(ctx.state)})`;
   if (!entries.length) return `${head}\nNothing in the queue.`;
-  const loop = "Per note: run its Reproduce line with --md --shots <dir>, fix the widget, run it again and look at the frame's shot, then set the note to fixed in src/widgets/widget-qa/notes.json.";
+  const loop = "Per note: run its Reproduce line with --md --shots <dir>, fix the widget, run it again and look at the frame's shot, then set the note to fixed in src/qa/data/notes.json.";
   return [head, ...(which === "fixed" ? [] : [loop]), "", ...entries.map(entryLines)].join("\n");
 }

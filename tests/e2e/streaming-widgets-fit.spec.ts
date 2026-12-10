@@ -2,7 +2,7 @@ import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
 import { expect, mountAll, test } from "./fixtures";
 
 // The streaming widgets stay inside their zone at the spans a screen gives them, with the demo OBS, chat and mixer
-// data of `?widget-qa&data=fixtures` (src/widgets/widget-qa/demo-streams.ts), at two cell sizes and two skins:
+// data of `?widget-qa&data=fixtures` (src/qa/data/demo-streams.ts), at two cell sizes and two skins:
 // nothing pokes out of the zone, overlaps or is cut off by overflow (the probe's three kinds, `window.__qaOverflow`).
 // A span below a widget's minimum is no frame (StreamChat's 2x1 and 3x1), hence 16 frames of 18. The Elgato Stream Deck widget (minimum 1x1) is held to all 6 of its spans.
 

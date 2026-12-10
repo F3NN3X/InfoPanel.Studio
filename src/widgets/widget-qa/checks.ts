@@ -1,8 +1,11 @@
 import { useEffect, useRef, type DependencyList } from "react";
 import { BATCH_MS, createBatcher, SETTLE_MS, type Prepare } from "@/qa/engine/settle";
-import { checkAdoption, type CheckOptions, type Flag } from "./adoption";
+import { DEFAULT_CHECKS, runChecks as runEngineChecks } from "@/qa/engine/checks";
+import type { Frame } from "@/qa/engine/frames";
+import { DEFAULT_PANEL } from "@/qa/engine/panel";
+import type { CheckOptions, Flag } from "./adoption";
 import { readFrame } from "./inspector/reads";
-import { emptyState, probeElements, type Issue, type Probed } from "./probe";
+import type { Issue, Probed } from "./probe";
 import { tallyFrame } from "./tally";
 
 let prepare: Prepare | undefined;
@@ -54,16 +57,34 @@ export interface FrameChecks {
 }
 
 /**
- * A settled frame's checks: the probe (`probe.ts`) and what `extra` adds to it (a screen zone's bleeds), its empty state and, with
- * `adoption`, the theme check (`adoption.ts`). What they found goes to the top bar's summary (`tally.ts`) and, with `inspect`, to the
- * inspector's lists (`inspector/reads.ts`), outside the frames' render path.
+ * The frame the engine's checks name in their findings, for a frame of this page (`<module>--<key>`): only its key and widget are read,
+ * and only the empty state is taken from the findings; the rest is read as the checks read it (`raw`).
  */
-// The engine composes the same checks as `DEFAULT_CHECKS` (src/qa/engine/checks.ts); this copy goes with the old page in phase 5.
-export function runChecks(id: string, box: HTMLElement, o: { adoption?: CheckOptions; inspect: boolean; extra?: (box: HTMLElement) => Probed[] }): FrameChecks {
-  const probed = [...probeElements(box), ...(o.extra?.(box) ?? [])];
+const frameOf = (id: string, box: HTMLElement): Frame => ({
+  key: id,
+  widget: id.split("--")[0],
+  canvas: "sizes",
+  span: { cols: 1, rows: 1 },
+  px: { w: box.offsetWidth, h: box.offsetHeight },
+  cell: { w: 0, h: 0 },
+  panel: DEFAULT_PANEL,
+  below: false,
+});
+
+/** The cache axes the engine's checks take; this page keeps no cache. */
+const NO_SCOPE = { look: "", variant: "", data: "", build: "" };
+
+/**
+ * A settled frame's checks, the engine's own (`DEFAULT_CHECKS`: the probe, a screen zone's bleeds, the empty state and, with `adoption`,
+ * the theme check), read as they read it: the issues with their elements and the flags. What they found goes to the top bar's summary
+ * (`tally.ts`) and, with `inspect`, to the inspector's lists (`inspector/reads.ts`), outside the frames' render path.
+ */
+export function runChecks(id: string, box: HTMLElement, o: { adoption?: CheckOptions; inspect: boolean }): FrameChecks {
+  const probed: Probed[] = [];
+  const flags: Flag[] = [];
+  const found = runEngineChecks(DEFAULT_CHECKS, box, { ...NO_SCOPE, adoption: o.adoption, frame: frameOf(id, box), raw: { probed: (p) => void probed.push(...p), flags: (f) => void flags.push(...f) } });
   const issues = probed.map((p) => p.issue);
-  const empty = emptyState(box);
-  const flags = o.adoption ? checkAdoption(box, o.adoption) : [];
+  const empty = found.find((f) => f.kind === "empty")?.detail;
   tallyFrame(id, issues.length, flags.length);
   if (o.inspect) readFrame(id, { probed, flags, ...(empty ? { empty } : {}) });
   return { probed, issues, empty, flags };

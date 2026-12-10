@@ -14,6 +14,9 @@ const preview = new URLSearchParams(window.location.search).has("ui-preview");
 // The server serves the page in debug mode only.
 const WidgetQa = lazy(() => import("@/widgets/widget-qa"));
 const widgetQa = window.location.pathname === "/widget-qa" || new URLSearchParams(window.location.search).has("widget-qa");
+// ?qa: Widget QA v2, every widget on a Panel at its sizes, on a screen's page or at a dragged size, on the QA engine (a lazy chunk).
+const QaPage = lazy(() => import("@/qa/page"));
+const qaPage = new URLSearchParams(window.location.search).has("qa");
 // ?viz-gallery: every visualiser style and look from a deterministic test signal (a lazy chunk, never linked).
 const VizGallery = lazy(() => import("@/widgets/core/viz/viz-gallery"));
 const vizGallery = new URLSearchParams(window.location.search).has("viz-gallery");
@@ -60,6 +63,10 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     ) : widgetQa ? (
       <Suspense fallback={null}>
         <WidgetQa />
+      </Suspense>
+    ) : qaPage ? (
+      <Suspense fallback={null}>
+        <QaPage />
       </Suspense>
     ) : vizGallery ? (
       <Suspense fallback={null}>

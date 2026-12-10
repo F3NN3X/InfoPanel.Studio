@@ -11,7 +11,6 @@ import { runChecks, useSettled } from "./checks";
 import { withDemo } from "./demo-settings";
 import { SENSORS } from "./Frame";
 import { forgetRead } from "./inspector/reads";
-import { zoneBleeds } from "./overlap";
 import { noteAt, noteStatus, noteText, useNotes, useWidgetNotes, type WidgetNotes } from "./notes";
 import { frameId, parseCells, type QaState } from "./params";
 import type { Issue } from "./probe";
@@ -112,7 +111,7 @@ function ZoneFrame({ p, view, appearance, label, adoption, where, cells }: ZoneP
   };
   useLayoutEffect(() => void box());
   useSettled(box, true, [JSON.stringify(p), view.width, view.height, view.cols, view.rows, view.gap, view.padding, appearance, adoption], (el) => {
-    const r = runChecks(id, el, { adoption, inspect: true, extra: zoneBleeds });
+    const r = runChecks(id, el, { adoption, inspect: true });
     setFound({ issues: r.issues, flags: r.flags.length, empty: r.empty });
   });
   const issues = found?.issues.length ?? 0;

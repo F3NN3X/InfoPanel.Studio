@@ -1,6 +1,7 @@
 import { DEFAULT_SPANS } from "@/qa/engine/frames";
 import { QA_DATA as DATA, type QaData } from "@/qa/engine/url";
 import type { ModuleSettings } from "@/modules/types";
+import type { QaFx } from "@/qa/look/theme";
 
 export { DEFAULT_SPANS, parseFree, parseSpans, spanOf } from "@/qa/engine/frames";
 export { parseCells, parseSize, parseSpacing } from "@/qa/engine/panel";
@@ -86,7 +87,7 @@ export interface QaState {
 export type WidgetData = "" | "empty" | "stress";
 export const WIDGET_DATA: readonly Exclude<WidgetData, "">[] = ["empty", "stress"];
 
-export type QaFx = "" | "full" | "calm" | "off";
+export type { QaFx };
 const FX: QaFx[] = ["full", "calm", "off"];
 
 

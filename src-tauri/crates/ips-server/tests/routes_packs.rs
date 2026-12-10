@@ -829,6 +829,7 @@ async fn the_render_checks_page_opens_for_a_frame_of_this_origin_and_nothing_els
     );
     assert!(refused(&send(s.port, "GET", "/?widget-qa", &FRAME, "").await), "Widget QA itself stays a debug tool");
     assert!(refused(&send(s.port, "GET", "/widget-qa", &FRAME, "").await));
+    assert!(refused(&send(s.port, "GET", "/?qa&pack-check=1", &FRAME, "").await), "the render check's frame is the old page's alone");
     // the client mounts the page from the query on any path the server answers with index.html
     for path in ["/index.html?widget-qa", "/x?widget-qa", "/index.html?widget-qa&pack-check=1", "/x?%77idget-qa&pack-check=1"] {
         let by_hand = [("Sec-Fetch-Dest", "document"), ("Sec-Fetch-Site", "none")];

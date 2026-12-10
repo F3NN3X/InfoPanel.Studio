@@ -111,7 +111,7 @@ describe("the notes queue", () => {
     const md = notesMarkdown(noteEntries(queue), queue);
     expect(md.split("\n").slice(0, 2)).toEqual([
       "Widget QA · notes queue · 2 open notes (cell 110, skin default)",
-      "Per note: run its Reproduce line with --md --shots <dir>, fix the widget, run it again and look at the frame's shot, then set the note to fixed in src/widgets/widget-qa/notes.json.",
+      "Per note: run its Reproduce line with --md --shots <dir>, fix the widget, run it again and look at the frame's shot, then set the note to fixed in src/qa/data/notes.json.",
     ]);
     expect(md).toContain('- CpuMonitor 2x1 (cell 110, skin default): "Overlaps."\n  http://localhost:5173/?widget-qa&module=CpuMonitor#CpuMonitor--2x1\n  Reproduce: node tools/qa/report.mjs --module CpuMonitor --spans 2x1');
     expect(notesMarkdown(noteEntries(queue, "fixed"), queue, "fixed")).toContain('- CpuMonitor view:gauge (cell 110, skin default) (fixed): "Ring too thin."');

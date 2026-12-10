@@ -29,13 +29,13 @@ parameter, and the URL carries every setting, so a copied link opens exactly the
 Each built-in widget draws content from the fixture data:
 
 - the sensor snapshot in `src/widgets/__fixtures__/` (`snapshot.json`, with `extra.json` over it),
-- the demo streams in `src/widgets/widget-qa/demo-streams.ts`: OBS, chat, audio, Wave Link, the Stream Deck, the coding agents and
+- the demo streams in `src/qa/data/demo-streams.ts`: OBS, chat, audio, Wave Link, the Stream Deck, the coding agents and
   the calendar,
-- the demo settings in `src/widgets/widget-qa/demo-settings.ts`: a sensor, a host, a place, an FPS source.
+- the demo settings in `src/qa/data/demo-settings.ts`: a sensor, a host, a place, an FPS source.
 
 `tests/e2e/widget-qa-parity.spec.ts` fails when any widget draws its empty state on the page, or draws nothing. A widget that needs
-data the fixtures lack gets it there: a sensor in `extra.json`, a stream payload in `demo-streams.ts`, or a setting in
-`demo-settings.ts`. Don't change the widget to hide its empty state.
+data the fixtures lack gets it there: a sensor in `extra.json`, a stream payload in `src/qa/data/demo-streams.ts`, or a setting in
+`src/qa/data/demo-settings.ts`. Don't change the widget to hide its empty state.
 
 A widget that draws an empty state in its own layout, not through `Empty`, marks it with `EmptyBox` or `useEmptyMark()` (from
 `src/widgets/kit.ts`). The mark is only set on the QA page, so the kiosk's markup doesn't change.
@@ -100,7 +100,7 @@ The loop to give an agent:
 3. Change the widget in the files the report names.
 4. Run it again until the report is clean and the shots look right. Then run the unit tests and `npm run verify`.
 
-For a redesign, write the requests as notes (in the inspector, saved to `src/widgets/widget-qa/notes.json`).
+For a redesign, write the requests as notes (in the inspector, saved to `src/qa/data/notes.json`).
 `npm run qa:report -- --notes --md` prints the open ones, each with the command that reads its frame. The agent works through them,
 then marks each one fixed.
 

@@ -1,13 +1,20 @@
-import { zoneBleeds } from "@/qa/engine/overlap";
-import { probeBox, type Issue } from "@/qa/engine/probe";
+import { bleedCheck, probeCheck, runChecks } from "@/qa/engine/checks";
+import { DEFAULT_PANEL } from "@/qa/engine/panel";
+import type { Issue } from "@/qa/engine/probe";
 
 export * from "@/qa/engine/overlap";
 
-// The engine composes the same probe and bleeds as `probeCheck`/`bleedCheck` (src/qa/engine/checks.ts); this copy goes with the old page in phase 5.
-/** The screen's zones in `__qaOverflow`'s shape (module: the widget, span: `zone:<placement id>`): the probe and the bleeds of each zone box. */
+const NO_SCOPE = { look: "", variant: "", data: "", build: "" };
+
+/** The screen's zones in `__qaOverflow`'s shape (module: the widget, span: `zone:<placement id>`): what the engine's probe and bleed checks read in each zone box. */
 export function zoneReport(): { module: string; span: string; issues: Issue[] }[] {
   return [...document.querySelectorAll("figure[data-qa-zone]")].map((fig) => {
-    const box = fig.querySelector("[data-qa-box]") ?? fig;
-    return { module: fig.getAttribute("data-qa-widget") ?? "", span: `zone:${fig.getAttribute("data-qa-zone")}`, issues: [...probeBox(box), ...zoneBleeds(box).map((b) => b.issue)] };
+    const box = (fig.querySelector("[data-qa-box]") ?? fig) as HTMLElement;
+    const module = fig.getAttribute("data-qa-widget") ?? "";
+    const span = `zone:${fig.getAttribute("data-qa-zone")}`;
+    const issues: Issue[] = [];
+    const frame = { key: `${module}@${span}`, widget: module, canvas: "screen" as const, span: { cols: 1, rows: 1 }, px: { w: 0, h: 0 }, cell: { w: 0, h: 0 }, panel: DEFAULT_PANEL, below: false };
+    runChecks([probeCheck, bleedCheck], box, { ...NO_SCOPE, frame, raw: { probed: (p) => void issues.push(...p.map((x) => x.issue)) } });
+    return { module, span, issues };
   });
 }

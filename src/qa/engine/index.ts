@@ -16,7 +16,7 @@ export { askOf, buildScreen, SCREEN_LAYOUTS, screenPage, screenZones, type Scree
 export { bleedFindings, emptyFindings, FINDING_KINDS, findingId, flagFindings, issueFindings, noteFindings, SEVERITIES, summarize, type Finding, type FindingKind, type Severity, type Summary } from "./findings";
 
 /** Checks: `(box, ctx) => Finding[]` on a settled frame's zone box. */
-export { adoptionCheck, bleedCheck, DEFAULT_CHECKS, emptyCheck, prepareAll, probeCheck, runChecks, type Check, type CheckContext, type RunScope } from "./checks";
+export { adoptionCheck, bleedCheck, DEFAULT_CHECKS, emptyCheck, prepareAll, probeCheck, runChecks, type Check, type CheckContext, type RawReads, type RunScope } from "./checks";
 
 /** The runner: settle, batch, check, cache and tell; Check all as a cancellable background job. */
 export { CHECK_ALL_AT_ONCE, createRunner, type Job, type Mounted, type Queued, type Runner, type RunnerEvent, type RunnerOptions } from "./runner";

@@ -24,5 +24,5 @@ export default defineWidget({
     base: [],
   },
   // Migrations and sample stay central (the default): the sample is src/widgets/__fixtures__/snapshot.json, and
-  // widget-qa/demo-settings.ts gives it the demo page. It draws without sensor keys (its meta.ts `sensorless`).
+  // src/qa/data/demo-settings.ts gives it the demo page. It draws without sensor keys (its meta.ts `sensorless`).
 });

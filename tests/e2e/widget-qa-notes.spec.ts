@@ -44,7 +44,7 @@ test("a frame's note in the inspector: edit it, set its status, and on a build c
   await note.getByRole("radiogroup", { name: "Status" }).getByRole("radio", { name: "Fixed" }).click();
   await expect(note).toContainText("A build has no repo to write to");
   await note.getByRole("button", { name: "Copy JSON" }).click();
-  await expect(note.getByRole("status")).toContainText("paste them over its entry in src/widgets/widget-qa/notes.json");
+  await expect(note.getByRole("status")).toContainText("paste them over its entry in src/qa/data/notes.json");
   expect(JSON.parse(await clipboard(page))).toEqual({
     CodingAgents: { "1x1": { text: "A sparkline fits now.", status: "fixed" }, "2x1": "Room for a sparkline of today's tokens beside the session count." },
   });
