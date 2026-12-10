@@ -12,6 +12,10 @@ on:
         description: Open, update or close the "Nightly failing" issue from this run (always done on the schedule)
         type: boolean
         default: false
+      specs:
+        description: Only these e2e specs on Windows, three times each with traces (space-separated paths); skips the night's other jobs
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -37,7 +41,13 @@ jobs:
       - id: last
         env:
           EVENT: ${{ github.event_name }}
+          SPECS: ${{ inputs.specs }}
         run: |
+          # A run for named specs is the `specs` job alone.
+          if [ -n "$SPECS" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           # An API error is tried again; if it persists, run the night (an empty $last never matches the commit).
           retry() { for delay in 2 5; do "$@" && return 0; sleep "$delay"; done; "$@"; }
           last=$(retry gh run list --workflow nightly.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // empty') || {
@@ -68,6 +78,7 @@ jobs:
         with:
           workspaces: src-tauri
           shared-key: native
+          cache-on-failure: true
       - uses: ./.github/actions/playwright-install
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -109,6 +120,9 @@ jobs:
           workspaces: src-tauri
           shared-key: tauri-release
           save-if: ${{ github.ref == 'refs/heads/main' }}
+          # Saved when a check fails too: the night has failed for weeks, so it never saved one and every night rebuilt
+          # the Rust tree cold (about 20 of its 55 minutes).
+          cache-on-failure: true
       - run: npm run desktop:build
       - run: npx playwright install chromium
       # A check that needs something the runner doesn't have, or is local only (look-visual: this PC's text rendering,
@@ -124,6 +138,40 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-windows
+          path: .cache/playwright
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Named e2e specs on the Windows runner, for chasing a spec that fails only there without the whole night: `gh workflow run
+  # nightly.yml --ref <branch> -f specs="tests/e2e/a.spec.ts tests/e2e/b.spec.ts"`. CI's debug Rust cache (`tauri`), read only.
+  specs:
+    if: inputs.specs != ''
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-node-deps
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          shared-key: tauri
+          save-if: false
+      - run: cargo build -p ips-server
+        working-directory: src-tauri
+      - run: npm run build
+      - run: npm run desktop:settings
+      - run: npx playwright install chromium
+      - shell: bash
+        env:
+          SPECS: ${{ inputs.specs }}
+        # word splitting is the point: SPECS is a list of paths
+        run: npx playwright test --project=e2e --repeat-each 3 --trace on $SPECS
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-specs
           path: .cache/playwright
           include-hidden-files: true
           if-no-files-found: ignore

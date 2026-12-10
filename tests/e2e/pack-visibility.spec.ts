@@ -95,6 +95,18 @@ for (const id of Object.keys(PACK_STYLES)) {
     await expect(page.locator(manifest.kioskZoneSelector)).toHaveCount(manifest.zones.heavy.length);
     await expect(page.locator(`[data-pack-layer][data-look="${id}"]`).first()).toBeAttached({ timeout: 10_000 });
     await settled(page, manifest.kioskZoneSelector);
+    // A pack's boot (`data-mo-boot`, one run per card, staggered) is no data-mo-on, so `settled` lets it run on; on a slow
+    // runner it was still playing on a dozen cards and each counted as a layer (Cyberspec 24 against 17). The count is of
+    // the page after its boot, which is what a screen shows from then on (a value's own short animations still count).
+    const booting = () =>
+      page.evaluate(
+        () =>
+          document.getAnimations().filter((a) => {
+            const el = a.effect instanceof KeyframeEffect ? a.effect.target : null;
+            return a.playState === "running" && el instanceof Element && el.matches("[data-mo-boot], [data-mo-boot] > [data-mo-body]");
+          }).length
+      );
+    await expect.poll(booting, { timeout: 10_000 }).toBe(0);
     const layers = await page.evaluate(() => {
       const animating = new Set(document.getAnimations().flatMap((a) => (a.effect instanceof KeyframeEffect && a.effect.target ? [a.effect.target] : [])));
       let n = 0;
