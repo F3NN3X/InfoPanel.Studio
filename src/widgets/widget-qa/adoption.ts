@@ -427,11 +427,11 @@ export function checkAdoption(root: Element, o: CheckOptions): Flag[] {
   return [...flags.values()];
 }
 
-/** The QA page's frames the check reads, and what each is: a widget's span, view or layout, or a surface. */
-export const ADOPTION_SELECTOR = "figure[data-qa-module], figure[data-qa-view], figure[data-qa-layout], [data-qa-surface]";
+/** The QA page's frames the check reads, and what each is: a widget's span, view or layout, a screen view's zone, or a surface. */
+export const ADOPTION_SELECTOR = "figure[data-qa-module], figure[data-qa-view], figure[data-qa-layout], figure[data-qa-zone], [data-qa-surface]";
 
 export interface FrameFlags {
-  /** `<module> <span>`, `<module> view:<id>`, `<module> layout:<id>` or `surface:<name>`. */
+  /** `<module> <span>`, `<module> view:<id>`, `<module> layout:<id>`, `<module> zone:<placement id>` or `surface:<name>`. */
   frame: string;
   flags: Flag[];
 }
@@ -443,6 +443,8 @@ const frameName = (fig: Element): string => {
   if (view) return `${fig.getAttribute("data-qa-view-of")} view:${view}`;
   const layout = fig.getAttribute("data-qa-layout");
   if (layout) return `${fig.getAttribute("data-qa-layout-of")} layout:${layout}`;
+  const zone = fig.getAttribute("data-qa-zone");
+  if (zone) return `${fig.getAttribute("data-qa-widget")} zone:${zone}`;
   return `${fig.getAttribute("data-qa-module")} ${fig.getAttribute("data-qa-span")}`;
 };
 

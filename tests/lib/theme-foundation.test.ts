@@ -1,6 +1,6 @@
 // The theming foundation (docs/theming.md): a card is one unit, `theme` and `auto` are the active Look's card, the Look sets the
 // screen's colour tokens, and the order of precedence app → screen → page → widget → explicit override. Checked on the owner's own
-// screen (tests/fixtures/theming/my-default.json, Anime worn at the screen and on Page 8) and on each row of the order.
+// screen (src/widgets/__fixtures__/screens/my-default.json, Anime worn at the screen and on Page 8) and on each row of the order.
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { resolveStyle } from "@/lib/style-resolve";
@@ -10,7 +10,7 @@ import type { ModuleSettings } from "@/modules/types";
 import { forgetSamplePacks, samplePackSource, wearSamplePacks } from "../fixtures/packs/sample";
 
 const ANIME = "theme.f3nn3x.anime";
-const screen = JSON.parse(readFileSync("tests/fixtures/theming/my-default.json", "utf8")).profile;
+const screen = JSON.parse(readFileSync("src/widgets/__fixtures__/screens/my-default.json", "utf8")).profile;
 
 let layers: Record<string, ModuleSettings>;
 beforeAll(async () => {

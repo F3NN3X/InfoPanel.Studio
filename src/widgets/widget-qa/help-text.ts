@@ -12,7 +12,7 @@ export interface ControlHelp {
 }
 
 /** The groups of the top bar, in its order: the Help lists them under these headings. */
-export const HELP_GROUPS = ["Look", "Overrides", "Grid", "Data", "More (⋯)", "Widgets"] as const;
+export const HELP_GROUPS = ["Look", "Overrides", "Grid", "Screen", "Data", "More (⋯)", "Widgets"] as const;
 export type HelpGroup = (typeof HELP_GROUPS)[number];
 
 export const CONTROL_HELP = {
@@ -33,6 +33,11 @@ export const CONTROL_HELP = {
   gap: { name: "Gap", param: "gap", text: "The space between grid cells in px, which a span larger than 1 includes." },
   spans: { name: "Sizes", param: "spans", text: "The sizes each widget is shown at, as columns x rows: 2x1 is two cells wide, one tall. A size under the widget's minimum is hidden unless Show sizes under the minimum is on." },
   grid: { name: "Draw the grid", param: "grid", text: "Draws the grid over every frame: the dashed squares are cells, the space between them the gap." },
+  screen: { name: "Screen", param: "screen", text: "Draws the widgets as a screen holds them, in place of their sizes: MyDefault or a screen template, one page at its native size, each zone checked in place and for content that bleeds into a neighbour. Focus clears it; Esc brings it back. None draws the sizes." },
+  page: { name: "Page", param: "page", text: "The screen's page, by number and name." },
+  size: { name: "Screen size", param: "size", text: "The panel the screen is drawn at (the app's own sizes, by shape). A template takes its layout for that shape; a saved screen keeps its cells. Own size is the screen's own." },
+  cells: { name: "Cells", param: "cells", text: "The screen's grid, columns × rows, regridded as the app does it: widgets keep their cells, and a grid too small for them says so instead of a page. Own is the screen's own grid." },
+  spacing: { name: "Spacing", param: "spacing", text: "The screen's gap between cells and its padding, in px. Own is the screen's own." },
   data: { name: "Data", param: "data", text: "Fixtures is the same demo data every time (sensors, OBS, chat, Wave Link, Stream Deck, agents). Stress is that data at its extremes: percentages at 100, readings ten times larger, long text, more sessions. Live reads your sensors and streams. Changing it reloads the page." },
   theme: { name: "Page background", param: "theme", text: "The page's own theme behind the frames; Paper is the light check. Dark is the default." },
   gallery: { name: "Open the galleries", param: "gallery", text: "Shows one widget in the Skins and Surfaces galleries at its default size, and jumps to them. Default shows CpuMonitor and SystemStatus." },
@@ -72,6 +77,11 @@ export const CONTROL_GROUP: Record<ControlId, HelpGroup> = {
   gap: "Grid",
   spans: "Grid",
   grid: "Grid",
+  screen: "Screen",
+  page: "Screen",
+  size: "Screen",
+  cells: "Screen",
+  spacing: "Screen",
   data: "Data",
   theme: "More (⋯)",
   gallery: "More (⋯)",

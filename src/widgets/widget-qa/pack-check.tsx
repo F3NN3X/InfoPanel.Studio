@@ -52,7 +52,7 @@ export default function PackCheck() {
   const view = useMemo((): View | undefined => {
     if (!worn) return undefined;
     const none = { text: "", url: "" };
-    return { spans: SPANS, cell: 110, gap: 8, live: false, eager: true, settings: worn.style, grid: false, links: () => ({ solo: "", skins: "" }), frameRef: () => none };
+    return { spans: SPANS, cell: { w: 110, h: 110 }, gap: 8, live: false, eager: true, settings: worn.style, grid: false, links: () => ({ solo: "", skins: "" }), frameRef: () => none };
   }, [worn]);
   return <main className="bg-ui-app">{view && TEMPLATE_MODULES.map((m) => <WidgetSection key={m.id} mod={m} view={view} />)}</main>;
 }

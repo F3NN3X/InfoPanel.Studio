@@ -6,6 +6,7 @@ import type { Appearance } from "@/lib/style-resolve";
 import { fixtureSensors } from "../__fixtures__";
 import { MarkEmptyCtx } from "../core/primitives";
 import type { SensorMap } from "@/modules/types";
+import { useSettled } from "./checks";
 import type { WidgetData } from "./params";
 import { stressSensors } from "./stress";
 
@@ -19,42 +20,6 @@ export function sensorsFor(data: WidgetData | undefined): SensorMap {
   if (data === "empty") return NO_SENSORS;
   if (data === "stress") return (stressed ??= stressSensors(fixtureSensors()));
   return SENSORS;
-}
-/** How long a frame's widget gets to measure and lay itself out before `onSettled` reads it. */
-const SETTLE_MS = 1500;
-
-// Frames that settle together are checked together: each check reads layout and style (the probe, the theme check), and a frame's
-// result writes state (its badges, the summary). One at a time, each read had the browser lay out and restyle the whole page again
-// after the write before. Queued, the frames settled in the same 100 ms are read in one task, after `prepare` (the theme check's
-// palettes, read for them all at once), and React draws what they found in one render after it.
-const BATCH_MS = 100;
-const due: { box: () => HTMLElement | null; check: () => void }[] = [];
-let batch: ReturnType<typeof setTimeout> | undefined;
-let prepare: ((boxes: HTMLElement[]) => () => void) | undefined;
-
-/** What the page reads for a batch of frames before their checks run (its returned function runs after them); unset: nothing. */
-export function prepareChecks(fn: typeof prepare): void {
-  prepare = fn;
-}
-
-function whenSettled(box: () => HTMLElement | null, check: () => void): () => void {
-  const entry = { box, check };
-  due.push(entry);
-  if (batch === undefined)
-    batch = setTimeout(() => {
-      batch = undefined;
-      const now = due.splice(0);
-      const done = prepare?.(now.flatMap((e) => e.box() ?? []));
-      try {
-        for (const e of now) e.check();
-      } finally {
-        done?.();
-      }
-    }, BATCH_MS);
-  return () => {
-    const at = due.indexOf(entry);
-    if (at >= 0) due.splice(at, 1);
-  };
 }
 
 // Frames mount as they scroll into view; `forceMountAll` (called by `__qaOverflow`) mounts the rest for good.
@@ -119,26 +84,11 @@ export function Frame({ p, w, h, live, eager, appearance, onSettled, data }: Fra
     io.observe(ref.current);
     return () => io.disconnect();
   }, [mounted]);
-  const settled = useRef(onSettled);
-  settled.current = onSettled;
   // What the frame draws, as text: the placement is rebuilt on every render of the page (each frame that reports re-renders it), so
   // its identity changed all the time and re-armed every frame's settle, and the frames checked themselves one after another, 1.5 s
   // apart. Its content changes only when a setting does.
   const drawn = JSON.stringify(p);
-  useEffect(() => {
-    if (!mounted) return;
-    let drop: (() => void) | undefined;
-    const t = setTimeout(() => {
-      drop = whenSettled(
-        () => ref.current,
-        () => ref.current && settled.current?.(ref.current),
-      );
-    }, SETTLE_MS - BATCH_MS);
-    return () => {
-      clearTimeout(t);
-      drop?.();
-    };
-  }, [mounted, drawn, w, h, appearance, data]);
+  useSettled(() => ref.current, mounted, [drawn, w, h, appearance, data], onSettled);
   // `data-qa-mounted`: the content is drawn here, so a box with nothing in it draws nothing (a widget with no data, as the kiosk
   // leaves its zone), not a frame still waiting to mount
   const frame = (content: ReactNode, scope?: CSSProperties) => (

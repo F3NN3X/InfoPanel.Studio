@@ -22,7 +22,7 @@ export interface InspectedFrame {
 }
 
 /** The probe's kinds as the UI names them; the raw kind stays in Copy for Claude and the report. */
-const KIND: Record<Issue["kind"], string> = { exceeds: "Pokes out", overlaps: "Overlaps", clipped: "Cut off" };
+const KIND: Record<Issue["kind"], string> = { exceeds: "Pokes out", overlaps: "Overlaps", clipped: "Cut off", bleeds: "Bleeds" };
 const amount = (x: Issue) => (x.kind === "overlaps" ? `${x.dx} px²` : `dx ${x.dx} dy ${x.dy}`);
 
 /**

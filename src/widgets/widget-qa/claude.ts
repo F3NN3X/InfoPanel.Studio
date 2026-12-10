@@ -1,6 +1,6 @@
 import type { Flag } from "./adoption";
 import { noteStatus, noteText, type NoteStatus, type WidgetNotes } from "./notes-file";
-import { DEFAULT_SPANS, DEFAULT_STATE, frameLook, frameRef, LOOK_KEYS, placementSettings, serializeParams, widgetDataMap, widgetSettings, widgetSettingsMap, type QaState } from "./params";
+import { DEFAULT_SPANS, DEFAULT_STATE, frameId, frameLook, frameRef, LOOK_KEYS, placementSettings, serializeParams, widgetDataMap, widgetSettings, widgetSettingsMap, type QaState } from "./params";
 import type { Issue } from "./probe";
 
 /**
@@ -9,7 +9,7 @@ import type { Issue } from "./probe";
  * the page reads the frames (`console.ts`), this shapes them, so the format stays stable (tests/widgets/widget-qa/claude.test.ts).
  */
 
-export type FrameKind = "span" | "view" | "layout" | "free" | "surface";
+export type FrameKind = "span" | "view" | "layout" | "free" | "zone" | "surface";
 
 /** One frame as the page read it. */
 export interface QaFrame {
@@ -124,8 +124,9 @@ export function filterFrames(frames: readonly QaFrame[], filter: ReportFilter = 
   return frames.filter((f) => (!ids?.size || ids.has(f.module)) && (!filter.frame || matches(f, filter.frame)));
 }
 
-/** The link that opens a frame: the widget alone at it, or the page at its surfaces. */
-export function frameLink(f: Pick<QaFrame, "module" | "key">, ctx: Pick<ReportContext, "state" | "base">): string {
+/** The link that opens a frame: the widget alone at it, a screen view's zone on its screen, or the page at its surfaces. */
+export function frameLink(f: Pick<QaFrame, "module" | "key"> & { kind?: FrameKind }, ctx: Pick<ReportContext, "state" | "base">): string {
+  if (f.kind === "zone") return `${ctx.base}${serializeParams({ ...ctx.state, module: undefined, q: "", focus: "" })}#${frameId(f.module, f.key)}`;
   if (f.module) return frameRef(ctx.state, f.module, f.key, ctx.base).url;
   return `${ctx.base}${serializeParams({ ...ctx.state, module: undefined, q: "", surfaces: true })}#surfaces`;
 }

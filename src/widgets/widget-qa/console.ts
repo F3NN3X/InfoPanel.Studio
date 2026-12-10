@@ -11,6 +11,7 @@ import { ACCENTS, CELLS, FX, GALLERY_IDS, GRAPHS, METERS, PAGE_THEMES, RADII, SK
 import type { DashboardModule, ModuleSettings } from "@/modules/types";
 import { isUserWidgetId } from "./packages";
 import { DATA, WIDGET_DATA, widgetData, widgetSettings, withWidgetData, withWidgetSettings, type QaState, type SettingsPatch, type WidgetData } from "./params";
+import { zoneBleeds } from "./overlap";
 import { emptyState, probeBox } from "./probe";
 import { select } from "./selection";
 import { qaLookIds } from "./theme";
@@ -118,6 +119,8 @@ export function partsOf(el: Element): { module: string; key: string; kind: Frame
   if (view) return { module: el.getAttribute("data-qa-view-of") ?? "", key: `view:${view}`, kind: "view" };
   const layout = el.getAttribute("data-qa-layout");
   if (layout) return { module: el.getAttribute("data-qa-layout-of") ?? "", key: `layout:${layout}`, kind: "layout" };
+  const zone = el.getAttribute("data-qa-zone");
+  if (zone) return { module: el.getAttribute("data-qa-widget") ?? "", key: `zone:${zone}`, kind: "zone" };
   if (el.hasAttribute("data-qa-free")) return { module: el.getAttribute("data-qa-module") ?? "", key: "free", kind: "free" };
   return { module: el.getAttribute("data-qa-module") ?? "", key: el.getAttribute("data-qa-span") ?? "", kind: "span" };
 }
@@ -144,7 +147,7 @@ function readFrames(now: { current: Now }, filter: ReportFilter): QaFrame[] {
   const read = all.filter(({ frame }) => kept.has(frame)).map(({ el, frame }) => ({ el, frame, box: el.querySelector("[data-qa-box]") ?? el }));
   // Every probe before any theme check: the check writes a probe element into each card (`cardPalette`), and a layout read after
   // a write lays the whole page out again, so interleaving the two costs a page layout per element.
-  const issues = read.map(({ frame, box }) => (frame.checked && frame.kind !== "surface" ? probeBox(box) : []));
+  const issues = read.map(({ frame, box }) => (frame.checked && frame.kind !== "surface" ? [...probeBox(box), ...(frame.kind === "zone" ? zoneBleeds(box).map((b) => b.issue) : [])] : []));
   const empty = read.map(({ frame, box }) => (frame.checked && frame.kind !== "surface" ? emptyState(box) : undefined));
   return read.map(({ el, frame, box }, i) => (frame.checked ? { ...frame, issues: issues[i], ...(empty[i] ? { empty: empty[i] } : {}), flags: o ? checkAdoption(box, { ...o, chrome: el.hasAttribute("data-qa-chrome") }) : [] } : frame));
 }

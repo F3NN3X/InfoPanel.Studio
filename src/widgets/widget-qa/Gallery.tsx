@@ -27,7 +27,7 @@ export function galleriesFor(mod: DashboardModule | undefined): GalleryDef[] {
 interface GalleryProps {
   def: GalleryDef;
   base: ModuleSettings;
-  cell: number;
+  cell: { w: number; h: number };
   gap: number;
   live: boolean;
 }
@@ -41,8 +41,8 @@ export function GalleryGrid({ def, base, cell, gap, live }: GalleryProps) {
         <figure key={v.label} data-qa-gallery={def.title} className="m-0 flex flex-col gap-1">
           <Frame
             p={{ ...placement(def.module, c, r, withDemo(def.module, { ...base, ...v.settings }, live)), id: `qa-gallery-${def.title}-${v.label}` }}
-            w={spanSize(c, cell, gap)}
-            h={spanSize(r, cell, gap)}
+            w={spanSize(c, cell.w, gap)}
+            h={spanSize(r, cell.h, gap)}
             live={live}
             eager
           />

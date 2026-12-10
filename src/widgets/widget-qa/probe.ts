@@ -2,7 +2,8 @@ import { clippedContent, exceeds, overlaps, type Box } from "../qa-geometry";
 
 export interface Issue {
   selector: string;
-  kind: "exceeds" | "overlaps" | "clipped";
+  /** `bleeds`: a screen zone's content crosses into a neighbour's zone or off the page (`overlap.ts`). */
+  kind: "exceeds" | "overlaps" | "clipped" | "bleeds";
   dx: number;
   dy: number;
 }
@@ -10,7 +11,7 @@ export interface Issue {
 const toBox = (r: DOMRect): Box => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
 
 /** A short CSS-ish path (tag, first classes, nth-child) up to the zone box, to find the element by eye. */
-function selectorOf(el: Element, root: Element): string {
+export function selectorOf(el: Element, root: Element): string {
   const parts: string[] = [];
   for (let n: Element | null = el; n && n !== root && parts.length < 4; n = n.parentElement) {
     const cls = typeof n.className === "string" ? n.className.split(/\s+/).filter(Boolean).slice(0, 2).join(".") : "";

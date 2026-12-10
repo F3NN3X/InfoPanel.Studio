@@ -41,7 +41,8 @@ async function collect() {
   const RUNNING = "[data-mo-boot], [data-mo-boot-line], [data-mo-glitch], [data-mo-on], [data-mo-mark], [data-mo-flicker], [data-mo-sweep], [data-mo-torn], [data-mo-row-in], [data-mo-row-move], [data-mo-row-hi]";
   for (const until = performance.now() + 10_000; document.querySelector(RUNNING) && performance.now() < until; ) await new Promise((r) => requestAnimationFrame(r));
   const report = window.__qaOverflow();
-  const figs = [...document.querySelectorAll("figure[data-qa-module]")];
+  // the page's widget frames, then a screen's zones: the order `__qaOverflow` reports them in
+  const figs = [...document.querySelectorAll("figure[data-qa-module]"), ...document.querySelectorAll("figure[data-qa-zone]")];
   const round = (v) => Math.round(v * 100) / 100;
   const frames = {};
   report.forEach((r, i) => {
