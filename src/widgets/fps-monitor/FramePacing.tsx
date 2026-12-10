@@ -1,6 +1,6 @@
 // FPS Monitor's pacing view: the frame-time graph with budget lines, drawn as the Frame Pacing widget drew it before it
 // merged into FPS Monitor (config v19). RTSS only, as it was: Rust Panel's plugin or InfoPanel's, whichever runs.
-import { Widget, shell, fmt, useHistory, frameSample, frameBudgets, frameTimeTop, sparkY, Spark, ThresholdLine, ChartAxis, ChartYAxis, Num, type ShellProps } from "../kit";
+import { Widget, shell, fmt, useHistory, frameSample, frameBudgets, frameTimeTop, sparkY, Spark, ThresholdLine, ChartAxis, ChartYAxis, Num, EmptyBox, type ShellProps } from "../kit";
 import { FPS_PICK_DETAIL, fpsIdleText, fpsReader } from "../shared/fps-data";
 import { useFrameRows } from "../shared/use-frame-rows";
 import { invertFrameTimes } from "../core/frame-time";
@@ -82,7 +82,7 @@ export default function FramePacing(p: FramePacingProps) {
     >
       {({ w, h }) =>
         idle ? (
-          <div className="grid h-full place-content-center justify-items-center gap-1.5 text-center">
+          <EmptyBox className="grid h-full place-content-center justify-items-center gap-1.5 text-center">
             {h >= 100 && (
               <svg viewBox="0 0 120 44" className="h-11 w-30">
                 <path d="M2 30 H118" fill="none" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.5" strokeDasharray="3 4" />
@@ -95,7 +95,7 @@ export default function FramePacing(p: FramePacingProps) {
                 {r.text("gpuName")} · {r.text("resolution")} · {fmt(hz)} Hz
               </span>
             )}
-          </div>
+          </EmptyBox>
         ) : h < 106 ? (
           // a single-row zone: the figures beside the graph, no room to stack them
           <div className="flex h-full min-w-0 items-center gap-4">

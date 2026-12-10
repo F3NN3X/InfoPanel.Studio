@@ -16,13 +16,14 @@ import { useHiddenByIssues } from "./tally";
 import { activeChanges } from "./changes";
 import { copyText } from "./clipboard";
 import { WidgetSection, type SectionChrome } from "./Section";
-import { forceMountAll, mountAllSettled } from "./Frame";
+import { forceMountAll, mountAllSettled, prepareChecks } from "./Frame";
 import { overflowReport, type Issue } from "./probe";
 import { allNotes } from "./notes";
-import { DEFAULT_STATE, frameRef, parseParams, parseSpans, placementSettings, serializeParams, widgetLinks, type QaState } from "./params";
+import { DEFAULT_STATE, frameRef, parseParams, parseSpans, placementSettings, serializeParams, widgetDataMap, widgetLinks, widgetSettingsMap, type QaState } from "./params";
+import { namedUserModules, USER_CATEGORIES, useUserModules } from "./packages";
 import { filterModules, framePlan, groupByCategory, layoutPlans, mergedModules, pickModules, viewPlans } from "./plan";
 import { installDemoStreams } from "./demo-streams";
-import { adoptionReport, adoptionText, lookColours, type CheckOptions, type FrameFlags } from "./adoption";
+import { adoptionReport, adoptionText, lookColours, primePalettes, type CheckOptions, type FrameFlags } from "./adoption";
 import { diffSnapshots, qaSnapshot, type QaSnapshot, type TripDiff } from "./round-trip";
 import { Surfaces } from "./Surfaces";
 import { claudeText, installConsole, type Now } from "./console";
@@ -60,7 +61,8 @@ const MERGED_INTO: ReadonlyMap<string, string> = new Map(WIDGET_MERGES.map((m) =
 /** Drawn after the widget sections while staying before them in the DOM (an inline style: the page adds no class to the app's CSS). */
 const AFTER_WIDGETS: CSSProperties = { order: 1 };
 
-const CATEGORY_ORDER = INSERT_CATEGORIES.filter((c) => !["All", "Layouts", "My panels"].includes(c));
+// the built-ins' categories, then the widget packages' and the recipes' (`packages.ts`)
+const CATEGORY_ORDER = [...INSERT_CATEGORIES.filter((c) => !["All", "Layouts", "My panels", ...USER_CATEGORIES].includes(c)), ...USER_CATEGORIES];
 
 // The page the studio's render check frames (`pack-check.tsx`): no toolbar and no `__qa*` tools. A chunk of its own: it brings the
 // pack loader, and in this chunk the loader would land before a widget's first measure and change the overflow runner's markup (the
@@ -119,9 +121,16 @@ function WidgetQa() {
   // the colour and font checks run under a worn Look only, never Classic's: its colours are what the others are held to; under Classic
   // (and the default skin) the check reads contrast alone, which every Look is held to (docs/theming.md)
   const adoption = useMemo((): CheckOptions => (state.look && state.look !== CLASSIC_LOOK && state.look !== DEFAULT_SKIN_LOOK ? { colours: lookColours(worn.pack?.look, worn.pack?.css, worn.variant), fonts: packFonts(worn) } : { colours: [], fonts: [], contrastOnly: true }), [state.look, worn]);
+  // a worn Look's colour check reads each card's palette: read for every frame of a batch at once (`primePalettes`)
+  useEffect(() => {
+    prepareChecks(adoption.contrastOnly ? undefined : primePalettes);
+    return () => prepareChecks(undefined);
+  }, [adoption.contrastOnly]);
   const spans = useMemo(() => parseSpans(state.spans), [state.spans]);
   const settings = useMemo(() => placementSettings(state), [state]);
-  const picked = useMemo(() => pickModules([...modules, ...MERGED], [...TEMPLATE_MODULES, ...MERGED], state.module).filter((m) => !state.noted || allNotes()[m.id]), [state.module, state.noted]);
+  // the widget packages, recipes and code widgets the server holds, beside the built-ins (none on a server without them)
+  const users = useUserModules(PACK_CHECK);
+  const picked = useMemo(() => pickModules([...modules, ...MERGED, ...users, ...namedUserModules(state.module, users)], [...TEMPLATE_MODULES, ...MERGED, ...users], state.module).filter((m) => !state.noted || allNotes()[m.id]), [state.module, state.noted, users]);
   // focus mode (`focus=<id>`) draws that widget alone, inside the `module=` set
   const sections = useMemo(() => groupByCategory(state.focus ? picked.filter((m) => m.id === state.focus) : filterModules(picked, state.q), CATEGORY_ORDER), [picked, state.q, state.focus]);
   const shown = sections.reduce((n, s) => n + s.mods.length, 0);
@@ -131,8 +140,8 @@ function WidgetQa() {
   const bar = useRef<HTMLElement>(null);
   const live = state.data === "live";
   // the page's tools read the state as it is now, not as it was when they were installed
-  const now = useRef<Now>({ state, adoption, variants: worn.variants, apply });
-  now.current = { state, adoption, variants: worn.variants, apply };
+  const now = useRef<Now>({ state, adoption, variants: worn.variants, apply, modules: picked });
+  now.current = { state, adoption, variants: worn.variants, apply, modules: picked };
   // Copy for Claude from the page reads the frames mounted now: it never mounts the rest (`__qa.copyForClaude()` does)
   const claude = (id?: string) => claudeText(now, id, true);
   // the frames' chrome (section headers, selection, the sizes under the minimum, focus mode); entering or leaving focus lands on the widget
@@ -145,8 +154,14 @@ function WidgetQa() {
       apply({ ...state, focus: id });
       requestAnimationFrame(() => document.getElementById(at)?.scrollIntoView({ block: "start" }));
     },
+    free: state.free,
+    onFree: (size) => apply({ ...now.current.state, free: size }),
   };
-  const view = { spans, cell: state.cell, gap: state.gap, live, eager: state.eager || !!state.module, settings, grid: state.grid, links: (id: string) => widgetLinks(state, id), frameRef: (id: string, key: string) => frameRef(state, id, key, `${window.location.origin}${window.location.pathname}`), appearance: worn.appearance, adoption, flagged: state.flagged, layouts: true, claude, chrome };
+  // each widget's own settings and data (`ws=`, `wdata=`), parsed once per change
+  const ownSettings = useMemo(() => widgetSettingsMap(state), [state.ws]);
+  const ownData = useMemo(() => widgetDataMap(state), [state.wdata]);
+  const own = useMemo(() => (id: string) => ({ settings: ownSettings[id] ?? {}, data: ownData[id] ?? ("" as const) }), [ownSettings, ownData]);
+  const view = { spans, cell: state.cell, gap: state.gap, live, eager: state.eager || !!state.module, settings, grid: state.grid, links: (id: string) => widgetLinks(state, id), frameRef: (id: string, key: string) => frameRef(state, id, key, `${window.location.origin}${window.location.pathname}`), appearance: worn.appearance, adoption, flagged: state.flagged, layouts: true, claude, chrome, own };
   const surfaceView = useMemo(() => ({ appearance: worn.appearance, live, adoption }), [worn.appearance, live, adoption]);
   useEffect(() => installTools(now), []);
   const galleryMod = state.gallery ? modules.find((m) => m.id === state.gallery) : undefined;

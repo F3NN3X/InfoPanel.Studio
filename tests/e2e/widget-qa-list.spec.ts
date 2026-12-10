@@ -46,11 +46,12 @@ test("the search: / focuses it, it filters the list and the frames, and its text
   await expect(page.locator("section[id]")).toHaveCount(6);
 });
 
-test("the filter chips: Issues, Notes, and Theme flags while a Look is worn", async ({ page }) => {
+test("the filter chips: Issues, Notes and Theme flags", async ({ page }) => {
   test.setTimeout(90_000);
   await open(page, `${SOME}&eager=1`);
   const chip = (name: string) => list(page).getByRole("button", { name, exact: true });
-  await expect(chip("Theme flags")).toHaveCount(0);
+  // the theme check runs under every Look (Classic's reads contrast alone, adoption.ts), so its chip is there from the start
+  await expect(chip("Theme flags")).toBeVisible();
   await chip("Notes").click();
   await expect(page).toHaveURL(param("noted", "1"));
   await expect(chip("Notes")).toHaveAttribute("aria-pressed", "true");
@@ -76,7 +77,7 @@ test("the filter chips: Issues, Notes, and Theme flags while a Look is worn", as
   await chip("Issues").click();
   await expect(page).toHaveURL(noParam("issues"));
   await expect(page.locator("section[id]").filter({ visible: true })).toHaveCount(6);
-  // under a worn Look the theme check runs, and the chip is the summary's flags count
+  // under a worn Look the chip is the summary's flags count, colours and fonts included
   await open(page, "module=CpuMonitor&spans=2x1&look=cyberspec");
   await chip("Theme flags").click();
   await expect(page).toHaveURL(param("flagged", "1"));

@@ -1,5 +1,5 @@
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
-import { expect, test } from "./fixtures";
+import { expect, mountAll, test } from "./fixtures";
 
 // The streaming widgets stay inside their zone at the spans a screen gives them, with the demo OBS, chat and mixer
 // data of `?widget-qa&data=fixtures` (src/widgets/widget-qa/demo-streams.ts), at two cell sizes and two skins:
@@ -28,7 +28,7 @@ for (const [name, { modules, spans, frames }] of Object.entries({ big: BIG, smal
         const pick = modules === "StreamDeck" ? `&settings=${encodeURIComponent('{"device":"demo"}')}` : "";
         await page.goto(`${qa.base}/?widget-qa&data=fixtures&module=${modules}&spans=${spans}&cell=${cell}&skin=${skin}${pick}`);
         await page.waitForSelector("figure[data-qa-module] [data-qa-box] *");
-        await page.evaluate(() => window.__qaMountAll?.());
+        await mountAll(page);
         const report = await page.evaluate(() => window.__qaOverflow?.() ?? []);
         expect(report.length).toBe(frames);
         // The probe's "overlaps" compares leaf text boxes: in the chat it reads a wrapped line's name and text (inline boxes

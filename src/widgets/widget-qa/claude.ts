@@ -1,6 +1,6 @@
 import type { Flag } from "./adoption";
 import { noteStatus, noteText, type NoteStatus, type WidgetNotes } from "./notes-file";
-import { DEFAULT_SPANS, DEFAULT_STATE, frameLook, frameRef, LOOK_KEYS, placementSettings, serializeParams, type QaState } from "./params";
+import { DEFAULT_SPANS, DEFAULT_STATE, frameLook, frameRef, LOOK_KEYS, placementSettings, serializeParams, widgetDataMap, widgetSettings, widgetSettingsMap, type QaState } from "./params";
 import type { Issue } from "./probe";
 
 /**
@@ -9,7 +9,7 @@ import type { Issue } from "./probe";
  * the page reads the frames (`console.ts`), this shapes them, so the format stays stable (tests/widgets/widget-qa/claude.test.ts).
  */
 
-export type FrameKind = "span" | "view" | "layout" | "surface";
+export type FrameKind = "span" | "view" | "layout" | "free" | "surface";
 
 /** One frame as the page read it. */
 export interface QaFrame {
@@ -19,7 +19,7 @@ export interface QaFrame {
   id: string;
   /** The widget; a surface: "". */
   module: string;
-  /** A span (`2x1`), `view:<id>`, `layout:<id>` or `surface:<name>`. */
+  /** A span (`2x1`), `view:<id>`, `layout:<id>`, `free` (focus mode's free-size frame) or `surface:<name>`. */
   key: string;
   kind: FrameKind;
   /** The zone box in px. */
@@ -28,6 +28,8 @@ export interface QaFrame {
   checked: boolean;
   issues: Issue[];
   flags: Flag[];
+  /** The empty state it draws, as its text (`emptyState`): a widget missing what it reads; unset: it draws content. */
+  empty?: string;
   /** The frame's note, its text. */
   note?: string;
   /** Set with `note`: open (still to do) or fixed. */
@@ -93,6 +95,8 @@ export interface QaReport {
     checked: number;
     withIssues: number;
     withFlags: number;
+    /** Frames that draw an empty state. */
+    withEmpty: number;
     withNotes: number;
     /** Frames whose note is still open: the queue's part of the page. */
     openNotes: number;
@@ -111,8 +115,8 @@ export const frameName = (module: string, key: string): string => (module ? `${m
 
 const matches = (f: QaFrame, ref: string) => f.key === ref || f.frame === ref || (!!f.id && f.id === ref);
 const openNote = (f: Pick<QaFrame, "note" | "noteStatus">) => !!f.note && f.noteStatus !== "fixed";
-/** Something to look at: an issue, a theme flag or an open note (a fixed one waits for the owner, not for a fix). */
-const wrong = (f: Pick<QaFrame, "issues" | "flags" | "note" | "noteStatus">) => f.issues.length > 0 || f.flags.length > 0 || openNote(f);
+/** Something to look at: an issue, a theme flag, an empty state or an open note (a fixed one waits for the owner, not for a fix). */
+const wrong = (f: Pick<QaFrame, "issues" | "flags" | "empty" | "note" | "noteStatus">) => f.issues.length > 0 || f.flags.length > 0 || !!f.empty || openNote(f);
 
 /** The frames a filter keeps, in page order. */
 export function filterFrames(frames: readonly QaFrame[], filter: ReportFilter = {}): QaFrame[] {
@@ -157,6 +161,7 @@ export function buildReport(frames: readonly QaFrame[], filter: ReportFilter, ct
       checked: checked.length,
       withIssues: kept.filter((f) => f.issues.length).length,
       withFlags: kept.filter((f) => f.flags.length).length,
+      withEmpty: kept.filter((f) => f.empty).length,
       withNotes: kept.filter((f) => f.note).length,
       openNotes: kept.filter(openNote).length,
       issues: kept.reduce((n, f) => n + f.issues.length, 0),
@@ -178,9 +183,12 @@ export function reproduce(s: QaState, frame?: Pick<QaFrame, "module" | "key" | "
   const module = frame ? (frame.module ? [frame.module] : undefined) : s.module;
   if (module?.length) flags.push(["module", module.join(",")]);
   if (frame?.kind === "span") flags.push(["spans", frame.key]);
+  else if (frame?.kind === "free") flags.push(["focus", frame.module], ["free", s.free], ["frame", "free"]);
   else if (frame) flags.push(["frame", frame.key]);
   else if (s.spans !== DEFAULT_SPANS) flags.push(["spans", s.spans]);
   if (!frame && s.q) flags.push(["q", s.q]);
+  if (!frame && s.focus) flags.push(["focus", s.focus]);
+  if (!frame && s.focus && s.free) flags.push(["free", s.free]);
   if (s.look) flags.push(["look", `${s.look}${s.lookVariant ? `/${s.lookVariant}` : ""}`]);
   if (s.fx) flags.push(["fx", s.fx]);
   if (!s.script) flags.push(["script", "0"]);
@@ -190,12 +198,17 @@ export function reproduce(s: QaState, frame?: Pick<QaFrame, "module" | "key" | "
   if (s.theme) flags.push(["theme", s.theme]);
   if (s.settings) flags.push(["settings", s.settings]);
   if (s.data !== DEFAULT_STATE.data) flags.push(["data", s.data]);
+  // the widgets' own settings and data: only those of the widgets read (one frame's, or the module= set's)
+  const ws = Object.fromEntries(Object.entries(widgetSettingsMap(s)).filter(([id]) => !module?.length || module.includes(id)));
+  if (Object.keys(ws).length) flags.push(["ws", JSON.stringify(ws)]);
+  const wd = Object.entries(widgetDataMap(s)).filter(([id]) => !module?.length || module.includes(id));
+  if (wd.length) flags.push(["wdata", wd.map(([id, d]) => `${id}:${d}`).join(",")]);
   return ["node tools/qa/report.mjs", ...flags.map(([k, v]) => `--${k} ${arg(v)}`)].join(" ");
 }
 
-/** `{ "surface": "glass" }`, or "none". */
-function settingsText(s: QaState): string {
-  const entries = Object.entries(placementSettings(s));
+/** `{ "surface": "glass" }`, or "none": the page's settings, and the widget's own over them. */
+function settingsText(s: QaState, module?: string): string {
+  const entries = Object.entries({ ...placementSettings(s), ...(module ? widgetSettings(s, module) : {}) });
   return entries.length ? `{ ${entries.map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(", ")} }` : "none";
 }
 
@@ -212,11 +225,12 @@ export function frameMarkdown(f: QaFrame | ReportFrame, ctx: ReportContext): str
   const files = f.module ? ctx.files(f.module) : undefined;
   const widgetNote = f.module ? ctx.notes[f.module]?.["*"] : undefined;
   const lines = [
-    `Widget QA · ${frameName(f.module, f.key)} (${frameLook(ctx.state)})`,
+    `Widget QA · ${frameName(f.module, f.key)} (${frameLook(ctx.state, f.module || undefined)})`,
     `Link: ${frameLink(f, ctx)}`,
-    ...(f.module ? [`Files: ${files ? `${files.folder} (${files.files.join(", ")})` : "no widget folder"}`] : []),
-    `Frame: ${f.size[0]}×${f.size[1]} px · settings over default: ${settingsText(ctx.state)}`,
+    ...(f.module ? [`Files: ${files ? (files.files.length ? `${files.folder} (${files.files.join(", ")})` : files.folder) : "no widget folder"}`] : []),
+    `Frame: ${f.size[0]}×${f.size[1]} px · settings over default: ${settingsText(ctx.state, f.module || undefined)}`,
     ...(!read ? ["Issues: not checked (the frame is not mounted)"] : f.issues.length ? [`Issues (${f.issues.length}):`, ...f.issues.map(issueLine)] : ["Issues: none"]),
+    ...(read && f.empty ? [`Empty state: ${JSON.stringify(f.empty)} (it draws no content: its demo data or demo settings miss what it reads, unless its data is empty on purpose)`] : []),
     ...(!ctx.flagsChecked ? ["Theme flags: not checked (no Look worn)"] : !read ? ["Theme flags: not checked (the frame is not mounted)"] : f.flags.length ? [`Theme flags (${f.flags.length}):`, ...f.flags.map(flagLine)] : ["Theme flags: none"]),
     ...(f.note ? [noteLine("Note", f.note, f.noteStatus)] : []),
     ...(widgetNote ? [noteLine("Widget note", noteText(widgetNote), noteStatus(widgetNote))] : []),
@@ -228,7 +242,7 @@ export function frameMarkdown(f: QaFrame | ReportFrame, ctx: ReportContext): str
 /** The report's Copy for Claude text: a summary, then a block per listed frame, then the notes when asked for. */
 export function reportMarkdown(r: QaReport, ctx: ReportContext, scope = "the page"): string {
   const s = r.summary;
-  const counts = [`${s.widgets} ${s.widgets === 1 ? "widget" : "widgets"}`, `${s.frames} ${s.frames === 1 ? "frame" : "frames"}${s.checked < s.frames ? ` (${s.checked} checked)` : ""}`, `${s.withIssues} with issues`, ...(ctx.flagsChecked ? [`${s.withFlags} with theme flags`] : []), `${s.withNotes} with notes`];
+  const counts = [`${s.widgets} ${s.widgets === 1 ? "widget" : "widgets"}`, `${s.frames} ${s.frames === 1 ? "frame" : "frames"}${s.checked < s.frames ? ` (${s.checked} checked)` : ""}`, `${s.withIssues} with issues`, ...(ctx.flagsChecked ? [`${s.withFlags} with theme flags`] : []), ...(s.withEmpty ? [`${s.withEmpty} empty`] : []), `${s.withNotes} with notes`];
   const head = [`Widget QA · ${scope} · ${counts.join(" · ")} (${r.look})`, `Link: ${r.link}`, ...(ctx.flagsChecked ? [] : ["Theme flags: not checked (no Look worn)"]), `Reproduce: ${reproduce(ctx.state)}`];
   const rest = s.clean - r.frames.filter((f) => !f.unchecked && !wrong(f)).length;
   const tail = [...(rest > 0 ? [`${rest} clean ${rest === 1 ? "frame" : "frames"} not listed.`] : []), ...(s.checked < s.frames ? [`${s.frames - s.checked} ${s.frames - s.checked === 1 ? "frame" : "frames"} not checked (not mounted).`] : [])];

@@ -8,8 +8,10 @@ import { WIDGET_FILES } from "./files.generated";
 import { mountAllSettled } from "./Frame";
 import { allNotes, notesFor, noteStatus, noteText, type NoteStatus } from "./notes";
 import { ACCENTS, CELLS, FX, GALLERY_IDS, GRAPHS, METERS, PAGE_THEMES, RADII, SKINS, SURFACES, VARIANTS } from "./options";
-import { DATA, type QaState } from "./params";
-import { probeBox } from "./probe";
+import type { DashboardModule, ModuleSettings } from "@/modules/types";
+import { isUserWidgetId } from "./packages";
+import { DATA, WIDGET_DATA, widgetData, widgetSettings, withWidgetData, withWidgetSettings, type QaState, type SettingsPatch, type WidgetData } from "./params";
+import { emptyState, probeBox } from "./probe";
 import { select } from "./selection";
 import { qaLookIds } from "./theme";
 
@@ -19,6 +21,8 @@ export interface Now {
   adoption?: CheckOptions;
   variants: readonly ResolvedVariant[];
   apply: (next: QaState) => void;
+  /** The widgets the page can draw now: the built-ins picked, and the widget packages and recipes the server holds. */
+  modules?: readonly DashboardModule[];
 }
 
 /** What `__qa.options()` lists: every value the top bar's controls offer, so a tool reads them without opening one. */
@@ -49,6 +53,10 @@ export interface QaConsole {
   markdown: (filter?: ReportFilter) => Promise<string>;
   copyForClaude: (target?: string, opts?: { checked?: boolean }) => Promise<string>;
   options: () => QaOptions;
+  focus: (id: string) => QaState;
+  own: (id: string, patch?: SettingsPatch | null) => ModuleSettings;
+  data: (id: string, data?: WidgetData) => WidgetData;
+  free: (size: string) => QaState;
   overflow?: Window["__qaOverflow"];
   mountAll?: Window["__qaMountAll"];
   snapshot?: Window["__qaSnapshot"];
@@ -73,6 +81,10 @@ const HELP: [string, string][] = [
   ["notes(which)", "the notes queue: the open notes ('fixed' or 'all' for the rest), each with its reference, link and report command"],
   ["copyForClaude(target)", "copy and return the Copy for Claude text of a frame, a widget (its id) or, with no target, the page"],
   ["options()", "every value the top bar offers: looks, skins, surfaces, graphs, meters, radii, themes, galleries, data"],
+  ["focus(id)", "focus mode on one widget (its sizes, views, layouts and galleries alone); focus('') leaves it"],
+  ["own(id, patch)", "one widget's own settings over the page's (ws=): own('FpsMonitor', { fpsSource: 'auto' }); a key set to undefined goes, null clears them; no patch reads them"],
+  ["data(id, data)", "one widget's own data (wdata=): 'empty' (no sensors, no demo settings), 'stress', or '' for the page's; no data reads it"],
+  ["free(size)", "focus mode's free-size frame in px: free('360x228'); free('') removes it"],
   ["overflow()", "= __qaOverflow(): what pokes out, overlaps or is cut off, per span frame (mounts every frame)"],
   ["mountAll()", "= __qaMountAll(): mount every frame and wait for the page to settle; false if it did not"],
   ["snapshot()", "= __qaSnapshot(): the page's sheets, root properties and frame colours, for round trips"],
@@ -93,6 +105,8 @@ export function widgetFiles(id: string): WidgetFiles | undefined {
   const own = WIDGET_FILES[MERGED_INTO.get(id) ?? id];
   if (own) return { folder: `src/widgets/${own.folder}/`, files: own.files };
   if (GROUPED.has(id)) return { folder: "src/widgets/", files: [`${id}.tsx`, "registry/b.ts"] };
+  // a widget package, recipe or code widget lives outside this repo: in its own folder (Marketplace › Developer) or the server's store
+  if (isUserWidgetId(id)) return { folder: id.startsWith("plugin.") ? `the package's own folder (widget.json, its view script and CSS), or the server's package store` : "the server's widget store (built on the Widgets page)", files: [] };
   return undefined;
 }
 
@@ -104,6 +118,7 @@ export function partsOf(el: Element): { module: string; key: string; kind: Frame
   if (view) return { module: el.getAttribute("data-qa-view-of") ?? "", key: `view:${view}`, kind: "view" };
   const layout = el.getAttribute("data-qa-layout");
   if (layout) return { module: el.getAttribute("data-qa-layout-of") ?? "", key: `layout:${layout}`, kind: "layout" };
+  if (el.hasAttribute("data-qa-free")) return { module: el.getAttribute("data-qa-module") ?? "", key: "free", kind: "free" };
   return { module: el.getAttribute("data-qa-module") ?? "", key: el.getAttribute("data-qa-span") ?? "", kind: "span" };
 }
 
@@ -116,7 +131,7 @@ function framesOnPage(): { el: Element; frame: QaFrame }[] {
       const box = el.querySelector("[data-qa-box]") ?? el;
       const r = box.getBoundingClientRect();
       const note = module ? notesFor(module)?.[key] : undefined;
-      const frame: QaFrame = { frame: frameName(module, key), id: el.id, module, key, kind, size: [Math.round(r.width), Math.round(r.height)], checked: box.childElementCount > 0, issues: [], flags: [], ...(note ? { note: noteText(note), noteStatus: noteStatus(note) } : {}) };
+      const frame: QaFrame = { frame: frameName(module, key), id: el.id, module, key, kind, size: [Math.round(r.width), Math.round(r.height)], checked: box.childElementCount > 0 || box.hasAttribute("data-qa-mounted"), issues: [], flags: [], ...(note ? { note: noteText(note), noteStatus: noteStatus(note) } : {}) };
       return { el, frame };
     });
 }
@@ -130,7 +145,8 @@ function readFrames(now: { current: Now }, filter: ReportFilter): QaFrame[] {
   // Every probe before any theme check: the check writes a probe element into each card (`cardPalette`), and a layout read after
   // a write lays the whole page out again, so interleaving the two costs a page layout per element.
   const issues = read.map(({ frame, box }) => (frame.checked && frame.kind !== "surface" ? probeBox(box) : []));
-  return read.map(({ el, frame, box }, i) => (frame.checked ? { ...frame, issues: issues[i], flags: o ? checkAdoption(box, { ...o, chrome: el.hasAttribute("data-qa-chrome") }) : [] } : frame));
+  const empty = read.map(({ frame, box }) => (frame.checked && frame.kind !== "surface" ? emptyState(box) : undefined));
+  return read.map(({ el, frame, box }, i) => (frame.checked ? { ...frame, issues: issues[i], ...(empty[i] ? { empty: empty[i] } : {}), flags: o ? checkAdoption(box, { ...o, chrome: el.hasAttribute("data-qa-chrome") }) : [] } : frame));
 }
 
 function contextOf(now: { current: Now }): ReportContext {
@@ -192,5 +208,18 @@ export function installConsole(now: { current: Now }): void {
     adoption: window.__qaAdoption,
     setLook: window.__qaSetLook,
     roundTrip: window.__qaRoundTrip,
+    focus: (id) => window.__qa!.set({ focus: id }),
+    own: (id, patch) => {
+      if (patch !== undefined) flushSync(() => now.current.apply(withWidgetSettings(now.current.state, id, patch)));
+      return widgetSettings(now.current.state, id);
+    },
+    data: (id, data) => {
+      if (data !== undefined) {
+        if (data && !WIDGET_DATA.includes(data as Exclude<WidgetData, "">)) throw new Error(`data takes ${WIDGET_DATA.join(", ")} or "", not ${data}`);
+        flushSync(() => now.current.apply(withWidgetData(now.current.state, id, data)));
+      }
+      return widgetData(now.current.state, id);
+    },
+    free: (size) => window.__qa!.set({ free: size }),
   };
 }

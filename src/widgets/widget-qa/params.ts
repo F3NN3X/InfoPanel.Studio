@@ -50,7 +50,23 @@ export interface QaState {
   below: boolean;
   /** Focus mode: this widget alone, with a size strip and its galleries inline; Esc leaves it. Unset: none. */
   focus: string;
+  /**
+   * Each widget's own settings, over the page's (`settings=` and the look controls) for that widget only, as JSON keyed by widget id:
+   * `{"FpsMonitor":{"fpsSource":"auto"}}`. The inspector's Settings rows write it. Unset: none.
+   */
+  ws: string;
+  /** Each widget's own data, over the page's `data`: `FpsMonitor:empty,Clock:stress` (`WidgetData`). Unset: the page's. */
+  wdata: string;
+  /** Focus mode's free-size frame, `<w>x<h>` in px (drag its corner); unset: none. */
+  free: string;
 }
+
+/**
+ * A widget's own data (`wdata=`): `empty` draws it from no sensors and without its demo settings (its empty states), `stress` from the
+ * stress sensors alone (`data=stress` without reloading the page or touching the other widgets' streams).
+ */
+export type WidgetData = "" | "empty" | "stress";
+export const WIDGET_DATA: readonly Exclude<WidgetData, "">[] = ["empty", "stress"];
 
 export type QaFx = "" | "full" | "calm" | "off";
 const FX: QaFx[] = ["full", "calm", "off"];
@@ -88,10 +104,13 @@ export const DEFAULT_STATE: QaState = {
   issues: false,
   below: false,
   focus: "",
+  ws: "",
+  wdata: "",
+  free: "",
 };
 
 /** The text params, in URL order. */
-const TEXT_KEYS = ["spans", "skin", "variant", "surface", "graph", "meter", "accent", "radius", "theme", "settings", "q", "gallery", "look", "lookVariant"] as const;
+const TEXT_KEYS = ["spans", "skin", "variant", "surface", "graph", "meter", "accent", "radius", "theme", "settings", "q", "gallery", "look", "lookVariant", "ws", "wdata", "free"] as const;
 /** The look keys merged into every placement's settings. */
 export const LOOK_KEYS = ["skin", "variant", "surface", "graph", "meter", "accent", "radius"] as const;
 
@@ -132,15 +151,80 @@ export const frameId = (module: string, key: string) => `${module}--${key.replac
  * alone at this frame, so "CodingAgents 2x1" in a request means exactly this frame.
  */
 export function frameRef(s: QaState, module: string, key: string, base: string): { text: string; url: string } {
-  const url = `${base}${widgetLinks(s, module).solo}#${frameId(module, key)}`;
-  return { text: `${module} ${key} (${frameLook(s)})\n${url}`, url };
+  // the free frame is drawn in focus mode only, so its link opens the widget focused
+  const url = `${base}${key === "free" ? serializeParams({ ...s, module: [module], q: "", focus: module }) : widgetLinks(s, module).solo}#${frameId(module, key)}`;
+  return { text: `${module} ${key} (${frameLook(s, module)})\n${url}`, url };
 }
 
-/** What a frame is drawn in, as a reference names it: "cell 110, skin default, look theme.f3nn3x.cyberspec/crimson". */
-export function frameLook(s: QaState): string {
+/**
+ * What a frame is drawn in, as a reference names it: "cell 110, skin default, look theme.f3nn3x.cyberspec/crimson"; with `module`, also
+ * that widget's own settings and data ("own settings {"face":"ring"}, empty data").
+ */
+export function frameLook(s: QaState, module?: string): string {
   const worn = s.look ? [`look ${s.look}${s.lookVariant ? `/${s.lookVariant}` : ""}`, ...(s.fx ? [`fx ${s.fx}`] : [])] : [];
-  return [`cell ${s.cell}`, `skin ${s.skin || "default"}`, ...LOOK_KEYS.filter((k) => k !== "skin" && s[k]).map((k) => `${k} ${s[k]}`), ...worn, ...(s.data === "fixtures" ? [] : [`${s.data} data`])].join(", ");
+  const own = module ? widgetSettings(s, module) : {};
+  const data = module ? widgetData(s, module) : "";
+  const mine = [...(Object.keys(own).length ? [`own settings ${JSON.stringify(own)}`] : []), ...(data ? [`${data} data`] : [])];
+  return [`cell ${s.cell}`, `skin ${s.skin || "default"}`, ...LOOK_KEYS.filter((k) => k !== "skin" && s[k]).map((k) => `${k} ${s[k]}`), ...worn, ...(s.data === "fixtures" || data ? [] : [`${s.data} data`]), ...mine].join(", ");
 }
+
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** Every widget's own settings (`ws=`): an object of objects; anything else in it is left out. */
+export function widgetSettingsMap(s: Pick<QaState, "ws">): Record<string, ModuleSettings> {
+  if (!s.ws) return {};
+  try {
+    const all: unknown = JSON.parse(s.ws);
+    return isObject(all) ? (Object.fromEntries(Object.entries(all).filter(([, v]) => isObject(v))) as Record<string, ModuleSettings>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** One widget's own settings (`ws=`); none: `{}`. */
+export const widgetSettings = (s: Pick<QaState, "ws">, id: string): ModuleSettings => widgetSettingsMap(s)[id] ?? {};
+
+/** A change to a widget's own settings: a key set to `undefined` goes back to the page's value. */
+export type SettingsPatch = Record<string, ModuleSettings[string] | undefined>;
+
+/** The state with one widget's own settings patched (a key set to `undefined` is taken out; `null` clears the widget's). */
+export function withWidgetSettings(s: QaState, id: string, patch: SettingsPatch | null): QaState {
+  const all = widgetSettingsMap(s);
+  const mine = patch === null ? {} : (Object.fromEntries(Object.entries({ ...all[id], ...patch }).filter(([, v]) => v !== undefined)) as ModuleSettings);
+  const next = { ...all, [id]: mine };
+  if (!Object.keys(mine).length) delete next[id];
+  return { ...s, ws: Object.keys(next).length ? JSON.stringify(next) : "" };
+}
+
+/** Every widget's own data (`wdata=`): `id:empty`, `id:stress`; an unknown value is left out. */
+export function widgetDataMap(s: Pick<QaState, "wdata">): Record<string, Exclude<WidgetData, "">> {
+  return Object.fromEntries(
+    s.wdata
+      .split(",")
+      .map((pair) => pair.split(":"))
+      .filter((pair): pair is [string, Exclude<WidgetData, "">] => pair.length === 2 && !!pair[0] && (WIDGET_DATA as readonly string[]).includes(pair[1]))
+  );
+}
+
+/** One widget's own data; "" is the page's. */
+export const widgetData = (s: Pick<QaState, "wdata">, id: string): WidgetData => widgetDataMap(s)[id] ?? "";
+
+/** The state with one widget's own data set ("" goes back to the page's). */
+export function withWidgetData(s: QaState, id: string, data: WidgetData): QaState {
+  const all: Record<string, string> = { ...widgetDataMap(s), [id]: data };
+  return { ...s, wdata: Object.entries(all).filter(([, d]) => d).map(([k, d]) => `${k}:${d}`).join(",") };
+}
+
+/** The free frame's size in px (`free=360x228`), each side 40 to 2000; anything else: none. */
+export function parseFree(free: string): [number, number] | undefined {
+  const m = /^(\d+)x(\d+)$/.exec(free);
+  if (!m) return undefined;
+  const [w, h] = [Number(m[1]), Number(m[2])];
+  return w >= 40 && h >= 40 && w <= 2000 && h <= 2000 ? [w, h] : undefined;
+}
+
+/** The grid span a px size draws as (a free frame's placement): the nearest whole cells, at least one. */
+export const spanOf = (px: number, cell: number, gap: number): number => Math.max(1, Math.round((px + gap) / (cell + gap)));
 
 /** The query string (with `?widget-qa`) for a state; params at their default are left out. */
 export function serializeParams(s: QaState): string {

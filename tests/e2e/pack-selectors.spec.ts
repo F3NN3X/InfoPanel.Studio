@@ -4,7 +4,7 @@ import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
 import { PACK_STYLES } from "../fixtures/packs/sample/styles.mjs";
 import { parseCss, writeTokens, type Rule } from "../../src/looks/css-syntax";
 import { type MeasureOptions, measurePack, readMaskImages, renderRefusals, unlit } from "../../src/looks/pack-render-measures";
-import { expect, installSamplePack, SAMPLE_PACKS, test } from "./fixtures";
+import { expect, installSamplePack, mountAll, SAMPLE_PACKS, test } from "./fixtures";
 
 // A pack.css rule that matches nothing paints nothing (the P10 review's M4: the dark header and chip bars were written and never drawn).
 // Every selector of every pack rule must match an element on the Widget QA page wearing the pack, so a dead selector fails here.
@@ -46,7 +46,7 @@ for (const id of Object.keys(PACK_STYLES)) {
     expect(selectors.length).toBeGreaterThan(0);
     await page.goto(`${qa.base}/?widget-qa&eager=1&spans=2x2,4x4&settings=${encodeURIComponent(JSON.stringify(PACK_STYLES[id as keyof typeof PACK_STYLES]))}`);
     await page.waitForFunction(() => window.__qaMountAll);
-    await page.evaluate(() => window.__qaMountAll?.());
+    await mountAll(page);
     await expect(page.locator(`[data-wp-tier][data-look="${id}"]`).first()).toBeAttached({ timeout: 10_000 });
     const dead = await page.evaluate(
       ({ look, list }) => {
@@ -64,7 +64,7 @@ for (const id of Object.keys(PACK_STYLES)) {
   test(`what sits on the ${id} pack's header and chip bars reads on them`, async ({ page }) => {
     await page.goto(`${qa.base}/?widget-qa&eager=1&spans=2x2,4x4&settings=${encodeURIComponent(JSON.stringify(PACK_STYLES[id as keyof typeof PACK_STYLES]))}`);
     await page.waitForFunction(() => window.__qaMountAll);
-    await page.evaluate(() => window.__qaMountAll?.());
+    await mountAll(page);
     await expect(page.locator(`[data-wp-tier][data-look="${id}"]`).first()).toBeAttached({ timeout: 10_000 });
     const { worn: report } = await measured(page, measures(id));
     expect(report.bars).toBeGreaterThan(0);
@@ -80,7 +80,7 @@ const quiet = (style: object, extra = "") => `?widget-qa&eager=1&spans=1x1,2x2,4
 async function wornPage(page: import("@playwright/test").Page, style: object, id: string, extra = "") {
   await page.goto(`${qa.base}/${quiet(style, extra)}`);
   await page.waitForFunction(() => window.__qaMountAll);
-  await page.evaluate(() => window.__qaMountAll?.());
+  await mountAll(page);
   await expect(page.locator(`[data-wp-tier][data-look="${id}"]`).first()).toBeAttached({ timeout: 10_000 });
   await expect(page.locator(`style[data-pack="${id}"]`)).toHaveCount(1);
 }

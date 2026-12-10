@@ -1102,6 +1102,21 @@ export const GlassPill = ({ children, className = "" }: { children?: ReactNode; 
 );
 /** Set by the QA page (`widget-qa/Frame.tsx`): `Empty` then marks itself `data-wp-empty`, so its parity check can tell an empty state from content. Elsewhere the markup stays as it is. */
 export const MarkEmptyCtx = createContext(false);
+/**
+ * The same mark for an empty state a widget draws itself (an idle FPS card, a planner with no calendar): spread on the element that
+ * holds it. Off the QA page it is nothing, so the markup stays as it is.
+ */
+export function useEmptyMark(): { "data-wp-empty"?: "" } {
+  return useContext(MarkEmptyCtx) ? { "data-wp-empty": "" } : {};
+}
+/** A `div` that holds an empty state of a widget's own layout, marked as `Empty` marks itself (`useEmptyMark`). */
+export function EmptyBox({ className, children }: { className?: string; children?: ReactNode }) {
+  return (
+    <div {...useEmptyMark()} className={className}>
+      {children}
+    </div>
+  );
+}
 
 export function Empty({ icon = "sensors_off", label = "No data", hint, large }: { icon?: string; label?: ReactNode; /** The action line under the label. */ hint?: ReactNode; /** The 28px icon and 13px label of a widget whose whole body is the empty state. */ large?: boolean }) {
   const mark = useContext(MarkEmptyCtx);

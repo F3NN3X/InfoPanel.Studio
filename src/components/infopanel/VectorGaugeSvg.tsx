@@ -48,6 +48,11 @@ export function VectorGaugeSvg({ gauge, p, width = gauge.width, height = gauge.h
  * The widget colours a gauge reads, as the app's Widget shell sets them (and its viz gallery, outside a
  * shell). The lab has no shell, and the page's own `--accent` is a shadcn HSL triple, not a colour.
  */
-const WIDGET_SCOPE = Object.fromEntries(
-  (["accent", "warn", "crit", "fg", "muted"] as const).map((k) => [THEME[k].css.slice(4, THEME[k].css.indexOf(",")), THEME[k].hex]),
-) as CSSProperties;
+const SCOPED = ["accent", "warn", "crit", "fg", "muted"] as const;
+const WIDGET_SCOPE = Object.fromEntries(SCOPED.map((k) => [THEME[k].css.slice(4, THEME[k].css.indexOf(",")), THEME[k].hex])) as CSSProperties;
+
+/**
+ * The `style` for a gauge drawn inside a card: the card's own widget colours (`inherit`) in place of `WIDGET_SCOPE`'s dark-card ones,
+ * which would draw its text and track white on a light card.
+ */
+export const CARD_SCOPE = Object.fromEntries(Object.keys(WIDGET_SCOPE).map((name) => [name, "inherit"])) as CSSProperties;

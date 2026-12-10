@@ -61,7 +61,7 @@
       ],
       "emptyMeansAll": true,
       "needs": ["build", "settings-build", "server-bin"],
-      "when": "the Playwright specs: real browser, real server, scratch data (agent-prompt.spec also opens the app's own built prompt page). A change runs the `smoke` specs (what _docs/TESTING.md says only a browser shows: the kiosk renders, live updates, the studio's save and undo, the request guards) and the specs it changed; --full (the nightly, the release) runs them all"
+      "when": "the Playwright specs: real browser, real server, scratch data (agent-prompt.spec also opens the app's own built prompt page). A change runs its features' specs, the `smoke` specs (what _docs/TESTING.md says only a browser shows: the kiosk renders, live updates, the studio's save and undo, the request guards) and the specs it changed; --full (the nightly, the release) runs them all"
     },
     "one-editor": {
       "browser": true,
@@ -665,6 +665,7 @@
         "tests/e2e/widget-qa-topbar.spec.ts",
         "tests/e2e/widget-qa-list.spec.ts",
         "tests/e2e/widget-qa-inspector.spec.ts",
+        "tests/e2e/widget-qa-own.spec.ts",
         "tests/e2e/widget-qa-notes.spec.ts",
         "tests/e2e/visualiser-round-trip.spec.ts",
         "tests/e2e/code-widgets.spec.ts",

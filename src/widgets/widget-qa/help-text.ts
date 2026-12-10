@@ -42,7 +42,7 @@ export const CONTROL_HELP = {
   reset: { name: "Reset all", text: "Puts every setting back to its default." },
   help: { name: "Help", text: "This reference." },
   q: { name: "Search", param: "q", text: "Shows only the widgets whose id or title contains the text. / focuses it." },
-  flagged: { name: "Theme flags", param: "flagged", text: "Shows only the widgets the theme check flags under the worn Look; a widget whose frames all came back clean is hidden. Shown while a Look is worn." },
+  flagged: { name: "Theme flags", param: "flagged", text: "Shows only the widgets the theme check flags; a widget whose frames all came back clean is hidden. The check runs under every Look: under Classic and the default skin it reads contrast alone, under a worn Look colours and fonts too." },
   noted: { name: "Notes", param: "noted", text: "Shows only the widgets with redesign notes (notes.json), open or fixed." },
   issues: { name: "Issues", param: "issues", text: "Shows only the widgets with an issue (something that pokes out, overlaps or is cut off) in the frames checked so far; a widget whose checked frames all came back clean is hidden." },
   keys: { name: "Keys", text: "/ focuses the search; j and k move to the next and the previous widget in the list and scroll to it." },

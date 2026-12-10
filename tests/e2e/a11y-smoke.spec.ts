@@ -58,6 +58,9 @@ for (const [view, known] of Object.entries(KNOWN)) {
     if (tab) await page.getByRole("tablist", { name: "Widgets or gauges" }).getByRole("tab", { name: new RegExp(`^${tab}`) }).click();
     await expect(button).toHaveAttribute("aria-current", "page");
     await expect(READY[view](page)).toBeVisible();
+    // a lazy view's placeholder (PageLoading) carries the same title as the view, so READY alone can match it: axe then ran while
+    // the view mounted (Data sources on Windows: nested-interactive and target-size, from a page between the two)
+    await expect(page.locator("[data-page-loading]")).toHaveCount(0);
     await page.evaluate(() => document.fonts.ready);
     expect((await seriousRules(makeAxeBuilder)).filter((id) => !known.includes(id))).toEqual([]);
   });

@@ -51,8 +51,9 @@ export function BarTitle({ title, note }: { title: string; note?: ReactNode }) {
 
 /** A page still loading: its bar (so the window keeps its title bar) over the empty page. */
 export function PageLoading({ title }: { title: string }) {
+  // busy while the view's code loads (`data-page-loading`: the specs wait for the view, not this placeholder with the same title)
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-ui-app">
+    <div aria-busy="true" data-page-loading="" className="flex min-h-0 min-w-0 flex-1 flex-col bg-ui-app">
       <PageBar>
         <BarTitle title={title} />
       </PageBar>

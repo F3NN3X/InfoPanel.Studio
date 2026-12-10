@@ -31,4 +31,12 @@ describe("a ring's face live", () => {
     const html = renderToStaticMarkup(<FittedVectorGauge gauge={g} p={0.7} id="c" width={160} height={160} />);
     expect(html).toContain("<pattern");
   });
+
+  it("draws a Custom gauge in its card's colours, not the dark card's", () => {
+    // the bare gauge (the lab, no card) keeps its dark-card colours; inside a card they inherit, so a light card's text and track read on it
+    expect(renderToStaticMarkup(<VectorGaugeSvg gauge={ring()} p={0.4} id="a" />)).toContain("--w-fg:#F4F4F5");
+    const html = renderToStaticMarkup(<FittedVectorGauge gauge={ring()} p={0.4} id="c" width={160} height={160} />);
+    for (const name of ["--w-accent", "--w-warn", "--w-crit", "--w-fg", "--w-muted"]) expect(html).toContain(`${name}:inherit`);
+    expect(html).not.toContain("#F4F4F5");
+  });
 });

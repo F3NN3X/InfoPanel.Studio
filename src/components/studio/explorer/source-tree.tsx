@@ -163,28 +163,24 @@ interface RowProps {
   rename?: { value: string; placeholder: string; onCommit: (value: string) => void; onCancel: () => void };
 }
 
+/** The row's ring when its main button has keyboard focus: the button is the label, the ring goes round the row. */
+const ROW_RING = "has-[[data-row-main]:focus-visible]:outline-2 has-[[data-row-main]:focus-visible]:outline-offset-2 has-[[data-row-main]:focus-visible]:outline-ui-accent";
+
+// The row is a plain box, not a button: its chevron and ⋯ are buttons of their own, and a button holds no other (axe
+// nested-interactive). Its label and count are the main button, whose ::after covers the row, so a click anywhere selects.
 function Row({ kind, selected, onClick, label, count, icon: Icon, status, dimmed, muted, chevron = "none", chevronDisabled, onChevron, onMenu, rename }: RowProps) {
+  const countText = <span className="font-ui-mono text-caption tabular-nums text-ui-hint">{count}</span>;
   return (
     <div
-      role="button"
-      tabIndex={0}
-      aria-current={selected}
-      onClick={onClick}
-      onKeyDown={(e) => {
-        if (e.target !== e.currentTarget) return;
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onClick();
-        }
-      }}
       className={cn(
         "group relative flex h-8 cursor-pointer items-center gap-2 rounded-ui-md pr-2 transition-colors duration-(--ui-dur-fast) ease-ui",
-        FOCUS_RING,
+        ROW_RING,
         kind === "container" ? "pl-9" : kind === "source" ? "pl-0.5" : "pl-2",
         selected ? "bg-ui-raised" : "hover:bg-ui-hover"
       )}
     >
       {kind === "source" && (
+        // 24 px to hit (WCAG 2.5.8), drawn in the 18 px it always took: the negative margin keeps the rows lined up
         <button
           type="button"
           aria-label={chevron === "none" ? undefined : `${chevron === "open" ? "Collapse" : "Expand"} ${label}`}
@@ -192,12 +188,9 @@ function Row({ kind, selected, onClick, label, count, icon: Icon, status, dimmed
           aria-hidden={chevron === "none" || undefined}
           tabIndex={chevron === "none" ? -1 : 0}
           disabled={chevronDisabled || chevron === "none"}
-          onClick={(e) => {
-            e.stopPropagation();
-            onChevron?.();
-          }}
+          onClick={onChevron}
           className={cn(
-            "grid h-4.5 w-4.5 shrink-0 place-items-center rounded-ui-sm text-ui-hint hover:text-ui-1 disabled:hover:text-ui-hint",
+            "relative z-10 -mx-0.75 grid h-6 w-6 shrink-0 place-items-center rounded-ui-sm text-ui-hint hover:text-ui-1 disabled:hover:text-ui-hint",
             FOCUS_RING,
             chevron === "none" ? "opacity-0" : chevronDisabled && "opacity-40"
           )}
@@ -207,35 +200,45 @@ function Row({ kind, selected, onClick, label, count, icon: Icon, status, dimmed
       )}
       {Icon && <Icon className="h-4 w-4 shrink-0 text-ui-hint" strokeWidth={1.5} aria-hidden />}
       {rename ? (
-        <input
-          autoFocus
-          defaultValue={rename.value}
-          placeholder={rename.placeholder}
-          aria-label={`Display name for ${rename.placeholder}`}
-          onClick={(e) => e.stopPropagation()}
-          onBlur={(e) => rename.onCommit(e.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") e.currentTarget.blur();
-            if (e.key === "Escape") {
-              e.stopPropagation();
-              e.currentTarget.value = rename.value; // the blur that follows must not save the edit
-              rename.onCancel();
-            }
-          }}
-          className={cn(FIELD_BOX, "h-6 min-w-0 flex-1 px-1.5 text-caption")}
-        />
+        <>
+          <input
+            autoFocus
+            defaultValue={rename.value}
+            placeholder={rename.placeholder}
+            aria-label={`Display name for ${rename.placeholder}`}
+            onBlur={(e) => rename.onCommit(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                e.currentTarget.value = rename.value; // the blur that follows must not save the edit
+                rename.onCancel();
+              }
+            }}
+            className={cn(FIELD_BOX, "h-6 min-w-0 flex-1 px-1.5 text-caption")}
+          />
+          {countText}
+        </>
       ) : (
-        <span
-          className={cn(
-            "min-w-0 flex-1 truncate text-body",
-            selected ? "text-ui-1" : kind === "container" && dimmed ? "text-ui-hint" : "text-ui-2",
-            muted && "line-through opacity-60"
-          )}
+        <button
+          type="button"
+          data-row-main=""
+          aria-current={selected || undefined}
+          onClick={onClick}
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left outline-none after:absolute after:inset-0 after:rounded-ui-md"
         >
-          {label}
-        </span>
+          <span
+            className={cn(
+              "min-w-0 flex-1 truncate text-body",
+              selected ? "text-ui-1" : kind === "container" && dimmed ? "text-ui-hint" : "text-ui-2",
+              muted && "line-through opacity-60"
+            )}
+          >
+            {label}
+          </span>
+          {countText}
+        </button>
       )}
-      <span className="font-ui-mono text-caption tabular-nums text-ui-hint">{count}</span>
       {onMenu && (
         <button
           type="button"
@@ -246,7 +249,7 @@ function Row({ kind, selected, onClick, label, count, icon: Icon, status, dimmed
             onMenu(e.currentTarget.getBoundingClientRect());
           }}
           className={cn(
-            "absolute top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-ui-sm bg-ui-hover text-ui-3 opacity-0 hover:bg-ui-active hover:text-ui-1 focus-visible:opacity-100 group-hover:opacity-100",
+            "absolute top-1/2 z-10 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-ui-sm bg-ui-hover text-ui-3 opacity-0 hover:bg-ui-active hover:text-ui-1 focus-visible:opacity-100 group-hover:opacity-100",
             FOCUS_RING,
             status ? "right-7" : "right-2"
           )}
