@@ -10,10 +10,10 @@ import { chromium } from "@playwright/test";
 import { mountAll, openQaPage, qaUrl, startQa } from "./qa-page.mjs";
 
 /** The page's params a flag sets as it is (`--skin cyber` is `skin=cyber`); `--look id/variant` sets look and lookVariant. */
-const PARAMS = ["module", "spans", "q", "fx", "script", "skin", "variant", "surface", "graph", "meter", "accent", "radius", "cell", "gap", "theme", "settings", "data"];
-const VALUED = new Set([...PARAMS, "look", "frame", "url", "shots", "shots-all", "fail-on"]);
-const FLAGS = new Set(["md", "all", "notes", "help"]);
-const FAIL_ON = { issues: "withIssues", flags: "withFlags", notes: "openNotes" };
+const PARAMS = ["module", "spans", "q", "fx", "script", "skin", "variant", "surface", "graph", "meter", "accent", "radius", "cell", "gap", "theme", "settings", "data", "ws", "wdata", "focus", "free"];
+const VALUED = new Set([...PARAMS, "look", "frame", "url", "shots", "shots-all", "fail-on", "out"]);
+const FLAGS = new Set(["md", "all", "notes", "help", "vite"]);
+const FAIL_ON = { issues: "withIssues", flags: "withFlags", empty: "withEmpty", notes: "openNotes" };
 /** What `--notes` takes after it, if anything: the open notes (the default), the fixed ones or all. */
 const NOTE_KINDS = new Set(["open", "fixed", "all"]);
 
@@ -25,7 +25,12 @@ page flags (the URL params of ?widget-qa, src/widgets/widget-qa/params.ts):
   --fx full|calm|off    --script 0   --skin s   --variant studio   --surface s   --graph g   --meter m
   --accent '#hex'       --radius r   --cell 150   --gap 8   --theme paper   --settings '{json}'   --q text
   --data fixtures|stress|live
+  --ws '{"Id":{json}}'  widgets' own settings, over the page's for that widget only: --ws '{"FpsMonitor":{"fpsSource":"auto"}}'
+  --wdata Id:empty      widgets' own data: empty (no sensors, no demo settings) or stress; a list: FpsMonitor:empty,Clock:stress
+  --focus Id --free 360x228   focus mode on a widget, with a free-size frame of that many px (read it with --frame free)
   --url http://…        a page already served (a Vite dev server, the app's debug server) instead of a scratch one
+  --vite                start a Vite dev server on this checkout instead: no build and no ips-server (no Rust); what needs the
+                        server (widget packages, recipes, data live) is not there
 output flags:
   --frame key           only one frame: 2x1, view:gauge, layout:x, surface:rail, or "CpuMonitor 2x1"
   --all                 list the clean frames too (default: counted only)
@@ -34,7 +39,8 @@ output flags:
                         with its status, frame reference, link and the report line that reads its frame
   --shots <dir>         write a PNG of each listed frame (its box and 12 px around it) to <dir>
   --shots-all <dir>     the same for every frame
-  --fail-on issues,flags,notes   exit 1 when any frame has one of them (notes: an open one)
+  --out <dir>           also write report.json and report.md (the Copy for Claude text) to <dir>
+  --fail-on issues,flags,empty,notes   exit 1 when any frame has one of them (empty: an empty state; notes: an open one)
 exit: 0, 1 (--fail-on), 2 (bad arguments or the page did not load)`;
 
 const args = {};
@@ -56,7 +62,7 @@ if (args.help) {
 const failOn = (args["fail-on"] ?? "").split(",").filter(Boolean);
 for (const k of failOn)
   if (!Object.hasOwn(FAIL_ON, k)) {
-    console.error(`report: --fail-on takes issues, flags or notes, not ${k}`);
+    console.error(`report: --fail-on takes issues, flags, empty or notes, not ${k}`);
     process.exit(2);
   }
 const shotDir = args["shots-all"] ?? args.shots;
@@ -68,7 +74,13 @@ const fileSafe = (s) => s.replace(/[^\w.-]+/g, "_");
 // The notes as the repo holds them now, not as the build bundled them: a note saved or fixed since the last build is read as it is.
 const notes = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../../src/widgets/widget-qa/notes.json"), "utf8"));
 
-const qa = await startQa({ url: args.url });
+let qa;
+try {
+  qa = await startQa({ url: args.url, vite: args.vite });
+} catch (e) {
+  console.error(`report: the QA page's server did not start: ${e.message}${args.vite || args.url ? "" : "\n(a scratch server needs `npm run build` and the debug ips-server; --vite starts a Vite dev server instead)"}`);
+  process.exit(2);
+}
 const browser = await chromium.launch({ headless: true });
 let report;
 let md;
@@ -98,7 +110,7 @@ try {
     for (const f of report.frames) if (shots.has(f.frame)) f.shot = shots.get(f.frame);
     report.shots = { dir: shotDir, count: shots.size };
   }
-  if (args.md) md = await page.evaluate((f) => window.__qa.markdown(f), filter);
+  if (args.md || args.out) md = await page.evaluate((f) => window.__qa.markdown(f), filter);
 } catch (e) {
   console.error(`report: ${e.message}`);
   process.exitCode = 2;
@@ -108,10 +120,15 @@ try {
 }
 if (!report) process.exit(2);
 
-if (md !== undefined) {
-  const shots = report.frames.filter((f) => f.shot);
-  console.log(shots.length ? `${md}\n\nShots (${shots.length}):\n${shots.map((f) => `- ${f.frame}: ${f.shot}`).join("\n")}` : md);
-} else console.log(JSON.stringify(report, null, 2));
+const shotList = report.frames.filter((f) => f.shot);
+const mdText = md === undefined ? undefined : shotList.length ? `${md}\n\nShots (${shotList.length}):\n${shotList.map((f) => `- ${f.frame}: ${f.shot}`).join("\n")}` : md;
+if (args.out) {
+  fs.mkdirSync(args.out, { recursive: true });
+  fs.writeFileSync(path.join(args.out, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+  fs.writeFileSync(path.join(args.out, "report.md"), `${mdText}\n`);
+}
+if (args.md) console.log(mdText);
+else console.log(JSON.stringify(report, null, 2));
 
 const failing = failOn.filter((k) => report.summary[FAIL_ON[k]] > 0);
 if (failing.length) {

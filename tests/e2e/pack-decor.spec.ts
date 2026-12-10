@@ -4,7 +4,7 @@ import path from "node:path";
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
 import { PACK_STYLES } from "../fixtures/packs/sample/styles.mjs";
 import { measurePack, renderRefusals } from "../../src/looks/pack-render-measures";
-import { expect, installSamplePack, makePack, manifest, saveConfig, settled, test } from "./fixtures";
+import { expect, installSamplePack, makePack, manifest, mountAll, saveConfig, settled, test } from "./fixtures";
 
 // Phase 3 (L108): a pack's `frame` and `ornaments` are drawn by the app in the card chrome (`data-pack-decor`), and the Gate 3 shots of
 // a CyberSpec-style user pack. The render measures treat the app's frame and ornaments as chrome, not as the widget's text or the pack's paint.
@@ -148,7 +148,7 @@ test.describe("the render measures and the app's pack decoration", () => {
     const settings = encodeURIComponent(JSON.stringify(PACK_STYLES.term));
     await page.goto(`${qa.base}/?widget-qa&eager=1&spans=1x1,2x2,4x4&settings=${settings}`);
     await page.waitForFunction(() => window.__qaMountAll);
-    await page.evaluate(() => window.__qaMountAll?.());
+    await mountAll(page);
     await expect(page.locator('[data-wp-tier][data-look="term"]').first()).toBeAttached({ timeout: 10_000 });
   }
   const decorate = (page: import("@playwright/test").Page, pointer: "none" | "auto") =>
@@ -164,11 +164,15 @@ test.describe("the render measures and the app's pack decoration", () => {
     }, pointer);
 
   test("an app-drawn layer and its text are not the card's text or a cover over it", async ({ page }) => {
+    // the page's time stops for the two reads: a live widget changes its texts' number with it, not only their words (Coding
+    // agents' "live" becomes "live · 1s ago", one text more, once a second has passed), and a loaded run takes that second between them
+    await page.clock.install();
     await open(page);
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
     const plain = await page.evaluate(measurePack, measures);
     await decorate(page, "none");
     const decorated = await page.evaluate(measurePack, measures);
-    // the same texts, none of them the decor's (live widgets, a clock, change their words between the two reads, not their number)
+    // the same texts, none of them the decor's
     expect(decorated.worn.texts.map((t) => t.text)).not.toContain("SYS.07");
     expect(decorated.worn.texts.length).toBe(plain.worn.texts.length);
     expect(renderRefusals(decorated)).toEqual([]);

@@ -1,4 +1,4 @@
-import { Widget, shell, fmt, frameSample, ChartAxis, Num, TONES, type ShellProps } from "../kit";
+import { Widget, shell, fmt, frameSample, ChartAxis, Num, TONES, EmptyBox, type ShellProps } from "../kit";
 import { frameHistogram, frameLows } from "../core/histogram";
 import { useSeries, type SeriesLimits } from "../core/history";
 import { roleData, roleValue } from "../shared/role-data";
@@ -80,7 +80,7 @@ export default function FrameHistogram(p: FrameHistogramProps) {
     >
       {({ w, h }) =>
         idle ? (
-          <div className="grid h-full place-content-center justify-items-center gap-1.5 text-center">
+          <EmptyBox className="grid h-full place-content-center justify-items-center gap-1.5 text-center">
             {h >= 100 && (
               <svg viewBox="0 0 120 44" className="h-11 w-30">
                 <path d="M2 30 H118" fill="none" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.5" strokeDasharray="3 4" />
@@ -88,7 +88,7 @@ export default function FrameHistogram(p: FrameHistogramProps) {
             )}
             <b className="text-sm font-semibold">{idleText}</b>
             {h > 140 && <p className="m-0 max-w-[34ch] text-body text-[color:var(--w-muted)]">{reader.ambiguous ? FPS_PICK_DETAIL : "Frame times collect here when a game starts."}</p>}
-          </div>
+          </EmptyBox>
         ) : h < 106 ? (
           <div className="flex h-full min-w-0 items-center gap-4">
             <div className="flex shrink-0 gap-4">{stats.slice(0, w > 300 ? 2 : 1).map(cell)}</div>

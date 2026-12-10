@@ -22,7 +22,13 @@ interface Line {
 }
 
 /** Error and Warning keep their semantic colours; every other type is neutral. */
-const typeColor = (type: string): string | undefined => (type === "Error" ? STATUS_INK.crit : type === "Warning" ? STATUS_INK.warn : undefined);
+const typeTone = (type: string): "warn" | "crit" | undefined => (type === "Error" ? "crit" : type === "Warning" ? "warn" : undefined);
+const typeColor = (type: string): string | undefined => {
+  const tone = typeTone(type);
+  return tone && STATUS_INK[tone];
+};
+/** The card's status ink as a class (`--w-warn` / `--w-crit`, index.css), for text a Look's chip rule may recolour. */
+const TONE_TEXT = { warn: "text-w-warn", crit: "text-w-crit" } as const;
 
 /** The standard layout, or the `feed` one the zone's Look or Layout pick names (`meta.layouts`). */
 export default function Notifications(p: NotificationsProps) {
@@ -94,10 +100,13 @@ function NotificationsList(p: NotificationsProps) {
             {counts.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {counts.map(([type, n]) => {
-                  const c = typeColor(type);
+                  const tone = typeTone(type);
+                  // the count's tone is a class, never an inline colour: a pack that paints its chips (`[data-part="chip"]`, its ground
+                  // and text) sets the text for the ground it paints, and an inline style would keep the card's ink over it (Field Kit's
+                  // dark chips on its cream card: its darker warning ink at 2.4:1)
                   return (
-                    <Chip key={type} className={c ? "" : "text-[color:var(--w-muted)]"}>
-                      <span className="tabular-nums" style={c ? { color: c } : undefined}>{n}</span>
+                    <Chip key={type} className={tone ? "" : "text-[color:var(--w-muted)]"}>
+                      <span className={`tabular-nums ${tone ? TONE_TEXT[tone] : ""}`}>{n}</span>
                       {type || "Other"}
                     </Chip>
                   );

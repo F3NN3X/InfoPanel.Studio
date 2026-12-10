@@ -8,9 +8,9 @@ const STEP = "inline-flex h-7 w-7 items-center justify-center rounded-ui-md text
 
 /**
  * Focus mode's size strip (`focus=<id>`): All, or one size at a time, stepped with ‹ › (or the arrow keys in the strip); the size
- * picked is selected in the inspector. Esc leaves focus mode.
+ * picked is selected in the inspector. Free size adds a frame to drag to any size (`free=<w>x<h>`). Esc leaves focus mode.
  */
-export function FocusStrip({ sizes, step, onStep }: { sizes: string[]; step: string; onStep: (size: string) => void }) {
+export function FocusStrip({ sizes, step, onStep, free, onFree }: { sizes: string[]; step: string; onStep: (size: string) => void; free: string; onFree: (on: boolean) => void }) {
   const at = sizes.indexOf(step);
   // from All, › goes to the first size and ‹ to the last
   const go = (by: 1 | -1) => sizes.length > 0 && onStep(sizes[at < 0 ? (by > 0 ? 0 : sizes.length - 1) : (at + by + sizes.length) % sizes.length]);
@@ -23,6 +23,9 @@ export function FocusStrip({ sizes, step, onStep }: { sizes: string[]; step: str
       <Segmented label="Size" mono options={[{ value: "", label: "All" }, ...sizes.map((s) => ({ value: s, label: s }))]} value={step} onChange={onStep} />
       <button type="button" aria-label="Next size" onClick={() => go(1)} className={STEP}>
         ›
+      </button>
+      <button type="button" aria-pressed={!!free} title={free ? "Remove the free-size frame (free=)" : "Add a frame you resize by dragging its corner (free=<w>x<h>)"} onClick={() => onFree(!free)} className={`${STEP} w-auto px-2`}>
+        {free ? `Free ${free} ×` : "Free size"}
       </button>
       <span className="text-micro text-ui-3">Esc leaves focus</span>
     </div>

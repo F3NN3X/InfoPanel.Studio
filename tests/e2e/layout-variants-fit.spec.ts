@@ -1,6 +1,6 @@
 import { PACK_STYLES } from "../fixtures/packs/sample/styles.mjs";
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
-import { expect, installSamplePack, test } from "./fixtures";
+import { expect, installSamplePack, mountAll, test } from "./fixtures";
 
 // A layout variant a Look names (src/widgets/layouts.ts) stays inside its card at the spans a screen gives it, with the
 // fixtures of `?widget-qa&data=fixtures`, at the cell sizes from a short wide screen to a tall one: nothing pokes out,
@@ -26,7 +26,7 @@ for (const cell of [90, 110, 140, 160]) {
     const settings = encodeURIComponent(JSON.stringify({ ...PACK_STYLES.cyberspec, lookLayout: "power" }));
     await page.goto(`${qa.base}/?widget-qa&data=fixtures&module=SystemOverview&spans=${SPANS}&cell=${cell}&eager=1&settings=${settings}`);
     await page.waitForSelector("figure[data-qa-module] [data-qa-box] *");
-    await page.evaluate(() => window.__qaMountAll?.());
+    await mountAll(page);
     // the layout drew at every span big enough for it; a smaller one shows the card's compact reading instead
     await page.waitForSelector("[data-qa-box] [data-layout=power]");
     const views = await page.$$eval("figure[data-qa-module] [data-qa-box]", (boxes) =>

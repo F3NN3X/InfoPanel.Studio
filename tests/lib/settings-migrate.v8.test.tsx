@@ -56,6 +56,13 @@ function renders(config: ReturnType<typeof upgradeConfig>): Record<string, { mar
   }
   return out;
 }
+/**
+ * A render with each lucide icon's drawing left out (its svg and attributes stay): the frozen v7 markup is about the settings a zone
+ * migrates to, and lucide redraws icons between releases (1.87 moved Battery and Brain), which is no migration's doing. The icons'
+ * own geometry is held to lucide's, byte for byte, by tests/lib/infopanel/elements/icons.test.ts.
+ */
+const LUCIDE_SVG = /(<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"[^>]*viewBox="0 0 24 24"[^>]*stroke="currentColor"[^>]*>)[\s\S]*?(<\/svg>)/g;
+const withoutIconPaths = (r: { markup: string; props?: unknown } | undefined) => r && { ...r, markup: r.markup.replace(LUCIDE_SVG, "$1$2") };
 const propsOf = (p: unknown) => JSON.parse(JSON.stringify(p, (k, v) => (k === "data" || k === "names" || k === "look" || typeof v === "function" ? undefined : v)));
 
 describe("v8 render parity", () => {
@@ -66,7 +73,7 @@ describe("v8 render parity", () => {
   const after = renders(config);
   vi.useRealTimers();
   it("renders every case as it did under v7", () => {
-    for (const { id } of PARITY_CASES) expect(after[id], id).toEqual(parity.renders[id as keyof typeof parity.renders]);
+    for (const { id } of PARITY_CASES) expect(withoutIconPaths(after[id]), id).toEqual(withoutIconPaths(parity.renders[id as keyof typeof parity.renders]));
   });
 });
 

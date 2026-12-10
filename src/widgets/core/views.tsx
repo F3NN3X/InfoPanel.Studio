@@ -8,7 +8,7 @@ import { clamp, fmt } from "./data";
 import { fitRows, tileHero } from "./layout";
 import { mix } from "./tokens";
 import { useSkin, TONES, numGlowStyle } from "./theme";
-import { Icon, Bar, Ring, Spark, Img, Unit, RING_TEXT, isWordUnit } from "./primitives";
+import { Icon, Bar, Ring, Spark, Img, Unit, RING_TEXT, isWordUnit, EmptyBox } from "./primitives";
 import { motionOf, scaleX, scaleY, slideY } from "./motion";
 import type { Compact, Shape, Studio } from "./types";
 import { Readout, slabAttrs, stateAttr } from "./treatments";
@@ -172,10 +172,10 @@ export function CompactView({ c, shape, w, h, icon }: { c: Compact; shape: Shape
     );
   if (c.idle && shape !== "strip" && h >= 180)
     return (
-      <div className="flex h-full min-w-0 flex-col items-center justify-center gap-1 text-center text-[color:var(--w-faint)]">
+      <EmptyBox className="flex h-full min-w-0 flex-col items-center justify-center gap-1 text-center text-[color:var(--w-faint)]">
         <Icon name={c.icon ?? icon} className="text-3xl" />
         <span className="text-sm text-[color:var(--w-fg)]">{c.idle}</span>
-      </div>
+      </EmptyBox>
     );
   if (shape === "strip")
     return (
