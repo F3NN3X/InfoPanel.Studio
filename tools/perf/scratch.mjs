@@ -22,7 +22,9 @@ const SERVER_LINE = /InfoPanel Studio on http:\/\/[^:]+:(\d+)/;
 const DATA_API_LINE = /Fake Data API on http:\/\/[^:]+:(\d+)/;
 const START_TIMEOUT_MS = 15_000;
 /** Ports at or above 1024 that Chromium refuses to navigate to (net::ERR_UNSAFE_PORT); an OS-picked port can land on one. */
-const UNSAFE_PORTS = new Set([1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080]);
+// InfoPanel's default Data API (3921) is one too: the e2e fixtures refuse every request to it (DEFAULT_DATA_API), and on a
+// machine whose dynamic port range starts low (Windows can start it at 1024) the OS may hand it to a scratch process.
+const UNSAFE_PORTS = new Set([1719, 1720, 1723, 2049, 3659, 3921, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080]);
 
 /** Spawn a process and wait for its start line; resolves with the port. */
 function launch(cmd, args, env, pattern, name) {
