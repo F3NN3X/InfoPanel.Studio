@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { VectorGaugeSvg } from "@/components/infopanel/VectorGaugeSvg";
+import { CARD_SCOPE, VectorGaugeSvg } from "@/components/infopanel/VectorGaugeSvg";
 import { STARTERS } from "@/lib/infopanel/gauges/presets";
 import { fraction, normalizeGauge, type VectorGauge } from "@/lib/infopanel/gauges/vector";
 import { Widget, shell, get, num, Metric, Ring, useSkin, type ShellProps } from "./kit";
@@ -59,7 +59,7 @@ export function FittedVectorGauge({ gauge, p, id, width, height, label }: { gaug
   const font = useSkin().packLook ? "inherit" : undefined;
   return (
     <div className="flex h-full w-full flex-col items-center justify-center overflow-hidden">
-      <VectorGaugeSvg gauge={gauge} p={p} id={id} width={Math.floor(gauge.width * k)} height={Math.floor(gauge.height * k)} font={font} />
+      <VectorGaugeSvg gauge={gauge} p={p} id={id} width={Math.floor(gauge.width * k)} height={Math.floor(gauge.height * k)} font={font} style={CARD_SCOPE} />
       {named && <span ref={labelRef} className="mt-1.5 max-w-full shrink-0 truncate px-4 text-center text-micro text-[color:var(--w-muted)]">{label}</span>}
     </div>
   );
