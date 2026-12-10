@@ -1,6 +1,11 @@
-import { MAX_SPACING } from "@/lib/profile-grid";
-import { GRID_LIMITS } from "@/lib/page-model/model";
+import { DEFAULT_SPANS } from "@/qa/engine/frames";
+import { QA_DATA as DATA, type QaData } from "@/qa/engine/url";
 import type { ModuleSettings } from "@/modules/types";
+
+export { DEFAULT_SPANS, parseFree, parseSpans, spanOf } from "@/qa/engine/frames";
+export { parseCells, parseSize, parseSpacing } from "@/qa/engine/panel";
+export { pageNumber } from "@/qa/engine/screens";
+export { QA_DATA as DATA, type QaData } from "@/qa/engine/url";
 
 /** Everything the `?widget-qa` toolbar controls; the URL is its serialised form. */
 export interface QaState {
@@ -84,10 +89,7 @@ export const WIDGET_DATA: readonly Exclude<WidgetData, "">[] = ["empty", "stress
 export type QaFx = "" | "full" | "calm" | "off";
 const FX: QaFx[] = ["full", "calm", "off"];
 
-export type QaData = "fixtures" | "stress" | "live";
-export const DATA: QaData[] = ["fixtures", "stress", "live"];
 
-export const DEFAULT_SPANS = "1x1,2x1,3x1,1x2,2x2,4x2";
 export const DEFAULT_STATE: QaState = {
   spans: DEFAULT_SPANS,
   cell: "110",
@@ -155,33 +157,6 @@ export function parseParams(search: string): QaState {
     focus: q.get("focus") ?? "",
   };
 }
-
-const PX = { min: 100, max: 8000 };
-const inRange = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
-
-/** A screen size (`size=1024x600`), each side 100 to 8000 px; anything else: none. */
-export function parseSize(size: string): { width: number; height: number } | undefined {
-  const m = /^(\d+)x(\d+)$/.exec(size);
-  const [width, height] = m ? [Number(m[1]), Number(m[2])] : [0, 0];
-  return inRange(width, PX.min, PX.max) && inRange(height, PX.min, PX.max) ? { width, height } : undefined;
-}
-
-/** A screen's grid (`cells=16x12`), within the app's `GRID_LIMITS`; anything else: none. */
-export function parseCells(cells: string): { cols: number; rows: number } | undefined {
-  const m = /^(\d+)x(\d+)$/.exec(cells);
-  const [cols, rows] = m ? [Number(m[1]), Number(m[2])] : [0, 0];
-  return inRange(cols, GRID_LIMITS.cols.min, GRID_LIMITS.cols.max) && inRange(rows, GRID_LIMITS.rows.min, GRID_LIMITS.rows.max) ? { cols, rows } : undefined;
-}
-
-/** A screen's `spacing=<gap>,<padding>` in px, each 0 to the app's `MAX_SPACING`; anything else: none. */
-export function parseSpacing(spacing: string): { gap: number; padding: number } | undefined {
-  const m = /^(\d+),(\d+)$/.exec(spacing);
-  const [gap, padding] = m ? [Number(m[1]), Number(m[2])] : [-1, -1];
-  return inRange(gap, 0, MAX_SPACING) && inRange(padding, 0, MAX_SPACING) ? { gap, padding } : undefined;
-}
-
-/** The screen view's page number, 1-based; anything but a whole number from 1: 1. */
-export const pageNumber = (page: string): number => (/^\d+$/.test(page) && Number(page) >= 1 ? Number(page) : 1);
 
 /** The params that make a screen view (`screen=` and how it is drawn). */
 export type ScreenParams = Pick<QaState, "screen" | "page" | "size" | "cells" | "spacing">;
@@ -289,17 +264,6 @@ export function withWidgetData(s: QaState, id: string, data: WidgetData): QaStat
   return { ...s, wdata: Object.entries(all).filter(([, d]) => d).map(([k, d]) => `${k}:${d}`).join(",") };
 }
 
-/** The free frame's size in px (`free=360x228`), each side 40 to 2000; anything else: none. */
-export function parseFree(free: string): [number, number] | undefined {
-  const m = /^(\d+)x(\d+)$/.exec(free);
-  if (!m) return undefined;
-  const [w, h] = [Number(m[1]), Number(m[2])];
-  return w >= 40 && h >= 40 && w <= 2000 && h <= 2000 ? [w, h] : undefined;
-}
-
-/** The grid span a px size draws as (a free frame's placement): the nearest whole cells, at least one. */
-export const spanOf = (px: number, cell: number, gap: number): number => Math.max(1, Math.round((px + gap) / (cell + gap)));
-
 /** The query string (with `?widget-qa`) for a state; params at their default are left out. */
 export function serializeParams(s: QaState): string {
   const parts = ["widget-qa"];
@@ -320,13 +284,6 @@ export function serializeParams(s: QaState): string {
   if (s.below) add("below", "1");
   if (s.focus) add("focus", s.focus);
   return `?${parts.join("&")}`;
-}
-
-export function parseSpans(spans: string): [number, number][] {
-  return spans
-    .split(",")
-    .map((s) => s.split("x").map(Number))
-    .filter(([c, r]) => c > 0 && r > 0) as [number, number][];
 }
 
 /** The settings merged into every placement: the look controls, then the raw `settings` JSON over them. */

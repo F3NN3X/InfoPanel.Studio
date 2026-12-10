@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Box } from "@/widgets/qa-geometry";
-import { bleeds, clipBox, type ZoneBox } from "@/widgets/widget-qa/overlap";
+import { bleeds, clipBox, type ZoneBox } from "@/qa/engine/overlap";
 
 const box = (left: number, top: number, right: number, bottom: number): Box => ({ left, top, right, bottom });
 // a 300x100 page with two zones side by side and a gap of 10 between them

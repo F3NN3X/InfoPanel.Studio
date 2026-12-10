@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { probeBox, probeElements } from "@/widgets/widget-qa/probe";
+import { probeBox, probeElements } from "@/qa/engine/probe";
 
 const rect = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom, width: right - left, height: bottom - top, x: left, y: top }) as DOMRect;
 function leaf(parent: Element, text: string, bounds: DOMRect, lines: DOMRect[]) {
@@ -53,7 +53,7 @@ describe("probeBox overlaps", () => {
 // hidden with an inline clip rather than the `sr-only` class.
 describe("visually hidden content", () => {
   it("is hidden whether `sr-only`, a zero clip or a 50% clip-path writes it", async () => {
-    const { visuallyHidden } = await import("@/widgets/widget-qa/probe");
+    const { visuallyHidden } = await import("@/qa/engine/probe");
     const el = (cls = "") => Object.assign(document.createElement("input"), { className: cls });
     const none = { clip: "auto", clipPath: "none" };
     expect(visuallyHidden(el("sr-only"), none)).toBe(true);
@@ -78,7 +78,7 @@ describe("text a line apart", () => {
 
 describe("emptyState", () => {
   it("reads the first marked empty state's text, and nothing from a frame that draws content", async () => {
-    const { emptyState } = await import("@/widgets/widget-qa/probe");
+    const { emptyState } = await import("@/qa/engine/probe");
     const box = document.createElement("div");
     box.innerHTML = '<div><span>CPU</span><span>54%</span></div>';
     expect(emptyState(box)).toBeUndefined();
@@ -91,7 +91,7 @@ describe("emptyState", () => {
 
 describe("emptyState of a frame that draws nothing", () => {
   it("names a mounted frame with nothing in it, and leaves a frame that has not mounted yet", async () => {
-    const { emptyState, NOTHING } = await import("@/widgets/widget-qa/probe");
+    const { emptyState, NOTHING } = await import("@/qa/engine/probe");
     const box = document.createElement("div");
     expect(emptyState(box)).toBeUndefined();
     box.setAttribute("data-qa-mounted", "");

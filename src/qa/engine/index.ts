@@ -1,0 +1,35 @@
+/**
+ * The Widget QA engine: plan a canvas's frames on a Panel, check them, and read what was found as one list of findings. The `?qa`
+ * page, the CLI and CI tools and the Claude tools all call this, so they all get the same results. No React here.
+ */
+
+/** Panel: the screen checked on (size, grid, gap, padding); its cell px; the URL form `<w>x<h>/<cols>x<rows>[/<gap>,<padding>]`. */
+export { cellPx, DEFAULT_PANEL, formatPanel, MIN_CELL_PX, PANEL_PRESETS, panelOf, parseCells, parsePanel, parseSize, parseSpacing, presetPanel, samePanel, type Panel, type PanelPreset } from "./panel";
+
+/** Frames: what a canvas (sizes, screen, free) draws, each with a stable key, span, px and whether it is under its minimum. */
+export { CANVASES, DEFAULT_SPANS, parseFree, parseSpans, planFrames, planFree, planScreen, planSizes, spanOf, spanSize, type Canvas, type Frame, type Plan, type PlanInput, type WidgetRef } from "./frames";
+
+/** Screens: the layouts a screen canvas offers and a layout built at a size and grid. */
+export { askOf, buildScreen, SCREEN_LAYOUTS, screenPage, screenZones, type ScreenAsk, type ScreenBuild, type ScreenLayout, type ScreenZone } from "./screens";
+
+/** Findings: one typed list of overflow, theme flags, bleeds, empty states and the owner's notes, with ids stable across runs. */
+export { bleedFindings, emptyFindings, FINDING_KINDS, findingId, flagFindings, issueFindings, noteFindings, SEVERITIES, summarize, type Finding, type FindingKind, type Severity, type Summary } from "./findings";
+
+/** Checks: `(box, ctx) => Finding[]` on a settled frame's zone box. */
+export { adoptionCheck, bleedCheck, DEFAULT_CHECKS, emptyCheck, prepareAll, probeCheck, runChecks, type Check, type CheckContext, type RunScope } from "./checks";
+
+/** The runner: settle, batch, check, cache and tell; Check all as a cancellable background job. */
+export { CHECK_ALL_AT_ONCE, createRunner, type Job, type Mounted, type Queued, type Runner, type RunnerEvent, type RunnerOptions } from "./runner";
+export { BATCH_MS, createBatcher, SETTLE_MS, type Batcher, type Prepare } from "./settle";
+
+/** The cache: results by frame, cell px, Look, data and build, in a bounded LRU. */
+export { CACHE_MAX, cacheKey, createCache, type Cache, type CacheScope } from "./cache";
+
+/** The owner's notes file (`notes.json`): its shape, and a note's text, status and where it was seen. */
+export { noteAt, noteStatus, noteText, type Note, type NotesFile, type NoteStatus, type WidgetNotes } from "./notes-file";
+
+/** The `?qa` URL. */
+export { DEFAULT_QA_URL, formatQaUrl, parseQaUrl, QA_DATA, type QaData, type QaUrl } from "./url";
+
+/** The theme check's options, for a `RunScope`'s `adoption`. */
+export { lookColours, type CheckOptions } from "./adoption";

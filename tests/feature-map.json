@@ -611,7 +611,8 @@
         "tools/qa/**",
         "tools/widgets/**",
         "docs/module-catalog.md",
-        "tests/qa/**"
+        "tests/qa/**",
+        "src/qa/**"
       ],
       "exclude": ["src/widgets/coding-agents/*.tsx"],
       "tests": [
@@ -632,6 +633,7 @@
         "tests/widgets/stream-control/**",
         "tests/widgets/stream-deck/**",
         "tests/widgets/widget-qa/**",
+        "tests/qa/engine/**",
         "tests/tools/qa/**",
         "tests/visual/look/**",
         "tests/widgets/stream-chat/**",

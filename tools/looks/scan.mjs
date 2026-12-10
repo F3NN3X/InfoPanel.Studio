@@ -18,8 +18,8 @@ const under = (prefixes) => (f) => prefixes.some((p) => f.startsWith(p));
 const GENERATED = /\/\* @generated:begin ([\w-]+)[\s\S]*?@generated:end \1 \*\//g;
 const handWritten = (text) => text.replace(GENERATED, (block) => block.replace(/[^\n]/g, ""));
 
-// vendored art, screen-template data, dev pages, the QA page, frozen migration data
-const COLOUR_SKIP = (f) => /\.cases\.ts$/.test(f) || under(["src/looks/", "src/assets/", "src/lib/screen-templates/", "src/lib/infopanel/templates/", "src/dev/", "src/widgets/widget-qa/", "src/widgets/__fixtures__/"])(f);
+// vendored art, screen-template data, dev pages, the QA page and its engine, frozen migration data
+const COLOUR_SKIP = (f) => /\.cases\.ts$/.test(f) || under(["src/looks/", "src/assets/", "src/lib/screen-templates/", "src/lib/infopanel/templates/", "src/dev/", "src/widgets/widget-qa/", "src/qa/", "src/widgets/__fixtures__/"])(f);
 
 export const RULES = [
   {

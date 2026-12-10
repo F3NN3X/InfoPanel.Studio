@@ -3,6 +3,8 @@ import type { Placement } from "@/lib/layout";
 import { WIDGET_MERGES } from "@/lib/settings-migrate.v19";
 import { LAYOUTS } from "../layouts";
 
+export { framePlan, spanSize, type FramePlan } from "@/qa/engine/frames";
+
 /** Which modules the page shows: exactly the `module=` ids, else the template widgets. */
 export function pickModules(all: DashboardModule[], templates: DashboardModule[], ids?: string[]): DashboardModule[] {
   return ids?.length ? all.filter((m) => ids.includes(m.id)) : templates;
@@ -49,17 +51,6 @@ export function groupByCategory(mods: DashboardModule[], order: readonly string[
     .filter((s) => s.mods.length > 0);
 }
 
-export interface FramePlan {
-  c: number;
-  r: number;
-  /** Smaller than the module's minimum: drawn as a dimmed placeholder, not rendered. */
-  below: boolean;
-}
-
-export function framePlan(mod: Pick<DashboardModule, "minCols" | "minRows">, spans: [number, number][]): FramePlan[] {
-  return spans.map(([c, r]) => ({ c, r, below: c < (mod.minCols ?? 1) || r < (mod.minRows ?? 1) }));
-}
-
 export interface ViewPlan {
   id: string;
   name: string;
@@ -96,9 +87,6 @@ export function gallerySpan(mod: Pick<DashboardModule, "defaultSize" | "minCols"
   const [c, r] = mod?.defaultSize ?? fallback;
   return [Math.max(c, mod?.minCols ?? 1), Math.max(r, mod?.minRows ?? 1)];
 }
-
-/** The pixel size of an n-cell span. */
-export const spanSize = (n: number, cell: number, gap: number) => n * cell + (n - 1) * gap;
 
 export function placement(module: string, c: number, r: number, settings: ModuleSettings): Placement {
   return { id: `qa-${module}-${c}x${r}`, module, colStart: 1, rowStart: 1, colSpan: c, rowSpan: r, visible: true, settings };

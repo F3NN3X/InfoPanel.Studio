@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adopted, adoptionText, coloursIn, lookColours, parseColour } from "@/widgets/widget-qa/adoption";
+import { adopted, adoptionText, coloursIn, lookColours, parseColour } from "@/qa/engine/adoption";
 import cyberspec from "../../fixtures/packs/sample/cyberspec/look.json";
 
 const lch = (text: string) => parseColour(text)!;
@@ -71,7 +71,7 @@ describe("the theme-adoption check's colours", () => {
 
 describe("the contrast reading (docs/theming.md: ink must read on its card)", () => {
   it("is WCAG's ratio, and holds body text to 4.5:1 and large text to 3:1", async () => {
-    const { contrastRatio, TEXT_CONTRAST } = await import("@/widgets/widget-qa/adoption");
+    const { contrastRatio, TEXT_CONTRAST } = await import("@/qa/engine/adoption");
     expect(contrastRatio([0, 0, 0], [255, 255, 255])).toBeCloseTo(21, 5);
     expect(contrastRatio([255, 255, 255], [255, 255, 255])).toBeCloseTo(1, 5);
     // Anime's navy on its sakura card, and on the zinc card it once drew on

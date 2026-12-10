@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyNoteEdit, editProblem, noteAt, noteOf, noteStatus, notesJson, notesProblems, noteText, type NotesFile } from "@/widgets/widget-qa/notes-file";
+import { applyNoteEdit, editProblem, noteAt, noteOf, noteStatus, notesJson, notesProblems, noteText, type NotesFile } from "@/qa/engine/notes-file";
 
 // The notes file is the owner's queue: an edit that drops or garbles another widget's note loses it, so the edits are pinned here.
 const file: NotesFile = {

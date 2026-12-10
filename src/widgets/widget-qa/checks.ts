@@ -1,44 +1,17 @@
 import { useEffect, useRef, type DependencyList } from "react";
+import { BATCH_MS, createBatcher, SETTLE_MS, type Prepare } from "@/qa/engine/settle";
 import { checkAdoption, type CheckOptions, type Flag } from "./adoption";
 import { readFrame } from "./inspector/reads";
 import { emptyState, probeElements, type Issue, type Probed } from "./probe";
 import { tallyFrame } from "./tally";
 
-/** How long a frame's widget gets to measure and lay itself out before `onSettled` reads it. */
-const SETTLE_MS = 1500;
-
-// Frames that settle together are checked together: each check reads layout and style (the probe, the theme check), and a frame's
-// result writes state (its badges, the summary). One at a time, each read had the browser lay out and restyle the whole page again
-// after the write before. Queued, the frames settled in the same 100 ms are read in one task, after `prepare` (the theme check's
-// palettes, read for them all at once), and React draws what they found in one render after it.
-const BATCH_MS = 100;
-const due: { box: () => HTMLElement | null; check: () => void }[] = [];
-let batch: ReturnType<typeof setTimeout> | undefined;
-let prepare: ((boxes: HTMLElement[]) => () => void) | undefined;
+let prepare: Prepare | undefined;
+// the page's one queue: a gallery frame and a screen zone settle into the same batches (`settle.ts`)
+const batcher = createBatcher(() => prepare);
 
 /** What the page reads for a batch of frames before their checks run (its returned function runs after them); unset: nothing. */
-export function prepareChecks(fn: typeof prepare): void {
+export function prepareChecks(fn: Prepare | undefined): void {
   prepare = fn;
-}
-
-function whenSettled(box: () => HTMLElement | null, check: () => void): () => void {
-  const entry = { box, check };
-  due.push(entry);
-  if (batch === undefined)
-    batch = setTimeout(() => {
-      batch = undefined;
-      const now = due.splice(0);
-      const done = prepare?.(now.flatMap((e) => e.box() ?? []));
-      try {
-        for (const e of now) e.check();
-      } finally {
-        done?.();
-      }
-    }, BATCH_MS);
-  return () => {
-    const at = due.indexOf(entry);
-    if (at >= 0) due.splice(at, 1);
-  };
 }
 
 /**
@@ -55,7 +28,7 @@ export function useSettled(box: () => HTMLElement | null, armed: boolean, deps: 
     if (!armed) return;
     let drop: (() => void) | undefined;
     const t = setTimeout(() => {
-      drop = whenSettled(
+      drop = batcher.whenSettled(
         () => read.current(),
         () => {
           const el = read.current();
@@ -85,6 +58,7 @@ export interface FrameChecks {
  * `adoption`, the theme check (`adoption.ts`). What they found goes to the top bar's summary (`tally.ts`) and, with `inspect`, to the
  * inspector's lists (`inspector/reads.ts`), outside the frames' render path.
  */
+// The engine composes the same checks as `DEFAULT_CHECKS` (src/qa/engine/checks.ts); this copy goes with the old page in phase 5.
 export function runChecks(id: string, box: HTMLElement, o: { adoption?: CheckOptions; inspect: boolean; extra?: (box: HTMLElement) => Probed[] }): FrameChecks {
   const probed = [...probeElements(box), ...(o.extra?.(box) ?? [])];
   const issues = probed.map((p) => p.issue);
