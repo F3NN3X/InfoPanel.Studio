@@ -164,11 +164,15 @@ test.describe("the render measures and the app's pack decoration", () => {
     }, pointer);
 
   test("an app-drawn layer and its text are not the card's text or a cover over it", async ({ page }) => {
+    // the page's time stops for the two reads: a live widget changes its texts' number with it, not only their words (Coding
+    // agents' "live" becomes "live · 1s ago", one text more, once a second has passed), and a loaded run takes that second between them
+    await page.clock.install();
     await open(page);
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
     const plain = await page.evaluate(measurePack, measures);
     await decorate(page, "none");
     const decorated = await page.evaluate(measurePack, measures);
-    // the same texts, none of them the decor's (live widgets, a clock, change their words between the two reads, not their number)
+    // the same texts, none of them the decor's
     expect(decorated.worn.texts.map((t) => t.text)).not.toContain("SYS.07");
     expect(decorated.worn.texts.length).toBe(plain.worn.texts.length);
     expect(renderRefusals(decorated)).toEqual([]);
