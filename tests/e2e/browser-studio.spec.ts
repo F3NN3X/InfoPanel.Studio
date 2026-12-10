@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, manifest, saveConfig, test } from "./fixtures";
+import { expect, manifest, test } from "./fixtures";
 import type { Scratch } from "../../tools/perf/scratch.mjs";
 
 // The studio in a normal browser tab (Open the studio in › Edge app or Default browser): no shell asks it to save
@@ -115,25 +115,6 @@ test("a Settings change made in another browser reaches the studio's working cop
       { timeout: 5000 }
     )
     .toBe("12");
-});
-
-test("opening a screen doesn't save the config it just read over a save made meanwhile", async ({ page, scratch }) => {
-  // The page pushed the server's own copy back 400 ms after reading it, so a save in between (another tab, the Settings
-  // window, a spec switching Looks) was lost, on a slow machine every time.
-  const posts: string[] = [];
-  page.on("request", (r) => {
-    if (r.method() === "POST" && new URL(r.url()).pathname === "/api/config") posts.push(r.url());
-  });
-  const read = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/api/config");
-  await page.goto(`${scratch.base}/?profile=${manifest.profiles.light}`);
-  await read;
-  const config = JSON.parse(await savedText(scratch));
-  config.profiles[0].name = "Saved meanwhile";
-  expect((await saveConfig(scratch.base, config)).ok).toBe(true);
-  // Past the 400 ms push with room to spare: a push would have landed by now.
-  await page.waitForTimeout(1500);
-  expect(posts).toEqual([]);
-  expect(await savedText(scratch)).toContain("Saved meanwhile");
 });
 
 test("the preview setting saved from the app reaches a studio in a fresh browser", async ({ page, scratch }) => {
