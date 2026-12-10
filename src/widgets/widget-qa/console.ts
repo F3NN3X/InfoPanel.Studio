@@ -2,11 +2,11 @@ import { flushSync } from "react-dom";
 import { WIDGET_MERGES } from "@/lib/settings-migrate.v19";
 import type { ResolvedVariant } from "@/looks/look";
 import { ADOPTION_SELECTOR, checkAdoption, type CheckOptions } from "./adoption";
-import { buildReport, filterFrames, frameMarkdown, frameName, noteEntries, reportMarkdown, type FrameKind, type NoteEntry, type QaFrame, type QaReport, type ReportContext, type ReportFilter, type ReportFrame, type WidgetFiles } from "./claude";
+import { buildReport, filterFrames, frameMarkdown, frameName, noteEntries, reportMarkdown, zoneAt, type FrameKind, type NoteEntry, type QaFrame, type QaReport, type ReportContext, type ReportFilter, type ReportFrame, type WidgetFiles } from "./claude";
 import { copyText } from "./clipboard";
 import { WIDGET_FILES } from "./files.generated";
 import { mountAllSettled } from "./Frame";
-import { allNotes, notesFor, noteStatus, noteText, type NoteStatus } from "./notes";
+import { allNotes, notesFor, noteAt, noteStatus, noteText, type NoteStatus } from "./notes";
 import { ACCENTS, CELLS, FX, GALLERY_IDS, GRAPHS, METERS, PAGE_THEMES, RADII, SKINS, SURFACES, VARIANTS } from "./options";
 import type { DashboardModule, ModuleSettings } from "@/modules/types";
 import { isUserWidgetId } from "./packages";
@@ -111,8 +111,8 @@ export function widgetFiles(id: string): WidgetFiles | undefined {
   return undefined;
 }
 
-/** What a frame on the page is: its widget, its key and its kind, from its `data-qa-*` attributes. */
-export function partsOf(el: Element): { module: string; key: string; kind: FrameKind } {
+/** What a frame on the page is: its widget, its key and its kind, from its `data-qa-*` attributes; a screen's zone also the span and place a note on it is filed under. */
+export function partsOf(el: Element): { module: string; key: string; kind: FrameKind; zone?: { span: string; at: string } } {
   const surface = el.getAttribute("data-qa-surface");
   if (surface) return { module: "", key: `surface:${surface}`, kind: "surface" };
   const view = el.getAttribute("data-qa-view");
@@ -120,7 +120,10 @@ export function partsOf(el: Element): { module: string; key: string; kind: Frame
   const layout = el.getAttribute("data-qa-layout");
   if (layout) return { module: el.getAttribute("data-qa-layout-of") ?? "", key: `layout:${layout}`, kind: "layout" };
   const zone = el.getAttribute("data-qa-zone");
-  if (zone) return { module: el.getAttribute("data-qa-widget") ?? "", key: `zone:${zone}`, kind: "zone" };
+  if (zone) {
+    const r = el.querySelector("[data-qa-box]")?.getBoundingClientRect();
+    return { module: el.getAttribute("data-qa-widget") ?? "", key: `zone:${zone}`, kind: "zone", zone: { span: el.getAttribute("data-qa-zone-span") ?? "", at: zoneAt(el.getAttribute("data-qa-zone-at") ?? "", r?.width ?? 0, r?.height ?? 0, el.getAttribute("data-qa-zone-cells") ?? undefined) } };
+  }
   if (el.hasAttribute("data-qa-free")) return { module: el.getAttribute("data-qa-module") ?? "", key: "free", kind: "free" };
   return { module: el.getAttribute("data-qa-module") ?? "", key: el.getAttribute("data-qa-span") ?? "", kind: "span" };
 }
@@ -130,11 +133,12 @@ function framesOnPage(): { el: Element; frame: QaFrame }[] {
   return [...document.querySelectorAll(ADOPTION_SELECTOR)]
     .filter((el) => !el.closest("[hidden]"))
     .map((el) => {
-      const { module, key, kind } = partsOf(el);
+      const { module, key, kind, zone } = partsOf(el);
       const box = el.querySelector("[data-qa-box]") ?? el;
       const r = box.getBoundingClientRect();
-      const note = module ? notesFor(module)?.[key] : undefined;
-      const frame: QaFrame = { frame: frameName(module, key), id: el.id, module, key, kind, size: [Math.round(r.width), Math.round(r.height)], checked: box.childElementCount > 0 || box.hasAttribute("data-qa-mounted"), issues: [], flags: [], ...(note ? { note: noteText(note), noteStatus: noteStatus(note) } : {}) };
+      // a zone's note is filed under its span, as the gallery's frame of that span is
+      const note = module ? notesFor(module)?.[zone?.span ?? key] : undefined;
+      const frame: QaFrame = { frame: frameName(module, key), id: el.id, module, key, kind, size: [Math.round(r.width), Math.round(r.height)], checked: box.childElementCount > 0 || box.hasAttribute("data-qa-mounted"), issues: [], flags: [], ...(note ? { note: noteText(note), noteStatus: noteStatus(note), ...(noteAt(note) ? { noteAt: noteAt(note) } : {}) } : {}) };
       return { el, frame };
     });
 }

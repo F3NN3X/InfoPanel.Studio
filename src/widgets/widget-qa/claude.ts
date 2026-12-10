@@ -1,5 +1,5 @@
 import type { Flag } from "./adoption";
-import { noteStatus, noteText, type NoteStatus, type WidgetNotes } from "./notes-file";
+import { noteAt, noteStatus, noteText, type NoteStatus, type WidgetNotes } from "./notes-file";
 import { DEFAULT_SPANS, DEFAULT_STATE, frameId, frameLook, frameRef, LOOK_KEYS, placementSettings, serializeParams, widgetDataMap, widgetSettings, widgetSettingsMap, type QaState } from "./params";
 import type { Issue } from "./probe";
 
@@ -34,6 +34,8 @@ export interface QaFrame {
   note?: string;
   /** Set with `note`: open (still to do) or fixed. */
   noteStatus?: NoteStatus;
+  /** Set with `note`: where it was seen (a zone of a screen), as the note records it. */
+  noteAt?: string;
 }
 
 /** What the report lists: some widgets or one frame; clean frames only with `all`; the notes with `notes`. */
@@ -78,6 +80,8 @@ export interface NoteEntry {
   key: string;
   text: string;
   status: NoteStatus;
+  /** Where it was seen (a screen's zone), when the note records it. */
+  at?: string;
   ref: string;
   link: string;
   /** The `report.mjs` line that reads the note's frame (a widget note: its widget). */
@@ -109,6 +113,9 @@ export interface QaReport {
   frames: ReportFrame[];
   notes?: NoteEntry[];
 }
+
+/** Where a note was seen in a screen's zone: `MyDefault 1920x550 p1 · 311x87 px`, then `cells 12x6` when the grid was set. */
+export const zoneAt = (where: string, w: number, h: number, cells?: string): string => `${where} · ${Math.round(w)}x${Math.round(h)} px${cells ? ` · cells ${cells}` : ""}`;
 
 /** The name a frame goes by: `CpuMonitor 2x1`, `surface:rail`. */
 export const frameName = (module: string, key: string): string => (module ? `${module} ${key}` : key);
@@ -142,7 +149,7 @@ export function noteEntries(ctx: Pick<ReportContext, "state" | "base" | "notes">
       if (which !== "all" && status !== which) return [];
       const frame = noteFrame(module, key);
       const ref = frame ? frameRef(ctx.state, module, key, ctx.base) : { text: `${module} (the widget)`, url: `${ctx.base}${serializeParams({ ...ctx.state, module: [module], q: "" })}#${module}` };
-      return [{ module, key, text: noteText(n), status, ref: ref.text.split("\n")[0], link: ref.url, reproduce: frame ? reproduce(ctx.state, frame) : reproduce({ ...ctx.state, module: [module], q: "" }) }];
+      return [{ module, key, text: noteText(n), status, ...(noteAt(n) ? { at: noteAt(n) } : {}), ref: ref.text.split("\n")[0], link: ref.url, reproduce: frame ? reproduce(ctx.state, frame) : reproduce({ ...ctx.state, module: [module], q: "" }) }];
     })
   );
 }
@@ -216,9 +223,9 @@ function settingsText(s: QaState, module?: string): string {
 const issueLine = (x: Issue) => `- ${x.kind} dx ${x.dx} dy ${x.dy} · ${x.selector}`;
 const flagLine = (f: Flag) => `- ${f.kind} ${f.prop} ${f.value} at ${f.at}`;
 /** `Note: "…"` (open, as before statuses) or `Note (fixed): "…"`. */
-const noteLine = (label: string, text: string, status: NoteStatus | undefined) => `${label}${status === "fixed" ? " (fixed)" : ""}: ${JSON.stringify(text)}`;
+const noteLine = (label: string, text: string, status: NoteStatus | undefined, at?: string) => `${label}${status === "fixed" ? " (fixed)" : ""}: ${JSON.stringify(text)}${at ? `\n  Seen at: ${at}` : ""}`;
 /** One entry of the notes queue: its reference and status, its text, then its link and the command that reads its frame. */
-const entryLines = (n: NoteEntry) => `- ${n.ref}${n.status === "fixed" ? " (fixed)" : ""}: ${JSON.stringify(n.text)}\n  ${n.link}\n  Reproduce: ${n.reproduce}`;
+const entryLines = (n: NoteEntry) => `- ${n.ref}${n.status === "fixed" ? " (fixed)" : ""}: ${JSON.stringify(n.text)}${n.at ? `\n  Seen at: ${n.at}` : ""}\n  ${n.link}\n  Reproduce: ${n.reproduce}`;
 
 /** One frame's Copy for Claude block. */
 export function frameMarkdown(f: QaFrame | ReportFrame, ctx: ReportContext): string {
@@ -233,7 +240,7 @@ export function frameMarkdown(f: QaFrame | ReportFrame, ctx: ReportContext): str
     ...(!read ? ["Issues: not checked (the frame is not mounted)"] : f.issues.length ? [`Issues (${f.issues.length}):`, ...f.issues.map(issueLine)] : ["Issues: none"]),
     ...(read && f.empty ? [`Empty state: ${JSON.stringify(f.empty)} (it draws no content: its demo data or demo settings miss what it reads, unless its data is empty on purpose)`] : []),
     ...(!ctx.flagsChecked ? ["Theme flags: not checked (no Look worn)"] : !read ? ["Theme flags: not checked (the frame is not mounted)"] : f.flags.length ? [`Theme flags (${f.flags.length}):`, ...f.flags.map(flagLine)] : ["Theme flags: none"]),
-    ...(f.note ? [noteLine("Note", f.note, f.noteStatus)] : []),
+    ...(f.note ? [noteLine("Note", f.note, f.noteStatus, f.noteAt)] : []),
     ...(widgetNote ? [noteLine("Widget note", noteText(widgetNote), noteStatus(widgetNote))] : []),
     `Reproduce: ${reproduce(ctx.state, f)}`,
   ];

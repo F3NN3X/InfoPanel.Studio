@@ -12,7 +12,8 @@ import { withDemo } from "./demo-settings";
 import { SENSORS } from "./Frame";
 import { forgetRead } from "./inspector/reads";
 import { zoneBleeds } from "./overlap";
-import { frameId, type QaState } from "./params";
+import { noteAt, noteStatus, noteText, useNotes, useWidgetNotes, type WidgetNotes } from "./notes";
+import { frameId, parseCells, type QaState } from "./params";
 import type { Issue } from "./probe";
 import { GridOverlay } from "./Section";
 import { buildScreen, cellPx, SCREEN_LAYOUTS, screenPage, screenZones, type ScreenBuild } from "./screens";
@@ -31,6 +32,15 @@ const FIXTURES = new PreviewSnapshot({ ...DEFAULT_DEPS, current: () => SENSORS, 
 
 /** A zone's grid area, as the kiosk's `PlacementFrame` sets it. */
 const areaOf = (p: Placement, cols: number): CSSProperties => ({ gridColumn: `${p.colStart} / span ${Math.max(1, Math.min(cols, p.colSpan))}`, gridRow: `${p.rowStart} / span ${Math.max(1, p.rowSpan)}` });
+
+/** The span a note on a zone is filed under: its cells as the kiosk draws them, the key the gallery's frame of that size has. */
+const spanOf = (p: Placement, cols: number): string => `${Math.max(1, Math.min(cols, p.colSpan))}x${Math.max(1, p.rowSpan)}`;
+
+/** A zone's note: the one for its span, or the widget's own (`*`); an open one before a fixed one. */
+function zoneNote(byKey: WidgetNotes | undefined, span: string) {
+  const found = [span, "*"].flatMap((k) => (byKey?.[k] ? [{ key: k, note: byKey[k] }] : []));
+  return found.find((f) => noteStatus(f.note) === "open") ?? found[0];
+}
 
 /** The DOM anchor and frame key of a zone's checks: by placement id, so a page with the same widget twice keeps both. */
 export const zoneKey = (p: Pick<Placement, "id">): string => `zone:${p.id}`;
@@ -64,10 +74,26 @@ interface ZoneProps {
   /** `<widget> · <screen>/<page>`. */
   label: string;
   adoption?: CheckOptions;
+  /** Where the zone is, for a note's `at`: `<screen> <w>x<h> p<page>`; and the grid's `cells=` when set. */
+  where: string;
+  cells?: string;
+}
+
+/** A badge on a zone whose widget has an open note for the zone's span (or for the widget). Read on its own, so a saved note never re-renders the zone. */
+function ZoneNoteBadge({ p, cols }: { p: Placement; cols: number }) {
+  const found = zoneNote(useWidgetNotes(p.module), spanOf(p, cols));
+  if (!found || noteStatus(found.note) !== "open") return null;
+  return (
+    <div data-qa-ui="" aria-hidden className="pointer-events-none relative z-20" style={areaOf(p, cols)}>
+      <span data-qa-zone-note="" className="absolute rounded bg-amber-500/20 px-1 font-mono text-nano text-amber-400" style={{ top: 4, left: 4 }} title={noteText(found.note)}>
+        note
+      </span>
+    </div>
+  );
 }
 
 /** One widget zone, drawn as the kiosk draws it, checked once it settles; an outline and a badge say what the checks found. */
-function ZoneFrame({ p, view, appearance, label, adoption }: ZoneProps) {
+function ZoneFrame({ p, view, appearance, label, adoption, where, cells }: ZoneProps) {
   const ref = useRef<HTMLElement>(null);
   const id = frameId(p.module, zoneKey(p));
   const [found, setFound] = useState<{ issues: Issue[]; flags: number; empty?: string }>();
@@ -93,8 +119,9 @@ function ZoneFrame({ p, view, appearance, label, adoption }: ZoneProps) {
   const flags = found?.flags ?? 0;
   // `display: contents`: the kiosk's zone stays a grid item of the page, and the figure names it for the console and the inspector
   return (
-    <figure ref={ref} id={id} data-qa-zone={p.id} data-qa-widget={p.module} data-qa-label={label} data-qa-issues={issues || undefined} data-qa-flags={flags || undefined} data-qa-empty={found?.empty ? "" : undefined} className="m-0" style={{ display: "contents" }}>
+    <figure ref={ref} id={id} data-qa-zone={p.id} data-qa-widget={p.module} data-qa-label={label} data-qa-zone-span={spanOf(p, view.cols)} data-qa-zone-at={where} data-qa-zone-cells={cells} data-qa-issues={issues || undefined} data-qa-flags={flags || undefined} data-qa-empty={found?.empty ? "" : undefined} className="m-0" style={{ display: "contents" }}>
       <PageZones profile={view} placements={[p]} appearance={appearance} zoneId />
+      <ZoneNoteBadge p={p} cols={view.cols} />
       {(issues > 0 || flags > 0) && (
         <div data-qa-ui="" aria-hidden className={`pointer-events-none relative z-20 rounded ${issues ? "outline outline-1 outline-offset-2 outline-red-500/70" : ""}`} style={areaOf(p, view.cols)}>
           <span className="absolute flex gap-1 font-mono text-nano" style={{ top: 4, right: 4 }} title={found?.issues.map((x) => `${x.kind} ${x.dx}/${x.dy}  ${x.selector}`).join("\n")}>
@@ -104,6 +131,38 @@ function ZoneFrame({ p, view, appearance, label, adoption }: ZoneProps) {
         </div>
       )}
     </figure>
+  );
+}
+
+/** "Notes on this page": a row per zone whose widget has a note for its span (or `*`), each selecting its zone; a fixed one is dimmed. */
+function ScreenNotes({ zones, cols }: { zones: Placement[]; cols: number }) {
+  const notes = useNotes();
+  const rows = zones.flatMap((p) => {
+    const found = zoneNote(notes[p.module], spanOf(p, cols));
+    return found ? [{ p, ...found }] : [];
+  });
+  if (!rows.length) return null;
+  return (
+    <div data-qa-ui="" className="mt-3">
+      <p className="mb-1 font-mono text-nano opacity-60">Notes on this page</p>
+      <ul data-qa-screen-notes="" className="space-y-1">
+        {rows.map(({ p, key, note }) => {
+          const fixed = noteStatus(note) === "fixed";
+          return (
+            <li key={p.id} style={fixed ? { opacity: 0.6 } : undefined}>
+              <button type="button" title="Select this zone" onClick={() => select(frameId(p.module, zoneKey(p)))} className="w-full rounded px-1.5 py-1 text-left text-caption hover:bg-white/5">
+                <span className="flex items-baseline justify-between gap-2 font-mono text-nano">
+                  <span>{`${p.module} ${key === "*" ? "(widget)" : key}`}</span>
+                  <span className={fixed ? undefined : "text-amber-400"}>{noteStatus(note)}</span>
+                </span>
+                <span className="block text-amber-400">{noteText(note)}</span>
+                {noteAt(note) && <span className="block font-mono text-nano opacity-60">{noteAt(note)}</span>}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
@@ -137,6 +196,9 @@ export function ScreenView({ state, built, live, worn, adoption }: ScreenViewPro
   const pad = profilePadding(view, true);
   const gap = profileGap(view);
   const cell = cellPx(profile);
+  const zones = screenZones(view, live);
+  const grid = parseCells(state.cells);
+  const where = `${name} ${view.width}x${view.height} p${n}`;
   // the screen's own colours, unless the Look picker wears a Look over it
   const own = worn ? undefined : resolveTheme(profile, profile.pages[n - 1]);
   const theme = own ? ({ ...themeVars(own.tokens, own.radius), background: `hsl(${own.tokens.background})`, color: `hsl(${own.tokens.foreground})` } as CSSProperties) : undefined;
@@ -158,13 +220,13 @@ export function ScreenView({ state, built, live, worn, adoption }: ScreenViewPro
             style={{ ...theme, position: "relative", display: "grid", boxSizing: "border-box", width: view.width, height: view.height, padding: pad, gap, gridTemplateColumns: `repeat(${view.cols}, minmax(0, 1fr))`, gridTemplateRows: uniformRows(view, true) }}
             {...modes}
           >
-            {screenZones(view, live).map(({ placement: p, placeholder }) =>
+            {zones.map(({ placement: p, placeholder }) =>
               placeholder ? (
                 <div key={p.id} data-qa-zone={p.id} data-qa-widget={p.module} data-qa-placeholder="" className="flex items-center justify-center rounded border border-dashed border-current/40 font-mono text-nano opacity-60" style={areaOf(p, view.cols)}>
                   {p.module}
                 </div>
               ) : (
-                <ZoneFrame key={p.id} p={live ? p : { ...p, settings: withDemo(p.module, p.settings ?? {}, false) }} view={view} appearance={appearance} label={`${p.module} · ${state.screen}/${n}`} adoption={adoption} />
+                <ZoneFrame key={p.id} p={live ? p : { ...p, settings: withDemo(p.module, p.settings ?? {}, false) }} view={view} appearance={appearance} label={`${p.module} · ${state.screen}/${n}`} adoption={adoption} where={where} cells={grid ? `${grid.cols}x${grid.rows}` : undefined} />
               )
             )}
             {state.grid && (
@@ -175,6 +237,7 @@ export function ScreenView({ state, built, live, worn, adoption }: ScreenViewPro
           </div>
         </FrozenSensorsContext.Provider>
       </div>
+      <ScreenNotes zones={zones.filter((z) => !z.placeholder).map((z) => z.placement)} cols={view.cols} />
     </div>
   );
 }

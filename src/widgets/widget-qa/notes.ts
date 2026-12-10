@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import notes from "./notes.json";
 import { applyNoteEdit, NOTES_ENDPOINT, NOTES_HEADER, noteStatus, notesJson, type NoteEdit, type NotesFile, type WidgetNotes } from "./notes-file";
 
-export { noteStatus, noteText, type Note, type NoteEdit, type NoteStatus, type WidgetNotes } from "./notes-file";
+export { noteAt, noteStatus, noteText, type Note, type NoteEdit, type NoteStatus, type WidgetNotes } from "./notes-file";
 
 /**
  * Redesign notes, by widget id, then by frame: a span (`2x1`), a view (`view:gauge`) or `*` for the widget as a whole; each is its

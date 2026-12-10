@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyNoteEdit, editProblem, noteOf, noteStatus, notesJson, notesProblems, noteText, type NotesFile } from "@/widgets/widget-qa/notes-file";
+import { applyNoteEdit, editProblem, noteAt, noteOf, noteStatus, notesJson, notesProblems, noteText, type NotesFile } from "@/widgets/widget-qa/notes-file";
 
 // The notes file is the owner's queue: an edit that drops or garbles another widget's note loses it, so the edits are pinned here.
 const file: NotesFile = {
@@ -79,5 +79,36 @@ describe("an edit", () => {
   it("writes the file as it is checked in: two-space JSON, a final line end, in the file's own line ends", () => {
     expect(notesJson({ A: { "1x1": "t" } })).toBe('{\n  "A": {\n    "1x1": "t"\n  }\n}\n');
     expect(notesJson({ A: { "1x1": "t" } }, "\r\n")).toBe('{\r\n  "A": {\r\n    "1x1": "t"\r\n  }\r\n}\r\n');
+  });
+});
+
+describe("where a note was seen (at)", () => {
+  const at = "MyDefault 1920x550 p1 · 311x87 px";
+  it("is the object form only when a note needs it, and keeps the order text, status, at", () => {
+    expect(noteAt("a")).toBeUndefined();
+    expect(noteAt({ text: "a", at })).toBe(at);
+    expect(noteOf("a", "open", at)).toEqual({ text: "a", at });
+    expect(Object.keys(noteOf("a", "fixed", at) as object)).toEqual(["text", "status", "at"]);
+    expect(noteOf("a", "open")).toBe("a");
+  });
+
+  it("round-trips through an edit and the file text", () => {
+    const next = applyNoteEdit(file, { module: "CpuMonitor", key: "2x1", note: { text: " Wide. ", at } });
+    expect(next.CpuMonitor["2x1"]).toEqual({ text: "Wide.", at });
+    expect(JSON.parse(notesJson(next))).toEqual(next);
+    expect(notesProblems(next)).toEqual([]);
+    expect(applyNoteEdit(next, { module: "CpuMonitor", key: "2x1", note: { text: "Wide.", status: "fixed", at } }).CpuMonitor["2x1"]).toEqual({ text: "Wide.", status: "fixed", at });
+  });
+
+  it("is dropped by an edit that carries none (a gallery frame), and a note without it is written as before", () => {
+    const seen = { CpuMonitor: { "2x1": { text: "Wide.", at } } };
+    expect(applyNoteEdit(seen, { module: "CpuMonitor", key: "2x1", note: { text: "Wide.", status: "open" } }).CpuMonitor["2x1"]).toBe("Wide.");
+    expect(notesJson(applyNoteEdit(file, { module: "CpuMonitor", key: "2x1", note: "x" }))).not.toContain('"at"');
+  });
+
+  it("is rejected when it is not text", () => {
+    expect(notesProblems({ A: { "1x1": { text: "t", at: 3 } } })).toEqual(["A 1x1: at is not text"]);
+    expect(editProblem({ module: "A", key: "1x1", note: { text: "t", at: {} } })).toBe("at is not text");
+    expect(editProblem({ module: "A", key: "1x1", note: { text: "t", at: "here" } })).toBeUndefined();
   });
 });

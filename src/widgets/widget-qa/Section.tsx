@@ -11,7 +11,7 @@ import { FocusStrip, InlineGalleries } from "./Focus";
 import { Frame } from "./Frame";
 import { FrameMenu } from "./FrameMenu";
 import { forgetRead } from "./inspector/reads";
-import { noteStatus, noteText, useWidgetNotes } from "./notes";
+import { noteAt, noteStatus, noteText, useWidgetNotes } from "./notes";
 import { frameId, parseFree, spanOf, type WidgetData } from "./params";
 import { framePlan, gallerySpan, layoutPlans, placement, spanSize, viewPlans } from "./plan";
 import type { Issue } from "./probe";
@@ -119,9 +119,10 @@ function FrameNote({ module, frameKey, w }: { module: string; frameKey: string; 
   if (!note) return null;
   const fixed = noteStatus(note) === "fixed";
   return (
-    <p className="text-[11px] text-amber-400" style={fixed ? { maxWidth: w, opacity: 0.6 } : { maxWidth: w }}>
-      {fixed ? `Fixed: ${noteText(note)}` : noteText(note)}
-    </p>
+    <div style={fixed ? { maxWidth: w, opacity: 0.6 } : { maxWidth: w }}>
+      <p className="text-[11px] text-amber-400">{fixed ? `Fixed: ${noteText(note)}` : noteText(note)}</p>
+      {noteAt(note) && <p className="text-[10px] opacity-60">{`Seen at ${noteAt(note)}`}</p>}
+    </div>
   );
 }
 

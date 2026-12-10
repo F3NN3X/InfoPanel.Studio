@@ -94,6 +94,37 @@ test("cells=16x12: the grid builds and every zone mounts", async ({ page }) => {
   await zonesSettled(page, visible(1).length);
 });
 
+test("a zone's note: filed under its span with where it was seen, a badge on the zone, a row in Notes on this page that selects it", async ({ page, context }) => {
+  test.setTimeout(90_000);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.addInitScript((n) => (window.__qaNotes = n as typeof window.__qaNotes), { CodingAgents: { "4x4": "Room for a sparkline." } });
+  await open(page, "screen=my-default&page=1");
+  await zonesSettled(page, visible(1).length);
+  // the badge is on the one zone whose widget has a note for its span; the list has its row
+  const agents = page.locator('figure[data-qa-zone][data-qa-widget="CodingAgents"]');
+  await expect(page.locator("[data-qa-zone-note]")).toHaveCount(1);
+  const rows = page.locator("[data-qa-screen-notes] li");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("CodingAgents 4x4");
+  await expect(rows.first()).toContainText("Room for a sparkline.");
+  // a row selects its zone: the inspector's Note block is the span's, with the note
+  await rows.first().getByRole("button").click();
+  const inspector = page.getByRole("complementary", { name: "Inspector" });
+  const note = inspector.getByRole("group", { name: "Note", exact: true });
+  await expect(note).toContainText("Room for a sparkline.");
+  // a zone with no note takes one: it is filed under the zone's span and records where it was seen
+  const weather = page.locator('figure[data-qa-zone][data-qa-widget="Weather"]');
+  await weather.locator("[data-qa-box]").click();
+  await expect(note).toContainText("No note for Weather 3x5.");
+  await note.getByRole("button", { name: "Add a note" }).click();
+  await expect(note).toContainText(/Seen at MyDefault 1920x550 p1 · \d+x\d+ px/);
+  await note.getByRole("textbox", { name: "Note for Weather 3x5" }).fill("Needs a forecast strip.");
+  await note.getByRole("button", { name: "Copy JSON" }).click();
+  const copied = JSON.parse(await page.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r\n/g, "\n")));
+  expect(copied.Weather["3x5"]).toEqual({ text: "Needs a forecast strip.", at: expect.stringMatching(/^MyDefault 1920x550 p1 · \d+x\d+ px$/) });
+  await expect(agents).toHaveCount(1);
+});
+
 test("a package page: its zones are placeholders on fixture data", async ({ page }) => {
   test.setTimeout(60_000);
   await open(page, "screen=my-default&page=5");

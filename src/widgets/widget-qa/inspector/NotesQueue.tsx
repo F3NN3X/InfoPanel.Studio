@@ -87,6 +87,7 @@ export function NotesQueue({ now }: { now: { current: Now } }) {
                   <span className={cn("text-micro", n.status === "fixed" ? "text-ui-3" : "text-ui-warn-text")}>{n.status}</span>
                 </span>
                 <span className={cn("block text-caption", n.status === "fixed" ? "text-ui-3" : "text-ui-1")}>{n.text}</span>
+                {n.at && <span className="block text-micro text-ui-3">{`Seen at ${n.at}`}</span>}
               </button>
             </li>
           ))}
