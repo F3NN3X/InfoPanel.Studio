@@ -4274,7 +4274,7 @@
     167.5
    ],
    "n": 38,
-   "text": "FPSSample Gamewarning: 118FPS1% low84Avg–Frame8.5ms",
+   "text": "FPSSample Gamewarning: 118FPS1% low84Avg116Frame8.5ms",
    "view": "body"
   },
   "FpsMonitor@4x4": {
@@ -4293,7 +4293,7 @@
     399.38
    ],
    "n": 42,
-   "text": "FPSSample Gamewarning: 118FPS1% low84Avg–Frame8.5ms",
+   "text": "FPSSample Gamewarning: 118FPS1% low84Avg116Frame8.5ms",
    "view": "body"
   },
   "FrameHistogram@2x2": {
@@ -4388,7 +4388,7 @@
     171.5
    ],
    "n": 46,
-   "text": "Frame pacingAverage–fps1% low84fpsMin / max– / –Frame time8.5ms144 fps6.9 ms60 fps16.7 ms",
+   "text": "Frame pacingAverage116fps1% low84fpsMin / max44 / 125Frame time8.5ms144 fps6.9 ms60 fps16.7 ms",
    "view": "body"
   },
   "FramePacing@4x4": {
@@ -4407,7 +4407,7 @@
     407.5
    ],
    "n": 53,
-   "text": "Frame pacingAverage–fps1% low84fpsMin / max– / –Frame time8.5ms144 fps6.9 ms60 fps16.7 ms−2 minnow",
+   "text": "Frame pacingAverage116fps1% low84fpsMin / max44 / 125Frame time8.5ms144 fps6.9 ms60 fps16.7 ms−2 minnow",
    "view": "body"
   },
   "SteamNews@1x1": {
