@@ -6,6 +6,8 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ## [Unreleased]
 
+## [1.4.0-beta.5] - 2026-12-10
+
 ### Added
 
 - **Widget QA: work on one widget at a time.** For contributors. On the `?widget-qa` page, the inspector edits a widget's own
@@ -19,6 +21,11 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ### Fixed
 
+- **Custom Gauge reads on a light card.** On a light card (Matte light, a light Look) its value and ring track drew white on
+  white, because the gauge set the dark card's colours on itself. It now takes its card's colours.
+- **A sleeping device's low battery stays red.** Device Batteries drew an asleep device's charge in grey, so a sleeping keyboard
+  at 12 % showed its warning only in its bar. A low or warning charge now keeps its colour while the device sleeps; only a healthy
+  charge turns grey.
 - **Custom Gauge no longer cuts off the bottom of its gauge in a large tile.** A roomy tile draws the label under the gauge in larger type, and the gauge left room only for the smaller line, so its last 2 px were clipped. It now measures the label.
 - **Widget QA checks every frame as it settles, and fast.** For contributors. The page checked frames one after another, 1.5 s apart, so a long page took minutes to report. It now checks the frames that settle together in one pass. The theme check reads each card's palette only when a worn Look's colours are checked, and reads every card at once, so "Mount every frame" settles in seconds.
 - **Notifications' error and warning counts read on every Look.** Under Field Kit and Tape 86, whose chips are dark, the counts kept
