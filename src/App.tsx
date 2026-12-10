@@ -506,6 +506,9 @@ export default function App({ fixture }: AppProps = {}) {
           // Before the render that mounts its widgets: their effects run before ours.
           setApiBase(merged.dataApiUrl);
           saveConfig(merged);
+          // The server holds this copy already, so it isn't pushed back: a push 400 ms later wrote over any save made
+          // meanwhile (another tab, the Settings window). One that reading migrated still goes up.
+          if (!log.length) adopted.current = merged;
           setConfig(merged);
         } else {
           setServerEmpty(true);
