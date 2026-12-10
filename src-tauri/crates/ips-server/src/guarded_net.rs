@@ -113,10 +113,19 @@ impl Resolve for GuardedResolver {
     }
 }
 
-/// A client that follows no redirects and uses no proxy (one would resolve the name itself), on the updater's TLS
-/// setup: rustls on ring. The app installs the provider too; a second install is refused.
-pub fn client_builder() -> reqwest::ClientBuilder {
+/// Installs the process's TLS provider: rustls on ring, the updater's TLS setup. The app installs it too; a second install
+/// is refused, which is fine. rustls 0.23.48 deprecated its ring provider for having no post-quantum key exchange, in favour
+/// of aws-lc-rs (a C build and a larger binary); moving to it is a choice for the whole app, updater included, so ring stays
+/// until then.
+#[allow(deprecated)]
+pub fn install_tls_provider() {
     let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
+/// A client that follows no redirects and uses no proxy (one would resolve the name itself), on the updater's TLS
+/// setup (`install_tls_provider`).
+pub fn client_builder() -> reqwest::ClientBuilder {
+    install_tls_provider();
     reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).no_proxy()
 }
 

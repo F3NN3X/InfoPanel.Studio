@@ -497,7 +497,7 @@ mod watcher {
 
     /// The text of a property read, empty when the player gave none.
     fn text(value: windows::core::Result<windows::core::HSTRING>) -> String {
-        value.map(|h| h.to_string()).unwrap_or_default()
+        value.map(|h| h.to_string_lossy()).unwrap_or_default()
     }
 
     /// The cover's bytes, None when there is none, it is too big or the system does not hand it over in time.
@@ -529,12 +529,12 @@ mod watcher {
             .and_then(|s| Status::from_code(s.0))
             .unwrap_or(Status::Closed);
         let timeline = session.GetTimelineProperties().ok();
-        let start = timeline.as_ref().and_then(|t| t.StartTime().ok()).map_or(0, |t| t.Duration / 10_000);
-        let duration = timeline.as_ref().and_then(|t| t.EndTime().ok()).map(|t| t.Duration / 10_000 - start).filter(|d| *d > 0);
+        let start = timeline.as_ref().and_then(|t| t.StartTime().ok()).map_or(0, |t| t.duration / 10_000);
+        let duration = timeline.as_ref().and_then(|t| t.EndTime().ok()).map(|t| t.duration / 10_000 - start).filter(|d| *d > 0);
         // a player that never stamps its timeline (the system's default time) has no position to move on from: unknown
         let position = timeline.as_ref().and_then(|t| {
-            let reported = t.Position().ok()?.Duration / 10_000 - start;
-            let updated = unix_ms(t.LastUpdatedTime().ok()?.UniversalTime);
+            let reported = t.Position().ok()?.duration / 10_000 - start;
+            let updated = unix_ms(t.LastUpdatedTime().ok()?.universal_time);
             (updated > 0).then(|| position_now(reported, updated, now, status == Status::Playing, duration))
         });
         let album_artist = text(props.AlbumArtist());

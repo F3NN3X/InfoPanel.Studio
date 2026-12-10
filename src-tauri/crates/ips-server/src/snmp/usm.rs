@@ -3,8 +3,7 @@
 // (RFC 7860). Privacy: CBC-DES (RFC 3414 8), CFB128-AES-128 (RFC 3826), and CFB128-AES-192/256 with the key extended as
 // draft-blumenthal-aes-usm-04 does it (net-snmp's AES192 and AES256), which is the localized key followed by its hash.
 
-use aes::cipher::generic_array::GenericArray;
-use aes::cipher::{BlockDecrypt, BlockEncrypt, KeyInit};
+use aes::cipher::{Block, BlockCipherDecrypt, BlockCipherEncrypt, KeyInit};
 use sha2::Digest;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -177,7 +176,7 @@ impl PrivProtocol {
                     for (c, p) in chunk.iter_mut().zip(prev) {
                         *c ^= p;
                     }
-                    let block = GenericArray::from_mut_slice(chunk);
+                    let block: &mut Block<des::Des> = chunk.try_into().expect("an 8-byte block");
                     cipher.encrypt_block(block);
                     prev.copy_from_slice(chunk);
                 }
@@ -206,7 +205,7 @@ impl PrivProtocol {
                 let mut out = data.to_vec();
                 for chunk in out.chunks_mut(8) {
                     let this: [u8; 8] = chunk.try_into().expect("8");
-                    cipher.decrypt_block(GenericArray::from_mut_slice(chunk));
+                    cipher.decrypt_block(<&mut Block<des::Des>>::try_from(&mut *chunk).expect("an 8-byte block"));
                     for (c, p) in chunk.iter_mut().zip(prev) {
                         *c ^= p;
                     }
@@ -229,9 +228,9 @@ fn aes_iv(boots: u32, time: u32, salt: &[u8]) -> [u8; 16] {
 
 /// CFB with a 128-bit segment (RFC 3826 3.1.3): the last block may be short.
 fn aes_cfb(p: PrivProtocol, key: &[u8], iv: &[u8; 16], data: &[u8], encrypt: bool) -> Vec<u8> {
-    fn run<C: BlockEncrypt + KeyInit>(key: &[u8], iv: &[u8; 16], data: &[u8], encrypt: bool) -> Vec<u8> {
+    fn run<C: BlockCipherEncrypt + KeyInit>(key: &[u8], iv: &[u8; 16], data: &[u8], encrypt: bool) -> Vec<u8> {
         let cipher = C::new_from_slice(key).expect("the key's size");
-        let mut register = GenericArray::clone_from_slice(iv);
+        let mut register = Block::<C>::try_from(&iv[..]).expect("a 16-byte block");
         let mut out = Vec::with_capacity(data.len());
         for chunk in data.chunks(16) {
             let mut stream = register.clone();
@@ -239,7 +238,7 @@ fn aes_cfb(p: PrivProtocol, key: &[u8], iv: &[u8; 16], data: &[u8], encrypt: boo
             let done: Vec<u8> = chunk.iter().zip(stream.iter()).map(|(a, b)| a ^ b).collect();
             let cipher_text = if encrypt { &done[..] } else { chunk };
             if cipher_text.len() == 16 {
-                register = GenericArray::clone_from_slice(cipher_text);
+                register = Block::<C>::try_from(cipher_text).expect("a 16-byte block");
             }
             out.extend(done);
         }

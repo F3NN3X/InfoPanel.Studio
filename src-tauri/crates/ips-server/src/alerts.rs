@@ -456,8 +456,8 @@ fn http_client() -> Result<&'static reqwest::Client, String> {
     static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
     CLIENT
         .get_or_init(|| {
-            // The same TLS setup as the updater: rustls on ring. A second install is refused.
-            let _ = rustls::crypto::ring::default_provider().install_default();
+            // The same TLS setup as the updater: rustls on ring.
+            crate::guarded_net::install_tls_provider();
             reqwest::Client::builder().no_proxy().connect_timeout(CONNECT_TIMEOUT).build().map_err(|e| e.without_url().to_string())
         })
         .as_ref()

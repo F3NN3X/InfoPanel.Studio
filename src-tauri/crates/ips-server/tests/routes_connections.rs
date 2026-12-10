@@ -525,6 +525,8 @@ async fn a_connector_reaches_only_its_hosts_and_its_errors_are_said() {
 async fn tls_stand_in() -> u16 {
     use tokio_rustls::rustls::pki_types::pem::PemObject;
     use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer};
+    // the server's provider (guarded_net::install_tls_provider, deprecated in rustls 0.23.48 for want of post-quantum key exchange)
+    #[allow(deprecated)]
     let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
     let certs = vec![CertificateDer::from_pem_slice(include_bytes!("fixtures/tls/server.pem")).unwrap()];
     let key = PrivateKeyDer::from_pem_slice(include_bytes!("fixtures/tls/server.key")).unwrap();

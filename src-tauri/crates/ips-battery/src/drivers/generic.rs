@@ -211,7 +211,7 @@ pub fn poll_generic_hid(ctx: &mut PollContext) {
             continue;
         }
         let mut pp: PHIDP_PREPARSED_DATA = 0;
-        if !unsafe { HidD_GetPreparsedData(h, &mut pp) } {
+        if unsafe { HidD_GetPreparsedData(h, &mut pp) } == 0 {
             unsafe { CloseHandle(h) };
             continue;
         }
@@ -236,7 +236,7 @@ pub fn poll_generic_hid(ctx: &mut PollContext) {
                     break;
                 }
                 let v = &vc[i as usize];
-                let u = if v.IsRange { unsafe { v.Anonymous.Range.UsageMin } } else { unsafe { v.Anonymous.NotRange.Usage } };
+                let u = if v.IsRange != 0 { unsafe { v.Anonymous.Range.UsageMin } } else { unsafe { v.Anonymous.NotRange.Usage } };
                 if !is_battery_usage(v.UsagePage, u) {
                     continue;
                 }
@@ -247,7 +247,7 @@ pub fn poll_generic_hid(ctx: &mut PollContext) {
                 } else {
                     unsafe { HidD_GetInputReport(h, buf.as_mut_ptr() as *mut _, len as u32) }
                 };
-                if !got {
+                if got == 0 {
                     continue;
                 }
                 let mut val: u32 = 0;

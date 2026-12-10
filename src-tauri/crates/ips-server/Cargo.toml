@@ -31,7 +31,7 @@ zeroize = "1"
 jiff = { workspace = true, features = ["std", "tz-system", "tz-fat", "tzdb-bundle-always"] }
 futures-util = { workspace = true }
 # Package connectors (connector.rs): server-side JavaScript in QuickJS, the engine the widget sandbox runs in the page.
-rquickjs = "0.14.0"
+rquickjs = "0.15.0"
 http-body = { workspace = true }
 hyper = { version = "1", default-features = false }
 log = { workspace = true }
@@ -44,8 +44,8 @@ sha2 = { workspace = true }
 # AES for privacy (cipher 0.4, already in the lock through salsa20). RustCrypto, MIT or Apache-2.0.
 md-5 = "0.11"
 sha1 = "0.11"
-aes = "0.8"
-des = "0.8"
+aes = "0.9"
+des = "0.9"
 socket2 = { workspace = true }
 # Sensor history in studio.db (db.rs, history*.rs): SQLite, bundled so no system library is needed. Queries are built at
 # run time (no DATABASE_URL at build); `macros` is only for `migrate!`, which embeds migrations/.
@@ -63,14 +63,15 @@ uuid = { version = "1", default-features = false, features = ["v4"] }
 ips-battery = { path = "../ips-battery" }
 # Gdi: an app's icon read out as pixels (app_icon.rs). KeyboardAndMouse: the media keys (media.rs). Security: the agent hook
 # key's owner-only DACL (key_file.rs).
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
-# Core Audio (the mixer's Windows backend). 0.61 is the version Tauri already puts in the lock; windows-core is
-# there because the `interface` macro names it. Foundation, Media_Control and Storage_Streams: the system's media session
-# and its cover (media_session.rs).
-windows-core = "0.62"
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+# Core Audio (the mixer's Windows backend). windows-core is there because the `interface` macro names it, and it is the
+# one `windows` itself uses (0.101 with windows 0.101): Dependabot leaves it alone (.github/dependabot.yml), so it moves by
+# hand with windows (#392). The app crate's own windows-core is wry's, and moves with Tauri. Foundation, Media_Control and
+# Storage_Streams: the system's media session and its cover (media_session.rs).
+windows-core = "0.101"
 # The async types the media controls return (0.3, the version `windows` itself uses): waited for with a limit (media_session.rs).
-windows-future = "0.3"
-windows = { version = "0.62", features = ["Foundation", "Media_Control", "Storage_Streams", "Win32_Devices_FunctionDiscovery", "Win32_Foundation", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Registry", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem"] }
+windows-future = "0.101"
+windows = { version = "0.101", features = ["Foundation", "Media_Control", "Storage_Streams", "Win32_Devices_FunctionDiscovery", "Win32_Foundation", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Registry", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
