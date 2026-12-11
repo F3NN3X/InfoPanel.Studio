@@ -8,8 +8,9 @@ import type { Frame } from "./frames";
 import { noteAt, noteStatus, noteText, type NotesFile } from "./notes-file";
 import type { Issue } from "./probe";
 
-export type FindingKind = "overflow" | "flag" | "bleed" | "empty" | "note";
-export const FINDING_KINDS: readonly FindingKind[] = ["overflow", "flag", "bleed", "empty", "note"];
+/** `unsettled`: a frame read before it settled (`unsettledFindings`); info only, neither an issue nor a theme flag. */
+export type FindingKind = "overflow" | "flag" | "bleed" | "empty" | "note" | "unsettled";
+export const FINDING_KINDS: readonly FindingKind[] = ["overflow", "flag", "bleed", "empty", "note", "unsettled"];
 export type Severity = "error" | "warn" | "info";
 export const SEVERITIES: readonly Severity[] = ["error", "warn", "info"];
 
@@ -118,6 +119,14 @@ export function flagFindings(frame: FrameRef, flags: readonly Flag[], elements?:
 /** A frame's empty state (`emptyState`) as a finding: the frame draws no content, which on fixtures is the demo data's gap. */
 export function emptyFindings(frame: FrameRef, empty: string | undefined): Finding[] {
   return empty ? withIds([{ kind: "empty", severity: "info", widget: frame.widget, frameKey: frame.key, title: "Draws an empty state", detail: empty, key: "empty" }]) : [];
+}
+
+/**
+ * A frame read before it settled (`runner.ts`: a face still loading or a pack's motion still running past its cap) as an info finding of
+ * its own kind: what its checks found may be a fallback face's metrics or a frame mid-motion, not what the kiosk draws at rest.
+ */
+export function unsettledFindings(frame: FrameRef, waits: readonly string[]): Finding[] {
+  return waits.length ? withIds([{ kind: "unsettled", severity: "info", widget: frame.widget, frameKey: frame.key, title: "Read before it settled", detail: waits.join("; "), key: "unsettled" }]) : [];
 }
 
 /** The key a note on a frame is filed under: its span (`2x1`), or for a surface its own (`view:surface-<id>`, as a surface has no span of its own). */

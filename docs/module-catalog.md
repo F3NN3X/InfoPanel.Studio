@@ -342,6 +342,6 @@ The full path, with the layout and colour rules and the checks, is [Creating a w
    claimed-key rules from there.
 4. Map the new files in `tests/feature-map.json`, add a test where the change
    touches something the suite guards, then run `npm run verify`; look at it
-   in `?widget-qa` and in a real zone via the kiosk.
+   in Widget QA (`?qa&w=<id>`) and in a real zone via the kiosk.
 
 For a template, the standard block and the Look keys come for free.

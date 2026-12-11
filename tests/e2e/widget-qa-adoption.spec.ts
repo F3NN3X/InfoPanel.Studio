@@ -1,5 +1,6 @@
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
-import { expect, installSamplePack, mountAll, test } from "./fixtures";
+import { expect, installSamplePack, test } from "./fixtures";
+import { mountAll } from "./widget-qa-fixtures";
 
 // The theme-adoption check (src/widgets/widget-qa/adoption.ts) on the Widget QA page under Cyberspec Crimson, worn as a screen
 // wears it: the page rail's items are chrome (no pack frame, band, tab or card edge on a slot widget, the device status included),

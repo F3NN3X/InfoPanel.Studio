@@ -6,7 +6,7 @@ import { WL_METERS_URL } from "@/lib/wavelink";
 import { wavelinkAudio } from "@/widgets/__fixtures__/wavelink";
 
 /**
- * Demo streams for the QA pages (`?qa`, `?widget-qa`) on fixture data (the default): the streaming widgets read OBS, chat, audio, the
+ * Demo streams for the QA pages (`?qa`, `?pack-check`) on fixture data (the default): the streaming widgets read OBS, chat, audio, the
  * coding agents, the calendar and the Stream Deck from the server's event streams, so the page answers those URLs itself (6 OBS
  * scenes, 40 chat lines on both platforms, 6 mixer channels, three agent sessions with plan use and two weeks of tokens,
  * a 5x3 Stream Deck "demo" with titles and no icons: the icon route has no deck behind it here) and leaves every other

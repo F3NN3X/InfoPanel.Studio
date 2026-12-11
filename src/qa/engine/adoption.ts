@@ -1,5 +1,5 @@
 /**
- * The theme-adoption check (`?widget-qa&look=<id>`, `window.__qaAdoption()`): for a widget drawn under a worn Look, the elements
+ * The theme-adoption check (`?qa&look=<id>`, `window.__qa2.adoption()`): for a widget drawn under a worn Look, the elements
  * whose computed colours are not the Look's (a written-out colour in the widget's markup or CSS: a channel bar in its own green, an
  * LCD in its own ink), the text outside the pack's fonts, and pack decoration on a surface that must stay chrome (the page rail's
  * items). What counts as the Look's: the card's tokens (`--w-*`, `--wp-*`, read where the card sets them), the Look's own colours

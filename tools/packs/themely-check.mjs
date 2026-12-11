@@ -2,8 +2,9 @@
 //   node tools/packs/themely-check.mjs <pack-folder> --spdx <licence> [--credits <credits.json>] [--render [--out <dir>]] [--json <report.json>]
 // 1. the validator (src/looks/pack-validate.ts, user mode, as the app runs it);
 // 2. with --render (needs `npm run build` and the debug ips-server, like tools/qa/overflow.mjs): the pack stored in a scratch server
-//    through its own routes, worn on the Widget QA page at 1x1, 2x2, 4x2 and 4x4, and a kiosk shot at every FX level (Full, Calm,
-//    Off) into --out; the studio's measured render check still runs when a user imports the pack;
+//    through its own routes, worn on Widget QA (`?qa`, each widget at 1x1, 2x2, 4x2 and 4x4 on 110 px cells, a shot of each frame into
+//    --out/qa/), and a kiosk shot at every FX level (Full, Calm, Off) into --out; the studio's measured render check still runs when a
+//    user imports the pack;
 // 3. the script's static analysis: its source required (minified-only refused), 64 KB at most, no eval, Function, import(),
 //    `with`, module syntax or constructor reach, no global but `fx` and plain JavaScript built-ins, and what each frame loops
 //    over and allocates. Parsed with rolldown's ESTree parser (`rolldown/parseAst`, oxc), a devDependency;
@@ -224,6 +225,7 @@ function packContentHash(files) {
 async function renderStep(src, out) {
   const { chromium } = await import("@playwright/test");
   const { startScratch } = await import("../perf/scratch.mjs");
+  const { issueOf, listedWidgets, QA_PANEL, qaReady, qaUrl, showWidget } = await import("../qa/qa-page.mjs");
   const id = src.pack.id;
   const write = { "Content-Type": "application/json", "X-Dashboard-Pack": "1" };
   const b64 = (bytes) => Buffer.from(bytes).toString("base64");
@@ -244,15 +246,27 @@ async function renderStep(src, out) {
     mkdirSync(out, { recursive: true });
     const page = await browser.newPage({ viewport: { width: 1800, height: 1000 }, timezoneId: "UTC", locale: "en-US" });
     await page.clock.setFixedTime(new Date("2026-01-15T12:00:00Z"));
-    await page.goto(`${scratch.base}/?widget-qa&spans=${SPANS.join(",")}&eager=1&settings=${encodeURIComponent(JSON.stringify({ lookId: id }))}`);
-    await page.waitForFunction(() => window.__qaMountAll && window.__qaOverflow, null, { timeout: 30_000 });
-    if (!(await page.evaluate(() => window.__qaMountAll()))) issues.push(issue("error", "render-settle", "the Widget QA page did not settle"));
-    if (!(await page.evaluate((look) => !!document.querySelector(`[data-wp-tier][data-look="${look}"]`), id))) issues.push(issue("error", "render-worn", "no card wore the pack: it did not load"));
-    const overflow = await page.evaluate(() => window.__qaOverflow());
-    for (const frame of overflow) for (const x of frame.issues) issues.push(issue("warn", "render-overflow", `${frame.module} at ${frame.span}: ${x.kind} ${x.selector}`));
-    const qa = join(out, "widget-qa.png");
-    await page.screenshot({ path: qa, fullPage: true });
-    shots.push(qa);
+    await page.goto(qaUrl(scratch.base, { panel: QA_PANEL, spans: SPANS.join(","), settings: JSON.stringify({ lookId: id }) }));
+    let settled = await qaReady(page);
+    let worn = false;
+    mkdirSync(join(out, "qa"), { recursive: true });
+    for (const widget of await listedWidgets(page)) {
+      if (!(await showWidget(page, widget))) settled = false;
+      worn ||= await page.evaluate((look) => !!document.querySelector(`[data-wp-tier][data-look="${look}"]`), id);
+      const found = await page.evaluate((w) => window.__qa2.findings().filter((f) => f.kind === "overflow" && f.widget === w), widget);
+      for (const f of found) {
+        const x = issueOf(f);
+        issues.push(issue("warn", "render-overflow", `${f.widget} at ${f.frameKey.slice(f.frameKey.indexOf("@") + 1)}: ${x.kind} ${x.selector}`));
+      }
+      // each frame on its own (`<widget>_<span>.png`): the canvas scrolls, so a shot of it would cut a row taller than the window
+      for (const frame of await page.locator("[data-qa2-canvas] figure[data-qa2-frame]").all()) {
+        const qa = join(out, "qa", `${widget}_${(await frame.getAttribute("data-qa2-frame"))?.split("@")[1]}.png`);
+        await frame.screenshot({ path: qa });
+        shots.push(qa);
+      }
+    }
+    if (!settled) issues.push(issue("error", "render-settle", "Widget QA did not settle"));
+    if (!worn) issues.push(issue("error", "render-worn", "no card wore the pack: it did not load"));
     const config = await (await fetch(`${scratch.base}/api/config`)).json();
     for (const fx of FX_LEVELS) {
       const profile = config.profiles[0];

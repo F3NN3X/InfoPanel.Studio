@@ -1,5 +1,5 @@
 /**
- * The switch round trip (`window.__qa2.roundTrip(b)`, the old page's `__qaRoundTrip`): what a Look leaves behind when the page switches to another and back. A snapshot
+ * The switch round trip (`window.__qa2.roundTrip(b)`): what a Look leaves behind when the page switches to another and back. A snapshot
  * holds each frame's computed colours, the custom properties set on the root, the body and each card, the `<style>` and `<link>`
  * elements in the document and the root's and body's classes and data attributes; the trip snapshots the Look worn now (a fresh load
  * of it), wears `b`, wears the first again and lists every difference from the fresh snapshot.

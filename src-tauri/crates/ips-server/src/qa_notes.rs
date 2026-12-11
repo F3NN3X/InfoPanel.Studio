@@ -1,6 +1,6 @@
 // Widget QA's notes for a built page (`?qa`, src/qa/data/notes-store.ts): the owner's and a widget author's notes on what they
 // saw, kept in DATA_DIR/qa-notes.json. Under `npm run dev` the page writes the repo's notes.json through Vite instead
-// (src/widgets/widget-qa/notes-dev.ts); this is the same writer for the app, with the same guards:
+// (src/qa/data/notes-dev.ts); this is the same writer for the app, with the same guards:
 //
 // - debug mode only, as the `?qa` page itself (404 while it is off);
 // - this machine only: a loopback peer, a loopback `Host`, and an `Origin`, when there is one, of a page on this machine;

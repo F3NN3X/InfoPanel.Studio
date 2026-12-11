@@ -17,7 +17,7 @@ import { QA_RAIL_PAGES, qaRailSlots, type QaRailWidget } from "@/qa/look/surface
 import { loadRailWidgets } from "./rail-widgets";
 import { FrameCell } from "./FrameCell";
 import type { OnBox } from "./FrameBox";
-import type { StageView } from "./tone";
+import { KIOSK_TYPE, type StageView } from "./tone";
 
 /** What a surface is drawn under: the Panel's data and the worn Look's screen level. */
 type Look = Pick<StageView, "data" | "appearance">;
@@ -151,7 +151,7 @@ export function SurfaceBox({ frame, data, appearance, onBox }: Look & { frame: F
   useEffect(() => (waiting ? undefined : onBox(frame, () => (ref.current?.isConnected ? ref.current : null))), [onBox, frame.key, frame.px.w, frame.px.h, appearance, waiting]);
   const style: CSSProperties = { width: frame.px.w, height: frame.px.h, ...(frame.chrome ? {} : { transform: "translateZ(0)", overflow: "hidden" }) };
   return (
-    <div ref={ref} data-qa2-box={frame.key} data-qa-surface={frame.surface} data-qa-chrome={frame.chrome ? "" : undefined} className="relative" style={style}>
+    <div ref={ref} data-qa2-box={frame.key} data-qa-surface={frame.surface} data-qa-chrome={frame.chrome ? "" : undefined} className={`relative ${KIOSK_TYPE}`} style={style}>
       <Drawn id={frame.surface ?? ""} widgets={widgets ?? []} view={{ data, appearance }} />
     </div>
   );

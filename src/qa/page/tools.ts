@@ -1,7 +1,9 @@
 import { pageSettled, type Frame } from "@/qa/engine";
 import { adoptionText, checkAdoption, type CheckOptions } from "@/qa/engine/adoption";
 import { diffSnapshots, qaSnapshot } from "@/qa/look/round-trip";
-import type { Qa2Adoption, Qa2Frame, Qa2Trip } from "./api";
+import type { DashboardModule } from "@/modules/types";
+import { viewPlans } from "@/qa/pack-check/views";
+import type { Qa2Adoption, Qa2Frame, Qa2Trip, Qa2View } from "./api";
 
 /** What `window.__qa2`'s tools read off the page beside its state: the frames' boxes as drawn. */
 
@@ -24,6 +26,9 @@ export function framesOf(frames: readonly Frame[]): Qa2Frame[] {
     return { key: f.key, widget: f.widget, span: `${f.span.cols}x${f.span.rows}`, ...(view ? { view } : {}), px: { ...f.px } };
   });
 }
+
+/** A widget's views as `__qa2.views()` gives them (`viewPlans`, the render check's views row); none for no widget. */
+export const viewsOf = (mod: DashboardModule | undefined): Qa2View[] => (mod ? viewPlans(mod).map((v) => ({ id: v.id, name: v.name, span: `${v.c}x${v.r}`, settings: v.settings })) : []);
 
 /**
  * The theme check (`checkAdoption`) on every frame drawn now; `only`: the frames whose name starts with it. It does not wait: a frame

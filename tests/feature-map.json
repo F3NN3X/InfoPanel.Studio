@@ -76,7 +76,7 @@
       "browser": true,
       "cmd": "node tools/qa/overflow.mjs --baseline tests/qa/overflow-baseline.json",
       "needs": ["build", "server-bin"],
-      "when": "the Widget QA overflow probe at 1x1, 2x2, 4x2 and 4x4 on fixture data, diffed against tests/qa/overflow-baseline.json: a new issue or any change at a non-roomy span fails (refresh with --save when intended). Classic only: no theme pack ships with the app, so the per-pack runs and their markup baseline went with the built-in packs"
+      "when": "the Widget QA (?qa) overflow probe at 1x1, 2x2, 4x2 and 4x4 on fixture data and 110 px cells, diffed against tests/qa/overflow-baseline.json: a new issue or any change at a non-roomy span fails (refresh with --save when intended). Classic only: no theme pack ships with the app, so the per-pack runs and their markup baseline went with the built-in packs"
     },
     "flake-e2e": {
       "browser": true,
@@ -678,6 +678,9 @@
         "tests/e2e/qa-notes.spec.ts",
         "tests/e2e/qa-claude.spec.ts",
         "tests/e2e/qa-surfaces.spec.ts",
+        "tests/e2e/qa-screen.spec.ts",
+        "tests/e2e/qa-catalog.spec.ts",
+        "tests/e2e/widget-qa-fixtures.ts",
         "tests/e2e/visualiser-round-trip.spec.ts",
         "tests/e2e/code-widgets.spec.ts",
         "tests/e2e/widget-builder-details.spec.ts",

@@ -209,23 +209,22 @@ Classic is the reference Look: the InfoPanel export converts a widget as Classic
 | Unit and DOM tests | a test beside the others in `tests/widgets/<kebab-id>/` (`*.test.ts`, or `*.dom.test.tsx` with happy-dom) | logic, props, the markup's attributes |
 | The generator | `npm run widgets:gen -- --check` | a stale registry, catalog or README block |
 | Verify | `npm run verify` (`VERIFY_BROWSER=1` for the browser checks) | lint, types, the tests the feature map names, e2e, the overflow QA |
-| Widget QA | `/?widget-qa&focus=<Id>` on `npm run dev` or a debug server; `npm run qa:widget -- <Id>` from the terminal | every size, view and layout: overflow, empty states and the theme check per frame ([widget-qa.md](widget-qa.md)) |
-| The theme audit | `node tools/qa/theme-audit.mjs --themes ../infopanel-themes --module <Id> --jobs 8` | the widget under every Look, theme, variant and palette |
+| Widget QA | `/?qa&w=<Id>` on `npm run dev` or a debug server; `npm run qa:widget -- <Id>` from the terminal | every size: overflow, empty states and the theme check per frame ([widget-qa.md](widget-qa.md)) |
+| The theme audit | `node tools/qa/theme-audit.mjs --themes ../infopanel-themes --module <Id> --jobs 8` | the widget under every Look and variant |
 | The kiosk | the widget in a real zone | the real panel |
 
 In happy-dom, `light-dark()` and relative colours are dropped and `getComputedStyle` isn't a browser's. Test the string you set,
 or test the drawn result in Playwright (`tests/e2e/`).
 
-The [Widget QA page](widget-qa.md) is where you work on one widget: Focus draws it alone, the inspector's Settings rows change its
-settings for it alone (`ws=`), Data draws it empty or stressed (`wdata=`), and Free size gives a frame to drag to any size. The demo
-data must give your widget content: add its sample keys to `src/widgets/__fixtures__/extra.json` and anything it needs set to
+[Widget QA](widget-qa.md) is where you work on one widget: Sizes draws it at each span on a Panel's real cells, Free gives a frame
+to drag to any size, Screen draws a layout's page as a kiosk does, and Data switches between the fixtures, stressed values and live
+data. The demo data must give your widget content: add its sample keys to `src/widgets/__fixtures__/extra.json` and anything it needs set to
 `src/qa/data/demo-settings.ts`, or the parity check fails on its empty state. `npm run qa:widget -- <Id>` writes its
 report, the Copy for Claude text and a PNG per frame to `.cache/qa/<Id>/`, the loop to give a coding agent.
 
-On the Widget QA page, `look=<id>` wears a Look, `spans=1x1,2x2` picks sizes, `theme=paper&surface=theme` puts Classic on the
-light Paper palette, and `flagged=1` shows only the frames with findings. `window.__qa.report()` returns every frame's findings
-as JSON. Look at your widget under Classic, a light theme (Anime, Paper), a dark one (Cyberspec), a monospace one (TUI, Term) and
-the Paper palette.
+On Widget QA, `look=<id>` wears a Look, `spans=1x1,2x2` picks sizes and `panel=1024x600/12x6` the screen they are drawn on; the
+chips show only the issues, flags or notes. `window.__qa2.findings()` returns every finding as JSON. Look at your widget under
+Classic, a light theme (Anime, Paper), a dark one (Cyberspec) and a monospace one (TUI, Term).
 
 The audit's `summary.txt` lists each finding by widget and kind. **Ship with none for your widget**, or with ones you can name as
 deliberate. Fix each one at its cause and add a test for the symptom.

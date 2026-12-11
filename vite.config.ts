@@ -46,7 +46,7 @@ const loadWidgetsInTests = (): Plugin => ({
 });
 
 /**
- * The Widget QA page's WebPage demo frames `/assets/qa/webpage.html` (src/widgets/widget-qa/demo-settings.ts). The page is
+ * The Widget QA page's WebPage demo frames `/assets/qa/webpage.html` (src/qa/data/demo-settings.ts). The page is
  * served by the dev server and emitted by the fixtures and stats builds; a release build leaves it out.
  */
 const QA_WEBPAGE = "assets/qa/webpage.html";

@@ -1,5 +1,6 @@
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
-import { expect, mountAll, test } from "./fixtures";
+import { expect, test } from "./fixtures";
+import { mountAll } from "./widget-qa-fixtures";
 
 // The QA page is the testing and reference page for every widget, so every widget on it draws content from the fixture
 // data (and the demo streams and settings): a frame with nothing in it, or an empty state (`Empty`, marked

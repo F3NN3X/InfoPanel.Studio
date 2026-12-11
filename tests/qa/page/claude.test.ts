@@ -38,10 +38,10 @@ describe("qa page copy for Claude", () => {
   it("gives the repro command for a widget's Sizes, a screen's page and a free frame, with the Look and data", () => {
     const panel = parsePanel("1920x550/12x12/4,8")!;
     const base: ReproState = { canvas: "sizes", widget: "Clock", layout: "", page: 1, panel, look: "", variant: "", data: "fixtures", spans: [[1, 1], [2, 1]] };
-    expect(reproCommand(base)).toBe("node tools/qa/report.mjs --module Clock --spans 1x1,2x1 --shots .qa-shots");
-    expect(reproCommand({ ...base, look: "tui", variant: "dark", data: "stress" })).toBe("node tools/qa/report.mjs --module Clock --spans 1x1,2x1 --look tui/dark --data stress --shots .qa-shots");
-    expect(reproCommand({ ...base, canvas: "screen", layout: "my-default", page: 2 })).toBe("node tools/qa/report.mjs --screen my-default --page 2 --size 1920x550 --cells 12x12 --spacing 4,8 --shots .qa-shots");
-    expect(reproCommand({ ...base, canvas: "free", free: [360.4, 228] })).toBe("node tools/qa/report.mjs --focus Clock --free 360x228 --frame free --shots .qa-shots");
+    expect(reproCommand(base)).toBe("node tools/qa/report.mjs --module Clock --spans 1x1,2x1 --panel 1920x550/12x12/4,8 --shots .qa-shots");
+    expect(reproCommand({ ...base, look: "tui", variant: "dark", data: "stress" })).toBe("node tools/qa/report.mjs --module Clock --spans 1x1,2x1 --panel 1920x550/12x12/4,8 --look tui/dark --data stress --shots .qa-shots");
+    expect(reproCommand({ ...base, canvas: "screen", layout: "my-default", page: 2 })).toBe("node tools/qa/report.mjs --screen my-default --page 2 --panel 1920x550/12x12/4,8 --shots .qa-shots");
+    expect(reproCommand({ ...base, canvas: "free", free: [360.4, 228] })).toBe("node tools/qa/report.mjs --focus Clock --free 360x228 --panel 1920x550/12x12/4,8 --frame free --shots .qa-shots");
     expect(reproCommand({ ...base, canvas: "surfaces" })).toBeUndefined();
   });
 

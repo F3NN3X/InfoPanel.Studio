@@ -418,8 +418,11 @@ async fn a_call_is_relayed_to_the_page_that_connected_last_and_its_answer_return
     let asked = tokio::spawn(async move { call(port, "qa_shot", json!({})).await });
     let command = older.next_of("command").await;
     assert_eq!(command["tool"], "qa_shot");
-    answer(s.port, json!({ "id": command["id"], "ok": true, "result": { "command": "node tools/qa/report.mjs" } })).await;
-    assert_eq!(asked.await.unwrap()["isError"], false);
+    let repro = "node tools/qa/report.mjs --module Clock --spans 1x1,2x1 --panel 1920x550/12x12/4,4 --shots .qa-shots";
+    answer(s.port, json!({ "id": command["id"], "ok": true, "result": { "command": repro } })).await;
+    let result = asked.await.unwrap();
+    assert_eq!(result["isError"], false);
+    assert!(text_result(&result).contains(repro), "{}", text_result(&result));
     s.stop().await;
 }
 

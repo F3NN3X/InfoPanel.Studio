@@ -11,7 +11,7 @@ const zones: ZoneBox[] = [
 ];
 const paint = (...boxes: Box[]) => boxes.map((b, i) => ({ box: b, at: `el${i}` }));
 
-describe("widget-qa neighbour overlap", () => {
+describe("Widget QA neighbour overlap", () => {
   it("finds nothing in content that stays in its zone or in the gap", () => {
     expect(bleeds(paint(box(0, 0, 145, 100), box(10, 10, 150, 90)), "a", zones, page)).toEqual([]);
   });

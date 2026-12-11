@@ -17,7 +17,7 @@ export interface ClaudeContext {
   files?: { folder: string; files: readonly string[] };
 }
 
-const KIND: Readonly<Record<FindingKind, string>> = { overflow: "Issue", bleed: "Bleed", flag: "Flag", empty: "Empty", note: "Note" };
+const KIND: Readonly<Record<FindingKind, string>> = { overflow: "Issue", bleed: "Bleed", flag: "Flag", empty: "Empty", note: "Note", unsettled: "Unsettled" };
 const CANVAS: Readonly<Record<Canvas, string>> = { sizes: "Sizes", screen: "Screen", free: "Free", surfaces: "Surfaces" };
 
 const px = (f: Pick<Frame, "px">) => `${Math.round(f.px.w)}×${Math.round(f.px.h)} px`;
@@ -39,7 +39,7 @@ export function claudeText(c: ClaudeContext): string {
   const labels = frameLabels(c.frames);
   return [
     `Widget QA · ${c.scope} · ${CANVAS[c.canvas]} (panel ${formatPanel(c.panel)}, cell ${Math.round(cell.w)}×${Math.round(cell.h)}, look ${c.look || "none"}, ${c.data})`,
-    `${s.byKind.overflow + s.byKind.bleed} issues · ${s.byKind.flag} flags · ${s.byKind.empty} empty · ${s.byKind.note} open notes`,
+    `${s.byKind.overflow + s.byKind.bleed} issues · ${s.byKind.flag} flags · ${s.byKind.empty} empty · ${s.byKind.note} open notes${s.byKind.unsettled ? ` · ${s.byKind.unsettled} read before settled` : ""}`,
     ...c.findings.map((f) => findingLine(f, frames, labels)),
     `Open: ${c.href}`,
     ...(c.files ? [`Files: src/widgets/${c.files.folder}/: ${c.files.files.join(", ")}`] : []),
@@ -68,20 +68,20 @@ export const NO_REPRO = "none: the app's surfaces are only on the page (open its
 export const SHOTS_DIR = ".qa-shots";
 
 /**
- * The command that reports on what the page shows and writes a PNG of each flagged frame (`tools/qa/report.mjs`, run in the repo). It
- * draws on the report's own page (`?widget-qa`), so a widget's Sizes keep their spans but not this Panel's cell; a screen is drawn at the
- * Panel's size, grid and spacing.
+ * The command that reports on what the page shows and writes a PNG of each flagged frame (`tools/qa/report.mjs`, run in the repo): the
+ * same frames on the same Panel (`--panel`), a widget's Sizes, a screen's page or a free frame.
  */
 export function reproCommand(s: ReproState): string | undefined {
   if (s.canvas === "surfaces") return undefined;
   const look = s.look ? ` --look ${s.variant ? `${s.look}/${s.variant}` : s.look}` : "";
   const data = s.data === "fixtures" ? "" : ` --data ${s.data}`;
+  const panel = `--panel ${formatPanel(s.panel)}`;
   const what =
     s.canvas === "screen"
-      ? `--screen ${s.layout || "my-default"} --page ${s.page} --size ${s.panel.width}x${s.panel.height} --cells ${s.panel.cols}x${s.panel.rows} --spacing ${s.panel.gap},${s.panel.padding}`
+      ? `--screen ${s.layout || "my-default"} --page ${s.page} ${panel}`
       : s.canvas === "free" && s.free
-        ? `--focus ${s.widget} --free ${Math.round(s.free[0])}x${Math.round(s.free[1])} --frame free`
-        : `--module ${s.widget} --spans ${s.spans.map(([c, r]) => `${c}x${r}`).join(",")}`;
+        ? `--focus ${s.widget} --free ${Math.round(s.free[0])}x${Math.round(s.free[1])} ${panel} --frame free`
+        : `--module ${s.widget} --spans ${s.spans.map(([c, r]) => `${c}x${r}`).join(",")} ${panel}`;
   return `node tools/qa/report.mjs ${what}${look}${data} --shots ${SHOTS_DIR}`;
 }
 

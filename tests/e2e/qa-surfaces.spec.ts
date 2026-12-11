@@ -4,7 +4,7 @@ import { expect, installSamplePack, test } from "./fixtures";
 
 // Widget QA v2's Surfaces canvas (`?qa&canvas=surfaces`, src/qa/page/SurfacesCanvas.tsx; the surfaces are the engine's `SURFACES`): the
 // page rail, the alerts, the toast and the island in each state, each a frame that is checked, listed and takes notes. It carries the old
-// page's Surfaces assertions (widget-qa-adoption.spec.ts, widget-qa-inspector.spec.ts). The page is served in debug mode only, so this runs
+// page's Surfaces assertions (its adoption and inspector specs). The page is served in debug mode only, so this runs
 // on its own scratch server (and data folder) with DASHBOARD_DEBUG=1.
 
 const MY_DEFAULT = "1920x550/12x12/4,4";

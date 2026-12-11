@@ -26,6 +26,6 @@ export default defineWidget({
     },
   },
   // Migrations and sample stay central (the default): settings-migrate.ts has its v7 `format` → `clock`, title-only and
-  // no-card entries; the sample is src/widgets/__fixtures__/snapshot.json, with no widget-qa demo settings. It draws
+  // no-card entries; the sample is src/widgets/__fixtures__/snapshot.json, with no Widget QA demo settings. It draws
   // without sensor keys (its meta.ts `sensorless`).
 });

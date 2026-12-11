@@ -4,7 +4,7 @@ import { checkScope, dispatch, FINDINGS_LISTED, openChange, runInScope, type Rel
 
 // Claude's relayed commands (ips-server qa_channel.rs → src/qa/page/use-claude.ts): each tool runs one page action, with the page's own
 // state, store and engine, and answers with what it did.
-const summary: Summary = { total: 2, fixed: 0, byKind: { overflow: 1, bleed: 0, flag: 0, empty: 0, note: 1 }, bySeverity: { error: 1, warn: 0, info: 1 } };
+const summary: Summary = { total: 2, fixed: 0, byKind: { overflow: 1, bleed: 0, flag: 0, empty: 0, note: 1, unsettled: 0 }, bySeverity: { error: 1, warn: 0, info: 1 } };
 const findings: Finding[] = [
   { id: "o", kind: "overflow", severity: "error", widget: "Clock", frameKey: "Clock@2x1", title: "Clipped" },
   { id: "n", kind: "note", severity: "info", widget: "Clock", frameKey: "Clock@2x1", title: "Too tight.", evidence: "2x1" },

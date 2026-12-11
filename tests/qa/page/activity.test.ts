@@ -4,7 +4,7 @@ import { ACTIVITY_KEPT, activityText, CONNECTED_MS, isConnected, STRIP_MAX, stri
 import type { Activity } from "@/qa/page/channel";
 
 // The live strip under the context bar: each of Claude's MCP calls as a line, and whether Claude reads as connected.
-const counts = (overflow: number, bleed: number, total = overflow + bleed): Summary => ({ total, fixed: 0, byKind: { overflow, bleed, flag: 0, empty: 0, note: 0 }, bySeverity: { error: overflow + bleed, warn: 0, info: 0 } });
+const counts = (overflow: number, bleed: number, total = overflow + bleed): Summary => ({ total, fixed: 0, byKind: { overflow, bleed, flag: 0, empty: 0, note: 0, unsettled: 0 }, bySeverity: { error: overflow + bleed, warn: 0, info: 0 } });
 const call = (tool: string, args: Activity["args"], extra: Partial<Activity> = {}): Activity => ({ tool, args, ok: true, at: 0, ...extra });
 
 describe("the live strip", () => {

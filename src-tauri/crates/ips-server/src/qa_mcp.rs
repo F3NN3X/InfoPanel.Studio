@@ -34,7 +34,7 @@ pub const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-0
 pub const RESULT_MAX: usize = 64 * 1024;
 const CANVASES: [&str; 4] = ["sizes", "screen", "free", "surfaces"];
 const DATA: [&str; 3] = ["fixtures", "stress", "live"];
-const KINDS: [&str; 5] = ["overflow", "bleed", "flag", "empty", "note"];
+const KINDS: [&str; 6] = ["overflow", "bleed", "flag", "empty", "note", "unsettled"];
 const INSTRUCTIONS: &str = "Widget QA in InfoPanel Studio. qa_inbox reads what the owner sent from the page. qa_open, qa_check, \
 qa_findings and qa_shot drive the open Widget QA page (Studio → Widget QA, or ?qa); keep its tab visible. qa_check with scope all \
 starts Check all and returns at once: qa_findings tells its progress and results. To say a note is fixed, use qa_resolve: Claude \
@@ -104,7 +104,7 @@ pub fn tools() -> Value {
         }), &[]),
         tool("qa_check", "Checks what the page shows (scope visible, the default: once its frames have settled) and returns the counts; or starts Check all on every listed widget at its sizes (all) and returns at once: qa_findings tells its progress and, once done, its counts.", json!({ "scope": { "type": "string", "enum": ["visible", "all"] } }), &[]),
         tool("qa_findings", "The findings of what the page shows (the page's Copy for Claude text; the list as JSON), and Check all's progress and counts. kinds: only those.", json!({ "kinds": { "type": "array", "items": kind, "minItems": 1 } }), &[]),
-        tool("qa_shot", "No picture: the page cannot capture itself. Returns the command that writes PNGs of the flagged frames of what the page shows (node tools/qa/report.mjs … --shots <dir>, run in the repo) and each frame with its px size.", json!({}), &[]),
+        tool("qa_shot", "No picture: the page cannot capture itself. Returns the command that writes PNGs of the flagged frames of what the page shows, the same frames on the same Panel (node tools/qa/report.mjs --module <widget> --spans <spans> --panel <panel> … --shots <dir>, run in the repo), and each frame with its px size.", json!({}), &[]),
         tool("qa_resolve", "Proposes the owner's open note on a widget's span (2x1, view:gauge or *) fixed, saying why. Claude proposes; the owner confirms in the page (on the note's card in Widget QA) or rejects it. The note must exist and be open; a confirm marks it fixed only if it is still the note proposed on.", json!({
             "widget": { "type": "string" },
             "span": { "type": "string" },
@@ -429,6 +429,7 @@ mod tests {
         );
         assert_eq!(args_problem("qa_check", &args(json!({}))), None);
         assert_eq!(args_problem("qa_findings", &args(json!({ "kinds": ["overflow", "note"] }))), None);
+        assert_eq!(args_problem("qa_findings", &args(json!({ "kinds": ["unsettled"] }))), None);
         assert_eq!(args_problem("qa_inbox", &args(json!({ "all": true }))), None);
         for (tool, bad, says) in [
             ("qa_open", json!({ "widget": "../x" }), "not a widget id"),

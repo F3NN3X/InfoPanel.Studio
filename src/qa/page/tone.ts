@@ -13,6 +13,12 @@ export const STATUS_DOT: Readonly<Record<ListStatus, string>> = {
   unchecked: "border border-ui-control",
 };
 
+/**
+ * The kiosk's root typography (Tailwind's preflight on `html`, `antialiased` on `body`, `text-foreground` on the kiosk's `main`), on every
+ * box a widget or surface is drawn in: the page's chrome wears `font-ui`, which a frame would inherit, and draw in a face the kiosk never does.
+ */
+export const KIOSK_TYPE = "font-sans text-base font-normal not-italic tracking-normal antialiased text-foreground";
+
 export const SEVERITY_DOT: Readonly<Record<Severity, string>> = { error: "bg-ui-danger", warn: "bg-ui-warn", info: "bg-ui-accent" };
 
 /** The worst severity of what is still open; none: undefined. */

@@ -16,6 +16,6 @@ export default defineWidget({
     // The date comes from the device's own clock.
   },
   // Migrations and sample stay central (the default): no migration steps of its own today; the sample is
-  // src/widgets/__fixtures__/snapshot.json, with no widget-qa demo settings. It draws without sensor keys (module.tsx
+  // src/widgets/__fixtures__/snapshot.json, with no Widget QA demo settings. It draws without sensor keys (module.tsx
   // its meta.ts `sensorless`).
 });

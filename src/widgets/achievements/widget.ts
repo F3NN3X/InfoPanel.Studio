@@ -17,5 +17,5 @@ export default defineWidget({
     toProps: (s: ModuleSettings): Partial<AchievementsProps> => ({ display: oneOf(s.display, ["ring", "pips"]) }),
   },
   // Migrations and sample stay central (the default): the sample is src/widgets/__fixtures__/snapshot.json, with no
-  // widget-qa demo settings.
+  // Widget QA demo settings.
 });

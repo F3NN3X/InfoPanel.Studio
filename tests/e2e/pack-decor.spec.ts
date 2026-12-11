@@ -4,7 +4,7 @@ import path from "node:path";
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
 import { PACK_STYLES } from "../fixtures/packs/sample/styles.mjs";
 import { measurePack, renderRefusals } from "../../src/looks/pack-render-measures";
-import { expect, installSamplePack, makePack, manifest, mountAll, saveConfig, settled, test } from "./fixtures";
+import { eachWidget, expect, installSamplePack, makePack, manifest, mergeTwins, QA_PANEL, qaReady, saveConfig, settled, test } from "./fixtures";
 
 // Phase 3 (L108): a pack's `frame` and `ornaments` are drawn by the app in the card chrome (`data-pack-decor`), and the Gate 3 shots of
 // a CyberSpec-style user pack. The render measures treat the app's frame and ornaments as chrome, not as the widget's text or the pack's paint.
@@ -132,7 +132,7 @@ test.describe("a CyberSpec-style user pack", () => {
 });
 
 // The render measures read the app's frame and ornaments as chrome: their text is not the card's text (no contrast verdict, no cover test),
-// and one that took a click would be a problem of the page.
+// and one that took a click would be a problem of the page. Read a widget at a time on Widget QA's stage.
 test.describe("the render measures and the app's pack decoration", () => {
   test.setTimeout(150_000);
   let qa: Scratch;
@@ -146,9 +146,8 @@ test.describe("the render measures and the app's pack decoration", () => {
   const measures = { look: "term", alphaMax: 0.4, minOpacity: 0.5 };
   async function open(page: import("@playwright/test").Page) {
     const settings = encodeURIComponent(JSON.stringify(PACK_STYLES.term));
-    await page.goto(`${qa.base}/?widget-qa&eager=1&spans=1x1,2x2,4x4&settings=${settings}`);
-    await page.waitForFunction(() => window.__qaMountAll);
-    await mountAll(page);
+    await page.goto(`${qa.base}/?qa&panel=${QA_PANEL}&spans=1x1,2x2,4x4&settings=${settings}&w=CpuMonitor`);
+    await qaReady(page);
     await expect(page.locator('[data-wp-tier][data-look="term"]').first()).toBeAttached({ timeout: 10_000 });
   }
   const decorate = (page: import("@playwright/test").Page, pointer: "none" | "auto") =>
@@ -164,27 +163,43 @@ test.describe("the render measures and the app's pack decoration", () => {
     }, pointer);
 
   test("an app-drawn layer and its text are not the card's text or a cover over it", async ({ page }) => {
-    // the page's time stops for the two reads: a live widget changes its texts' number with it, not only their words (Coding
-    // agents' "live" becomes "live · 1s ago", one text more, once a second has passed), and a loaded run takes that second between them
+    // a widget at a time on one page (the clock it stops is the context's): longer than the page-wide reads it replaces
+    test.setTimeout(300_000);
+    // the page's time stops for the two reads of each widget: a live widget changes its texts' number with it, not only their words
+    // (Coding agents' "live" becomes "live · 1s ago", one text more, once a second has passed), and a loaded run takes that second
+    // between them; it runs again to draw the next widget
     await page.clock.install();
     await open(page);
-    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
-    const plain = await page.evaluate(measurePack, measures);
-    await decorate(page, "none");
-    const decorated = await page.evaluate(measurePack, measures);
-    // the same texts, none of them the decor's
-    expect(decorated.worn.texts.map((t) => t.text)).not.toContain("SYS.07");
-    expect(decorated.worn.texts.length).toBe(plain.worn.texts.length);
-    expect(renderRefusals(decorated)).toEqual([]);
-    // the decor adds no problem (the clock's colon blinks, so it is dimmed in one read and not the other)
-    const blink = (p: string) => /^text ":" is at opacity .*\[Clock@/.test(p);
-    expect(decorated.worn.problems.filter((p) => !blink(p) && !plain.worn.problems.includes(p))).toEqual([]);
+    const reads = await eachWidget(
+      page,
+      async (widget) => {
+        await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+        const plain = await page.evaluate(measurePack, measures);
+        await decorate(page, "none");
+        const decorated = await page.evaluate(measurePack, measures);
+        await page.clock.resume();
+        return { widget, plain, decorated };
+      },
+      { lanes: 1, surfaces: true }
+    );
+    for (const { plain, decorated } of reads) {
+      // the same texts, none of them the decor's
+      expect(decorated.worn.texts.map((t) => t.text)).not.toContain("SYS.07");
+      expect(decorated.worn.texts.length).toBe(plain.worn.texts.length);
+      // the decor adds no problem (the clock's colon blinks, so it is dimmed in one read and not the other)
+      const blink = (p: string) => /^text ":" is at opacity .*\[Clock@/.test(p);
+      expect(decorated.worn.problems.filter((p) => !blink(p) && !plain.worn.problems.includes(p))).toEqual([]);
+    }
+    // judged as the whole page
+    expect(renderRefusals(mergeTwins(reads.map((r) => ({ widget: r.widget, twin: r.decorated }))))).toEqual([]);
   });
 
   test("a decoration that takes pointer events is named", async ({ page }) => {
     await open(page);
-    await decorate(page, "auto");
-    const twin = await page.evaluate(measurePack, measures);
-    expect(twin.worn.problems.some((p) => p.includes("decoration takes pointer events"))).toBe(true);
+    const reads = await eachWidget(page, async (_widget, on) => {
+      await decorate(on, "auto");
+      return on.evaluate(measurePack, measures);
+    }, { surfaces: true });
+    expect(reads.some((twin) => twin.worn.problems.some((p) => p.includes("decoration takes pointer events")))).toBe(true);
   });
 });

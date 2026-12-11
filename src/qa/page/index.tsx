@@ -37,7 +37,7 @@ import { createReadyGate, storeKey } from "./store";
 import type { StageView } from "./tone";
 import { subjectOf, framesFor } from "./subject";
 import { BUILD, usePageChecks } from "./use-checks";
-import { adoptionOf, framesOf, isDrawn, roundTripOf } from "./tools";
+import { adoptionOf, framesOf, isDrawn, roundTripOf, viewsOf } from "./tools";
 import { useClaudeChannel } from "./use-claude";
 import { applyPatch, hrefOf, navigationOf, parseLevers } from "./url-state";
 import { useUserScreens } from "./user-screens";
@@ -66,10 +66,10 @@ const pageNames = (plan: Plan | undefined) => plan?.screen?.profile.pages.map((p
 const RELAY_MS = 15_000;
 const RELAY_READY_MS = Math.min(READY_MS, 8_000);
 
-/** Resolves once `ok()` holds, or after `ms`: whether it held. */
+/** Resolves once `ok()` holds, or after `ms` (on `performance.now()`: the tools fix `Date.now()`, which a deadline would never reach): whether it held. */
 async function waitFor(ok: () => boolean, ms: number): Promise<boolean> {
-  const until = Date.now() + ms;
-  while (!ok() && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+  const until = performance.now() + ms;
+  while (!ok() && performance.now() < until) await new Promise((r) => setTimeout(r, 100));
   return ok();
 }
 
@@ -307,6 +307,7 @@ export default function QaPage() {
       set: (change) => flushSync(() => now.current.set(patchOf(change))),
       ready: (ms = READY_MS) => visibleChecked(ms),
       frames: () => framesOf(now.current.frames),
+      views: (widget) => viewsOf(now.current.catalog.find((m) => m.id === (widget ?? now.current.mod?.id))),
       findings: (opts) => (opts?.detail ? now.current.held() : now.current.held().map(plainFinding)),
       checkAll: (onProgress) => now.current.checkAll(onProgress),
       progress: () => {
@@ -337,7 +338,7 @@ export default function QaPage() {
    * URL set, the render that draws it to come) is not read as done on the frames before it.
    */
   const visibleChecked = async (ms: number): Promise<boolean> => {
-    const until = Date.now() + ms;
+    const until = performance.now() + ms;
     try {
       await gate.wait(ms);
     } catch {
@@ -346,7 +347,7 @@ export default function QaPage() {
     return waitFor(() => {
       const n = now.current;
       return n.url === urlNow.current && !!n.plan && n.frames.filter(isDrawn).every((f) => n.checks.store.get().has(storeKey(f)));
-    }, Math.max(0, until - Date.now()));
+    }, Math.max(0, until - performance.now()));
   };
   /** Check all as it is now: running or not, how far, and the counts of everything the page holds. */
   const checkAllNow = (): CheckAllState => {
@@ -371,9 +372,9 @@ export default function QaPage() {
       return { state: stateNow() };
     },
     checkVisible: async () => {
-      const until = Date.now() + RELAY_MS;
+      const until = performance.now() + RELAY_MS;
       await gate.wait(RELAY_READY_MS);
-      await visibleChecked(Math.max(0, until - Date.now()));
+      await visibleChecked(Math.max(0, until - performance.now()));
       return summarize(shownNow());
     },
     startCheckAll: () => {

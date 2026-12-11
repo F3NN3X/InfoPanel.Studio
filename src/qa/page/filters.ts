@@ -4,7 +4,10 @@ import { noteFindings, noteStatus, SEVERITIES, type Finding, type FindingKind, t
 export type Chip = "all" | "issues" | "flags" | "notes";
 export const CHIPS: readonly Chip[] = ["all", "issues", "flags", "notes"];
 
-/** Issues: what overflows or bleeds. Flags: the theme check's, and an empty state (the demo data's gap). Notes: the owner's. */
+/**
+ * Issues: what overflows or bleeds. Flags: the theme check's, and an empty state (the demo data's gap). Notes: the owner's. A frame read
+ * before it settled (`unsettled`, info) is in none of them: All lists it.
+ */
 const CHIP_KINDS: Readonly<Record<Exclude<Chip, "all">, readonly FindingKind[]>> = { issues: ["overflow", "bleed"], flags: ["flag", "empty"], notes: ["note"] };
 
 export const inChip = (f: Pick<Finding, "kind">, chip: Chip): boolean => chip === "all" || CHIP_KINDS[chip].includes(f.kind);

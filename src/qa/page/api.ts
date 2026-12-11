@@ -24,6 +24,18 @@ export interface Qa2Frame {
   px: { w: number; h: number };
 }
 
+/**
+ * One of a widget's views (a widget with two or more): its id and name, the span it is drawn at (its default size, never under its
+ * minimum) and the settings that pick it. Draw it with `?qa&w=<widget>&spans=<span>&settings=<settings as JSON>`.
+ */
+export interface Qa2View {
+  id: string;
+  name: string;
+  /** `<cols>x<rows>`. */
+  span: string;
+  settings: Record<string, unknown>;
+}
+
 /** Check all's run as it is now, without the counts (`findings()` holds them). */
 export type Qa2Progress = Omit<CheckAllState, "summary">;
 
@@ -56,6 +68,8 @@ export interface Qa2 {
   ready(ms?: number): Promise<boolean>;
   /** The frames drawn now, none under its minimum and no screen placeholder. */
   frames(): Qa2Frame[];
+  /** A listed widget's views (`widget`; unset: the one on the stage), none for a widget with one view or none. */
+  views(widget?: string): Qa2View[];
   /** Every finding the page holds: each checked frame's and the notes on them; `detail` adds each overflow's, bleed's and flag's element. */
   findings(opts?: { detail?: boolean }): Finding[];
   /** Check all: every listed widget at its sizes, `onProgress` told as each frame is done; resolves to the counts of every finding held. */

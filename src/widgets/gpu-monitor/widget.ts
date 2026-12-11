@@ -48,5 +48,5 @@ export default defineWidget({
   },
   // Migrations and sample stay central (the default): settings-migrate.ts has its v7 Temperature levels, device key `gpu`,
   // the no-card set and the v8 colour roles, and config v19 (settings-migrate.v19.ts) made every GPU Rings placement this
-  // widget's rings view; the sample is src/widgets/__fixtures__/snapshot.json, with no widget-qa demo settings.
+  // widget's rings view; the sample is src/widgets/__fixtures__/snapshot.json, with no Widget QA demo settings.
 });

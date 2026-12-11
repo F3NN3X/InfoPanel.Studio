@@ -6,9 +6,9 @@
  */
 import { cacheKey, type Cache } from "./cache";
 import { DEFAULT_CHECKS, prepareAll, runChecks, type Check, type RunScope } from "./checks";
-import type { Finding } from "./findings";
+import { unsettledFindings, type Finding } from "./findings";
 import type { Frame } from "./frames";
-import { BATCH_MS, createBatcher, SETTLE_MS } from "./settle";
+import { BATCH_MS, createBatcher, FONTS_MS, fontsReady, MOTION_MS, motionQuiet, SETTLE_MS } from "./settle";
 
 export type RunnerEvent =
   | { type: "frame-done"; frame: Frame; findings: Finding[]; cached: boolean }
@@ -71,10 +71,10 @@ export function createRunner({ checks = DEFAULT_CHECKS, cache, scope }: RunnerOp
     }
   });
 
-  /** The checks on a box whose batch is prepared; stored and told. */
-  const check = (frame: Frame, box: HTMLElement): Finding[] => {
-    const findings = runChecks(checks, box, { ...scope, frame });
-    cache.set(cacheKey(frame, scope), findings);
+  /** The checks on a box whose batch is prepared; stored and told. A frame read before it settled (`also`) is not stored: drawn again, it is checked again. */
+  const check = (frame: Frame, box: HTMLElement, also: readonly Finding[] = []): Finding[] => {
+    const findings = [...runChecks(checks, box, { ...scope, frame }), ...also];
+    if (!also.length) cache.set(cacheKey(frame, scope), findings);
     emit({ type: "frame-done", frame, findings, cached: false });
     return findings;
   };
@@ -96,23 +96,42 @@ export function createRunner({ checks = DEFAULT_CHECKS, cache, scope }: RunnerOp
     let resolve!: (f: Finding[] | undefined) => void;
     const done = new Promise<Finding[] | undefined>((r) => (resolve = r));
     let unqueue: (() => void) | undefined;
-    const settle = setTimeout(() => {
+    let dropped = false;
+    // settled, then the faces still loading (a pack's font, first used by this frame; slow on a loaded machine) have landed and no pack
+    // motion runs in it: a frame read in a fallback face's metrics, or mid-glitch, would report what the kiosk draws at rest never does.
+    // Each wait is capped; a frame past a cap is read as it is, with a finding that says so, so no frame holds its job up for good
+    const settled = async () => {
+      let fonts: boolean;
+      let still: boolean;
+      try {
+        fonts = await fontsReady();
+        still = await motionQuiet(read, { stop: () => dropped });
+      } catch (error) {
+        if (dropped) return;
+        inFlight.delete(key);
+        emit({ type: "frame-error", frame, error });
+        return resolve(undefined);
+      }
+      if (dropped) return;
+      const waits = [...(fonts ? [] : [`a font face still loading after ${FONTS_MS / 1000} s`]), ...(still ? [] : [`a pack's motion still running after ${MOTION_MS / 1000} s`])];
       unqueue = batcher.whenSettled(read, () => {
         inFlight.delete(key);
         const el = read();
         if (!el) return resolve(undefined);
         try {
-          resolve(check(frame, el));
+          resolve(check(frame, el, unsettledFindings(frame, waits)));
         } catch (error) {
           emit({ type: "frame-error", frame, error });
           resolve(undefined);
         }
       });
-    }, SETTLE_MS - BATCH_MS);
+    };
+    const settle = setTimeout(() => void settled(), SETTLE_MS - BATCH_MS);
     const work = {
       done,
       holders: 0,
       drop: () => {
+        dropped = true;
         inFlight.delete(key);
         clearTimeout(settle);
         unqueue?.();

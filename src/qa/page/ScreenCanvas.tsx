@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { withDemo } from "@/qa/data/demo-settings";
 import { sensorsOf } from "@/qa/data/sensors";
 import { screenPage, type Frame, type Plan, type QaData } from "@/qa/engine";
-import { SEVERITY_DOT, worst, type StageView } from "./tone";
+import { KIOSK_TYPE, SEVERITY_DOT, worst, type StageView } from "./tone";
 
 let frozen: PreviewSnapshot | undefined;
 /** The fixture (or stress) sensors as a frozen snapshot: the kiosk's zones read it in place of the live store. Taken once. */
@@ -83,7 +83,7 @@ export function ScreenCanvas({ plan, layoutName, worn, view }: ScreenCanvasProps
             const zone = (e.target as Element).closest("figure[data-qa2-frame]");
             if (zone) view.onSelect(zone.getAttribute("data-qa2-frame") ?? "");
           }}
-          className="cursor-pointer"
+          className={cn("cursor-pointer", KIOSK_TYPE)}
           style={{ ...theme, position: "relative", display: "grid", boxSizing: "border-box", width: pv.width, height: pv.height, padding: profilePadding(pv, true), gap: profileGap(pv), gridTemplateColumns: `repeat(${pv.cols}, minmax(0, 1fr))`, gridTemplateRows: uniformRows(pv, true) }}
           {...modes}
         >

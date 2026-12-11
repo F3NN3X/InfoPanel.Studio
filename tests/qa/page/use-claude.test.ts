@@ -5,7 +5,7 @@ import { commandQueue } from "@/qa/page/use-claude";
 
 // Claude's commands on the page run one at a time, in the order they came, each answered before the next starts: two calls never move
 // the page under each other, and a reload (`after`) runs only once its answer is posted.
-const summary: Summary = { total: 0, fixed: 0, byKind: { overflow: 0, bleed: 0, flag: 0, empty: 0, note: 0 }, bySeverity: { error: 0, warn: 0, info: 0 } };
+const summary: Summary = { total: 0, fixed: 0, byKind: { overflow: 0, bleed: 0, flag: 0, empty: 0, note: 0, unsettled: 0 }, bySeverity: { error: 0, warn: 0, info: 0 } };
 
 describe("the page's command queue", () => {
   it("runs commands one at a time, answers each, and runs a reload after its answer", async () => {

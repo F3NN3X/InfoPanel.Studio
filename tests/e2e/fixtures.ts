@@ -4,6 +4,7 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
 import { startScratch, FIXTURE_DIR, type Scratch } from "../../tools/perf/scratch.mjs";
+import type { Measured, Twin } from "../../src/looks/pack-render-measures";
 
 /** tests/fixtures/perf/fixture.json: the fixture's profile and zone ids (tools/perf/make-fixture.mjs). */
 export interface FixtureManifest {
@@ -72,18 +73,148 @@ export async function saveConfig(base: string, config: unknown): Promise<Respons
 }
 
 /**
+ * The Panel the Widget QA specs pin (`?qa&panel=`): cells of 110 px with a gap of 8, the old page's square default, so a span draws the
+ * size it drew there (tools/qa/qa-page.mjs `QA_PANEL`).
+ */
+export const QA_PANEL = "1408x936/12x8/8,0";
+
+/** The Panel with square cells of `cell` px and a gap of `gap` (the old page's `cell=` and `gap=`): 12x8 of them, no padding. */
+export const cellPanel = (cell: number, gap = 8): string => `${12 * cell + 11 * gap}x${8 * cell + 7 * gap}/12x8/${gap},0`;
+
+/**
+ * Waits for Widget QA's tools (`window.__qa2`) and fails unless every frame drawn now settled and was checked. A page still mounting
+ * when the measures start reads a half-built frame and fails later, as noise (a text count that differs between two reads, a measure
+ * that runs out of time).
+ */
+export async function qaReady(page: Page): Promise<void> {
+  await page.waitForFunction(() => window.__qa2);
+  expect(await page.evaluate(() => window.__qa2!.ready()), "Widget QA's frames settled and were checked").toBe(true);
+}
+
+/**
+ * Each widget Widget QA lists (`module=` lists only those; the app's surfaces only with `surfaces`), put on the stage in turn and
+ * settled (`qaReady`), then read: `read`'s answers in list order. The stage draws one widget's frames at a time and lets each settle
+ * (`SETTLE_MS`, an idle wait), so the list is split over `lanes` pages of the same address (`prepare` readies each one as `page` was);
+ * `read` gets the page its widget is on. One lane for a read that stops the context's clock.
+ */
+export async function eachWidget<T>(
+  page: Page,
+  read: (widget: string, on: Page) => Promise<T>,
+  { surfaces = false, lanes = 4, prepare }: { surfaces?: boolean; lanes?: number; prepare?: (on: Page) => Promise<void> } = {}
+): Promise<T[]> {
+  await qaReady(page);
+  const ids = await page.$$eval("[data-qa2-widget]", (rows, keep) => rows.map((r) => r.getAttribute("data-qa2-widget") ?? "").filter((id) => id && (keep || id !== "AppSurfaces")), surfaces);
+  const extra = await Promise.all(
+    Array.from({ length: Math.min(lanes, ids.length) - 1 }, async () => {
+      const on = await page.context().newPage();
+      const size = page.viewportSize();
+      if (size) await on.setViewportSize(size);
+      await on.goto(page.url());
+      await qaReady(on);
+      await prepare?.(on);
+      return on;
+    })
+  );
+  const out: T[] = new Array(ids.length);
+  try {
+    await Promise.all(
+      [page, ...extra].map(async (on, lane, all) => {
+        for (let i = lane; i < ids.length; i += all.length) {
+          await on.evaluate((w) => window.__qa2!.set({ w }), ids[i]);
+          await qaReady(on);
+          expect(await on.evaluate(() => window.__qa2!.state().w), "the stage draws the widget asked for").toBe(ids[i]);
+          out[i] = await read(ids[i], on);
+        }
+      })
+    );
+  } finally {
+    for (const on of extra) await on.close();
+  }
+  return out;
+}
+
+/** One of a widget's views as `window.__qa2.views()` gives it. */
+export type QaView = ReturnType<NonNullable<Window["__qa2"]>["views"]>[number];
+
+/**
+ * Each view of each widget Widget QA lists (`__qa2.views`), drawn alone: the page's address with the widget, the view's span and its
+ * settings over the address's `settings=`, settled (`qaReady`) and readied (`prepare`, as each load drops what the page had), then read.
+ * Spread over `lanes` pages as `eachWidget` is.
+ */
+export async function eachView<T>(
+  page: Page,
+  read: (widget: string, view: QaView, on: Page) => Promise<T>,
+  { lanes = 4, prepare }: { lanes?: number; prepare?: (on: Page) => Promise<void> } = {}
+): Promise<T[]> {
+  await qaReady(page);
+  const runs = await page.evaluate(() =>
+    [...document.querySelectorAll("[data-qa2-widget]")].flatMap((row) => {
+      const widget = row.getAttribute("data-qa2-widget") ?? "";
+      return window.__qa2!.views(widget).map((view) => ({ widget, view }));
+    })
+  );
+  const at = new URL(page.url());
+  const settings = JSON.parse(at.searchParams.get("settings") ?? "{}");
+  const urlOf = ({ widget, view }: (typeof runs)[number]) => {
+    const url = new URL(at);
+    url.searchParams.set("w", widget);
+    url.searchParams.set("spans", view.span);
+    url.searchParams.set("settings", JSON.stringify({ ...settings, ...view.settings }));
+    return url.toString();
+  };
+  const pages = [page, ...(await Promise.all(Array.from({ length: Math.min(lanes, runs.length) - 1 }, () => page.context().newPage())))];
+  const out: T[] = new Array(runs.length);
+  try {
+    await Promise.all(
+      pages.map(async (on, lane) => {
+        const size = page.viewportSize();
+        if (size && on !== page) await on.setViewportSize(size);
+        for (let i = lane; i < runs.length; i += pages.length) {
+          await on.goto(urlOf(runs[i]));
+          await qaReady(on);
+          await prepare?.(on);
+          expect(await on.evaluate(() => window.__qa2!.state().w), "the stage draws the widget asked for").toBe(runs[i].widget);
+          out[i] = await read(runs[i].widget, runs[i].view, on);
+        }
+      })
+    );
+  } finally {
+    for (const on of pages.slice(1)) await on.close();
+  }
+  return out;
+}
+
+/**
+ * The render measures of several stages as one page's (`measurePack` read once per widget, `eachWidget`): their lists joined, each key
+ * made the widget's own (a card's index restarts on each stage), their counts added, so `renderRefusals` judges the whole catalog as it
+ * did when the old page drew it at once.
+ */
+export function mergeTwins(twins: readonly { widget: string; twin: Twin }[]): Twin {
+  const merge = (side: "worn" | "bare"): Measured => {
+    const all = twins.map(({ widget, twin }) => ({ widget, m: twin[side] }));
+    const keyed = <T extends { key: string }>(pick: (m: Measured) => T[]) => all.flatMap(({ widget, m }) => pick(m).map((x) => ({ ...x, key: `${widget}|${x.key}` })));
+    return {
+      masks: keyed((m) => m.masks),
+      borders: keyed((m) => m.borders),
+      clips: keyed((m) => m.clips),
+      cardClips: keyed((m) => m.cardClips),
+      problems: all.flatMap(({ m }) => m.problems),
+      cards: all.reduce((n, { m }) => n + m.cards, 0),
+      gradients: all.reduce((n, { m }) => n + m.gradients, 0),
+      gauges: keyed((m) => m.gauges),
+      texts: keyed((m) => m.texts),
+      marks: keyed((m) => m.marks),
+      bars: all.reduce((n, { m }) => n + m.bars, 0),
+      barIssues: all.flatMap(({ m }) => m.barIssues),
+    };
+  };
+  return { worn: merge("worn"), bare: merge("bare") };
+}
+
+/**
  * Waits until the page has stopped moving: the fonts are loaded and the rects of `selector` and of the island, and the count of rings, numbers, bars and meters, have not changed for 8
  * frames in a row and no pack motion (a text decoding, `data-mo-on`) is running, which would leave a text's ink transparent. A pack spec reads geometry, text and layers after it, in place of a fixed wait that a slow run could beat (L77).
  */
-/**
- * Mounts every Widget QA frame (`__qaMountAll`) and fails unless the page settled. A page still mounting when the measures start
- * reads a half-built frame and fails later, as noise (a text count that differs between two reads, a measure that runs out of time).
- */
-export async function mountAll(page: Page): Promise<void> {
-  await page.waitForFunction(() => window.__qaMountAll);
-  expect(await page.evaluate(() => window.__qaMountAll?.()), "the Widget QA page settled after mounting every frame").toBe(true);
-}
-
 export async function settled(page: Page, selector: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
   await page.waitForFunction(

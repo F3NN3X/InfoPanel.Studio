@@ -6,7 +6,7 @@ import type { Finding } from "@/qa/engine/findings";
 import type { Frame } from "@/qa/engine/frames";
 import { DEFAULT_PANEL } from "@/qa/engine/panel";
 import { CHECK_ALL_AT_ONCE, createRunner, type RunnerEvent } from "@/qa/engine/runner";
-import { BATCH_MS, SETTLE_MS } from "@/qa/engine/settle";
+import { BATCH_MS, FONTS_MS, MOTION_MS, SETTLE_MS } from "@/qa/engine/settle";
 
 const scope: RunScope = { look: "", variant: "", data: "fixtures", build: "test" };
 const frameOf = (key: string, patch: Partial<Frame> = {}): Frame => ({
@@ -66,6 +66,111 @@ describe("qa engine runner", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(seen).toEqual(["A@2x1"]);
     expect((await q.done)?.[0].frameKey).toBe("A@2x1");
+  });
+
+  it("waits for a font face still loading when the frame has settled, so it is not read in a fallback's metrics", async () => {
+    let land!: () => void;
+    const ready = new Promise<void>((r) => (land = r));
+    Object.defineProperty(document, "fonts", { value: { ready }, configurable: true });
+    try {
+      const { runner, seen } = setup();
+      runner.enqueue(frameOf("A@2x1"), boxOf());
+      await vi.advanceTimersByTimeAsync(SETTLE_MS * 2);
+      expect(seen).toEqual([]);
+      land();
+      await vi.advanceTimersByTimeAsync(BATCH_MS);
+      expect(seen).toEqual(["A@2x1"]);
+    } finally {
+      delete (document as { fonts?: unknown }).fonts;
+    }
+  });
+
+  it("waits for a pack's motion running in the frame to stop, so it is read at rest", async () => {
+    const { runner, seen } = setup();
+    const box = boxOf();
+    const glitch = box.appendChild(document.createElement("span"));
+    glitch.setAttribute("data-mo-glitch", "");
+    runner.enqueue(frameOf("A@2x1"), box);
+    await vi.advanceTimersByTimeAsync(SETTLE_MS * 2);
+    expect(seen).toEqual([]);
+    glitch.removeAttribute("data-mo-glitch");
+    await vi.advanceTimersByTimeAsync(50 + BATCH_MS);
+    expect(seen).toEqual(["A@2x1"]);
+  });
+
+  it("reads a frame whose fonts never load after the cap, with a finding that says so, so the job is never held up", async () => {
+    Object.defineProperty(document, "fonts", { value: { ready: new Promise<void>(() => {}) }, configurable: true });
+    try {
+      const { runner, seen } = setup();
+      const q = runner.enqueue(frameOf("A@2x1"), boxOf());
+      await vi.advanceTimersByTimeAsync(SETTLE_MS - BATCH_MS + FONTS_MS - 1);
+      expect(seen).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1 + BATCH_MS);
+      expect(seen).toEqual(["A@2x1"]);
+      const found = await q.done;
+      expect(found?.map((f) => f.title)).toEqual(["t", "Read before it settled"]);
+      expect(found?.[1]).toMatchObject({ kind: "unsettled", severity: "info", detail: "a font face still loading after 5 s" });
+    } finally {
+      delete (document as { fonts?: unknown }).fonts;
+    }
+  });
+
+  it("reads a frame whose motion never stops after the cap even with Date fixed (as the tools fix it), with a finding that says so", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(0);
+    try {
+      const { runner, seen } = setup();
+      const box = boxOf();
+      box.appendChild(document.createElement("span")).setAttribute("data-mo-glitch", "");
+      const q = runner.enqueue(frameOf("A@2x1"), box);
+      await vi.advanceTimersByTimeAsync(SETTLE_MS - BATCH_MS + MOTION_MS - 50);
+      expect(seen).toEqual([]);
+      await vi.advanceTimersByTimeAsync(50 + BATCH_MS);
+      expect(seen).toEqual(["A@2x1"]);
+      expect((await q.done)?.[1]).toMatchObject({ title: "Read before it settled", detail: "a pack's motion still running after 10 s" });
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("keeps no frame read before it settled in the cache, so it is checked again when it is drawn again", async () => {
+    const { runner, seen, cache, events } = setup();
+    const box = boxOf();
+    const glitch = box.appendChild(document.createElement("span"));
+    glitch.setAttribute("data-mo-glitch", "");
+    const frame = frameOf("A@2x1");
+    const first = runner.enqueue(frame, box);
+    await vi.advanceTimersByTimeAsync(SETTLE_MS + MOTION_MS);
+    expect((await first.done)?.map((f) => f.kind)).toEqual(["overflow", "unsettled"]);
+    expect(cache.get(cacheKey(frame, scope))).toBeUndefined();
+    glitch.removeAttribute("data-mo-glitch");
+    const again = runner.enqueue(frame, box);
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    expect(seen).toEqual(["A@2x1", "A@2x1"]);
+    expect((await again.done)?.map((f) => f.kind)).toEqual(["overflow"]);
+    expect(cache.get(cacheKey(frame, scope))).toHaveLength(1);
+    expect(events.filter((e) => e.type === "frame-done").map((e) => e.type === "frame-done" && e.cached)).toEqual([false, false]);
+  });
+
+  it("tells a frame whose box cannot be read while it settles as a frame-error, and is done with it", async () => {
+    const { runner, events } = setup();
+    const q = runner.enqueue(frameOf("A@2x1"), () => {
+      throw new Error("gone");
+    });
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    expect(await q.done).toBeUndefined();
+    expect(events.map((e) => e.type)).toEqual(["frame-error"]);
+  });
+
+  it("stops waiting on a dropped frame's motion", async () => {
+    const { runner, seen } = setup();
+    const box = boxOf();
+    box.appendChild(document.createElement("span")).setAttribute("data-mo-glitch", "");
+    const q = runner.enqueue(frameOf("A@2x1"), box);
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    q.cancel();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(seen).toEqual([]);
   });
 
   it("checks the frames that settle together in one batch, prepared once", async () => {

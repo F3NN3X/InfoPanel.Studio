@@ -53,6 +53,47 @@ export function createBatcher(prepare: () => Prepare | undefined = () => undefin
   };
 }
 
+/** How long a settled frame waits for the faces still loading before it is read anyway (and told: `unsettledFindings`). */
+export const FONTS_MS = 5_000;
+
+/**
+ * Resolves true once no font face is loading (`document.fonts.ready`; at once where there is no font set, a DOM without one), false
+ * when `ms` passed first: a face whose request stalls (a blackholed origin) would keep `ready` pending for good.
+ */
+export function fontsReady(ms = FONTS_MS): Promise<boolean> {
+  if (typeof document === "undefined" || !document.fonts) return Promise.resolve(true);
+  const fonts = document.fonts;
+  return new Promise((resolve) => {
+    const cap = setTimeout(() => resolve(false), ms);
+    void fonts.ready.then(() => {
+      clearTimeout(cap);
+      resolve(true);
+    });
+  });
+}
+
+/**
+ * A pack's motion while it runs (motion-runtime.ts, motion-list.ts): its boot staggers the cards in, and a glitch, a scramble, a flicker,
+ * a sweep, a tear or a list row's slide runs now and then, each shifting what it draws while it runs (tools/qa/overflow.mjs waits the same).
+ */
+export const MOTION_RUNNING = "[data-mo-boot], [data-mo-boot-line], [data-mo-glitch], [data-mo-on], [data-mo-mark], [data-mo-flicker], [data-mo-sweep], [data-mo-torn], [data-mo-row-in], [data-mo-row-move], [data-mo-row-hi]";
+
+/** How long a settled frame waits for a pack's motion in it to stop before it is read anyway (and told: `unsettledFindings`). */
+export const MOTION_MS = 10_000;
+
+/**
+ * Resolves true once nothing in the box runs a pack's motion (polled every 50 ms; a box that went, or `stop()`, resolves too), false
+ * after `ms`. Counted in polls, not read off a clock: the tools fix `Date.now()` (`page.clock.setFixedTime`), which a deadline on it
+ * would never reach.
+ */
+export async function motionQuiet(box: () => HTMLElement | null, { ms = MOTION_MS, stop = () => false }: { ms?: number; stop?: () => boolean } = {}): Promise<boolean> {
+  for (let polls = Math.ceil(ms / 50); polls > 0; polls--) {
+    if (stop() || !box()?.querySelector(MOTION_RUNNING)) return true;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return stop() || !box()?.querySelector(MOTION_RUNNING);
+}
+
 /** How many 250 ms samples `pageSettled` takes at most: 30 s. */
 const PAGE_SAMPLES = 120;
 

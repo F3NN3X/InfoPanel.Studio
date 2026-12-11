@@ -50,5 +50,5 @@ export default defineWidget({
   },
   // Migrations and sample stay central (the default): in settings-migrate.ts config v8 renamed the old Spotify / Media
   // widgets' keys (now-playing/settings.ts reads both); the sample is src/widgets/__fixtures__/snapshot.json, with no
-  // widget-qa demo settings.
+  // Widget QA demo settings.
 });

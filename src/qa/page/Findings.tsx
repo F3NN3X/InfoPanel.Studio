@@ -11,7 +11,7 @@ import { SEVERITY_DOT } from "./tone";
 
 const CHIP_NAME: Readonly<Record<Chip, string>> = { all: "All", issues: "Issues", flags: "Flags", notes: "Notes" };
 const CHIP_TIP: Readonly<Record<Chip, string>> = { all: "Everything found here", issues: "Overflow, clipping, overlaps and bleeds", flags: "Theme flags and empty states", notes: "The owner's notes (notes.json)" };
-const KIND_NAME: Readonly<Record<FindingKind, string>> = { overflow: "Issue", bleed: "Bleed", flag: "Theme flag", empty: "Empty state", note: "Note" };
+const KIND_NAME: Readonly<Record<FindingKind, string>> = { overflow: "Issue", bleed: "Bleed", flag: "Theme flag", empty: "Empty state", note: "Note", unsettled: "Read unsettled" };
 
 /** What the list does with notes: each card's actions, the one being edited in place, and the All widgets list. */
 export interface NoteHandlers {

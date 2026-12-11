@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// The overflow runner: drives the Widget QA page (`?widget-qa`, a scratch server on seeded demo data with
-// DASHBOARD_DEBUG=1) at 1x1, 2x2, 4x2 and 4x4, mounts every widget (`window.__qaMountAll`), reads the probe
-// (`window.__qaOverflow`, src/widgets/widget-qa/probe.ts) and records, per widget and span, the card and body rects,
-// the descendant count, the text and the issues. Two runs diff (diffRuns): a new issue, or any other change at a span
-// that is not roomy (4x4 is), fails. Needs `npm run build` and the debug ips-server first (the `overflow` check does both).
+// The overflow runner: drives Widget QA (`?qa`, a scratch server on seeded demo data with DASHBOARD_DEBUG=1) on a pinned Panel of
+// 110 px cells and a gap of 8 (`QA_PANEL`), puts each widget on the stage at 1x1, 2x2, 4x2 and 4x4 (`window.__qa2.set`, then `ready`),
+// reads the probe's findings (`window.__qa2.findings`, src/qa/engine/probe.ts) and records, per widget and span, the card and body
+// rects, the descendant count, the text and the issues. Two runs diff (diffRuns): a new issue, or any other change at a span that is
+// not roomy (4x4 is), fails. Needs `npm run build` and the debug ips-server first (the `overflow` check does both).
 //   node tools/qa/overflow.mjs                          run and print the issue count, exit 0
 //   node tools/qa/overflow.mjs --save <file>            also write the run to <file> (how a baseline is refreshed)
 //   node tools/qa/overflow.mjs --baseline <file>        diff against <file>; exit 1 on a failing change
-//   --module a,b   only those widgets (ids, legacy ones too)      --spans 1x1,2x2   other spans
+//   --module a,b   only those widgets (ids)      --spans 1x1,2x2   other spans
 //   --same-boxes a,b   also run with each surface (`surface=a`) and fail where a card or body rect differs from the default
 //                      run: a theme's card paints but never moves or resizes anything (G2)
 // No theme pack ships with the app, so this runs under Classic only: the per-pack runs (--looks, and their markup baseline) went with
@@ -18,8 +18,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "@playwright/test";
+import { WIDGET_MERGES } from "../../src/lib/settings-migrate.v19.ts";
 import { diffRuns } from "./overflow-diff.mjs";
-import { mountAll, openQaPage, startQa } from "./qa-page.mjs";
+import { issueOf, listedWidgets, openQaPage, QA_PANEL, qaReady, qaUrl, showWidget, startQa } from "./qa-page.mjs";
 
 const VALUED = new Set(["--save", "--baseline", "--module", "--spans", "--same-boxes"]);
 const args = {};
@@ -33,20 +34,20 @@ for (let i = 0; i < argv.length; i++) {
 }
 const spans = args.spans ?? "1x1,2x2,4x2,4x4";
 
-/** Runs in the page: one record per widget frame, keyed `<module>@<span>`. */
+/** Runs in the page: one record per frame on the stage now (one widget's spans), keyed `<widget>@<span>`. */
 async function collect() {
   // A pack's motion is on the clock of the page: its boot staggers the cards in for over a second, and a glitch, a scramble, a
   // flicker, a sweep, a tear or a list row's slide runs now and then. A frame read mid-run carries the run (its attribute, its
   // timing, its shift), so the read waits for a frame where none is going (motion-runtime.ts, motion-list.ts), 10 s at most.
   const RUNNING = "[data-mo-boot], [data-mo-boot-line], [data-mo-glitch], [data-mo-on], [data-mo-mark], [data-mo-flicker], [data-mo-sweep], [data-mo-torn], [data-mo-row-in], [data-mo-row-move], [data-mo-row-hi]";
   for (const until = performance.now() + 10_000; document.querySelector(RUNNING) && performance.now() < until; ) await new Promise((r) => requestAnimationFrame(r));
-  const report = window.__qaOverflow();
-  // the page's widget frames, then a screen's zones: the order `__qaOverflow` reports them in
-  const figs = [...document.querySelectorAll("figure[data-qa-module]"), ...document.querySelectorAll("figure[data-qa-zone]")];
+  const qa = window.__qa2;
+  const found = qa.findings().filter((f) => f.kind === "overflow" || f.kind === "bleed");
+  const unsettled = qa.findings().filter((f) => f.kind === "unsettled");
   const round = (v) => Math.round(v * 100) / 100;
   const frames = {};
-  report.forEach((r, i) => {
-    const box = figs[i].querySelector("[data-qa-box]");
+  for (const f of qa.frames()) {
+    const box = document.querySelector(`[data-qa2-box="${CSS.escape(f.key)}"]`);
     const rect = (el) => {
       if (!el) return null;
       const a = el.getBoundingClientRect();
@@ -54,17 +55,40 @@ async function collect() {
       return [a.left - o.left, a.top - o.top, a.width, a.height].map(round);
     };
     const card = box.querySelector("[data-wp-tier]");
-    frames[`${r.module}@${r.span}`] = {
-      span: r.span,
-      issues: r.issues.map((x) => `${x.kind}|${x.selector}|${x.dx}|${x.dy}`),
+    frames[f.key] = {
+      unsettled: unsettled.find((x) => x.frameKey === f.key)?.detail,
+      span: f.span,
+      issues: found.filter((x) => x.frameKey === f.key),
       card: rect(card),
       body: rect(box.querySelector("[data-wp-body]")),
       n: box.querySelectorAll("*").length,
       text: box.textContent.replace(/\s+/g, " ").trim(),
       view: card?.getAttribute("data-wp-view") ?? null,
     };
-  });
+  }
   return frames;
+}
+
+/** A merge's view's minimum size (its survivor's catalog entry, `src/widgets/<id>/meta.ts`), else the survivor's. */
+async function viewMin(merge) {
+  const folder = merge.to.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
+  const { meta } = await import(`../../src/widgets/${folder}/meta.ts`);
+  return meta.views?.find((v) => v.id === merge.view)?.minSize ?? meta.minSize ?? [1, 1];
+}
+
+/** A finding as the baseline writes an issue: `<kind>|<selector>|<dx>|<dy>`. */
+const issueText = (finding) => {
+  const i = issueOf(finding);
+  return `${i.kind}|${i.selector}|${i.dx}|${i.dy}`;
+};
+
+/**
+ * A collected frame as the baseline keeps it. A frame the page read before it settled (a face still loading, a pack's motion still
+ * running past the runner's caps) would show as an unexplained rect or text change: fail on it, saying why, rather than diff it.
+ */
+function record(key, { unsettled, ...f }, surface) {
+  if (unsettled) throw new Error(`overflow: ${key} read before it settled (${unsettled})${surface ? ` (surface ${surface})` : ""}`);
+  return { ...f, issues: f.issues.map(issueText) };
 }
 
 const scratch = await startQa();
@@ -74,15 +98,30 @@ const withSurface = {};
 try {
   // A fixed clock and zone, and off-site images answered here: the text is the same on every run and machine.
   const newQaPage = () => openQaPage(browser, { base: scratch.base, viewport: { width: 1800, height: 1000 }, clock: "2026-01-15T12:00:00Z", stubImages: true });
-  const module = args.module ? `&module=${args.module}` : "";
   const run = async (page, surface) => {
-    await page.goto(`${scratch.base}/?widget-qa${module}&spans=${spans}&eager=1${surface ? `&surface=${surface}` : ""}`);
+    await page.goto(qaUrl(scratch.base, { panel: QA_PANEL, spans, ...(args.module ? { module: args.module } : {}), ...(surface ? { surface } : {}) }));
     // A page that never settled would be read half-built (ledger L50): fail rather than diff it.
-    if (!(await mountAll(page, { needs: ["__qaMountAll", "__qaOverflow"], timeout: 30_000 }))) throw new Error(`overflow: the Widget QA page did not settle${surface ? ` (surface ${surface})` : ""}`);
-    // A name the page does not know falls back to the default card, which would pass for the right one.
-    if (surface && !(await page.evaluate((name) => !!document.querySelector(`[data-wp-tier][data-mat="${name}"]`), surface))) throw new Error(`overflow: no card drew the surface ${surface}`);
-    const found = await page.evaluate(collect);
-    return found;
+    if (!(await qaReady(page))) throw new Error(`overflow: Widget QA did not load${surface ? ` (surface ${surface})` : ""}`);
+    const frames = {};
+    for (const widget of await listedWidgets(page)) {
+      if (!(await showWidget(page, widget))) throw new Error(`overflow: ${widget}'s frames did not settle${surface ? ` (surface ${surface})` : ""}`);
+      // A name the page does not know falls back to the default card, which would pass for the right one.
+      if (surface && !(await page.evaluate((name) => !!document.querySelector(`[data-wp-tier][data-mat="${name}"]`), surface))) throw new Error(`overflow: no card drew the surface ${surface}`);
+      for (const [key, f] of Object.entries(await page.evaluate(collect))) frames[key] = record(key, f, surface);
+    }
+    // a widget that merged into another (config v19) draws as its placement migrates: the survivor in its view, under the old id's keys
+    // (none under its view's minimum, as the old widget had it)
+    for (const m of WIDGET_MERGES.filter((m) => !args.module || args.module.split(",").includes(m.from))) {
+      const [minCols, minRows] = await viewMin(m);
+      const fit = spans.split(",").filter((s) => {
+        const [c, r] = s.split("x").map(Number);
+        return c >= minCols && r >= minRows;
+      });
+      await page.goto(qaUrl(scratch.base, { panel: QA_PANEL, spans: fit.join(","), module: m.to, w: m.to, settings: JSON.stringify({ ...m.settings({}), ...(surface ? { surface } : {}) }) }));
+      if (!(await qaReady(page))) throw new Error(`overflow: ${m.from}'s frames (${m.to}, view ${m.view}) did not settle${surface ? ` (surface ${surface})` : ""}`);
+      for (const [key, f] of Object.entries(await page.evaluate(collect))) frames[key.replace(`${m.to}@`, `${m.from}@`)] = record(key, f, surface);
+    }
+    return frames;
   };
   // Each run is its own page load with the same fixed clock, so they go side by side: a page per eight cores, up to
   // four (one on a 4 vCPU CI runner, where they ran one after another before).

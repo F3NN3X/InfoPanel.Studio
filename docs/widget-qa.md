@@ -4,8 +4,7 @@ Widget QA draws a widget, or a whole screen, through the kiosk's own renderer an
 widgets, widget packs and themes, and for the coding agent that helps them. It shows what overflows, overlaps, is cut off, is empty or
 doesn't follow the theme, and it keeps a list of notes about what to fix.
 
-The page is in debug mode only for now: turn it on in Settings > Diagnostics. The older `?widget-qa` page still exists and is being
-replaced by this one.
+The page is in debug mode only for now: turn it on in Settings > Diagnostics.
 
 ## Open it
 

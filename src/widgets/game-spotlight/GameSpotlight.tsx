@@ -41,7 +41,7 @@ export interface GameSpotlightProps extends ShellProps {
 }
 
 /**
- * The smallest content box (px) each layout fits without overflow, measured with `?widget-qa` across the
+ * The smallest content box (px) each layout fits without overflow, measured with Widget QA across the
  * skins: the hero drops its stats below 150px and fits from 110px high (its pills need ~250px wide in the padded skins); the
  * combo's music card and the poster's stats need more height; the ticker's pills need width.
  */

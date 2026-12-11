@@ -9,7 +9,7 @@ import { expect, test } from "./fixtures";
 // debug mode only (ips-server's gate), so this runs on its own scratch server with DASHBOARD_DEBUG=1.
 
 const MY_DEFAULT = "1920x550/12x12/4,4";
-// a known finding on MyDefault page 1 (tests/e2e/widget-qa-screen.spec.ts allowlists it): the track row is cut at 475x87
+// a known finding on MyDefault page 1 (tests/e2e/qa-screen.spec.ts allowlists it): the track row is cut at 475x87
 const NOW_PLAYING = "NowPlaying@zone:NowPlaying-mv6n6z2q-368";
 
 let qa: Scratch;

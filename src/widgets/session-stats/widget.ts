@@ -32,5 +32,5 @@ export default defineWidget({
         : { view: oneOf(s.view, ["stats"]), sensors: splitKeys(s.sensors).slice(0, MAX_SENSORS), above: numberOf(s.above) },
   },
   // Migrations and sample stay central (the default): config v19 (settings-migrate.v19.ts) made every Threshold Timeline
-  // placement this widget's lanes view; the sample is src/widgets/__fixtures__/snapshot.json, with no widget-qa demo settings.
+  // placement this widget's lanes view; the sample is src/widgets/__fixtures__/snapshot.json, with no Widget QA demo settings.
 });
