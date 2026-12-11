@@ -712,25 +712,20 @@ fn debug_tools_off() -> Response<Body> {
     http::text(404, "Turn on debug mode in Settings > Diagnostics, restart the server, and reload to use this page.")
 }
 
-/// Whether the request is for the Widget QA page: `/widget-qa`, or `?widget-qa` on any path (`/`, `/index.html`, a fallback path),
-/// because the client mounts the page from the query wherever the server's index.html answers.
-fn is_widget_qa(path: &str, search: &str) -> bool {
-    path == "/widget-qa" || url::form_urlencoded::parse(search.trim_start_matches('?').as_bytes()).any(|(key, _)| key == "widget-qa")
+/// Whether the request is for Widget QA: `?qa` on any path (the client mounts it from the query alone), or its old address,
+/// `/widget-qa` and `?widget-qa`, which the client redirects to `?qa`. A debug tool until it is polished for widget authors; the pack
+/// render check's frame is never it.
+fn is_qa(path: &str, search: &str) -> bool {
+    path == "/widget-qa"
+        || url::form_urlencoded::parse(search.trim_start_matches('?').as_bytes()).any(|(key, _)| key == "qa" || key == "widget-qa")
 }
 
-/// Whether the request is for Widget QA v2: `?qa` on any path, mounted from the query as `?widget-qa` is. A debug tool until it is
-/// polished for widget authors; the pack render check's frame is never it.
-fn is_qa(search: &str) -> bool {
-    url::form_urlencoded::parse(search.trim_start_matches('?').as_bytes()).any(|(key, _)| key == "qa")
-}
-
-/// Whether the request is for the pack render check's page: `?pack-check` on any path (the client mounts it from the query alone), and
-/// `?widget-qa&pack-check`, its old address, until the old Widget QA page goes.
+/// Whether the request is for the pack render check's page: `?pack-check` on any path (the client mounts it from the query alone).
 fn is_pack_check(search: &str) -> bool {
     url::form_urlencoded::parse(search.trim_start_matches('?').as_bytes()).any(|(key, _)| key == "pack-check")
 }
 
-/// Whether the request is the one way a build without debug mode opens the render check's page (or the old Widget QA page): the
+/// Whether the request is the one way a build without debug mode opens the render check's page: the
 /// studio's hidden iframe for a user pack's render check (`?pack-check`), asked for by a page of this origin. A page opened any other
 /// way, a kiosk's among them, gets the same refusal as a debug tool. A browser sends these headers only to localhost or https, and
 /// the check fails closed elsewhere.
@@ -798,7 +793,7 @@ async fn route(app: &App, mut req: Req) -> Result<Response<Body>, String> {
         p if is_family(p, "/api/infopanel/installed") => infopanel_local::handle(app, &req).map_err(io),
         p if p.starts_with("/api/") => Ok(http::empty(404)),
         // The debug tools, served in debug mode only: the InfoPanel lab (dist/lab/, a separate build) and Widget QA
-        // (a page of the app, at /widget-qa or with ?widget-qa or ?qa on any path: the client mounts it from the query alone). The pack
+        // (a page of the app, with ?qa on any path, or its old address /widget-qa or ?widget-qa: the client mounts it from the query alone). The pack
         // render check's page (?pack-check) is served as one, and to the studio's frame for it when packs are on.
         p if p == "/lab" || p.starts_with("/lab/") => {
             if !app.cfg.debug {
@@ -813,9 +808,7 @@ async fn route(app: &App, mut req: Req) -> Result<Response<Body>, String> {
             static_files::serve(&app.cfg.dist, &req)
         }
         p if !app.cfg.debug
-            && (is_qa(&req.search)
-                || ((is_widget_qa(p, &req.search) || is_pack_check(&req.search))
-                    && !(app.packs.enabled() && is_pack_check_frame(&req)))) =>
+            && (is_qa(p, &req.search) || (is_pack_check(&req.search) && !(app.packs.enabled() && is_pack_check_frame(&req)))) =>
         {
             Ok(debug_tools_off())
         }

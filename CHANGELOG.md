@@ -6,6 +6,13 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ## [Unreleased]
 
+### Changed
+
+- **Widget QA v2 at `?qa` replaces `?widget-qa`.** For contributors. The page draws a widget on a Panel at its real cell sizes, on a
+  Screen's page or at a dragged size, and keeps its findings, notes and Check all in one inspector. `?widget-qa` (and `/widget-qa`) now
+  redirects to `?qa`, keeping `w`, `look` and `data`, so old links still open; the server gates it as it gates `?qa`. See
+  docs/widget-qa.md.
+
 ## [1.4.0-beta.5] - 2026-12-10
 
 ### Added

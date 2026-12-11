@@ -803,8 +803,9 @@ async fn the_render_checks_page_opens_for_a_frame_of_this_origin_and_nothing_els
     assert_eq!(page.text(), "<p>index</p>");
     assert!(page.header("content-security-policy").unwrap().contains("frame-ancestors 'self'"));
     let refused = |reply: &Reply| reply.status == 404 && reply.text().contains("Turn on debug mode");
-    // the render check's page, and its old address until the old Widget QA page goes: each refused to anything but its frame
-    for url in ["/?pack-check=1", "/?widget-qa&pack-check=1"] {
+    // the render check's page: refused to anything but its frame
+    {
+        let url = "/?pack-check=1";
         assert!(!refused(&send(s.port, "GET", url, &FRAME, "").await), "{url} as a frame");
         assert!(refused(&get(s.port, url).await), "{url}: no fetch metadata");
         assert!(
@@ -824,7 +825,9 @@ async fn the_render_checks_page_opens_for_a_frame_of_this_origin_and_nothing_els
             "{url}: a frame of a sibling site"
         );
     }
-    assert!(refused(&send(s.port, "GET", "/?widget-qa", &FRAME, "").await), "Widget QA itself stays a debug tool");
+    assert!(refused(&send(s.port, "GET", "/?widget-qa", &FRAME, "").await), "Widget QA's old address stays a debug tool");
+    // `?widget-qa&pack-check` was the render check's old address; it now redirects to Widget QA, so the frame gets the debug gate
+    assert!(refused(&send(s.port, "GET", "/?widget-qa&pack-check=1", &FRAME, "").await), "the old render check address is Widget QA's");
     assert!(refused(&send(s.port, "GET", "/widget-qa", &FRAME, "").await));
     // never Widget QA v2's
     assert!(refused(&send(s.port, "GET", "/?qa&pack-check=1", &FRAME, "").await), "Widget QA v2 is not the render check's page");
@@ -832,8 +835,8 @@ async fn the_render_checks_page_opens_for_a_frame_of_this_origin_and_nothing_els
     for (path, check) in [
         ("/index.html?widget-qa", false),
         ("/x?widget-qa", false),
-        ("/index.html?widget-qa&pack-check=1", true),
-        ("/x?%77idget-qa&pack-check=1", true),
+        ("/index.html?widget-qa&pack-check=1", false),
+        ("/x?%77idget-qa&pack-check=1", false),
         ("/index.html?pack-check=1", true),
         ("/x?pack%2Dcheck=1", true),
     ] {
