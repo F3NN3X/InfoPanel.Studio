@@ -74,15 +74,43 @@ interface ContextBarProps {
   /** Everything the page holds now (`__qa2.findings()`). */
   total: number;
   onCopy: () => Promise<boolean>;
+  /** Copies everything the page holds, by widget; unset while it holds no more than what is shown. */
+  onCopyAll?: () => Promise<boolean>;
   /** Opens Send to Claude. */
   onSend: () => void;
   /** The page's ⋯ menu (`NotesMenu`). */
   menu: ReactNode;
 }
 
-/** The context bar: the Panel, Look and data every canvas draws with, Check all, Copy for Claude, Send to Claude and the page's menu. */
-export function ContextBar(p: ContextBarProps) {
+interface CopyButtonProps {
+  label: string;
+  title: string;
+  onCopy: () => Promise<boolean>;
+  "data-qa2-copy-all"?: string;
+}
+
+/** A copy button that says Copied or Copy failed for a moment after. */
+function CopyButton({ label, onCopy, ...rest }: CopyButtonProps) {
   const [copied, setCopied] = useState<boolean>();
+  return (
+    <Button
+      small
+      icon={copied ? <Check /> : <Copy />}
+      {...rest}
+      onClick={() =>
+        void onCopy().then((ok) => {
+          setCopied(ok);
+          setTimeout(() => setCopied(undefined), 1500);
+        })
+      }
+    >
+      {copied === undefined ? label : copied ? "Copied" : "Copy failed"}
+    </Button>
+  );
+}
+
+/** The context bar: the Panel, Look and data every canvas draws with, Check all, Copy for Claude, Copy all, Send to Claude and the page's menu. */
+export function ContextBar(p: ContextBarProps) {
   const pct = p.job?.total ? Math.round((p.job.done / p.job.total) * 100) : 0;
   return (
     <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ui-subtle bg-ui-chrome px-4 py-2">
@@ -138,19 +166,8 @@ export function ContextBar(p: ContextBarProps) {
           `Check ${p.listed} listed`
         )}
       </Button>
-      <Button
-        small
-        icon={copied ? <Check /> : <Copy />}
-        title="Copy what this page shows as text for Claude"
-        onClick={() =>
-          void p.onCopy().then((ok) => {
-            setCopied(ok);
-            setTimeout(() => setCopied(undefined), 1500);
-          })
-        }
-      >
-        {copied === undefined ? "Copy for Claude" : copied ? "Copied" : "Copy failed"}
-      </Button>
+      <CopyButton label="Copy for Claude" title="Copy what this page shows as text for Claude" onCopy={p.onCopy} />
+      {p.onCopyAll && <CopyButton label="Copy all" title="Copy every finding the page holds (Check all's results and the notes), by widget, as text for Claude" data-qa2-copy-all="" onCopy={p.onCopyAll} />}
       <Button small icon={<Send />} data-qa2-send-open="" title="Send what this page shows to Claude, with a message (Shift+C)" onClick={p.onSend}>
         Send to Claude
       </Button>

@@ -15,7 +15,7 @@ import { adoptionOptions } from "@/qa/look/adoption";
 import { QaScreen, qaLookIds, registerQaPacks, useQaTheme, wornBackground } from "@/qa/look/theme";
 import { patchOf } from "./api";
 import { settleProposal, type Proposal } from "./channel";
-import { claudeText, contextText, copyText, frameList, reproCommand, type ClaudeContext, type ReproState } from "./claude";
+import { claudeAllText, claudeText, contextText, copyText, frameList, reproCommand, type ClaudeContext, type ReproState } from "./claude";
 import { LiveStrip, SendToClaude } from "./ClaudeChannel";
 import { ContextBar } from "./ContextBar";
 import { byWidget, listStatus, scopeFindings, scopeNotes } from "./filters";
@@ -210,6 +210,20 @@ export default function QaPage() {
   const claudeContext = (): ClaudeContext => ({ scope: url.canvas === "screen" ? `${layoutName} page ${plan?.screen?.page ?? url.page}` : (mod?.id ?? ""), canvas: url.canvas, panel: panel ?? DEFAULT_PANEL, look: url.look, data: url.data, frames, findings, href: window.location.href, files: url.canvas === "screen" || !mod ? undefined : WIDGET_FILES[mod.id] });
   const reproState = (): ReproState => ({ canvas: url.canvas, widget: mod?.id ?? "", layout, page: plan?.screen?.page ?? url.page, panel: panel ?? DEFAULT_PANEL, look: url.look, variant: url.variant, data: url.data, spans: url.spans, free: url.canvas === "free" ? free : undefined });
   const copy = () => copyText(claudeText(claudeContext()));
+  const heldNow = held();
+  const copyAll = () =>
+    copyText(
+      claudeAllText({
+        panel: panel ?? DEFAULT_PANEL,
+        look: url.look,
+        data: url.data,
+        // a frame both checked and shown is one frame (twice, its label would read "1x1 #2")
+        frames: [...new Map([...checks.store.get().values()].map((c) => c.frame).concat(frames).map((f) => [f.key, f])).values()],
+        findings: held(),
+        href: (w) => `${window.location.origin}${hrefOf({ ...url, w, canvas: w === SURFACES_ID ? "surfaces" : "sizes", sel: "" })}`,
+        files: (w) => WIDGET_FILES[w],
+      }),
+    );
   const [sending, setSending] = useState(false);
 
   // notes: a store writes the edit; read-only copies the JSON to paste into notes.json
@@ -429,7 +443,7 @@ export default function QaPage() {
     <QaScreen theme={worn} fx="" script>
       <div data-qa2="" data-qa2-relay={claude.status === "on" ? (claude.live ? "open" : "closed") : claude.status} className="relative grid h-screen grid-rows-[auto_minmax(0,1fr)_auto] bg-ui-app font-ui text-ui-1" style={chrome}>
         <div>
-          <ContextBar panel={panel ?? DEFAULT_PANEL} screens={screens} onPanel={(p) => set({ panel: p })} look={url.look} variant={url.variant} looks={qaLookIds()} variants={worn.variants} noLook={url.canvas === "screen" ? "Own" : "None"} onLook={(look, variant) => set({ look, variant })} data={url.data} onData={(data) => set({ data })} lookMissing={worn.missing ? url.look : ""} job={checks.job} ready={ready} listed={query.trim() ? listed.length : undefined} onCheckAll={toggleCheckAll} total={held().length} onCopy={copy} onSend={() => setSending(true)} menu={<NotesMenu kind={notesKind} onExport={exportNotes} onImport={notesKind === "app" ? (f) => void importNotes(f) : undefined} />} />
+          <ContextBar panel={panel ?? DEFAULT_PANEL} screens={screens} onPanel={(p) => set({ panel: p })} look={url.look} variant={url.variant} looks={qaLookIds()} variants={worn.variants} noLook={url.canvas === "screen" ? "Own" : "None"} onLook={(look, variant) => set({ look, variant })} data={url.data} onData={(data) => set({ data })} lookMissing={worn.missing ? url.look : ""} job={checks.job} ready={ready} listed={query.trim() ? listed.length : undefined} onCheckAll={toggleCheckAll} total={heldNow.length} onCopy={copy} onCopyAll={heldNow.length > findings.length ? copyAll : undefined} onSend={() => setSending(true)} menu={<NotesMenu kind={notesKind} onExport={exportNotes} onImport={notesKind === "app" ? (f) => void importNotes(f) : undefined} />} />
           <LiveStrip activity={claude.activity} lastCall={claude.lastCall} proposals={claude.proposals} onProposal={(p) => set(noteRowPatch({ widget: p.noteKey.widget, key: p.noteKey.span }, url.canvas))} onReject={(p) => void settle(p, "reject")} />
         </div>
         {sending && <SendToClaude context={contextText(claudeContext(), reproCommand(reproState()))} channel={claude.status} onClose={() => setSending(false)} />}

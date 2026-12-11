@@ -31,19 +31,52 @@ function findingLine(f: Finding, frames: ReadonlyMap<string, Frame>, labels: Rea
   return `- ${KIND[f.kind]} · ${where}: ${text}${f.detail ? ` — ${f.detail}` : ""}${f.evidence && f.kind !== "note" ? `  [${f.evidence}]` : ""}${f.at ? ` · seen at ${f.at}` : ""}${f.status === "fixed" ? " (fixed)" : ""}`;
 }
 
+const setup = (c: Pick<ClaudeContext, "panel" | "look" | "data">) => {
+  const cell = cellPx(c.panel);
+  return `panel ${formatPanel(c.panel)}, cell ${Math.round(cell.w)}×${Math.round(cell.h)}, look ${c.look || "none"}, ${c.data}`;
+};
+
+/** The counts line: issues, flags, empty, open notes and frames read before they settled. */
+function counts(findings: readonly Finding[]): string {
+  const s = summarize(findings);
+  return `${s.byKind.overflow + s.byKind.bleed} issues · ${s.byKind.flag} flags · ${s.byKind.empty} empty · ${s.byKind.note} open notes${s.byKind.unsettled ? ` · ${s.byKind.unsettled} read before settled` : ""}`;
+}
+
+const filesLine = (files: ClaudeContext["files"]) => (files ? [`Files: src/widgets/${files.folder}/: ${files.files.join(", ")}`] : []);
+
 /** The page as it is, as text for Claude: the context, the counts, each finding, the address and the widget's files. */
 export function claudeText(c: ClaudeContext): string {
-  const cell = cellPx(c.panel);
-  const s = summarize(c.findings);
   const frames = new Map(c.frames.map((f) => [f.key, f]));
   const labels = frameLabels(c.frames);
   return [
-    `Widget QA · ${c.scope} · ${CANVAS[c.canvas]} (panel ${formatPanel(c.panel)}, cell ${Math.round(cell.w)}×${Math.round(cell.h)}, look ${c.look || "none"}, ${c.data})`,
-    `${s.byKind.overflow + s.byKind.bleed} issues · ${s.byKind.flag} flags · ${s.byKind.empty} empty · ${s.byKind.note} open notes${s.byKind.unsettled ? ` · ${s.byKind.unsettled} read before settled` : ""}`,
+    `Widget QA · ${c.scope} · ${CANVAS[c.canvas]} (${setup(c)})`,
+    counts(c.findings),
     ...c.findings.map((f) => findingLine(f, frames, labels)),
     `Open: ${c.href}`,
-    ...(c.files ? [`Files: src/widgets/${c.files.folder}/: ${c.files.files.join(", ")}`] : []),
+    ...filesLine(c.files),
   ].join("\n");
+}
+
+/** Everything the page holds (a Check all's results and the notes), for Copy all. */
+export interface ClaudeAllContext extends Pick<ClaudeContext, "panel" | "look" | "data"> {
+  /** Every frame the findings are on: the checked ones and those shown. */
+  frames: readonly Frame[];
+  findings: readonly Finding[];
+  /** The address that opens a widget's Sizes. */
+  href: (widget: string) => string;
+  files: (widget: string) => ClaudeContext["files"];
+}
+
+/** Every finding the page holds as text for Claude: the totals, then a section per widget with findings, each with its address and files. */
+export function claudeAllText(c: ClaudeAllContext): string {
+  const byWidget = new Map<string, Finding[]>();
+  for (const f of c.findings) byWidget.set(f.widget, [...(byWidget.get(f.widget) ?? []), f]);
+  const frames = new Map(c.frames.map((f) => [f.key, f]));
+  const sections = [...byWidget].map(([widget, found]) => {
+    const labels = frameLabels(c.frames.filter((f) => f.widget === widget));
+    return [`## ${widget} · ${counts(found)}`, ...found.map((f) => findingLine(f, frames, labels)), `Open: ${c.href(widget)}`, ...filesLine(c.files(widget))].join("\n");
+  });
+  return [`Widget QA · all checked widgets (${setup(c)})\n${counts(c.findings)} · ${byWidget.size} widgets with findings`, ...sections].join("\n\n");
 }
 
 /** What the repro command draws: the page's state, its Panel, and the widget (Sizes, Free) or the layout and page (Screen); Surfaces: none (`undefined`). */

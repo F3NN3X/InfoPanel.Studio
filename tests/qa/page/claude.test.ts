@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parsePanel, planSizes, type Finding, type Frame } from "@/qa/engine";
-import { claudeText, contextText, frameList, reproCommand, type ReproState } from "@/qa/page/claude";
+import { claudeAllText, claudeText, contextText, frameList, reproCommand, type ReproState } from "@/qa/page/claude";
 
 describe("qa page copy for Claude", () => {
   it("says the context, the counts, each finding where it is, the address and the files", () => {
@@ -18,6 +18,31 @@ describe("qa page copy for Claude", () => {
       '- Note · 2x1 (315×42 px): "Room for a sparkline." (fixed)',
       "Open: http://x/?qa&w=CodingAgents",
       "Files: src/widgets/coding-agents/: widget.ts, meta.ts",
+    ]);
+  });
+
+  it("copies every finding held, a section per widget with its counts, address and files", () => {
+    const panel = parsePanel("1920x550/12x12/4,4")!;
+    const frames = [...planSizes({ id: "CodingAgents" }, panel, [[1, 1], [2, 1]]), ...planSizes({ id: "Clock" }, panel, [[1, 1]])];
+    const findings: Finding[] = [
+      { id: "a", kind: "overflow", severity: "error", widget: "CodingAgents", frameKey: "CodingAgents@1x1", title: "Content clipped by 0×9 px" },
+      { id: "b", kind: "overflow", severity: "error", widget: "Clock", frameKey: "Clock@1x1", title: "Content clipped by 2×0 px" },
+      { id: "c", kind: "overflow", severity: "error", widget: "CodingAgents", frameKey: "CodingAgents@2x1", title: "Content clipped by 0×9 px" },
+    ];
+    const text = claudeAllText({ panel, look: "", data: "fixtures", frames, findings, href: (w) => `http://x/?qa&w=${w}`, files: (w) => (w === "Clock" ? { folder: "clock", files: ["widget.ts"] } : undefined) });
+    expect(text.split("\n")).toEqual([
+      "Widget QA · all checked widgets (panel 1920x550/12x12/4,4, cell 156×42, look none, fixtures)",
+      "3 issues · 0 flags · 0 empty · 0 open notes · 2 widgets with findings",
+      "",
+      "## CodingAgents · 2 issues · 0 flags · 0 empty · 0 open notes",
+      "- Issue · 1x1 (156×42 px): Content clipped by 0×9 px",
+      "- Issue · 2x1 (315×42 px): Content clipped by 0×9 px",
+      "Open: http://x/?qa&w=CodingAgents",
+      "",
+      "## Clock · 1 issues · 0 flags · 0 empty · 0 open notes",
+      "- Issue · 1x1 (156×42 px): Content clipped by 2×0 px",
+      "Open: http://x/?qa&w=Clock",
+      "Files: src/widgets/clock/: widget.ts",
     ]);
   });
 
