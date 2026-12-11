@@ -44,11 +44,12 @@ export async function openSettings(page?: string): Promise<void> {
 }
 
 /**
- * Opens Widget QA (`/?qa`) on this server. The desktop app's studio window opens no other page, so it hands the address to the
- * system browser; a browser opens a tab, reused by name.
+ * Opens Widget QA (`/?qa`) on this server, scoped to a widget (`w`) or a worn Look (`look`) when given. The desktop app's studio window
+ * opens no other page, so it hands the address to the system browser; a browser opens a tab, reused by name.
  */
-export function openQa(): void {
-  const w = window.open(new URL("/?qa", window.location.origin).href, "infopanel-qa");
+export function openQa(scope: { w?: string; look?: string } = {}): void {
+  const query = (Object.entries(scope) as [string, string | undefined][]).filter(([, v]) => v).map(([k, v]) => `&${k}=${encodeURIComponent(v!).replace(/%2F/gi, "/")}`);
+  const w = window.open(new URL(`/?qa${query.join("")}`, window.location.origin).href, "infopanel-qa");
   if (w) w.opener = null;
 }
 

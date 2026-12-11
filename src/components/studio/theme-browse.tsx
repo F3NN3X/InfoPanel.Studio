@@ -3,6 +3,7 @@ import { ChevronRight, Eye, RotateCcw, Search, TriangleAlert } from "lucide-reac
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import type { AppearancePreset } from "@/lib/appearance-presets";
+import { openQa } from "@/lib/desktop";
 import { onRovingKeyDown } from "@/lib/roving";
 import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/lib/utils";
@@ -12,6 +13,7 @@ import type { Look } from "@/looks/look";
 import { CARD_W, FOCUS, ThemeCard } from "./look-card";
 import { GALLERY_IDS, galleryLooks, lookName, lookPreset } from "./look-gallery-model";
 import { LookThumb } from "./look-thumb";
+import { useQaServed } from "./qa-served";
 import { BROWSE_FILTERS, browseCounts, browseGroups, browseItems, TAG_FILTERS, type BrowseFilter, type BrowseItem } from "./theme-browse-model";
 import { ThemeNameInput } from "./theme-name-input";
 import { bringsRows, kindText } from "./theme-pack-model";
@@ -104,6 +106,7 @@ function Detail({ item, look, applied, warnings, trust, p }: DetailProps) {
   const shownLook = look ?? pack?.look;
   const [renaming, setRenaming] = useState(false);
   const saved = item.kind === "saved";
+  const qaServed = useQaServed();
   useEffect(() => setRenaming(false), [item.id]);
   return (
     <aside aria-label="Theme detail" className="flex w-95 shrink-0 flex-col gap-4 overflow-y-auto border-l border-ui-subtle bg-ui-chrome p-5 max-sm:w-full max-sm:border-l-0 max-sm:border-t">
@@ -144,6 +147,9 @@ function Detail({ item, look, applied, warnings, trust, p }: DetailProps) {
             Duplicate
           </Button>
         </div>
+        {qaServed && item.lookId && (
+          <Button onClick={() => openQa({ look: item.lookId })}>Check in Widget QA</Button>
+        )}
         {saved && (
           <div className="flex gap-2">
             <Button className="flex-1" onClick={() => setRenaming(true)}>

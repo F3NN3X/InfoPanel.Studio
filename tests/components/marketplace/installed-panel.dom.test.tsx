@@ -2,6 +2,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InstalledPanel } from "@/components/marketplace/installed-panel";
+import { QaServedContext } from "@/components/studio/qa-served";
 import { refreshPackages } from "@/widgets/scripted/packages";
 
 const THEME = { id: "theme.alice.night", kind: "theme", title: "Night", version: "1.0.0", origin: "import", grants: ["permission:fonts"], trust: { state: "verified", signer: "themely", reason: null }, manifest: {} };
@@ -50,5 +51,24 @@ describe("the Installed section", () => {
     expect(calls.filter((c) => c.url === "/api/packages" && c.method === "POST")).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Install" }));
     await waitFor(() => expect(calls.some((c) => c.url === "/api/packages" && c.method === "POST")).toBe(true));
+  });
+
+  it("offers Check in Widget QA on a theme package in debug mode only, opening ?qa on its Look", async () => {
+    server();
+    await refreshPackages();
+    const open = vi.fn(() => null);
+    vi.stubGlobal("open", open);
+    const { unmount } = render(<InstalledPanel onAdd={vi.fn()} toast={vi.fn()} />);
+    await screen.findByText("From Themely, reviewed");
+    expect(screen.queryByRole("button", { name: "Check in Widget QA" })).toBeNull();
+    unmount();
+    render(
+      <QaServedContext value={true}>
+        <InstalledPanel onAdd={vi.fn()} toast={vi.fn()} />
+      </QaServedContext>,
+    );
+    // Night runs; Old is pulled, so only one package offers it
+    fireEvent.click(await screen.findByRole("button", { name: "Check in Widget QA" }));
+    expect(open).toHaveBeenCalledWith(`${window.location.origin}/?qa&look=theme.alice.night`, "infopanel-qa");
   });
 });
