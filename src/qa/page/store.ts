@@ -18,6 +18,8 @@ export const storeKey = (f: Pick<Frame, "key" | "layout">): string => (f.layout 
  */
 export interface FoundStore {
   set(frame: Frame, findings: Finding[]): void;
+  /** Forgets the frames `match` names (a widget whose content changed), so they read as not checked until they are again. */
+  drop(match: (frame: Frame) => boolean): void;
   /** The frames checked so far: the same map until the next change (`useSyncExternalStore` reads it). */
   get(): ReadonlyMap<string, Checked>;
   subscribe(fn: () => void): () => void;
@@ -29,14 +31,23 @@ export function createFound(): FoundStore {
   let checked: ReadonlyMap<string, Checked> = new Map();
   const listeners = new Set<() => void>();
   let due: ReturnType<typeof setTimeout> | undefined;
+  const tell = () => {
+    if (due !== undefined) return;
+    due = setTimeout(() => {
+      due = undefined;
+      for (const fn of listeners) fn();
+    }, TELL_MS);
+  };
   return {
     set(frame, findings) {
       checked = new Map(checked).set(storeKey(frame), { frame, findings });
-      if (due !== undefined) return;
-      due = setTimeout(() => {
-        due = undefined;
-        for (const fn of listeners) fn();
-      }, TELL_MS);
+      tell();
+    },
+    drop(match) {
+      const kept = [...checked].filter(([, c]) => !match(c.frame));
+      if (kept.length === checked.size) return;
+      checked = new Map(kept);
+      tell();
     },
     get: () => checked,
     subscribe: (fn) => (listeners.add(fn), () => void listeners.delete(fn)),

@@ -18,6 +18,8 @@ export type NotesFile = Record<string, WidgetNotes>;
 
 /** The dev server's notes endpoint (`notes-dev.ts`); only `npm run dev` answers it. */
 export const NOTES_ENDPOINT = "/__qa/notes";
+/** Where the notes live, from the repo's root. The dev server writes this file and no other. */
+export const NOTES_PATH = "src/qa/data/notes.json";
 /** The app server's notes (ips-server `qa_notes.rs`, `<data dir>/qa-notes.json`): GET the file, POST an edit. Debug mode only. */
 export const QA_NOTES_ENDPOINT = "/api/qa/notes";
 /** The header a write must carry: a cross-site page cannot send it without a preflight, which the endpoint never answers. */

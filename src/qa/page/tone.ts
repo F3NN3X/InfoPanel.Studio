@@ -1,4 +1,5 @@
 import type { Appearance } from "@/lib/style-resolve";
+import type { ModuleSettings } from "@/modules/types";
 import { SEVERITIES, type Finding, type Frame, type QaData, type Severity } from "@/qa/engine";
 import type { ListStatus } from "./filters";
 import type { OnBox } from "./FrameBox";
@@ -25,6 +26,10 @@ export interface StageView {
   data: QaData;
   /** The screen level the widgets resolve under (a worn Look); unset: none. */
   appearance?: Appearance;
+  /** Over every Sizes and Free frame's demo settings (`settings=`, `surface=`). */
+  settings: ModuleSettings;
+  /** A widget's revision (a package's content on the server); a frame draws and is checked again when it changes. */
+  revision: (widget: string) => string;
   onBox: OnBox;
   /** What a frame's checks found, and its notes. */
   found: (frame: Frame) => Finding[];

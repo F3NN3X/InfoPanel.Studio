@@ -214,3 +214,109 @@ test("out of debug mode the studio has no Widget QA entry, and the server refuse
   await expect(page.getByRole("complementary", { name: "Studio sidebar" }).getByRole("button", { name: "Widget QA" })).toHaveCount(0);
   expect((await page.request.get(`${scratch.base}/?qa`)).status()).toBe(404);
 });
+
+test("__qa2's tools: ready, the frames drawn, the findings with their elements, and the theme check", async ({ page }) => {
+  test.setTimeout(60_000);
+  await open(page, `canvas=screen&layout=my-default&page=1&panel=${MY_DEFAULT}`);
+  expect(await page.evaluate(() => window.__qa2!.ready())).toBe(true);
+  await expect(page.locator("[data-qa2-frame][data-qa-zone]:not([data-qa2-checked])")).toHaveCount(0);
+  const frames = await page.evaluate(() => window.__qa2!.frames());
+  expect(frames.find((f) => f.key === NOW_PLAYING)).toMatchObject({ widget: "NowPlaying", span: "3x2", px: { w: expect.any(Number), h: expect.any(Number) } });
+  const detailed = await page.evaluate(() => window.__qa2!.findings({ detail: true }));
+  const clip = detailed.find((f) => f.frameKey === NOW_PLAYING && f.kind === "overflow");
+  expect(clip?.element?.rects[0]).toHaveLength(4);
+  expect(typeof clip?.element?.text).toBe("string");
+  // without detail, as Claude's channel and the page carry them
+  const plain = await page.evaluate(() => window.__qa2!.findings());
+  expect(plain.map((f) => f.id)).toEqual(detailed.map((f) => f.id));
+  expect(plain.some((f) => "element" in f)).toBe(false);
+  const adoption = await page.evaluate(() => window.__qa2!.adoption("NowPlaying"));
+  expect(adoption.report.map((r) => r.frame)).toContain(NOW_PLAYING.replace("@", " "));
+  expect(adoption.text).toMatch(new RegExp(`^\\d+ of ${adoption.report.length} frames flagged`));
+});
+
+test("module= lists only its widgets and stays on the address; Check all tells its progress, and progress() reads it from outside", async ({ page }) => {
+  test.setTimeout(60_000);
+  await open(page, `module=CpuMonitor,Clock&spans=2x1,2x2&panel=${MY_DEFAULT}`);
+  await expect(page.locator("[data-qa2-widget]")).toHaveCount(2);
+  const run = await page.evaluate(async () => {
+    const seen: [number, number][] = [];
+    const summary = await window.__qa2!.checkAll((done, total) => seen.push([done, total]));
+    return { seen, summary, progress: window.__qa2!.progress() };
+  });
+  const total = run.seen[0][1];
+  expect(total).toBeGreaterThan(0);
+  expect(run.seen[0]).toEqual([0, total]);
+  expect(run.seen.at(-1)).toEqual([total, total]);
+  expect(run.progress).toEqual({ state: "done", running: false, done: total, total });
+  expect(run.summary.total).toBe((await page.evaluate(() => window.__qa2!.findings())).length);
+  await page.locator('[data-qa2-widget="Clock"]').click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("module")).toBe("CpuMonitor,Clock");
+  expect((await state(page)).w).toBe("Clock");
+});
+
+test("surface= and settings= go over every frame's settings, settings= last", async ({ page }) => {
+  await open(page, `w=CpuMonitor&spans=2x2&surface=outline&panel=${MY_DEFAULT}`);
+  await expect(box(page, "CpuMonitor@2x2").locator('[data-wp-tier][data-mat="outline"]').first()).toBeAttached();
+  await open(page, `w=CpuMonitor&spans=2x2&surface=outline&settings=${encodeURIComponent('{"surface":"neon"}')}&panel=${MY_DEFAULT}`);
+  await expect(box(page, "CpuMonitor@2x2").locator('[data-wp-tier][data-mat="neon"]').first()).toBeAttached();
+  await expect(box(page, "CpuMonitor@2x2").locator('[data-wp-tier][data-mat="outline"]')).toHaveCount(0);
+});
+
+/** Stores the CPU card recipe fixture (2x2 to 4x3) on the page's server, once. */
+async function storeCpuCard() {
+  const listed = (await (await fetch(`${qa.base}/api/widgets`)).json()) as { id: string }[];
+  if (listed.some((w) => w.id === "recipe:cpu-card")) return;
+  const dir = path.join("tests/fixtures/recipes", "cpu-card");
+  const files = ["manifest.json", "recipe.json"].map((p) => ({ path: p, data: fs.readFileSync(path.join(dir, p)).toString("base64") }));
+  const stored = await fetch(`${qa.base}/api/widgets`, { method: "POST", headers: { "Content-Type": "application/json", "X-Dashboard-Widget": "1" }, body: JSON.stringify({ files }) });
+  expect(stored.ok).toBe(true);
+}
+
+test("a recipe the server holds is listed and drawn at its sizes; below=1 draws the sizes under its minimum in place", async ({ page }) => {
+  await storeCpuCard();
+  await open(page, `w=recipe:cpu-card&panel=${MY_DEFAULT}`);
+  await expect(page.locator('[data-qa2-widget="recipe:cpu-card"]')).toHaveAttribute("aria-current", "true");
+  await expect(box(page, "recipe:cpu-card@2x2").locator('[data-recipe="recipe:cpu-card"]')).toBeVisible();
+  await expect(page.locator("[data-qa2-below]")).toHaveAttribute("data-qa2-below", "4");
+  await open(page, `w=recipe:cpu-card&below=1&panel=${MY_DEFAULT}`);
+  await expect(page.locator("[data-qa-below]")).toHaveCount(4);
+  await expect(page.locator("[data-qa2-below]")).toHaveCount(0);
+  await expect(page.locator("[data-qa2-frame]")).toHaveCount(2);
+});
+
+test("ready() straight after set() waits on what the change draws, not the frames before it", async ({ page }) => {
+  test.setTimeout(60_000);
+  await open(page, `w=CpuMonitor&spans=2x1,2x2&panel=${MY_DEFAULT}`);
+  expect(await page.evaluate(() => window.__qa2!.ready())).toBe(true);
+  const after = await page.evaluate(async () => {
+    window.__qa2!.set({ w: "Clock" });
+    const ready = await window.__qa2!.ready();
+    return { ready, frames: window.__qa2!.frames().map((f) => f.key) };
+  });
+  expect(after).toEqual({ ready: true, frames: ["Clock@2x1", "Clock@2x2"] });
+  await expect(page.locator('[data-qa2-frame^="Clock@"]:not([data-qa2-checked])')).toHaveCount(0);
+  // a Look worn the same way: its frames are checked under it before ready() says so
+  const worn = await page.evaluate(async () => {
+    window.__qa2!.set({ look: "classic" });
+    return { ready: await window.__qa2!.ready(), look: window.__qa2!.state().look, adoption: window.__qa2!.adoption().skipped };
+  });
+  expect(worn).toEqual({ ready: true, look: "classic", adoption: [] });
+});
+
+test("Check all over a list with a recipe finishes: the recipe learning its settings as it first draws does not cancel it", async ({ page }) => {
+  test.setTimeout(60_000);
+  await storeCpuCard();
+  await open(page, `module=recipe:cpu-card,Clock&spans=2x2,4x2&panel=${MY_DEFAULT}`);
+  await expect(page.locator("[data-qa2-widget]")).toHaveCount(2);
+  const run = await page.evaluate(async () => {
+    const seen: [number, number][] = [];
+    const summary = await window.__qa2!.checkAll((done, total) => seen.push([done, total]));
+    return { seen, summary, progress: window.__qa2!.progress() };
+  });
+  const total = run.seen[0][1];
+  expect(total).toBe(4);
+  expect(run.seen.at(-1)).toEqual([total, total]);
+  expect(run.progress).toEqual({ state: "done", running: false, done: total, total });
+  await expect(page.locator('[data-qa2-widget][data-qa2-status="unchecked"]')).toHaveCount(0);
+});

@@ -17,6 +17,10 @@ const widgetQa = window.location.pathname === "/widget-qa" || new URLSearchParam
 // ?qa: Widget QA v2, every widget on a Panel at its sizes, on a screen's page or at a dragged size, on the QA engine (a lazy chunk).
 const QaPage = lazy(() => import("@/qa/page"));
 const qaPage = new URLSearchParams(window.location.search).has("qa");
+// ?pack-check: the page a user pack's render check frames (src/looks/pack-render-check.ts), opened by the server for such a frame
+// alone; it wins over `?widget-qa&pack-check`, its old address (a lazy chunk).
+const PackCheck = lazy(() => import("@/qa/pack-check"));
+const packCheck = new URLSearchParams(window.location.search).has("pack-check");
 // ?viz-gallery: every visualiser style and look from a deterministic test signal (a lazy chunk, never linked).
 const VizGallery = lazy(() => import("@/widgets/core/viz/viz-gallery"));
 const vizGallery = new URLSearchParams(window.location.search).has("viz-gallery");
@@ -35,8 +39,8 @@ const WidgetBench =
 const widgetBench = WidgetBench !== null && new URLSearchParams(window.location.search).has("widget-bench");
 // ?settings: the Settings window (PLAN decision 21), in the desktop app's Settings window or a browser tab (a lazy chunk).
 const SettingsWindow = lazy(() => import("@/settings/window"));
-// A tool page wins over a stray `settings=` (?widget-qa&settings= is the QA page).
-const settings = new URLSearchParams(window.location.search).has("settings") && !widgetQa;
+// A tool page wins over a stray `settings=` (?widget-qa&settings= and ?qa&settings= are the QA pages).
+const settings = new URLSearchParams(window.location.search).has("settings") && !widgetQa && !qaPage;
 
 // Desktop app: forward the studio's errors and (in debug mode) sample its health, once per page load. The Settings
 // window has the App pages' own Diagnostics and Logs.
@@ -59,6 +63,10 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     ) : preview ? (
       <Suspense fallback={null}>
         <UiPreview />
+      </Suspense>
+    ) : packCheck ? (
+      <Suspense fallback={null}>
+        <PackCheck />
       </Suspense>
     ) : widgetQa ? (
       <Suspense fallback={null}>

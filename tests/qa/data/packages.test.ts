@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isUserWidgetId, namedUserModules, userModule } from "@/widgets/widget-qa/packages";
+import { isUserWidgetId, namedUserModules, userModule } from "@/qa/data/packages";
 
 // The page draws widget packages, recipes and code widgets beside the built-ins, through the kiosk's own runtime.
 describe("the page's user widgets", () => {

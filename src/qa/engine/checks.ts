@@ -3,9 +3,9 @@
  * bleeds, the empty state and, under a worn Look, the theme check. A check that reads something for a whole batch first has a
  * `prepare` (the theme check's palettes, `primePalettes`), so a batch restyles the page once, not once per frame.
  */
-import { checkAdoption, primePalettes, type CheckOptions, type Flag } from "./adoption";
+import { checkAdoptionAt, primePalettes, type CheckOptions, type Flag } from "./adoption";
 import type { CacheScope } from "./cache";
-import { bleedFindings, emptyFindings, flagFindings, issueFindings, type Finding } from "./findings";
+import { bleedFindings, emptyFindings, flagFindings, issueFindings, type Finding, type FindingElement } from "./findings";
 import type { Frame } from "./frames";
 import { zoneBleeds } from "./overlap";
 import { emptyState, probeElements, type Probed } from "./probe";
@@ -34,18 +34,33 @@ export interface Check {
   prepare?: (boxes: HTMLElement[], scope: RunScope) => () => void;
 }
 
+const round = (n: number) => Math.round(n * 100) / 100;
+
+/** An element's box from the frame box's top left, `[x, y, w, h]`. */
+function rectIn(box: Element, el: Element): [number, number, number, number] {
+  const a = el.getBoundingClientRect();
+  const o = box.getBoundingClientRect();
+  return [round(a.left - o.left), round(a.top - o.top), round(a.width), round(a.height)];
+}
+
+/** A finding's element as it is now (`FindingElement`): its box and an overlap's other's, its text and the view its card draws. */
+export function elementOf(box: Element, el: Element, other?: Element): FindingElement {
+  const view = (el.closest("[data-wp-tier]") ?? box.querySelector("[data-wp-tier]"))?.getAttribute("data-wp-view");
+  return { rects: [rectIn(box, el), ...(other ? [rectIn(box, other)] : [])], text: (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 120), ...(view ? { view } : {}) };
+}
+
 /** What overflows, overlaps or is clipped in the box (`probe.ts`). */
 export const probeCheck: Check = (box, { frame, raw }) => {
   const probed = probeElements(box);
   raw?.probed?.(probed);
-  return issueFindings(frame, probed.map((p) => p.issue));
+  return issueFindings(frame, probed.map((p) => p.issue), probed.map((p) => elementOf(box, p.el, p.other)));
 };
 
 /** A screen zone's content across its edge (`overlap.ts`); a frame outside a screen has no neighbours and finds none. */
 export const bleedCheck: Check = (box, { frame, raw }) => {
   const probed = zoneBleeds(box);
   raw?.probed?.(probed);
-  return bleedFindings(frame, probed.map((b) => b.issue));
+  return bleedFindings(frame, probed.map((b) => b.issue), probed.map((b) => elementOf(box, b.el, b.other)));
 };
 
 /** The empty state the frame draws, if any. */
@@ -55,9 +70,9 @@ export const emptyCheck: Check = (box, { frame }) => emptyFindings(frame, emptyS
 export const adoptionCheck: Check = Object.assign(
   (box: HTMLElement, { frame, adoption, raw }: CheckContext) => {
     if (!adoption) return [];
-    const flags = checkAdoption(box, adoption);
-    raw?.flags?.(flags);
-    return flagFindings(frame, flags);
+    const read = checkAdoptionAt(box, adoption);
+    raw?.flags?.(read.map((r) => r.flag));
+    return flagFindings(frame, read.map((r) => r.flag), read.map((r) => elementOf(box, r.el)));
   },
   {
     prepare: (boxes: HTMLElement[], { adoption }: RunScope) => (adoption && !adoption.contrastOnly ? primePalettes(boxes) : () => {}),

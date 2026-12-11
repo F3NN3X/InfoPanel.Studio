@@ -359,9 +359,12 @@ export interface CheckOptions {
 }
 
 /** What one frame (a zone box or a surface) draws that is not the Look's. */
-export function checkAdoption(root: Element, o: CheckOptions): Flag[] {
-  const flags = new Map<string, Flag>();
-  const add = (f: Flag) => flags.set(`${f.kind}|${f.at}|${f.prop}|${f.value}`, f);
+export const checkAdoption = (root: Element, o: CheckOptions): Flag[] => checkAdoptionAt(root, o).map((f) => f.flag);
+
+/** `checkAdoption`, each flag with the element it is on. */
+export function checkAdoptionAt(root: Element, o: CheckOptions): { flag: Flag; el: Element }[] {
+  const flags = new Map<string, { flag: Flag; el: Element }>();
+  const add = (f: Flag, el: Element) => flags.set(`${f.kind}|${f.at}|${f.prop}|${f.value}`, { flag: f, el });
   const palettes = new Map<Element, Lch[]>();
   // the tokens where they are set: the card, or a part of it that sets its own (the ink over cover art, an OSD's panel)
   const paletteOf = (el: Element): Lch[] => {
@@ -376,11 +379,11 @@ export function checkAdoption(root: Element, o: CheckOptions): Flag[] {
   if (o.chrome)
     for (const card of root.querySelectorAll("[data-rail-slot] [data-wp-tier]")) {
       const s = getComputedStyle(card);
-      if (s.boxShadow !== "none") add({ kind: "frame", at: nameOf(card), prop: "box-shadow", value: s.boxShadow });
-      if (Number.parseFloat(s.borderTopWidth) > 0 && s.borderTopStyle !== "none") add({ kind: "frame", at: nameOf(card), prop: "border", value: `${s.borderTopWidth} ${s.borderTopColor}` });
+      if (s.boxShadow !== "none") add({ kind: "frame", at: nameOf(card), prop: "box-shadow", value: s.boxShadow }, card);
+      if (Number.parseFloat(s.borderTopWidth) > 0 && s.borderTopStyle !== "none") add({ kind: "frame", at: nameOf(card), prop: "border", value: `${s.borderTopWidth} ${s.borderTopColor}` }, card);
     }
   for (const el of root.querySelectorAll("*")) {
-    if (o.chrome && el.hasAttribute("data-pack-decor") && el.closest("[data-rail-slot]")) add({ kind: "frame", at: nameOf(el.parentElement ?? el), prop: "data-pack-decor", value: el.getAttribute("data-pack-decor") ?? "" });
+    if (o.chrome && el.hasAttribute("data-pack-decor") && el.closest("[data-rail-slot]")) add({ kind: "frame", at: nameOf(el.parentElement ?? el), prop: "data-pack-decor", value: el.getAttribute("data-pack-decor") ?? "" }, el.parentElement ?? el);
     if (el.closest(SKIP) || el.closest("[data-pack-decor]")) continue;
     const s = getComputedStyle(el);
     if (s.display === "none" || s.visibility === "hidden") continue;
@@ -392,7 +395,7 @@ export function checkAdoption(root: Element, o: CheckOptions): Flag[] {
       const palette = paletteOf(el);
       for (const text of coloursIn(value)) {
         const c = parseColour(text);
-        if (c && !adopted(c, palette)) add({ kind: "colour", at: nameOf(el), prop, value: text });
+        if (c && !adopted(c, palette)) add({ kind: "colour", at: nameOf(el), prop, value: text }, el);
       }
     };
     const text = ownText(el);
@@ -416,12 +419,12 @@ export function checkAdoption(root: Element, o: CheckOptions): Flag[] {
         const ratio = contrastRatio(drawn, ground);
         const size = Number.parseFloat(s.fontSize);
         const need = size >= 24 || (size >= 18.66 && Number(s.fontWeight) >= 700) ? TEXT_CONTRAST.large : TEXT_CONTRAST.body;
-        if (ratio < need) add({ kind: "contrast", at: nameOf(el), prop: "color", value: `${ratio.toFixed(2)}:1 (needs ${need}:1) ${s.color} on rgb(${ground.map(Math.round).join(" ")})` });
+        if (ratio < need) add({ kind: "contrast", at: nameOf(el), prop: "color", value: `${ratio.toFixed(2)}:1 (needs ${need}:1) ${s.color} on rgb(${ground.map(Math.round).join(" ")})` }, el);
       }
     }
     if (text && fonts.size > 0 && !o.contrastOnly) {
       const family = firstFamily(s.fontFamily);
-      if (!/material symbols/i.test(family) && !fonts.has(family.toLowerCase())) add({ kind: "font", at: nameOf(el), prop: "font-family", value: family });
+      if (!/material symbols/i.test(family) && !fonts.has(family.toLowerCase())) add({ kind: "font", at: nameOf(el), prop: "font-family", value: family }, el);
     }
   }
   return [...flags.values()];

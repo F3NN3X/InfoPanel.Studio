@@ -1,3 +1,4 @@
+import type { ModuleSettings } from "@/modules/types";
 import { formatQaUrl, samePanel, type QaUrl } from "@/qa/engine";
 
 /**
@@ -24,5 +25,41 @@ export function applyPatch(prev: QaUrl, patch: Partial<QaUrl>): QaUrl {
   return moved && !("sel" in patch) ? { ...next, sel: "" } : next;
 }
 
-/** The address a state is at, on the page's own path, keeping its hash. */
-export const hrefOf = (u: QaUrl, loc: Pick<Location, "pathname" | "hash"> = window.location): string => `${loc.pathname}${formatQaUrl(u)}${loc.hash}`;
+/**
+ * The test levers (`module=a,b`, `settings=<json>`, `surface=<name>`, `below=1`): what the specs and tools pin a run with, read once as
+ * the page loads and kept as written on every change of state; the page's controls never change them.
+ */
+export interface QaLevers {
+  /** The widgets listed, by id (a widget package's too, listed or not yet); empty: every widget. */
+  module: string[];
+  /** Merged into every Sizes and Free frame's settings, over the demo ones: `surface=`, then `settings=` (a JSON object) over it. */
+  settings: ModuleSettings;
+  /** Draw the sizes under a widget's minimum as dimmed placeholders; unset, a line counts them. */
+  below: boolean;
+}
+
+export const LEVER_KEYS = ["module", "settings", "surface", "below"] as const;
+
+const isObject = (v: unknown): v is ModuleSettings => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** The levers a query string sets; `settings=` that is not a JSON object sets none. */
+export function parseLevers(search: string): QaLevers {
+  const q = new URLSearchParams(search);
+  let settings: unknown;
+  try {
+    settings = JSON.parse(q.get("settings") ?? "{}");
+  } catch {
+    // settings that are not JSON set none
+  }
+  const surface = q.get("surface");
+  return { module: (q.get("module") ?? "").split(",").filter(Boolean), settings: { ...(surface ? { surface } : {}), ...(isObject(settings) ? settings : {}) }, below: q.get("below") === "1" };
+}
+
+/** The levers of a query string as it wrote them (`&module=a,b&below=1`), to keep on the page's next address. */
+export function leverQuery(search: string): string {
+  const q = new URLSearchParams(search);
+  return LEVER_KEYS.flatMap((k) => (q.has(k) ? [`&${k}=${encodeURIComponent(q.get(k)!).replace(/%2C/gi, ",")}`] : [])).join("");
+}
+
+/** The address a state is at, on the page's own path, keeping its levers and its hash. */
+export const hrefOf = (u: QaUrl, loc: Pick<Location, "pathname" | "hash"> & { search?: string } = window.location): string => `${loc.pathname}${formatQaUrl(u)}${leverQuery(loc.search ?? "")}${loc.hash}`;

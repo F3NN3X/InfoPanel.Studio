@@ -63,7 +63,7 @@ describe("server", () => {
   it("answers /api/health and serves DASHBOARD_DIST", async () => {
     const res = await fetch(`${plain.base}/api/health`);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ app: "infopanel-dashboard", version: pkg.version, configVersion: 0 });
+    expect(await res.json()).toEqual({ app: "infopanel-dashboard", version: pkg.version, configVersion: 0, qa: false });
     expect(await (await fetch(`${plain.base}/`)).text()).toBe("<p>custom dist</p>");
     expect((await fetch(`${plain.base}/api/health`, { method: "POST" })).status).toBe(405);
     // The request guard still applies.

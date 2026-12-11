@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { INSERT_CATEGORIES } from "@/components/studio/insert-panel";
 import { DEFAULT_DEPS } from "@/lib/preview-data";
 import { modules } from "@/modules";
@@ -6,8 +7,9 @@ import { filterModules, groupByCategory } from "@/qa/data/catalog";
 import { installDemoStreams } from "@/qa/data/demo-streams";
 import { WIDGET_FILES } from "@/qa/data/files.generated";
 import { editJson, loadNotes, notesStore, writeNote, type NotesWrite } from "@/qa/data/notes-store";
+import { namedUserModules, USER_CATEGORIES, useUserWidgets } from "@/qa/data/packages";
 import { sensorsOf } from "@/qa/data/sensors";
-import { cellPx, DEFAULT_PANEL, formatPanel, importEdits, noteAt, noteStatus, noteText, parseQaUrl, planFree, planScreen, planSizes, SCREEN_LAYOUTS, summarize, type Finding, type Frame, type Mounted, type NotesFile, type Plan, type QaUrl, writtenNote } from "@/qa/engine";
+import { cellPx, DEFAULT_PANEL, formatPanel, importEdits, noteAt, noteStatus, noteText, parseQaUrl, plainFinding, planFree, planScreen, planSizes, SCREEN_LAYOUTS, summarize, type Finding, type Frame, type Mounted, type NotesFile, type Plan, type QaUrl, writtenNote } from "@/qa/engine";
 import { notesJson, notesProblems } from "@/qa/engine/notes-file";
 import { adoptionOptions } from "@/qa/look/adoption";
 import { QaScreen, qaLookIds, registerQaPacks, useQaTheme, wornBackground } from "@/qa/look/theme";
@@ -33,8 +35,9 @@ import { Stage } from "./Stage";
 import { createReadyGate, storeKey } from "./store";
 import type { StageView } from "./tone";
 import { BUILD, usePageChecks } from "./use-checks";
+import { adoptionOf, framesOf, isDrawn, roundTripOf } from "./tools";
 import { useClaudeChannel } from "./use-claude";
-import { applyPatch, hrefOf, navigationOf } from "./url-state";
+import { applyPatch, hrefOf, navigationOf, parseLevers } from "./url-state";
 import { useUserScreens } from "./user-screens";
 import { WidgetList } from "./WidgetList";
 
@@ -44,11 +47,13 @@ import { WidgetList } from "./WidgetList";
  */
 
 const START = parseQaUrl(window.location.search);
+const LEVERS = parseLevers(window.location.search);
 // fixture data answers the streaming widgets' event streams itself, before anything mounts; changing the data loads the page again
 if (START.data !== "live") installDemoStreams(START.data === "stress");
 void registerQaPacks([START.look]);
 
-const CATEGORIES = INSERT_CATEGORIES.filter((c) => !["All", "Layouts", "My panels"].includes(c));
+// the built-ins' categories, then the widget packages' and the recipes' (`packages.ts`)
+const CATEGORIES = [...INSERT_CATEGORIES.filter((c) => !["All", "Layouts", "My panels", ...USER_CATEGORIES].includes(c)), ...USER_CATEGORIES];
 /** How long Check all waits for the Panel and the Look before it says the page is not ready. */
 const READY_MS = 30_000;
 const pageNames = (plan: Plan | undefined) => plan?.screen?.profile.pages.map((p) => p.name) ?? [];
@@ -93,9 +98,16 @@ export default function QaPage() {
   const worn = useQaTheme(url.look, url.variant);
   // a Look that is not there draws Classic, and is checked as Classic is
   const adoption = useMemo(() => adoptionOptions(worn.missing ? "" : url.look, worn), [url.look, worn]);
+  // the built-ins, and the widget packages, recipes and code widgets the server holds (one named by `w` or `module=` before it lists it);
+  // `module=` lists only its own. One whose content changes on the server (a Developer folder reloaded) is checked again, alone: its revision
+  // is in its cache keys and its frames draw again.
+  const { modules: users, revisions } = useUserWidgets();
+  const revisionsNow = useRef(revisions);
+  revisionsNow.current = revisions;
+  const [revisionOf] = useState(() => (widget: string) => revisionsNow.current.get(widget) ?? "");
   const scopeKey = [url.look, url.variant, url.data, panel ? formatPanel(panel) : "", ...adoption.colours, "|", ...adoption.fonts].join("/");
   const ready = !!panel && (!url.look || worn.name !== undefined || !!worn.missing);
-  const checks = usePageChecks({ look: url.look, variant: url.variant, data: url.data, build: BUILD, adoption }, scopeKey, ready);
+  const checks = usePageChecks({ look: url.look, variant: url.variant, data: url.data, build: BUILD, adoption, revision: revisionOf }, scopeKey, ready, revisions);
   const checked = useSyncExternalStore(checks.store.subscribe, checks.store.get);
   const [gate] = useState(createReadyGate);
   useEffect(() => gate.set(ready), [ready]);
@@ -118,14 +130,18 @@ export default function QaPage() {
   composingNow.current = composing;
   const [notice, setNotice] = useState("");
 
+  const catalog = useMemo(() => {
+    const all = [...modules, ...users, ...namedUserModules([...LEVERS.module, url.w], users)];
+    return LEVERS.module.length ? all.filter((m) => LEVERS.module.includes(m.id)) : all;
+  }, [users, url.w]);
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
-  const sections = useMemo(() => groupByCategory(filterModules(modules, query), CATEGORIES), [query]);
+  const sections = useMemo(() => groupByCategory(filterModules(catalog, query), CATEGORIES), [catalog, query]);
   const listed = sections.flatMap((s) => s.mods);
-  const mod = modules.find((m) => m.id === url.w) ?? listed[0];
+  const mod = catalog.find((m) => m.id === url.w) ?? listed[0];
   const perWidget = useMemo(() => byWidget(checked.values()), [checked]);
   // the list's dots for what the cache already holds in this scope
-  useEffect(() => void (ready && panel && checks.seed(modules.flatMap((m) => planSizes(m, panel, url.spans)))), [checks.store, ready, url.spans]);
+  useEffect(() => void (ready && panel && checks.seed(catalog.flatMap((m) => planSizes(m, panel, url.spans)))), [checks.store, ready, url.spans, catalog]);
 
   const layout = url.layout || SCREEN_LAYOUTS[0].id;
   const live = url.data === "live";
@@ -136,7 +152,7 @@ export default function QaPage() {
     let on = true;
     void (async () => {
       const sensors = live ? ((await DEFAULT_DEPS.fetchAll()) ?? undefined) : sensorsOf(url.data);
-      const plan = await planScreen({ panel, layout, page: url.page, catalog: modules, sensors, live }).catch((e: Error): Plan => ({ frames: [], refused: e.message }));
+      const plan = await planScreen({ panel, layout, page: url.page, catalog, sensors, live }).catch((e: Error): Plan => ({ frames: [], refused: e.message }));
       if (on) setBuilt({ key: screenKey, plan });
     })();
     return () => {
@@ -172,14 +188,14 @@ export default function QaPage() {
   // starting, never as a clean finish; done only once every frame has a result, cancelled when the job was (`c`, or the scope changed)
   // and the scope it checked: a later change of Panel, Look, data, spans or widget list reads it as idle (`runInScope`)
   const allRun = useRef<CheckAllRunIn>({ state: "idle", total: 0, scope: "" });
-  const checkAll = async () => {
+  const checkAll = async (onProgress?: (done: number, total: number) => void) => {
     allRun.current = { state: "starting", total: 0, scope: "" };
     try {
       await gate.wait(READY_MS);
       const n = now.current;
       const frames = n.listed.flatMap((m) => planSizes(m, n.panel!, n.url.spans));
       allRun.current = { state: "running", total: frames.filter((f) => !f.below && !f.placeholder).length, scope: n.allScope };
-      const complete = await n.checks.checkAll(frames, mount);
+      const complete = await n.checks.checkAll(frames, mount, onProgress);
       allRun.current = { ...allRun.current, state: complete ? "done" : "cancelled" };
     } catch (e) {
       allRun.current = { ...allRun.current, state: "cancelled" };
@@ -261,8 +277,8 @@ export default function QaPage() {
 
   // the keys and `__qa2` read the page as it is now, not as it was when they were installed
   const allScope = checkScope(scopeKey, url.spans, listed.map((m) => m.id));
-  const now = useRef({ url, panel, listed, mod, frames, plan, notes, selected, checks, set, held, checkAll, toggleCheckAll, noteKey, claudeContext, reproState, allScope });
-  now.current = { url, panel, listed, mod, frames, plan, notes, selected, checks, set, held, checkAll, toggleCheckAll, noteKey, claudeContext, reproState, allScope };
+  const now = useRef({ url, panel, catalog, listed, mod, frames, plan, notes, selected, checks, adoption, set, held, checkAll, toggleCheckAll, noteKey, claudeContext, reproState, allScope });
+  now.current = { url, panel, catalog, listed, mod, frames, plan, notes, selected, checks, adoption, set, held, checkAll, toggleCheckAll, noteKey, claudeContext, reproState, allScope };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
@@ -283,9 +299,18 @@ export default function QaPage() {
     window.addEventListener("keydown", onKey);
     window.__qa2 = {
       state: () => ({ ...now.current.url, w: now.current.mod?.id ?? now.current.url.w, panel: now.current.panel ?? DEFAULT_PANEL }),
-      set: (change) => now.current.set(patchOf(change)),
-      findings: () => now.current.held(),
-      checkAll: () => now.current.checkAll(),
+      // drawn before it returns, so a `ready()` straight after waits on what the change draws
+      set: (change) => flushSync(() => now.current.set(patchOf(change))),
+      ready: (ms = READY_MS) => visibleChecked(ms),
+      frames: () => framesOf(now.current.frames),
+      findings: (opts) => (opts?.detail ? now.current.held() : now.current.held().map(plainFinding)),
+      checkAll: (onProgress) => now.current.checkAll(onProgress),
+      progress: () => {
+        const { summary: _, ...progress } = checkAllNow();
+        return progress;
+      },
+      adoption: (only) => adoptionOf(now.current.frames, now.current.adoption, now.current.url.look, only),
+      roundTrip: (look, variant = "") => roundTripOf({ look: now.current.url.look, variant: now.current.url.variant }, { look, variant }, (l, v) => flushSync(() => now.current.set({ look: l, variant: v }))),
     };
     return () => {
       window.removeEventListener("keydown", onKey);
@@ -303,6 +328,22 @@ export default function QaPage() {
     const n = now.current;
     return scopeFindings([...n.frames.flatMap((f) => n.checks.store.get().get(storeKey(f))?.findings ?? []), ...n.notes], n.frames);
   };
+  /**
+   * Waits for the Panel and the Look, then for every frame drawn to be checked, `ms` in all: whether they were. A change not drawn yet (its
+   * URL set, the render that draws it to come) is not read as done on the frames before it.
+   */
+  const visibleChecked = async (ms: number): Promise<boolean> => {
+    const until = Date.now() + ms;
+    try {
+      await gate.wait(ms);
+    } catch {
+      return false;
+    }
+    return waitFor(() => {
+      const n = now.current;
+      return n.url === urlNow.current && !!n.plan && n.frames.filter(isDrawn).every((f) => n.checks.store.get().has(storeKey(f)));
+    }, Math.max(0, until - Date.now()));
+  };
   /** Check all as it is now: running or not, how far, and the counts of everything the page holds. */
   const checkAllNow = (): CheckAllState => {
     const { state, total } = runInScope(allRun.current, now.current.allScope);
@@ -314,7 +355,7 @@ export default function QaPage() {
     url: () => now.current.url,
     open: async (change) => {
       const n = now.current;
-      if (change.w && !modules.some((m) => m.id === change.w)) throw new Error(`no widget ${change.w}`);
+      if (change.w && !n.catalog.some((m) => m.id === change.w)) throw new Error(`no widget ${change.w}`);
       if (change.layout && !SCREEN_LAYOUTS.some((l) => l.id === change.layout)) throw new Error(`no layout ${change.layout}: ${SCREEN_LAYOUTS.map((l) => l.id).join(", ")}`);
       const patch = patchOf(change);
       const next = applyPatch(n.url, patch);
@@ -328,10 +369,7 @@ export default function QaPage() {
     checkVisible: async () => {
       const until = Date.now() + RELAY_MS;
       await gate.wait(RELAY_READY_MS);
-      await waitFor(() => {
-        const n = now.current;
-        return !!n.plan && n.frames.filter((f) => !f.below && !f.placeholder).every((f) => n.checks.store.get().has(storeKey(f)));
-      }, Math.max(0, until - Date.now()));
+      await visibleChecked(Math.max(0, until - Date.now()));
       return summarize(shownNow());
     },
     startCheckAll: () => {
@@ -341,7 +379,7 @@ export default function QaPage() {
       const { summary: _, ...progress } = checkAllNow();
       return { started: !running, ...progress };
     },
-    findings: () => ({ state: stateNow(), findings: shownNow(), text: claudeText(now.current.claudeContext()), all: checkAllNow() }),
+    findings: () => ({ state: stateNow(), findings: shownNow().map(plainFinding), text: claudeText(now.current.claudeContext()), all: checkAllNow() }),
     shot: () => ({ command: reproCommand(now.current.reproState()), frames: frameList(now.current.frames) }),
   });
   const claude = useClaudeChannel(relayPage);
@@ -371,6 +409,8 @@ export default function QaPage() {
   const view: StageView = {
     data: url.data,
     appearance: worn.appearance,
+    settings: LEVERS.settings,
+    revision: revisionOf,
     onBox: checks.onBox,
     found: (f) => [...(checked.get(storeKey(f))?.findings ?? []), ...notes.filter((n) => n.frameKey === f.key)],
     checked: (f) => checked.has(storeKey(f)),
@@ -396,9 +436,9 @@ export default function QaPage() {
             ) : !mod ? null : url.canvas === "free" && free ? (
               <FreeCanvas widget={mod} panel={panel} free={free} onFree={(f) => set({ free: f, ...(selected === frames[0]?.key ? { sel: planFree(mod, panel, f).key } : {}) })} view={view} />
             ) : (
-              <SizesCanvas frames={frames} min={`${mod.minCols ?? 1}x${mod.minRows ?? 1}`} view={view} />
+              <SizesCanvas frames={frames} min={`${mod.minCols ?? 1}x${mod.minRows ?? 1}`} below={LEVERS.below} view={view} />
             )}
-            <MountHost asks={asks} data={url.data} appearance={worn.appearance} />
+            <MountHost asks={asks} data={url.data} appearance={worn.appearance} settings={LEVERS.settings} revision={revisionOf} />
           </Stage>
           <aside className="flex min-h-0 flex-col border-l border-ui-subtle bg-ui-chrome">
             <Findings

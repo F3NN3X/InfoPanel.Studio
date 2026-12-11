@@ -3,7 +3,7 @@ import type { StatusServer } from "./status-bar";
 
 /**
  * Whether the server serves Widget QA (`?qa`): a debug tool, served in debug mode only (ips-server's gate). The desktop app knows the
- * running server's mode, as Settings › Diagnostics reads it; a browser asks the server for the page.
+ * running server's mode, as Settings › Diagnostics reads it; a browser reads it from `/api/health` (`qa`).
  */
 export function useQaProbe(server: StatusServer): boolean {
   const [served, setServed] = useState(false);
@@ -11,10 +11,12 @@ export function useQaProbe(server: StatusServer): boolean {
   useEffect(() => {
     if (!browser) return;
     let live = true;
-    void fetch("/?qa", { cache: "no-store" }).then(
-      (r) => live && setServed(r.ok),
-      () => undefined
-    );
+    void fetch("/api/health", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then(
+        (h: { qa?: unknown } | null) => live && setServed(h?.qa === true),
+        () => undefined
+      );
     return () => {
       live = false;
     };

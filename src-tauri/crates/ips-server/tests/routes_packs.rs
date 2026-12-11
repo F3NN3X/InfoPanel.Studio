@@ -792,49 +792,54 @@ async fn a_css_file_that_is_a_link_is_not_followed() {
     s.stop().await;
 }
 
-/// `/?widget-qa` with the headers a browser gives a frame of this origin.
+/// `/?pack-check` with the headers a browser gives a frame of this origin.
 const FRAME: [(&str, &str); 2] = [("Sec-Fetch-Dest", "iframe"), ("Sec-Fetch-Site", "same-origin")];
 
 #[tokio::test]
 async fn the_render_checks_page_opens_for_a_frame_of_this_origin_and_nothing_else() {
     let s = start().await;
-    let page = send(s.port, "GET", "/?widget-qa&pack-check=1", &FRAME, "").await;
+    let page = send(s.port, "GET", "/?pack-check=1", &FRAME, "").await;
     assert_eq!(page.status, 200);
     assert_eq!(page.text(), "<p>index</p>");
     assert!(page.header("content-security-policy").unwrap().contains("frame-ancestors 'self'"));
     let refused = |reply: &Reply| reply.status == 404 && reply.text().contains("Turn on debug mode");
-    assert!(refused(&get(s.port, "/?widget-qa&pack-check=1").await), "no fetch metadata");
-    assert!(
-        refused(&send(s.port, "GET", "/?widget-qa&pack-check=1", &[("Sec-Fetch-Dest", "document"), ("Sec-Fetch-Site", "none")], "").await),
-        "a page opened by hand"
-    );
-    assert!(
-        refused(
-            &send(s.port, "GET", "/?widget-qa&pack-check=1", &[("Sec-Fetch-Dest", "document"), ("Sec-Fetch-Site", "same-origin")], "")
-                .await
-        ),
-        "a link on this origin"
-    );
-    assert!(
-        refused(
-            &send(s.port, "GET", "/?widget-qa&pack-check=1", &[("Sec-Fetch-Dest", "iframe"), ("Sec-Fetch-Site", "cross-site")], "").await
-        ),
-        "a frame of another site"
-    );
-    assert!(
-        refused(
-            &send(s.port, "GET", "/?widget-qa&pack-check=1", &[("Sec-Fetch-Dest", "iframe"), ("Sec-Fetch-Site", "same-site")], "").await
-        ),
-        "a frame of a sibling site"
-    );
+    // the render check's page, and its old address until the old Widget QA page goes: each refused to anything but its frame
+    for url in ["/?pack-check=1", "/?widget-qa&pack-check=1"] {
+        assert!(!refused(&send(s.port, "GET", url, &FRAME, "").await), "{url} as a frame");
+        assert!(refused(&get(s.port, url).await), "{url}: no fetch metadata");
+        assert!(
+            refused(&send(s.port, "GET", url, &[("Sec-Fetch-Dest", "document"), ("Sec-Fetch-Site", "none")], "").await),
+            "{url}: a page opened by hand"
+        );
+        assert!(
+            refused(&send(s.port, "GET", url, &[("Sec-Fetch-Dest", "document"), ("Sec-Fetch-Site", "same-origin")], "").await),
+            "{url}: a link on this origin"
+        );
+        assert!(
+            refused(&send(s.port, "GET", url, &[("Sec-Fetch-Dest", "iframe"), ("Sec-Fetch-Site", "cross-site")], "").await),
+            "{url}: a frame of another site"
+        );
+        assert!(
+            refused(&send(s.port, "GET", url, &[("Sec-Fetch-Dest", "iframe"), ("Sec-Fetch-Site", "same-site")], "").await),
+            "{url}: a frame of a sibling site"
+        );
+    }
     assert!(refused(&send(s.port, "GET", "/?widget-qa", &FRAME, "").await), "Widget QA itself stays a debug tool");
     assert!(refused(&send(s.port, "GET", "/widget-qa", &FRAME, "").await));
-    assert!(refused(&send(s.port, "GET", "/?qa&pack-check=1", &FRAME, "").await), "the render check's frame is the old page's alone");
-    // the client mounts the page from the query on any path the server answers with index.html
-    for path in ["/index.html?widget-qa", "/x?widget-qa", "/index.html?widget-qa&pack-check=1", "/x?%77idget-qa&pack-check=1"] {
+    // never Widget QA v2's
+    assert!(refused(&send(s.port, "GET", "/?qa&pack-check=1", &FRAME, "").await), "Widget QA v2 is not the render check's page");
+    // the client mounts the page from the query on any path the server answers with index.html; `true`: the render check's page
+    for (path, check) in [
+        ("/index.html?widget-qa", false),
+        ("/x?widget-qa", false),
+        ("/index.html?widget-qa&pack-check=1", true),
+        ("/x?%77idget-qa&pack-check=1", true),
+        ("/index.html?pack-check=1", true),
+        ("/x?pack%2Dcheck=1", true),
+    ] {
         let by_hand = [("Sec-Fetch-Dest", "document"), ("Sec-Fetch-Site", "none")];
         assert!(refused(&send(s.port, "GET", path, &by_hand, "").await), "{path} by hand");
-        assert!(refused(&send(s.port, "GET", path, &FRAME, "").await) != path.contains("pack-check"), "{path} as a frame");
+        assert!(refused(&send(s.port, "GET", path, &FRAME, "").await) != check, "{path} as a frame");
     }
     s.stop().await;
 }

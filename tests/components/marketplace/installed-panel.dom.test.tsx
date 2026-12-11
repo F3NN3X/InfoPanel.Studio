@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InstalledPanel } from "@/components/marketplace/installed-panel";
 import { QaServedContext } from "@/components/studio/qa-served";
@@ -53,7 +53,7 @@ describe("the Installed section", () => {
     await waitFor(() => expect(calls.some((c) => c.url === "/api/packages" && c.method === "POST")).toBe(true));
   });
 
-  it("offers Check in Widget QA on a theme package in debug mode only, opening ?qa on its Look", async () => {
+  it("offers Check in Widget QA on a package in debug mode only, opening ?qa on a theme's Look and on a widget", async () => {
     server();
     await refreshPackages();
     const open = vi.fn(() => null);
@@ -67,8 +67,13 @@ describe("the Installed section", () => {
         <InstalledPanel onAdd={vi.fn()} toast={vi.fn()} />
       </QaServedContext>,
     );
-    // Night runs; Old is pulled, so only one package offers it
-    fireEvent.click(await screen.findByRole("button", { name: "Check in Widget QA" }));
+    // Night and Test run; Old is pulled, so it offers none
+    const row = async (title: string) => within((await screen.findByText(title)).closest("li")!);
+    expect(await screen.findAllByRole("button", { name: "Check in Widget QA" })).toHaveLength(2);
+    expect((await row("Old")).queryByRole("button", { name: "Check in Widget QA" })).toBeNull();
+    fireEvent.click((await row("Night")).getByRole("button", { name: "Check in Widget QA" }));
     expect(open).toHaveBeenCalledWith(`${window.location.origin}/?qa&look=theme.alice.night`, "infopanel-qa");
+    fireEvent.click((await row("Test")).getByRole("button", { name: "Check in Widget QA" }));
+    expect(open).toHaveBeenLastCalledWith(`${window.location.origin}/?qa&w=plugin.me.test`, "infopanel-qa");
   });
 });

@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import presets from "@/components/studio/widget-presets-data";
 import type { RailTarget, TouchAction } from "@/lib/pinned";
-import { modules } from "@/modules";
-import { QA_RAIL_ACTIONS, QA_RAIL_KINDS, qaRailSlots } from "@/widgets/widget-qa/surfaces-plan";
-import { layoutPlans } from "@/widgets/widget-qa/plan";
-import { LAYOUTS } from "@/widgets/layouts";
+import { QA_RAIL_ACTIONS, QA_RAIL_KINDS, qaRailSlots } from "@/qa/look/surfaces-plan";
 
 // Every slot kind and action op the rail can hold: a new one fails the type here, and the page then has to draw it.
 const KINDS: Record<RailTarget["kind"], true> = { page: true, profile: true, action: true, widget: true };
@@ -29,15 +26,5 @@ describe("the QA page's page rail", () => {
     expect(rail.length).toBeGreaterThan(0);
     const slots = qaRailSlots(rail);
     for (const w of rail) expect(slots.some((s) => s.target.kind === "widget" && s.target.module === w.module && s.name === w.name)).toBe(true);
-  });
-});
-
-describe("the layouts rows", () => {
-  it("draws every layout of every widget kind that offers more than its standard one, at its default size", () => {
-    for (const m of modules) {
-      const offered = LAYOUTS[m.id] ?? [];
-      expect(layoutPlans(m).map((l) => l.id)).toEqual(offered.length > 1 ? offered.map((l) => l.id) : []);
-    }
-    expect(modules.filter((m) => layoutPlans(m).length > 0).length).toBeGreaterThanOrEqual(9);
   });
 });

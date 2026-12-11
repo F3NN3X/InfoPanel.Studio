@@ -88,7 +88,7 @@ export function FreeCanvas({ widget, panel, free, onFree, view }: { widget: Widg
         />
       }
     >
-      <FrameBox frame={frame} data={view.data} appearance={view.appearance} onBox={view.onBox} />
+      <FrameBox frame={frame} data={view.data} appearance={view.appearance} settings={view.settings} revision={view.revision(frame.widget)} onBox={view.onBox} />
     </FrameCell>
   );
 }

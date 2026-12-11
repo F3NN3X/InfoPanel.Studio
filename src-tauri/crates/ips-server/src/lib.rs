@@ -719,16 +719,23 @@ fn is_widget_qa(path: &str, search: &str) -> bool {
 }
 
 /// Whether the request is for Widget QA v2: `?qa` on any path, mounted from the query as `?widget-qa` is. A debug tool until it is
-/// polished for widget authors; the pack render check's frame is the old page's alone.
+/// polished for widget authors; the pack render check's frame is never it.
 fn is_qa(search: &str) -> bool {
     url::form_urlencoded::parse(search.trim_start_matches('?').as_bytes()).any(|(key, _)| key == "qa")
 }
 
-/// Whether the request is the one way a build without debug mode opens Widget QA: the studio's hidden iframe for a user pack's
-/// render check (`?widget-qa&pack-check`), asked for by a page of this origin. A page opened any other way, a kiosk's among
-/// them, gets the same refusal as before. A browser sends these headers only to localhost or https, and the check fails closed elsewhere.
+/// Whether the request is for the pack render check's page: `?pack-check` on any path (the client mounts it from the query alone), and
+/// `?widget-qa&pack-check`, its old address, until the old Widget QA page goes.
+fn is_pack_check(search: &str) -> bool {
+    url::form_urlencoded::parse(search.trim_start_matches('?').as_bytes()).any(|(key, _)| key == "pack-check")
+}
+
+/// Whether the request is the one way a build without debug mode opens the render check's page (or the old Widget QA page): the
+/// studio's hidden iframe for a user pack's render check (`?pack-check`), asked for by a page of this origin. A page opened any other
+/// way, a kiosk's among them, gets the same refusal as a debug tool. A browser sends these headers only to localhost or https, and
+/// the check fails closed elsewhere.
 fn is_pack_check_frame(req: &Req) -> bool {
-    url::form_urlencoded::parse(req.search.trim_start_matches('?').as_bytes()).any(|(key, _)| key == "pack-check")
+    is_pack_check(&req.search)
         && req.header("sec-fetch-dest").as_deref() == Some("iframe")
         && req.header("sec-fetch-site").as_deref() == Some("same-origin")
 }
@@ -791,7 +798,8 @@ async fn route(app: &App, mut req: Req) -> Result<Response<Body>, String> {
         p if is_family(p, "/api/infopanel/installed") => infopanel_local::handle(app, &req).map_err(io),
         p if p.starts_with("/api/") => Ok(http::empty(404)),
         // The debug tools, served in debug mode only: the InfoPanel lab (dist/lab/, a separate build) and Widget QA
-        // (a page of the app, at /widget-qa or with ?widget-qa or ?qa on any path: the client mounts it from the query alone).
+        // (a page of the app, at /widget-qa or with ?widget-qa or ?qa on any path: the client mounts it from the query alone). The pack
+        // render check's page (?pack-check) is served as one, and to the studio's frame for it when packs are on.
         p if p == "/lab" || p.starts_with("/lab/") => {
             if !app.cfg.debug {
                 return Ok(debug_tools_off());
@@ -805,7 +813,9 @@ async fn route(app: &App, mut req: Req) -> Result<Response<Body>, String> {
             static_files::serve(&app.cfg.dist, &req)
         }
         p if !app.cfg.debug
-            && (is_qa(&req.search) || (is_widget_qa(p, &req.search) && !(app.packs.enabled() && is_pack_check_frame(&req)))) =>
+            && (is_qa(&req.search)
+                || ((is_widget_qa(p, &req.search) || is_pack_check(&req.search))
+                    && !(app.packs.enabled() && is_pack_check_frame(&req)))) =>
         {
             Ok(debug_tools_off())
         }
@@ -818,7 +828,8 @@ fn health(app: &App, req: &Req) -> Response<Body> {
     if req.method != Method::GET {
         return http::empty(405);
     }
-    http::json(200, &json!({ "app": APP_ID, "version": app.cfg.version, "configVersion": app.config.version() }))
+    // `qa`: whether Widget QA (`?qa`) is served, so the studio can offer it without probing the page (a 404 is console noise).
+    http::json(200, &json!({ "app": APP_ID, "version": app.cfg.version, "configVersion": app.config.version(), "qa": app.cfg.debug }))
 }
 
 /// GET /api/server/stats → uptime and open SSE clients for the desktop app; this machine only.

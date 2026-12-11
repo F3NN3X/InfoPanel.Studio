@@ -1,17 +1,74 @@
 import { parsePanel, type Finding, type Panel, type QaUrl, type Summary } from "@/qa/engine";
+import type { FrameFlags } from "@/qa/engine/adoption";
+import type { TripDiff } from "@/qa/look/round-trip";
+import type { CheckAllState } from "./relay";
+
+/**
+ * The page's URL: `?qa&w=<widget>&canvas=sizes|screen|free&panel=<w>x<h>/<cols>x<rows>[/<gap>,<padding>]&look=&variant=&data=fixtures|stress|live
+ * &layout=&page=&spans=&free=<w>x<h>&sel=` (the engine's `parseQaUrl`), then the test levers the specs and tools pin a run with, read once
+ * as it loads and kept on every change (`url-state.ts`, `parseLevers`): `module=a,b` lists only those widgets (a widget package's id
+ * too), `settings=<json>` and `surface=<name>` go over every Sizes and Free frame's demo settings, `below=1` draws the sizes under a
+ * widget's minimum as placeholders.
+ */
 
 /** A change asked of the page from outside: a Panel may come as its URL text (`1920x550/12x12`). */
 export type QaSet = Partial<Omit<QaUrl, "panel">> & { panel?: Panel | string };
 
+/** A frame drawn now: its key (`<widget>@2x1`, `<widget>@zone:<id>`, `<widget>@free:<w>x<h>`), span, px and the view its card draws. */
+export interface Qa2Frame {
+  key: string;
+  widget: string;
+  /** `<cols>x<rows>`. */
+  span: string;
+  view?: string;
+  px: { w: number; h: number };
+}
+
+/** Check all's run as it is now, without the counts (`findings()` holds them). */
+export type Qa2Progress = Omit<CheckAllState, "summary">;
+
+/** The theme check on the frames drawn now: each frame (`<widget> <span>`, `<widget> zone:<id>`) with its flags, and the report as text. */
+export interface Qa2Adoption {
+  look: string;
+  report: FrameFlags[];
+  /** The frames asked for that have no box on the page yet, so were not read (call `ready()` first). */
+  skipped: string[];
+  text: string;
+}
+
+/** A switch round trip: from the Look worn, via another, back; what stayed against the fresh page (`round-trip.ts`). */
+export interface Qa2Trip {
+  from: string;
+  via: string;
+  diff: TripDiff;
+}
+
 /**
- * The page's hooks for tests, the CLI and Claude (`window.__qa2`): its state (the URL's, with the Panel it draws on), a change made as a
- * control makes it, every finding it holds (each checked frame's and the notes on them) and Check all, which resolves to their counts.
+ * The page's hooks for tests, the CLI and Claude (`window.__qa2`); `_docs/plans/widget-qa-v2/phase5-api-map.md` maps the old page's
+ * `__qa*` globals onto it.
  */
 export interface Qa2 {
+  /** The URL's state, with the Panel it draws on. */
   state(): QaUrl & { panel: Panel };
+  /** A change, as a control makes it (another `data` loads the page again), drawn before it returns: `ready()` then waits on it. */
   set(change: QaSet): void;
-  findings(): Finding[];
-  checkAll(): Promise<Summary>;
+  /** Resolves once the Panel and the Look have loaded and every frame drawn now has settled and been checked: true; false after `ms` (30 s). */
+  ready(ms?: number): Promise<boolean>;
+  /** The frames drawn now, none under its minimum and no screen placeholder. */
+  frames(): Qa2Frame[];
+  /** Every finding the page holds: each checked frame's and the notes on them; `detail` adds each overflow's, bleed's and flag's element. */
+  findings(opts?: { detail?: boolean }): Finding[];
+  /** Check all: every listed widget at its sizes, `onProgress` told as each frame is done; resolves to the counts of every finding held. */
+  checkAll(onProgress?: (done: number, total: number) => void): Promise<Summary>;
+  /** Check all's progress, for a caller that cannot pass `onProgress` (a tool polling the page). */
+  progress(): Qa2Progress;
+  /**
+   * The theme check on the frames drawn now under the worn Look (none worn: contrast only); `only`: the frames whose name starts with it.
+   * It does not wait: `ready()` first.
+   */
+  adoption(only?: string): Qa2Adoption;
+  /** From the Look worn now (load the page with it, so it is a fresh load), wear `look` and come back; what stayed. */
+  roundTrip(look: string, variant?: string): Promise<Qa2Trip>;
 }
 
 declare global {

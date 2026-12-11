@@ -127,8 +127,8 @@ export function InstalledPanel({ onAdd, toast }: InstalledPanelProps) {
                     Add to screen
                   </Button>
                 )}
-                {qaServed && p.kind === "theme" && runs && (
-                  <Button small onClick={() => openQa({ look: p.id })}>
+                {qaServed && runs && (p.kind === "theme" || m) && (
+                  <Button small onClick={() => openQa(p.kind === "theme" ? { look: p.id } : { w: p.id })}>
                     Check in Widget QA
                   </Button>
                 )}

@@ -60,6 +60,18 @@ describe("qa engine LRU cache", () => {
     expect(c.size).toBe(3);
   });
 
+  it("keys a widget's frames on its own revision, and leaves the others' as they were", () => {
+    const revisions = new Map([["plugin.me.test", "1.0.0#abc"]]);
+    const revised: CacheScope = { ...scope, revision: (w) => revisions.get(w) ?? "" };
+    const pkg = { ...frame, key: "plugin.me.test@2x1", widget: "plugin.me.test" };
+    const cpu = { ...frame, widget: "CpuMonitor" };
+    const before = cacheKey(pkg, revised);
+    expect(cacheKey(cpu, revised)).toBe(cacheKey(frame, scope));
+    revisions.set("plugin.me.test", "1.0.0#def");
+    expect(cacheKey(pkg, revised)).not.toBe(before);
+    expect(cacheKey(cpu, revised)).toBe(cacheKey(frame, scope));
+  });
+
   it("refreshes an entry on a write and keeps an empty result", () => {
     const c = createCache<number[]>(2);
     c.set("a", []);

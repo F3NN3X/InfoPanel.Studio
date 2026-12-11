@@ -124,7 +124,7 @@ function WidgetQa() {
   const spans = useMemo(() => parseSpans(state.spans), [state.spans]);
   const settings = useMemo(() => placementSettings(state), [state]);
   // the widget packages, recipes and code widgets the server holds, beside the built-ins (none on a server without them)
-  const users = useUserModules(PACK_CHECK);
+  const users = useUserModules();
   const picked = useMemo(() => pickModules([...modules, ...MERGED, ...users, ...namedUserModules(state.module, users)], [...TEMPLATE_MODULES, ...MERGED, ...users], state.module).filter((m) => !state.noted || allNotes()[m.id]), [state.module, state.noted, users]);
   // focus mode (`focus=<id>`) draws that widget alone, inside the `module=` set
   const sections = useMemo(() => groupByCategory(state.focus ? picked.filter((m) => m.id === state.focus) : filterModules(picked, state.q), CATEGORY_ORDER), [picked, state.q, state.focus]);

@@ -52,3 +52,28 @@ export function createBatcher(prepare: () => Prepare | undefined = () => undefin
     },
   };
 }
+
+/** How many 250 ms samples `pageSettled` takes at most: 30 s. */
+const PAGE_SAMPLES = 120;
+
+/**
+ * Waits for the page to settle: the element count and the number of fetched files (a lazy chunk, a pack's parts) unchanged over 0.75 s
+ * of samples. Lazy chunks and ResizeObserver re-renders land at load-dependent times, so a fixed wait let a slow run read a half-built
+ * frame (ledger L50, L60). Text is left out: the demo streams keep changing it and would never settle. Bounded at 30 s; a cap that is
+ * reached is logged and returned as false.
+ */
+export async function pageSettled(): Promise<boolean> {
+  await document.fonts.ready;
+  // The default buffer holds 250 entries; past that the count would stop growing and a late chunk would not keep the page unsettled (L70).
+  performance.setResourceTimingBufferSize(5000);
+  let last = -1;
+  let still = 0;
+  for (let i = 0; i < PAGE_SAMPLES && still < 3; i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    const now = document.body.getElementsByTagName("*").length + performance.getEntriesByType("resource").length / 1e4;
+    still = now === last ? still + 1 : 0;
+    last = now;
+  }
+  if (still < 3) console.warn(`the page did not settle within ${(PAGE_SAMPLES * 250) / 1000} s`);
+  return still >= 3;
+}

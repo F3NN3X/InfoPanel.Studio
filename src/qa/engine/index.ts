@@ -13,14 +13,14 @@ export { CANVASES, DEFAULT_SPANS, parseFree, parseSpans, planFrames, planFree, p
 export { askOf, buildScreen, SCREEN_LAYOUTS, screenPage, screenZones, type ScreenAsk, type ScreenBuild, type ScreenLayout, type ScreenZone } from "./screens";
 
 /** Findings: one typed list of overflow, theme flags, bleeds, empty states and the owner's notes, with ids stable across runs. */
-export { bleedFindings, emptyFindings, FINDING_KINDS, findingId, flagFindings, issueFindings, noteFindings, SEVERITIES, summarize, type Finding, type FindingKind, type Severity, type Summary } from "./findings";
+export { bleedFindings, emptyFindings, FINDING_KINDS, findingId, flagFindings, issueFindings, noteFindings, plainFinding, SEVERITIES, summarize, type Finding, type FindingElement, type FindingKind, type Severity, type Summary } from "./findings";
 
 /** Checks: `(box, ctx) => Finding[]` on a settled frame's zone box. */
-export { adoptionCheck, bleedCheck, DEFAULT_CHECKS, emptyCheck, prepareAll, probeCheck, runChecks, type Check, type CheckContext, type RawReads, type RunScope } from "./checks";
+export { adoptionCheck, bleedCheck, DEFAULT_CHECKS, elementOf, emptyCheck, prepareAll, probeCheck, runChecks, type Check, type CheckContext, type RawReads, type RunScope } from "./checks";
 
 /** The runner: settle, batch, check, cache and tell; Check all as a cancellable background job. */
 export { CHECK_ALL_AT_ONCE, createRunner, type Job, type Mounted, type Queued, type Runner, type RunnerEvent, type RunnerOptions } from "./runner";
-export { BATCH_MS, createBatcher, SETTLE_MS, type Batcher, type Prepare } from "./settle";
+export { BATCH_MS, createBatcher, pageSettled, SETTLE_MS, type Batcher, type Prepare } from "./settle";
 
 /** The cache: results by frame, cell px, Look, data and build, in a bounded LRU. */
 export { CACHE_MAX, cacheKey, createCache, type Cache, type CacheScope } from "./cache";

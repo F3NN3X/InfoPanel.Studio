@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_QA_URL, parsePanel, parseQaUrl, type QaUrl } from "@/qa/engine";
 import { patchOf } from "@/qa/page/api";
-import { applyPatch, hrefOf, navigationOf } from "@/qa/page/url-state";
+import { applyPatch, hrefOf, leverQuery, navigationOf, parseLevers } from "@/qa/page/url-state";
 
 const at: QaUrl = { ...DEFAULT_QA_URL, w: "CpuMonitor", sel: "CpuMonitor@2x1" };
 
@@ -47,5 +47,23 @@ describe("qa page url state", () => {
   it("reads a Panel given as text from outside, and leaves out one that does not read", () => {
     expect(patchOf({ w: "Clock", panel: "1024x600/12x6" })).toEqual({ w: "Clock", panel: parsePanel("1024x600/12x6") });
     expect(patchOf({ w: "Clock", panel: "nope" })).toEqual({ w: "Clock" });
+  });
+
+  it("reads the test levers: the widgets listed, the settings over the demo ones with the surface under them, and below", () => {
+    expect(parseLevers("?qa&w=Clock")).toEqual({ module: [], settings: {}, below: false });
+    const levers = parseLevers(`?qa&module=Clock,CpuMonitor&surface=glass&settings=${encodeURIComponent('{"lookId":"tui","surface":"flat"}')}&below=1`);
+    expect(levers).toEqual({ module: ["Clock", "CpuMonitor"], settings: { surface: "flat", lookId: "tui" }, below: true });
+    // settings that are not a JSON object set none; the surface still does
+    expect(parseLevers("?qa&settings=nope&surface=glass").settings).toEqual({ surface: "glass" });
+    expect(parseLevers("?qa&settings=[1]").settings).toEqual({});
+  });
+
+  it("keeps the levers as written on every address it writes, and nothing else of the old query", () => {
+    const search = `?qa&w=Clock&module=Clock,CpuMonitor&settings=${encodeURIComponent('{"a":1}')}&below=1&canvas=free`;
+    expect(leverQuery(search)).toBe(`&module=Clock,CpuMonitor&settings=${encodeURIComponent('{"a":1}')}&below=1`);
+    const href = hrefOf(at, { pathname: "/", hash: "", search });
+    expect(href).toBe(`/?qa&w=CpuMonitor&sel=CpuMonitor%402x1&module=Clock,CpuMonitor&settings=${encodeURIComponent('{"a":1}')}&below=1`);
+    expect(parseLevers(href.slice(1))).toEqual(parseLevers(search));
+    expect(parseQaUrl(href.slice(1))).toEqual(at);
   });
 });

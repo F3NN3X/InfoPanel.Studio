@@ -46,6 +46,19 @@ describe("qa page found store", () => {
     expect(store.get().has(storeKey({ ...zone, layout: "cores" }))).toBe(true);
     expect(store.get().has(storeKey({ ...zone, layout: "streaming" }))).toBe(false);
   });
+
+  it("forgets only the frames it is told to, and keeps its map when none match", () => {
+    const store = createFound();
+    const [pkg] = planSizes({ id: "plugin.me.test" }, DEFAULT_PANEL, [[2, 1]]);
+    const [cpu] = planSizes({ id: "Cpu" }, DEFAULT_PANEL, [[2, 1]]);
+    store.set(pkg, []);
+    store.set(cpu, []);
+    const before = store.get();
+    store.drop((f) => f.widget === "Clock");
+    expect(store.get()).toBe(before);
+    store.drop((f) => f.widget === "plugin.me.test");
+    expect([...store.get().keys()]).toEqual([storeKey(cpu)]);
+  });
 });
 
 describe("qa page Check all job", () => {

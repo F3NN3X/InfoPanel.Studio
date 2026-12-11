@@ -11,6 +11,8 @@ export interface CacheScope {
   variant: string;
   data: string;
   build: string;
+  /** A widget's own revision (a package's content on the server); unset or "": the build's. Read when a key is made, so it may change. */
+  revision?: (widget: string) => string;
 }
 
 const px = (n: number) => Math.round(n * 10) / 10;
@@ -19,9 +21,10 @@ const px = (n: number) => Math.round(n * 10) / 10;
  * A frame's key in a scope: its key, cell and px (the same cell with another gap is another px). A zone's also carries its layout (two
  * templates' placement ids can be the same) and its whole Panel (the page's size and grid set its span and what is off the page).
  */
-export function cacheKey(frame: Pick<Frame, "key" | "cell" | "px" | "panel" | "layout">, scope: CacheScope): string {
+export function cacheKey(frame: Pick<Frame, "key" | "cell" | "px" | "panel" | "layout"> & { widget?: string }, scope: CacheScope): string {
   const where = frame.layout === undefined ? frame.key : `${frame.layout}/${formatPanel(frame.panel)}/${frame.key}`;
-  return [where, `${px(frame.cell.w)}x${px(frame.cell.h)}`, `${px(frame.px.w)}x${px(frame.px.h)}`, `${scope.look}/${scope.variant}`, scope.data, scope.build].join("|");
+  const revision = frame.widget === undefined ? "" : (scope.revision?.(frame.widget) ?? "");
+  return [where, `${px(frame.cell.w)}x${px(frame.cell.h)}`, `${px(frame.px.w)}x${px(frame.px.h)}`, `${scope.look}/${scope.variant}`, scope.data, revision ? `${scope.build}+${revision}` : scope.build].join("|");
 }
 
 export interface Cache<T> {

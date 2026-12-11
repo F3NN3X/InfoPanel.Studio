@@ -31,7 +31,7 @@ function Zone({ frame, view: page, cols, live, stage }: { frame: Frame; view: Pa
   const ref = useRef<HTMLElement>(null);
   const p = frame.placement!;
   const drawn = useMemo(() => (live ? p : { ...p, settings: withDemo(p.module, p.settings ?? {}, false) }), [p, live]);
-  useEffect(() => stage.onBox(frame, () => (ref.current?.isConnected ? ref.current.querySelector<HTMLElement>(":scope > [data-zone-id]") : null)), [stage.onBox, frame.key, stage.zoneAppearance]);
+  useEffect(() => stage.onBox(frame, () => (ref.current?.isConnected ? ref.current.querySelector<HTMLElement>(":scope > [data-zone-id]") : null)), [stage.onBox, frame.key, stage.zoneAppearance, stage.revision(frame.widget)]);
   const open = stage.found(frame).filter((f) => f.status !== "fixed");
   const tone = worst(open);
   const selected = stage.selected === frame.key;

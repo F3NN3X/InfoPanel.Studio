@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Flag } from "@/qa/engine/adoption";
-import { bleedFindings, emptyFindings, findingId, flagFindings, issueFindings, noteFindings, summarize, type Finding } from "@/qa/engine/findings";
+import { bleedFindings, emptyFindings, findingId, flagFindings, issueFindings, noteFindings, plainFinding, summarize, type Finding, type FindingElement } from "@/qa/engine/findings";
 import type { NotesFile } from "@/qa/engine/notes-file";
 import type { Issue } from "@/qa/engine/probe";
 
@@ -113,5 +113,31 @@ describe("qa engine findings: summarize", () => {
       byKind: { overflow: 1, flag: 1, bleed: 1, empty: 0, note: 1 },
       bySeverity: { error: 2, warn: 1, info: 1 },
     });
+  });
+});
+
+describe("qa engine findings: elements", () => {
+  const at = (x: number, text: string): FindingElement => ({ rects: [[x, 0, 10, 10]], text });
+
+  it("carries each issue's and flag's element, by its place in the list, without changing its id", () => {
+    const issues = [issue("exceeds", "a"), issue("clipped", "b")];
+    const read = issueFindings(frame, issues, [at(1, "one"), undefined]);
+    expect(read[0].element).toEqual(at(1, "one"));
+    expect(read[1]).not.toHaveProperty("element");
+    expect(read.map((f) => f.id)).toEqual(issueFindings(frame, issues).map((f) => f.id));
+    const flags: Flag[] = [{ kind: "colour", at: "card", prop: "color", value: "red" }];
+    expect(flagFindings(frame, flags, [at(2, "Hot")])[0].element).toEqual(at(2, "Hot"));
+  });
+
+  it("keeps a bleed's element with it when the other issues are left out", () => {
+    const read = bleedFindings(frame, [issue("exceeds", "a"), issue("bleeds", "into B · b")], [at(1, "out"), at(2, "bleed")]);
+    expect(read).toHaveLength(1);
+    expect(read[0].element).toEqual(at(2, "bleed"));
+  });
+
+  it("takes the element off for the page and Claude's channel", () => {
+    const [f] = issueFindings(frame, [issue("exceeds", "a")], [at(1, "one")]);
+    const { element: _, ...rest } = f;
+    expect(plainFinding(f)).toEqual(rest);
   });
 });

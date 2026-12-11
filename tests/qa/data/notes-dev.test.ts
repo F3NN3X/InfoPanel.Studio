@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type NotesRequest, type NotesResponse, notesHandler, qaNotes } from "@/widgets/widget-qa/notes-dev";
+import { type NotesRequest, type NotesResponse, notesHandler, qaNotes } from "@/qa/data/notes-dev";
 
 // The dev server's notes writer writes a tracked file from a browser request: it must refuse what is not the page's own edit, and
 // never leave the file half written or in a shape the page and notes.test.ts reject. Each test writes a scratch copy, never the repo's.

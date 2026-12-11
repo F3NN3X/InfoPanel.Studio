@@ -5,6 +5,7 @@ import { LAYOUTS } from "../layouts";
 
 export { framePlan, spanSize, type FramePlan } from "@/qa/engine/frames";
 export { categoryId, filterModules, groupByCategory, type Section } from "@/qa/data/catalog";
+export { viewPlans, type ViewPlan } from "@/qa/pack-check/views";
 
 /** Which modules the page shows: exactly the `module=` ids, else the template widgets. */
 export function pickModules(all: DashboardModule[], templates: DashboardModule[], ids?: string[]): DashboardModule[] {
@@ -22,29 +23,6 @@ export function mergedModules(templates: DashboardModule[]): DashboardModule[] {
     // the view's own minimum where it has one (Frame Pacing's 2x1 against FPS Monitor's 1x1), so no frame below it appears
     const min = to?.views?.find((v) => v.id === m.view)?.minSize;
     return to ? [{ ...to, id: m.from, title: m.name, views: undefined, viewKey: undefined, ...(min ? { minCols: min[0], minRows: min[1] } : {}) }] : [];
-  });
-}
-
-export interface ViewPlan {
-  id: string;
-  name: string;
-  c: number;
-  r: number;
-  /** What picks the view: its key and the settings it sets with it, over the page's. */
-  settings: ModuleSettings;
-}
-
-/**
- * The views row of a widget with more than one view: each view at its default size (else the widget's, else 2x2), never
- * under its minimum, picked by the widget's view key with the settings the view brings.
- */
-export function viewPlans(mod: Pick<DashboardModule, "views" | "viewKey" | "defaultSize" | "minCols" | "minRows">): ViewPlan[] {
-  if (!mod.views || mod.views.length < 2) return [];
-  const key = mod.viewKey ?? "view";
-  return mod.views.map((v) => {
-    const [dc, dr] = v.defaultSize ?? mod.defaultSize ?? [2, 2];
-    const [mc, mr] = v.minSize ?? [mod.minCols ?? 1, mod.minRows ?? 1];
-    return { id: v.id, name: v.name, c: Math.max(dc, mc), r: Math.max(dr, mr), settings: { ...v.applies, [key]: v.id } };
   });
 }
 

@@ -636,6 +636,8 @@
         "tests/widgets/widget-qa/**",
         "tests/qa/engine/**",
         "tests/qa/page/**",
+        "tests/qa/data/**",
+        "tests/qa/look/**",
         "tests/tools/qa/**",
         "tests/visual/look/**",
         "tests/widgets/stream-chat/**",

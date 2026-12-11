@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffSnapshots, type QaSnapshot } from "@/widgets/widget-qa/round-trip";
+import { diffSnapshots, type QaSnapshot } from "@/qa/look/round-trip";
 
 const snap = (over: Partial<QaSnapshot> = {}): QaSnapshot => ({
   colours: { "Clock 2x2|0|color": "rgb(1, 2, 3)", "Clock 2x2|1|color": "rgb(4, 5, 6)", "Fans 2x2|0|fill": "rgb(0, 0, 0)" },

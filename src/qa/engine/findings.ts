@@ -28,7 +28,22 @@ export interface Finding {
   at?: string;
   /** A note's; unset: open. */
   status?: "open" | "fixed";
+  /** An overflow's, bleed's or flag's element as it was read when its frame was checked; only `__qa2.findings({ detail: true })` gives it. */
+  element?: FindingElement;
 }
+
+/** Where a finding's element is and what it says. */
+export interface FindingElement {
+  /** Its box in px from the frame box's top left, `[x, y, w, h]`; an overlap's second element's after it. */
+  rects: [number, number, number, number][];
+  /** Its text, whitespace collapsed, at most 120 characters. */
+  text: string;
+  /** The view its card draws (`data-wp-view`); unset: the card names none. */
+  view?: string;
+}
+
+/** A finding without its element: what the page, its list and Claude's channel carry. */
+export const plainFinding = ({ element: _, ...f }: Finding): Finding => f;
 
 /** 32-bit FNV-1a, as 8 hex digits. */
 function fnv1a(text: string): string {
@@ -65,22 +80,28 @@ const ISSUE_TITLE: Record<Issue["kind"], (i: Issue) => string> = {
   bleeds: (i) => `Bleeds ${i.selector.split(" · ")[0]} by ${i.dx}×${i.dy} px`,
 };
 
+/** An element read with a finding (`elements[i]` is the `i`th issue's or flag's), if any. */
+const withElement = (elements: readonly (FindingElement | undefined)[] | undefined, i: number) => (elements?.[i] ? { element: elements[i] } : {});
+
 /** A frame's probe issues as findings: `bleeds` as bleeds (a screen zone's, `overlap.ts`), the rest as overflow. All errors. */
-export function issueFindings(frame: FrameRef, issues: readonly Issue[]): Finding[] {
+export function issueFindings(frame: FrameRef, issues: readonly Issue[], elements?: readonly (FindingElement | undefined)[]): Finding[] {
   return withIds(
-    issues.map((i): Draft => ({ kind: i.kind === "bleeds" ? "bleed" : "overflow", severity: "error", widget: frame.widget, frameKey: frame.key, title: ISSUE_TITLE[i.kind](i), evidence: i.selector, key: `${i.kind}|${i.selector}` }))
+    issues.map((i, n): Draft => ({ kind: i.kind === "bleeds" ? "bleed" : "overflow", severity: "error", widget: frame.widget, frameKey: frame.key, title: ISSUE_TITLE[i.kind](i), evidence: i.selector, ...withElement(elements, n), key: `${i.kind}|${i.selector}` }))
   );
 }
 
 /** A frame's bleeds (`zoneBleeds`' issues) as findings. */
-export const bleedFindings = (frame: FrameRef, bleeds: readonly Issue[]): Finding[] => issueFindings(frame, bleeds.filter((i) => i.kind === "bleeds"));
+export function bleedFindings(frame: FrameRef, bleeds: readonly Issue[], elements?: readonly (FindingElement | undefined)[]): Finding[] {
+  const kept = bleeds.flatMap((i, n) => (i.kind === "bleeds" ? [{ i, element: elements?.[n] }] : []));
+  return issueFindings(frame, kept.map((k) => k.i), kept.map((k) => k.element));
+}
 
 const FLAG_TITLE: Record<Flag["kind"], string> = { colour: "Colour not the Look's", font: "Font not the Look's", frame: "Pack decoration on chrome", contrast: "Text does not read on its ground" };
 
 /** A frame's theme flags (`adoption.ts`) as warnings. A contrast flag's key leaves out its ratio, which moves with the colours. */
-export function flagFindings(frame: FrameRef, flags: readonly Flag[]): Finding[] {
+export function flagFindings(frame: FrameRef, flags: readonly Flag[], elements?: readonly (FindingElement | undefined)[]): Finding[] {
   return withIds(
-    flags.map((f): Draft => ({
+    flags.map((f, n): Draft => ({
       kind: "flag",
       severity: "warn",
       widget: frame.widget,
@@ -88,6 +109,7 @@ export function flagFindings(frame: FrameRef, flags: readonly Flag[]): Finding[]
       title: FLAG_TITLE[f.kind],
       detail: `${f.prop} ${f.value}`,
       evidence: f.at,
+      ...withElement(elements, n),
       key: f.kind === "contrast" ? `${f.kind}|${f.at}|${f.prop}` : `${f.kind}|${f.at}|${f.prop}|${f.value}`,
     }))
   );
