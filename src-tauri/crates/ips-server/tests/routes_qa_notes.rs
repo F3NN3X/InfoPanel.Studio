@@ -112,7 +112,9 @@ fn text_of(r: &Reply) -> String {
 }
 
 const READ: [(&str, &str); 1] = [("X-QA-Notes", "1")];
-const WRITE: [(&str, &str); 2] = [("Content-Type", "application/json"), ("X-QA-Notes", "1")];
+/// A write as the page sends it: JSON, the header, and a browser's same-origin fetch with its Origin (`page_only`).
+const WRITE: [(&str, &str); 4] =
+    [("Content-Type", "application/json"), ("X-QA-Notes", "1"), ("Sec-Fetch-Site", "same-origin"), ("Origin", "http://127.0.0.1")];
 const AT: &str = "MyDefault 1920x550 p1 · 475x87 px";
 
 fn edit() -> String {
@@ -135,7 +137,7 @@ async fn a_write_round_trips_and_is_written_whole() {
     let s = start(true).await;
     let empty = send(s.port, "GET", &READ, "").await;
     assert_eq!((empty.status, json_of(&empty)), (200, json!({})));
-    let wrote = send(s.port, "POST", &[("Origin", &format!("http://localhost:{}", s.port)), WRITE[0], WRITE[1]], &edit()).await;
+    let wrote = send(s.port, "POST", &[("Origin", &format!("http://localhost:{}", s.port)), WRITE[0], WRITE[1], WRITE[2]], &edit()).await;
     let file = json!({ "NowPlaying": { "3x2": { "text": "The track row is cut.", "at": AT } } });
     assert_eq!((wrote.status, json_of(&wrote)), (200, file.clone()));
     let read = send(s.port, "GET", &READ, "").await;
@@ -184,6 +186,20 @@ async fn a_page_on_another_machine_and_a_cross_site_request_are_refused() {
     assert_eq!(r.status, 405);
     assert!(!r.head.to_ascii_lowercase().contains("access-control-"), "{}", r.head);
     assert!(!s.data.join("qa-notes.json").exists());
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn a_write_not_from_a_page_is_refused_and_writes_nothing() {
+    let s = start(true).await;
+    // a plain HTTP client sends neither Sec-Fetch-Site nor Origin; a write needs both
+    for headers in [&WRITE[..2], &WRITE[..3], &[WRITE[0], WRITE[1], WRITE[3]]] {
+        let r = send(s.port, "POST", headers, &edit()).await;
+        assert_eq!((r.status, text_of(&r)), (403, "notes: an edit is made in the Widget QA page".to_string()));
+    }
+    assert!(!s.data.join("qa-notes.json").exists());
+    // reads stay open to the header alone
+    assert_eq!(send(s.port, "GET", &READ, "").await.status, 200);
     s.stop().await;
 }
 

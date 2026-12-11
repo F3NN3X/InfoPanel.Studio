@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import type { Finding, FindingKind } from "@/qa/engine";
+import type { Proposal } from "./channel";
+import { ProposalBar } from "./ClaudeChannel";
 import { CHIPS, chipCounts, inChip, type Chip } from "./filters";
 import { findingFrame } from "./labels";
 import { AllNotes, NoteActions } from "./Notes";
@@ -25,6 +27,11 @@ export interface NoteHandlers {
   all: { open: readonly NoteRow[]; fixed: number };
   onPick: (row: NoteRow) => void;
   onClearFixed: () => void;
+  /** Claude's proposal to mark a note fixed, shown on its card with Confirm and Reject, and whether its note changed since. */
+  proposal: (f: Finding) => { proposal: Proposal; stale: boolean } | undefined;
+  /** Confirm waits: the notes are not the app's store. */
+  confirmOff: boolean;
+  onProposal: (p: Proposal, action: "confirm" | "reject") => void;
 }
 
 interface FindingsProps {
@@ -96,6 +103,12 @@ export function Findings({ scope, findings, labels, selected, onSelect, notes }:
               {f.at && <span className="font-ui-mono text-nano text-ui-3">seen at {f.at}</span>}
             </button>
             {f.kind === "note" && <NoteActions fixed={f.status === "fixed"} readOnly={notes.readOnly} disabled={notes.loading} onEdit={() => notes.onEdit(f)} onToggle={() => notes.onToggle(f)} onDelete={() => notes.onDelete(f)} />}
+            {f.kind === "note" && f.status !== "fixed" && (() => {
+              const on = notes.proposal(f);
+              if (!on) return null;
+              const p = on.proposal;
+              return <ProposalBar proposal={p} readOnly={notes.confirmOff} stale={on.stale} onConfirm={() => notes.onProposal(p, "confirm")} onReject={() => notes.onProposal(p, "reject")} />;
+            })()}
             </>
             )}
           </li>

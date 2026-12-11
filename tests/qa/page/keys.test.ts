@@ -12,6 +12,7 @@ describe("qa page keys", () => {
     expect(keyAction(key("ArrowLeft"), false)).toEqual({ type: "frame", by: -1 });
     expect(keyAction(key("c"), false)).toEqual({ type: "check-all" });
     expect(keyAction(key("n"), false)).toEqual({ type: "note" });
+    expect(keyAction(key("C"), false)).toEqual({ type: "send" });
     expect(keyAction(key("1"), false)).toEqual({ type: "canvas", canvas: "sizes" });
     expect(keyAction(key("2"), false)).toEqual({ type: "canvas", canvas: "screen" });
     expect(keyAction(key("3"), false)).toEqual({ type: "canvas", canvas: "free" });

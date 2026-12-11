@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parsePanel, planSizes, type Finding, type Frame } from "@/qa/engine";
-import { claudeText } from "@/qa/page/claude";
+import { claudeText, contextText, frameList, reproCommand, type ReproState } from "@/qa/page/claude";
 
 describe("qa page copy for Claude", () => {
   it("says the context, the counts, each finding where it is, the address and the files", () => {
@@ -33,5 +33,27 @@ describe("qa page copy for Claude", () => {
     expect(lines).toContain("- Issue · NowPlaying · 3x2 (475×87 px): Content clipped by 36×7 px");
     expect(lines).toContain("- Bleed · FpsMonitor · 2x1 #2 (315×42 px): Bleeds into Clock by 2×0 px");
     expect(lines.join("\n")).not.toContain("zone:");
+  });
+
+  it("gives the repro command for a widget's Sizes, a screen's page and a free frame, with the Look and data", () => {
+    const panel = parsePanel("1920x550/12x12/4,8")!;
+    const base: ReproState = { canvas: "sizes", widget: "Clock", layout: "", page: 1, panel, look: "", variant: "", data: "fixtures", spans: [[1, 1], [2, 1]] };
+    expect(reproCommand(base)).toBe("node tools/qa/report.mjs --module Clock --spans 1x1,2x1 --shots .qa-shots");
+    expect(reproCommand({ ...base, look: "tui", variant: "dark", data: "stress" })).toBe("node tools/qa/report.mjs --module Clock --spans 1x1,2x1 --look tui/dark --data stress --shots .qa-shots");
+    expect(reproCommand({ ...base, canvas: "screen", layout: "my-default", page: 2 })).toBe("node tools/qa/report.mjs --screen my-default --page 2 --size 1920x550 --cells 12x12 --spacing 4,8 --shots .qa-shots");
+    expect(reproCommand({ ...base, canvas: "free", free: [360.4, 228] })).toBe("node tools/qa/report.mjs --focus Clock --free 360x228 --frame free --shots .qa-shots");
+  });
+
+  it("sends the Copy for Claude block with every frame and the repro command under it", () => {
+    const panel = parsePanel("1920x550/12x12/4,4")!;
+    const frames = planSizes({ id: "Clock" }, panel, [[1, 1], [2, 1]]);
+    const c = { scope: "Clock", canvas: "sizes" as const, panel, look: "", data: "fixtures" as const, frames, findings: [], href: "h" };
+    expect(frameList(frames)).toEqual([
+      { key: "Clock@1x1", label: "1x1", px: "156×42 px" },
+      { key: "Clock@2x1", label: "2x1", px: "315×42 px" },
+    ]);
+    const lines = contextText(c, "node tools/qa/report.mjs --module Clock").split("\n");
+    expect(lines.slice(0, 3)).toEqual(claudeText(c).split("\n"));
+    expect(lines.slice(-2)).toEqual(["Frames: 1x1 156×42 px, 2x1 315×42 px", "Repro: node tools/qa/report.mjs --module Clock"]);
   });
 });

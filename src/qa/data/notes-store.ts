@@ -26,6 +26,8 @@ export interface NotesStore {
   load(): Promise<NotesStoreKind>;
   /** Writes an edit, one at a time in the order asked, and takes the file the store wrote back; read-only and loading throw. */
   write(edit: NotesWrite): Promise<Readonly<NotesFile>>;
+  /** Takes the file the app's server wrote another way (a proposal of Claude's the owner confirmed); the app's store only. */
+  adopt(file: Readonly<NotesFile>): void;
 }
 
 export interface NotesStoreOptions {
@@ -93,6 +95,11 @@ export function createNotesStore({ dev, initial, fetch: get = (...a) => fetch(..
         return k;
       });
       return loading;
+    },
+    adopt(file) {
+      if (kind !== "app" || notesProblems(file).length) return;
+      notes = file;
+      tell();
     },
     write(edit) {
       // one write at a time: each answer is the file after it, so none lands out of order

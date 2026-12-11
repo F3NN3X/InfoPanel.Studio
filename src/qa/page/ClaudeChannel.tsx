@@ -1,0 +1,185 @@
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { FIELD_BOX } from "@/components/ui/field";
+import { cn } from "@/lib/utils";
+import { activityText, isConnected, stripOf } from "./activity";
+import { listInbox, sendToInbox, type Activity, type InboxItem, type Proposal } from "./channel";
+import { copyText } from "./claude";
+
+/** A small raised action, as a note card's. */
+const ACTION = "inline-flex h-6 disabled:opacity-50 disabled:pointer-events-none items-center whitespace-nowrap rounded-ui-md border border-ui-strong bg-ui-raised px-2 text-micro text-ui-2 hover:border-ui-hover-edge hover:text-ui-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent";
+/** How many past sends the composer lists. */
+const SENT_SHOWN = 3;
+
+interface SendProps {
+  /** The auto context: the Copy for Claude block for what is shown, every frame and the repro command. */
+  context: string;
+  /** The app's server answers for Claude here; off: Copy only. */
+  channel: "checking" | "on" | "off";
+  onClose: () => void;
+}
+
+/** The whole text sent or copied: the owner's message, then the context. */
+const sendText = (message: string, context: string) => (message.trim() ? `${message.trim()}\n\n${context}` : context);
+
+/**
+ * Send to Claude (`C`): a message, the auto context under it, Send (to the inbox, which Claude reads with qa_inbox) or Copy instead (the
+ * same text), and the past sends with whether Claude has read them. Ctrl+Enter sends, Esc closes.
+ */
+export function SendToClaude({ context, channel, onClose }: SendProps) {
+  const [message, setMessage] = useState("");
+  const [said, setSaid] = useState("");
+  const [sent, setSent] = useState<InboxItem[]>([]);
+  const on = channel === "on";
+  useEffect(() => void (on && listInbox().then(setSent, () => undefined)), [on]);
+  const send = async () => {
+    try {
+      await sendToInbox(message.trim(), context);
+    } catch (e) {
+      return setSaid(`Not sent: ${(e as Error).message}`);
+    }
+    setMessage("");
+    setSaid("Sent · Claude reads it with qa_inbox");
+    // the list is only shown: a failure to read it again leaves the send as sent
+    listInbox().then(setSent, () => undefined);
+  };
+  const copy = async () => setSaid((await copyText(sendText(message, context))) ? "Copied: paste it into Claude." : "Copy failed.");
+  return (
+    <section
+      aria-label="Send to Claude"
+      data-qa2-send={channel}
+      className="absolute right-4 top-12 z-40 flex w-[min(34rem,calc(100vw-2rem))] flex-col gap-2 rounded-ui-lg border border-ui-strong bg-ui-raised p-3 shadow-ui-modal"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
+        else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void (on ? send() : copy());
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+    >
+      <h2 className="text-caption font-semibold text-ui-1">Send to Claude</h2>
+      <textarea aria-label="Message to Claude" autoFocus spellCheck rows={3} value={message} placeholder="What should Claude look at?" onChange={(e) => setMessage(e.target.value)} className={cn(FIELD_BOX, "h-auto w-full resize-y px-2 py-1 text-caption")} />
+      <pre data-qa2-send-context="" className="max-h-48 overflow-auto whitespace-pre-wrap rounded-ui-md border border-ui-subtle bg-ui-panel p-2 font-ui-mono text-nano text-ui-3">
+        {context}
+      </pre>
+      {channel === "off" && <p className="text-micro text-ui-warn-text">The app's server does not answer for Claude here (it needs InfoPanel Studio running with debug mode on): copy the text instead.</p>}
+      <span className="flex items-center justify-end gap-1.5">
+        {said && (
+          <span role="status" data-qa2-send-said="" className="mr-auto text-micro text-ui-3">
+            {said}
+          </span>
+        )}
+        <Button small variant="ghost" onClick={onClose}>
+          Close
+        </Button>
+        <Button small data-qa2-send-copy="" onClick={() => void copy()}>
+          Copy instead
+        </Button>
+        {on && (
+          <Button small variant="primary" data-qa2-send-go="" title="Ctrl+Enter" onClick={() => void send()}>
+            Send
+          </Button>
+        )}
+      </span>
+      {sent.length > 0 && (
+        <ul aria-label="Sent" className="flex flex-col gap-1 border-t border-ui-subtle pt-2">
+          {sent
+            .slice(-SENT_SHOWN)
+            .reverse()
+            .map((item) => (
+              <li key={item.id} data-qa2-sent={item.read ? "read" : "unread"} className="flex items-baseline gap-2 text-micro">
+                <span className={cn("shrink-0", item.read ? "text-ui-ok-text" : "text-ui-3")}>{item.read ? "Read" : "Unread"}</span>
+                <span className="truncate text-ui-2">{item.text || item.context.split("\n")[0]}</span>
+              </li>
+            ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+interface StripProps {
+  activity: readonly Activity[];
+  lastCall: number | null;
+  /** Every proposal waiting, wherever its note is; a click goes to the note. */
+  proposals: readonly Proposal[];
+  onProposal: (p: Proposal) => void;
+  /** Rejects a proposal from the strip: its note may have no card to carry it (fixed, deleted, or off this page). */
+  onReject: (p: Proposal) => void;
+}
+
+/**
+ * Under the context bar: Claude's last few actions (a call that is still running ends in …), whether it is connected (a call in the last
+ * 2 min), and the proposals waiting for the owner, each going to its note. Nothing to show: nothing.
+ */
+export function LiveStrip({ activity, lastCall, proposals, onProposal, onReject }: StripProps) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(tick);
+  }, []);
+  // a call that just came in reads as connected at once
+  const connected = isConnected(lastCall, Math.max(now, Date.now()));
+  if (!activity.length && !connected && !proposals.length) return null;
+  return (
+    <div aria-label="Claude" data-qa2-strip="" data-qa2-claude={connected ? "connected" : "idle"} className="flex items-center gap-3 border-b border-ui-subtle bg-ui-chrome px-4 py-1 text-micro text-ui-3">
+      <span className="flex shrink-0 items-center gap-1.5">
+        <span aria-hidden className={cn("h-2 w-2 rounded-full", connected ? "bg-ui-ok" : "bg-ui-active")} />
+        {connected ? "Claude connected" : "Claude idle"}
+      </span>
+      {stripOf(activity).map((a, i) => (
+        <span key={a.call ?? `${a.at} ${i}`} data-qa2-activity={a.tool} data-qa2-pending={a.pending ? "" : undefined} className={cn("truncate", i === 0 ? "text-ui-1" : "text-ui-3")}>
+          {activityText(a)}
+        </span>
+      ))}
+      {proposals.length > 0 && (
+        <span data-qa2-proposals={proposals.length} className="ml-auto flex shrink-0 items-center gap-1.5">
+          <span>{proposals.length === 1 ? "1 proposal waits:" : `${proposals.length} proposals wait:`}</span>
+          {proposals.slice(0, 3).map((p) => {
+            const name = p.noteKey.span === "*" ? p.noteKey.widget : `${p.noteKey.widget} ${p.noteKey.span}`;
+            return (
+              <span key={p.id} className="flex items-center">
+                <button type="button" data-qa2-proposal-go={`${p.noteKey.widget} ${p.noteKey.span}`} className={cn(ACTION, "rounded-r-none")} title={`Claude says fixed: ${p.message}`} onClick={() => onProposal(p)}>
+                  {name}
+                </button>
+                <button type="button" aria-label={`Reject Claude's proposal on ${name}`} data-qa2-proposal-reject={`${p.noteKey.widget} ${p.noteKey.span}`} className={cn(ACTION, "-ml-px rounded-l-none px-1.5")} title={`Reject: ${p.message}`} onClick={() => onReject(p)}>
+                  ×
+                </button>
+              </span>
+            );
+          })}
+          {proposals.length > 3 && <span>{`+${proposals.length - 3}`}</span>}
+        </span>
+      )}
+    </div>
+  );
+}
+
+interface ProposalProps {
+  proposal: Proposal;
+  /** Confirm waits: the notes are not the app's store here (read-only, or the repo's under dev), which the server marks. */
+  readOnly: boolean;
+  /** The note changed after Claude proposed it fixed: only Reject. */
+  stale: boolean;
+  onConfirm: () => void;
+  onReject: () => void;
+}
+
+/** Claude's proposal on a note's card: what it says, Confirm (the note is marked fixed) and Reject. */
+export function ProposalBar({ proposal, readOnly, stale, onConfirm, onReject }: ProposalProps) {
+  return (
+    <div data-qa2-proposal={proposal.id} data-qa2-stale={stale ? "" : undefined} className="mx-2 mb-2 flex flex-col gap-1.5 rounded-ui-md border border-ui-accent/40 bg-ui-active p-2">
+      <span className="text-caption text-ui-1">Claude says fixed: {proposal.message}</span>
+      {stale && <span className="text-micro text-ui-warn-text">The note changed after Claude proposed this: reject it, and ask again if it still holds.</span>}
+      {readOnly && !stale && <span className="text-micro text-ui-3">Confirm in the app's Widget QA: these notes are not the app's.</span>}
+      <span className="flex gap-1.5">
+        <button type="button" data-qa2-proposal-action="confirm" disabled={readOnly || stale} className={ACTION} title="Mark the note fixed" onClick={onConfirm}>
+          Confirm
+        </button>
+        <button type="button" data-qa2-proposal-action="reject" className={ACTION} title="Keep the note open" onClick={onReject}>
+          Reject
+        </button>
+      </span>
+    </div>
+  );
+}

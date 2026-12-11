@@ -46,6 +46,53 @@ export function claudeText(c: ClaudeContext): string {
   ].join("\n");
 }
 
+/** What the repro command draws: the page's state, its Panel, and the widget (Sizes, Free) or the layout and page (Screen). */
+export interface ReproState {
+  canvas: Canvas;
+  widget: string;
+  layout: string;
+  page: number;
+  panel: Panel;
+  look: string;
+  variant: string;
+  data: QaData;
+  spans: readonly [number, number][];
+  /** Free: the frame's px. */
+  free?: readonly [number, number];
+}
+
+/** Where the repro command writes its PNGs. */
+export const SHOTS_DIR = ".qa-shots";
+
+/**
+ * The command that reports on what the page shows and writes a PNG of each flagged frame (`tools/qa/report.mjs`, run in the repo). It
+ * draws on the report's own page (`?widget-qa`), so a widget's Sizes keep their spans but not this Panel's cell; a screen is drawn at the
+ * Panel's size, grid and spacing.
+ */
+export function reproCommand(s: ReproState): string {
+  const look = s.look ? ` --look ${s.variant ? `${s.look}/${s.variant}` : s.look}` : "";
+  const data = s.data === "fixtures" ? "" : ` --data ${s.data}`;
+  const what =
+    s.canvas === "screen"
+      ? `--screen ${s.layout || "my-default"} --page ${s.page} --size ${s.panel.width}x${s.panel.height} --cells ${s.panel.cols}x${s.panel.rows} --spacing ${s.panel.gap},${s.panel.padding}`
+      : s.canvas === "free" && s.free
+        ? `--focus ${s.widget} --free ${Math.round(s.free[0])}x${Math.round(s.free[1])} --frame free`
+        : `--module ${s.widget} --spans ${s.spans.map(([c, r]) => `${c}x${r}`).join(",")}`;
+  return `node tools/qa/report.mjs ${what}${look}${data} --shots ${SHOTS_DIR}`;
+}
+
+/** Each frame drawn, by its label, with its px size. */
+export function frameList(frames: readonly Frame[]): { key: string; label: string; px: string }[] {
+  const labels = frameLabels(frames);
+  return frames.map((f) => ({ key: f.key, label: findingFrame(f.key, labels), px: px(f) }));
+}
+
+/** What Send to Claude adds under the owner's message: the Copy for Claude block, every frame drawn and the repro command. */
+export function contextText(c: ClaudeContext, repro: string): string {
+  const frames = frameList(c.frames);
+  return [claudeText(c), ...(frames.length ? [`Frames: ${frames.map((f) => `${f.label} ${f.px}`).join(", ")}`] : []), `Repro: ${repro}`].join("\n");
+}
+
 /** Copies text, falling back to a hidden text area where the Clipboard API is missing (a plain-http LAN address). */
 export async function copyText(text: string): Promise<boolean> {
   try {

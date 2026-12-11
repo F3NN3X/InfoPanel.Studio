@@ -135,6 +135,21 @@ describe("the notes store", () => {
     expect(store.get()).toEqual(kept);
   });
 
+  it("adopts a file the app's server wrote another way (a confirmed proposal), on the app's store only and only a notes file", async () => {
+    const store = createNotesStore({ dev: false, initial: built, fetch: answering(kept) });
+    const fixed: NotesFile = { NowPlaying: { "3x2": { text: "Cut.", status: "fixed" } } };
+    store.adopt(fixed);
+    expect(store.get()).toEqual({});
+    await store.load();
+    store.adopt({ "bad id": {} } as NotesFile);
+    expect(store.get()).toEqual(kept);
+    store.adopt(fixed);
+    expect(store.get()).toBe(fixed);
+    const dev = createNotesStore({ dev: true, initial: built, fetch: answering(kept) });
+    dev.adopt(fixed);
+    expect(dev.get()).toBe(built);
+  });
+
   it("copies, read-only, the edited widget's notes or the whole file after Clear fixed", () => {
     expect(JSON.parse(editJson(built, { module: "CodingAgents", key: "2x1", note: "Two." }))).toEqual({ CodingAgents: { "1x1": "Built.", "2x1": "Two." } });
     expect(editJson({ A: { "1x1": { text: "t", status: "fixed" } } }, { clear: "fixed" })).toBe("{}\n");

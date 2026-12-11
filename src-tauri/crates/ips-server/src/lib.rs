@@ -66,6 +66,8 @@ pub mod packs;
 pub mod peripherals;
 pub mod ping;
 pub mod proxy;
+pub mod qa_channel;
+pub mod qa_mcp;
 pub mod qa_notes;
 pub mod request_guard;
 pub mod security_headers;
@@ -269,6 +271,8 @@ pub struct App {
     pub approvals: approvals::Approvals,
     /// Widget QA's notes in the data folder, for a built `?qa` page (qa_notes.rs).
     pub qa_notes: qa_notes::QaNotes,
+    /// Widget QA's channel to a Claude Code session: the inbox, the page's relay and the proposals (qa_channel.rs, qa_mcp.rs).
+    pub qa_channel: qa_channel::QaChannel,
     prefs: StudioPrefs,
     pub shutdown: watch::Receiver<bool>,
 }
@@ -567,6 +571,7 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
     let library = LibraryStore::new(cfg.data_dir.join("library"));
     let actions = actions::Actions::new(cfg.data_dir.clone());
     let qa_notes = qa_notes::QaNotes::new(&cfg.data_dir);
+    let qa_channel = qa_channel::QaChannel::new(&cfg.data_dir);
     let approvals = approvals::Approvals::new(
         cfg.agent_approvals.clone(),
         approvals::WAIT,
@@ -610,6 +615,7 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
         actions,
         approvals,
         qa_notes,
+        qa_channel,
         prefs,
         shutdown,
     };
@@ -630,6 +636,12 @@ impl Bound {
     /// The agents' permission requests, read and answered in-process by the desktop app's prompt window (approvals.rs).
     pub fn approvals(&self) -> approvals::Approvals {
         self.app.approvals.clone()
+    }
+
+    /// Widget QA's Claude channel (qa_channel.rs): a test sets how long a relayed call waits.
+    #[doc(hidden)]
+    pub fn qa_channel(&self) -> &qa_channel::QaChannel {
+        &self.app.qa_channel
     }
 
     /// Answers until `shutdown` resolves, then ends the event streams and lets open requests finish.
@@ -756,6 +768,8 @@ async fn route(app: &App, mut req: Req) -> Result<Response<Body>, String> {
             approvals::handle(app, req).await.map_err(io)
         }
         "/api/qa/notes" => qa_notes::handle(app, req).await.map_err(io),
+        "/api/qa/inbox" | "/api/qa/events" | "/api/qa/results" | "/api/qa/proposals" => qa_channel::handle(app, req).await.map_err(io),
+        "/mcp" => qa_mcp::handle(app, req).await.map_err(io),
         "/api/image-proxy" => proxy::handle(req).await,
         "/api/font-proxy" => font_proxy::handle(app, req).await,
         "/api/frame-check" => frame_check::handle(req).await,

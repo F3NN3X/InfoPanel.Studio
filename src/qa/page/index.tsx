@@ -7,12 +7,14 @@ import { installDemoStreams } from "@/qa/data/demo-streams";
 import { WIDGET_FILES } from "@/qa/data/files.generated";
 import { editJson, loadNotes, notesStore, writeNote, type NotesWrite } from "@/qa/data/notes-store";
 import { sensorsOf } from "@/qa/data/sensors";
-import { cellPx, DEFAULT_PANEL, formatPanel, importEdits, noteStatus, noteText, parseQaUrl, planFree, planScreen, planSizes, SCREEN_LAYOUTS, summarize, type Finding, type Frame, type Mounted, type NotesFile, type Plan, type QaUrl, writtenNote } from "@/qa/engine";
+import { cellPx, DEFAULT_PANEL, formatPanel, importEdits, noteAt, noteStatus, noteText, parseQaUrl, planFree, planScreen, planSizes, SCREEN_LAYOUTS, summarize, type Finding, type Frame, type Mounted, type NotesFile, type Plan, type QaUrl, writtenNote } from "@/qa/engine";
 import { notesJson, notesProblems } from "@/qa/engine/notes-file";
 import { adoptionOptions } from "@/qa/look/adoption";
 import { QaScreen, qaLookIds, registerQaPacks, useQaTheme, wornBackground } from "@/qa/look/theme";
 import { patchOf } from "./api";
-import { claudeText, copyText } from "./claude";
+import { settleProposal, type Proposal } from "./channel";
+import { claudeText, contextText, copyText, frameList, reproCommand, type ClaudeContext, type ReproState } from "./claude";
+import { LiveStrip, SendToClaude } from "./ClaudeChannel";
 import { ContextBar } from "./ContextBar";
 import { byWidget, listStatus, scopeFindings, scopeNotes } from "./filters";
 import { Findings } from "./Findings";
@@ -24,12 +26,14 @@ import { useChromeScheme } from "./light";
 import { MountHost, type MountAsk } from "./MountHost";
 import { allNotes, frameTarget, noteRowPatch, seenOn, widgetTarget, type NoteRow, type NoteTarget } from "./note-targets";
 import { NoteBar, NoteComposer, NotesMenu } from "./Notes";
+import { checkScope, runInScope, type CheckAllRunIn, type CheckAllState, type RelayPage } from "./relay";
 import { ScreenCanvas } from "./ScreenCanvas";
 import { SizesCanvas } from "./SizesCanvas";
 import { Stage } from "./Stage";
 import { createReadyGate, storeKey } from "./store";
 import type { StageView } from "./tone";
 import { BUILD, usePageChecks } from "./use-checks";
+import { useClaudeChannel } from "./use-claude";
 import { applyPatch, hrefOf, navigationOf } from "./url-state";
 import { useUserScreens } from "./user-screens";
 import { WidgetList } from "./WidgetList";
@@ -48,6 +52,19 @@ const CATEGORIES = INSERT_CATEGORIES.filter((c) => !["All", "Layouts", "My panel
 /** How long Check all waits for the Panel and the Look before it says the page is not ready. */
 const READY_MS = 30_000;
 const pageNames = (plan: Plan | undefined) => plan?.screen?.profile.pages.map((p) => p.name) ?? [];
+/**
+ * How long a relayed command may take in all, strictly under the server's 20 s (ips-server qa_channel.rs `WAIT`), so the page answers
+ * before the server gives up; of it, how long it waits for the Panel and the Look.
+ */
+const RELAY_MS = 15_000;
+const RELAY_READY_MS = Math.min(READY_MS, 8_000);
+
+/** Resolves once `ok()` holds, or after `ms`: whether it held. */
+async function waitFor(ok: () => boolean, ms: number): Promise<boolean> {
+  const until = Date.now() + ms;
+  while (!ok() && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+  return ok();
+}
 
 export default function QaPage() {
   const [url, setUrl] = useState(START);
@@ -151,16 +168,31 @@ export default function QaPage() {
     return [...done.flatMap((c) => c.findings), ...new Map([...scopeNotes(notesFile, drawn), ...notes].map((n) => [n.id, n])).values()];
   };
   // waits for the Panel and the Look (a page still loading would read clean); then the page as it is by then
+  // Check all's run as Claude reads it: set before the wait for the Panel and the Look, so a run that has not started its job yet reads as
+  // starting, never as a clean finish; done only once every frame has a result, cancelled when the job was (`c`, or the scope changed)
+  // and the scope it checked: a later change of Panel, Look, data, spans or widget list reads it as idle (`runInScope`)
+  const allRun = useRef<CheckAllRunIn>({ state: "idle", total: 0, scope: "" });
   const checkAll = async () => {
-    await gate.wait(READY_MS);
-    const n = now.current;
-    await n.checks.checkAll(n.listed.flatMap((m) => planSizes(m, n.panel!, n.url.spans)), mount);
+    allRun.current = { state: "starting", total: 0, scope: "" };
+    try {
+      await gate.wait(READY_MS);
+      const n = now.current;
+      const frames = n.listed.flatMap((m) => planSizes(m, n.panel!, n.url.spans));
+      allRun.current = { state: "running", total: frames.filter((f) => !f.below && !f.placeholder).length, scope: n.allScope };
+      const complete = await n.checks.checkAll(frames, mount);
+      allRun.current = { ...allRun.current, state: complete ? "done" : "cancelled" };
+    } catch (e) {
+      allRun.current = { ...allRun.current, state: "cancelled" };
+      throw e;
+    }
     return summarize(now.current.held());
   };
   const toggleCheckAll = () => (checks.job ? checks.cancel() : void checkAll().catch(() => undefined));
   const layoutName = SCREEN_LAYOUTS.find((l) => l.id === layout)?.name ?? layout;
-  const copy = () =>
-    copyText(claudeText({ scope: url.canvas === "screen" ? `${layoutName} page ${plan?.screen?.page ?? url.page}` : (mod?.id ?? ""), canvas: url.canvas, panel: panel ?? DEFAULT_PANEL, look: url.look, data: url.data, frames, findings, href: window.location.href, files: url.canvas === "screen" || !mod ? undefined : WIDGET_FILES[mod.id] }));
+  const claudeContext = (): ClaudeContext => ({ scope: url.canvas === "screen" ? `${layoutName} page ${plan?.screen?.page ?? url.page}` : (mod?.id ?? ""), canvas: url.canvas, panel: panel ?? DEFAULT_PANEL, look: url.look, data: url.data, frames, findings, href: window.location.href, files: url.canvas === "screen" || !mod ? undefined : WIDGET_FILES[mod.id] });
+  const reproState = (): ReproState => ({ canvas: url.canvas, widget: mod?.id ?? "", layout, page: plan?.screen?.page ?? url.page, panel: panel ?? DEFAULT_PANEL, look: url.look, variant: url.variant, data: url.data, spans: url.spans, free: url.canvas === "free" ? free : undefined });
+  const copy = () => copyText(claudeText(claudeContext()));
+  const [sending, setSending] = useState(false);
 
   // notes: a store writes the edit; read-only copies the JSON to paste into notes.json
   const commit = async (write: NotesWrite, done: string): Promise<boolean> => {
@@ -228,8 +260,9 @@ export default function QaPage() {
   };
 
   // the keys and `__qa2` read the page as it is now, not as it was when they were installed
-  const now = useRef({ url, panel, listed, mod, frames, selected, checks, set, held, checkAll, toggleCheckAll, noteKey });
-  now.current = { url, panel, listed, mod, frames, selected, checks, set, held, checkAll, toggleCheckAll, noteKey };
+  const allScope = checkScope(scopeKey, url.spans, listed.map((m) => m.id));
+  const now = useRef({ url, panel, listed, mod, frames, plan, notes, selected, checks, set, held, checkAll, toggleCheckAll, noteKey, claudeContext, reproState, allScope });
+  now.current = { url, panel, listed, mod, frames, plan, notes, selected, checks, set, held, checkAll, toggleCheckAll, noteKey, claudeContext, reproState, allScope };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
@@ -241,6 +274,7 @@ export default function QaPage() {
       else if (a.type === "frame") n.set({ sel: stepIn(n.frames.filter((f) => !f.below && !f.placeholder).map((f) => f.key), n.selected || undefined, a.by) ?? "" });
       else if (a.type === "check-all") n.toggleCheckAll();
       else if (a.type === "note") n.noteKey();
+      else if (a.type === "send") setSending(true);
       else if (a.type === "canvas") n.set({ canvas: a.canvas });
       else if (ownsKeys(e.target)) return;
       else n.set({ sel: "" });
@@ -259,6 +293,81 @@ export default function QaPage() {
     };
   }, []);
 
+  // Claude's commands run on the page as it is when each one comes (`now`), through its own state, store and engine
+  const stateNow = () => {
+    const n = now.current;
+    return { ...n.url, w: n.mod?.id ?? n.url.w, panel: formatPanel(n.panel ?? DEFAULT_PANEL) };
+  };
+  /** The findings of what is shown, read from the store as it is now (the render's copy lags by a tell). */
+  const shownNow = () => {
+    const n = now.current;
+    return scopeFindings([...n.frames.flatMap((f) => n.checks.store.get().get(storeKey(f))?.findings ?? []), ...n.notes], n.frames);
+  };
+  /** Check all as it is now: running or not, how far, and the counts of everything the page holds. */
+  const checkAllNow = (): CheckAllState => {
+    const { state, total } = runInScope(allRun.current, now.current.allScope);
+    const job = now.current.checks.job;
+    const done = state === "done" ? total : (job?.done ?? 0);
+    return { state, running: state === "starting" || state === "running", done, total, summary: summarize(now.current.held()) };
+  };
+  const relayPage = (): RelayPage => ({
+    url: () => now.current.url,
+    open: async (change) => {
+      const n = now.current;
+      if (change.w && !modules.some((m) => m.id === change.w)) throw new Error(`no widget ${change.w}`);
+      if (change.layout && !SCREEN_LAYOUTS.some((l) => l.id === change.layout)) throw new Error(`no layout ${change.layout}: ${SCREEN_LAYOUTS.map((l) => l.id).join(", ")}`);
+      const patch = patchOf(change);
+      const next = applyPatch(n.url, patch);
+      // other data loads the page again: the answer goes first
+      if (navigationOf(n.url, next) === "reload") return { state: { ...next, panel: formatPanel(next.panel ?? n.panel ?? DEFAULT_PANEL), reloading: true }, after: () => now.current.set(patch) };
+      n.set(patch);
+      const moved = urlNow.current;
+      await waitFor(() => now.current.url === moved && !!now.current.plan, RELAY_MS);
+      return { state: stateNow() };
+    },
+    checkVisible: async () => {
+      const until = Date.now() + RELAY_MS;
+      await gate.wait(RELAY_READY_MS);
+      await waitFor(() => {
+        const n = now.current;
+        return !!n.plan && n.frames.filter((f) => !f.below && !f.placeholder).every((f) => n.checks.store.get().has(storeKey(f)));
+      }, Math.max(0, until - Date.now()));
+      return summarize(shownNow());
+    },
+    startCheckAll: () => {
+      const running = !!now.current.checks.job || checkAllNow().running;
+      // a Check all the owner or an earlier call started is joined, not started again; its end is read with qa_findings
+      if (!running) void now.current.checkAll().catch(() => undefined);
+      const { summary: _, ...progress } = checkAllNow();
+      return { started: !running, ...progress };
+    },
+    findings: () => ({ state: stateNow(), findings: shownNow(), text: claudeText(now.current.claudeContext()), all: checkAllNow() }),
+    shot: () => ({ command: reproCommand(now.current.reproState()), frames: frameList(now.current.frames) }),
+  });
+  const claude = useClaudeChannel(relayPage);
+  // a proposal is on the note it names, as the note was then: a note rewritten since makes it stale (the server refuses its confirm too)
+  const proposalOf = (f: Finding) => {
+    const proposal = claude.proposals.find((p) => p.noteKey.widget === f.widget && p.noteKey.span === (f.evidence ?? "*"));
+    if (!proposal) return undefined;
+    const current = noteIn(notesFile, f.widget, f.evidence ?? "*");
+    // the server's test (qa_notes.rs `same_note`): text, status and where it was seen. Notes that are not the app's are not the ones
+    // proposed on, so nothing reads stale there (Confirm waits instead)
+    const same = !!current && noteText(current) === noteText(proposal.note) && noteStatus(current) === noteStatus(proposal.note) && (noteAt(current) ?? "") === (noteAt(proposal.note) ?? "");
+    return { proposal, stale: notesKind === "app" && !same };
+  };
+  // the server marks the note in its store (the app's); under dev the notes are the repo's, which it does not keep, so Confirm waits there
+  const settle = async (p: Proposal, action: "confirm" | "reject") => {
+    const { widget, span } = p.noteKey;
+    try {
+      const settled = await settleProposal(p.id, action);
+      if (settled.notes) notesStore.adopt(settled.notes);
+      claude.setProposals(settled.proposals);
+      setNotice(action === "confirm" ? `Marked ${widget} ${span} fixed, as Claude proposed.` : `Kept ${widget} ${span} open.`);
+    } catch (e) {
+      setNotice(`Not done: ${(e as Error).message}`);
+    }
+  };
+
   const view: StageView = {
     data: url.data,
     appearance: worn.appearance,
@@ -273,8 +382,12 @@ export default function QaPage() {
   const chrome = useChromeScheme();
   return (
     <QaScreen theme={worn} fx="" script>
-      <div data-qa2="" className="grid h-screen grid-rows-[auto_minmax(0,1fr)_auto] bg-ui-app font-ui text-ui-1" style={chrome}>
-        <ContextBar panel={panel ?? DEFAULT_PANEL} screens={screens} onPanel={(p) => set({ panel: p })} look={url.look} variant={url.variant} looks={qaLookIds()} variants={worn.variants} noLook={url.canvas === "screen" ? "Own" : "None"} onLook={(look, variant) => set({ look, variant })} data={url.data} onData={(data) => set({ data })} lookMissing={worn.missing ? url.look : ""} job={checks.job} ready={ready} listed={query.trim() ? listed.length : undefined} onCheckAll={toggleCheckAll} total={held().length} onCopy={copy} menu={<NotesMenu kind={notesKind} onExport={exportNotes} onImport={notesKind === "app" ? (f) => void importNotes(f) : undefined} />} />
+      <div data-qa2="" data-qa2-relay={claude.status === "on" ? (claude.live ? "open" : "closed") : claude.status} className="relative grid h-screen grid-rows-[auto_minmax(0,1fr)_auto] bg-ui-app font-ui text-ui-1" style={chrome}>
+        <div>
+          <ContextBar panel={panel ?? DEFAULT_PANEL} screens={screens} onPanel={(p) => set({ panel: p })} look={url.look} variant={url.variant} looks={qaLookIds()} variants={worn.variants} noLook={url.canvas === "screen" ? "Own" : "None"} onLook={(look, variant) => set({ look, variant })} data={url.data} onData={(data) => set({ data })} lookMissing={worn.missing ? url.look : ""} job={checks.job} ready={ready} listed={query.trim() ? listed.length : undefined} onCheckAll={toggleCheckAll} total={held().length} onCopy={copy} onSend={() => setSending(true)} menu={<NotesMenu kind={notesKind} onExport={exportNotes} onImport={notesKind === "app" ? (f) => void importNotes(f) : undefined} />} />
+          <LiveStrip activity={claude.activity} lastCall={claude.lastCall} proposals={claude.proposals} onProposal={(p) => set(noteRowPatch({ widget: p.noteKey.widget, key: p.noteKey.span }, url.canvas))} onReject={(p) => void settle(p, "reject")} />
+        </div>
+        {sending && <SendToClaude context={contextText(claudeContext(), reproCommand(reproState()))} channel={claude.status} onClose={() => setSending(false)} />}
         <div className="grid min-h-0 grid-cols-[13.5rem_minmax(0,1fr)_20rem]">
           <WidgetList sections={sections} query={query} onQuery={setQuery} search={search} current={url.canvas === "screen" ? "" : (mod?.id ?? "")} status={(id) => listStatus(perWidget.get(id), notesFile[id])} onPick={(w) => set({ w, ...(url.canvas === "screen" ? { canvas: "sizes" as const } : {}) })} />
           <Stage canvas={url.canvas} onCanvas={(canvas) => set({ canvas })} context={context} bare={wornBackground(worn)} screen={url.canvas === "screen" ? { layout, onLayout: (l) => set({ layout: l, page: 1 }), page: plan?.screen?.page ?? url.page, pages: pageNames(plan), onPage: (page) => set({ page }) } : undefined}>
@@ -311,6 +424,9 @@ export default function QaPage() {
                 onDelete: (f) => void commit({ module: f.widget, key: f.evidence ?? "*", note: null }, "Deleted."),
                 all: { open: openNotes, fixed: fixedNotes },
                 onPick: (row: NoteRow) => set(noteRowPatch(row, url.canvas)),
+                proposal: proposalOf,
+                confirmOff: notesKind !== "app",
+                onProposal: (p, action) => void settle(p, action),
                 onClearFixed: () => {
                   if (readOnly || window.confirm(`Remove the ${fixedNotes} fixed ${fixedNotes === 1 ? "note" : "notes"}?`)) void commit({ clear: "fixed" }, `Cleared ${fixedNotes} fixed ${fixedNotes === 1 ? "note" : "notes"}.`);
                 },
@@ -337,7 +453,7 @@ export default function QaPage() {
           </aside>
         </div>
         <footer className="flex items-center gap-4 border-t border-ui-subtle bg-ui-chrome px-4 py-1.5 text-micro text-ui-3">
-          <span>/ search · j/k widget · ←/→ frame · n note · c check all · 1/2/3 canvas · Esc clear</span>
+          <span>/ search · j/k widget · ←/→ frame · n note · c check all · C send to Claude · 1/2/3 canvas · Esc clear</span>
           <span className="flex-1" />
           <span className="truncate font-ui-mono">{hrefOf(url).replace(window.location.pathname, "")}</span>
         </footer>

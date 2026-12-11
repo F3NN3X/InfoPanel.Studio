@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FIELD_BOX } from "@/components/ui/field";
 import { Segmented } from "@/components/ui/segmented";
@@ -74,11 +74,13 @@ interface ContextBarProps {
   /** Everything the page holds now (`__qa2.findings()`). */
   total: number;
   onCopy: () => Promise<boolean>;
+  /** Opens Send to Claude. */
+  onSend: () => void;
   /** The page's ⋯ menu (`NotesMenu`). */
   menu: ReactNode;
 }
 
-/** The context bar: the Panel, Look and data every canvas draws with, Check all, Copy for Claude and the page's menu. */
+/** The context bar: the Panel, Look and data every canvas draws with, Check all, Copy for Claude, Send to Claude and the page's menu. */
 export function ContextBar(p: ContextBarProps) {
   const [copied, setCopied] = useState<boolean>();
   const pct = p.job?.total ? Math.round((p.job.done / p.job.total) * 100) : 0;
@@ -148,6 +150,9 @@ export function ContextBar(p: ContextBarProps) {
         }
       >
         {copied === undefined ? "Copy for Claude" : copied ? "Copied" : "Copy failed"}
+      </Button>
+      <Button small icon={<Send />} data-qa2-send-open="" title="Send what this page shows to Claude, with a message (Shift+C)" onClick={p.onSend}>
+        Send to Claude
       </Button>
       {p.menu}
     </header>

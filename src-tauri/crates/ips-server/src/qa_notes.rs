@@ -5,7 +5,9 @@
 // - debug mode only, as the `?qa` page itself (404 while it is off);
 // - this machine only: a loopback peer, a loopback `Host`, and an `Origin`, when there is one, of a page on this machine;
 // - no cross-site request, and every request carries `X-QA-Notes: 1` (a cross-site page can't send it without a preflight,
-//   which nothing here answers); a write is JSON, at most 64 KB;
+//   which nothing here answers); a write is JSON, at most 64 KB, and comes from a page: `Sec-Fetch-Site: same-origin` and a local
+//   `Origin` (`page_only`), which a plain HTTP client does not send, so an agent's shell can't mark a note fixed past the owner. A
+//   local program that forges both headers gets through;
 // - an edit is checked, applied to the file as it is, the result checked again (and held under 1 MB), and written whole
 //   (`store::write_atomic`); a batch (`{ edits }`, an import) is all or nothing. Reads and writes take one lock, so a read never
 //   meets the rename half done.
@@ -46,7 +48,7 @@ pub type Notes = Map<String, Value>;
 pub type Failed = (u16, String);
 
 /// `/^[A-Za-z][\w-]*$/`, at most `WIDGET_ID_MAX` long.
-fn is_widget_id(s: &str) -> bool {
+pub fn is_widget_id(s: &str) -> bool {
     let mut chars = s.chars();
     if s.len() > WIDGET_ID_MAX {
         return false;
@@ -55,7 +57,7 @@ fn is_widget_id(s: &str) -> bool {
 }
 
 /// `/^(\*|\d+x\d+|view:[\w-]+)$/`: the widget, a span or a view.
-fn is_note_key(s: &str) -> bool {
+pub fn is_note_key(s: &str) -> bool {
     let digits = |d: &str| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit());
     if s == "*" {
         return true;
@@ -239,22 +241,40 @@ pub fn size_problem(bytes: usize) -> Option<String> {
     (bytes > NOTES_MAX_BYTES).then(|| format!("the notes would be {bytes} bytes, over {NOTES_MAX_BYTES}"))
 }
 
+/// What a Widget QA route says when it refuses: its name (each message starts with it), and what it says while debug mode is off
+/// and to a method it does not take.
+#[derive(Debug, Clone, Copy)]
+pub struct Route {
+    pub name: &'static str,
+    pub off: &'static str,
+    pub methods: &'static str,
+}
+
+const NOTES: Route = Route {
+    name: "notes",
+    off: "Widget QA's notes are kept in debug mode only: turn it on in Settings > Diagnostics.",
+    methods: "GET the file or POST an edit",
+};
+
 /// Why a request to the notes may not go on; allowed: `None`. Debug mode, this machine, the header, and a write as JSON.
 pub fn refusal(debug: bool, req: &Req) -> Option<Refusal> {
+    page_refusal(debug, req, &NOTES)
+}
+
+/// `refusal` for any Widget QA route a page calls (`/api/qa/*`): every one holds the notes' guards and takes `X-QA-Notes: 1`.
+pub fn page_refusal(debug: bool, req: &Req, route: &Route) -> Option<Refusal> {
     let (host, origin, site) = (req.header("host"), req.header("origin"), req.header("sec-fetch-site"));
     let (marker, content_type) = (req.header(HEADER), req.header("content-type"));
-    refusal_of(
-        debug,
-        &Asked {
-            method: &req.method,
-            peer: Some(&req.peer),
-            host: host.as_deref(),
-            origin: origin.as_deref(),
-            site: site.as_deref(),
-            marker: marker.as_deref(),
-            content_type: content_type.as_deref(),
-        },
-    )
+    let asked = Asked {
+        method: &req.method,
+        peer: Some(&req.peer),
+        host: host.as_deref(),
+        origin: origin.as_deref(),
+        site: site.as_deref(),
+        marker: marker.as_deref(),
+        content_type: content_type.as_deref(),
+    };
+    page_refusal_of(debug, &asked, route)
 }
 
 /// What a request to the notes says of itself: its method, peer address and the headers the guards read.
@@ -270,33 +290,70 @@ pub struct Asked<'a> {
 }
 
 pub fn refusal_of(debug: bool, asked: &Asked) -> Option<Refusal> {
+    page_refusal_of(debug, asked, &NOTES)
+}
+
+pub fn page_refusal_of(debug: bool, asked: &Asked, route: &Route) -> Option<Refusal> {
     let Asked { method, peer, host, origin, site, marker, content_type } = *asked;
+    let name = route.name;
     if !debug {
-        return Some(Refusal::new(404, "Widget QA's notes are kept in debug mode only: turn it on in Settings > Diagnostics."));
+        return Some(Refusal::new(404, route.off));
     }
     if method != Method::GET && method != Method::POST {
-        return Some(Refusal::new(405, "notes: GET the file or POST an edit"));
+        return Some(Refusal::new(405, format!("{name}: {}", route.methods)));
     }
+    if let Some(refusal) = local_refusal(name, peer, host, origin) {
+        return Some(refusal);
+    }
+    if site.is_some_and(|s| s != "same-origin" && s != "none") {
+        return Some(Refusal::new(403, format!("{name}: a cross-site request")));
+    }
+    if marker != Some("1") {
+        return Some(Refusal::new(403, format!("{name}: a request carries X-QA-Notes: 1")));
+    }
+    if method == Method::POST && !is_json(content_type) {
+        return Some(Refusal::new(415, format!("{name}: send application/json")));
+    }
+    None
+}
+
+/// Why a request is not from this machine: a loopback peer, a loopback `Host`, and an `Origin`, when there is one, of a page on this
+/// machine (the DNS-rebinding rule); allowed: `None`. Every Widget QA route holds it, `/mcp` too.
+pub fn local_refusal(name: &str, peer: Option<&str>, host: Option<&str>, origin: Option<&str>) -> Option<Refusal> {
     if !is_loopback(peer) || !hostname_of(host).is_some_and(|h| LOOPBACK_HOSTS.contains(&h.as_str())) {
-        return Some(Refusal::new(403, "notes: served to this machine only"));
+        return Some(Refusal::new(403, format!("{name}: served to this machine only")));
     }
     if let Some(origin) = origin {
         let host = url::Url::parse(origin).ok().and_then(|u| u.host_str().map(str::to_ascii_lowercase));
         if !host.is_some_and(|h| LOOPBACK_HOSTS.contains(&h.as_str())) {
-            return Some(Refusal::new(403, "notes: the page is not one on this machine"));
+            return Some(Refusal::new(403, format!("{name}: the page is not one on this machine")));
         }
     }
-    if site.is_some_and(|s| s != "same-origin" && s != "none") {
-        return Some(Refusal::new(403, "notes: a cross-site request"));
-    }
-    if marker != Some("1") {
-        return Some(Refusal::new(403, "notes: a request carries X-QA-Notes: 1"));
-    }
-    let json_body = js::trim(content_type.unwrap_or("").split(';').next().unwrap_or("")).eq_ignore_ascii_case("application/json");
-    if method == Method::POST && !json_body {
-        return Some(Refusal::new(415, "notes: send application/json"));
-    }
     None
+}
+
+/// Why a write is not a page's; allowed: `None`. Only a page sends `Sec-Fetch-Site: same-origin` and an `Origin` (`page_refusal` has
+/// checked it is local); a plain HTTP client sends neither. It keeps an agent's ordinary tools from writing what the owner does in the
+/// page (a note marked fixed, a proposal confirmed, a command's answer), not a local program that forges both headers.
+pub fn page_only(site: Option<&str>, origin: Option<&str>, message: &str) -> Option<Refusal> {
+    (site != Some("same-origin") || origin.is_none()).then(|| Refusal::new(403, message))
+}
+
+/// Whether two notes say the same: their text, status and where they were seen, whatever form the file gives them (a plain text is
+/// an open note seen nowhere). The page's stale test is the same (src/qa/page/index.tsx `proposalOf`).
+pub fn same_note(a: &Value, b: &Value) -> bool {
+    let fields = |n: &Value| {
+        let text = n.as_str().or_else(|| n.get("text").and_then(Value::as_str)).unwrap_or_default().to_string();
+        let status = n.get("status").and_then(Value::as_str).unwrap_or("open").to_string();
+        let at = n.get("at").and_then(Value::as_str).unwrap_or_default().to_string();
+        (text, status, at)
+    };
+    fields(a) == fields(b)
+}
+
+/// Whether a `Content-Type` says JSON.
+pub fn is_json(content_type: Option<&str>) -> bool {
+    js::trim(content_type.unwrap_or("").split(';').next().unwrap_or("")).eq_ignore_ascii_case("application/json")
 }
 
 /// The notes file in the data folder, written one edit at a time.
@@ -339,7 +396,37 @@ impl QaNotes {
         }
         let _held = self.write.lock().unwrap_or_else(PoisonError::into_inner);
         let (current, eol) = self.read()?;
-        let next = apply_edit(&current, edit);
+        self.write_edit(&current, eol, edit)
+    }
+
+    /// The note on `widget` at `key` as the file has it; none: `None`.
+    pub fn note(&self, widget: &str, key: &str) -> Result<Option<Value>, Failed> {
+        let _held = self.write.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(self.read()?.0.get(widget).and_then(|by_key| by_key.get(key)).cloned())
+    }
+
+    /// Marks the note on `widget` at `key` fixed, its text and `at` kept (a proposal of Claude's the owner confirmed, qa_channel.rs),
+    /// as long as it is still `was`, the note the proposal was made on; the file it wrote. No such note: 404; another note now: 409.
+    pub fn mark_fixed(&self, widget: &str, key: &str, was: &Value) -> Result<Notes, Failed> {
+        let _held = self.write.lock().unwrap_or_else(PoisonError::into_inner);
+        let (current, eol) = self.read()?;
+        let Some(note) = current.get(widget).and_then(|by_key| by_key.get(key)) else {
+            return Err((404, format!("notes: no note on {widget} {key}")));
+        };
+        if !same_note(note, was) {
+            return Err((409, format!("notes: the note on {widget} {key} changed after Claude proposed it fixed; reject the proposal")));
+        }
+        let text = note.as_str().or_else(|| note.get("text").and_then(Value::as_str)).unwrap_or_default();
+        let edit = serde_json::json!({ "module": widget, "key": key, "note": note_of(text, true, note.get("at").and_then(Value::as_str)) });
+        if let Some(problem) = edit_problem(&edit) {
+            return Err((400, format!("notes: {problem}")));
+        }
+        self.write_edit(&current, eol, &edit)
+    }
+
+    /// Applies a checked edit to `current`, checks the result and writes it whole; held under the lock.
+    fn write_edit(&self, current: &Notes, eol: &str, edit: &Value) -> Result<Notes, Failed> {
+        let next = apply_edit(current, edit);
         if let Some(problem) = notes_problems(&Value::Object(next.clone())).into_iter().next() {
             return Err((400, format!("notes: {problem}")));
         }
@@ -364,12 +451,22 @@ pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> 
     if req.method == Method::GET {
         return Ok(answer(app.qa_notes.get()));
     }
+    if let Some(refusal) =
+        page_only(req.header("sec-fetch-site").as_deref(), req.header("origin").as_deref(), "notes: an edit is made in the Widget QA page")
+    {
+        return Ok(http::text(refusal.status, refusal.message));
+    }
     let edit = match req.read_body(MAX_BODY).await {
         Ok(body) => json::parse(&body),
         Err(http::BodyRefused) => return Ok(http::closing(http::text(413, "notes: the edit is too large"))),
     };
     let Some(edit) = edit else { return Ok(http::text(400, "notes: the edit is not JSON")) };
-    Ok(answer(app.qa_notes.edit(&edit)))
+    let wrote = app.qa_notes.edit(&edit);
+    // a proposal whose note this fixed or deleted goes
+    if wrote.is_ok() {
+        app.qa_channel.prune(&app.qa_notes);
+    }
+    Ok(answer(wrote))
 }
 
 #[cfg(test)]
@@ -467,6 +564,45 @@ mod tests {
         std::fs::write(dir.path().join(FILE), "{ \"bad id\": {} }").unwrap();
         assert_eq!(notes.edit(&edit).unwrap_err().0, 409);
         assert_eq!(notes.edit(&serde_json::json!({ "module": "A" })).unwrap_err().0, 400);
+    }
+
+    #[test]
+    fn a_note_is_the_same_by_its_text_status_and_where_it_was_seen_whatever_its_form() {
+        let plain = serde_json::json!("Clips.");
+        assert!(same_note(&plain, &serde_json::json!({ "text": "Clips." })));
+        assert!(same_note(&plain, &serde_json::json!({ "text": "Clips.", "status": "open" })));
+        assert!(!same_note(&plain, &serde_json::json!({ "text": "Clips.", "status": "fixed" })));
+        assert!(!same_note(&plain, &serde_json::json!({ "text": "Clips.", "at": "MyDefault" })));
+        assert!(!same_note(&plain, &serde_json::json!("Wraps.")));
+    }
+
+    #[test]
+    fn only_a_page_writes() {
+        assert!(page_only(Some("same-origin"), Some("http://127.0.0.1:3922"), "m").is_none());
+        assert_eq!(page_only(None, None, "m").map(|r| (r.status, r.message)), Some((403, "m".to_string())));
+        assert!(page_only(Some("none"), Some("http://127.0.0.1"), "m").is_some());
+        assert!(page_only(Some("same-origin"), None, "m").is_some());
+    }
+
+    #[test]
+    fn marks_a_note_fixed_only_as_it_was_proposed_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let notes = QaNotes::new(dir.path());
+        notes.edit(&serde_json::json!({ "module": "Clock", "key": "2x1", "note": "The seconds clip." })).unwrap();
+        let was = notes.note("Clock", "2x1").unwrap().unwrap();
+        assert_eq!(was, "The seconds clip.");
+        assert_eq!(notes.note("Clock", "1x1").unwrap(), None);
+        // a plain-string note becomes the object form, fixed
+        let file = notes.mark_fixed("Clock", "2x1", &was).unwrap();
+        let fixed = serde_json::json!({ "text": "The seconds clip.", "status": "fixed" });
+        assert_eq!(file["Clock"]["2x1"], fixed);
+        // already fixed, as the proposal saw it: stays as it is
+        assert_eq!(notes.mark_fixed("Clock", "2x1", &fixed).unwrap()["Clock"]["2x1"], fixed);
+        // the note as it was before (or rewritten since): 409, and the file is left
+        let before = std::fs::read_to_string(dir.path().join(FILE)).unwrap();
+        assert_eq!(notes.mark_fixed("Clock", "2x1", &was).unwrap_err().0, 409);
+        assert_eq!(notes.mark_fixed("Clock", "4x4", &was).unwrap_err().0, 404);
+        assert_eq!(std::fs::read_to_string(dir.path().join(FILE)).unwrap(), before);
     }
 
     #[test]
