@@ -7,7 +7,7 @@ import type { Section } from "@/qa/data/catalog";
 import type { ListStatus } from "./filters";
 import { STATUS_DOT } from "./tone";
 
-const STATUS_NAME: Readonly<Record<ListStatus, string>> = { error: "has issues", warn: "has flags", note: "has open notes", ok: "checked clean", unchecked: "not checked yet" };
+const STATUS_NAME: Readonly<Record<ListStatus, string>> = { error: "has issues", warn: "has flags", note: "has open notes", unsettled: "read before it settled", ok: "checked clean", unchecked: "not checked yet" };
 
 interface WidgetListProps {
   sections: readonly Section[];

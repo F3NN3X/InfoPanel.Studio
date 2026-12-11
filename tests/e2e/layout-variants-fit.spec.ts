@@ -1,6 +1,6 @@
 import { PACK_STYLES } from "../fixtures/packs/sample/styles.mjs";
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
-import { cellPanel, expect, installSamplePack, qaReady, test } from "./fixtures";
+import { cellPanel, expect, installSamplePack, qaReady, settledFindings, test } from "./fixtures";
 
 // A layout variant a Look names (src/widgets/layouts.ts) stays inside its card at the spans a screen gives it, with the
 // fixtures of `?qa&data=fixtures`, at the cell sizes from a short wide screen to a tall one (square cells of that size, gap 8): nothing
@@ -35,8 +35,8 @@ for (const cell of [90, 110, 140, 160]) {
     expect(views.filter((v) => v !== "power" && v !== "compact")).toEqual([]);
     expect(views).toContain("power");
     expect(await page.evaluate(() => window.__qa2!.frames().length)).toBe(9);
-    const issues = await page.evaluate(() => window.__qa2!.findings().filter((f) => f.kind === "overflow" || f.kind === "unsettled"));
-    // a frame read before it settled is named, not passed: its probe read a fallback face or a frame mid-motion
+    // a frame read before it settled is read once more, then named, not passed: its probe read a fallback face or a frame mid-motion
+    const issues = (await settledFindings(page)).filter((f) => f.kind === "overflow" || f.kind === "unsettled");
     expect(issues.map((f) => ({ frame: f.frameKey, issue: `${f.title} [${f.evidence ?? f.detail}]` }))).toEqual([]);
   });
 }

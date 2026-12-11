@@ -6,6 +6,9 @@ import { eachWidget, expect, installSamplePack, mergeTwins, QA_PANEL, qaReady, t
 // The shape measures of the render check: what a pack's clip-path, mask-image and ::before/::after do to the text and the card, read from
 // what the browser drew. The sheet goes straight into the page as a `<style data-pack>` (the attribute the bare twin switches off), so
 // these specs hold the measures whatever the linters admit. Each case is judged against the same page without the sheet, as at import.
+// The page's findings are not read here: the render measures are their own, so the runner's `unsettled` (a frame read before its
+// fonts loaded or its motion stopped) does not apply. Each case compares two reads of the same page a moment apart, which a face
+// still loading affects alike.
 
 const measures = { look: "term", alphaMax: 0.4, minOpacity: 0.5 };
 const CARD = '[data-wp-tier][data-look="term"]';

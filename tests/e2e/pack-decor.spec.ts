@@ -8,6 +8,9 @@ import { eachWidget, expect, installSamplePack, makePack, manifest, mergeTwins, 
 
 // Phase 3 (L108): a pack's `frame` and `ornaments` are drawn by the app in the card chrome (`data-pack-decor`), and the Gate 3 shots of
 // a CyberSpec-style user pack. The render measures treat the app's frame and ornaments as chrome, not as the widget's text or the pack's paint.
+// The page's findings are not read here: the render measures are their own, so the runner's `unsettled` (a frame read before its
+// fonts loaded or its motion stopped) does not apply. Each case compares two reads of the same page a moment apart, which a face
+// still loading affects alike.
 
 const { light } = manifest.profiles;
 const FIXTURE = path.join("tests", "fixtures", "packs", "cyberspec");

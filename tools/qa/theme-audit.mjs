@@ -12,7 +12,8 @@
 // --resume keeps every run whose report <out> already holds (a run cut short, e.g. by a timeout, goes on where it stopped); the
 // summary is always made from the reports on disk, so it covers the kept runs too.
 // Writes <out>/<look>[--<variant>].json (the report) and <out>/summary.json and summary.txt: per run the frames with issues or flags,
-// and the flags grouped by widget and kind across runs. Exit 1 when any run has a flag or an issue.
+// and the flags grouped by widget and kind across runs, and each run's frames read before they settled. Exit 1 when any run has a
+// flag, an issue or a frame read before it settled.
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
@@ -51,7 +52,7 @@ try {
   const record = (label, report, settled) => {
     const frames = report.frames ?? [];
     const flagged = frames.filter((f) => (f.flags?.length ?? 0) > 0 || (f.issues?.length ?? 0) > 0);
-    const run = { label, settled, frames: report.summary?.frames ?? frames.length, flagged: flagged.length, issues: flagged.reduce((n, f) => n + (f.issues?.length ?? 0), 0), flags: flagged.reduce((n, f) => n + (f.flags?.length ?? 0), 0), list: flagged };
+    const run = { label, settled, frames: report.summary?.frames ?? frames.length, flagged: flagged.length, issues: flagged.reduce((n, f) => n + (f.issues?.length ?? 0), 0), flags: flagged.reduce((n, f) => n + (f.flags?.length ?? 0), 0), unsettled: report.unsettled ?? [], list: flagged };
     runs.push(run);
     console.log(`${label}: ${run.flagged} frame(s) with ${run.issues} issue(s), ${run.flags} flag(s)${report.unsettled?.length ? `, ${report.unsettled.length} read before settled` : ""}${settled ? "" : " (did not settle)"}`);
   };
@@ -155,9 +156,11 @@ summary.runs = runs.map(({ list: _l, ...r }) => r);
 summary.byWidget = grouped;
 fs.writeFileSync(path.join(out, "summary.json"), JSON.stringify(summary, null, 1));
 const text = [
-  `${runs.length} runs, ${runs.filter((r) => r.flagged).length} with findings`,
+  `${runs.length} runs, ${runs.filter((r) => r.flagged).length} with findings, ${runs.filter((r) => r.unsettled?.length).length} with frames read before they settled`,
+  // a run read in a fallback face's metrics or mid-motion is not clean: its frames by name, so it can be run again
+  ...runs.filter((r) => r.unsettled?.length).map((r) => `${r.label} read before settled: ${r.unsettled.length}\n    ${r.unsettled.slice(0, 6).join("\n    ")}`),
   ...grouped.map((e) => `${e.widget} ${e.kind}: ${e.count} in ${e.runs.length} run(s) [${e.runs.slice(0, 6).join(", ")}${e.runs.length > 6 ? ", …" : ""}]\n    ${e.samples.join("\n    ")}`),
 ].join("\n");
 fs.writeFileSync(path.join(out, "summary.txt"), `${text}\n`);
 console.log(`wrote ${out}/summary.txt`);
-process.exitCode = runs.some((r) => r.flagged) ? 1 : 0;
+process.exitCode = runs.some((r) => r.flagged || r.unsettled?.length) ? 1 : 0;

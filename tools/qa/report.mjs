@@ -22,7 +22,7 @@ const GONE = {
 };
 const VALUED = new Set(["module", "spans", "look", "data", "settings", "surface", "panel", "cell", "gap", "focus", "free", "screen", "page", "size", "cells", "spacing", "frame", "url", "shots", "shots-all", "fail-on", "out", ...Object.keys(SETTING_FLAGS), ...Object.keys(GONE)]);
 const FLAGS = new Set(["md", "all", "notes", "help", "vite"]);
-const FAIL_ON = { issues: "withIssues", flags: "withFlags", empty: "withEmpty", notes: "openNotes" };
+const FAIL_ON = { issues: "withIssues", flags: "withFlags", empty: "withEmpty", notes: "openNotes", unsettled: "unsettled" };
 /** What `--notes` takes after it, if anything: the open notes (the default), the fixed ones or all. */
 const NOTE_KINDS = new Set(["open", "fixed", "all"]);
 
@@ -53,7 +53,8 @@ output flags:
   --shots <dir>         write a PNG of each listed frame (its box and 12 px around it) to <dir>
   --shots-all <dir>     the same for every frame
   --out <dir>           also write report.json and report.md to <dir>
-  --fail-on issues,flags,empty,notes   exit 1 when any frame has one of them (empty: an empty state; notes: an open one)
+  --fail-on issues,flags,empty,notes,unsettled   exit 1 when any frame has one of them (empty: an empty state; notes: an open
+                        one; unsettled: read before its fonts loaded or its motion stopped)
 theme flags: under a Look its colours, fonts and pack decoration; with none worn, contrast only
 exit: 0, 1 (--fail-on), 2 (bad arguments or the page did not load)`;
 
@@ -81,7 +82,7 @@ for (const k of Object.keys(GONE))
 const failOn = (args["fail-on"] ?? "").split(",").filter(Boolean);
 for (const k of failOn)
   if (!Object.hasOwn(FAIL_ON, k)) {
-    console.error(`report: --fail-on takes issues, flags, empty or notes, not ${k}`);
+    console.error(`report: --fail-on takes issues, flags, empty, notes or unsettled, not ${k}`);
     process.exit(2);
   }
 const shotDir = args["shots-all"] ?? args.shots;
@@ -145,7 +146,8 @@ function frameOf(f, found, link) {
 }
 
 const openNote = (f) => !!f.note && f.noteStatus !== "fixed";
-const wrong = (f) => f.issues.length > 0 || f.flags.length > 0 || !!f.empty || openNote(f);
+// a frame read before it settled is listed too: clean is not known for it
+const wrong = (f) => f.issues.length > 0 || f.flags.length > 0 || !!f.empty || openNote(f) || !!f.unsettled;
 
 /** The notes in notes.json (open, fixed or all), each with its frame reference, link and the report line that reads its frame. */
 function notesOf(kind, base) {
@@ -270,7 +272,7 @@ function markdown(r) {
   const s = r.summary;
   const lines = [
     `Widget QA report · look ${r.look} · panel ${r.panel || "the active screen's"}`,
-    `${s.widgets} ${s.widgets === 1 ? "widget" : "widgets"}, ${s.frames} ${s.frames === 1 ? "frame" : "frames"}: ${s.withIssues} with issues, ${s.withFlags} with theme flags, ${s.withEmpty} empty, ${s.withNotes} with notes (${s.openNotes} open)`,
+    `${s.widgets} ${s.widgets === 1 ? "widget" : "widgets"}, ${s.frames} ${s.frames === 1 ? "frame" : "frames"}: ${s.withIssues} with issues, ${s.withFlags} with theme flags, ${s.withEmpty} empty, ${s.withNotes} with notes (${s.openNotes} open)${s.unsettled ? `, ${s.unsettled} read before settled` : ""}`,
   ];
   for (const f of r.frames) {
     lines.push(`- ${f.frame} (${f.size[0]}×${f.size[1]} px)${wrong(f) ? "" : ": clean"}`);

@@ -10,6 +10,9 @@ import { eachWidget, expect, installSamplePack, mergeTwins, QA_PANEL, qaReady, S
 // Every selector of every pack rule must match an element on Widget QA (`?qa`) wearing the pack, so a dead selector fails here. The page
 // draws one widget's frames at a time: each read walks every widget and the app's surfaces (the old page drew them with the widgets) and
 // adds them up.
+// The page's findings are not read here: the render measures are their own, so the runner's `unsettled` (a frame read before its
+// fonts loaded or its motion stopped) does not apply. A selector matches whatever face is drawn, and the measures judge a worn read
+// against its bare twin of the same moment, which a face still loading affects alike.
 
 const measures = (look: string) => ({ look, alphaMax: 0.4, minOpacity: 0.5 });
 /** `measurePack` after `readMaskImages` decoded the page's url() masks, as the studio's render check runs them. */

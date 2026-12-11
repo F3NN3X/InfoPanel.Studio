@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Flag } from "@/qa/engine/adoption";
-import { bleedFindings, emptyFindings, findingId, flagFindings, issueFindings, noteFindings, noteKeyOf, plainFinding, summarize, type Finding, type FindingElement } from "@/qa/engine/findings";
+import { bleedFindings, emptyFindings, findingId, flagFindings, issueFindings, noteFindings, noteKeyOf, plainFinding, summarize, unsettledFindings, type Finding, type FindingElement } from "@/qa/engine/findings";
 import type { NotesFile } from "@/qa/engine/notes-file";
 import type { Issue } from "@/qa/engine/probe";
 
@@ -60,6 +60,14 @@ describe("qa engine findings: adapters", () => {
   it("reads an empty state as one info finding, and none without one", () => {
     expect(emptyFindings(frame, "No data")).toEqual([expect.objectContaining({ kind: "empty", severity: "info", detail: "No data" })]);
     expect(emptyFindings(frame, undefined)).toEqual([]);
+  });
+
+  it("reads a frame read before it settled as one info finding of its own kind, its waits joined, and none when it settled", () => {
+    const [read] = unsettledFindings(frame, ["a font face still loading after 5 s", "a pack's motion still running after 10 s"]);
+    expect(read).toMatchObject({ kind: "unsettled", severity: "info", title: "Read before it settled", detail: "a font face still loading after 5 s; a pack's motion still running after 10 s" });
+    // the same id whatever it waited for, so a frame read unsettled again is the same finding
+    expect(unsettledFindings(frame, ["a font face still loading after 5 s"])[0].id).toBe(read.id);
+    expect(unsettledFindings(frame, [])).toEqual([]);
   });
 });
 

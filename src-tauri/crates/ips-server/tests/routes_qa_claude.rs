@@ -389,7 +389,8 @@ async fn a_call_is_relayed_to_the_page_that_connected_last_and_its_answer_return
     let left = command["expiresAt"].as_i64().unwrap()
         - std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
     assert!((15_000..=20_000).contains(&left), "{left}");
-    let summary = json!({ "total": 3, "fixed": 0, "byKind": { "overflow": 2, "bleed": 1, "flag": 0, "empty": 0, "note": 0 } });
+    let summary =
+        json!({ "total": 3, "fixed": 0, "byKind": { "overflow": 2, "bleed": 1, "flag": 0, "empty": 0, "note": 0, "unsettled": 0 } });
     let r = answer(s.port, json!({ "id": command["id"], "ok": true, "result": { "scope": "visible", "summary": summary } })).await;
     assert_eq!(r.status, 204, "{}", text_of(&r));
     let result = asked.await.unwrap();

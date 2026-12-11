@@ -21,6 +21,15 @@ describe("qa page copy for Claude", () => {
     ]);
   });
 
+  it("counts frames read before they settled in the header, only when there are any, and lists each as Unsettled", () => {
+    const panel = parsePanel("1920x550/12x12/4,4")!;
+    const frames = planSizes({ id: "CodingAgents" }, panel, [[2, 1]]);
+    const read: Finding = { id: "u", kind: "unsettled", severity: "info", widget: "CodingAgents", frameKey: "CodingAgents@2x1", title: "Read before it settled", detail: "a font face still loading after 5 s" };
+    const text = claudeText({ scope: "CodingAgents", canvas: "sizes", panel, look: "", data: "fixtures", frames, findings: [read], href: "http://x/?qa&w=CodingAgents" }).split("\n");
+    expect(text[1]).toBe("0 issues · 0 flags · 0 empty · 0 open notes · 1 read before settled");
+    expect(text[2]).toBe("- Unsettled · 2x1 (315×42 px): Read before it settled — a font face still loading after 5 s");
+  });
+
   it("names a screen's zones by widget and span, never by placement id, and tells two alike apart", () => {
     const panel = parsePanel("1920x550/12x12/4,4")!;
     const zone = (id: string, cols: number, rows: number): Frame => ({ ...planSizes({ id: "FpsMonitor" }, panel, [[cols, rows]])[0], key: `FpsMonitor@zone:${id}`, canvas: "screen", layout: "my-default" });

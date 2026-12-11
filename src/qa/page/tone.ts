@@ -4,11 +4,12 @@ import { SEVERITIES, type Finding, type Frame, type QaData, type Severity } from
 import type { ListStatus } from "./filters";
 import type { OnBox } from "./FrameBox";
 
-/** A list dot's fill: an error red, a warning amber, a note the accent, clean green, not checked an empty ring. */
+/** A list dot's fill: an error red, a warning amber, a note the accent, read before it settled an amber ring, clean green, not checked an empty ring. */
 export const STATUS_DOT: Readonly<Record<ListStatus, string>> = {
   error: "bg-ui-danger",
   warn: "bg-ui-warn",
   note: "bg-ui-accent",
+  unsettled: "border border-ui-warn",
   ok: "bg-ui-ok",
   unchecked: "border border-ui-control",
 };

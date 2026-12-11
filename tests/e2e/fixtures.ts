@@ -91,6 +91,24 @@ export async function qaReady(page: Page): Promise<void> {
   expect(await page.evaluate(() => window.__qa2!.ready()), "Widget QA's frames settled and were checked").toBe(true);
 }
 
+/** A finding as `window.__qa2.findings()` gives it. */
+export type QaFinding = ReturnType<NonNullable<Window["__qa2"]>["findings"]>[number];
+
+/**
+ * Widget QA's findings on the page now, read once more on a fresh load when a frame was read before it settled (`unsettled`: a face
+ * still loading, a pack's motion still running past the runner's caps; slow on a loaded machine). The page keeps no such frame's
+ * result, so the load checks it again; one still unsettled stays in the list, for the spec to fail on by name. The address keeps the
+ * stage (`set` writes it), so the load draws the same frames.
+ */
+export async function settledFindings(page: Page): Promise<QaFinding[]> {
+  const read = () => page.evaluate(() => window.__qa2!.findings());
+  const found = await read();
+  if (!found.some((f) => f.kind === "unsettled")) return found;
+  await page.reload();
+  await qaReady(page);
+  return read();
+}
+
 /**
  * Each widget Widget QA lists (`module=` lists only those; the app's surfaces only with `surfaces`), put on the stage in turn and
  * settled (`qaReady`), then read: `read`'s answers in list order. The stage draws one widget's frames at a time and lets each settle

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
-import { expect, qaReady, test } from "./fixtures";
+import { expect, qaReady, settledFindings, test } from "./fixtures";
 
 // Widget QA's Screen canvas (`?qa&canvas=screen`, src/qa/page/ScreenCanvas.tsx): MyDefault drawn as the kiosk draws it on a Panel, a
 // frame per zone, the checks run on each zone, a widget package a placeholder on fixture data. Ported from the old page's screen view
@@ -44,10 +44,13 @@ async function zonesSettled(page: Page, count: number) {
   await qaReady(page);
 }
 
-/** The zones with an issue, a bleed or a theme flag the page found, apart from the known ones. */
+/**
+ * The zones with an issue, a bleed or a theme flag the page found, apart from the known ones, and any read before it settled (once more
+ * after a fresh load, `settledFindings`): its probe read a fallback face or a frame mid-motion, so it passes nothing.
+ */
 async function unexpected(page: Page) {
-  const found = await page.evaluate(() => window.__qa2!.findings().filter((f) => f.kind === "overflow" || f.kind === "bleed" || f.kind === "flag"));
-  return found.filter((f) => !(f.frameKey.slice(f.frameKey.indexOf("@zone:") + 6) in KNOWN)).map((f) => `${f.frameKey}: ${f.kind} ${f.title}`);
+  const found = (await settledFindings(page)).filter((f) => f.kind === "overflow" || f.kind === "bleed" || f.kind === "flag" || f.kind === "unsettled");
+  return found.filter((f) => f.kind === "unsettled" || !(f.frameKey.slice(f.frameKey.indexOf("@zone:") + 6) in KNOWN)).map((f) => `${f.frameKey}: ${f.kind} ${f.title}`);
 }
 
 const gridSize = (page: Page) => page.locator("[data-qa-screen-grid]").evaluate((el) => [Math.round(el.getBoundingClientRect().width), Math.round(el.getBoundingClientRect().height)]);

@@ -14,6 +14,13 @@ describe("qa page filters", () => {
     expect(chipCounts(found)).toEqual({ all: 5, issues: 2, flags: 2, notes: 1 });
   });
 
+  it("files a frame read before it settled under no chip but All", () => {
+    const read = f("u1", "unsettled", "info", "W@1x1");
+    expect((["issues", "flags", "notes"] as const).filter((c) => inChip(read, c))).toEqual([]);
+    expect(inChip(read, "all")).toBe(true);
+    expect(chipCounts([...found, read])).toEqual({ all: 6, issues: 2, flags: 2, notes: 1 });
+  });
+
   it("puts errors first, then warnings, then the rest, each in the order the frames are drawn", () => {
     expect(scopeFindings(found, [{ key: "W@1x1" }, { key: "W@2x1" }]).map((x) => x.id)).toEqual(["b1", "o1", "fl", "n1", "e1"]);
   });
@@ -26,6 +33,10 @@ describe("qa page filters", () => {
     expect(listStatus([], { "1x1": { text: "x", status: "fixed" } })).toBe("ok");
     expect(listStatus([f("o", "overflow", "error", "W@1x1", "fixed")], undefined)).toBe("ok");
     expect(listStatus(undefined, undefined)).toBe("unchecked");
+    // read before it settled: not clean, under an open note and above clean
+    expect(listStatus([f("u", "unsettled", "info", "W@1x1")], undefined)).toBe("unsettled");
+    expect(listStatus([f("u", "unsettled", "info", "W@1x1")], { "1x1": "x" })).toBe("note");
+    expect(listStatus([f("u", "unsettled", "info", "W@1x1"), f("w", "flag", "warn", "W@1x1")], undefined)).toBe("warn");
   });
 
   it("collects what each checked widget found, a clean one with none", () => {

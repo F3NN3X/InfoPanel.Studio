@@ -34,14 +34,18 @@ export function scopeNotes(notes: Readonly<NotesFile>, frames: readonly Pick<Fra
   return found.filter((f) => keys.has(f.frameKey) || f.frameKey === `${f.widget}@*`);
 }
 
-/** A widget's dot in the list: an error first, then a warning, an open note, checked and clean, or not checked yet. */
-export type ListStatus = "error" | "warn" | "note" | "ok" | "unchecked";
+/**
+ * A widget's dot in the list: an error first, then a warning, an open note, a frame read before it settled (not clean: it is read
+ * again when drawn again), checked and clean, or not checked yet.
+ */
+export type ListStatus = "error" | "warn" | "note" | "unsettled" | "ok" | "unchecked";
 
 export function listStatus(found: readonly Finding[] | undefined, notes: WidgetNotes | undefined): ListStatus {
   const open = (found ?? []).filter((f) => f.status !== "fixed");
   if (open.some((f) => f.severity === "error")) return "error";
   if (open.some((f) => f.severity === "warn")) return "warn";
   if (Object.values(notes ?? {}).some((n) => noteStatus(n) === "open")) return "note";
+  if (open.some((f) => f.kind === "unsettled")) return "unsettled";
   return found ? "ok" : "unchecked";
 }
 

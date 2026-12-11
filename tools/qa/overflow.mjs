@@ -91,6 +91,18 @@ function record(key, { unsettled, ...f }, surface) {
   return { ...f, issues: f.issues.map(issueText) };
 }
 
+/**
+ * The stage's frames (`collect`), read once more on a fresh load when one was read before it settled: the page keeps no such frame's
+ * result, so it is checked again as it draws, and a loaded machine's slow font has usually landed by then. Still unsettled: `record` fails.
+ */
+async function settledRead(page, surface) {
+  const read = await page.evaluate(collect);
+  if (!Object.values(read).some((f) => f.unsettled)) return read;
+  await page.reload();
+  if (!(await qaReady(page))) throw new Error(`overflow: Widget QA did not load again${surface ? ` (surface ${surface})` : ""}`);
+  return page.evaluate(collect);
+}
+
 const scratch = await startQa();
 const browser = await chromium.launch({ headless: true });
 let frames;
@@ -107,7 +119,7 @@ try {
       if (!(await showWidget(page, widget))) throw new Error(`overflow: ${widget}'s frames did not settle${surface ? ` (surface ${surface})` : ""}`);
       // A name the page does not know falls back to the default card, which would pass for the right one.
       if (surface && !(await page.evaluate((name) => !!document.querySelector(`[data-wp-tier][data-mat="${name}"]`), surface))) throw new Error(`overflow: no card drew the surface ${surface}`);
-      for (const [key, f] of Object.entries(await page.evaluate(collect))) frames[key] = record(key, f, surface);
+      for (const [key, f] of Object.entries(await settledRead(page, surface))) frames[key] = record(key, f, surface);
     }
     // a widget that merged into another (config v19) draws as its placement migrates: the survivor in its view, under the old id's keys
     // (none under its view's minimum, as the old widget had it)
@@ -119,7 +131,10 @@ try {
       });
       await page.goto(qaUrl(scratch.base, { panel: QA_PANEL, spans: fit.join(","), module: m.to, w: m.to, settings: JSON.stringify({ ...m.settings({}), ...(surface ? { surface } : {}) }) }));
       if (!(await qaReady(page))) throw new Error(`overflow: ${m.from}'s frames (${m.to}, view ${m.view}) did not settle${surface ? ` (surface ${surface})` : ""}`);
-      for (const [key, f] of Object.entries(await page.evaluate(collect))) frames[key.replace(`${m.to}@`, `${m.from}@`)] = record(key, f, surface);
+      for (const [key, f] of Object.entries(await settledRead(page, surface))) {
+        const named = key.replace(`${m.to}@`, `${m.from}@`);
+        frames[named] = record(named, f, surface);
+      }
     }
     return frames;
   };
