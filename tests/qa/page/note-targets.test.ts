@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PANEL, planFree, planSizes, writtenNote, type Frame, type Plan } from "@/qa/engine";
-import { allNotes, frameTarget, noteRowPatch, seenOn, widgetTarget, type NoteTarget } from "@/qa/page/note-targets";
+import { DEFAULT_PANEL, planFree, planSizes, planSurfaces, writtenNote, type Frame, type Plan } from "@/qa/engine";
+import { allNotes, frameTarget, noteRowPatch, resolveSel, seenOn, widgetTarget, type NoteTarget } from "@/qa/page/note-targets";
 
 const MY_DEFAULT = { width: 1920, height: 550, cols: 12, rows: 12, gap: 4, padding: 4 };
 const zone: Frame = { ...planSizes({ id: "NowPlaying" }, MY_DEFAULT, [[3, 2]])[0], key: "NowPlaying@zone:z1", canvas: "screen", layout: "my-default" };
@@ -16,6 +16,21 @@ describe("a note's target", () => {
     expect(widgetTarget("Clock")).toEqual({ widget: "Clock", key: "*", label: "the widget" });
     expect(widgetTarget("Clock", zone)).not.toHaveProperty("frame");
     expect(widgetTarget("NowPlaying", zone).frame).toBe(zone);
+  });
+
+  it("files a surface's note under its own view key, with no at, and resolves a note row's selection to the frame", () => {
+    const frames = planSurfaces(MY_DEFAULT);
+    const toast = frames.find((f) => f.surface === "toast")!;
+    expect(frameTarget(toast, "surface toast")).toMatchObject({ widget: "AppSurfaces", key: "view:surface-toast", frame: toast });
+    expect(write(frameTarget(toast, "surface toast"), "Hides the corner.", "open")).toEqual({ text: "Hides the corner.", status: "open" });
+    expect(seenOn(toast, undefined, "")).toMatchObject({ canvas: "surfaces", px: { w: 560, h: 140 } });
+    expect(noteRowPatch({ widget: "AppSurfaces", key: "view:surface-toast" }, "sizes")).toEqual({ w: "AppSurfaces", sel: "AppSurfaces@view:surface-toast" });
+    expect(noteRowPatch({ widget: "AppSurfaces", key: "view:surface-toast" }, "screen")).toEqual({ w: "AppSurfaces", sel: "AppSurfaces@view:surface-toast" });
+    expect(resolveSel("AppSurfaces@view:surface-toast", frames)).toBe(toast.key);
+    expect(resolveSel(toast.key, frames)).toBe(toast.key);
+    expect(resolveSel("AppSurfaces@view:surface-gone", frames)).toBe("AppSurfaces@view:surface-gone");
+    // a span's note on a frame that is not a surface resolves as it always did
+    expect(resolveSel("NowPlaying@3x2", [zone])).toBe("NowPlaying@3x2");
   });
 
   it("sets at from a screen zone and drops it from Sizes", () => {

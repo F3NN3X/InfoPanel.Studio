@@ -1,6 +1,6 @@
-import { noteAt, noteStatus, noteText, type Frame, type NotesFile, type Plan, type QaUrl, type SeenOn } from "@/qa/engine";
+import { noteAt, noteKeyOf, noteStatus, noteText, SURFACES_ID, type Frame, type NotesFile, type Plan, type QaUrl, type SeenOn } from "@/qa/engine";
 
-/** What a note is written on: a widget's frame, filed under its span (`2x1`; zones and free frames alike), or the widget (`*`). */
+/** What a note is written on: a widget's frame, filed under its span (`2x1`; zones and free frames alike; a surface under `view:surface-<id>`), or the widget (`*`). */
 export interface NoteTarget {
   widget: string;
   key: string;
@@ -13,7 +13,7 @@ export interface NoteTarget {
 export const spanKey = (f: Pick<Frame, "span">): string => `${f.span.cols}x${f.span.rows}`;
 
 /** A note on a frame, under the frame's label (`frameLabels`). */
-export const frameTarget = (frame: Frame, label: string): NoteTarget => ({ widget: frame.widget, key: spanKey(frame), label, frame });
+export const frameTarget = (frame: Frame, label: string): NoteTarget => ({ widget: frame.widget, key: noteKeyOf(frame), label, frame });
 
 /** A note on the widget as a whole; `frame`, when one is selected, still says where it was seen. */
 export const widgetTarget = (widget: string, frame?: Frame): NoteTarget => ({ widget, key: "*", label: "the widget", ...(frame && frame.widget === widget ? { frame } : {}) });
@@ -40,5 +40,12 @@ export function allNotes(notes: Readonly<NotesFile>): { open: NoteRow[]; fixed: 
   return { open, fixed: all.length - open.length };
 }
 
+/**
+ * The frame a selection names: a frame's own key, or for a surface a note's (`AppSurfaces@view:surface-toast`, as a note row or a Claude
+ * proposal names it, whose frame key also carries its span); a selection no frame has stays as it was.
+ */
+export const resolveSel = (sel: string, frames: readonly Pick<Frame, "key" | "widget" | "span" | "surface">[]): string =>
+  frames.find((f) => f.key === sel)?.key ?? frames.find((f) => f.surface && `${f.widget}@${noteKeyOf(f)}` === sel)?.key ?? sel;
+
 /** Where a row of All widgets goes: its widget on Sizes (a screen has no one widget), its frame selected (the widget's own: none). */
-export const noteRowPatch = (row: Pick<NoteRow, "widget" | "key">, canvas: QaUrl["canvas"]): Partial<QaUrl> => ({ w: row.widget, ...(canvas === "screen" ? { canvas: "sizes" as const } : {}), sel: row.key === "*" ? "" : `${row.widget}@${row.key}` });
+export const noteRowPatch = (row: Pick<NoteRow, "widget" | "key">, canvas: QaUrl["canvas"]): Partial<QaUrl> => ({ w: row.widget, ...(canvas === "screen" && row.widget !== SURFACES_ID ? { canvas: "sizes" as const } : {}), sel: row.key === "*" ? "" : `${row.widget}@${row.key}` });

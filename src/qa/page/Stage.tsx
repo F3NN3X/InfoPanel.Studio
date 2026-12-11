@@ -4,7 +4,7 @@ import { Tabs } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { CANVASES, SCREEN_LAYOUTS, type Canvas } from "@/qa/engine";
 
-const CANVAS_NAME: Readonly<Record<Canvas, string>> = { sizes: "Sizes", screen: "Screen", free: "Free" };
+const CANVAS_NAME: Readonly<Record<Canvas, string>> = { sizes: "Sizes", screen: "Screen", free: "Free", surfaces: "Surfaces" };
 const SELECT = cn(FIELD_BOX, "h-7 cursor-pointer px-2 text-caption");
 
 interface StageProps {
@@ -19,7 +19,7 @@ interface StageProps {
   children: ReactNode;
 }
 
-/** The stage: the canvas tabs (1/2/3), a line saying what is drawn, Screen's layout and page, then the canvas on a screen's dark ground (a worn pack's own). */
+/** The stage: the canvas tabs (1/2/3/4), a line saying what is drawn, Screen's layout and page, then the canvas on a screen's dark ground (a worn pack's own). */
 export function Stage({ canvas, onCanvas, context, screen, bare, children }: StageProps) {
   return (
     <main className="flex min-h-0 min-w-0 flex-col">

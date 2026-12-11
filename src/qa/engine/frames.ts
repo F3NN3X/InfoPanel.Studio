@@ -1,7 +1,7 @@
 /**
  * The frame planner: which frames a canvas draws, each with a stable key, its span, its px size on the Panel and whether it is under
  * its widget's minimum. Sizes: a widget at each span. Screen: every zone of a layout's page, built at the Panel's size and grid.
- * Free: a widget at a dragged px size, placed on the nearest whole cells.
+ * Free: a widget at a dragged px size, placed on the nearest whole cells. Surfaces: the app's own surfaces (`surfaces.ts`), each at its px, as frames of `AppSurfaces`.
  */
 import type { AppliedTheme } from "@/lib/applied-theme";
 import type { MonitorProfile, Placement } from "@/lib/layout";
@@ -10,9 +10,10 @@ import { GRID_LIMITS } from "@/lib/page-model/model";
 import type { DashboardModule } from "@/modules/types";
 import { cellPx, type Panel } from "./panel";
 import { askOf, buildScreen, screenPage, screenZones } from "./screens";
+import { SURFACES, SURFACES_ID } from "./surfaces";
 
-export type Canvas = "sizes" | "screen" | "free";
-export const CANVASES: readonly Canvas[] = ["sizes", "screen", "free"];
+export type Canvas = "sizes" | "screen" | "free" | "surfaces";
+export const CANVASES: readonly Canvas[] = ["sizes", "screen", "free", "surfaces"];
 
 export const DEFAULT_SPANS = "1x1,2x1,3x1,1x2,2x2,4x2";
 
@@ -78,7 +79,7 @@ export interface PlanInput {
 }
 
 export interface Frame {
-  /** `<widget>@<c>x<r>`, `<widget>@zone:<placement id>` or `<widget>@free:<w>x<h>`: the same on every plan of the same input. */
+  /** `<widget>@<c>x<r>`, `<widget>@zone:<placement id>`, `<widget>@free:<w>x<h>` or `AppSurfaces@surface:<surface id>:<c>x<r>`: the same on every plan of the same input. */
   key: string;
   widget: string;
   canvas: Canvas;
@@ -95,6 +96,9 @@ export interface Frame {
   layout?: string;
   /** Screen: a widget package on fixture data, drawn as a labelled placeholder and not checked. */
   placeholder?: boolean;
+  /** Surfaces: the app's surface drawn (`SURFACES`), and whether it is chrome (the theme check holds pack decoration off it). */
+  surface?: string;
+  chrome?: boolean;
 }
 
 export interface Plan {
@@ -157,9 +161,19 @@ export async function planScreen(input: Pick<PlanInput, "widget" | "panel" | "la
   return { frames, ...(built.note ? { note: built.note } : {}), screen: { profile: built.profile, applied: built.applied, page: n, grid: built.grid } };
 }
 
-/** The frames a canvas draws. Sizes and free without a widget (or free without a size) draw none. */
+/** The app's surfaces as frames of `AppSurfaces`, each at its own px; its span the nearest whole cells of the Panel (a surface has no minimum). */
+export function planSurfaces(panel: Panel): Frame[] {
+  const cell = cellPx(panel);
+  return SURFACES.map((s): Frame => {
+    const span = { cols: spanOf(s.px.w, cell.w, panel.gap), rows: spanOf(s.px.h, cell.h, panel.gap) };
+    return { key: `${SURFACES_ID}@surface:${s.id}:${span.cols}x${span.rows}`, widget: SURFACES_ID, canvas: "surfaces", span, px: { ...s.px }, cell, panel, below: false, surface: s.id, ...(s.chrome ? { chrome: true } : {}) };
+  });
+}
+
+/** The frames a canvas draws. Sizes and free without a widget (or free without a size) draw none; surfaces need none. */
 export async function planFrames(input: PlanInput): Promise<Plan> {
   if (input.canvas === "screen") return planScreen(input);
+  if (input.canvas === "surfaces") return { frames: planSurfaces(input.panel) };
   if (!input.widget) return { frames: [] };
   if (input.canvas === "free") return { frames: input.free ? [planFree(input.widget, input.panel, input.free)] : [] };
   return { frames: planSizes(input.widget, input.panel, input.spans) };

@@ -31,7 +31,7 @@ export const AT_MAX = 300;
 export const WIDGET_ID_MAX = 64;
 export const NOTES_MAX_BYTES = 1024 * 1024;
 
-/** A frame a note can name: a span, a view or the widget. Layouts and surfaces take no notes. */
+/** A frame a note can name: a span, a view or the widget. Layouts take no notes; a surface is filed as a view (`view:surface-<id>`). */
 export const NOTE_KEY = /^(\*|\d+x\d+|view:[\w-]+)$/;
 const WIDGET_ID = /^[A-Za-z][\w-]*$/;
 const isWidgetId = (id: string) => id.length <= WIDGET_ID_MAX && WIDGET_ID.test(id);
@@ -128,7 +128,7 @@ export const sizeProblem = (bytes: number): string | undefined => (bytes > NOTES
 
 /** Where a note written on a frame was seen: the canvas, the frame's px, the Panel and, on a screen, the layout's name, page and own grid. */
 export interface SeenOn {
-  canvas: "sizes" | "screen" | "free";
+  canvas: "sizes" | "screen" | "free" | "surfaces";
   px: { w: number; h: number };
   panel: { width: number; height: number; cols: number; rows: number };
   screen?: { name: string; page: number; grid: { cols: number; rows: number } };

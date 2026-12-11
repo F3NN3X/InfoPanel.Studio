@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { fixtureSensors } from "@/widgets/__fixtures__";
-import { DEFAULT_SPANS, parseFree, parseSpans, planFrames, spanOf, spanSize } from "@/qa/engine/frames";
+import { DEFAULT_SPANS, parseFree, parseSpans, planFrames, planSurfaces, spanOf, spanSize } from "@/qa/engine/frames";
 import { cellPx, DEFAULT_PANEL, panelOf, type Panel } from "@/qa/engine/panel";
 import { buildScreen } from "@/qa/engine/screens";
+import { SURFACES } from "@/qa/engine/surfaces";
 import { SCREEN_TEMPLATES } from "@/lib/screen-templates/catalog";
 
 const cpu = { id: "CpuMonitor", minCols: 2, minRows: 1 };
@@ -53,6 +54,31 @@ describe("qa engine frame planner: sizes", () => {
     const { frames } = await planFrames({ canvas: "sizes", widget: cpu, panel, spans: [[2, 2]] });
     const cell = cellPx(panel);
     expect(frames[0].px).toEqual({ w: spanSize(2, cell.w, panel.gap), h: spanSize(2, cell.h, panel.gap) });
+  });
+});
+
+describe("qa engine frame planner: surfaces", () => {
+  it("plans each of the app's surfaces at its px, keyed by surface and span, the rail as chrome", async () => {
+    const { frames } = await planFrames({ canvas: "surfaces", panel: DEFAULT_PANEL });
+    expect(frames.map((f) => f.surface)).toEqual(SURFACES.map((s) => s.id));
+    const rail = frames[0];
+    expect(rail).toMatchObject({ widget: "AppSurfaces", canvas: "surfaces", px: { w: 84, h: 1500 }, below: false, chrome: true });
+    expect(rail.key).toBe(`AppSurfaces@surface:rail:${rail.span.cols}x${rail.span.rows}`);
+    expect(frames.find((f) => f.surface === "toast")!.chrome).toBeUndefined();
+    expect(new Set(frames.map((f) => f.key)).size).toBe(frames.length);
+    // the same whichever widget is asked for: the surfaces are the app's
+    expect((await planFrames({ canvas: "surfaces", widget: cpu, panel: DEFAULT_PANEL })).frames.map((f) => f.key)).toEqual(frames.map((f) => f.key));
+  });
+});
+
+describe("qa engine frame planner: surfaces on another Panel", () => {
+  it("keeps each surface's px and takes its span from the Panel's cell and gap", () => {
+    const wide: Panel = { ...DEFAULT_PANEL, cols: 6, rows: 6, gap: 12 };
+    const a = planSurfaces(DEFAULT_PANEL);
+    const b = planSurfaces(wide);
+    expect(b.map((f) => f.px)).toEqual(a.map((f) => f.px));
+    expect(b.map((f) => f.surface)).toEqual(a.map((f) => f.surface));
+    expect(b[0]).toMatchObject({ span: { cols: spanOf(84, b[0].cell.w, 12), rows: spanOf(1500, b[0].cell.h, 12) } });
   });
 });
 

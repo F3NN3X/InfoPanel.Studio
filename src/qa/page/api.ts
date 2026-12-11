@@ -4,7 +4,7 @@ import type { TripDiff } from "@/qa/look/round-trip";
 import type { CheckAllState } from "./relay";
 
 /**
- * The page's URL: `?qa&w=<widget>&canvas=sizes|screen|free&panel=<w>x<h>/<cols>x<rows>[/<gap>,<padding>]&look=&variant=&data=fixtures|stress|live
+ * The page's URL: `?qa&w=<widget>&canvas=sizes|screen|free|surfaces&panel=<w>x<h>/<cols>x<rows>[/<gap>,<padding>]&look=&variant=&data=fixtures|stress|live
  * &layout=&page=&spans=&free=<w>x<h>&sel=` (the engine's `parseQaUrl`), then the test levers the specs and tools pin a run with, read once
  * as it loads and kept on every change (`url-state.ts`, `parseLevers`): `module=a,b` lists only those widgets (a widget package's id
  * too), `settings=<json>` and `surface=<name>` go over every Sizes and Free frame's demo settings, `below=1` draws the sizes under a
@@ -14,7 +14,7 @@ import type { CheckAllState } from "./relay";
 /** A change asked of the page from outside: a Panel may come as its URL text (`1920x550/12x12`). */
 export type QaSet = Partial<Omit<QaUrl, "panel">> & { panel?: Panel | string };
 
-/** A frame drawn now: its key (`<widget>@2x1`, `<widget>@zone:<id>`, `<widget>@free:<w>x<h>`), span, px and the view its card draws. */
+/** A frame drawn now: its key (`<widget>@2x1`, `<widget>@zone:<id>`, `<widget>@free:<w>x<h>`, `AppSurfaces@surface:<surface id>:<span>`: the app's own surfaces are the one entry "App surfaces", `w=AppSurfaces`, which is `canvas=surfaces`), span, px and the view its card draws. */
 export interface Qa2Frame {
   key: string;
   widget: string;
@@ -27,7 +27,7 @@ export interface Qa2Frame {
 /** Check all's run as it is now, without the counts (`findings()` holds them). */
 export type Qa2Progress = Omit<CheckAllState, "summary">;
 
-/** The theme check on the frames drawn now: each frame (`<widget> <span>`, `<widget> zone:<id>`) with its flags, and the report as text. */
+/** The theme check on the frames drawn now: each frame (`<widget> <span>`, `<widget> zone:<id>`, `AppSurfaces surface:<surface id>:<span>`) with its flags, and the report as text. */
 export interface Qa2Adoption {
   look: string;
   report: FrameFlags[];

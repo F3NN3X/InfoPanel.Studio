@@ -11,11 +11,11 @@ export type KeyAction =
   | { type: "canvas"; canvas: Canvas }
   | { type: "clear" };
 
-const CANVAS_KEYS: Readonly<Record<string, Canvas>> = { "1": "sizes", "2": "screen", "3": "free" };
+const CANVAS_KEYS: Readonly<Record<string, Canvas>> = { "1": "sizes", "2": "screen", "3": "free", "4": "surfaces" };
 
 /**
  * The page's keys: `/` search, j/k widget, ←/→ frame, `c` Check all, `n` a note on the frame (none selected: on the widget), `C`
- * (Shift+C, as `c` is Check all) Send to Claude, 1/2/3 canvas, Esc clears the selection. None while a modifier is held, and none but Esc in a control with keys of its own (`ownsKeys`).
+ * (Shift+C, as `c` is Check all) Send to Claude, 1/2/3/4 canvas, Esc clears the selection. None while a modifier is held, and none but Esc in a control with keys of its own (`ownsKeys`).
  */
 export function keyAction(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey"> & Partial<Pick<KeyboardEvent, "repeat">>, typing: boolean): KeyAction | undefined {
   if (e.ctrlKey || e.metaKey || e.altKey) return undefined;

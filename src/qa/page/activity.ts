@@ -6,7 +6,7 @@ export const CONNECTED_MS = 2 * 60_000;
 export const ACTIVITY_KEPT = 8;
 export const STRIP_MAX = 4;
 
-const CANVAS: Readonly<Record<string, string>> = { sizes: "Sizes", screen: "Screen", free: "Free" };
+const CANVAS: Readonly<Record<string, string>> = { sizes: "Sizes", screen: "Screen", free: "Free", surfaces: "Surfaces" };
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 

@@ -18,7 +18,7 @@ export interface ClaudeContext {
 }
 
 const KIND: Readonly<Record<FindingKind, string>> = { overflow: "Issue", bleed: "Bleed", flag: "Flag", empty: "Empty", note: "Note" };
-const CANVAS: Readonly<Record<Canvas, string>> = { sizes: "Sizes", screen: "Screen", free: "Free" };
+const CANVAS: Readonly<Record<Canvas, string>> = { sizes: "Sizes", screen: "Screen", free: "Free", surfaces: "Surfaces" };
 
 const px = (f: Pick<Frame, "px">) => `${Math.round(f.px.w)}×${Math.round(f.px.h)} px`;
 
@@ -46,7 +46,7 @@ export function claudeText(c: ClaudeContext): string {
   ].join("\n");
 }
 
-/** What the repro command draws: the page's state, its Panel, and the widget (Sizes, Free) or the layout and page (Screen). */
+/** What the repro command draws: the page's state, its Panel, and the widget (Sizes, Free) or the layout and page (Screen); Surfaces: none (`undefined`). */
 export interface ReproState {
   canvas: Canvas;
   widget: string;
@@ -61,6 +61,9 @@ export interface ReproState {
   free?: readonly [number, number];
 }
 
+/** What Send to Claude says for a canvas with no repro command (`tools/qa/report.mjs` draws widgets and screens, not the app's surfaces). */
+export const NO_REPRO = "none: the app's surfaces are only on the page (open its Surfaces canvas)";
+
 /** Where the repro command writes its PNGs. */
 export const SHOTS_DIR = ".qa-shots";
 
@@ -69,7 +72,8 @@ export const SHOTS_DIR = ".qa-shots";
  * draws on the report's own page (`?widget-qa`), so a widget's Sizes keep their spans but not this Panel's cell; a screen is drawn at the
  * Panel's size, grid and spacing.
  */
-export function reproCommand(s: ReproState): string {
+export function reproCommand(s: ReproState): string | undefined {
+  if (s.canvas === "surfaces") return undefined;
   const look = s.look ? ` --look ${s.variant ? `${s.look}/${s.variant}` : s.look}` : "";
   const data = s.data === "fixtures" ? "" : ` --data ${s.data}`;
   const what =
@@ -88,9 +92,9 @@ export function frameList(frames: readonly Frame[]): { key: string; label: strin
 }
 
 /** What Send to Claude adds under the owner's message: the Copy for Claude block, every frame drawn and the repro command. */
-export function contextText(c: ClaudeContext, repro: string): string {
+export function contextText(c: ClaudeContext, repro: string | undefined): string {
   const frames = frameList(c.frames);
-  return [claudeText(c), ...(frames.length ? [`Frames: ${frames.map((f) => `${f.label} ${f.px}`).join(", ")}`] : []), `Repro: ${repro}`].join("\n");
+  return [claudeText(c), ...(frames.length ? [`Frames: ${frames.map((f) => `${f.label} ${f.px}`).join(", ")}`] : []), `Repro: ${repro ?? NO_REPRO}`].join("\n");
 }
 
 /** Copies text, falling back to a hidden text area where the Clipboard API is missing (a plain-http LAN address). */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PANEL, planSizes, type Finding } from "@/qa/engine";
+import { DEFAULT_PANEL, planSizes, planSurfaces, type Finding } from "@/qa/engine";
 import { byWidget, chipCounts, inChip, listStatus, scopeFindings, scopeNotes } from "@/qa/page/filters";
 
 const f = (id: string, kind: Finding["kind"], severity: Finding["severity"], frameKey: string, status?: Finding["status"]): Finding => ({ id, kind, severity, widget: frameKey.split("@")[0], frameKey, title: id, ...(status ? { status } : {}) });
@@ -45,5 +45,12 @@ describe("qa page filters", () => {
     const frames = planSizes({ id: "A" }, DEFAULT_PANEL, [[1, 1], [2, 1]]);
     expect(scopeNotes(notes, frames, "A").map((n) => n.frameKey)).toEqual(["A@1x1", "A@4x4", "A@*"]);
     expect(scopeNotes(notes, frames).map((n) => n.frameKey)).toEqual(["A@1x1", "A@*"]);
+  });
+
+  it("scopes the app's surfaces' notes to the one surface frame they are on", () => {
+    const frames = planSurfaces(DEFAULT_PANEL);
+    const toast = frames.find((f) => f.surface === "toast")!;
+    const found = scopeNotes({ AppSurfaces: { "view:surface-toast": "Hides the corner.", "*": "Whole." } }, frames, "AppSurfaces");
+    expect(found.map((n) => n.frameKey)).toEqual([toast.key, "AppSurfaces@*"]);
   });
 });

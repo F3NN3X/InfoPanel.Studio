@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Flag } from "@/qa/engine/adoption";
-import { bleedFindings, emptyFindings, findingId, flagFindings, issueFindings, noteFindings, plainFinding, summarize, type Finding, type FindingElement } from "@/qa/engine/findings";
+import { bleedFindings, emptyFindings, findingId, flagFindings, issueFindings, noteFindings, noteKeyOf, plainFinding, summarize, type Finding, type FindingElement } from "@/qa/engine/findings";
 import type { NotesFile } from "@/qa/engine/notes-file";
 import type { Issue } from "@/qa/engine/probe";
 
@@ -83,6 +83,13 @@ describe("qa engine findings: notes", () => {
     expect(f.map((x) => x.frameKey)).toEqual(["CodingAgents@2x1", "CodingAgents@zone:a"]);
     expect(f.every((x) => x.kind === "note" && x.title === "Room for a sparkline." && x.at === "MyDefault 1920x550 p1 · 311x87 px" && x.status === "open")).toBe(true);
     expect(new Set(f.map((x) => x.id)).size).toBe(2);
+  });
+
+  it("files a note on a surface frame under its own view key, not its span", () => {
+    const surface = { key: "CodingAgents@surface:rail:1x36", widget: "CodingAgents", span: { cols: 1, rows: 36 }, surface: "rail" };
+    expect(noteKeyOf(surface)).toBe("view:surface-rail");
+    const f = noteFindings({ CodingAgents: { "view:surface-rail": "Too tall." } }, [surface, ...frames]);
+    expect(f.map((x) => x.frameKey)).toEqual(["CodingAgents@surface:rail:1x36"]);
   });
 
   it("puts a * note on the widget, and a note no frame has on its own key", () => {

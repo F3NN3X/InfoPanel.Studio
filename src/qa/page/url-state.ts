@@ -1,5 +1,5 @@
 import type { ModuleSettings } from "@/modules/types";
-import { formatQaUrl, samePanel, type QaUrl } from "@/qa/engine";
+import { formatQaUrl, samePanel, SURFACES_ID, type QaUrl } from "@/qa/engine";
 
 /**
  * The page's state is its URL (`?qa&w=…`, the engine's `parseQaUrl`/`formatQaUrl`). A change lands in history as the browser's Back
@@ -19,14 +19,26 @@ export function navigationOf(prev: QaUrl, next: QaUrl): Navigation {
  */
 export function applyPatch(prev: QaUrl, patch: Partial<QaUrl>): QaUrl {
   const { free: _, ...kept } = prev;
-  const next = { ...(patch.w !== undefined && patch.w !== prev.w && !("free" in patch) ? kept : prev), ...patch };
+  const merged = { ...(patch.w !== undefined && patch.w !== prev.w && !("free" in patch) ? kept : prev), ...patch };
+  // the app's surfaces are one list entry and one canvas: picking it opens the canvas (unless another canvas is asked for with it, as a
+  // caller handing back `state()` does) and keeps the widget Sizes comes back to; a widget picked from Surfaces (or a canvas of a
+  // widget's picked with the entry itself in the address) leaves it
+  const canvas = patch.canvas && patch.canvas !== "surfaces" ? patch.canvas : ("surfaces" as const);
+  const next =
+    patch.w === SURFACES_ID
+      ? { ...prev, ...patch, w: prev.w === SURFACES_ID && canvas !== "surfaces" ? "" : prev.w, canvas }
+      : merged.w === SURFACES_ID && patch.canvas !== undefined && patch.canvas !== "surfaces"
+        ? { ...merged, w: "" }
+        : patch.w !== undefined && prev.canvas === "surfaces" && patch.canvas === undefined
+          ? { ...merged, canvas: "sizes" as const }
+          : merged;
   const panelMoved = !!prev.panel !== !!next.panel || (prev.panel && next.panel && !samePanel(prev.panel, next.panel));
   const moved = next.w !== prev.w || next.canvas !== prev.canvas || next.layout !== prev.layout || next.page !== prev.page || panelMoved;
   return moved && !("sel" in patch) ? { ...next, sel: "" } : next;
 }
 
 /**
- * The test levers (`module=a,b`, `settings=<json>`, `surface=<name>`, `below=1`): what the specs and tools pin a run with, read once as
+ * The test levers (`module=a,b` (it lists only those: the "App surfaces" entry, and Check all of it, only when named, though the Surfaces canvas opens regardless), `settings=<json>`, `surface=<name>`, `below=1`): what the specs and tools pin a run with, read once as
  * the page loads and kept as written on every change of state; the page's controls never change them.
  */
 export interface QaLevers {

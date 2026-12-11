@@ -23,6 +23,23 @@ describe("qa page url state", () => {
     expect(applyPatch(at, { w: "GpuMonitor", sel: "GpuMonitor@1x1" }).sel).toBe("GpuMonitor@1x1");
   });
 
+  it("opens Surfaces from its list entry, and leaves it for a widget's Sizes", () => {
+    const surfaces = applyPatch(at, { w: "AppSurfaces" });
+    expect(surfaces).toMatchObject({ w: "CpuMonitor", canvas: "surfaces", sel: "" });
+    expect(applyPatch({ ...at, w: "AppSurfaces", canvas: "surfaces" }, { canvas: "sizes" })).toMatchObject({ w: "", canvas: "sizes" });
+    // the entry named on another canvas opens Surfaces; with a canvas asked for beside it (a caller handing back `state()`), that canvas
+    // wins and the widget Sizes comes back to stays
+    expect(applyPatch(at, { w: "AppSurfaces", canvas: "screen" }).canvas).toBe("screen");
+    expect(applyPatch(surfaces, { w: "AppSurfaces", canvas: "free" })).toMatchObject({ w: "CpuMonitor", canvas: "free" });
+    expect(applyPatch(at, { w: "AppSurfaces", canvas: "surfaces" })).toMatchObject({ w: "CpuMonitor", canvas: "surfaces" });
+    expect(applyPatch(surfaces, { canvas: "sizes" })).toMatchObject({ w: "CpuMonitor", canvas: "sizes" });
+    expect(applyPatch(surfaces, { w: "GpuMonitor" })).toMatchObject({ w: "GpuMonitor", canvas: "sizes" });
+    // Surfaces opened by canvas alone keeps the widget Sizes comes back to
+    const kept = applyPatch(at, { canvas: "surfaces" });
+    expect(kept.w).toBe("CpuMonitor");
+    expect(applyPatch(kept, { canvas: "sizes" }).w).toBe("CpuMonitor");
+  });
+
   it("drops the free size with another widget, unless the change sets one", () => {
     const freed = { ...at, canvas: "free" as const, free: [300, 200] as [number, number] };
     expect(applyPatch(freed, { w: "GpuMonitor" }).free).toBeUndefined();

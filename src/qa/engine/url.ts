@@ -1,10 +1,11 @@
 /**
- * The `?qa` URL: `?qa&w=<widget>&canvas=sizes|screen|free&panel=<w>x<h>/<cols>x<rows>&look=&variant=&data=&layout=&page=&spans=&free=&sel=`.
+ * The `?qa` URL: `?qa&w=<widget>&canvas=sizes|screen|free|surfaces&panel=<w>x<h>/<cols>x<rows>&look=&variant=&data=&layout=&page=&spans=&free=&sel=`.
  * Params at their default are left out, and `parseQaUrl(formatQaUrl(u))` is `u`.
  */
 import { CANVASES, DEFAULT_SPANS, parseFree, parseSpans, type Canvas } from "./frames";
 import { formatPanel, parsePanel, type Panel } from "./panel";
 import { pageNumber } from "./screens";
+import { SURFACES_ID } from "./surfaces";
 
 /** fixtures: the snapshot and demo streams; stress: the same pushed to long text and top values; live: the server's. */
 export type QaData = "fixtures" | "stress" | "live";
@@ -43,9 +44,11 @@ export function parseQaUrl(search: string): QaUrl {
   const spans = parseSpans(text("spans"));
   const panel = parsePanel(text("panel"));
   const free = parseFree(text("free"));
+  const w = text("w");
   return {
-    w: text("w"),
-    canvas: CANVASES.find((c) => c === q.get("canvas")) ?? DEFAULT_QA_URL.canvas,
+    w,
+    // the app's surfaces are a canvas of their own: their entry lands on it, and it on them
+    canvas: w === SURFACES_ID ? "surfaces" : (CANVASES.find((c) => c === q.get("canvas")) ?? DEFAULT_QA_URL.canvas),
     ...(panel ? { panel } : {}),
     look: text("look"),
     variant: text("variant"),

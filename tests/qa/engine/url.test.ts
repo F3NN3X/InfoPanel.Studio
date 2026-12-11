@@ -40,6 +40,10 @@ describe("qa engine url", () => {
   });
 
   it("drops what it cannot read to its default", () => {
+    expect(parseQaUrl("?qa&canvas=surfaces").canvas).toBe("surfaces");
+    expect(formatQaUrl(parseQaUrl("?qa&w=Clock&canvas=surfaces"))).toBe("?qa&w=Clock&canvas=surfaces");
+    // the app's surfaces entry is the canvas, whatever canvas the address says
+    expect(parseQaUrl("?qa&w=AppSurfaces&canvas=free")).toMatchObject({ w: "AppSurfaces", canvas: "surfaces" });
     const u = parseQaUrl("?qa&canvas=grid&panel=10x10/1x1&data=nope&page=0&spans=0x0&free=1x1");
     expect(u).toEqual(DEFAULT_QA_URL);
     expect(u).not.toHaveProperty("panel");

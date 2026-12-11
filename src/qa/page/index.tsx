@@ -3,13 +3,13 @@ import { flushSync } from "react-dom";
 import { INSERT_CATEGORIES } from "@/components/studio/insert-panel";
 import { DEFAULT_DEPS } from "@/lib/preview-data";
 import { modules } from "@/modules";
-import { filterModules, groupByCategory } from "@/qa/data/catalog";
+import { filterModules, groupByCategory, SURFACES_MODULE } from "@/qa/data/catalog";
 import { installDemoStreams } from "@/qa/data/demo-streams";
 import { WIDGET_FILES } from "@/qa/data/files.generated";
 import { editJson, loadNotes, notesStore, writeNote, type NotesWrite } from "@/qa/data/notes-store";
 import { namedUserModules, USER_CATEGORIES, useUserWidgets } from "@/qa/data/packages";
 import { sensorsOf } from "@/qa/data/sensors";
-import { cellPx, DEFAULT_PANEL, formatPanel, importEdits, noteAt, noteStatus, noteText, parseQaUrl, plainFinding, planFree, planScreen, planSizes, SCREEN_LAYOUTS, summarize, type Finding, type Frame, type Mounted, type NotesFile, type Plan, type QaUrl, writtenNote } from "@/qa/engine";
+import { cellPx, DEFAULT_PANEL, formatPanel, importEdits, noteAt, noteStatus, noteText, parseQaUrl, plainFinding, planFree, planScreen, planSizes, planSurfaces, SCREEN_LAYOUTS, SURFACES_ID, summarize, type Finding, type Frame, type Mounted, type NotesFile, type Plan, type QaUrl, writtenNote } from "@/qa/engine";
 import { notesJson, notesProblems } from "@/qa/engine/notes-file";
 import { adoptionOptions } from "@/qa/look/adoption";
 import { QaScreen, qaLookIds, registerQaPacks, useQaTheme, wornBackground } from "@/qa/look/theme";
@@ -26,14 +26,16 @@ import { keyAction, ownsKeys, stepIn } from "./keys";
 import { findingFrame, frameLabels } from "./labels";
 import { useChromeScheme } from "./light";
 import { MountHost, type MountAsk } from "./MountHost";
-import { allNotes, frameTarget, noteRowPatch, seenOn, widgetTarget, type NoteRow, type NoteTarget } from "./note-targets";
+import { allNotes, frameTarget, noteRowPatch, resolveSel, seenOn, widgetTarget, type NoteRow, type NoteTarget } from "./note-targets";
 import { NoteBar, NoteComposer, NotesMenu } from "./Notes";
 import { checkScope, runInScope, type CheckAllRunIn, type CheckAllState, type RelayPage } from "./relay";
 import { ScreenCanvas } from "./ScreenCanvas";
 import { SizesCanvas } from "./SizesCanvas";
 import { Stage } from "./Stage";
+import { SurfacesCanvas } from "./SurfacesCanvas";
 import { createReadyGate, storeKey } from "./store";
 import type { StageView } from "./tone";
+import { subjectOf, framesFor } from "./subject";
 import { BUILD, usePageChecks } from "./use-checks";
 import { adoptionOf, framesOf, isDrawn, roundTripOf } from "./tools";
 import { useClaudeChannel } from "./use-claude";
@@ -42,7 +44,7 @@ import { useUserScreens } from "./user-screens";
 import { WidgetList } from "./WidgetList";
 
 /**
- * Widget QA (`?qa`): one context bar (Panel, Look, data), the widget list, a stage with three canvases (Sizes, Screen, Free) and the
+ * Widget QA (`?qa`): one context bar (Panel, Look, data), the widget list, a stage with four canvases (Sizes, Screen, Free, Surfaces) and the
  * findings of what is shown, all on the QA engine (`src/qa/engine`). Its state is its URL; `window.__qa2` drives it from outside.
  */
 
@@ -53,7 +55,7 @@ if (START.data !== "live") installDemoStreams(START.data === "stress");
 void registerQaPacks([START.look]);
 
 // the built-ins' categories, then the widget packages' and the recipes' (`packages.ts`)
-const CATEGORIES = [...INSERT_CATEGORIES.filter((c) => !["All", "Layouts", "My panels", ...USER_CATEGORIES].includes(c)), ...USER_CATEGORIES];
+const CATEGORIES = ["App", ...INSERT_CATEGORIES.filter((c) => !["All", "Layouts", "My panels", ...USER_CATEGORIES].includes(c)), ...USER_CATEGORIES];
 /** How long Check all waits for the Panel and the Look before it says the page is not ready. */
 const READY_MS = 30_000;
 const pageNames = (plan: Plan | undefined) => plan?.screen?.profile.pages.map((p) => p.name) ?? [];
@@ -131,17 +133,17 @@ export default function QaPage() {
   const [notice, setNotice] = useState("");
 
   const catalog = useMemo(() => {
-    const all = [...modules, ...users, ...namedUserModules([...LEVERS.module, url.w], users)];
+    const all = [SURFACES_MODULE, ...modules, ...users, ...namedUserModules([...LEVERS.module, url.w], users)];
     return LEVERS.module.length ? all.filter((m) => LEVERS.module.includes(m.id)) : all;
   }, [users, url.w]);
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
   const sections = useMemo(() => groupByCategory(filterModules(catalog, query), CATEGORIES), [catalog, query]);
   const listed = sections.flatMap((s) => s.mods);
-  const mod = catalog.find((m) => m.id === url.w) ?? listed[0];
+  const mod = subjectOf(url.canvas, url.w, catalog, listed);
   const perWidget = useMemo(() => byWidget(checked.values()), [checked]);
   // the list's dots for what the cache already holds in this scope
-  useEffect(() => void (ready && panel && checks.seed(catalog.flatMap((m) => planSizes(m, panel, url.spans)))), [checks.store, ready, url.spans, catalog]);
+  useEffect(() => void (ready && panel && checks.seed(catalog.flatMap((m) => framesFor(m, panel, url.spans)))), [checks.store, ready, url.spans, catalog]);
 
   const layout = url.layout || SCREEN_LAYOUTS[0].id;
   const live = url.data === "live";
@@ -159,14 +161,14 @@ export default function QaPage() {
       on = false;
     };
   }, [screenKey]);
-  const free = url.free ?? (mod && panel ? defaultFree(mod, panel) : undefined);
-  const plan: Plan | undefined = !panel ? undefined : url.canvas === "screen" ? (built?.key === screenKey ? built.plan : undefined) : url.canvas === "free" ? { frames: mod && free ? [planFree(mod, panel, free)] : [] } : { frames: mod ? planSizes(mod, panel, url.spans) : [] };
+  const free = url.free ?? (mod && panel && url.canvas !== "surfaces" ? defaultFree(mod, panel) : undefined);
+  const plan: Plan | undefined = !panel ? undefined : url.canvas === "screen" ? (built?.key === screenKey ? built.plan : undefined) : url.canvas === "free" ? { frames: mod && free ? [planFree(mod, panel, free)] : [] } : url.canvas === "surfaces" ? { frames: planSurfaces(panel) } : { frames: mod ? planSizes(mod, panel, url.spans) : [] };
   const frames = plan?.frames ?? [];
 
   const notes = useMemo(() => scopeNotes(notesFile, frames, url.canvas === "screen" ? undefined : mod?.id), [notesFile, frames, url.canvas, mod]);
   const findings = scopeFindings([...frames.flatMap((f) => checked.get(storeKey(f))?.findings ?? []), ...notes], frames);
   const labels = useMemo(() => frameLabels(frames), [frames]);
-  const selected = findings.find((f) => f.id === url.sel)?.frameKey ?? (url.sel.includes("@") ? url.sel : "");
+  const selected = resolveSel(findings.find((f) => f.id === url.sel)?.frameKey ?? (url.sel.includes("@") ? url.sel : ""), frames);
   const selectedFrame = frames.find((f) => f.key === selected);
   useEffect(() => void (selected && document.querySelector(`[data-qa2-frame="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" })), [selected]);
 
@@ -193,7 +195,7 @@ export default function QaPage() {
     try {
       await gate.wait(READY_MS);
       const n = now.current;
-      const frames = n.listed.flatMap((m) => planSizes(m, n.panel!, n.url.spans));
+      const frames = n.listed.flatMap((m) => framesFor(m, n.panel!, n.url.spans));
       allRun.current = { state: "running", total: frames.filter((f) => !f.below && !f.placeholder).length, scope: n.allScope };
       const complete = await n.checks.checkAll(frames, mount, onProgress);
       allRun.current = { ...allRun.current, state: complete ? "done" : "cancelled" };
@@ -286,8 +288,10 @@ export default function QaPage() {
       const n = now.current;
       if (!a) return;
       if (a.type === "search") search.current?.focus();
-      else if (a.type === "widget") n.set({ w: stepIn(n.listed.map((m) => m.id), n.mod?.id, a.by) ?? n.url.w, ...(n.url.canvas === "screen" ? { canvas: "sizes" as const } : {}) });
-      else if (a.type === "frame") n.set({ sel: stepIn(n.frames.filter((f) => !f.below && !f.placeholder).map((f) => f.key), n.selected || undefined, a.by) ?? "" });
+      else if (a.type === "widget") {
+        const w = stepIn(n.listed.map((m) => m.id), n.mod?.id, a.by) ?? n.url.w;
+        n.set({ w, ...(n.url.canvas === "screen" && w !== SURFACES_ID ? { canvas: "sizes" as const } : {}) });
+      } else if (a.type === "frame") n.set({ sel: stepIn(n.frames.filter((f) => !f.below && !f.placeholder).map((f) => f.key), n.selected || undefined, a.by) ?? "" });
       else if (a.type === "check-all") n.toggleCheckAll();
       else if (a.type === "note") n.noteKey();
       else if (a.type === "send") setSending(true);
@@ -355,7 +359,7 @@ export default function QaPage() {
     url: () => now.current.url,
     open: async (change) => {
       const n = now.current;
-      if (change.w && !n.catalog.some((m) => m.id === change.w)) throw new Error(`no widget ${change.w}`);
+      if (change.w && change.w !== SURFACES_ID && !n.catalog.some((m) => m.id === change.w)) throw new Error(`no widget ${change.w}`);
       if (change.layout && !SCREEN_LAYOUTS.some((l) => l.id === change.layout)) throw new Error(`no layout ${change.layout}: ${SCREEN_LAYOUTS.map((l) => l.id).join(", ")}`);
       const patch = patchOf(change);
       const next = applyPatch(n.url, patch);
@@ -429,10 +433,12 @@ export default function QaPage() {
         </div>
         {sending && <SendToClaude context={contextText(claudeContext(), reproCommand(reproState()))} channel={claude.status} onClose={() => setSending(false)} />}
         <div className="grid min-h-0 grid-cols-[13.5rem_minmax(0,1fr)_20rem]">
-          <WidgetList sections={sections} query={query} onQuery={setQuery} search={search} current={url.canvas === "screen" ? "" : (mod?.id ?? "")} status={(id) => listStatus(perWidget.get(id), notesFile[id])} onPick={(w) => set({ w, ...(url.canvas === "screen" ? { canvas: "sizes" as const } : {}) })} />
+          <WidgetList sections={sections} query={query} onQuery={setQuery} search={search} current={url.canvas === "screen" ? "" : (mod?.id ?? "")} status={(id) => listStatus(perWidget.get(id), notesFile[id])} onPick={(w) => set({ w, ...(url.canvas === "screen" && w !== SURFACES_ID ? { canvas: "sizes" as const } : {}) })} />
           <Stage canvas={url.canvas} onCanvas={(canvas) => set({ canvas })} context={context} bare={wornBackground(worn)} screen={url.canvas === "screen" ? { layout, onLayout: (l) => set({ layout: l, page: 1 }), page: plan?.screen?.page ?? url.page, pages: pageNames(plan), onPage: (page) => set({ page }) } : undefined}>
             {!panel ? null : url.canvas === "screen" ? (
               <ScreenCanvas plan={plan} layoutName={layoutName} worn={!!url.look} view={view} />
+            ) : url.canvas === "surfaces" ? (
+              <SurfacesCanvas frames={frames} view={view} />
             ) : !mod ? null : url.canvas === "free" && free ? (
               <FreeCanvas widget={mod} panel={panel} free={free} onFree={(f) => set({ free: f, ...(selected === frames[0]?.key ? { sel: planFree(mod, panel, f).key } : {}) })} view={view} />
             ) : (
@@ -493,7 +499,7 @@ export default function QaPage() {
           </aside>
         </div>
         <footer className="flex items-center gap-4 border-t border-ui-subtle bg-ui-chrome px-4 py-1.5 text-micro text-ui-3">
-          <span>/ search · j/k widget · ←/→ frame · n note · c check all · C send to Claude · 1/2/3 canvas · Esc clear</span>
+          <span>/ search · j/k widget · ←/→ frame · n note · c check all · C send to Claude · 1/2/3/4 canvas · Esc clear</span>
           <span className="flex-1" />
           <span className="truncate font-ui-mono">{hrefOf(url).replace(window.location.pathname, "")}</span>
         </footer>

@@ -120,18 +120,19 @@ export function emptyFindings(frame: FrameRef, empty: string | undefined): Findi
   return empty ? withIds([{ kind: "empty", severity: "info", widget: frame.widget, frameKey: frame.key, title: "Draws an empty state", detail: empty, key: "empty" }]) : [];
 }
 
-const spanKey = (f: Pick<Frame, "span">) => `${f.span.cols}x${f.span.rows}`;
+/** The key a note on a frame is filed under: its span (`2x1`), or for a surface its own (`view:surface-<id>`, as a surface has no span of its own). */
+export const noteKeyOf = (f: Pick<Frame, "span" | "surface">): string => (f.surface ? `view:surface-${f.surface}` : `${f.span.cols}x${f.span.rows}`);
 
 /**
  * The owner's notes (`notes.json`) as findings. A span key (`2x1`) is one finding on each of `frames` of that widget at that span (a
  * size, a zone, a free frame); `*` is the widget's own (`<widget>@*`); a key no frame has (a view, a size not planned) stands on its
  * own frame key (`<widget>@<key>`). Each keeps its `at` and its status.
  */
-export function noteFindings(notes: Readonly<NotesFile>, frames: readonly Pick<Frame, "key" | "widget" | "span">[]): Finding[] {
+export function noteFindings(notes: Readonly<NotesFile>, frames: readonly Pick<Frame, "key" | "widget" | "span" | "surface">[]): Finding[] {
   return withIds(
     Object.entries(notes).flatMap(([widget, byKey]) =>
       Object.entries(byKey).flatMap(([key, note]) => {
-        const on = key === "*" ? [] : frames.filter((f) => f.widget === widget && spanKey(f) === key).map((f) => f.key);
+        const on = key === "*" ? [] : frames.filter((f) => f.widget === widget && noteKeyOf(f) === key).map((f) => f.key);
         const at = noteAt(note);
         return (on.length ? on : [`${widget}@${key}`]).map(
           (frameKey): Draft => ({ kind: "note", severity: "info", widget, frameKey, title: noteText(note), evidence: key, ...(at ? { at } : {}), status: noteStatus(note), key })

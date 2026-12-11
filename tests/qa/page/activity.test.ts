@@ -13,6 +13,8 @@ describe("the live strip", () => {
     expect(activityText(call("qa_open", { widget: "Clock" }))).toBe("Claude opened Clock");
     expect(activityText(call("qa_open", { layout: "my-default", page: 2 }))).toBe("Claude opened my-default page 2");
     expect(activityText(call("qa_open", { canvas: "free" }))).toBe("Claude moved the page · Free");
+    expect(activityText(call("qa_open", { canvas: "surfaces" }))).toBe("Claude moved the page · Surfaces");
+    expect(activityText(call("qa_open", { widget: "AppSurfaces" }))).toBe("Claude opened AppSurfaces");
     expect(activityText(call("qa_check", {}, { summary: counts(2, 1) }))).toBe("Claude ran checks · 3 issues");
     expect(activityText(call("qa_check", { scope: "all" }, { summary: counts(1, 0) }))).toBe("Claude checked every widget · 1 issue");
     expect(activityText(call("qa_findings", {}, { summary: counts(0, 0, 4) }))).toBe("Claude read the findings · 4 findings");

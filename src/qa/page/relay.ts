@@ -1,4 +1,4 @@
-import { summarize, type Finding, type FindingKind, type QaUrl, type Summary } from "@/qa/engine";
+import { summarize, SURFACES_ID, type Finding, type FindingKind, type QaUrl, type Summary } from "@/qa/engine";
 import type { QaSet } from "./api";
 import type { Command } from "./channel";
 
@@ -17,7 +17,7 @@ export interface RelayPage {
   /** The findings of what is shown, the Copy for Claude text, the state they are of, and Check all's progress and counts. */
   findings(): { state: unknown; findings: readonly Finding[]; text: string; all: CheckAllState };
   /** The repro command for what is shown and each frame with its px. */
-  shot(): { command: string; frames: readonly { key: string; label: string; px: string }[] };
+  shot(): { command: string | undefined; frames: readonly { key: string; label: string; px: string }[] };
 }
 
 /** Check all's run: idle (none yet), starting (waiting for the Panel and the Look), running, done (every frame has a result), cancelled. */
@@ -70,7 +70,7 @@ export function openChange(args: Readonly<Record<string, unknown>>, url: QaUrl):
   const change: QaSet = {};
   const widget = text("widget");
   const layout = text("layout");
-  if (widget) Object.assign(change, { w: widget, canvas: canvas ?? (url.canvas === "screen" ? "sizes" : url.canvas) });
+  if (widget) Object.assign(change, { w: widget, canvas: canvas ?? (widget === SURFACES_ID ? "surfaces" : url.canvas === "screen" || url.canvas === "surfaces" ? "sizes" : url.canvas) });
   else if (layout) Object.assign(change, { canvas: "screen", layout, page: typeof args.page === "number" ? args.page : 1 });
   else if (canvas) change.canvas = canvas;
   const panel = text("panel");
@@ -105,7 +105,8 @@ export async function dispatch(command: Pick<Command, "tool" | "args">, page: Re
   }
   if (tool === "qa_shot") {
     const { command: repro, frames } = page.shot();
-    return { result: { command: repro, frames, note: "No picture: the page cannot capture itself. Run the command in the repo; it writes a PNG of each flagged frame." } };
+    const note = repro ? "No picture: the page cannot capture itself. Run the command in the repo; it writes a PNG of each flagged frame." : "No picture: the page cannot capture itself, and the app's surfaces have no repro command.";
+    return { result: { ...(repro ? { command: repro } : {}), frames, note } };
   }
   throw new Error(`the page has no tool ${tool}`);
 }

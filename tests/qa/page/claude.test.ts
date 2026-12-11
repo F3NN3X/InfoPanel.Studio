@@ -42,6 +42,7 @@ describe("qa page copy for Claude", () => {
     expect(reproCommand({ ...base, look: "tui", variant: "dark", data: "stress" })).toBe("node tools/qa/report.mjs --module Clock --spans 1x1,2x1 --look tui/dark --data stress --shots .qa-shots");
     expect(reproCommand({ ...base, canvas: "screen", layout: "my-default", page: 2 })).toBe("node tools/qa/report.mjs --screen my-default --page 2 --size 1920x550 --cells 12x12 --spacing 4,8 --shots .qa-shots");
     expect(reproCommand({ ...base, canvas: "free", free: [360.4, 228] })).toBe("node tools/qa/report.mjs --focus Clock --free 360x228 --frame free --shots .qa-shots");
+    expect(reproCommand({ ...base, canvas: "surfaces" })).toBeUndefined();
   });
 
   it("sends the Copy for Claude block with every frame and the repro command under it", () => {

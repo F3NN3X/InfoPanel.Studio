@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PANEL, planFree, planSizes, type Frame } from "@/qa/engine";
+import { DEFAULT_PANEL, planFree, planSizes, planSurfaces, type Frame } from "@/qa/engine";
 import { findingFrame, frameLabels } from "@/qa/page/labels";
 
 describe("qa page frame labels", () => {
   it("names a Sizes frame by its span and a Free frame by its px", () => {
     const labels = frameLabels([...planSizes({ id: "W" }, DEFAULT_PANEL, [[2, 1]]), planFree({ id: "W" }, DEFAULT_PANEL, [360, 228])]);
     expect([...labels.values()]).toEqual(["2x1", "free 360×228"]);
+  });
+
+  it("names a surface by its id", () => {
+    const labels = frameLabels(planSurfaces(DEFAULT_PANEL));
+    expect(labels.get(planSurfaces(DEFAULT_PANEL)[3].key)).toBe("surface toast");
+    expect(new Set(labels.values()).size).toBe(labels.size);
   });
 
   it("names a zone by its widget and span, and numbers two alike in page order", () => {

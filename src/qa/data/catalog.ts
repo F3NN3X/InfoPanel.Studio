@@ -1,4 +1,8 @@
 import type { DashboardModule } from "@/modules/types";
+import { SURFACES_ID } from "@/qa/engine/surfaces";
+
+/** The list's entry for the app's own surfaces: it draws no widget (the Surfaces canvas draws it), so only its id and title are read. */
+export const SURFACES_MODULE: DashboardModule = { id: SURFACES_ID, title: "App surfaces", category: "App", prefixes: [], render: () => null };
 
 /** The filter box: a case-insensitive match on id or title. */
 export function filterModules(mods: DashboardModule[], q: string): DashboardModule[] {

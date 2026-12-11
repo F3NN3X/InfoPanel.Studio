@@ -32,7 +32,7 @@ pub const MAX_BODY: usize = 256 * 1024;
 pub const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 /// The most a tool's text, or its JSON, carries (bytes).
 pub const RESULT_MAX: usize = 64 * 1024;
-const CANVASES: [&str; 3] = ["sizes", "screen", "free"];
+const CANVASES: [&str; 4] = ["sizes", "screen", "free", "surfaces"];
 const DATA: [&str; 3] = ["fixtures", "stress", "live"];
 const KINDS: [&str; 5] = ["overflow", "bleed", "flag", "empty", "note"];
 const INSTRUCTIONS: &str = "Widget QA in InfoPanel Studio. qa_inbox reads what the owner sent from the page. qa_open, qa_check, \
@@ -93,7 +93,7 @@ pub fn tools() -> Value {
     let kind = json!({ "type": "string", "enum": KINDS });
     json!([
         tool("qa_inbox", "What the owner sent from Widget QA (Send to Claude): up to 8 unread items, oldest first, each with the page's context (frames, findings, notes, the repro command), and how many more wait. Marks those returned read. all: the newest kept, read or not.", json!({ "all": { "type": "boolean" } }), &[]),
-        tool("qa_open", "Moves the open Widget QA page: a widget's Sizes (widget), or a screen layout's page (layout, page), on a canvas, Panel (1920x550/12x12[/gap,padding]), Look (id or id/variant) and data. Returns the page's state once it has moved.", json!({
+        tool("qa_open", "Moves the open Widget QA page: a widget's Sizes (widget), or a screen layout's page (layout, page), on a canvas (sizes, screen, free, or surfaces: the app's own rail, alerts, toast and island, the widget AppSurfaces), Panel (1920x550/12x12[/gap,padding]), Look (id or id/variant) and data. Returns the page's state once it has moved.", json!({
             "widget": { "type": "string", "description": "A widget id, as the page lists it (NowPlaying)" },
             "layout": { "type": "string", "description": "my-default or a screen template id" },
             "page": { "type": "integer", "minimum": 1 },
@@ -418,6 +418,8 @@ mod tests {
     #[test]
     fn checks_each_tools_arguments_strictly() {
         assert_eq!(args_problem("qa_open", &args(json!({ "widget": "NowPlaying", "canvas": "screen" }))), None);
+        assert_eq!(args_problem("qa_open", &args(json!({ "canvas": "surfaces" }))), None);
+        assert_eq!(args_problem("qa_open", &args(json!({ "widget": "AppSurfaces" }))), None);
         assert_eq!(
             args_problem(
                 "qa_open",
@@ -447,6 +449,16 @@ mod tests {
             let problem = args_problem(tool, &args(bad.clone())).unwrap_or_default();
             assert!(problem.contains(says), "{tool} {bad}: {problem}");
         }
+    }
+
+    #[test]
+    fn qa_open_offers_the_surfaces_canvas() {
+        let listed = tools();
+        let open = listed.as_array().unwrap().iter().find(|t| t["name"] == "qa_open").unwrap();
+        let canvases: Vec<&str> =
+            open["inputSchema"]["properties"]["canvas"]["enum"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+        assert_eq!(canvases, ["sizes", "screen", "free", "surfaces"]);
+        assert!(open["description"].as_str().unwrap().contains("AppSurfaces"));
     }
 
     #[test]

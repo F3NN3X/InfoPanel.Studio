@@ -27,6 +27,10 @@ describe("the relay's commands", () => {
     expect(openChange({ widget: "Clock" }, { ...DEFAULT_QA_URL, canvas: "free" })).toEqual({ w: "Clock", canvas: "free" });
     expect(openChange({ widget: "Clock" }, { ...DEFAULT_QA_URL, canvas: "screen" })).toEqual({ w: "Clock", canvas: "sizes" });
     expect(openChange({ widget: "Clock", canvas: "free" }, DEFAULT_QA_URL)).toEqual({ w: "Clock", canvas: "free" });
+    // the app's surfaces: the canvas alone, the entry by name (whatever canvas is open), and a widget from Surfaces back to Sizes
+    expect(openChange({ canvas: "surfaces" }, DEFAULT_QA_URL)).toEqual({ canvas: "surfaces" });
+    expect(openChange({ widget: "AppSurfaces" }, { ...DEFAULT_QA_URL, canvas: "free" })).toEqual({ w: "AppSurfaces", canvas: "surfaces" });
+    expect(openChange({ widget: "Clock" }, { ...DEFAULT_QA_URL, canvas: "surfaces" })).toEqual({ w: "Clock", canvas: "sizes" });
     expect(openChange({ layout: "my-default", page: 2 }, DEFAULT_QA_URL)).toEqual({ canvas: "screen", layout: "my-default", page: 2 });
     expect(openChange({ layout: "my-default" }, DEFAULT_QA_URL)).toEqual({ canvas: "screen", layout: "my-default", page: 1 });
     expect(openChange({ panel: "1920x550/12x12", look: "tui/dark", data: "stress" }, DEFAULT_QA_URL)).toEqual({ panel: "1920x550/12x12", look: "tui", variant: "dark", data: "stress" });
@@ -58,6 +62,11 @@ describe("the relay's commands", () => {
     expect(shot.command).toBe("node tools/qa/report.mjs --module Clock");
     expect(shot.frames).toHaveLength(1);
     expect(shot.note).toContain("cannot capture");
+    // the app's surfaces have no repro command, and the answer says so
+    page.shot = vi.fn(() => ({ command: undefined, frames: [] }));
+    const none = (await dispatch({ tool: "qa_shot", args: {} }, page)).result as { command?: string; note: string };
+    expect(none).not.toHaveProperty("command");
+    expect(none.note).toContain("no repro command");
   });
 
   it("lists at most FINDINGS_LISTED findings, saying how many more, and counts every one", async () => {

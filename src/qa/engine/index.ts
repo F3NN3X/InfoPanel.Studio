@@ -6,14 +6,17 @@
 /** Panel: the screen checked on (size, grid, gap, padding); its cell px; the URL form `<w>x<h>/<cols>x<rows>[/<gap>,<padding>]`. */
 export { cellPx, DEFAULT_PANEL, formatPanel, MIN_CELL_PX, PANEL_PRESETS, panelOf, parseCells, parsePanel, parseSize, parseSpacing, presetPanel, samePanel, type Panel, type PanelPreset } from "./panel";
 
-/** Frames: what a canvas (sizes, screen, free) draws, each with a stable key, span, px and whether it is under its minimum. */
-export { CANVASES, DEFAULT_SPANS, parseFree, parseSpans, planFrames, planFree, planScreen, planSizes, spanOf, spanSize, type Canvas, type Frame, type Plan, type PlanInput, type WidgetRef } from "./frames";
+/** Frames: what a canvas (sizes, screen, free, surfaces) draws, each with a stable key, span, px and whether it is under its minimum. */
+export { CANVASES, DEFAULT_SPANS, parseFree, parseSpans, planFrames, planFree, planScreen, planSizes, planSurfaces, spanOf, spanSize, type Canvas, type Frame, type Plan, type PlanInput, type WidgetRef } from "./frames";
+
+/** Surfaces: the app's own surfaces the surfaces canvas draws. */
+export { SURFACES, SURFACES_ID, type Surface } from "./surfaces";
 
 /** Screens: the layouts a screen canvas offers and a layout built at a size and grid. */
 export { askOf, buildScreen, SCREEN_LAYOUTS, screenPage, screenZones, type ScreenAsk, type ScreenBuild, type ScreenLayout, type ScreenZone } from "./screens";
 
 /** Findings: one typed list of overflow, theme flags, bleeds, empty states and the owner's notes, with ids stable across runs. */
-export { bleedFindings, emptyFindings, FINDING_KINDS, findingId, flagFindings, issueFindings, noteFindings, plainFinding, SEVERITIES, summarize, type Finding, type FindingElement, type FindingKind, type Severity, type Summary } from "./findings";
+export { bleedFindings, emptyFindings, FINDING_KINDS, findingId, flagFindings, issueFindings, noteFindings, noteKeyOf, plainFinding, SEVERITIES, summarize, type Finding, type FindingElement, type FindingKind, type Severity, type Summary } from "./findings";
 
 /** Checks: `(box, ctx) => Finding[]` on a settled frame's zone box. */
 export { adoptionCheck, bleedCheck, DEFAULT_CHECKS, elementOf, emptyCheck, prepareAll, probeCheck, runChecks, type Check, type CheckContext, type RawReads, type RunScope } from "./checks";

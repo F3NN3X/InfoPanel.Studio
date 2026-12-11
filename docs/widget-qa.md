@@ -27,11 +27,12 @@ The bar sets what every canvas is drawn on.
 - **Data**: `fixtures` (the same sensors and demo streams every run), `stress` (long text and top values), or `live` (the server's
   own data).
 
-## The three canvases
+## The four canvases
 
 - **Sizes**: one widget at a set of spans (`1x1`, `2x1`, and so on).
 - **Screen**: a screen layout's page, every widget in its zone, as the kiosk draws it.
 - **Free**: one widget at any size. Drag the corner; hold Shift to snap to cells.
+- **Surfaces**: the app's own surfaces under the worn Look: the page rail (every slot kind, and the one a kiosk draws), the alerts and banner, the action toast and the island in each state. They are the list's one "App surfaces" entry (`AppSurfaces`), which opens this canvas, and are checked once for the whole app, not per widget. A frame is `AppSurfaces@surface:<surface>:<span>`; a note on one is filed under `AppSurfaces` as `view:surface-<surface>`. Check all includes them. They have no repro command (`tools/qa/report.mjs` draws widgets and screens).
 
 ## Findings
 
@@ -91,12 +92,12 @@ press **Confirm**, and stays open if you press **Reject**. Claude doesn't edit y
 | Key | Does |
 | --- | --- |
 | `/` | Search the widget list |
-| `j` / `k` | Next or previous widget |
+| `j` / `k` | Next or previous widget in the list (the "App surfaces" entry is first: `k` on the first widget opens it) |
 | `←` / `→` | Previous or next frame |
 | `c` | Check all |
 | `n` | A note on the selected frame (none selected: on the widget) |
 | `Shift+C` | Send to Claude |
-| `1` `2` `3` | Sizes, Screen, Free |
+| `1` `2` `3` `4` | Sizes, Screen, Free, Surfaces |
 | `Esc` | Clear the selection |
 
 Keys do nothing while you type in a field, or while a modifier is held.

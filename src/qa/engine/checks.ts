@@ -70,7 +70,7 @@ export const emptyCheck: Check = (box, { frame }) => emptyFindings(frame, emptyS
 export const adoptionCheck: Check = Object.assign(
   (box: HTMLElement, { frame, adoption, raw }: CheckContext) => {
     if (!adoption) return [];
-    const read = checkAdoptionAt(box, adoption);
+    const read = checkAdoptionAt(box, frame.chrome ? { ...adoption, chrome: true } : adoption);
     raw?.flags?.(read.map((r) => r.flag));
     return flagFindings(frame, read.map((r) => r.flag), read.map((r) => elementOf(box, r.el)));
   },
