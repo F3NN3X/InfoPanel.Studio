@@ -1,7 +1,7 @@
 import { useGeneral } from "@/hooks/use-general";
 import { hour12Of } from "@/modules/setting-readers";
 import type { ModuleSettings } from "@/modules/types";
-import { seriesColour, Widget, shell, get, num, hue, pretty, sensorLabel, Num, RingStack, TONES, type ShellProps } from "../kit";
+import { lowStrip, seriesColour, Widget, shell, get, num, hue, pretty, sensorLabel, Num, RingStack, TONES, type ShellProps } from "../kit";
 import { packMarks } from "../core/t3-tokens";
 import { dayFraction, nextEvent, rangeFraction, secondFraction, untilText, weekFraction, yearFraction } from "./fractions";
 import { useExtras, useNow } from "../time-hooks";
@@ -36,6 +36,14 @@ interface RingRow {
 }
 
 const pct = (f: number) => `${Math.round(f * 100)}%`;
+
+/** One short grid row: the time's px, and the widths its fit reckons with, px per character of the time and of a 12 px label or
+ * value, a ring's dot with its two gaps, and the gap between items. */
+const ROW_TIME_PX = 18;
+const ROW_TIME_CH = 10;
+const ROW_TEXT_CH = 7;
+const ROW_DOT = 30;
+const ROW_GAP = 16;
 
 export default function RadialClockStack(p: RadialClockStackProps) {
   const { locale } = useGeneral();
@@ -73,13 +81,35 @@ export default function RadialClockStack(p: RadialClockStackProps) {
 
   return (
     <Widget {...shell(p)} title={p.title ?? "Rings"} icon="donut_large" showHeader={p.showHeader} compact={(box) => (box.shape === "tile" ? summary : undefined)} studio={summary}>
-      {({ w, h }) => {
-        const side = Math.max(0, Math.min(h, w));
-        const legend = w >= h * 1.7 && w - h >= 150;
-        const ringSide = legend ? h : side;
+      {({ w, h, outerH }) => {
         const n = rows.length;
         const step = Math.min(11, 30 / n);
         const thickness = step * 0.6;
+        // one short grid row: small rings, the time beside them, then each ring's label and value on the same line; the rings' order
+        // is their priority (none is an alert), so the ones past the width drop from the end
+        if (lowStrip(outerH)) {
+          const room = w - h - ROW_GAP - time.length * ROW_TIME_CH - ROW_GAP;
+          const itemW = (r: RingRow) => ROW_DOT + String(r.label).length * ROW_TEXT_CH + String(r.value).length * ROW_TEXT_CH;
+          const shown = rows.filter((_, i) => rows.slice(0, i + 1).reduce((sum, r) => sum + itemW(r) + ROW_GAP, -ROW_GAP) <= room);
+          return (
+            <div className="flex h-full min-w-0 items-center gap-4" title={rows.map((r) => `${r.label} ${r.value}`).join(" · ")}>
+              <RingStack rings={rows.map((r) => ({ v: r.v, color: r.color }))} thickness={thickness} gap={step * 0.4} className="shrink-0" style={{ width: h, height: h }} />
+              <Num className="shrink-0 whitespace-nowrap leading-none" weight={600} style={{ fontSize: ROW_TIME_PX }}>
+                {time}
+              </Num>
+              {shown.map((r) => (
+                <span key={r.key} className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs">
+                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: r.color }} />
+                  <span className="text-[color:var(--w-muted)]">{r.label}</span>
+                  <span className="tabular-nums">{r.value}</span>
+                </span>
+              ))}
+            </div>
+          );
+        }
+        const side = Math.max(0, Math.min(h, w));
+        const legend = w >= h * 1.7 && w - h >= 150;
+        const ringSide = legend ? h : side;
         // the time sits in the hole: about 36% of the side across
         const timePx = Math.max(10, Math.min(ringSide * 0.14, (ringSide * 0.36) / (time.length * 0.55)));
         return (

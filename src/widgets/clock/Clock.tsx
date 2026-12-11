@@ -3,7 +3,7 @@ import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { localeHour12 } from "@/lib/general";
 import type { ModuleSettings } from "@/modules/types";
 import { Figure } from "../SensorValue";
-import { Widget, shell, roomy, Num, useIpTag, type ShellProps } from "../kit";
+import { Widget, shell, lowStrip, roomy, Num, useIpTag, type ShellProps } from "../kit";
 import { useNow } from "../time-hooks";
 import { meta } from "./meta";
 
@@ -38,6 +38,10 @@ export const SECS_EM = 0.25;
 export const AMPM_EM = 0.2;
 export const DATE_EM = 0.17;
 const DATE_MIN = { xs: 11, sm: 13, md: 13, lg: 13 };
+/** One short grid row: the date beside the time takes about this many px ("Thursday, 15 Jan" at 11 px and its gap), and shows from
+ * a row this wide (a 1x1 keeps the time alone). */
+const ROW_DATE_W = 140;
+const ROW_DATE_MIN_W = 280;
 
 /** The date line's font size for a time of `px`. */
 export const datePx = (size: keyof typeof TIME_PX, px: number): number => Math.max(DATE_MIN[size], Math.round(px * DATE_EM));
@@ -108,7 +112,10 @@ export default function Clock(p: ClockProps) {
     >
       {({ size, w, h, outerW, outerH }) => {
         const big = roomy(outerW, outerH);
-        const px = big ? roomyTimePx(w, h, secs, h12, p.showDate !== false) : timePx(size, w, h, secs && size !== "xs", h12, p.showDate !== false);
+        // one short grid row: the date beside the time, not under it, and dropped where the row has no room for both
+        const low = lowStrip(outerH);
+        const showDate = p.showDate !== false && (!low || w >= ROW_DATE_MIN_W);
+        const px = big ? roomyTimePx(w, h, secs, h12, showDate) : timePx(size, low && showDate ? w - ROW_DATE_W : w, h, secs && size !== "xs", h12, showDate && !low);
         if (p.face === "stacked") {
           const sp = stackedPx(outerW, outerH, p.showDate !== false);
           return (
@@ -149,7 +156,7 @@ export default function Clock(p: ClockProps) {
             )}
           </div>
         ) : (
-              <div className={`flex h-full flex-col justify-center ${big ? "items-center" : ""}`}>
+              <div className={`flex h-full ${low ? "items-center gap-3" : `flex-col justify-center ${big ? "items-center" : ""}`}`}>
                 <div className="flex items-baseline gap-[0.06em] leading-none" style={{ fontSize: px }}>
                   <Num ip={tag("time", { kind: "clock", format: h12 ? "hh:mm" : "HH:mm" })} className="font-semibold tracking-tight">
                     {pad(hh)}
@@ -159,8 +166,8 @@ export default function Clock(p: ClockProps) {
                   {secs && size !== "xs" && <span {...tag("time", { kind: "clock", format: "ss" })} className={`font-mono tabular-nums ${big ? "text-[color:var(--w-muted)]" : "text-[color:var(--w-faint)]"}`} style={{ fontSize: `max(18px, ${big ? ROOMY_SECS_EM : SECS_EM}em)` }}>{pad(S)}</span>}
                   {h12 && <span {...tag("time", { kind: "clock", format: "tt" })} className="font-medium text-[color:var(--w-muted)]" style={{ fontSize: `max(14px, ${AMPM_EM}em)` }}>{pm ? "PM" : "AM"}</span>}
                 </div>
-                {p.showDate !== false && (
-                  <span {...tag("date", { kind: "clock", format: size === "lg" ? "dddd, d MMM yyyy" : "dddd, d MMM" })} className="text-[color:var(--w-muted)]" style={{ fontSize: big ? Math.max(14, Math.min(Math.round(w * 0.05), Math.round(px * 0.2))) : datePx(size, px), marginTop: Math.round(px * 0.08) }}>
+                {showDate && (
+                  <span {...tag("date", { kind: "clock", format: size === "lg" ? "dddd, d MMM yyyy" : "dddd, d MMM" })} className={`${low ? "whitespace-nowrap " : ""}text-[color:var(--w-muted)]`} style={{ fontSize: big ? Math.max(14, Math.min(Math.round(w * 0.05), Math.round(px * 0.2))) : datePx(size, px), marginTop: low ? 0 : Math.round(px * 0.08) }}>
                     {DAYS[date.getDay()]}, {day} {MONTHS[mon - 1]}
                     {size === "lg" ? ` ${yr}` : ""}
                   </span>

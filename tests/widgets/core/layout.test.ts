@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boxOf, easeHistory, fillRows, fitGrid, afterHero, heroPx, pickBy, roomy, rowPx, rowsFor, shapeOf, squareHero, summaryShape, tileHero, tierOf } from "@/widgets/core/layout";
+import { boxOf, easeHistory, fillRows, fitByRank, fitGrid, afterHero, heroPx, lowStrip, pickBy, roomy, rowPx, rowsFor, shapeOf, squareHero, summaryShape, tileHero, tierOf } from "@/widgets/core/layout";
 
 describe("tierOf", () => {
   it("splits at 220×140, 340×210 and 500×320", () => {
@@ -27,6 +27,37 @@ describe("shapeOf", () => {
   it("detects tiles under 240×240", () => {
     expect(shapeOf(239, 239)).toBe("tile");
     expect(shapeOf(240, 239)).toBe("box");
+  });
+});
+
+describe("lowStrip", () => {
+  it("is a strip one short grid row tall (a 1920x550 panel's 42 px), not a 110 px row nor an unmeasured box", () => {
+    expect(lowStrip(42)).toBe(true);
+    expect(lowStrip(55)).toBe(true);
+    expect(lowStrip(56)).toBe(false);
+    expect(lowStrip(87)).toBe(false);
+    expect(lowStrip(0)).toBe(false);
+  });
+});
+
+describe("fitByRank", () => {
+  const w = (s: string) => s.length * 10;
+  it("keeps what fits in rank order, stops at the first that does not, and shows them in their own order", () => {
+    expect(fitByRank(["cpu", "gpu", "ram"], w, 110, 10)).toEqual(["cpu", "gpu", "ram"]);
+    expect(fitByRank(["cpu", "gpu", "ram"], w, 70, 10)).toEqual(["cpu", "gpu"]);
+    // an alert (rank 0) is kept before the configured order, and the row still reads in that order
+    expect(fitByRank(["cpu", "gpu", "ram"], w, 70, 10, (k) => (k === "ram" ? 0 : 1))).toEqual(["cpu", "ram"]);
+    expect(fitByRank(["cpu", "gpu", "ram"], w, 30, 10, (k) => (k === "gpu" ? 0 : 1))).toEqual(["gpu"]);
+    // a lower rank that would fit after one that does not is not taken in its place
+    expect(fitByRank(["cpu", "a", "longer"], w, 45, 0, (k) => (k === "a" ? 2 : k === "cpu" ? 0 : 1))).toEqual(["cpu"]);
+  });
+  it("treats a width that is not a number as not fitting, so the drop still works", () => {
+    expect(fitByRank(["cpu", "gpu", "ram"], (k) => (k === "gpu" ? Number.NaN : 30), 200, 10)).toEqual(["cpu"]);
+    expect(fitByRank(["cpu"], () => Number.NaN, 200, 10)).toEqual(["cpu"]);
+  });
+  it("keeps the first by rank even when it alone is wider than the room", () => {
+    expect(fitByRank(["memory"], w, 20, 10)).toEqual(["memory"]);
+    expect(fitByRank([], w, 20, 10)).toEqual([]);
   });
 });
 

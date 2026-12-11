@@ -4,7 +4,7 @@ import type { ModuleSettings } from "@/modules/types";
 import { diskMetric, filterDisks, formatTemp, netMetric, pickAdapter, pickDisk, rateTop, readAdaptersFlat, readSystemFlat, systemKeysFlat, type DiskReading, type DiskValue, type NetDirection } from "@/lib/system-metrics";
 import { MetricGauges, MetricGraphs, type MetricRow } from "./SystemOverviewViews";
 import { SKINS } from "../core/theme";
-import { accentVars, useFitRows, Widget, shell, get, num, fmt, fmtRate, pretty, Ring, RingStack, Spark, Bar, Empty, heat, useHistory, tone, TONES, hw, Num, scaleY, useSkin, useIpTag, ToneCue, seriesColour, type ShellProps, type Tone } from "../kit";
+import { accentVars, useFitRows, Widget, shell, get, num, fmt, fmtRate, pretty, Ring, RingStack, Spark, Bar, Empty, heat, useHistory, tone, TONES, hw, Num, scaleY, useSkin, useIpTag, ToneCue, seriesColour, lowStrip, fitByRank, type ShellProps, type Tone } from "../kit";
 import { fpsReader } from "../shared/fps-data";
 import { packMarks } from "../core/t3-tokens";
 import { meta } from "./meta";
@@ -22,6 +22,16 @@ const sectionColor = (k: Section) => (SHIFT[k] ? `oklch(from var(--sys-base) l c
 /** The Look's series colour each section's own colour gives way to (the order of its colour rows' theme roles, settings.ts). */
 const SERIES: Record<Section, 1 | 2 | 3 | 4 | 5 | 6> = { cpu: 1, gpu: 2, ram: 3, vram: 4, disk: 5, net: 6 };
 const LABEL: Record<Section, string> = { cpu: "CPU", gpu: "GPU", ram: "RAM", vram: "VRAM", disk: "Disks", net: "NET" };
+/** One short grid row's metric (label and value on one line): the value's px, and the widths its fit reckons with, px per character
+ * of the 11 px tracked label and the value, the gap between label and value, a tone cue's and the gap between metrics. */
+const ROW_NUM_PX = 18;
+const ROW_LABEL_CH = 9;
+const ROW_NUM_CH = 11;
+const ROW_INNER_GAP = 8;
+const ROW_CUE = 14;
+const ROW_GAP = 18;
+/** Which metrics a row too narrow for all of them keeps first: a critical one, then a warning, then the rest in their order. */
+const TONE_RANK: Record<Tone, number> = { crit: 0, warn: 1, ok: 2 };
 
 /** The details each switch shows; an unset switch is on. */
 export type Detail = "names" | "temps" | "power" | "clock" | "hotspot" | "fans" | "memClock" | "powerLimit" | "memory" | "pageFile" | "diskTemp" | "diskIo" | "diskLife";
@@ -331,8 +341,29 @@ function SystemPanel(p: SystemOverviewProps) {
       icon="dashboard"
       studio={{ label: "System", value: lead.v, unit: "%", sub: lead.name, hist: H[keys[0] ?? "cpu"], min: 0, max: 100, rows: keys.map((k) => ({ n: label(k), v: shown(k), pct: ALL[k].v })) }}
     >
-      {({ w, h, shape }) => {
+      {({ w, h, shape, outerH }) => {
         if (keys.length === 0) return <Empty icon="dashboard" label="No system data" />;
+        // one short grid row: each metric's label beside its value on one line; what does not fit the width drops, a hot one last
+        if (lowStrip(outerH)) {
+          const itemW = (k: Section) => label(k).length * ROW_LABEL_CH + shown(k).length * ROW_NUM_CH * (sk.numWide ?? 1) + ROW_INNER_GAP + (toneOf(k) === "ok" ? 0 : ROW_CUE);
+          const fit = fitByRank(keys, itemW, w, ROW_GAP, (k) => TONE_RANK[toneOf(k)]);
+          return (
+            <div className="flex h-full min-w-0 items-center gap-[18px]" title={keys.map((k) => `${label(k)} ${shown(k)}`).join(" · ")} style={{ "--sys-base": "var(--w-accent)" } as CSSProperties}>
+              {fit.map((k) => {
+                const t = toneOf(k);
+                return (
+                  <span key={k} className="flex min-w-0 items-baseline gap-2 whitespace-nowrap" style={vars(k)}>
+                    <span className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-[0.12em] text-[color:var(--w-muted)]">{label(k)}</span>
+                    <Num ipKey={ALL[k].big ? undefined : ALL[k].key} className="shrink-0 leading-none" style={{ fontSize: ROW_NUM_PX, color: t === "ok" ? "var(--w-accent)" : TONES[t] }}>
+                      <ToneCue t={t} />
+                      {shown(k)}
+                    </Num>
+                  </span>
+                );
+              })}
+            </div>
+          );
+        }
         // 1×1: concentric activity rings
         if (shape === "tile") {
           // VRAM is a detail of the GPU at this size: the three rings are the loads (CPU, GPU, RAM), amber / red when hot.

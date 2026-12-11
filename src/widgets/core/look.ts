@@ -10,7 +10,7 @@ import { sizeTierOf } from "@/modules/setting-readers";
 import { chromeOf } from "@/modules/standard-settings";
 import type { ModuleSettings } from "@/modules/types";
 import type { Box } from "./layout";
-import { pickBy } from "./layout";
+import { lowStrip, pickBy } from "./layout";
 import { SKINS } from "./theme";
 import { t3Tokens } from "./t3-tokens";
 import type { Compact, SkinContext, SkinTokens, Studio, Tier } from "./types";
@@ -89,6 +89,8 @@ export function shellPad(o: {
   if (padding !== undefined) return out("", padding, { padding });
   if (studio) return box.h < 100 || (box.w / box.h >= 2.6 && box.h < 130) ? out("px-3 py-0", 0) : out("px-3 py-2.5", 10);
   if (tui) return out(compact ? "px-[14px] pb-3 pt-[16px]" : "px-[14px] pb-[12px] pt-[16px]", 12);
+  // one short grid row (a 1920×550 panel's 42 px): 4 px top and bottom leave the room of one line of text
+  if (box.shape === "strip" && lowStrip(box.h)) return out(compact ? "px-4 py-1" : "px-2.5 py-1", 4);
   if (compact)
     return box.shape === "strip" && box.h < 130 ? out("px-4 py-2.5", 10) : box.w < 132 || box.h < 132 ? out("p-2.5", 10) : out("p-3", 12);
   const px = pickBy(box.size, { xs: 10, sm: 12, md: 16, lg: 20 });

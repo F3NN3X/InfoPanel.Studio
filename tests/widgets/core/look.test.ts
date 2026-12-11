@@ -34,6 +34,9 @@ describe("shellPad", () => {
     expect(shellPad({ box: box(600, 400, "lg"), studio: false, compact: false, tui: false })).toEqual({ className: "p-5" });
     expect(shellPad({ box: box(200, 100, "xs"), studio: false, compact: false, tui: false })).toEqual({ className: "p-2.5" });
     expect(shellPad({ box: box(300, 100, "xs", "strip"), studio: false, compact: true, tui: false }).className).toBe("px-4 py-2.5");
+    // a strip one short row tall (42 px) keeps 4 px top and bottom, room for its one line
+    expect(shellPad({ box: box(315, 42, "xs", "strip"), studio: false, compact: true, tui: false, decor: true })).toEqual({ className: "px-4 py-1", pad: 4 });
+    expect(shellPad({ box: box(315, 42, "xs", "strip"), studio: false, compact: false, tui: false }).className).toBe("px-2.5 py-1");
     expect(shellPad({ box: box(300, 200, "sm"), studio: true, compact: false, tui: false }).className).toBe("px-3 py-2.5");
     expect(shellPad({ box: box(300, 80, "xs"), studio: true, compact: false, tui: false }).className).toBe("px-3 py-0");
   });

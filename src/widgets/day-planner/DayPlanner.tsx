@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { type CSSProperties, useLayoutEffect, useState } from "react";
 import { useGeneral } from "@/hooks/use-general";
 import { localeHour12 } from "@/lib/general";
 import { hour12Of } from "@/modules/setting-readers";
@@ -58,6 +58,19 @@ function TimeRail(p: DayPlannerProps) {
   const studio = useInStudio();
   const calendar = useExtras().calendar;
   const now = useNow(60_000);
+  // the rail's height, measured: a horizontal rail's event draws the lines its lane holds (a 2-row zone's lane holds the title, not
+  // the time under it); unmeasured (a server render), every event draws as before
+  const [rail, setRail] = useState<HTMLDivElement | null>(null);
+  const [railH, setRailH] = useState<number>();
+  useLayoutEffect(() => {
+    if (!rail) return;
+    // read before the first paint, so a 2-row rail never draws a time line it then drops
+    setRailH(rail.clientHeight);
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setRailH(rail.clientHeight));
+    ro.observe(rail);
+    return () => ro.disconnect();
+  }, [rail]);
   const win = railWindow(now, p.hours ?? 12);
   const events: RailEvent[] = calendar.events;
   const placed = placeEvents(events, win);
@@ -111,7 +124,7 @@ function TimeRail(p: DayPlannerProps) {
             )}
             <div className={`flex min-h-0 flex-1 ${horizontal ? "flex-col" : "flex-row pt-2"}`}>
               {!horizontal && <ChartYAxis ticks={axisTicks} className="w-7" />}
-              <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-md" style={{ background: "var(--w-track)" }}>
+              <div ref={setRail} className="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-md" style={{ background: "var(--w-track)" }}>
                 {weather.band && (
                   <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden>
                     <polygon
@@ -132,11 +145,13 @@ function TimeRail(p: DayPlannerProps) {
                 ))}
                 {placed.map(({ event, from, to, lane, lanes }) => {
                   const len = (to - from) * railLen;
+                  // a 14 px line each, inside the event's 1 px edge
+                  const timed = !horizontal || railH === undefined || railH / lanes - 2 >= 28;
                   return (
                     <div key={event.id} className="absolute p-px" style={box(from, to, lane, lanes)} title={`${event.title} · ${timeText(event.start)}`}>
                       <div className="h-full w-full overflow-hidden rounded-5 px-1.5 text-micro leading-3.5" style={{ background: mix(30, "var(--w-track)"), borderLeft: "3px solid var(--w-accent)", color: "var(--w-fg)" }}>
                         {(!horizontal || len >= 44) && <div className={horizontal ? "truncate" : len >= 28 ? "line-clamp-2" : "truncate"}>{event.title}</div>}
-                        {len >= (horizontal ? 70 : 40) && <div className="truncate text-micro text-[color:var(--w-muted)]">{timeText(event.start)}</div>}
+                        {timed && len >= (horizontal ? 70 : 40) && <div className="truncate text-micro text-[color:var(--w-muted)]">{timeText(event.start)}</div>}
                       </div>
                     </div>
                   );

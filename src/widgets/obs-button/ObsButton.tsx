@@ -1,6 +1,6 @@
 import { obsAct, obsRefusal } from "@/lib/obs-control";
 import type { ModuleSettings } from "@/modules/types";
-import { Widget, shell, ButtonTile, type ShellProps, STATUS_INK } from "../kit";
+import { Widget, shell, ButtonTile, lowStrip, type ShellProps, STATUS_INK } from "../kit";
 import { ReadOnly } from "../shared/ReadOnly";
 import { useExtras } from "../time-hooks";
 import { meta } from "./meta";
@@ -37,11 +37,11 @@ export default function ObsButton(p: ObsButtonProps) {
   };
   return (
     <Widget {...shell(p)} title={p.title ?? name} icon="videocam" showHeader={p.showHeader ?? false} bleed>
-      {({ w, h }) => {
+      {({ w, h, outerH }) => {
         const corner = p.radius === undefined ? "calc(var(--radius, 1rem) * 0.62)" : `${p.radius * 0.62}px`;
         return (
           <ReadOnly on={readOnly}>
-          <ButtonTile w={w} h={h} icon={icon} name={name} status={ready && action === "scene" && active ? "On air" : undefined} tint={tint} active={active} outline={action === "scene" && active ? "rgba(255,255,255,.92)" : undefined} disabled={!ready} corner={corner} onPress={press} />
+          <ButtonTile w={w} h={h} row={lowStrip(outerH)} icon={icon} name={name} status={ready && action === "scene" && active ? "On air" : undefined} tint={tint} active={active} outline={action === "scene" && active ? "rgba(255,255,255,.92)" : undefined} disabled={!ready} corner={corner} onPress={press} />
           </ReadOnly>
         );
       }}

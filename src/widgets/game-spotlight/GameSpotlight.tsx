@@ -1,5 +1,5 @@
 import { ON_ART_SHADOWED } from "@/looks/contract";
-import { Widget, GlassPill, shell, get, num, fmt, has, Img, Icon, Bar, Ring, Dot, MediaProgress, KenBurns, Logo, useIpTag, type ShellProps } from "../kit";
+import { Widget, GlassPill, lowStrip, shell, get, num, fmt, has, Img, Icon, Bar, Ring, Dot, MediaProgress, KenBurns, Logo, useIpTag, type ShellProps } from "../kit";
 import type { ModuleSettings } from "@/modules/types";
 import { sizeTierOf } from "@/modules/setting-readers";
 import type { VizStyle } from "../core/viz/types";
@@ -108,7 +108,7 @@ export default function GameSpotlight(p: GameSpotlightProps) {
       studio={{ label: statusText, live: true, value: game, sub: `${sessOf("current-session-time")} session · ${hoursText(sessOf("current-game-playtime"))}`, img: poster || banner, kind: "text", progress: { a: "Achievements", pct: ach, b: `${fmt(ach)}%` } }}
       compact={(box) => (box.shape === "tile" && p.layout !== "composite" ? { label: statusText, value: game, kind: "text", sub: `${sessOf("current-session-time")} session`, img: box.w < 132 ? banner || poster : poster || banner, pct: ach, icon: "stadia_controller" } : undefined)}
     >
-      {({ w, h, shape, packed }) => {
+      {({ w, h, shape, packed, outerH }) => {
         if (p.layout === "composite") {
           const N = (container: string, id: string) => steamGet(d, `SteamAPI-${container}.${id}`);
           return (
@@ -144,18 +144,20 @@ export default function GameSpotlight(p: GameSpotlightProps) {
         }
         const lay = fitLayout(p.layout ?? "hero", w, h, shape);
         const big = h > 260 ? "text-5xl" : h > 180 ? "text-4xl" : "text-2xl";
+        const low = lowStrip(outerH);
         if (lay === "ticker")
           return (
             <div className="relative flex h-full items-center gap-4 overflow-hidden px-4" style={ON_ART}>
               <KenBurns src={banner} on={motion} className="opacity-45" />
               <div data-theme-ok="scrim over the art" className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/60 to-black/20" />
               <Img src={icon} icon="stadia_controller" className="relative aspect-square h-[58%] shrink-0 rounded-xl ring-1 ring-w-border" />
-              <div className="relative flex min-w-0 flex-1 flex-col gap-1">
-                <span className="flex items-center gap-1.5 text-micro font-medium uppercase tracking-[0.12em] text-[color:var(--w-muted)]">
+              {/* one short grid row: the status beside the logo, not over it */}
+              <div className={`relative flex min-w-0 flex-1 ${low ? "items-center gap-3" : "flex-col gap-1"}`}>
+                <span className={`flex ${low ? "shrink-0 " : ""}items-center gap-1.5 text-micro font-medium uppercase tracking-[0.12em] text-[color:var(--w-muted)]`}>
                   <Dot ok />
                   {statusText}
                 </span>
-                <Logo src={logo} name={game} size="text-xl" className="max-h-9 max-w-full" />
+                <Logo src={logo} name={game} size={low ? "text-base" : "text-xl"} className={low ? "max-h-7 min-w-0 max-w-full truncate" : "max-h-9 max-w-full"} />
               </div>
               <div className="relative flex shrink-0 items-center gap-2">
                 {w > 520 && fps > 0 && (
