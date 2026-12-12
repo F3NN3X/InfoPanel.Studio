@@ -67,8 +67,8 @@ async function shoot(origin: string, ask: ShotAsk): Promise<{ png: string; width
     const box = page.locator(`[data-qa2-box="${ask.frameKey}"]`).first();
     await box.scrollIntoViewIfNeeded({ timeout: SHOT_MS });
     const png = await box.screenshot({ animations: "disabled", timeout: SHOT_MS });
-    const rect = await box.boundingBox();
-    return { png: png.toString("base64"), width: Math.round((rect?.width ?? 0) * ask.dpr), height: Math.round((rect?.height ?? 0) * ask.dpr) };
+    // its size in device px, from the PNG's header
+    return { png: png.toString("base64"), width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
   } finally {
     await context.close();
   }

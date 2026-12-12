@@ -55,7 +55,15 @@ fn build(app: &AppHandle, query: &str, visible: bool) -> bool {
     let Some(url) = qa_url(app, query) else { return false };
     touch();
     match crate::windows::build_qa(app, QA, url, visible) {
-        Ok(_) => true,
+        Ok(window) => {
+            // a window closed while asleep leaves no sleep behind for the next one
+            window.on_window_event(|event| {
+                if matches!(event, tauri::WindowEvent::Destroyed) {
+                    crate::webview2::forget(QA);
+                }
+            });
+            true
+        }
         Err(e) => {
             log::error!("could not open Widget QA's window: {e}");
             false
