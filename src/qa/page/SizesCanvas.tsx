@@ -83,9 +83,10 @@ function SizesHeader({ header, zoom }: { header: SizesHeaderState; zoom: number 
 /**
  * Sizes: the widget at each span at the Panel's real cell px, under a header with the rule that picked the sizes and the Classic toggle.
  * A span the widget cannot be checked at (under its minimum, or a strip it has no one-line form for) is drawn in place as a greyed
- * placeholder saying what it needs; a size placed on the owner's screens says which.
+ * placeholder saying what it needs (`plain`, the `below=1` lever the look baselines pin: the original dimmed placeholder); a size placed on
+ * the owner's screens says which.
  */
-export function SizesCanvas({ frames, min, view, header }: { frames: readonly Frame[]; min: string; view: StageView; header: SizesHeaderState }) {
+export function SizesCanvas({ frames, min, plain, view, header }: { frames: readonly Frame[]; min: string; plain?: boolean; view: StageView; header: SizesHeaderState }) {
   const root = useRef<HTMLDivElement>(null);
   const [avail, setAvail] = useState({ w: 0, h: 0 });
   const zoomed = !!header.onFit;
@@ -110,13 +111,17 @@ export function SizesCanvas({ frames, min, view, header }: { frames: readonly Fr
     <div className="flex flex-wrap items-start gap-7" style={fit ? { width, transform: `scale(${zoom})`, transformOrigin: "0 0" } : undefined}>
       {frames.map((f) =>
         f.below ? (
-          <div key={f.key} data-qa-below="" className="flex flex-col gap-1.5">
-            <div className="grid place-items-center rounded-ui-md border border-dashed border-zinc-600 bg-white/5 font-ui-mono text-nano text-zinc-300" style={{ width: f.px.w, height: f.px.h }}>
-              <span className="text-center">
-                not checked
-                <br />
-                {f.noOneLine ? "no one-line form" : `needs ${min}`}
-              </span>
+          <div key={f.key} data-qa-below="" className={plain ? "flex flex-col gap-1.5 opacity-40" : "flex flex-col gap-1.5"}>
+            <div className={plain ? "grid place-items-center rounded-ui-md border border-dashed border-zinc-500 font-ui-mono text-nano text-zinc-400" : "grid place-items-center rounded-ui-md border border-dashed border-zinc-600 bg-white/5 font-ui-mono text-nano text-zinc-300"} style={{ width: f.px.w, height: f.px.h }}>
+              {plain ? (
+                <>{f.noOneLine ? "no one-line form" : `below min ${min}`}</>
+              ) : (
+                <span className="text-center">
+                  not checked
+                  <br />
+                  {f.noOneLine ? "no one-line form" : `needs ${min}`}
+                </span>
+              )}
             </div>
             <span className="font-ui-mono text-micro text-zinc-400">{captionOf(f)}</span>
           </div>

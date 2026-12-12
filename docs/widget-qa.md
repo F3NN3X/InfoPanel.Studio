@@ -33,7 +33,7 @@ The bar sets what every canvas is drawn on.
   box) has a px target, projected onto the Panel's own cells, with the widget's default size and every size it has on your screens
   (marked "on <screen>"), each span once. On 156×42 cells that is a few distinct spans, not 1x1 to 3x1 as the same row. A size under the
   widget's minimum is greyed and not checked; a strip under 56 px tall that is wide enough for one line is checked against the one-line
-  rules. **Classic sizes** (`sizes=classic`, `--classic`) is the old list: 1x1, 2x1, 3x1, 1x2, 2x2, 4x2, judged in whole cells.
+  rules. The header over the frames says which rule picked them, and its **Classic sizes** switch (`sizes=classic`, `--classic`) is the old list: 1x1, 2x1, 3x1, 1x2, 2x2, 4x2, judged in whole cells.
 - **Screen**: a screen layout's page, every widget in its zone, as the kiosk draws it.
 - **Free**: one widget at any size. Drag the corner; hold Shift to snap to cells.
 - **Surfaces**: the app's own surfaces under the worn Look: the page rail (every slot kind, and the one a kiosk draws), the alerts and banner, the action toast and the island in each state. They are the list's one "App surfaces" entry (`AppSurfaces`), which opens this canvas, and are checked once for the whole app, not per widget. A frame is `AppSurfaces@surface:<surface>:<span>`; a note on one is filed under `AppSurfaces` as `view:surface-<surface>`. Check all includes them. They have no repro command (`tools/qa/report.mjs` draws widgets and screens).
@@ -80,7 +80,7 @@ the repository's `src/qa/data/notes.json`.
 ## Working with Claude
 
 **Send to Claude** (`Shift+C`) sends a message with the page's context (its frames, findings, notes and a command that reads them
-again) to a Claude Code session. **Copy** copies the same text, to paste into any agent: a click copies this widget, and its arrow offers **This widget** or **Everything** (every finding and note the page holds, by widget). The widget list's dot is red for an unaccepted issue, amber for a flag, and an open note shows as a marker beside it; hover a dot for the counts, and sort the list by most findings first.
+again) to a Claude Code session. **Copy** copies the same text, to paste into any agent: a click copies this widget, and its arrow offers **This widget** or **Everything** (every finding and note the page holds, by widget). The Findings list shows one card per cause: the same cut-off at several sizes is one card, with the element named by part, its DOM path under it and a button for each size (it selects that frame). **Accept** ("known, fine here", with an optional reason) writes an `accept:` entry into the notes for each size it is at; an accepted cause leaves the red dot and the Issues count and sits under the **Accepted** chip until you **Reopen** it, and a cause that has changed since (another edge or amount) is new again. A proposal from Claude shows the proof it came with: the diff's line and a picture of each frame after the fix. The widget list's dot is red for an unaccepted issue, amber for a flag, and an open note shows as a marker beside it; hover a dot for the counts, and sort the list by most findings first.
 
 To connect Claude Code to the app's server, once:
 

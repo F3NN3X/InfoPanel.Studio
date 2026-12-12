@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { acceptedFor } from "@/qa/engine/accepted";
+import { acceptEdit, acceptedFor, reopenEdit } from "@/qa/engine/accepted";
+import { applyNoteEdit, editProblem } from "@/qa/engine/notes-file";
 import type { WidgetNotes } from "@/qa/engine/notes-file";
 
 const finding = { kind: "overflow", frameKey: "CodingAgents@2x1", evidence: "div.a", edges: ["bottom"], dx: 0, dy: 9 };
@@ -42,5 +43,24 @@ describe("acceptedFor", () => {
     const flat: WidgetNotes = { "accept:flag-1a2b3c4d": { text: "", status: "accepted", finding: { kind: "flag", frameKey: "A@1x1" } } };
     expect(acceptedFor(flat, { id: "flag-1a2b3c4d", kind: "flag" })).toBeDefined();
     expect(acceptedFor(flat, { id: "flag-1a2b3c4d", kind: "flag", dx: 3 })).toBeUndefined();
+  });
+});
+
+describe("acceptEdit", () => {
+  const f = { id: "overflow-1a2b3c4d", widget: "CodingAgents", frameKey: "CodingAgents@2x1", kind: "overflow", evidence: "div.a", edges: ["bottom"], amounts: { bottom: 9 }, dx: 0, dy: 9 };
+
+  it("writes an accept: entry under the finding's id that accepts that finding and no changed one", () => {
+    const edit = acceptEdit(f, "Known.");
+    expect(edit).toEqual({ module: "CodingAgents", key: "accept:overflow-1a2b3c4d", note: { text: "Known.", status: "accepted", finding: { kind: "overflow", frameKey: "CodingAgents@2x1", evidence: "div.a", edges: ["bottom"], amounts: { bottom: 9 }, dx: 0, dy: 9 } } });
+    const file = applyNoteEdit({}, edit);
+    expect(acceptedFor(file.CodingAgents, f)).toBeDefined();
+    expect(acceptedFor(file.CodingAgents, { ...f, amounts: { bottom: 10 } })).toBeUndefined();
+  });
+
+  it("passes the notes rules, with an over-long path cut to what they allow, and reopens by deleting the entry", () => {
+    const long = acceptEdit({ ...f, evidence: "x".repeat(500) }, "");
+    expect(editProblem(long)).toBeUndefined();
+    const file = applyNoteEdit({}, acceptEdit(f, ""));
+    expect(applyNoteEdit(file, reopenEdit(f)).CodingAgents ?? {}).toEqual({});
   });
 });

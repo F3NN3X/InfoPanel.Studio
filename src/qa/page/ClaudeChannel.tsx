@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { activityText, isConnected, stripOf } from "./activity";
 import { listInbox, sendToInbox, type Activity, type InboxItem, type Proposal } from "./channel";
 import { copyText } from "./claude";
+import { ProofPreview } from "./ProofPreview";
 
 /** A small raised action, as a note card's. */
 const ACTION = "inline-flex h-6 disabled:opacity-50 disabled:pointer-events-none items-center whitespace-nowrap rounded-ui-md border border-ui-strong bg-ui-raised px-2 text-micro text-ui-2 hover:border-ui-hover-edge hover:text-ui-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent";
@@ -170,6 +171,7 @@ export function ProposalBar({ proposal, readOnly, stale, onConfirm, onReject }: 
   return (
     <div data-qa2-proposal={proposal.id} data-qa2-stale={stale ? "" : undefined} className="mx-2 mb-2 flex flex-col gap-1.5 rounded-ui-md border border-ui-accent/40 bg-ui-active p-2">
       <span className="text-caption text-ui-1">Claude says fixed: {proposal.message}</span>
+      {proposal.proof && <ProofPreview proof={proposal.proof} />}
       {stale && <span className="text-micro text-ui-warn-text">The note changed after Claude proposed this: reject it, and ask again if it still holds.</span>}
       {readOnly && !stale && <span className="text-micro text-ui-3">Confirm in the app's Widget QA: these notes are not the app's.</span>}
       <span className="flex gap-1.5">

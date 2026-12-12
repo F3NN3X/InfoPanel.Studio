@@ -30,6 +30,11 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 - **Widget QA gives one finding per cause.** For contributors. The same cut-off or overflow at several sizes is one finding, with the
   edge and amount ("9 px cut off at the bottom"), its element named by part (`CodingAgents › header.value`) and an accepted finding
   marked and left out of the red dot. `report.mjs` lists causes and reads parts. See docs/widget-qa.md.
+- **Widget QA's page shows one card per cause and lets you accept it.** For contributors. The Findings list groups the same cut-off
+  at several sizes into one card (the element by part name, a button per size), **Accept** writes the `accept:` entries into the notes
+  and the **Accepted** chip lists them, Sizes' header names its rule and has the **Classic sizes** switch, a size on your screens
+  says "on <screen>", and the widget list's dot, counts and order come from the engine. A Claude proposal shows its proof. See
+  docs/widget-qa.md.
 - **Widget QA has its own window on Windows, and Claude can see the frames.** For contributors. Studio > Widget QA opens Widget QA in
   an app window on Windows (a tab elsewhere); when Claude calls and no Widget QA page is open, the app opens the window hidden, and it
   sleeps after three minutes unused. `qa_shot` now returns pictures of the frames (taken in that window, or with Playwright under

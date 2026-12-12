@@ -572,7 +572,7 @@ function QaPageBody() {
             ) : !mod ? null : url.canvas === "free" && free ? (
               <FreeCanvas widget={mod} panel={panel} free={free} onFree={(f) => set({ free: f, ...(selected === frames[0]?.key ? { sel: planFree(mod, panel, f).key } : {}) })} view={view} />
             ) : (
-              <SizesCanvas frames={frames} min={`${mod.minCols ?? 1}x${mod.minRows ?? 1}`} view={view} header={sizesHeader} />
+              <SizesCanvas frames={frames} min={`${mod.minCols ?? 1}x${mod.minRows ?? 1}`} plain={LEVERS.below} view={view} header={sizesHeader} />
             )}
             <MountHost asks={asks} data={url.data} appearance={worn.appearance} settings={LEVERS.settings} revision={revisionOf} />
           </Stage>

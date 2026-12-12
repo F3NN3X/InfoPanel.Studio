@@ -296,14 +296,16 @@ test("Sizes: a frame under the widget's minimum is greyed, says what it needs, a
   }
 });
 
-test("without design= the page is as it was: no Pick, no grouped findings, no Sizes header", async ({ page }) => {
+test("without design= there is no Pick and no fixture: the Sizes header, the groups and the Accepted chip are the engine's, with no zoom", async ({ page }) => {
   await page.goto(`${qa.base}/?qa&data=fixtures&w=CodingAgents&panel=${MY_DEFAULT}`);
   await page.waitForFunction(() => window.__qa2);
   await page.evaluate(() => window.__qa2!.ready());
   await expect(page.locator("[data-qa2-pick]")).toHaveCount(0);
-  await expect(page.locator("[data-qa2-group]")).toHaveCount(0);
-  await expect(page.locator("[data-qa2-sizes-header]")).toHaveCount(0);
-  await expect(page.locator('[data-qa2-chip="accepted"]')).toHaveCount(0);
+  // the fixture's groups are the design widget's in a scene only
+  await expect(page.locator('[data-qa2-group="g-value-bottom"]')).toHaveCount(0);
+  await expect(page.locator("[data-qa2-sizes-header]")).toHaveCount(1);
+  await expect(page.locator("[data-qa2-zoom]")).toHaveCount(0);
+  await expect(page.locator('[data-qa2-chip="accepted"]')).toHaveText("Accepted 0");
   // p is not a key there
   await page.keyboard.press("p");
   await expect(page.locator("[data-qa2-pick-label]")).toHaveCount(0);
@@ -315,7 +317,7 @@ test("a design value that names no scene is off: no Pick, and the list's counts 
     await page.waitForFunction(() => window.__qa2);
     await expect(page.locator("[data-qa2-widget]").first()).toBeVisible();
     await expect(page.locator("[data-qa2-pick]")).toHaveCount(0);
-    await expect(page.locator("[data-qa2-group]")).toHaveCount(0);
+    await expect(page.locator('[data-qa2-group="g-value-bottom"]')).toHaveCount(0);
     // KpiTiles was never checked: the fixture's "3 issues" would read as a result
     await expect(page.locator('[data-qa2-widget="KpiTiles"]')).toHaveAttribute("data-qa2-dot", "unchecked");
   }

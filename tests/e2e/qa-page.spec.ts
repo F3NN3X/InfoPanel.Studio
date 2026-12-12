@@ -41,9 +41,50 @@ test("Sizes follow the panel's cells, and sizes=classic is the old list one para
   expect(own).toContain("CodingAgents@2x1");
   expect(own).not.toEqual(CLASSIC.split(",").map((s) => `CodingAgents@${s}`));
   expect((await state(page)).classic).toBe(false);
+  // the header says which rule picked them, and its Classic switch is the same flag
+  await expect(page.locator("[data-qa2-sizes-rule]")).toHaveText(/^Sizes for 156×42 cells/);
+  await expect(page.locator("[data-qa2-zoom]")).toHaveCount(0);
+  await page.getByRole("switch", { name: "Classic sizes" }).click();
+  await expect(page.locator("[data-qa2-sizes-rule]")).toHaveText("Classic sizes · the fixed list at 156×42 cells");
+  expect((await state(page)).classic).toBe(true);
+  expect(await keys()).toEqual(CLASSIC.split(",").map((s) => `CodingAgents@${s}`));
   await open(page, `w=CodingAgents&sizes=classic&panel=${MY_DEFAULT}`);
   expect(await keys()).toEqual(CLASSIC.split(",").map((s) => `CodingAgents@${s}`));
   expect((await state(page)).classic).toBe(true);
+});
+
+test("a cause is one card; Accept writes an accept: entry for each size, the list's dot stops being red, Reopen takes it back", async ({ page }) => {
+  test.setTimeout(60_000);
+  const file = path.join(qa.dataDir, "qa-notes.json");
+  const accepted = () => Object.keys(JSON.parse(fs.readFileSync(file, "utf8")).StreamControl ?? {}).filter((k) => k.startsWith("accept:"));
+  await open(page, `w=StreamControl&spans=3x6&panel=${MY_DEFAULT}`);
+  await page.evaluate(() => window.__qa2!.ready());
+  const cards = page.locator("[data-qa2-group]");
+  const dot = page.locator('[data-qa2-widget="StreamControl"]');
+  // two unnamed buttons clip at the bottom: two causes
+  await expect(cards).toHaveCount(2);
+  await expect(cards.first()).toContainText("cut off");
+  await expect(dot).toHaveAttribute("data-qa2-dot", "error");
+  const accept = async (reason: string) => {
+    await cards.first().locator("[data-qa2-accept]").click();
+    await page.locator("[data-qa2-accept-reason-input]").fill(reason);
+    await page.locator("[data-qa2-accept-confirm]").click();
+  };
+  await accept("Known: the bar is clipped on purpose.");
+  await expect(page.locator('[data-qa2-chip="accepted"]')).toHaveText("Accepted 1");
+  // one cause is still open
+  await expect(dot).toHaveAttribute("data-qa2-dot", "error");
+  await accept("");
+  await expect(page.locator('[data-qa2-chip="accepted"]')).toHaveText("Accepted 2");
+  await expect(dot).toHaveAttribute("data-qa2-dot", "ok");
+  await expect.poll(() => accepted().length).toBe(2);
+  await page.locator('[data-qa2-chip="accepted"]').click();
+  await expect(cards.first().locator("[data-qa2-accept-reason]")).toHaveText(/Known: the bar is clipped on purpose\.|No reason given\./);
+  await cards.first().locator("[data-qa2-reopen]").click();
+  await expect(page.locator('[data-qa2-chip="accepted"]')).toHaveText("Accepted 1");
+  await expect(dot).toHaveAttribute("data-qa2-dot", "error");
+  await cards.first().locator("[data-qa2-reopen]").click();
+  await expect.poll(() => accepted().length).toBe(0);
 });
 
 test("opens with a widget, its Sizes frames at the Panel's real cell px", async ({ page }) => {
@@ -130,17 +171,17 @@ test("a Look that is not there draws Classic, says so, and Check all still runs"
   await expect(page.locator('[data-qa2-frame="CpuMonitor@1x1"]')).toHaveAttribute("data-qa2-checked", "", { timeout: 15_000 });
 });
 
-test("Screen: MyDefault page 1 shows the NowPlaying clip, and its card selects the zone", async ({ page }) => {
+test("Screen: MyDefault page 1 shows the NowPlaying clip as one cause, and its size selects the zone", async ({ page }) => {
   test.setTimeout(60_000);
   await open(page, `canvas=screen&layout=my-default&page=1&panel=${MY_DEFAULT}`);
   const grid = await page.locator("[data-qa-screen-grid]").boundingBox();
   expect([Math.round(grid!.width), Math.round(grid!.height)]).toEqual([1920, 550]);
-  const card = page.locator("[data-qa2-finding]", { hasText: "NowPlaying · 3x2" }).filter({ hasText: "cut off" });
+  const card = page.locator("[data-qa2-group]", { hasText: "NowPlaying · 3x2" }).filter({ hasText: "cut off" });
   await expect(card.first()).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator("[data-qa2-finding]", { hasText: "zone:" })).toHaveCount(0);
-  await card.first().click();
+  await expect(page.locator("[data-qa2-group]", { hasText: "zone:" })).toHaveCount(0);
+  await card.first().locator(`[data-qa2-group-size="${NOW_PLAYING}"]`).click();
   await expect(page.locator("[data-qa2-inspector]")).toHaveAttribute("data-qa2-inspector", NOW_PLAYING);
-  expect((await state(page)).sel).toBe(await card.first().getAttribute("data-qa2-finding"));
+  expect((await state(page)).sel).toBe(NOW_PLAYING);
   await expect(page.locator(`[data-qa2-frame="${NOW_PLAYING}"] > [data-qa2-mark]`)).toHaveCSS("outline-style", "solid");
 });
 
@@ -225,12 +266,11 @@ test("the URL round-trips on reload on a Screen: a zone selected, then a finding
   expect(await reloaded(page)).toMatchObject({ canvas: "screen", layout: "my-default", sel: NOW_PLAYING });
   await expect(page.locator("[data-qa2-inspector]")).toHaveAttribute("data-qa2-inspector", NOW_PLAYING);
 
-  const card = page.locator("[data-qa2-finding]", { hasText: "NowPlaying · 3x2" }).first();
-  await expect(card).toBeVisible({ timeout: 20_000 });
-  await card.click();
-  const id = await card.getAttribute("data-qa2-finding");
-  expect(await reloaded(page)).toMatchObject({ sel: id });
-  await expect(page.locator(`[data-qa2-finding="${id}"]`)).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
+  const size = page.locator("[data-qa2-group]", { hasText: "NowPlaying · 3x2" }).locator(`[data-qa2-group-size="${NOW_PLAYING}"]`).first();
+  await expect(size).toBeVisible({ timeout: 20_000 });
+  await size.click();
+  expect(await reloaded(page)).toMatchObject({ sel: NOW_PLAYING });
+  await expect(size).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
   await expect(page.locator("[data-qa2-inspector]")).toHaveAttribute("data-qa2-inspector", NOW_PLAYING);
 });
 
@@ -315,15 +355,13 @@ async function storeCpuCard() {
   expect(stored.ok).toBe(true);
 }
 
-test("a recipe the server holds is listed and drawn at its sizes; below=1 draws the sizes under its minimum in place", async ({ page }) => {
+test("a recipe the server holds is listed and drawn at its sizes; the sizes under its minimum are greyed in place, not checked", async ({ page }) => {
   await storeCpuCard();
   await open(page, `w=recipe:cpu-card&spans=${CLASSIC}&panel=${MY_DEFAULT}`);
   await expect(page.locator('[data-qa2-widget="recipe:cpu-card"]')).toHaveAttribute("aria-current", "true");
   await expect(box(page, "recipe:cpu-card@2x2").locator('[data-recipe="recipe:cpu-card"]')).toBeVisible();
-  await expect(page.locator("[data-qa2-below]")).toHaveAttribute("data-qa2-below", "4");
-  await open(page, `w=recipe:cpu-card&below=1&spans=${CLASSIC}&panel=${MY_DEFAULT}`);
   await expect(page.locator("[data-qa-below]")).toHaveCount(4);
-  await expect(page.locator("[data-qa2-below]")).toHaveCount(0);
+  await expect(page.locator("[data-qa-below]").first()).toContainText("not checked");
   await expect(page.locator("[data-qa2-frame]")).toHaveCount(2);
 });
 
