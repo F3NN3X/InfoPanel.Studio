@@ -81,6 +81,17 @@ describe("PriorityRow", () => {
     expect(row.querySelector(".sr-only")!.textContent).toBe("not shown: cpu label");
   });
 
+  it("reads room and items in the row's own px under a CSS transform, so the gap and padding match (a scaled preview keeps what the 1:1 panel keeps)", () => {
+    // laid out 104 wide, drawn at half: the rects read half, the gap (4) stays 4
+    stub(52);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(104);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return rect(this.hasAttribute("data-ip-item") ? itemW(this) / 2 : 52);
+    });
+    const { container } = render(<PriorityRow items={[item("cpu", 50, 1), item("gpu", 50, 2)]} gap={4} />);
+    expect(shownKeys(container)).toEqual(["cpu", "gpu"]);
+  });
+
   it("never drops an alert, which truncates when alone too wide", () => {
     stub(60);
     const { container } = render(<PriorityRow items={[item("temp", 90, 0, true), item("cpu", 20, 9)]} gap={4} />);

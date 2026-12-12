@@ -21,16 +21,23 @@ const pad = (el: Element, ...sides: string[]) => {
   return sides.reduce((s, side) => s + (Number.parseFloat(cs.getPropertyValue(side)) || 0), 0);
 };
 
+/** How much a CSS transform (a scaled studio preview) scales the row: its drawn width over its layout width. 1 where there is none. */
+const scaleOf = (row: HTMLElement): number => {
+  const layout = row.offsetWidth;
+  return layout > 0 ? row.getBoundingClientRect().width / layout || 1 : 1;
+};
+
 /**
- * The room (px) the row's items are fitted to: its content box, or `share` of its parent's. Null when the row is not laid out (a hidden
+ * The room (px, in the row's own unscaled px: what a gap and a padding are in) the row's items are fitted to: its content box, or `share` of its parent's. Null when the row is not laid out (a hidden
  * tab, a collapsed ancestor): that is "not measured", where a row laid out at 0 wide is a real 0 (no room).
  */
 function roomOf(row: HTMLElement, share: number | undefined): number | null {
   if (!row.isConnected || row.getClientRects().length === 0) return null;
   // the caller's padding is not room for the items
-  const own = row.getBoundingClientRect().width - pad(row, "padding-left", "padding-right");
+  const scale = scaleOf(row);
+  const own = row.getBoundingClientRect().width / scale - pad(row, "padding-left", "padding-right");
   const parent = row.parentElement;
-  const room = share !== undefined && parent ? (parent.getBoundingClientRect().width - pad(parent, "padding-left", "padding-right")) * share - pad(row, "padding-left", "padding-right") : own;
+  const room = share !== undefined && parent ? (parent.getBoundingClientRect().width / scale - pad(parent, "padding-left", "padding-right")) * share - pad(row, "padding-left", "padding-right") : own;
   return Math.max(0, room);
 }
 
@@ -78,7 +85,8 @@ export function PriorityRow({ items, gap = 8, className = "", share }: { items: 
     const room = roomOf(row, share);
     readRoom.current = room;
     setRowW(room);
-    const next = itemEls(row).map((c, i) => (c.hasAttribute("data-ip-cut") && known.current[i] !== undefined ? known.current[i] : c.getBoundingClientRect().width));
+    const scale = scaleOf(row);
+    const next = itemEls(row).map((c, i) => (c.hasAttribute("data-ip-cut") && known.current[i] !== undefined ? known.current[i] : c.getBoundingClientRect().width / scale));
     known.current = next;
     setWidths((s) => (sameWidths(s, next) ? s : next));
   }, [share]);
