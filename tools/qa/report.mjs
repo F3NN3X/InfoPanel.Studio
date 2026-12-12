@@ -202,13 +202,18 @@ const shots = new Map();
 /** Frames a shot was asked for and not taken: not visible when it came. */
 const skippedShots = [];
 let unsettled = 0;
+/** What did not settle, named, so a failed matrix says where to look. */
+const unsettledAt = [];
 try {
   // the overflow runner's page: the same clock, zone and image rule, so the issues read as its do
   const page = await openQaPage(browser, { base: qa.base, viewport: { width: 1800, height: 1000 }, clock: "2026-01-15T12:00:00Z", stubImages: true });
   // one sweep of the stage under `at` (the page's params): every widget's frames, then each widget's views, into `into`
   const sweep = async (at, into) => {
     await page.goto(qaUrl(qa.base, at), { timeout: 120_000 });
-    if (!(await qaReady(page, { timeout: 120_000 }))) unsettled++;
+    if (!(await qaReady(page, { timeout: 120_000 }))) {
+      unsettled++;
+      unsettledAt.push(`stage ${at.panel ?? ""}`.trim());
+    }
     // what one stage shows now, read once its frames are checked; its frames shot while they are drawn. A view's frame (`view`) is keyed
     // `<widget>@view:<id>`, and its link opens the view.
     const read = async (view) => {
@@ -241,13 +246,19 @@ try {
     else {
       const widgets = await listedWidgets(page, { surfaces: !args.module });
       for (const widget of widgets) {
-        if (!(await showWidget(page, widget, { timeout: 60_000 }))) unsettled++;
+        if (!(await showWidget(page, widget, { timeout: 60_000 }))) {
+          unsettled++;
+          unsettledAt.push(`${widget} on ${at.panel ?? "the panel"}`);
+        }
         await read();
       }
       // then each widget's views, a page each (the view's settings are read as the page loads)
       for (const widget of widgets)
         await eachView(page, qa.base, at, widget, async (view, settled) => {
-          if (!settled) unsettled++;
+          if (!settled) {
+            unsettled++;
+            unsettledAt.push(`${widget} view:${view} on ${at.panel ?? "the panel"}`);
+          }
           await read(view);
         });
     }
@@ -272,9 +283,10 @@ if (args.matrix) {
   }
   console.log(`matrix: ${MATRIX_PANELS.map((p) => `${p} ${JSON.stringify(totals(now)[p])}`).join("\n        ")}`);
   // a frame read before it settled is not what the kiosk draws: its counts are no baseline and no comparison
-  const unsettledNow = unsettled + Object.values(matrixFrames).flat().filter((f) => f.unsettled).length;
-  if (unsettledNow) {
-    console.error(`matrix: ${unsettledNow} frame(s) or stage(s) did not settle; the counts are not the kiosk's (run it again)`);
+  const unsettledFrames = Object.entries(matrixFrames).flatMap(([panel, fs]) => fs.filter((f) => f.unsettled).map((f) => `${f.frame} on ${panel}`));
+  const unsettledNow = [...unsettledAt, ...unsettledFrames];
+  if (unsettledNow.length) {
+    console.error(`matrix: ${unsettledNow.length} frame(s) or stage(s) did not settle; the counts are not the kiosk's (run it again):\n  ${unsettledNow.join("\n  ")}`);
     process.exit(1);
   }
   if (args.cut) {

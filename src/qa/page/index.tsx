@@ -329,7 +329,7 @@ export default function QaPage() {
       views: (widget) => viewsOf(now.current.catalog.find((m) => m.id === (widget ?? now.current.mod?.id))),
       findings: (opts) => {
         // the looks reads are of the frames as they are drawn now, so they are not cached with the checks'
-        const looks = opts?.looks ? now.current.frames.flatMap((f) => lookFindings(f, readLooksOf(f))) : [];
+        const looks = opts?.looks ? looksNow() : [];
         const all = [...now.current.held(), ...looks];
         return opts?.detail ? all : all.map(plainFinding);
       },
@@ -357,6 +357,8 @@ export default function QaPage() {
     const n = now.current;
     return scopeFindings([...n.frames.flatMap((f) => n.checks.store.get().get(storeKey(f))?.findings ?? []), ...n.notes], n.frames);
   };
+  /** The looks reads of the frames drawn now, for `__qa2.findings({ looks })` and `qa_findings` alike. */
+  const looksNow = () => now.current.frames.flatMap((f) => lookFindings(f, readLooksOf(f)));
   /**
    * Waits for the Panel and the Look, then for every frame drawn to be checked, `ms` in all: whether they were. A change not drawn yet (its
    * URL set, the render that draws it to come) is not read as done on the frames before it.
@@ -408,7 +410,7 @@ export default function QaPage() {
       const { summary: _, ...progress } = checkAllNow();
       return { started: !running, ...progress };
     },
-    findings: (opts) => ({ state: stateNow(), findings: [...shownNow(), ...(opts?.looks ? now.current.frames.flatMap((f) => lookFindings(f, readLooksOf(f))) : [])].map(plainFinding), text: claudeText(now.current.claudeContext()), all: checkAllNow() }),
+    findings: (opts) => ({ state: stateNow(), findings: [...shownNow(), ...(opts?.looks ? looksNow() : [])].map(plainFinding), text: claudeText(now.current.claudeContext()), all: checkAllNow() }),
     shot: () => ({ command: reproCommand(now.current.reproState()), frames: frameList(now.current.frames) }),
   });
   const claude = useClaudeChannel(relayPage);
