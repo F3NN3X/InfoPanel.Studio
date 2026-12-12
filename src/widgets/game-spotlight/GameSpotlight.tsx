@@ -248,6 +248,23 @@ export default function GameSpotlight(p: GameSpotlightProps) {
             </div>
           );
         }
+        // one short grid row (a 1x1 or 2x1 on a 1920x550 panel): the game's name, which never drops (it truncates), then the session's fps and time where they fit
+        if (lay === "mini" && low)
+          return (
+            <div className="relative flex h-full min-w-0 items-center overflow-hidden px-2" style={ON_ART}>
+              <KenBurns src={banner} on={motion} className="opacity-60" />
+              <div data-theme-ok="scrim over the art" className="absolute inset-0 bg-black/55" />
+              <PriorityRow
+                className="relative min-w-0 flex-1"
+                gap={8}
+                items={[
+                  { key: "game", label: game || statusText, priority: 3, alert: true, node: <span className="text-sm font-semibold">{game || statusText}</span> },
+                  ...(fps > 0 ? [{ key: "fps", label: `${fmt(fps)} fps`, priority: 2, node: <span className="text-micro tabular-nums">{fmt(fps)} fps</span> }] : []),
+                  { key: "session", label: `${sessOf("current-session-time")} session`, priority: 1, node: <span className="text-micro tabular-nums">{sessOf("current-session-time")}</span> },
+                ]}
+              />
+            </div>
+          );
         if (lay === "mini")
           return (
             <div className="relative flex h-full min-w-0 flex-col items-center justify-center gap-1.5 overflow-hidden p-2 text-center" style={ON_ART}>
