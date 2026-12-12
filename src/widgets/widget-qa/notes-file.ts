@@ -7,8 +7,11 @@
 export type NoteStatus = "open" | "fixed";
 export const NOTE_STATUSES: readonly NoteStatus[] = ["open", "fixed"];
 
-/** A note: its text, or its text and a status. An open note is written as its text alone, so today's file needs no migration. */
-export type Note = string | { text: string; status?: NoteStatus };
+/**
+ * A note: its text, or its text, a status and where it was seen (`at`: a screen's zone, see `zoneAt` in claude.ts). An open note with
+ * no `at` is written as its text alone, so today's file needs no migration.
+ */
+export type Note = string | { text: string; status?: NoteStatus; at?: string };
 /** One widget's notes, by frame: a span (`2x1`), a view (`view:gauge`) or `*` for the widget as a whole. */
 export type WidgetNotes = Record<string, Note>;
 export type NotesFile = Record<string, WidgetNotes>;
@@ -29,10 +32,12 @@ const WIDGET_ID = /^[A-Za-z][\w-]*$/;
 export const noteText = (n: Note): string => (typeof n === "string" ? n : n.text);
 export const noteStatus = (n: Note): NoteStatus => (typeof n === "string" ? "open" : (n.status ?? "open"));
 
-/** A note as the file writes it: an open note is its text alone, a fixed one `{ text, status }`. */
-export const noteOf = (text: string, status: NoteStatus): Note => (status === "fixed" ? { text, status } : text);
+export const noteAt = (n: Note): string | undefined => (typeof n === "string" ? undefined : n.at);
 
-/** An edit to the file: one note set (`note`) or removed (`note: null`), or every fixed note cleared. */
+/** A note as the file writes it: an open note is its text alone, a fixed one `{ text, status }`, and `at` makes either the object form. */
+export const noteOf = (text: string, status: NoteStatus, at?: string): Note => (at ? { text, ...(status === "fixed" ? { status } : {}), at } : status === "fixed" ? { text, status } : text);
+
+/** An edit to the file: one note set (`note`, whose `at` is written as given: an edit from a gallery frame carries none) or removed (`note: null`), or every fixed note cleared. */
 export type NoteEdit = { module: string; key: string; note: Note | null } | { clear: "fixed" };
 
 /** What is wrong with one note; none: `undefined`. */
@@ -41,10 +46,12 @@ function noteProblem(n: unknown): string | undefined {
   if (typeof value !== "string" || !value.trim()) return "no text";
   if (value.length > NOTE_MAX) return `longer than ${NOTE_MAX} characters`;
   if (typeof n === "object") {
-    const extra = Object.keys(n as object).filter((k) => k !== "text" && k !== "status");
+    const extra = Object.keys(n as object).filter((k) => k !== "text" && k !== "status" && k !== "at");
     if (extra.length) return `unknown field ${extra.join(", ")}`;
     const status = (n as { status?: unknown }).status;
     if (status !== undefined && !NOTE_STATUSES.includes(status as NoteStatus)) return `status ${JSON.stringify(status)} is not open or fixed`;
+    const at = (n as { at?: unknown }).at;
+    if (at !== undefined && typeof at !== "string") return "at is not text";
   }
   return undefined;
 }
@@ -84,7 +91,7 @@ export function applyNoteEdit(file: NotesFile, edit: NoteEdit): NotesFile {
   const { module, key, note } = edit;
   const byKey = { ...file[module] };
   if (note === null) delete byKey[key];
-  else byKey[key] = noteOf(noteText(note).trim(), noteStatus(note));
+  else byKey[key] = noteOf(noteText(note).trim(), noteStatus(note), noteAt(note));
   if (!Object.keys(byKey).length) return Object.fromEntries(Object.entries(file).filter(([id]) => id !== module));
   return module in file ? Object.fromEntries(Object.entries(file).map(([id, v]) => [id, id === module ? byKey : v])) : { ...file, [module]: byKey };
 }

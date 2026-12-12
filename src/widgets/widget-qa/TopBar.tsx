@@ -11,6 +11,8 @@ import { tipOf } from "./help-text";
 import { LookPanel } from "./LookPanel";
 import { OverridesPanel } from "./OverridesPanel";
 import { PageMenu } from "./PageMenu";
+import { ScreenPanel } from "./ScreenPanel";
+import { SCREEN_LAYOUTS, type ScreenBuild } from "./screens";
 import { DATA, parseSpans, type QaData, type QaState } from "./params";
 import { useTally } from "./tally";
 
@@ -21,7 +23,7 @@ export const BAR_BUTTON =
 const DATA_LABEL: Record<QaData, string> = { fixtures: "Fixtures", stress: "Stress", live: "Live" };
 
 /** The bar's popovers, by name. */
-export type BarPanel = "look" | "overrides" | "grid";
+export type BarPanel = "look" | "overrides" | "grid" | "screen";
 
 interface BarPopoverProps {
   name: string;
@@ -110,6 +112,8 @@ interface TopBarProps {
   onHelp: () => void;
   onCopyLink: () => Promise<boolean>;
   onMountAll: () => Promise<boolean>;
+  /** The screen view's screen as built (`useScreen`), for its pages; null while it builds or with none. */
+  screen: ScreenBuild | null;
   /** The page's Copy for Claude text (the frames checked so far). */
   claude: () => Promise<string>;
   /**
@@ -161,6 +165,9 @@ export function TopBar(p: TopBarProps) {
         </BarPopover>
         <BarPopover name="Grid" value={<span className="tabular-nums text-ui-1">{`${state.cell} · ${state.gap} · ${plural(sizes, "size")}`}</span>} tip="Cell size, gap, the sizes every widget is drawn at, and the grid overlay." {...pop("grid")}>
           <GridPanel state={state} onChange={onChange} />
+        </BarPopover>
+        <BarPopover name={state.screen ? "Screen" : "No screen"} value={state.screen ? <span className="max-w-48 truncate text-ui-1">{`${SCREEN_LAYOUTS.find((l) => l.id === state.screen)?.name ?? state.screen} · ${state.page || 1}`}</span> : undefined} tip={tipOf("screen")} {...pop("screen")}>
+          <ScreenPanel state={state} built={p.screen} onChange={onChange} />
         </BarPopover>
         <Tooltip label={<span className="block max-w-72">{tipOf("data")}</span>} side="bottom">
           <div className="flex items-center gap-1.5">

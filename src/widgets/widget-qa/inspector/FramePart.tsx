@@ -19,10 +19,12 @@ export interface InspectedFrame {
   module: string;
   key: string;
   kind: FrameKind;
+  /** A screen's zone: the span its note is filed under and where it was seen (`partsOf`). */
+  zone?: { span: string; at: string };
 }
 
 /** The probe's kinds as the UI names them; the raw kind stays in Copy for Claude and the report. */
-const KIND: Record<Issue["kind"], string> = { exceeds: "Pokes out", overlaps: "Overlaps", clipped: "Cut off" };
+const KIND: Record<Issue["kind"], string> = { exceeds: "Pokes out", overlaps: "Overlaps", clipped: "Cut off", bleeds: "Bleeds" };
 const amount = (x: Issue) => (x.kind === "overlaps" ? `${x.dx} px²` : `dx ${x.dx} dy ${x.dy}`);
 
 /**
@@ -142,7 +144,7 @@ export function FramePart({ frame, now }: { frame: InspectedFrame; now: { curren
         {!adoption ? <Quiet>Not checked: the theme check runs while a Look other than Classic is worn (Look in the top bar).</Quiet> : !read ? <Quiet>{notRead}</Quiet> : read.flags.length ? <FlagRows flags={read.flags} /> : <Quiet>None: everything it draws is the Look's.</Quiet>}
       </Block>
       {!surface && (
-        <Block title="Note">{NOTE_KEY.test(frame.key) ? <NoteEditor key={frame.id} module={frame.module} frameKey={frame.key} name={frameName(frame.module, frame.key)} /> : <Quiet>A layout takes no note: note one of the widget's sizes or views, or the widget itself.</Quiet>}</Block>
+        <Block title="Note">{frame.zone ? <NoteEditor key={frame.id} module={frame.module} frameKey={frame.zone.span} at={frame.zone.at} name={frameName(frame.module, frame.zone.span)} /> : NOTE_KEY.test(frame.key) ? <NoteEditor key={frame.id} module={frame.module} frameKey={frame.key} name={frameName(frame.module, frame.key)} /> : <Quiet>A layout takes no note: note one of the widget's sizes or views, or the widget itself.</Quiet>}</Block>
       )}
     </div>
   );

@@ -1,4 +1,4 @@
-import { DEFAULT_STATE, widgetDataMap, widgetSettingsMap, withWidgetData, withWidgetSettings, type QaState } from "./params";
+import { cellLabel, DEFAULT_STATE, widgetDataMap, widgetSettingsMap, withWidgetData, withWidgetSettings, type QaState } from "./params";
 
 /** One setting away from its default, as the active changes row shows it: a label and the patch its × applies. */
 export interface Change {
@@ -37,7 +37,7 @@ export function activeChanges(s: QaState, names: LookNames = {}): Change[] {
   if (s.accent) add("accent", `Accent: ${s.accent}`, { accent: "" });
   if (s.radius) add("radius", `Corners: ${s.radius}`, { radius: "" });
   if (s.settings) add("settings", `Settings: ${s.settings.length > 32 ? `${s.settings.slice(0, 31)}…` : s.settings}`, { settings: "" });
-  if (s.cell !== DEFAULT_STATE.cell) add("cell", `Cell ${s.cell}`, { cell: DEFAULT_STATE.cell });
+  if (s.cell !== DEFAULT_STATE.cell) add("cell", `Cell ${cellLabel(s)}`, { cell: DEFAULT_STATE.cell });
   if (s.gap !== DEFAULT_STATE.gap) add("gap", `Gap ${s.gap}`, { gap: DEFAULT_STATE.gap });
   if (s.spans !== DEFAULT_STATE.spans) add("spans", `Sizes: ${s.spans}`, { spans: DEFAULT_STATE.spans });
   if (s.grid) add("grid", "Grid drawn", { grid: false });

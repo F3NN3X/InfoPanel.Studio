@@ -1,3 +1,5 @@
+import { MAX_SPACING } from "@/lib/profile-grid";
+import { GRID_LIMITS } from "@/lib/page-model/model";
 import type { ModuleSettings } from "@/modules/types";
 
 /** Everything the `?widget-qa` toolbar controls; the URL is its serialised form. */
@@ -5,7 +7,8 @@ export interface QaState {
   /** Explicit `module=` ids (legacy included); unset = the template widgets only. */
   module?: string[];
   spans: string;
-  cell: number;
+  /** One grid cell in px: `110` (square) or `<w>x<h>` (`160x42`); read it with `cellSize`. */
+  cell: string;
   gap: number;
   skin: string;
   variant: string;
@@ -59,6 +62,16 @@ export interface QaState {
   wdata: string;
   /** Focus mode's free-size frame, `<w>x<h>` in px (drag its corner); unset: none. */
   free: string;
+  /** The screen view's layout: `my-default` or a screen template id (`screens.ts`). Unset: no screen view, the span gallery. */
+  screen: string;
+  /** The screen view's page, 1-based; unset: 1. */
+  page: string;
+  /** The screen view's size, `<w>x<h>` in px (`parseSize`); unset: the layout's own. */
+  size: string;
+  /** The screen view's grid, `<cols>x<rows>` (`parseCells`); unset: the layout's own. */
+  cells: string;
+  /** The screen view's `<gap>,<padding>` in px (`parseSpacing`); unset: the layout's own. */
+  spacing: string;
 }
 
 /**
@@ -77,7 +90,7 @@ export const DATA: QaData[] = ["fixtures", "stress", "live"];
 export const DEFAULT_SPANS = "1x1,2x1,3x1,1x2,2x2,4x2";
 export const DEFAULT_STATE: QaState = {
   spans: DEFAULT_SPANS,
-  cell: 110,
+  cell: "110",
   gap: 8,
   skin: "",
   variant: "",
@@ -107,10 +120,15 @@ export const DEFAULT_STATE: QaState = {
   ws: "",
   wdata: "",
   free: "",
+  screen: "",
+  page: "",
+  size: "",
+  cells: "",
+  spacing: "",
 };
 
 /** The text params, in URL order. */
-const TEXT_KEYS = ["spans", "skin", "variant", "surface", "graph", "meter", "accent", "radius", "theme", "settings", "q", "gallery", "look", "lookVariant", "ws", "wdata", "free"] as const;
+const TEXT_KEYS = ["spans", "skin", "variant", "surface", "graph", "meter", "accent", "radius", "theme", "settings", "q", "gallery", "look", "lookVariant", "ws", "wdata", "free", "screen", "page", "size", "cells", "spacing"] as const;
 /** The look keys merged into every placement's settings. */
 export const LOOK_KEYS = ["skin", "variant", "surface", "graph", "meter", "accent", "radius"] as const;
 
@@ -122,7 +140,7 @@ export function parseParams(search: string): QaState {
     ...DEFAULT_STATE,
     ...text,
     module: ids?.length ? ids : undefined,
-    cell: Number(q.get("cell")) || DEFAULT_STATE.cell,
+    cell: parseCell(q.get("cell") ?? "") ? q.get("cell")! : DEFAULT_STATE.cell,
     gap: q.has("gap") ? Number(q.get("gap")) || 0 : DEFAULT_STATE.gap,
     data: DATA.find((d) => d === q.get("data")) ?? "fixtures",
     eager: q.get("eager") === "1",
@@ -137,6 +155,62 @@ export function parseParams(search: string): QaState {
     focus: q.get("focus") ?? "",
   };
 }
+
+const PX = { min: 100, max: 8000 };
+const inRange = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
+
+/** A screen size (`size=1024x600`), each side 100 to 8000 px; anything else: none. */
+export function parseSize(size: string): { width: number; height: number } | undefined {
+  const m = /^(\d+)x(\d+)$/.exec(size);
+  const [width, height] = m ? [Number(m[1]), Number(m[2])] : [0, 0];
+  return inRange(width, PX.min, PX.max) && inRange(height, PX.min, PX.max) ? { width, height } : undefined;
+}
+
+/** A screen's grid (`cells=16x12`), within the app's `GRID_LIMITS`; anything else: none. */
+export function parseCells(cells: string): { cols: number; rows: number } | undefined {
+  const m = /^(\d+)x(\d+)$/.exec(cells);
+  const [cols, rows] = m ? [Number(m[1]), Number(m[2])] : [0, 0];
+  return inRange(cols, GRID_LIMITS.cols.min, GRID_LIMITS.cols.max) && inRange(rows, GRID_LIMITS.rows.min, GRID_LIMITS.rows.max) ? { cols, rows } : undefined;
+}
+
+/** A screen's `spacing=<gap>,<padding>` in px, each 0 to the app's `MAX_SPACING`; anything else: none. */
+export function parseSpacing(spacing: string): { gap: number; padding: number } | undefined {
+  const m = /^(\d+),(\d+)$/.exec(spacing);
+  const [gap, padding] = m ? [Number(m[1]), Number(m[2])] : [-1, -1];
+  return inRange(gap, 0, MAX_SPACING) && inRange(padding, 0, MAX_SPACING) ? { gap, padding } : undefined;
+}
+
+/** The screen view's page number, 1-based; anything but a whole number from 1: 1. */
+export const pageNumber = (page: string): number => (/^\d+$/.test(page) && Number(page) >= 1 ? Number(page) : 1);
+
+/** The params that make a screen view (`screen=` and how it is drawn). */
+export type ScreenParams = Pick<QaState, "screen" | "page" | "size" | "cells" | "spacing">;
+const NO_SCREEN: ScreenParams = { screen: "", page: "", size: "", cells: "", spacing: "" };
+
+/**
+ * A change of state as focus mode takes it from a screen view: entering focus clears the screen and keeps its params (`kept`, held in
+ * the page's history entry), leaving focus puts them back. `kept` stays while focused and is dropped once the screen is back.
+ */
+export function focusScreen(prev: QaState, next: QaState, kept?: ScreenParams): { state: QaState; kept?: ScreenParams } {
+  if (next.focus && !prev.focus && next.screen) return { state: { ...next, ...NO_SCREEN }, kept: { screen: next.screen, page: next.page, size: next.size, cells: next.cells, spacing: next.spacing } };
+  if (!next.focus && prev.focus && kept && !next.screen) return { state: { ...next, ...kept } };
+  return { state: next, kept: next.focus ? kept : undefined };
+}
+
+function parseCell(cell: string): { w: number; h: number } | undefined {
+  const m = /^(\d+)(?:x(\d+))?$/.exec(cell);
+  const [w, h] = m ? [Number(m[1]), Number(m[2] ?? m[1])] : [0, 0];
+  return w > 0 && h > 0 ? { w, h } : undefined;
+}
+
+/** A cell as the notes name it: `110`, or `160×42` when it is not square. */
+export const cellLabel = (s: Pick<QaState, "cell">): string => {
+  const { w, h } = cellSize(s);
+  return w === h ? String(w) : `${w}×${h}`;
+};
+
+/** The cell in px: `110` is 110x110, `160x42` is non-square; a bad value is the default cell. */
+export const cellSize = (s: Pick<QaState, "cell">): { w: number; h: number } => parseCell(s.cell) ?? parseCell(DEFAULT_STATE.cell)!;
 
 /** A widget's own links: the page with only it (`solo`), and with its Skins and Surfaces galleries (`skins`). */
 export function widgetLinks(s: QaState, id: string): { solo: string; skins: string } {

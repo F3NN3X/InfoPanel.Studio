@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Wrench } from "lucide-react";
 import { useSensorsConnected, useSensorsTimestamp } from "@/hooks/useSensors";
 import { Badge } from "@/components/ui/badge";
-import { PlacementFrame } from "@/components/studio/placement-frame";
+import { PageZones, uniformRows } from "@/components/page-zones";
 import { LivePlacement } from "@/components/studio/placement-content";
 import { PageBackground } from "@/components/page-background";
 import { PackStage, packBackground, usePack } from "@/looks/pack";
@@ -67,7 +67,6 @@ import {
   readConfig,
   resolveProfile,
   saveConfig,
-  SCROLL_ROW_H,
   type DashboardConfig,
 } from "@/lib/layout";
 import { pageOf, profileWithPage } from "@/lib/pages";
@@ -896,29 +895,8 @@ export default function App({ fixture }: AppProps = {}) {
   const rowsOf = (view: typeof profile, list: typeof drawn) =>
     fill
       ? (kiosk && barRowTemplate(view, list, windowSize.h - profilePadding(view, kiosk) - (pageNav ? Math.max(profilePadding(view, kiosk), pageDotsStripPx()) : profilePadding(view, kiosk)) - reserve - room.top - room.bottom, windowSize.h)) ||
-        `repeat(${view.rows}, minmax(0, 1fr))`
-      : `repeat(${view.rows}, ${SCROLL_ROW_H}px)`;
-  // A page's zones, each drawn as the kiosk draws a widget.
-  const zonesOf = (view: typeof profile, list: typeof drawn, zoneId: boolean) =>
-    list
-      .filter((p) => p.visible)
-      .map((p) => (
-        <LivePlacement key={p.id} placement={p} appearance={appearance}>
-          {({ content, hasData, title, scope }) => (
-            <PlacementFrame
-              placement={p}
-              profile={view}
-              studio={false}
-              zoneId={zoneId}
-              hasData={hasData}
-              title={title}
-              scope={scope}
-            >
-              {content}
-            </PlacementFrame>
-          )}
-        </LivePlacement>
-      ));
+        uniformRows(view, true)
+      : uniformRows(view, false);
 
   // Kiosk: nothing until the server's config has been read (or failed to), so the local copy's layout (the
   // defaults in a fresh browser) never mounts widgets that open sensor streams to its Data API.
@@ -1008,7 +986,7 @@ export default function App({ fixture }: AppProps = {}) {
             gridTemplateRows: rowsOf(profile, drawn),
           }}
         >
-          {zonesOf(profile, drawn, linked)}
+          <PageZones profile={profile} placements={drawn} appearance={appearance} zoneId={linked} />
           {kiosk && <ZoneHighlights alerts={shownAlerts} profile={profile} />}
         </PageGrid>
 
@@ -1036,7 +1014,7 @@ export default function App({ fixture }: AppProps = {}) {
               boxShadow: `${-peek.side * 16}px 0 32px -16px hsl(var(--foreground) / 0.25)`,
             }}
           >
-            {zonesOf(peekView, peekDrawn, false)}
+            <PageZones profile={peekView} placements={peekDrawn} appearance={appearance} zoneId={false} />
           </div>
         )}
 

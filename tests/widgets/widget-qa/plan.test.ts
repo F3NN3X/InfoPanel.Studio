@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { modules } from "@/modules";
 import { TEMPLATE_MODULES } from "@/widgets/registry";
-import { DEFAULT_STATE, widgetLinks } from "@/widgets/widget-qa/params";
-import { gallerySpan, mergedModules, pickModules, viewPlans } from "@/widgets/widget-qa/plan";
+import { cellLabel, cellSize, DEFAULT_STATE, spanOf, widgetLinks } from "@/widgets/widget-qa/params";
+import { gallerySpan, mergedModules, pickModules, spanSize, viewPlans } from "@/widgets/widget-qa/plan";
 
 describe("widget-qa parity", () => {
   it("lists every registered widget, so a new one is on the page the day it is added", () => {
@@ -62,5 +62,12 @@ describe("the merged-away widgets on the page (config v19)", () => {
       ["Frame Pacing", "Gaming", 2, 1],
     ]);
     for (const m of merged.slice(1)) expect(viewPlans(m), m.id).toEqual([]);
+  });
+
+  it("sizes a frame per axis at a non-square cell", () => {
+    const { w, h } = cellSize({ cell: "160x42" });
+    expect([spanSize(2, w, 8), spanSize(3, h, 8)]).toEqual([328, 142]);
+    expect([spanOf(328, w, 8), spanOf(142, h, 8)]).toEqual([2, 3]);
+    expect([cellLabel({ cell: "110" }), cellLabel({ cell: "160x42" })]).toEqual(["110", "160×42"]);
   });
 });

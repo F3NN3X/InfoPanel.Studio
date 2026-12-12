@@ -2,15 +2,16 @@ import { flushSync } from "react-dom";
 import { WIDGET_MERGES } from "@/lib/settings-migrate.v19";
 import type { ResolvedVariant } from "@/looks/look";
 import { ADOPTION_SELECTOR, checkAdoption, type CheckOptions } from "./adoption";
-import { buildReport, filterFrames, frameMarkdown, frameName, noteEntries, reportMarkdown, type FrameKind, type NoteEntry, type QaFrame, type QaReport, type ReportContext, type ReportFilter, type ReportFrame, type WidgetFiles } from "./claude";
+import { buildReport, filterFrames, frameMarkdown, frameName, noteEntries, reportMarkdown, zoneAt, type FrameKind, type NoteEntry, type QaFrame, type QaReport, type ReportContext, type ReportFilter, type ReportFrame, type WidgetFiles } from "./claude";
 import { copyText } from "./clipboard";
 import { WIDGET_FILES } from "./files.generated";
 import { mountAllSettled } from "./Frame";
-import { allNotes, notesFor, noteStatus, noteText, type NoteStatus } from "./notes";
+import { allNotes, notesFor, noteAt, noteStatus, noteText, type NoteStatus } from "./notes";
 import { ACCENTS, CELLS, FX, GALLERY_IDS, GRAPHS, METERS, PAGE_THEMES, RADII, SKINS, SURFACES, VARIANTS } from "./options";
 import type { DashboardModule, ModuleSettings } from "@/modules/types";
 import { isUserWidgetId } from "./packages";
 import { DATA, WIDGET_DATA, widgetData, widgetSettings, withWidgetData, withWidgetSettings, type QaState, type SettingsPatch, type WidgetData } from "./params";
+import { zoneBleeds } from "./overlap";
 import { emptyState, probeBox } from "./probe";
 import { select } from "./selection";
 import { qaLookIds } from "./theme";
@@ -110,14 +111,19 @@ export function widgetFiles(id: string): WidgetFiles | undefined {
   return undefined;
 }
 
-/** What a frame on the page is: its widget, its key and its kind, from its `data-qa-*` attributes. */
-export function partsOf(el: Element): { module: string; key: string; kind: FrameKind } {
+/** What a frame on the page is: its widget, its key and its kind, from its `data-qa-*` attributes; a screen's zone also the span and place a note on it is filed under. */
+export function partsOf(el: Element): { module: string; key: string; kind: FrameKind; zone?: { span: string; at: string } } {
   const surface = el.getAttribute("data-qa-surface");
   if (surface) return { module: "", key: `surface:${surface}`, kind: "surface" };
   const view = el.getAttribute("data-qa-view");
   if (view) return { module: el.getAttribute("data-qa-view-of") ?? "", key: `view:${view}`, kind: "view" };
   const layout = el.getAttribute("data-qa-layout");
   if (layout) return { module: el.getAttribute("data-qa-layout-of") ?? "", key: `layout:${layout}`, kind: "layout" };
+  const zone = el.getAttribute("data-qa-zone");
+  if (zone) {
+    const r = el.querySelector("[data-qa-box]")?.getBoundingClientRect();
+    return { module: el.getAttribute("data-qa-widget") ?? "", key: `zone:${zone}`, kind: "zone", zone: { span: el.getAttribute("data-qa-zone-span") ?? "", at: zoneAt(el.getAttribute("data-qa-zone-at") ?? "", r?.width ?? 0, r?.height ?? 0, el.getAttribute("data-qa-zone-cells") ?? undefined) } };
+  }
   if (el.hasAttribute("data-qa-free")) return { module: el.getAttribute("data-qa-module") ?? "", key: "free", kind: "free" };
   return { module: el.getAttribute("data-qa-module") ?? "", key: el.getAttribute("data-qa-span") ?? "", kind: "span" };
 }
@@ -127,11 +133,12 @@ function framesOnPage(): { el: Element; frame: QaFrame }[] {
   return [...document.querySelectorAll(ADOPTION_SELECTOR)]
     .filter((el) => !el.closest("[hidden]"))
     .map((el) => {
-      const { module, key, kind } = partsOf(el);
+      const { module, key, kind, zone } = partsOf(el);
       const box = el.querySelector("[data-qa-box]") ?? el;
       const r = box.getBoundingClientRect();
-      const note = module ? notesFor(module)?.[key] : undefined;
-      const frame: QaFrame = { frame: frameName(module, key), id: el.id, module, key, kind, size: [Math.round(r.width), Math.round(r.height)], checked: box.childElementCount > 0 || box.hasAttribute("data-qa-mounted"), issues: [], flags: [], ...(note ? { note: noteText(note), noteStatus: noteStatus(note) } : {}) };
+      // a zone's note is filed under its span, as the gallery's frame of that span is
+      const note = module ? notesFor(module)?.[zone?.span ?? key] : undefined;
+      const frame: QaFrame = { frame: frameName(module, key), id: el.id, module, key, kind, size: [Math.round(r.width), Math.round(r.height)], checked: box.childElementCount > 0 || box.hasAttribute("data-qa-mounted"), issues: [], flags: [], ...(note ? { note: noteText(note), noteStatus: noteStatus(note), ...(noteAt(note) ? { noteAt: noteAt(note) } : {}) } : {}) };
       return { el, frame };
     });
 }
@@ -144,7 +151,7 @@ function readFrames(now: { current: Now }, filter: ReportFilter): QaFrame[] {
   const read = all.filter(({ frame }) => kept.has(frame)).map(({ el, frame }) => ({ el, frame, box: el.querySelector("[data-qa-box]") ?? el }));
   // Every probe before any theme check: the check writes a probe element into each card (`cardPalette`), and a layout read after
   // a write lays the whole page out again, so interleaving the two costs a page layout per element.
-  const issues = read.map(({ frame, box }) => (frame.checked && frame.kind !== "surface" ? probeBox(box) : []));
+  const issues = read.map(({ frame, box }) => (frame.checked && frame.kind !== "surface" ? [...probeBox(box), ...(frame.kind === "zone" ? zoneBleeds(box).map((b) => b.issue) : [])] : []));
   const empty = read.map(({ frame, box }) => (frame.checked && frame.kind !== "surface" ? emptyState(box) : undefined));
   return read.map(({ el, frame, box }, i) => (frame.checked ? { ...frame, issues: issues[i], ...(empty[i] ? { empty: empty[i] } : {}), flags: o ? checkAdoption(box, { ...o, chrome: el.hasAttribute("data-qa-chrome") }) : [] } : frame));
 }

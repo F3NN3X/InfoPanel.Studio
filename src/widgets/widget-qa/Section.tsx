@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 import { migratePlacementV19 } from "@/lib/settings-migrate.v19";
 import { LAYOUT_KEY } from "../layouts";
-import { checkAdoption, type CheckOptions, type Flag } from "./adoption";
+import type { CheckOptions, Flag } from "./adoption";
+import { runChecks } from "./checks";
 import type { Appearance } from "@/lib/style-resolve";
 import type { DashboardModule, ModuleSettings } from "@/modules/types";
 import { copyText } from "./clipboard";
@@ -9,18 +10,18 @@ import { withDemo } from "./demo-settings";
 import { FocusStrip, InlineGalleries } from "./Focus";
 import { Frame } from "./Frame";
 import { FrameMenu } from "./FrameMenu";
-import { forgetRead, readFrame } from "./inspector/reads";
-import { noteStatus, noteText, useWidgetNotes } from "./notes";
+import { forgetRead } from "./inspector/reads";
+import { noteAt, noteStatus, noteText, useWidgetNotes } from "./notes";
 import { frameId, parseFree, spanOf, type WidgetData } from "./params";
 import { framePlan, gallerySpan, layoutPlans, placement, spanSize, viewPlans } from "./plan";
-import { emptyState, probeElements, type Issue } from "./probe";
+import type { Issue } from "./probe";
 import { SectionHead } from "./SectionHead";
 import { getSelection, select, subscribe } from "./selection";
-import { forgetFrame, tallyFrame } from "./tally";
+import { forgetFrame } from "./tally";
 
 export interface View {
   spans: [number, number][];
-  cell: number;
+  cell: { w: number; h: number };
   gap: number;
   live: boolean;
   eager: boolean;
@@ -81,11 +82,11 @@ const clean = (module: string) => {
 };
 
 /** The grid's cells and gaps over a frame (`grid=1`): the dashed squares are cells, the space between them the gap. */
-function GridOverlay({ c, r, cell, gap }: { c: number; r: number; cell: number; gap: number }) {
+export function GridOverlay({ c, r, cell, gap }: { c: number; r: number; cell: { w: number; h: number }; gap: number }) {
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 z-10">
       {Array.from({ length: c * r }, (_, i) => (
-        <div key={i} className="absolute border border-dashed border-sky-400/60" style={{ left: (i % c) * (cell + gap), top: Math.floor(i / c) * (cell + gap), width: cell, height: cell }} />
+        <div key={i} className="absolute border border-dashed border-sky-400/60" style={{ left: (i % c) * (cell.w + gap), top: Math.floor(i / c) * (cell.h + gap), width: cell.w, height: cell.h }} />
       ))}
     </div>
   );
@@ -118,9 +119,10 @@ function FrameNote({ module, frameKey, w }: { module: string; frameKey: string; 
   if (!note) return null;
   const fixed = noteStatus(note) === "fixed";
   return (
-    <p className="text-[11px] text-amber-400" style={fixed ? { maxWidth: w, opacity: 0.6 } : { maxWidth: w }}>
-      {fixed ? `Fixed: ${noteText(note)}` : noteText(note)}
-    </p>
+    <div style={fixed ? { maxWidth: w, opacity: 0.6 } : { maxWidth: w }}>
+      <p className="text-[11px] text-amber-400">{fixed ? `Fixed: ${noteText(note)}` : noteText(note)}</p>
+      {noteAt(note) && <p className="text-[10px] opacity-60">{`Seen at ${noteAt(note)}`}</p>}
+    </div>
   );
 }
 
@@ -144,12 +146,12 @@ interface FigureProps {
 }
 
 /** The free frame's corner: drag it to resize the zone (Shift snaps to the grid's cells); the size lands in the URL on release. */
-function ResizeHandle({ w, h, snap, onResize }: { w: number; h: number; snap: (px: number) => number; onResize: (w: number, h: number, done: boolean) => void }) {
+function ResizeHandle({ w, h, snap, onResize }: { w: number; h: number; snap: (px: number, axis: "w" | "h") => number; onResize: (w: number, h: number, done: boolean) => void }) {
   const from = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
   const size = (e: ReactPointerEvent, f: NonNullable<typeof from.current>): [number, number] => {
     const at = (v: number) => Math.min(2000, Math.max(40, Math.round(v)));
     const [nw, nh] = [at(f.w + e.clientX - f.x), at(f.h + e.clientY - f.y)];
-    return e.shiftKey ? [snap(nw), snap(nh)] : [nw, nh];
+    return e.shiftKey ? [snap(nw, "w"), snap(nh, "h")] : [nw, nh];
   };
   return (
     <div
@@ -187,8 +189,8 @@ function Figure({ mod, frameKey, c, r, settings, view, caption, attrs, data, px,
   const [flags, setFlags] = useState<Flag[]>([]);
   const [empty, setEmpty] = useState<string>();
   const [copied, setCopied] = useState("");
-  const w = px?.[0] ?? spanSize(c, view.cell, view.gap);
-  const h = px?.[1] ?? spanSize(r, view.cell, view.gap);
+  const w = px?.[0] ?? spanSize(c, view.cell.w, view.gap);
+  const h = px?.[1] ?? spanSize(r, view.cell.h, view.gap);
   const id = frameId(mod.id, frameKey);
   const chrome = view.chrome;
   // The page renders after load, so CSS :target never matches; a copied frame link outlines its frame by the hash itself.
@@ -208,24 +210,18 @@ function Figure({ mod, frameKey, c, r, settings, view, caption, attrs, data, px,
     <figure id={id} {...attrs} className={`m-0 flex scroll-mt-40 flex-col gap-1 rounded ${targeted ? "outline outline-2 outline-offset-4 outline-sky-400" : ""}`}>
       <div className={`relative rounded ${issues.length ? "outline outline-1 outline-offset-2 outline-red-500/70" : ""}`} onClick={chrome ? () => select(id) : undefined}>
         <Frame p={{ ...migratePlacementV19(placement(mod.id, c, r, data === "empty" ? settings : withDemo(mod.id, settings, view.live && !data))), id: `qa-${mod.id}-${attrs["data-qa-view"] ?? ""}${c}x${r}` }} w={w} h={h} live={view.live} eager={view.eager} appearance={view.appearance} data={data} onSettled={(box) => {
-          const probed = probeElements(box);
-          const list = probed.map((p) => p.issue);
-          setIssues(list);
-          const blank = emptyState(box);
-          setEmpty(blank);
-          const out = view.adoption ? checkAdoption(box, view.adoption) : [];
-          // the top bar's summary counts (`tally.ts`) and the inspector's lists (`inspector/reads.ts`), outside the frames' render path
-          tallyFrame(id, list.length, out.length);
-          if (chrome) readFrame(id, { probed, flags: out, ...(blank ? { empty: blank } : {}) });
+          const found = runChecks(id, box, { adoption: view.adoption, inspect: !!chrome });
+          setIssues(found.issues);
+          setEmpty(found.empty);
           if (!view.adoption) return;
-          setFlags(out);
-          report(id, out.length);
+          setFlags(found.flags);
+          report(id, found.flags.length);
         }} />
         {view.grid && <GridOverlay c={c} r={r} cell={view.cell} gap={view.gap} />}
         {chrome && view.adoption && flags.length > 0 && <span data-qa-ui="" aria-hidden className="pointer-events-none absolute z-20 h-0 w-0" style={FLAG_CORNER} />}
         {chrome && <SelectedRing id={id} />}
         {chrome && <FrameMenu name={`${mod.id} ${frameKey}`} reference={() => view.frameRef(mod.id, frameKey)} claude={view.claude ? () => view.claude!(id) : undefined} onInspect={() => select(id)} />}
-        {chrome && onResize && <ResizeHandle w={w} h={h} snap={(v) => spanSize(spanOf(v, view.cell, view.gap), view.cell, view.gap)} onResize={onResize} />}
+        {chrome && onResize && <ResizeHandle w={w} h={h} snap={(v, axis) => axis === "w" ? spanSize(spanOf(v, view.cell.w, view.gap), view.cell.w, view.gap) : spanSize(spanOf(v, view.cell.h, view.gap), view.cell.h, view.gap)} onResize={onResize} />}
       </div>
       <figcaption className="flex items-center gap-2 font-mono text-nano">
         <button
@@ -299,7 +295,7 @@ export function WidgetSection({ mod, view }: { mod: DashboardModule; view: View 
           free={chrome.free}
           onFree={(on) => {
             const [c, r] = gallerySpan(mod, [2, 2]);
-            chrome.onFree(on ? `${spanSize(c, view.cell, view.gap)}x${spanSize(r, view.cell, view.gap)}` : "");
+            chrome.onFree(on ? `${spanSize(c, view.cell.w, view.gap)}x${spanSize(r, view.cell.h, view.gap)}` : "");
             if (on) select(frameId(mod.id, "free"));
           }}
         />
@@ -309,7 +305,7 @@ export function WidgetSection({ mod, view }: { mod: DashboardModule; view: View 
           {shown.map(({ c, r, below }) =>
             below ? (
               <div key={`${c}x${r}`} data-qa-below className="flex flex-col gap-1 opacity-40">
-                <div className="flex items-center justify-center rounded border border-dashed border-current/40 font-mono text-nano" style={{ width: spanSize(c, view.cell, view.gap), height: spanSize(r, view.cell, view.gap) }}>
+                <div className="flex items-center justify-center rounded border border-dashed border-current/40 font-mono text-nano" style={{ width: spanSize(c, view.cell.w, view.gap), height: spanSize(r, view.cell.h, view.gap) }}>
                   below min {min}
                 </div>
                 <span className="font-mono text-nano">{`${c}x${r}`}</span>
@@ -325,12 +321,12 @@ export function WidgetSection({ mod, view }: { mod: DashboardModule; view: View 
             <Figure
               mod={mod}
               frameKey="free"
-              c={spanOf(free[0], view.cell, view.gap)}
-              r={spanOf(free[1], view.cell, view.gap)}
+              c={spanOf(free[0], view.cell.w, view.gap)}
+              r={spanOf(free[1], view.cell.h, view.gap)}
               px={free}
               settings={base}
               view={view}
-              caption={`free · ${spanOf(free[0], view.cell, view.gap)}x${spanOf(free[1], view.cell, view.gap)} cells`}
+              caption={`free · ${spanOf(free[0], view.cell.w, view.gap)}x${spanOf(free[1], view.cell.h, view.gap)} cells`}
               attrs={{ "data-qa-module": mod.id, "data-qa-span": "free", "data-qa-free": `${free[0]}x${free[1]}` }}
               data={data}
               onResize={(w, h, done) => {

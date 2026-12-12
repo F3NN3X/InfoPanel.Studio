@@ -41,7 +41,10 @@ test("window.__qa keeps the six globals, reports the frames and copies one for C
   await expect(page.locator("#CpuMonitor").getByRole("button", { name: "copied" })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^Widget QA · widget CpuMonitor · 1 widget · /);
 
-  await page.evaluate(() => window.__qa!.set({ cell: 150 }));
+  await page.evaluate(() => window.__qa!.set({ cell: "150" }));
   await expect(page).toHaveURL(/[?&]cell=150(&|#|$)/);
-  expect(await page.evaluate(() => window.__qa!.state().cell)).toBe(150);
+  expect(await page.evaluate(() => window.__qa!.state().cell)).toBe("150");
+  await page.evaluate(() => window.__qa!.set({ cell: "160x42" }));
+  await expect(page).toHaveURL(/[?&]cell=160x42(&|#|$)/);
+  expect((await page.evaluate(() => window.__qa!.report({ all: true }))).frames.filter((f) => f.kind === "span").map((f) => f.size.join("x"))).toEqual(["328x42", "664x92"]);
 });

@@ -16,10 +16,14 @@ import { useHiddenByIssues } from "./tally";
 import { activeChanges } from "./changes";
 import { copyText } from "./clipboard";
 import { WidgetSection, type SectionChrome } from "./Section";
-import { forceMountAll, mountAllSettled, prepareChecks } from "./Frame";
+import { forceMountAll, mountAllSettled } from "./Frame";
+import { prepareChecks } from "./checks";
+import { zoneReport } from "./overlap";
 import { overflowReport, type Issue } from "./probe";
 import { allNotes } from "./notes";
-import { DEFAULT_STATE, frameRef, parseParams, parseSpans, placementSettings, serializeParams, widgetDataMap, widgetLinks, widgetSettingsMap, type QaState } from "./params";
+import { cellSize, DEFAULT_STATE, focusScreen, frameRef, parseParams, parseSpans, placementSettings, serializeParams, widgetDataMap, widgetLinks, widgetSettingsMap, type QaState, type ScreenParams } from "./params";
+import { ScreenView, useScreen } from "./ScreenView";
+import { screenPage, screenZones } from "./screens";
 import { namedUserModules, USER_CATEGORIES, useUserModules } from "./packages";
 import { filterModules, framePlan, groupByCategory, layoutPlans, mergedModules, pickModules, viewPlans } from "./plan";
 import { installDemoStreams } from "./demo-streams";
@@ -108,11 +112,13 @@ function WidgetQa() {
   // the Look picker lists the server's packs once they are registered
   const [, setPacksIn] = useState(0);
   useEffect(() => void registerQaPacks().then(() => setPacksIn((n) => n + 1)), []);
-  const apply = (next: QaState) => {
+  const apply = (input: QaState) => {
+    // focus clears a screen view and Esc brings it back: the screen's params wait in the history entry meanwhile
+    const { state: next, kept } = focusScreen(state, input, (window.history.state as { qaScreen?: ScreenParams } | null)?.qaScreen);
     // The demo streams are installed before anything mounts, so a change of data source loads the page again.
     if (next.data !== state.data) return window.location.assign(serializeParams(next) + window.location.hash);
     setState(next);
-    window.history.replaceState(null, "", serializeParams(next) + window.location.hash);
+    window.history.replaceState(kept ? { qaScreen: kept } : null, "", serializeParams(next) + window.location.hash);
   };
   // The sections render after the browser's own jump to the hash, so jump once they exist (a copied frame link, a # link).
   useEffect(() => document.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.scrollIntoView({ block: "center" }), []);
@@ -133,12 +139,17 @@ function WidgetQa() {
   const picked = useMemo(() => pickModules([...modules, ...MERGED, ...users, ...namedUserModules(state.module, users)], [...TEMPLATE_MODULES, ...MERGED, ...users], state.module).filter((m) => !state.noted || allNotes()[m.id]), [state.module, state.noted, users]);
   // focus mode (`focus=<id>`) draws that widget alone, inside the `module=` set
   const sections = useMemo(() => groupByCategory(state.focus ? picked.filter((m) => m.id === state.focus) : filterModules(picked, state.q), CATEGORY_ORDER), [picked, state.q, state.focus]);
-  const shown = sections.reduce((n, s) => n + s.mods.length, 0);
+  const live = state.data === "live";
+  // the screen view (`screen=`) draws in place of the sections; focus mode draws the sections
+  const screen = useScreen(state, live);
+  const screenShown = !!state.screen && !state.focus;
+  // the screen's widget zones, which its summary counts in place of the frames
+  const zones = useMemo(() => (screenShown && screen && !("refused" in screen) ? screenZones(screenPage(screen.profile, state.page).view, live).filter((z) => !z.placeholder) : []), [screenShown, screen, state.page, live]);
+  const shown = screenShown ? new Set(zones.map((z) => z.placement.module)).size : sections.reduce((n, s) => n + s.mods.length, 0);
   // the widget frames drawn: each shown widget's sizes at or over its minimum, its views and its layouts
-  const frames = useMemo(() => sections.reduce((n, s) => n + s.mods.reduce((k, m) => k + framePlan(m, spans).filter((f) => !f.below).length + viewPlans(m).length + layoutPlans(m).length, 0), 0), [sections, spans]);
+  const frames = useMemo(() => (screenShown ? zones.length : sections.reduce((n, s) => n + s.mods.reduce((k, m) => k + framePlan(m, spans).filter((f) => !f.below).length + viewPlans(m).length + layoutPlans(m).length, 0), 0)), [screenShown, zones, sections, spans]);
   const help = useRef<HTMLDialogElement>(null);
   const bar = useRef<HTMLElement>(null);
-  const live = state.data === "live";
   // the page's tools read the state as it is now, not as it was when they were installed
   const now = useRef<Now>({ state, adoption, variants: worn.variants, apply, modules: picked });
   now.current = { state, adoption, variants: worn.variants, apply, modules: picked };
@@ -161,7 +172,7 @@ function WidgetQa() {
   const ownSettings = useMemo(() => widgetSettingsMap(state), [state.ws]);
   const ownData = useMemo(() => widgetDataMap(state), [state.wdata]);
   const own = useMemo(() => (id: string) => ({ settings: ownSettings[id] ?? {}, data: ownData[id] ?? ("" as const) }), [ownSettings, ownData]);
-  const view = { spans, cell: state.cell, gap: state.gap, live, eager: state.eager || !!state.module, settings, grid: state.grid, links: (id: string) => widgetLinks(state, id), frameRef: (id: string, key: string) => frameRef(state, id, key, `${window.location.origin}${window.location.pathname}`), appearance: worn.appearance, adoption, flagged: state.flagged, layouts: true, claude, chrome, own };
+  const view = { spans, cell: cellSize(state), gap: state.gap, live, eager: state.eager || !!state.module, settings, grid: state.grid, links: (id: string) => widgetLinks(state, id), frameRef: (id: string, key: string) => frameRef(state, id, key, `${window.location.origin}${window.location.pathname}`), appearance: worn.appearance, adoption, flagged: state.flagged, layouts: true, claude, chrome, own };
   const surfaceView = useMemo(() => ({ appearance: worn.appearance, live, adoption }), [worn.appearance, live, adoption]);
   useEffect(() => installTools(now), []);
   const galleryMod = state.gallery ? modules.find((m) => m.id === state.gallery) : undefined;
@@ -200,6 +211,7 @@ function WidgetQa() {
           onCopyLink={() => copyText(window.location.href)}
           onMountAll={mountAllSettled}
           claude={() => claude()}
+          screen={screen}
           panel={panel}
           onPanel={setPanel}
         />
@@ -222,10 +234,11 @@ function WidgetQa() {
           {/* in focus mode the widget's galleries are inline, under its frames */}
           <div id="galleries" className="scroll-mt-32 pt-4" style={AFTER_WIDGETS}>
             {!state.focus && galleries.map((g) => (
-              <Gallery key={`${g.title}-${g.module}`} def={g} base={settings} cell={state.cell} gap={state.gap} live={live} opened={!!galleryMod} />
+              <Gallery key={`${g.title}-${g.module}`} def={g} base={settings} cell={cellSize(state)} gap={state.gap} live={live} opened={!!galleryMod} />
             ))}
           </div>
-          {sections.map((s) => (
+          {screenShown && <ScreenView state={state} built={screen} live={live} worn={worn.appearance} adoption={adoption} />}
+          {!screenShown && sections.map((s) => (
             <div key={s.id}>
               <h2 id={s.id} className="mt-6 scroll-mt-32 text-xs font-semibold uppercase tracking-wider opacity-70">
                 {s.category}
@@ -300,7 +313,7 @@ if (!PACK_CHECK) {
   window.__qaSnapshot = qaSnapshot;
   window.__qaOverflow = () => {
     flushSync(forceMountAll);
-    return overflowReport();
+    return [...overflowReport(), ...zoneReport()];
   };
 }
 

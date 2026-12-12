@@ -10,7 +10,7 @@ import { resolveStyle } from "@/lib/style-resolve";
 import { applyLookToLevel, applyThemeToLevel } from "@/lib/theme-apply";
 import { DEFAULT_THEME } from "@/lib/theme";
 
-const screen = JSON.parse(readFileSync("tests/fixtures/theming/my-default.json", "utf8")).profile;
+const screen = JSON.parse(readFileSync("src/widgets/__fixtures__/screens/my-default.json", "utf8")).profile;
 const PAGE8 = "page-mx430i2q-1253";
 const config = (profile = screen): DashboardConfig => ({ profiles: [profile] }) as unknown as DashboardConfig;
 const page8 = (c: DashboardConfig) => c.profiles[0].pages.find((pg) => pg.id === PAGE8)!;

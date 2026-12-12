@@ -10,7 +10,7 @@ import { chromium } from "@playwright/test";
 import { mountAll, openQaPage, qaUrl, startQa } from "./qa-page.mjs";
 
 /** The page's params a flag sets as it is (`--skin cyber` is `skin=cyber`); `--look id/variant` sets look and lookVariant. */
-const PARAMS = ["module", "spans", "q", "fx", "script", "skin", "variant", "surface", "graph", "meter", "accent", "radius", "cell", "gap", "theme", "settings", "data", "ws", "wdata", "focus", "free"];
+const PARAMS = ["module", "spans", "q", "fx", "script", "skin", "variant", "surface", "graph", "meter", "accent", "radius", "cell", "gap", "theme", "settings", "data", "ws", "wdata", "focus", "free", "screen", "page", "size", "cells", "spacing"];
 const VALUED = new Set([...PARAMS, "look", "frame", "url", "shots", "shots-all", "fail-on", "out"]);
 const FLAGS = new Set(["md", "all", "notes", "help", "vite"]);
 const FAIL_ON = { issues: "withIssues", flags: "withFlags", empty: "withEmpty", notes: "openNotes" };
@@ -28,6 +28,7 @@ page flags (the URL params of ?widget-qa, src/widgets/widget-qa/params.ts):
   --ws '{"Id":{json}}'  widgets' own settings, over the page's for that widget only: --ws '{"FpsMonitor":{"fpsSource":"auto"}}'
   --wdata Id:empty      widgets' own data: empty (no sensors, no demo settings) or stress; a list: FpsMonitor:empty,Clock:stress
   --focus Id --free 360x228   focus mode on a widget, with a free-size frame of that many px (read it with --frame free)
+  --screen my-default|<template id>  --page 2  --size 1024x600  --cells 16x12  --spacing 8,16   the screen view: zones as the kiosk draws them
   --url http://…        a page already served (a Vite dev server, the app's debug server) instead of a scratch one
   --vite                start a Vite dev server on this checkout instead: no build and no ips-server (no Rust); what needs the
                         server (widget packages, recipes, data live) is not there

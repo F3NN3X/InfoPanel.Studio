@@ -4,7 +4,7 @@ import { FIELD_BOX } from "@/components/ui/field";
 import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/lib/utils";
 import { copyText } from "../clipboard";
-import { CAN_WRITE, editJson, noteStatus, noteText, useWidgetNotes, writeNote, type NoteEdit, type NoteStatus } from "../notes";
+import { CAN_WRITE, editJson, noteAt, noteStatus, noteText, useWidgetNotes, writeNote, type NoteEdit, type NoteStatus } from "../notes";
 import { NOTES_PATH } from "../notes-file";
 import { ACTION, Quiet } from "./parts";
 
@@ -17,12 +17,14 @@ const STATUS_OPTIONS: { value: NoteStatus; label: string; title: string }[] = [
 const LABEL = CAN_WRITE ? { save: "Save", fixed: "Mark fixed", open: "Reopen", remove: "Delete" } : { save: "Copy JSON", fixed: "Copy as fixed", open: "Copy as open", remove: "Copy without it" };
 
 /**
- * One note, read and edited in the inspector: a frame's (`2x1`, `view:gauge`) or the widget's (`*`). Under `npm run dev` an action
+ * One note, read and edited in the inspector: a frame's (`2x1`, `view:gauge`) or the widget's (`*`). A screen's zone files its note under
+ * its span with `at`, where it was seen, and every write from it sets that; a write from a gallery frame carries none, so it drops
+ * the note's (the text now describes that frame). Under `npm run dev` an action
  * writes `notes.json` through the dev server (`notes-dev.ts`) and every view of the note follows; on a build, which has no repo to
  * write to, it copies the widget's notes as JSON to paste into the file instead. The caller keys it by the note, so a draft never
  * carries over to another frame.
  */
-export function NoteEditor({ module, frameKey, name }: { module: string; frameKey: string; name: string }) {
+export function NoteEditor({ module, frameKey, name, at }: { module: string; frameKey: string; name: string; at?: string }) {
   const note = useWidgetNotes(module)?.[frameKey];
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -50,7 +52,8 @@ export function NoteEditor({ module, frameKey, name }: { module: string; frameKe
       setMessage(`Not saved: ${(e as Error).message}`);
     }
   };
-  const save = () => draft.trim() && void commit({ module, key: frameKey, note: { text: draft, status } }, "Saved.");
+  const edit = (text: string, to: NoteStatus): NoteEdit => ({ module, key: frameKey, note: { text, status: to, ...(at ? { at } : {}) } });
+  const save = () => draft.trim() && void commit(edit(draft, status), "Saved.");
   const fixed = !!note && noteStatus(note) === "fixed";
 
   return (
@@ -82,17 +85,19 @@ export function NoteEditor({ module, frameKey, name }: { module: string; frameKe
               </Button>
             </span>
           </div>
+          {at && <Quiet>{`Seen at ${at}`}</Quiet>}
           <Quiet>{CAN_WRITE ? `Saves to ${NOTES_PATH} (npm run dev).` : `A build has no repo to write to: ${LABEL.save} copies the widget's notes for ${NOTES_PATH}.`}</Quiet>
         </>
       ) : note ? (
         <>
           <p className={cn("text-caption", fixed ? "text-ui-3" : "text-ui-warn-text")}>{noteText(note)}</p>
+          {noteAt(note) && <p className="text-micro text-ui-3">{`Seen at ${noteAt(note)}`}</p>}
           <p className="text-micro text-ui-3">{fixed ? "Fixed: waiting for the owner to remove it." : "Open: in the notes queue."}</p>
           <div className="flex flex-wrap gap-1.5">
             <button type="button" className={ACTION} onClick={start}>
               Edit
             </button>
-            <button type="button" className={ACTION} onClick={() => void commit({ module, key: frameKey, note: { text: noteText(note), status: fixed ? "open" : "fixed" } }, fixed ? "Reopened." : "Marked fixed.")}>
+            <button type="button" className={ACTION} onClick={() => void commit(edit(noteText(note), fixed ? "open" : "fixed"), fixed ? "Reopened." : "Marked fixed.")}>
               {fixed ? LABEL.open : LABEL.fixed}
             </button>
             <button type="button" className={ACTION} onClick={() => void commit({ module, key: frameKey, note: null }, "Deleted.")}>
