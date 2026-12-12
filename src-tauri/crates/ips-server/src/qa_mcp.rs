@@ -390,8 +390,13 @@ fn notes_detail(notes: &[(String, String, Value)], pictures: &mut Vec<(String, S
         if let Some(a) = held("anchor") {
             let b = a["box"].as_array().map_or(String::new(), |b| b.iter().map(percent).collect::<Vec<_>>().join(" "));
             let src = a["src"].as_str().map_or(String::new(), |s| format!(" · {s}"));
-            lines.push(format!("  anchor: {} · box {b} (left, top, width, height) of the frame{src}", a["part"].as_str().unwrap_or_default()));
-            let styles: Vec<String> = a["styles"].as_object().map_or(Vec::new(), |s| s.iter().map(|(k, v)| format!("{k} {}", v.as_str().unwrap_or_default())).collect());
+            lines.push(format!(
+                "  anchor: {} · box {b} (left, top, width, height) of the frame{src}",
+                a["part"].as_str().unwrap_or_default()
+            ));
+            let styles: Vec<String> = a["styles"]
+                .as_object()
+                .map_or(Vec::new(), |s| s.iter().map(|(k, v)| format!("{k} {}", v.as_str().unwrap_or_default())).collect());
             if !styles.is_empty() {
                 lines.push(format!("  styles: {}", styles.join(" · ")));
             }
@@ -404,8 +409,24 @@ fn notes_detail(notes: &[(String, String, Value)], pictures: &mut Vec<(String, S
             format!("{label}: image {}", pictures.len())
         };
         if let Some(m) = held("markup") {
-            let boxes = m["boxes"].as_array().map_or(Vec::new(), |l| l.iter().map(|b| format!("a box at {} {}, {} × {}", percent(&b["x"]), percent(&b["y"]), percent(&b["w"]), percent(&b["h"]))).collect());
-            let arrows = m["arrows"].as_array().map_or(Vec::new(), |l| l.iter().map(|a| format!("an arrow from {}, {} to {}, {}", percent(&a["x1"]), percent(&a["y1"]), percent(&a["x2"]), percent(&a["y2"]))).collect());
+            let boxes = m["boxes"].as_array().map_or(Vec::new(), |l| {
+                l.iter()
+                    .map(|b| format!("a box at {} {}, {} × {}", percent(&b["x"]), percent(&b["y"]), percent(&b["w"]), percent(&b["h"])))
+                    .collect()
+            });
+            let arrows = m["arrows"].as_array().map_or(Vec::new(), |l| {
+                l.iter()
+                    .map(|a| {
+                        format!(
+                            "an arrow from {}, {} to {}, {}",
+                            percent(&a["x1"]),
+                            percent(&a["y1"]),
+                            percent(&a["x2"]),
+                            percent(&a["y2"])
+                        )
+                    })
+                    .collect()
+            });
             let drawn = [boxes, arrows].concat().join("; ");
             let image = match held("before").and_then(|b| b["hash"].as_str().map(|h| (h, b["path"].as_str().unwrap_or("?")))) {
                 Some((hash, path)) => sent(format!("before image ({path})"), hash, pictures),
@@ -416,12 +437,21 @@ fn notes_detail(notes: &[(String, String, Value)], pictures: &mut Vec<(String, S
             lines.push(format!("  {}", sent(format!("before image ({path})"), hash, pictures)));
         }
         if let Some(images) = held("images").and_then(Value::as_array) {
-            let each: Vec<String> = images.iter().filter_map(Value::as_str).enumerate().map(|(i, hash)| sent(format!("reference {}", i + 1), hash, pictures)).collect();
+            let each: Vec<String> = images
+                .iter()
+                .filter_map(Value::as_str)
+                .enumerate()
+                .map(|(i, hash)| sent(format!("reference {}", i + 1), hash, pictures))
+                .collect();
             lines.push(format!("  reference images: {}", each.join(", ")));
         }
         out.push(lines.join("\n"));
     }
-    if out.is_empty() { String::new() } else { format!("Notes with an anchor, markup or pictures:\n{}", out.join("\n")) }
+    if out.is_empty() {
+        String::new()
+    } else {
+        format!("Notes with an anchor, markup or pictures:\n{}", out.join("\n"))
+    }
 }
 
 /// The notes an inbox's items point at that hold any of it, as the store has them now: (widget, key, note), each once.
@@ -474,9 +504,15 @@ async fn run(app: &App, name: &str, args: &Map<String, Value>) -> (Value, bool, 
                 let pngs: Vec<Option<Vec<u8>>> = pictures.iter().map(|(_, hash)| app.qa_images.get(hash)).collect();
                 // the text carries the items; the JSON only what is not text
                 let listed: Vec<Value> = items.iter().map(|i| json!({ "id": i["id"], "at": i["at"], "read": i["read"] })).collect();
-                let held: Vec<Value> = notes.iter().map(|(widget, key, note)| json!({ "widget": widget, "key": key, "note": note })).collect();
-                let structured = if held.is_empty() { json!({ "items": listed, "remaining": remaining }) } else { json!({ "items": listed, "remaining": remaining, "notes": held }) };
-                let text = format!("{}{}{more}", inbox_text(&items), if detail.is_empty() { String::new() } else { format!("\n\n{detail}") });
+                let held: Vec<Value> =
+                    notes.iter().map(|(widget, key, note)| json!({ "widget": widget, "key": key, "note": note })).collect();
+                let structured = if held.is_empty() {
+                    json!({ "items": listed, "remaining": remaining })
+                } else {
+                    json!({ "items": listed, "remaining": remaining, "notes": held })
+                };
+                let text =
+                    format!("{}{}{more}", inbox_text(&items), if detail.is_empty() { String::new() } else { format!("\n\n{detail}") });
                 let mut answer = tool_result(text, structured);
                 if !pictures.is_empty() {
                     let around = answer["content"][0]["text"].as_str().map_or(0, str::len) + answer["structuredContent"].to_string().len();
@@ -495,7 +531,12 @@ async fn run(app: &App, name: &str, args: &Map<String, Value>) -> (Value, bool, 
                         }
                     }
                     if !told.is_empty() {
-                        answer["content"][0]["text"] = format!("{}\n\nImages not sent (gone from the store, not a PNG, or too large for the answer): {}", answer["content"][0]["text"].as_str().unwrap_or_default(), told.join("; ")).into();
+                        answer["content"][0]["text"] = format!(
+                            "{}\n\nImages not sent (gone from the store, not a PNG, or too large for the answer): {}",
+                            answer["content"][0]["text"].as_str().unwrap_or_default(),
+                            told.join("; ")
+                        )
+                        .into();
                     }
                 }
                 (answer, true, None)
@@ -856,7 +897,8 @@ mod tests {
         let mut note = anchored_note();
         note.2.as_object_mut().unwrap().remove("before");
         let mut pictures = Vec::new();
-        assert!(notes_detail(&[note.clone()], &mut pictures).contains("a box at 10% 20%, 30% × 40%; an arrow from 50%, 50% to 80%, 20% · no image was taken"));
+        assert!(notes_detail(&[note.clone()], &mut pictures)
+            .contains("a box at 10% 20%, 30% × 40%; an arrow from 50%, 50% to 80%, 20% · no image was taken"));
         let many = vec![note.clone(); INBOX_IMAGES_MAX + 1];
         let mut pictures = Vec::new();
         let text = notes_detail(&many, &mut pictures);

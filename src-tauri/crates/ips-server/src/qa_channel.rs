@@ -259,9 +259,11 @@ pub fn inbox_item(body: &Value) -> Result<Value, Failed> {
     }
     let notes: Vec<Value> = match o.get("notes") {
         None => Vec::new(),
-        Some(Value::Array(list)) if list.len() <= ITEM_NOTES_MAX => {
-            list.iter().map(note_ref).collect::<Option<_>>().ok_or_else(|| format!("notes is a list of up to {ITEM_NOTES_MAX} {{ widget, key }}"))?
-        }
+        Some(Value::Array(list)) if list.len() <= ITEM_NOTES_MAX => list
+            .iter()
+            .map(note_ref)
+            .collect::<Option<_>>()
+            .ok_or_else(|| format!("notes is a list of up to {ITEM_NOTES_MAX} {{ widget, key }}"))?,
         Some(_) => return Err(format!("notes is a list of up to {ITEM_NOTES_MAX} {{ widget, key }}")),
     };
     let field = |k: &str| match o.get(k) {
@@ -767,10 +769,19 @@ mod tests {
         assert_eq!(inbox_item(&json!({ "text": " ", "context": "" })).unwrap_err(), "nothing to send");
         assert_eq!(inbox_item(&json!({ "text": "t", "extra": 1 })).unwrap_err(), "unknown field extra");
         // the notes an item is about, by widget and key
-        let item = inbox_item(&json!({ "text": "t", "notes": [{ "widget": "CodingAgents", "key": "2x4" }, { "widget": "A", "key": "*" }] })).unwrap();
+        let item =
+            inbox_item(&json!({ "text": "t", "notes": [{ "widget": "CodingAgents", "key": "2x4" }, { "widget": "A", "key": "*" }] }))
+                .unwrap();
         assert_eq!(item["notes"][0], json!({ "widget": "CodingAgents", "key": "2x4" }));
         assert!(inbox_item(&json!({ "text": "t" })).unwrap().get("notes").is_none());
-        for bad in [json!("x"), json!([{ "widget": "A" }]), json!([{ "widget": "A", "key": "accept:overflow-0123abcd" }]), json!([{ "widget": "A", "key": "2x4", "extra": 1 }]), json!([{ "widget": "bad id", "key": "2x4" }]), json!(vec![json!({ "widget": "A", "key": "1x1" }); ITEM_NOTES_MAX + 1])] {
+        for bad in [
+            json!("x"),
+            json!([{ "widget": "A" }]),
+            json!([{ "widget": "A", "key": "accept:overflow-0123abcd" }]),
+            json!([{ "widget": "A", "key": "2x4", "extra": 1 }]),
+            json!([{ "widget": "bad id", "key": "2x4" }]),
+            json!(vec![json!({ "widget": "A", "key": "1x1" }); ITEM_NOTES_MAX + 1]),
+        ] {
             assert!(inbox_item(&json!({ "text": "t", "notes": bad })).unwrap_err().starts_with("notes is a list"), "{bad}");
         }
         assert_eq!(inbox_item(&json!({ "text": 3 })).unwrap_err(), "text is not text");

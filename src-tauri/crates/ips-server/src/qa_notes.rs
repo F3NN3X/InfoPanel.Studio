@@ -188,7 +188,9 @@ fn anchor_ok(a: &Value) -> bool {
         return false;
     }
     let Some(styles) = o.get("styles").and_then(Value::as_object) else { return false };
-    if styles.len() > ANCHOR_STYLES_MAX || styles.iter().any(|(k, v)| k.encode_utf16().count() > ANCHOR_STR_MAX || !text_within(Some(v), ANCHOR_STR_MAX)) {
+    if styles.len() > ANCHOR_STYLES_MAX
+        || styles.iter().any(|(k, v)| k.encode_utf16().count() > ANCHOR_STR_MAX || !text_within(Some(v), ANCHOR_STR_MAX))
+    {
         return false;
     }
     o.get("src").is_none_or(|s| text_within(Some(s), ANCHOR_STR_MAX))
@@ -620,7 +622,8 @@ impl QaNotes {
             return Err((409, format!("notes: the note on {widget} {key} changed after Claude proposed it fixed; reject the proposal")));
         }
         let text = note.as_str().or_else(|| note.get("text").and_then(Value::as_str)).unwrap_or_default();
-        let edit = serde_json::json!({ "module": widget, "key": key, "note": note_of(text, true, note.get("at").and_then(Value::as_str), note) });
+        let edit =
+            serde_json::json!({ "module": widget, "key": key, "note": note_of(text, true, note.get("at").and_then(Value::as_str), note) });
         if let Some(problem) = edit_problem(&edit) {
             return Err((400, format!("notes: {problem}")));
         }
