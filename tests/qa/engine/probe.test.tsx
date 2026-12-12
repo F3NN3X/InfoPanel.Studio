@@ -24,7 +24,7 @@ describe("probeBox edges", () => {
     leaf(root, "wide", rect(10, -6, 430, 20), [rect(10, -6, 430, 20)]);
     const exceeds = probeBox(root).filter((i) => i.kind === "exceeds");
     expect(exceeds).toHaveLength(1);
-    expect(exceeds[0]).toMatchObject({ dx: 30, dy: 6, edges: ["top", "right"] });
+    expect(exceeds[0]).toMatchObject({ dx: 30, dy: 6, edges: ["top", "right"], amounts: { top: 6, right: 30 } });
   });
 });
 

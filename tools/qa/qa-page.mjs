@@ -129,6 +129,7 @@ export function issueOf(finding) {
     kind: finding.issue,
     selector: finding.evidence ?? "",
     edges: finding.edges ?? [],
+    ...(finding.amounts ? { amounts: finding.amounts } : {}),
     dx: finding.dx ?? 0,
     dy: finding.dy ?? 0,
     ...(finding.part ? { part: finding.part } : {}),

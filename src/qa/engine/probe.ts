@@ -11,6 +11,8 @@ export interface Issue {
   dy: number;
   /** The sides it crosses: an `exceeds`'s past the zone box, a `clipped`'s where the content runs on (right, bottom); none for the rest. */
   edges?: Edge[];
+  /** How far it crosses each of `edges`, in px: an `exceeds`'s per side (it can poke out further on one than the other), a `clipped`'s per axis. `dx` and `dy` keep the larger of each axis. */
+  amounts?: Partial<Record<Edge, number>>;
   /** The element it is about, by part (`header.value`: the `data-part` names from the card down); where it has none, its nearest named ancestor and tag (`header > span`) and `unnamed`. An overlap: both, joined ` × `. */
   part?: string;
   unnamed?: boolean;
@@ -18,7 +20,7 @@ export interface Issue {
 
 const toBox = (r: DOMRect): Box => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
 
-/** A short CSS-ish path (tag, first classes, `[part]` where it has a `data-part`, nth-child) up to the zone box, to find the element by eye. */
+/** A short CSS-ish path (tag, first classes, `[part]` where it has a `data-part`, nth-child) up to the zone box, to find the element by eye. `stablePath` is its form for an id. */
 export function selectorOf(el: Element, root: Element): string {
   const parts: string[] = [];
   for (let n: Element | null = el; n && n !== root && parts.length < 4; n = n.parentElement) {
@@ -29,6 +31,12 @@ export function selectorOf(el: Element, root: Element): string {
   }
   return parts.join(" > ");
 }
+
+/**
+ * A path without its `[part]` annotations: what an id or a baseline key hashes, so naming an element (`data-part`) leaves them as they were.
+ * An annotation follows a tag or class name's last letter; a Tailwind value (`w-[10px]`) follows a `-` or `/` and stays.
+ */
+export const stablePath = (path: string): string => path.replace(/(?<=[A-Za-z0-9_])\[[A-Za-z0-9_.-]+\](?=:nth-child)/g, "");
 
 /**
  * An element by part: the `data-part` names from the card down to it, joined by `.` (`header.value`; the card itself: `card`). An
@@ -48,12 +56,14 @@ export function partOf(el: Element, root: Element): { part: string; unnamed?: tr
   return { part: near ? `${near} > ${tag}` : tag, unnamed: true };
 }
 
-/** The deepest element inside `el` that runs past its right and bottom (a clip's content): the one a cut-off is about, not the box that cuts. */
+/** The deepest element inside `el` that runs past its right and bottom (a clip's content): the one a cut-off is about, not the box that cuts. Measured against the padding box, inside any border. */
 function crossing(el: Element, edges: readonly Edge[]): Element {
   const at = el.getBoundingClientRect();
+  // an element with no client box (inline) has no border to step in from: its border box is its padding box
+  const [right, bottom] = [el.clientWidth ? at.left + el.clientLeft + el.clientWidth : at.right, el.clientHeight ? at.top + el.clientTop + el.clientHeight : at.bottom];
   for (const child of el.children) {
     const r = child.getBoundingClientRect();
-    if ((edges.includes("right") && r.right > at.right + 1) || (edges.includes("bottom") && r.bottom > at.bottom + 1)) return crossing(child, edges);
+    if ((edges.includes("right") && r.right > right + 1) || (edges.includes("bottom") && r.bottom > bottom + 1)) return crossing(child, edges);
   }
   return el;
 }
@@ -66,6 +76,12 @@ function edgesOf(rect: Box, box: Box, dx: number, dy: number, tol = 1): Edge[] {
     ...(dy && rect.bottom - box.bottom > tol ? (["bottom"] as const) : []),
     ...(dx && box.left - rect.left > tol ? (["left"] as const) : []),
   ];
+}
+
+/** How far `rect` pokes past each of `edges` of `box`, in px to a tenth. */
+function amountsOf(rect: Box, box: Box, edges: readonly Edge[]): Partial<Record<Edge, number>> {
+  const past = { top: box.top - rect.top, right: rect.right - box.right, bottom: rect.bottom - box.bottom, left: box.left - rect.left };
+  return Object.fromEntries(edges.map((e) => [e, Math.round(past[e] * 10) / 10]));
 }
 
 /** True when an ancestor between `el` and `root` clips that axis, so poking past the box there is invisible. */
@@ -121,7 +137,10 @@ export function probeElements(root: Element): Probed[] {
     const out = exceeds(box, rootBox, 1);
     const dx = clipped(el, root, "x") ? 0 : out.dx;
     const dy = clipped(el, root, "y") ? 0 : out.dy;
-    if (dx || dy) issues.push({ issue: { selector: selectorOf(el, root), kind: "exceeds", dx, dy, edges: edgesOf(box, rootBox, dx, dy), ...partOf(el, root) }, el });
+    if (dx || dy) {
+      const edges = edgesOf(box, rootBox, dx, dy);
+      issues.push({ issue: { selector: selectorOf(el, root), kind: "exceeds", dx, dy, edges, amounts: amountsOf(box, rootBox, edges), ...partOf(el, root) }, el });
+    }
     if (el.children.length === 0 && el.textContent?.trim()) leaves.push({ el, boxes: [...el.getClientRects()].map(toBox) });
     const cs = getComputedStyle(el);
     // screen-reader-only content is a clip by design: a tone cue's "warning: " (`sr-only`), a slider's own range input (Base UI hides it
@@ -142,7 +161,7 @@ export function probeElements(root: Element): Probed[] {
     });
     if (cut.dx || cut.dy) {
       const edges = [...(cut.dx ? (["right"] as const) : []), ...(cut.dy ? (["bottom"] as const) : [])];
-      issues.push({ issue: { selector: selectorOf(el, root), kind: "clipped", ...cut, edges, ...partOf(crossing(el, edges), root) }, el });
+      issues.push({ issue: { selector: selectorOf(el, root), kind: "clipped", ...cut, edges, amounts: { ...(cut.dx ? { right: cut.dx } : {}), ...(cut.dy ? { bottom: cut.dy } : {}) }, ...partOf(crossing(el, edges), root) }, el });
     }
   }
   for (let i = 0; i < leaves.length; i++) {

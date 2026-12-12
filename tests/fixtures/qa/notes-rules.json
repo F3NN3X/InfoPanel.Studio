@@ -705,6 +705,29 @@
           "text": "",
           "status": "accepted",
           "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "edges": [
+              "bottom"
+            ],
+            "amounts": {
+              "bottom": "9"
+            },
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "problem": "finding amounts is not up to 4 finite numbers"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": {
+          "text": "",
+          "status": "accepted",
+          "finding": {
             "kind": "",
             "frameKey": "CodingAgents@2x1",
             "evidence": "div.a",

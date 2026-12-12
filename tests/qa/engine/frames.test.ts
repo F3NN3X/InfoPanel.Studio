@@ -85,13 +85,29 @@ describe("qa engine frame planner: sizes that follow the panel", () => {
     expect(frames.every((f) => !f.below)).toBe(true);
   });
 
-  it("drops a target under the minimum but keeps the default and an owner's size greyed", () => {
+  it("drops a target under the minimum but keeps an owner's size, which is checked as the owner places the widget there", () => {
     const wide = { id: "Wide", minCols: 4, minRows: 2, defaultSize: [4, 2] as [number, number] };
     const frames = planSizesFor(wide, DEFAULT_PANEL, [{ screen: "Desk", panel: DEFAULT_PANEL, cols: 1, rows: 1 }]);
-    const small = frames.find((f) => f.key === "Wide@1x1")!;
-    expect(small).toMatchObject({ below: true, onScreen: "Desk" });
-    expect(frames.filter((f) => f.below).map((f) => f.key)).toEqual(["Wide@1x1"]);
-    expect(frames.some((f) => !f.below && f.span.cols >= 4)).toBe(true);
+    expect(frames.find((f) => f.key === "Wide@1x1")).toMatchObject({ below: false, onScreen: "Desk" });
+    expect(frames.filter((f) => f.below)).toEqual([]);
+    expect(frames.some((f) => f.span.cols >= 4)).toBe(true);
+  });
+
+  it("greys the one-line strip of a widget with no one-line form, and checks it where the owner places the widget", async () => {
+    const panel = await myDefaultPanel();
+    const cell = cellPx(panel);
+    const planner = { id: "DayPlanner", minCols: 2, minRows: 2, defaultSize: [3, 4] as [number, number], oneLine: false };
+    expect(fitOf(planner, { w: 400, h: 42 })).toBe("no-one-line");
+    expect(fitOf({ ...planner, oneLine: undefined }, { w: 400, h: 42 })).toBe("one-line");
+    const plain = planSizesFor({ ...planner, oneLine: undefined }, panel);
+    const none = planSizesFor(planner, panel);
+    const strip = none.filter((f) => f.noOneLine);
+    expect(strip.length).toBeGreaterThan(0);
+    expect(strip.every((f) => f.below && !f.oneLine)).toBe(true);
+    expect(plain.some((f) => f.oneLine && !f.below)).toBe(true);
+    const onScreen = planSizesFor(planner, panel, [{ screen: "Desk", panel, cols: 3, rows: 1 }]).find((f) => f.onScreen === "Desk")!;
+    expect(onScreen.below).toBe(false);
+    expect(onScreen.px.h).toBeCloseTo(cell.h);
   });
 
   it("marks an owner's size that is also a target once, and projects it through the screen's px", () => {

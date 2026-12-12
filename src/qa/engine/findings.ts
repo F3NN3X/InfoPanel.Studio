@@ -7,7 +7,7 @@ import type { Flag } from "./adoption";
 import type { Frame } from "./frames";
 import { isAcceptKey, noteAt, noteStatus, noteText, type NotesFile } from "./notes-file";
 import type { LookRead } from "./looks";
-import type { Edge, Issue } from "./probe";
+import { stablePath, type Edge, type Issue } from "./probe";
 
 /**
  * `unsettled`: a frame read before it settled (`unsettledFindings`); info only, neither an issue nor a theme flag. `truncated`, `tiny`,
@@ -47,6 +47,8 @@ export interface Finding {
   flag?: Flag["kind"];
   /** The sides an overflow crosses (`Issue.edges`); unset for an overlap or a bleed. */
   edges?: Edge[];
+  /** How far an overflow crosses each of `edges`, in px (`Issue.amounts`). */
+  amounts?: Partial<Record<Edge, number>>;
   /** An overflow's or bleed's amount in px (`Issue.dx`, `dy`); an overlap's `dx` is its area in whole px² and its `dy` 0. */
   dx?: number;
   dy?: number;
@@ -77,8 +79,8 @@ function fnv1a(text: string): string {
   return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
-/** A finding's id from its kind, frame and evidence key: `<kind>-<hash>`. */
-export const findingId = (kind: FindingKind, frameKey: string, key: string): string => `${kind}-${fnv1a(`${kind}\n${frameKey}\n${key}`)}`;
+/** A finding's id from its kind, frame and evidence key: `<kind>-<hash>`. The key's element paths leave out their `[part]` names, so naming an element does not change an id. */
+export const findingId = (kind: FindingKind, frameKey: string, key: string): string => `${kind}-${fnv1a(`${kind}\n${frameKey}\n${stablePath(key)}`)}`;
 
 type Draft = Omit<Finding, "id"> & { key: string };
 
@@ -95,8 +97,8 @@ function withIds(drafts: readonly Draft[]): Finding[] {
 
 type FrameRef = Pick<Frame, "key" | "widget">;
 
-/** How far an overflow goes past one of its sides: a left or right one by `dx`, a top or bottom one by `dy`. */
-const amountAt = (e: Edge, i: Pick<Issue, "dx" | "dy">) => (e === "left" || e === "right" ? i.dx : i.dy);
+/** How far an overflow goes past one of its sides: its own amount, else (an issue without them) a left or right one by `dx`, a top or bottom one by `dy`. */
+const amountAt = (e: Edge, i: Pick<Issue, "dx" | "dy" | "amounts">) => i.amounts?.[e] ?? (e === "left" || e === "right" ? i.dx : i.dy);
 
 const ISSUE_TITLE: Record<Issue["kind"], (i: Issue) => string> = {
   exceeds: (i) => (i.edges?.length ? i.edges.map((e) => `${amountAt(e, i)} px past the ${e} edge`).join(", ") : `${i.dx}×${i.dy} px past the zone`),
@@ -111,7 +113,7 @@ const withElement = (elements: readonly (FindingElement | undefined)[] | undefin
 /** A frame's probe issues as findings: `bleeds` as bleeds (a screen zone's, `overlap.ts`), the rest as overflow. All errors. */
 export function issueFindings(frame: FrameRef, issues: readonly Issue[], elements?: readonly (FindingElement | undefined)[]): Finding[] {
   return withIds(
-    issues.map((i, n): Draft => ({ kind: i.kind === "bleeds" ? "bleed" : "overflow", severity: "error", widget: frame.widget, frameKey: frame.key, title: ISSUE_TITLE[i.kind](i), issue: i.kind, ...(i.edges ? { edges: i.edges } : {}), dx: i.kind === "overlaps" ? Math.round(i.dx) : i.dx, dy: i.dy, evidence: i.selector, ...(i.part ? { part: i.part } : {}), ...(i.unnamed ? { unnamed: true } : {}), ...withElement(elements, n), key: `${i.kind}|${i.selector}` }))
+    issues.map((i, n): Draft => ({ kind: i.kind === "bleeds" ? "bleed" : "overflow", severity: "error", widget: frame.widget, frameKey: frame.key, title: ISSUE_TITLE[i.kind](i), issue: i.kind, ...(i.edges ? { edges: i.edges } : {}), ...(i.amounts && Object.keys(i.amounts).length ? { amounts: i.amounts } : {}), dx: i.kind === "overlaps" ? Math.round(i.dx) : i.dx, dy: i.dy, evidence: i.selector, ...(i.part ? { part: i.part } : {}), ...(i.unnamed ? { unnamed: true } : {}), ...withElement(elements, n), key: `${i.kind}|${i.selector}` }))
   );
 }
 

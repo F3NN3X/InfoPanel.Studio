@@ -16,6 +16,12 @@ describe("qa engine findings: ids", () => {
     expect(a[0].id).toBe(findingId("overflow", "CpuMonitor@2x1", "exceeds|div > span:nth-child(1)"));
   });
 
+  it("keeps an id when a data-part is added to an element on its path, and when a Tailwind value is in a class", () => {
+    const id = (sel: string) => issueFindings(frame, [issue("clipped", sel)])[0].id;
+    expect(id("div.card[card]:nth-child(1) > span.value[value]:nth-child(2)")).toBe(id("div.card:nth-child(1) > span.value:nth-child(2)"));
+    expect(id("div.w-[10px]:nth-child(1)")).not.toBe(id("div.w-:nth-child(1)"));
+  });
+
   it("gives a different id to another kind, frame or element", () => {
     const sel = "div > span:nth-child(1)";
     const ids = [
@@ -168,6 +174,7 @@ describe("qa engine findings: edge wording and parts", () => {
     expect(f({ kind: "clipped", selector: "a", dx: 6, dy: 9, edges: ["right", "bottom"] })).toBe("6 px cut off at the right, 9 px at the bottom");
     expect(f({ kind: "exceeds", selector: "a", dx: 6, dy: 0, edges: ["right"] })).toBe("6 px past the right edge");
     expect(f({ kind: "exceeds", selector: "a", dx: 30, dy: 6, edges: ["top", "right"] })).toBe("6 px past the top edge, 30 px past the right edge");
+    expect(f({ kind: "exceeds", selector: "a", dx: 8, dy: 0, edges: ["left", "right"], amounts: { left: 2, right: 8 } })).toBe("2 px past the left edge, 8 px past the right edge");
     expect(f({ kind: "overlaps", selector: "a  X  b", dx: 12.4, dy: 0 })).toBe("Text overlaps text (12 px²)");
     expect(f({ kind: "exceeds", selector: "a", dx: 3, dy: 4 })).not.toMatch(/0×0/);
   });

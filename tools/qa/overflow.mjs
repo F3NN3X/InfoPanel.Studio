@@ -21,6 +21,7 @@ import { chromium } from "@playwright/test";
 import { WIDGET_MERGES } from "../../src/lib/settings-migrate.v19.ts";
 import { diffRuns } from "./overflow-diff.mjs";
 import { issueOf, listedWidgets, openQaPage, QA_PANEL, qaReady, qaUrl, showWidget, startQa } from "./qa-page.mjs";
+import { stablePath } from "./stable-path.mjs";
 
 const VALUED = new Set(["--save", "--baseline", "--module", "--spans", "--same-boxes"]);
 const args = {};
@@ -79,10 +80,10 @@ async function viewMin(merge) {
   return meta.views?.find((v) => v.id === merge.view)?.minSize ?? meta.minSize ?? [1, 1];
 }
 
-/** A finding as the baseline writes an issue: `<kind>|<selector>|<dx>|<dy>`. */
+/** A finding as the baseline writes an issue: `<kind>|<selector>|<dx>|<dy>`, the selector without its `[part]` names (naming an element is no change). */
 const issueText = (finding) => {
   const i = issueOf(finding);
-  return `${i.kind}|${i.selector}|${i.dx}|${i.dy}`;
+  return `${i.kind}|${stablePath(i.selector)}|${i.dx}|${i.dy}`;
 };
 
 /**

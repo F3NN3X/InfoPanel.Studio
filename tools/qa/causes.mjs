@@ -1,7 +1,9 @@
+import { stablePath } from "./stable-path.mjs";
+
 // One cause per kind, element and edge: the report's issues as `groupFindings` (src/qa/engine/groups.ts) groups them on the page. Pure.
 
-/** What makes two issues one cause (the same as `groupFindings`, src/qa/engine/groups.ts): module, kind, element's path and edge(s). */
-const causeKey = (module, i) => [module, i.kind, i.selector, [...i.edges].sort().join(",")].join("|");
+/** What makes two issues one cause (the same as `groupFindings`, src/qa/engine/groups.ts): module, kind, element (its part where named, else its path without `[part]` names) and edge(s). */
+const causeKey = (module, i) => [module, i.kind, i.part && !i.unnamed ? `part:${i.part}` : `path:${stablePath(i.selector)}`, [...i.edges].sort().join(",")].join("|");
 
 /** The issues of the listed frames as causes: each kind, element and edge once, with every frame it is in, worst amount first in each. */
 export function causesOf(listed) {

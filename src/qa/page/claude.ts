@@ -22,9 +22,23 @@ const CANVAS: Readonly<Record<Canvas, string>> = { sizes: "Sizes", screen: "Scre
 
 const px = (f: Pick<Frame, "px">) => `${Math.round(f.px.w)}×${Math.round(f.px.h)} px`;
 
+/** The sizes of the members that pass the test, by their frame labels. */
+const framesOf = (members: readonly Finding[], labels: ReadonlyMap<string, string>) => [...new Set(members.map((m) => findingFrame(m.frameKey, labels)))].join(", ");
+
+/** A cause's accepted state: none; all members accepted ("accepted at 2x1" where it is at several sizes, with the reason); or some, naming both sides. */
+function acceptedState(g: FindingGroup, labels: ReadonlyMap<string, string>): string {
+  const accepted = g.members.filter((m) => m.accepted);
+  if (!accepted.length) return "";
+  const reason = accepted.find((m) => m.reason)?.reason;
+  const open = g.members.filter((m) => !m.accepted && m.status !== "fixed");
+  if (open.length) return ` (accepted at ${framesOf(accepted, labels)}; still open at ${framesOf(open, labels)})`;
+  return ` (accepted${g.frameKeys.length > 1 ? ` at ${framesOf(accepted, labels)}` : ""}${reason ? `: ${reason}` : ""})`;
+}
+
 /**
  * One cause as a line: what, where (its frame and px; the same cause at several sizes lists them), the element by part (`CodingAgents ›
- * header.value`, with its DOM path after), the detail, where it was seen and whether it is done or accepted.
+ * header.value`, with its DOM path after), the detail, where it was seen and whether it is done or accepted: of a cause at several sizes,
+ * which sizes are accepted, and still open where one is not.
  */
 function findingLine(g: FindingGroup, frames: ReadonlyMap<string, Frame>, labels: ReadonlyMap<string, string>): string {
   const f = g.finding;
@@ -33,7 +47,7 @@ function findingLine(g: FindingGroup, frames: ReadonlyMap<string, Frame>, labels
   const where = g.frameKeys.map((k) => findingFrame(k, labels)).join(", ") + (frame ? ` (${px(frame)})` : "");
   const name = f.part ? `${f.widget} › ${f.part}${f.unnamed ? " (unnamed part)" : ""}: ` : "";
   const text = f.kind === "note" ? `"${f.title}"` : f.title;
-  const state = f.status === "fixed" ? " (fixed)" : f.accepted ? ` (accepted${f.reason ? `: ${f.reason}` : ""})` : "";
+  const state = f.status === "fixed" ? " (fixed)" : acceptedState(g, labels);
   return `- ${KIND[f.kind]} · ${where}: ${name}${text}${f.detail ? ` — ${f.detail}` : ""}${f.evidence && f.kind !== "note" ? `  [${f.evidence}]` : ""}${f.at ? ` · seen at ${f.at}` : ""}${state}`;
 }
 
@@ -42,9 +56,9 @@ const setup = (c: Pick<ClaudeContext, "panel" | "look" | "data">) => {
   return `panel ${formatPanel(c.panel)}, cell ${Math.round(cell.w)}×${Math.round(cell.h)}, look ${c.look || "none"}, ${c.data}`;
 };
 
-/** The counts line: issues, flags, empty, open notes and frames read before they settled. */
+/** The counts line, by cause as the lines are (one live member makes the cause live): issues, flags, empty, open notes and frames read before they settled. */
 function counts(findings: readonly Finding[]): string {
-  const s = summarize(findings);
+  const s = summarize(groupFindings(findings).map((g) => g.members.find((m) => !m.accepted && m.status !== "fixed") ?? g.finding));
   return `${s.byKind.overflow + s.byKind.bleed} issues · ${s.byKind.flag} flags · ${s.byKind.empty} empty · ${s.byKind.note} open notes${s.byKind.unsettled ? ` · ${s.byKind.unsettled} read before settled` : ""}`;
 }
 

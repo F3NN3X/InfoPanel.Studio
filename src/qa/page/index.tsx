@@ -147,6 +147,8 @@ export default function QaPage() {
   const listed = sections.flatMap((s) => s.mods);
   const mod = subjectOf(url.canvas, url.w, catalog, listed);
   const perWidget = useMemo(() => byWidget(checked.values()), [checked]);
+  // the frames under the minimum as the plan stands now: a result cached before the plan changed does not count in a widget's dot
+  const belowKeys = useMemo(() => new Map(catalog.map((m) => [m.id, new Set(panel ? framesFor(m, panel, sizeRuleOf(url, screens, m.id)).filter((f) => f.below).map((f) => f.key) : [])])), [catalog, panel, url.spans, url.classic, screens]);
   // the list's dots for what the cache already holds in this scope
   useEffect(() => void (ready && panel && checks.seed(catalog.flatMap((m) => framesFor(m, panel, sizeRuleOf(url, screens, m.id))))), [checks.store, ready, url.spans, url.classic, screens, catalog]);
 
@@ -460,7 +462,7 @@ export default function QaPage() {
         </div>
         {sending && <SendToClaude context={contextText(claudeContext(), reproCommand(reproState()))} channel={claude.status} onClose={() => setSending(false)} />}
         <div className="grid min-h-0 grid-cols-[13.5rem_minmax(0,1fr)_20rem]">
-          <WidgetList sections={sections} query={query} onQuery={setQuery} search={search} current={url.canvas === "screen" ? "" : (mod?.id ?? "")} status={(id) => listStatus(perWidget.get(id), notesFile[id])} onPick={(w) => set({ w, ...(url.canvas === "screen" && w !== SURFACES_ID ? { canvas: "sizes" as const } : {}) })} />
+          <WidgetList sections={sections} query={query} onQuery={setQuery} search={search} current={url.canvas === "screen" ? "" : (mod?.id ?? "")} status={(id) => listStatus(perWidget.get(id), notesFile[id], belowKeys.get(id))} onPick={(w) => set({ w, ...(url.canvas === "screen" && w !== SURFACES_ID ? { canvas: "sizes" as const } : {}) })} />
           <Stage canvas={url.canvas} onCanvas={(canvas) => set({ canvas })} context={context} bare={wornBackground(worn)} screen={url.canvas === "screen" ? { layout, onLayout: (l) => set({ layout: l, page: 1 }), page: plan?.screen?.page ?? url.page, pages: pageNames(plan), onPage: (page) => set({ page }) } : undefined}>
             {!panel ? null : url.canvas === "screen" ? (
               <ScreenCanvas plan={plan} layoutName={layoutName} worn={!!url.look} view={view} />

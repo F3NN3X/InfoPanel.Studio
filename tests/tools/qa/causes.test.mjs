@@ -11,8 +11,14 @@ describe("qa report causes", () => {
   });
 
   it("keeps another edge, element, kind or widget apart", () => {
-    const causes = causesOf([frame("1x1", [issue(), issue({ edges: ["right"] }), issue({ selector: "p" }), issue({ kind: "exceeds" })]), frame("1x1", [issue()], "Clock")]);
+    const causes = causesOf([frame("1x1", [issue(), issue({ edges: ["right"] }), issue({ selector: "p", part: "list.row" }), issue({ kind: "exceeds" })]), frame("1x1", [issue()], "Clock")]);
     expect(causes).toHaveLength(5);
+  });
+
+  it("keys on the part where it is named, else on the path without its part names", () => {
+    expect(causesOf([frame("1x1", [issue()]), frame("2x1", [issue({ selector: "div.x:nth-child(3) > span:nth-child(1)" })])])).toHaveLength(1);
+    const bare = { part: "header > span", unnamed: true };
+    expect(causesOf([frame("1x1", [issue({ ...bare, selector: "div.a:nth-child(1)" })]), frame("2x1", [issue({ ...bare, selector: "div.a[header]:nth-child(1)" })]), frame("3x1", [issue({ ...bare, selector: "div.b:nth-child(1)" })])])).toHaveLength(2);
   });
 
   it("says an unnamed part", () => {

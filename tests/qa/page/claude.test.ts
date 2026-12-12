@@ -31,6 +31,22 @@ describe("qa page copy for Claude", () => {
     expect(lines).toContain("- Issue · 1x1 (156×42 px): CodingAgents › p > em (unnamed part): 3 px past the right edge  [p:nth-child(2)]");
   });
 
+  it("says which sizes of a cause are accepted, never calling it accepted while one is open, and counts by cause", () => {
+    const panel = parsePanel("1920x550/12x12/4,4")!;
+    const frames = planSizes({ id: "Clock" }, panel, [[1, 1], [2, 1], [3, 1]]);
+    const cut = (span: string, extra: Partial<Finding> = {}): Finding => ({ id: `c${span}`, kind: "overflow", severity: "error", widget: "Clock", frameKey: `Clock@${span}`, title: "9 px cut off", issue: "clipped", edges: ["bottom"], dy: 9, dx: 0, evidence: "p:nth-child(1)", part: "body.row", ...extra });
+    const text = (findings: Finding[]) => claudeText({ scope: "Clock", canvas: "sizes", panel, look: "", data: "fixtures", frames, findings, href: "h" });
+    // the worst (3x1) is the open one, the accepted is 2x1
+    const mixed = text([cut("1x1", { dy: 5 }), cut("2x1", { accepted: true, reason: "ok" }), cut("3x1", { dy: 11 })]);
+    expect(mixed).toContain("(accepted at 2x1; still open at 1x1, 3x1)");
+    expect(mixed.split("\n")[1]).toBe("1 issues · 0 flags · 0 empty · 0 open notes");
+    // the worst is the accepted one: still not called accepted while 1x1 is live
+    expect(text([cut("1x1", { dy: 5 }), cut("2x1", { accepted: true, dy: 11 })])).toContain("(accepted at 2x1; still open at 1x1)");
+    const all = text([cut("1x1", { accepted: true, reason: "ok" }), cut("2x1", { accepted: true })]);
+    expect(all).toContain("(accepted at 1x1, 2x1: ok)");
+    expect(all.split("\n")[1]).toBe("0 issues · 0 flags · 0 empty · 0 open notes");
+  });
+
   it("marks an accepted finding with its reason", () => {
     const panel = parsePanel("1920x550/12x12/4,4")!;
     const frames = planSizes({ id: "Clock" }, panel, [[2, 1]]);

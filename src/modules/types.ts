@@ -186,6 +186,8 @@ export interface DashboardModule {
   /** Minimum zone footprint this widget renders well in (grid cells). */
   minCols?: number;
   minRows?: number;
+  /** Whether it draws in a one-line strip under its minimum (`WidgetMeta.oneLine`); unset: it does. Widget QA does not check that strip when false. */
+  oneLine?: boolean;
   /** The largest footprint it is made for (a recipe's Largest, B28): Edit warns past it and never clamps; unset is any. */
   maxCols?: number;
   maxRows?: number;

@@ -108,7 +108,7 @@ fn finding_problem(f: Option<&Value>) -> Option<String> {
     let extra: Vec<&str> = json::keys(o)
         .into_iter()
         .map(String::as_str)
-        .filter(|k| !matches!(*k, "kind" | "frameKey" | "evidence" | "edges" | "dx" | "dy"))
+        .filter(|k| !matches!(*k, "kind" | "frameKey" | "evidence" | "edges" | "amounts" | "dx" | "dy"))
         .collect();
     if !extra.is_empty() {
         return Some(format!("unknown finding field {}", extra.join(", ")));
@@ -133,6 +133,12 @@ fn finding_problem(f: Option<&Value>) -> Option<String> {
         });
         if !ok {
             return Some(format!("finding edges is not up to {FINDING_EDGES_MAX} edge names"));
+        }
+    }
+    if let Some(a) = o.get("amounts") {
+        let ok = a.as_object().is_some_and(|m| m.len() <= FINDING_EDGES_MAX && m.values().all(|n| n.as_f64().is_some_and(f64::is_finite)));
+        if !ok {
+            return Some(format!("finding amounts is not up to {FINDING_EDGES_MAX} finite numbers"));
         }
     }
     for k in ["dx", "dy"] {

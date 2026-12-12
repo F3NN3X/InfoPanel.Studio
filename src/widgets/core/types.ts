@@ -91,6 +91,8 @@ export interface WidgetMeta {
   roles?: Readonly<Record<string, "place" | "host">>;
   defaultSize: [number, number];
   minSize: [number, number];
+  /** Whether it draws in a one-line strip under its minimum (Widget QA checks that strip); unset: it does. */
+  oneLine?: boolean;
   /** The Add list's one line (≤ 44 characters, sentence case, no full stop); unset: the description's first sentence. */
   blurb?: string;
   /** Space-separated lower-case search synonyms for the Add list; never shown. */

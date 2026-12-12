@@ -28,6 +28,16 @@ describe("acceptedFor", () => {
     expect(acceptedFor({}, same)).toBeUndefined();
   });
 
+  it("compares per-edge amounts where both carry them, and an older entry by dx and dy", () => {
+    const both: WidgetNotes = { "accept:overflow-1a2b3c4d": { ...entry, finding: { ...finding, edges: ["left", "right"], amounts: { left: 2, right: 8 }, dx: 8, dy: 0 } } };
+    const now = { id: "overflow-1a2b3c4d", kind: "overflow", edges: ["right", "left"], amounts: { right: 8, left: 2 }, dx: 8, dy: 0 };
+    expect(acceptedFor(both, now)).toBeDefined();
+    expect(acceptedFor(both, { ...now, amounts: { right: 8, left: 5 } })).toBeUndefined();
+    const old: WidgetNotes = { "accept:overflow-1a2b3c4d": { ...entry, finding: { ...finding, edges: ["left", "right"], dx: 8, dy: 0 } } };
+    expect(acceptedFor(old, now)).toBeDefined();
+    expect(acceptedFor(old, { ...now, dx: 9 })).toBeUndefined();
+  });
+
   it("matches a finding with no edge or amount to an entry with none", () => {
     const flat: WidgetNotes = { "accept:flag-1a2b3c4d": { text: "", status: "accepted", finding: { kind: "flag", frameKey: "A@1x1" } } };
     expect(acceptedFor(flat, { id: "flag-1a2b3c4d", kind: "flag" })).toBeDefined();
