@@ -1,0 +1,121 @@
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { firstPart, partName, stepPart, targetAt } from "./pick";
+
+/** An element picked in a frame, and the frame's box it is in. */
+export interface Picked {
+  el: HTMLElement;
+  box: HTMLElement;
+}
+
+interface PickLayerProps {
+  /** Pick mode: the part under the cursor is outlined and named; a click picks it. */
+  active: boolean;
+  picked: Picked | null;
+  /** The frame the arrow keys start in when nothing was hovered (the selected one). */
+  startBox: () => HTMLElement | null;
+  onPick: (p: Picked) => void;
+  /** Esc: leave pick mode. */
+  onExit: () => void;
+}
+
+const sameSize = (el: HTMLElement) => {
+  const r = el.getBoundingClientRect();
+  return `${Math.round(r.width * 10) / 10}×${Math.round(r.height * 10) / 10}`;
+};
+
+/**
+ * The picker's overlay (4.1), above the frames: in pick mode the part under the pointer gets an outline and a label with its name and
+ * size; a click picks it. The arrow keys move the cursor (↑ the parent part, ↓ the first child, ←/→ the sibling), Enter picks it, Esc
+ * leaves. A picked element keeps its outline. A polite live region says the name the cursor is on, for a screen reader.
+ */
+export function PickLayer({ active, picked, startBox, onPick, onExit }: PickLayerProps) {
+  const [cursor, setCursor] = useState<Picked | null>(null);
+  const [, tick] = useState(0);
+  const latest = useRef({ cursor, onPick, onExit, startBox });
+  latest.current = { cursor, onPick, onExit, startBox };
+
+  useEffect(() => {
+    if (!active) return void setCursor(null);
+    const move = (e: PointerEvent) => {
+      const t = targetAt(e.clientX, e.clientY);
+      setCursor((now) => (t ? (now?.el === t.el ? now : t) : now));
+    };
+    // the click picks and goes no further: it must not also select the frame under it or press a control
+    const click = (e: MouseEvent) => {
+      const t = targetAt(e.clientX, e.clientY);
+      if (!t) return;
+      e.preventDefault();
+      e.stopPropagation();
+      latest.current.onPick(t);
+    };
+    const key = (e: KeyboardEvent) => {
+      const now = latest.current;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        return now.onExit();
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "Enter" && now.cursor) {
+        e.preventDefault();
+        e.stopPropagation();
+        return now.onPick(now.cursor);
+      }
+      const to = { ArrowUp: "parent", ArrowDown: "child", ArrowLeft: "prev", ArrowRight: "next" }[e.key] as "parent" | "child" | "prev" | "next" | undefined;
+      if (!to) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const from = now.cursor;
+      if (!from) {
+        const box = now.startBox();
+        const first = box && firstPart(box);
+        return void (box && first && setCursor({ el: first, box }));
+      }
+      const next = stepPart(from.el, from.box, to);
+      if (next) setCursor({ el: next, box: from.box });
+    };
+    const redraw = () => tick((n) => n + 1);
+    window.addEventListener("pointermove", move, true);
+    window.addEventListener("click", click, true);
+    window.addEventListener("keydown", key, true);
+    window.addEventListener("scroll", redraw, true);
+    window.addEventListener("resize", redraw);
+    return () => {
+      window.removeEventListener("pointermove", move, true);
+      window.removeEventListener("click", click, true);
+      window.removeEventListener("keydown", key, true);
+      window.removeEventListener("scroll", redraw, true);
+      window.removeEventListener("resize", redraw);
+    };
+  }, [active]);
+
+  const on = active ? cursor : null;
+  const mark = (p: Picked, kind: "cursor" | "picked") => {
+    if (!p.el.isConnected) return null;
+    const r = p.el.getBoundingClientRect();
+    const { name, named } = partName(p.el, p.box);
+    const below = r.top < 26;
+    return (
+      <div key={kind} data-qa2-pick-mark={kind} aria-hidden className="pointer-events-none fixed z-70" style={{ left: r.left, top: r.top, width: r.width, height: r.height }}>
+        <div className="absolute inset-0 outline-2 outline-offset-1" style={{ outlineStyle: kind === "cursor" ? "dashed" : "solid", outlineColor: "var(--ui-accent, #3b82f6)", background: kind === "cursor" ? "color-mix(in srgb, var(--ui-accent, #3b82f6) 14%, transparent)" : "transparent" }} />
+        {kind === "cursor" && (
+          <span data-qa2-pick-label="" data-qa2-pick-named={named ? "" : undefined} className="absolute left-0 whitespace-nowrap rounded-ui-sm bg-ui-inverse px-1.5 py-0.5 font-ui-mono text-nano text-ui-inverse-fg" style={below ? { top: "calc(100% + 4px)" } : { bottom: "calc(100% + 4px)" }}>
+            {name} · {sameSize(p.el)}
+          </span>
+        )}
+      </div>
+    );
+  };
+  const live = on ? `${partName(on.el, on.box).name}, ${sameSize(on.el)}` : "";
+  return createPortal(
+    <>
+      {picked && !on && mark(picked, "picked")}
+      {on && mark(on, "cursor")}
+      <p role="status" aria-live="polite" className="sr-only" data-qa2-pick-live="">
+        {live}
+      </p>
+    </>,
+    document.body,
+  );
+}

@@ -55,3 +55,51 @@ export function byWidget(checked: Iterable<{ frame: Pick<Frame, "widget">; findi
   for (const { frame, findings } of checked) out.set(frame.widget, [...(out.get(frame.widget) ?? []), ...findings]);
   return out;
 }
+
+/** What a widget's list row counts, for its dot, its note marker and its tooltip. */
+export interface StatusCounts {
+  /** The widget's frames have been checked: until then there is no clean to show. */
+  checked: boolean;
+  /** Unaccepted issues at checked sizes: what makes the dot red. */
+  issues: number;
+  /** Theme flags and the looks kinds: amber. */
+  flags: number;
+  /** Open notes: the note marker. */
+  notes: number;
+  /** Accepted findings: in the tooltip, never in the dot. */
+  accepted: number;
+}
+
+/**
+ * A row's counts from what its checked frames found and its notes: issues are the errors still open, flags the warnings. `undefined` for
+ * a widget not checked yet. Accepted is 0 until the engine's grouped findings carry it.
+ */
+export function countsOf(found: readonly Finding[] | undefined, notes: WidgetNotes | undefined): StatusCounts | undefined {
+  const open = (found ?? []).filter((f) => f.status !== "fixed" && f.kind !== "note");
+  const openNotes = Object.entries(notes ?? {}).filter(([key, n]) => !isAcceptKey(key) && noteStatus(n) === "open").length;
+  if (!found && !openNotes) return undefined;
+  return { checked: !!found, issues: open.filter((f) => f.severity === "error").length, flags: open.filter((f) => f.severity === "warn").length, notes: openNotes, accepted: 0 };
+}
+
+/** The dot: red for an unaccepted issue, amber for a flag, green when checked clean; a note is the marker beside it, not a dot. */
+export const dotOf = (c: StatusCounts | undefined): ListStatus => (!c?.checked ? "unchecked" : c.issues ? "error" : c.flags ? "warn" : "ok");
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** The tooltip and the accessible name of a row's dot: "2 issues · 1 flag · 2 open notes · 1 accepted". */
+export function countsText(c: StatusCounts | undefined): string {
+  if (!c) return "not checked yet";
+  const parts = [c.issues && plural(c.issues, "issue"), c.flags && plural(c.flags, "flag"), c.notes && `${plural(c.notes, "open note")}`, c.accepted && `${c.accepted} accepted`].filter(Boolean);
+  return parts.length ? parts.join(" · ") : c.checked ? "checked clean" : "not checked yet";
+}
+
+/** How the list is ordered: by category as the catalog has it, or the widgets with the most findings first (issues, then flags, then notes). */
+export type ListSort = "category" | "findings";
+
+export const findingsWeight = (c: StatusCounts | undefined): number => (c ? c.issues * 10_000 + c.flags * 100 + c.notes : -1);
+
+/** The sections as `sort` orders them: as given, or one untitled section of every widget, most findings first (ties by title). */
+export function sortSections<M extends { id: string; title: string }>(sections: readonly { id: string; category: string; mods: M[] }[], sort: ListSort, counts: (id: string) => StatusCounts | undefined): { id: string; category: string; mods: M[] }[] {
+  if (sort === "category") return [...sections];
+  return [{ id: "", category: "", mods: sections.flatMap((s) => s.mods).sort((a, b) => findingsWeight(counts(b.id)) - findingsWeight(counts(a.id)) || a.title.localeCompare(b.title)) }];
+}

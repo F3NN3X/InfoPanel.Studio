@@ -665,6 +665,7 @@
         "tests/e2e/streaming-widgets-fit.spec.ts",
         "tests/e2e/layout-variants-fit.spec.ts",
         "tests/e2e/qa-page.spec.ts",
+        "tests/e2e/qa-design.spec.ts",
         "tests/e2e/qa-notes.spec.ts",
         "tests/e2e/qa-claude.spec.ts",
         "tests/e2e/qa-surfaces.spec.ts",

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Frame } from "@/qa/engine";
 import { cn } from "@/lib/utils";
+import { MarkupOverlay } from "./MarkupOverlay";
 import { SEVERITY_DOT, worst, type StageView } from "./tone";
 
 interface FrameCellProps {
@@ -24,6 +25,7 @@ export function FrameCell({ frame, label, view, children, handle }: FrameCellPro
     <figure data-qa2-frame={frame.key} data-qa2-checked={view.checked(frame) ? "" : undefined} data-qa2-selected={selected ? "" : undefined} className="m-0 flex scroll-m-6 flex-col gap-1.5">
       <div className="relative w-fit cursor-pointer" onClick={() => view.onSelect(frame.key)}>
         {children}
+        {view.markup && <MarkupOverlay frameKey={frame.key} markup={view.markup} />}
         <div aria-hidden className={cn("pointer-events-none absolute -inset-1.5 rounded-ui-md", selected ? "outline-2 outline-ui-accent" : "outline-1 outline-white/10")} style={{ outlineStyle: "solid" }} />
         {tone && (
           <span aria-hidden className={cn("pointer-events-none absolute -right-2.5 -top-2.5 z-20 grid h-4.5 min-w-4.5 place-items-center rounded-full px-1 font-ui-mono text-nano font-semibold text-white", SEVERITY_DOT[tone])}>

@@ -8,6 +8,9 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ### Changed
 
+- **Widget QA has one Copy button.** For contributors. **Copy for Claude** and **Copy all** are one **Copy** with a menu (This
+  widget, the default, or Everything); the widget list marks open notes beside its dot and can sort by most findings first. The
+  redesign's other target states are drawn at `?qa&design=<scene>` on fixture data, for review.
 - **Widgets adapt better to a one-line zone.** System Overview, Clock, Radial Clock Stack, KPI Tiles and Vitals now show the
   readings that fit a one-row zone, measured, and keep a warning or critical one; a tui card in a one-row zone hides its title where the
   widget already names itself.

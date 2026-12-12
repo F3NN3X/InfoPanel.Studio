@@ -3,6 +3,7 @@ import type { ModuleSettings } from "@/modules/types";
 import { SEVERITIES, type Finding, type Frame, type QaData, type Severity } from "@/qa/engine";
 import type { ListStatus } from "./filters";
 import type { OnBox } from "./FrameBox";
+import type { MarkupView } from "./MarkupOverlay";
 
 /** A list dot's fill: an error red, a warning amber, a note the accent, read before it settled an amber ring, clean green, not checked an empty ring. */
 export const STATUS_DOT: Readonly<Record<ListStatus, string>> = {
@@ -45,6 +46,8 @@ export interface StageView {
   /** The selected frame's key; "": none. */
   selected: string;
   onSelect: (key: string) => void;
+  /** A note's box drawn on a frame, and drawing one (4.2); unset: none. */
+  markup?: MarkupView;
 }
 
 /** A frame's label: its span and its px on the Panel. */

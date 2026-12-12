@@ -1,0 +1,50 @@
+import { useState } from "react";
+import { Check, ChevronDown, Copy } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Menu } from "@/components/ui/menu";
+import { cn } from "@/lib/utils";
+
+interface CopyMenuProps {
+  /** What this widget (or page) shows, as text for Claude: the click's default. */
+  onCopyWidget: () => Promise<boolean>;
+  /** Everything the page holds (Check all's results and the notes), by widget. */
+  onCopyAll: () => Promise<boolean>;
+  /** The menu starts open (a design scene). */
+  openOnStart?: boolean;
+}
+
+/**
+ * The one Copy button (it folds Copy for Claude and Copy all): a click copies "This widget", the default; the arrow opens "This widget"
+ * and "Everything". The button says Copied or Copy failed for a moment after either.
+ */
+export function CopyMenu({ onCopyWidget, onCopyAll, openOnStart }: CopyMenuProps) {
+  const [copied, setCopied] = useState<boolean>();
+  const run = (copy: () => Promise<boolean>) =>
+    void copy().then((ok) => {
+      setCopied(ok);
+      setTimeout(() => setCopied(undefined), 1500);
+    });
+  const item = "flex-col items-start justify-center gap-0 h-auto py-1.5";
+  return (
+    <span className="inline-flex" role="group" aria-label="Copy">
+      <Button small data-qa2-copy="" title="Copy what this widget shows as text for Claude" icon={copied === undefined ? <Copy /> : copied ? <Check /> : <Copy />} className="rounded-r-none border-r-0" onClick={() => run(onCopyWidget)}>
+        {copied === undefined ? "Copy" : copied ? "Copied" : "Copy failed"}
+      </Button>
+      <Menu.Root defaultOpen={openOnStart}>
+        <Menu.Trigger aria-label="Copy options" title="Copy options: this widget or everything" data-qa2-copy-menu="" className={cn("inline-flex h-7 w-7 items-center justify-center rounded-l-none rounded-r-ui-sm border border-ui-strong bg-ui-raised text-ui-2 hover:border-ui-hover-edge hover:text-ui-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent data-popup-open:bg-ui-active")}>
+          <ChevronDown aria-hidden className="h-3.5 w-3.5" />
+        </Menu.Trigger>
+        <Menu.Content align="end" className="min-w-64">
+          <Menu.Item data-qa2-copy-widget="" className={item} onClick={() => run(onCopyWidget)}>
+            <span className="text-ui-1">This widget</span>
+            <span className="text-micro text-ui-3">What is shown now. The default.</span>
+          </Menu.Item>
+          <Menu.Item data-qa2-copy-all="" className={item} onClick={() => run(onCopyAll)}>
+            <span className="text-ui-1">Everything</span>
+            <span className="text-micro text-ui-3">Every finding and note the page holds, by widget.</span>
+          </Menu.Item>
+        </Menu.Content>
+      </Menu.Root>
+    </span>
+  );
+}

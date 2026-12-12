@@ -8,7 +8,7 @@ import type { NotesStoreKind } from "@/qa/data/notes-store";
 import type { NoteRow, NoteTarget } from "./note-targets";
 
 /** A note's action: the chrome's small raised button. */
-const ACTION = "inline-flex h-6 disabled:opacity-50 disabled:pointer-events-none items-center whitespace-nowrap rounded-ui-md border border-ui-strong bg-ui-raised px-2 text-micro text-ui-2 hover:border-ui-hover-edge hover:text-ui-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent";
+export const ACTION = "inline-flex h-6 disabled:opacity-50 disabled:pointer-events-none items-center whitespace-nowrap rounded-ui-md border border-ui-strong bg-ui-raised px-2 text-micro text-ui-2 hover:border-ui-hover-edge hover:text-ui-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent";
 
 /** What each action says: a store writes; read-only copies the JSON to paste into `notes.json`. */
 export const noteLabels = (readOnly: boolean) =>
@@ -21,10 +21,12 @@ interface ComposerProps {
   readOnly: boolean;
   onSave: (text: string) => void;
   onCancel: () => void;
+  /** Mark up the frame (4.2): a box dragged on it. Unset: the note has no markup. */
+  box?: { has: boolean; drawing: boolean; onToggle: () => void; onClear: () => void };
 }
 
 /** A note being written or edited: Ctrl+Enter saves, Esc cancels. */
-export function NoteComposer({ target, initial, readOnly, onSave, onCancel }: ComposerProps) {
+export function NoteComposer({ target, initial, readOnly, onSave, onCancel, box }: ComposerProps) {
   const [draft, setDraft] = useState(initial);
   const save = () => draft.trim() && onSave(draft);
   return (
@@ -44,9 +46,22 @@ export function NoteComposer({ target, initial, readOnly, onSave, onCancel }: Co
           e.preventDefault();
           e.stopPropagation();
         }}
-        className={cn(FIELD_BOX, "h-auto w-full resize-y px-2 py-1 text-caption")}
+        className={cn(FIELD_BOX, "h-auto w-full resize-y px-2 py-1 text-caption placeholder:text-ui-3")}
       />
       <span className="flex items-center justify-end gap-1.5">
+        {box && (
+          <>
+            <button type="button" data-qa2-markup-draw-toggle="" aria-pressed={box.drawing} className={cn(ACTION, box.drawing && "border-ui-accent bg-ui-active text-ui-1")} title="Drag a box on the frame to show where; with the box focused, arrows move it and Shift+arrows resize it" onClick={box.onToggle}>
+              {box.drawing ? "Done drawing" : box.has ? "Redraw box" : "Draw a box"}
+            </button>
+            {box.has && (
+              <button type="button" data-qa2-markup-clear="" className={ACTION} onClick={box.onClear}>
+                Remove box
+              </button>
+            )}
+            <span className="flex-1" />
+          </>
+        )}
         <Button small variant="ghost" onClick={onCancel}>
           Cancel
         </Button>

@@ -38,7 +38,7 @@ export function applyPatch(prev: QaUrl, patch: Partial<QaUrl>): QaUrl {
 }
 
 /**
- * The test levers (`module=a,b` (it lists only those: the "App surfaces" entry, and Check all of it, only when named, though the Surfaces canvas opens regardless), `settings=<json>`, `surface=<name>`, `below=1`): what the specs and tools pin a run with, read once as
+ * The test levers (`module=a,b` (it lists only those: the "App surfaces" entry, and Check all of it, only when named, though the Surfaces canvas opens regardless), `settings=<json>`, `surface=<name>`, `below=1`, `design=<scene>`: what the specs and tools pin a run with, read once as
  * the page loads and kept as written on every change of state; the page's controls never change them.
  */
 export interface QaLevers {
@@ -50,7 +50,7 @@ export interface QaLevers {
   below: boolean;
 }
 
-export const LEVER_KEYS = ["module", "settings", "surface", "below"] as const;
+export const LEVER_KEYS = ["module", "settings", "surface", "below", "design"] as const;
 
 const isObject = (v: unknown): v is ModuleSettings => !!v && typeof v === "object" && !Array.isArray(v);
 

@@ -73,13 +73,12 @@ test("Check all on a search checks the listed widgets, and each one's own findin
     own += Number(await page.locator("[data-qa2-count]").getAttribute("data-qa2-count"));
   }
   expect(own).toBe(held.length);
-  // Copy all: shown once the page holds more than the widget on the stage, a section for each widget with findings
-  const shown = Number(await page.locator("[data-qa2-count]").getAttribute("data-qa2-count"));
+  // Everything (the Copy menu's second item, which folds Copy all in): a section for each widget with findings
   const copyAll = page.locator("[data-qa2-copy-all]");
-  if (held.length <= shown) return void (await expect(copyAll).toHaveCount(0));
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.locator("[data-qa2-copy-menu]").click();
   await copyAll.click();
-  await expect(copyAll).toHaveText("Copied");
+  await expect(page.locator("[data-qa2-copy]")).toHaveText("Copied");
   const text = await page.evaluate(() => navigator.clipboard.readText());
   const widgets = new Set((await page.evaluate(() => window.__qa2!.findings({ detail: true }))).map((f) => f.widget));
   for (const w of widgets) expect(text).toContain(`## ${w} · `);
