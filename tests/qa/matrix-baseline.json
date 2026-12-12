@@ -9,15 +9,6 @@
     "Achievements": {
       "truncated": 1
     },
-    "AppSurfaces": {
-      "tiny": 2
-    },
-    "AudioMeter": {
-      "tiny": 1
-    },
-    "CodingAgents": {
-      "tiny": 9
-    },
     "Countdown": {
       "truncated": 2
     },
@@ -26,9 +17,6 @@
     },
     "DiskIO": {
       "truncated": 1
-    },
-    "Fans": {
-      "tiny": 1
     },
     "FpsMonitor": {
       "truncated": 1
@@ -58,9 +46,6 @@
     "SteamLibrary": {
       "truncated": 2
     },
-    "SteamNews": {
-      "tiny": 4
-    },
     "StorageHealth": {
       "truncated": 1
     },
@@ -78,9 +63,6 @@
     }
   },
   "1024x600/12x6": {
-    "AppSurfaces": {
-      "tiny": 2
-    },
     "AudioButton": {
       "wasted": 1
     },
@@ -88,7 +70,6 @@
       "wasted": 1
     },
     "AudioMeter": {
-      "tiny": 2,
       "truncated": 4
     },
     "Bluetooth": {
@@ -97,17 +78,8 @@
     "Clock": {
       "wasted": 1
     },
-    "CodingAgents": {
-      "tiny": 1
-    },
     "CustomGauge": {
       "truncated": 1
-    },
-    "DeviceBatteries": {
-      "tiny": 1
-    },
-    "Fans": {
-      "tiny": 2
     },
     "FpsMonitor": {
       "clipped": 1,
@@ -118,9 +90,6 @@
     },
     "Keys": {
       "truncated": 8
-    },
-    "KpiTiles": {
-      "tiny": 1
     },
     "MenuBar": {
       "clipped": 1
@@ -143,9 +112,6 @@
     "SteamLibrary": {
       "wasted": 1
     },
-    "SteamNews": {
-      "tiny": 1
-    },
     "SystemOverview": {
       "clipped": 1,
       "tiny": 6
@@ -165,9 +131,6 @@
     "Achievements": {
       "tiny": 2
     },
-    "AppSurfaces": {
-      "tiny": 2
-    },
     "AudioButton": {
       "wasted": 1
     },
@@ -182,19 +145,14 @@
       "wasted": 1
     },
     "CodingAgents": {
-      "tiny": 1,
       "truncated": 2
     },
     "Countdown": {
       "clipped": 1
     },
     "DeviceBatteries": {
-      "tiny": 1,
       "truncated": 2,
       "wasted": 1
-    },
-    "Fans": {
-      "tiny": 2
     },
     "FpsMonitor": {
       "clipped": 1
@@ -240,7 +198,6 @@
       "wasted": 1
     },
     "SteamNews": {
-      "tiny": 1,
       "wasted": 1
     },
     "StorageHealth": {
@@ -271,9 +228,6 @@
     }
   },
   "1408x936/12x8/8,0": {
-    "AppSurfaces": {
-      "tiny": 2
-    },
     "AudioButton": {
       "wasted": 1
     },
@@ -285,9 +239,6 @@
     },
     "Clock": {
       "wasted": 1
-    },
-    "CodingAgents": {
-      "tiny": 1
     },
     "Countdown": {
       "wasted": 2
@@ -310,9 +261,6 @@
     },
     "SensorValue": {
       "wasted": 1
-    },
-    "SteamNews": {
-      "tiny": 1
     },
     "SystemOverview": {
       "tiny": 6

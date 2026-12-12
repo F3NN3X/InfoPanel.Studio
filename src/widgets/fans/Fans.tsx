@@ -33,7 +33,7 @@ export default function Fans(p: FansProps) {
       title={p.title ?? "Fans"}
       icon="mode_fan"
       studio={{ label: "Fans", value: avg, unit: "RPM", rows: fans.map((f) => ({ n: f.label, v: f.rpm > 0 ? `${fmt(f.rpm)} RPM` : "Off", pct: (f.rpm / max) * 100 })) }}
-      compact={{ label: "Fans", value: avg, unit: "RPM", sub: `${fans.filter((f) => f.rpm > 0).length} spinning`, pct: (avg / max) * 100, icon: "mode_fan" }}
+      compact={{ label: "Fans", value: avg, unit: "rpm", sub: `${fans.filter((f) => f.rpm > 0).length} spinning`, pct: (avg / max) * 100, icon: "mode_fan" }}
     >
       {({ size, w, h, outerW, outerH }) => {
         // Tiles while each gets ~64px of width and ~80px of height; otherwise one line per fan, as many as fit.
