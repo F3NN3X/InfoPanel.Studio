@@ -119,8 +119,8 @@ and the proof return the frames they have and say why each of the others was lef
 
 Pictures of what the page shows leave the machine: with data `live`, or with web-page widgets, a picture can hold your calendar, your
 agent sessions or a signed-in page. `qa_shot` hands it to Claude as image content, and a proof's pictures stay in the data folder until
-they are removed as above. A window the app opens for Claude starts on the page's own data; switch it to fixtures or stress to keep live
-content out of the pictures.
+they are removed as above. The page, and a window the app opens for Claude, start on fixtures data: live content is in a picture only after `data=live`
+is chosen, by you or by Claude's `qa_open`.
 
 ## Looks reads and the size matrix
 
