@@ -22,7 +22,7 @@ const GONE = {
   wdata: "per-widget data is cut: use --data",
 };
 const VALUED = new Set(["module", "spans", "look", "data", "settings", "surface", "panel", "cell", "gap", "focus", "free", "screen", "page", "size", "cells", "spacing", "frame", "url", "shots", "shots-all", "fail-on", "out", ...Object.keys(SETTING_FLAGS), ...Object.keys(GONE)]);
-const FLAGS = new Set(["md", "all", "notes", "help", "vite", "matrix", "cut"]);
+const FLAGS = new Set(["md", "all", "notes", "help", "vite", "matrix", "cut", "classic"]);
 /** The four looks reads (`src/qa/engine/looks.ts`): warnings the page's list does not show yet; the report reads them on every frame drawn. */
 const LOOKS = ["truncated", "tiny", "wasted", "stacked"];
 const FAIL_ON = { issues: "withIssues", flags: "withFlags", empty: "withEmpty", notes: "openNotes", unsettled: "unsettled" };
@@ -32,7 +32,8 @@ const NOTE_KINDS = new Set(["open", "fixed", "all"]);
 const USAGE = `usage: node tools/qa/report.mjs [page flags] [output flags]   (npm run qa:report -- …)
 page flags (the URL of ?qa, src/qa/page/api.ts):
   --module a,b          only those widgets (without it: every widget, and the app's surfaces); each widget's views too
-  --spans 2x1,4x2       other spans (default: the page's 1x1,2x1,3x1,1x2,2x2,4x2)
+  --spans 2x1,4x2       other spans (default: the sizes that suit the panel's cells, from px targets per shape and the widget's default)
+  --classic             the old fixed spans 1x1,2x1,3x1,1x2,2x2,4x2 (the page's "Classic sizes")
   --panel 1920x550/12x12[/4,4]   the Panel the frames are drawn on: a span's px is its cells' (default: 110 px cells, gap 8)
   --cell 150 --gap 8    square cells of that many px and that gap (a Panel of 12x8 of them, no padding; --gap alone: 110 px cells)
   --look id[/variant]   wear a Look as a screen does (tui; an installed theme package: theme.f3nn3x.cyberspec/crimson)
@@ -48,7 +49,7 @@ page flags (the URL of ?qa, src/qa/page/api.ts):
   gone with the old page (refused): --fx, --script, --theme (page palettes), --q, --ws, --wdata; and its layouts rows and
                         galleries
   --matrix              sweep every widget (and its views) over four panels (1920x550/12x12/4,4, 1024x600/12x6, 600x1024/6x12 and the
-                        default 110 px cells) at the page's spans, and count the overflow kinds and the four looks reads per panel,
+                        default 110 px cells) at the sizes that suit each panel, and count the overflow kinds and the four looks reads per panel,
                         widget and kind; fails (1) when a count is above tests/qa/matrix-baseline.json (npm run qa:matrix, ~20 min).
                         A count below it prints a hint to re-cut. With --cut: write the baseline from this run instead.
                         Takes no page flag but --url, --vite and --out
@@ -99,7 +100,7 @@ if (args.cut && !args.matrix) {
   process.exit(2);
 }
 if (args.matrix) {
-  const bad = ["module", "spans", "panel", "cell", "gap", "look", "variant", "data", "settings", "surface", "focus", "free", "screen", "page", "size", "cells", "spacing", "frame", "shots", "shots-all", ...Object.keys(SETTING_FLAGS)].filter((k) => args[k] !== undefined);
+  const bad = ["module", "spans", "classic", "panel", "cell", "gap", "look", "variant", "data", "settings", "surface", "focus", "free", "screen", "page", "size", "cells", "spacing", "frame", "shots", "shots-all", ...Object.keys(SETTING_FLAGS)].filter((k) => args[k] !== undefined);
   if (bad.length) {
     console.error(`report: --matrix sweeps the whole set on its own panels: no --${bad.join(", --")}`);
     process.exit(2);
@@ -124,6 +125,7 @@ const params = {
   ...(panel ? { panel } : {}),
   ...(args.module ? { module: args.module } : {}),
   ...(args.spans ? { spans: args.spans } : {}),
+  ...(args.classic ? { sizes: "classic" } : {}),
   ...(look ? { look } : {}),
   ...(variant ? { variant } : {}),
   ...(args.data ? { data: args.data } : {}),

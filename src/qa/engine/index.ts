@@ -7,7 +7,7 @@
 export { cellPx, DEFAULT_PANEL, formatPanel, MIN_CELL_PX, PANEL_PRESETS, panelOf, parseCells, parsePanel, parseSize, parseSpacing, presetPanel, samePanel, type Panel, type PanelPreset } from "./panel";
 
 /** Frames: what a canvas (sizes, screen, free, surfaces) draws, each with a stable key, span, px and whether it is under its minimum. */
-export { CANVASES, DEFAULT_SPANS, parseFree, parseSpans, planFrames, planFree, planScreen, planSizes, planSurfaces, spanOf, spanSize, type Canvas, type Frame, type Plan, type PlanInput, type WidgetRef } from "./frames";
+export { CANVASES, DEFAULT_SPANS, parseFree, parseSpans, fitOf, MIN_LINE_PX, planFrames, planFree, planScreen, planSizes, planSizesBy, planSizesFor, planSurfaces, SIZE_TARGETS, spanOf, spanSize, type Canvas, type Fit, type Frame, type Plan, type PlanInput, type ScreenSize, type SizesRule, type WidgetRef } from "./frames";
 
 /** Surfaces: the app's own surfaces the surfaces canvas draws. */
 export { SURFACES, SURFACES_ID, type Surface } from "./surfaces";

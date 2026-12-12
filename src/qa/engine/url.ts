@@ -1,8 +1,8 @@
 /**
- * The `?qa` URL: `?qa&w=<widget>&canvas=sizes|screen|free|surfaces&panel=<w>x<h>/<cols>x<rows>&look=&variant=&data=&layout=&page=&spans=&free=&sel=`.
+ * The `?qa` URL: `?qa&w=<widget>&canvas=sizes|screen|free|surfaces&panel=<w>x<h>/<cols>x<rows>&look=&variant=&data=&layout=&page=&spans=&sizes=classic&free=&sel=`.
  * Params at their default are left out, and `parseQaUrl(formatQaUrl(u))` is `u`.
  */
-import { CANVASES, DEFAULT_SPANS, parseFree, parseSpans, type Canvas } from "./frames";
+import { CANVASES, parseFree, parseSpans, type Canvas } from "./frames";
 import { formatPanel, parsePanel, type Panel } from "./panel";
 import { pageNumber } from "./screens";
 import { SURFACES_ID } from "./surfaces";
@@ -25,15 +25,17 @@ export interface QaUrl {
   layout: string;
   /** Screen: the page, 1-based. */
   page: number;
-  /** Sizes: the spans drawn. */
+  /** Sizes: the spans drawn; none: the sizes that suit the panel (`planSizesFor`). */
   spans: [number, number][];
+  /** Sizes: the old fixed list (`DEFAULT_SPANS`) in place of the panel's own. */
+  classic: boolean;
   /** Free: the size in px. */
   free?: [number, number];
   /** The selected finding or frame (an id or a frame key); "": none. */
   sel: string;
 }
 
-export const DEFAULT_QA_URL: QaUrl = { w: "", canvas: "sizes", look: "", variant: "", data: "fixtures", layout: "", page: 1, spans: parseSpans(DEFAULT_SPANS), sel: "" };
+export const DEFAULT_QA_URL: QaUrl = { w: "", canvas: "sizes", look: "", variant: "", data: "fixtures", layout: "", page: 1, spans: [], classic: false, sel: "" };
 
 const spansText = (spans: readonly [number, number][]) => spans.map(([c, r]) => `${c}x${r}`).join(",");
 
@@ -55,7 +57,8 @@ export function parseQaUrl(search: string): QaUrl {
     data: QA_DATA.find((d) => d === q.get("data")) ?? DEFAULT_QA_URL.data,
     layout: text("layout"),
     page: pageNumber(text("page")),
-    spans: spans.length ? spans : DEFAULT_QA_URL.spans.map(([c, r]): [number, number] => [c, r]),
+    spans,
+    classic: q.get("sizes") === "classic",
     ...(free ? { free } : {}),
     sel: text("sel"),
   };
@@ -73,7 +76,8 @@ export function formatQaUrl(u: QaUrl): string {
   if (u.data !== DEFAULT_QA_URL.data) add("data", u.data);
   if (u.layout) add("layout", u.layout);
   if (u.page !== 1) add("page", u.page);
-  if (spansText(u.spans) !== spansText(DEFAULT_QA_URL.spans)) add("spans", spansText(u.spans));
+  if (u.spans.length) add("spans", spansText(u.spans));
+  if (u.classic) add("sizes", "classic");
   if (u.free) add("free", `${u.free[0]}x${u.free[1]}`);
   if (u.sel) add("sel", u.sel);
   return `?${parts.join("&")}`;

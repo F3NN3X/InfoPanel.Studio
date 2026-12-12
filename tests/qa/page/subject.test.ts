@@ -11,8 +11,8 @@ const catalog = [SURFACES_MODULE, clock, cpu];
 
 describe("qa page subject", () => {
   it("draws a widget at its sizes and the app's surfaces once", () => {
-    expect(framesFor(clock, DEFAULT_PANEL, [[1, 1], [2, 1]]).map((f) => f.key)).toEqual(["Clock@1x1", "Clock@2x1"]);
-    const surfaces = framesFor(SURFACES_MODULE, DEFAULT_PANEL, [[1, 1], [2, 1]]);
+    expect(framesFor(clock, DEFAULT_PANEL, { spans: [[1, 1], [2, 1]] }).map((f) => f.key)).toEqual(["Clock@1x1", "Clock@2x1"]);
+    const surfaces = framesFor(SURFACES_MODULE, DEFAULT_PANEL, { spans: [[1, 1], [2, 1]] });
     expect(surfaces).toHaveLength(SURFACES.length);
     expect(surfaces.every((f) => f.widget === "AppSurfaces")).toBe(true);
   });

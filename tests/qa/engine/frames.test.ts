@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fixtureSensors } from "@/widgets/__fixtures__";
-import { DEFAULT_SPANS, parseFree, parseSpans, planFrames, planSurfaces, spanOf, spanSize } from "@/qa/engine/frames";
+import { DEFAULT_SPANS, fitOf, parseFree, parseSpans, planFrames, planSizesFor, planSurfaces, spanOf, spanSize } from "@/qa/engine/frames";
 import { cellPx, DEFAULT_PANEL, panelOf, type Panel } from "@/qa/engine/panel";
 import { buildScreen } from "@/qa/engine/screens";
 import { SURFACES } from "@/qa/engine/surfaces";
@@ -16,8 +16,8 @@ const myDefaultPanel = async (): Promise<Panel> => {
 };
 
 describe("qa engine frame planner: sizes", () => {
-  it("plans a widget at each default span, keyed <widget>@<span>, sized from the panel's cell", async () => {
-    const { frames } = await planFrames({ canvas: "sizes", widget: cpu, panel: DEFAULT_PANEL });
+  it("plans a widget at the classic spans, keyed <widget>@<span>, sized from the panel's cell", async () => {
+    const { frames } = await planFrames({ canvas: "sizes", widget: cpu, panel: DEFAULT_PANEL, classic: true });
     expect(frames.map((f) => f.key)).toEqual(parseSpans(DEFAULT_SPANS).map(([c, r]) => `CpuMonitor@${c}x${r}`));
     const two = frames.find((f) => f.key === "CpuMonitor@2x1")!;
     const cell = cellPx(DEFAULT_PANEL);
@@ -54,6 +54,56 @@ describe("qa engine frame planner: sizes", () => {
     const { frames } = await planFrames({ canvas: "sizes", widget: cpu, panel, spans: [[2, 2]] });
     const cell = cellPx(panel);
     expect(frames[0].px).toEqual({ w: spanSize(2, cell.w, panel.gap), h: spanSize(2, cell.h, panel.gap) });
+  });
+});
+
+describe("qa engine frame planner: sizes that follow the panel", () => {
+  it("judges a frame against the full and the one-line minimum in px", () => {
+    // 2x1 on the 110 px grid: 228 x 110
+    expect(fitOf(cpu, { w: 228, h: 110 })).toBe("full");
+    expect(fitOf(cpu, { w: 400, h: 200 })).toBe("full");
+    // a strip under 56 px tall, as wide as the minimum: one line
+    expect(fitOf(cpu, { w: 315, h: 42 })).toBe("one-line");
+    // too narrow for the minimum, too short for a line, or tall enough to be a card but under the minimum
+    expect(fitOf(cpu, { w: 156, h: 42 })).toBe("below");
+    expect(fitOf(cpu, { w: 315, h: 20 })).toBe("below");
+    expect(fitOf(cpu, { w: 315, h: 80 })).toBe("below");
+    // no minimum: one cell
+    expect(fitOf(undefined, { w: 110, h: 110 })).toBe("full");
+  });
+
+  it("picks distinct spans from the cell shape of 156x42 cells, not 1x1 and 2x1 as one 1x3", async () => {
+    const panel = await myDefaultPanel();
+    const frames = planSizesFor({ id: "Clock", defaultSize: [2, 2] }, panel);
+    const spans = frames.map((f) => `${f.span.cols}x${f.span.rows}`);
+    expect(new Set(spans).size).toBe(spans.length);
+    expect(spans.length).toBeGreaterThanOrEqual(4);
+    // smallest first, and the targets include a strip one cell tall (42 px) and a roomy box
+    const area = frames.map((f) => f.px.w * f.px.h);
+    expect(area).toEqual([...area].sort((a, b) => a - b));
+    expect(frames[0].px.h).toBeLessThan(56);
+    expect(frames.every((f) => !f.below)).toBe(true);
+  });
+
+  it("drops a target under the minimum but keeps the default and an owner's size greyed", () => {
+    const wide = { id: "Wide", minCols: 4, minRows: 2, defaultSize: [4, 2] as [number, number] };
+    const frames = planSizesFor(wide, DEFAULT_PANEL, [{ screen: "Desk", panel: DEFAULT_PANEL, cols: 1, rows: 1 }]);
+    const small = frames.find((f) => f.key === "Wide@1x1")!;
+    expect(small).toMatchObject({ below: true, onScreen: "Desk" });
+    expect(frames.filter((f) => f.below).map((f) => f.key)).toEqual(["Wide@1x1"]);
+    expect(frames.some((f) => !f.below && f.span.cols >= 4)).toBe(true);
+  });
+
+  it("marks an owner's size that is also a target once, and projects it through the screen's px", () => {
+    const desk = { ...DEFAULT_PANEL, width: 2048, height: 1200, gap: 12 };
+    const frames = planSizesFor({ id: "Clock", defaultSize: [2, 2] }, DEFAULT_PANEL, [{ screen: "Desk", panel: desk, cols: 3, rows: 2 }]);
+    expect(new Set(frames.map((f) => f.key)).size).toBe(frames.length);
+    expect(frames.filter((f) => f.onScreen === "Desk")).toHaveLength(1);
+  });
+
+  it("keeps an explicit span list exact and in whole cells", async () => {
+    const { frames } = await planFrames({ canvas: "sizes", widget: cpu, panel: DEFAULT_PANEL, spans: [[2, 1], [1, 1]] });
+    expect(frames.map((f) => [f.key, f.below])).toEqual([["CpuMonitor@2x1", false], ["CpuMonitor@1x1", true]]);
   });
 });
 

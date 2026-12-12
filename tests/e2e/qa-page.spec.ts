@@ -9,6 +9,8 @@ import { expect, test } from "./fixtures";
 // debug mode only (ips-server's gate), so this runs on its own scratch server with DASHBOARD_DEBUG=1.
 
 const MY_DEFAULT = "1920x550/12x12/4,4";
+// the spans the first Sizes list was pinned on; the page now picks sizes from the panel (the planner's tests cover that rule)
+const CLASSIC = "1x1,2x1,3x1,1x2,2x2,4x2";
 // a known finding on MyDefault page 1 (tests/e2e/qa-screen.spec.ts allowlists it): the track row is cut at 475x87
 const NOW_PLAYING = "NowPlaying@zone:NowPlaying-mv6n6z2q-368";
 
@@ -30,7 +32,7 @@ const state = (page: Page) => page.evaluate(() => window.__qa2!.state());
 const box = (page: Page, key: string) => page.locator(`[data-qa2-frame="${key}"] [data-qa-mounted]`);
 
 test("opens with a widget, its Sizes frames at the Panel's real cell px", async ({ page }) => {
-  await open(page, `w=CodingAgents&panel=${MY_DEFAULT}`);
+  await open(page, `w=CodingAgents&spans=${CLASSIC}&panel=${MY_DEFAULT}`);
   await expect(page.locator('[data-qa2-widget="CodingAgents"]')).toHaveAttribute("aria-current", "true");
   await expect(page.locator("[data-qa2-frame]")).toHaveCount(6);
   const two = await box(page, "CodingAgents@2x1").boundingBox();
@@ -41,7 +43,7 @@ test("opens with a widget, its Sizes frames at the Panel's real cell px", async 
 });
 
 test("the owner's notes from notes.json show for CodingAgents", async ({ page }) => {
-  await open(page, `w=CodingAgents&panel=${MY_DEFAULT}`);
+  await open(page, `w=CodingAgents&spans=${CLASSIC}&panel=${MY_DEFAULT}`);
   const notes = page.locator("[data-qa2-finding]", { hasText: "Room for a sparkline of today's tokens" });
   await expect(notes).toHaveCount(2);
   await expect(page.locator('[data-qa2-chip="notes"]')).toHaveText("Notes 2");
@@ -124,7 +126,7 @@ test("Screen: a grid too small for the layout is refused, with the reason", asyn
 });
 
 test("keys: j/k step the widget list, 1/2/3 the canvas, ←/→ the frame, Esc clears it", async ({ page }) => {
-  await open(page, `w=CodingAgents&panel=${MY_DEFAULT}`);
+  await open(page, `w=CodingAgents&spans=${CLASSIC}&panel=${MY_DEFAULT}`);
   const ids = await page.locator("[data-qa2-widget]").evaluateAll((els) => els.map((el) => el.getAttribute("data-qa2-widget")));
   const at = ids.indexOf("CodingAgents");
   await page.keyboard.press("j");

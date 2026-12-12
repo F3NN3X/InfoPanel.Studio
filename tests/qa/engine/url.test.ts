@@ -19,11 +19,12 @@ describe("qa engine url", () => {
       layout: "my-default",
       page: 3,
       spans: [[2, 1], [4, 2]],
+      classic: true,
       free: [360, 228],
       sel: "overflow-0a1b2c3d",
     };
     const text = formatQaUrl(u);
-    expect(text).toBe("?qa&w=CpuMonitor&canvas=screen&panel=1920x550/12x12/4,2&look=theme.f3nn3x.cyberspec&variant=crimson&data=stress&layout=my-default&page=3&spans=2x1,4x2&free=360x228&sel=overflow-0a1b2c3d");
+    expect(text).toBe("?qa&w=CpuMonitor&canvas=screen&panel=1920x550/12x12/4,2&look=theme.f3nn3x.cyberspec&variant=crimson&data=stress&layout=my-default&page=3&spans=2x1,4x2&sizes=classic&free=360x228&sel=overflow-0a1b2c3d");
     expect(parseQaUrl(text)).toEqual(u);
     expect(formatQaUrl(parseQaUrl(text))).toBe(text);
   });
@@ -53,14 +54,16 @@ describe("qa engine url", () => {
   it("hands out its own copy of the default spans", () => {
     const u = parseQaUrl("?qa");
     u.spans.push([9, 9]);
-    u.spans[0][0] = 7;
     expect(parseQaUrl("?qa")).toEqual(DEFAULT_QA_URL);
     expect(formatQaUrl(parseQaUrl("?qa"))).toBe("?qa");
   });
 
-  it("reads no spans as the default spans, so an empty list does not round-trip", () => {
-    expect(formatQaUrl({ ...DEFAULT_QA_URL, spans: [] })).toBe("?qa&spans=");
-    expect(parseQaUrl("?qa&spans=").spans).toEqual(DEFAULT_QA_URL.spans);
+  it("reads no spans as the sizes that suit the panel, and sizes=classic as the old list", () => {
+    expect(parseQaUrl("?qa&spans=").spans).toEqual([]);
+    expect(parseQaUrl("?qa&spans=").classic).toBe(false);
+    expect(parseQaUrl("?qa&sizes=classic").classic).toBe(true);
+    expect(parseQaUrl("?qa&sizes=other").classic).toBe(false);
+    expect(formatQaUrl({ ...DEFAULT_QA_URL, classic: true })).toBe("?qa&sizes=classic");
   });
 
   it("leaves the cut overrides out", () => {

@@ -11,6 +11,8 @@ import { expect, test as base } from "./fixtures";
 // server keeps no notes shows the built ones read-only. Weather's MyDefault zone checks clean, so its dot shows the note.
 
 const MY_DEFAULT = "1920x550/12x12/4,4";
+// the spans these notes were written on; the page now picks sizes from the panel
+const CLASSIC = "1x1,2x1,3x1,1x2,2x2,4x2";
 // MyDefault's Weather zone, 3x5 at 475x224 px on MyDefault's own grid
 const WEATHER = "Weather@zone:Weather-mwkvbrjl-478";
 const AT = "MyDefault 1920x550 p1 · 475x224 px";
@@ -93,7 +95,7 @@ test("a note on a Screen zone: written with where it was seen, kept, listed, fix
 });
 
 test("Clear fixed asks first, and removes only the fixed notes", async ({ page, qa }) => {
-  await open(page, qa, `w=Clock&panel=${MY_DEFAULT}`);
+  await open(page, qa, `w=Clock&spans=${CLASSIC}&panel=${MY_DEFAULT}`);
   await page.locator('[data-qa2-frame="Clock@2x1"] [data-qa-mounted]').click();
   await writeNote(page, "2x1", "Done soon.");
   await page.locator('[data-qa2-frame="Clock@1x1"] [data-qa-mounted]').click();
@@ -122,7 +124,7 @@ test("Clear fixed asks first, and removes only the fixed notes", async ({ page, 
 });
 
 test("an imported notes file merges in at once, the imported text winning, and says what it did", async ({ page, qa }) => {
-  await open(page, qa, `w=Clock&panel=${MY_DEFAULT}`);
+  await open(page, qa, `w=Clock&spans=${CLASSIC}&panel=${MY_DEFAULT}`);
   await page.locator('[data-qa2-frame="Clock@2x1"] [data-qa-mounted]').click();
   await writeNote(page, "2x1", "Mine.");
   await page.locator("[data-qa2-menu]").click();
@@ -143,7 +145,7 @@ test("an imported notes file merges in at once, the imported text winning, and s
 test("a build whose server keeps no notes shows the built notes read-only, and an action copies its JSON", async ({ page, qa }) => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: qa.base });
   await page.route("**/api/qa/notes", (route) => route.fulfill({ status: 404, body: "" }));
-  await open(page, qa, `w=CodingAgents&panel=${MY_DEFAULT}`, "read-only");
+  await open(page, qa, `w=CodingAgents&spans=${CLASSIC}&panel=${MY_DEFAULT}`, "read-only");
   const built = card(page, "Room for a sparkline of today's tokens beside").first();
   await expect(built).toBeVisible();
   await expect(page.locator("[data-qa2-notes-problem]")).toHaveCount(0);
@@ -157,7 +159,7 @@ test("a build whose server keeps no notes shows the built notes read-only, and a
 
 test("a notes file broken by hand is said, not hidden: the page reads the built notes meanwhile", async ({ page, qa }) => {
   fs.writeFileSync(file(qa), '{ "bad id": {} }');
-  await open(page, qa, `w=CodingAgents&panel=${MY_DEFAULT}`, "read-only");
+  await open(page, qa, `w=CodingAgents&spans=${CLASSIC}&panel=${MY_DEFAULT}`, "read-only");
   await expect(page.locator("[data-qa2-notes-problem]")).toContainText("qa-notes.json is not a notes file now (bad id: not a widget id); fix it by hand first");
   // fixed by hand, the page takes the app's notes the next time it is focused
   fs.writeFileSync(file(qa), "{}\n");

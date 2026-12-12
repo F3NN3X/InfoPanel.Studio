@@ -9,7 +9,7 @@ import { WIDGET_FILES } from "@/qa/data/files.generated";
 import { editJson, loadNotes, notesStore, writeNote, type NotesWrite } from "@/qa/data/notes-store";
 import { namedUserModules, USER_CATEGORIES, useUserWidgets } from "@/qa/data/packages";
 import { sensorsOf } from "@/qa/data/sensors";
-import { cellPx, DEFAULT_PANEL, formatPanel, importEdits, lookFindings, noteAt, noteStatus, noteText, parseQaUrl, plainFinding, planFree, readLooks, planScreen, planSizes, planSurfaces, SCREEN_LAYOUTS, SURFACES_ID, summarize, type Finding, type Frame, type Mounted, type NotesFile, type Plan, type QaUrl, writtenNote } from "@/qa/engine";
+import { cellPx, DEFAULT_PANEL, formatPanel, importEdits, lookFindings, noteAt, noteStatus, noteText, parseQaUrl, plainFinding, planFree, readLooks, planScreen, planSizesBy, planSurfaces, SCREEN_LAYOUTS, SURFACES_ID, summarize, type Finding, type Frame, type Mounted, type NotesFile, type Plan, type QaUrl, writtenNote } from "@/qa/engine";
 import { notesJson, notesProblems } from "@/qa/engine/notes-file";
 import { adoptionOptions } from "@/qa/look/adoption";
 import { QaScreen, qaLookIds, registerQaPacks, useQaTheme, wornBackground } from "@/qa/look/theme";
@@ -35,7 +35,7 @@ import { Stage } from "./Stage";
 import { SurfacesCanvas } from "./SurfacesCanvas";
 import { createReadyGate, storeKey } from "./store";
 import type { StageView } from "./tone";
-import { subjectOf, framesFor } from "./subject";
+import { subjectOf, framesFor, sizeRuleOf } from "./subject";
 import { BUILD, usePageChecks } from "./use-checks";
 import { adoptionOf, framesOf, isDrawn, roundTripOf, viewsOf } from "./tools";
 import { useClaudeChannel } from "./use-claude";
@@ -148,7 +148,7 @@ export default function QaPage() {
   const mod = subjectOf(url.canvas, url.w, catalog, listed);
   const perWidget = useMemo(() => byWidget(checked.values()), [checked]);
   // the list's dots for what the cache already holds in this scope
-  useEffect(() => void (ready && panel && checks.seed(catalog.flatMap((m) => framesFor(m, panel, url.spans)))), [checks.store, ready, url.spans, catalog]);
+  useEffect(() => void (ready && panel && checks.seed(catalog.flatMap((m) => framesFor(m, panel, sizeRuleOf(url, screens, m.id))))), [checks.store, ready, url.spans, url.classic, screens, catalog]);
 
   const layout = url.layout || SCREEN_LAYOUTS[0].id;
   const live = url.data === "live";
@@ -167,7 +167,7 @@ export default function QaPage() {
     };
   }, [screenKey]);
   const free = url.free ?? (mod && panel && url.canvas !== "surfaces" ? defaultFree(mod, panel) : undefined);
-  const plan: Plan | undefined = !panel ? undefined : url.canvas === "screen" ? (built?.key === screenKey ? built.plan : undefined) : url.canvas === "free" ? { frames: mod && free ? [planFree(mod, panel, free)] : [] } : url.canvas === "surfaces" ? { frames: planSurfaces(panel) } : { frames: mod ? planSizes(mod, panel, url.spans) : [] };
+  const plan: Plan | undefined = !panel ? undefined : url.canvas === "screen" ? (built?.key === screenKey ? built.plan : undefined) : url.canvas === "free" ? { frames: mod && free ? [planFree(mod, panel, free)] : [] } : url.canvas === "surfaces" ? { frames: planSurfaces(panel) } : { frames: mod ? planSizesBy(mod, panel, sizeRuleOf(url, screens, mod.id)) : [] };
   const frames = plan?.frames ?? [];
 
   const notes = useMemo(() => scopeNotes(notesFile, frames, url.canvas === "screen" ? undefined : mod?.id), [notesFile, frames, url.canvas, mod]);
@@ -200,7 +200,7 @@ export default function QaPage() {
     try {
       await gate.wait(READY_MS);
       const n = now.current;
-      const frames = n.listed.flatMap((m) => framesFor(m, n.panel!, n.url.spans));
+      const frames = n.listed.flatMap((m) => framesFor(m, n.panel!, sizeRuleOf(n.url, n.screens, m.id)));
       allRun.current = { state: "running", total: frames.filter((f) => !f.below && !f.placeholder).length, scope: n.allScope };
       const complete = await n.checks.checkAll(frames, mount, onProgress);
       allRun.current = { ...allRun.current, state: complete ? "done" : "cancelled" };
@@ -213,7 +213,7 @@ export default function QaPage() {
   const toggleCheckAll = () => (checks.job ? checks.cancel() : void checkAll().catch(() => undefined));
   const layoutName = SCREEN_LAYOUTS.find((l) => l.id === layout)?.name ?? layout;
   const claudeContext = (): ClaudeContext => ({ scope: url.canvas === "screen" ? `${layoutName} page ${plan?.screen?.page ?? url.page}` : (mod?.id ?? ""), canvas: url.canvas, panel: panel ?? DEFAULT_PANEL, look: url.look, data: url.data, frames, findings, href: window.location.href, files: url.canvas === "screen" || !mod ? undefined : WIDGET_FILES[mod.id] });
-  const reproState = (): ReproState => ({ canvas: url.canvas, widget: mod?.id ?? "", layout, page: plan?.screen?.page ?? url.page, panel: panel ?? DEFAULT_PANEL, look: url.look, variant: url.variant, data: url.data, spans: url.spans, free: url.canvas === "free" ? free : undefined });
+  const reproState = (): ReproState => ({ canvas: url.canvas, widget: mod?.id ?? "", layout, page: plan?.screen?.page ?? url.page, panel: panel ?? DEFAULT_PANEL, look: url.look, variant: url.variant, data: url.data, spans: url.spans, classic: url.classic, free: url.canvas === "free" ? free : undefined });
   const copy = () => copyText(claudeText(claudeContext()));
   const heldNow = held();
   const copyAll = () =>
@@ -297,9 +297,9 @@ export default function QaPage() {
   };
 
   // the keys and `__qa2` read the page as it is now, not as it was when they were installed
-  const allScope = checkScope(scopeKey, url.spans, listed.map((m) => m.id));
-  const now = useRef({ url, panel, catalog, listed, mod, frames, plan, notes, selected, checks, adoption, set, held, checkAll, toggleCheckAll, noteKey, claudeContext, reproState, allScope });
-  now.current = { url, panel, catalog, listed, mod, frames, plan, notes, selected, checks, adoption, set, held, checkAll, toggleCheckAll, noteKey, claudeContext, reproState, allScope };
+  const allScope = checkScope(scopeKey, url.classic ? "classic" : url.spans, listed.map((m) => m.id));
+  const now = useRef({ url, panel, catalog, listed, mod, frames, plan, notes, selected, checks, adoption, set, held, checkAll, toggleCheckAll, noteKey, claudeContext, reproState, allScope, screens });
+  now.current = { url, panel, catalog, listed, mod, frames, plan, notes, selected, checks, adoption, set, held, checkAll, toggleCheckAll, noteKey, claudeContext, reproState, allScope, screens };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;

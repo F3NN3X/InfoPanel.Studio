@@ -90,6 +90,8 @@ export interface ReproState {
   variant: string;
   data: QaData;
   spans: readonly [number, number][];
+  /** Sizes: the old fixed list. */
+  classic?: boolean;
   /** Free: the frame's px. */
   free?: readonly [number, number];
 }
@@ -114,7 +116,7 @@ export function reproCommand(s: ReproState): string | undefined {
       ? `--screen ${s.layout || "my-default"} --page ${s.page} ${panel}`
       : s.canvas === "free" && s.free
         ? `--focus ${s.widget} --free ${Math.round(s.free[0])}x${Math.round(s.free[1])} ${panel} --frame free`
-        : `--module ${s.widget} --spans ${s.spans.map(([c, r]) => `${c}x${r}`).join(",")} ${panel}`;
+        : `--module ${s.widget}${s.spans.length ? ` --spans ${s.spans.map(([c, r]) => `${c}x${r}`).join(",")}` : s.classic ? " --classic" : ""} ${panel}`;
   return `node tools/qa/report.mjs ${what}${look}${data} --shots ${SHOTS_DIR}`;
 }
 

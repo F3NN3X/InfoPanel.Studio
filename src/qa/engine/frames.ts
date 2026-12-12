@@ -8,6 +8,7 @@ import type { MonitorProfile, Placement } from "@/lib/layout";
 import type { TemplateInput } from "@/lib/screen-templates/instantiate";
 import { GRID_LIMITS } from "@/lib/page-model/model";
 import type { DashboardModule } from "@/modules/types";
+import { lowStrip } from "@/widgets/core/layout";
 import { cellPx, type Panel } from "./panel";
 import { askOf, buildScreen, screenPage, screenZones } from "./screens";
 import { SURFACES, SURFACES_ID } from "./surfaces";
@@ -40,6 +41,51 @@ export const spanOf = (px: number, cell: number, gap: number): number => Math.ma
 /** The pixel size of an n-cell span. */
 export const spanSize = (n: number, cell: number, gap: number) => n * cell + (n - 1) * gap;
 
+/**
+ * What a widget's declared minimum (cells) asks in px: its cells on the 110 px grid with the app's 8 px gap, where the minimums were set.
+ * That is its **full minimum**. Its **one-line minimum** is as wide, and a line tall (`MIN_LINE_PX`): a strip under 56 px tall draws one line.
+ */
+const MIN_CELL_PX = 110;
+const MIN_GAP_PX = 8;
+export const MIN_LINE_PX = 24;
+
+/** How a frame stands against its widget's minimum: `full` (checked as always), `one-line` (a strip under the full minimum, checked against the one-line rules) or `below` (not checked). */
+export type Fit = "full" | "one-line" | "below";
+
+export function fitOf(mod: Pick<DashboardModule, "minCols" | "minRows"> | undefined, px: { w: number; h: number }): Fit {
+  const w = spanSize(mod?.minCols ?? 1, MIN_CELL_PX, MIN_GAP_PX);
+  const h = spanSize(mod?.minRows ?? 1, MIN_CELL_PX, MIN_GAP_PX);
+  // a px short of a cell is no less: spans are whole cells of a panel whose cell is a fraction of a px
+  if (px.w >= w - 1 && px.h >= h - 1) return "full";
+  return lowStrip(px.h) && px.w >= w - 1 && px.h >= MIN_LINE_PX ? "one-line" : "below";
+}
+
+/** The px a kind of frame is aimed at, by shape class: a one-line strip, a tile, a wide strip, a column, a box and a roomy box. */
+export const SIZE_TARGETS: readonly { shape: string; w: number; h: number }[] = [
+  { shape: "one-line", w: 320, h: 40 },
+  { shape: "tile", w: 160, h: 160 },
+  { shape: "strip", w: 480, h: 110 },
+  { shape: "column", w: 110, h: 320 },
+  { shape: "box", w: 360, h: 240 },
+  { shape: "roomy", w: 600, h: 360 },
+];
+
+/** A size a widget has on one of the owner's screens: its cells there, on that screen's panel. */
+export interface ScreenSize {
+  screen: string;
+  panel: Panel;
+  cols: number;
+  rows: number;
+}
+
+/** What Sizes draws: unset, the spans that suit the panel; `spans`, exactly those; `classic`, the old fixed list. */
+export interface SizesRule {
+  spans?: readonly [number, number][];
+  classic?: boolean;
+  /** The widget's sizes on the owner's screens, marked "on <screen>". */
+  screens?: readonly ScreenSize[];
+}
+
 export interface FramePlan {
   c: number;
   r: number;
@@ -55,15 +101,18 @@ export function framePlan(mod: Pick<DashboardModule, "minCols" | "minRows">, spa
 }
 
 /** What the planner reads of a widget: its id and minimum (a `DashboardModule` is one). */
-export type WidgetRef = Pick<DashboardModule, "id" | "minCols" | "minRows">;
+export type WidgetRef = Pick<DashboardModule, "id" | "minCols" | "minRows"> & Partial<Pick<DashboardModule, "defaultSize">>;
 
 export interface PlanInput {
   canvas: Canvas;
   /** Sizes and free: the widget drawn. Screen: only its zones; unset, every zone. */
   widget?: WidgetRef;
   panel: Panel;
-  /** Sizes: the spans; unset, `DEFAULT_SPANS`. */
+  /** Sizes: the spans; unset, what suits the panel (`planSizesFor`), or with `classic` the old fixed list. */
   spans?: readonly [number, number][];
+  classic?: boolean;
+  /** Sizes: the widget's sizes on the owner's screens. */
+  screens?: readonly ScreenSize[];
   /** Screen: `my-default` or a screen template id. */
   layout?: string;
   /** Screen: the page, 1-based; unset, 1. */
@@ -91,6 +140,10 @@ export interface Frame {
   /** The Panel it is planned on. */
   panel: Panel;
   below: boolean;
+  /** Sizes by the panel: under the full minimum but a strip wide enough for one line, so checked against the one-line rules. */
+  oneLine?: boolean;
+  /** Sizes: the owner's screens this size is placed at, as "on <screen>". */
+  onScreen?: string;
   /** Screen: the zone's placement and the layout it is on. */
   placement?: Placement;
   layout?: string;
@@ -113,16 +166,61 @@ export interface Plan {
 
 const DEFAULT_SPAN_LIST = parseSpans(DEFAULT_SPANS);
 
-/** The frames of a widget at each span, once each. */
-export function planSizes(widget: WidgetRef, panel: Panel, spans: readonly [number, number][] = DEFAULT_SPAN_LIST): Frame[] {
+function sizeFrame(widget: WidgetRef, panel: Panel, c: number, r: number, fit?: Fit, onScreen?: string): Frame {
   const cell = cellPx(panel);
+  const px = { w: spanSize(c, cell.w, panel.gap), h: spanSize(r, cell.h, panel.gap) };
+  const below = fit ? fit === "below" : isBelow(widget, c, r);
+  return { key: `${widget.id}@${c}x${r}`, widget: widget.id, canvas: "sizes", span: { cols: c, rows: r }, px, cell, panel, below, ...(fit === "one-line" ? { oneLine: true } : {}), ...(onScreen ? { onScreen } : {}) };
+}
+
+/** The frames of a widget at each span, once each, judged in whole cells against its minimum. */
+export function planSizes(widget: WidgetRef, panel: Panel, spans: readonly [number, number][] = DEFAULT_SPAN_LIST): Frame[] {
   const seen = new Set<string>();
   return spans.flatMap(([c, r]) => {
     const key = `${widget.id}@${c}x${r}`;
     if (seen.has(key)) return [];
     seen.add(key);
-    return [{ key, widget: widget.id, canvas: "sizes" as const, span: { cols: c, rows: r }, px: { w: spanSize(c, cell.w, panel.gap), h: spanSize(r, cell.h, panel.gap) }, cell, panel, below: isBelow(widget, c, r) }];
+    return [sizeFrame(widget, panel, c, r)];
   });
+}
+
+/** A span on `panel` as the px of an `n`-cell span on `from` projects to. */
+const projected = (n: number, axis: "w" | "h", from: Panel, panel: Panel, max: number) => Math.min(max, spanOf(spanSize(n, cellPx(from)[axis], from.gap), cellPx(panel)[axis], panel.gap));
+
+/**
+ * The frames Sizes draws for a panel: a px target per shape class and the widget's default size, each projected onto the panel's cells
+ * (`spanOf`), smallest first and each span once, those under the widget's minimum left out; then the sizes the widget has on the owner's
+ * screens, marked "on <screen>" and kept even under the minimum (drawn greyed, not checked). Whole cells of a 110 px grid would put 1x1 and
+ * 2x1 on the same 1x3 of a 156x42 cell, so the targets are in px.
+ */
+export function planSizesFor(widget: WidgetRef, panel: Panel, screens: readonly ScreenSize[] = []): Frame[] {
+  const cell = cellPx(panel);
+  const span = (w: number, h: number, up = false): [number, number] => {
+    const n = (px: number, c: number) => (up ? Math.max(1, Math.ceil((px + panel.gap) / (c + panel.gap) - 1e-6)) : spanOf(px, c, panel.gap));
+    return [Math.min(panel.cols, n(w, cell.w)), Math.min(panel.rows, n(h, cell.h))];
+  };
+  const [dc, dr] = widget.defaultSize ?? [2, 2];
+  const own = new Map<string, { c: number; r: number; on: string[]; keep: boolean }>();
+  const add = (c: number, r: number, keep: boolean, on?: string) => {
+    const key = `${c}x${r}`;
+    const have = own.get(key);
+    own.set(key, { c, r, on: [...(have?.on ?? []), ...(on && !have?.on.includes(on) ? [on] : [])], keep: keep || !!have?.keep });
+  };
+  for (const t of SIZE_TARGETS) add(...span(t.w, t.h), false);
+  // the default rounds up: it is the size the widget is made for, so never under its own minimum
+  add(...span(spanSize(dc, MIN_CELL_PX, MIN_GAP_PX), spanSize(dr, MIN_CELL_PX, MIN_GAP_PX), true), true);
+  for (const s of screens) add(projected(s.cols, "w", s.panel, panel, panel.cols), projected(s.rows, "h", s.panel, panel, panel.rows), true, s.screen);
+  return [...own.values()]
+    .sort((a, b) => spanSize(a.c, cell.w, panel.gap) * spanSize(a.r, cell.h, panel.gap) - spanSize(b.c, cell.w, panel.gap) * spanSize(b.r, cell.h, panel.gap) || a.c - b.c)
+    .map((e) => sizeFrame(widget, panel, e.c, e.r, fitOf(widget, { w: spanSize(e.c, cell.w, panel.gap), h: spanSize(e.r, cell.h, panel.gap) }), e.on.join(", ")))
+    .filter((f) => !f.below || own.get(`${f.span.cols}x${f.span.rows}`)!.keep);
+}
+
+/** The frames of Sizes under a rule: exact spans, the classic list, or what suits the panel. */
+export function planSizesBy(widget: WidgetRef, panel: Panel, rule: SizesRule = {}): Frame[] {
+  if (rule.spans?.length) return planSizes(widget, panel, rule.spans);
+  if (rule.classic) return planSizes(widget, panel);
+  return planSizesFor(widget, panel, rule.screens);
 }
 
 /** A widget's free frame: its px as given, its span the nearest whole cells of the Panel. */
@@ -176,5 +274,5 @@ export async function planFrames(input: PlanInput): Promise<Plan> {
   if (input.canvas === "surfaces") return { frames: planSurfaces(input.panel) };
   if (!input.widget) return { frames: [] };
   if (input.canvas === "free") return { frames: input.free ? [planFree(input.widget, input.panel, input.free)] : [] };
-  return { frames: planSizes(input.widget, input.panel, input.spans) };
+  return { frames: planSizesBy(input.widget, input.panel, { spans: input.spans, classic: input.classic, screens: input.screens }) };
 }

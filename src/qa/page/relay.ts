@@ -31,8 +31,8 @@ export interface CheckAllRunIn {
 }
 
 /** What Check all checks: the checks' scope (Panel, Look, data, theme check), the spans, and the widgets listed. */
-export const checkScope = (scopeKey: string, spans: readonly [number, number][], widgets: readonly string[]): string =>
-  `${scopeKey}#${spans.map(([c, r]) => `${c}x${r}`).join(",")}#${widgets.join(",")}`;
+export const checkScope = (scopeKey: string, spans: readonly [number, number][] | "classic", widgets: readonly string[]): string =>
+  `${scopeKey}#${spans === "classic" ? spans : spans.map(([c, r]) => `${c}x${r}`).join(",")}#${widgets.join(",")}`;
 
 /**
  * A run as it reads in the page's scope now: one that ran on another scope (the Panel, Look, data, spans or widget list changed since)
