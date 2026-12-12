@@ -15,11 +15,12 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-const headers = { "x-qa-notes": "1", "content-type": "application/json", origin: "http://localhost:5173", "sec-fetch-site": "same-origin" };
+const headers = { "x-qa-notes": "1", "content-type": "application/json", host: "localhost:5173", origin: "http://localhost:5173", "sec-fetch-site": "same-origin" };
 function request(body: unknown, over: { method?: string; headers?: Record<string, string | undefined> } = {}): NotesRequest {
   const text = typeof body === "string" ? body : JSON.stringify(body);
   return {
     method: over.method ?? "POST",
+    socket: { remoteAddress: "127.0.0.1" },
     headers: { ...headers, ...over.headers },
     async *[Symbol.asyncIterator]() {
       yield Buffer.from(text);
@@ -68,10 +69,15 @@ describe("the dev server's notes writer", () => {
     const edit = { module: "CodingAgents", key: "2x1", note: "x" };
     const cases: [NotesRequest, number][] = [
       [request(edit, { method: "GET" }), 405],
+      [{ ...request(edit), socket: { remoteAddress: "192.168.1.20" } }, 403],
+      [{ ...request(edit), socket: undefined }, 403],
       [request(edit, { headers: { "x-qa-notes": undefined } }), 403],
       [request(edit, { headers: { origin: "https://evil.example" } }), 403],
       [request(edit, { headers: { origin: "http://localhost.evil.example:5173" } }), 403],
       [request(edit, { headers: { "sec-fetch-site": "cross-site" } }), 403],
+      // a page on this machine, but another server's (another port), or this one's on another name
+      [request(edit, { headers: { origin: "http://localhost:3000" } }), 403],
+      [request(edit, { headers: { origin: "http://127.0.0.1:5173" } }), 403],
       [request(edit, { headers: { "content-type": "text/plain" } }), 415],
       [request("{not json"), 400],
       [request({ module: "CodingAgents", key: "layout:x", note: "x" }), 400],
@@ -82,9 +88,15 @@ describe("the dev server's notes writer", () => {
     expect(onDisk()).toBe(before);
   });
 
-  it("takes a write from a tool on this machine (no Origin) and from 127.0.0.1", async () => {
-    expect((await send(request({ module: "A", key: "1x1", note: "x" }, { headers: { origin: undefined, "sec-fetch-site": undefined } }))).statusCode).toBe(200);
-    expect((await send(request({ module: "A", key: "1x1", note: "y" }, { headers: { origin: "http://127.0.0.1:5173" } }))).statusCode).toBe(200);
+  it("takes a write from the page only, as the server's writer does: a tool on this machine sends no Origin and no Sec-Fetch-Site", async () => {
+    const before = onDisk();
+    const edit = { module: "A", key: "1x1", note: { text: "x", status: "fixed" } };
+    for (const over of [{ origin: undefined, "sec-fetch-site": undefined }, { origin: undefined }, { "sec-fetch-site": undefined }, { "sec-fetch-site": "none" }]) {
+      const res = await send(request(edit, { headers: over }));
+      expect([res.statusCode, res.body], JSON.stringify(over)).toEqual([403, "notes: an edit is made in the Widget QA page"]);
+    }
+    expect(onDisk()).toBe(before);
+    expect((await send(request({ module: "A", key: "1x1", note: "y" }, { headers: { host: "127.0.0.1:5173", origin: "http://127.0.0.1:5173" } }))).statusCode).toBe(200);
   });
 
   it("leaves a file it cannot read as a notes file alone", async () => {

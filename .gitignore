@@ -16,7 +16,8 @@ Thumbs.db
 # Playwright MCP screenshots and snapshots
 .playwright-mcp/
 
-# Widget QA screenshots
+# Widget QA screenshots, and its images under npm run dev (src/qa/capture/images-dev.ts): the notes stay in the repo, their images don't
+src/qa/data/images/
 
 # Desktop app (InfoPanel Studio) build outputs and the cached Node download
 src-tauri/target/

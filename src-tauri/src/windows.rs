@@ -94,10 +94,10 @@ pub fn zoom_factor(app: &AppHandle) -> f64 {
     f64::from(app.state::<AppState>().settings().zoom) / 100.0
 }
 
-/// Applies the app zoom (percent) to every app window. The kiosk runs in a browser, so it never
-/// gets it.
+/// Applies the app zoom (percent) to every app window but Widget QA's, whose frame px are the page's own (`build_qa`). The kiosk
+/// runs in a browser, so it never gets it.
 pub fn apply_zoom(app: &AppHandle, zoom: u16) {
-    for window in app.webview_windows().values() {
+    for window in app.webview_windows().values().filter(|w| w.label() != crate::qa_window::QA) {
         if let Err(e) = window.set_zoom(f64::from(zoom) / 100.0) {
             log::warn!("could not zoom {}: {e}", window.label());
         }
@@ -216,7 +216,7 @@ fn follow_window(app: &AppHandle, window: tauri::WebviewWindow) {
     let visible = window.is_visible().unwrap_or(true);
     if !crate::webview2::wants_suspend(minimized, visible) {
         crate::webview2::resume(&window);
-    } else if !crate::webview2::is_suspended() && !MINIMIZE_FLUSH.swap(true, Ordering::SeqCst) {
+    } else if !crate::webview2::is_suspended(window.label()) && !MINIMIZE_FLUSH.swap(true, Ordering::SeqCst) {
         // One flush at a time: a minimized window still gets resize events.
         let app = app.clone();
         std::thread::spawn(move || {
@@ -276,7 +276,7 @@ pub fn rebuild_main(app: &AppHandle) {
         log::warn!("could not rebuild the studio window: {e}");
         return;
     }
-    crate::webview2::forget();
+    crate::webview2::forget(MAIN);
     if !shown {
         return;
     }
@@ -464,6 +464,44 @@ fn show_page(app: &AppHandle, label: &str, title: &str, url: WebviewUrl, server:
         Err(e) => log::error!("could not open the {label} window: {e}"),
     }
     false
+}
+
+/// Builds Widget QA's window (qa_window.rs) at `url`, on the server's origin only, shown or hidden. It
+/// keeps the window frame (the page draws no title bar of its own) and is not zoomed: a capture's rect is
+/// the page's own px.
+pub fn build_qa(app: &AppHandle, label: &str, url: Url, visible: bool) -> tauri::Result<WebviewWindow> {
+    let nav_app = app.clone();
+    let popup_app = app.clone();
+    let origin = app.state::<AppState>().origin.clone();
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
+        .title("Widget QA · InfoPanel Studio")
+        .visible(visible)
+        .background_color(PAGE_BACKGROUND)
+        .inner_size(1600.0, 900.0)
+        .min_inner_size(960.0, 600.0)
+        .additional_browser_args(browser_args())
+        // the QA page of the server's origin only (`/?qa…`): any other page of it, which holds `qa_capture` here, opens in the browser
+        .on_navigation(move |url| {
+            let allowed =
+                origin.read().map(|o| url.origin().ascii_serialization() == *o).unwrap_or(false) && crate::qa_window::is_qa_url(url);
+            if !allowed {
+                open_external(&nav_app, url);
+            }
+            allowed
+        })
+        .on_page_load(|window, payload| {
+            // a webview keeps its zoom per origin in the shared profile: the studio's must not carry over
+            if payload.event() == PageLoadEvent::Finished {
+                let _ = window.set_zoom(1.0);
+            }
+        })
+        .on_new_window(move |url, _| {
+            open_external(&popup_app, &url);
+            NewWindowResponse::Deny
+        });
+    let window = with_webview_data_dir(builder).build()?;
+    crate::webview2::watch(&window);
+    Ok(window)
 }
 
 /// Shows the settings window (the tray, the studio's rail, Help, the start page), at a page when given

@@ -67,6 +67,7 @@ pub mod peripherals;
 pub mod ping;
 pub mod proxy;
 pub mod qa_channel;
+pub mod qa_images;
 pub mod qa_mcp;
 pub mod qa_notes;
 pub mod request_guard;
@@ -273,6 +274,8 @@ pub struct App {
     pub qa_notes: qa_notes::QaNotes,
     /// Widget QA's channel to a Claude Code session: the inbox, the page's relay and the proposals (qa_channel.rs, qa_mcp.rs).
     pub qa_channel: qa_channel::QaChannel,
+    /// Widget QA's images in the data folder, by content hash (qa_images.rs).
+    pub qa_images: qa_images::QaImages,
     prefs: StudioPrefs,
     pub shutdown: watch::Receiver<bool>,
 }
@@ -572,6 +575,7 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
     let actions = actions::Actions::new(cfg.data_dir.clone());
     let qa_notes = qa_notes::QaNotes::new(&cfg.data_dir);
     let qa_channel = qa_channel::QaChannel::new(&cfg.data_dir);
+    let qa_images = qa_images::QaImages::new(&cfg.data_dir);
     let approvals = approvals::Approvals::new(
         cfg.agent_approvals.clone(),
         approvals::WAIT,
@@ -616,6 +620,7 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
         approvals,
         qa_notes,
         qa_channel,
+        qa_images,
         prefs,
         shutdown,
     };
@@ -638,8 +643,8 @@ impl Bound {
         self.app.approvals.clone()
     }
 
-    /// Widget QA's Claude channel (qa_channel.rs): a test sets how long a relayed call waits.
-    #[doc(hidden)]
+    /// Widget QA's Claude channel (qa_channel.rs): the desktop app sets its QA window as the channel's host, and a test sets how long
+    /// a relayed call waits.
     pub fn qa_channel(&self) -> &qa_channel::QaChannel {
         &self.app.qa_channel
     }
@@ -771,6 +776,7 @@ async fn route(app: &App, mut req: Req) -> Result<Response<Body>, String> {
         }
         "/api/qa/notes" => qa_notes::handle(app, req).await.map_err(io),
         "/api/qa/inbox" | "/api/qa/events" | "/api/qa/results" | "/api/qa/proposals" => qa_channel::handle(app, req).await.map_err(io),
+        p if is_family(p, "/api/qa/images") => qa_images::handle(app, req).await.map_err(io),
         "/mcp" => qa_mcp::handle(app, req).await.map_err(io),
         "/api/image-proxy" => proxy::handle(req).await,
         "/api/font-proxy" => font_proxy::handle(app, req).await,

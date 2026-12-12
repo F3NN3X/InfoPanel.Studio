@@ -3,9 +3,11 @@
 use crate::paths::{self, Paths};
 use crate::settings::Settings;
 use crate::state::ErrorCode;
+use ips_server::qa_channel::QaHost;
 use ips_server::{env, request_guard, ServerConfig, StartError};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, RecvTimeoutError, TryRecvError};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::oneshot;
 
@@ -64,8 +66,9 @@ pub struct Native {
 }
 
 /// Binds on Tauri's runtime and serves until `Native::stop`. Blocks until the port is taken or the bind failed, so
-/// call it off the runtime's threads. `home` is where the agents' files are read (None: the user's home).
-pub fn start(cfg: ServerConfig, home: Option<PathBuf>) -> Result<Native, StartError> {
+/// call it off the runtime's threads. `home` is where the agents' files are read (None: the user's home); `qa_host`, Widget QA's
+/// window, which the server opens and wakes for Claude's calls (qa_window.rs; None: a call with no page open fails).
+pub fn start(cfg: ServerConfig, home: Option<PathBuf>, qa_host: Option<Arc<dyn QaHost>>) -> Result<Native, StartError> {
     let (bound_tx, bound_rx) = mpsc::channel();
     let (done_tx, done) = mpsc::channel();
     let (stop, stopped) = oneshot::channel::<()>();
@@ -81,6 +84,9 @@ pub fn start(cfg: ServerConfig, home: Option<PathBuf>) -> Result<Native, StartEr
                 return;
             }
         };
+        if let Some(host) = qa_host {
+            bound.qa_channel().set_host(host);
+        }
         let _ = bound_tx.send(Ok((bound.port(), bound.approvals())));
         bound
             .serve(async move {
@@ -184,7 +190,7 @@ mod tests {
         let taken = held.local_addr().unwrap().port();
         let s = Settings { port: taken, ..Settings::default() };
         let cfg = server_config(&s, &paths(&root), false, "9.9.9");
-        let Err(e) = start(cfg, Some(home.clone())) else {
+        let Err(e) = start(cfg, Some(home.clone()), None) else {
             panic!("bound a port in use");
         };
         assert_eq!(error_code(&e), Some(ErrorCode::AddrInUse));
@@ -197,7 +203,7 @@ mod tests {
             start_line(&cfg, first),
             format!("InfoPanel Studio on http://127.0.0.1:{first} (config: {})", root.join("data").join("config.json").display())
         );
-        let server = start(cfg, Some(home.clone())).expect("starts");
+        let server = start(cfg, Some(home.clone()), None).expect("starts");
         assert_eq!(server.port, first);
         let body = health(first);
         assert_eq!(body["app"], crate::probe::DASHBOARD_APP);
@@ -209,7 +215,7 @@ mod tests {
         assert!(crate::probe::is_port_free("127.0.0.1", first), "port {first} still held");
         let second = crate::control::find_free_port("127.0.0.1", first + 1).unwrap();
         let cfg = server_config(&Settings { port: second, ..s }, &paths(&root), false, "9.9.9");
-        let server = start(cfg, Some(home)).expect("restarts");
+        let server = start(cfg, Some(home), None).expect("restarts");
         assert_eq!(health(second)["app"], crate::probe::DASHBOARD_APP);
         server.stop();
         assert!(crate::probe::is_port_free("127.0.0.1", second));

@@ -32,6 +32,8 @@ fn main() {
         "open_settings",
         "show_studio",
         "open_help",
+        "open_qa_window",
+        "qa_capture",
         "kiosk_window",
         "save_text_file",
         "save_binary_file",

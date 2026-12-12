@@ -14,6 +14,7 @@ mod native;
 mod nav;
 mod paths;
 mod probe;
+mod qa_window;
 mod refresh;
 mod release;
 mod rust_panel_local;
@@ -227,6 +228,8 @@ pub fn run() {
             agent_prompt::agent_answer,
             agent_prompt::agent_answers_log,
             agent_prompt::agent_prompt_room,
+            qa_window::qa_capture,
+            qa_window::open_qa_window,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -284,6 +287,9 @@ pub fn run() {
             }
             refresh::start(&handle);
             release::start(&handle);
+            if qa_window::supported() {
+                qa_window::watch_idle(&handle);
+            }
             let sampler = handle.clone();
             std::thread::spawn(move || run_sampler(sampler));
             Ok(())

@@ -92,7 +92,8 @@ fn tick(app: &AppHandle) {
     let Some(window) = app.get_webview_window(MAIN) else {
         return;
     };
-    let awake = window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(true) && !crate::webview2::is_suspended();
+    let awake =
+        window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(true) && !crate::webview2::is_suspended(window.label());
     let clock = local_clock();
     let reason = {
         let mut t = lock(&TRACK);
