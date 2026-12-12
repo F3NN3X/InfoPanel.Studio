@@ -20,6 +20,7 @@ function request(body: unknown, over: { method?: string; headers?: Record<string
   const text = typeof body === "string" ? body : JSON.stringify(body);
   return {
     method: over.method ?? "POST",
+    socket: { remoteAddress: "127.0.0.1" },
     headers: { ...headers, ...over.headers },
     async *[Symbol.asyncIterator]() {
       yield Buffer.from(text);
@@ -68,6 +69,8 @@ describe("the dev server's notes writer", () => {
     const edit = { module: "CodingAgents", key: "2x1", note: "x" };
     const cases: [NotesRequest, number][] = [
       [request(edit, { method: "GET" }), 405],
+      [{ ...request(edit), socket: { remoteAddress: "192.168.1.20" } }, 403],
+      [{ ...request(edit), socket: undefined }, 403],
       [request(edit, { headers: { "x-qa-notes": undefined } }), 403],
       [request(edit, { headers: { origin: "https://evil.example" } }), 403],
       [request(edit, { headers: { origin: "http://localhost.evil.example:5173" } }), 403],

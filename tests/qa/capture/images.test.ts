@@ -1,25 +1,33 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DEV_IMAGES_ENDPOINT, EDGE_MAX, FOLDER_MAX_BYTES, FOLDER_WARN_BYTES, folderProblem, fromBase64, IMAGE_MAX_BYTES, imageProblem, IMAGES_ENDPOINT, pngSize, REFERENCES_MAX, referencesProblem, toBase64 } from "@/qa/capture/caps";
+import { DEV_IMAGES_ENDPOINT, EDGE_MAX, FOLDER_MAX_BYTES, FOLDER_WARN_BYTES, folderProblem, fromBase64, hashesIn, IMAGE_MAX_BYTES, imageProblem, IMAGES_ENDPOINT, pngSize, pngWhole, REFERENCES_MAX, referencesProblem, toBase64 } from "@/qa/capture/caps";
 import { type ImagesRequest, type ImagesResponse, imagesHandler, qaImages } from "@/qa/capture/images-dev";
-import { exportImages, importImages, putImage } from "@/qa/capture/images";
+import { exportImages, fitImage, importImages, putFitted, putImage } from "@/qa/capture/images";
 import caps from "../../fixtures/qa/image-caps.json";
 
 // Widget QA's images (4.4, 4.6): the caps the app server holds too (ips-server qa_images.rs, the same fixture), the page's store client,
 // and the dev server's writer, which keeps them in the repo's git-ignored folder and takes a write from the page only.
 
-/** A PNG's signature and header, `width` × `height`, and `extra` bytes after it: enough for the checks, which read the header only. */
-function png(width: number, height: number, extra = 16): Uint8Array {
-  const out = new Uint8Array(33 + extra);
-  out.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
-  const view = new DataView(out.buffer);
-  view.setUint32(16, width);
-  view.setUint32(20, height);
-  out.fill(7, 33);
+/** A PNG chunk: length, type, data, and a CRC the checks do not read. */
+function chunk(type: string, data: Uint8Array): Uint8Array {
+  const out = new Uint8Array(12 + data.length);
+  new DataView(out.buffer).setUint32(0, data.length);
+  out.set([...type].map((c) => c.charCodeAt(0)), 4);
+  out.set(data, 8);
   return out;
+}
+
+/** A PNG in shape: its signature, a header of `width` × `height`, `extra` bytes of image data and an end; enough for the checks, which read its chunks only. */
+function png(width: number, height: number, extra = 16): Uint8Array {
+  const head = new Uint8Array(13);
+  new DataView(head.buffer).setUint32(0, width);
+  new DataView(head.buffer).setUint32(4, height);
+  head.set([8, 2, 0, 0, 0], 8);
+  const parts = [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", head), chunk("IDAT", new Uint8Array(extra).fill(7)), chunk("IEND", new Uint8Array(0))];
+  return Uint8Array.from(parts.flatMap((p) => [...p]));
 }
 
 describe("the image caps", () => {
@@ -34,14 +42,38 @@ describe("the image caps", () => {
     expect(imageProblem(png(1921, 1))).toBe("the image is 1921x1 px, over 1920 px on its long edge");
     expect(imageProblem(new TextEncoder().encode("GIF89a, no PNG"))).toBe("the image is not a PNG");
     expect(imageProblem(png(10, 10, IMAGE_MAX_BYTES))).toMatch(/over 1048576$/);
+    expect(pngSize(png(65_535, 65_535))).toEqual({ width: 65_535, height: 65_535 });
+    expect(imageProblem(png(65_535, 65_535))).toContain("over 1920 px");
     expect(referencesProblem(4)).toBeUndefined();
     expect(referencesProblem(5)).toBe("5 reference images, over 4 on a note");
+  });
+
+  it("take a whole PNG only: its chunks end at IEND, with nothing after", () => {
+    const whole = png(20, 20);
+    expect(pngWhole(whole)).toBe(true);
+    const trailing = Uint8Array.from([...whole, ...new TextEncoder().encode("<script>alert(1)</script>")]);
+    expect(imageProblem(trailing)).toBe("the image is not a whole PNG");
+    expect(pngWhole(whole.slice(0, whole.length - 5))).toBe(false);
+    expect(pngWhole(whole.slice(0, 33))).toBe(false);
+    expect(pngWhole(new Uint8Array(40))).toBe(false);
+    // a chunk that claims more than the file has
+    const lying = whole.slice();
+    new DataView(lying.buffer).setUint32(33, 0xffff_ffff);
+    expect(pngWhole(lying)).toBe(false);
+  });
+
+  it("find an image's name wherever a note or proposal holds it", () => {
+    const [a, b] = ["a".repeat(64), "0123456789abcdef".repeat(4)];
+    expect(hashesIn(`{"Clock":{"2x1":{"before":"${a}","refs":["${b}","${"c".repeat(63)}","${"d".repeat(63)}F"]}}}`)).toEqual(new Set([a, b]));
   });
 
   it("warn from 40 MB and refuse past 50", () => {
     expect(folderProblem(FOLDER_WARN_BYTES)).toEqual({});
     expect(folderProblem(FOLDER_WARN_BYTES + 1).warning).toContain("40 MB of 50 MB");
     expect(folderProblem(FOLDER_MAX_BYTES + 1).refused).toContain("over 50 MB");
+    // what the message promises is what the stores do: the oldest unheld images go, and only held ones make it a refusal
+    expect(folderProblem(FOLDER_WARN_BYTES + 1).warning).toContain("the oldest images no note holds are removed");
+    expect(folderProblem(FOLDER_MAX_BYTES + 1).refused).toContain("every image kept is held by a note or a waiting proposal");
   });
 
   it("carry bytes as base64 and back", () => {
@@ -64,6 +96,43 @@ describe("the page's image store", () => {
     expect(get).toHaveBeenCalledTimes(2);
   });
 
+  it("scales a capture over the edge or the byte cap down, keeping its aspect, instead of refusing it", async () => {
+    const scale = vi.fn(async (_: Uint8Array, w: number, h: number) => png(w, h, 100));
+    // a frame on a scaled screen: 2400 px wide, a few bytes, over only the edge
+    const wide = png(2400, 640);
+    expect(imageProblem(wide)).toContain("over 1920 px");
+    const fitted = await fitImage(wide, scale);
+    expect(scale).toHaveBeenCalledWith(wide, 1920, 512);
+    expect([pngSize(fitted.png), fitted.scale]).toEqual([{ width: 1920, height: 512 }, 0.8]);
+    expect(imageProblem(fitted.png)).toBeUndefined();
+    expect((await fitImage(png(100, 3840), scale)).scale).toBe(0.5);
+    // within both caps: itself, never scaled
+    const small = png(634, 269);
+    expect((await fitImage(small, scale)).png).toBe(small);
+    expect(scale).toHaveBeenCalledTimes(2);
+    // over the byte cap: stepped down until it fits
+    const heavy = (_: Uint8Array, w: number, h: number) => Promise.resolve(png(w, h, w * h * 3));
+    const noisy = await fitImage(png(1000, 500, IMAGE_MAX_BYTES + 1000), heavy);
+    expect(noisy.png.length).toBeLessThanOrEqual(IMAGE_MAX_BYTES);
+    expect(noisy.scale).toBeLessThan(0.9);
+    const size = pngSize(noisy.png)!;
+    expect(size.width / size.height).toBeCloseTo(2, 1);
+    // what cannot be scaled to fit is refused with why
+    await expect(fitImage(png(1000, 500, IMAGE_MAX_BYTES + 1), async () => png(2, 2, IMAGE_MAX_BYTES + 5))).rejects.toThrow("still over 1048576 bytes");
+    await expect(fitImage(png(9000, 9000), scale)).rejects.toThrow("too large to scale");
+    await expect(fitImage(new TextEncoder().encode("GIF89a, no PNG"), scale)).rejects.toThrow("not a PNG");
+  });
+
+  it("keeps a capture over the edge scaled down, and says by how much", async () => {
+    const stored = { hash: "a".repeat(64), bytes: 49, width: 1920, height: 512 };
+    const get = vi.fn(async () => new Response(JSON.stringify(stored)));
+    const scale = vi.fn(async (_: Uint8Array, w: number, h: number) => png(w, h));
+    expect(await putFitted(png(2400, 640), { dev: false, fetch: get, scale })).toEqual({ ...stored, scale: 0.8 });
+    const sent = JSON.parse((get.mock.lastCall as unknown as [string, RequestInit])[1].body as string) as { png: string };
+    expect(pngSize(fromBase64(sent.png))).toEqual({ width: 1920, height: 512 });
+    expect((await putFitted(png(30, 20), { dev: false, fetch: get, scale })).scale).toBe(1);
+  });
+
   it("exports the images by hash as base64, leaving out one the store lost, and imports them back by their names", async () => {
     const one = png(5, 5);
     const hash = createHash("sha256").update(one).digest("hex");
@@ -81,18 +150,19 @@ describe("the dev server's image writer", () => {
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
   const page = { "x-qa-notes": "1", "content-type": "application/json", host: "localhost:5173", origin: "http://localhost:5173", "sec-fetch-site": "same-origin" };
-  function request(body: unknown, over: { method?: string; url?: string; headers?: Record<string, string | undefined> } = {}): ImagesRequest {
+  function request(body: unknown, over: { method?: string; url?: string; headers?: Record<string, string | undefined>; peer?: string } = {}): ImagesRequest {
     const text = typeof body === "string" ? body : JSON.stringify(body);
     return {
       method: over.method ?? "POST",
       url: over.url ?? "/",
+      socket: { remoteAddress: over.peer ?? "127.0.0.1" },
       headers: { ...page, ...over.headers },
       async *[Symbol.asyncIterator]() {
         yield Buffer.from(text);
       },
     };
   }
-  async function send(req: ImagesRequest) {
+  async function send(req: ImagesRequest, held?: () => ReadonlySet<string> | undefined) {
     const res = { statusCode: 0, body: "" as string | Buffer, headers: {} as Record<string, string> };
     const out: ImagesResponse = {
       get statusCode() {
@@ -104,7 +174,7 @@ describe("the dev server's image writer", () => {
       setHeader: (name, value) => (res.headers[name.toLowerCase()] = value),
       end: (body) => (res.body = body ?? ""),
     };
-    await imagesHandler(dir)(req, out);
+    await imagesHandler(dir, held)(req, out);
     return res;
   }
 
@@ -131,6 +201,8 @@ describe("the dev server's image writer", () => {
       [request(body, { headers: { origin: "http://localhost:3000" } }), 403],
       [request(body, { headers: { "sec-fetch-site": "cross-site" } }), 403],
       [request(body, { headers: { "x-qa-notes": undefined } }), 403],
+      [request(body, { peer: "192.168.1.20" }), 403],
+      [{ ...request(body), socket: undefined }, 403],
       [request(body, { headers: { "content-type": "text/plain" } }), 415],
       [request(body, { method: "PUT" }), 405],
       [request({ png: 3 }), 400],
@@ -149,6 +221,40 @@ describe("the dev server's image writer", () => {
     const res = await send(request({ png: toBase64(png(7, 7)) }));
     expect([res.statusCode, String(res.body)]).toEqual([507, expect.stringContaining("over 50 MB")]);
     expect(readFileSync(path.join(dir, "filler.bin")).length).toBe(FOLDER_MAX_BYTES);
+  });
+
+  it("sends an image with nosniff, as the server does", async () => {
+    const one = png(8, 8);
+    await send(request({ png: toBase64(one) }));
+    const hash = createHash("sha256").update(one).digest("hex");
+    const back = await send(request("", { method: "GET", url: `/${hash}`, headers: { origin: undefined, "sec-fetch-site": undefined } }));
+    expect(back.headers["x-content-type-options"]).toBe("nosniff");
+  });
+
+  it("at the cap removes the oldest images no note holds, keeps a held one and the new one, and refuses when all are held", async () => {
+    const [old, held, young] = ["a", "b", "c"].map((c) => c.repeat(64));
+    const file = (hash: string) => path.join(dir, `${hash}.png`);
+    for (const [hash, at] of [[old, 1_000], [held, 500], [young, 2_000]] as const) {
+      writeFileSync(file(hash), Buffer.alloc(1000));
+      utimesSync(file(hash), at, at);
+    }
+    const fresh = png(9, 9);
+    // the folder is full but for 10 bytes short of the new image
+    writeFileSync(path.join(dir, "filler.bin"), Buffer.alloc(FOLDER_MAX_BYTES - 3000 - fresh.length + 10));
+    // the notes are not known: nothing goes, the image is refused
+    expect((await send(request({ png: toBase64(fresh) }), () => undefined)).statusCode).toBe(507);
+    expect(existsSync(file(old))).toBe(true);
+    // the notes hold `held`: the oldest of the rest goes though `held` is older still
+    const res = await send(request({ png: toBase64(fresh) }), () => new Set([held]));
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(String(res.body)).warning).toContain("1 oldest no note holds were removed");
+    expect([existsSync(file(old)), existsSync(file(held)), existsSync(file(young))]).toEqual([false, true, true]);
+    expect(existsSync(path.join(dir, `${createHash("sha256").update(fresh).digest("hex")}.png`))).toBe(true);
+    // everything left is held (or no image): refused, and nothing more goes
+    writeFileSync(path.join(dir, "filler.bin"), Buffer.alloc(FOLDER_MAX_BYTES));
+    const full = await send(request({ png: toBase64(png(10, 10)) }), () => new Set([held, young, createHash("sha256").update(fresh).digest("hex")]));
+    expect([full.statusCode, String(full.body)]).toEqual([507, expect.stringContaining("held by a note")]);
+    expect([existsSync(file(held)), existsSync(file(young))]).toEqual([true, true]);
   });
 
   it("is a dev-server plugin only: a build has no writer", () => {

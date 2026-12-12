@@ -67,7 +67,8 @@ const readLooksOf = (f: Frame) => {
 const pageNames = (plan: Plan | undefined) => plan?.screen?.profile.pages.map((p) => p.name) ?? [];
 /**
  * How long a relayed command may take in all, strictly under the server's 20 s (ips-server qa_channel.rs `WAIT`), so the page answers
- * before the server gives up; of it, how long it waits for the Panel and the Look.
+ * before the server gives up; of it, how long it waits for the Panel and the Look. A capture (`qa_shot`, a proof) has its own, longer
+ * budget (`CAPTURE_WAIT`): the page keeps to its command's `expiresAt` (src/qa/capture/shots.ts `captureBudget`).
  */
 const RELAY_MS = 15_000;
 const RELAY_READY_MS = Math.min(READY_MS, 8_000);
@@ -414,7 +415,7 @@ export default function QaPage() {
     findings: (opts) => ({ state: stateNow(), findings: [...shownNow(), ...(opts?.looks ? looksNow() : [])].map(plainFinding), text: claudeText(now.current.claudeContext()), all: checkAllNow() }),
     shot: () => ({ command: reproCommand(now.current.reproState()), frames: frameList(now.current.frames) }),
     frames: () => now.current.frames.filter(isDrawn),
-    capture: (frameKey) => captureFrame(frameKey),
+    capture: (frameKey, timeoutMs) => captureFrame(frameKey, timeoutMs === undefined ? {} : { timeoutMs }),
   });
   const claude = useClaudeChannel(relayPage);
   // a proposal is on the note it names, as the note was then: a note rewritten since makes it stale (the server refuses its confirm too)

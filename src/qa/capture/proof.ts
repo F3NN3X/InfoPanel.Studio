@@ -1,8 +1,10 @@
 import type { Frame } from "@/qa/engine";
 import { frameBox } from "@/qa/page/tools";
 import { diffSnapshots, qaSnapshot, type QaSnapshot, type TripDiff } from "@/qa/look/round-trip";
-import { putImage } from "./images";
+import type { StoredImage } from "./caps";
+import { putFitted } from "./images";
 import type { Capture } from "./index";
+import { captureBudget, TIME_UP } from "./shots";
 
 /**
  * `qa_resolve`'s proof (4.6), which the page gives when Claude's proposal arrives: an after image of each frame the note is on, and what
@@ -45,6 +47,8 @@ export interface ProofFrame {
   height?: number;
   dpr?: number;
   path?: string;
+  /** The stored image's width over the capture's, when it was scaled down to the caps. */
+  scale?: number;
   none?: string;
 }
 
@@ -151,26 +155,37 @@ export function rememberShown(frames: readonly Frame[], findings: readonly { id:
 export interface ProofPage {
   frames(): readonly Frame[];
   findings(): { findings: readonly { id: string; frameKey?: string }[] };
-  capture(frameKey: string): Promise<Capture>;
-  put?: typeof putImage;
+  capture(frameKey: string, timeoutMs?: number): Promise<Capture>;
+  put?: (png: Uint8Array) => Promise<StoredImage & { scale?: number }>;
+  /** When the proof must be given by (ms on `now`): frames it has no time for are left out, each saying so. */
+  until?: number;
+  now?: () => number;
 }
 
-/** The proof for a proposal on `widget`'s note at `span`: each frame's after image (kept in the image store) and the diff. */
+/**
+ * The proof for a proposal on `widget`'s note at `span`: each frame's after image (kept in the image store, scaled down to its caps if a
+ * capture is over them) and the diff. Frames past the deadline have no image and say so; the diff is still given.
+ */
 export async function proofOf(key: { widget: string; span: string }, page: ProofPage): Promise<Proof> {
   const frames = noteFrames(page.frames(), key.widget, key.span, viewOf);
   if (!frames.length) throw new Error(`${key.widget} ${key.span}: no frame of the note is drawn; open the widget (qa_open) first`);
   const findings = page.findings().findings;
-  const put = page.put ?? putImage;
+  const put = page.put ?? putFitted;
   const shots: ProofFrame[] = [];
   for (const f of frames) {
-    const shot = await page.capture(f.key);
+    const budget = captureBudget(page.until, page.now);
+    if (budget === undefined) {
+      shots.push({ frameKey: f.key, none: TIME_UP });
+      continue;
+    }
+    const shot = await page.capture(f.key, budget);
     if (!shot.ok) {
       shots.push({ frameKey: f.key, none: shot.why });
       continue;
     }
     try {
       const stored = await put(shot.png);
-      shots.push({ frameKey: f.key, hash: stored.hash, width: shot.width, height: shot.height, dpr: shot.dpr, path: shot.path });
+      shots.push({ frameKey: f.key, hash: stored.hash, width: shot.width, height: shot.height, dpr: shot.dpr, path: shot.path, ...(stored.scale !== undefined && stored.scale < 1 ? { scale: Math.round(stored.scale * 1000) / 1000 } : {}) });
     } catch (e) {
       shots.push({ frameKey: f.key, none: `the image was not kept: ${(e as Error).message}` });
     }

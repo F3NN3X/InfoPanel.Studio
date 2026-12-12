@@ -107,9 +107,20 @@ a line on what changed since the page first showed Claude those frames (findings
 colour). Without a way to take pictures, the proof says why and still has the changes.
 
 Pictures are kept as files named by their content: in the app's data folder (`qa-images`) in the app, and in `src/qa/data/images`
-under `npm run dev`, which Git ignores. A picture is at most 1920 px on its long edge and 1 MB, a note holds at most four reference
-pictures, and the folder holds 50 MB: past 40 MB the page warns, and past 50 MB a new picture is refused until you delete notes you are
-done with.
+under `npm run dev`, which Git ignores. A picture is a PNG of at most 1920 px on its long edge and 1 MB, and a note holds at most four
+reference pictures. A frame captured larger than that (a wide frame on a scaled screen is over 1920 px) is scaled down to fit, keeping
+its shape, and the proof says by how much. The folder holds 50 MB: from 40 MB the page warns, and a new picture that would pass 50 MB
+first removes the oldest pictures that no note and no waiting proposal names. It is refused only when every picture kept is held; then
+delete notes you are done with, or reject proposals, and try again. Under `npm run dev` the folder knows your notes file only, not
+the app's proposals, so a proof's picture can go there once the folder is full.
+
+A capture takes up to a minute (the dev path starts a browser and loads the page for each frame). When the time runs out, `qa_shot`
+and the proof return the frames they have and say why each of the others was left out.
+
+Pictures of what the page shows leave the machine: with data `live`, or with web-page widgets, a picture can hold your calendar, your
+agent sessions or a signed-in page. `qa_shot` hands it to Claude as image content, and a proof's pictures stay in the data folder until
+they are removed as above. A window the app opens for Claude starts on the page's own data; switch it to fixtures or stress to keep live
+content out of the pictures.
 
 ## Looks reads and the size matrix
 
@@ -143,10 +154,11 @@ Keys do nothing while you type in a field, or while a modifier is held.
 ## Limits
 
 - The page and its server endpoints are on in debug mode only. Until that changes, no install exposes them otherwise.
-- One page receives each of Claude's commands: the most recent tab open, or Widget QA's window when no tab is. Pictures go to the
-  window first, as only it can take them. Keep a tab visible, as a hidden tab may not draw.
-- Pictures are taken on Windows only (the app's window) and under `npm run dev`. On macOS and Linux Widget QA stays a tab, which
-  can't take them.
+- One page receives each of Claude's commands, pictures and proof included: the most recent tab open, or Widget QA's window only when
+  no tab is. A picture is always of the page Claude is driving, never of another one beside it. Keep a tab visible, as a hidden tab may
+  not draw.
+- Pictures are taken on Windows only (the app's window, when no tab is open) and under `npm run dev`. A tab of the app can't take
+  them: close it to let Claude use the window, or run the repro command. On macOS and Linux Widget QA stays a tab.
 - The server's endpoints answer only pages of the server itself, on its own port (or the Vite dev server's, which forwards to it),
   and only from this computer. Any program on this computer can still call `/mcp`, which has no password; that is acceptable for a
   debug tool, and is why it is on in debug mode only.

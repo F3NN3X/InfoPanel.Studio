@@ -2,6 +2,7 @@ import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { IncomingHttpHeaders } from "node:http";
 import path from "node:path";
 import type { Plugin } from "vite";
+import { type Peered, peerRefused } from "../capture/dev-peer.ts";
 import { applyNoteEdit, editProblem, NOTES_ENDPOINT, NOTES_HEADER, NOTES_PATH, notesJson, notesProblems, sizeProblem, type NoteEdit, type NotesFile } from "../engine/notes-file.ts";
 
 /**
@@ -14,7 +15,7 @@ import { applyNoteEdit, editProblem, NOTES_ENDPOINT, NOTES_HEADER, NOTES_PATH, n
 const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 const MAX_BODY = 64 * 1024;
 
-export interface NotesRequest extends AsyncIterable<Buffer | string> {
+export interface NotesRequest extends AsyncIterable<Buffer | string>, Peered {
   method?: string;
   headers: IncomingHttpHeaders;
 }
@@ -49,6 +50,8 @@ async function bodyOf(req: NotesRequest): Promise<string | undefined> {
  * Origin, a plain HTTP client neither, so an agent's shell can't mark a note fixed past the owner.
  */
 function refused(req: NotesRequest): [number, string] | undefined {
+  const peer = peerRefused(req, "notes");
+  if (peer) return peer;
   if (req.method !== "POST") return [405, "notes: POST an edit"];
   if (req.headers[NOTES_HEADER.toLowerCase()] !== "1") return [403, `notes: a write carries ${NOTES_HEADER}: 1`];
   const origin = req.headers.origin;

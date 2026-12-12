@@ -1,7 +1,7 @@
 import { summarize, SURFACES_ID, type Finding, type FindingKind, type Frame, type QaUrl, type Summary } from "@/qa/engine";
 import type { Capture } from "@/qa/capture";
 import { NO_CAPTURE } from "@/qa/capture/host";
-import { shotKeys, shotsOf, type Shot } from "@/qa/capture/shots";
+import { deadlineOf, shotKeys, shotsOf, type Shot } from "@/qa/capture/shots";
 import type { QaSet } from "./api";
 import type { Command } from "./channel";
 
@@ -23,8 +23,8 @@ export interface RelayPage {
   shot(): { command: string | undefined; frames: readonly { key: string; label: string; px: string }[] };
   /** The frames drawn now (src/qa/capture: a shot's and a proof's frames). */
   frames?(): readonly Frame[];
-  /** A frame as a PNG (`captureFrame`), or why there is none. */
-  capture?(frameKey: string): Promise<Capture>;
+  /** A frame as a PNG (`captureFrame`, within `timeoutMs`), or why there is none. */
+  capture?(frameKey: string, timeoutMs?: number): Promise<Capture>;
 }
 
 /** Check all's run: idle (none yet), starting (waiting for the Panel and the Look), running, done (every frame has a result), cancelled. */
@@ -101,9 +101,13 @@ async function remember(page: RelayPage): Promise<void> {
   rememberShown(page.frames(), page.findings().findings);
 }
 
-/** Runs a relayed command on the page: each tool to its page action. A tool the page does not know throws. */
-export async function dispatch(command: Pick<Command, "tool" | "args">, page: RelayPage): Promise<Dispatched> {
+/**
+ * Runs a relayed command on the page: each tool to its page action. A tool the page does not know throws. A capture's frames are taken
+ * until the command's deadline (`expiresAt`), then answered with those taken and why the rest were left out.
+ */
+export async function dispatch(command: Pick<Command, "tool" | "args" | "expiresAt">, page: RelayPage, now: () => number = Date.now): Promise<Dispatched> {
   const { tool, args } = command;
+  const until = deadlineOf(command.expiresAt);
   if (tool === "qa_open") {
     const { state, after } = await page.open(openChange(args, page.url()));
     return { result: state, after };
@@ -125,7 +129,7 @@ export async function dispatch(command: Pick<Command, "tool" | "args">, page: Re
     await remember(page);
     const { command: repro, frames } = page.shot();
     const keys = shotKeys(args.frames, page.findings().findings, page.frames?.() ?? frames);
-    const shots: Shot[] = page.capture ? await shotsOf(keys, page.capture) : keys.map((frameKey) => ({ frameKey, none: NO_CAPTURE }));
+    const shots: Shot[] = page.capture ? await shotsOf(keys, page.capture, until, now) : keys.map((frameKey) => ({ frameKey, none: NO_CAPTURE }));
     const note = shots.some((s) => s.png)
       ? `Each frame as this page drew it (its path says how). ${repro ? "The command writes the same frames as PNGs in the repo." : "The app's surfaces have no repro command."}`
       : repro
@@ -137,7 +141,7 @@ export async function dispatch(command: Pick<Command, "tool" | "args">, page: Re
     const { frames, capture } = page;
     if (!frames || !capture) throw new Error("this page gives no proof");
     const { proofOf } = await import("@/qa/capture/proof");
-    return { result: await proofOf({ widget: String(args.widget), span: String(args.span) }, { frames: () => frames(), findings: () => page.findings(), capture: (k) => capture(k) }) };
+    return { result: await proofOf({ widget: String(args.widget), span: String(args.span) }, { frames: () => frames(), findings: () => page.findings(), capture: (k, ms) => capture(k, ms), until, now }) };
   }
   throw new Error(`the page has no tool ${tool}`);
 }

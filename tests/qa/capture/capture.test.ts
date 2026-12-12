@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_QA_URL, type Finding, type Frame, type Summary } from "@/qa/engine";
 import type { Capture } from "@/qa/capture";
-import { capturePathHere, NO_CAPTURE } from "@/qa/capture";
+import { CAPTURE_MS, capturePathHere, NO_CAPTURE } from "@/qa/capture";
 import { arrowHead, scaleMarkup } from "@/qa/capture/markup";
 import { diffStates, noteFrames, type FrameState } from "@/qa/capture/proof";
-import { SHOT_DEFAULT, shotKeys, shotsOf, SHOTS_MAX_BYTES } from "@/qa/capture/shots";
-import { qaShot, shotProblem } from "@/qa/capture/shot-dev";
+import { ANSWER_MARGIN_MS, captureBudget, CAPTURE_MIN_MS, deadlineOf, SHOT_DEFAULT, shotKeys, shotsOf, SHOTS_MAX_BYTES, TIME_UP } from "@/qa/capture/shots";
+import { boxSelector, lazy, qaShot, SHOT_ENDPOINT, shotHandler, shotProblem, type Shot as DevShot } from "@/qa/capture/shot-dev";
 import { dispatch, type RelayPage } from "@/qa/page/relay";
 
 // captureFrame's pieces (4.5) and what Claude's tools get from them (4.6): qa_shot's frames and images, a proposal's proof, a note's
@@ -62,7 +62,7 @@ describe("the relay's capture commands", () => {
   it("qa_shot returns each frame's image with the repro command, and says why where the page has no capture", async () => {
     const capture = vi.fn(async () => captured(20));
     const shot = (await dispatch({ tool: "qa_shot", args: { frames: ["Clock@2x4"] } }, page({ capture }))).result as { command: string; note: string; shots: { frameKey: string; png?: string }[] };
-    expect(capture).toHaveBeenCalledWith("Clock@2x4");
+    expect(capture).toHaveBeenCalledWith("Clock@2x4", CAPTURE_MS);
     expect(shot.command).toBe("node tools/qa/report.mjs --module Clock");
     expect(shot.shots[0]).toMatchObject({ frameKey: "Clock@2x4", path: "native", png: expect.any(String) });
     expect(shot.note).toContain("as this page drew it");
@@ -120,5 +120,143 @@ describe("the dev server's Playwright capture", () => {
     expect(shotProblem({ ...ask, dpr: 40 })).toContain("dpr");
     expect(shotProblem({ ...ask, viewport: { w: 10, h: 10 } })).toContain("viewport");
     expect(qaShot()).toMatchObject({ name: "qa-shot", apply: "serve" });
+  });
+});
+
+describe("a capture call's time budget", () => {
+  it("is the command's deadline less the margin to answer, each capture the step or what is left, and none below the least", () => {
+    expect(deadlineOf(100_000)).toBe(100_000 - ANSWER_MARGIN_MS);
+    expect(deadlineOf(undefined)).toBeUndefined();
+    expect(captureBudget(undefined)).toBe(CAPTURE_MS);
+    expect(captureBudget(100_000, () => 0)).toBe(CAPTURE_MS);
+    expect(captureBudget(100_000, () => 95_000)).toBe(5_000);
+    expect(captureBudget(100_000, () => 100_000 - CAPTURE_MIN_MS)).toBe(CAPTURE_MIN_MS);
+    expect(captureBudget(100_000, () => 100_000 - CAPTURE_MIN_MS + 1)).toBeUndefined();
+    expect(captureBudget(100_000, () => 120_000)).toBeUndefined();
+  });
+
+  it("gives the frames taken by the deadline and says why each left over was left out, instead of timing out with none", async () => {
+    let clock = 0;
+    const capture = vi.fn(async (_key: string, _ms?: number): Promise<Capture> => {
+      clock += 20_000;
+      return captured(10);
+    });
+    const shots = await shotsOf(["A@1x1", "B@1x1", "C@1x1", "D@1x1"], capture, 45_000, () => clock);
+    expect(shots.map((s) => [s.frameKey, s.png ? "image" : s.none])).toEqual([["A@1x1", "image"], ["B@1x1", "image"], ["C@1x1", "image"], ["D@1x1", TIME_UP]]);
+    // a capture is never given more than the time left
+    expect(capture.mock.calls.map((c) => c[1])).toEqual([CAPTURE_MS, CAPTURE_MS, 5_000]);
+  });
+
+  it("is taken from the command's expiresAt by qa_shot and qa_proof", async () => {
+    const capture = vi.fn(async (_key: string, _ms?: number): Promise<Capture> => captured(10));
+    const page: RelayPage = {
+      url: () => DEFAULT_QA_URL,
+      open: async () => ({ state: {} }),
+      checkVisible: async () => ({}) as Summary,
+      startCheckAll: () => ({ started: false, state: "idle", running: false, done: 0, total: 0 }),
+      findings: () => ({ state: {}, findings: [], text: "", all: {} as never }),
+      shot: () => ({ command: undefined, frames: [] }),
+      capture,
+    };
+    // 0.5 s left of the command's time once the margin to answer is kept: no time to capture either frame
+    const shot = (await dispatch({ tool: "qa_shot", args: { frames: ["Clock@2x1", "Clock@4x2"] }, expiresAt: 4_500 }, page, () => 0)).result as { shots: { none?: string }[] };
+    expect(shot.shots.map((s) => s.none)).toEqual([TIME_UP, TIME_UP]);
+    expect(capture).not.toHaveBeenCalled();
+    // with its time, each is taken
+    const timely = (await dispatch({ tool: "qa_shot", args: { frames: ["Clock@2x1"] }, expiresAt: 60_000 }, page, () => 0)).result as { shots: { png?: string }[] };
+    expect(timely.shots[0].png).toEqual(expect.any(String));
+    expect(capture).toHaveBeenCalledWith("Clock@2x1", CAPTURE_MS);
+  });
+});
+
+describe("the dev server's capture handler", () => {
+  const ask = { search: "?qa&w=Clock", frameKey: "Clock@2x1", dpr: 1, viewport: { w: 1600, h: 900 } };
+  const headers = { "x-qa-notes": "1", host: "localhost:5173", origin: "http://localhost:5173", "sec-fetch-site": "same-origin" };
+  const request = (over: { peer?: string; headers?: Record<string, string> } = {}) => ({
+    method: "POST",
+    socket: { remoteAddress: over.peer ?? "127.0.0.1" },
+    headers: { ...headers, ...over.headers },
+    async *[Symbol.asyncIterator]() {
+      yield Buffer.from(JSON.stringify(ask));
+    },
+  });
+  const respond = () => {
+    const res = { statusCode: 0, body: "", headers: {} as Record<string, string> };
+    return { res, out: { get statusCode() { return res.statusCode; }, set statusCode(v: number) { res.statusCode = v; }, setHeader: (n: string, v: string) => (res.headers[n.toLowerCase()] = v), end: (b?: string) => (res.body = b ?? "") } };
+  };
+  const shot: DevShot = { png: "AAAA", width: 2, height: 2 };
+
+  it("shoots the address the dev server listens on, never the one the request names", async () => {
+    const shoot = vi.fn(async () => shot);
+    const handle = shotHandler({ base: () => "http://localhost:5173/", shoot });
+    // Vite admits any IP-literal Host: this one names a machine on the network
+    const { res, out } = respond();
+    await handle(request({ headers: { host: "10.0.0.5:8080", origin: "http://10.0.0.5:8080" } }), out);
+    expect(res.statusCode).toBe(200);
+    expect(shoot).toHaveBeenCalledWith("http://localhost:5173/", ask);
+    expect(res.headers["x-content-type-options"]).toBe("nosniff");
+    const none = respond();
+    await shotHandler({ base: () => undefined, shoot })(request(), none.out);
+    expect(none.res.statusCode).toBe(503);
+  });
+
+  it("answers a peer on this machine only, however the headers read", async () => {
+    const shoot = vi.fn(async () => shot);
+    const handle = shotHandler({ base: () => "http://localhost:5173/", shoot });
+    for (const peer of ["192.168.1.20", "10.0.0.5", "::ffff:192.168.1.20"]) {
+      const { res, out } = respond();
+      await handle(request({ peer }), out);
+      expect([peer, res.statusCode]).toEqual([peer, 403]);
+    }
+    const unknown = respond();
+    await handle({ ...request(), socket: undefined }, unknown.out);
+    expect(unknown.res.statusCode).toBe(403);
+    expect(shoot).not.toHaveBeenCalled();
+    for (const peer of ["127.0.0.1", "::1", "::ffff:127.0.0.1"]) {
+      const { res, out } = respond();
+      await handle(request({ peer }), out);
+      expect(res.statusCode).toBe(200);
+    }
+  });
+
+  it("takes one capture at a time: a second while one is under way is refused, and the next one after it goes", async () => {
+    let release: (s: DevShot) => void = () => undefined;
+    const shoot = vi.fn(() => new Promise<DevShot>((r) => (release = r)));
+    const handle = shotHandler({ base: () => "http://localhost:5173/", shoot });
+    const first = respond();
+    const running = handle(request(), first.out);
+    await vi.waitFor(() => expect(shoot).toHaveBeenCalled());
+    const second = respond();
+    await handle(request(), second.out);
+    expect(second.res.statusCode).toBe(429);
+    release(shot);
+    await running;
+    expect(first.res.statusCode).toBe(200);
+    const third = respond();
+    const again = handle(request(), third.out);
+    await vi.waitFor(() => expect(shoot).toHaveBeenCalledTimes(2));
+    release(shot);
+    await again;
+    expect(third.res.statusCode).toBe(200);
+    // a capture that fails frees the slot too
+    shoot.mockRejectedValueOnce(new Error("no browser"));
+    await expect(handle(request(), respond().out)).rejects.toThrow("no browser");
+    const last = respond();
+    const done = handle(request(), last.out);
+    await vi.waitFor(() => expect(shoot).toHaveBeenCalledTimes(4));
+    release(shot);
+    await done;
+    expect(last.res.statusCode).toBe(200);
+  });
+
+  it("starts its browser again after one that failed to start, and finds a zone's box as the page does", async () => {
+    const make = vi.fn().mockRejectedValueOnce(new Error("browsers are not installed")).mockResolvedValue("browser");
+    const get = lazy<string>(make);
+    await expect(get()).rejects.toThrow("not installed");
+    expect(await get()).toBe("browser");
+    expect(await get()).toBe("browser");
+    expect(make).toHaveBeenCalledTimes(2);
+    expect(boxSelector("Clock@zone:a1")).toBe('[data-qa2-box="Clock@zone:a1"], figure[data-qa-zone][data-qa2-frame="Clock@zone:a1"] > [data-zone-id]');
+    expect(SHOT_ENDPOINT).toBe("/__qa/shot");
   });
 });

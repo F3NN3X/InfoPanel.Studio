@@ -1,9 +1,9 @@
 import { frameBox } from "@/qa/page/tools";
 import { fromBase64, pngSize } from "./caps";
-import { isQaWindow, NO_CAPTURE } from "./host";
+import { CAPTURE_MS, isQaWindow, NO_CAPTURE } from "./host";
 import { drawMarkup, type Markup } from "./markup";
 
-export { isQaWindow, NO_CAPTURE, QA_WINDOW } from "./host";
+export { CAPTURE_MS, isQaWindow, NO_CAPTURE, QA_WINDOW } from "./host";
 
 /**
  * `captureFrame`: one frame of the page as a PNG, at its real size and device pixel ratio, and which path made it (the v3 investigation's
@@ -36,9 +36,6 @@ export interface NoCapture {
 }
 
 export type Capture = Captured | NoCapture;
-
-/** The most a capture may take (the Playwright path's browser start included). */
-export const CAPTURE_MS = 15_000;
 
 /** The path a capture takes here, if any. */
 export function capturePathHere(dev = import.meta.env.DEV): "native" | "playwright" | undefined {
