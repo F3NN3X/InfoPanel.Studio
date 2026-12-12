@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { ModuleSettings } from "@/modules/types";
 import { clockOf, leftOf, timer, type TimerState } from "@/lib/timer";
 import { useNow } from "../time-hooks";
-import { Widget, shell, Num, Bar, Icon, roomy, rowPx, type ShellProps } from "../kit";
+import { Widget, shell, Num, Bar, Icon, roomy, rowPx, FLUID_BOX, atMost, ofWidth, ramp, type ShellProps } from "../kit";
 import { meta } from "./meta";
 
 export { meta };
@@ -56,10 +56,13 @@ export function presetsThatFit(count: number, w: number, h: number): number {
   return Math.min(count, perRow * rows);
 }
 
-/** The running clock's font size, px: what the box leaves under the Pause / Stop row (a button row and its gap are `ROW_H`) and the caption and bar. */
-export function runningClockPx(size: string, w: number, h: number): number {
+/**
+ * The running clock's font size as a CSS length: fluid with the card's width (34 px at 220 up to 96 at 500, 26 flat in a tiny box), no more than the
+ * width allows and what the box leaves under the Pause / Stop row (a button row and its gap are `ROW_H`) and the caption and bar. Read inside `FLUID_BOX`.
+ */
+export function runningClockSize(size: string, w: number, h: number): string {
   const tiny = size === "xs" || h < 70;
-  return Math.max(18, Math.min(tiny ? 26 : size === "sm" ? 34 : roomy(w, h) ? 96 : 56, (w - 8) / 4.2, h - (tiny ? ROW_H : rowPx(ROW_H, w, h) + 30)));
+  return atMost(18, tiny ? 26 : ramp(34, 220, 96, 500), ofWidth(1 / 4.2, 8 / 4.2), h - (tiny ? ROW_H : rowPx(ROW_H, w, h) + 30));
 }
 
 export default function Timer(p: TimerProps) {
@@ -131,10 +134,10 @@ export default function Timer(p: TimerProps) {
           );
         }
         const tiny = size === "xs" || h < 70;
-        const px = runningClockPx(size, w, h);
+        const px = runningClockSize(size, w, h);
         const big = !tiny && roomy(w, h);
         return (
-          <div className="flex h-full min-w-0 flex-col items-center justify-center gap-1.5">
+          <div className={`${FLUID_BOX} flex h-full min-w-0 flex-col items-center justify-center gap-1.5`}>
             {!tiny && <span className="max-w-full truncate text-micro text-[color:var(--w-muted)]">{caption}</span>}
             <Num className="leading-none" style={{ fontSize: px }}>
               {clockOf(left)}

@@ -11,6 +11,8 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 - **Widgets adapt better to a one-line zone.** System Overview, Clock, Radial Clock Stack, KPI Tiles and Vitals now show the
   readings that fit a one-row zone, measured, and keep a warning or critical one; a tui card in a one-row zone hides its title where the
   widget already names itself.
+- **Game Spotlight shows the game in a one-row zone.** A 1x1 or 2x1 zone one short grid row tall drew an empty bar; it now names the game and adds the fps and session time where they fit.
+- **Press buttons and the Timer's clock scale smoothly.** The Audio, OBS and Mixer Solo buttons' glyph and the Timer's running clock follow the zone's width, so a large button fills its zone instead of stopping at a fixed size.
 - **Widget QA v2 at `?qa` replaces `?widget-qa`.** For contributors. The page draws a widget on a Panel at its real cell sizes, on a
   Screen's page or at a dragged size, and keeps its findings, notes and Check all in one inspector. `?widget-qa` (and `/widget-qa`) now
   redirects to `?qa`, keeping `w`, `look` and `data`, so old links still open; the server gates it as it gates `?qa`. See

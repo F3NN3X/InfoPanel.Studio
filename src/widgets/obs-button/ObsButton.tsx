@@ -41,7 +41,7 @@ export default function ObsButton(p: ObsButtonProps) {
         const corner = p.radius === undefined ? "calc(var(--radius, 1rem) * 0.62)" : `${p.radius * 0.62}px`;
         return (
           <ReadOnly on={readOnly}>
-          <ButtonTile w={w} h={h} row={lowStrip(outerH)} icon={icon} name={name} status={ready && action === "scene" && active ? "On air" : undefined} tint={tint} active={active} outline={action === "scene" && active ? "rgba(255,255,255,.92)" : undefined} disabled={!ready} corner={corner} onPress={press} />
+          <ButtonTile fluid w={w} h={h} row={lowStrip(outerH)} icon={icon} name={name} status={ready && action === "scene" && active ? "On air" : undefined} tint={tint} active={active} outline={action === "scene" && active ? "rgba(255,255,255,.92)" : undefined} disabled={!ready} corner={corner} onPress={press} />
           </ReadOnly>
         );
       }}

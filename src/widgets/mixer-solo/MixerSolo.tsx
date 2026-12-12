@@ -40,6 +40,7 @@ export default function MixerSolo(p: MixerSoloProps) {
         return (
           <ReadOnly on={readOnly}>
             <ButtonTile
+              fluid
               w={w}
               h={h}
               row={lowStrip(outerH)}

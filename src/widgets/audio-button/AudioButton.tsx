@@ -45,7 +45,7 @@ export default function AudioButton(p: AudioButtonProps) {
         const corner = p.radius === undefined ? "calc(var(--radius, 1rem) * 0.62)" : `${p.radius * 0.62}px`;
         return (
           <ReadOnly on={readOnly}>
-          <ButtonTile w={w} h={h} row={lowStrip(outerH)} icon={icon} name={name} status={ready ? (output ? (active ? "Active" : "Switch") : active ? "Muted" : "Live") : undefined} tint={tint} active={active} outline={output && active ? tint : undefined} disabled={!ready} corner={corner} onPress={press} />
+          <ButtonTile fluid w={w} h={h} row={lowStrip(outerH)} icon={icon} name={name} status={ready ? (output ? (active ? "Active" : "Switch") : active ? "Muted" : "Live") : undefined} tint={tint} active={active} outline={output && active ? tint : undefined} disabled={!ready} corner={corner} onPress={press} />
           </ReadOnly>
         );
       }}

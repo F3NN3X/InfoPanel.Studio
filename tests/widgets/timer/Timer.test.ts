@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { idleHeroPx, presetsThatFit, runningClockPx } from "@/widgets/timer/Timer";
+import { idleHeroPx, presetsThatFit, runningClockSize } from "@/widgets/timer/Timer";
 
 describe("presetsThatFit", () => {
   it("shows all before the box is measured", () => {
@@ -17,16 +17,19 @@ describe("presetsThatFit", () => {
   });
 });
 
-describe("runningClockPx", () => {
+describe("runningClockSize", () => {
   it("leaves the 44px Pause / Stop row and its gap under the clock in a short box", () => {
-    for (const h of [60, 64, 70, 100, 140]) {
-      const px = runningClockPx("md", 300, h);
-      if (px > 18) expect(px + 50).toBeLessThanOrEqual(h);
-    }
+    expect(runningClockSize("md", 300, 100)).toContain("20px)");
+    expect(runningClockSize("md", 300, 140)).toContain("60px)");
   });
 
-  it("is capped by the width", () => {
-    expect(runningClockPx("md", 100, 400)).toBeCloseTo(92 / 4.2);
+  it("is capped by the width, 1/4.2 of it less 8px", () => {
+    expect(runningClockSize("md", 300, 400)).toContain("calc(23.81cqi - 1.9px)");
+  });
+
+  it("grows with the card's width from 34px at 220 to 96px at 500, and sits at 26px in a tiny box", () => {
+    expect(runningClockSize("md", 300, 400)).toContain("clamp(34px, calc(-14.71px + 22.14cqi), 96px)");
+    expect(runningClockSize("xs", 100, 100)).toContain("min(26px,");
   });
 });
 
