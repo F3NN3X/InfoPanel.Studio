@@ -79,7 +79,7 @@ the repository's `src/qa/data/notes.json`.
 ## Working with Claude
 
 **Send to Claude** (`Shift+C`) sends a message with the page's context (its frames, findings, notes and a command that reads them
-again) to a Claude Code session. **Copy for Claude** copies the same text, to paste into any agent.
+again) to a Claude Code session. **Copy** copies the same text, to paste into any agent: a click copies this widget, and its arrow offers **This widget** or **Everything** (every finding and note the page holds, by widget). The widget list's dot is red for an unaccepted issue, amber for a flag, and an open note shows as a marker beside it; hover a dot for the counts, and sort the list by most findings first.
 
 To connect Claude Code to the app's server, once:
 

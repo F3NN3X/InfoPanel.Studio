@@ -36,7 +36,7 @@ export { importEdits, isAcceptKey, noteAt, noteStatus, noteText, noteWhere, writ
 
 /** What a list says of a widget: its dot (red only for an unaccepted issue at a checked size), its counts, the "most findings first" order, and which findings the notes accept. */
 export { listStatus, mostFirst, statusCounts, withAccepted, type ListStatus, type StatusCounts } from "./status";
-export { acceptedFor, type AcceptableFinding } from "./accepted";
+export { acceptEdit, acceptedFor, reopenEdit, type AcceptableFinding } from "./accepted";
 
 /** One finding per cause: the same kind, element and edge across sizes as one group. */
 export { groupFindings, type FindingGroup } from "./groups";

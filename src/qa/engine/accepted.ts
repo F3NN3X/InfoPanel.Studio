@@ -1,4 +1,4 @@
-import type { AcceptedNote, WidgetNotes } from "./notes-file.ts";
+import { FINDING_EDGES_MAX, FINDING_STR_MAX, type AcceptedNote, type NoteEdit, type WidgetNotes } from "./notes-file.ts";
 
 /** A finding as `acceptedFor` reads it: its id and the parts that say whether it is the one that was accepted. */
 export interface AcceptableFinding {
@@ -30,3 +30,21 @@ export function acceptedFor(notes: WidgetNotes, f: AcceptableFinding): AcceptedN
   const sameAmount = finding.amounts && f.amounts ? sameAmounts(finding.amounts, f.amounts) : finding.dx === f.dx && finding.dy === f.dy;
   return finding.kind === f.kind && sameEdges(finding.edges, f.edges) && sameAmount ? entry : undefined;
 }
+
+/** The edit that accepts `f` ("known, fine here"): an `accept:<id>` entry in its widget's notes, with `reason` as its text and enough of the finding to tell later whether it has changed. */
+export function acceptEdit(f: AcceptableFinding & { widget: string; frameKey: string; evidence?: string }, reason: string): NoteEdit {
+  const cut = (text: string) => text.slice(0, FINDING_STR_MAX);
+  const finding = {
+    kind: f.kind,
+    frameKey: cut(f.frameKey),
+    ...(f.evidence ? { evidence: cut(f.evidence) } : {}),
+    ...(f.edges?.length ? { edges: f.edges.slice(0, FINDING_EDGES_MAX).map(cut) } : {}),
+    ...(f.amounts && Object.keys(f.amounts).length ? { amounts: Object.fromEntries(Object.entries(f.amounts).filter((e): e is [string, number] => typeof e[1] === "number")) } : {}),
+    ...(f.dx !== undefined ? { dx: f.dx } : {}),
+    ...(f.dy !== undefined ? { dy: f.dy } : {}),
+  };
+  return { module: f.widget, key: `accept:${f.id}`, note: { text: reason, status: "accepted", finding } };
+}
+
+/** The edit that takes `f`'s acceptance back. */
+export const reopenEdit = (f: Pick<AcceptableFinding, "id"> & { widget: string }): NoteEdit => ({ module: f.widget, key: `accept:${f.id}`, note: null });

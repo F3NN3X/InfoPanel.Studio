@@ -1,0 +1,112 @@
+/**
+ * Picking an element in a frame (4.1): which part is under the pointer, what to call it, and where the arrow keys go from it. Pure DOM
+ * reads, so the layer, the inspector and the specs share them. A part is an element with `data-part`; a frame's box is `[data-qa2-box]`.
+ */
+import { ownsKeys } from "./keys";
+
+const BOX = "[data-qa2-box]";
+const PART = "[data-part]";
+
+/** The frame box an element is in. */
+export const boxOf = (el: Element): HTMLElement | null => el.closest<HTMLElement>(BOX);
+
+/** The widget a box draws: its frame key before the `@`. */
+export const widgetOfBox = (box: Element): string => (box.getAttribute("data-qa2-box") ?? "").split("@")[0];
+
+/** The nearest part at or above `el`, no higher than `box`. */
+export function nearestPart(el: Element, box: Element): HTMLElement | null {
+  for (let at: Element | null = el; at && at !== box.parentElement; at = at.parentElement) if (at.matches(PART)) return at as HTMLElement;
+  return null;
+}
+
+/** The part above `el` (not `el` itself), inside the box. */
+const partAbove = (el: Element, box: Element): HTMLElement | null => (el === box || !el.parentElement ? null : nearestPart(el.parentElement, box));
+
+/** What an element is called: `CodingAgents › card.num`. An element without a part is its nearest named ancestor and its tag. */
+export function partName(el: Element, box: Element): { name: string; named: boolean } {
+  const own = el.matches(PART) ? (el as HTMLElement) : null;
+  const chain: string[] = [];
+  for (let at = own ?? nearestPart(el, box); at; at = partAbove(at, box)) chain.unshift(at.getAttribute("data-part") ?? "");
+  const widget = widgetOfBox(box);
+  if (own) return { name: `${widget} › ${chain.join(".")}`, named: true };
+  const tag = el.tagName.toLowerCase();
+  return { name: `${widget} › ${chain.length ? `${chain.join(".")} ` : ""}${tag}`, named: false };
+}
+
+/** The element an arrow key moves to from `el`: its part's parent, its first child part, or the previous or next part beside it. */
+export function stepPart(el: HTMLElement, box: Element, to: "parent" | "child" | "prev" | "next"): HTMLElement | null {
+  const parts = [...box.querySelectorAll<HTMLElement>(PART), ...(box.matches(PART) ? [box as HTMLElement] : [])];
+  const parentOf = (p: HTMLElement) => partAbove(p, box);
+  const kids = (parent: HTMLElement | null) => parts.filter((p) => parentOf(p) === parent && p !== parent);
+  if (to === "parent") return parentOf(el);
+  if (to === "child") return kids(el)[0] ?? null;
+  const row = kids(parentOf(el));
+  const at = row.indexOf(el);
+  return row[at + (to === "next" ? 1 : -1)] ?? null;
+}
+
+/** The first part in a box (where the arrow keys start when nothing was hovered). */
+export const firstPart = (box: Element): HTMLElement | null => box.querySelector<HTMLElement>(PART);
+
+/** The part (or the plain element) under a point, in any frame box; none when the point is outside every frame. */
+export function targetAt(x: number, y: number): { el: HTMLElement; box: HTMLElement } | null {
+  for (const hit of document.elementsFromPoint(x, y)) {
+    const box = boxOf(hit);
+    // a box with a `|` in its key is a before or after copy in a proposal card, not a frame
+    if (!box || box.getAttribute("data-qa2-box")?.includes("|")) continue;
+    return { el: nearestPart(hit, box) ?? (hit as HTMLElement), box };
+  }
+  return null;
+}
+
+/** An element's box in px from its frame box's top left, rounded to a tenth: `[x, y, w, h]`. */
+export function rectIn(el: Element, box: Element): [number, number, number, number] {
+  const a = el.getBoundingClientRect();
+  const b = box.getBoundingClientRect();
+  const r = (n: number) => Math.round(n * 10) / 10;
+  return [r(a.left - b.left), r(a.top - b.top), r(a.width), r(a.height)];
+}
+
+/** The computed styles the picked-element panel lists. */
+export interface PickedStyles {
+  fontFamily: string;
+  fontSize: string;
+  fontWeight: string;
+  lineHeight: string;
+  color: string;
+  padding: string;
+  gap: string;
+}
+
+export function stylesOf(el: Element): PickedStyles {
+  const s = getComputedStyle(el);
+  const compact = (a: string, b: string, c: string, d: string) => (a === b && b === c && c === d ? a : `${a} ${b} ${c} ${d}`);
+  return {
+    fontFamily: s.fontFamily.split(",")[0].replace(/["']/g, "").trim(),
+    fontSize: s.fontSize,
+    fontWeight: s.fontWeight,
+    lineHeight: s.lineHeight,
+    color: s.color,
+    padding: compact(s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft),
+    gap: s.columnGap === "normal" ? "0px" : s.columnGap,
+  };
+}
+
+/** The Look token a computed colour resolves to, if it is one of `tokens` (read as the box resolves each custom property); else none. */
+export function tokenOf(color: string, box: Element, tokens: readonly string[]): string | undefined {
+  const probe = document.createElement("span");
+  probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none";
+  box.appendChild(probe);
+  try {
+    return tokens.find((id) => {
+      probe.style.color = "";
+      probe.style.color = `var(--${id})`;
+      return getComputedStyle(probe).color === color;
+    });
+  } finally {
+    probe.remove();
+  }
+}
+
+/** Whether a key lands in something with keys of its own: a field, a dialog or a menu. Pick mode leaves those keys to it. */
+export const keysAreTheirs = (target: EventTarget | null): boolean => ownsKeys(target) || (target instanceof Element && !!target.closest('[role="dialog"], [role="alertdialog"], [role="menu"], dialog'));

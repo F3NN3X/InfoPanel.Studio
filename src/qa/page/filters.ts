@@ -1,4 +1,4 @@
-import { noteFindings, SEVERITIES, withAccepted, type Finding, type FindingKind, type Frame, type NotesFile } from "@/qa/engine";
+import { listStatus, noteFindings, SEVERITIES, statusCounts, withAccepted, type Finding, type FindingKind, type Frame, type ListStatus, type NotesFile, type StatusCounts as EngineCounts, type WidgetNotes } from "@/qa/engine";
 
 /** The findings list's chips: everything, or one family of finding. */
 export type Chip = "all" | "issues" | "flags" | "notes";
@@ -34,11 +34,53 @@ export function scopeNotes(notes: Readonly<NotesFile>, frames: readonly Pick<Fra
   return found.filter((f) => keys.has(f.frameKey) || f.frameKey === `${f.widget}@*`);
 }
 
-export { listStatus, type ListStatus } from "@/qa/engine";
+export { listStatus, type ListStatus };
 
 /** What each checked widget's frames found (a widget checked clean: none): what the list's dots read. */
 export function byWidget(checked: Iterable<{ frame: Pick<Frame, "widget">; findings: readonly Finding[] }>): Map<string, Finding[]> {
   const out = new Map<string, Finding[]>();
   for (const { frame, findings } of checked) out.set(frame.widget, [...(out.get(frame.widget) ?? []), ...findings]);
   return out;
+}
+
+/** What a widget's list row counts (the engine's `statusCounts`), for its dot, its note marker and its tooltip. */
+export interface StatusCounts extends EngineCounts {
+  /** The widget's frames have been checked: until then there is no clean to show. */
+  checked: boolean;
+}
+
+/**
+ * A row's counts from what its checked frames found and its notes (the engine's `statusCounts`: accepted findings and `skip`'s frames, the
+ * ones not checked, count toward no dot). `undefined` for a widget not checked yet with no open note.
+ */
+export function countsOf(found: readonly Finding[] | undefined, notes: WidgetNotes | undefined, skip?: ReadonlySet<string>): StatusCounts | undefined {
+  const counts = statusCounts(found, notes, skip);
+  if (!found && !counts.notes) return undefined;
+  return { checked: !!found, ...counts };
+}
+
+/** The dot: red for an unaccepted issue, amber for a flag or a looks finding, green when checked clean; a note is the marker beside it, not a dot. */
+export const dotOf = (c: StatusCounts | undefined): ListStatus => (!c?.checked ? "unchecked" : c.issues ? "error" : c.flags || c.looks ? "warn" : "ok");
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** The tooltip and the accessible name of a row's dot: "2 issues · 1 flag · 2 open notes · 1 accepted". */
+export function countsText(c: StatusCounts | undefined): string {
+  if (!c) return "not checked yet";
+  const parts = [c.issues && plural(c.issues, "issue"), c.flags && plural(c.flags, "flag"), c.looks && plural(c.looks, "looks finding"), c.notes && `${plural(c.notes, "open note")}`, c.accepted && `${c.accepted} accepted`].filter(Boolean);
+  return parts.length ? parts.join(" · ") : c.checked ? "checked clean" : "not checked yet";
+}
+
+/** How the list is ordered: by category as the catalog has it, or the widgets with the most findings first (issues, then flags and looks, then notes). */
+export type ListSort = "category" | "findings";
+
+export const findingsWeight = (c: StatusCounts | undefined): number => (c ? c.issues * 10_000 + (c.flags + c.looks) * 100 + c.notes : -1);
+/** Most findings first: issues, then flags, then notes, compared in that order (a weighted sum lets 100 flags outrank an issue). */
+export const byFindings = (a: StatusCounts | undefined, b: StatusCounts | undefined): number =>
+  !a || !b ? findingsWeight(b) - findingsWeight(a) : b.issues - a.issues || b.flags + b.looks - (a.flags + a.looks) || b.notes - a.notes;
+
+/** The sections as `sort` orders them: as given, or one untitled section of every widget, most findings first (ties by title). */
+export function sortSections<M extends { id: string; title: string }>(sections: readonly { id: string; category: string; mods: M[] }[], sort: ListSort, counts: (id: string) => StatusCounts | undefined): { id: string; category: string; mods: M[] }[] {
+  if (sort === "category") return [...sections];
+  return [{ id: "", category: "", mods: sections.flatMap((s) => s.mods).sort((a, b) => byFindings(counts(a.id), counts(b.id)) || a.title.localeCompare(b.title)) }];
 }

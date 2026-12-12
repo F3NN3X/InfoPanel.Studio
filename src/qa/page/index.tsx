@@ -9,7 +9,7 @@ import { WIDGET_FILES } from "@/qa/data/files.generated";
 import { editJson, loadNotes, notesStore, writeNote, type NotesWrite } from "@/qa/data/notes-store";
 import { namedUserModules, USER_CATEGORIES, useUserWidgets } from "@/qa/data/packages";
 import { sensorsOf } from "@/qa/data/sensors";
-import { cellPx, DEFAULT_PANEL, formatPanel, importEdits, lookFindings, noteAt, noteStatus, noteText, parseQaUrl, plainFinding, planFree, readLooks, planScreen, planSizesBy, planSurfaces, SCREEN_LAYOUTS, SURFACES_ID, summarize, type Finding, type Frame, type Mounted, type NotesFile, type Plan, type QaUrl, withAccepted, writtenNote } from "@/qa/engine";
+import { cellPx, DEFAULT_PANEL, formatPanel, importEdits, lookFindings, noteAt, noteStatus, noteText, parseQaUrl, plainFinding, planFree, readLooks, planScreen, planSizesBy, planSurfaces, SCREEN_LAYOUTS, SURFACES_ID, summarize, type Finding, type Frame, type Mounted, type NotesFile, type Plan, type QaUrl, withAccepted, writtenNote, acceptEdit, reopenEdit } from "@/qa/engine";
 import { notesJson, notesProblems } from "@/qa/engine/notes-file";
 import { adoptionOptions } from "@/qa/look/adoption";
 import { QaScreen, qaLookIds, registerQaPacks, useQaTheme, wornBackground } from "@/qa/look/theme";
@@ -17,11 +17,20 @@ import { patchOf } from "./api";
 import { settleProposal, type Proposal } from "./channel";
 import { claudeAllText, claudeText, contextText, copyText, frameList, reproCommand, type ClaudeContext, type ReproState } from "./claude";
 import { LiveStrip, SendToClaude } from "./ClaudeChannel";
+import { cardsOf } from "./cards";
 import { ContextBar } from "./ContextBar";
-import { byWidget, listStatus, scopeFindings, scopeNotes } from "./filters";
+import { DesignNotes } from "./DesignNotes";
+import type { FindingGroup, NoteBox } from "./design/fixtures";
+import { fx, loadFixtures } from "./design/loaded";
+import { sceneOf } from "./design/scene";
+import { byWidget, countsOf, listStatus, scopeFindings, scopeNotes, sortSections, type ListSort } from "./filters";
 import { Findings } from "./Findings";
 import { defaultFree, FreeCanvas } from "./FreeCanvas";
+import type { OnBox } from "./FrameBox";
 import { Inspector } from "./Inspector";
+import { PickLayer, type Picked } from "./PickLayer";
+import { TweakPanel } from "./TweakPanel";
+import { useTweaks } from "./tweaks";
 import { keyAction, ownsKeys, stepIn } from "./keys";
 import { findingFrame, frameLabels } from "./labels";
 import { useChromeScheme } from "./light";
@@ -30,7 +39,7 @@ import { allNotes, frameTarget, noteRowPatch, resolveSel, seenOn, widgetTarget, 
 import { NoteBar, NoteComposer, NotesMenu } from "./Notes";
 import { checkScope, runInScope, type CheckAllRunIn, type CheckAllState, type RelayPage } from "./relay";
 import { ScreenCanvas } from "./ScreenCanvas";
-import { SizesCanvas } from "./SizesCanvas";
+import { SizesCanvas, type SizesHeaderState } from "./SizesCanvas";
 import { Stage } from "./Stage";
 import { SurfacesCanvas } from "./SurfacesCanvas";
 import { createReadyGate, storeKey } from "./store";
@@ -50,6 +59,9 @@ import { WidgetList } from "./WidgetList";
 
 const START = parseQaUrl(window.location.search);
 const LEVERS = parseLevers(window.location.search);
+// Gate 1's design states (`design=<scene>`, `design/scene.ts`): the target states of the redesign, on fixtures; none without it
+const SCENE = sceneOf(window.location.search);
+const SPANS_GIVEN = new URLSearchParams(window.location.search).has("spans");
 // fixture data answers the streaming widgets' event streams itself, before anything mounts; changing the data loads the page again
 if (START.data !== "live") installDemoStreams(START.data === "stress");
 void registerQaPacks([START.look]);
@@ -78,7 +90,14 @@ async function waitFor(ok: () => boolean, ms: number): Promise<boolean> {
   return ok();
 }
 
+/** The page; a scene named by `design=` waits for its fixtures to load first (`design/loaded.ts`), none: the page at once. */
 export default function QaPage() {
+  const [loaded, setLoaded] = useState(!SCENE);
+  useEffect(() => void (SCENE && loadFixtures().then(() => setLoaded(true))), []);
+  return loaded ? <QaPageBody /> : null;
+}
+
+function QaPageBody() {
   const [url, setUrl] = useState(START);
   const urlNow = useRef(url);
   urlNow.current = url;
@@ -136,6 +155,20 @@ export default function QaPage() {
   const composingNow = useRef(composing);
   composingNow.current = composing;
   const [notice, setNotice] = useState("");
+  // the list's order, and (design) what the new states hold: accepted findings, Sizes' rule and zoom, the picker, the tweaks, a note's box
+  const [sort, setSort] = useState<ListSort>("category");
+  const design = !!SCENE;
+  const F = design ? fx() : undefined;
+  const [acceptedBy, setAcceptedBy] = useState<Readonly<Record<string, { reason: string }>>>(() => Object.fromEntries((F?.FIXTURE_GROUPS ?? []).filter((g) => g.accepted).map((g) => [g.id, g.accepted!])));
+  const [fit, setFit] = useState(true);
+  const [picking, setPicking] = useState(SCENE === "picker");
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const [drawing, setDrawing] = useState(false);
+  const [noteBox, setNoteBox] = useState<NoteBox | undefined>(SCENE === "box" ? F!.FIXTURE_NOTE_BOX : undefined);
+  const tokenIds = useMemo(() => (F?.FIXTURE_TOKENS ?? []).map((t) => t.id), []);
+  const tweaks = useTweaks(tokenIds);
+  const tweaksNow = useRef(tweaks);
+  tweaksNow.current = tweaks;
 
   const catalog = useMemo(() => {
     const all = [SURFACES_MODULE, ...modules, ...users, ...namedUserModules([...LEVERS.module, url.w], users)];
@@ -143,12 +176,15 @@ export default function QaPage() {
   }, [users, url.w]);
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
-  const sections = useMemo(() => groupByCategory(filterModules(catalog, query), CATEGORIES), [catalog, query]);
-  const listed = sections.flatMap((s) => s.mods);
-  const mod = subjectOf(url.canvas, url.w, catalog, listed);
+  const grouped = useMemo(() => groupByCategory(filterModules(catalog, query), CATEGORIES), [catalog, query]);
   const perWidget = useMemo(() => byWidget(checked.values()), [checked]);
   // the frames under the minimum as the plan stands now: a result cached before the plan changed does not count in a widget's dot
   const belowKeys = useMemo(() => new Map(catalog.map((m) => [m.id, new Set(panel ? framesFor(m, panel, sizeRuleOf(url, screens, m.id)).filter((f) => f.below).map((f) => f.key) : [])])), [catalog, panel, url.spans, url.classic, screens]);
+  // what a row counts: the page's checks and notes (design: the fixture's for the widgets it names)
+  const countsFor = (id: string) => (F && F.FIXTURE_COUNTS[id]) || countsOf(perWidget.get(id), notesFile[id], belowKeys.get(id));
+  const sections = useMemo(() => sortSections(grouped, sort, countsFor), [grouped, sort, perWidget, notesFile]);
+  const listed = sections.flatMap((s) => s.mods);
+  const mod = subjectOf(url.canvas, url.w, catalog, listed);
   // the list's dots for what the cache already holds in this scope
   useEffect(() => void (ready && panel && checks.seed(catalog.flatMap((m) => framesFor(m, panel, sizeRuleOf(url, screens, m.id))))), [checks.store, ready, url.spans, url.classic, screens, catalog]);
 
@@ -169,7 +205,9 @@ export default function QaPage() {
     };
   }, [screenKey]);
   const free = url.free ?? (mod && panel && url.canvas !== "surfaces" ? defaultFree(mod, panel) : undefined);
-  const plan: Plan | undefined = !panel ? undefined : url.canvas === "screen" ? (built?.key === screenKey ? built.plan : undefined) : url.canvas === "free" ? { frames: mod && free ? [planFree(mod, panel, free)] : [] } : url.canvas === "surfaces" ? { frames: planSurfaces(panel) } : { frames: mod ? planSizesBy(mod, panel, sizeRuleOf(url, screens, mod.id)) : [] };
+  // design: Sizes follow the panel's cell shape on the design widget's fixture list, with the real list one toggle away (Classic sizes)
+  const sizeRule = { ...sizeRuleOf(url, screens, mod?.id ?? ""), ...(F && !url.classic && !SPANS_GIVEN ? { spans: F.FIXTURE_PANEL_SPANS } : {}) };
+  const plan: Plan | undefined = !panel ? undefined : url.canvas === "screen" ? (built?.key === screenKey ? built.plan : undefined) : url.canvas === "free" ? { frames: mod && free ? [planFree(mod, panel, free)] : [] } : url.canvas === "surfaces" ? { frames: planSurfaces(panel) } : { frames: mod ? planSizesBy(mod, panel, sizeRule) : [] };
   const frames = plan?.frames ?? [];
 
   const notes = useMemo(() => scopeNotes(notesFile, frames, url.canvas === "screen" ? undefined : mod?.id), [notesFile, frames, url.canvas, mod]);
@@ -239,7 +277,7 @@ export default function QaPage() {
       const edit = typeof write === "function" ? write(notesStore.get()) : write;
       if (!edit) return true;
       const ok = await copyText(editJson(notesStore.get(), edit));
-      setNotice(!ok ? "Copy failed." : !("module" in edit) ? "Copied notes.json without the fixed notes: paste it over src/qa/data/notes.json." : `Copied ${edit.module}'s notes as JSON: paste them over its entry in src/qa/data/notes.json.`);
+      setNotice(!ok ? "Copy failed." : "edits" in edit ? "Copied notes.json with the change: paste it over src/qa/data/notes.json." : !("module" in edit) ? "Copied notes.json without the fixed notes: paste it over src/qa/data/notes.json." : `Copied ${edit.module}'s notes as JSON: paste them over its entry in src/qa/data/notes.json.`);
       return ok;
     }
     try {
@@ -316,6 +354,10 @@ export default function QaPage() {
       else if (a.type === "check-all") n.toggleCheckAll();
       else if (a.type === "note") n.noteKey();
       else if (a.type === "send") setSending(true);
+      else if (a.type === "pick") {
+        if (!SCENE) return;
+        setPicking((on) => !on);
+      }
       else if (a.type === "canvas") n.set({ canvas: a.canvas });
       else if (ownsKeys(e.target)) return;
       else n.set({ sel: "" });
@@ -347,6 +389,31 @@ export default function QaPage() {
       window.removeEventListener("keydown", onKey);
       delete window.__qa2;
     };
+  }, []);
+
+  // the design scenes that start with something done: a note being marked up, an element picked with two tweaks applied
+  useEffect(() => {
+    if (SCENE !== "box" && SCENE !== "tweak") return;
+    const timer = setInterval(() => {
+      const n = now.current;
+      if (SCENE === "box") {
+        if (!n.selected || notesStore.kind() === "loading") return;
+        clearInterval(timer);
+        n.noteKey();
+        setDrawing(true);
+        return;
+      }
+      const box = document.querySelector<HTMLElement>(`[data-qa2-box="${fx().DESIGN_WIDGET}@2x4"]`);
+      const num = box?.querySelector<HTMLElement>('[data-part="num"]');
+      const card = box?.querySelector<HTMLElement>('[data-part="card"]');
+      if (!box || !num || !card) return;
+      clearInterval(timer);
+      setPicked({ el: num, box });
+      const size = Math.round(parseFloat(getComputedStyle(num).fontSize));
+      tweaks.apply({ el: num, box }, "font-size", { "font-size": `${size + 4}px` }, `${size + 4} px`);
+      tweaks.apply({ el: card, box }, "gap", { gap: "2px" }, "2 px");
+    }, 150);
+    return () => clearInterval(timer);
   }, []);
 
   // Claude's commands run on the page as it is when each one comes (`now`), through its own state, store and engine
@@ -439,30 +506,60 @@ export default function QaPage() {
     }
   };
 
+  // a frame with a tweak on it is not checked: it would read the what-if, not the widget. `recheck` asks again once the tweaks are put back
+  const onBox = useCallback<OnBox>((frame, box) => checks.onBox(frame, () => ((b) => (b && !tweaksNow.current.holds(b) ? b : null))(box())), [checks.onBox]);
+  const recheck = (boxes: readonly HTMLElement[]) => {
+    for (const box of boxes) {
+      const frame = box.isConnected ? frames.find((f) => f.key === box.getAttribute("data-qa2-box")) : undefined;
+      if (frame) checks.onBox(frame, () => (box.isConnected ? box : null));
+    }
+  };
+
   const view: StageView = {
     data: url.data,
     appearance: worn.appearance,
     settings: LEVERS.settings,
     revision: revisionOf,
-    onBox: checks.onBox,
+    onBox,
     found: (f) => [...(checked.get(storeKey(f))?.findings ?? []), ...notes.filter((n) => n.frameKey === f.key)],
     checked: (f) => checked.has(storeKey(f)),
     selected,
     onSelect: (key) => set({ sel: key }),
+    markup: design ? { box: noteBox, drawing, onDraw: setNoteBox } : undefined,
+  };
+  const pickedLive = picked?.el.isConnected ? picked : null;
+  const onDesignWidget = design && mod?.id === F?.DESIGN_WIDGET && url.canvas === "sizes";
+  // one card per cause: the engine's grouping of what is shown, except on the design widget in a design scene (its fixture groups)
+  const real = cardsOf(findings, labels);
+  const groupItems: FindingGroup[] = (F?.FIXTURE_GROUPS ?? []).map((g) => ({ ...g, accepted: acceptedBy[g.id] }));
+  // Accept writes an `accept:` entry per member still open, Reopen takes them back: one batch, so the store takes all of it or none
+  const acceptCause = (g: FindingGroup, reason: string) => {
+    const edits = (real.causes.get(g.id)?.members ?? []).filter((m) => !m.accepted).map((m) => acceptEdit(m, reason));
+    if (edits.length) void commit({ edits }, `Accepted ${g.title}.`);
+  };
+  const reopenCause = (g: FindingGroup) => {
+    const edits = (real.causes.get(g.id)?.members ?? []).filter((m) => m.accepted).map(reopenEdit);
+    if (edits.length) void commit({ edits }, "Reopened.");
   };
   const cell = panel ? cellPx(panel) : undefined;
   const context = !panel || !cell ? "" : url.canvas === "screen" ? `page ${plan?.screen?.page ?? url.page} of ${pageNames(plan).length || "…"} · cells ${Math.round(cell.w)}×${Math.round(cell.h)} · gap ${panel.gap}` : `${mod?.id ?? ""} · cells ${Math.round(cell.w)}×${Math.round(cell.h)}${url.canvas === "free" ? " · drag the corner" : ""}`;
+  // Sizes' header: the rule that picked the sizes (the engine's frames say how many are the owner's screens), the Classic toggle (`sizes=classic`) and, in design, the zoom
+  const fromScreens = F?.FIXTURE_SCREEN_SIZES ?? frames.filter((f) => f.onScreen).length;
+  const cells = cell ? `${Math.round(cell.w)}×${Math.round(cell.h)} cells` : "";
+  const sizesRule = url.classic ? `Classic sizes · the fixed list at ${cells}` : url.spans.length ? `Sizes as asked (spans=) at ${cells}` : `Sizes for ${cells}${fromScreens ? ` · ${fromScreens} from your screens` : ""}`;
+  const sizesHeader: SizesHeaderState = { rule: sizesRule, classic: url.classic, onClassic: (c) => set({ classic: c }), ...(design ? { fit, onFit: setFit } : {}) };
   const chrome = useChromeScheme();
+  const boxControl = design ? { has: !!noteBox, drawing, onToggle: () => setDrawing((d) => !d), onClear: () => (setNoteBox(undefined), setDrawing(false)) } : undefined;
   return (
     <QaScreen theme={worn} fx="" script>
       <div data-qa2="" data-qa2-relay={claude.status === "on" ? (claude.live ? "open" : "closed") : claude.status} className="relative grid h-screen grid-rows-[auto_minmax(0,1fr)_auto] bg-ui-app font-ui text-ui-1" style={chrome}>
         <div>
-          <ContextBar panel={panel ?? DEFAULT_PANEL} screens={screens} onPanel={(p) => set({ panel: p })} look={url.look} variant={url.variant} looks={qaLookIds()} variants={worn.variants} noLook={url.canvas === "screen" ? "Own" : "None"} onLook={(look, variant) => set({ look, variant })} data={url.data} onData={(data) => set({ data })} lookMissing={worn.missing ? url.look : ""} job={checks.job} ready={ready} listed={query.trim() ? listed.length : undefined} onCheckAll={toggleCheckAll} total={heldNow.length} onCopy={copy} onCopyAll={heldNow.length > findings.length ? copyAll : undefined} onSend={() => setSending(true)} menu={<NotesMenu kind={notesKind} onExport={exportNotes} onImport={notesKind === "app" ? (f) => void importNotes(f) : undefined} />} />
+          <ContextBar panel={panel ?? DEFAULT_PANEL} screens={screens} onPanel={(p) => set({ panel: p })} look={url.look} variant={url.variant} looks={qaLookIds()} variants={worn.variants} noLook={url.canvas === "screen" ? "Own" : "None"} onLook={(look, variant) => set({ look, variant })} data={url.data} onData={(data) => set({ data })} lookMissing={worn.missing ? url.look : ""} job={checks.job} ready={ready} listed={query.trim() ? listed.length : undefined} onCheckAll={toggleCheckAll} total={heldNow.length} onCopy={copy} onCopyAll={copyAll} copyOpen={SCENE === "copy"} onSend={() => setSending(true)} menu={<NotesMenu kind={notesKind} onExport={exportNotes} onImport={notesKind === "app" ? (f) => void importNotes(f) : undefined} />} />
           <LiveStrip activity={claude.activity} lastCall={claude.lastCall} proposals={claude.proposals} onProposal={(p) => set(noteRowPatch({ widget: p.noteKey.widget, key: p.noteKey.span }, url.canvas))} onReject={(p) => void settle(p, "reject")} />
         </div>
         {sending && <SendToClaude context={contextText(claudeContext(), reproCommand(reproState()))} channel={claude.status} onClose={() => setSending(false)} />}
         <div className="grid min-h-0 grid-cols-[13.5rem_minmax(0,1fr)_20rem]">
-          <WidgetList sections={sections} query={query} onQuery={setQuery} search={search} current={url.canvas === "screen" ? "" : (mod?.id ?? "")} status={(id) => listStatus(perWidget.get(id), notesFile[id], belowKeys.get(id))} onPick={(w) => set({ w, ...(url.canvas === "screen" && w !== SURFACES_ID ? { canvas: "sizes" as const } : {}) })} />
+          <WidgetList sections={sections} query={query} onQuery={setQuery} search={search} current={url.canvas === "screen" ? "" : (mod?.id ?? "")} status={(id) => listStatus(perWidget.get(id), notesFile[id], belowKeys.get(id))} counts={countsFor} sort={sort} onSort={setSort} onPick={(w) => set({ w, ...(url.canvas === "screen" && w !== SURFACES_ID ? { canvas: "sizes" as const } : {}) })} />
           <Stage canvas={url.canvas} onCanvas={(canvas) => set({ canvas })} context={context} bare={wornBackground(worn)} screen={url.canvas === "screen" ? { layout, onLayout: (l) => set({ layout: l, page: 1 }), page: plan?.screen?.page ?? url.page, pages: pageNames(plan), onPage: (page) => set({ page }) } : undefined}>
             {!panel ? null : url.canvas === "screen" ? (
               <ScreenCanvas plan={plan} layoutName={layoutName} worn={!!url.look} view={view} />
@@ -471,7 +568,7 @@ export default function QaPage() {
             ) : !mod ? null : url.canvas === "free" && free ? (
               <FreeCanvas widget={mod} panel={panel} free={free} onFree={(f) => set({ free: f, ...(selected === frames[0]?.key ? { sel: planFree(mod, panel, f).key } : {}) })} view={view} />
             ) : (
-              <SizesCanvas frames={frames} min={`${mod.minCols ?? 1}x${mod.minRows ?? 1}`} below={LEVERS.below} view={view} />
+              <SizesCanvas frames={frames} min={`${mod.minCols ?? 1}x${mod.minRows ?? 1}`} view={view} header={sizesHeader} />
             )}
             <MountHost asks={asks} data={url.data} appearance={worn.appearance} settings={LEVERS.settings} revision={revisionOf} />
           </Stage>
@@ -482,10 +579,13 @@ export default function QaPage() {
               labels={labels}
               selected={url.sel}
               onSelect={(f) => set({ sel: f.id })}
+              groups={onDesignWidget ? { items: groupItems, selectedFrame: selected, onSelectFrame: (key) => set({ sel: key }), onAccept: (g, reason) => setAcceptedBy((a) => ({ ...a, [g.id]: { reason } })), onReopen: (g) => setAcceptedBy(({ [g.id]: _, ...rest }) => rest) } : { items: real.items, covers: true, selectedFrame: selected, onSelectFrame: (key) => set({ sel: key }), onAccept: acceptCause, onReopen: reopenCause }}
+              extra={onDesignWidget ? <DesignNotes frames={frames} view={view} box={noteBox} onSelectFrame={(key) => set({ sel: key })} /> : undefined}
+              startChip={SCENE === "accepted" ? "accepted" : "all"}
               notes={{
                 readOnly,
                 loading: loadingNotes,
-                editing: composing?.card ? { id: composing.card, composer: <NoteComposer key={composing.card} target={composing.target} initial={noteText(noteIn(notesFile, composing.target.widget, composing.target.key) ?? "")} readOnly={readOnly} onSave={(text) => saveNote(composing, text)} onCancel={() => setComposing(undefined)} /> } : undefined,
+                editing: composing?.card ? { id: composing.card, composer: <NoteComposer key={composing.card} target={composing.target} initial={noteText(noteIn(notesFile, composing.target.widget, composing.target.key) ?? "")} readOnly={readOnly} onSave={(text) => saveNote(composing, text)} onCancel={() => setComposing(undefined)} box={boxControl} /> } : undefined,
                 onEdit: (f) => setComposing({ target: cardTarget(f), card: f.id }),
                 onToggle: (f) => {
                   const key = f.evidence ?? "*";
@@ -509,7 +609,7 @@ export default function QaPage() {
             />
             <section aria-label="Notes" data-qa2-notes={notesKind} className="flex shrink-0 flex-col gap-2 border-t border-ui-subtle p-3">
               {composing && !composing.card ? (
-                <NoteComposer key={`${composing.target.widget} ${composing.target.key}`} target={composing.target} initial={noteText(noteIn(notesFile, composing.target.widget, composing.target.key) ?? "")} readOnly={readOnly} onSave={(text) => saveNote(composing, text)} onCancel={() => setComposing(undefined)} />
+                <NoteComposer key={`${composing.target.widget} ${composing.target.key}`} target={composing.target} initial={noteText(noteIn(notesFile, composing.target.widget, composing.target.key) ?? "")} readOnly={readOnly} onSave={(text) => saveNote(composing, text)} onCancel={() => setComposing(undefined)} box={boxControl} />
               ) : (
                 <NoteBar frame={targets.frame} widget={targets.widget} disabled={loadingNotes} onNote={(target) => setComposing({ target })} />
               )}
@@ -524,11 +624,51 @@ export default function QaPage() {
                 </p>
               )}
             </section>
-            {selectedFrame && <Inspector frame={selectedFrame} live={live} />}
+            {selectedFrame && (
+              <Inspector
+                frame={selectedFrame}
+                live={live}
+                pick={
+                  design
+                    ? {
+                        active: picking,
+                        onToggle: () => setPicking((on) => !on),
+                        picked: pickedLive,
+                        tweak: pickedLive && (
+                          <TweakPanel
+                            picked={pickedLive}
+                            tweaks={tweaks}
+                            onSave={(diff) => {
+                              recheck(tweaks.clear());
+                              setPicked(null);
+                              setNotice(`Saved as a note, with the diff: ${diff}. The frames are as they were (fixture: nothing was written).`);
+                            }}
+                            onDiscard={() => recheck(tweaks.clear())}
+                          />
+                        ),
+                      }
+                    : undefined
+                }
+              />
+            )}
           </aside>
         </div>
+        {design && (
+          <PickLayer
+            active={picking}
+            picked={pickedLive}
+            startBox={() => document.querySelector<HTMLElement>(`[data-qa2-box="${CSS.escape(selected)}"]`) ?? document.querySelector<HTMLElement>("[data-qa2-frame] [data-qa2-box]")}
+            onPick={(p) => {
+              setPicked(p);
+              setPicking(false);
+              const key = p.box.getAttribute("data-qa2-box");
+              if (key) set({ sel: key });
+            }}
+            onExit={() => setPicking(false)}
+          />
+        )}
         <footer className="flex items-center gap-4 border-t border-ui-subtle bg-ui-chrome px-4 py-1.5 text-micro text-ui-3">
-          <span>/ search · j/k widget · ←/→ frame · n note · c check all · C send to Claude · 1/2/3/4 canvas · Esc clear</span>
+          <span>/ search · j/k widget · ←/→ frame · n note · c check all · C send to Claude{design ? " · p pick" : ""} · 1/2/3/4 canvas · Esc clear</span>
           <span className="flex-1" />
           <span className="truncate font-ui-mono">{hrefOf(url).replace(window.location.pathname, "")}</span>
         </footer>
