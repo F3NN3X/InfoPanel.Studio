@@ -23,6 +23,11 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ### Added
 
+- **Widget QA's Tweak panel saves a note, and watch mode tells what a reload changed.** For contributors. A tweak (font size and
+  weight, padding, gap, colour from the worn Look's tokens, hide) draws on one frame without changing its findings, and **Save as a
+  note** files it with its diff in words, its changes as the note's `tweak` and its before and after pictures where the page can take them;
+  Send to Claude carries it. Under `npm run dev`, when Vite reloads a shown widget's files the page checks its frames again, the strip
+  says what changed in one line, and `qa_findings` returns it as `changedSinceReload`. See docs/widget-qa.md.
 - **Widget QA's Sizes follow the panel.** For contributors. Instead of 1x1 to 4x2 on any panel, a widget is drawn at px targets per
   shape (a one-line strip, a tile, a wide strip, a column, a box) projected onto the panel's cells, its default size and the sizes it
   has on your screens, each once; a size under its minimum is not checked, and a strip wide enough for one line is checked as one.

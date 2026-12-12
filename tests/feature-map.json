@@ -669,6 +669,7 @@
         "tests/e2e/qa-design.spec.ts",
         "tests/e2e/qa-notes.spec.ts",
         "tests/e2e/qa-claude.spec.ts",
+        "tests/e2e/qa-v5.spec.ts",
         "tests/e2e/qa-surfaces.spec.ts",
         "tests/e2e/qa-screen.spec.ts",
         "tests/e2e/qa-catalog.spec.ts",

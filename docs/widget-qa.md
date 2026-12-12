@@ -98,7 +98,7 @@ under the bar shows what Claude does as it does it.
 | `qa_inbox` | Reads what you sent with Send to Claude |
 | `qa_open` | Moves the page to a widget or a layout's page, a canvas, Panel, Look and data |
 | `qa_check` | Checks what the page shows, or starts Check all |
-| `qa_findings` | Reads the findings, and Check all's progress |
+| `qa_findings` | Reads the findings, and Check all's progress; under `npm run dev`, `changedSinceReload`: what Vite's last reload of a shown widget changed |
 | `qa_shot` | Returns pictures of the frames it names, or of the flagged ones, with the command that writes them as PNGs |
 | `qa_resolve` | Proposes that one of your notes is fixed, with a message and proof |
 
@@ -137,6 +137,29 @@ Pictures of what the page shows leave the machine: with data `live`, or with web
 agent sessions or a signed-in page. `qa_shot` hands it to Claude as image content, and a proof's pictures stay in the data folder until
 they are removed as above. The page, and a window the app opens for Claude, start on fixtures data: live content is in a picture only after `data=live`
 is chosen, by you or by Claude's `qa_open`.
+
+## Tweaks and watch mode
+
+**Tweak** is for a change you want rather than a bug. Pick an element, and the Tweak panel under the picked element offers its font
+size, font weight, padding (all sides or each side), gap, colour and **Hide**, and nothing else. The colour choices are the tokens
+the worn Look sets on that element (Text, Muted text, Accent, Danger), never a free colour. A change draws on that frame only, as
+an inline style the checks do not read: a frame with a tweak on it keeps the findings it had, and is checked again once the tweaks are
+put back. **Discard** puts everything back, on every size and canvas.
+
+**Save as a note** turns the tweaks into a note on that frame's size with the diff in words (`value: font-size 14 → 18 px; header: gap 4 →
+2 px; unit: hidden`) and says it is the result you want drawn on the frame, not CSS to paste: Claude builds it in the widget's own tokens
+and settings. The note keeps the changes as its `tweak` field (`changes`, and the names of its `before` and `after` pictures), and
+Send to Claude carries the note's text with it. A size holds one note: a tweak saved on a size that has a note goes after its text and
+opens it again. Taking the pictures needs a capture path (see Pictures and proof). The `after` picture, with the tweaks drawn, comes
+only from Widget QA's window; under `npm run dev` the capture is a second copy of the page that has no tweaks, so the note keeps the
+`before` picture only and says so. A page with no capture path keeps neither, and says so.
+
+**Watch mode** is for `npm run dev`. When Vite reloads the files of a widget whose frames are shown, the page checks those frames
+again and compares them with how they were before the reload: findings gone and new, and each named part's box, font and colour. The
+strip under the bar shows it in one line (`CodingAgents reloaded (cards.tsx): 1 finding gone · … · no new findings`), and `qa_findings`
+returns it as `changedSinceReload` (and adds it to the text), so Claude sees what its edit did in one call. The state before is kept
+in the tab's session storage, so it survives a reload that draws the page anew. It tells the last reload only, and nothing for a
+widget that is not shown.
 
 ## Looks reads and the size matrix
 
