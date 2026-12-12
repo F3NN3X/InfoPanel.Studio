@@ -21,12 +21,17 @@ import { cardTreatments, frameToneVars, slabVars } from "./treatments";
 import { usePageLight } from "./page-mode";
 import { CompactView, StudioView, SkinHeader } from "./views";
 import { AnatomyFooter, AnatomyHeader, CardKindCtx, anatomyFits } from "./card-anatomy";
+import { sizeClassOf, type SizeClass } from "./size-class";
 import type { Compact, ShellProps, Studio, Tier } from "./types";
 
 /** What a template's layout callback receives: the inner content size plus the outer box. */
 export interface LayoutBox extends Box {
   outerW: number;
   outerH: number;
+  /** The size class of the outer size (`low-strip` under 56 px tall, else the shape). */
+  cls: SizeClass;
+  /** The 4x4 box: the outer size is roomy. */
+  roomy: boolean;
   /** The content's zoom (the shell's and Size %): a size meant in screen px is this much smaller in the content's px. */
   zoom: number;
   /** The card wears a pack: a layout that sets a row in a face wider than Classic's lets it wrap (Classic's markup stays as it was). */
@@ -178,6 +183,7 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
   const frame = ctx.decor?.frame;
   const clip = frameClip(frame);
   const big = roomy(box.w, box.h);
+  const cls = sizeClassOf(box.w, box.h);
   // The card's flat colour (its export colour; the theme card's is the screen's `--card`), and the ink that reads on it (docs/theming.md).
   const flatCard = cardHex(mat.export);
   const ink = useMemo(() => readableInk(chrome, flatCard), [chrome, flatCard]);
@@ -218,7 +224,7 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
     ...style,
   } as CSSProperties;
   const card = (
-      <div ref={ref} style={rootStyle} data-part="card" data-look={packId} data-mat={mat.id} data-tone={tone} data-mode={tone === "light" ? "light" : undefined} data-mat-blur={mat.fallback ? "" : undefined} data-focus-outline={ctx.focusOutline ? "" : undefined} data-wp-scope={css ? scope : undefined} {...numGlowAttr(chrome)} {...cardTreatments(ctx)} data-frame-tone={frame?.tone} data-frame-rule={frame?.rule ? "" : undefined} data-wp-tier={box.size} data-wp-roomy={big ? "" : undefined} data-wp-shape={box.shape} data-wp-view={isStudio ? "studio" : useCompact ? "compact" : "body"} className={`relative flex h-full w-full min-w-0 flex-col overflow-hidden antialiased ${mat.className} ${className}`}>
+      <div ref={ref} style={rootStyle} data-part="card" data-look={packId} data-mat={mat.id} data-tone={tone} data-mode={tone === "light" ? "light" : undefined} data-mat-blur={mat.fallback ? "" : undefined} data-focus-outline={ctx.focusOutline ? "" : undefined} data-wp-scope={css ? scope : undefined} {...numGlowAttr(chrome)} {...cardTreatments(ctx)} data-frame-tone={frame?.tone} data-frame-rule={frame?.rule ? "" : undefined} data-wp-tier={box.size} data-wp-roomy={big ? "" : undefined} data-wp-shape={box.shape} data-wp-class={cls} data-wp-view={isStudio ? "studio" : useCompact ? "compact" : "body"} className={`relative flex h-full w-full min-w-0 flex-col overflow-hidden antialiased ${mat.className} ${className}`}>
         {css && <style>{css}</style>}
         {background && (
           <>
@@ -245,7 +251,7 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
             ) : useCompact ? (
               <CompactView c={cObj!} shape={form ?? box.shape} w={box.w} h={box.h} icon={headIcon} />
             ) : typeof children === "function" ? (
-              children({ ...box, w: inner.w || box.w, h: inner.h || box.h, outerW: box.w, outerH: box.h, zoom, packed: !!packId })
+              children({ ...box, w: inner.w || box.w, h: inner.h || box.h, outerW: box.w, outerH: box.h, cls, roomy: big, zoom, packed: !!packId })
             ) : (
               children
             )}
