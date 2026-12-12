@@ -49,8 +49,8 @@ security model, what was fixed, what was decided, and what is deferred.
   - HTML: a CSP with `script-src 'self'` (no inline script; the build emits none), `object-src 'none'`,
     `base-uri 'none'`, `connect-src` allowing http/ws (the Data API may be on another port or host, and Tauri IPC is
     `http://ipc.localhost`), `frame-src` http/https (Web Page widget), `style-src 'unsafe-inline'` (React style props).
-  - `frame-ancestors 'self'` only for `?studio` and `?settings`: the Studio and Settings can't be framed by other
-    sites; kiosk pages stay embeddable (e.g. a Home Assistant panel).
+  - `frame-ancestors 'self'` only for `?studio`, `?settings` and `?qa`: the Studio, Settings and Widget QA can't be
+    framed by other sites; kiosk pages stay embeddable (e.g. a Home Assistant panel).
   - `X-Content-Type-Options: nosniff` everywhere; `Referrer-Policy: strict-origin-when-cross-origin` on HTML
     (YouTube embeds refuse to play without a referrer) and `no-referrer` elsewhere.
 - **Remote edits** (`remoteEditRefusal` in `crates/ips-server/src/request_guard.rs`): `POST /api/config`, `PATCH

@@ -13,6 +13,11 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
   redirects to `?qa`, keeping `w`, `look` and `data`, so old links still open; the server gates it as it gates `?qa`. See
   docs/widget-qa.md.
 
+### Security
+
+- **Widget QA can't be framed by another site.** `?qa` now carries `frame-ancestors 'self'`, as the Studio and Settings
+  do, so a page elsewhere can't show it in a frame and trick a click on Confirm or Send to Claude.
+
 ## [1.4.0-beta.5] - 2026-12-10
 
 ### Added
