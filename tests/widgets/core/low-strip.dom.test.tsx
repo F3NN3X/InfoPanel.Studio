@@ -112,6 +112,32 @@ describe("GameSpotlight's ticker", () => {
   });
 });
 
+describe("GameSpotlight's one-row strip (a 1x1 or 2x1: too narrow for the ticker)", () => {
+  const steam = (k: string) => `plugins.InfoPanel.SteamAPI.SteamAPI-${k}`;
+  const live = { ...Object.fromEntries(Object.entries(data).filter(([k]) => !/\.(fps-plugin|RTSS)\./.test(k) && !k.includes("RustPanel.FPS"))), [steam("Session.current-game")]: "ARC Raiders", [steam("Session.current-session-time")]: "1:23:45", "plugins.RustPanel.RTSS.rtss.fps": "144" };
+  const mini = [200, 42] as const;
+
+  it("names the game, then the fps and the session time where they fit, the session time going first", () => {
+    expect(kept(strip(<GameSpotlight data={live} layout="hero" />, 300, mini))).toEqual(["ARC Raiders", "144 fps", "1:23:45"]);
+    cleanup();
+    const tight = strip(<GameSpotlight data={live} layout="hero" />, 200, mini);
+    expect(kept(tight)).toEqual(["ARC Raiders", "144 fps"]);
+    expect(dropped(tight)).toEqual(["1:23:45"]);
+  });
+
+  it("says it is idle with no game, not that one is being played", () => {
+    const idle = { ...live, [steam("Session.current-game")]: "" };
+    expect(kept(strip(<GameSpotlight data={idle} layout="hero" />, 300, mini))[0]).toBe("Not playing");
+  });
+
+  it("draws no session item for an empty session time", () => {
+    const none = { ...live, [steam("Session.current-session-time")]: "" };
+    const c = strip(<GameSpotlight data={none} layout="hero" />, 300, mini);
+    expect(kept(c)).toEqual(["ARC Raiders", "144 fps"]);
+    expect(row(c).querySelectorAll("[data-ip-item]")).toHaveLength(2);
+  });
+});
+
 describe("BottleneckLens' stat row", () => {
   const names = { fps: "Framerate", temp: "GPU Core", load: "GPU Core", throttle: "Thermal Throttling (Core)" };
   const gpu = (throttle: boolean) => ({ fps: "144 FPS", temp: "70 °C", load: "60 %", throttle: throttle ? "1 Yes/No" : "0 Yes/No" });

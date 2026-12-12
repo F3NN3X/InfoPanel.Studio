@@ -26,7 +26,7 @@ describe("ButtonTile", () => {
     expect(tile({ fluid: true }).btn.className).toContain("container-type:inline-size");
     cleanup();
     expect(tile().btn.className).not.toContain("container-type");
-    expect(fluidGlyph(464)).toBe("max(26px, min(clamp(30.8px, calc(-84.91px + 105.19cqi), 420px), 344px))");
+    expect(fluidGlyph(464)).toBe("max(26px, min(clamp(26px, calc(-30.29px + 93.81cqi), 420px), 344px))");
     // a short box keeps the JS size: 28 % of its height
     expect(fluidGlyph(110)).toContain("30.8px)");
   });

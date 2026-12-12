@@ -21,10 +21,22 @@ const pad = (el: Element, ...sides: string[]) => {
   return sides.reduce((s, side) => s + (Number.parseFloat(cs.getPropertyValue(side)) || 0), 0);
 };
 
-/** How much a CSS transform (a scaled studio preview) scales the row: its drawn width over its layout width. 1 where there is none. */
-const scaleOf = (row: HTMLElement): number => {
-  const layout = row.offsetWidth;
-  return layout > 0 ? row.getBoundingClientRect().width / layout || 1 : 1;
+/** The CSS `zoom` on an element and its ancestors: a rect reads it, `offsetWidth` does not. */
+const zoomOf = (el: HTMLElement): number => {
+  let z = 1;
+  for (let e: HTMLElement | null = el; e; e = e.parentElement) z *= Number.parseFloat(getComputedStyle(e).zoom) || 1;
+  return z;
+};
+
+/**
+ * How much a CSS transform (a scaled studio preview) scales an element: its drawn width over its layout width, less the zoom (the shell zooms
+ * `[data-wp-body]`, and a zoomed zone reads as it always did). 1 where there is none; `offsetWidth` is an integer, so a ratio within 0.5 % of 1
+ * (a sub-pixel width) is 1.
+ */
+const scaleOf = (el: HTMLElement): number => {
+  const layout = el.offsetWidth;
+  const ratio = layout > 0 ? el.getBoundingClientRect().width / layout / zoomOf(el) || 1 : 1;
+  return Math.abs(ratio - 1) < 0.005 ? 1 : ratio;
 };
 
 /**
@@ -37,7 +49,8 @@ function roomOf(row: HTMLElement, share: number | undefined): number | null {
   const scale = scaleOf(row);
   const own = row.getBoundingClientRect().width / scale - pad(row, "padding-left", "padding-right");
   const parent = row.parentElement;
-  const room = share !== undefined && parent ? (parent.getBoundingClientRect().width / scale - pad(parent, "padding-left", "padding-right")) * share - pad(row, "padding-left", "padding-right") : own;
+  // the parent's own scale: a transform can sit between it and the row
+  const room = share !== undefined && parent ? (parent.getBoundingClientRect().width / scaleOf(parent) - pad(parent, "padding-left", "padding-right")) * share - pad(row, "padding-left", "padding-right") : own;
   return Math.max(0, room);
 }
 

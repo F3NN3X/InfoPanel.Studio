@@ -92,6 +92,53 @@ describe("PriorityRow", () => {
     expect(shownKeys(container)).toEqual(["cpu", "gpu"]);
   });
 
+  it("reads a sub-pixel 1:1 row as unscaled (offsetWidth rounds up to 104, the row is 103.6)", () => {
+    stub(103.6);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(104);
+    const { container } = render(<PriorityRow items={[item("cpu", 48, 1), item("gpu", 48, 2)]} gap={8} />);
+    // 104 of items in 103.6 of room: scale 0.996 would stretch the room to 104 and keep both
+    expect(shownKeys(container)).toEqual(["gpu"]);
+  });
+
+  it("takes an offsetWidth of 0 as unscaled", () => {
+    stub(100);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(0);
+    const { container } = render(<PriorityRow items={[item("cpu", 40, 1), item("gpu", 40, 2)]} gap={8} />);
+    expect(shownKeys(container)).toEqual(["cpu", "gpu"]);
+  });
+
+  it("leaves a CSS zoom out of the scale (a zoomed zone reads as it did before the transform fix)", () => {
+    stub(160);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(100);
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el: Element) => ({ ...real(el), zoom: el.hasAttribute("data-zoom") ? "1.6" : "1", getPropertyValue: () => "" }) as unknown as CSSStyleDeclaration);
+    const { container } = render(
+      <div data-zoom="">
+        <PriorityRow items={[item("cpu", 75, 1), item("gpu", 75, 2)]} gap={8} />
+      </div>,
+    );
+    // 158 of items in 160 of room: dividing the 1.6 out would leave 100
+    expect(shownKeys(container.firstElementChild as HTMLElement)).toEqual(["cpu", "gpu"]);
+  });
+
+  it("scales a shared parent by its own transform, not the row's", () => {
+    stub(200);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute("data-parent") ? 1000 : 200;
+    });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return rect(this.hasAttribute("data-ip-item") ? itemW(this) : this.hasAttribute("data-parent") ? 500 : 200);
+    });
+    const { container } = render(
+      <div data-parent="">
+        <PriorityRow share={0.25} items={[item("a", 100, 3), item("b", 100, 2), item("c", 100, 1)]} gap={8} />
+      </div>,
+    );
+    // the parent is drawn at half: 1000 of room, a quarter of it is 250 (two fit, 208), not 125
+    const row = container.querySelector("[data-parent]")!.firstElementChild as HTMLElement;
+    expect([...row.children].filter((e) => !e.hasAttribute("data-qa-measure") && !e.classList.contains("sr-only")).map((e) => e.textContent)).toEqual(["a", "b"]);
+  });
+
   it("never drops an alert, which truncates when alone too wide", () => {
     stub(60);
     const { container } = render(<PriorityRow items={[item("temp", 90, 0, true), item("cpu", 20, 9)]} gap={4} />);

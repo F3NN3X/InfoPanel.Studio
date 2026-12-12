@@ -249,7 +249,10 @@ export default function GameSpotlight(p: GameSpotlightProps) {
           );
         }
         // one short grid row (a 1x1 or 2x1 on a 1920x550 panel): the game's name, which never drops (it truncates), then the session's fps and time where they fit
-        if (lay === "mini" && low)
+        // (the name is plain text, not the `Logo` image: at this height a logo is unreadable)
+        if (lay === "mini" && low) {
+          const session = sessOf("current-session-time");
+          const name = game || "Not playing";
           return (
             <div className="relative flex h-full min-w-0 items-center overflow-hidden px-2" style={ON_ART}>
               <KenBurns src={banner} on={motion} className="opacity-60" />
@@ -258,13 +261,14 @@ export default function GameSpotlight(p: GameSpotlightProps) {
                 className="relative min-w-0 flex-1"
                 gap={8}
                 items={[
-                  { key: "game", label: game || statusText, priority: 3, alert: true, node: <span className="text-sm font-semibold">{game || statusText}</span> },
+                  { key: "game", label: name, priority: 3, alert: true, node: <span className="text-sm font-semibold">{name}</span> },
                   ...(fps > 0 ? [{ key: "fps", label: `${fmt(fps)} fps`, priority: 2, node: <span className="text-micro tabular-nums">{fmt(fps)} fps</span> }] : []),
-                  { key: "session", label: `${sessOf("current-session-time")} session`, priority: 1, node: <span className="text-micro tabular-nums">{sessOf("current-session-time")}</span> },
+                  ...(session ? [{ key: "session", label: `${session} session`, priority: 1, node: <span className="text-micro tabular-nums">{session}</span> }] : []),
                 ]}
               />
             </div>
           );
+        }
         if (lay === "mini")
           return (
             <div className="relative flex h-full min-w-0 flex-col items-center justify-center gap-1.5 overflow-hidden p-2 text-center" style={ON_ART}>

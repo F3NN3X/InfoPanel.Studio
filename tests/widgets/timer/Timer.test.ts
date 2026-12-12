@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { idleHeroPx, presetsThatFit, runningClockSize } from "@/widgets/timer/Timer";
+import { rowPx } from "@/widgets/core/layout";
+import { BTN_H, idleHeroPx, presetsThatFit, runningClockSize } from "@/widgets/timer/Timer";
 
 describe("presetsThatFit", () => {
   it("shows all before the box is measured", () => {
@@ -18,9 +19,13 @@ describe("presetsThatFit", () => {
 });
 
 describe("runningClockSize", () => {
-  it("leaves the 44px Pause / Stop row and its gap under the clock in a short box", () => {
-    expect(runningClockSize("md", 300, 100)).toContain("20px)");
-    expect(runningClockSize("md", 300, 140)).toContain("60px)");
+  it("leaves the Pause / Stop row (as tall as the box draws it), its gap, the caption and the bar under the clock", () => {
+    // the height term is the last length of the size: what is left of the box once the rest is drawn
+    const heightTerm = (size: string, w: number, h: number) => Number(/,\s*(-?[\d.]+)px\)\)$/.exec(runningClockSize(size, w, h))![1]);
+    // a short box, a tall one and a roomy one (the row grows there)
+    for (const [w, h] of [[300, 100], [300, 140], [300, 400], [500, 500]] as const) expect(heightTerm("md", w, h) + rowPx(BTN_H + 6, w, h) + 30).toBe(h);
+    // a tiny box has no caption and bar: the row alone
+    expect(heightTerm("xs", 100, 100) + BTN_H + 6).toBe(100);
   });
 
   it("is capped by the width, 1/4.2 of it less 8px", () => {

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { ModuleSettings } from "@/modules/types";
 import { clockOf, leftOf, timer, type TimerState } from "@/lib/timer";
 import { useNow } from "../time-hooks";
-import { Widget, shell, Num, Bar, Icon, roomy, rowPx, FLUID_BOX, atMost, ofWidth, ramp, type ShellProps } from "../kit";
+import { Widget, shell, Num, Bar, Icon, roomy, rowPx, FLUID_BOX, fluidAtMost, fluidOfWidth, fluidRamp, type ShellProps } from "../kit";
 import { meta } from "./meta";
 
 export { meta };
@@ -62,7 +62,7 @@ export function presetsThatFit(count: number, w: number, h: number): number {
  */
 export function runningClockSize(size: string, w: number, h: number): string {
   const tiny = size === "xs" || h < 70;
-  return atMost(18, tiny ? 26 : ramp(34, 220, 96, 500), ofWidth(1 / 4.2, 8 / 4.2), h - (tiny ? ROW_H : rowPx(ROW_H, w, h) + 30));
+  return fluidAtMost(18, tiny ? 26 : fluidRamp(34, 220, 96, 500), fluidOfWidth(1 / 4.2, 8 / 4.2), h - (tiny ? ROW_H : rowPx(ROW_H, w, h) + 30));
 }
 
 export default function Timer(p: TimerProps) {

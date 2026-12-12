@@ -1,7 +1,7 @@
 // The one tile a press-button widget draws (AudioButton, ObsButton, a Keys key): glyph and label scale with the box, a
 // hairline edge says it can be pressed, and the active state is a tinted fill.
 import type { CSSProperties, HTMLAttributes, ReactNode, Ref } from "react";
-import { FLUID_BOX, atMost, ramp } from "./fluid-type";
+import { FLUID_BOX, fluidAtMost, fluidRamp } from "./fluid-type";
 import { Icon } from "./primitives";
 
 export interface ButtonTileProps {
@@ -43,8 +43,8 @@ export interface ButtonTileProps {
 
 const clampPx = (lo: number, v: number, hi: number) => Math.round(Math.max(lo, Math.min(hi, v)));
 
-/** The fluid glyph: the JS size (28 % of the tile, 31 px at 110) up to 110 px wide, then a straight line to 420 px at 480 wide, and what the height leaves under the name, the status and the gaps. */
-export const fluidGlyph = (h: number) => atMost(26, ramp(30.8, 110, 420, 480), Math.max(h * 0.28, h - 120));
+/** The fluid glyph: 26 px at 60 wide (a narrow tile), a straight line to 420 px at 480 wide, and no more than the height leaves under the name, the status and the gaps. */
+export const fluidGlyph = (h: number) => fluidAtMost(26, fluidRamp(26, 60, 420, 480), Math.max(h * 0.28, h - 120));
 
 export function ButtonTile({ w, h, icon, name, status, tint, active, outline, disabled, corner, onPress, label, glyph, glyphColor, overlay, plain, nameStyle, gap, handlers, row = false, fluid = false }: ButtonTileProps) {
   const side = Math.min(w, h);
