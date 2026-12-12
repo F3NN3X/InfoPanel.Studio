@@ -5,15 +5,21 @@
 //
 // - Inbox: what the owner sends (`{ text, context }`, the context the page's Copy for Claude block), kept in DATA_DIR/qa-inbox.json:
 //   the last 50, each at most 32 KB. Claude reads it with `qa_inbox`, a few at a time, which marks what it returned read.
-// - Relay: the open page holds GET /api/qa/events, which carries the commands (`{ type: "command", id, tool, args }`, to the page that
-//   connected last), each MCP call as it starts and ends (`activity`) and the proposals as they change. The page answers a command with
+// - Relay: the open page holds GET /api/qa/events, which carries the commands (`{ type: "command", id, tool, args }`), each MCP call as
+//   it starts and ends (`activity`) and the proposals as they change. A page is a browser tab, or the desktop app's QA window
+//   (`?role=window`, src-tauri/src/qa_window.rs). A command goes to the tab that connected last, the one the owner is using, and to the
+//   QA window when no tab is open; a capture (`CAPTURES`: `qa_shot`, a proposal's after images) goes to the window first, which can
+//   capture a frame where a tab can't. With no page open, the app (`QaHost`) is asked to open its window hidden and the call waits for
+//   it (`OPEN_WAIT`); the window, which sleeps when hidden and idle, is woken before each command. The page answers a command with
 //   POST /api/qa/results `{ id, ok, result | error }`, from the page alone (`page_only`, as a confirm); a call waits at most `WAIT`
 //   (`set_wait`), its command says until when (`expiresAt`, ms), and it fails at once when its page goes.
 //   At most `PAGES_MAX` pages hold a stream; another one ends the oldest's.
 // - Proposals: `qa_resolve` asks for a note to be marked fixed (DATA_DIR/qa-proposals.json, at most 50; one whose note is gone or fixed is
 //   dropped when the proposals are read, a page connects, or a note is written). It is stored with the note as it
 //   is then, which must exist and be open. Claude proposes; the owner confirms in the page (the notes store marks the note fixed if it is
-//   still the note proposed on, 409 if it changed) or rejects, and either way the proposal goes. A confirm or reject must come from a
+//   still the note proposed on, 409 if it changed) or rejects, and either way the proposal goes. When it is made, the page is asked
+//   for its proof (`qa_proof`: an after image of each frame the note is on, and what changed since the note), kept on it as `proof`
+//   (`{ none }` when no page could give it). A confirm or reject must come from a
 //   page: `Sec-Fetch-Site: same-origin` and a local `Origin`, which a plain HTTP client does not send. A local program that forges both
 //   headers gets through: the gate keeps an agent's ordinary tools from confirming its own proposal, not a determined local process.
 //
@@ -22,7 +28,8 @@
 //
 // GET  /api/qa/inbox       → 200 `{ items: [{ id, text, context, at, read }] }`, oldest first
 // POST /api/qa/inbox       `{ text, context }` → 200 the item
-// GET  /api/qa/events      → the page's stream; its first event `{ type: "hello", proposals, activity, lastCall }`
+// GET  /api/qa/events      → the page's stream (`?role=window`: the QA window's); its first event `{ type: "hello", proposals, activity, lastCall }`,
+//                            then `command`, `activity`, `proposals` and `proof` (a proposal's, once the page has given it)
 // POST /api/qa/results     `{ id, ok, result | error }` → 204; 404 for a command no call waits on now
 // GET  /api/qa/proposals   → 200 `{ proposals }`
 // POST /api/qa/proposals   `{ id, action: "confirm" | "reject" }` → 200 `{ proposals, notes? }` (confirm: the notes file after it)
@@ -31,12 +38,12 @@ use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::body::{Body, Bytes};
 use axum::http::{Method, Response};
 use serde_json::{json, Map, Value};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, Notify};
 
 use crate::config::now_ms;
 use crate::http::{self, Req};
@@ -66,6 +73,12 @@ pub const TAKE_MAX: usize = 8;
 pub const TAKE_MAX_BYTES: usize = 64 * 1024;
 /// The longest text of an argument the activity feed repeats (characters).
 const SHOWN_MAX: usize = 200;
+/// How long a call with no page open waits for the QA window the app opens for it.
+pub const OPEN_WAIT: Duration = Duration::from_secs(15);
+/// The tools that capture a frame: the QA window can, a tab can't.
+pub const CAPTURES: [&str; 2] = ["qa_shot", "qa_proof"];
+/// The largest proof kept on a proposal (bytes, as JSON); past it its diff is left out.
+pub const PROOF_MAX_BYTES: usize = 32 * 1024;
 pub const NO_PAGE: &str = "Open Widget QA (Studio → Widget QA, or ?qa) and try again.";
 pub const PAGE_GONE: &str = "The Widget QA page closed before it answered. Open Widget QA (Studio → Widget QA, or ?qa) and try again.";
 
@@ -78,11 +91,47 @@ const ROUTE: Route = Route {
 /// Why a call failed: its message, for the MCP client.
 pub type Failed = String;
 
+/// What a page is: a browser tab, or the desktop app's QA window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    Tab,
+    Window,
+}
+
+impl Role {
+    /// The role a page's stream asks for (`?role=window`); anything else is a tab.
+    pub fn of(search: &str) -> Role {
+        let window = url::form_urlencoded::parse(search.trim_start_matches('?').as_bytes()).any(|(k, v)| k == "role" && v == "window");
+        if window {
+            Role::Window
+        } else {
+            Role::Tab
+        }
+    }
+}
+
+/// The desktop app's side of its QA window (src-tauri/src/qa_window.rs). The server runs in the app, so these are calls in the
+/// process; the browser-only server has none, and a call with no page open fails at once there.
+pub trait QaHost: Send + Sync {
+    /// Opens the QA window, hidden, unless it is open.
+    fn open(&self);
+    /// A command is about to go to the window: wake it if it sleeps, and count it as used now.
+    fn wake(&self);
+}
+
+/// The page a command goes to among those open (`(role, connected)`, the one connected last at the end): the last tab, then the
+/// window; for a capture, the last window, then a tab. None open: `None`.
+pub fn target_of(pages: &[Role], capture: bool) -> Option<usize> {
+    let last = |role: Role| pages.iter().rposition(|r| *r == role);
+    let (first, then) = if capture { (Role::Window, Role::Tab) } else { (Role::Tab, Role::Window) };
+    last(first).or_else(|| last(then))
+}
+
 /// The open pages and the calls waiting on them.
 #[derive(Default)]
 struct Relay {
     /// Each open page's stream, the one connected last at the end.
-    pages: Vec<(u64, mpsc::UnboundedSender<Bytes>)>,
+    pages: Vec<(u64, Role, mpsc::UnboundedSender<Bytes>)>,
     next: u64,
     /// Each call waiting: the page it was sent to, and where its answer goes.
     pending: HashMap<String, (u64, oneshot::Sender<Result<Value, Failed>>)>,
@@ -93,7 +142,7 @@ struct Relay {
 impl Relay {
     fn tell_all(&mut self, event: &Value) {
         let bytes = sse::event(&crate::json::stringify(event));
-        self.pages.retain(|(_, tx)| tx.send(bytes.clone()).is_ok());
+        self.pages.retain(|(_, _, tx)| tx.send(bytes.clone()).is_ok());
     }
 }
 
@@ -105,6 +154,10 @@ pub struct QaChannel {
     relay: Arc<Mutex<Relay>>,
     /// How long a relayed call waits, ms (`WAIT`; a test sets less).
     wait_ms: AtomicU64,
+    /// The app's QA window, when the server runs in the app.
+    host: Mutex<Option<Arc<dyn QaHost>>>,
+    /// Told when a page connects, so a call waiting for the window it asked for goes on.
+    connected: Notify,
 }
 
 /// A page's place on the relay: it leaves when its stream ends.
@@ -117,7 +170,7 @@ impl Drop for Registered {
     /// The page leaves, and each call waiting on it fails at once.
     fn drop(&mut self) {
         let mut relay = self.relay.lock().unwrap_or_else(PoisonError::into_inner);
-        relay.pages.retain(|(id, _)| *id != self.id);
+        relay.pages.retain(|(id, _, _)| *id != self.id);
         let gone: Vec<String> = relay.pending.iter().filter(|(_, (page, _))| *page == self.id).map(|(id, _)| id.clone()).collect();
         for id in gone {
             if let Some((_, tx)) = relay.pending.remove(&id) {
@@ -237,7 +290,18 @@ impl QaChannel {
             write: Mutex::new(()),
             relay: Arc::new(Mutex::new(Relay::default())),
             wait_ms: AtomicU64::new(WAIT.as_millis() as u64),
+            host: Mutex::new(None),
+            connected: Notify::new(),
         }
+    }
+
+    /// The app's QA window: opened when a call finds no page open, woken before each command that goes to it.
+    pub fn set_host(&self, host: Arc<dyn QaHost>) {
+        *self.host.lock().unwrap_or_else(PoisonError::into_inner) = Some(host);
+    }
+
+    fn host(&self) -> Option<Arc<dyn QaHost>> {
+        self.host.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     fn relay(&self) -> MutexGuard<'_, Relay> {
@@ -334,6 +398,19 @@ impl QaChannel {
         Ok(items)
     }
 
+    /// Keeps `proof` (the page's `qa_proof` answer, or `{ none }`) on the proposal `id`, its diff left out past `PROOF_MAX_BYTES`, and
+    /// tells the pages (`{ type: "proof", id, proof }`); the proposal as kept. One that is gone (settled meanwhile): `None`.
+    pub fn attach_proof(&self, id: &str, proof: Value) -> Option<Value> {
+        let _held = self.held();
+        let mut items = read_list(&self.proposals);
+        let proposal = items.iter_mut().find(|p| p["id"].as_str() == Some(id))?;
+        proposal["proof"] = proof_of(proof);
+        let kept = proposal.clone();
+        write_list(&self.proposals, &items).ok()?;
+        self.relay().tell_all(&json!({ "type": "proof", "id": id, "proof": kept["proof"] }));
+        Some(kept)
+    }
+
     /// Drops each proposal whose note is gone, fixed or an accepted finding's entry (by hand, or deleted, after Claude proposed), so none waits on a note with no card
     /// to carry it. Notes that do not read leave the proposals as they are.
     pub fn prune(&self, notes: &QaNotes) {
@@ -377,48 +454,83 @@ impl QaChannel {
     /// A page's stream: its first event what it shows before anything happens, then each event as it comes. It is registered under
     /// the write lock, so no change to the proposals falls between what `hello` says and the events after it. Past `PAGES_MAX` pages
     /// the oldest one's stream is ended.
-    fn connect(&self) -> (mpsc::UnboundedReceiver<Bytes>, Registered) {
+    fn connect(&self, role: Role) -> (mpsc::UnboundedReceiver<Bytes>, Registered) {
         let _held = self.held();
         let proposals = read_list(&self.proposals);
         let (tx, rx) = mpsc::unbounded_channel();
         let mut relay = self.relay();
         let hello = json!({ "type": "hello", "proposals": proposals, "activity": relay.activity, "lastCall": relay.last_call });
         let _ = tx.send(sse::event(&crate::json::stringify(&hello)));
-        relay.pages.retain(|(_, tx)| !tx.is_closed());
+        relay.pages.retain(|(_, _, tx)| !tx.is_closed());
         while relay.pages.len() >= PAGES_MAX {
             relay.pages.remove(0);
         }
         relay.next += 1;
         let id = relay.next;
-        relay.pages.push((id, tx));
+        relay.pages.push((id, role, tx));
+        drop(relay);
+        self.connected.notify_waiters();
         (rx, Registered { relay: Arc::clone(&self.relay), id })
     }
 
     /// Whether a page is open (its stream is held).
     pub fn page_open(&self) -> bool {
         let mut relay = self.relay();
-        relay.pages.retain(|(_, tx)| !tx.is_closed());
+        relay.pages.retain(|(_, _, tx)| !tx.is_closed());
         !relay.pages.is_empty()
     }
 
-    /// Sends `tool` with `args` to the page that connected last and waits for its answer, at most `wait`. The call leaves the waiting
-    /// list however it ends, dropped included; a page that closes fails its calls at once.
+    /// Sends `command` (call `id`) to the page `tool` goes to (`target_of`), and files `answer` as its call waiting on it, under one
+    /// lock, so its answer never comes before it waits; the page's role. None open: `None`.
+    fn send_command(&self, tool: &str, id: &str, command: Bytes, answer: oneshot::Sender<Result<Value, Failed>>) -> Option<Role> {
+        let mut relay = self.relay();
+        relay.pages.retain(|(_, _, tx)| !tx.is_closed());
+        let roles: Vec<Role> = relay.pages.iter().map(|(_, role, _)| *role).collect();
+        let (page, role, tx) = &relay.pages[target_of(&roles, CAPTURES.contains(&tool))?];
+        let (page, role) = (*page, *role);
+        tx.send(command).ok()?;
+        relay.pending.insert(id.to_string(), (page, answer));
+        Some(role)
+    }
+
+    /// Sends `tool` with `args` to its page (`target_of`) and waits for its answer, at most `wait`. With no page open, the app's QA
+    /// window is opened for it and waited for (`OPEN_WAIT`, within `wait`); the window is woken before the command goes. The call
+    /// leaves the waiting list however it ends, dropped included; a page that closes fails its calls at once.
     pub async fn call(&self, tool: &str, args: &Value, wait: Duration) -> Result<Value, Failed> {
+        let started = Instant::now();
         let id = uuid::Uuid::new_v4().to_string();
         let (answer, answered) = oneshot::channel();
-        {
-            let mut relay = self.relay();
-            relay.pages.retain(|(_, tx)| !tx.is_closed());
-            let command = sse::event(&crate::json::stringify(
-                &json!({ "type": "command", "id": id, "tool": tool, "args": args, "expiresAt": now_ms() + wait.as_millis() as i64 }),
-            ));
-            let Some(page) = relay.pages.last().filter(|(_, tx)| tx.send(command).is_ok()).map(|(page, _)| *page) else {
-                return Err(NO_PAGE.into());
-            };
-            relay.pending.insert(id.clone(), (page, answer));
+        let host = self.host();
+        let command = |left: Duration| {
+            sse::event(&crate::json::stringify(
+                &json!({ "type": "command", "id": id, "tool": tool, "args": args, "expiresAt": now_ms() + left.as_millis() as i64 }),
+            ))
+        };
+        if !self.page_open() {
+            let Some(host) = &host else { return Err(NO_PAGE.into()) };
+            host.open();
+            let until = started + OPEN_WAIT.min(wait);
+            loop {
+                // listening before the look, so a page that connects in between is not missed
+                let connected = self.connected.notified();
+                tokio::pin!(connected);
+                connected.as_mut().enable();
+                if self.page_open() {
+                    break;
+                }
+                if tokio::time::timeout_at(until.into(), connected).await.is_err() {
+                    return Err(NO_PAGE.into());
+                }
+            }
+        }
+        let left = wait.saturating_sub(started.elapsed());
+        let Some(role) = self.send_command(tool, &id, command(left), answer) else { return Err(NO_PAGE.into()) };
+        // a window that sleeps reads its stream once it is woken
+        if let Some(host) = host.filter(|_| role == Role::Window) {
+            host.wake();
         }
         let _waiting = Waiting { relay: &self.relay, id };
-        match tokio::time::timeout(wait, answered).await {
+        match tokio::time::timeout(left, answered).await {
             Ok(Ok(result)) => result,
             _ => Err(format!(
                 "Widget QA did not answer in {}: keep its page open and its tab visible (a hidden tab's timers are slowed), and try again.",
@@ -456,6 +568,18 @@ impl QaChannel {
     }
 }
 
+/// A proof as a proposal keeps it: past `PROOF_MAX_BYTES` as JSON, its diff is left out and `cut` says so.
+pub fn proof_of(mut proof: Value) -> Value {
+    let bytes = crate::json::stringify(&proof).len();
+    if bytes > PROOF_MAX_BYTES {
+        if let Some(o) = proof.as_object_mut() {
+            o.remove("diff");
+            o.insert("cut".into(), format!("{} KB, over {} KB: the diff is left out", bytes / 1024, PROOF_MAX_BYTES / 1024).into());
+        }
+    }
+    proof
+}
+
 fn refused(status: u16, message: impl Into<String>) -> Response<Body> {
     http::text(status, message.into())
 }
@@ -489,7 +613,7 @@ pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> 
         }
         ("/api/qa/events", true) => {
             channel.prune(&app.qa_notes);
-            let (rx, registered) = channel.connect();
+            let (rx, registered) = channel.connect(Role::of(&req.search));
             let client = app.debug.sse_open("qa");
             sse::response(rx, app.shutdown.clone(), Box::new((registered, client)))
         }
@@ -680,7 +804,7 @@ mod tests {
     async fn a_dropped_call_leaves_the_waiting_list_and_a_closed_page_fails_its_calls_at_once() {
         let dir = tempfile::tempdir().unwrap();
         let channel = Arc::new(QaChannel::new(dir.path()));
-        let (_rx, registered) = channel.connect();
+        let (_rx, registered) = channel.connect(Role::Tab);
         let started = |channel: &Arc<QaChannel>| {
             let channel = Arc::clone(channel);
             tokio::spawn(async move { channel.call("qa_check", &json!({}), WAIT).await })
@@ -713,7 +837,7 @@ mod tests {
             notes.edit(&json!({ "module": "Clock", "key": span, "note": "Clips." })).unwrap();
             channel.propose(proposal_of(&args(span)).unwrap(), &notes).unwrap();
         }
-        let (mut rx, _registered) = channel.connect();
+        let (mut rx, _registered) = channel.connect(Role::Tab);
         rx.try_recv().unwrap();
         notes.edit(&json!({ "module": "Clock", "key": "1x1", "note": { "text": "Clips.", "status": "fixed" } })).unwrap();
         notes.edit(&json!({ "module": "Clock", "key": "2x1", "note": null })).unwrap();
@@ -729,8 +853,8 @@ mod tests {
     fn past_the_most_pages_the_oldest_stream_ends() {
         let dir = tempfile::tempdir().unwrap();
         let channel = QaChannel::new(dir.path());
-        let mut pages: Vec<_> = (0..PAGES_MAX).map(|_| channel.connect()).collect();
-        let _newest = channel.connect();
+        let mut pages: Vec<_> = (0..PAGES_MAX).map(|_| channel.connect(Role::Tab)).collect();
+        let _newest = channel.connect(Role::Tab);
         assert_eq!(channel.relay().pages.len(), PAGES_MAX);
         let (oldest, _) = &mut pages[0];
         assert!(oldest.try_recv().is_ok(), "its hello");
@@ -743,12 +867,83 @@ mod tests {
         let channel = QaChannel::new(dir.path());
         assert_eq!(channel.wait(), WAIT, "a relayed call waits WAIT unless a test sets less");
         assert_eq!(channel.call("qa_check", &json!({}), WAIT).await.unwrap_err(), NO_PAGE);
-        let (mut rx, registered) = channel.connect();
+        let (mut rx, registered) = channel.connect(Role::Tab);
         assert!(String::from_utf8_lossy(&rx.recv().await.unwrap()).contains("\"hello\""));
         let err = channel.call("qa_check", &json!({}), Duration::from_millis(50)).await.unwrap_err();
         assert!(err.contains("did not answer"), "{err}");
         assert!(channel.relay().pending.is_empty());
         drop(registered);
         assert!(!channel.page_open());
+    }
+
+    #[test]
+    fn a_command_goes_to_the_last_tab_and_a_capture_to_the_window_each_then_to_the_other() {
+        use Role::{Tab, Window};
+        assert_eq!(Role::of("?role=window"), Window);
+        assert_eq!(Role::of("?role=tab&x=1"), Tab);
+        assert_eq!(Role::of(""), Tab);
+        assert_eq!(target_of(&[], false), None);
+        assert_eq!(target_of(&[Tab, Window, Tab], false), Some(2));
+        assert_eq!(target_of(&[Tab, Window, Tab], true), Some(1));
+        assert_eq!(target_of(&[Window, Window], false), Some(1));
+        assert_eq!(target_of(&[Tab], true), Some(0));
+    }
+
+    /// The app's side, faked: a window it opens connects as one.
+    struct Host {
+        channel: std::sync::Weak<QaChannel>,
+        opened: AtomicU64,
+        woken: AtomicU64,
+        held: Mutex<Vec<(mpsc::UnboundedReceiver<Bytes>, Registered)>>,
+    }
+
+    impl QaHost for Host {
+        fn open(&self) {
+            self.opened.fetch_add(1, Ordering::SeqCst);
+            if let Some(channel) = self.channel.upgrade() {
+                self.held.lock().unwrap().push(channel.connect(Role::Window));
+            }
+        }
+        fn wake(&self) {
+            self.woken.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    #[tokio::test]
+    async fn with_no_page_open_the_app_opens_its_window_and_wakes_it_before_the_command() {
+        let dir = tempfile::tempdir().unwrap();
+        let channel = Arc::new(QaChannel::new(dir.path()));
+        let host = Arc::new(Host { channel: Arc::downgrade(&channel), opened: 0.into(), woken: 0.into(), held: Mutex::new(vec![]) });
+        channel.set_host(host.clone());
+        let err = channel.call("qa_shot", &json!({}), Duration::from_millis(100)).await.unwrap_err();
+        assert!(err.contains("did not answer"), "the window it opened got the command: {err}");
+        assert_eq!((host.opened.load(Ordering::SeqCst), host.woken.load(Ordering::SeqCst)), (1, 1));
+        {
+            let mut held = host.held.lock().unwrap();
+            let (rx, _) = &mut held[0];
+            assert!(String::from_utf8_lossy(&rx.try_recv().unwrap()).contains("\"hello\""));
+            assert!(String::from_utf8_lossy(&rx.try_recv().unwrap()).contains("\"qa_shot\""));
+        }
+        // a tab open: an ordinary command goes to it, and the window is not woken
+        let (mut tab, _registered) = channel.connect(Role::Tab);
+        tab.try_recv().unwrap();
+        let _ = channel.call("qa_findings", &json!({}), Duration::from_millis(50)).await;
+        assert!(String::from_utf8_lossy(&tab.try_recv().unwrap()).contains("\"qa_findings\""));
+        assert_eq!((host.opened.load(Ordering::SeqCst), host.woken.load(Ordering::SeqCst)), (1, 1));
+    }
+
+    #[test]
+    fn a_proof_is_kept_on_its_proposal_and_its_diff_left_out_past_the_cap() {
+        let dir = tempfile::tempdir().unwrap();
+        let (channel, notes) = (QaChannel::new(dir.path()), QaNotes::new(dir.path()));
+        notes.edit(&json!({ "module": "Clock", "key": "2x1", "note": "Clips." })).unwrap();
+        let args = json!({ "widget": "Clock", "span": "2x1", "noteId": "n", "message": "Done." }).as_object().cloned().unwrap();
+        let id = channel.propose(proposal_of(&args).unwrap(), &notes).unwrap()[0]["id"].as_str().unwrap().to_string();
+        let proof = json!({ "frames": [{ "frameKey": "Clock@2x1", "hash": "a".repeat(64) }], "diff": { "summary": "no change" } });
+        assert_eq!(channel.attach_proof(&id, proof.clone()).unwrap()["proof"], proof);
+        assert_eq!(channel.proposals()[0]["proof"], proof);
+        assert_eq!(channel.attach_proof("gone", proof), None);
+        let big = proof_of(json!({ "frames": [], "diff": { "lines": vec!["x".repeat(100); 400] } }));
+        assert!(big.get("diff").is_none() && big["cut"].as_str().unwrap().contains("the diff is left out"));
     }
 }

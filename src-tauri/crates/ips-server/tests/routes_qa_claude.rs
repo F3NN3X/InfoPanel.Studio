@@ -120,6 +120,8 @@ fn text_of(r: &Reply) -> String {
 }
 
 const READ: [(&str, &str); 1] = [("X-QA-Notes", "1")];
+/// How long a relayed call waits where a fake page leaves qa_resolve's `qa_proof` unanswered.
+const PROOF_WAIT: Duration = Duration::from_secs(2);
 const WRITE: [(&str, &str); 2] = [("Content-Type", "application/json"), ("X-QA-Notes", "1")];
 /// What the page sends to confirm or reject a proposal: a browser's same-origin fetch, with its Origin (`origin`, the server's own).
 fn owner(origin: &str) -> [(&str, &str); 4] {
@@ -159,9 +161,17 @@ struct Page {
 
 impl Page {
     async fn open(port: u16) -> Page {
+        Page::open_at(port, "/api/qa/events").await
+    }
+
+    /// The desktop app's QA window: its stream says so.
+    async fn open_window(port: u16) -> Page {
+        Page::open_at(port, "/api/qa/events?role=window").await
+    }
+
+    async fn open_at(port: u16, path: &str) -> Page {
         let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-        let request =
-            format!("GET /api/qa/events HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-QA-Notes: 1\r\nSec-Fetch-Site: same-origin\r\n\r\n");
+        let request = format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-QA-Notes: 1\r\nSec-Fetch-Site: same-origin\r\n\r\n");
         stream.write_all(request.as_bytes()).await.unwrap();
         let mut page = Page { stream, buffer: String::new(), hello: Value::Null };
         page.hello = page.next().await;
@@ -337,7 +347,8 @@ async fn the_inbox_round_trips_keeps_the_last_50_and_qa_inbox_marks_them_read() 
 
 #[tokio::test]
 async fn mcp_initialize_list_call_and_errors_have_their_shapes() {
-    let s = start(true).await;
+    // a page open here never answers qa_resolve's ask for its proof: the call waits a short while for it
+    let s = start_waiting(true, Some(PROOF_WAIT)).await;
     let init = rpc(
         s.port,
         "initialize",
@@ -461,7 +472,8 @@ async fn a_relayed_call_the_page_never_answers_times_out_after_its_wait() {
 
 #[tokio::test]
 async fn a_proposal_is_confirmed_into_a_fixed_note_or_rejected_and_writes_nothing_on_its_own() {
-    let s = start(true).await;
+    // a page open here never answers qa_resolve's ask for its proof: the call waits a short while for it
+    let s = start_waiting(true, Some(PROOF_WAIT)).await;
     let note = json!({ "module": "NowPlaying", "key": "3x2", "note": { "text": "The track row is cut.", "at": "MyDefault 1920x550 p1 · 475x87 px" } });
     assert_eq!(send(s.port, "POST", "/api/qa/notes", &owner(&origin(s.port)), &note.to_string()).await.status, 200);
     let notes = || std::fs::read_to_string(s.data.join("qa-notes.json")).unwrap();
@@ -489,12 +501,22 @@ async fn a_proposal_is_confirmed_into_a_fixed_note_or_rejected_and_writes_nothin
     let r = send(s.port, "POST", "/api/qa/proposals", &owner(&origin(s.port)), &json!({ "id": id, "action": "reject" }).to_string()).await;
     assert_eq!((r.status, json_of(&r)["proposals"].clone()), (200, json!([])));
     assert_eq!(notes(), before);
-    assert_eq!(send(s.port, "POST", "/api/qa/proposals", &owner(&origin(s.port)), &json!({ "id": id, "action": "reject" }).to_string()).await.status, 404);
+    assert_eq!(
+        send(s.port, "POST", "/api/qa/proposals", &owner(&origin(s.port)), &json!({ "id": id, "action": "reject" }).to_string())
+            .await
+            .status,
+        404
+    );
 
     // confirm: the note is marked fixed, its text and where it was seen kept
     call(s.port, "qa_resolve", resolve).await;
     let id = json_of(&send(s.port, "GET", "/api/qa/proposals", &READ, "").await)["proposals"][0]["id"].as_str().unwrap().to_string();
-    assert_eq!(send(s.port, "POST", "/api/qa/proposals", &owner(&origin(s.port)), &json!({ "id": id, "action": "maybe" }).to_string()).await.status, 400);
+    assert_eq!(
+        send(s.port, "POST", "/api/qa/proposals", &owner(&origin(s.port)), &json!({ "id": id, "action": "maybe" }).to_string())
+            .await
+            .status,
+        400
+    );
     // a plain HTTP client, as an agent's shell would send it: no Sec-Fetch-Site, no Origin, or only one of them
     let confirm = json!({ "id": id, "action": "confirm" }).to_string();
     let own = origin(s.port);
@@ -571,7 +593,8 @@ async fn a_page_that_closes_fails_the_call_waiting_on_it_at_once() {
 
 #[tokio::test]
 async fn a_page_hears_the_proposals_in_the_order_they_were_written_and_none_falls_between_hello_and_after() {
-    let s = start(true).await;
+    // a page open here never answers qa_resolve's ask for its proof: the call waits a short while for it
+    let s = start_waiting(true, Some(PROOF_WAIT)).await;
     let widgets: Vec<String> = (0..12).map(|i| format!("W{i}")).collect();
     for w in &widgets {
         let note = json!({ "module": w, "key": "1x1", "note": "Clips." });
@@ -592,11 +615,19 @@ async fn a_page_hears_the_proposals_in_the_order_they_were_written_and_none_fall
     }
     let listed = json_of(&send(s.port, "GET", "/api/qa/proposals", &READ, "").await)["proposals"].clone();
     assert_eq!(listed.as_array().unwrap().len(), widgets.len());
+    let events = page.drain(500).await;
     let told: Vec<Value> = std::iter::once(page.hello["proposals"].clone())
-        .chain(page.drain(500).await.into_iter().filter(|e| e["type"] == "proposals").map(|e| e["proposals"].clone()))
+        .chain(events.iter().filter(|e| e["type"] == "proposals").map(|e| e["proposals"].clone()))
         .collect();
-    // hello, then every proposal written after it: the last list is the file's, and each one is longer than the one before
-    assert_eq!(told.last().unwrap(), &listed);
+    // hello, then every proposal written after it, each proof (qa_resolve's, kept once the page answers or does not) on its own:
+    // the last list with the proofs told after it is the file's, and each list is longer than the one before
+    let mut seen = told.last().unwrap().clone();
+    let last = events.iter().rposition(|e| e["type"] == "proposals").unwrap();
+    for proof in events[last..].iter().filter(|e| e["type"] == "proof") {
+        let p = seen.as_array_mut().unwrap().iter_mut().find(|p| p["id"] == proof["id"]).unwrap();
+        p["proof"] = proof["proof"].clone();
+    }
+    assert_eq!(seen, listed);
     let sizes: Vec<usize> = told.iter().map(|l| l.as_array().unwrap().len()).collect();
     assert!(sizes.windows(2).all(|w| w[0] < w[1]), "{sizes:?}");
     s.stop().await;
@@ -604,7 +635,8 @@ async fn a_page_hears_the_proposals_in_the_order_they_were_written_and_none_fall
 
 #[tokio::test]
 async fn only_a_page_writes_a_note_or_answers_a_command_and_a_proposal_goes_with_its_note() {
-    let s = start(true).await;
+    // a page open here never answers qa_resolve's ask for its proof: the call waits a short while for it
+    let s = start_waiting(true, Some(PROOF_WAIT)).await;
     let note = json!({ "module": "Clock", "key": "2x1", "note": "The seconds clip." }).to_string();
     // a plain HTTP client, as an agent's shell would send it: refused, nothing written
     let r = send(s.port, "POST", "/api/qa/notes", &WRITE, &note).await;
@@ -624,5 +656,123 @@ async fn only_a_page_writes_a_note_or_answers_a_command_and_a_proposal_goes_with
     assert_eq!(send(s.port, "POST", "/api/qa/notes", &owner(&origin(s.port)), &fixed.to_string()).await.status, 200);
     assert_eq!(page.next_of("proposals").await["proposals"], json!([]));
     assert_eq!(json_of(&send(s.port, "GET", "/api/qa/proposals", &READ, "").await)["proposals"], json!([]));
+    s.stop().await;
+}
+
+/// A small PNG (`width` × `height`, one colour).
+fn png_of(width: u32, height: u32) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().unwrap();
+    writer.write_image_data(&vec![200u8; (width * height * 4) as usize]).unwrap();
+    writer.finish().unwrap();
+    out
+}
+
+fn base64_of(bytes: &[u8]) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+#[tokio::test]
+async fn a_capture_goes_to_the_qa_window_and_comes_back_as_images_and_the_findings_keep_their_fields() {
+    let s = start(true).await;
+    let port = s.port;
+    let mut window = Page::open_window(port).await;
+    let mut tab = Page::open(port).await;
+    // qa_shot goes to the window (it can capture), even with a tab connected after it
+    let asked = tokio::spawn(async move { call(port, "qa_shot", json!({ "frames": ["CodingAgents@4x6"] })).await });
+    let command = window.next_of("command").await;
+    assert_eq!((command["tool"].clone(), command["args"].clone()), (json!("qa_shot"), json!({ "frames": ["CodingAgents@4x6"] })));
+    let shot = json!({ "frameKey": "CodingAgents@4x6", "width": 634, "height": 269, "dpr": 1.25, "path": "native", "png": base64_of(&png_of(634, 269)) });
+    let command_line = "node tools/qa/report.mjs --module CodingAgents --spans 4x6 --shots out";
+    let result = json!({ "command": command_line, "frames": [], "shots": [shot] });
+    assert_eq!(answer(port, json!({ "id": command["id"], "ok": true, "result": result })).await.status, 204);
+    let result = asked.await.unwrap();
+    let content = result["content"].as_array().unwrap();
+    assert_eq!(content[1]["type"], "image");
+    assert_eq!(content[1]["mimeType"], "image/png");
+    assert!(content[1]["data"].as_str().unwrap().len() <= 64 * 1024);
+    assert!(text_result(&result).contains("CodingAgents@4x6: image 1, 634x269 px at DPR 1.25 (native)"), "{}", text_result(&result));
+    assert!(text_result(&result).contains(command_line));
+    assert_eq!(result["structuredContent"]["shots"][0]["frameKey"], "CodingAgents@4x6");
+    assert!(result["structuredContent"]["shots"][0].get("png").is_none());
+    // an ordinary command goes to the tab; the findings come back with every field the page gave them
+    let asked = tokio::spawn(async move { call(port, "qa_findings", json!({})).await });
+    let command = tab.next_of("command").await;
+    assert_eq!(command["tool"], "qa_findings");
+    let finding = json!({ "id": "overflow-1a2b3c4d", "kind": "overflow", "frameKey": "Clock@2x1", "edges": ["bottom"], "dx": 0, "dy": 9, "part": "header.value", "group": "overflow-1a2b3c4d" });
+    let page_result = json!({ "text": "1 issue", "summary": { "total": 1 }, "findings": [finding.clone()] });
+    assert_eq!(answer(port, json!({ "id": command["id"], "ok": true, "result": page_result })).await.status, 204);
+    assert_eq!(asked.await.unwrap()["structuredContent"]["findings"][0], finding);
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn qa_resolve_keeps_the_pages_proof_on_the_proposal_or_says_why_there_is_none() {
+    let s = start_waiting(true, Some(Duration::from_secs(5))).await;
+    let port = s.port;
+    let o = origin(port);
+    let note = json!({ "module": "Clock", "key": "2x1", "note": "The seconds clip." });
+    assert_eq!(send(port, "POST", "/api/qa/notes", &owner(&o), &note.to_string()).await.status, 200);
+    let resolve = json!({ "widget": "Clock", "span": "2x1", "noteId": "note-1a2b3c4d", "message": "Fixed in clock.tsx." });
+    // no page open (and no app to open its window): the proposal stands, with why there is no proof
+    let result = call(port, "qa_resolve", resolve.clone()).await;
+    assert!(text_result(&result).contains("No proof: Open Widget QA"), "{}", text_result(&result));
+    assert!(result["structuredContent"]["proof"]["none"].is_string());
+    // the window takes the proof: an after image of each frame the note is on, and the diff
+    let mut window = Page::open_window(port).await;
+    let asked = tokio::spawn(async move { call(port, "qa_resolve", resolve).await });
+    let command = window.next_of("command").await;
+    assert_eq!(
+        (command["tool"].clone(), command["args"].clone()),
+        (json!("qa_proof"), json!({ "widget": "Clock", "span": "2x1", "noteId": "note-1a2b3c4d" }))
+    );
+    let proof = json!({
+        "frames": [{ "frameKey": "Clock@2x1", "hash": "b".repeat(64), "width": 310, "height": 87, "dpr": 1.25, "path": "native" }],
+        "diff": { "summary": "1 finding gone · no new findings" },
+    });
+    assert_eq!(answer(port, json!({ "id": command["id"], "ok": true, "result": proof })).await.status, 204);
+    let result = asked.await.unwrap();
+    assert!(
+        text_result(&result).contains("Proof: 1 of 1 after images (native); 1 finding gone · no new findings"),
+        "{}",
+        text_result(&result)
+    );
+    let proposals = json_of(&send(port, "GET", "/api/qa/proposals", &READ, "").await)["proposals"].clone();
+    assert_eq!(proposals.as_array().unwrap().len(), 1);
+    assert_eq!(proposals[0]["proof"], proof);
+    let told = window.next_of("proof").await;
+    assert_eq!((told["id"].clone(), told["proof"].clone()), (proposals[0]["id"].clone(), proof));
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn an_image_is_kept_by_its_hash_from_the_page_only_and_capped() {
+    let s = start(true).await;
+    let o = origin(s.port);
+    let png = png_of(40, 30);
+    let body = json!({ "png": base64_of(&png) }).to_string();
+    let r = send(s.port, "POST", "/api/qa/images", &owner(&o), &body).await;
+    assert_eq!(r.status, 200, "{}", text_of(&r));
+    let stored = json_of(&r);
+    let hash = stored["hash"].as_str().unwrap().to_string();
+    assert_eq!((stored["width"].clone(), stored["height"].clone(), stored["bytes"].clone()), (json!(40), json!(30), json!(png.len())));
+    let r = send(s.port, "GET", &format!("/api/qa/images/{hash}"), &READ, "").await;
+    assert_eq!((r.status, r.body.clone()), (200, png));
+    assert!(r.head.to_ascii_lowercase().contains("content-type: image/png"));
+    assert!(s.data.join("qa-images").join(format!("{hash}.png")).is_file());
+    // a plain HTTP client, another server's page, not a PNG, too wide, a name that is not a hash
+    assert_eq!(send(s.port, "POST", "/api/qa/images", &WRITE, &body).await.status, 403);
+    let other = format!("http://127.0.0.1:{}", s.port.wrapping_add(1));
+    assert_eq!(send(s.port, "POST", "/api/qa/images", &owner(&other), &body).await.status, 403);
+    let r = send(s.port, "POST", "/api/qa/images", &owner(&o), &json!({ "png": base64_of(b"GIF89a") }).to_string()).await;
+    assert_eq!((r.status, text_of(&r)), (400, "images: the image is not a PNG".to_string()));
+    let wide = json!({ "png": base64_of(&png_of(1921, 1)) }).to_string();
+    assert_eq!(send(s.port, "POST", "/api/qa/images", &owner(&o), &wide).await.status, 400);
+    assert_eq!(send(s.port, "GET", "/api/qa/images/..%2Fqa-notes.json", &READ, "").await.status, 404);
+    assert_eq!(send(s.port, "GET", &format!("/api/qa/images/{hash}"), &[], "").await.status, 403);
     s.stop().await;
 }

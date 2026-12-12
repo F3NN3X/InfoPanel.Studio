@@ -3,7 +3,9 @@
 //   claude mcp add --transport http infopanel-qa http://127.0.0.1:3922/mcp
 //
 // The tools read what the owner sent (`qa_inbox`), drive the open `?qa` page through its relay (`qa_open`, `qa_check`, `qa_findings`,
-// `qa_shot`: qa_channel.rs) and propose a note fixed (`qa_resolve`): Claude proposes; the owner confirms in the page. Every call is told
+// `qa_shot`: qa_channel.rs) and propose a note fixed (`qa_resolve`, with the page's proof: an after image of each frame the note is on,
+// and what changed): Claude proposes; the owner confirms in the page. `qa_shot` returns the frames the page captured (the QA window
+// natively, or Playwright under `npm run dev`) as MCP image content, scaled down to fit the result cap together. Every call is told
 // to the page's live strip as it starts and as it ends. An MCP client is not a browser: it sends no `Sec-Fetch-*` and no custom header, so the guards are debug mode only, a
 // loopback peer and `Host`, and an `Origin`, when there is one, of a page on this machine served by this server (its port, or the
 // Vite dev server's: the spec's DNS-rebinding rule, qa_notes.rs `local_refusal`); a browser's cross-site request is refused, and a
@@ -19,12 +21,15 @@
 
 use axum::body::Body;
 use axum::http::{Method, Response};
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
 use serde_json::{json, Map, Value};
 
 use crate::config::now_ms;
 use crate::http::{self, Req};
 use crate::qa_channel::{proposal_of, unknown_keys};
-use crate::qa_notes::{is_json, is_widget_id, local_refusal};
+use crate::qa_images::fit_png;
+use crate::qa_notes::{is_json, is_widget_id, local_refusal, Asked};
 use crate::request_guard::Refusal;
 use crate::App;
 
@@ -37,34 +42,34 @@ const CANVASES: [&str; 4] = ["sizes", "screen", "free", "surfaces"];
 const DATA: [&str; 3] = ["fixtures", "stress", "live"];
 const KINDS: [&str; 10] = ["overflow", "bleed", "flag", "empty", "note", "unsettled", "truncated", "tiny", "wasted", "stacked"];
 const INSTRUCTIONS: &str = "Widget QA in InfoPanel Studio. qa_inbox reads what the owner sent from the page. qa_open, qa_check, \
-qa_findings and qa_shot drive the open Widget QA page (Studio → Widget QA, or ?qa); keep its tab visible. qa_check with scope all \
-starts Check all and returns at once: qa_findings tells its progress and results. To say a note is fixed, use qa_resolve: Claude \
-proposes; the owner confirms in the page. Leave the owner's notes file to the owner.";
+qa_findings and qa_shot drive the open Widget QA page (Studio → Widget QA, or ?qa): the desktop app's QA window, which opens on its \
+own when nothing else is open, or a browser tab, which must stay visible. qa_shot returns the frames as images where the page can \
+capture them. qa_check with scope all starts Check all and returns at once: qa_findings tells its progress and results. To say a note \
+is fixed, use qa_resolve: Claude proposes, with an after image of each frame and what changed; the owner confirms in the page. Leave \
+the owner's notes file to the owner.";
+/// The most frames one `qa_shot` asks for.
+const SHOT_FRAMES_MAX: usize = 8;
 
 /// Why a request to /mcp may not go on; allowed: `None`. `port`: the one the server listens on.
 pub fn refusal(debug: bool, port: u16, req: &Req) -> Option<Refusal> {
-    refusal_of(
-        debug,
+    let (host, origin, site, content_type) =
+        (req.header("host"), req.header("origin"), req.header("sec-fetch-site"), req.header("content-type"));
+    let asked = Asked {
+        method: &req.method,
         port,
-        &req.method,
-        Some(&req.peer),
-        req.header("host").as_deref(),
-        req.header("origin").as_deref(),
-        req.header("sec-fetch-site").as_deref(),
-        req.header("content-type").as_deref(),
-    )
+        peer: Some(&req.peer),
+        host: host.as_deref(),
+        origin: origin.as_deref(),
+        site: site.as_deref(),
+        marker: None,
+        content_type: content_type.as_deref(),
+    };
+    refusal_of(debug, &asked)
 }
 
-pub fn refusal_of(
-    debug: bool,
-    port: u16,
-    method: &Method,
-    peer: Option<&str>,
-    host: Option<&str>,
-    origin: Option<&str>,
-    site: Option<&str>,
-    content_type: Option<&str>,
-) -> Option<Refusal> {
+/// `refusal` of what a request says of itself (an MCP client sends no `X-QA-Notes`: `marker` is not read).
+pub fn refusal_of(debug: bool, asked: &Asked) -> Option<Refusal> {
+    let Asked { method, port, peer, host, origin, site, content_type, .. } = *asked;
     if !debug {
         return Some(Refusal::new(404, "Widget QA's MCP server is on in debug mode only: turn it on in Settings > Diagnostics."));
     }
@@ -107,8 +112,10 @@ pub fn tools() -> Value {
         }), &[]),
         tool("qa_check", "Checks what the page shows (scope visible, the default: once its frames have settled) and returns the counts; or starts Check all on every listed widget at its sizes (all) and returns at once: qa_findings tells its progress and, once done, its counts.", json!({ "scope": { "type": "string", "enum": ["visible", "all"] } }), &[]),
         tool("qa_findings", "The findings of what the page shows (the page's Copy for Claude text; the list as JSON), and Check all's progress and counts. kinds: only those.", json!({ "kinds": { "type": "array", "items": kind, "minItems": 1 } }), &[]),
-        tool("qa_shot", "No picture: the page cannot capture itself. Returns the command that writes PNGs of the flagged frames of what the page shows, the same frames on the same Panel (node tools/qa/report.mjs --module <widget> --spans <spans> --panel <panel> … --shots <dir>, run in the repo), and each frame with its px size.", json!({}), &[]),
-        tool("qa_resolve", "Proposes the owner's open note on a widget's span (2x1, view:gauge or *) fixed, saying why. Claude proposes; the owner confirms in the page (on the note's card in Widget QA) or rejects it. The note must exist and be open; a confirm marks it fixed only if it is still the note proposed on.", json!({
+        tool("qa_shot", "Pictures of frames of what the page shows: frames (frame keys, CodingAgents@4x6), or the flagged ones of the widget shown. Each comes back as an image (scaled down so they fit together), with its frame key, px size, device pixel ratio and how it was taken (native: the desktop app's QA window; playwright: under npm run dev); where the page can't capture (a browser tab of the app, macOS, Linux), it says why. Always returns the repro command that writes the same frames as PNGs on the same Panel (node tools/qa/report.mjs --module <widget> --spans <spans> --panel <panel> … --shots <dir>, run in the repo).", json!({
+            "frames": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": SHOT_FRAMES_MAX },
+        }), &[]),
+        tool("qa_resolve", "Proposes the owner's open note on a widget's span (2x1, view:gauge or *) fixed, saying why. The page adds the proof: an after image of each frame the note is on and what changed since the note (boxes, colours and fonts; findings gone and new). Claude proposes; the owner confirms in the page (on the note's card in Widget QA) or rejects it. The note must exist and be open; a confirm marks it fixed only if it is still the note proposed on.", json!({
             "widget": { "type": "string" },
             "span": { "type": "string" },
             "noteId": { "type": "string", "description": "The note's finding id (qa_findings)" },
@@ -131,7 +138,7 @@ pub fn args_problem(tool: &str, args: &Map<String, Value>) -> Option<String> {
         "qa_open" => &["widget", "layout", "page", "canvas", "panel", "look", "data"],
         "qa_check" => &["scope"],
         "qa_findings" => &["kinds"],
-        "qa_shot" => &[],
+        "qa_shot" => &["frames"],
         "qa_resolve" => return proposal_of(args).err(),
         _ => return Some(format!("no tool {tool}")),
     };
@@ -190,6 +197,16 @@ pub fn args_problem(tool: &str, args: &Map<String, Value>) -> Option<String> {
             Some(Value::Array(kinds)) if !kinds.is_empty() && kinds.iter().all(|k| k.as_str().is_some_and(|k| KINDS.contains(&k))) => None,
             Some(_) => Some(format!("kinds is a list of {}", KINDS.join(", "))),
         },
+        "qa_shot" => match args.get("frames") {
+            None => None,
+            Some(Value::Array(frames))
+                if (1..=SHOT_FRAMES_MAX).contains(&frames.len())
+                    && frames.iter().all(|f| f.as_str().is_some_and(|f| f.contains('@') && is_name(f, 160, &['@', ':']))) =>
+            {
+                None
+            }
+            Some(_) => Some(format!("frames is a list of 1 to {SHOT_FRAMES_MAX} frame keys (CodingAgents@4x6)")),
+        },
         _ => None,
     }
 }
@@ -242,6 +259,78 @@ fn relayed_text(name: &str, result: &Value) -> String {
     }
 }
 
+/// What `qa_shot`'s result reads as: the page's note, the repro command, and each frame with its image (or why there is none).
+fn shot_text(result: &Value) -> String {
+    let mut lines: Vec<String> = result["note"].as_str().map(|n| vec![n.to_string()]).unwrap_or_default();
+    let mut image = 0;
+    for shot in result["shots"].as_array().into_iter().flatten() {
+        let key = shot["frameKey"].as_str().unwrap_or_default();
+        let px = format!("{}x{} px", shot["width"], shot["height"]);
+        lines.push(match (shot.get("sent"), shot["none"].as_str()) {
+            (Some(sent), _) => {
+                image += 1;
+                let (w, h) = (&sent["width"], &sent["height"]);
+                format!("{key}: image {image}, {px} at DPR {} ({}), sent at {w}x{h} px", shot["dpr"], shot["path"].as_str().unwrap_or("?"))
+            }
+            (None, Some(why)) => format!("{key}: no image: {why}"),
+            (None, None) => format!("{key}: no image"),
+        });
+    }
+    if let Some(command) = result["command"].as_str() {
+        lines.push(format!("Repro (run in the repo): {command}"));
+    }
+    lines.join("\n")
+}
+
+/// `qa_shot`'s answer: its text, its JSON (each shot without its PNG), and each PNG the page took as MCP image content, scaled down so
+/// all of them fit in `RESULT_MAX` together (qa_images.rs `fit_png`).
+fn shot_result(mut result: Value) -> Value {
+    let shots = result.get_mut("shots").and_then(Value::as_array_mut).map(std::mem::take).unwrap_or_default();
+    let taken = shots.iter().filter(|s| s["png"].is_string()).count().max(1);
+    // base64 is 4/3 of the bytes it carries
+    let budget = RESULT_MAX / taken * 3 / 4;
+    let mut images = Vec::new();
+    let listed: Vec<Value> = shots
+        .into_iter()
+        .map(|mut shot| {
+            let png = shot.as_object_mut().and_then(|o| o.remove("png"));
+            let Some(png) = png.as_ref().and_then(Value::as_str) else { return shot };
+            match STANDARD.decode(png).ok().and_then(|bytes| fit_png(&bytes, budget)) {
+                Some((png, w, h)) => {
+                    shot["sent"] = json!({ "width": w, "height": h });
+                    images.push(json!({ "type": "image", "data": STANDARD.encode(png), "mimeType": "image/png" }));
+                }
+                None => shot["none"] = "the page's image did not read as a PNG, or would not fit the result".into(),
+            }
+            shot
+        })
+        .collect();
+    result["shots"] = Value::Array(listed);
+    let mut answer = tool_result(shot_text(&result), result);
+    if let Some(content) = answer["content"].as_array_mut() {
+        content.extend(images);
+    }
+    answer
+}
+
+/// What a proposal's proof reads as: its after images and its diff in a line, or why there is none.
+fn proof_text(proof: &Value) -> String {
+    if let Some(why) = proof["none"].as_str() {
+        return format!("No proof: {why}");
+    }
+    let frames = proof["frames"].as_array().map_or(&[][..], Vec::as_slice);
+    let taken = frames.iter().filter(|f| f["hash"].is_string()).count();
+    let paths: Vec<&str> = frames.iter().filter_map(|f| f["path"].as_str()).collect();
+    let mut text = format!("Proof: {taken} of {} after images", frames.len());
+    if let Some(path) = paths.first() {
+        text.push_str(&format!(" ({path})"));
+    }
+    if let Some(diff) = proof["diff"]["summary"].as_str() {
+        text.push_str(&format!("; {diff}"));
+    }
+    text
+}
+
 fn tool_error(message: &str) -> Value {
     json!({ "content": [{ "type": "text", "text": message }], "isError": true })
 }
@@ -289,14 +378,22 @@ async fn run(app: &App, name: &str, args: &Map<String, Value>) -> (Value, bool, 
         },
         "qa_resolve" => match proposal_of(args).and_then(|p| channel.propose(p.clone(), &app.qa_notes).map(|_| p)) {
             Ok(p) => {
-                let key = &p["noteKey"];
+                // the proof is the page's: the after images are taken now, when the proposal arrives
+                let key = p["noteKey"].clone();
+                let proof = channel.call("qa_proof", &key, channel.wait()).await.unwrap_or_else(|why| json!({ "none": why }));
+                let kept = channel.attach_proof(p["id"].as_str().unwrap_or_default(), proof).unwrap_or(p);
                 let text = format!(
-                    "Proposed {} {} fixed. Claude proposes; the owner confirms in the page (on the note's card in Widget QA) or rejects it. The note stays as it is until then.",
+                    "Proposed {} {} fixed. {}. Claude proposes; the owner confirms in the page (on the note's card in Widget QA) or rejects it. The note stays as it is until then.",
                     key["widget"].as_str().unwrap_or_default(),
-                    key["span"].as_str().unwrap_or_default()
+                    key["span"].as_str().unwrap_or_default(),
+                    proof_text(&kept["proof"])
                 );
-                (tool_result(text, p), true, None)
+                (tool_result(text, kept), true, None)
             }
+            Err(e) => (tool_error(&e), false, None),
+        },
+        "qa_shot" => match channel.call(name, &Value::Object(args.clone()), channel.wait()).await {
+            Ok(result) => (shot_result(result), true, None),
             Err(e) => (tool_error(&e), false, None),
         },
         _ => match channel.call(name, &Value::Object(args.clone()), channel.wait()).await {
@@ -434,6 +531,7 @@ mod tests {
         assert_eq!(args_problem("qa_findings", &args(json!({ "kinds": ["overflow", "note"] }))), None);
         assert_eq!(args_problem("qa_findings", &args(json!({ "kinds": ["unsettled"] }))), None);
         assert_eq!(args_problem("qa_inbox", &args(json!({ "all": true }))), None);
+        assert_eq!(args_problem("qa_shot", &args(json!({ "frames": ["CodingAgents@4x6", "Clock@zone:a1"] }))), None);
         for (tool, bad, says) in [
             ("qa_open", json!({ "widget": "../x" }), "not a widget id"),
             ("qa_open", json!({ "widget": "Clock", "layout": "my-default" }), "not both"),
@@ -447,6 +545,9 @@ mod tests {
             ("qa_findings", json!({ "kinds": [] }), "kinds is a list"),
             ("qa_findings", json!({ "kinds": ["bug"] }), "kinds is a list"),
             ("qa_shot", json!({ "frame": "2x1" }), "unknown argument frame"),
+            ("qa_shot", json!({ "frames": [] }), "frames is a list"),
+            ("qa_shot", json!({ "frames": ["2x1"] }), "frames is a list"),
+            ("qa_shot", json!({ "frames": ["Clock@<b>"] }), "frames is a list"),
             ("qa_inbox", json!({ "all": "yes" }), "all is not"),
             ("qa_resolve", json!({ "widget": "Clock" }), "span is required"),
         ] {
@@ -469,7 +570,8 @@ mod tests {
     fn refuses_debug_off_another_method_machine_or_page_and_a_body_not_json() {
         let json = Some("application/json");
         let at = |debug: bool, m: &Method, peer: &str, host: &str, origin: Option<&str>, site: Option<&str>, ct: Option<&str>| {
-            refusal_of(debug, 3922, m, Some(peer), Some(host), origin, site, ct).map(|r| r.status)
+            let asked = Asked { method: m, port: 3922, peer: Some(peer), host: Some(host), origin, site, marker: None, content_type: ct };
+            refusal_of(debug, &asked).map(|r| r.status)
         };
         assert_eq!(at(true, &Method::POST, "127.0.0.1", "127.0.0.1:3922", None, None, json), None);
         assert_eq!(at(true, &Method::POST, "::1", "localhost:3922", Some("http://localhost:5173"), None, json), None);
@@ -520,5 +622,70 @@ mod tests {
         let text = capped("é".repeat(RESULT_MAX));
         assert!(text.len() < RESULT_MAX + 100 && text.ends_with("KB"), "{}", &text[text.len() - 40..]);
         assert_eq!(capped("short".into()), "short");
+    }
+
+    /// A `width` × `height` PNG of noise, which does not compress away.
+    fn noise_png(width: u32, height: u32) -> Vec<u8> {
+        let mut seed = 0x9e37_79b9_u32;
+        let pixels: Vec<u8> = (0..width * height * 4)
+            .map(|_| {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                seed as u8
+            })
+            .collect();
+        let mut out = Vec::new();
+        let mut encoder = png::Encoder::new(&mut out, width, height);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_image_data(&pixels).unwrap();
+        writer.finish().unwrap();
+        out
+    }
+
+    #[test]
+    fn a_shot_returns_each_frame_as_an_image_under_the_cap_with_its_key_and_the_repro_command() {
+        let shot = |key: &str, png: Option<Vec<u8>>| {
+            let mut s = json!({ "frameKey": key, "width": 634, "height": 269, "dpr": 1.25, "path": "native" });
+            match png {
+                Some(png) => s["png"] = STANDARD.encode(png).into(),
+                None => s["none"] = "no image here: open Widget QA in the Studio".into(),
+            }
+            s
+        };
+        let page = json!({
+            "command": "node tools/qa/report.mjs --module CodingAgents --spans 4x6 --shots out",
+            "frames": [{ "key": "CodingAgents@4x6", "label": "4x6", "px": "634x269" }],
+            "shots": [shot("CodingAgents@4x6", Some(noise_png(300, 130))), shot("CodingAgents@2x4", Some(noise_png(200, 90))), shot("CodingAgents@1x2", None)],
+        });
+        let answer = shot_result(page);
+        let content = answer["content"].as_array().unwrap();
+        let images: Vec<&Value> = content.iter().filter(|c| c["type"] == "image").collect();
+        assert_eq!(images.len(), 2);
+        assert!(images.iter().all(|i| i["mimeType"] == "image/png"));
+        let image_bytes: usize = images.iter().map(|i| i["data"].as_str().unwrap().len()).sum();
+        assert!(image_bytes <= RESULT_MAX, "{image_bytes}");
+        let text = content[0]["text"].as_str().unwrap();
+        assert!(text.contains("CodingAgents@4x6: image 1, 634x269 px at DPR 1.25 (native), sent at "), "{text}");
+        assert!(text.contains("CodingAgents@1x2: no image: no image here"), "{text}");
+        assert!(text.contains("Repro (run in the repo): node tools/qa/report.mjs"), "{text}");
+        let shots = answer["structuredContent"]["shots"].as_array().unwrap();
+        assert!(shots.iter().all(|s| s.get("png").is_none()), "the JSON carries no PNG");
+        let sent = &shots[0]["sent"];
+        let (w, h) = (sent["width"].as_u64().unwrap(), sent["height"].as_u64().unwrap());
+        assert!(w < 300 && h < 130, "{w}x{h}: scaled down to fit");
+        assert_eq!(answer["structuredContent"]["command"], "node tools/qa/report.mjs --module CodingAgents --spans 4x6 --shots out");
+    }
+
+    #[test]
+    fn a_proofs_text_says_its_images_and_its_diff_or_why_there_is_none() {
+        let proof = json!({
+            "frames": [{ "frameKey": "Clock@2x1", "hash": "a".repeat(64), "path": "native" }, { "frameKey": "Clock@3x1", "none": "not drawn" }],
+            "diff": { "summary": "1 finding gone · value 14 → 18 px · no new findings" },
+        });
+        assert_eq!(proof_text(&proof), "Proof: 1 of 2 after images (native); 1 finding gone · value 14 → 18 px · no new findings");
+        assert_eq!(proof_text(&json!({ "none": "Open Widget QA" })), "No proof: Open Widget QA");
     }
 }
