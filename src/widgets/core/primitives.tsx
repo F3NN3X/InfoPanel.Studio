@@ -1100,7 +1100,7 @@ export function LegendRow({ color, label, value, className = "text-small", tag }
 export const GlassPill = ({ children, className = "" }: { children?: ReactNode; className?: string }) => (
   <span data-part="chip" data-theme-ok="a plate over the art" {...slabAttrs(useSkin(), "chip")} style={ON_ART} className={`inline-flex shrink-0 items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1 text-micro font-medium text-w-fg ring-1 ring-w-border backdrop-blur-[min(12px,var(--wp-blur-cap,12px))] ${className}`} data-wp-inner-blur="">{children}</span>
 );
-/** Set by the QA page (`widget-qa/Frame.tsx`): `Empty` then marks itself `data-wp-empty`, so its parity check can tell an empty state from content. Elsewhere the markup stays as it is. */
+/** Set by the QA pages (`qa/page/FrameBox.tsx`, `qa/pack-check`): `Empty` then marks itself `data-wp-empty`, so its parity check can tell an empty state from content. Elsewhere the markup stays as it is. */
 export const MarkEmptyCtx = createContext(false);
 /**
  * The same mark for an empty state a widget draws itself (an idle FPS card, a planner with no calendar): spread on the element that

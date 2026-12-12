@@ -202,7 +202,7 @@ describe("the settings window", () => {
       const [qa, lab] = await screen.findAllByRole("button", { name: "Open" });
       await user.click(qa);
       await user.click(lab);
-      expect(invoke).toHaveBeenCalledWith("open_external", { url: "http://127.0.0.1:3922/widget-qa" });
+      expect(invoke).toHaveBeenCalledWith("open_external", { url: "http://127.0.0.1:3922/?qa" });
       expect(invoke).toHaveBeenCalledWith("open_external", { url: "http://127.0.0.1:3922/lab/" });
     } finally {
       running.runningConfig!.debug = false;

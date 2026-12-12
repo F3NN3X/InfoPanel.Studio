@@ -1,11 +1,14 @@
 import { audioRefusal, useAudio } from "@/lib/audio-control";
 import type { ModuleSettings } from "@/modules/types";
-import { seriesColour, Widget, shell, fmt, clamp, roomy, Icon, Num, Empty, hue, type ShellProps } from "../kit";
+import { lowStrip, seriesColour, Widget, shell, fmt, clamp, roomy, Icon, Num, Empty, hue, type ShellProps } from "../kit";
 import { packMarks } from "../core/t3-tokens";
 import { findChannel, iconOf } from "../stream-mixer/channels";
 
 /** The master channel's colour, as Stream Mixer draws it: near white on a dark card, `--w-master` on light and theme cards. */
 const MASTER_COLOR = "var(--w-master, #e4e4e7)";
+/** The across fader's height, px (`h-6`), and the vertical fader's padding to its sides, px (`px-2`). */
+const FADER_H = 24;
+const FADER_PAD_X = 8;
 import { setVolume, toggleMute } from "../stream-mixer/control";
 import { MixFader, type FaderMode } from "../stream-mixer/Fader";
 import { ReadOnly } from "../shared/ReadOnly";
@@ -49,7 +52,8 @@ export default function AudioFader(p: AudioFaderProps) {
             {fmt(c.vol)}
           </Num>
         );
-        const fader = <MixFader label={name} value={clamp(c.vol)} color={color} segs={vertical ? clamp(h / 8, 8, 40) : clamp(w / 8, 8, 40)} mode={mode} vertical={vertical} onChange={readOnly ? undefined : (v) => setVolume(c, v)} />;
+        // one short grid row: the fader's hit area reaches the card's content edge above and below it, not past it
+        const fader = <MixFader label={name} value={clamp(c.vol)} color={color} segs={vertical ? clamp(h / 8, 8, 40) : clamp(w / 8, 8, 40)} mode={mode} vertical={vertical} slop={lowStrip(outerH) ? (vertical ? FADER_PAD_X : Math.max(0, Math.floor((h - FADER_H) / 2))) : undefined} onChange={readOnly ? undefined : (v) => setVolume(c, v)} />;
         // 4x4: a tall fader (64px wide, 70% of the height) with the mute tile and a 56px value beside it
         const big = roomy(outerW, outerH);
         const body = big ? (

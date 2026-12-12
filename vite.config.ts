@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import path from "node:path";
 import { quarantinedFiles } from "./tools/ci/quarantine.mjs";
-import { qaNotes } from "./src/widgets/widget-qa/notes-dev.ts";
+import { qaNotes } from "./src/qa/data/notes-dev.ts";
 
 // Test files held out of the gating runs (tests/quarantine.json, _docs/TESTING.md); QUARANTINE=only runs just those.
 const quarantined: string[] = quarantinedFiles(__dirname);
@@ -46,7 +46,7 @@ const loadWidgetsInTests = (): Plugin => ({
 });
 
 /**
- * The Widget QA page's WebPage demo frames `/assets/qa/webpage.html` (src/widgets/widget-qa/demo-settings.ts). The page is
+ * The Widget QA page's WebPage demo frames `/assets/qa/webpage.html` (src/qa/data/demo-settings.ts). The page is
  * served by the dev server and emitted by the fixtures and stats builds; a release build leaves it out.
  */
 const QA_WEBPAGE = "assets/qa/webpage.html";

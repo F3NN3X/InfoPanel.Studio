@@ -9,7 +9,7 @@ import { keyGrid, keyMark, keyMore, keyRoom, keySide, keyTap, keyWindow, type Ke
 import type { TouchAction, TouchGesture } from "@/lib/pinned";
 import { actionOn } from "@/lib/rail";
 import type { ModuleSettings } from "@/modules/types";
-import { ButtonTile, Widget, shell, STATUS_INK, seriesColour, useSkin, type ShellProps } from "../kit";
+import { ButtonTile, Widget, lowStrip, shell, STATUS_INK, seriesColour, useSkin, type ShellProps } from "../kit";
 import { series } from "../page-rail/series";
 import { useGestures } from "../shared/use-gestures";
 import { meta } from "./meta";
@@ -98,13 +98,15 @@ function Legend() {
 interface KeyProps {
   k: KeySlot;
   side: number;
+  /** The card is one short grid row (`lowStrip` of its outer height): the glyph sits beside the name. */
+  row: boolean;
   corner: string;
   /** A toggle's state (a mute: on = muted). */
   on?: boolean;
   gestures: GestureHandlers;
 }
 
-function Key({ k, side, corner, on, gestures }: KeyProps) {
+function Key({ k, side, row, corner, on, gestures }: KeyProps) {
   // inside the card: the Look's series for a key's glyph under a pack Look, else the accent turned (`series`)
   const sk = useSkin();
   const g = useGestures(gestures, "press");
@@ -126,6 +128,7 @@ function Key({ k, side, corner, on, gestures }: KeyProps) {
       <ButtonTile
         w={side}
         h={side}
+        row={row}
         icon=""
         glyph={<Glyph k={k} size={glyph} />}
         glyphColor={k.series ? seriesColour(sk, ((k.series - 1) % 6) + 1 as 1 | 2 | 3 | 4 | 5 | 6, series(k.series)) : undefined}
@@ -190,7 +193,7 @@ export default function Keys(p: KeysProps) {
   const corner = "14px";
   return (
     <Widget {...shell(p)} title={p.title ?? "Keys"} icon="grid_view" showHeader={p.showHeader ?? p.legend === true} right={p.legend ? <Legend /> : undefined} design={null}>
-      {({ w, h }) => {
+      {({ w, h, outerH }) => {
         if (!folder && !items.length)
           return (
             <div className="flex h-full items-center justify-center p-3 text-center text-[13px]" style={{ color: "var(--w-muted)" }}>
@@ -206,7 +209,7 @@ export default function Keys(p: KeysProps) {
         return (
           <div role="group" aria-label={folder ? folder.name : (p.title ?? "Keys")} className="grid h-full w-full" style={{ gap: GAP, gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
             {level.map((k) => (
-              <Key key={k.id} k={k} side={side} corner={corner} on={keyOn(k, toggles ? audioState : EMPTY_AUDIO, obsMuted)} gestures={k === MORE ? { tap: () => setStart(win.next) } : gestures(k)} />
+              <Key key={k.id} k={k} side={side} row={lowStrip(outerH)} corner={corner} on={keyOn(k, toggles ? audioState : EMPTY_AUDIO, obsMuted)} gestures={k === MORE ? { tap: () => setStart(win.next) } : gestures(k)} />
             ))}
           </div>
         );

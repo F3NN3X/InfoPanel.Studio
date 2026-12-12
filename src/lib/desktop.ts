@@ -43,6 +43,16 @@ export async function openSettings(page?: string): Promise<void> {
   window.open(`/?settings${page ? `#${page}` : ""}`, "infopanel-settings");
 }
 
+/**
+ * Opens Widget QA (`/?qa`) on this server, scoped to a widget (`w`) or a worn Look (`look`) when given. The desktop app's studio window
+ * opens no other page, so it hands the address to the system browser; a browser opens a tab, reused by name.
+ */
+export function openQa(scope: { w?: string; look?: string } = {}): void {
+  const query = (Object.entries(scope) as [string, string | undefined][]).filter(([, v]) => v).map(([k, v]) => `&${k}=${encodeURIComponent(v!).replace(/%2F/gi, "/")}`);
+  const w = window.open(new URL(`/?qa${query.join("")}`, window.location.origin).href, "infopanel-qa");
+  if (w) w.opener = null;
+}
+
 /** The Settings window's links into the Studio (`src/lib/studio-channel.ts`): show and focus the Studio window. */
 export const showStudio = (): Promise<void | undefined> => call<void>("show_studio");
 

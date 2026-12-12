@@ -1,6 +1,6 @@
 // Crowding on the stage (Phase B2, G19 and B11): after each render the builder measures what each block draws, at the size the stage
 // shows, and warns of a block whose text is cut, that runs past the card, or that overlaps another block, by its Layers name. The
-// geometry is the overflow probe's (`qa-geometry.ts`, `widget-qa/probe.ts`); unlike the probe, an ellipsis counts, since a cut name
+// geometry is the overflow probe's (`qa-geometry.ts`, `qa/engine/probe.ts`); unlike the probe, an ellipsis counts, since a cut name
 // is what a person sees as "Brevi…". `crowding` is pure; `measureInks` reads the stage's DOM. Builder plan Phase 5: a block in a grid's
 // area is measured against its area too (a text past it runs into the next one), and background layers are not content: they are left
 // out, so a block over its container's background is no overlap. The free layout: a block in a box is measured against its box ("runs

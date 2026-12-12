@@ -1,4 +1,4 @@
-// Pure geometry for the widget QA probe (`?widget-qa`); no DOM, so it is unit-testable.
+// Pure geometry for the Widget QA probe (`?qa`, src/qa/engine/probe.ts); no DOM, so it is unit-testable.
 export interface Box {
   left: number;
   top: number;

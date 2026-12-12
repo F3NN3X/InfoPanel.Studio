@@ -1,0 +1,518 @@
+// Widget QA's tools for a Claude Code session on this machine, over MCP (Streamable HTTP, JSON-RPC 2.0) at POST /mcp:
+//
+//   claude mcp add --transport http infopanel-qa http://127.0.0.1:3922/mcp
+//
+// The tools read what the owner sent (`qa_inbox`), drive the open `?qa` page through its relay (`qa_open`, `qa_check`, `qa_findings`,
+// `qa_shot`: qa_channel.rs) and propose a note fixed (`qa_resolve`): Claude proposes; the owner confirms in the page. Every call is told
+// to the page's live strip as it starts and as it ends. An MCP client is not a browser: it sends no `Sec-Fetch-*` and no custom header, so the guards are debug mode only, a
+// loopback peer and `Host`, and an `Origin`, when there is one, of a page on this machine (the spec's DNS-rebinding rule); a browser's
+// cross-site request is refused, and a body is JSON, at most 256 KB.
+//
+// Methods: `initialize` (the protocol version negotiated, `capabilities.tools`), `notifications/initialized` and any other notification
+// or response (202), `ping`, `tools/list`, `tools/call`. Answers are `application/json`; there is no server-initiated stream, so GET is
+// 405. A tool's bad arguments are its error (`isError: true`), not a JSON-RPC one. One message per request: a batch (an array, which
+// 2025-03-26 allowed and 2025-06-18 removed) is refused.
+//
+// A tool's answer is its text, what Claude reads, and `structuredContent`, the same as JSON for a client that takes it; neither is
+// longer than `RESULT_MAX` (a findings list past it is left out of the JSON, and the text cut). `qa_inbox` returns a few items at a time.
+
+use axum::body::Body;
+use axum::http::{Method, Response};
+use serde_json::{json, Map, Value};
+
+use crate::config::now_ms;
+use crate::http::{self, Req};
+use crate::qa_channel::{proposal_of, unknown_keys};
+use crate::qa_notes::{is_json, is_widget_id, local_refusal};
+use crate::request_guard::Refusal;
+use crate::App;
+
+pub const MAX_BODY: usize = 256 * 1024;
+/// The protocol versions this server speaks, newest first: a client asking for another is answered with the newest.
+pub const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
+/// The most a tool's text, or its JSON, carries (bytes).
+pub const RESULT_MAX: usize = 64 * 1024;
+const CANVASES: [&str; 4] = ["sizes", "screen", "free", "surfaces"];
+const DATA: [&str; 3] = ["fixtures", "stress", "live"];
+const KINDS: [&str; 6] = ["overflow", "bleed", "flag", "empty", "note", "unsettled"];
+const INSTRUCTIONS: &str = "Widget QA in InfoPanel Studio. qa_inbox reads what the owner sent from the page. qa_open, qa_check, \
+qa_findings and qa_shot drive the open Widget QA page (Studio → Widget QA, or ?qa); keep its tab visible. qa_check with scope all \
+starts Check all and returns at once: qa_findings tells its progress and results. To say a note is fixed, use qa_resolve: Claude \
+proposes; the owner confirms in the page. Leave the owner's notes file to the owner.";
+
+/// Why a request to /mcp may not go on; allowed: `None`.
+pub fn refusal(debug: bool, req: &Req) -> Option<Refusal> {
+    refusal_of(
+        debug,
+        &req.method,
+        Some(&req.peer),
+        req.header("host").as_deref(),
+        req.header("origin").as_deref(),
+        req.header("sec-fetch-site").as_deref(),
+        req.header("content-type").as_deref(),
+    )
+}
+
+pub fn refusal_of(
+    debug: bool,
+    method: &Method,
+    peer: Option<&str>,
+    host: Option<&str>,
+    origin: Option<&str>,
+    site: Option<&str>,
+    content_type: Option<&str>,
+) -> Option<Refusal> {
+    if !debug {
+        return Some(Refusal::new(404, "Widget QA's MCP server is on in debug mode only: turn it on in Settings > Diagnostics."));
+    }
+    if method != Method::POST {
+        return Some(Refusal::new(405, "mcp: POST a JSON-RPC message (no stream is served)"));
+    }
+    if let Some(refusal) = local_refusal("mcp", peer, host, origin) {
+        return Some(refusal);
+    }
+    if site.is_some_and(|s| s != "same-origin" && s != "none") {
+        return Some(Refusal::new(403, "mcp: a cross-site request"));
+    }
+    if !is_json(content_type) {
+        return Some(Refusal::new(415, "mcp: send application/json"));
+    }
+    None
+}
+
+fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
+    json!({
+        "name": name,
+        "description": description,
+        "inputSchema": { "type": "object", "properties": properties, "required": required, "additionalProperties": false },
+    })
+}
+
+/// The tools, as `tools/list` lists them.
+pub fn tools() -> Value {
+    let kind = json!({ "type": "string", "enum": KINDS });
+    json!([
+        tool("qa_inbox", "What the owner sent from Widget QA (Send to Claude): up to 8 unread items, oldest first, each with the page's context (frames, findings, notes, the repro command), and how many more wait. Marks those returned read. all: the newest kept, read or not.", json!({ "all": { "type": "boolean" } }), &[]),
+        tool("qa_open", "Moves the open Widget QA page: a widget's Sizes (widget), or a screen layout's page (layout, page), on a canvas (sizes, screen, free, or surfaces: the app's own rail, alerts, toast and island, the widget AppSurfaces), Panel (1920x550/12x12[/gap,padding]), Look (id or id/variant) and data. Returns the page's state once it has moved.", json!({
+            "widget": { "type": "string", "description": "A widget id, as the page lists it (NowPlaying)" },
+            "layout": { "type": "string", "description": "my-default or a screen template id" },
+            "page": { "type": "integer", "minimum": 1 },
+            "canvas": { "type": "string", "enum": CANVASES },
+            "panel": { "type": "string" },
+            "look": { "type": "string" },
+            "data": { "type": "string", "enum": DATA },
+        }), &[]),
+        tool("qa_check", "Checks what the page shows (scope visible, the default: once its frames have settled) and returns the counts; or starts Check all on every listed widget at its sizes (all) and returns at once: qa_findings tells its progress and, once done, its counts.", json!({ "scope": { "type": "string", "enum": ["visible", "all"] } }), &[]),
+        tool("qa_findings", "The findings of what the page shows (the page's Copy for Claude text; the list as JSON), and Check all's progress and counts. kinds: only those.", json!({ "kinds": { "type": "array", "items": kind, "minItems": 1 } }), &[]),
+        tool("qa_shot", "No picture: the page cannot capture itself. Returns the command that writes PNGs of the flagged frames of what the page shows, the same frames on the same Panel (node tools/qa/report.mjs --module <widget> --spans <spans> --panel <panel> … --shots <dir>, run in the repo), and each frame with its px size.", json!({}), &[]),
+        tool("qa_resolve", "Proposes the owner's open note on a widget's span (2x1, view:gauge or *) fixed, saying why. Claude proposes; the owner confirms in the page (on the note's card in Widget QA) or rejects it. The note must exist and be open; a confirm marks it fixed only if it is still the note proposed on.", json!({
+            "widget": { "type": "string" },
+            "span": { "type": "string" },
+            "noteId": { "type": "string", "description": "The note's finding id (qa_findings)" },
+            "message": { "type": "string", "maxLength": 2000 },
+        }), &["widget", "span", "noteId", "message"]),
+    ])
+}
+
+const TOOL_NAMES: [&str; 6] = ["qa_inbox", "qa_open", "qa_check", "qa_findings", "qa_shot", "qa_resolve"];
+
+/// A short text that is all letters, digits, `-`, `_`, `.` and those of `also`.
+fn is_name(s: &str, max: usize, also: &[char]) -> bool {
+    !s.is_empty() && s.len() <= max && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') || also.contains(&c))
+}
+
+/// What is wrong with a tool's arguments; none: `None`. Every tool takes only its own arguments, each of its own type.
+pub fn args_problem(tool: &str, args: &Map<String, Value>) -> Option<String> {
+    let known: &[&str] = match tool {
+        "qa_inbox" => &["all"],
+        "qa_open" => &["widget", "layout", "page", "canvas", "panel", "look", "data"],
+        "qa_check" => &["scope"],
+        "qa_findings" => &["kinds"],
+        "qa_shot" => &[],
+        "qa_resolve" => return proposal_of(args).err(),
+        _ => return Some(format!("no tool {tool}")),
+    };
+    if let Some(extra) = unknown_keys(args, known).first() {
+        return Some(format!("unknown argument {extra}"));
+    }
+    let text = |k: &str| args.get(k).map(|v| v.as_str().ok_or_else(|| format!("{k} is not text")));
+    let one_of = |k: &str, options: &[&str]| -> Option<String> {
+        match text(k)? {
+            Ok(v) if options.contains(&v) => None,
+            Ok(v) => Some(format!("{k} {v} is not one of {}", options.join(", "))),
+            Err(e) => Some(e),
+        }
+    };
+    match tool {
+        "qa_inbox" => args.get("all").filter(|v| !v.is_boolean()).map(|_| "all is not true or false".into()),
+        "qa_open" => {
+            if let Some(widget) = text("widget") {
+                match widget {
+                    Ok(w) if is_widget_id(w) => {}
+                    Ok(w) => return Some(format!("{w} is not a widget id")),
+                    Err(e) => return Some(e),
+                }
+            }
+            match text("layout") {
+                Some(Ok(l)) if !is_name(l, 64, &[]) => return Some(format!("{l} is not a layout id")),
+                Some(Err(e)) => return Some(e),
+                _ => {}
+            }
+            if args.contains_key("widget") && args.contains_key("layout") {
+                return Some("open a widget or a layout, not both".into());
+            }
+            if let Some(page) = args.get("page") {
+                if !page.as_u64().is_some_and(|p| (1..=99).contains(&p)) {
+                    return Some("page is a number from 1".into());
+                }
+                if !args.contains_key("layout") {
+                    return Some("page goes with a layout".into());
+                }
+            }
+            match text("panel") {
+                Some(Ok(p)) if !is_name(p, 64, &['/', ',']) => return Some(format!("{p} is not a Panel (1920x550/12x12)")),
+                Some(Err(e)) => return Some(e),
+                _ => {}
+            }
+            match text("look") {
+                Some(Ok(l)) if !is_name(l, 128, &['/']) => return Some(format!("{l} is not a Look id")),
+                Some(Err(e)) => return Some(e),
+                _ => {}
+            }
+            one_of("canvas", &CANVASES).or_else(|| one_of("data", &DATA))
+        }
+        "qa_check" => one_of("scope", &["visible", "all"]),
+        "qa_findings" => match args.get("kinds") {
+            None => None,
+            Some(Value::Array(kinds)) if !kinds.is_empty() && kinds.iter().all(|k| k.as_str().is_some_and(|k| KINDS.contains(&k))) => None,
+            Some(_) => Some(format!("kinds is a list of {}", KINDS.join(", "))),
+        },
+        _ => None,
+    }
+}
+
+/// `text` cut at `RESULT_MAX` bytes, on a character boundary, saying so.
+fn capped(text: String) -> String {
+    if text.len() <= RESULT_MAX {
+        return text;
+    }
+    let mut end = RESULT_MAX;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}\n… cut at {} KB of {} KB", &text[..end], RESULT_MAX / 1024, text.len() / 1024)
+}
+
+/// `value` held to `RESULT_MAX` bytes as JSON: past it, its lists are left out and `cut` says how long it was.
+fn capped_json(mut value: Value) -> Value {
+    let bytes = crate::json::stringify(&value).len();
+    if bytes <= RESULT_MAX {
+        return value;
+    }
+    if let Some(o) = value.as_object_mut() {
+        o.retain(|_, v| !v.is_array());
+        o.insert(
+            "cut".into(),
+            format!("{} KB, over {} KB: the lists are left out; narrow it (qa_findings kinds)", bytes / 1024, RESULT_MAX / 1024).into(),
+        );
+    }
+    value
+}
+
+/// A tool's answer: its text, and an object as JSON.
+fn tool_result(text: String, structured: Value) -> Value {
+    let mut result = json!({ "content": [{ "type": "text", "text": capped(text) }], "isError": false });
+    if structured.is_object() {
+        result["structuredContent"] = capped_json(structured);
+    }
+    result
+}
+
+/// What a relayed tool's result reads as: for the findings, the page's Copy for Claude text; for the rest, the result itself.
+fn relayed_text(name: &str, result: &Value) -> String {
+    match (name, result.get("text").and_then(Value::as_str)) {
+        ("qa_findings", Some(copy)) => {
+            let all = result.get("all").map(|a| format!("\n\nCheck all: {}", crate::json::stringify(a))).unwrap_or_default();
+            format!("{copy}{all}")
+        }
+        _ => crate::json::stringify(result),
+    }
+}
+
+fn tool_error(message: &str) -> Value {
+    json!({ "content": [{ "type": "text", "text": message }], "isError": true })
+}
+
+/// What the inbox's items read as.
+fn inbox_text(items: &[Value]) -> String {
+    if items.is_empty() {
+        return "Nothing new from the owner.".into();
+    }
+    items
+        .iter()
+        .map(|i| {
+            let (text, context) = (i["text"].as_str().unwrap_or_default(), i["context"].as_str().unwrap_or_default());
+            let minutes = (now_ms() - i["at"].as_i64().unwrap_or_default()).max(0) / 60_000;
+            let when = if minutes == 0 { "just now".to_string() } else { format!("{minutes} min ago") };
+            format!(
+                "Sent {when}\n{}{}",
+                if text.is_empty() { "(no message)" } else { text },
+                if context.is_empty() { String::new() } else { format!("\n\n{context}") }
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n---\n\n")
+}
+
+/// Whether `qa_inbox` asks for every item kept.
+fn all_items(args: &Map<String, Value>) -> bool {
+    args.get("all") == Some(&Value::Bool(true))
+}
+
+/// Runs a tool with checked arguments: its result (`isError` on failure) and the counts the live strip shows, if any.
+async fn run(app: &App, name: &str, args: &Map<String, Value>) -> (Value, bool, Option<Value>) {
+    let channel = &app.qa_channel;
+    match name {
+        "qa_inbox" => match channel.take(all_items(args)) {
+            Ok((items, remaining)) => {
+                // with all, the newest come back each time: no hint to call again
+                let more =
+                    if remaining > 0 && !all_items(args) { format!("\n\n{remaining} more: call qa_inbox again.") } else { String::new() };
+                // the text carries the items; the JSON only what is not text
+                let listed: Vec<Value> = items.iter().map(|i| json!({ "id": i["id"], "at": i["at"], "read": i["read"] })).collect();
+                (tool_result(format!("{}{more}", inbox_text(&items)), json!({ "items": listed, "remaining": remaining })), true, None)
+            }
+            Err(e) => (tool_error(&e), false, None),
+        },
+        "qa_resolve" => match proposal_of(args).and_then(|p| channel.propose(p.clone(), &app.qa_notes).map(|_| p)) {
+            Ok(p) => {
+                let key = &p["noteKey"];
+                let text = format!(
+                    "Proposed {} {} fixed. Claude proposes; the owner confirms in the page (on the note's card in Widget QA) or rejects it. The note stays as it is until then.",
+                    key["widget"].as_str().unwrap_or_default(),
+                    key["span"].as_str().unwrap_or_default()
+                );
+                (tool_result(text, p), true, None)
+            }
+            Err(e) => (tool_error(&e), false, None),
+        },
+        _ => match channel.call(name, &Value::Object(args.clone()), channel.wait()).await {
+            Ok(mut result) => {
+                let summary = result.get("summary").cloned();
+                let text = relayed_text(name, &result);
+                if let Some(o) = result.as_object_mut().filter(|_| name == "qa_findings") {
+                    o.remove("text");
+                }
+                (tool_result(text, result), true, summary)
+            }
+            Err(e) => (tool_error(&e), false, None),
+        },
+    }
+}
+
+/// One JSON-RPC answer.
+fn answer(id: &Value, outcome: Result<Value, (i64, String)>) -> Value {
+    match outcome {
+        Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+        Err((code, message)) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }),
+    }
+}
+
+/// The answer to one request (its `method` and `params`).
+async fn respond(app: &App, method: &str, params: &Value) -> Result<Value, (i64, String)> {
+    match method {
+        "initialize" => {
+            let asked = params["protocolVersion"].as_str().unwrap_or_default();
+            let version = PROTOCOL_VERSIONS.iter().find(|v| **v == asked).unwrap_or(&PROTOCOL_VERSIONS[0]);
+            Ok(json!({
+                "protocolVersion": version,
+                "capabilities": { "tools": { "listChanged": false } },
+                "serverInfo": { "name": "infopanel-studio-qa", "title": "InfoPanel Studio Widget QA", "version": app.cfg.version },
+                "instructions": INSTRUCTIONS,
+            }))
+        }
+        "ping" => Ok(json!({})),
+        "tools/list" => Ok(json!({ "tools": tools() })),
+        "tools/call" => {
+            let Some(name) = params["name"].as_str().filter(|n| TOOL_NAMES.contains(n)) else {
+                return Err((-32602, format!("Unknown tool: {}", params["name"].as_str().unwrap_or("(none)"))));
+            };
+            let call = uuid::Uuid::new_v4().to_string();
+            let channel = &app.qa_channel;
+            let empty = Map::new();
+            // arguments that do not check are never repeated to the pages: only the tool and that it failed
+            let args = match params.get("arguments") {
+                None | Some(Value::Null) => &empty,
+                Some(Value::Object(o)) => o,
+                Some(_) => {
+                    channel.activity(&call, name, &Value::Null, Some(false), None);
+                    return Ok(tool_error("arguments is not an object"));
+                }
+            };
+            if let Some(problem) = args_problem(name, args) {
+                channel.activity(&call, name, &Value::Null, Some(false), None);
+                return Ok(tool_error(&format!("{name}: {problem}")));
+            }
+            let shown = Value::Object(args.clone());
+            if !matches!(name, "qa_inbox" | "qa_resolve") {
+                channel.activity(&call, name, &shown, None, None);
+            }
+            let (result, ok, summary) = run(app, name, args).await;
+            channel.activity(&call, name, &shown, Some(ok), summary.as_ref());
+            Ok(result)
+        }
+        _ => Err((-32601, format!("Method not found: {method}"))),
+    }
+}
+
+/// Whether a client's `MCP-Protocol-Version` is one this server answers: one it speaks, or a later revision (`YYYY-MM-DD` after the
+/// newest), whose client was told the newest at `initialize`.
+pub fn speaks(version: &str) -> bool {
+    let dated =
+        version.len() == 10 && version.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() });
+    PROTOCOL_VERSIONS.contains(&version) || (dated && version > PROTOCOL_VERSIONS[0])
+}
+
+/// POST /mcp.
+pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> {
+    if let Some(refusal) = refusal(app.cfg.debug, &req) {
+        let mut response = http::text(refusal.status, refusal.message);
+        if refusal.status == 405 {
+            response.headers_mut().insert("Allow", axum::http::HeaderValue::from_static("POST"));
+        }
+        return Ok(response);
+    }
+    if let Some(version) = req.header("mcp-protocol-version").filter(|v| !speaks(v)) {
+        return Ok(http::text(400, format!("mcp: protocol version {version} is not one this server speaks")));
+    }
+    let body = match req.read_body(MAX_BODY).await {
+        Ok(body) => body,
+        Err(http::BodyRefused) => return Ok(http::closing(http::text(413, "mcp: the message is too large"))),
+    };
+    let Some(message) = crate::json::parse(&body) else {
+        return Ok(http::json(400, &answer(&Value::Null, Err((-32700, "Parse error".into())))));
+    };
+    let Some(o) = message.as_object().filter(|o| o.get("jsonrpc").and_then(Value::as_str) == Some("2.0")) else {
+        return Ok(http::json(400, &answer(&Value::Null, Err((-32600, "Invalid Request: one JSON-RPC 2.0 message".into())))));
+    };
+    // an id is a string or a number, never null
+    if o.get("id").is_some_and(|id| !id.is_string() && !id.is_number()) {
+        return Ok(http::json(400, &answer(&Value::Null, Err((-32600, "Invalid Request: an id is a string or a number".into())))));
+    }
+    // a notification (no id) or a client's response: accepted, nothing to answer
+    let (Some(method), Some(id)) = (o.get("method").and_then(Value::as_str), o.get("id")) else {
+        return Ok(http::empty(202));
+    };
+    let outcome = respond(app, method, o.get("params").unwrap_or(&Value::Null)).await;
+    Ok(http::json(200, &answer(id, outcome)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(v: Value) -> Map<String, Value> {
+        v.as_object().cloned().unwrap()
+    }
+
+    #[test]
+    fn checks_each_tools_arguments_strictly() {
+        assert_eq!(args_problem("qa_open", &args(json!({ "widget": "NowPlaying", "canvas": "screen" }))), None);
+        assert_eq!(args_problem("qa_open", &args(json!({ "canvas": "surfaces" }))), None);
+        assert_eq!(args_problem("qa_open", &args(json!({ "widget": "AppSurfaces" }))), None);
+        assert_eq!(
+            args_problem(
+                "qa_open",
+                &args(json!({ "layout": "my-default", "page": 2, "panel": "1920x550/12x12/4,4", "look": "tui/dark", "data": "stress" }))
+            ),
+            None
+        );
+        assert_eq!(args_problem("qa_check", &args(json!({}))), None);
+        assert_eq!(args_problem("qa_findings", &args(json!({ "kinds": ["overflow", "note"] }))), None);
+        assert_eq!(args_problem("qa_findings", &args(json!({ "kinds": ["unsettled"] }))), None);
+        assert_eq!(args_problem("qa_inbox", &args(json!({ "all": true }))), None);
+        for (tool, bad, says) in [
+            ("qa_open", json!({ "widget": "../x" }), "not a widget id"),
+            ("qa_open", json!({ "widget": "Clock", "layout": "my-default" }), "not both"),
+            ("qa_open", json!({ "page": 2 }), "goes with a layout"),
+            ("qa_open", json!({ "layout": "a", "page": 0 }), "page is a number"),
+            ("qa_open", json!({ "canvas": "wall" }), "canvas wall is not one of"),
+            ("qa_open", json!({ "data": 1 }), "data is not text"),
+            ("qa_open", json!({ "panel": "<script>" }), "not a Panel"),
+            ("qa_open", json!({ "zoom": 2 }), "unknown argument zoom"),
+            ("qa_check", json!({ "scope": "some" }), "scope some"),
+            ("qa_findings", json!({ "kinds": [] }), "kinds is a list"),
+            ("qa_findings", json!({ "kinds": ["bug"] }), "kinds is a list"),
+            ("qa_shot", json!({ "frame": "2x1" }), "unknown argument frame"),
+            ("qa_inbox", json!({ "all": "yes" }), "all is not"),
+            ("qa_resolve", json!({ "widget": "Clock" }), "span is required"),
+        ] {
+            let problem = args_problem(tool, &args(bad.clone())).unwrap_or_default();
+            assert!(problem.contains(says), "{tool} {bad}: {problem}");
+        }
+    }
+
+    #[test]
+    fn qa_open_offers_the_surfaces_canvas() {
+        let listed = tools();
+        let open = listed.as_array().unwrap().iter().find(|t| t["name"] == "qa_open").unwrap();
+        let canvases: Vec<&str> =
+            open["inputSchema"]["properties"]["canvas"]["enum"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+        assert_eq!(canvases, ["sizes", "screen", "free", "surfaces"]);
+        assert!(open["description"].as_str().unwrap().contains("AppSurfaces"));
+    }
+
+    #[test]
+    fn refuses_debug_off_another_method_machine_or_page_and_a_body_not_json() {
+        let json = Some("application/json");
+        let at = |debug: bool, m: &Method, peer: &str, host: &str, origin: Option<&str>, site: Option<&str>, ct: Option<&str>| {
+            refusal_of(debug, m, Some(peer), Some(host), origin, site, ct).map(|r| r.status)
+        };
+        assert_eq!(at(true, &Method::POST, "127.0.0.1", "127.0.0.1:3922", None, None, json), None);
+        assert_eq!(at(true, &Method::POST, "::1", "localhost:3922", Some("http://localhost:5173"), None, json), None);
+        assert_eq!(at(false, &Method::POST, "127.0.0.1", "127.0.0.1:3922", None, None, json), Some(404));
+        assert_eq!(at(true, &Method::GET, "127.0.0.1", "127.0.0.1:3922", None, None, None), Some(405));
+        assert_eq!(at(true, &Method::POST, "192.168.1.20", "127.0.0.1:3922", None, None, json), Some(403));
+        assert_eq!(at(true, &Method::POST, "127.0.0.1", "studio-pc:3922", None, None, json), Some(403));
+        assert_eq!(at(true, &Method::POST, "127.0.0.1", "127.0.0.1:3922", Some("https://evil.example"), None, json), Some(403));
+        assert_eq!(at(true, &Method::POST, "127.0.0.1", "127.0.0.1:3922", None, Some("cross-site"), json), Some(403));
+        assert_eq!(at(true, &Method::POST, "127.0.0.1", "127.0.0.1:3922", None, None, Some("text/plain")), Some(415));
+    }
+
+    #[test]
+    fn lists_six_tools_each_with_a_closed_object_schema() {
+        let tools = tools();
+        let names: Vec<&str> = tools.as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+        assert_eq!(names, TOOL_NAMES);
+        assert!(tools.as_array().unwrap().iter().all(|t| t["inputSchema"]["additionalProperties"] == false));
+        // the proposal tool says who confirms, and claims no more
+        let resolve =
+            tools.as_array().unwrap().iter().find(|t| t["name"] == "qa_resolve").unwrap()["description"].as_str().unwrap().to_string();
+        assert!(resolve.contains("Claude proposes; the owner confirms in the page"), "{resolve}");
+        assert!(!resolve.contains("never") && !resolve.contains("cannot"), "{resolve}");
+    }
+
+    #[test]
+    fn speaks_its_versions_and_a_later_dated_one_but_no_other() {
+        assert!(PROTOCOL_VERSIONS.iter().all(|v| speaks(v)));
+        assert!(speaks("2025-11-25"));
+        assert!(!speaks("1999-01-01"));
+        assert!(!speaks("2025-01-01"));
+        assert!(!speaks("2026-1-1"));
+        assert!(!speaks("next"));
+    }
+
+    #[test]
+    fn holds_a_result_to_its_cap() {
+        let small = json!({ "findings": [1, 2], "summary": { "total": 2 } });
+        assert_eq!(capped_json(small.clone()), small);
+        let big = json!({ "findings": vec!["x".repeat(100); 1000], "summary": { "total": 1000 } });
+        let held = capped_json(big);
+        assert!(held.get("findings").is_none());
+        assert_eq!(held["summary"]["total"], 1000);
+        assert!(held["cut"].as_str().unwrap().contains("over 64 KB"));
+        let text = capped("é".repeat(RESULT_MAX));
+        assert!(text.len() < RESULT_MAX + 100 && text.ends_with("KB"), "{}", &text[text.len() - 40..]);
+        assert_eq!(capped("short".into()), "short");
+    }
+}

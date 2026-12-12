@@ -76,7 +76,7 @@
       "browser": true,
       "cmd": "node tools/qa/overflow.mjs --baseline tests/qa/overflow-baseline.json",
       "needs": ["build", "server-bin"],
-      "when": "the Widget QA overflow probe at 1x1, 2x2, 4x2 and 4x4 on fixture data, diffed against tests/qa/overflow-baseline.json: a new issue or any change at a non-roomy span fails (refresh with --save when intended). Classic only: no theme pack ships with the app, so the per-pack runs and their markup baseline went with the built-in packs"
+      "when": "the Widget QA (?qa) overflow probe at 1x1, 2x2, 4x2 and 4x4 on fixture data and 110 px cells, diffed against tests/qa/overflow-baseline.json: a new issue or any change at a non-roomy span fails (refresh with --save when intended). Classic only: no theme pack ships with the app, so the per-pack runs and their markup baseline went with the built-in packs"
     },
     "flake-e2e": {
       "browser": true,
@@ -611,7 +611,9 @@
         "tools/qa/**",
         "tools/widgets/**",
         "docs/module-catalog.md",
-        "tests/qa/**"
+        "tests/qa/**",
+        "tests/fixtures/qa/**",
+        "src/qa/**"
       ],
       "exclude": ["src/widgets/coding-agents/*.tsx"],
       "tests": [
@@ -631,7 +633,10 @@
         "tests/widgets/stream-mixer/**",
         "tests/widgets/stream-control/**",
         "tests/widgets/stream-deck/**",
-        "tests/widgets/widget-qa/**",
+        "tests/qa/engine/**",
+        "tests/qa/page/**",
+        "tests/qa/data/**",
+        "tests/qa/look/**",
         "tests/tools/qa/**",
         "tests/visual/look/**",
         "tests/widgets/stream-chat/**",
@@ -659,15 +664,12 @@
         "tests/e2e/kiosk-renders.spec.ts",
         "tests/e2e/streaming-widgets-fit.spec.ts",
         "tests/e2e/layout-variants-fit.spec.ts",
-        "tests/e2e/widget-qa-parity.spec.ts",
-        "tests/e2e/widget-qa-adoption.spec.ts",
-        "tests/e2e/widget-qa-console.spec.ts",
-        "tests/e2e/widget-qa-screen.spec.ts",
-        "tests/e2e/widget-qa-topbar.spec.ts",
-        "tests/e2e/widget-qa-list.spec.ts",
-        "tests/e2e/widget-qa-inspector.spec.ts",
-        "tests/e2e/widget-qa-own.spec.ts",
-        "tests/e2e/widget-qa-notes.spec.ts",
+        "tests/e2e/qa-page.spec.ts",
+        "tests/e2e/qa-notes.spec.ts",
+        "tests/e2e/qa-claude.spec.ts",
+        "tests/e2e/qa-surfaces.spec.ts",
+        "tests/e2e/qa-screen.spec.ts",
+        "tests/e2e/qa-catalog.spec.ts",
         "tests/e2e/visualiser-round-trip.spec.ts",
         "tests/e2e/code-widgets.spec.ts",
         "tests/e2e/widget-builder-details.spec.ts",

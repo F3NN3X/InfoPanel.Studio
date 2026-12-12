@@ -20,5 +20,5 @@ export default defineWidget({
     toProps: (s: ModuleSettings): Partial<BottleneckLensProps> => ({ hold: numberOf(s.hold), gpuAt: numberOf(s.gpuAt), cpuAt: numberOf(s.cpuAt), vramAt: numberOf(s.vramAt) }),
   },
   // Migrations and sample stay central (the default): the sample is src/widgets/__fixtures__/snapshot.json, with no
-  // widget-qa demo settings.
+  // Widget QA demo settings.
 });

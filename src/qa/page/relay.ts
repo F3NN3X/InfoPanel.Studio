@@ -1,0 +1,112 @@
+import { summarize, SURFACES_ID, type Finding, type FindingKind, type QaUrl, type Summary } from "@/qa/engine";
+import type { QaSet } from "./api";
+import type { Command } from "./channel";
+
+/** What a relayed command does to the page: the page's own state, store and engine, no checks of its own. */
+export interface RelayPage {
+  url(): QaUrl;
+  /** Moves the page as a control would; resolves with its state once it has drawn. A change of data reloads the page: `after` does it. */
+  open(change: QaSet): Promise<{ state: unknown; after?: () => void }>;
+  /** Waits for the frames shown to settle and be checked, under the server's wait; their counts. */
+  checkVisible(): Promise<Summary>;
+  /**
+   * Starts Check all in the background (or finds it running) and answers at once with its progress, no counts (the live strip would read
+   * them as its end): `qa_findings` tells its progress and counts.
+   */
+  startCheckAll(): Omit<CheckAllState, "summary"> & { started: boolean };
+  /** The findings of what is shown, the Copy for Claude text, the state they are of, and Check all's progress and counts. */
+  findings(): { state: unknown; findings: readonly Finding[]; text: string; all: CheckAllState };
+  /** The repro command for what is shown and each frame with its px. */
+  shot(): { command: string | undefined; frames: readonly { key: string; label: string; px: string }[] };
+}
+
+/** Check all's run: idle (none yet), starting (waiting for the Panel and the Look), running, done (every frame has a result), cancelled. */
+export type CheckAllRun = "idle" | "starting" | "running" | "done" | "cancelled";
+
+/** A Check all run and the scope it checked (`checkScope`); "" while it waits to start. */
+export interface CheckAllRunIn {
+  state: CheckAllRun;
+  total: number;
+  scope: string;
+}
+
+/** What Check all checks: the checks' scope (Panel, Look, data, theme check), the spans, and the widgets listed. */
+export const checkScope = (scopeKey: string, spans: readonly [number, number][], widgets: readonly string[]): string =>
+  `${scopeKey}#${spans.map(([c, r]) => `${c}x${r}`).join(",")}#${widgets.join(",")}`;
+
+/**
+ * A run as it reads in the page's scope now: one that ran on another scope (the Panel, Look, data, spans or widget list changed since)
+ * reads idle, so a finished run is never taken as this scope's.
+ */
+export function runInScope(run: CheckAllRunIn, scope: string): CheckAllRunIn {
+  return run.state !== "starting" && run.state !== "idle" && run.scope !== scope ? { state: "idle", total: 0, scope } : run;
+}
+
+/** Check all as Claude reads it: its run, whether it is under way, how far, and the counts of everything the page holds. */
+export interface CheckAllState {
+  state: CheckAllRun;
+  running: boolean;
+  done: number;
+  total: number;
+  summary: Summary;
+}
+
+/** The most findings `qa_findings` lists (its text says every one): a screen's list stays readable. */
+export const FINDINGS_LISTED = 200;
+
+/** A command's answer, and what the page does once it is posted. */
+export interface Dispatched {
+  result: unknown;
+  after?: () => void;
+}
+
+/**
+ * `qa_open`'s arguments as a change of the page: a widget opens its Sizes (or the canvas asked for), a layout its Screen at a page; a Look
+ * may name its variant (`tui/dark`). The server has checked each argument's type.
+ */
+export function openChange(args: Readonly<Record<string, unknown>>, url: QaUrl): QaSet {
+  const text = (k: string) => (typeof args[k] === "string" ? (args[k] as string) : undefined);
+  const canvas = text("canvas") as QaUrl["canvas"] | undefined;
+  const change: QaSet = {};
+  const widget = text("widget");
+  const layout = text("layout");
+  if (widget) Object.assign(change, { w: widget, canvas: canvas ?? (widget === SURFACES_ID ? "surfaces" : url.canvas === "screen" || url.canvas === "surfaces" ? "sizes" : url.canvas) });
+  else if (layout) Object.assign(change, { canvas: "screen", layout, page: typeof args.page === "number" ? args.page : 1 });
+  else if (canvas) change.canvas = canvas;
+  const panel = text("panel");
+  if (panel) change.panel = panel;
+  const look = text("look");
+  if (look !== undefined) {
+    const [id, variant = ""] = look.split("/");
+    Object.assign(change, { look: id, variant });
+  }
+  const data = text("data") as QaUrl["data"] | undefined;
+  if (data) change.data = data;
+  return change;
+}
+
+/** Runs a relayed command on the page: each tool to its page action. A tool the page does not know throws. */
+export async function dispatch(command: Pick<Command, "tool" | "args">, page: RelayPage): Promise<Dispatched> {
+  const { tool, args } = command;
+  if (tool === "qa_open") {
+    const { state, after } = await page.open(openChange(args, page.url()));
+    return { result: state, after };
+  }
+  if (tool === "qa_check") {
+    if (args.scope === "all") return { result: { scope: "all", ...page.startCheckAll() } };
+    return { result: { scope: "visible", summary: await page.checkVisible() } };
+  }
+  if (tool === "qa_findings") {
+    const { state, findings, text, all } = page.findings();
+    const kinds = Array.isArray(args.kinds) ? (args.kinds as FindingKind[]) : undefined;
+    const shown = kinds ? findings.filter((f) => kinds.includes(f.kind)) : findings;
+    const more = shown.length - FINDINGS_LISTED;
+    return { result: { state, summary: summarize(shown), findings: shown.slice(0, FINDINGS_LISTED), ...(more > 0 ? { more } : {}), text, all } };
+  }
+  if (tool === "qa_shot") {
+    const { command: repro, frames } = page.shot();
+    const note = repro ? "No picture: the page cannot capture itself. Run the command in the repo; it writes a PNG of each flagged frame." : "No picture: the page cannot capture itself, and the app's surfaces have no repro command.";
+    return { result: { ...(repro ? { command: repro } : {}), frames, note } };
+  }
+  throw new Error(`the page has no tool ${tool}`);
+}

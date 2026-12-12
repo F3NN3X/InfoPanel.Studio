@@ -1,9 +1,10 @@
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
-import { expect, mountAll, test } from "./fixtures";
+import { cellPanel, eachWidget, expect, settledFindings, test } from "./fixtures";
 
 // The streaming widgets stay inside their zone at the spans a screen gives them, with the demo OBS, chat and mixer
-// data of `?widget-qa&data=fixtures` (src/widgets/widget-qa/demo-streams.ts), at two cell sizes and two skins:
-// nothing pokes out of the zone, overlaps or is cut off by overflow (the probe's three kinds, `window.__qaOverflow`).
+// data of `?qa&data=fixtures` (src/qa/data/demo-streams.ts), at two cell sizes (square, gap 8) and two skins (a card's own Look,
+// `settings={"lookId":…}`): nothing pokes out of the zone, overlaps or is cut off by overflow (the probe's three kinds, the overflow
+// findings of `window.__qa2`). Each widget is put on the stage in turn.
 // A span below a widget's minimum is no frame (StreamChat's 2x1 and 3x1), hence 16 frames of 18. The Elgato Stream Deck widget (minimum 1x1) is held to all 6 of its spans.
 
 // The QA page is served in debug mode only, so these run on their own scratch server with DASHBOARD_DEBUG=1.
@@ -25,16 +26,22 @@ for (const [name, { modules, spans, frames }] of Object.entries({ big: BIG, smal
     for (const skin of ["default", "instrument"]) {
       test(`${name} streaming widgets fit at cell ${cell}, ${skin} skin`, async ({ page }) => {
         // The deck widget draws the demo device only once it is picked.
-        const pick = modules === "StreamDeck" ? `&settings=${encodeURIComponent('{"device":"demo"}')}` : "";
-        await page.goto(`${qa.base}/?widget-qa&data=fixtures&module=${modules}&spans=${spans}&cell=${cell}&skin=${skin}${pick}`);
-        await page.waitForSelector("figure[data-qa-module] [data-qa-box] *");
-        await mountAll(page);
-        const report = await page.evaluate(() => window.__qaOverflow?.() ?? []);
-        expect(report.length).toBe(frames);
+        const settings = { ...(skin === "default" ? {} : { lookId: skin }), ...(modules === "StreamDeck" ? { device: "demo" } : {}) };
+        const pick = Object.keys(settings).length ? `&settings=${encodeURIComponent(JSON.stringify(settings))}` : "";
+        await page.goto(`${qa.base}/?qa&data=fixtures&module=${modules}&spans=${spans}&panel=${cellPanel(cell)}${pick}`);
+        const read = await eachWidget(page, (widget, on) =>
+          settledFindings(on).then(async (all) => ({
+            frames: await on.evaluate(() => window.__qa2!.frames().length),
+            found: all.filter((f) => (f.kind === "overflow" || f.kind === "unsettled") && f.widget === widget),
+          }))
+        );
+        expect(read.reduce((n, r) => n + r.frames, 0)).toBe(frames);
         // The probe's "overlaps" compares leaf text boxes: in the chat it reads a wrapped line's name and text (inline boxes
         // spanning the lines) and messages scrolled under the header as overlapping, so the chat is held to the other two.
-        const found = report.map((r) => ({ ...r, issues: r.issues.filter((i) => i.kind !== "overlaps" || r.module !== "StreamChat") })).filter((r) => r.issues.length);
-        expect(found).toEqual([]);
+        const found = read.flatMap((r) => r.found).filter((f) => !f.title.startsWith("Text overlaps text") || f.widget !== "StreamChat");
+        // a frame read before it settled (`unsettled`), once more after a fresh load, is named too: its probe read a fallback face or a
+        // frame mid-motion
+        expect(found.map((f) => `${f.frameKey}: ${f.title} [${f.evidence ?? f.detail}]`)).toEqual([]);
       });
     }
   }

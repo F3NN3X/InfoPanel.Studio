@@ -1,0 +1,734 @@
+// Widget QA's channel to a Claude Code session on this machine: what the owner sends from `?qa`, the open page's command relay, and
+// Claude's proposals to mark a note fixed. The session reaches it over MCP (qa_mcp.rs); the page over the routes below
+// (src/qa/page/channel.ts), each with the notes' guards (qa_notes.rs `page_refusal`): debug mode only, this machine only, no
+// cross-site request, `X-QA-Notes: 1` on every request, and a body as JSON, capped.
+//
+// - Inbox: what the owner sends (`{ text, context }`, the context the page's Copy for Claude block), kept in DATA_DIR/qa-inbox.json:
+//   the last 50, each at most 32 KB. Claude reads it with `qa_inbox`, a few at a time, which marks what it returned read.
+// - Relay: the open page holds GET /api/qa/events, which carries the commands (`{ type: "command", id, tool, args }`, to the page that
+//   connected last), each MCP call as it starts and ends (`activity`) and the proposals as they change. The page answers a command with
+//   POST /api/qa/results `{ id, ok, result | error }`, from the page alone (`page_only`, as a confirm); a call waits at most `WAIT`
+//   (`set_wait`), its command says until when (`expiresAt`, ms), and it fails at once when its page goes.
+//   At most `PAGES_MAX` pages hold a stream; another one ends the oldest's.
+// - Proposals: `qa_resolve` asks for a note to be marked fixed (DATA_DIR/qa-proposals.json, at most 50; one whose note is gone or fixed is
+//   dropped when the proposals are read, a page connects, or a note is written). It is stored with the note as it
+//   is then, which must exist and be open. Claude proposes; the owner confirms in the page (the notes store marks the note fixed if it is
+//   still the note proposed on, 409 if it changed) or rejects, and either way the proposal goes. A confirm or reject must come from a
+//   page: `Sec-Fetch-Site: same-origin` and a local `Origin`, which a plain HTTP client does not send. A local program that forges both
+//   headers gets through: the gate keeps an agent's ordinary tools from confirming its own proposal, not a determined local process.
+//
+// Both files are written whole (`store::write_atomic`) under one lock, and every event about them is sent under it too, so the pages
+// hear of the changes in the order they were made; a file that does not read as its shape starts over empty.
+//
+// GET  /api/qa/inbox       → 200 `{ items: [{ id, text, context, at, read }] }`, oldest first
+// POST /api/qa/inbox       `{ text, context }` → 200 the item
+// GET  /api/qa/events      → the page's stream; its first event `{ type: "hello", proposals, activity, lastCall }`
+// POST /api/qa/results     `{ id, ok, result | error }` → 204; 404 for a command no call waits on now
+// GET  /api/qa/proposals   → 200 `{ proposals }`
+// POST /api/qa/proposals   `{ id, action: "confirm" | "reject" }` → 200 `{ proposals, notes? }` (confirm: the notes file after it)
+
+use std::collections::{HashMap, VecDeque};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use axum::body::{Body, Bytes};
+use axum::http::{Method, Response};
+use serde_json::{json, Map, Value};
+use tokio::sync::{mpsc, oneshot};
+
+use crate::config::now_ms;
+use crate::http::{self, Req};
+use crate::qa_notes::{is_note_key, is_widget_id, page_only, page_refusal, QaNotes, Route};
+use crate::request_guard::Refusal;
+use crate::{sse, store, App};
+
+pub const INBOX_FILE: &str = "qa-inbox.json";
+pub const PROPOSALS_FILE: &str = "qa-proposals.json";
+/// The most items the inbox keeps (the oldest go first) and the largest one, as JSON.
+pub const INBOX_MAX: usize = 50;
+pub const ITEM_MAX_BYTES: usize = 32 * 1024;
+/// The most proposals waiting at once, and the longest message (characters).
+pub const PROPOSALS_MAX: usize = 50;
+pub const MESSAGE_MAX: usize = 2000;
+/// The largest result a page posts (a screen's findings, every one).
+pub const RESULT_MAX_BYTES: usize = 1024 * 1024;
+const SMALL_BODY: usize = 4 * 1024;
+/// How long a relayed call waits for the page (the page's own waits stay under it: src/qa/page/index.tsx `RELAY_MS`).
+pub const WAIT: Duration = Duration::from_secs(20);
+/// How many of the latest calls a page that connects is told of.
+const ACTIVITY_KEPT: usize = 8;
+/// The most pages holding a stream at once.
+pub const PAGES_MAX: usize = 8;
+/// What one `qa_inbox` call returns at most: items, and bytes of them as JSON.
+pub const TAKE_MAX: usize = 8;
+pub const TAKE_MAX_BYTES: usize = 64 * 1024;
+/// The longest text of an argument the activity feed repeats (characters).
+const SHOWN_MAX: usize = 200;
+pub const NO_PAGE: &str = "Open Widget QA (Studio → Widget QA, or ?qa) and try again.";
+pub const PAGE_GONE: &str = "The Widget QA page closed before it answered. Open Widget QA (Studio → Widget QA, or ?qa) and try again.";
+
+const ROUTE: Route = Route {
+    name: "qa",
+    off: "Widget QA's Claude channel is on in debug mode only: turn it on in Settings > Diagnostics.",
+    methods: "GET or POST",
+};
+
+/// Why a call failed: its message, for the MCP client.
+pub type Failed = String;
+
+/// The open pages and the calls waiting on them.
+#[derive(Default)]
+struct Relay {
+    /// Each open page's stream, the one connected last at the end.
+    pages: Vec<(u64, mpsc::UnboundedSender<Bytes>)>,
+    next: u64,
+    /// Each call waiting: the page it was sent to, and where its answer goes.
+    pending: HashMap<String, (u64, oneshot::Sender<Result<Value, Failed>>)>,
+    activity: VecDeque<Value>,
+    last_call: Option<i64>,
+}
+
+impl Relay {
+    fn tell_all(&mut self, event: &Value) {
+        let bytes = sse::event(&crate::json::stringify(event));
+        self.pages.retain(|(_, tx)| tx.send(bytes.clone()).is_ok());
+    }
+}
+
+/// The inbox, the proposals and the relay to the open page.
+pub struct QaChannel {
+    inbox: PathBuf,
+    proposals: PathBuf,
+    write: Mutex<()>,
+    relay: Arc<Mutex<Relay>>,
+    /// How long a relayed call waits, ms (`WAIT`; a test sets less).
+    wait_ms: AtomicU64,
+}
+
+/// A page's place on the relay: it leaves when its stream ends.
+struct Registered {
+    relay: Arc<Mutex<Relay>>,
+    id: u64,
+}
+
+impl Drop for Registered {
+    /// The page leaves, and each call waiting on it fails at once.
+    fn drop(&mut self) {
+        let mut relay = self.relay.lock().unwrap_or_else(PoisonError::into_inner);
+        relay.pages.retain(|(id, _)| *id != self.id);
+        let gone: Vec<String> = relay.pending.iter().filter(|(_, (page, _))| *page == self.id).map(|(id, _)| id.clone()).collect();
+        for id in gone {
+            if let Some((_, tx)) = relay.pending.remove(&id) {
+                let _ = tx.send(Err(PAGE_GONE.into()));
+            }
+        }
+    }
+}
+
+/// A call's place among those waiting: it leaves when the call ends, answered, timed out or dropped (its MCP client went away).
+struct Waiting<'a> {
+    relay: &'a Arc<Mutex<Relay>>,
+    id: String,
+}
+
+impl Drop for Waiting<'_> {
+    fn drop(&mut self) {
+        self.relay.lock().unwrap_or_else(PoisonError::into_inner).pending.remove(&self.id);
+    }
+}
+
+/// A wait as its message says it: `20 s`, or `300 ms` under a second.
+pub fn wait_text(wait: Duration) -> String {
+    if wait >= Duration::from_secs(1) {
+        format!("{} s", wait.as_secs())
+    } else {
+        format!("{} ms", wait.as_millis())
+    }
+}
+
+/// An MCP call's arguments as the activity feed repeats them: each text cut at `SHOWN_MAX` characters, a list at 10 items.
+pub fn shown_args(args: &Value) -> Value {
+    match args {
+        Value::String(s) if s.chars().count() > SHOWN_MAX => Value::String(format!("{}…", s.chars().take(SHOWN_MAX).collect::<String>())),
+        Value::Array(items) => Value::Array(items.iter().take(10).map(shown_args).collect()),
+        Value::Object(o) => Value::Object(o.iter().map(|(k, v)| (k.clone(), shown_args(v))).collect()),
+        other => other.clone(),
+    }
+}
+
+/// Why a confirm or reject is not the owner's, on the page; allowed: `None`. Only a page sends `Sec-Fetch-Site: same-origin` and an
+/// `Origin` (`page_refusal` has checked it is local); a plain HTTP client sends neither. The top of this file says what it does not stop.
+pub fn owner_refusal(site: Option<&str>, origin: Option<&str>) -> Option<Refusal> {
+    page_only(site, origin, "qa: a proposal is confirmed or rejected in the Widget QA page")
+}
+
+fn read_list(file: &Path) -> Vec<Value> {
+    store::read_json(file).and_then(|v| v.as_array().cloned()).unwrap_or_default()
+}
+
+fn write_list(file: &Path, items: &[Value]) -> Result<(), Failed> {
+    let text = format!("{}\n", serde_json::to_string_pretty(items).unwrap_or_else(|_| "[]".into()));
+    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    store::write_atomic(file, text.as_bytes()).map_err(|e| format!("{name} could not be written: {}", e.kind()))
+}
+
+/// The keys of `o` that are not in `known`.
+pub fn unknown_keys(o: &Map<String, Value>, known: &[&str]) -> Vec<String> {
+    o.keys().filter(|k| !known.contains(&k.as_str())).cloned().collect()
+}
+
+/// A sent item from the page's body; what is wrong with it: the message.
+pub fn inbox_item(body: &Value) -> Result<Value, Failed> {
+    let Some(o) = body.as_object() else { return Err("send { text, context }".into()) };
+    if let Some(extra) = unknown_keys(o, &["text", "context"]).first() {
+        return Err(format!("unknown field {extra}"));
+    }
+    let field = |k: &str| match o.get(k) {
+        None => Ok(String::new()),
+        Some(Value::String(s)) => Ok(s.trim().to_string()),
+        Some(_) => Err(format!("{k} is not text")),
+    };
+    let (text, context) = (field("text")?, field("context")?);
+    if text.is_empty() && context.is_empty() {
+        return Err("nothing to send".into());
+    }
+    let item = json!({ "id": uuid::Uuid::new_v4().to_string(), "text": text, "context": context, "at": now_ms(), "read": false });
+    let bytes = crate::json::stringify(&item).len();
+    if bytes > ITEM_MAX_BYTES {
+        return Err(format!("the item is {bytes} bytes, over {ITEM_MAX_BYTES}"));
+    }
+    Ok(item)
+}
+
+/// A proposal from `qa_resolve`'s arguments, checked; what is wrong with them: the message.
+pub fn proposal_of(args: &Map<String, Value>) -> Result<Value, Failed> {
+    if let Some(extra) = unknown_keys(args, &["widget", "span", "noteId", "message"]).first() {
+        return Err(format!("unknown argument {extra}"));
+    }
+    let text = |k: &str| args.get(k).and_then(Value::as_str).ok_or_else(|| format!("{k} is required, as text"));
+    let (widget, span, note_id, message) = (text("widget")?, text("span")?, text("noteId")?, text("message")?.trim());
+    if !is_widget_id(widget) {
+        return Err(format!("{widget} is not a widget id"));
+    }
+    if !is_note_key(span) {
+        return Err(format!("{span} is not a span (2x1), a view (view:gauge) or *"));
+    }
+    if note_id.is_empty() || note_id.len() > 64 || !note_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Err("noteId is not a note's id (a finding's id, note-1a2b3c4d)".into());
+    }
+    if message.is_empty() || message.chars().count() > MESSAGE_MAX {
+        return Err(format!("message takes 1 to {MESSAGE_MAX} characters"));
+    }
+    Ok(json!({
+        "id": uuid::Uuid::new_v4().to_string(),
+        "noteKey": { "widget": widget, "span": span, "noteId": note_id },
+        "message": message,
+        "at": now_ms(),
+    }))
+}
+
+impl QaChannel {
+    pub fn new(data_dir: &Path) -> Self {
+        Self {
+            inbox: data_dir.join(INBOX_FILE),
+            proposals: data_dir.join(PROPOSALS_FILE),
+            write: Mutex::new(()),
+            relay: Arc::new(Mutex::new(Relay::default())),
+            wait_ms: AtomicU64::new(WAIT.as_millis() as u64),
+        }
+    }
+
+    fn relay(&self) -> MutexGuard<'_, Relay> {
+        self.relay.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn held(&self) -> MutexGuard<'_, ()> {
+        self.write.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// How long a relayed call waits for the page.
+    pub fn wait(&self) -> Duration {
+        Duration::from_millis(self.wait_ms.load(Ordering::Relaxed))
+    }
+
+    /// Sets how long a relayed call waits (`WAIT` unless a test sets less).
+    pub fn set_wait(&self, wait: Duration) {
+        self.wait_ms.store(wait.as_millis() as u64, Ordering::Relaxed);
+    }
+
+    /// Every item, oldest first.
+    pub fn inbox(&self) -> Vec<Value> {
+        let _held = self.held();
+        read_list(&self.inbox)
+    }
+
+    /// Adds a checked item; the last `INBOX_MAX` are kept.
+    pub fn send(&self, item: Value) -> Result<Value, Failed> {
+        let _held = self.held();
+        let mut items = read_list(&self.inbox);
+        items.push(item.clone());
+        let from = items.len().saturating_sub(INBOX_MAX);
+        write_list(&self.inbox, &items[from..])?;
+        Ok(item)
+    }
+
+    /// At most `TAKE_MAX` items and `TAKE_MAX_BYTES` of them, listed oldest first: the unread ones from the oldest, or (`all`) the newest
+    /// kept, read or not. Only those returned are marked read. With them, how many more there are (unread, or older).
+    pub fn take(&self, all: bool) -> Result<(Vec<Value>, usize), Failed> {
+        let _held = self.held();
+        let mut items = read_list(&self.inbox);
+        let wanted: Vec<usize> = (0..items.len()).filter(|&i| all || items[i]["read"] != Value::Bool(true)).collect();
+        let order: Vec<usize> = if all { wanted.iter().rev().copied().collect() } else { wanted.clone() };
+        let (mut chosen, mut bytes) = (Vec::new(), 0);
+        for i in order {
+            let size = crate::json::stringify(&items[i]).len();
+            if chosen.len() == TAKE_MAX || (!chosen.is_empty() && bytes + size > TAKE_MAX_BYTES) {
+                break;
+            }
+            bytes += size;
+            chosen.push(i);
+        }
+        chosen.sort_unstable();
+        let taken: Vec<Value> = chosen.iter().map(|&i| items[i].clone()).collect();
+        if taken.iter().any(|i| i["read"] != Value::Bool(true)) {
+            for &i in &chosen {
+                if let Some(item) = items[i].as_object_mut() {
+                    item.insert("read".into(), true.into());
+                }
+            }
+            write_list(&self.inbox, &items)?;
+        }
+        Ok((taken, wanted.len() - chosen.len()))
+    }
+
+    /// The proposals waiting, oldest first.
+    pub fn proposals(&self) -> Vec<Value> {
+        let _held = self.held();
+        read_list(&self.proposals)
+    }
+
+    /// Stores a checked proposal with the note it is on as it is now, in place of one on the same note; the proposals after it. A note
+    /// that is not in `notes`, or is fixed already, is refused.
+    pub fn propose(&self, mut proposal: Value, notes: &QaNotes) -> Result<Vec<Value>, Failed> {
+        let (widget, span) = (proposal["noteKey"]["widget"].clone(), proposal["noteKey"]["span"].clone());
+        let (w, k) = (widget.as_str().unwrap_or_default(), span.as_str().unwrap_or_default());
+        let _held = self.held();
+        let note = notes.note(w, k).map_err(|(_, why)| why)?.ok_or_else(|| format!("{w} has no note on {k} in Widget QA's notes"))?;
+        if note.get("status").and_then(Value::as_str) == Some("fixed") {
+            return Err(format!("the note on {w} {k} is fixed already"));
+        }
+        proposal["note"] = note;
+        let same = |p: &Value| p["noteKey"]["widget"] == widget && p["noteKey"]["span"] == span;
+        let mut items: Vec<Value> = read_list(&self.proposals).into_iter().filter(|p| !same(p)).collect();
+        if items.len() >= PROPOSALS_MAX {
+            return Err(format!("{PROPOSALS_MAX} proposals are waiting for the owner already"));
+        }
+        items.push(proposal);
+        write_list(&self.proposals, &items)?;
+        self.relay().tell_all(&json!({ "type": "proposals", "proposals": items }));
+        Ok(items)
+    }
+
+    /// Drops each proposal whose note is gone or fixed (by hand, or deleted, after Claude proposed), so none waits on a note with no card
+    /// to carry it. Notes that do not read leave the proposals as they are.
+    pub fn prune(&self, notes: &QaNotes) {
+        let _held = self.held();
+        let Ok(file) = notes.get() else { return };
+        let items = read_list(&self.proposals);
+        let open = |p: &Value| {
+            let note = file
+                .get(p["noteKey"]["widget"].as_str().unwrap_or_default())
+                .and_then(|w| w.get(p["noteKey"]["span"].as_str().unwrap_or_default()));
+            note.is_some_and(|n| n.get("status").and_then(Value::as_str) != Some("fixed"))
+        };
+        let kept: Vec<Value> = items.iter().filter(|p| open(p)).cloned().collect();
+        if kept.len() != items.len() && write_list(&self.proposals, &kept).is_ok() {
+            self.relay().tell_all(&json!({ "type": "proposals", "proposals": kept }));
+        }
+    }
+
+    /// Takes the proposal `id` out; with `mark` (confirm), first marks its note fixed in `notes`, if it is still the note proposed on.
+    /// The proposals after it, and the notes file `mark` wrote. A proposal that is gone: 404; a note that is, or changed: `mark`'s
+    /// failure (404, 409), and the proposal stays for the owner to reject.
+    pub fn settle(&self, id: &str, mark: Option<&QaNotes>) -> Result<(Vec<Value>, Option<Value>), (u16, String)> {
+        let _held = self.held();
+        let items = read_list(&self.proposals);
+        let Some(proposal) = items.iter().find(|p| p["id"].as_str() == Some(id)) else {
+            return Err((404, "qa: no such proposal (it was confirmed or rejected already)".into()));
+        };
+        let notes = match mark {
+            Some(notes) => {
+                let key = &proposal["noteKey"];
+                let (widget, span) = (key["widget"].as_str().unwrap_or_default(), key["span"].as_str().unwrap_or_default());
+                Some(Value::Object(notes.mark_fixed(widget, span, &proposal["note"])?))
+            }
+            None => None,
+        };
+        let rest: Vec<Value> = items.iter().filter(|p| p["id"].as_str() != Some(id)).cloned().collect();
+        write_list(&self.proposals, &rest).map_err(|e| (500, format!("qa: {e}")))?;
+        self.relay().tell_all(&json!({ "type": "proposals", "proposals": rest }));
+        Ok((rest, notes))
+    }
+
+    /// A page's stream: its first event what it shows before anything happens, then each event as it comes. It is registered under
+    /// the write lock, so no change to the proposals falls between what `hello` says and the events after it. Past `PAGES_MAX` pages
+    /// the oldest one's stream is ended.
+    fn connect(&self) -> (mpsc::UnboundedReceiver<Bytes>, Registered) {
+        let _held = self.held();
+        let proposals = read_list(&self.proposals);
+        let (tx, rx) = mpsc::unbounded_channel();
+        let mut relay = self.relay();
+        let hello = json!({ "type": "hello", "proposals": proposals, "activity": relay.activity, "lastCall": relay.last_call });
+        let _ = tx.send(sse::event(&crate::json::stringify(&hello)));
+        relay.pages.retain(|(_, tx)| !tx.is_closed());
+        while relay.pages.len() >= PAGES_MAX {
+            relay.pages.remove(0);
+        }
+        relay.next += 1;
+        let id = relay.next;
+        relay.pages.push((id, tx));
+        (rx, Registered { relay: Arc::clone(&self.relay), id })
+    }
+
+    /// Whether a page is open (its stream is held).
+    pub fn page_open(&self) -> bool {
+        let mut relay = self.relay();
+        relay.pages.retain(|(_, tx)| !tx.is_closed());
+        !relay.pages.is_empty()
+    }
+
+    /// Sends `tool` with `args` to the page that connected last and waits for its answer, at most `wait`. The call leaves the waiting
+    /// list however it ends, dropped included; a page that closes fails its calls at once.
+    pub async fn call(&self, tool: &str, args: &Value, wait: Duration) -> Result<Value, Failed> {
+        let id = uuid::Uuid::new_v4().to_string();
+        let (answer, answered) = oneshot::channel();
+        {
+            let mut relay = self.relay();
+            relay.pages.retain(|(_, tx)| !tx.is_closed());
+            let command = sse::event(&crate::json::stringify(
+                &json!({ "type": "command", "id": id, "tool": tool, "args": args, "expiresAt": now_ms() + wait.as_millis() as i64 }),
+            ));
+            let Some(page) = relay.pages.last().filter(|(_, tx)| tx.send(command).is_ok()).map(|(page, _)| *page) else {
+                return Err(NO_PAGE.into());
+            };
+            relay.pending.insert(id.clone(), (page, answer));
+        }
+        let _waiting = Waiting { relay: &self.relay, id };
+        match tokio::time::timeout(wait, answered).await {
+            Ok(Ok(result)) => result,
+            _ => Err(format!(
+                "Widget QA did not answer in {}: keep its page open and its tab visible (a hidden tab's timers are slowed), and try again.",
+                wait_text(wait)
+            )),
+        }
+    }
+
+    /// A page's answer to command `id`; false when no call waits on it (it timed out, or never was).
+    pub fn answer(&self, id: &str, result: Result<Value, Failed>) -> bool {
+        let waiting = self.relay().pending.remove(id);
+        waiting.is_some_and(|(_, tx)| tx.send(result).is_ok())
+    }
+
+    /// Tells the pages of an MCP call (`call`, its id): its tool, its arguments as `shown_args`, whether it went through (`ok`; None:
+    /// it has started, and its end replaces this), and its result's counts if it has them.
+    pub fn activity(&self, call: &str, tool: &str, args: &Value, ok: Option<bool>, summary: Option<&Value>) {
+        let at = now_ms();
+        let mut entry =
+            json!({ "type": "activity", "call": call, "tool": tool, "args": shown_args(args), "ok": ok.unwrap_or(true), "at": at });
+        if ok.is_none() {
+            entry["pending"] = true.into();
+        }
+        if let Some(summary) = summary {
+            entry["summary"] = summary.clone();
+        }
+        let mut relay = self.relay();
+        relay.last_call = Some(at);
+        relay.activity.retain(|a| a["call"].as_str() != Some(call));
+        relay.activity.push_back(entry.clone());
+        while relay.activity.len() > ACTIVITY_KEPT {
+            relay.activity.pop_front();
+        }
+        relay.tell_all(&entry);
+    }
+}
+
+fn refused(status: u16, message: impl Into<String>) -> Response<Body> {
+    http::text(status, message.into())
+}
+
+/// Reads a JSON body of at most `limit` bytes; a body over it, or not JSON: the answer to send.
+#[allow(clippy::result_large_err)]
+async fn body_of(req: &mut Req, limit: usize) -> Result<Value, Response<Body>> {
+    let body = req.read_body(limit).await.map_err(|_| http::closing(refused(413, "qa: the body is too large")))?;
+    crate::json::parse(&body).ok_or_else(|| refused(400, "qa: the body is not JSON"))
+}
+
+/// /api/qa/inbox, /api/qa/events, /api/qa/results and /api/qa/proposals.
+pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> {
+    if let Some(refusal) = page_refusal(app.cfg.debug, &req, &ROUTE) {
+        return Ok(refused(refusal.status, refusal.message));
+    }
+    let channel = &app.qa_channel;
+    let get = req.method == Method::GET;
+    Ok(match (req.path.as_str(), get) {
+        ("/api/qa/inbox", true) => http::json(200, &json!({ "items": channel.inbox() })),
+        ("/api/qa/inbox", false) => {
+            let body = match body_of(&mut req, ITEM_MAX_BYTES + 1024).await {
+                Ok(body) => body,
+                Err(answer) => return Ok(answer),
+            };
+            match inbox_item(&body).map(|item| channel.send(item)) {
+                Ok(Ok(item)) => http::json(200, &item),
+                Ok(Err(failed)) => refused(500, format!("qa: {failed}")),
+                Err(problem) => refused(400, format!("qa: {problem}")),
+            }
+        }
+        ("/api/qa/events", true) => {
+            channel.prune(&app.qa_notes);
+            let (rx, registered) = channel.connect();
+            let client = app.debug.sse_open("qa");
+            sse::response(rx, app.shutdown.clone(), Box::new((registered, client)))
+        }
+        ("/api/qa/results", false) => {
+            let site = req.header("sec-fetch-site");
+            if let Some(refusal) = page_only(site.as_deref(), req.header("origin").as_deref(), "qa: a result comes from the Widget QA page")
+            {
+                return Ok(refused(refusal.status, refusal.message));
+            }
+            let body = match body_of(&mut req, RESULT_MAX_BYTES).await {
+                Ok(body) => body,
+                Err(answer) => return Ok(answer),
+            };
+            let (Some(id), Some(ok)) = (body["id"].as_str(), body["ok"].as_bool()) else {
+                return Ok(refused(400, "qa: send { id, ok, result | error }"));
+            };
+            let result = if ok {
+                Ok(body.get("result").cloned().unwrap_or(Value::Null))
+            } else {
+                Err(body["error"].as_str().unwrap_or("the page failed").to_string())
+            };
+            if channel.answer(id, result) {
+                http::empty(204)
+            } else {
+                refused(404, "qa: no call waits on that command now")
+            }
+        }
+        ("/api/qa/proposals", true) => {
+            channel.prune(&app.qa_notes);
+            http::json(200, &json!({ "proposals": channel.proposals() }))
+        }
+        ("/api/qa/proposals", false) => {
+            if let Some(refusal) = owner_refusal(req.header("sec-fetch-site").as_deref(), req.header("origin").as_deref()) {
+                return Ok(refused(refusal.status, refusal.message));
+            }
+            let body = match body_of(&mut req, SMALL_BODY).await {
+                Ok(body) => body,
+                Err(answer) => return Ok(answer),
+            };
+            let (Some(id), Some(action)) = (body["id"].as_str(), body["action"].as_str()) else {
+                return Ok(refused(400, "qa: send { id, action: \"confirm\" | \"reject\" }"));
+            };
+            let mark = match action {
+                "confirm" => Some(&app.qa_notes),
+                "reject" => None,
+                _ => return Ok(refused(400, "qa: the action is confirm or reject")),
+            };
+            match channel.settle(id, mark) {
+                Ok((proposals, notes)) => {
+                    let mut answer = json!({ "proposals": proposals });
+                    if let Some(notes) = notes {
+                        answer["notes"] = notes;
+                    }
+                    http::json(200, &answer)
+                }
+                Err((status, message)) => refused(status, message),
+            }
+        }
+        ("/api/qa/events", false) => refused(405, "qa: GET the stream"),
+        ("/api/qa/results", true) => refused(405, "qa: POST a result"),
+        _ => http::empty(404),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_item_is_text_and_context_only_and_capped() {
+        assert!(inbox_item(&json!({ "text": "Look at the clock.", "context": "Widget QA · Clock" })).is_ok());
+        assert_eq!(inbox_item(&json!({ "text": " ", "context": "" })).unwrap_err(), "nothing to send");
+        assert_eq!(inbox_item(&json!({ "text": "t", "extra": 1 })).unwrap_err(), "unknown field extra");
+        assert_eq!(inbox_item(&json!({ "text": 3 })).unwrap_err(), "text is not text");
+        assert!(inbox_item(&json!({ "text": "x".repeat(ITEM_MAX_BYTES) })).unwrap_err().contains("over"));
+    }
+
+    #[test]
+    fn a_proposal_names_a_note_and_says_why() {
+        let args = |v: Value| v.as_object().cloned().unwrap();
+        let good = json!({ "widget": "Clock", "span": "2x1", "noteId": "note-1a2b3c4d", "message": "Fixed in clock.tsx." });
+        let p = proposal_of(&args(good.clone())).unwrap();
+        assert_eq!(p["noteKey"], json!({ "widget": "Clock", "span": "2x1", "noteId": "note-1a2b3c4d" }));
+        for (patch, says) in [
+            (json!({ "widget": "../x" }), "not a widget id"),
+            (json!({ "span": "zone:a" }), "not a span"),
+            (json!({ "noteId": "a b" }), "noteId"),
+            (json!({ "message": " " }), "message takes"),
+            (json!({ "extra": 1 }), "unknown argument extra"),
+        ] {
+            let mut bad = good.clone();
+            for (k, v) in patch.as_object().unwrap() {
+                bad[k] = v.clone();
+            }
+            assert!(proposal_of(&args(bad)).unwrap_err().contains(says), "{patch}");
+        }
+    }
+
+    #[test]
+    fn the_inbox_keeps_the_last_50_and_take_marks_them_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let channel = QaChannel::new(dir.path());
+        for i in 0..55 {
+            channel.send(inbox_item(&json!({ "text": format!("item {i}") })).unwrap()).unwrap();
+        }
+        let items = channel.inbox();
+        assert_eq!(items.len(), INBOX_MAX);
+        assert_eq!(items[0]["text"], "item 5");
+        // a few at a time, oldest first, and only those returned are marked read
+        let (first, more) = channel.take(false).unwrap();
+        assert_eq!((first.len(), more), (TAKE_MAX, INBOX_MAX - TAKE_MAX));
+        assert_eq!(first[0]["text"], "item 5");
+        assert_eq!(channel.inbox().iter().filter(|i| i["read"] == true).count(), TAKE_MAX);
+        let mut read = TAKE_MAX;
+        while read < INBOX_MAX {
+            read += channel.take(false).unwrap().0.len();
+        }
+        assert_eq!(read, INBOX_MAX);
+        assert_eq!(channel.take(false).unwrap(), (vec![], 0));
+        // all: the newest, read or not, listed oldest first
+        let (newest, older) = channel.take(true).unwrap();
+        assert_eq!((newest.len(), older), (TAKE_MAX, INBOX_MAX - TAKE_MAX));
+        assert_eq!(newest[TAKE_MAX - 1]["text"], "item 54");
+        assert!(!dir.path().join(format!("{INBOX_FILE}.tmp")).exists());
+    }
+
+    #[test]
+    fn a_take_stops_at_its_bytes_and_marks_only_what_it_returned() {
+        let dir = tempfile::tempdir().unwrap();
+        let channel = QaChannel::new(dir.path());
+        for _ in 0..3 {
+            channel.send(inbox_item(&json!({ "text": "x".repeat(30 * 1024) })).unwrap()).unwrap();
+        }
+        assert_eq!(channel.take(false).unwrap().0.len(), 2);
+        assert_eq!(channel.inbox().iter().map(|i| i["read"] == true).collect::<Vec<_>>(), [true, true, false]);
+        assert_eq!(channel.take(false).unwrap().0.len(), 1);
+    }
+
+    #[test]
+    fn the_feed_cuts_long_arguments_and_a_wait_reads_in_seconds() {
+        let shown = shown_args(&json!({ "message": "m".repeat(500), "kinds": (0..20).collect::<Vec<_>>() }));
+        assert_eq!(shown["message"].as_str().unwrap().chars().count(), SHOWN_MAX + 1);
+        assert_eq!(shown["kinds"].as_array().unwrap().len(), 10);
+        assert_eq!(wait_text(WAIT), "20 s");
+        assert_eq!(wait_text(Duration::from_millis(300)), "300 ms");
+    }
+
+    #[test]
+    fn only_a_page_confirms_or_rejects() {
+        assert!(owner_refusal(Some("same-origin"), Some("http://127.0.0.1:3922")).is_none());
+        assert_eq!(owner_refusal(None, None).map(|r| r.status), Some(403));
+        assert_eq!(owner_refusal(Some("none"), Some("http://127.0.0.1:3922")).map(|r| r.status), Some(403));
+        assert_eq!(owner_refusal(Some("same-origin"), None).map(|r| r.status), Some(403));
+    }
+
+    #[test]
+    fn a_proposal_needs_an_open_note_and_carries_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let (channel, notes) = (QaChannel::new(dir.path()), QaNotes::new(dir.path()));
+        let args = |span: &str| json!({ "widget": "Clock", "span": span, "noteId": "n", "message": "Done." }).as_object().cloned().unwrap();
+        assert!(channel.propose(proposal_of(&args("2x1")).unwrap(), &notes).unwrap_err().contains("no note on 2x1"));
+        notes.edit(&json!({ "module": "Clock", "key": "2x1", "note": "Clips." })).unwrap();
+        notes.edit(&json!({ "module": "Clock", "key": "1x1", "note": { "text": "Old.", "status": "fixed" } })).unwrap();
+        assert!(channel.propose(proposal_of(&args("1x1")).unwrap(), &notes).unwrap_err().contains("fixed already"));
+        let listed = channel.propose(proposal_of(&args("2x1")).unwrap(), &notes).unwrap();
+        assert_eq!(listed[0]["note"], "Clips.");
+    }
+
+    #[tokio::test]
+    async fn a_dropped_call_leaves_the_waiting_list_and_a_closed_page_fails_its_calls_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let channel = Arc::new(QaChannel::new(dir.path()));
+        let (_rx, registered) = channel.connect();
+        let started = |channel: &Arc<QaChannel>| {
+            let channel = Arc::clone(channel);
+            tokio::spawn(async move { channel.call("qa_check", &json!({}), WAIT).await })
+        };
+        // the MCP client went away mid-call: the call's future is dropped
+        let call = started(&channel);
+        while channel.relay().pending.is_empty() {
+            tokio::task::yield_now().await;
+        }
+        call.abort();
+        let _ = call.await;
+        assert!(channel.relay().pending.is_empty());
+        // the page closes while a call waits on it
+        let clock = std::time::Instant::now();
+        let call = started(&channel);
+        while channel.relay().pending.is_empty() {
+            tokio::task::yield_now().await;
+        }
+        drop(registered);
+        assert_eq!(call.await.unwrap().unwrap_err(), PAGE_GONE);
+        assert!(clock.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn a_proposal_whose_note_is_gone_or_fixed_is_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let (channel, notes) = (QaChannel::new(dir.path()), QaNotes::new(dir.path()));
+        let args = |span: &str| json!({ "widget": "Clock", "span": span, "noteId": "n", "message": "Done." }).as_object().cloned().unwrap();
+        for span in ["1x1", "2x1", "3x1"] {
+            notes.edit(&json!({ "module": "Clock", "key": span, "note": "Clips." })).unwrap();
+            channel.propose(proposal_of(&args(span)).unwrap(), &notes).unwrap();
+        }
+        let (mut rx, _registered) = channel.connect();
+        rx.try_recv().unwrap();
+        notes.edit(&json!({ "module": "Clock", "key": "1x1", "note": { "text": "Clips.", "status": "fixed" } })).unwrap();
+        notes.edit(&json!({ "module": "Clock", "key": "2x1", "note": null })).unwrap();
+        channel.prune(&notes);
+        let kept: Vec<Value> = channel.proposals().iter().map(|p| p["noteKey"]["span"].clone()).collect();
+        assert_eq!(kept, [json!("3x1")]);
+        assert!(String::from_utf8_lossy(&rx.try_recv().unwrap()).contains("\"3x1\""), "the pages are told");
+        channel.prune(&notes);
+        assert!(rx.try_recv().is_err(), "nothing to drop: nothing told");
+    }
+
+    #[test]
+    fn past_the_most_pages_the_oldest_stream_ends() {
+        let dir = tempfile::tempdir().unwrap();
+        let channel = QaChannel::new(dir.path());
+        let mut pages: Vec<_> = (0..PAGES_MAX).map(|_| channel.connect()).collect();
+        let _newest = channel.connect();
+        assert_eq!(channel.relay().pages.len(), PAGES_MAX);
+        let (oldest, _) = &mut pages[0];
+        assert!(oldest.try_recv().is_ok(), "its hello");
+        assert!(matches!(oldest.try_recv(), Err(mpsc::error::TryRecvError::Disconnected)));
+    }
+
+    #[tokio::test]
+    async fn a_call_with_no_page_says_how_to_open_one_and_one_unanswered_times_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let channel = QaChannel::new(dir.path());
+        assert_eq!(channel.wait(), WAIT, "a relayed call waits WAIT unless a test sets less");
+        assert_eq!(channel.call("qa_check", &json!({}), WAIT).await.unwrap_err(), NO_PAGE);
+        let (mut rx, registered) = channel.connect();
+        assert!(String::from_utf8_lossy(&rx.recv().await.unwrap()).contains("\"hello\""));
+        let err = channel.call("qa_check", &json!({}), Duration::from_millis(50)).await.unwrap_err();
+        assert!(err.contains("did not answer"), "{err}");
+        assert!(channel.relay().pending.is_empty());
+        drop(registered);
+        assert!(!channel.page_open());
+    }
+}

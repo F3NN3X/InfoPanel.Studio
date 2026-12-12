@@ -66,6 +66,9 @@ pub mod packs;
 pub mod peripherals;
 pub mod ping;
 pub mod proxy;
+pub mod qa_channel;
+pub mod qa_mcp;
+pub mod qa_notes;
 pub mod request_guard;
 pub mod security_headers;
 pub mod snmp;
@@ -266,6 +269,10 @@ pub struct App {
     pub actions: actions::Actions,
     /// The agents' permission requests waiting for the panel (approvals.rs).
     pub approvals: approvals::Approvals,
+    /// Widget QA's notes in the data folder, for a built `?qa` page (qa_notes.rs).
+    pub qa_notes: qa_notes::QaNotes,
+    /// Widget QA's channel to a Claude Code session: the inbox, the page's relay and the proposals (qa_channel.rs, qa_mcp.rs).
+    pub qa_channel: qa_channel::QaChannel,
     prefs: StudioPrefs,
     pub shutdown: watch::Receiver<bool>,
 }
@@ -563,6 +570,8 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
     history.start(&shutdown);
     let library = LibraryStore::new(cfg.data_dir.join("library"));
     let actions = actions::Actions::new(cfg.data_dir.clone());
+    let qa_notes = qa_notes::QaNotes::new(&cfg.data_dir);
+    let qa_channel = qa_channel::QaChannel::new(&cfg.data_dir);
     let approvals = approvals::Approvals::new(
         cfg.agent_approvals.clone(),
         approvals::WAIT,
@@ -605,6 +614,8 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
         library,
         actions,
         approvals,
+        qa_notes,
+        qa_channel,
         prefs,
         shutdown,
     };
@@ -625,6 +636,12 @@ impl Bound {
     /// The agents' permission requests, read and answered in-process by the desktop app's prompt window (approvals.rs).
     pub fn approvals(&self) -> approvals::Approvals {
         self.app.approvals.clone()
+    }
+
+    /// Widget QA's Claude channel (qa_channel.rs): a test sets how long a relayed call waits.
+    #[doc(hidden)]
+    pub fn qa_channel(&self) -> &qa_channel::QaChannel {
+        &self.app.qa_channel
     }
 
     /// Answers until `shutdown` resolves, then ends the event streams and lets open requests finish.
@@ -695,17 +712,25 @@ fn debug_tools_off() -> Response<Body> {
     http::text(404, "Turn on debug mode in Settings > Diagnostics, restart the server, and reload to use this page.")
 }
 
-/// Whether the request is for the Widget QA page: `/widget-qa`, or `?widget-qa` on any path (`/`, `/index.html`, a fallback path),
-/// because the client mounts the page from the query wherever the server's index.html answers.
-fn is_widget_qa(path: &str, search: &str) -> bool {
-    path == "/widget-qa" || url::form_urlencoded::parse(search.trim_start_matches('?').as_bytes()).any(|(key, _)| key == "widget-qa")
+/// Whether the request is for Widget QA: `?qa` on any path (the client mounts it from the query alone), or its old address,
+/// `/widget-qa` and `?widget-qa`, which the client redirects to `?qa`. A debug tool until it is polished for widget authors; the pack
+/// render check's frame is never it.
+fn is_qa(path: &str, search: &str) -> bool {
+    path == "/widget-qa"
+        || url::form_urlencoded::parse(search.trim_start_matches('?').as_bytes()).any(|(key, _)| key == "qa" || key == "widget-qa")
 }
 
-/// Whether the request is the one way a build without debug mode opens Widget QA: the studio's hidden iframe for a user pack's
-/// render check (`?widget-qa&pack-check`), asked for by a page of this origin. A page opened any other way, a kiosk's among
-/// them, gets the same refusal as before. A browser sends these headers only to localhost or https, and the check fails closed elsewhere.
+/// Whether the request is for the pack render check's page: `?pack-check` on any path (the client mounts it from the query alone).
+fn is_pack_check(search: &str) -> bool {
+    url::form_urlencoded::parse(search.trim_start_matches('?').as_bytes()).any(|(key, _)| key == "pack-check")
+}
+
+/// Whether the request is the one way a build without debug mode opens the render check's page: the
+/// studio's hidden iframe for a user pack's render check (`?pack-check`), asked for by a page of this origin. A page opened any other
+/// way, a kiosk's among them, gets the same refusal as a debug tool. A browser sends these headers only to localhost or https, and
+/// the check fails closed elsewhere.
 fn is_pack_check_frame(req: &Req) -> bool {
-    url::form_urlencoded::parse(req.search.trim_start_matches('?').as_bytes()).any(|(key, _)| key == "pack-check")
+    is_pack_check(&req.search)
         && req.header("sec-fetch-dest").as_deref() == Some("iframe")
         && req.header("sec-fetch-site").as_deref() == Some("same-origin")
 }
@@ -744,6 +769,9 @@ async fn route(app: &App, mut req: Req) -> Result<Response<Body>, String> {
         "/api/agents/permission" | "/api/agents/requests" | "/api/agents/requests/log" | "/api/agents/answer" => {
             approvals::handle(app, req).await.map_err(io)
         }
+        "/api/qa/notes" => qa_notes::handle(app, req).await.map_err(io),
+        "/api/qa/inbox" | "/api/qa/events" | "/api/qa/results" | "/api/qa/proposals" => qa_channel::handle(app, req).await.map_err(io),
+        "/mcp" => qa_mcp::handle(app, req).await.map_err(io),
         "/api/image-proxy" => proxy::handle(req).await,
         "/api/font-proxy" => font_proxy::handle(app, req).await,
         "/api/frame-check" => frame_check::handle(req).await,
@@ -765,7 +793,8 @@ async fn route(app: &App, mut req: Req) -> Result<Response<Body>, String> {
         p if is_family(p, "/api/infopanel/installed") => infopanel_local::handle(app, &req).map_err(io),
         p if p.starts_with("/api/") => Ok(http::empty(404)),
         // The debug tools, served in debug mode only: the InfoPanel lab (dist/lab/, a separate build) and Widget QA
-        // (a page of the app, at /widget-qa or with ?widget-qa on any path: the client mounts it from the query alone).
+        // (a page of the app, with ?qa on any path, or its old address /widget-qa or ?widget-qa: the client mounts it from the query alone). The pack
+        // render check's page (?pack-check) is served as one, and to the studio's frame for it when packs are on.
         p if p == "/lab" || p.starts_with("/lab/") => {
             if !app.cfg.debug {
                 return Ok(debug_tools_off());
@@ -778,7 +807,11 @@ async fn route(app: &App, mut req: Req) -> Result<Response<Body>, String> {
             }
             static_files::serve(&app.cfg.dist, &req)
         }
-        p if is_widget_qa(p, &req.search) && !app.cfg.debug && !(app.packs.enabled() && is_pack_check_frame(&req)) => Ok(debug_tools_off()),
+        p if !app.cfg.debug
+            && (is_qa(p, &req.search) || (is_pack_check(&req.search) && !(app.packs.enabled() && is_pack_check_frame(&req)))) =>
+        {
+            Ok(debug_tools_off())
+        }
         _ => static_files::serve(&app.cfg.dist, &req),
     }
 }
@@ -788,7 +821,8 @@ fn health(app: &App, req: &Req) -> Response<Body> {
     if req.method != Method::GET {
         return http::empty(405);
     }
-    http::json(200, &json!({ "app": APP_ID, "version": app.cfg.version, "configVersion": app.config.version() }))
+    // `qa`: whether Widget QA (`?qa`) is served, so the studio can offer it without probing the page (a 404 is console noise).
+    http::json(200, &json!({ "app": APP_ID, "version": app.cfg.version, "configVersion": app.config.version(), "qa": app.cfg.debug }))
 }
 
 /// GET /api/server/stats → uptime and open SSE clients for the desktop app; this machine only.

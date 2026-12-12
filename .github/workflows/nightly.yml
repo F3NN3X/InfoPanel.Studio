@@ -166,8 +166,10 @@ jobs:
       - shell: bash
         env:
           SPECS: ${{ inputs.specs }}
-        # word splitting is the point: SPECS is a list of paths
-        run: npx playwright test --project=e2e --repeat-each 3 --trace on $SPECS
+        # SPECS is a space-separated list of paths: split it into an array, then pass each path quoted
+        run: |
+          read -ra specs <<< "$SPECS"
+          npx playwright test --project=e2e --repeat-each 3 --trace on "${specs[@]}"
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

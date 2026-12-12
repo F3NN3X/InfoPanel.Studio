@@ -20,5 +20,5 @@ export default defineWidget({
     toProps: (s: ModuleSettings): Partial<OnAirBeaconProps> => ({ showElapsed: boolOf(s.showElapsed), seconds: boolOf(s.seconds), liveColor: stringOf(s.liveColor), recColor: stringOf(s.recColor) }),
   },
   // Migrations and sample stay central (the default): the sample is src/widgets/__fixtures__/snapshot.json, with no
-  // widget-qa demo settings. It draws without sensor keys (its meta.ts `sensorless`).
+  // Widget QA demo settings. It draws without sensor keys (its meta.ts `sensorless`).
 });

@@ -1,6 +1,6 @@
 import { readSystemFlat } from "@/lib/system-metrics";
 import type { ModuleSettings } from "@/modules/types";
-import { Unit, roomy, useFitRows, Widget, shell, get, num, fmt, rateParts, toMBps, pretty, Spark, useHistory, useSkin, numFont, hw, adapterOf, STATE, type ShellProps } from "../kit";
+import { Unit, lowStrip, roomy, useFitRows, Widget, shell, get, num, fmt, rateParts, toMBps, pretty, Spark, useHistory, useSkin, numFont, hw, adapterOf, STATE, type ShellProps } from "../kit";
 import { meta } from "./meta";
 import Vitals, { type VitalsProps } from "./Vitals";
 
@@ -79,6 +79,8 @@ function Tiles(p: KpiTilesProps) {
         const shown = keys.slice(0, cols * useFitRows(h, 88, 12));
         const tileH = (h - (Math.ceil(shown.length / cols) - 1) * 12) / Math.ceil(shown.length / cols);
         const tileW = (w - (cols - 1) * 20) / cols - 8;
+        // one short grid row: each tile's label beside its value, on one line
+        const low = lowStrip(outerH);
         return (
           <div className="grid h-full gap-x-5 gap-y-3" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))`, gridAutoRows: "minmax(0,1fr)" }}>
             {shown.map((key) => {
@@ -92,10 +94,10 @@ function Tiles(p: KpiTilesProps) {
               const big = Math.max(14, Math.min(bigBox ? 56 : 36, Math.max(20, Math.min(tileH * 0.32, tileH - 62)), tileW / (Math.max(2.5, len) * 0.66)));
               const last = hist[hist.length - 1] ?? 0;
               return (
-                <div key={key} className="relative flex min-h-0 min-w-0 flex-col gap-1 overflow-hidden pr-2">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="truncate text-micro font-medium uppercase tracking-[0.06em] text-[color:var(--w-muted)]">{m.l}</span>
-                    {tileW >= 112 && Math.abs(pct) >= 1 && <span title={`Change over the last ${back} readings`} className="whitespace-nowrap text-xs tabular-nums" style={{ color: delta > 0 ? STATE.warn : STATE.ok }}>
+                <div key={key} className={`relative flex min-h-0 min-w-0 ${low ? "items-center gap-2.5" : "flex-col gap-1"} overflow-hidden pr-2`}>
+                  <div className={`flex ${low ? "min-w-0 " : ""}items-baseline justify-between gap-2`}>
+                    <span className="truncate text-micro font-medium uppercase tracking-[0.06em] text-[color:var(--w-muted)]" title={low ? m.l : undefined}>{m.l}</span>
+                    {!low && tileW >= 112 && Math.abs(pct) >= 1 && <span title={`Change over the last ${back} readings`} className="whitespace-nowrap text-xs tabular-nums" style={{ color: delta > 0 ? STATE.warn : STATE.ok }}>
                       {`${delta > 0 ? "▲" : "▼"} ${fmt(Math.abs(pct), 0)}%`}
                     </span>}
                   </div>

@@ -2,7 +2,7 @@ import { useRef } from "react";
 import { useFastSensors } from "@/hooks/useSensors";
 import { AUDIO } from "../shared/audio-device";
 import type { ModuleSettings } from "@/modules/types";
-import { useFitRows, Widget, shell, fmt, Dot, Icon, LedLadder, HoldMark, scaleX, scaleY, slideX, STATE, STATUS_INK, meterColour, useMeterBallistics, type BallisticsPreset, type ShellProps } from "../kit";
+import { lowStrip, useFitRows, Widget, shell, fmt, Dot, Icon, LedLadder, HoldMark, scaleX, scaleY, slideX, STATE, STATUS_INK, meterColour, useMeterBallistics, type BallisticsPreset, type ShellProps } from "../kit";
 import { packMarks } from "../core/t3-tokens";
 import { audioIdsIn, defaultInputId, defaultOutputId, pickedIds, readDevice, type FlowFilter } from "../shared/audio-data";
 import { meta } from "./meta";
@@ -142,7 +142,7 @@ export default function MeterBridge(p: MeterBridgeProps) {
         </span>
       }
     >
-      {({ w, h }) => {
+      {({ w, h, outerH }) => {
         if (!vertical || h < 120) {
           const rowH = 30,
             n = useFitRows(h, rowH, 8);
@@ -150,16 +150,18 @@ export default function MeterBridge(p: MeterBridgeProps) {
           const narrow = w < 150,
             details = showDetails && !narrow;
           const segs = p.segments ?? Math.max(narrow ? 6 : 12, Math.floor(w / 14));
+          // one short grid row (a 42 px row) sets the name and the volume on one line
+          const short = lowStrip(outerH);
           return (
             <ul className="flex h-full flex-col justify-center gap-2 overflow-hidden">
               {ch.slice(0, n).map((c) => (
-                <li key={c.id} className="grid items-center gap-x-3" style={{ gridTemplateColumns: `${w > 340 ? 88 : narrow ? 36 : 60}px minmax(0,1fr)${details ? ` ${w > 300 ? 72 : 40}px` : ""}` }} title={c.full}>
-                  <div className="flex min-w-0 flex-col leading-tight">
-                    <span className="flex items-center gap-1 text-xs font-semibold">
+                <li key={c.id} className="grid items-center gap-x-3" style={{ gridTemplateColumns: `${short ? `fit-content(${w > 340 ? 140 : narrow ? 60 : 100}px)` : `${w > 340 ? 88 : narrow ? 36 : 60}px`} minmax(0,1fr)${details ? ` ${w > 300 ? 72 : 40}px` : ""}` }} title={c.full}>
+                  <div className={`flex min-w-0 ${short ? "items-baseline gap-1.5" : "flex-col"} leading-tight`}>
+                    <span className={`flex ${short ? "min-w-0 " : ""}items-center gap-1 text-xs font-semibold`}>
                       {showName && <span className="truncate">{c.name}</span>}
                       {mute(c)}
                     </span>
-                    {p.showVolume !== false && Number.isFinite(c.vol) && <span className="text-micro tabular-nums text-[color:var(--w-faint)]">{fmt(c.vol)}%</span>}
+                    {p.showVolume !== false && Number.isFinite(c.vol) && <span className={`${short ? "shrink-0 " : ""}text-micro tabular-nums text-[color:var(--w-faint)]`}>{fmt(c.vol)}%</span>}
                   </div>
                   <div className="flex h-5.5 flex-col gap-0.75">
                     {ladder(c.l, c.lh, segs, true)}
@@ -168,7 +170,7 @@ export default function MeterBridge(p: MeterBridgeProps) {
                   {details && (
                     <div className="flex flex-col text-right font-mono text-micro leading-tight tabular-nums text-[color:var(--w-muted)]">
                       <span>{fmtDb(c.l)}</span>
-                      {w > 300 && <span>{fmtDb(c.r)}</span>}
+                      {w > 300 && !short && <span>{fmtDb(c.r)}</span>}
                     </div>
                   )}
                 </li>

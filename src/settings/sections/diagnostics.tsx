@@ -141,7 +141,7 @@ export function DiagnosticsSection() {
               <ToolRow
                 title="Widget QA"
                 text="Every widget at a set of sizes from fixture sensors, to spot overflow and clipping."
-                onOpen={() => void ipc.openExternal(`${status.origin}/widget-qa`).catch(fail)}
+                onOpen={() => void ipc.openExternal(`${status.origin}/?qa`).catch(fail)}
               />
               <ToolRow
                 title="InfoPanel lab"

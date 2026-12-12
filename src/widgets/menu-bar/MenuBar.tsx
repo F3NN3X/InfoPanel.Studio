@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { readSystemFlat } from "@/lib/system-metrics";
 import type { ModuleSettings } from "@/modules/types";
-import { Widget, shell, get, num, fmt, gbParts, fmtRate, adapterOf, firstDisk, Spark, useHistory, tone, TONES, useSkin, numFont, hw, type RateUnit, type ShellProps } from "../kit";
+import { Widget, shell, lowStrip, get, num, fmt, gbParts, fmtRate, adapterOf, firstDisk, Spark, useHistory, tone, TONES, useSkin, numFont, hw, type RateUnit, type ShellProps } from "../kit";
 import { meta } from "./meta";
 
 export { meta };
@@ -88,8 +88,10 @@ export default function MenuBar(p: MenuBarProps) {
       compact={(box) => (box.shape === "strip" ? undefined : { label: "CPU · GPU", value: ALL.cpu.v, unit: "%", sub: `GPU ${fmt(ALL.gpu.v, 0)}% · Mem ${fmt(ALL.mem.v, 0)}%`, hist: H.cpu, min: 0, max: 100 })}
       studio={{ label: "Glance", value: ALL.cpu.v, unit: "%", sub: "CPU", hist: H.cpu, min: 0, max: 100, rows: keys.map((key) => ({ n: ALL[key].k, v: shown(ALL[key]).join(ALL[key].text ? " " : ""), pct: ALL[key].max ? (ALL[key].v / ALL[key].max!) * 100 : undefined })) }}
     >
-      {({ w, h }) => {
-        const stacked = p.stacked ?? h >= 40;
+      {({ w, h, outerH }) => {
+        // one short grid row: the bar fills the row and its items fill the bar (a finger's target the card's height), each label beside its value
+        const low = lowStrip(outerH);
+        const stacked = !low && (p.stacked ?? h >= 40);
         const per = stacked ? 74 : 92,
           n = Math.max(1, Math.min(keys.length, Math.floor((w - 8) / per)));
         // a tall zone shows a detail card even before an item is picked (the first one), so it is never an empty card
@@ -100,7 +102,7 @@ export default function MenuBar(p: MenuBarProps) {
         const visible = open && keys.includes(open) && !first.includes(open) ? [...first.slice(0, n - 1), open] : first;
         return (
           <div className="flex h-full flex-col gap-2.5">
-            <div className="flex shrink-0 flex-wrap gap-0.5 rounded-lg border border-[color:var(--w-track)] bg-[color:var(--w-track)] p-1">
+            <div className={`flex shrink-0 flex-wrap gap-0.5 rounded-lg border border-[color:var(--w-track)] bg-[color:var(--w-track)] ${low ? "h-full p-0.5" : "p-1"}`}>
               {visible.map((key) => {
                 const m = ALL[key],
                   t = tone(m.v, m.warn, m.crit),
@@ -110,7 +112,7 @@ export default function MenuBar(p: MenuBarProps) {
                     key={key}
                     type="button"
                     onClick={() => p.dropdown !== false && setOpen(on ? null : key)}
-                    className={`flex min-h-8.5 min-w-0 flex-1 items-center gap-2 rounded-md px-2.5 py-1 text-left transition-colors ${on ? "bg-[var(--w-accent)] text-w-ink" : "hover:bg-[color:var(--w-track)]"}`}
+                    className={`flex ${low ? "min-h-0" : "min-h-8.5"} min-w-0 flex-1 items-center gap-2 rounded-md px-2.5 ${low ? "py-0.5" : "py-1"} text-left transition-colors ${on ? "bg-[var(--w-accent)] text-w-ink" : "hover:bg-[color:var(--w-track)]"}`}
                   >
                     <span className={`grid min-w-0 leading-[1.05] ${stacked ? "" : "grid-flow-col items-baseline gap-1.5"}`}>
                       <span className={`truncate text-micro font-semibold uppercase tracking-[0.08em] ${on ? "opacity-80" : "text-[color:var(--w-muted)]"}`}>{m.k}</span>

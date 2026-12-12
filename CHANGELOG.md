@@ -6,6 +6,25 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ## [Unreleased]
 
+### Changed
+
+- **Widget QA v2 at `?qa` replaces `?widget-qa`.** For contributors. The page draws a widget on a Panel at its real cell sizes, on a
+  Screen's page or at a dragged size, and keeps its findings, notes and Check all in one inspector. `?widget-qa` (and `/widget-qa`) now
+  redirects to `?qa`, keeping `w`, `look` and `data`, so old links still open; the server gates it as it gates `?qa`. See
+  docs/widget-qa.md.
+
+### Fixed
+
+- **Now Playing keeps asking Windows for its media controls.** When Windows didn't answer at startup, Now Playing stayed
+  empty until the app restarted. It now asks again every 5 to 60 seconds and picks up as soon as Windows answers.
+- **Widgets draw on one line in a one-row card.** On a short-row panel (such as 1920×550 with 12 rows), values, labels
+  and tiles that stacked or were cut off now sit on one line, dropping the least important parts first.
+
+### Security
+
+- **Widget QA can't be framed by another site.** `?qa` now carries `frame-ancestors 'self'`, as the Studio and Settings
+  do, so a page elsewhere can't show it in a frame and trick a click on Confirm or Send to Claude.
+
 ## [1.4.0-beta.5] - 2026-12-10
 
 ### Added

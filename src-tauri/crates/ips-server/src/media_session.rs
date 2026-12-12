@@ -229,6 +229,16 @@ pub fn art_step(state: &mut ArtTrack, key: &str, album: &str, held: Option<u64>,
     }
 }
 
+/// The longest wait before the system's media controls are asked for again.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub const RETRY_MAX: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// The wait before asking for the system's media controls again after `attempt` failed asks: 5 s, doubling, at most `RETRY_MAX`.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn retry_after(attempt: u32) -> std::time::Duration {
+    (std::time::Duration::from_secs(5) * 2u32.saturating_pow(attempt.min(8))).min(RETRY_MAX)
+}
+
 /// Whether the handlers must be put on the session again: the one followed is not the system's current one (another id, or
 /// another session with the same id, as two browser windows have), or its last read failed. With no current session only a
 /// followed one needs dropping.
@@ -564,9 +574,32 @@ mod watcher {
             log::warn!("media session: COM did not start");
             return;
         }
-        let Some(manager) = wait(Manager::RequestAsync(), CALL_LIMIT * 2) else {
-            log::info!("media session: the system's media controls are not available");
-            return;
+        // the system's media controls can be slow to answer or not up yet at sign-in: asked again with a growing wait, until the server stops
+        let mut attempt = 0;
+        let manager = loop {
+            if let Some(manager) = wait(Manager::RequestAsync(), CALL_LIMIT * 2) {
+                if attempt > 0 {
+                    log::info!("media session: the system's media controls answered after {} tries", attempt + 1);
+                }
+                break manager;
+            }
+            let after = retry_after(attempt);
+            if attempt == 0 {
+                log::info!(
+                    "media session: the system's media controls are not available; asking again every {}..{} s",
+                    after.as_secs(),
+                    RETRY_MAX.as_secs()
+                );
+            }
+            attempt += 1;
+            let until = std::time::Instant::now() + after;
+            // in IDLE slices, so a server stopping meanwhile is not held up
+            while std::time::Instant::now() < until {
+                if *shutdown.borrow() {
+                    return;
+                }
+                std::thread::sleep(IDLE);
+            }
         };
         let (wake, events) = channel::<Wake>();
         let manager_token = manager.CurrentSessionChanged(&waker(&wake, Wake::Other)).ok();

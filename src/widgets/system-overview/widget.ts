@@ -12,5 +12,5 @@ export default defineWidget({
   settings: SYSTEM_OVERVIEW_SETTINGS,
   render: { load: () => import("./SystemOverview"), toProps: systemOverviewProps },
   // Migrations and sample stay central (the default): settings-migrate.ts has its v7 thresholds and units and the v8
-  // section colour roles; the sample is src/widgets/__fixtures__/snapshot.json, with no widget-qa demo settings.
+  // section colour roles; the sample is src/widgets/__fixtures__/snapshot.json, with no Widget QA demo settings.
 });

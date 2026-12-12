@@ -1,6 +1,6 @@
 import { audioRefusal, useAudio } from "@/lib/audio-control";
 import type { ModuleSettings } from "@/modules/types";
-import { Widget, shell, ButtonTile, type ShellProps } from "../kit";
+import { Widget, shell, ButtonTile, lowStrip, type ShellProps } from "../kit";
 import { ReadOnly } from "../shared/ReadOnly";
 import { allChannels, mixOf, sourceOf } from "../stream-mixer/channels";
 import { toggleMute } from "../stream-mixer/control";
@@ -35,13 +35,14 @@ export default function MixerSolo(p: MixerSoloProps) {
   const key = `${id}|${mixOf(audio, p.mix) ?? ""}`;
   return (
     <Widget {...shell(p)} title={p.title ?? name} icon="headphones" showHeader={p.showHeader ?? false} bleed>
-      {({ w, h }) => {
+      {({ w, h, outerH }) => {
         const corner = p.radius === undefined ? "calc(var(--radius, 1rem) * 0.62)" : `${p.radius * 0.62}px`;
         return (
           <ReadOnly on={readOnly}>
             <ButtonTile
               w={w}
               h={h}
+              row={lowStrip(outerH)}
               icon="headphones"
               name={name}
               status={status}

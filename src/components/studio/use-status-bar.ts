@@ -82,7 +82,7 @@ function serverOf(status: Status | undefined): StatusServer {
   if (!isTauri()) return { kind: "browser", host: window.location.hostname };
   // Until the shell reports, the studio's own origin names the port.
   const port = status?.port ?? (Number(window.location.port) || 80);
-  return { kind: "desktop", port, lan: status?.runningConfig ? status.runningConfig.listen === "lan" : undefined, phase: status?.state };
+  return { kind: "desktop", port, lan: status?.runningConfig ? status.runningConfig.listen === "lan" : undefined, phase: status?.state, debug: status?.runningConfig?.debug };
 }
 
 /** The status bar's data, and what the sidebar's Data API card adds to it. */

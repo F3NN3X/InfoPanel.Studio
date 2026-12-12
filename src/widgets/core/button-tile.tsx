@@ -32,13 +32,15 @@ export interface ButtonTileProps {
   /** Over the name's own size and weight, and the gap between glyph and name, px (a key's, as the `keys` fixture sets them). */
   nameStyle?: CSSProperties;
   gap?: number;
+  /** The glyph beside the name, not over it: the caller's card is one short grid row (`lowStrip` of its outer height). */
+  row?: boolean;
   /** Handlers in place of `onPress`'s click (a key's gestures: pointer, raw USB and keyboard). */
   handlers?: HTMLAttributes<HTMLButtonElement> & { ref?: Ref<HTMLButtonElement> };
 }
 
 const clampPx = (lo: number, v: number, hi: number) => Math.round(Math.max(lo, Math.min(hi, v)));
 
-export function ButtonTile({ w, h, icon, name, status, tint, active, outline, disabled, corner, onPress, label, glyph, glyphColor, overlay, plain, nameStyle, gap, handlers }: ButtonTileProps) {
+export function ButtonTile({ w, h, icon, name, status, tint, active, outline, disabled, corner, onPress, label, glyph, glyphColor, overlay, plain, nameStyle, gap, handlers, row = false }: ButtonTileProps) {
   const side = Math.min(w, h);
   const small = side < 90;
   return (
@@ -50,7 +52,7 @@ export function ButtonTile({ w, h, icon, name, status, tint, active, outline, di
       {...handlers}
       aria-pressed={plain ? undefined : active}
       aria-label={label ?? (typeof name === "string" ? name : undefined)}
-      className={`${overlay ? "relative " : ""}flex h-full w-full flex-col items-center justify-center transition active:scale-[0.97] disabled:opacity-50`}
+      className={`${overlay ? "relative " : ""}flex h-full w-full ${row ? "min-w-0 flex-row" : "flex-col"} items-center justify-center transition active:scale-[0.97] disabled:opacity-50`}
       style={{
         gap: gap ?? clampPx(4, side * 0.03, 14),
         borderRadius: corner,
@@ -59,10 +61,10 @@ export function ButtonTile({ w, h, icon, name, status, tint, active, outline, di
         boxShadow: outline ? `inset 0 0 0 2px ${outline}` : "inset 0 0 0 1px color-mix(in oklab, var(--w-faint) 70%, transparent)",
       }}
     >
-      <span className="leading-none" style={{ fontSize: clampPx(26, side * 0.28, 120), ...(glyphColor && !active ? { color: glyphColor } : {}) }}>
+      <span className="leading-none" style={{ fontSize: row ? clampPx(14, h * 0.5, 26) : clampPx(26, side * 0.28, 120), ...(glyphColor && !active ? { color: glyphColor } : {}) }}>
         {glyph ?? <Icon name={icon} />}
       </span>
-      <span className="max-w-full truncate px-1 font-semibold leading-tight" style={{ fontSize: clampPx(12, side * 0.07, 28), ...nameStyle }}>{name}</span>
+      <span className={`${row ? "min-w-0 " : ""}max-w-full truncate px-1 font-semibold leading-tight`} style={{ fontSize: clampPx(12, side * 0.07, 28), ...nameStyle }}>{name}</span>
       {!small && status && <span className="text-[color:var(--w-muted)]" style={{ fontSize: clampPx(11, side * 0.05, 18) }}>{status}</span>}
       {overlay}
     </button>

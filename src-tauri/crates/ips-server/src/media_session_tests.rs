@@ -216,6 +216,13 @@ fn the_next_track_of_an_album_without_a_thumbnail_loses_the_albums_cover() {
 }
 
 #[test]
+fn the_media_controls_are_asked_for_again_with_a_doubling_wait_capped_at_a_minute() {
+    let secs: Vec<u64> = (0..6).map(|a| retry_after(a).as_secs()).collect();
+    assert_eq!(secs, [5, 10, 20, 40, 60, 60]);
+    assert_eq!(retry_after(u32::MAX), RETRY_MAX);
+}
+
+#[test]
 fn the_handlers_follow_the_current_session_not_just_its_id() {
     // nothing followed, nothing current: nothing to do; a followed session with none current goes
     assert!(!needs_follow(None, None, false, false));

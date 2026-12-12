@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { diffSnapshots, type QaSnapshot } from "../../src/widgets/widget-qa/round-trip";
+import { diffSnapshots, type QaSnapshot } from "../../src/qa/look/round-trip";
 import { expect, installSamplePack, manifest, settled, test, watchErrors } from "./fixtures";
 
 // No pack ships with the app: the sample packs this spec wears (tests/fixtures/packs/sample) are user packs of its server.
