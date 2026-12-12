@@ -32,25 +32,6 @@ export const shapeOf = (w: number, h: number): Shape => {
  */
 export const lowStrip = (h: number): boolean => h > 0 && h < 56;
 
-/**
- * The items of a one-line row that fit `room` px, `gap` apart: taken in `rank` order (an alert before the rest) until one does not
- * fit, shown in their own order. At least the first by rank, even when it alone is wider (it truncates).
- */
-export function fitByRank<T>(items: readonly T[], widthOf: (item: T) => number, room: number, gap: number, rank: (item: T) => number = () => 0): T[] {
-  const byRank = items.map((item, i) => ({ item, i })).sort((a, b) => rank(a.item) - rank(b.item) || a.i - b.i);
-  const kept = new Set<number>();
-  let used = -gap;
-  for (const { item, i } of byRank) {
-    const next = used + gap + widthOf(item);
-    // `!(<=)`: a width that is not a number (NaN) does not fit either
-    if (!(next <= room)) break;
-    used = next;
-    kept.add(i);
-  }
-  if (!kept.size && byRank.length) kept.add(byRank[0].i);
-  return items.filter((_, i) => kept.has(i));
-}
-
 /** The Summary card setting: `auto` in small zones (the default), `off` never, `on` at any size. */
 export type SummaryMode = "auto" | "off" | "on";
 
