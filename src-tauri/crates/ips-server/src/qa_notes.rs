@@ -39,6 +39,9 @@ pub const NOTE_MAX: usize = 2000;
 pub const AT_MAX: usize = 300;
 pub const WIDGET_ID_MAX: usize = 64;
 pub const NOTES_MAX_BYTES: usize = 1024 * 1024;
+/// Longest string in an accepted finding, and most edges it names (notes-file.ts's `FINDING_STR_MAX`, `FINDING_EDGES_MAX`).
+pub const FINDING_STR_MAX: usize = 300;
+pub const FINDING_EDGES_MAX: usize = 4;
 const STATUSES: [&str; 2] = ["open", "fixed"];
 const LOOPBACK_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
 
@@ -56,11 +59,24 @@ pub fn is_widget_id(s: &str) -> bool {
     chars.next().is_some_and(|c| c.is_ascii_alphabetic()) && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
-/// `/^(\*|\d+x\d+|view:[\w-]+)$/`: the widget, a span or a view.
+/// `/^accept:/`: an accepted finding's entry, not a note.
+pub fn is_accept_key(s: &str) -> bool {
+    s.starts_with("accept:")
+}
+
+/// `/^(\*|\d+x\d+|view:[\w-]+|accept:[a-z]+-[0-9a-f]{8})$/`: the widget, a span, a view or an accepted finding.
 pub fn is_note_key(s: &str) -> bool {
     let digits = |d: &str| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit());
     if s == "*" {
         return true;
+    }
+    if let Some(id) = s.strip_prefix("accept:") {
+        return id.split_once('-').is_some_and(|(kind, hash)| {
+            !kind.is_empty()
+                && kind.bytes().all(|b| b.is_ascii_lowercase())
+                && hash.len() == 8
+                && hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        });
     }
     if let Some(view) = s.strip_prefix("view:") {
         return !view.is_empty() && view.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
@@ -83,29 +99,84 @@ fn js_string(value: Option<&Value>) -> String {
     }
 }
 
-/// What is wrong with one note; none: `None`.
-fn note_problem(n: Option<&Value>) -> Option<String> {
+/// What is wrong with an accepted finding (an `accept:` entry's `finding`); none: `None`.
+fn finding_problem(f: Option<&Value>) -> Option<String> {
+    let Some(Value::Object(o)) = f else { return Some("finding is not an object".into()) };
+    let extra: Vec<&str> = json::keys(o)
+        .into_iter()
+        .map(String::as_str)
+        .filter(|k| !matches!(*k, "kind" | "frameKey" | "evidence" | "edge" | "dx" | "dy"))
+        .collect();
+    if !extra.is_empty() {
+        return Some(format!("unknown finding field {}", extra.join(", ")));
+    }
+    for k in ["kind", "frameKey"] {
+        if !o.get(k).and_then(Value::as_str).is_some_and(|t| !t.is_empty()) {
+            return Some(format!("finding {k} is not text"));
+        }
+    }
+    for k in ["kind", "frameKey", "evidence"] {
+        if o.get(k).and_then(Value::as_str).is_some_and(|t| t.encode_utf16().count() > FINDING_STR_MAX) {
+            return Some(format!("finding {k} longer than {FINDING_STR_MAX} characters"));
+        }
+    }
+    if o.get("evidence").is_some_and(|e| !e.is_string()) {
+        return Some("finding evidence is not text".into());
+    }
+    if let Some(edge) = o.get("edge") {
+        let ok = edge.as_array().is_some_and(|edges| {
+            edges.len() <= FINDING_EDGES_MAX
+                && edges.iter().all(|e| e.as_str().is_some_and(|e| !e.is_empty() && e.encode_utf16().count() <= FINDING_STR_MAX))
+        });
+        if !ok {
+            return Some(format!("finding edge is not up to {FINDING_EDGES_MAX} edge names"));
+        }
+    }
+    for k in ["dx", "dy"] {
+        if o.get(k).is_some_and(|n| !n.as_f64().is_some_and(f64::is_finite)) {
+            return Some(format!("finding {k} is not a finite number"));
+        }
+    }
+    None
+}
+
+/// What is wrong with one note, filed under `key`; none: `None`. An `accept:` key takes an accepted entry only, and only it does.
+fn note_problem(n: Option<&Value>, key: &str) -> Option<String> {
+    let accept = is_accept_key(key);
     let text = match n {
         Some(Value::String(s)) => Some(s.as_str()),
         Some(Value::Object(o)) => o.get("text").and_then(Value::as_str),
         _ => None,
     };
-    let Some(text) = text.filter(|t| !js::trim(t).is_empty()) else { return Some("no text".into()) };
+    let Some(text) = text.filter(|t| accept || !js::trim(t).is_empty()) else { return Some("no text".into()) };
     if text.encode_utf16().count() > NOTE_MAX {
         return Some(format!("longer than {NOTE_MAX} characters"));
     }
+    if accept && n.is_some_and(Value::is_string) {
+        return Some("an accepted finding is not a note".into());
+    }
     if let Some(Value::Object(o)) = n {
-        let extra: Vec<&str> = json::keys(o).into_iter().map(String::as_str).filter(|k| !matches!(*k, "text" | "status" | "at")).collect();
+        let extra: Vec<&str> = json::keys(o)
+            .into_iter()
+            .map(String::as_str)
+            .filter(|k| !matches!(*k, "text" | "status" | "at") && !(accept && *k == "finding"))
+            .collect();
         if !extra.is_empty() {
             return Some(format!("unknown field {}", extra.join(", ")));
         }
-        if let Some(status) = o.get("status").filter(|s| !s.as_str().is_some_and(|s| STATUSES.contains(&s))) {
+        if accept && o.get("status").and_then(Value::as_str) != Some("accepted") {
+            return Some("an accepted finding's status is accepted".into());
+        }
+        if let Some(status) = o.get("status").filter(|s| !accept && !s.as_str().is_some_and(|s| STATUSES.contains(&s))) {
             return Some(format!("status {} is not open or fixed", json::stringify(status)));
         }
         match o.get("at") {
             Some(Value::String(at)) if at.encode_utf16().count() > AT_MAX => return Some(format!("at longer than {AT_MAX} characters")),
             Some(at) if !at.is_string() => return Some("at is not text".into()),
             _ => {}
+        }
+        if accept {
+            return finding_problem(o.get("finding"));
         }
     }
     None
@@ -127,7 +198,7 @@ pub fn notes_problems(file: &Value) -> Vec<String> {
                     if !is_note_key(key) {
                         return Some(format!("{id} {key}: not a span, a view or *"));
                     }
-                    note_problem(by_key.get(key)).map(|p| format!("{id} {key}: {p}"))
+                    note_problem(by_key.get(key), key).map(|p| format!("{id} {key}: {p}"))
                 })
                 .collect()
         })
@@ -164,7 +235,7 @@ fn one_edit_problem(edit: &Value, in_batch: bool) -> Option<String> {
     }
     match e.get("note") {
         Some(Value::Null) => None,
-        note => note_problem(note),
+        note => note_problem(note, js_string(e.get("key")).as_str()),
     }
 }
 
@@ -185,6 +256,18 @@ fn note_of(text: &str, fixed: bool, at: Option<&str>) -> Value {
         o.insert("status".into(), "fixed".into());
     }
     if let Some(at) = at {
+        o.insert("at".into(), at.into());
+    }
+    Value::Object(o)
+}
+
+/// An accepted finding's entry as the file writes it: `{ text, status, finding, at? }`.
+fn accepted_note_of(text: &str, finding: &Value, at: Option<&str>) -> Value {
+    let mut o = Map::new();
+    o.insert("text".into(), text.into());
+    o.insert("status".into(), "accepted".into());
+    o.insert("finding".into(), finding.clone());
+    if let Some(at) = at.filter(|a| !a.is_empty()) {
         o.insert("at".into(), at.into());
     }
     Value::Object(o)
@@ -213,7 +296,12 @@ pub fn apply_edit(file: &Map<String, Value>, edit: &Value) -> Map<String, Value>
         Value::Null => by_key = by_key.into_iter().filter(|(k, _)| k != key).collect(),
         n => {
             let text = n.as_str().or_else(|| n.get("text").and_then(Value::as_str)).unwrap_or_default();
-            by_key.insert(key.into(), note_of(js::trim(text), is_fixed(n), n.get("at").and_then(Value::as_str)));
+            let at = n.get("at").and_then(Value::as_str);
+            let note = match n.get("finding") {
+                Some(finding) if is_accept_key(key) => accepted_note_of(js::trim(text), finding, at),
+                _ => note_of(js::trim(text), is_fixed(n), at),
+            };
+            by_key.insert(key.into(), note);
         }
     }
     let mut next: Map<String, Value> = Map::new();
@@ -615,6 +703,58 @@ mod tests {
         for case in rules()["sizes"].as_array().unwrap() {
             assert_eq!(size_problem(case["bytes"].as_u64().unwrap() as usize), case["problem"].as_str().map(String::from));
         }
+    }
+
+    #[test]
+    fn keys_an_accepted_finding_as_accept_kind_and_8_hex() {
+        assert!(is_note_key("accept:overflow-1a2b3c4d") && is_accept_key("accept:overflow-1a2b3c4d"));
+        assert!(!is_accept_key("2x1"));
+        for bad in [
+            "accept:",
+            "accept:overflow",
+            "accept:Overflow-1a2b3c4d",
+            "accept:overflow-1A2B3C4D",
+            "accept:overflow-1a2b3c4",
+            "accept:overflow-1a2b3c4de",
+            "accept:over-flow-1a2b3c4d",
+        ] {
+            assert!(!is_note_key(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn stores_an_accepted_finding_through_the_file_and_clear_fixed_leaves_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let notes = QaNotes::new(dir.path());
+        let key = "accept:overflow-1a2b3c4d";
+        let accepted = serde_json::json!({
+            "text": " Fine here. ", "status": "accepted", "at": "MyDefault 1920x550 p1 · 475x87 px",
+            "finding": { "kind": "overflow", "frameKey": "A@2x1", "edge": ["bottom"], "dx": 0, "dy": 9 }
+        });
+        notes.edit(&serde_json::json!({ "module": "A", "key": "2x1", "note": { "text": "Done.", "status": "fixed" } })).unwrap();
+        let file = notes.edit(&serde_json::json!({ "module": "A", "key": key, "note": accepted })).unwrap();
+        assert_eq!(json::keys(file["A"][key].as_object().unwrap()), ["text", "status", "finding", "at"]);
+        assert_eq!(file["A"][key]["text"], "Fine here.");
+        // an old file (no accepted entries) and one with them both load
+        assert_eq!(notes.get().unwrap(), file);
+        let cleared = notes.edit(&serde_json::json!({ "clear": "fixed" })).unwrap();
+        assert_eq!(cleared["A"].as_object().unwrap().len(), 1);
+        assert_eq!(cleared["A"][key], file["A"][key]);
+        // a string, or a note kind with a finding, is no accepted entry
+        assert_eq!(notes.edit(&serde_json::json!({ "module": "A", "key": key, "note": "x" })).unwrap_err().0, 400);
+        assert_eq!(
+            notes
+                .edit(&serde_json::json!({ "module": "A", "key": "1x1", "note": { "text": "t", "finding": accepted["finding"] } }))
+                .unwrap_err()
+                .0,
+            400
+        );
+        // a file broken by hand: an accept key holding an open note
+        std::fs::write(dir.path().join(FILE), "{ \"A\": { \"accept:overflow-1a2b3c4d\": \"x\" } }").unwrap();
+        assert_eq!(notes.get().unwrap_err().0, 409);
+        std::fs::write(dir.path().join(FILE), "{ \"A\": { \"1x1\": \"x\", \"view:gauge\": { \"text\": \"t\", \"at\": \"here\" } } }")
+            .unwrap();
+        assert!(notes.get().is_ok());
     }
 
     #[test]

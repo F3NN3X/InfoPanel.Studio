@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { acceptedFor } from "@/qa/engine/accepted";
+import type { WidgetNotes } from "@/qa/engine/notes-file";
+
+const finding = { kind: "overflow", frameKey: "CodingAgents@2x1", evidence: "div.a", edge: ["bottom"], dx: 0, dy: 9 };
+const entry = { text: "", status: "accepted" as const, finding };
+const notes: WidgetNotes = { "1x1": "A note.", "accept:overflow-1a2b3c4d": entry };
+const same = { id: "overflow-1a2b3c4d", kind: "overflow", edge: ["bottom"], dx: 0, dy: 9 };
+
+describe("acceptedFor", () => {
+  it("returns the stored entry for the same kind, edge and amount", () => {
+    expect(acceptedFor(notes, same)).toBe(entry);
+  });
+
+  it("comes back undefined for a changed finding: another edge, another amount, another kind", () => {
+    expect(acceptedFor(notes, { ...same, edge: ["right"] })).toBeUndefined();
+    expect(acceptedFor(notes, { ...same, edge: ["bottom", "right"] })).toBeUndefined();
+    expect(acceptedFor(notes, { ...same, dy: 10 })).toBeUndefined();
+    expect(acceptedFor(notes, { ...same, dx: undefined })).toBeUndefined();
+    expect(acceptedFor(notes, { ...same, kind: "bleed" })).toBeUndefined();
+  });
+
+  it("ignores the order of edges, an unaccepted id, and anything that is not an accepted entry", () => {
+    const two: WidgetNotes = { "accept:overflow-1a2b3c4d": { ...entry, finding: { ...finding, edge: ["bottom", "right"] } } };
+    expect(acceptedFor(two, { ...same, edge: ["right", "bottom"] })).toBeDefined();
+    expect(acceptedFor(notes, { ...same, id: "overflow-00000000" })).toBeUndefined();
+    expect(acceptedFor({ "accept:overflow-1a2b3c4d": "x" }, same)).toBeUndefined();
+    expect(acceptedFor({}, same)).toBeUndefined();
+  });
+
+  it("matches a finding with no edge or amount to an entry with none", () => {
+    const flat: WidgetNotes = { "accept:flag-1a2b3c4d": { text: "", status: "accepted", finding: { kind: "flag", frameKey: "A@1x1" } } };
+    expect(acceptedFor(flat, { id: "flag-1a2b3c4d", kind: "flag" })).toBeDefined();
+    expect(acceptedFor(flat, { id: "flag-1a2b3c4d", kind: "flag", dx: 3 })).toBeUndefined();
+  });
+});

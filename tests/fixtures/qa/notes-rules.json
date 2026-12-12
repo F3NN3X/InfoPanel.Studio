@@ -426,6 +426,497 @@
         "edits": "x"
       },
       "problem": null
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": {
+          "text": "Fine here.",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edge": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": {
+          "text": "",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edge": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": {
+          "text": "t",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edge": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9
+          },
+          "at": "MyDefault 1920x550 p1 · 475x87 px"
+        }
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": null
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:Overflow-1a2b3c4d",
+        "note": {
+          "text": "",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edge": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "problem": "accept:Overflow-1a2b3c4d: not a span, a view or *"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4",
+        "note": {
+          "text": "",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edge": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "problem": "accept:overflow-1a2b3c4: not a span, a view or *"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": "Fine here."
+      },
+      "problem": "an accepted finding is not a note"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": {
+          "text": "t",
+          "status": "open",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edge": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "problem": "an accepted finding's status is accepted"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": {
+          "text": "t",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edge": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "problem": "an accepted finding's status is accepted"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": {
+          "text": "t",
+          "status": "accepted"
+        }
+      },
+      "problem": "finding is not an object"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": {
+          "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edge": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "problem": "longer than 2000 characters"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": {
+          "text": "",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edge": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9
+          },
+          "extra": 1
+        }
+      },
+      "problem": "unknown field extra"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "status": "accepted"
+        }
+      },
+      "problem": "status \"accepted\" is not open or fixed"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edge": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "problem": "unknown field finding"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": {
+          "text": "",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edge": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9,
+            "colour": "red"
+          }
+        }
+      },
+      "problem": "unknown finding field colour"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": {
+          "text": "",
+          "status": "accepted",
+          "finding": {
+            "kind": "",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edge": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "problem": "finding kind is not text"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": {
+          "text": "",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": 3,
+            "evidence": "div.a",
+            "edge": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "problem": "finding frameKey is not text"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": {
+          "text": "",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "edge": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "problem": "finding evidence longer than 300 characters"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": {
+          "text": "",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": 3,
+            "edge": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "problem": "finding evidence is not text"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": {
+          "text": "",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edge": "bottom",
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "problem": "finding edge is not up to 4 edge names"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": {
+          "text": "",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edge": [
+              "a",
+              "b",
+              "c",
+              "d",
+              "e"
+            ],
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "problem": "finding edge is not up to 4 edge names"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": {
+          "text": "",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edge": [
+              3
+            ],
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "problem": "finding edge is not up to 4 edge names"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": {
+          "text": "",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edge": [
+              "bottom"
+            ],
+            "dx": "9",
+            "dy": 9
+          }
+        }
+      },
+      "problem": "finding dx is not a finite number"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": {
+          "text": "",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edge": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": null
+          }
+        }
+      },
+      "problem": "finding dy is not a finite number"
+    },
+    {
+      "edit": {
+        "edits": [
+          {
+            "module": "CodingAgents",
+            "key": "accept:overflow-1a2b3c4d",
+            "note": {
+              "text": "",
+              "status": "accepted",
+              "finding": {
+                "kind": "overflow",
+                "frameKey": "CodingAgents@2x1",
+                "evidence": "div.a",
+                "edge": [
+                  "bottom"
+                ],
+                "dx": 0,
+                "dy": 9
+              }
+            }
+          },
+          {
+            "module": "CodingAgents",
+            "key": "accept:overflow-1a2b3c4d",
+            "note": "x"
+          }
+        ]
+      },
+      "problem": "edit 2: an accepted finding is not a note"
     }
   ],
   "files": [
@@ -518,6 +1009,131 @@
         "B 1x1: status \"done\" is not open or fixed",
         "B 1x2: unknown field extra",
         "B view:v: longer than 2000 characters"
+      ]
+    },
+    {
+      "file": {
+        "CodingAgents": {
+          "1x1": "Sparkline.",
+          "2x1": {
+            "text": "Beside the count.",
+            "status": "fixed"
+          },
+          "view:gauge": {
+            "text": "Clips.",
+            "at": "MyDefault 1920x550 p1 · 475x87 px"
+          },
+          "*": {
+            "text": "Whole.",
+            "status": "open"
+          }
+        },
+        "Clock": {
+          "4x2": "Wide."
+        }
+      },
+      "problems": []
+    },
+    {
+      "file": {
+        "CodingAgents": {
+          "1x1": "Note.",
+          "accept:overflow-1a2b3c4d": {
+            "text": "Fine here.",
+            "status": "accepted",
+            "finding": {
+              "kind": "overflow",
+              "frameKey": "CodingAgents@2x1",
+              "evidence": "div.a",
+              "edge": [
+                "bottom"
+              ],
+              "dx": 0,
+              "dy": 9
+            },
+            "at": "MyDefault 1920x550 p1 · 475x87 px"
+          }
+        },
+        "Clock": {
+          "accept:clipped-00ff00ff": {
+            "text": "",
+            "status": "accepted",
+            "finding": {
+              "kind": "overflow",
+              "frameKey": "CodingAgents@2x1",
+              "evidence": "div.a",
+              "edge": [
+                "bottom"
+              ],
+              "dx": 0,
+              "dy": 9
+            }
+          }
+        }
+      },
+      "problems": []
+    },
+    {
+      "file": {
+        "A": {
+          "accept:overflow-1a2b3c4d": "x",
+          "accept:flag-1a2b3c4d": {
+            "text": "t",
+            "status": "fixed",
+            "finding": {
+              "kind": "overflow",
+              "frameKey": "CodingAgents@2x1",
+              "evidence": "div.a",
+              "edge": [
+                "bottom"
+              ],
+              "dx": 0,
+              "dy": 9
+            }
+          },
+          "2x1": {
+            "text": "t",
+            "status": "accepted",
+            "finding": {
+              "kind": "overflow",
+              "frameKey": "CodingAgents@2x1",
+              "evidence": "div.a",
+              "edge": [
+                "bottom"
+              ],
+              "dx": 0,
+              "dy": 9
+            }
+          },
+          "accept:bleed-1a2b3c4d": {
+            "text": "",
+            "status": "accepted",
+            "finding": {
+              "kind": "bleed"
+            }
+          },
+          "accept:empty-1a2b3c4d": {
+            "text": "",
+            "status": "accepted",
+            "finding": {
+              "kind": "overflow",
+              "frameKey": "CodingAgents@2x1",
+              "evidence": "div.a",
+              "edge": [
+                "bottom"
+              ],
+              "dx": "1",
+              "dy": 9
+            }
+          }
+        }
+      },
+      "problems": [
+        "A accept:overflow-1a2b3c4d: an accepted finding is not a note",
+        "A accept:flag-1a2b3c4d: an accepted finding's status is accepted",
+        "A 2x1: unknown field finding",
+        "A accept:bleed-1a2b3c4d: finding frameKey is not text",
+        "A accept:empty-1a2b3c4d: finding dx is not a finite number"
       ]
     }
   ],
@@ -959,6 +1575,384 @@
         },
         "B": {
           "*": "Whole."
+        }
+      }
+    },
+    {
+      "file": {
+        "CodingAgents": {
+          "1x1": "Note.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          }
+        }
+      },
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": {
+          "text": "  Fine here. ",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edge": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9
+          },
+          "at": "MyDefault 1920x550 p1 · 475x87 px"
+        }
+      },
+      "after": {
+        "CodingAgents": {
+          "1x1": "Note.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          },
+          "accept:overflow-1a2b3c4d": {
+            "text": "Fine here.",
+            "status": "accepted",
+            "finding": {
+              "kind": "overflow",
+              "frameKey": "CodingAgents@2x1",
+              "evidence": "div.a",
+              "edge": [
+                "bottom"
+              ],
+              "dx": 0,
+              "dy": 9
+            },
+            "at": "MyDefault 1920x550 p1 · 475x87 px"
+          }
+        }
+      }
+    },
+    {
+      "file": {
+        "CodingAgents": {
+          "1x1": "Note.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          }
+        }
+      },
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": {
+          "text": "",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edge": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "after": {
+        "CodingAgents": {
+          "1x1": "Note.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          },
+          "accept:overflow-1a2b3c4d": {
+            "text": "",
+            "status": "accepted",
+            "finding": {
+              "kind": "overflow",
+              "frameKey": "CodingAgents@2x1",
+              "evidence": "div.a",
+              "edge": [
+                "bottom"
+              ],
+              "dx": 0,
+              "dy": 9
+            }
+          }
+        }
+      }
+    },
+    {
+      "file": {
+        "CodingAgents": {
+          "1x1": "Note.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          },
+          "accept:overflow-1a2b3c4d": {
+            "text": "Fine here.",
+            "status": "accepted",
+            "finding": {
+              "kind": "overflow",
+              "frameKey": "CodingAgents@2x1",
+              "evidence": "div.a",
+              "edge": [
+                "bottom"
+              ],
+              "dx": 0,
+              "dy": 9
+            },
+            "at": "MyDefault 1920x550 p1 · 475x87 px"
+          }
+        }
+      },
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": {
+          "text": "Changed.",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edge": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "after": {
+        "CodingAgents": {
+          "1x1": "Note.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          },
+          "accept:overflow-1a2b3c4d": {
+            "text": "Changed.",
+            "status": "accepted",
+            "finding": {
+              "kind": "overflow",
+              "frameKey": "CodingAgents@2x1",
+              "evidence": "div.a",
+              "edge": [
+                "bottom"
+              ],
+              "dx": 0,
+              "dy": 9
+            }
+          }
+        }
+      }
+    },
+    {
+      "file": {
+        "CodingAgents": {
+          "1x1": "Note.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          },
+          "accept:overflow-1a2b3c4d": {
+            "text": "Fine here.",
+            "status": "accepted",
+            "finding": {
+              "kind": "overflow",
+              "frameKey": "CodingAgents@2x1",
+              "evidence": "div.a",
+              "edge": [
+                "bottom"
+              ],
+              "dx": 0,
+              "dy": 9
+            },
+            "at": "MyDefault 1920x550 p1 · 475x87 px"
+          }
+        }
+      },
+      "edit": {
+        "clear": "fixed"
+      },
+      "after": {
+        "CodingAgents": {
+          "1x1": "Note.",
+          "accept:overflow-1a2b3c4d": {
+            "text": "Fine here.",
+            "status": "accepted",
+            "finding": {
+              "kind": "overflow",
+              "frameKey": "CodingAgents@2x1",
+              "evidence": "div.a",
+              "edge": [
+                "bottom"
+              ],
+              "dx": 0,
+              "dy": 9
+            },
+            "at": "MyDefault 1920x550 p1 · 475x87 px"
+          }
+        }
+      }
+    },
+    {
+      "file": {
+        "CodingAgents": {
+          "accept:overflow-1a2b3c4d": {
+            "text": "",
+            "status": "accepted",
+            "finding": {
+              "kind": "overflow",
+              "frameKey": "CodingAgents@2x1",
+              "evidence": "div.a",
+              "edge": [
+                "bottom"
+              ],
+              "dx": 0,
+              "dy": 9
+            }
+          }
+        }
+      },
+      "edit": {
+        "clear": "fixed"
+      },
+      "after": {
+        "CodingAgents": {
+          "accept:overflow-1a2b3c4d": {
+            "text": "",
+            "status": "accepted",
+            "finding": {
+              "kind": "overflow",
+              "frameKey": "CodingAgents@2x1",
+              "evidence": "div.a",
+              "edge": [
+                "bottom"
+              ],
+              "dx": 0,
+              "dy": 9
+            }
+          }
+        }
+      }
+    },
+    {
+      "file": {
+        "CodingAgents": {
+          "1x1": "Note.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          },
+          "accept:overflow-1a2b3c4d": {
+            "text": "Fine here.",
+            "status": "accepted",
+            "finding": {
+              "kind": "overflow",
+              "frameKey": "CodingAgents@2x1",
+              "evidence": "div.a",
+              "edge": [
+                "bottom"
+              ],
+              "dx": 0,
+              "dy": 9
+            },
+            "at": "MyDefault 1920x550 p1 · 475x87 px"
+          }
+        }
+      },
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": null
+      },
+      "after": {
+        "CodingAgents": {
+          "1x1": "Note.",
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed"
+          }
+        }
+      }
+    },
+    {
+      "file": {
+        "CodingAgents": {
+          "accept:overflow-1a2b3c4d": {
+            "text": "",
+            "status": "accepted",
+            "finding": {
+              "kind": "overflow",
+              "frameKey": "CodingAgents@2x1",
+              "evidence": "div.a",
+              "edge": [
+                "bottom"
+              ],
+              "dx": 0,
+              "dy": 9
+            }
+          }
+        }
+      },
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": null
+      },
+      "after": {}
+    },
+    {
+      "file": {},
+      "edit": {
+        "edits": [
+          {
+            "module": "CodingAgents",
+            "key": "accept:overflow-1a2b3c4d",
+            "note": {
+              "text": "a",
+              "status": "accepted",
+              "finding": {
+                "kind": "overflow",
+                "frameKey": "CodingAgents@2x1",
+                "evidence": "div.a",
+                "edge": [
+                  "bottom"
+                ],
+                "dx": 0,
+                "dy": 9
+              }
+            }
+          },
+          {
+            "module": "CodingAgents",
+            "key": "1x1",
+            "note": "n"
+          }
+        ]
+      },
+      "after": {
+        "CodingAgents": {
+          "accept:overflow-1a2b3c4d": {
+            "text": "a",
+            "status": "accepted",
+            "finding": {
+              "kind": "overflow",
+              "frameKey": "CodingAgents@2x1",
+              "evidence": "div.a",
+              "edge": [
+                "bottom"
+              ],
+              "dx": 0,
+              "dy": 9
+            }
+          },
+          "1x1": "n"
         }
       }
     }

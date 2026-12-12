@@ -11,7 +11,23 @@ export const NOTE_STATUSES: readonly NoteStatus[] = ["open", "fixed"];
  * A note: its text, or its text, a status and where it was seen (`at`: a screen's zone, see `zoneAt` in claude.ts). An open note with
  * no `at` is written as its text alone, so today's file needs no migration.
  */
-export type Note = string | { text: string; status?: NoteStatus; at?: string };
+export type Note = string | { text: string; status?: NoteStatus; at?: string } | AcceptedNote;
+/** The finding an accepted entry stands for: enough to tell where it was (`frameKey`) and whether it has changed (kind, edge(s), amount). */
+export interface AcceptedFinding {
+  kind: string;
+  frameKey: string;
+  evidence?: string;
+  edge?: string[];
+  dx?: number;
+  dy?: number;
+}
+/** A finding marked Accepted ("known, fine here"), under `accept:<findingId>` in its widget's notes; `text` is the reason and may be "". */
+export interface AcceptedNote {
+  text: string;
+  status: "accepted";
+  finding: AcceptedFinding;
+  at?: string;
+}
 /** One widget's notes, by frame: a span (`2x1`), a view (`view:gauge`) or `*` for the widget as a whole. */
 export type WidgetNotes = Record<string, Note>;
 export type NotesFile = Record<string, WidgetNotes>;
@@ -26,20 +42,36 @@ export const QA_NOTES_ENDPOINT = "/api/qa/notes";
 export const NOTES_HEADER = "X-QA-Notes";
 /** Longest note text the writer accepts. */
 export const NOTE_MAX = 2000;
+/** Longest string in an accepted finding (kind, frame key, evidence, an edge), and most edges it names. */
+export const FINDING_STR_MAX = 300;
+export const FINDING_EDGES_MAX = 4;
 /** Longest `at`, widget id, and whole file (in UTF-8 bytes, as written) the writers accept: a store never grows without bound. */
 export const AT_MAX = 300;
 export const WIDGET_ID_MAX = 64;
 export const NOTES_MAX_BYTES = 1024 * 1024;
 
-/** A frame a note can name: a span, a view or the widget. Layouts take no notes; a surface is filed as a view (`view:surface-<id>`). */
-export const NOTE_KEY = /^(\*|\d+x\d+|view:[\w-]+)$/;
+/**
+ * A frame a note can name: a span, a view or the widget. Layouts take no notes; a surface is filed as a view (`view:surface-<id>`).
+ * `accept:<findingId>` (`<kind>-<8 hex>`, `findingId()` in findings.ts) is no frame but an accepted finding's entry.
+ */
+export const NOTE_KEY = /^(\*|\d+x\d+|view:[\w-]+|accept:[a-z]+-[0-9a-f]{8})$/;
+/** Whether a key is an accepted finding's, not a note's (`NOTE_KEY`'s last form). */
+export const isAcceptKey = (key: string): boolean => key.startsWith("accept:");
 const WIDGET_ID = /^[A-Za-z][\w-]*$/;
 const isWidgetId = (id: string) => id.length <= WIDGET_ID_MAX && WIDGET_ID.test(id);
 
 export const noteText = (n: Note): string => (typeof n === "string" ? n : n.text);
-export const noteStatus = (n: Note): NoteStatus => (typeof n === "string" ? "open" : (n.status ?? "open"));
+/** A note's status; an accepted entry is no note and reads as open here (a list of notes leaves `accept:` keys out, `isAcceptKey`). */
+export const noteStatus = (n: Note): NoteStatus => (typeof n === "string" || n.status === "accepted" ? "open" : (n.status ?? "open"));
 
 export const noteAt = (n: Note): string | undefined => (typeof n === "string" ? undefined : n.at);
+
+/** What an edit stores at `key`: a note as `noteOf` writes it, an accepted entry as `{ text, status, finding, at? }`. Text trimmed. */
+export function noteFor(key: string, note: Note): Note {
+  const text = noteText(note).trim();
+  if (isAcceptKey(key) && typeof note !== "string" && "finding" in note) return { text, status: "accepted", finding: note.finding, ...(note.at ? { at: note.at } : {}) };
+  return noteOf(text, noteStatus(note), noteAt(note));
+}
 
 /** A note as the file writes it: an open note is its text alone, a fixed one `{ text, status }`, and `at` makes either the object form. */
 export const noteOf = (text: string, status: NoteStatus, at?: string): Note => (at ? { text, ...(status === "fixed" ? { status } : {}), at } : status === "fixed" ? { text, status } : text);
@@ -55,19 +87,39 @@ export type NoteEdit = { module: string; key: string; note: Note | null } | { cl
  * are tested against, so a change to a rule is a change to that file first.
  */
 
-/** What is wrong with one note; none: `undefined`. */
-function noteProblem(n: unknown): string | undefined {
+/** What is wrong with an accepted finding (an `accept:` entry's `finding`); none: `undefined`. */
+function findingProblem(f: unknown): string | undefined {
+  if (!f || typeof f !== "object" || Array.isArray(f)) return "finding is not an object";
+  const o = f as Record<string, unknown>;
+  const extra = Object.keys(o).filter((k) => !["kind", "frameKey", "evidence", "edge", "dx", "dy"].includes(k));
+  if (extra.length) return `unknown finding field ${extra.join(", ")}`;
+  for (const k of ["kind", "frameKey"]) if (typeof o[k] !== "string" || !o[k]) return `finding ${k} is not text`;
+  for (const k of ["kind", "frameKey", "evidence"]) if (typeof o[k] === "string" && (o[k] as string).length > FINDING_STR_MAX) return `finding ${k} longer than ${FINDING_STR_MAX} characters`;
+  if (o.evidence !== undefined && typeof o.evidence !== "string") return "finding evidence is not text";
+  if (o.edge !== undefined) {
+    if (!Array.isArray(o.edge) || o.edge.length > FINDING_EDGES_MAX || o.edge.some((e) => typeof e !== "string" || !e || e.length > FINDING_STR_MAX)) return `finding edge is not up to ${FINDING_EDGES_MAX} edge names`;
+  }
+  for (const k of ["dx", "dy"]) if (o[k] !== undefined && (typeof o[k] !== "number" || !Number.isFinite(o[k]))) return `finding ${k} is not a finite number`;
+  return undefined;
+}
+
+/** What is wrong with one note, filed under `key`; none: `undefined`. An `accept:` key takes an accepted entry only, and only it does. */
+function noteProblem(n: unknown, key: string): string | undefined {
+  const accept = isAcceptKey(key);
   const value = typeof n === "string" ? n : n && typeof n === "object" && !Array.isArray(n) ? (n as { text?: unknown }).text : undefined;
-  if (typeof value !== "string" || !value.trim()) return "no text";
+  if (typeof value !== "string" || (!accept && !value.trim())) return "no text";
   if (value.length > NOTE_MAX) return `longer than ${NOTE_MAX} characters`;
+  if (accept && typeof n === "string") return "an accepted finding is not a note";
   if (typeof n === "object") {
-    const extra = Object.keys(n as object).filter((k) => k !== "text" && k !== "status" && k !== "at");
+    const extra = Object.keys(n as object).filter((k) => k !== "text" && k !== "status" && k !== "at" && !(accept && k === "finding"));
     if (extra.length) return `unknown field ${extra.join(", ")}`;
     const status = (n as { status?: unknown }).status;
-    if (status !== undefined && !NOTE_STATUSES.includes(status as NoteStatus)) return `status ${JSON.stringify(status)} is not open or fixed`;
+    if (accept && status !== "accepted") return "an accepted finding's status is accepted";
+    if (!accept && status !== undefined && !NOTE_STATUSES.includes(status as NoteStatus)) return `status ${JSON.stringify(status)} is not open or fixed`;
     const at = (n as { at?: unknown }).at;
     if (at !== undefined && typeof at !== "string") return "at is not text";
     if (typeof at === "string" && at.length > AT_MAX) return `at longer than ${AT_MAX} characters`;
+    if (accept) return findingProblem((n as { finding?: unknown }).finding);
   }
   return undefined;
 }
@@ -80,7 +132,7 @@ export function notesProblems(file: unknown): string[] {
     if (!byKey || typeof byKey !== "object" || Array.isArray(byKey)) return [`${id}: not an object of frames`];
     return Object.entries(byKey as Record<string, unknown>).flatMap(([key, n]) => {
       if (!NOTE_KEY.test(key)) return [`${id} ${key}: not a span, a view or *`];
-      const problem = noteProblem(n);
+      const problem = noteProblem(n, key);
       return problem ? [`${id} ${key}: ${problem}`] : [];
     });
   });
@@ -99,7 +151,7 @@ export function editProblem(edit: unknown, inBatch = false): string | undefined 
   }
   if (typeof e.module !== "string" || !isWidgetId(e.module)) return "no widget id";
   if (typeof e.key !== "string" || !NOTE_KEY.test(e.key)) return `${String(e.key)}: not a span, a view or *`;
-  return e.note === null ? undefined : noteProblem(e.note);
+  return e.note === null ? undefined : noteProblem(e.note, e.key);
 }
 
 /** The file after an edit; a widget left with no notes leaves the file. Keys keep their order; a new one goes last. */
@@ -115,7 +167,7 @@ export function applyNoteEdit(file: NotesFile, edit: NoteEdit): NotesFile {
   const has = Object.hasOwn(file, module);
   const byKey = { ...(has ? file[module] : {}) };
   if (note === null) delete byKey[key];
-  else byKey[key] = noteOf(noteText(note).trim(), noteStatus(note), noteAt(note));
+  else byKey[key] = noteFor(key, note);
   if (!Object.keys(byKey).length) return Object.fromEntries(Object.entries(file).filter(([id]) => id !== module));
   return has ? Object.fromEntries(Object.entries(file).map(([id, v]) => [id, id === module ? byKey : v])) : { ...file, [module]: byKey };
 }
@@ -168,11 +220,11 @@ export interface NotesImport {
 /** An imported notes file (checked with `notesProblems` first) merged into `current`: a note not there is added, one that differs replaces it. */
 export function importEdits(current: Readonly<NotesFile>, imported: Readonly<NotesFile>): NotesImport {
   const out: NotesImport = { edits: [], added: 0, replaced: 0, same: 0 };
-  const written = (n: Note) => JSON.stringify(noteOf(noteText(n).trim(), noteStatus(n), noteAt(n)));
+  const written = (key: string, n: Note) => JSON.stringify(noteFor(key, n));
   for (const [module, byKey] of Object.entries(imported))
     for (const [key, note] of Object.entries(byKey)) {
       const was = Object.hasOwn(current, module) && Object.hasOwn(current[module], key) ? current[module][key] : undefined;
-      if (was !== undefined && written(was) === written(note)) {
+      if (was !== undefined && written(key, was) === written(key, note)) {
         out.same++;
         continue;
       }

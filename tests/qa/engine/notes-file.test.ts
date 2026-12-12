@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyNoteEdit, AT_MAX, editProblem, importEdits, NOTE_MAX, noteAt, noteOf, NOTES_MAX_BYTES, noteStatus, notesJson, notesProblems, noteText, noteWhere, sizeProblem, WIDGET_ID_MAX, writtenNote, type NoteEdit, type NotesFile } from "@/qa/engine/notes-file";
+import { applyNoteEdit, AT_MAX, editProblem, importEdits, isAcceptKey, NOTE_MAX, noteAt, noteOf, NOTES_MAX_BYTES, noteStatus, notesJson, notesProblems, noteText, noteWhere, sizeProblem, WIDGET_ID_MAX, writtenNote, type NoteEdit, type NotesFile } from "@/qa/engine/notes-file";
 import rules from "../../fixtures/qa/notes-rules.json";
 
 // The notes file is the owner's queue: an edit that drops or garbles another widget's note loses it, so the edits are pinned here.
@@ -191,5 +191,63 @@ describe("an import", () => {
   it("counts a status change as a replace, and an empty file as nothing", () => {
     expect(importEdits(file, { CpuMonitor: { "*": { text: "Whole widget.", status: "fixed" } } })).toMatchObject({ added: 0, replaced: 1, same: 0 });
     expect(importEdits(file, {})).toEqual({ edits: [], added: 0, replaced: 0, same: 0 });
+  });
+});
+
+describe("an accepted finding", () => {
+  const key = "accept:overflow-1a2b3c4d";
+  const finding = { kind: "overflow", frameKey: "CodingAgents@2x1", evidence: "div.a", edge: ["bottom"], dx: 0, dy: 9 };
+  const accepted = { text: "Fine here.", status: "accepted" as const, finding };
+  const withNotes: NotesFile = { ...file, CodingAgents: { ...file.CodingAgents, [key]: accepted } };
+
+  it("is keyed accept:<kind>-<8 hex>, and only that form", () => {
+    expect(isAcceptKey(key)).toBe(true);
+    expect(isAcceptKey("2x1")).toBe(false);
+    expect(editProblem({ module: "A", key, note: accepted })).toBeUndefined();
+    expect(editProblem({ module: "A", key: "accept:overflow-1A2B3C4D", note: accepted })).toBe("accept:overflow-1A2B3C4D: not a span, a view or *");
+    expect(editProblem({ module: "A", key: "accept:overflow", note: accepted })).toBe("accept:overflow: not a span, a view or *");
+  });
+
+  it("is the only note that takes status accepted and a finding, and the only one an accept key takes", () => {
+    expect(notesProblems(withNotes)).toEqual([]);
+    expect(editProblem({ module: "A", key: "2x1", note: { text: "t", status: "accepted" } })).toBe('status "accepted" is not open or fixed');
+    expect(editProblem({ module: "A", key: "2x1", note: { text: "t", finding } })).toBe("unknown field finding");
+    expect(editProblem({ module: "A", key, note: "t" })).toBe("an accepted finding is not a note");
+    expect(editProblem({ module: "A", key, note: { text: "t", status: "fixed", finding } })).toBe("an accepted finding's status is accepted");
+    expect(editProblem({ module: "A", key, note: { text: "t", status: "accepted" } })).toBe("finding is not an object");
+  });
+
+  it("takes no reason, but holds the caps and finite numbers", () => {
+    expect(editProblem({ module: "A", key, note: { ...accepted, text: "" } })).toBeUndefined();
+    expect(editProblem({ module: "A", key, note: { ...accepted, text: "x".repeat(NOTE_MAX + 1) } })).toBe("longer than 2000 characters");
+    expect(editProblem({ module: "A", key, note: { ...accepted, finding: { ...finding, evidence: "x".repeat(301) } } })).toBe("finding evidence longer than 300 characters");
+    expect(editProblem({ module: "A", key, note: { ...accepted, finding: { ...finding, dx: Number.POSITIVE_INFINITY } } })).toBe("finding dx is not a finite number");
+    expect(editProblem({ module: "A", key, note: { ...accepted, finding: { ...finding, edge: "bottom" } } })).toBe("finding edge is not up to 4 edge names");
+  });
+
+  it("is stored trimmed with its finding and at, replaced, and removed", () => {
+    const at = "MyDefault 1920x550 p1 · 475x87 px";
+    const next = applyNoteEdit(file, { module: "CodingAgents", key, note: { ...accepted, text: " Fine here. ", at } });
+    expect(next.CodingAgents[key]).toEqual({ ...accepted, at });
+    expect(Object.keys(next.CodingAgents[key] as object)).toEqual(["text", "status", "finding", "at"]);
+    expect(applyNoteEdit(next, { module: "CodingAgents", key, note: null })).toEqual(file);
+  });
+
+  it("is left alone by Clear fixed", () => {
+    expect(applyNoteEdit(withNotes, { clear: "fixed" }).CodingAgents).toEqual({ "1x1": "Sparkline.", [key]: accepted });
+    expect(applyNoteEdit({ A: { [key]: accepted } }, { clear: "fixed" })).toEqual({ A: { [key]: accepted } });
+  });
+
+  it("travels with an import: added, then the same, then replaced when its reason changes", () => {
+    const added = importEdits(file, withNotes);
+    expect(added).toMatchObject({ added: 1, replaced: 0, same: 3 });
+    expect(added.edits.reduce(applyNoteEdit, file)).toEqual(withNotes);
+    expect(importEdits(withNotes, withNotes)).toMatchObject({ added: 0, replaced: 0, same: 4 });
+    expect(importEdits(withNotes, { CodingAgents: { [key]: { ...accepted, text: "Other reason." } } })).toMatchObject({ added: 0, replaced: 1, same: 0 });
+    expect(importEdits(withNotes, { CodingAgents: { [key]: { ...accepted, text: " Fine here. " } } })).toMatchObject({ same: 1 });
+  });
+
+  it("is no problem for an old file: today's shape still loads", () => {
+    expect(notesProblems({ CodingAgents: { "1x1": "Sparkline.", "2x1": { text: "Beside the count.", status: "fixed" }, "view:gauge": { text: "Clips.", at: "MyDefault 1920x550 p1 · 475x87 px" } } })).toEqual([]);
   });
 });
