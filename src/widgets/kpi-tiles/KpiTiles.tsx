@@ -74,6 +74,7 @@ function Tiles(p: KpiTilesProps) {
     <Widget
       {...shell(p)}
       showHeader={false}
+      namesItself
       studio={{ label: first.l, value: first.v, unit: first.u, hist: firstHist, min: 0, rows: keys.map((key) => ({ n: ALL[key].l, v: `${ALL[key].text ?? fmt(ALL[key].v, ALL[key].d ?? 0)} ${ALL[key].u}`, pct: ALL[key].max ? ALL[key].v : undefined })) }}
       compact={(box) => (box.shape === "tile" ? { label: first.l, value: first.v, unit: first.u, hist: firstHist, min: 0 } : undefined)}
     >

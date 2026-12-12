@@ -98,6 +98,7 @@ export default function Vitals(p: VitalsProps) {
     <Widget
       {...shell(p)}
       showHeader={false}
+      namesItself
       studio={{ label: "Vitals", value: all.cpu.v, unit: "%", sub: "CPU", hist: H.cpu, min: 0, max: 100, rows: keys.map((k) => ({ n: all[k].label, v: `${all[k].text ?? fmt(all[k].v, 0)} ${all[k].unit}`, pct: all[k].max ? all[k].v : undefined })) }}
       compact={(box) => (box.shape === "tile" ? { label: "CPU · GPU", value: all.cpu.v, unit: "%", sub: `GPU ${fmt(all.gpu.v, 0)}% · RAM ${fmt(all.ram.v, 0)}%`, hist: H.cpu, min: 0, max: 100, icon: "vital_signs" } : undefined)}
     >

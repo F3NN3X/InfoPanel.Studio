@@ -101,7 +101,7 @@ describe("PriorityRow", () => {
     expect(shownKeys(container)).toEqual(["a"]);
   });
 
-  it("re-measures when a ResizeObserver reports, and watches both the row and the copy", () => {
+  it("re-measures when a ResizeObserver reports, and watches the row and each item of the copy", () => {
     stubObserver();
     let rowW = 200;
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => rowW);
@@ -110,7 +110,7 @@ describe("PriorityRow", () => {
     });
     const { container } = render(<PriorityRow items={[item("cpu", 50, 1), item("gpu", 50, 2)]} gap={4} />);
     expect(shownKeys(container)).toEqual(["cpu", "gpu"]);
-    expect(observers.at(-1)!.observed).toEqual([container.firstElementChild, container.querySelector("[data-qa-measure]")]);
+    expect(observers.at(-1)!.observed).toEqual([container.firstElementChild, ...container.querySelector("[data-qa-measure]")!.children]);
     rowW = 60;
     act(() => observers.at(-1)!.cb());
     expect(shownKeys(container)).toEqual(["gpu"]);

@@ -84,6 +84,7 @@ export default function OsdStrip(p: OsdStripProps) {
     <Widget
       {...shell(p)}
       showHeader={false}
+      namesItself
       compact={(box) =>
         box.shape === "strip" ? undefined : { label: "FPS", value: idle ? "—" : fps, sub: idle ? idleText : fpsSubLine(low, ft), idle: idle ? idleText : undefined, kind: "value", icon: idle ? "sports_esports" : "videogame_asset", t: drop(fps) === DROP_CRIT ? "crit" : drop(fps) ? "warn" : "ok" }
       }

@@ -77,6 +77,8 @@ export interface WidgetProps {
   design?: DesignSizeSpec | null;
   /** For a widget whose text sits in fixed-size controls (buttons, tiles, meters): a roomy box does not grow its type. */
   fixedType?: boolean;
+  /** For a widget with no summary view whose one-line layout in a low strip names itself (a label, or self-evident labels): the tui title is not drawn there. */
+  namesItself?: boolean;
 }
 
 type ShellInput = Partial<ShellProps> & { look?: ModuleSettings; iconOverride?: string };
@@ -119,7 +121,7 @@ export function Widget(props: WidgetProps) {
   return <WidgetCard key={framesOutside(props.slots?.decor?.frame) ? "out" : "in"} {...props} />;
 }
 
-function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, showHeader = true, right, className = "", style, children, bleed, compact, compactView, skin = "default", graph, meter, variant, studio, look, t3, slots, packId, backdrop, design = DESIGN_SIZE, fixedType }: WidgetProps) {
+function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, showHeader = true, right, className = "", style, children, bleed, compact, compactView, skin = "default", graph, meter, variant, studio, look, t3, slots, packId, backdrop, design = DESIGN_SIZE, fixedType, namesItself }: WidgetProps) {
   const chrome = useMemo(() => (look ? chromeOf(look) : undefined), [look]);
   // A zone past the design size zooms the content with it, and Size % on top; the tier and shape are taken from the zoomed size.
   const [ref, box, zoom] = useBox(forcedTier(look, size), (w, h) => zoomFor({ w, h }, design ?? undefined, chrome));
@@ -164,9 +166,9 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
   const form = isStudio ? null : summaryShape(compactView, box.shape, box.w, box.h);
   const cRaw = form ? (typeof compact === "function" ? compact({ ...box, shape: form }) : compact) : undefined;
   const cTitled = cRaw && untitled(withUserLook(cRaw, user), titled);
-  // In a low strip a tui title (box-legend or plain tui) is not drawn (`SkinHeader`) when the summary view draws its label in its place:
+  // In a low strip a tui title (box-legend or plain tui) is not drawn (`SkinHeader`) when the summary view draws its label in its place (or the widget's own one-line layout names itself):
   // the card's accessible name keeps the title. A card with no summary view keeps its title.
-  const lowLegend = (sk.header === "box-legend" || sk.header === "tui") && !!sk.boxed && lowStrip(box.h) && !!cTitled?.label;
+  const lowLegend = (sk.header === "box-legend" || sk.header === "tui") && !!sk.boxed && lowStrip(box.h) && (!!cTitled?.label || !!namesItself);
   // tui frames the title on the border even over a summary view, so the summary's own copy of it would repeat it; the other skins draw no header over a summary.
   const framed = !!sk.boxed && showHeader && titled && !!heading && !lowLegend;
   const cObj = cTitled && framed && cTitled.label === heading ? { ...cTitled, label: "" } : cTitled;

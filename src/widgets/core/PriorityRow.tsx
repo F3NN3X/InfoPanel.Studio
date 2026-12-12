@@ -26,6 +26,7 @@ export function PriorityRow({ items, gap = 8, className = "" }: { items: readonl
   const rowRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const [rowW, setRowW] = useState(0);
+  const keys = items.map((it) => it.key).join("\0");
   const [widths, setWidths] = useState<number[]>([]);
   const read = useCallback(() => {
     const row = rowRef.current;
@@ -39,14 +40,14 @@ export function PriorityRow({ items, gap = 8, className = "" }: { items: readonl
       setWidths((s) => (sameWidths(s, next) ? s : next));
     }
   }, []);
-  // after every render (an item's text changed), and when either box resizes
+  // after every render (an item's text changed), and when the row or an item resizes (the copy is clipped to the row, so its own box does not follow its items)
   useLayoutEffect(read);
   useLayoutEffect(() => {
     const ro = new ResizeObserver(read);
     if (rowRef.current) ro.observe(rowRef.current);
-    if (measureRef.current) ro.observe(measureRef.current);
+    for (const c of measureRef.current?.children ?? []) ro.observe(c);
     return () => ro.disconnect();
-  }, [read]);
+  }, [read, keys]);
   const measured = widths.length === items.length;
   const kept = measured ? fitPriority(widths, rowW, gap, items) : items.map(() => true);
   const name = droppedLabel(
@@ -59,14 +60,14 @@ export function PriorityRow({ items, gap = 8, className = "" }: { items: readonl
   const used = measured ? widths.reduce((s, w, i) => (kept[i] ? s + w : s), 0) + gap * (shown.length - 1) : 0;
   const over = rowW > 0 && used > rowW;
   return (
-    <div ref={rowRef} title={name} className={`relative flex min-w-0 items-center overflow-hidden whitespace-nowrap ${className}`} style={{ columnGap: gap }}>
+    <div ref={rowRef} title={name} className={`relative flex min-w-0 items-center overflow-x-clip whitespace-nowrap ${className}`} style={{ columnGap: gap }}>
       {shown.map((it) => (
         <span key={it.key} className={over ? "min-w-0 truncate" : "shrink-0"}>
           {it.node}
         </span>
       ))}
       {dropped.length > 0 && <span className="sr-only">not shown: {dropped.join(", ")}</span>}
-      <div ref={measureRef} aria-hidden data-qa-measure="" className="pointer-events-none invisible absolute left-0 top-0 flex whitespace-nowrap" style={{ columnGap: gap }}>
+      <div ref={measureRef} aria-hidden data-qa-measure="" className="pointer-events-none invisible absolute left-0 top-0 flex w-full overflow-clip whitespace-nowrap" style={{ columnGap: gap }}>
         {items.map((it) => (
           <span key={it.key} className="shrink-0">
             {it.node}

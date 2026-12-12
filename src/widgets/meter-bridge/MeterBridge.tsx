@@ -134,6 +134,7 @@ export default function MeterBridge(p: MeterBridgeProps) {
       {...shell(p)}
       title={p.title ?? "Levels"}
       icon="graphic_eq"
+      namesItself
       studio={{ label: "Levels", live: anyLive, meters: ch.map((c) => ({ n: c.name, v: pos(Math.max(c.l, c.r)) })), value: fmtDb(Math.max(...ch.map((c) => Math.max(c.l, c.r)))), unit: "dB" }}
       right={
         <span className="flex items-center gap-1.5 text-[color:var(--w-fg)]">
