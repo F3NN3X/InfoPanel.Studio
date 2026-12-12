@@ -4,10 +4,12 @@
 // specs: `--repeat-each 3` on half the cores up to 4, a quarter above that: the whole-page measure specs starve when 4 workers share 4 vCPUs.
 //   node tools/ci/flake-gate.mjs --unit [files...]    node tools/ci/flake-gate.mjs --e2e [files...]
 // Without files, the test files changed since the merge base (as `verify` computes them). Quarantined files are exempt.
-// Off CI, a file that passed every repeat is proven until its content changes (.cache/verify/flake-proven.json): the gate
-// asks whether the test is stable, and repeating an unchanged file on every verify answers nothing new. CI always repeats.
+// Off CI, a file that passed every repeat is proven until its content changes: the gate asks whether the test is stable,
+// and repeating an unchanged file on every verify answers nothing new. CI always repeats. The record lives in the git
+// common dir, so every worktree of a clone shares it: a fresh worktree doesn't re-prove what another one already proved.
+// The old per-tree .cache/verify/flake-proven.json is still read.
 // Node built-ins only.
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -18,7 +20,17 @@ import { matchesAny } from "../verify/map.mjs";
 import { quarantinedFiles } from "./quarantine.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const PROVEN_FILE = path.join(ROOT, ".cache", "verify", "flake-proven.json");
+const LEGACY_PROVEN_FILE = path.join(ROOT, ".cache", "verify", "flake-proven.json");
+
+/** The proven record for the clone `root` belongs to: in its git common dir, shared by its worktrees. */
+export function provenFile(root, gitCommonDir = () => execFileSync("git", ["rev-parse", "--git-common-dir"], { cwd: root, encoding: "utf8" }).trim()) {
+  try {
+    return path.join(path.resolve(root, gitCommonDir()), "infopanel-flake-proven.json");
+  } catch {
+    return LEGACY_PROVEN_FILE;
+  }
+}
+const PROVEN_FILE = provenFile(ROOT);
 
 export const UNIT_RUNS = 10;
 export const E2E_REPEATS = 3;
@@ -44,13 +56,14 @@ export function classify(files) {
 /** The files still to prove: those whose content hash is not the one that last passed every repeat. */
 export const unproven = (files, proven, hashes) => files.filter((file) => proven[file] !== hashes[file]);
 
-function readProven() {
+function readJson(file) {
   try {
-    return JSON.parse(fs.readFileSync(PROVEN_FILE, "utf8"));
+    return JSON.parse(fs.readFileSync(file, "utf8"));
   } catch {
     return {};
   }
 }
+const readProven = () => ({ ...readJson(LEGACY_PROVEN_FILE), ...readJson(PROVEN_FILE) });
 
 /** The Playwright command for one project's specs. */
 export const playwrightCommand = (project, files, workers = gateWorkers(os.availableParallelism())) =>

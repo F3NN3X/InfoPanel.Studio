@@ -73,6 +73,14 @@ windows = { version = "0.62", features = ["Win32_System_Com", "Win32_UI_Shell"] 
 [dev-dependencies]
 socket2 = { workspace = true }
 
+# Debug builds keep line tables (backtraces, panic locations) but drop full debug info, and dependencies none: less to
+# compile and link in every fresh worktree. A debugger session that needs variables can set CARGO_PROFILE_DEV_DEBUG=2.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 codegen-units = 1
 lto = true
