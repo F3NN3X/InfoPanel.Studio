@@ -219,7 +219,7 @@ export default function AudioMeter(p: AudioMeterProps) {
         const portrait = outerW > 0 && outerH >= 200 && outerH > outerW * 1.4;
         const rows = st === "led" || st === "bar" || st === "solid";
         return (
-          <div className="flex h-full flex-col justify-center gap-2">
+          <div data-part="body" className="flex h-full flex-col justify-center gap-2">
             {big && rows && showDetails && <Metric label="Peak" value={one.peak} d={1} unit="dB" px={56} className="mb-2" />}
             {st === "vu" ? (
               <div className="flex min-h-0 flex-1 gap-2">

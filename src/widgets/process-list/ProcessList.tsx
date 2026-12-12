@@ -57,7 +57,7 @@ export default function ProcessList(p: ProcessListProps) {
         const n = p.rows ?? useFitRows(room, ROW_H, ROW_GAP);
         const rowH = fillRows(room, Math.min(n, list.length), ROW_H, ROW_GAP, roomy(w, h)).rowH;
         return (
-          <div className="flex h-full flex-col gap-3">
+          <div data-part="body" className="flex h-full flex-col gap-3">
             {size !== "sm" && (
               <div className="grid grid-cols-4 gap-3">
                 <Stat label="Processes" value={fmt(num(k("process-count")))} />

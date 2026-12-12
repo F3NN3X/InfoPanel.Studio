@@ -419,7 +419,7 @@ function SystemPanel(p: SystemOverviewProps) {
           roomy = h <= 0 || cellH >= 40;
         const rpx = Math.round(Math.max(40, Math.min(level === "min" ? cellH - 8 : 86, cellH * 0.42, cellW * 0.34)));
         return (
-          <div className="grid h-full" style={{ "--sys-base": "var(--w-accent)", gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))`, gridTemplateRows: `repeat(${rowsN}, minmax(0,1fr))`, columnGap: 18, rowGap: 14 } as CSSProperties}>
+          <div data-part="body" className="grid h-full" style={{ "--sys-base": "var(--w-accent)", gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))`, gridTemplateRows: `repeat(${rowsN}, minmax(0,1fr))`, columnGap: 18, rowGap: 14 } as CSSProperties}>
             {keys.map((k) => {
               const s = ALL[k],
                 t = toneOf(k),

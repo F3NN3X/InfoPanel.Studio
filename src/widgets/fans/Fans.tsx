@@ -41,7 +41,7 @@ export default function Fans(p: FansProps) {
         const tileRows = fitRows(h, 80, 8);
         if (h < 80 || (cols < 2 && fans.length > 1 && tileRows < fans.length))
           return (
-            <ul className="flex h-full flex-col justify-center gap-1">
+            <ul data-part="list" className="flex h-full flex-col justify-center gap-1">
               {fans.slice(0, fitRows(h, 22, 4)).map((f) => (
                 <li key={f.id} className="flex min-w-0 items-center gap-2 text-sm">
                   <Icon name="mode_fan" className={`shrink-0 text-base ${f.rpm > 0 ? "text-[color:var(--w-accent)]" : "text-[color:var(--w-faint)]"}`} />

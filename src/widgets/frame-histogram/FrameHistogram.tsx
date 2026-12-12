@@ -94,7 +94,7 @@ export default function FrameHistogram(p: FrameHistogramProps) {
             {h > 140 && <p className="m-0 max-w-[34ch] text-body text-[color:var(--w-muted)]">{reader.ambiguous ? FPS_PICK_DETAIL : "Frame times collect here when a game starts."}</p>}
           </EmptyBox>
         ) : h < 106 ? (
-          <div className="flex h-full min-w-0 items-center gap-4">
+          <div data-part="body" className="flex h-full min-w-0 items-center gap-4">
             <PriorityRow share={0.5} gap={16} items={stats.slice(0, 2).map((st, i) => ({ key: st[0], label: `${st[0]} ${st[1]} ${st[2]}`.trim(), priority: 2 - i, alert: i === 0, node: cell(st, lowStrip(outerH)) }))} />
             <div className="relative h-full max-h-14 min-w-0 flex-1">{chart}</div>
           </div>

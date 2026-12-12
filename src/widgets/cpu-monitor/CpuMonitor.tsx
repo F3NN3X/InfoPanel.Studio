@@ -105,7 +105,7 @@ export default function CpuMonitor(p: CpuMonitorProps) {
             </div>
           </div>
         ) : (
-          <div className="flex h-full flex-col gap-3">
+          <div data-part="body" className="flex h-full flex-col gap-3">
             <div className="flex items-end gap-5 [[data-wp-roomy]_&]:flex-col [[data-wp-roomy]_&]:items-start [[data-wp-roomy]_&]:gap-3">
               <Metric ipKey={totalKey} value={total} unit="%" scale={size === "lg" ? "xl" : "lg"} sub="Total load" t={tone(total, warn, crit)} />
               <div className="grid flex-1 grid-cols-3 gap-3 [[data-wp-roomy]_&]:w-full [[data-wp-roomy]_&]:flex-none">

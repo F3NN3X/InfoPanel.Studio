@@ -118,7 +118,7 @@ export default function RadialClockStack(p: RadialClockStackProps) {
         // the time sits in the hole: about 36% of the side across
         const timePx = Math.max(10, Math.min(ringSide * 0.14, (ringSide * 0.36) / (time.length * 0.55)));
         return (
-          <div className="flex h-full min-w-0 items-center justify-center gap-4">
+          <div data-part="body" className="flex h-full min-w-0 items-center justify-center gap-4">
             <RingStack rings={rows.map((r) => ({ v: r.v, color: r.color }))} thickness={thickness} gap={step * 0.4} className="shrink-0" style={{ width: ringSide, height: ringSide }}>
               <Num className="whitespace-nowrap leading-none" weight={600} style={{ fontSize: timePx }}>
                 {time}

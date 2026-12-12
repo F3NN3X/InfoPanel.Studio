@@ -373,7 +373,7 @@ export default function DeviceBatteries(p: DeviceBatteriesProps) {
           </div>
         );
         return tall ? (
-          <div className="flex h-full min-h-0 flex-col gap-3">
+          <div data-part="body" className="flex h-full min-h-0 flex-col gap-3">
             {head}
             <div className="flex min-h-0 flex-1 flex-col justify-center gap-2.5 overflow-hidden">{shown.map((d, i) => row(d, view === "lowest" ? i === 0 && big : big))}</div>
           </div>

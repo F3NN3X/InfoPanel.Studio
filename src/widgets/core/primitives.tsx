@@ -1112,7 +1112,7 @@ export function useEmptyMark(): { "data-wp-empty"?: "" } {
 /** A `div` that holds an empty state of a widget's own layout, marked as `Empty` marks itself (`useEmptyMark`). */
 export function EmptyBox({ className, children }: { className?: string; children?: ReactNode }) {
   return (
-    <div {...useEmptyMark()} className={className}>
+    <div data-part="empty" {...useEmptyMark()} className={className}>
       {children}
     </div>
   );
@@ -1121,7 +1121,7 @@ export function EmptyBox({ className, children }: { className?: string; children
 export function Empty({ icon = "sensors_off", label = "No data", hint, large }: { icon?: string; label?: ReactNode; /** The action line under the label. */ hint?: ReactNode; /** The 28px icon and 13px label of a widget whose whole body is the empty state. */ large?: boolean }) {
   const mark = useContext(MarkEmptyCtx);
   return (
-    <div data-wp-empty={mark ? "" : undefined} className="flex h-full flex-col items-center justify-center gap-1 text-center text-[color:var(--w-faint)]">
+    <div data-part="empty" data-wp-empty={mark ? "" : undefined} className="flex h-full flex-col items-center justify-center gap-1 text-center text-[color:var(--w-faint)]">
       <Icon name={icon} className={large ? "text-[28px]" : "text-xl"} />
       <span className={large ? "text-body" : "text-xs"}>{label}</span>
       {hint && <span className="text-micro">{hint}</span>}

@@ -72,7 +72,7 @@ function FriendsList(p: SteamFriendsProps) {
         // A roomy box keeps the table's rows and shares the spare height between them and the header.
         const rowH = table ? (fillRows(body, shown.length + 1, 22, 0, roomy(w0, h)).rowH ?? 22) : 22;
         return (
-          <div className="flex h-full min-h-0 flex-col gap-3">
+          <div data-part="body" className="flex h-full min-h-0 flex-col gap-3">
             {p.showCounts && <div className="shrink-0 truncate text-caption leading-4 text-[color:var(--w-muted)]">{counts}</div>}
             {table ? (
               <FriendTable friends={shown} colorOf={colorOf} showTime={showTime} w={w} rowH={rowH} ip={tag(steamKey(d, "SteamAPI-Social.friends-activity"), { kind: "table", rows: shown.length })} />

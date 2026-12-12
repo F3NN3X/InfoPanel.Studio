@@ -110,7 +110,7 @@ function TimeRail(p: DayPlannerProps) {
         const axisTicks = marks.map((m) => ({ at: m.fraction * 100, label: m.hour === 0 && m.day >= 1 ? dayName(m.at) : hourLabel(m.hour, h12) }));
         const frac = (at: number) => (at - win.start) / (win.end - win.start);
         return (
-          <div className="flex h-full min-h-0 min-w-0 flex-col gap-1">
+          <div data-part="body" className="flex h-full min-h-0 min-w-0 flex-col gap-1">
             {allDay.length > 0 && <div className="truncate text-micro leading-5 text-[color:var(--w-muted)]">All day · {allDay.join(", ")}</div>}
             {hints.length > 0 && h >= 90 && <div className="line-clamp-2 text-micro leading-3.5 text-[color:var(--w-faint)]">{hints.join(" ")}</div>}
             {weather.band && h >= 100 && (

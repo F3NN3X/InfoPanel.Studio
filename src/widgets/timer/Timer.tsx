@@ -130,7 +130,7 @@ export default function Timer(p: TimerProps) {
               {chips}
             </div>
           ) : (
-            <div className="flex h-full flex-col justify-center">{chips}</div>
+            <div data-part="body" className="flex h-full flex-col justify-center">{chips}</div>
           );
         }
         const tiny = size === "xs" || h < 70;

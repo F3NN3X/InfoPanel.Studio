@@ -58,7 +58,7 @@ export function FittedVectorGauge({ gauge, p, id, width, height, label }: { gaug
   // under a pack Look the text takes the card's face; under Classic the system's, as the InfoPanel export draws it
   const font = useSkin().packLook ? "inherit" : undefined;
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center overflow-hidden">
+    <div data-part="body" className="flex h-full w-full flex-col items-center justify-center overflow-hidden">
       <VectorGaugeSvg gauge={gauge} p={p} id={id} width={Math.floor(gauge.width * k)} height={Math.floor(gauge.height * k)} font={font} style={CARD_SCOPE} />
       {named && <span ref={labelRef} className="mt-1.5 max-w-full shrink-0 truncate px-4 text-center text-micro text-[color:var(--w-muted)]">{label}</span>}
     </div>
@@ -78,7 +78,7 @@ function LookRing({ g, v, width, height, label }: { g: VectorGauge; v: number; w
   const known = Number.isFinite(v);
   const t = !known ? "ok" : g.fill.crit !== undefined && v >= g.fill.crit ? "crit" : g.fill.warn !== undefined && v >= g.fill.warn ? "warn" : "ok";
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center overflow-hidden">
+    <div data-part="body" className="flex h-full w-full flex-col items-center justify-center overflow-hidden">
       <div style={{ width: side, height: side }}>
         <Ring value={known ? Math.min(max, Math.max(min, v)) - min : 0} max={max - min} t={t} className="h-full w-full">
           {/* the reading with one decimal at least, so the Look's smaller decimals show */}

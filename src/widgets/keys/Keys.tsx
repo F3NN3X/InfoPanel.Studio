@@ -207,7 +207,7 @@ export default function Keys(p: KeysProps) {
         const { cols, rows } = keyGrid(level.length, w, h, p.columns);
         const side = keySide(w, h, cols, rows, GAP);
         return (
-          <div role="group" aria-label={folder ? folder.name : (p.title ?? "Keys")} className="grid h-full w-full" style={{ gap: GAP, gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
+          <div data-part="body" role="group" aria-label={folder ? folder.name : (p.title ?? "Keys")} className="grid h-full w-full" style={{ gap: GAP, gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
             {level.map((k) => (
               <Key key={k.id} k={k} side={side} row={lowStrip(outerH)} corner={corner} on={keyOn(k, toggles ? audioState : EMPTY_AUDIO, obsMuted)} gestures={k === MORE ? { tap: () => setStart(win.next) } : gestures(k)} />
             ))}

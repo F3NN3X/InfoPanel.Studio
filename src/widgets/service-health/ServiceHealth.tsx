@@ -77,7 +77,7 @@ export default function ServiceHealth(p: ServiceHealthProps) {
             ))}
           </div>
         ) : (
-          <ul className={`grid h-full gap-x-4 gap-y-2 ${fill.spread ? "content-evenly" : "content-start"}`} style={{ gridTemplateColumns: cols === 2 ? "repeat(2, minmax(0,1fr))" : "minmax(0,1fr)" }}>
+          <ul data-part="list" className={`grid h-full gap-x-4 gap-y-2 ${fill.spread ? "content-evenly" : "content-start"}`} style={{ gridTemplateColumns: cols === 2 ? "repeat(2, minmax(0,1fr))" : "minmax(0,1fr)" }}>
             {list.slice(0, shown).map((x) => (
               <MotionRow as="li" rowKey={x.label} key={x.label} className="flex min-w-0 items-center gap-2 text-caption leading-[1.333]" style={{ minHeight: fill.rowH }}>
                 <Dot ok={x.ok} className={!x.ok && x.idle ? "!bg-w-warn" : ""} />

@@ -85,7 +85,7 @@ export default function BottleneckLens(p: BottleneckLensProps) {
           { text: !idle ? (thermalThrottle ? "Thermal throttle" : powerThrottle ? "Power throttle" : "No throttle") : null, priority: 3, throttle: !!(thermalThrottle || powerThrottle) },
         ].flatMap((s) => (s.text ? [{ key: s.text, label: s.text, priority: s.priority, alert: s.throttle, node: <span>{s.text}</span> }] : []));
         return (
-          <div className={`flex h-full min-w-0 flex-col gap-1.5 ${room ? "justify-start" : "justify-center"}`}>
+          <div data-part="body" className={`flex h-full min-w-0 flex-col gap-1.5 ${room ? "justify-start" : "justify-center"}`}>
             {/* a wide strip, or one short grid row (a 42 px row), keeps the verdict and the reason on one line */}
             <div className={`flex min-w-0 ${strip && (w > 380 || lowStrip(outerH)) ? "items-baseline gap-4" : "flex-col gap-1"}`}>
               <b className="whitespace-nowrap font-semibold leading-none" style={{ fontSize: size, color: idle ? "var(--w-muted)" : color }}>

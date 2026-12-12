@@ -102,7 +102,7 @@ export default function VolumeMixer(p: VolumeMixerProps) {
           n = useFitRows(h - (placed ? 6 : 0), size === "lg" ? 34 : 30, g);
         const rowFill = fillRows(h, Math.min(list.length, n), 34, g, roomy(w, h) && !placed);
         return (
-          <ul className={`flex h-full flex-col gap-2.5 overflow-hidden ${rowFill.spread ? "justify-evenly" : ""}`}>
+          <ul data-part="list" className={`flex h-full flex-col gap-2.5 overflow-hidden ${rowFill.spread ? "justify-evenly" : ""}`}>
             {list.slice(0, n).map((c) => (
               <ChannelRow
                 key={c.id}

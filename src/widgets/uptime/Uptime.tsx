@@ -61,7 +61,7 @@ export default function Uptime(p: UptimeProps) {
           </div>
         ) : (
           // the look's gap is the space between two numbers, split around the colon
-          <div className="flex h-full items-center justify-between gap-2" style={{ columnGap: bodyGap(p.look, 16, w) / 2 }}>
+          <div data-part="body" className="flex h-full items-center justify-between gap-2" style={{ columnGap: bodyGap(p.look, 16, w) / 2 }}>
             {shown.map(([u, v, l, entry], i) => (
               <Fragment key={u}>
                 {i > 0 && <span className="pb-4 text-2xl font-light text-[color:var(--w-faint)]">:</span>}

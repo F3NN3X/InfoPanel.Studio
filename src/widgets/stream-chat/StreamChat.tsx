@@ -81,7 +81,7 @@ export default function StreamChat(p: StreamChatProps) {
       {({ size }) => {
         const fs = p.textSize === "lg" ? 15.5 : p.textSize === "sm" ? 12 : size === "lg" ? 14.5 : 13;
         return (
-          <div className="flex h-full min-h-0 flex-col gap-2">
+          <div data-part="body" className="flex h-full min-h-0 flex-col gap-2">
             {!msgs.length ? (
               <div className="min-h-0 flex-1">
                 <Empty icon="forum" label={signedIn ? "No messages yet" : `Sign in to ${source === "youtube" ? "YouTube" : "Twitch"} in Settings › Connections`} />

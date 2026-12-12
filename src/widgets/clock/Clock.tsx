@@ -208,7 +208,7 @@ export default function Clock(p: ClockProps) {
             ]}
           />
         ) : (
-          <div className={`flex h-full flex-col justify-center ${big ? "items-center" : ""}`}>
+          <div data-part="body" className={`flex h-full flex-col justify-center ${big ? "items-center" : ""}`}>
             <div className="flex items-baseline gap-[0.06em] leading-none" style={{ fontSize: px }}>
               <Num ip={tag("time", { kind: "clock", format: h12 ? "hh:mm" : "HH:mm" })} className="font-semibold tracking-tight">
                 {pad(hh)}

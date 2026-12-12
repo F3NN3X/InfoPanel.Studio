@@ -68,7 +68,7 @@ export default function Departures(p: DeparturesProps) {
         const big = roomy(outerW, outerH);
         const { rowH } = fillRows(h - (showStatus ? 28 : 0), Math.min(n, rows.length), 46, 0, big);
         return (
-          <div className="flex h-full min-h-0 flex-col">
+          <div data-part="body" className="flex h-full min-h-0 flex-col">
             {rows.length > 0 ? (
               <FitList className="min-h-0 flex-1 divide-y divide-[color:var(--w-track)] overflow-hidden">
                 {rows.slice(0, n).map((r) => (

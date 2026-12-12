@@ -89,7 +89,7 @@ function StandardNetwork(p: NetworkThroughputProps) {
             {rate("up", up, p.rateUnit, "text-base", ulColor, !!p.uploadColor, undefined, rateTag("upload_speed", up))}
           </div>
         ) : (
-          <div className={`flex h-full flex-col gap-2 ${chart ? "" : "justify-center gap-4"}`}>
+          <div data-part="body" className={`flex h-full flex-col gap-2 ${chart ? "" : "justify-center gap-4"}`}>
             <div className={`flex gap-x-8 gap-y-1 ${big ? "flex-col" : "flex-wrap"}`}>
               {rate("down", dn, p.rateUnit, `${size === "lg" ? "text-3xl" : "text-xl"} ${bigFig}`, dlColor, !!p.downloadColor, "Download", rateTag("download_speed", dn))}
               {rate("up", up, p.rateUnit, `${size === "lg" ? "text-3xl" : "text-xl"} ${bigFig}`, ulColor, !!p.uploadColor, "Upload", rateTag("upload_speed", up))}

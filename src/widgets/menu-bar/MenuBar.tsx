@@ -101,7 +101,7 @@ export default function MenuBar(p: MenuBarProps) {
         const first = keys.slice(0, n);
         const visible = open && keys.includes(open) && !first.includes(open) ? [...first.slice(0, n - 1), open] : first;
         return (
-          <div className="flex h-full flex-col gap-2.5">
+          <div data-part="body" className="flex h-full flex-col gap-2.5">
             <div className={`flex shrink-0 flex-wrap gap-0.5 rounded-lg border border-[color:var(--w-track)] bg-[color:var(--w-track)] ${low ? "h-full p-0.5" : "p-1"}`}>
               {visible.map((key) => {
                 const m = ALL[key],

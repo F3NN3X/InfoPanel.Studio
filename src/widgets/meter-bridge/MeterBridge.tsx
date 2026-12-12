@@ -156,7 +156,7 @@ export default function MeterBridge(p: MeterBridgeProps) {
           // one short grid row (a 42 px row) sets the name and the volume on one line
           const short = lowStrip(outerH);
           return (
-            <ul className="flex h-full flex-col justify-center gap-2 overflow-hidden">
+            <ul data-part="list" className="flex h-full flex-col justify-center gap-2 overflow-hidden">
               {ch.slice(0, n).map((c) => (
                 <li key={c.id} className="grid items-center gap-x-3" style={{ gridTemplateColumns: `${short ? `fit-content(${w > 340 ? 140 : narrow ? 60 : 100}px)` : `${w > 340 ? 88 : narrow ? 36 : 60}px`} minmax(0,1fr)${details ? ` ${w > 300 ? 72 : 40}px` : ""}` }} title={c.full}>
                   <div className={`flex min-w-0 ${short ? "items-baseline gap-1.5" : "flex-col"} leading-tight`}>

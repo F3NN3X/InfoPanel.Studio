@@ -38,7 +38,7 @@ export default function SteamNews(p: SteamNewsProps) {
           h = big && items.length ? boxH - SUMMARY_H : boxH;
         const games = new Set(items.map((n) => n.game).filter(Boolean)).size;
         const list = (
-          <ul className={`flex ${big && items.length ? "min-h-0 flex-1" : "h-full"} flex-col gap-3 overflow-hidden`}>
+          <ul data-part="list" className={`flex ${big && items.length ? "min-h-0 flex-1" : "h-full"} flex-col gap-3 overflow-hidden`}>
             {items.slice(0, useFitRows(h, 18 + 22 * lines, 12)).map((n, i) => (
               <MotionRow as="li" rowKey={`${n.game ?? ""} ${n.title ?? ""}`} key={i} className="flex min-w-0 gap-3">
                 <span className="mt-1 h-auto w-0.5 shrink-0 rounded-full" style={{ background: i === 0 ? "var(--w-accent)" : "var(--w-track)" }} />

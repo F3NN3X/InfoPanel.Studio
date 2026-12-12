@@ -114,7 +114,7 @@ function Tiles(p: KpiTilesProps) {
           );
         }
         return (
-          <div className="grid h-full gap-x-5 gap-y-3" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))`, gridAutoRows: "minmax(0,1fr)" }}>
+          <div data-part="body" className="grid h-full gap-x-5 gap-y-3" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))`, gridAutoRows: "minmax(0,1fr)" }}>
             {shown.map((key) => {
               const m = ALL[key],
                 hist = H[key],

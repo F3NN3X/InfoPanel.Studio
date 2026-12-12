@@ -247,7 +247,7 @@ export function CompositeView(p: CompositeProps) {
   }
 
   return (
-    <div className="relative h-full overflow-hidden" style={onBanner ? ON_ART : undefined}>
+    <div data-part="body" className="relative h-full overflow-hidden" style={onBanner ? ON_ART : undefined}>
       {onBanner ? (
         <>
           <KenBurns src={p.banner} on={p.motion} />

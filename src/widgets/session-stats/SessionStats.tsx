@@ -95,7 +95,7 @@ function Stats(p: SessionStatsProps) {
         const fit = fitRows(h - (head ? 22 : 0), rowH);
         const grid = { gridTemplateColumns: `minmax(0,1.6fr) repeat(${shown.length}, minmax(0,1fr))` };
         return (
-          <div className="flex h-full min-w-0 flex-col justify-center">
+          <div data-part="body" className="flex h-full min-w-0 flex-col justify-center">
             {head && (
               <div className="mb-1 grid gap-4 text-micro font-medium uppercase tracking-[0.06em] text-[color:var(--w-muted)]" style={grid}>
                 <span />

@@ -69,7 +69,7 @@ export default function Achievements(p: AchievementsProps) {
             )}
           </div>
         ) : (
-          <div className={`flex h-full min-w-0 items-center gap-4 ${w < 230 ? "justify-center" : ""}`}>
+          <div data-part="body" className={`flex h-full min-w-0 items-center gap-4 ${w < 230 ? "justify-center" : ""}`}>
             <div className="shrink-0" style={{ width: Math.max(40, Math.min(h, 150, w < 230 ? w : w * 0.45)) }}>
             <Ring value={pct}>
               <span className="font-semibold tabular-nums" style={RING_TEXT.value}>

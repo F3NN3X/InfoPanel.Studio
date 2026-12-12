@@ -210,7 +210,7 @@ export default function CoreHeatmap(p: CoreHeatmapProps) {
         // double-width columns so a short last row can start half a cell in and sit centred
         const lastRow = n % cols;
         return (
-          <div className="grid h-full gap-1" style={{ gridTemplateColumns: `repeat(${cols * 2}, minmax(0,1fr))`, gridAutoRows: "minmax(0,1fr)" }}>
+          <div data-part="body" className="grid h-full gap-1" style={{ gridTemplateColumns: `repeat(${cols * 2}, minmax(0,1fr))`, gridAutoRows: "minmax(0,1fr)" }}>
             {cores.map((c, idx) => {
               const v = norm(c);
               return (

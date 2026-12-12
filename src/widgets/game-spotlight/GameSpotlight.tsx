@@ -296,7 +296,7 @@ export default function GameSpotlight(p: GameSpotlightProps) {
             </div>
           );
         return (
-          <div className="relative h-full overflow-hidden" style={ON_ART}>
+          <div data-part="body" className="relative h-full overflow-hidden" style={ON_ART}>
             <KenBurns src={banner} on={motion} ip={tag(banner ? steam("SteamAPI-Profile.current_game_banner_url") : undefined, { kind: "image" })} />
             <div className="absolute inset-0" style={{ background: `linear-gradient(0deg, rgba(8,8,10,${Math.min(1, scrim + 0.35)}) 0%, rgba(8,8,10,${scrim * 0.5}) 45%, rgba(8,8,10,${scrim * 0.15}) 100%), linear-gradient(90deg, rgba(8,8,10,${scrim * 0.7}), transparent 60%)` }} />
             <div className="relative flex h-full flex-col p-4">

@@ -56,6 +56,11 @@ its nearest named part and tag (`header > span`), marked unnamed. A finding can 
 marked, and does not count toward the red dot; if its amount or edge changes it is new again. The dot is red only for an unaccepted
 issue at a checked size, amber for a theme flag or a looks kind, and a note marker for an open note.
 
+A widget names the direct children of its card body with `data-part`, from a short vocabulary (`body`, `list`, `media`, `empty`, then
+`title`, `item`, `sub`, `time`, `name`, `axis`, `legend-item` as widgets need them) that stays outside the pack slots (`card`, `num`,
+`label`, and so on): a pack may paint a slot, and a slot name on a new element would repaint it. `tests/widgets/parts.dom.test.tsx`
+holds every built-in widget to it, with a list of the ones not yet named that only shrinks.
+
 Frames are checked as they come into view, and the result is kept until the widget, size, Panel, Look or data changes.
 **Check all** (`c`) checks every listed widget in the background and shows its progress.
 
