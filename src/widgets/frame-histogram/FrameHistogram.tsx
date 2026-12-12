@@ -93,7 +93,7 @@ export default function FrameHistogram(p: FrameHistogramProps) {
           </EmptyBox>
         ) : h < 106 ? (
           <div className="flex h-full min-w-0 items-center gap-4">
-            <PriorityRow className="min-w-0 basis-2/5" gap={16} items={stats.slice(0, 2).map((st, i) => ({ key: st[0], label: `${st[0]} ${st[1]} ${st[2]}`.trim(), priority: 2 - i, node: cell(st, lowStrip(outerH)) }))} />
+            <PriorityRow className="min-w-0 basis-1/2" gap={16} items={stats.slice(0, 2).map((st, i) => ({ key: st[0], label: `${st[0]} ${st[1]} ${st[2]}`.trim(), priority: 2 - i, node: cell(st, lowStrip(outerH)) }))} />
             <div className="relative h-full max-h-14 min-w-0 flex-1">{chart}</div>
           </div>
         ) : (

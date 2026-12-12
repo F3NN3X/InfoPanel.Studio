@@ -52,7 +52,7 @@ export function FitNum({ style, ...rest }: ComponentProps<"span">) {
     }
     if (el.scrollWidth > el.clientWidth + 0.5) {
       const cur = Number.parseFloat(getComputedStyle(el).fontSize);
-      const next = Math.max(9, Math.floor(((cur * el.clientWidth) / el.scrollWidth) * 10) / 10);
+      const next = Math.max(10, Math.floor(((cur * el.clientWidth) / el.scrollWidth) * 10) / 10);
       if (next < cur) {
         seen.current = now;
         setPx(next);
@@ -146,12 +146,16 @@ export function CompactView({ c, shape, w, h, icon }: { c: Compact; shape: Shape
   // a Look's readout scale (`readout-*`) draws the value larger than it is fitted here, then fits it to the card itself
   const readout = none ? undefined : sk.readout;
   const fit = (base: number, avail: number) => ({ fontSize: Math.round(Math.max(13, Math.min(base, avail / (Math.max(2.5, textLen) * 0.62 * (sk.numWide ?? 1))))) });
-  const value = (cls: string, base?: number, avail = 0) => (
-    <FitNum data-part="num" {...c.ip} {...stateAttr(sk, c.t)} className={`${cls} ${c.blur ? "blur-xs hover:blur-0" : ""} block max-w-full overflow-x-clip whitespace-nowrap font-semibold leading-none tracking-tight tabular-nums`} style={{ ...(base ? fit(base, avail) : null), fontFamily: sk.num, fontWeight: sk.numWeight, ...(sk.numGlow || sk.numFill || sk.numChroma ? { ...(sk.numChroma && !sk.numGlow && !sk.numFill ? null : NUM_TINT), ...numGlowStyle(sk) } : null), ...(c.t && c.t !== "ok" ? { color: TONES[c.t] } : null), ...(none ? NO_VALUE : null) }}>
+  // `still`: a plain span, not the self-measuring FitNum (a priority row draws its items twice, and a measuring one would answer the other copy)
+  const value = (cls: string, base?: number, avail = 0, still = false) => {
+    const Figure = still ? "span" : FitNum;
+    return (
+    <Figure data-part="num" {...c.ip} {...stateAttr(sk, c.t)} className={`${cls} ${c.blur ? "blur-xs hover:blur-0" : ""} block max-w-full overflow-x-clip whitespace-nowrap font-semibold leading-none tracking-tight tabular-nums`} style={{ ...(base ? fit(base, avail) : null), fontFamily: sk.num, fontWeight: sk.numWeight, ...(sk.numGlow || sk.numFill || sk.numChroma ? { ...(sk.numChroma && !sk.numGlow && !sk.numFill ? null : NUM_TINT), ...numGlowStyle(sk) } : null), ...(c.t && c.t !== "ok" ? { color: TONES[c.t] } : null), ...(none ? NO_VALUE : null) }}>
       {readout ? <Readout spec={readout} value={val ?? "–"} unit={inlineUnit && <Unit>{inlineUnit}</Unit>} /> : <MotionText part="num">{val ?? "–"}</MotionText>}
       {!readout && inlineUnit && !none && <Unit>{inlineUnit}</Unit>}
-    </FitNum>
-  );
+    </Figure>
+    );
+  };
   const hasUnit = !!word && !none;
   // A wide card whose stack runs past it (a 2-row zone: the label, the value, the unit's own line and the sub line) sets the word unit
   // beside the value. Measured, so a card that fits keeps its stack, and so does a narrow one (it has no room beside the value). Measured
@@ -217,7 +221,7 @@ export function CompactView({ c, shape, w, h, icon }: { c: Compact; shape: Shape
                 gap={12}
                 items={[
                   { key: "label", label: typeof c.label === "string" ? c.label : "label", priority: 1, node: label },
-                  { key: "value", label: String(val ?? ""), priority: 3, alert: true, node: <div className="min-w-0">{value("truncate text-base")}</div> },
+                  { key: "value", label: String(val ?? ""), priority: 3, alert: true, node: <div className="min-w-0">{value("truncate text-base", undefined, 0, true)}</div> },
                   ...(!c.viz && Number.isFinite(c.pct) ? [{ key: "bar", label: `${c.pct}%`, priority: 0, node: <Bar value={c.pct!} className="h-1 w-12 shrink-0" /> }] : []),
                 ]}
               />

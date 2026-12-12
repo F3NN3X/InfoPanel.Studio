@@ -20,7 +20,7 @@ const sameWidths = (a: readonly number[], b: readonly number[]) => a.length === 
  * is dropped stays reachable: the row's `title` lists it, and a screen reader hears it once, as "not shown: …" after the kept items.
  *
  * Every item's `node` is rendered twice (shown, and in the measuring copy): it must be cheap and stateless (no effects, no live
- * subscription, no decoding text). It reads `getComputedStyle` after every render: fine for one row, worth a look if many mount. The copy is marked `data-qa-measure`, which Widget QA's probe skips.
+ * subscription, no decoding text). It reads `getComputedStyle` after every render: fine for one row, worth a look if many mount. The copy is zero-high (it is read for widths only, and clips what is taller than the row) and marked `data-qa-measure`, which Widget QA's probe skips.
  */
 export function PriorityRow({ items, gap = 8, className = "" }: { items: readonly PriorityRowItem[]; gap?: number; className?: string }) {
   const rowRef = useRef<HTMLDivElement>(null);
@@ -67,7 +67,7 @@ export function PriorityRow({ items, gap = 8, className = "" }: { items: readonl
         </span>
       ))}
       {dropped.length > 0 && <span className="sr-only">not shown: {dropped.join(", ")}</span>}
-      <div ref={measureRef} aria-hidden data-qa-measure="" className="pointer-events-none invisible absolute left-0 top-0 flex w-full overflow-clip whitespace-nowrap" style={{ columnGap: gap }}>
+      <div ref={measureRef} aria-hidden data-qa-measure="" className="pointer-events-none invisible absolute left-0 top-0 flex h-0 w-full overflow-clip whitespace-nowrap" style={{ columnGap: gap }}>
         {items.map((it) => (
           <span key={it.key} className="shrink-0">
             {it.node}

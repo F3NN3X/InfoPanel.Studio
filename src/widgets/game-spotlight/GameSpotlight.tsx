@@ -253,7 +253,7 @@ export default function GameSpotlight(p: GameSpotlightProps) {
               <KenBurns src={banner} on={motion} className="opacity-60" />
               <div data-theme-ok="scrim over the art" className="absolute inset-0 bg-black/55" />
               <Logo src={logo} name={game} size="text-sm" className="relative mx-auto max-h-[55%] max-w-full !object-center text-center" />
-              {h >= 56 && (
+              {!low && (
                 <span className="relative flex max-w-full items-center gap-1.5 text-micro text-[color:var(--w-fg)]">
                   <Dot ok />
                   <span className="truncate tabular-nums">{sessOf("current-session-time")}</span>

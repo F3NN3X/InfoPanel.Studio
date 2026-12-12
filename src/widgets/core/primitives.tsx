@@ -63,11 +63,11 @@ export function ToneCue({ t, size = "max(8px, 0.45em)", glyph = true }: { t?: To
   );
 }
 
-/** A hero number's unit, one style everywhere: 0.4em, medium, muted, a small gap. */
-export const UNIT_CLASS = "ml-[0.18em] text-[0.4em] font-medium tracking-normal text-[color:var(--w-muted)]";
+/** A hero number's unit, one style everywhere: 0.4em (7 px at least), medium, muted, a small gap. */
+export const UNIT_CLASS = "ml-[0.18em] text-[length:max(0.4em,7px)] font-medium tracking-normal text-[color:var(--w-muted)]";
 /** The unit element: `className` goes before the unit style, `small` (a stat's unit, 0.7em) after it. */
 export function Unit({ children, className, small, style }: { children?: ReactNode; className?: string; small?: boolean; style?: CSSProperties }) {
-  return <span data-part="unit" className={`${className ? `${className} ` : ""}${UNIT_CLASS}${small ? " !text-[0.7em]" : ""}`} style={style}>{children}</span>;
+  return <span data-part="unit" className={`${className ? `${className} ` : ""}${UNIT_CLASS}${small ? " !text-[length:max(0.7em,7px)]" : ""}`} style={style}>{children}</span>;
 }
 /** A unit that is a word ("games", "online"): it sits under the number as a caption, not beside it. */
 export const isWordUnit = (u: unknown): u is string => typeof u === "string" && /^[a-z]{4,}$/.test(u);

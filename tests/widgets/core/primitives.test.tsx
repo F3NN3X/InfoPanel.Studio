@@ -119,7 +119,7 @@ describe("units", () => {
     for (const u of ["%", "°C", "h", "W", "MB/s", "GHz", "min", undefined]) expect(isWordUnit(u)).toBe(false);
   });
   it("is one style: small, medium, muted", () => {
-    expect(UNIT_CLASS).toContain("text-[0.4em]");
+    expect(UNIT_CLASS).toContain("text-[length:max(0.4em,7px)]");
   });
 });
 

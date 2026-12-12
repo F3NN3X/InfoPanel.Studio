@@ -100,7 +100,7 @@ export default function FramePacing(p: FramePacingProps) {
         ) : h < 106 ? (
           // a single-row zone: the figures beside the graph, no room to stack them
           <div className="flex h-full min-w-0 items-center gap-4">
-            <PriorityRow className="min-w-0 basis-2/5" gap={16} items={stats.slice(0, 2).map((st, i) => ({ key: st[0], label: `${st[0]} ${st[1]} ${st[2]}`.trim(), priority: 2 - i, node: cell(st) }))} />
+            <PriorityRow className="min-w-0 basis-1/2" gap={16} items={stats.slice(0, 2).map((st, i) => ({ key: st[0], label: `${st[0]} ${st[1]} ${st[2]}`.trim(), priority: 2 - i, node: cell(st) }))} />
             <div className="relative h-full max-h-14 min-w-0 flex-1">
               {lines()}
               <Spark values={graph} min={0} max={top} graph="line" fill={false} curve={false} className="absolute inset-0 h-full" />
