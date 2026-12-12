@@ -24,14 +24,6 @@
     "Countdown": {
       "wasted": 3
     },
-    "CustomGauge": {
-      "tiny": 1
-    },
-    "DayPlanner": {
-      "clipped": 3,
-      "overlaps": 1,
-      "stacked": 1
-    },
     "DeviceBatteries": {
       "truncated": 1
     },

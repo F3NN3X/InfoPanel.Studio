@@ -302,13 +302,15 @@ if (args.matrix) {
   const base = splitBaseline(JSON.parse(fs.readFileSync(file, "utf8")));
   const sizes = compareFrames(base.frames, nowFrames);
   if (sizes.unrecorded.length) console.warn(`matrix: no frame count recorded for ${sizes.unrecorded.join(", ")}: re-cut to record frames`);
-  if (sizes.differ.length) {
-    console.error(`matrix: a panel's frame count is not the baseline's:\n${sizes.differ.map((r) => `  ${r.panel}: ${r.was} -> ${r.now}`).join("\n")}`);
-    process.exit(1);
-  }
+  // the counts are compared even when a frame count differs: a re-cut for the frames must not hide a count that rose with them
   const { rose, fell } = compareMatrix(base.counts, now);
   const line = (r) => `  ${r.panel}  ${r.widget}  ${r.kind}: ${r.was} -> ${r.now}`;
   if (fell.length) console.log(`matrix: ${fell.length} count(s) below the baseline (good): re-cut it with \`node tools/qa/report.mjs --vite --matrix --cut\`\n${fell.map(line).join("\n")}`);
+  if (sizes.differ.length) {
+    console.error(`matrix: a panel's frame count is not the baseline's:\n${sizes.differ.map((r) => `  ${r.panel}: ${r.was} -> ${r.now}`).join("\n")}`);
+    if (rose.length) console.error(`matrix: ${rose.length} count(s) above the baseline:\n${rose.map(line).join("\n")}`);
+    process.exit(1);
+  }
   if (rose.length) {
     console.error(`matrix: ${rose.length} count(s) above the baseline:\n${rose.map(line).join("\n")}`);
     process.exit(1);
