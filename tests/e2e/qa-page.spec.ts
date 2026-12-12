@@ -80,6 +80,8 @@ test("Check all on a search checks the listed widgets, and each one's own findin
   await copyAll.click();
   await expect(page.locator("[data-qa2-copy]")).toHaveText("Copied");
   const text = await page.evaluate(() => navigator.clipboard.readText());
+  // nothing held: Everything is still offered, and copies no finding
+  if (!held.length) return void expect(text.match(/^- /gm)).toBeNull();
   const widgets = new Set((await page.evaluate(() => window.__qa2!.findings({ detail: true }))).map((f) => f.widget));
   for (const w of widgets) expect(text).toContain(`## ${w} · `);
   expect(text.match(/^- /gm)).toHaveLength(held.length);
