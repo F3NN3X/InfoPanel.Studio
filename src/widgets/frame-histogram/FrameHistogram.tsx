@@ -1,4 +1,5 @@
 import { Widget, lowStrip, shell, fmt, frameSample, ChartAxis, Num, TONES, EmptyBox, type ShellProps } from "../kit";
+import { PriorityRow } from "../core/PriorityRow";
 import { frameHistogram, frameLows } from "../core/histogram";
 import { useSeries, type SeriesLimits } from "../core/history";
 import { roleData, roleValue } from "../shared/role-data";
@@ -92,7 +93,7 @@ export default function FrameHistogram(p: FrameHistogramProps) {
           </EmptyBox>
         ) : h < 106 ? (
           <div className="flex h-full min-w-0 items-center gap-4">
-            <div className="flex shrink-0 gap-4">{stats.slice(0, w > 300 ? 2 : 1).map((st) => cell(st, lowStrip(outerH)))}</div>
+            <PriorityRow className="min-w-0 basis-2/5" gap={16} items={stats.slice(0, 2).map((st, i) => ({ key: st[0], label: `${st[0]} ${st[1]} ${st[2]}`.trim(), priority: 2 - i, node: cell(st, lowStrip(outerH)) }))} />
             <div className="relative h-full max-h-14 min-w-0 flex-1">{chart}</div>
           </div>
         ) : (
