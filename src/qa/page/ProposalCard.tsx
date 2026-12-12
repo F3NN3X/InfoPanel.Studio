@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Frame } from "@/qa/engine";
 import { FrameBox } from "./FrameBox";
-import { FIXTURE_PROOF, proofLine, type Proof, type TweakChange } from "./design/fixtures";
+import type { Proof, TweakChange } from "./design/fixtures";
+import { fx } from "./design/loaded";
 import { ACTION } from "./Notes";
 import type { StageView } from "./tone";
 
@@ -58,7 +59,7 @@ interface ProposalCardProps {
  * num: font-size 26 → 30 px · no new findings") and Confirm and Reject. The font-size change is read from the real "before" and the
  * "after" draws it larger by `GROW_PX`: the findings counts are fixture.
  */
-export function ProposalCard({ frame, view, proof = FIXTURE_PROOF, onConfirm, onReject }: ProposalCardProps) {
+export function ProposalCard({ frame, view, proof = fx().FIXTURE_PROOF, onConfirm, onReject }: ProposalCardProps) {
   const probe = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<number>();
   // the widget draws lazily: read the value's size once it is there
@@ -77,7 +78,7 @@ export function ProposalCard({ frame, view, proof = FIXTURE_PROOF, onConfirm, on
     <div ref={probe} data-qa2-proof-card="" className="flex flex-col gap-1.5 px-2 pb-2">
       <BeforeAfter frame={frame} view={view} afterCss={size === undefined ? undefined : `font-size:${size + GROW_PX}px !important`} />
       <p data-qa2-proof-line="" className="break-words font-ui-mono text-nano text-ui-2">
-        {proofLine({ ...proof, changes: change })}
+        {fx().proofLine({ ...proof, changes: change })}
       </p>
       <span className="flex gap-1.5">
         <button type="button" data-qa2-proof-action="confirm" className={ACTION} title="Mark the note fixed" onClick={onConfirm}>

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { FIXTURE_TOKENS, tweakDiff } from "./design/fixtures";
+import { fx } from "./design/loaded";
 import type { Picked } from "./PickLayer";
 import { stylesOf } from "./pick";
 import { ACTION } from "./Notes";
@@ -39,7 +39,7 @@ export function TweakPanel({ picked, tweaks, onSave, onDiscard }: TweakPanelProp
   const px = (n: number) => `${n}px`;
   const part = picked.el.getAttribute("data-part") ?? picked.el.tagName.toLowerCase();
   const hidden = picked.el.getAttribute("data-qa2-tweak") !== null && getComputedStyle(picked.el).display === "none";
-  const diff = tweakDiff(tweaks.changes);
+  const diff = fx().tweakDiff(tweaks.changes);
   const apply = tweaks.apply;
   return (
     <section aria-label="Tweak" data-qa2-tweak-panel="" className="flex shrink-0 flex-col gap-2 border-t border-ui-subtle p-3 text-micro">
@@ -96,9 +96,9 @@ export function TweakPanel({ picked, tweaks, onSave, onDiscard }: TweakPanelProp
           <span className="text-ui-3">px</span>
         </Row>
         <Row label="Colour" htmlFor="qa2-tw-color">
-          <select id="qa2-tw-color" data-qa2-tweak-input="color" className={cn(INPUT, "cursor-pointer")} value="" onChange={(e) => { const tk = FIXTURE_TOKENS.find((x) => x.id === e.target.value); if (tk) apply(picked, "color", { color: `var(--${tk.id})` }, tk.name); }}>
+          <select id="qa2-tw-color" data-qa2-tweak-input="color" className={cn(INPUT, "cursor-pointer")} value="" onChange={(e) => { const tk = fx().FIXTURE_TOKENS.find((x) => x.id === e.target.value); if (tk) apply(picked, "color", { color: `var(--${tk.id})` }, tk.name); }}>
             <option value="">The Look's own</option>
-            {FIXTURE_TOKENS.map((tk) => (
+            {fx().FIXTURE_TOKENS.map((tk) => (
               <option key={tk.id} value={tk.id}>
                 {tk.name}
               </option>

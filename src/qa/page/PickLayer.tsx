@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { firstPart, partName, stepPart, targetAt } from "./pick";
+import { firstPart, keysAreTheirs, partName, stepPart, targetAt } from "./pick";
 
 /** An element picked in a frame, and the frame's box it is in. */
 export interface Picked {
@@ -51,6 +51,8 @@ export function PickLayer({ active, picked, startBox, onPick, onExit }: PickLaye
     };
     const key = (e: KeyboardEvent) => {
       const now = latest.current;
+      // a field, a dialog or a menu has its own keys: they stay its own, Esc included, which only leaves pick mode as well
+      if (keysAreTheirs(e.target)) return e.key === "Escape" ? now.onExit() : undefined;
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
@@ -75,20 +77,32 @@ export function PickLayer({ active, picked, startBox, onPick, onExit }: PickLaye
       const next = stepPart(from.el, from.box, to);
       if (next) setCursor({ el: next, box: from.box });
     };
-    const redraw = () => tick((n) => n + 1);
     window.addEventListener("pointermove", move, true);
     window.addEventListener("click", click, true);
     window.addEventListener("keydown", key, true);
-    window.addEventListener("scroll", redraw, true);
-    window.addEventListener("resize", redraw);
     return () => {
       window.removeEventListener("pointermove", move, true);
       window.removeEventListener("click", click, true);
       window.removeEventListener("keydown", key, true);
+    };
+  }, [active]);
+
+  // the outlines are measured when drawn: while one is up (the cursor's, or the picked element's after the pick) they follow a scroll or a resize
+  const outlined = active || !!picked;
+  useEffect(() => {
+    if (!outlined) return;
+    // a resize is followed by the canvas fitting its frames (a frame later): the outline is measured again then
+    const redraw = () => {
+      tick((n) => n + 1);
+      requestAnimationFrame(() => requestAnimationFrame(() => tick((n) => n + 1)));
+    };
+    window.addEventListener("scroll", redraw, true);
+    window.addEventListener("resize", redraw);
+    return () => {
       window.removeEventListener("scroll", redraw, true);
       window.removeEventListener("resize", redraw);
     };
-  }, [active]);
+  }, [outlined]);
 
   const on = active ? cursor : null;
   const mark = (p: Picked, kind: "cursor" | "picked") => {

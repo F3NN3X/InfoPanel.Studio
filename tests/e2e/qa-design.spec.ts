@@ -22,7 +22,8 @@ test.use({ viewport: { width: 1600, height: 900 } });
 const open = async (page: Page, scene: string, query = "") => {
   await page.goto(`${qa.base}/?qa&data=fixtures&w=CodingAgents&panel=${MY_DEFAULT}&sel=${FRAME}&design=${scene}${query}`);
   await page.waitForFunction(() => window.__qa2);
-  await page.evaluate(() => window.__qa2!.ready());
+  // a tweaked frame is not checked until the tweak is saved or discarded, so there it is not waited for
+  if (scene !== "tweak") await page.evaluate(() => window.__qa2!.ready());
 };
 const selected = (page: Page) => page.evaluate(() => window.__qa2!.state().sel);
 
@@ -107,8 +108,15 @@ test("the Copy button: a click copies this widget; the arrow offers This widget 
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("CodingAgents");
   await page.locator("[data-qa2-copy-menu]").click();
   await expect(page.getByRole("menuitem")).toHaveText([/This widget/, /Everything/]);
-  await page.locator("[data-qa2-copy-all]").click();
-  await expect(page.locator("[data-qa2-copy]")).toHaveText("Copied");
+  // Everything is on once the page holds a finding or a note, off (with the reason as its title) before
+  const held = Number(await page.locator("[data-qa2-check-all]").getAttribute("data-qa2-total"));
+  if (!held) {
+    await expect(page.locator("[data-qa2-copy-all]")).toHaveAttribute("aria-disabled", "true");
+    await expect(page.locator("[data-qa2-copy-all]")).toHaveAttribute("title", /Nothing checked or noted yet/);
+  } else {
+    await page.locator("[data-qa2-copy-all]").click();
+    await expect(page.locator("[data-qa2-copy]")).toHaveText("Copied");
+  }
   // the two top-bar buttons it replaces are gone
   await expect(page.getByRole("button", { name: "Copy for Claude" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Copy all" })).toHaveCount(0);
@@ -299,4 +307,84 @@ test("without design= the page is as it was: no Pick, no grouped findings, no Si
   // p is not a key there
   await page.keyboard.press("p");
   await expect(page.locator("[data-qa2-pick-label]")).toHaveCount(0);
+});
+
+test("a design value that names no scene is off: no Pick, and the list's counts are the real ones, not the fixture's", async ({ page }) => {
+  for (const value of ["0", "1", "", "nonsense"]) {
+    await page.goto(`${qa.base}/?qa&data=fixtures&w=CodingAgents&panel=${MY_DEFAULT}&design=${value}`);
+    await page.waitForFunction(() => window.__qa2);
+    await expect(page.locator("[data-qa2-widget]").first()).toBeVisible();
+    await expect(page.locator("[data-qa2-pick]")).toHaveCount(0);
+    await expect(page.locator("[data-qa2-group]")).toHaveCount(0);
+    // KpiTiles was never checked: the fixture's "3 issues" would read as a result
+    await expect(page.locator('[data-qa2-widget="KpiTiles"]')).toHaveAttribute("data-qa2-dot", "unchecked");
+  }
+});
+
+test("the note's box is drawn in the box scene only, not over the card title in the others", async ({ page }) => {
+  await open(page, "list");
+  await expect(page.locator("[data-qa2-markup-box]")).toHaveCount(0);
+  await open(page, "box");
+  await expect(page.locator("[data-qa2-markup-box]")).toHaveCount(1);
+});
+
+test("pick mode leaves the keys of a field to it: the arrows move the caret and Enter breaks the line; Esc still leaves", async ({ page }) => {
+  await open(page, "list");
+  await page.keyboard.press("n");
+  const note = page.locator("textarea").first();
+  await note.fill("one");
+  await page.locator("[data-qa2-pick]").click();
+  await expect(page.locator("[data-qa2-pick]")).toHaveAttribute("aria-pressed", "true");
+  await note.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("two");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.type("X");
+  await expect(note).toHaveValue("one\ntwXo");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-qa2-pick]")).toHaveAttribute("aria-pressed", "false");
+});
+
+test("a picked element's outline follows the page when it resizes", async ({ page }) => {
+  await open(page, "picker");
+  const target = page.locator(`[data-qa2-box="${FRAME}"] [data-part="num"]`).first();
+  const at = (await target.boundingBox())!;
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  const mark = page.locator('[data-qa2-pick-mark="picked"]');
+  await expect(mark).toHaveCount(1);
+  await page.setViewportSize({ width: 1300, height: 760 });
+  await expect(async () => {
+    const m = (await mark.boundingBox())!;
+    const t = (await target.boundingBox())!;
+    expect(Math.abs(m.x - t.x) + Math.abs(m.y - t.y)).toBeLessThan(1.5);
+  }).toPass();
+});
+
+test("a tweak does not outlive its frame: after another widget is picked the diff holds only what was changed there", async ({ page }) => {
+  await page.goto(`${qa.base}/?qa&data=fixtures&w=CodingAgents&panel=${MY_DEFAULT}&sel=${FRAME}&design=tweak`);
+  await page.waitForFunction(() => window.__qa2);
+  await expect(page.locator("[data-qa2-tweak-diff]")).toContainText("num: font-size");
+  await page.keyboard.press("j");
+  await expect(page.locator("[data-qa2-tweak-panel]")).toHaveCount(0);
+  await page.keyboard.press("p");
+  const part = page.locator("[data-qa2-box] [data-part]").first();
+  await expect(part).toBeVisible();
+  const at = (await part.boundingBox())!;
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  await expect(page.locator("[data-qa2-tweak-panel]")).toBeVisible();
+  await expect(page.locator("[data-qa2-tweak-diff]")).toHaveText("No changes yet.");
+});
+
+test("a frame with a tweak on it is not checked, and is checked once the tweak is discarded", async ({ page }) => {
+  await page.goto(`${qa.base}/?qa&data=fixtures&w=CodingAgents&panel=${MY_DEFAULT}&sel=${FRAME}&design=tweak`);
+  await page.waitForFunction(() => window.__qa2);
+  await expect(page.locator("[data-qa2-tweak]")).toHaveCount(2);
+  // the others settle and are checked; this one waits (the settle is 1.5 s)
+  await expect(page.locator("[data-qa2-frame]:not([data-qa2-checked])")).toHaveCount(1, { timeout: 15_000 });
+  await page.waitForTimeout(2500);
+  await expect(page.locator(`[data-qa2-frame="${FRAME}"]`)).not.toHaveAttribute("data-qa2-checked", "");
+  await page.locator("[data-qa2-tweak-discard]").click();
+  await expect(page.locator(`[data-qa2-frame="${FRAME}"]`)).toHaveAttribute("data-qa2-checked", "", { timeout: 15_000 });
 });

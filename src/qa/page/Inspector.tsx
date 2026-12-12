@@ -5,7 +5,7 @@ import { withDemo } from "@/qa/data/demo-settings";
 import type { Frame } from "@/qa/engine";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
-import { FIXTURE_TOKENS } from "./design/fixtures";
+import { fx } from "./design/loaded";
 import { partName, rectIn, stylesOf, tokenOf } from "./pick";
 import type { Picked } from "./PickLayer";
 
@@ -34,7 +34,7 @@ function PickedElement({ picked, widget }: { picked: Picked; widget: string }) {
   const { name, named } = partName(picked.el, picked.box);
   const [x, y, w, h] = rectIn(picked.el, picked.box);
   const st = stylesOf(picked.el);
-  const token = tokenOf(st.color, picked.box, FIXTURE_TOKENS.map((t) => t.id));
+  const token = tokenOf(st.color, picked.box, fx().FIXTURE_TOKENS.map((t) => t.id));
   const files = WIDGET_FILES[widget];
   // a pick lands focus on its panel, so Tab from there runs on to the Tweak panel
   useEffect(() => heading.current?.focus({ preventScroll: true }), [picked.el]);

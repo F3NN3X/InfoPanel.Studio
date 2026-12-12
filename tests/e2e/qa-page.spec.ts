@@ -73,18 +73,27 @@ test("Check all on a search checks the listed widgets, and each one's own findin
     own += Number(await page.locator("[data-qa2-count]").getAttribute("data-qa2-count"));
   }
   expect(own).toBe(held.length);
-  // Everything (the Copy menu's second item, which folds Copy all in): a section for each widget with findings
+  // Everything (the Copy menu's second item, which folds Copy all in): offered once the page holds something, a section for each widget with findings
   const copyAll = page.locator("[data-qa2-copy-all]");
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.locator("[data-qa2-copy-menu]").click();
+  if (!held.length) return void (await expect(copyAll).toHaveAttribute("aria-disabled", "true"));
   await copyAll.click();
   await expect(page.locator("[data-qa2-copy]")).toHaveText("Copied");
   const text = await page.evaluate(() => navigator.clipboard.readText());
-  // nothing held: Everything is still offered, and copies no finding
-  if (!held.length) return void expect(text.match(/^- /gm)).toBeNull();
   const widgets = new Set((await page.evaluate(() => window.__qa2!.findings({ detail: true }))).map((f) => f.widget));
   for (const w of widgets) expect(text).toContain(`## ${w} · `);
   expect(text.match(/^- /gm)).toHaveLength(held.length);
+});
+
+test("Everything in the Copy menu is off, with its reason, while nothing is held, and on once something is", async ({ page }) => {
+  await open(page, `w=CpuMonitor&spans=6x6&panel=${MY_DEFAULT}`);
+  await page.locator("[data-qa2-copy-menu]").click();
+  const copyAll = page.locator("[data-qa2-copy-all]");
+  const held = Number(await page.locator("[data-qa2-check-all]").getAttribute("data-qa2-total"));
+  if (held) return void (await expect(copyAll).not.toHaveAttribute("aria-disabled", "true"));
+  await expect(copyAll).toHaveAttribute("aria-disabled", "true");
+  await expect(copyAll).toHaveAttribute("title", /Nothing checked or noted yet/);
 });
 
 test("Check all with no search checks every widget (at one span every widget's minimum fits, to keep it short)", async ({ page }) => {

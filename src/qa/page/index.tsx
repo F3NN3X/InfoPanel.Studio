@@ -19,11 +19,13 @@ import { claudeAllText, claudeText, contextText, copyText, frameList, reproComma
 import { LiveStrip, SendToClaude } from "./ClaudeChannel";
 import { ContextBar } from "./ContextBar";
 import { DesignNotes } from "./DesignNotes";
-import { DESIGN_WIDGET, FIXTURE_COUNTS, FIXTURE_GROUPS, FIXTURE_NOTE_BOX, FIXTURE_PANEL_SPANS, FIXTURE_SCREEN_SIZES, FIXTURE_TOKENS, type FindingGroup, type NoteBox } from "./design/fixtures";
+import type { FindingGroup, NoteBox } from "./design/fixtures";
+import { fx, loadFixtures } from "./design/loaded";
 import { sceneOf } from "./design/scene";
 import { byWidget, countsOf, listStatus, scopeFindings, scopeNotes, sortSections, type ListSort } from "./filters";
 import { Findings } from "./Findings";
 import { defaultFree, FreeCanvas } from "./FreeCanvas";
+import type { OnBox } from "./FrameBox";
 import { Inspector } from "./Inspector";
 import { PickLayer, type Picked } from "./PickLayer";
 import { TweakPanel } from "./TweakPanel";
@@ -59,7 +61,6 @@ const LEVERS = parseLevers(window.location.search);
 // Gate 1's design states (`design=<scene>`, `design/scene.ts`): the target states of the redesign, on fixtures; none without it
 const SCENE = sceneOf(window.location.search);
 const SPANS_GIVEN = new URLSearchParams(window.location.search).has("spans");
-const TOKEN_IDS = FIXTURE_TOKENS.map((t) => t.id);
 // fixture data answers the streaming widgets' event streams itself, before anything mounts; changing the data loads the page again
 if (START.data !== "live") installDemoStreams(START.data === "stress");
 void registerQaPacks([START.look]);
@@ -88,7 +89,14 @@ async function waitFor(ok: () => boolean, ms: number): Promise<boolean> {
   return ok();
 }
 
+/** The page; a scene named by `design=` waits for its fixtures to load first (`design/loaded.ts`), none: the page at once. */
 export default function QaPage() {
+  const [loaded, setLoaded] = useState(!SCENE);
+  useEffect(() => void (SCENE && loadFixtures().then(() => setLoaded(true))), []);
+  return loaded ? <QaPageBody /> : null;
+}
+
+function QaPageBody() {
   const [url, setUrl] = useState(START);
   const urlNow = useRef(url);
   urlNow.current = url;
@@ -149,14 +157,18 @@ export default function QaPage() {
   // the list's order, and (design) what the new states hold: accepted findings, Sizes' rule and zoom, the picker, the tweaks, a note's box
   const [sort, setSort] = useState<ListSort>("category");
   const design = !!SCENE;
-  const [acceptedBy, setAcceptedBy] = useState<Readonly<Record<string, { reason: string }>>>(() => Object.fromEntries(FIXTURE_GROUPS.filter((g) => g.accepted).map((g) => [g.id, g.accepted!])));
+  const F = design ? fx() : undefined;
+  const [acceptedBy, setAcceptedBy] = useState<Readonly<Record<string, { reason: string }>>>(() => Object.fromEntries((F?.FIXTURE_GROUPS ?? []).filter((g) => g.accepted).map((g) => [g.id, g.accepted!])));
   const [classic, setClassic] = useState(false);
   const [fit, setFit] = useState(true);
   const [picking, setPicking] = useState(SCENE === "picker");
   const [picked, setPicked] = useState<Picked | null>(null);
   const [drawing, setDrawing] = useState(false);
-  const [noteBox, setNoteBox] = useState<NoteBox | undefined>(FIXTURE_NOTE_BOX);
-  const tweaks = useTweaks(TOKEN_IDS);
+  const [noteBox, setNoteBox] = useState<NoteBox | undefined>(SCENE === "box" ? F!.FIXTURE_NOTE_BOX : undefined);
+  const tokenIds = useMemo(() => (F?.FIXTURE_TOKENS ?? []).map((t) => t.id), []);
+  const tweaks = useTweaks(tokenIds);
+  const tweaksNow = useRef(tweaks);
+  tweaksNow.current = tweaks;
 
   const catalog = useMemo(() => {
     const all = [SURFACES_MODULE, ...modules, ...users, ...namedUserModules([...LEVERS.module, url.w], users)];
@@ -167,7 +179,7 @@ export default function QaPage() {
   const grouped = useMemo(() => groupByCategory(filterModules(catalog, query), CATEGORIES), [catalog, query]);
   const perWidget = useMemo(() => byWidget(checked.values()), [checked]);
   // what a row counts: the page's checks and notes (design: the fixture's for the widgets it names)
-  const countsFor = (id: string) => (design && FIXTURE_COUNTS[id]) || countsOf(perWidget.get(id), notesFile[id]);
+  const countsFor = (id: string) => (F && F.FIXTURE_COUNTS[id]) || countsOf(perWidget.get(id), notesFile[id]);
   const sections = useMemo(() => sortSections(grouped, sort, countsFor), [grouped, sort, perWidget, notesFile]);
   const listed = sections.flatMap((s) => s.mods);
   const mod = subjectOf(url.canvas, url.w, catalog, listed);
@@ -192,7 +204,7 @@ export default function QaPage() {
   }, [screenKey]);
   const free = url.free ?? (mod && panel && url.canvas !== "surfaces" ? defaultFree(mod, panel) : undefined);
   // design: Sizes follow the panel's cell shape (fixture list), with the fixed list one toggle away (Classic sizes)
-  const spans = design && !classic && !SPANS_GIVEN ? FIXTURE_PANEL_SPANS : url.spans;
+  const spans = F && !classic && !SPANS_GIVEN ? F.FIXTURE_PANEL_SPANS : url.spans;
   const plan: Plan | undefined = !panel ? undefined : url.canvas === "screen" ? (built?.key === screenKey ? built.plan : undefined) : url.canvas === "free" ? { frames: mod && free ? [planFree(mod, panel, free)] : [] } : url.canvas === "surfaces" ? { frames: planSurfaces(panel) } : { frames: mod ? planSizes(mod, panel, spans) : [] };
   const frames = plan?.frames ?? [];
 
@@ -389,7 +401,7 @@ export default function QaPage() {
         setDrawing(true);
         return;
       }
-      const box = document.querySelector<HTMLElement>(`[data-qa2-box="${DESIGN_WIDGET}@2x4"]`);
+      const box = document.querySelector<HTMLElement>(`[data-qa2-box="${fx().DESIGN_WIDGET}@2x4"]`);
       const num = box?.querySelector<HTMLElement>('[data-part="num"]');
       const card = box?.querySelector<HTMLElement>('[data-part="card"]');
       if (!box || !num || !card) return;
@@ -492,12 +504,21 @@ export default function QaPage() {
     }
   };
 
+  // a frame with a tweak on it is not checked: it would read the what-if, not the widget. `recheck` asks again once the tweaks are put back
+  const onBox = useCallback<OnBox>((frame, box) => checks.onBox(frame, () => ((b) => (b && !tweaksNow.current.holds(b) ? b : null))(box())), [checks.onBox]);
+  const recheck = (boxes: readonly HTMLElement[]) => {
+    for (const box of boxes) {
+      const frame = box.isConnected ? frames.find((f) => f.key === box.getAttribute("data-qa2-box")) : undefined;
+      if (frame) checks.onBox(frame, () => (box.isConnected ? box : null));
+    }
+  };
+
   const view: StageView = {
     data: url.data,
     appearance: worn.appearance,
     settings: LEVERS.settings,
     revision: revisionOf,
-    onBox: checks.onBox,
+    onBox,
     found: (f) => [...(checked.get(storeKey(f))?.findings ?? []), ...notes.filter((n) => n.frameKey === f.key)],
     checked: (f) => checked.has(storeKey(f)),
     selected,
@@ -505,8 +526,8 @@ export default function QaPage() {
     markup: design ? { box: noteBox, drawing, onDraw: setNoteBox } : undefined,
   };
   const pickedLive = picked?.el.isConnected ? picked : null;
-  const onDesignWidget = design && mod?.id === DESIGN_WIDGET && url.canvas === "sizes";
-  const groupItems: FindingGroup[] = FIXTURE_GROUPS.map((g) => ({ ...g, accepted: acceptedBy[g.id] }));
+  const onDesignWidget = design && mod?.id === F?.DESIGN_WIDGET && url.canvas === "sizes";
+  const groupItems: FindingGroup[] = (F?.FIXTURE_GROUPS ?? []).map((g) => ({ ...g, accepted: acceptedBy[g.id] }));
   const cell = panel ? cellPx(panel) : undefined;
   const context = !panel || !cell ? "" : url.canvas === "screen" ? `page ${plan?.screen?.page ?? url.page} of ${pageNames(plan).length || "…"} · cells ${Math.round(cell.w)}×${Math.round(cell.h)} · gap ${panel.gap}` : `${mod?.id ?? ""} · cells ${Math.round(cell.w)}×${Math.round(cell.h)}${url.canvas === "free" ? " · drag the corner" : ""}`;
   const chrome = useChromeScheme();
@@ -529,7 +550,7 @@ export default function QaPage() {
             ) : !mod ? null : url.canvas === "free" && free ? (
               <FreeCanvas widget={mod} panel={panel} free={free} onFree={(f) => set({ free: f, ...(selected === frames[0]?.key ? { sel: planFree(mod, panel, f).key } : {}) })} view={view} />
             ) : (
-              <SizesCanvas frames={frames} min={`${mod.minCols ?? 1}x${mod.minRows ?? 1}`} below={LEVERS.below} view={view} design={design ? { rule: classic ? `Classic sizes · the fixed list at ${Math.round(cell!.w)}×${Math.round(cell!.h)} cells` : `Sizes for ${Math.round(cell!.w)}×${Math.round(cell!.h)} cells · ${FIXTURE_SCREEN_SIZES} from your screens`, fit, onFit: setFit, classic, onClassic: setClassic } : undefined} />
+              <SizesCanvas frames={frames} min={`${mod.minCols ?? 1}x${mod.minRows ?? 1}`} below={LEVERS.below} view={view} design={design ? { rule: classic ? `Classic sizes · the fixed list at ${Math.round(cell!.w)}×${Math.round(cell!.h)} cells` : `Sizes for ${Math.round(cell!.w)}×${Math.round(cell!.h)} cells · ${F!.FIXTURE_SCREEN_SIZES} from your screens`, fit, onFit: setFit, classic, onClassic: setClassic } : undefined} />
             )}
             <MountHost asks={asks} data={url.data} appearance={worn.appearance} settings={LEVERS.settings} revision={revisionOf} />
           </Stage>
@@ -600,11 +621,11 @@ export default function QaPage() {
                             picked={pickedLive}
                             tweaks={tweaks}
                             onSave={(diff) => {
-                              tweaks.clear();
+                              recheck(tweaks.clear());
                               setPicked(null);
                               setNotice(`Saved as a note, with the diff: ${diff}. The frames are as they were (fixture: nothing was written).`);
                             }}
-                            onDiscard={() => tweaks.clear()}
+                            onDiscard={() => recheck(tweaks.clear())}
                           />
                         ),
                       }

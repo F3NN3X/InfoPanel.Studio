@@ -6,6 +6,7 @@ import { stylesOf, tokenOf } from "./pick";
 /** What a tweak changes on one element: the inline styles it put there, with what was there before, and each property's before and after. */
 interface Entry {
   el: HTMLElement;
+  box: HTMLElement;
   part: string;
   inline: Map<string, string>;
   changes: Map<TweakProperty, { from: string; to: string }>;
@@ -32,13 +33,18 @@ function readProperty(el: HTMLElement, box: Element, property: TweakProperty, to
 export function useTweaks(tokens: readonly string[]) {
   const entries = useRef(new Map<HTMLElement, Entry>());
   const [, bump] = useState(0);
-  const changes = (): TweakChange[] => [...entries.current.values()].flatMap((e) => [...e.changes].map(([property, c]) => ({ part: e.part, property, from: c.from, to: c.to })));
+  /** Entries whose element left the page (its frame redrew, the widget or the Look changed) are not changes any more. */
+  const prune = () => {
+    for (const el of entries.current.keys()) if (!el.isConnected) entries.current.delete(el);
+  };
+  const changes = (): TweakChange[] => (prune(), [...entries.current.values()]).flatMap((e) => [...e.changes].map(([property, c]) => ({ part: e.part, property, from: c.from, to: c.to })));
 
   const apply = useCallback(
     (p: Picked, property: TweakProperty, css: Record<string, string>, to: string) => {
+      prune();
       let entry = entries.current.get(p.el);
       if (!entry) {
-        entry = { el: p.el, part: p.el.getAttribute("data-part") ?? p.el.tagName.toLowerCase(), inline: new Map(), changes: new Map() };
+        entry = { el: p.el, box: p.box, part: p.el.getAttribute("data-part") ?? p.el.tagName.toLowerCase(), inline: new Map(), changes: new Map() };
         entries.current.set(p.el, entry);
       }
       const before = entry.changes.get(property)?.from ?? readProperty(p.el, p.box, property, tokens);
@@ -67,15 +73,23 @@ export function useTweaks(tokens: readonly string[]) {
       entries.current.delete(entry.el);
     }
   };
-  const clear = useCallback(() => {
+  /** Is a tweak applied on this frame's box? Its checks wait: they would read the what-if, not the widget. */
+  const holds = (box: HTMLElement) => {
+    prune();
+    return [...entries.current.values()].some((e) => e.box === box);
+  };
+  /** Puts every element back, and returns the frames' boxes it was on (the checks they missed run again). */
+  const clear = useCallback((): HTMLElement[] => {
+    const boxes = [...new Set([...entries.current.values()].map((e) => e.box))];
     for (const e of entries.current.values()) {
       for (const [k, was] of e.inline) (was ? e.el.style.setProperty(k, was) : e.el.style.removeProperty(k));
       e.el.removeAttribute("data-qa2-tweak");
     }
     entries.current.clear();
     bump((n) => n + 1);
+    return boxes;
   }, []);
-  return { changes: changes(), apply, clear };
+  return { changes: changes(), apply, clear, holds };
 }
 
 export type Tweaks = ReturnType<typeof useTweaks>;

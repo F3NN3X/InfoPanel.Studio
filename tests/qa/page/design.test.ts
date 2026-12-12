@@ -69,11 +69,11 @@ describe("the tweak diff", () => {
 });
 
 describe("the design scenes", () => {
-  it("are off without design=, and a scene or the list with it", () => {
+  it("are off without design=, and for an empty, a zero or an unknown value: only a scene by name turns them on", () => {
     expect(sceneOf("?qa&w=Clock")).toBeUndefined();
     expect(sceneOf("?qa&design=tweak")).toBe("tweak");
-    expect(sceneOf("?qa&design")).toBe("list");
-    expect(sceneOf("?qa&design=nonsense")).toBe("list");
+    expect(sceneOf("?qa&design=list")).toBe("list");
+    for (const off of ["?qa&design", "?qa&design=", "?qa&design=0", "?qa&design=1", "?qa&design=nonsense"]) expect(sceneOf(off)).toBeUndefined();
   });
 
   it("have grouped findings that each name their element and the sizes they show at", () => {

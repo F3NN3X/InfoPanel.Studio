@@ -2,6 +2,8 @@
  * Picking an element in a frame (4.1): which part is under the pointer, what to call it, and where the arrow keys go from it. Pure DOM
  * reads, so the layer, the inspector and the specs share them. A part is an element with `data-part`; a frame's box is `[data-qa2-box]`.
  */
+import { ownsKeys } from "./keys";
+
 const BOX = "[data-qa2-box]";
 const PART = "[data-part]";
 
@@ -105,3 +107,6 @@ export function tokenOf(color: string, box: Element, tokens: readonly string[]):
     probe.remove();
   }
 }
+
+/** Whether a key lands in something with keys of its own: a field, a dialog or a menu. Pick mode leaves those keys to it. */
+export const keysAreTheirs = (target: EventTarget | null): boolean => ownsKeys(target) || (target instanceof Element && !!target.closest('[role="dialog"], [role="alertdialog"], [role="menu"], dialog'));

@@ -142,7 +142,7 @@ export function ContextBar(p: ContextBarProps) {
           `Check ${p.listed} listed`
         )}
       </Button>
-      <CopyMenu onCopyWidget={p.onCopy} onCopyAll={p.onCopyAll} openOnStart={p.copyOpen} />
+      <CopyMenu onCopyWidget={p.onCopy} onCopyAll={p.onCopyAll} hasAll={p.total > 0} openOnStart={p.copyOpen} />
       <Button small icon={<Send />} data-qa2-send-open="" title="Send what this page shows to Claude, with a message (Shift+C)" onClick={p.onSend}>
         Send to Claude
       </Button>

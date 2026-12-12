@@ -9,6 +9,8 @@ interface CopyMenuProps {
   onCopyWidget: () => Promise<boolean>;
   /** Everything the page holds (Check all's results and the notes), by widget. */
   onCopyAll: () => Promise<boolean>;
+  /** Is there anything held to copy? Not: "Everything" is off, with its reason as its title (it would copy a header and a zero). */
+  hasAll: boolean;
   /** The menu starts open (a design scene). */
   openOnStart?: boolean;
 }
@@ -17,7 +19,7 @@ interface CopyMenuProps {
  * The one Copy button (it folds Copy for Claude and Copy all): a click copies "This widget", the default; the arrow opens "This widget"
  * and "Everything". The button says Copied or Copy failed for a moment after either.
  */
-export function CopyMenu({ onCopyWidget, onCopyAll, openOnStart }: CopyMenuProps) {
+export function CopyMenu({ onCopyWidget, onCopyAll, hasAll, openOnStart }: CopyMenuProps) {
   const [copied, setCopied] = useState<boolean>();
   const run = (copy: () => Promise<boolean>) =>
     void copy().then((ok) => {
@@ -39,7 +41,7 @@ export function CopyMenu({ onCopyWidget, onCopyAll, openOnStart }: CopyMenuProps
             <span className="text-ui-1">This widget</span>
             <span className="text-micro text-ui-3">What is shown now. The default.</span>
           </Menu.Item>
-          <Menu.Item data-qa2-copy-all="" className={item} onClick={() => run(onCopyAll)}>
+          <Menu.Item data-qa2-copy-all="" className={item} disabled={!hasAll} title={hasAll ? undefined : "Nothing checked or noted yet: Check all first"} onClick={() => run(onCopyAll)}>
             <span className="text-ui-1">Everything</span>
             <span className="text-micro text-ui-3">Every finding and note the page holds, by widget.</span>
           </Menu.Item>

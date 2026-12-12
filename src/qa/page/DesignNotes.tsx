@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Frame } from "@/qa/engine";
-import { FIXTURE_PROPOSAL_NOTE, type NoteBox } from "./design/fixtures";
+import type { NoteBox } from "./design/fixtures";
+import { fx } from "./design/loaded";
 import { ACTION } from "./Notes";
 import { ProposalCard } from "./ProposalCard";
 import type { StageView } from "./tone";
@@ -21,7 +22,7 @@ const CARD = "rounded-ui-md border border-ui-subtle bg-ui-panel";
  */
 export function DesignNotes({ frames, view, box, onSelectFrame }: DesignNotesProps) {
   const [settled, setSettled] = useState<"" | "confirmed" | "rejected">("");
-  const proofFrame = frames.find((f) => f.key === `${f.widget}@${FIXTURE_PROPOSAL_NOTE.key}` && !f.below);
+  const proofFrame = frames.find((f) => f.key === `${f.widget}@${fx().FIXTURE_PROPOSAL_NOTE.key}` && !f.below);
   const boxFrame = box && frames.find((f) => f.key === box.frameKey);
   return (
     <>
@@ -43,11 +44,11 @@ export function DesignNotes({ frames, view, box, onSelectFrame }: DesignNotesPro
           <span className="flex flex-col gap-0.5 p-2">
             <span className="flex items-center gap-1.5 text-caption font-medium text-ui-1">
               <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-ui-accent" />
-              Note · <span className="font-normal text-ui-2">{FIXTURE_PROPOSAL_NOTE.key}</span>
+              Note · <span className="font-normal text-ui-2">{fx().FIXTURE_PROPOSAL_NOTE.key}</span>
               <span className="ml-auto rounded-full border border-ui-accent/50 px-1.5 text-nano font-normal text-ui-2">Claude says fixed</span>
             </span>
-            <span className="text-caption text-ui-2">{FIXTURE_PROPOSAL_NOTE.text}</span>
-            <span className="font-ui-mono text-nano text-ui-3">seen at {FIXTURE_PROPOSAL_NOTE.at}</span>
+            <span className="text-caption text-ui-2">{fx().FIXTURE_PROPOSAL_NOTE.text}</span>
+            <span className="font-ui-mono text-nano text-ui-3">seen at {fx().FIXTURE_PROPOSAL_NOTE.at}</span>
           </span>
           {settled === "rejected" ? (
             <span className="flex items-center gap-2 px-2 pb-2 text-micro text-ui-2">
