@@ -325,7 +325,7 @@ export default function QaPage() {
       // drawn before it returns, so a `ready()` straight after waits on what the change draws
       set: (change) => flushSync(() => now.current.set(patchOf(change))),
       ready: (ms = READY_MS) => visibleChecked(ms),
-      frames: () => framesOf(now.current.frames),
+      frames: () => framesOf(now.current.frames, (f) => now.current.checks.store.get().has(storeKey(f))),
       views: (widget) => viewsOf(now.current.catalog.find((m) => m.id === (widget ?? now.current.mod?.id))),
       findings: (opts) => {
         // the looks reads are of the frames as they are drawn now, so they are not cached with the checks'

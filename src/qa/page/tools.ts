@@ -19,11 +19,11 @@ export function frameBox(key: string): HTMLElement | null {
 /** A frame as the old page's reports name it: `CpuMonitor 2x1`, `Clock zone:<id>`. */
 export const frameName = (key: string): string => key.replace("@", " ");
 
-/** The frames drawn, each with the view its card draws (`data-wp-view`). */
-export function framesOf(frames: readonly Frame[]): Qa2Frame[] {
+/** The frames drawn, each with the view its card draws (`data-wp-view`) and whether it is `checked` (in the check store). */
+export function framesOf(frames: readonly Frame[], checked: (f: Frame) => boolean): Qa2Frame[] {
   return frames.filter(isDrawn).map((f) => {
     const view = frameBox(f.key)?.querySelector("[data-wp-tier]")?.getAttribute("data-wp-view");
-    return { key: f.key, widget: f.widget, span: `${f.span.cols}x${f.span.rows}`, ...(view ? { view } : {}), px: { ...f.px } };
+    return { key: f.key, widget: f.widget, span: `${f.span.cols}x${f.span.rows}`, ...(view ? { view } : {}), px: { ...f.px }, checked: checked(f) };
   });
 }
 

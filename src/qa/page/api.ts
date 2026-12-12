@@ -22,6 +22,8 @@ export interface Qa2Frame {
   span: string;
   view?: string;
   px: { w: number; h: number };
+  /** Its check is in the store (`findings()` holds what it found), read as it is now, not as the figure's attribute shows it. */
+  checked: boolean;
 }
 
 /**

@@ -232,7 +232,11 @@ test("__qa2's tools: ready, the frames drawn, the findings with their elements, 
   expect(await page.evaluate(() => window.__qa2!.ready())).toBe(true);
   await expect(page.locator("[data-qa2-frame][data-qa-zone]:not([data-qa2-checked])")).toHaveCount(0);
   const frames = await page.evaluate(() => window.__qa2!.frames());
-  expect(frames.find((f) => f.key === NOW_PLAYING)).toMatchObject({ widget: "NowPlaying", span: "3x2", px: { w: expect.any(Number), h: expect.any(Number) } });
+  expect(frames.find((f) => f.key === NOW_PLAYING)).toMatchObject({ widget: "NowPlaying", span: "3x2", px: { w: expect.any(Number), h: expect.any(Number) }, checked: true });
+  // the four looks reads are off in the findings unless asked for
+  const LOOKS = ["truncated", "tiny", "wasted", "stacked"];
+  expect((await page.evaluate(() => window.__qa2!.findings())).filter((f) => LOOKS.includes(f.kind))).toEqual([]);
+  expect((await page.evaluate(() => window.__qa2!.findings({ looks: true }))).every((f) => !LOOKS.includes(f.kind) || f.severity === "warn")).toBe(true);
   const detailed = await page.evaluate(() => window.__qa2!.findings({ detail: true }));
   const clip = detailed.find((f) => f.frameKey === NOW_PLAYING && f.kind === "overflow");
   expect(clip?.element?.rects[0]).toHaveLength(4);

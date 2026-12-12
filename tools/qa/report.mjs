@@ -179,6 +179,8 @@ try {
 const browser = await chromium.launch({ headless: true });
 const frames = [];
 const shots = new Map();
+/** Frames a shot was asked for and not taken: not visible when it came. */
+const skippedShots = [];
 let unsettled = 0;
 try {
   // the overflow runner's page: the same clock, zone and image rule, so the issues read as its do
@@ -190,7 +192,8 @@ try {
   const read = async (view) => {
     const drawn = await page.evaluate(() => window.__qa2.frames());
     const keyOf = new Map(drawn.map((f) => [f.key, view ? viewKey(f.key, view) : f.key]));
-    const checked = new Set(await page.$$eval("[data-qa2-frame][data-qa2-checked]", (els) => els.map((el) => el.getAttribute("data-qa2-frame"))));
+    // the check store's word (`checked`), not the figure's `data-qa2-checked`, which lags it by a render
+    const checked = new Set(drawn.filter((f) => f.checked).map((f) => f.key));
     const found = (await page.evaluate(() => window.__qa2.findings({ looks: true }))).map((x) => ({ ...x, frameKey: keyOf.get(x.frameKey) ?? x.frameKey }));
     const linkOf = (f) => (view ? `${page.url().replace(/&sel=[^&]*/, "")}&sel=${f.key}` : qaUrl(qa.base, { ...params, ...(params.canvas ? {} : { w: f.widget }), sel: f.key }));
     const listed = drawn.map((f) => ({ box: f.key, checked: checked.has(f.key), ...frameOf({ ...f, key: keyOf.get(f.key) }, found, linkOf(f)) })).filter((f) => !args.frame || matches(`${f.module}@${f.key}`, args.frame));
@@ -202,7 +205,10 @@ try {
       const box = page.locator(`[data-qa2-box="${key}"], figure[data-qa-zone][data-qa2-frame="${key}"] > [data-zone-id]`).first();
       await box.evaluate((el) => el.scrollIntoView({ block: "center" }));
       const b = await box.boundingBox();
-      if (!b) continue;
+      if (!b) {
+        skippedShots.push(f.frame);
+        continue;
+      }
       const file = path.join(shotDir, `${fileSafe(f.frame)}.png`);
       // the box and a margin, so what pokes out of it is in the shot
       await page.screenshot({ path: file, animations: "disabled", caret: "hide", clip: { x: Math.max(0, b.x - 12), y: Math.max(0, b.y - 12), width: b.width + 24, height: b.height + 24 } });
@@ -235,6 +241,7 @@ if (!frames.length) {
   console.error(`report: no frame matched${args.frame ? ` --frame ${args.frame}` : ""}${args.module ? ` (--module ${args.module})` : ""}`);
   process.exit(2);
 }
+if (skippedShots.length) console.warn(`report: no shot of ${skippedShots.length} ${skippedShots.length === 1 ? "frame" : "frames"} (not visible when it was due): ${skippedShots.join(", ")}`);
 if (unsettled) console.warn(`report: ${unsettled} ${unsettled === 1 ? "stage" : "stages"} did not settle; read as they were`);
 
 const checkedCount = frames.filter((f) => f.checked).length;
@@ -267,7 +274,7 @@ const report = {
   },
   frames: listed,
   ...(args.notes ? { notes: notesOf(args.notes, qa.base) } : {}),
-  ...(shots.size ? { shots: { dir: shotDir, count: shots.size } } : {}),
+  ...(shots.size || skippedShots.length ? { shots: { dir: shotDir, count: shots.size, ...(skippedShots.length ? { skipped: skippedShots } : {}) } } : {}),
 };
 
 /**

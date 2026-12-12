@@ -25,9 +25,9 @@ describe("qa page tools", () => {
   it("lists the frames drawn with their span, px and the view their card draws, none under its minimum or a placeholder", () => {
     document.body.innerHTML = '<div data-qa2-box="Clock@2x1"><div data-wp-tier="" data-wp-view="digital"></div></div>';
     const frames = [frameOf("Clock@2x1"), frameOf("Clock@1x1", { below: true }), frameOf("plugin.a.b@zone:p2", { placeholder: true }), frameOf("Clock@free:300x120", { span: { cols: 4, rows: 1 }, px: { w: 300, h: 120 } })];
-    expect(framesOf(frames)).toEqual([
-      { key: "Clock@2x1", widget: "Clock", span: "2x1", view: "digital", px: { w: 158, h: 87 } },
-      { key: "Clock@free:300x120", widget: "Clock", span: "4x1", px: { w: 300, h: 120 } },
+    expect(framesOf(frames, (f) => f.key === "Clock@2x1")).toEqual([
+      { key: "Clock@2x1", widget: "Clock", span: "2x1", view: "digital", px: { w: 158, h: 87 }, checked: true },
+      { key: "Clock@free:300x120", widget: "Clock", span: "4x1", px: { w: 300, h: 120 }, checked: false },
     ]);
   });
 
