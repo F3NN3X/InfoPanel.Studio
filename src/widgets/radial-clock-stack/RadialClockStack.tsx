@@ -41,8 +41,6 @@ const pct = (f: number) => `${Math.round(f * 100)}%`;
 /** One short grid row: the time's px and the gap between items (the priority row measures the rest). */
 const ROW_TIME_PX = 18;
 const ROW_GAP = 16;
-/** The room (px, estimated) the labels row needs beside the rings and the time: a 1x1 tile has none, and a row squeezed to nothing draws nothing. */
-const ROW_MIN_ROOM = 24;
 
 export default function RadialClockStack(p: RadialClockStackProps) {
   const { locale } = useGeneral();
@@ -93,7 +91,6 @@ export default function RadialClockStack(p: RadialClockStackProps) {
               <Num className="shrink-0 whitespace-nowrap leading-none" weight={600} style={{ fontSize: ROW_TIME_PX }}>
                 {time}
               </Num>
-              {w - h - 2 * ROW_GAP - time.length * ROW_TIME_PX * 0.6 >= ROW_MIN_ROOM && (
               <PriorityRow
                 className="h-full min-w-0 flex-1"
                 gap={ROW_GAP}
@@ -112,7 +109,6 @@ export default function RadialClockStack(p: RadialClockStackProps) {
                   ),
                 }))}
               />
-              )}
             </div>
           );
         }

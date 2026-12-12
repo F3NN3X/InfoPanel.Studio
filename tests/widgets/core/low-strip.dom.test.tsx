@@ -1,70 +1,131 @@
 // @vitest-environment happy-dom
-// A tui card in a low strip (one grid row, under 56 px) draws one line: its title (the box-legend one and the plain tui one) is kept
-// for the accessible name only, the compact view's own label shows instead, and the top padding is the low strip's.
+// The low-strip branch (a card under 56 px high: one short grid row) of each widget that draws a priority row: the room decides what
+// stays. The alert is kept at any room; the lowest priority goes first.
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Widget } from "@/widgets/core/Widget";
+import BottleneckLens from "@/widgets/bottleneck-lens/BottleneckLens";
+import Clock from "@/widgets/clock/Clock";
+import GameSpotlight from "@/widgets/game-spotlight/GameSpotlight";
+import KpiTiles from "@/widgets/kpi-tiles/KpiTiles";
+import Vitals from "@/widgets/kpi-tiles/Vitals";
+import RadialClockStack from "@/widgets/radial-clock-stack/RadialClockStack";
+import { fixtureSensors } from "@/widgets/__fixtures__";
+import { toFlat } from "@/widgets/shared/data-adapter";
 
-// happy-dom lays nothing out: every observed element reports this size, once, as it is observed.
-const stubBox = (w: number, h: number) =>
+const rect = (width: number) => ({ width, height: 0, top: 0, left: 0, right: width, bottom: 0, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+
+/** Draws `ui` in a 42 px high card and lays its priority rows out: an item is 10 px a character, a row `room` px wide. */
+function strip(ui: React.ReactElement, room: number, [w, h]: readonly [number, number] = [800, 42]) {
   vi.stubGlobal(
     "ResizeObserver",
     class {
       constructor(private cb: ResizeObserverCallback) {}
       observe(el: Element) {
-        this.cb([{ target: el, borderBoxSize: [{ inlineSize: w, blockSize: h }], contentRect: { width: w, height: h } } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver);
+        this.cb([{ target: el, contentRect: { width: w, height: h }, borderBoxSize: [{ inlineSize: w, blockSize: h }] } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver);
       }
       unobserve() {}
       disconnect() {}
     },
   );
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return rect(this.hasAttribute("data-ip-item") ? (this.textContent ?? "").length * 10 : room);
+  });
+  vi.spyOn(HTMLElement.prototype, "getClientRects").mockImplementation(() => [rect(room)] as unknown as DOMRectList);
+  return render(ui).container;
+}
+const row = (c: HTMLElement) => c.querySelector("[data-ip-item]")!.parentElement!;
+const shown = (c: HTMLElement) => [...row(c).children].filter((e) => e.hasAttribute("data-ip-item") && !e.hasAttribute("data-qa-measure")).map((e) => e.textContent);
+const dropped = (c: HTMLElement) => [...row(c).children].filter((e) => e.hasAttribute("data-qa-measure")).map((e) => e.textContent);
+
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
-const drawn = (skin: string, w: number, h: number, t3?: Record<string, string | number>, o: { noCompact?: boolean; compactView?: "off" } = {}) => {
-  stubBox(w, h);
-  const compact = () => ({ label: "CPU", value: "57%" });
-  const view = render(<Widget size="xs" title="CPU" icon="memory" skin={skin as never} t3={t3} compact={o.noCompact ? undefined : compact} compactView={o.compactView} />);
-  return view.container;
-};
-const visibleTitle = (c: HTMLElement) => [...c.querySelectorAll('[data-part="header"]')].filter((e) => !e.classList.contains("sr-only"));
+const data = toFlat(fixtureSensors());
+const kept = (c: HTMLElement) => shown(c).map((t) => t ?? "");
 
-describe.each([
-  ["plain tui", "tui", undefined],
-  ["box-legend", "tui", { "header-style": "box-legend" }],
-] as const)("a %s card in a low strip", (_name, skin, t3) => {
-  it("keeps the title for the accessible name, not drawn, and the compact label shows", () => {
-    const c = drawn(skin, 315, 42, t3 as Record<string, string | number> | undefined);
-    const sr = c.querySelector('header.sr-only[data-part="header"]');
-    expect(sr?.textContent).toBe("CPU");
-    expect(visibleTitle(c)).toEqual([]);
-    expect(c.querySelector('[data-part="card"]')?.textContent).toContain("CPU");
-    expect(c.querySelectorAll('[data-wp-view="compact"]').length).toBe(1);
+describe("Clock", () => {
+  it("drops the date, and keeps the time (cut) in a row with no room", () => {
+    expect(shown(strip(<Clock data={data} />, 2000))).toHaveLength(2);
+    cleanup();
+    const c = strip(<Clock data={data} />, 100);
+    expect(kept(c)).toEqual([expect.stringMatching(/^\d\d:\d\d$/)]);
+    expect(dropped(c)).toEqual([expect.stringContaining(",")]);
+    cleanup();
+    const none = strip(<Clock data={data} />, 0);
+    expect(shown(none)).toHaveLength(1);
+    expect(row(none).querySelector("[data-ip-cut]")).not.toBeNull();
+  });
+});
+
+describe("KpiTiles", () => {
+  it("drops the last tile first, and keeps the first tile in a row with no room", () => {
+    expect(dropped(strip(<KpiTiles data={data} />, 2000))).toEqual([]);
+    cleanup();
+    expect(dropped(strip(<KpiTiles data={data} />, 300))).toEqual([expect.stringContaining("Download")]);
+    cleanup();
+    const none = strip(<KpiTiles data={data} />, 0);
+    expect(kept(none)).toEqual([expect.stringContaining("CPU")]);
+    expect(dropped(none)).toHaveLength(3);
+  });
+});
+
+describe("Vitals", () => {
+  it("keeps a metric at its crit tone, then the first in the order given, and drops the last first", () => {
+    expect(dropped(strip(<Vitals data={data} />, 2000))).toEqual([]);
+    cleanup();
+    // GPU is at 90 %: crit, so an alert
+    const some = strip(<Vitals data={data} />, 130);
+    expect(kept(some)).toEqual([expect.stringContaining("CPU"), expect.stringContaining("GPU")]);
+    expect(dropped(some)).toEqual([expect.stringContaining("RAM"), expect.stringContaining("Net")]);
+    cleanup();
+    const none = strip(<Vitals data={data} />, 0);
+    expect(kept(none)).toEqual([expect.stringContaining("GPU")]);
+    expect(dropped(none)).toHaveLength(3);
+  });
+});
+
+describe("RadialClockStack", () => {
+  it("draws its row in a card with no room beside the rings (no estimate guards it), the day ring kept", () => {
+    expect(dropped(strip(<RadialClockStack data={data} />, 2000))).toEqual([]);
+    cleanup();
+    const some = strip(<RadialClockStack data={data} />, 100);
+    expect(kept(some)).toEqual([expect.stringContaining("Day")]);
+    expect(dropped(some)).toEqual([expect.stringContaining("Year")]);
+    cleanup();
+    const none = strip(<RadialClockStack data={data} />, 0);
+    expect(kept(none)).toEqual([expect.stringContaining("Day")]);
+    expect(row(none).querySelector("[data-ip-cut]")).not.toBeNull();
+  });
+});
+
+describe("GameSpotlight's ticker", () => {
+  it("drops the achievements ring before the session time (the row takes 0.4 of its parent)", () => {
+    const playing = { ...data, "plugins.InfoPanel.SteamAPI.SteamAPI-Session.current-session-time": "1:23:45" };
+    expect(kept(strip(<GameSpotlight data={playing} layout="ticker" />, 300))).toEqual(["1:23:45", "78"]);
+    cleanup();
+    const tight = strip(<GameSpotlight data={playing} layout="ticker" />, 200);
+    expect(kept(tight)).toEqual(["1:23:45"]);
+    expect(dropped(tight)).toEqual(["78"]);
+  });
+});
+
+describe("BottleneckLens' stat row", () => {
+  const names = { fps: "Framerate", temp: "GPU Core", load: "GPU Core", throttle: "Thermal Throttling (Core)" };
+  const gpu = (throttle: boolean) => ({ fps: "144 FPS", temp: "70 °C", load: "60 %", throttle: throttle ? "1 Yes/No" : "0 Yes/No" });
+  const roomy = [800, 600] as const;
+
+  it("drops the lowest priority first: the temperature, then the frame rate", () => {
+    const c = strip(<BottleneckLens data={gpu(false)} names={names} />, 200, roomy);
+    expect(kept(c)).toEqual(["144 fps", "No throttle"]);
+    expect(dropped(c)).toEqual(["70 °C GPU"]);
   });
 
-  it("keeps its title where no compact view draws the label: no compact prop, or compactView off", () => {
-    for (const o of [{ noCompact: true }, { compactView: "off" as const }]) {
-      const c = drawn(skin, 315, 42, t3 as Record<string, string | number> | undefined, o);
-      expect(c.querySelector("header.sr-only")).toBeNull();
-      expect(visibleTitle(c).length).toBe(1);
-      expect(c.querySelector('[data-wp-view="compact"]')).toBeNull();
-      cleanup();
-    }
-  });
-
-  it("hides the title of a narrow 100x42 tile too, the compact label shown in its place", () => {
-    const c = drawn(skin, 100, 42, t3 as Record<string, string | number> | undefined);
-    expect(c.querySelector('header.sr-only[data-part="header"]')?.textContent).toBe("CPU");
-    expect(visibleTitle(c)).toEqual([]);
-    expect(c.querySelectorAll('[data-wp-view="compact"]').length).toBe(1);
-  });
-
-  it("draws the title on the border again in a taller strip, where the label is the title's", () => {
-    const c = drawn(skin, 315, 100, t3 as Record<string, string | number> | undefined);
-    expect(c.querySelector("header.sr-only")).toBeNull();
-    expect(c.querySelector('[data-part="header"]')).not.toBeNull();
-    expect(c.querySelector('[data-part="legend"]') !== null).toBe(!!t3);
+  it("never drops an active throttle", () => {
+    const c = strip(<BottleneckLens data={gpu(true)} names={names} />, 100, roomy);
+    expect(kept(c)).toEqual(["Thermal throttle"]);
+    expect(dropped(c)).toEqual(["144 fps", "70 °C GPU"]);
   });
 });

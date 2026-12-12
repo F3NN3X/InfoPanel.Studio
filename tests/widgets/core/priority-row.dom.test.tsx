@@ -3,15 +3,18 @@ import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PriorityRow, type PriorityRowItem } from "@/widgets/core/PriorityRow";
 
-// happy-dom lays nothing out: the row's width is stubbed, and each item's by its data-w (the row's parent reads 1000 wide).
-const stub = (rowW: number) => {
-  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
-    return this.hasAttribute("data-parent") ? 1000 : rowW;
-  });
+// happy-dom lays nothing out: the row's width is stubbed (`box.rowW`, and whether it is laid out at all), and each item's by its data-w
+// (the row's parent reads 1000 wide).
+const box = { rowW: 0, laid: true };
+const rect = (width: number) => ({ width, height: 0, top: 0, left: 0, right: width, bottom: 0, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+const itemW = (el: HTMLElement) => Number(el.querySelector("[data-w]")?.getAttribute("data-w") ?? 0);
+const stub = (rowW: number, laid = true) => {
+  box.rowW = rowW;
+  box.laid = laid;
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    const width = this.hasAttribute("data-ip-item") ? Number(this.querySelector("[data-w]")?.getAttribute("data-w") ?? 0) : 0;
-    return { width, height: 0, top: 0, left: 0, right: width, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    return rect(this.hasAttribute("data-ip-item") ? itemW(this) : this.hasAttribute("data-parent") ? 1000 : box.rowW);
   });
+  vi.spyOn(HTMLElement.prototype, "getClientRects").mockImplementation(() => (box.laid ? [rect(box.rowW)] : []) as unknown as DOMRectList);
 };
 afterEach(() => {
   cleanup();
@@ -50,6 +53,13 @@ const stubObserver = () =>
       }
     },
   );
+
+// an item that counts its own renders: each pass of the row renders it once
+const renders = { n: 0 };
+const Counted = () => {
+  renders.n++;
+  return <b data-w={50}>a</b>;
+};
 
 describe("PriorityRow", () => {
   it("shows every item that fits and names nothing", () => {
@@ -114,13 +124,41 @@ describe("PriorityRow", () => {
     expect(shownKeys(container)).toEqual(["a"]);
   });
 
-  it("takes a row that measures 0 wide as not measured: everything shows and nothing is announced as dropped", () => {
-    stub(0);
+  it("takes a row that is not laid out as not measured: everything shows and nothing is announced as dropped", () => {
+    stub(0, false);
     const { container } = render(<PriorityRow items={[item("cpu", 50, 1), item("gpu", 50, 2)]} gap={4} />);
     expect(shownKeys(container)).toEqual(["cpu", "gpu"]);
     expect(droppedKeys(container)).toEqual([]);
     expect(container.querySelector(".sr-only")).toBeNull();
     expect(container.firstElementChild!.hasAttribute("title")).toBe(false);
+  });
+
+  it("takes a row laid out at 0 wide as a row with no room: only its alerts stay, cut", () => {
+    stub(0);
+    const { container } = render(<PriorityRow items={[item("temp", 50, 0, true), item("cpu", 50, 1), item("gpu", 50, 2)]} gap={4} />);
+    expect(shownKeys(container)).toEqual(["temp"]);
+    expect(droppedKeys(container)).toEqual(["cpu", "gpu"]);
+    expect(container.firstElementChild!.firstElementChild!.className).toContain("truncate");
+  });
+
+  it("fits the row's exact width, not an integer one", () => {
+    stub(100.4);
+    const { container } = render(<PriorityRow items={[item("a", 100.3, 1)]} />);
+    expect(shownKeys(container)).toEqual(["a"]);
+    cleanup();
+    stub(100.6);
+    const { container: wide } = render(<PriorityRow items={[item("a", 100.9, 1)]} />);
+    expect(shownKeys(wide)).toEqual([]);
+  });
+
+  it("drops an item holding a button out of sight and out of the tab order (invisible, aria-hidden)", () => {
+    stub(60);
+    const press: PriorityRowItem = { key: "b", node: <button data-w={50}>press</button>, priority: 1, label: "b label" };
+    const { container } = render(<PriorityRow items={[item("a", 50, 2), press]} gap={4} />);
+    const span = container.querySelector("button")!.parentElement!;
+    expect(span.hasAttribute("data-qa-measure")).toBe(true);
+    expect(span.className).toContain("invisible");
+    expect(span.getAttribute("aria-hidden")).toBe("true");
   });
 
   it("fits a share of its parent, not its own width, and says so in its max width", () => {
@@ -139,13 +177,11 @@ describe("PriorityRow", () => {
 
   it("re-measures when a ResizeObserver reports, and watches the row and every item", () => {
     stubObserver();
-    let rowW = 200;
-    stub(rowW);
-    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => rowW);
+    stub(200);
     const { container } = render(<PriorityRow items={[item("cpu", 50, 1), item("gpu", 50, 2)]} gap={4} />);
     expect(shownKeys(container)).toEqual(["cpu", "gpu"]);
     expect(observers.at(-1)!.observed).toEqual([container.firstElementChild, ...container.querySelectorAll("[data-ip-item]")]);
-    rowW = 60;
+    box.rowW = 60;
     act(() => observers.at(-1)!.cb());
     expect(shownKeys(container)).toEqual(["gpu"]);
   });
@@ -155,8 +191,7 @@ describe("PriorityRow", () => {
     stub(60);
     // a truncated item is as wide as the row: it must not be taken for the item's width
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-      const width = this.hasAttribute("data-ip-cut") ? 60 : this.hasAttribute("data-ip-item") ? Number(this.querySelector("[data-w]")?.getAttribute("data-w") ?? 0) : 0;
-      return { width, height: 0, top: 0, left: 0, right: width, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      return rect(this.hasAttribute("data-ip-cut") ? 60 : this.hasAttribute("data-ip-item") ? itemW(this) : box.rowW);
     });
     const { container } = render(<PriorityRow items={[item("temp", 90, 0, true)]} gap={4} />);
     const cut = () => container.querySelector("[data-ip-item]")!.className;
@@ -197,5 +232,46 @@ describe("PriorityRow", () => {
     rerender(<PriorityRow items={[item("cpu", 50, 1)]} gap={4} />);
     expect(shownKeys(container)).toEqual(["cpu"]);
     expect(container.firstElementChild!.hasAttribute("title")).toBe(false);
+  });
+
+  it("costs a kept item's label change no extra render pass (its own observer carries a width change)", () => {
+    stubObserver();
+    stub(200);
+    const counted = (label: string): PriorityRowItem => ({ key: "a", node: <Counted />, priority: 1, label });
+    const { rerender } = render(<PriorityRow items={[counted("a 1 %")]} />);
+    const before = renders.n;
+    rerender(<PriorityRow items={[counted("a 2 %")]} />);
+    expect(renders.n - before).toBe(1);
+    // and it did not rebuild its observer for it
+    expect(observers).toHaveLength(1);
+  });
+
+  it("re-probes a cut item when its own text changes", () => {
+    stub(60);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return rect(this.hasAttribute("data-ip-cut") ? 60 : this.hasAttribute("data-ip-item") ? itemW(this) : box.rowW);
+    });
+    const alert = (w: number, label: string): PriorityRowItem => ({ key: "t", node: <b data-w={w}>t</b>, priority: 0, alert: true, label });
+    const { container, rerender } = render(<PriorityRow items={[alert(90, "12:34")]} />);
+    const cut = () => container.querySelector("[data-ip-item]")!.className;
+    expect(cut()).toContain("truncate");
+    // the text got shorter: the probe reads its own width again, and it fits
+    rerender(<PriorityRow items={[alert(40, "12:3")]} />);
+    expect(cut()).not.toContain("truncate");
+  });
+
+  it("re-probes on a row resize while an item is cut, instead of reusing its stale width", () => {
+    stubObserver();
+    stub(60);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return rect(this.hasAttribute("data-ip-cut") ? box.rowW : this.hasAttribute("data-ip-item") ? itemW(this) : box.rowW);
+    });
+    const { container } = render(<PriorityRow items={[item("t", 90, 0, true), item("d", 20, 1)]} gap={4} />);
+    expect(shownKeys(container)).toEqual(["t"]);
+    // the cut item's own width shrank (its font did), and the row grew
+    container.querySelector("[data-ip-item] [data-w]")!.setAttribute("data-w", "40");
+    box.rowW = 70;
+    act(() => observers.at(-1)!.cb());
+    expect(shownKeys(container)).toEqual(["t", "d"]);
   });
 });

@@ -161,7 +161,8 @@ export default function GameSpotlight(p: GameSpotlightProps) {
                 <Logo src={logo} name={game} size={low ? "text-base" : "text-xl"} className={low ? "max-h-7 min-w-0 max-w-full truncate" : "max-h-9 max-w-full"} />
               </div>
               <PriorityRow
-                className="relative justify-end" share={0.4}
+                className="relative justify-end"
+                share={0.4}
                 gap={8}
                 items={[
                   ...(fps > 0

@@ -102,7 +102,7 @@ function Tiles(p: KpiTilesProps) {
                   node: (
                     <span className="flex items-center gap-2.5">
                       <span className="text-micro font-medium uppercase tracking-[0.06em] text-[color:var(--w-muted)]">{m.l}</span>
-                      <span className="font-bold leading-none tracking-[-0.01em] tabular-nums" style={{ fontSize: LOW_NUM_PX, ...numFont(sk) }}>
+                      <span className="min-w-0 overflow-x-clip text-ellipsis whitespace-nowrap font-bold leading-none tracking-[-0.01em] tabular-nums" style={{ fontSize: LOW_NUM_PX, ...numFont(sk) }}>
                         {text}
                         <Unit>{m.u}</Unit>
                       </span>

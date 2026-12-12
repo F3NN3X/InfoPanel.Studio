@@ -53,7 +53,7 @@ function VitalCard({ m, hist, w, h, tui, row = false }: { m: Vital; hist: number
         {/* the graph keeps under the line of text, not through it */}
         {!braille && <Spark values={hist} min={0} max={m.max} grid={false} className="absolute inset-x-0 bottom-0 h-[22%] opacity-80" />}
         <span className={`relative min-w-0 truncate text-micro font-medium uppercase ${tui ? "" : "tracking-[0.08em]"} text-[color:var(--w-muted)]`} style={plate ?? undefined} title={m.label}>{m.label}</span>
-        <span className="relative shrink-0 whitespace-nowrap font-semibold leading-none tabular-nums" style={{ fontSize: fitFontPx(w - 24 - m.label.length * 8, text.length + m.unit.length * 0.5, 10, Math.min(18, h - 4), tui ? 0.72 : 0.62), ...plate, ...(t !== "ok" ? { color: TONES[t] } : null) }}>
+        <span className="relative min-w-0 overflow-x-clip text-ellipsis whitespace-nowrap font-semibold leading-none tabular-nums" style={{ fontSize: fitFontPx(w - 24 - m.label.length * 8, text.length + m.unit.length * 0.5, 10, Math.min(18, h - 4), tui ? 0.72 : 0.62), ...plate, ...(t !== "ok" ? { color: TONES[t] } : null) }}>
           {text}
           <Unit>{m.unit}</Unit>
         </span>

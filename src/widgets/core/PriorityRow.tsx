@@ -14,6 +14,26 @@ export interface PriorityRowItem {
 
 const sameWidths = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((w, i) => w === b[i]);
 
+const itemEls = (row: Element) => [...row.children].filter((c) => c.hasAttribute("data-ip-item"));
+
+const pad = (el: Element, ...sides: string[]) => {
+  const cs = getComputedStyle(el);
+  return sides.reduce((s, side) => s + (Number.parseFloat(cs.getPropertyValue(side)) || 0), 0);
+};
+
+/**
+ * The room (px) the row's items are fitted to: its content box, or `share` of its parent's. Null when the row is not laid out (a hidden
+ * tab, a collapsed ancestor): that is "not measured", where a row laid out at 0 wide is a real 0 (no room).
+ */
+function roomOf(row: HTMLElement, share: number | undefined): number | null {
+  if (!row.isConnected || row.getClientRects().length === 0) return null;
+  // the caller's padding is not room for the items
+  const own = row.getBoundingClientRect().width - pad(row, "padding-left", "padding-right");
+  const parent = row.parentElement;
+  const room = share !== undefined && parent ? (parent.getBoundingClientRect().width - pad(parent, "padding-left", "padding-right")) * share - pad(row, "padding-left", "padding-right") : own;
+  return Math.max(0, room);
+}
+
 /** A kept item may run this far (px) past the row before the row truncates: a measured width and a clipped one differ by a sub-pixel. */
 const SLACK = 1;
 
@@ -25,9 +45,10 @@ const SLACK = 1;
  * (alone too wide, it truncates). What is dropped stays reachable: the row's `title` lists it, and a screen reader hears it once, as
  * "not shown: …" after the kept items.
  *
- * Widths are read when the row, the parent or an item resizes, and when the items' keys or labels change (so a label must carry what
- * its item shows), not on every render. A row
- * that measures 0 wide (a hidden tab, a collapsed parent) is not measured yet: everything shows, nothing is announced as dropped.
+ * Widths are read when the row, the parent or an item resizes, and again (probed) when the items' keys change, or the text of a cut
+ * item (so a cut item's label must carry what it shows), not on every render or label change. A row that is not laid out (a hidden tab,
+ * a collapsed parent) is not measured yet: everything shows, nothing is announced as dropped. A row laid out at 0 wide has no room: it
+ * keeps its alerts only.
  *
  * `share`: the row takes only what its kept items need, up to this fraction of its parent's width (a flex sibling then gets the rest, and
  * a dropped item gives its room back). That fraction, not the row's own width, is the room the items are fitted to.
@@ -39,49 +60,59 @@ const SLACK = 1;
  */
 export function PriorityRow({ items, gap = 8, className = "", share }: { items: readonly PriorityRowItem[]; gap?: number; className?: string; share?: number }) {
   const rowRef = useRef<HTMLDivElement>(null);
-  const [rowW, setRowW] = useState(0);
-  const sig = items.map((it) => `${it.key}\0${it.label}`).join("\u0001");
+  const [rowW, setRowW] = useState<number | null>(null);
+  const keySig = items.map((it) => it.key).join("\u0001");
+  const labels = items.map((it) => it.label);
+  const labelSig = labels.join("\u0001");
   const [widths, setWidths] = useState<number[]>([]);
   const known = useRef<number[]>([]);
-  // one pass with nothing truncated, on mount and whenever the items change: only then is a width the item's own (a truncated item
-  // is as wide as the row, and its inner nodes clip themselves, so its content cannot tell)
+  // the room the widths were last read for: a row that resizes with an item cut needs a new probe
+  const readRoom = useRef<number | null>(null);
+  const seenLabels = useRef<string[]>([]);
+  // one pass with nothing truncated, on mount and whenever the items or a cut item's text change: only then is a width the item's own
+  // (a truncated item is as wide as the row, and its inner nodes clip themselves, so its content cannot tell)
   const [probe, setProbe] = useState(true);
   const read = useCallback(() => {
     const row = rowRef.current;
     if (!row) return;
-    const pad = (el: Element, ...sides: string[]) => {
-      const cs = getComputedStyle(el);
-      return sides.reduce((s, side) => s + (Number.parseFloat(cs.getPropertyValue(side)) || 0), 0);
-    };
-    // the room for the items is the content box: the caller's padding is not
-    const own = row.clientWidth - pad(row, "padding-left", "padding-right");
-    const parent = row.parentElement;
-    const room = share !== undefined && parent ? (parent.clientWidth - pad(parent, "padding-left", "padding-right")) * share - pad(row, "padding-left", "padding-right") : own;
-    setRowW(Math.max(0, room));
-    const next = [...row.children]
-      .filter((c) => c.hasAttribute("data-ip-item"))
-      .map((c, i) => (c.hasAttribute("data-ip-cut") && known.current[i] !== undefined ? known.current[i] : c.getBoundingClientRect().width));
+    const room = roomOf(row, share);
+    readRoom.current = room;
+    setRowW(room);
+    const next = itemEls(row).map((c, i) => (c.hasAttribute("data-ip-cut") && known.current[i] !== undefined ? known.current[i] : c.getBoundingClientRect().width));
     known.current = next;
     setWidths((s) => (sameWidths(s, next) ? s : next));
   }, [share]);
-  useLayoutEffect(() => setProbe(true), [sig]);
+  // a resize of the row with an item cut re-probes (the cut width is stale); an item's own resize reads
+  const onResize = useCallback(() => {
+    const row = rowRef.current;
+    if (row?.querySelector("[data-ip-cut]") && roomOf(row, share) !== readRoom.current) setProbe(true);
+    else read();
+  }, [read, share]);
+  useLayoutEffect(() => setProbe(true), [keySig]);
+  // a kept or dropped item's observer carries its own width; only a cut item cannot (it is as wide as the row), so its text change re-probes
+  useLayoutEffect(() => {
+    const seen = seenLabels.current;
+    seenLabels.current = labels;
+    const row = rowRef.current;
+    if (row && itemEls(row).some((c, i) => c.hasAttribute("data-ip-cut") && seen[i] !== labels[i])) setProbe(true);
+  }, [labelSig]);
   useLayoutEffect(() => {
     if (!probe) return;
     read();
     setProbe(false);
   }, [probe, read]);
   useLayoutEffect(() => {
-    const ro = new ResizeObserver(read);
+    const ro = new ResizeObserver(onResize);
     const row = rowRef.current;
     if (row) {
       ro.observe(row);
       if (share !== undefined && row.parentElement) ro.observe(row.parentElement);
-      for (const c of row.children) if (c.hasAttribute("data-ip-item")) ro.observe(c);
+      for (const c of itemEls(row)) ro.observe(c);
     }
     return () => ro.disconnect();
-  }, [read, share, sig]);
+  }, [onResize, share, keySig]);
   const measured = widths.length === items.length;
-  // 0 wide is not measured: everything shows
+  // a row that is not laid out is not measured: everything shows
   const kept = measured ? fitPriority(widths, rowW, gap, items) : items.map(() => true);
   const name = droppedLabel(
     items.map((it) => it.label),
@@ -91,7 +122,7 @@ export function PriorityRow({ items, gap = 8, className = "", share }: { items: 
   const shownCount = kept.filter(Boolean).length;
   // only alerts can be left too wide for the row: they shrink and truncate
   const used = measured ? widths.reduce((s, w, i) => (kept[i] ? s + w : s), 0) + gap * (shownCount - 1) : 0;
-  const over = !probe && rowW > 0 && used > rowW + SLACK;
+  const over = !probe && rowW !== null && used > rowW + SLACK;
   return (
     <div ref={rowRef} title={name} className={`relative flex min-w-0 items-center overflow-x-clip whitespace-nowrap ${share === undefined ? "" : "flex-none "}${className}`} style={{ columnGap: gap, ...(share === undefined ? null : { maxWidth: `${share * 100}%` }) }}>
       {items.map((it, i) =>

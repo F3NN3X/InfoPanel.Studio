@@ -29,8 +29,11 @@ describe("fitPriority", () => {
   it("keeps nothing it cannot place, even the first by priority (a lone wide item is dropped)", () => {
     expect(fitPriority([300], 100, 5, [it_(1)])).toEqual([false]);
   });
-  it("keeps everything while the row is not measured", () => {
-    expect(fitPriority([40, 40], 0, 5, [it_(1), it_(2)])).toEqual([true, true]);
+  it("keeps everything while the row is not measured (null)", () => {
+    expect(fitPriority([40, 40], null, 5, [it_(1), it_(2)])).toEqual([true, true]);
+  });
+  it("keeps only the alerts in a row measured at 0 (no room)", () => {
+    expect(fitPriority([40, 40, 40], 0, 5, [it_(1), it_(0, true), it_(2)])).toEqual([false, true, false]);
   });
   it("does not fit a width that is not a number", () => {
     expect(fitPriority([Number.NaN, 10], 100, 0, [it_(2), it_(1)])).toEqual([false, false]);
