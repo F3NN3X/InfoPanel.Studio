@@ -93,7 +93,7 @@ fn tick(app: &AppHandle) {
         log::warn!("could not release the studio: {e}");
         return;
     }
-    crate::webview2::forget();
+    crate::webview2::forget(crate::windows::MAIN);
     log::info!("studio released after {}m hidden", since.elapsed().as_secs() / 60);
 }
 

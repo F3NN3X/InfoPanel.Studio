@@ -174,6 +174,21 @@ pub fn fit_png(bytes: &[u8], max: usize) -> Option<(Vec<u8>, u32, u32)> {
     }
 }
 
+/// `bytes` (a PNG) cropped to the rect at `x`, `y` of `width` × `height` px (held inside it), as a PNG: the desktop app's fallback
+/// capture, which takes the whole viewport (src-tauri/src/qa_window.rs). One that does not decode, or a rect outside it: `None`.
+pub fn crop_png(bytes: &[u8], x: u32, y: u32, width: u32, height: u32) -> Option<Vec<u8>> {
+    let (rgba, full_w, full_h) = rgba_of(bytes)?;
+    let (w, h) = (width.min(full_w.saturating_sub(x)), height.min(full_h.saturating_sub(y)));
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let rows = (y..y + h).flat_map(|row| {
+        let start = ((row * full_w + x) * 4) as usize;
+        rgba[start..start + (w * 4) as usize].iter().copied()
+    });
+    encode(&rows.collect::<Vec<u8>>(), w, h)
+}
+
 /// The images in the data folder, written once each.
 pub struct QaImages {
     dir: PathBuf,
@@ -350,6 +365,19 @@ mod tests {
         std::fs::write(dir.path().join(DIR).join("filler.bin"), vec![0u8; FOLDER_MAX_BYTES as usize]).unwrap();
         assert_eq!(images.put(&noise(9, 9)).unwrap_err().0, 507);
         assert!(images.put(&png).unwrap()["warning"].is_string());
+    }
+
+    #[test]
+    fn crops_a_png_to_a_rect_held_inside_it() {
+        let png = noise(50, 40);
+        let crop = crop_png(&png, 10, 5, 20, 30).unwrap();
+        assert_eq!(png_size(&crop), Some((20, 30)));
+        let (whole, _, _) = rgba_of(&png).unwrap();
+        let (cut, _, _) = rgba_of(&crop).unwrap();
+        assert_eq!(cut[..4], whole[((5 * 50 + 10) * 4) as usize..][..4]);
+        assert_eq!(png_size(&crop_png(&png, 40, 30, 100, 100).unwrap()), Some((10, 10)));
+        assert_eq!(crop_png(&png, 50, 0, 10, 10), None);
+        assert_eq!(crop_png(b"not a png", 0, 0, 1, 1), None);
     }
 
     #[test]

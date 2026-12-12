@@ -1,39 +1,48 @@
-// WebView2 calls Tauri has no API for: suspending the studio's webview while its window is hidden
-// or minimized, a low memory target while it is unfocused, reloading after a renderer crash (and
+// WebView2 calls Tauri has no API for: suspending a window's webview while it is hidden or minimized
+// (the studio's, and Widget QA's window once it is idle: qa_window.rs; each window's state is its own),
+// a low memory target while it is unfocused, reloading after a renderer crash (and
 // rebuilding the window when the browser process exits), the
 // runtime-updated notice, and the WebView2 task manager. A hidden window keeps rendering (animations and
 // transitions run at full rate in a host nobody sees), and `visibilitychange` does not fire on
 // minimize, so the shell tells WebView2 itself. Windows only; elsewhere these do nothing.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use tauri::WebviewWindow;
 
-/// Counts resume requests when they are made (not when the main thread gets to them), so a suspend
-/// asked for before a show never lands after it.
-#[cfg_attr(not(windows), allow(dead_code))]
-static SHOWS: AtomicU64 = AtomicU64::new(0);
+/// One window's suspend state. Its flags change only inside the main-thread closure of `apply` (and
+/// the completion handler, which runs there too), so suspends and resumes serialize in the order they
+/// were asked for.
+#[derive(Default)]
+struct Slot {
+    /// Counts resume requests when they are made (not when the main thread gets to them), so a
+    /// suspend asked for before a show never lands after it.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    shows: AtomicU64,
+    /// The webview is suspended (or on its way to it).
+    suspended: AtomicBool,
+    /// Counts resumes, so a suspend that finishes late can tell the window was shown meanwhile.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    resumes: AtomicU64,
+    /// The memory target is Low (suspending did not work, or the window is unfocused); resume and
+    /// focus put it back.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    memory_lowered: AtomicBool,
+}
 
-// The state below changes only inside the main-thread closure of `apply` (and the completion handler,
-// which runs there too), so suspends and resumes serialize in the order they were asked for.
+/// Each window's state, by its label: the studio and Widget QA's window suspend apart.
+static SLOTS: Mutex<BTreeMap<String, Arc<Slot>>> = Mutex::new(BTreeMap::new());
 
-/// The main webview is suspended (or on its way to it).
-#[cfg_attr(not(windows), allow(dead_code))]
-static SUSPENDED: AtomicBool = AtomicBool::new(false);
+fn slot(label: &str) -> Arc<Slot> {
+    Arc::clone(crate::state::lock(&SLOTS).entry(label.to_owned()).or_default())
+}
 
-/// Counts resumes, so a suspend that finishes late can tell the window was shown meanwhile.
-#[cfg(windows)]
-static RESUMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-/// The memory target is Low (suspending did not work, or the window is unfocused); resume and
-/// focus put it back.
-#[cfg(windows)]
-static MEMORY_LOWERED: AtomicBool = AtomicBool::new(false);
-
-/// The main webview was destroyed: the next one is fresh, neither suspended nor at a lowered memory target.
-pub fn forget() {
-    SUSPENDED.store(false, Ordering::SeqCst);
-    #[cfg(windows)]
-    MEMORY_LOWERED.store(false, Ordering::SeqCst);
+/// The window's webview was destroyed: the next one is fresh, neither suspended nor at a lowered memory target.
+pub fn forget(label: &str) {
+    let slot = slot(label);
+    slot.suspended.store(false, Ordering::SeqCst);
+    slot.memory_lowered.store(false, Ordering::SeqCst);
 }
 
 /// What a failed WebView2 process calls for.
@@ -66,9 +75,9 @@ pub fn wants_suspend(minimized: bool, visible: bool) -> bool {
     minimized || !visible
 }
 
-/// Whether the main webview is suspended (or on its way to it).
-pub fn is_suspended() -> bool {
-    SUSPENDED.load(Ordering::SeqCst)
+/// Whether the window's webview is suspended (or on its way to it).
+pub fn is_suspended(label: &str) -> bool {
+    slot(label).suspended.load(Ordering::SeqCst)
 }
 
 /// Sets `flag` to `to`; true when that changed it.
@@ -80,19 +89,19 @@ fn flip(flag: &AtomicBool, to: bool) -> bool {
 /// Suspends the webview of the (just hidden or minimized) window, unless it is visible again by the
 /// time the main thread gets to it.
 pub fn suspend(window: &WebviewWindow) {
-    apply(window, true, SHOWS.load(Ordering::SeqCst));
+    apply(window, true, slot(window.label()).shows.load(Ordering::SeqCst));
 }
 
 /// Resumes the webview; call before the window is shown. Also cancels a suspend still on its way.
 pub fn resume(window: &WebviewWindow) {
-    let shows = SHOWS.fetch_add(1, Ordering::SeqCst) + 1;
+    let shows = slot(window.label()).shows.fetch_add(1, Ordering::SeqCst) + 1;
     apply(window, false, shows);
 }
 
 /// A suspend asked for when `asked` resumes had been requested is stale once another came since.
 #[cfg_attr(not(windows), allow(dead_code))]
-fn stale(asked: u64) -> bool {
-    SHOWS.load(Ordering::SeqCst) != asked
+fn stale(slot: &Slot, asked: u64) -> bool {
+    slot.shows.load(Ordering::SeqCst) != asked
 }
 
 /// Event sent to the main window when WebView2 has a newer runtime installed; the payload is
@@ -121,8 +130,9 @@ pub use windows_impl::{open_task_manager, set_unfocused, watch};
 
 #[cfg(windows)]
 mod windows_impl {
-    use super::{flip, stale, wants_suspend, Recovery, MEMORY_LOWERED, RESUMES, RUNTIME_UPDATED_EVENT, SUSPENDED};
+    use super::{flip, slot, stale, wants_suspend, Recovery, Slot, RUNTIME_UPDATED_EVENT};
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
     use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         ICoreWebView2, ICoreWebView2Controller, ICoreWebView2_19, ICoreWebView2_2, ICoreWebView2_3, ICoreWebView2_6,
@@ -139,19 +149,20 @@ mod windows_impl {
 
     /// Hides the webview, then suspends it; WebView2 lowers its memory target with it. When it
     /// refuses, the memory target is lowered on its own.
-    fn suspend(controller: &ICoreWebView2Controller) -> windows_core::Result<()> {
+    fn suspend(controller: &ICoreWebView2Controller, slot: Arc<Slot>) -> windows_core::Result<()> {
         unsafe {
             controller.SetIsVisible(false)?;
             let webview = controller.CoreWebView2()?;
             let fallback = webview.clone();
-            let resumes = RESUMES.load(Ordering::SeqCst);
+            let resumes = slot.resumes.load(Ordering::SeqCst);
+            let later = Arc::clone(&slot);
             let done = TrySuspendCompletedHandler::create(Box::new(move |result, suspended| {
                 log::debug!("webview suspend: {result:?}, suspended={}", suspended);
                 // A resume since then cancelled this suspend: the window is shown, leave its memory target be.
-                let current = SUSPENDED.load(Ordering::SeqCst) && RESUMES.load(Ordering::SeqCst) == resumes;
+                let current = later.suspended.load(Ordering::SeqCst) && later.resumes.load(Ordering::SeqCst) == resumes;
                 if current && (result.is_err() || !suspended) {
                     match set_memory_level(&fallback, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW) {
-                        Ok(()) => MEMORY_LOWERED.store(true, Ordering::SeqCst),
+                        Ok(()) => later.memory_lowered.store(true, Ordering::SeqCst),
                         Err(e) => log::warn!("could not lower the webview's memory use: {e}"),
                     }
                 }
@@ -160,15 +171,15 @@ mod windows_impl {
             if let Err(e) = webview.cast::<ICoreWebView2_3>()?.TrySuspend(&done) {
                 log::debug!("webview suspend not started: {e}");
                 set_memory_level(&webview, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW)?;
-                MEMORY_LOWERED.store(true, Ordering::SeqCst);
+                slot.memory_lowered.store(true, Ordering::SeqCst);
             }
         }
         Ok(())
     }
 
     /// Shows the webview again whatever the earlier steps did: a hidden controller is a black window.
-    fn resume(controller: &ICoreWebView2Controller) -> windows_core::Result<()> {
-        RESUMES.fetch_add(1, Ordering::SeqCst);
+    fn resume(controller: &ICoreWebView2Controller, slot: &Slot) -> windows_core::Result<()> {
+        slot.resumes.fetch_add(1, Ordering::SeqCst);
         unsafe {
             match controller.CoreWebView2() {
                 Ok(webview) => {
@@ -178,7 +189,7 @@ mod windows_impl {
                             log::debug!("webview resume: {e}");
                         }
                     }
-                    if MEMORY_LOWERED.swap(false, Ordering::SeqCst) {
+                    if slot.memory_lowered.swap(false, Ordering::SeqCst) {
                         if let Err(e) = set_memory_level(&webview, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL) {
                             log::warn!("could not restore the webview's memory use: {e}");
                         }
@@ -193,18 +204,21 @@ mod windows_impl {
     /// Runs on the UI thread, where WebView2 wants its calls, and where the state is read and changed.
     pub fn apply(window: &WebviewWindow, suspending: bool, shows: u64) {
         let label = window.label().to_owned();
+        let slot = slot(&label);
         let target = window.clone();
         let sent = window.with_webview(move |webview| {
             // Shown again (or about to be) since the suspend was asked for: leave it running.
-            if suspending && (stale(shows) || !wants_suspend(target.is_minimized().unwrap_or(false), target.is_visible().unwrap_or(true))) {
+            if suspending
+                && (stale(&slot, shows) || !wants_suspend(target.is_minimized().unwrap_or(false), target.is_visible().unwrap_or(true)))
+            {
                 return;
             }
-            if !flip(&SUSPENDED, suspending) {
+            if !flip(&slot.suspended, suspending) {
                 return;
             }
             log::debug!("{} the {label} webview", if suspending { "suspending" } else { "resuming" });
             let controller = webview.controller();
-            let result = if suspending { suspend(&controller) } else { resume(&controller) };
+            let result = if suspending { suspend(&controller, Arc::clone(&slot)) } else { resume(&controller, &slot) };
             if let Err(e) = result {
                 log::warn!("could not {} the {label} webview: {e}", if suspending { "suspend" } else { "resume" });
             }
@@ -220,20 +234,21 @@ mod windows_impl {
     /// Lowers the memory target while the window is unfocused and restores it on focus. A suspended
     /// webview is left alone: suspending (or its fallback) owns the target then.
     pub fn set_unfocused(window: &WebviewWindow, unfocused: bool) {
+        let slot = slot(window.label());
         let sent = window.with_webview(move |webview| {
-            if SUSPENDED.load(Ordering::SeqCst) {
+            if slot.suspended.load(Ordering::SeqCst) {
                 return;
             }
             let level = if unfocused {
                 COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
-            } else if MEMORY_LOWERED.load(Ordering::SeqCst) {
+            } else if slot.memory_lowered.load(Ordering::SeqCst) {
                 COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
             } else {
                 return;
             };
             let set = unsafe { webview.controller().CoreWebView2() }.and_then(|w| set_memory_level(&w, level));
             match set {
-                Ok(()) => MEMORY_LOWERED.store(unfocused, Ordering::SeqCst),
+                Ok(()) => slot.memory_lowered.store(unfocused, Ordering::SeqCst),
                 Err(e) => log::warn!("could not change the webview's memory use: {e}"),
             }
         });
@@ -357,10 +372,22 @@ mod tests {
 
     #[test]
     fn a_suspend_asked_before_a_show_is_stale() {
-        let asked = SHOWS.load(Ordering::SeqCst);
-        assert!(!stale(asked));
-        SHOWS.fetch_add(1, Ordering::SeqCst);
-        assert!(stale(asked));
+        let slot = slot("test-stale");
+        let asked = slot.shows.load(Ordering::SeqCst);
+        assert!(!stale(&slot, asked));
+        slot.shows.fetch_add(1, Ordering::SeqCst);
+        assert!(stale(&slot, asked));
+    }
+
+    #[test]
+    fn each_window_suspends_apart() {
+        flip(&slot("test-studio").suspended, true);
+        assert!(is_suspended("test-studio"));
+        assert!(!is_suspended("test-qa"));
+        flip(&slot("test-qa").suspended, true);
+        forget("test-studio");
+        assert!(!is_suspended("test-studio"));
+        assert!(is_suspended("test-qa"));
     }
 
     #[test]

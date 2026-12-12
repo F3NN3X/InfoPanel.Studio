@@ -5,8 +5,9 @@ use crate::probe::{self, Probe};
 use crate::server_log::{self, allow_restart};
 use crate::settings::{self, Settings, MIN_PORT};
 use crate::state::{self, lock, now_ms, AppState, ErrorCode, Phase, RunningConfig, Status};
-use crate::{agents, native, tray, windows};
+use crate::{agents, native, qa_window, tray, windows};
 use std::sync::atomic::Ordering;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -17,6 +18,8 @@ pub const STATUS_EVENT: &str = "server-status";
 /// The permissions the studio page gets on its origin: what the studio itself calls.
 const STUDIO_PERMISSIONS: &[&str] = &[
     "allow-open-help",
+    // Widget QA's own window (qa_window.rs), opened from the studio's Widget QA entry.
+    "allow-open-qa-window",
     "allow-kiosk-window",
     "allow-save-text-file",
     "allow-save-binary-file",
@@ -63,6 +66,9 @@ const SETUP_PERMISSIONS: &[&str] = &["allow-infopanel-start", "allow-infopanel-r
 
 /// The permissions the Settings window gets on the studio's origin (PLAN decision 21): exactly what its
 /// pages call (src/settings/ipc.ts), the Back up first save, the jump back to the studio, and its title bar.
+/// Widget QA's window (qa_window.rs): it captures its own frames, and nothing else.
+const QA_PERMISSIONS: &[&str] = &["allow-qa-capture"];
+
 const SETTINGS_PERMISSIONS: &[&str] = &[
     "allow-get-settings",
     "allow-set-setting",
@@ -381,7 +387,8 @@ fn start_native(app: &AppHandle, generation: u64, s: &Settings, debug: bool) -> 
         }
     };
     write(&format!("[{}] --- starting the in-app server on {}:{} ---", server_log::timestamp(), s.host(), s.port));
-    let server = match native::start(cfg.clone(), None) {
+    let qa_host = qa_window::supported().then(|| Arc::new(qa_window::Host(app.clone())) as Arc<dyn ips_server::qa_channel::QaHost>);
+    let server = match native::start(cfg.clone(), None, qa_host) {
         Err(e) => {
             write(&e.to_string());
             let (code, message) = start_failure(native::error_code(&e), s.port, &e.to_string());
@@ -612,15 +619,17 @@ fn add_setup_capability(app: &AppHandle, origin: &str) {
     }
 }
 
-/// Grants the studio window and the settings window their permissions on the server's origin, once
+/// Grants the studio window, the settings window and Widget QA's window their permissions on the server's origin, once
 /// per origin. Tauri can't remove a runtime capability, so after a port change the old origin keeps
 /// its grant; no window can use it, since the navigation guard only lets them load the current origin.
 fn add_studio_capability(app: &AppHandle, origin: &str) {
     let st = app.state::<AppState>();
     let slug = origin.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
-    for (prefix, window, permissions) in
-        [("studio", windows::MAIN, STUDIO_PERMISSIONS), ("settings", windows::SETTINGS, SETTINGS_PERMISSIONS)]
-    {
+    for (prefix, window, permissions) in [
+        ("studio", windows::MAIN, STUDIO_PERMISSIONS),
+        ("settings", windows::SETTINGS, SETTINGS_PERMISSIONS),
+        ("qa", qa_window::QA, QA_PERMISSIONS),
+    ] {
         let id = format!("{prefix}-{slug}");
         if !lock(&st.capabilities).insert(id.clone()) {
             continue;
