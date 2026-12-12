@@ -34,5 +34,5 @@ export function droppedLabel(labels: readonly string[], kept: readonly boolean[]
   const dropped = labels.filter((_, i) => !kept[i]);
   if (!dropped.length) return undefined;
   const shown = labels.filter((_, i) => kept[i]);
-  return `${shown.join(", ")}${shown.length ? "; " : ""}also: ${dropped.join(", ")}`;
+  return `${shown.join(", ")}${shown.length ? "; " : ""}not shown: ${dropped.join(", ")}`;
 }

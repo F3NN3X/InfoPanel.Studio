@@ -23,10 +23,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const drawn = (skin: string, w: number, h: number, t3?: Record<string, string | number>) => {
+const drawn = (skin: string, w: number, h: number, t3?: Record<string, string | number>, o: { noCompact?: boolean; compactView?: "off" } = {}) => {
   stubBox(w, h);
   const compact = () => ({ label: "CPU", value: "57%" });
-  const view = render(<Widget size="xs" title="CPU" icon="memory" skin={skin as never} t3={t3} compact={compact} />);
+  const view = render(<Widget size="xs" title="CPU" icon="memory" skin={skin as never} t3={t3} compact={o.noCompact ? undefined : compact} compactView={o.compactView} />);
   return view.container;
 };
 const visibleTitle = (c: HTMLElement) => [...c.querySelectorAll('[data-part="header"]')].filter((e) => !e.classList.contains("sr-only"));
@@ -41,6 +41,23 @@ describe.each([
     expect(sr?.textContent).toBe("CPU");
     expect(visibleTitle(c)).toEqual([]);
     expect(c.querySelector('[data-part="card"]')?.textContent).toContain("CPU");
+    expect(c.querySelectorAll('[data-wp-view="compact"]').length).toBe(1);
+  });
+
+  it("keeps its title where no compact view draws the label: no compact prop, or compactView off", () => {
+    for (const o of [{ noCompact: true }, { compactView: "off" as const }]) {
+      const c = drawn(skin, 315, 42, t3 as Record<string, string | number> | undefined, o);
+      expect(c.querySelector("header.sr-only")).toBeNull();
+      expect(visibleTitle(c).length).toBe(1);
+      expect(c.querySelector('[data-wp-view="compact"]')).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("hides the title of a narrow 100x42 tile too, the compact label shown in its place", () => {
+    const c = drawn(skin, 100, 42, t3 as Record<string, string | number> | undefined);
+    expect(c.querySelector('header.sr-only[data-part="header"]')?.textContent).toBe("CPU");
+    expect(visibleTitle(c)).toEqual([]);
     expect(c.querySelectorAll('[data-wp-view="compact"]').length).toBe(1);
   });
 

@@ -94,7 +94,8 @@ export function shellPad(o: {
   // 6 px inset border (and there is no title to carry: `SkinHeader` draws none)
   if (tui && lowLegend) return out("px-[14px] pb-1 pt-[7px]", 7);
   if (tui) return out(compact ? "px-[14px] pb-3 pt-[16px]" : "px-[14px] pb-[12px] pt-[16px]", 12);
-  if (lowStrip(box.h)) return out(compact ? "px-4 py-1" : "px-2.5 py-1", 4);
+  // a narrow short compact tile is not a strip: it keeps the compact tile's padding below
+  if (lowStrip(box.h) && !(compact && box.shape !== "strip")) return out(compact ? "px-4 py-1" : "px-2.5 py-1", 4);
   if (compact)
     return box.shape === "strip" && box.h < 130 ? out("px-4 py-2.5", 10) : box.w < 132 || box.h < 132 ? out("p-2.5", 10) : out("p-3", 12);
   const px = pickBy(box.size, { xs: 10, sm: 12, md: 16, lg: 20 });

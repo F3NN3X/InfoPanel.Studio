@@ -17,10 +17,10 @@ const sameWidths = (a: readonly number[], b: readonly number[]) => a.length === 
 /**
  * A one-line row that shows the highest-priority items that fit, in their own order. Each item is measured as it renders (in a hidden
  * copy of the row), so the cut follows the real text, not an estimate. An alert is never dropped (alone too wide, it truncates). What
- * is dropped stays reachable: the row's `title` lists it, and a screen reader hears it once, as "also: …" after the kept items.
+ * is dropped stays reachable: the row's `title` lists it, and a screen reader hears it once, as "not shown: …" after the kept items.
  *
  * Every item's `node` is rendered twice (shown, and in the measuring copy): it must be cheap and stateless (no effects, no live
- * subscription, no decoding text). The copy is marked `data-qa-measure`, which Widget QA's probe skips.
+ * subscription, no decoding text). It reads `getComputedStyle` after every render: fine for one row, worth a look if many mount. The copy is marked `data-qa-measure`, which Widget QA's probe skips.
  */
 export function PriorityRow({ items, gap = 8, className = "" }: { items: readonly PriorityRowItem[]; gap?: number; className?: string }) {
   const rowRef = useRef<HTMLDivElement>(null);
@@ -65,7 +65,7 @@ export function PriorityRow({ items, gap = 8, className = "" }: { items: readonl
           {it.node}
         </span>
       ))}
-      {dropped.length > 0 && <span className="sr-only">also: {dropped.join(", ")}</span>}
+      {dropped.length > 0 && <span className="sr-only">not shown: {dropped.join(", ")}</span>}
       <div ref={measureRef} aria-hidden data-qa-measure="" className="pointer-events-none invisible absolute left-0 top-0 flex whitespace-nowrap" style={{ columnGap: gap }}>
         {items.map((it) => (
           <span key={it.key} className="shrink-0">

@@ -60,11 +60,11 @@ describe("PriorityRow", () => {
     const { container } = render(<PriorityRow items={[item("cpu", 50, 1), item("gpu", 50, 3), item("fan", 50, 2)]} gap={4} />);
     expect(shownKeys(container)).toEqual(["gpu", "fan"]);
     const row = container.firstElementChild!;
-    expect(row.getAttribute("title")).toBe("gpu label, fan label; also: cpu label");
+    expect(row.getAttribute("title")).toBe("gpu label, fan label; not shown: cpu label");
     // the kept items are read as content, not repeated in a label; only what is left out is added, once
     expect(row.hasAttribute("aria-label")).toBe(false);
     expect(row.querySelectorAll(".sr-only")).toHaveLength(1);
-    expect(row.querySelector(".sr-only")!.textContent).toBe("also: cpu label");
+    expect(row.querySelector(".sr-only")!.textContent).toBe("not shown: cpu label");
   });
 
   it("never drops an alert, which truncates when alone too wide", () => {
@@ -81,7 +81,7 @@ describe("PriorityRow", () => {
     expect([...hidden.children].map((e) => e.textContent)).toEqual(["a", "b"]);
   });
 
-  it("marks the measuring copy aria-hidden, invisible and out of the probe, with nothing focusable reachable in it", () => {
+  it("marks the measuring copy aria-hidden, invisible and out of the probe", () => {
     stub(60);
     const withButton: PriorityRowItem = { key: "b", node: <button data-w={50}>press</button>, priority: 1, label: "b label" };
     const { container } = render(<PriorityRow items={[withButton]} gap={4} />);
@@ -132,7 +132,7 @@ describe("PriorityRow", () => {
     expect(shownKeys(container)).toEqual(["cpu", "gpu"]);
     rerender(<PriorityRow items={[item("cpu", 50, 1), item("gpu", 50, 2), item("fan", 50, 3)]} gap={4} />);
     expect(shownKeys(container)).toEqual(["gpu", "fan"]);
-    expect(container.firstElementChild!.getAttribute("title")).toBe("gpu label, fan label; also: cpu label");
+    expect(container.firstElementChild!.getAttribute("title")).toBe("gpu label, fan label; not shown: cpu label");
     rerender(<PriorityRow items={[item("cpu", 50, 1)]} gap={4} />);
     expect(shownKeys(container)).toEqual(["cpu"]);
     expect(container.firstElementChild!.hasAttribute("title")).toBe(false);

@@ -42,9 +42,9 @@ describe("droppedLabel", () => {
     expect(droppedLabel(["CPU 12 %", "GPU 90 %"], [true, true])).toBeUndefined();
   });
   it("names what is shown, then what is left out", () => {
-    expect(droppedLabel(["CPU 12 %", "GPU 90 %", "Fan 1200 rpm"], [true, false, false])).toBe("CPU 12 %; also: GPU 90 %, Fan 1200 rpm");
+    expect(droppedLabel(["CPU 12 %", "GPU 90 %", "Fan 1200 rpm"], [true, false, false])).toBe("CPU 12 %; not shown: GPU 90 %, Fan 1200 rpm");
   });
   it("starts at 'also' when nothing is shown", () => {
-    expect(droppedLabel(["GPU 90 %"], [false])).toBe("also: GPU 90 %");
+    expect(droppedLabel(["GPU 90 %"], [false])).toBe("not shown: GPU 90 %");
   });
 });

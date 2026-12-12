@@ -163,11 +163,12 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
   const sObj = sRaw && untitled(withUserLook(sRaw, user), titled);
   const form = isStudio ? null : summaryShape(compactView, box.shape, box.w, box.h);
   const cRaw = form ? (typeof compact === "function" ? compact({ ...box, shape: form }) : compact) : undefined;
-  // In a low strip a tui title (box-legend or plain tui) is not drawn (`SkinHeader`): the card's accessible name keeps it, and the summary's label stays.
-  const lowLegend = (sk.header === "box-legend" || sk.header === "tui") && !!sk.boxed && lowStrip(box.h);
+  const cTitled = cRaw && untitled(withUserLook(cRaw, user), titled);
+  // In a low strip a tui title (box-legend or plain tui) is not drawn (`SkinHeader`) when the summary view draws its label in its place:
+  // the card's accessible name keeps the title. A card with no summary view keeps its title.
+  const lowLegend = (sk.header === "box-legend" || sk.header === "tui") && !!sk.boxed && lowStrip(box.h) && !!cTitled?.label;
   // tui frames the title on the border even over a summary view, so the summary's own copy of it would repeat it; the other skins draw no header over a summary.
   const framed = !!sk.boxed && showHeader && titled && !!heading && !lowLegend;
-  const cTitled = cRaw && untitled(withUserLook(cRaw, user), titled);
   const cObj = cTitled && framed && cTitled.label === heading ? { ...cTitled, label: "" } : cTitled;
   const useCompact = !!cObj;
   const tui = !!sk.boxed;

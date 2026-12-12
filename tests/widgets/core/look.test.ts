@@ -49,8 +49,10 @@ describe("shellPad", () => {
     expect(shellPad({ ...o, box: box(315, 100, "xs", "strip") }).className).toBe("px-[14px] pb-3 pt-[16px]");
   });
 
-  it("gives a low card the low padding whatever its shape (the size class low-strip)", () => {
-    expect(shellPad({ box: box(100, 42, "xs", "tile"), studio: false, compact: true, tui: false }).className).toBe("px-4 py-1");
+  it("gives a low card the low padding whatever its shape (the size class low-strip), except a compact tile", () => {
+    expect(shellPad({ box: box(100, 42, "xs", "tile"), studio: false, compact: false, tui: false }).className).toBe("px-2.5 py-1");
+    // the wider compact side padding is a strip's: a narrow short compact tile keeps p-2.5
+    expect(shellPad({ box: box(100, 42, "xs", "tile"), studio: false, compact: true, tui: false }).className).toBe("p-2.5");
   });
 });
 
