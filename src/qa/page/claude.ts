@@ -1,4 +1,4 @@
-import { cellPx, formatPanel, summarize, type Canvas, type Finding, type FindingKind, type Frame, type Panel, type QaData } from "@/qa/engine";
+import { cellPx, formatPanel, groupFindings, summarize, type Canvas, type Finding, type FindingGroup, type FindingKind, type Frame, type Panel, type QaData } from "@/qa/engine";
 import { findingFrame, frameLabels } from "./labels";
 
 /** What a Copy for Claude block says the page is showing. */
@@ -22,13 +22,19 @@ const CANVAS: Readonly<Record<Canvas, string>> = { sizes: "Sizes", screen: "Scre
 
 const px = (f: Pick<Frame, "px">) => `${Math.round(f.px.w)}×${Math.round(f.px.h)} px`;
 
-/** One finding as a line: what, where (its frame and px), the detail and the element, where it was seen and whether it is done. */
-function findingLine(f: Finding, frames: ReadonlyMap<string, Frame>, labels: ReadonlyMap<string, string>): string {
-  const frame = frames.get(f.frameKey);
-  const label = findingFrame(f.frameKey, labels);
-  const where = frame ? `${label} (${px(frame)})` : label;
+/**
+ * One cause as a line: what, where (its frame and px; the same cause at several sizes lists them), the element by part (`CodingAgents ›
+ * header.value`, with its DOM path after), the detail, where it was seen and whether it is done or accepted.
+ */
+function findingLine(g: FindingGroup, frames: ReadonlyMap<string, Frame>, labels: ReadonlyMap<string, string>): string {
+  const f = g.finding;
+  const [first] = g.frameKeys;
+  const frame = g.frameKeys.length === 1 ? frames.get(first) : undefined;
+  const where = g.frameKeys.map((k) => findingFrame(k, labels)).join(", ") + (frame ? ` (${px(frame)})` : "");
+  const name = f.part ? `${f.widget} › ${f.part}${f.unnamed ? " (unnamed part)" : ""}: ` : "";
   const text = f.kind === "note" ? `"${f.title}"` : f.title;
-  return `- ${KIND[f.kind]} · ${where}: ${text}${f.detail ? ` — ${f.detail}` : ""}${f.evidence && f.kind !== "note" ? `  [${f.evidence}]` : ""}${f.at ? ` · seen at ${f.at}` : ""}${f.status === "fixed" ? " (fixed)" : ""}`;
+  const state = f.status === "fixed" ? " (fixed)" : f.accepted ? ` (accepted${f.reason ? `: ${f.reason}` : ""})` : "";
+  return `- ${KIND[f.kind]} · ${where}: ${name}${text}${f.detail ? ` — ${f.detail}` : ""}${f.evidence && f.kind !== "note" ? `  [${f.evidence}]` : ""}${f.at ? ` · seen at ${f.at}` : ""}${state}`;
 }
 
 const setup = (c: Pick<ClaudeContext, "panel" | "look" | "data">) => {
@@ -51,7 +57,7 @@ export function claudeText(c: ClaudeContext): string {
   return [
     `Widget QA · ${c.scope} · ${CANVAS[c.canvas]} (${setup(c)})`,
     counts(c.findings),
-    ...c.findings.map((f) => findingLine(f, frames, labels)),
+    ...groupFindings(c.findings).map((g) => findingLine(g, frames, labels)),
     `Open: ${c.href}`,
     ...filesLine(c.files),
   ].join("\n");
@@ -74,7 +80,7 @@ export function claudeAllText(c: ClaudeAllContext): string {
   const frames = new Map(c.frames.map((f) => [f.key, f]));
   const sections = [...byWidget].map(([widget, found]) => {
     const labels = frameLabels(c.frames.filter((f) => f.widget === widget));
-    return [`## ${widget} · ${counts(found)}`, ...found.map((f) => findingLine(f, frames, labels)), `Open: ${c.href(widget)}`, ...filesLine(c.files(widget))].join("\n");
+    return [`## ${widget} · ${counts(found)}`, ...groupFindings(found).map((g) => findingLine(g, frames, labels)), `Open: ${c.href(widget)}`, ...filesLine(c.files(widget))].join("\n");
   });
   return [`Widget QA · all checked widgets (${setup(c)})\n${counts(c.findings)} · ${byWidget.size} widgets with findings`, ...sections].join("\n\n");
 }

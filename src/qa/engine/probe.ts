@@ -11,19 +11,51 @@ export interface Issue {
   dy: number;
   /** The sides it crosses: an `exceeds`'s past the zone box, a `clipped`'s where the content runs on (right, bottom); none for the rest. */
   edges?: Edge[];
+  /** The element it is about, by part (`header.value`: the `data-part` names from the card down); where it has none, its nearest named ancestor and tag (`header > span`) and `unnamed`. An overlap: both, joined ` × `. */
+  part?: string;
+  unnamed?: boolean;
 }
 
 const toBox = (r: DOMRect): Box => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
 
-/** A short CSS-ish path (tag, first classes, nth-child) up to the zone box, to find the element by eye. */
+/** A short CSS-ish path (tag, first classes, `[part]` where it has a `data-part`, nth-child) up to the zone box, to find the element by eye. */
 export function selectorOf(el: Element, root: Element): string {
   const parts: string[] = [];
   for (let n: Element | null = el; n && n !== root && parts.length < 4; n = n.parentElement) {
     const cls = typeof n.className === "string" ? n.className.split(/\s+/).filter(Boolean).slice(0, 2).join(".") : "";
+    const part = n.getAttribute("data-part");
     const idx = n.parentElement ? Array.prototype.indexOf.call(n.parentElement.children, n) + 1 : 1;
-    parts.unshift(`${n.tagName.toLowerCase()}${cls ? "." + cls : ""}:nth-child(${idx})`);
+    parts.unshift(`${n.tagName.toLowerCase()}${cls ? "." + cls : ""}${part ? `[${part}]` : ""}:nth-child(${idx})`);
   }
   return parts.join(" > ");
+}
+
+/**
+ * An element by part: the `data-part` names from the card down to it, joined by `.` (`header.value`; the card itself: `card`). An
+ * element with no part of its own is its nearest named ancestor and its tag (`header > span`), and `unnamed`.
+ */
+export function partOf(el: Element, root: Element): { part: string; unnamed?: true } {
+  const names: string[] = [];
+  let card = false;
+  for (let n: Element | null = el; n && n !== root; n = n.parentElement) {
+    const part = n.getAttribute("data-part");
+    if (part === "card") card = true;
+    else if (part) names.unshift(part);
+  }
+  if (el.getAttribute("data-part")) return { part: names.length ? names.join(".") : "card" };
+  const near = names.length ? names.join(".") : card ? "card" : "";
+  const tag = el.tagName.toLowerCase();
+  return { part: near ? `${near} > ${tag}` : tag, unnamed: true };
+}
+
+/** The deepest element inside `el` that runs past its right and bottom (a clip's content): the one a cut-off is about, not the box that cuts. */
+function crossing(el: Element, edges: readonly Edge[]): Element {
+  const at = el.getBoundingClientRect();
+  for (const child of el.children) {
+    const r = child.getBoundingClientRect();
+    if ((edges.includes("right") && r.right > at.right + 1) || (edges.includes("bottom") && r.bottom > at.bottom + 1)) return crossing(child, edges);
+  }
+  return el;
 }
 
 /** The sides of `box` that `rect` pokes out of by more than `tol` px, on the axes that count (`dx`, `dy` not 0). */
@@ -62,6 +94,12 @@ export interface Probed {
 /** Text boxes that meet by less than this (px, either way) do not overlap: a line's content area pokes a pixel past its line box. */
 const TEXT_SLIVER = 1.5;
 
+/** An overlap's two elements by part, joined ` × `. */
+function overlapPart(a: Element, b: Element, root: Element): { part: string; unnamed?: true } {
+  const [pa, pb] = [partOf(a, root), partOf(b, root)];
+  return { part: `${pa.part} × ${pb.part}`, ...(pa.unnamed || pb.unnamed ? { unnamed: true as const } : {}) };
+}
+
 /** What overflows, overlaps or is clipped inside one zone box (`[data-qa-box]`). */
 export function probeBox(root: Element): Issue[] {
   return probeElements(root).map((p) => p.issue);
@@ -83,7 +121,7 @@ export function probeElements(root: Element): Probed[] {
     const out = exceeds(box, rootBox, 1);
     const dx = clipped(el, root, "x") ? 0 : out.dx;
     const dy = clipped(el, root, "y") ? 0 : out.dy;
-    if (dx || dy) issues.push({ issue: { selector: selectorOf(el, root), kind: "exceeds", dx, dy, edges: edgesOf(box, rootBox, dx, dy) }, el });
+    if (dx || dy) issues.push({ issue: { selector: selectorOf(el, root), kind: "exceeds", dx, dy, edges: edgesOf(box, rootBox, dx, dy), ...partOf(el, root) }, el });
     if (el.children.length === 0 && el.textContent?.trim()) leaves.push({ el, boxes: [...el.getClientRects()].map(toBox) });
     const cs = getComputedStyle(el);
     // screen-reader-only content is a clip by design: a tone cue's "warning: " (`sr-only`), a slider's own range input (Base UI hides it
@@ -102,12 +140,15 @@ export function probeElements(root: Element): Probed[] {
       scrollHeight: el.scrollHeight,
       clientHeight: el.clientHeight,
     });
-    if (cut.dx || cut.dy) issues.push({ issue: { selector: selectorOf(el, root), kind: "clipped", ...cut, edges: [...(cut.dx ? (["right"] as const) : []), ...(cut.dy ? (["bottom"] as const) : [])] }, el });
+    if (cut.dx || cut.dy) {
+      const edges = [...(cut.dx ? (["right"] as const) : []), ...(cut.dy ? (["bottom"] as const) : [])];
+      issues.push({ issue: { selector: selectorOf(el, root), kind: "clipped", ...cut, edges, ...partOf(crossing(el, edges), root) }, el });
+    }
   }
   for (let i = 0; i < leaves.length; i++) {
     for (let j = i + 1; j < leaves.length; j++) {
       const area = Math.max(0, ...leaves[i].boxes.flatMap((a) => leaves[j].boxes.map((b) => overlaps(a, b, 2, TEXT_SLIVER))));
-      if (area) issues.push({ issue: { selector: `${selectorOf(leaves[i].el, root)}  X  ${selectorOf(leaves[j].el, root)}`, kind: "overlaps", dx: area, dy: 0 }, el: leaves[i].el, other: leaves[j].el });
+      if (area) issues.push({ issue: { selector: `${selectorOf(leaves[i].el, root)}  X  ${selectorOf(leaves[j].el, root)}`, kind: "overlaps", dx: area, dy: 0, ...overlapPart(leaves[i].el, leaves[j].el, root) }, el: leaves[i].el, other: leaves[j].el });
     }
   }
   return issues;

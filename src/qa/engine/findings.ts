@@ -29,6 +29,14 @@ export interface Finding {
   detail?: string;
   /** What it is about, to find it by eye: an element's short path, a flag's element, a note's key. */
   evidence?: string;
+  /** An overflow's or bleed's element by part (`header.value`; unnamed: its nearest named ancestor and tag, `header > span`), the readable name the DOM path in `evidence` backs up. */
+  part?: string;
+  /** The element has no `data-part` of its own: `part` is its nearest named ancestor and its tag. */
+  unnamed?: boolean;
+  /** Marked Accepted ("known, fine here"): an `accept:` entry of its widget's notes stands for it as it is now (`withAccepted`); it does not count toward red. */
+  accepted?: boolean;
+  /** An accepted finding's reason; unset: none was given. */
+  reason?: string;
   /** A note's where it was seen (`MyDefault 1920x550 p1 · 311x87 px`). */
   at?: string;
   /** A note's; unset: open. */
@@ -87,10 +95,13 @@ function withIds(drafts: readonly Draft[]): Finding[] {
 
 type FrameRef = Pick<Frame, "key" | "widget">;
 
+/** How far an overflow goes past one of its sides: a left or right one by `dx`, a top or bottom one by `dy`. */
+const amountAt = (e: Edge, i: Pick<Issue, "dx" | "dy">) => (e === "left" || e === "right" ? i.dx : i.dy);
+
 const ISSUE_TITLE: Record<Issue["kind"], (i: Issue) => string> = {
-  exceeds: (i) => `Pokes out of the zone by ${i.dx}×${i.dy} px`,
+  exceeds: (i) => (i.edges?.length ? i.edges.map((e) => `${amountAt(e, i)} px past the ${e} edge`).join(", ") : `${i.dx}×${i.dy} px past the zone`),
   overlaps: (i) => `Text overlaps text (${Math.round(i.dx)} px²)`,
-  clipped: (i) => `Content clipped by ${i.dx}×${i.dy} px`,
+  clipped: (i) => (i.edges?.length ? i.edges.map((e, n) => `${amountAt(e, i)} px ${n ? "" : "cut off "}at the ${e}`).join(", ") : `${i.dx}×${i.dy} px cut off`),
   bleeds: (i) => `Bleeds ${i.selector.split(" · ")[0]} by ${i.dx}×${i.dy} px`,
 };
 
@@ -100,7 +111,7 @@ const withElement = (elements: readonly (FindingElement | undefined)[] | undefin
 /** A frame's probe issues as findings: `bleeds` as bleeds (a screen zone's, `overlap.ts`), the rest as overflow. All errors. */
 export function issueFindings(frame: FrameRef, issues: readonly Issue[], elements?: readonly (FindingElement | undefined)[]): Finding[] {
   return withIds(
-    issues.map((i, n): Draft => ({ kind: i.kind === "bleeds" ? "bleed" : "overflow", severity: "error", widget: frame.widget, frameKey: frame.key, title: ISSUE_TITLE[i.kind](i), issue: i.kind, ...(i.edges ? { edges: i.edges } : {}), dx: i.kind === "overlaps" ? Math.round(i.dx) : i.dx, dy: i.dy, evidence: i.selector, ...withElement(elements, n), key: `${i.kind}|${i.selector}` }))
+    issues.map((i, n): Draft => ({ kind: i.kind === "bleeds" ? "bleed" : "overflow", severity: "error", widget: frame.widget, frameKey: frame.key, title: ISSUE_TITLE[i.kind](i), issue: i.kind, ...(i.edges ? { edges: i.edges } : {}), dx: i.kind === "overlaps" ? Math.round(i.dx) : i.dx, dy: i.dy, evidence: i.selector, ...(i.part ? { part: i.part } : {}), ...(i.unnamed ? { unnamed: true } : {}), ...withElement(elements, n), key: `${i.kind}|${i.selector}` }))
   );
 }
 
@@ -174,13 +185,16 @@ export interface Summary {
   total: number;
   /** Notes set to fixed: done, waiting for the owner; not counted below. */
   fixed: number;
+  /** Findings marked Accepted: known and fine here; not counted below. */
+  accepted: number;
   byKind: Record<FindingKind, number>;
   bySeverity: Record<Severity, number>;
 }
 
 /** Counts by kind and by severity of what is still open. */
 export function summarize(findings: readonly Finding[]): Summary {
-  const open = findings.filter((f) => f.status !== "fixed");
+  const accepted = findings.filter((f) => f.accepted && f.status !== "fixed");
+  const open = findings.filter((f) => f.status !== "fixed" && !f.accepted);
   const count = <K extends string>(keys: readonly K[], of: (f: Finding) => K) => Object.fromEntries(keys.map((k) => [k, open.filter((f) => of(f) === k).length])) as Record<K, number>;
-  return { total: findings.length, fixed: findings.length - open.length, byKind: count(FINDING_KINDS, (f) => f.kind), bySeverity: count(SEVERITIES, (f) => f.severity) };
+  return { total: findings.length, fixed: findings.filter((f) => f.status === "fixed").length, accepted: accepted.length, byKind: count(FINDING_KINDS, (f) => f.kind), bySeverity: count(SEVERITIES, (f) => f.severity) };
 }

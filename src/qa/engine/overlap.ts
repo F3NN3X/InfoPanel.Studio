@@ -1,5 +1,5 @@
 import type { Box } from "@/widgets/qa-geometry";
-import { selectorOf, visuallyHidden, type Probed } from "./probe";
+import { partOf, selectorOf, visuallyHidden, type Probed } from "./probe";
 
 /**
  * The screen view's neighbour check: content a zone paints across its own edge, into another zone's box or off the page. A lone
@@ -105,7 +105,7 @@ export function zoneBleeds(box: Element): Probed[] {
     return b ? [{ id: z.getAttribute("data-qa-zone") ?? "", widget: z.getAttribute("data-qa-widget") ?? "", box: toBox(b.getBoundingClientRect()) }] : [];
   });
   return bleeds(paintedIn(box), zone.getAttribute("data-qa-zone") ?? "", zones, toBox(grid.getBoundingClientRect())).map((b) => ({
-    issue: { selector: `${b.into ? `into ${b.into}` : "off the page"} · ${selectorOf(b.at, box)}`, kind: "bleeds", dx: b.dx, dy: b.dy },
+    issue: { selector: `${b.into ? `into ${b.into}` : "off the page"} · ${selectorOf(b.at, box)}`, kind: "bleeds", dx: b.dx, dy: b.dy, ...partOf(b.at, box) },
     el: b.at,
   }));
 }

@@ -9,7 +9,7 @@ import { WIDGET_FILES } from "@/qa/data/files.generated";
 import { editJson, loadNotes, notesStore, writeNote, type NotesWrite } from "@/qa/data/notes-store";
 import { namedUserModules, USER_CATEGORIES, useUserWidgets } from "@/qa/data/packages";
 import { sensorsOf } from "@/qa/data/sensors";
-import { cellPx, DEFAULT_PANEL, formatPanel, importEdits, lookFindings, noteAt, noteStatus, noteText, parseQaUrl, plainFinding, planFree, readLooks, planScreen, planSizesBy, planSurfaces, SCREEN_LAYOUTS, SURFACES_ID, summarize, type Finding, type Frame, type Mounted, type NotesFile, type Plan, type QaUrl, writtenNote } from "@/qa/engine";
+import { cellPx, DEFAULT_PANEL, formatPanel, importEdits, lookFindings, noteAt, noteStatus, noteText, parseQaUrl, plainFinding, planFree, readLooks, planScreen, planSizesBy, planSurfaces, SCREEN_LAYOUTS, SURFACES_ID, summarize, type Finding, type Frame, type Mounted, type NotesFile, type Plan, type QaUrl, withAccepted, writtenNote } from "@/qa/engine";
 import { notesJson, notesProblems } from "@/qa/engine/notes-file";
 import { adoptionOptions } from "@/qa/look/adoption";
 import { QaScreen, qaLookIds, registerQaPacks, useQaTheme, wornBackground } from "@/qa/look/theme";
@@ -171,7 +171,7 @@ export default function QaPage() {
   const frames = plan?.frames ?? [];
 
   const notes = useMemo(() => scopeNotes(notesFile, frames, url.canvas === "screen" ? undefined : mod?.id), [notesFile, frames, url.canvas, mod]);
-  const findings = scopeFindings([...frames.flatMap((f) => checked.get(storeKey(f))?.findings ?? []), ...notes], frames);
+  const findings = scopeFindings([...frames.flatMap((f) => checked.get(storeKey(f))?.findings ?? []), ...notes], frames, notesFile);
   const labels = useMemo(() => frameLabels(frames), [frames]);
   const selected = resolveSel(findings.find((f) => f.id === url.sel)?.frameKey ?? (url.sel.includes("@") ? url.sel : ""), frames);
   const selectedFrame = frames.find((f) => f.key === selected);
@@ -188,7 +188,7 @@ export default function QaPage() {
   const held = () => {
     const done = [...checks.store.get().values()];
     const drawn = [...done.map((c) => c.frame), ...frames.filter((f) => !checks.store.get().has(storeKey(f)))];
-    return [...done.flatMap((c) => c.findings), ...new Map([...scopeNotes(notesFile, drawn), ...notes].map((n) => [n.id, n])).values()];
+    return withAccepted([...done.flatMap((c) => c.findings), ...new Map([...scopeNotes(notesFile, drawn), ...notes].map((n) => [n.id, n])).values()], notesFile);
   };
   // waits for the Panel and the Look (a page still loading would read clean); then the page as it is by then
   // Check all's run as Claude reads it: set before the wait for the Panel and the Look, so a run that has not started its job yet reads as
@@ -298,8 +298,8 @@ export default function QaPage() {
 
   // the keys and `__qa2` read the page as it is now, not as it was when they were installed
   const allScope = checkScope(scopeKey, url.classic ? "classic" : url.spans, listed.map((m) => m.id));
-  const now = useRef({ url, panel, catalog, listed, mod, frames, plan, notes, selected, checks, adoption, set, held, checkAll, toggleCheckAll, noteKey, claudeContext, reproState, allScope, screens });
-  now.current = { url, panel, catalog, listed, mod, frames, plan, notes, selected, checks, adoption, set, held, checkAll, toggleCheckAll, noteKey, claudeContext, reproState, allScope, screens };
+  const now = useRef({ url, panel, catalog, listed, mod, frames, plan, notes, selected, checks, adoption, set, held, checkAll, toggleCheckAll, noteKey, claudeContext, reproState, allScope, screens, notesFile });
+  now.current = { url, panel, catalog, listed, mod, frames, plan, notes, selected, checks, adoption, set, held, checkAll, toggleCheckAll, noteKey, claudeContext, reproState, allScope, screens, notesFile };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
@@ -355,7 +355,7 @@ export default function QaPage() {
   /** The findings of what is shown, read from the store as it is now (the render's copy lags by a tell). */
   const shownNow = () => {
     const n = now.current;
-    return scopeFindings([...n.frames.flatMap((f) => n.checks.store.get().get(storeKey(f))?.findings ?? []), ...n.notes], n.frames);
+    return scopeFindings([...n.frames.flatMap((f) => n.checks.store.get().get(storeKey(f))?.findings ?? []), ...n.notes], n.frames, n.notesFile);
   };
   /** The looks reads of the frames drawn now, for `__qa2.findings({ looks })` and `qa_findings` alike. */
   const looksNow = () => now.current.frames.flatMap((f) => lookFindings(f, readLooksOf(f)));

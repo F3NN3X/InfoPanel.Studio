@@ -21,6 +21,23 @@ describe("qa page copy for Claude", () => {
     ]);
   });
 
+  it("says one cause once, with its part, edge and every size it is at", () => {
+    const panel = parsePanel("1920x550/12x12/4,4")!;
+    const frames = planSizes({ id: "CodingAgents" }, panel, [[1, 1], [2, 1], [3, 1]]);
+    const cut = (span: string, id: string, extra: Partial<Finding> = {}): Finding => ({ id, kind: "overflow", severity: "error", widget: "CodingAgents", frameKey: `CodingAgents@${span}`, title: "9 px cut off at the bottom", issue: "clipped", edges: ["bottom"], dy: 9, dx: 0, evidence: "div[header] > span[value]:nth-child(1)", part: "header.value", ...extra });
+    const findings = [cut("1x1", "a"), cut("2x1", "b"), cut("3x1", "c"), cut("1x1", "d", { evidence: "p:nth-child(2)", part: "p > em", unnamed: true, title: "3 px past the right edge", edges: ["right"], dx: 3, dy: 0 })];
+    const lines = claudeText({ scope: "CodingAgents", canvas: "sizes", panel, look: "", data: "fixtures", frames, findings, href: "h" }).split("\n");
+    expect(lines).toContain("- Issue · 1x1, 2x1, 3x1: CodingAgents › header.value: 9 px cut off at the bottom  [div[header] > span[value]:nth-child(1)]");
+    expect(lines).toContain("- Issue · 1x1 (156×42 px): CodingAgents › p > em (unnamed part): 3 px past the right edge  [p:nth-child(2)]");
+  });
+
+  it("marks an accepted finding with its reason", () => {
+    const panel = parsePanel("1920x550/12x12/4,4")!;
+    const frames = planSizes({ id: "Clock" }, panel, [[2, 1]]);
+    const accepted: Finding = { id: "a", kind: "overflow", severity: "error", widget: "Clock", frameKey: "Clock@2x1", title: "2 px past the right edge", accepted: true, reason: "the face is meant to bleed" };
+    expect(claudeText({ scope: "Clock", canvas: "sizes", panel, look: "", data: "fixtures", frames, findings: [accepted], href: "h" })).toContain("past the right edge (accepted: the face is meant to bleed)");
+  });
+
   it("copies every finding held, a section per widget with its counts, address and files", () => {
     const panel = parsePanel("1920x550/12x12/4,4")!;
     const frames = [...planSizes({ id: "CodingAgents" }, panel, [[1, 1], [2, 1]]), ...planSizes({ id: "Clock" }, panel, [[1, 1]])];
@@ -73,6 +90,8 @@ describe("qa page copy for Claude", () => {
     const panel = parsePanel("1920x550/12x12/4,8")!;
     const base: ReproState = { canvas: "sizes", widget: "Clock", layout: "", page: 1, panel, look: "", variant: "", data: "fixtures", spans: [[1, 1], [2, 1]] };
     expect(reproCommand(base)).toBe("node tools/qa/report.mjs --module Clock --spans 1x1,2x1 --panel 1920x550/12x12/4,8 --shots .qa-shots");
+    expect(reproCommand({ ...base, spans: [] })).toBe("node tools/qa/report.mjs --module Clock --panel 1920x550/12x12/4,8 --shots .qa-shots");
+    expect(reproCommand({ ...base, spans: [], classic: true })).toBe("node tools/qa/report.mjs --module Clock --classic --panel 1920x550/12x12/4,8 --shots .qa-shots");
     expect(reproCommand({ ...base, look: "tui", variant: "dark", data: "stress" })).toBe("node tools/qa/report.mjs --module Clock --spans 1x1,2x1 --panel 1920x550/12x12/4,8 --look tui/dark --data stress --shots .qa-shots");
     expect(reproCommand({ ...base, canvas: "screen", layout: "my-default", page: 2 })).toBe("node tools/qa/report.mjs --screen my-default --page 2 --panel 1920x550/12x12/4,8 --shots .qa-shots");
     expect(reproCommand({ ...base, canvas: "free", free: [360.4, 228] })).toBe("node tools/qa/report.mjs --focus Clock --free 360x228 --panel 1920x550/12x12/4,8 --frame free --shots .qa-shots");

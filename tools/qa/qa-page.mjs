@@ -119,9 +119,23 @@ export async function eachView(page, base, params, widget, read, { timeout = 30_
 /** A view's frame key on the stage (`<widget>@<span>`) as the reports name it (`<widget>@view:<id>`). */
 export const viewKey = (key, view) => key.replace(/@.*$/, `@view:${view.id}`);
 
-/** An overflow or bleed finding as the probe's issue (`{kind, selector, edges, dx, dy}`), from its fields; an overlap's `dx` is its area in whole px² and its `dy` 0. */
+/**
+ * An overflow or bleed finding as the probe's issue (`{kind, selector, edges, dx, dy}`), from its fields; an overlap's `dx` is its area in
+ * whole px² and its `dy` 0. Beside them, what a reader wants: the element by `part` (`header.value`; `unnamed` where it has none), the
+ * finding's `text` ("9 px cut off at the bottom") and, if the notes accept it, `accepted`.
+ */
 export function issueOf(finding) {
-  return { kind: finding.issue, selector: finding.evidence ?? "", edges: finding.edges ?? [], dx: finding.dx ?? 0, dy: finding.dy ?? 0 };
+  return {
+    kind: finding.issue,
+    selector: finding.evidence ?? "",
+    edges: finding.edges ?? [],
+    dx: finding.dx ?? 0,
+    dy: finding.dy ?? 0,
+    ...(finding.part ? { part: finding.part } : {}),
+    ...(finding.unnamed ? { unnamed: true } : {}),
+    text: finding.title,
+    ...(finding.accepted ? { accepted: true, ...(finding.reason ? { reason: finding.reason } : {}) } : {}),
+  };
 }
 
 /** A flag finding as the theme check's flag (`{kind, prop, value, at}`): its detail is `<prop> <value>`. */

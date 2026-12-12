@@ -1,4 +1,4 @@
-import { isAcceptKey, noteFindings, noteStatus, SEVERITIES, type Finding, type FindingKind, type Frame, type NotesFile, type WidgetNotes } from "@/qa/engine";
+import { noteFindings, SEVERITIES, withAccepted, type Finding, type FindingKind, type Frame, type NotesFile } from "@/qa/engine";
 
 /** The findings list's chips: everything, or one family of finding. */
 export type Chip = "all" | "issues" | "flags" | "notes";
@@ -15,11 +15,11 @@ export const inChip = (f: Pick<Finding, "kind">, chip: Chip): boolean => chip ==
 export const chipCounts = (findings: readonly Finding[]): Record<Chip, number> =>
   Object.fromEntries(CHIPS.map((c) => [c, findings.filter((f) => inChip(f, c)).length])) as Record<Chip, number>;
 
-/** A scope's findings, worst first (errors, warnings, then the rest), each family in the order its frames are drawn. */
-export function scopeFindings(found: readonly Finding[], frames: readonly Pick<Frame, "key">[]): Finding[] {
+/** A scope's findings, worst first (errors, warnings, then the rest), each family in the order its frames are drawn; with `notes`, those the notes accept marked. */
+export function scopeFindings(found: readonly Finding[], frames: readonly Pick<Frame, "key">[], notes?: Readonly<NotesFile>): Finding[] {
   const order = new Map(frames.map((f, i) => [f.key, i]));
   const at = (f: Finding) => order.get(f.frameKey) ?? frames.length;
-  return [...found].sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || at(a) - at(b));
+  return [...(notes ? withAccepted(found, notes) : found)].sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || at(a) - at(b));
 }
 
 /**
@@ -34,20 +34,7 @@ export function scopeNotes(notes: Readonly<NotesFile>, frames: readonly Pick<Fra
   return found.filter((f) => keys.has(f.frameKey) || f.frameKey === `${f.widget}@*`);
 }
 
-/**
- * A widget's dot in the list: an error first, then a warning, an open note, a frame read before it settled (not clean: it is read
- * again when drawn again), checked and clean, or not checked yet.
- */
-export type ListStatus = "error" | "warn" | "note" | "unsettled" | "ok" | "unchecked";
-
-export function listStatus(found: readonly Finding[] | undefined, notes: WidgetNotes | undefined): ListStatus {
-  const open = (found ?? []).filter((f) => f.status !== "fixed");
-  if (open.some((f) => f.severity === "error")) return "error";
-  if (open.some((f) => f.severity === "warn")) return "warn";
-  if (Object.entries(notes ?? {}).some(([key, n]) => !isAcceptKey(key) && noteStatus(n) === "open")) return "note";
-  if (open.some((f) => f.kind === "unsettled")) return "unsettled";
-  return found ? "ok" : "unchecked";
-}
+export { listStatus, type ListStatus } from "@/qa/engine";
 
 /** What each checked widget's frames found (a widget checked clean: none): what the list's dots read. */
 export function byWidget(checked: Iterable<{ frame: Pick<Frame, "widget">; findings: readonly Finding[] }>): Map<string, Finding[]> {

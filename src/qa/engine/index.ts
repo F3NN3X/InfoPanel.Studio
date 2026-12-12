@@ -34,6 +34,13 @@ export { CACHE_MAX, cacheKey, createCache, type Cache, type CacheScope } from ".
 /** The owner's notes file (`notes.json`): its shape, a note's text, status and where it was seen (`noteWhere`, the one rule for `at`), and an import's merge. */
 export { importEdits, isAcceptKey, noteAt, noteStatus, noteText, noteWhere, writtenNote, type Note, type NoteEdit, type NotesFile, type NotesImport, type NoteStatus, type SeenOn, type WidgetNotes } from "./notes-file";
 
+/** What a list says of a widget: its dot (red only for an unaccepted issue at a checked size), its counts, the "most findings first" order, and which findings the notes accept. */
+export { listStatus, mostFirst, statusCounts, withAccepted, type ListStatus, type StatusCounts } from "./status";
+export { acceptedFor, type AcceptableFinding } from "./accepted";
+
+/** One finding per cause: the same kind, element and edge across sizes as one group. */
+export { groupFindings, type FindingGroup } from "./groups";
+
 /** The `?qa` URL. */
 export { DEFAULT_QA_URL, formatQaUrl, parseQaUrl, QA_DATA, type QaData, type QaUrl } from "./url";
 

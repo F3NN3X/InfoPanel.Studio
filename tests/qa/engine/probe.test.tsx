@@ -2,7 +2,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { PriorityRow } from "@/widgets/core/PriorityRow";
-import { probeBox, probeElements } from "@/qa/engine/probe";
+import { partOf, probeBox, probeElements, selectorOf } from "@/qa/engine/probe";
 
 const rect = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom, width: right - left, height: bottom - top, x: left, y: top }) as DOMRect;
 function leaf(parent: Element, text: string, bounds: DOMRect, lines: DOMRect[]) {
@@ -133,5 +133,61 @@ describe("emptyState of a frame that draws nothing", () => {
     expect(emptyState(box)).toBeUndefined();
     box.setAttribute("data-qa-mounted", "");
     expect(emptyState(box)).toBe(NOTHING);
+  });
+});
+
+describe("parts", () => {
+  function card() {
+    const root = zone();
+    const cardEl = root.appendChild(document.createElement("div"));
+    cardEl.setAttribute("data-part", "card");
+    const header = cardEl.appendChild(document.createElement("div"));
+    header.setAttribute("data-part", "header");
+    const value = header.appendChild(document.createElement("span"));
+    value.setAttribute("data-part", "value");
+    const bare = header.appendChild(document.createElement("em"));
+    return { root, cardEl, header, value, bare };
+  }
+
+  it("names an element by the parts from the card down", () => {
+    const { root, cardEl, header, value } = card();
+    expect(partOf(value, root)).toEqual({ part: "header.value" });
+    expect(partOf(header, root)).toEqual({ part: "header" });
+    expect(partOf(cardEl, root)).toEqual({ part: "card" });
+  });
+
+  it("falls back to the nearest named ancestor and the tag, unnamed", () => {
+    const { root, bare, cardEl } = card();
+    expect(partOf(bare, root)).toEqual({ part: "header > em", unnamed: true });
+    const loose = cardEl.appendChild(document.createElement("p"));
+    expect(partOf(loose, root)).toEqual({ part: "card > p", unnamed: true });
+    expect(partOf(root.appendChild(document.createElement("i")), root)).toEqual({ part: "i", unnamed: true });
+  });
+
+  it("reads the part in the DOM path", () => {
+    const { root, value } = card();
+    expect(selectorOf(value, root)).toContain("span[value]");
+    expect(selectorOf(value, root)).toContain("div[header]");
+  });
+
+  it("names a clipped finding by the content that crosses the edge, not the box that clips it", () => {
+    const root = zone();
+    document.body.append(root);
+    const clip = root.appendChild(document.createElement("div"));
+    clip.setAttribute("data-part", "row");
+    clip.style.overflowX = "hidden";
+    clip.style.overflowY = "hidden";
+    const inner = clip.appendChild(document.createElement("span"));
+    inner.setAttribute("data-part", "value");
+    inner.textContent = "x";
+    clip.getBoundingClientRect = () => rect(0, 0, 100, 20);
+    inner.getBoundingClientRect = () => rect(0, 0, 100, 29);
+    Object.defineProperty(clip, "scrollHeight", { value: 29 });
+    Object.defineProperty(clip, "clientHeight", { value: 20 });
+    Object.defineProperty(clip, "scrollWidth", { value: 100 });
+    Object.defineProperty(clip, "clientWidth", { value: 100 });
+    const found = probeElements(root).find((p) => p.issue.kind === "clipped");
+    root.remove();
+    expect(found?.issue).toMatchObject({ dy: 9, edges: ["bottom"], part: "row.value" });
   });
 });

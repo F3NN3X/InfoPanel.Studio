@@ -154,9 +154,29 @@ describe("qa engine findings: summarize", () => {
     expect(summarize(f)).toEqual({
       total: 5,
       fixed: 1,
+      accepted: 0,
       byKind: { overflow: 1, flag: 1, bleed: 1, empty: 0, note: 1, unsettled: 0, truncated: 0, tiny: 0, wasted: 0, stacked: 0 },
       bySeverity: { error: 2, warn: 1, info: 1 },
     });
+  });
+});
+
+describe("qa engine findings: edge wording and parts", () => {
+  it("says which edge and how far, in px", () => {
+    const f = (i: Issue) => issueFindings(frame, [i])[0].title;
+    expect(f({ kind: "clipped", selector: "a", dx: 0, dy: 9, edges: ["bottom"] })).toBe("9 px cut off at the bottom");
+    expect(f({ kind: "clipped", selector: "a", dx: 6, dy: 9, edges: ["right", "bottom"] })).toBe("6 px cut off at the right, 9 px at the bottom");
+    expect(f({ kind: "exceeds", selector: "a", dx: 6, dy: 0, edges: ["right"] })).toBe("6 px past the right edge");
+    expect(f({ kind: "exceeds", selector: "a", dx: 30, dy: 6, edges: ["top", "right"] })).toBe("6 px past the top edge, 30 px past the right edge");
+    expect(f({ kind: "overlaps", selector: "a  X  b", dx: 12.4, dy: 0 })).toBe("Text overlaps text (12 px²)");
+    expect(f({ kind: "exceeds", selector: "a", dx: 3, dy: 4 })).not.toMatch(/0×0/);
+  });
+
+  it("carries the element's part and whether it is unnamed", () => {
+    const named = issueFindings(frame, [{ kind: "clipped", selector: "a", dx: 0, dy: 9, edges: ["bottom"], part: "header.value" }])[0];
+    expect(named).toMatchObject({ part: "header.value" });
+    expect(named).not.toHaveProperty("unnamed");
+    expect(issueFindings(frame, [{ kind: "exceeds", selector: "a", dx: 1, dy: 0, part: "header > span", unnamed: true }])[0]).toMatchObject({ part: "header > span", unnamed: true });
   });
 });
 

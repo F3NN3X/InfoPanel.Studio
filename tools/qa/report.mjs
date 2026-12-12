@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 import { compareFrames, compareMatrix, FRAMES_KEY, frameCounts, MATRIX_PANELS, matrixOf, splitBaseline, totals } from "./matrix.mjs";
+import { causesOf } from "./causes.mjs";
 import { cellPanel, eachView, flagOf, issueOf, listedWidgets, openQaPage, QA_PANEL, qaReady, qaUrl, showWidget, startQa, viewKey } from "./qa-page.mjs";
 
 /** The settings a flag sets on every Sizes and Free frame (`settings=`), as the old page's look keys did: `--skin` is the card's Look. */
@@ -157,7 +158,9 @@ function frameOf(f, found, link) {
     kind: kindOf(f.key),
     size: [Math.round(f.px.w), Math.round(f.px.h)],
     ...(f.view ? { view: f.view } : {}),
-    issues: mine.filter((x) => x.kind === "overflow" || x.kind === "bleed").map(issueOf),
+    // an issue the notes accept is listed beside the frame's issues, not in them: it is known and does not make the frame "wrong"
+    issues: mine.filter((x) => (x.kind === "overflow" || x.kind === "bleed") && !x.accepted).map(issueOf),
+    ...(mine.some((x) => (x.kind === "overflow" || x.kind === "bleed") && x.accepted) ? { accepted: mine.filter((x) => (x.kind === "overflow" || x.kind === "bleed") && x.accepted).map(issueOf) } : {}),
     flags: mine.filter((x) => x.kind === "flag").map(flagOf),
     // beside the frame's issues and flags, not in them: a frame with only these reads is not "wrong" (no --fail-on counts them)
     ...(mine.some((x) => LOOKS.includes(x.kind)) ? { looks: mine.filter((x) => LOOKS.includes(x.kind)).map((x) => ({ kind: x.kind, title: x.title, ...(x.detail ? { detail: x.detail } : {}), ...(x.evidence ? { evidence: x.evidence } : {}) })) } : {}),
@@ -343,11 +346,13 @@ const report = {
     unsettled: frames.filter((f) => f.unsettled).length,
     openNotes: frames.filter(openNote).length,
     issues: sum("issues"),
+    causes: causesOf(frames).length,
     flags: sum("flags"),
     looks: Object.fromEntries(LOOKS.map((k) => [k, frames.reduce((n, f) => n + (f.looks?.filter((x) => x.kind === k).length ?? 0), 0)])),
     clean: frames.filter((f) => !wrong(f)).length,
     listed: listed.length,
   },
+  ...(frames.some((f) => f.issues.length) ? { causes: causesOf(frames) } : {}),
   frames: listed,
   ...(args.notes ? { notes: notesOf(args.notes, qa.base) } : {}),
   ...(shots.size || skippedShots.length ? { shots: { dir: shotDir, count: shots.size, ...(skippedShots.length ? { skipped: skippedShots } : {}) } } : {}),
@@ -363,9 +368,11 @@ function markdown(r) {
     `Widget QA report · look ${r.look} · panel ${r.panel || "the active screen's"}`,
     `${s.widgets} ${s.widgets === 1 ? "widget" : "widgets"}, ${s.frames} ${s.frames === 1 ? "frame" : "frames"}: ${s.withIssues} with issues, ${s.withFlags} with theme flags, ${s.withEmpty} empty, ${s.withNotes} with notes (${s.openNotes} open)${s.unsettled ? `, ${s.unsettled} read before settled` : ""}`,
   ];
+  if (r.causes?.length) lines.push(`Causes (${r.causes.length}):`, ...r.causes.map((c) => `- ${c.module} · ${c.frames.join(", ")}: ${c.part ? `${c.part}${c.unnamed ? " (unnamed part)" : ""}: ` : ""}${c.text}  [${c.selector}]`));
   for (const f of r.frames) {
     lines.push(`- ${f.frame} (${f.size[0]}×${f.size[1]} px)${wrong(f) ? "" : ": clean"}`);
-    for (const i of f.issues) lines.push(`  - Issue: ${i.kind} ${i.dx}×${i.dy}  [${i.selector}]`);
+    for (const i of f.issues) lines.push(`  - Issue: ${i.part ? `${f.module} › ${i.part}${i.unnamed ? " (unnamed part)" : ""}: ` : ""}${i.text}  [${i.selector}]`);
+    for (const i of f.accepted ?? []) lines.push(`  - Accepted: ${i.part ? `${f.module} › ${i.part}: ` : ""}${i.text}${i.reason ? ` (${i.reason})` : ""}  [${i.selector}]`);
     for (const x of f.looks ?? []) lines.push(`  - Looks: ${x.kind} ${x.title}${x.detail ? ` (${x.detail})` : ""}${x.evidence ? `  [${x.evidence}]` : ""}`);
     for (const x of f.flags) lines.push(`  - Flag: ${x.kind} ${x.prop} ${x.value}  [${x.at}]`);
     if (f.empty) lines.push(`  - Empty: ${f.empty}`);

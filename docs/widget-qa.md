@@ -10,7 +10,7 @@ The page is in debug mode only for now: turn it on in Settings > Diagnostics.
 
 In the Studio, choose **Widget QA** in the sidebar (it opens in its own window or tab). Or open `/?qa` on the app's server. The
 address carries the page's whole state, so a copied link opens the same view. Parameters: `w` (widget), `canvas` (`sizes`, `screen`
-or `free`), `panel`, `look`, `data`, `layout`, `page`.
+or `free`), `panel`, `look`, `data`, `layout`, `page`, `spans` (exact spans) and `sizes=classic` (the old fixed list).
 
 The Studio also has **Check in Widget QA** buttons, shown in debug mode: on a built-in widget on the Widgets page (in its More menu),
 and on a theme or theme pack (the Theme page's Browse detail, and Marketplace > Installed). They open the page scoped to that widget
@@ -28,7 +28,11 @@ The bar sets what every canvas is drawn on.
 
 ## The four canvases
 
-- **Sizes**: one widget at a set of spans (`1x1`, `2x1`, and so on).
+- **Sizes**: one widget at the sizes that suit the Panel. Each shape (a one-line strip, a tile, a wide strip, a column, a box, a roomy
+  box) has a px target, projected onto the Panel's own cells, with the widget's default size and every size it has on your screens
+  (marked "on <screen>"), each span once. On 156×42 cells that is a few distinct spans, not 1x1 to 3x1 as the same row. A size under the
+  widget's minimum is greyed and not checked; a strip under 56 px tall that is wide enough for one line is checked against the one-line
+  rules. **Classic sizes** (`sizes=classic`, `--classic`) is the old list: 1x1, 2x1, 3x1, 1x2, 2x2, 4x2, judged in whole cells.
 - **Screen**: a screen layout's page, every widget in its zone, as the kiosk draws it.
 - **Free**: one widget at any size. Drag the corner; hold Shift to snap to cells.
 - **Surfaces**: the app's own surfaces under the worn Look: the page rail (every slot kind, and the one a kiosk draws), the alerts and banner, the action toast and the island in each state. They are the list's one "App surfaces" entry (`AppSurfaces`), which opens this canvas, and are checked once for the whole app, not per widget. A frame is `AppSurfaces@surface:<surface>:<span>`; a note on one is filed under `AppSurfaces` as `view:surface-<surface>`. Check all includes them. They have no repro command (`tools/qa/report.mjs` draws widgets and screens).
@@ -44,6 +48,13 @@ Each canvas has one list of findings, with chips to show all, issues, flags or n
 | Theme flag | A colour, font or frame that isn't the worn Look's, or text that doesn't read on its ground |
 | Empty state | The frame draws "No data" or "Pick a data source" |
 | Note | A request someone wrote for that frame |
+
+A finding is one cause, not one per size: the same kind, element and edge at several sizes is one card ("9 px cut off at the bottom ·
+1x1, 2x1, 3x1"). It says which edge and how far ("9 px cut off at the bottom", "6 px past the right edge") and names the element by
+part, `CodingAgents › header.value` (the `data-part` names from the card down), with the DOM path after it. An element with no part is
+its nearest named part and tag (`header > span`), marked unnamed. A finding can be accepted ("known, fine here"): it stays listed,
+marked, and does not count toward the red dot; if its amount or edge changes it is new again. The dot is red only for an unaccepted
+issue at a checked size, amber for a theme flag or a looks kind, and a note marker for an open note.
 
 Frames are checked as they come into view, and the result is kept until the widget, size, Panel, Look or data changes.
 **Check all** (`c`) checks every listed widget in the background and shows its progress.

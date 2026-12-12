@@ -20,6 +20,13 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ### Added
 
+- **Widget QA's Sizes follow the panel.** For contributors. Instead of 1x1 to 4x2 on any panel, a widget is drawn at px targets per
+  shape (a one-line strip, a tile, a wide strip, a column, a box) projected onto the panel's cells, its default size and the sizes it
+  has on your screens, each once; a size under its minimum is not checked, and a strip wide enough for one line is checked as one.
+  **Classic sizes** (`sizes=classic`, `report.mjs --classic`) keeps the old list.
+- **Widget QA gives one finding per cause.** For contributors. The same cut-off or overflow at several sizes is one finding, with the
+  edge and amount ("9 px cut off at the bottom"), its element named by part (`CodingAgents › header.value`) and an accepted finding
+  marked and left out of the red dot. `report.mjs` lists causes and reads parts. See docs/widget-qa.md.
 - **Widget QA reads four more things when asked.** For contributors. Truncated text (under four characters before an ellipsis), tiny
   text (under 10 px), wasted space in a large card and text stacked in a one-line card are now warnings an agent or `report.mjs` can
   read; the page's list does not show them yet. `report.mjs --matrix` (`npm run qa:matrix`) counts them and the overflow kinds per
