@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, type Mock } from "vitest";
 import type { Capture } from "@/qa/capture";
 import type { Finding } from "@/qa/engine";
 import type { NoteExtras, NotesFile } from "@/qa/engine/notes-file";
@@ -10,9 +10,9 @@ const anchor = { part: "CodingAgents › card.num", box: [0.1, 0.2, 0.3, 0.4] as
 const shot = (path: "native" | "playwright" = "native"): Capture => ({ ok: true, png: new Uint8Array([1]), path, width: 100, height: 50, dpr: 1 });
 
 /** A frame 200×100 px as drawn, a capture that answers `shot`, and a store that names what it is given `H1`. */
-const taking = (over: Partial<Taking> = {}): Taking & { capture: ReturnType<typeof vi.fn> } => ({
+const taking = (over: Partial<Omit<Taking, "capture">> & { capture?: Mock<Taking["capture"]> } = {}): Taking & { capture: Mock<Taking["capture"]> } => ({
   size: () => ({ w: 200, h: 100 }),
-  capture: vi.fn(async () => shot()),
+  capture: vi.fn<Taking["capture"]>(async () => shot()),
   keep: async () => H1,
   ...over,
 });
@@ -53,7 +53,7 @@ describe("the fields a note is written with", () => {
   });
 
   it("keeps the coordinates and says no image was taken where no capture path exists or the store refuses it", async () => {
-    const none = taking({ capture: vi.fn(async (): Promise<Capture> => ({ ok: false, why: "no image here" })) });
+    const none = taking({ capture: vi.fn<Taking["capture"]>(async () => ({ ok: false, why: "no image here" })) });
     const one = await extrasOf(frame(), undefined, none);
     expect(one.extras.markup).toBeDefined();
     expect(one.extras.before).toBeUndefined();
