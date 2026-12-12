@@ -75,6 +75,8 @@ export function probeElements(root: Element): Probed[] {
   const leaves: { el: Element; boxes: Box[] }[] = [];
   for (const el of root.querySelectorAll("*")) {
     if (el.closest("svg") && el.tagName.toLowerCase() !== "svg") continue;
+    // a widget's hidden measuring copy (`PriorityRow`) repeats text that is drawn elsewhere: it is not on the card
+    if (el.closest("[data-qa-measure]")) continue;
     const rect = el.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) continue;
     const box = toBox(rect);

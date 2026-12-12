@@ -8,9 +8,26 @@ import allowlist from "./size-allowlist.json";
 // the list only ever shrinks, and stays exact.
 //
 // The pattern is the investigation's (INVESTIGATION-1.md, "Ad-hoc px thresholds"): a size identifier, `< > <= >=`, then a number that is
-// not 0 or 1. It counts a line once, and counts a line that also compares to 0 or 1 (`w > 0 && w < 300`), which the investigation's
-// grep left out: 178 lines today against its 150.
-const SIZE = /\b(?:w|h|width|height|outerW|outerH|innerW|innerH|box\.w|box\.h|cw|ch|side|W|H)\s*(?:<=|>=|<|>)\s*(?!(?:0|1)(?![\d.]))\d/;
+// not 0 or 1 (a negative one too), or a named ALL_CAPS constant (`outerH < SMALL_H`); and the same reversed (`300 > w`). A line counts
+// once however many comparisons it holds, and a line that also compares to 0 or 1 (`w > 0 && w < 300`) counts, which the
+// investigation's grep left out. Comments are not read (a `//` tail, a `/* */` block).
+//
+// What it still does not see, so the total is a floor, not a census: an identifier outside the list (`props.w`, `cardW`, `innerWidth`),
+// `Math.min(w, h) < 200`, an edge held in a variable (`const edge = 300; w < edge`), a comparison split over two lines, a second comparison
+// on a counted line, and one comparison removed while another is added in the same file (the count is per file). A `//` inside a string
+// cuts that line early. A Biome reformat that splits or joins a line moves the count and asks for an allowlist edit.
+const ID = String.raw`(?:w|h|width|height|outerW|outerH|innerW|innerH|box\.w|box\.h|cw|ch|side|W|H)`;
+const OP = String.raw`(?:<=|>=|<|>)`;
+const NUM = String.raw`-?(?!(?:0|1)(?![\d.]))\d`;
+const CONST = String.raw`[A-Z][A-Z0-9_]+\b`;
+const SIZE = new RegExp(String.raw`\b${ID}\s*${OP}\s*(?:${NUM}|${CONST})|(?<![\w.])(?:${NUM}|${CONST})[\d.]*\s*${OP}\s*\b${ID}(?![\w.(])`);
+
+/** A source with its comments blanked: block comments (their lines kept, empty) and `//` tails. */
+const code = (text: string): string[] =>
+  text
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\r\n]/g, ""))
+    .split(/\r?\n/)
+    .map((line) => line.replace(/(?<!:)\/\/.*$/, ""));
 
 const ROOT = "src/widgets";
 
@@ -25,7 +42,7 @@ function sources(dir: string): string[] {
 const counts = (): Record<string, number> =>
   Object.fromEntries(
     sources(ROOT)
-      .map((file) => [file, readFileSync(join(process.cwd(), file), "utf8").split(/\r?\n/).filter((line) => SIZE.test(line)).length] as const)
+      .map((file) => [file, code(readFileSync(join(process.cwd(), file), "utf8")).filter((line) => SIZE.test(line)).length] as const)
       .filter(([, n]) => n > 0),
   );
 

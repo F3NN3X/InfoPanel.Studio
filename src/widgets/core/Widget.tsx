@@ -163,17 +163,17 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
   const sObj = sRaw && untitled(withUserLook(sRaw, user), titled);
   const form = isStudio ? null : summaryShape(compactView, box.shape, box.w, box.h);
   const cRaw = form ? (typeof compact === "function" ? compact({ ...box, shape: form }) : compact) : undefined;
+  // In a low strip a tui title (box-legend or plain tui) is not drawn (`SkinHeader`): the card's accessible name keeps it, and the summary's label stays.
+  const lowLegend = (sk.header === "box-legend" || sk.header === "tui") && !!sk.boxed && lowStrip(box.h);
   // tui frames the title on the border even over a summary view, so the summary's own copy of it would repeat it; the other skins draw no header over a summary.
-  const framed = !!sk.boxed && showHeader && titled && !!heading;
-  // In a low strip a box-legend title is not drawn (`SkinHeader`): the card's accessible name keeps it.
-  const lowLegend = sk.header === "box-legend" && !!sk.boxed && box.shape === "strip" && lowStrip(box.h);
+  const framed = !!sk.boxed && showHeader && titled && !!heading && !lowLegend;
   const cTitled = cRaw && untitled(withUserLook(cRaw, user), titled);
   const cObj = cTitled && framed && cTitled.label === heading ? { ...cTitled, label: "" } : cTitled;
   const useCompact = !!cObj;
   const tui = !!sk.boxed;
   // A Look's ornament or tab band keeps inside the padding, so the shell hands it the padding as `--wp-pad`.
   const decor = !!(ctx.ornament || ctx.tabBand || ctx.decor || sk.header === "box-legend");
-  const pad = shellPad({ box, studio: isStudio, compact: useCompact, bleed, tui, decor, padding: chrome?.padding !== undefined ? Math.round((chrome.padding / zoom) * 100) / 100 : undefined });
+  const pad = shellPad({ box, studio: isStudio, compact: useCompact, bleed, tui, lowLegend, decor, padding: chrome?.padding !== undefined ? Math.round((chrome.padding / zoom) * 100) / 100 : undefined });
   const header = !isStudio && showHeader && titled && heading && (tui || (!useCompact && box.size !== "xs"));
   // the Look's card anatomy (`card-style: anatomy`) where the card has the room for its head and footer; the Look's own header otherwise
   const kind = useContext(CardKindCtx);

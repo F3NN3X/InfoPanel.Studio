@@ -40,6 +40,18 @@ describe("shellPad", () => {
     expect(shellPad({ box: box(300, 200, "sm"), studio: true, compact: false, tui: false }).className).toBe("px-3 py-2.5");
     expect(shellPad({ box: box(300, 80, "xs"), studio: true, compact: false, tui: false }).className).toBe("px-3 py-0");
   });
+
+  it("gives a tui low strip the low padding only where its title is not drawn", () => {
+    const o = { studio: false, compact: true, tui: true };
+    expect(shellPad({ ...o, box: box(315, 42, "xs", "strip"), lowLegend: true }).className).toBe("px-[14px] pb-1 pt-[7px]");
+    // the title is drawn (a taller strip, or a tui skin with no title to hide): the 16 px top clears it
+    expect(shellPad({ ...o, box: box(315, 42, "xs", "strip") }).className).toBe("px-[14px] pb-3 pt-[16px]");
+    expect(shellPad({ ...o, box: box(315, 100, "xs", "strip") }).className).toBe("px-[14px] pb-3 pt-[16px]");
+  });
+
+  it("gives a low card the low padding whatever its shape (the size class low-strip)", () => {
+    expect(shellPad({ box: box(100, 42, "xs", "tile"), studio: false, compact: true, tui: false }).className).toBe("px-4 py-1");
+  });
 });
 
 describe("skinContext", () => {

@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
+import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { PriorityRow } from "@/widgets/core/PriorityRow";
 import { probeBox, probeElements } from "@/qa/engine/probe";
 
 const rect = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom, width: right - left, height: bottom - top, x: left, y: top }) as DOMRect;
@@ -49,6 +51,31 @@ describe("probeBox overlaps", () => {
     const [overlap] = probeElements(root).filter((p) => p.issue.kind === "overlaps");
     expect(overlap).toMatchObject({ el: name, other: message });
     expect(probeElements(root).map((p) => p.issue)).toEqual(probeBox(root));
+  });
+
+  it("skips a widget's hidden measuring copy (`data-qa-measure`), which repeats text drawn in the row", () => {
+    const root = zone();
+    const row = root.appendChild(document.createElement("div"));
+    leaf(row, "GPU 90 %", rect(0, 0, 60, 16), [rect(0, 0, 60, 16)]);
+    const copy = row.appendChild(document.createElement("div"));
+    copy.setAttribute("data-qa-measure", "");
+    leaf(copy, "GPU 90 %", rect(0, 0, 60, 16), [rect(0, 0, 60, 16)]);
+    expect(probeBox(root).filter((i) => i.kind === "overlaps")).toEqual([]);
+    // without the marker the same copy is the overlap the probe reported
+    copy.removeAttribute("data-qa-measure");
+    expect(probeBox(root).filter((i) => i.kind === "overlaps")).toHaveLength(1);
+  });
+
+  it("finds no overlap in a real PriorityRow, whose measuring copy draws the same text at the same place", () => {
+    const { container } = render(<PriorityRow items={[{ key: "gpu", node: <b>GPU 90 %</b>, priority: 1, label: "GPU" }]} />);
+    const root = container;
+    root.getBoundingClientRect = () => rect(0, 0, 400, 100);
+    for (const b of root.querySelectorAll("b")) {
+      b.getBoundingClientRect = () => rect(0, 0, 60, 16);
+      b.getClientRects = () => [rect(0, 0, 60, 16)] as unknown as DOMRectList;
+    }
+    expect(root.querySelectorAll("b")).toHaveLength(2);
+    expect(probeBox(root).filter((i) => i.kind === "overlaps")).toEqual([]);
   });
 
   it("flags two wrapped runs whose painted lines overlap", () => {

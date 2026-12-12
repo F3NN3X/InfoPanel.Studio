@@ -83,6 +83,7 @@ function paintedIn(root: Element): Painted<Element>[] {
   const out: Painted<Element>[] = [];
   for (const el of root.querySelectorAll("*")) {
     if (el.closest("svg") && el.tagName.toLowerCase() !== "svg") continue;
+    if (el.closest("[data-qa-measure]")) continue;
     const rect = el.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) continue;
     if (visuallyHidden(el, getComputedStyle(el))) continue;

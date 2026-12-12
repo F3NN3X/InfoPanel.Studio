@@ -460,7 +460,7 @@ export interface SkinHeaderProps {
   bg?: string;
   /** The card's width, px: a narrow one (`NARROW_CARD`) sets its caption tighter. */
   w?: number;
-  /** A low strip (`lowStrip`): a box-legend title has no line to sit on, so it is kept for the card's accessible name only. */
+  /** A low strip (`lowStrip`): a box-legend or tui title has no line to sit on, so it is kept for the card's accessible name only. */
   low?: boolean;
 }
 /** Whether the tui header's right slot fits on the box edge beside the title; it is dropped when it does not. */
@@ -503,6 +503,7 @@ export function SkinHeader({ kind, title: text, icon, right, bleed, bg = "var(--
   // own rows are counted without it); its label case applies to every header.
   const st = (def: "uppercase" | "none"): CSSProperties => ({ ...labelStyle(def), ...(sk.gap !== undefined ? { marginBottom: Math.min(sk.gap, HEADER_GAP_MAX) } : null) });
   const r = right && <span className="ml-auto flex shrink-0 items-center gap-1.5 normal-case tracking-normal">{right}</span>;
+  if (kind === "tui" && low) return <header data-part="header" className="sr-only">{text}</header>;
   if (kind === "tui")
     return (
       <>
