@@ -33,6 +33,7 @@ export function PickLayer({ active, picked, startBox, onPick, onExit }: PickLaye
   const [cursor, setCursor] = useState<Picked | null>(null);
   const [, tick] = useState(0);
   const latest = useRef({ cursor, onPick, onExit, startBox });
+  const shown = useRef<HTMLElement[]>([]);
   latest.current = { cursor, onPick, onExit, startBox };
 
   useEffect(() => {
@@ -98,13 +99,25 @@ export function PickLayer({ active, picked, startBox, onPick, onExit }: PickLaye
     };
     window.addEventListener("scroll", redraw, true);
     window.addEventListener("resize", redraw);
+    // and a layout that moves with no event of its own (the canvas fitting its frames after a resize, a list growing beside it) is seen as it moves
+    let frame = 0;
+    let last = "";
+    const watch = () => {
+      const now = shown.current.map((el) => (el.isConnected ? JSON.stringify(el.getBoundingClientRect()) : "")).join("|");
+      if (last && now !== last) tick((n) => n + 1);
+      last = now;
+      frame = requestAnimationFrame(watch);
+    };
+    frame = requestAnimationFrame(watch);
     return () => {
+      cancelAnimationFrame(frame);
       window.removeEventListener("scroll", redraw, true);
       window.removeEventListener("resize", redraw);
     };
   }, [outlined]);
 
   const on = active ? cursor : null;
+  shown.current = [...(on ? [on.el] : []), ...(picked && !on ? [picked.el] : [])];
   const mark = (p: Picked, kind: "cursor" | "picked") => {
     if (!p.el.isConnected) return null;
     const r = p.el.getBoundingClientRect();
