@@ -47,7 +47,14 @@ const COLOUR = "#facc15";
  */
 export function MarkupOverlay({ frameKey, markup }: { frameKey: string; markup: MarkupView }) {
   const layer = useRef<HTMLDivElement>(null);
-  const [drag, setDrag] = useState<{ x: number; y: number; x2: number; y2: number }>();
+  type Drag = { x: number; y: number; x2: number; y2: number };
+  // the drag as the last pointer event left it: React may not have drawn the one before when the next arrives
+  const dragged = useRef<Drag | undefined>(undefined);
+  const [drag, setDrag] = useState<Drag>();
+  const track = (next: Drag | undefined) => {
+    dragged.current = next;
+    setDrag(next);
+  };
   const mine = markup.draft?.frameKey === frameKey ? markup.draft : undefined;
   const drawing = !!markup.tool && markup.target === frameKey;
   const at = (e: React.PointerEvent) => {
@@ -104,17 +111,25 @@ export function MarkupOverlay({ frameKey, markup }: { frameKey: string; markup: 
         <div
           data-qa2-markup-draw={frameKey}
           data-qa2-markup-tool={markup.tool}
-          className="pointer-events-auto absolute inset-0 cursor-crosshair touch-none"
+          className="pointer-events-auto absolute inset-0 cursor-crosshair touch-none select-none"
+          // a drag that starts on a selection would be taken by the browser (pointercancel) and never end
+          onMouseDown={(e) => e.preventDefault()}
+          onDragStart={(e) => e.preventDefault()}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
             const p = at(e);
-            setDrag({ x: p.x, y: p.y, x2: p.x, y2: p.y });
+            track({ x: p.x, y: p.y, x2: p.x, y2: p.y });
           }}
-          onPointerMove={(e) => drag && setDrag({ ...drag, ...(({ x, y }) => ({ x2: x, y2: y }))(at(e)) })}
+          onPointerMove={(e) => dragged.current && track({ ...dragged.current, ...(({ x, y }) => ({ x2: x, y2: y }))(at(e)) })}
+          onPointerCancel={() => track(undefined)}
           onPointerUp={() => {
-            if (drag && markup.tool === "arrow" && Math.hypot(drag.x2 - drag.x, drag.y2 - drag.y) >= MIN_SIDE) markup.onArrow(frameKey, { x1: drag.x, y1: drag.y, x2: drag.x2, y2: drag.y2 });
-            else if (drawn && markup.tool === "box" && drawn.w >= MIN_SIDE && drawn.h >= MIN_SIDE) markup.onBox(frameKey, drawn);
-            setDrag(undefined);
+            const d = dragged.current;
+            if (d && markup.tool === "arrow" && Math.hypot(d.x2 - d.x, d.y2 - d.y) >= MIN_SIDE) markup.onArrow(frameKey, { x1: d.x, y1: d.y, x2: d.x2, y2: d.y2 });
+            else if (d && markup.tool === "box") {
+              const b = { x: Math.min(d.x, d.x2), y: Math.min(d.y, d.y2), w: Math.abs(d.x2 - d.x), h: Math.abs(d.y2 - d.y) };
+              if (b.w >= MIN_SIDE && b.h >= MIN_SIDE) markup.onBox(frameKey, b);
+            }
+            track(undefined);
           }}
         >
           {drawn && markup.tool === "box" && <div className="absolute" style={{ ...shape(drawn), outline: `2px dashed ${COLOUR}` }} />}

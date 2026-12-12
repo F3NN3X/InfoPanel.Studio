@@ -3,6 +3,7 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
 import { expect, test as base } from "./fixtures";
+import { png } from "./qa-png";
 
 // Widget QA v2's Claude channel on a built page (`?qa`, src/qa/page/use-claude.ts): the app server's inbox, the page's relay and the
 // proposals (ips-server qa_channel.rs), driven here as a Claude Code session drives them, over MCP (`POST /mcp`, qa_mcp.rs). Each test
@@ -20,7 +21,7 @@ test.use({ viewport: { width: 1920, height: 1080 } });
 
 interface ToolResult {
   isError: boolean;
-  content: { type: string; text: string }[];
+  content: { type: string; text: string; data?: string; mimeType?: string }[];
   structuredContent?: Record<string, unknown>;
 }
 
@@ -62,6 +63,56 @@ test("Send to Claude: the message and the page's context land in the inbox, whic
   await page.locator("[data-qa2-send-open]").click();
   await expect(send.locator("[data-qa2-sent]")).toHaveAttribute("data-qa2-sent", "read");
   await expect(page.locator("[data-qa2-strip]")).toContainText("Claude read what you sent");
+});
+
+test("qa_inbox brings the notes a message is about with their anchor, markup and pictures: the text, and the before and reference images", async ({ page, qa }) => {
+  await open(page, qa, "w=CodingAgents&spans=2x4&panel=1920x550/12x12/4,4&sel=CodingAgents@2x4");
+  // a note as the page writes one, put in the app's store the way the page does (only a browser page's write is taken)
+  const kept = await page.evaluate(
+    async ([before, reference]) => {
+      const headers = { "Content-Type": "application/json", "X-QA-Notes": "1" };
+      const put = async (png: string) => ((await (await fetch("/api/qa/images", { method: "POST", headers, body: JSON.stringify({ png }) })).json()) as { hash: string }).hash;
+      const hashes = [await put(before), await put(reference)];
+      const note = {
+        text: "The number reads small.",
+        anchor: { part: "CodingAgents › card.num", box: [0.1, 0.2, 0.3, 0.4], styles: { fontSize: "14px", color: "rgb(1, 2, 3)" }, src: "src/widgets/coding-agents/view.tsx:12" },
+        markup: { boxes: [{ x: 0.1, y: 0.2, w: 0.3, h: 0.4 }], arrows: [{ x1: 0.5, y1: 0.5, x2: 0.8, y2: 0.2 }] },
+        images: [hashes[1]],
+        before: { hash: hashes[0], path: "native" },
+      };
+      const res = await fetch("/api/qa/notes", { method: "POST", headers, body: JSON.stringify({ module: "CodingAgents", key: "2x4", note }) });
+      return { status: res.status, hashes };
+    },
+    [png(120, 80, 1).toString("base64"), png(90, 60, 2).toString("base64")],
+  );
+  expect(kept.status).toBe(200);
+  // the page reads the store when it opens
+  await open(page, qa, "w=CodingAgents&spans=2x4&panel=1920x550/12x12/4,4&sel=CodingAgents@2x4");
+  await expect(page.locator("[data-qa2-note-anchor]")).toContainText("CodingAgents › card.num");
+
+  await page.keyboard.press("Shift+C");
+  const send = page.locator('[aria-label="Send to Claude"]');
+  await send.getByRole("textbox", { name: "Message to Claude" }).fill("Make the number bigger.");
+  await send.locator("[data-qa2-send-go]").click();
+  await expect(send.locator("[data-qa2-send-said]")).toHaveText("Sent · Claude reads it with qa_inbox");
+
+  const read = await mcp(qa, "qa_inbox");
+  expect(read.isError).toBe(false);
+  const text = read.content[0].text;
+  expect(text).toContain("Make the number bigger.");
+  expect(text).toContain('- CodingAgents 2x4: "The number reads small."');
+  expect(text).toContain("anchor: CodingAgents › card.num · box 10% 20% 30% 40% (left, top, width, height) of the frame · src/widgets/coding-agents/view.tsx:12");
+  expect(text).toContain("styles: fontSize 14px · color rgb(1, 2, 3)");
+  expect(text).toContain("markup (fractions of the frame): a box at 10% 20%, 30% × 40%; an arrow from 50%, 50% to 80%, 20% · before image (native): image 1");
+  expect(text).toContain("reference images: reference 1: image 2");
+  // each picture is MCP image content, labelled, and the whole answer stays inside the result cap
+  const images = read.content.filter((c) => c.type === "image");
+  expect(images).toHaveLength(2);
+  expect(images.every((i) => i.mimeType === "image/png" && Buffer.from(i.data!, "base64").subarray(1, 4).toString() === "PNG")).toBe(true);
+  expect(read.content.filter((c) => c.type === "text" && c.text.startsWith("Image: CodingAgents 2x4:")).map((c) => c.text)).toEqual(["Image: CodingAgents 2x4: before image (native)", "Image: CodingAgents 2x4: reference 1"]);
+  expect(read.content.reduce((n, c) => n + (c.text?.length ?? 0) + (c.data?.length ?? 0), 0)).toBeLessThan(64 * 1024 + 4096);
+  expect(read.structuredContent).toMatchObject({ notes: [{ widget: "CodingAgents", key: "2x4", note: { anchor: { part: "CodingAgents › card.num" }, images: [kept.hashes[1]] } }] });
+  expect((await mcp(qa, "qa_inbox")).content[0].text).toBe("Nothing new from the owner.");
 });
 
 test("qa_open moves the page and the strip shows it; qa_check and qa_findings answer from the page's own checks", async ({ page, qa }) => {

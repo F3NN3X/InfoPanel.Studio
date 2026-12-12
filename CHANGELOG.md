@@ -6,6 +6,14 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ## [Unreleased]
 
+### Added
+
+- **Widget QA: pick an element, mark up the frame, add pictures to a note.** For contributors. **Pick** (`p`) names the part under
+  the pointer in any frame and the inspector shows its box, styles and, under `npm run dev`, its source file and line (a build never
+  carries it). A note written with an element picked is anchored to it; a box and an arrow drawn on the frame are kept as fractions of
+  it and, where a picture can be taken, captured with the note as its before image; pictures pasted, dropped or chosen are kept with the
+  note and travel with its export and import. Claude's `qa_inbox` brings each of those with the message.
+
 ### Changed
 
 - **Widget QA has one Copy button.** For contributors. **Copy for Claude** and **Copy all** are one **Copy** with a menu (This

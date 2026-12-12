@@ -343,8 +343,14 @@ function QaPageBody() {
     }
   };
   // the markup of the note being written starts from the note's own; none being written: nothing is drawn
+  const wasComposing = useRef(false);
   useEffect(() => {
-    if (!composing) return void (setDraft(undefined), setTool(undefined));
+    if (!composing) {
+      if (wasComposing.current) (setDraft(undefined), setTool(undefined));
+      wasComposing.current = false;
+      return;
+    }
+    wasComposing.current = true;
     const frame = composing.target.frame;
     const was = noteIn(notesStore.get(), composing.target.widget, composing.target.key);
     const own = frame && was && draftOf(noteExtras(was).markup, frame.key);
