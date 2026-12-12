@@ -21,21 +21,15 @@ const pad = (el: Element, ...sides: string[]) => {
   return sides.reduce((s, side) => s + (Number.parseFloat(cs.getPropertyValue(side)) || 0), 0);
 };
 
-/** The CSS `zoom` on an element and its ancestors: a rect reads it, `offsetWidth` does not. */
-const zoomOf = (el: HTMLElement): number => {
-  let z = 1;
-  for (let e: HTMLElement | null = el; e; e = e.parentElement) z *= Number.parseFloat(getComputedStyle(e).zoom) || 1;
-  return z;
-};
-
 /**
- * How much a CSS transform (a scaled studio preview) scales an element: its drawn width over its layout width, less the zoom (the shell zooms
- * `[data-wp-body]`, and a zoomed zone reads as it always did). 1 where there is none; `offsetWidth` is an integer, so a ratio within 0.5 % of 1
- * (a sub-pixel width) is 1.
+ * How much the page scales an element: its drawn width over its layout width. That is a CSS transform (a scaled studio preview) and the
+ * shell's CSS `zoom` on `[data-wp-body]` alike: a rect reads both, `offsetWidth`, a gap and a padding read neither, so dividing by it puts
+ * the room and every item in the same layout px as the gap. 1 where there is none; `offsetWidth` is an integer, so a ratio within 0.5 %
+ * of 1 (a sub-pixel width) is 1.
  */
 const scaleOf = (el: HTMLElement): number => {
   const layout = el.offsetWidth;
-  const ratio = layout > 0 ? el.getBoundingClientRect().width / layout / zoomOf(el) || 1 : 1;
+  const ratio = layout > 0 ? el.getBoundingClientRect().width / layout || 1 : 1;
   return Math.abs(ratio - 1) < 0.005 ? 1 : ratio;
 };
 

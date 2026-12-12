@@ -107,18 +107,16 @@ describe("PriorityRow", () => {
     expect(shownKeys(container)).toEqual(["cpu", "gpu"]);
   });
 
-  it("leaves a CSS zoom out of the scale (a zoomed zone reads as it did before the transform fix)", () => {
+  it("reads a CSS zoom like a transform, so the gap counts in the same px as the items", () => {
+    // laid out 100 wide, zoomed 1.6: the rects read 160 and items 1.6x, the gap (14) stays 14
     stub(160);
     vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(100);
-    const real = window.getComputedStyle.bind(window);
-    vi.spyOn(window, "getComputedStyle").mockImplementation((el: Element) => ({ ...real(el), zoom: el.hasAttribute("data-zoom") ? "1.6" : "1", getPropertyValue: () => "" }) as unknown as CSSStyleDeclaration);
-    const { container } = render(
-      <div data-zoom="">
-        <PriorityRow items={[item("cpu", 75, 1), item("gpu", 75, 2)]} gap={8} />
-      </div>,
-    );
-    // 158 of items in 160 of room: dividing the 1.6 out would leave 100
-    expect(shownKeys(container.firstElementChild as HTMLElement)).toEqual(["cpu", "gpu"]);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return rect(this.hasAttribute("data-ip-item") ? itemW(this) * 1.6 : 160);
+    });
+    const { container } = render(<PriorityRow items={[item("cpu", 45, 1), item("gpu", 45, 2)]} gap={14} />);
+    // 45 + 14 + 45 = 104 layout px in 100: one goes (leaving the zoom out read 72 + 14 + 72 = 158 in 160 and kept both)
+    expect(shownKeys(container)).toEqual(["gpu"]);
   });
 
   it("scales a shared parent by its own transform, not the row's", () => {
