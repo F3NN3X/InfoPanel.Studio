@@ -191,12 +191,14 @@ const PICTURE_TOOLS = ["qa_shot", "qa_resolve"];
 
 /**
  * In a tab (not the QA window), when Claude asked for a picture: a tab cannot capture one, so the answer has none. A short note says so, with
- * a button that opens or focuses the QA window; dismissed, it stays gone until Claude asks again.
+ * a button that opens or focuses the QA window; dismissed, it stays gone until Claude asks again. Only a call since this tab opened counts:
+ * one before it went to the QA window, which answered it with the picture.
  */
-export function PictureHint({ activity, inWindow, onOpen }: { activity: readonly Activity[]; inWindow: boolean; onOpen: () => void }) {
+export function PictureHint({ activity, inWindow, onOpen, since }: { activity: readonly Activity[]; inWindow: boolean; onOpen: () => void; since?: number }) {
   const asked = activity.filter((a) => PICTURE_TOOLS.includes(a.tool)).at(-1)?.at ?? 0;
+  const [opened] = useState(() => since ?? Date.now());
   const [dismissed, setDismissed] = useState(0);
-  if (inWindow || !asked || asked <= dismissed) return null;
+  if (inWindow || asked < opened || asked <= dismissed) return null;
   return (
     <div role="status" data-qa2-picture-hint="" className="flex items-center gap-3 border-b border-ui-subtle bg-ui-active px-4 py-1 text-micro text-ui-1">
       <span>Claude asked for a picture: open the QA window</span>
