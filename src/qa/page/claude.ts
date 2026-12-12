@@ -17,7 +17,7 @@ export interface ClaudeContext {
   files?: { folder: string; files: readonly string[] };
 }
 
-const KIND: Readonly<Record<FindingKind, string>> = { overflow: "Issue", bleed: "Bleed", flag: "Flag", empty: "Empty", note: "Note", unsettled: "Unsettled" };
+const KIND: Readonly<Record<FindingKind, string>> = { overflow: "Issue", bleed: "Bleed", flag: "Flag", empty: "Empty", note: "Note", unsettled: "Unsettled", truncated: "Truncated", tiny: "Tiny", wasted: "Wasted", stacked: "Stacked" };
 const CANVAS: Readonly<Record<Canvas, string>> = { sizes: "Sizes", screen: "Screen", free: "Free", surfaces: "Surfaces" };
 
 const px = (f: Pick<Frame, "px">) => `${Math.round(f.px.w)}×${Math.round(f.px.h)} px`;

@@ -145,7 +145,7 @@ describe("qa engine findings: summarize", () => {
     expect(summarize(f)).toEqual({
       total: 5,
       fixed: 1,
-      byKind: { overflow: 1, flag: 1, bleed: 1, empty: 0, note: 1, unsettled: 0 },
+      byKind: { overflow: 1, flag: 1, bleed: 1, empty: 0, note: 1, unsettled: 0, truncated: 0, tiny: 0, wasted: 0, stacked: 0 },
       bySeverity: { error: 2, warn: 1, info: 1 },
     });
   });

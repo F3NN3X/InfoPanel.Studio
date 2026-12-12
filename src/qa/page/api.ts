@@ -70,8 +70,8 @@ export interface Qa2 {
   frames(): Qa2Frame[];
   /** A listed widget's views (`widget`; unset: the one on the stage), none for a widget with one view or none. */
   views(widget?: string): Qa2View[];
-  /** Every finding the page holds: each checked frame's and the notes on them; `detail` adds each overflow's, bleed's and flag's element. */
-  findings(opts?: { detail?: boolean }): Finding[];
+  /** Every finding the page holds: each checked frame's and the notes on them; `detail` adds each overflow's, bleed's and flag's element. `looks` adds the four looks reads (truncated, tiny, wasted, stacked) of the frames drawn now, read as they are: `ready()` first. */
+  findings(opts?: { detail?: boolean; looks?: boolean }): Finding[];
   /** Check all: every listed widget at its sizes, `onProgress` told as each frame is done; resolves to the counts of every finding held. */
   checkAll(onProgress?: (done: number, total: number) => void): Promise<Summary>;
   /** Check all's progress, for a caller that cannot pass `onProgress` (a tool polling the page). */

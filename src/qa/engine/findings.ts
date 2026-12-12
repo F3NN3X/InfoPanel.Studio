@@ -6,11 +6,15 @@
 import type { Flag } from "./adoption";
 import type { Frame } from "./frames";
 import { noteAt, noteStatus, noteText, type NotesFile } from "./notes-file";
+import type { LookRead } from "./looks";
 import type { Edge, Issue } from "./probe";
 
-/** `unsettled`: a frame read before it settled (`unsettledFindings`); info only, neither an issue nor a theme flag. */
-export type FindingKind = "overflow" | "flag" | "bleed" | "empty" | "note" | "unsettled";
-export const FINDING_KINDS: readonly FindingKind[] = ["overflow", "flag", "bleed", "empty", "note", "unsettled"];
+/**
+ * `unsettled`: a frame read before it settled (`unsettledFindings`); info only, neither an issue nor a theme flag. `truncated`, `tiny`,
+ * `wasted` and `stacked`: the four reads of how a frame looks (`looks.ts`), warnings, computed only when asked.
+ */
+export type FindingKind = "overflow" | "flag" | "bleed" | "empty" | "note" | "unsettled" | "truncated" | "tiny" | "wasted" | "stacked";
+export const FINDING_KINDS: readonly FindingKind[] = ["overflow", "flag", "bleed", "empty", "note", "unsettled", "truncated", "tiny", "wasted", "stacked"];
 export type Severity = "error" | "warn" | "info";
 export const SEVERITIES: readonly Severity[] = ["error", "warn", "info"];
 
@@ -124,6 +128,11 @@ export function flagFindings(frame: FrameRef, flags: readonly Flag[], elements?:
       key: f.kind === "contrast" ? `${f.kind}|${f.at}|${f.prop}` : `${f.kind}|${f.at}|${f.prop}|${f.value}`,
     }))
   );
+}
+
+/** A frame's looks reads (`readLooks`, `looks.ts`) as warnings. */
+export function lookFindings(frame: FrameRef, reads: readonly LookRead[]): Finding[] {
+  return withIds(reads.map(({ key, ...r }): Draft => ({ ...r, severity: "warn", widget: frame.widget, frameKey: frame.key, key })));
 }
 
 /** A frame's empty state (`emptyState`) as a finding: the frame draws no content, which on fixtures is the demo data's gap. */

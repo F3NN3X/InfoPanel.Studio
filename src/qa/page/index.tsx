@@ -9,7 +9,7 @@ import { WIDGET_FILES } from "@/qa/data/files.generated";
 import { editJson, loadNotes, notesStore, writeNote, type NotesWrite } from "@/qa/data/notes-store";
 import { namedUserModules, USER_CATEGORIES, useUserWidgets } from "@/qa/data/packages";
 import { sensorsOf } from "@/qa/data/sensors";
-import { cellPx, DEFAULT_PANEL, formatPanel, importEdits, noteAt, noteStatus, noteText, parseQaUrl, plainFinding, planFree, planScreen, planSizes, planSurfaces, SCREEN_LAYOUTS, SURFACES_ID, summarize, type Finding, type Frame, type Mounted, type NotesFile, type Plan, type QaUrl, writtenNote } from "@/qa/engine";
+import { cellPx, DEFAULT_PANEL, formatPanel, importEdits, lookFindings, noteAt, noteStatus, noteText, parseQaUrl, plainFinding, planFree, readLooks, planScreen, planSizes, planSurfaces, SCREEN_LAYOUTS, SURFACES_ID, summarize, type Finding, type Frame, type Mounted, type NotesFile, type Plan, type QaUrl, writtenNote } from "@/qa/engine";
 import { notesJson, notesProblems } from "@/qa/engine/notes-file";
 import { adoptionOptions } from "@/qa/look/adoption";
 import { QaScreen, qaLookIds, registerQaPacks, useQaTheme, wornBackground } from "@/qa/look/theme";
@@ -58,6 +58,11 @@ void registerQaPacks([START.look]);
 const CATEGORIES = ["App", ...INSERT_CATEGORIES.filter((c) => !["All", "Layouts", "My panels", ...USER_CATEGORIES].includes(c)), ...USER_CATEGORIES];
 /** How long Check all waits for the Panel and the Look before it says the page is not ready. */
 const READY_MS = 30_000;
+/** A drawn frame's looks reads (`readLooks`); none for a frame not drawn (under its minimum, a placeholder). */
+const readLooksOf = (f: Frame) => {
+  const box = f.below || f.placeholder ? null : document.querySelector(`[data-qa2-box="${CSS.escape(f.key)}"]`);
+  return box ? readLooks(box, f.widget) : [];
+};
 const pageNames = (plan: Plan | undefined) => plan?.screen?.profile.pages.map((p) => p.name) ?? [];
 /**
  * How long a relayed command may take in all, strictly under the server's 20 s (ips-server qa_channel.rs `WAIT`), so the page answers
@@ -322,7 +327,12 @@ export default function QaPage() {
       ready: (ms = READY_MS) => visibleChecked(ms),
       frames: () => framesOf(now.current.frames),
       views: (widget) => viewsOf(now.current.catalog.find((m) => m.id === (widget ?? now.current.mod?.id))),
-      findings: (opts) => (opts?.detail ? now.current.held() : now.current.held().map(plainFinding)),
+      findings: (opts) => {
+        // the looks reads are of the frames as they are drawn now, so they are not cached with the checks'
+        const looks = opts?.looks ? now.current.frames.flatMap((f) => lookFindings(f, readLooksOf(f))) : [];
+        const all = [...now.current.held(), ...looks];
+        return opts?.detail ? all : all.map(plainFinding);
+      },
       checkAll: (onProgress) => now.current.checkAll(onProgress),
       progress: () => {
         const { summary: _, ...progress } = checkAllNow();

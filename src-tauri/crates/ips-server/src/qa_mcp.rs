@@ -34,7 +34,7 @@ pub const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-0
 pub const RESULT_MAX: usize = 64 * 1024;
 const CANVASES: [&str; 4] = ["sizes", "screen", "free", "surfaces"];
 const DATA: [&str; 3] = ["fixtures", "stress", "live"];
-const KINDS: [&str; 6] = ["overflow", "bleed", "flag", "empty", "note", "unsettled"];
+const KINDS: [&str; 10] = ["overflow", "bleed", "flag", "empty", "note", "unsettled", "truncated", "tiny", "wasted", "stacked"];
 const INSTRUCTIONS: &str = "Widget QA in InfoPanel Studio. qa_inbox reads what the owner sent from the page. qa_open, qa_check, \
 qa_findings and qa_shot drive the open Widget QA page (Studio → Widget QA, or ?qa); keep its tab visible. qa_check with scope all \
 starts Check all and returns at once: qa_findings tells its progress and results. To say a note is fixed, use qa_resolve: Claude \

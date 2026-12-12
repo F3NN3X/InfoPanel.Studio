@@ -22,6 +22,8 @@ const GONE = {
 };
 const VALUED = new Set(["module", "spans", "look", "data", "settings", "surface", "panel", "cell", "gap", "focus", "free", "screen", "page", "size", "cells", "spacing", "frame", "url", "shots", "shots-all", "fail-on", "out", ...Object.keys(SETTING_FLAGS), ...Object.keys(GONE)]);
 const FLAGS = new Set(["md", "all", "notes", "help", "vite"]);
+/** The four looks reads (`src/qa/engine/looks.ts`): warnings the page's list does not show yet; the report reads them on every frame drawn. */
+const LOOKS = ["truncated", "tiny", "wasted", "stacked"];
 const FAIL_ON = { issues: "withIssues", flags: "withFlags", empty: "withEmpty", notes: "openNotes", unsettled: "unsettled" };
 /** What `--notes` takes after it, if anything: the open notes (the default), the fixed ones or all. */
 const NOTE_KINDS = new Set(["open", "fixed", "all"]);
@@ -55,6 +57,7 @@ output flags:
   --out <dir>           also write report.json and report.md to <dir>
   --fail-on issues,flags,empty,notes,unsettled   exit 1 when any frame has one of them (empty: an empty state; notes: an open
                         one; unsettled: read before its fonts loaded or its motion stopped)
+looks: every frame also gets the four looks reads (truncated, tiny, wasted, stacked) as "looks"; they are not counted as wrong frames
 theme flags: under a Look its colours, fonts and pack decoration; with none worn, contrast only
 exit: 0, 1 (--fail-on), 2 (bad arguments or the page did not load)`;
 
@@ -137,6 +140,8 @@ function frameOf(f, found, link) {
     ...(f.view ? { view: f.view } : {}),
     issues: mine.filter((x) => x.kind === "overflow" || x.kind === "bleed").map(issueOf),
     flags: mine.filter((x) => x.kind === "flag").map(flagOf),
+    // beside the frame's issues and flags, not in them: a frame with only these reads is not "wrong" (no --fail-on counts them)
+    ...(mine.some((x) => LOOKS.includes(x.kind)) ? { looks: mine.filter((x) => LOOKS.includes(x.kind)).map((x) => ({ kind: x.kind, title: x.title, ...(x.detail ? { detail: x.detail } : {}), ...(x.evidence ? { evidence: x.evidence } : {}) })) } : {}),
     ...(empty ? { empty: empty.detail ?? empty.title } : {}),
     // read before it settled: info beside the frame's findings, not an issue or a flag (no --fail-on counts it)
     ...(unsettled ? { unsettled: unsettled.detail } : {}),
@@ -186,7 +191,7 @@ try {
     const drawn = await page.evaluate(() => window.__qa2.frames());
     const keyOf = new Map(drawn.map((f) => [f.key, view ? viewKey(f.key, view) : f.key]));
     const checked = new Set(await page.$$eval("[data-qa2-frame][data-qa2-checked]", (els) => els.map((el) => el.getAttribute("data-qa2-frame"))));
-    const found = (await page.evaluate(() => window.__qa2.findings())).map((x) => ({ ...x, frameKey: keyOf.get(x.frameKey) ?? x.frameKey }));
+    const found = (await page.evaluate(() => window.__qa2.findings({ looks: true }))).map((x) => ({ ...x, frameKey: keyOf.get(x.frameKey) ?? x.frameKey }));
     const linkOf = (f) => (view ? `${page.url().replace(/&sel=[^&]*/, "")}&sel=${f.key}` : qaUrl(qa.base, { ...params, ...(params.canvas ? {} : { w: f.widget }), sel: f.key }));
     const listed = drawn.map((f) => ({ box: f.key, checked: checked.has(f.key), ...frameOf({ ...f, key: keyOf.get(f.key) }, found, linkOf(f)) })).filter((f) => !args.frame || matches(`${f.module}@${f.key}`, args.frame));
     frames.push(...listed);
@@ -256,6 +261,7 @@ const report = {
     openNotes: frames.filter(openNote).length,
     issues: sum("issues"),
     flags: sum("flags"),
+    looks: Object.fromEntries(LOOKS.map((k) => [k, frames.reduce((n, f) => n + (f.looks?.filter((x) => x.kind === k).length ?? 0), 0)])),
     clean: frames.filter((f) => !wrong(f)).length,
     listed: listed.length,
   },
@@ -277,6 +283,7 @@ function markdown(r) {
   for (const f of r.frames) {
     lines.push(`- ${f.frame} (${f.size[0]}×${f.size[1]} px)${wrong(f) ? "" : ": clean"}`);
     for (const i of f.issues) lines.push(`  - Issue: ${i.kind} ${i.dx}×${i.dy}  [${i.selector}]`);
+    for (const x of f.looks ?? []) lines.push(`  - Looks: ${x.kind} ${x.title}${x.detail ? ` (${x.detail})` : ""}${x.evidence ? `  [${x.evidence}]` : ""}`);
     for (const x of f.flags) lines.push(`  - Flag: ${x.kind} ${x.prop} ${x.value}  [${x.at}]`);
     if (f.empty) lines.push(`  - Empty: ${f.empty}`);
     if (f.unsettled) lines.push(`  - Read before it settled: ${f.unsettled}`);
