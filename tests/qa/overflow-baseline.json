@@ -3931,8 +3931,8 @@
     432,
     407.5
    ],
-   "n": 52,
-   "text": "BottleneckBalancedGPU 90 % · CPU busiest core 80 % · 78 fpsGPU90 %limit 93CPU core80 %limit 85VRAM36 %limit 95Collecting verdicts78 fps59 °C GPUNo throttle78 fps59 °C GPUNo throttle",
+   "n": 45,
+   "text": "BottleneckBalancedGPU 90 % · CPU busiest core 80 % · 78 fpsGPU90 %limit 93CPU core80 %limit 85VRAM36 %limit 95Collecting verdicts78 fps59 °C GPUNo throttle",
    "view": "body"
   },
   "SteamGame@2x2": {

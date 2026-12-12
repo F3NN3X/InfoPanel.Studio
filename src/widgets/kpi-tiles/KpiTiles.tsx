@@ -3,10 +3,10 @@ import type { ModuleSettings } from "@/modules/types";
 import { Unit, lowStrip, roomy, useFitRows, Widget, shell, get, num, fmt, rateParts, toMBps, pretty, Spark, useHistory, useSkin, numFont, hw, adapterOf, STATE, type ShellProps } from "../kit";
 import { PriorityRow } from "../core/PriorityRow";
 import { meta } from "./meta";
+import Vitals, { type VitalsProps } from "./Vitals";
 
 /** The value's px in the one-row layout (the row is under 56 px tall). */
 const LOW_NUM_PX = 20;
-import Vitals, { type VitalsProps } from "./Vitals";
 
 export { meta };
 
@@ -97,6 +97,8 @@ function Tiles(p: KpiTilesProps) {
                   key,
                   label: `${m.l} ${text} ${m.u}`.trim(),
                   priority: keys.length - i,
+                  // the first tile truncates rather than leave the row empty
+                  alert: i === 0,
                   node: (
                     <span className="flex items-center gap-2.5">
                       <span className="text-micro font-medium uppercase tracking-[0.06em] text-[color:var(--w-muted)]">{m.l}</span>

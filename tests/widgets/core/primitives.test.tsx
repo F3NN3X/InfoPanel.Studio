@@ -2,7 +2,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { SkinCtx } from "@/widgets/core/theme";
 import { skinContext } from "@/widgets/core/look";
-import { Bar, Icon, LedLadder, RangeBar, IpTagCtx, Ring, Spark, ThresholdLine, UNIT_CLASS, Unit, isWordUnit, ringDashOffset, ringStroke, sparkMarks, sparkRange, sparkY } from "@/widgets/core/primitives";
+import { Bar, Icon, brailleCols, LedLadder, RangeBar, IpTagCtx, Ring, Spark, ThresholdLine, UNIT_CLASS, Unit, isWordUnit, ringDashOffset, ringStroke, sparkMarks, sparkRange, sparkY } from "@/widgets/core/primitives";
 
 describe("Ring sweep", () => {
   const dash = (html: string) => [...html.matchAll(/stroke-dasharray="([^"]+)"/g)].map((m) => m[1]);
@@ -120,6 +120,17 @@ describe("units", () => {
   });
   it("is one style: small, medium, muted", () => {
     expect(UNIT_CLASS).toContain("text-[length:max(0.4em,7px)]");
+  });
+});
+
+describe("brailleCols", () => {
+  it("draws no column in a graph narrower than one, and counts whole columns otherwise", () => {
+    expect(brailleCols(5, 6)).toBe(0);
+    expect(brailleCols(0, 6)).toBe(0);
+    expect(brailleCols(60, 6)).toBe(10);
+    expect(brailleCols(60, 7)).toBe(8);
+    // an unmeasured advance falls back to the usual 6.02 px
+    expect(brailleCols(60, 0)).toBe(9);
   });
 });
 

@@ -55,14 +55,17 @@ async function collect() {
       return [a.left - o.left, a.top - o.top, a.width, a.height].map(round);
     };
     const card = box.querySelector("[data-wp-tier]");
+    // a dropped priority-row item stays mounted, invisible (`data-qa-measure`, as the probe skips it): it is not on the card
+    const shown = box.cloneNode(true);
+    for (const el of shown.querySelectorAll("[data-qa-measure]")) el.remove();
     frames[f.key] = {
       unsettled: unsettled.find((x) => x.frameKey === f.key)?.detail,
       span: f.span,
       issues: found.filter((x) => x.frameKey === f.key),
       card: rect(card),
       body: rect(box.querySelector("[data-wp-body]")),
-      n: box.querySelectorAll("*").length,
-      text: box.textContent.replace(/\s+/g, " ").trim(),
+      n: shown.querySelectorAll("*").length,
+      text: shown.textContent.replace(/\s+/g, " ").trim(),
       view: card?.getAttribute("data-wp-view") ?? null,
     };
   }

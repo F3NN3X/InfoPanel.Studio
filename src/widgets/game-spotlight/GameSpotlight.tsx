@@ -161,20 +161,9 @@ export default function GameSpotlight(p: GameSpotlightProps) {
                 <Logo src={logo} name={game} size={low ? "text-base" : "text-xl"} className={low ? "max-h-7 min-w-0 max-w-full truncate" : "max-h-9 max-w-full"} />
               </div>
               <PriorityRow
-                className="relative basis-2/5 justify-end"
+                className="relative justify-end" share={0.4}
                 gap={8}
                 items={[
-                  {
-                    key: "session",
-                    label: `${sessOf("current-session-time")} session`,
-                    priority: 3,
-                    node: (
-                      <GlassPill>
-                        <Icon name="timer" className="text-sm" />
-                        {sessOf("current-session-time")}
-                      </GlassPill>
-                    ),
-                  },
                   ...(fps > 0
                     ? [
                         {
@@ -190,6 +179,17 @@ export default function GameSpotlight(p: GameSpotlightProps) {
                         },
                       ]
                     : []),
+                  {
+                    key: "session",
+                    label: `${sessOf("current-session-time")} session`,
+                    priority: 3,
+                    node: (
+                      <GlassPill>
+                        <Icon name="timer" className="text-sm" />
+                        {sessOf("current-session-time")}
+                      </GlassPill>
+                    ),
+                  },
                   ...(Number.isFinite(ach)
                     ? [
                         {

@@ -113,6 +113,8 @@ export default function Vitals(p: VitalsProps) {
                 key: k,
                 label: `${all[k].label} ${all[k].text ?? fmt(all[k].v, 0)} ${all[k].unit}`.trim(),
                 priority: keys.length - i,
+                // a warn or crit metric stays: the same call VitalCard tones its card with
+                alert: (all[k].max ? tone(all[k].v, 75, 90) : "ok") !== "ok",
                 node: (
                   <div className="flex" style={{ height: h }}>
                     <VitalCard m={all[k]} hist={H[k]} w={ROW_CARD_W} h={h} tui={!!SKINS[p.skin ?? "default"]?.boxed} row />

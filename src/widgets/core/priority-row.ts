@@ -10,7 +10,7 @@ export interface PriorityItem {
 /**
  * Which items of a one-line row fit `rowW` px, `gap` apart: the alerts first (always kept, even when they alone overflow), then the
  * rest by priority (ties in their own order) until one does not fit. The result is in the items' own order. A row not measured yet
- * (`rowW` 0 or less) keeps everything.
+ * (`rowW` 0 or less, also a row that measures 0 wide) keeps everything.
  */
 export function fitPriority(widths: readonly number[], rowW: number, gap: number, items: readonly PriorityItem[]): boolean[] {
   if (!(rowW > 0)) return items.map(() => true);

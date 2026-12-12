@@ -41,6 +41,8 @@ const pct = (f: number) => `${Math.round(f * 100)}%`;
 /** One short grid row: the time's px and the gap between items (the priority row measures the rest). */
 const ROW_TIME_PX = 18;
 const ROW_GAP = 16;
+/** The room (px, estimated) the labels row needs beside the rings and the time: a 1x1 tile has none, and a row squeezed to nothing draws nothing. */
+const ROW_MIN_ROOM = 24;
 
 export default function RadialClockStack(p: RadialClockStackProps) {
   const { locale } = useGeneral();
@@ -83,7 +85,7 @@ export default function RadialClockStack(p: RadialClockStackProps) {
         const step = Math.min(11, 30 / n);
         const thickness = step * 0.6;
         // one short grid row: small rings, the time beside them, then each ring's label and value on the same line; the rings' order
-        // is their priority (none is an alert), so the ones past the width drop from the end
+        // is their priority (the first is an alert), so the ones past the width drop from the end
         if (lowStrip(outerH)) {
           return (
             <div className="flex h-full min-w-0 items-center gap-4">
@@ -91,6 +93,7 @@ export default function RadialClockStack(p: RadialClockStackProps) {
               <Num className="shrink-0 whitespace-nowrap leading-none" weight={600} style={{ fontSize: ROW_TIME_PX }}>
                 {time}
               </Num>
+              {w - h - 2 * ROW_GAP - time.length * ROW_TIME_PX * 0.6 >= ROW_MIN_ROOM && (
               <PriorityRow
                 className="h-full min-w-0 flex-1"
                 gap={ROW_GAP}
@@ -98,6 +101,8 @@ export default function RadialClockStack(p: RadialClockStackProps) {
                   key: r.key,
                   label: `${r.label} ${r.value}`,
                   priority: rows.length - i,
+                  // the first ring's label truncates rather than leave the row empty
+                  alert: i === 0,
                   node: (
                     <span className="flex items-center gap-1.5 whitespace-nowrap text-xs">
                       <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: r.color }} />
@@ -107,6 +112,7 @@ export default function RadialClockStack(p: RadialClockStackProps) {
                   ),
                 }))}
               />
+              )}
             </div>
           );
         }

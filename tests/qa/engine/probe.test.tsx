@@ -66,7 +66,7 @@ describe("probeBox overlaps", () => {
     expect(probeBox(root).filter((i) => i.kind === "overlaps")).toHaveLength(1);
   });
 
-  it("finds no overlap in a real PriorityRow, whose measuring copy draws the same text at the same place", () => {
+  it("finds no overlap in a real PriorityRow, which draws each item once", () => {
     const { container } = render(<PriorityRow items={[{ key: "gpu", node: <b>GPU 90 %</b>, priority: 1, label: "GPU" }]} />);
     const root = container;
     root.getBoundingClientRect = () => rect(0, 0, 400, 100);
@@ -74,7 +74,7 @@ describe("probeBox overlaps", () => {
       b.getBoundingClientRect = () => rect(0, 0, 60, 16);
       b.getClientRects = () => [rect(0, 0, 60, 16)] as unknown as DOMRectList;
     }
-    expect(root.querySelectorAll("b")).toHaveLength(2);
+    expect(root.querySelectorAll("b")).toHaveLength(1);
     expect(probeBox(root).filter((i) => i.kind === "overlaps")).toEqual([]);
   });
 

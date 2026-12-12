@@ -150,7 +150,7 @@ export function CompactView({ c, shape, w, h, icon }: { c: Compact; shape: Shape
   const value = (cls: string, base?: number, avail = 0, still = false) => {
     const Figure = still ? "span" : FitNum;
     return (
-    <Figure data-part="num" {...c.ip} {...stateAttr(sk, c.t)} className={`${cls} ${c.blur ? "blur-xs hover:blur-0" : ""} block max-w-full overflow-x-clip whitespace-nowrap font-semibold leading-none tracking-tight tabular-nums`} style={{ ...(base ? fit(base, avail) : null), fontFamily: sk.num, fontWeight: sk.numWeight, ...(sk.numGlow || sk.numFill || sk.numChroma ? { ...(sk.numChroma && !sk.numGlow && !sk.numFill ? null : NUM_TINT), ...numGlowStyle(sk) } : null), ...(c.t && c.t !== "ok" ? { color: TONES[c.t] } : null), ...(none ? NO_VALUE : null) }}>
+    <Figure data-part="num" {...c.ip} {...stateAttr(sk, c.t)} className={`${cls} ${c.blur ? "blur-xs hover:blur-0" : ""} block max-w-full overflow-x-clip text-ellipsis whitespace-nowrap font-semibold leading-none tracking-tight tabular-nums`} style={{ ...(base ? fit(base, avail) : null), fontFamily: sk.num, fontWeight: sk.numWeight, ...(sk.numGlow || sk.numFill || sk.numChroma ? { ...(sk.numChroma && !sk.numGlow && !sk.numFill ? null : NUM_TINT), ...numGlowStyle(sk) } : null), ...(c.t && c.t !== "ok" ? { color: TONES[c.t] } : null), ...(none ? NO_VALUE : null) }}>
       {readout ? <Readout spec={readout} value={val ?? "–"} unit={inlineUnit && <Unit>{inlineUnit}</Unit>} /> : <MotionText part="num">{val ?? "–"}</MotionText>}
       {!readout && inlineUnit && !none && <Unit>{inlineUnit}</Unit>}
     </Figure>

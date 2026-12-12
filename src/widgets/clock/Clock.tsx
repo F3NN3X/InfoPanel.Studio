@@ -163,24 +163,48 @@ export default function Clock(p: ClockProps) {
                   className="h-full"
                   gap={12}
                   items={[
-                    { key: "time", label: `${pad(hh)}:${pad(M)}`, priority: 2, node: (
-                <div className="flex items-baseline gap-[0.06em] leading-none" style={{ fontSize: px }}>
-                  <Num ip={tag("time", { kind: "clock", format: h12 ? "hh:mm" : "HH:mm" })} className="font-semibold tracking-tight">
-                    {pad(hh)}
-                    <span className="inline-block text-[color:var(--w-accent)]" style={{ opacity: !reduced && S % 2 === 1 ? 0.3 : 1 }}>:</span>
-                    {pad(M)}
-                  </Num>
-                  {secs && size !== "xs" && <span {...tag("time", { kind: "clock", format: "ss" })} className={`font-mono tabular-nums ${big ? "text-[color:var(--w-muted)]" : "text-[color:var(--w-faint)]"}`} style={{ fontSize: `max(18px, ${big ? ROOMY_SECS_EM : SECS_EM}em)` }}>{pad(S)}</span>}
-                  {h12 && <span {...tag("time", { kind: "clock", format: "tt" })} className="font-medium text-[color:var(--w-muted)]" style={{ fontSize: `max(14px, ${AMPM_EM}em)` }}>{pm ? "PM" : "AM"}</span>}
-                </div>
-                    ) },
+                    {
+                      key: "time",
+                      label: `${pad(hh)}:${pad(M)}`,
+                      priority: 2,
+                      // the time truncates rather than drop: it is what the card is for
+                      alert: true,
+                      node: (
+                        <div className="flex items-baseline gap-[0.06em] leading-none" style={{ fontSize: px }}>
+                          <Num ip={tag("time", { kind: "clock", format: h12 ? "hh:mm" : "HH:mm" })} className="font-semibold tracking-tight">
+                            {pad(hh)}
+                            <span className="inline-block text-[color:var(--w-accent)]" style={{ opacity: !reduced && S % 2 === 1 ? 0.3 : 1 }}>
+                              :
+                            </span>
+                            {pad(M)}
+                          </Num>
+                          {secs && size !== "xs" && (
+                            <span {...tag("time", { kind: "clock", format: "ss" })} className={`font-mono tabular-nums ${big ? "text-[color:var(--w-muted)]" : "text-[color:var(--w-faint)]"}`} style={{ fontSize: `max(18px, ${big ? ROOMY_SECS_EM : SECS_EM}em)` }}>
+                              {pad(S)}
+                            </span>
+                          )}
+                          {h12 && (
+                            <span {...tag("time", { kind: "clock", format: "tt" })} className="font-medium text-[color:var(--w-muted)]" style={{ fontSize: `max(14px, ${AMPM_EM}em)` }}>
+                              {pm ? "PM" : "AM"}
+                            </span>
+                          )}
+                        </div>
+                      ),
+                    },
                     ...(showDate
-                      ? [{ key: "date", label: `${DAYS[date.getDay()]}, ${day} ${MONTHS[mon - 1]}`, priority: 1, node: (
-                  <span {...tag("date", { kind: "clock", format: size === "lg" ? "dddd, d MMM yyyy" : "dddd, d MMM" })} className={`${low ? "whitespace-nowrap " : ""}text-[color:var(--w-muted)]`} style={{ fontSize: big ? Math.max(14, Math.min(Math.round(w * 0.05), Math.round(px * 0.2))) : datePx(size, px), marginTop: low ? 0 : Math.round(px * 0.08) }}>
-                    {DAYS[date.getDay()]}, {day} {MONTHS[mon - 1]}
-                    {size === "lg" ? ` ${yr}` : ""}
-                  </span>
-                      ) }]
+                      ? [
+                          {
+                            key: "date",
+                            label: `${DAYS[date.getDay()]}, ${day} ${MONTHS[mon - 1]}`,
+                            priority: 1,
+                            node: (
+                              <span {...tag("date", { kind: "clock", format: size === "lg" ? "dddd, d MMM yyyy" : "dddd, d MMM" })} className="whitespace-nowrap text-[color:var(--w-muted)]" style={{ fontSize: big ? Math.max(14, Math.min(Math.round(w * 0.05), Math.round(px * 0.2))) : datePx(size, px) }}>
+                                {DAYS[date.getDay()]}, {day} {MONTHS[mon - 1]}
+                                {size === "lg" ? ` ${yr}` : ""}
+                              </span>
+                            ),
+                          },
+                        ]
                       : []),
                   ]}
                 />

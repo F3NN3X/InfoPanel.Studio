@@ -173,12 +173,13 @@ describe("views", () => {
     expect(low).not.toContain("8 cores");
     expect(inCtx(h(CompactView, { c: { ...compact, kind: "value" }, shape: "strip", w: 315, h: 87 }))).toContain("8 cores");
     const track = { label: "Spotify", value: "Sample Track", kind: "text" as const, pct: 40, img: "/a.png" };
-    // the text value sits in a priority row (the label and the bar go first, measured on the client); a static render has no widths, so it keeps them all
+    // the text value sits in a priority row (the label and the bar go first, measured on the client); a static render has no widths, so it keeps them all, once
     for (const w of [156, 475]) {
       const row = inCtx(h(CompactView, { c: track, shape: "strip", w, h: 42 }));
       expect(row, `${w}`).toContain('data-part="label"');
       expect(row, `${w}`).toContain("Sample Track");
-      expect(row, `${w}`).toContain("data-qa-measure");
+      expect(row, `${w}`).toContain("data-ip-item");
+      expect(row, `${w}`).not.toContain("data-qa-measure");
     }
   });
 

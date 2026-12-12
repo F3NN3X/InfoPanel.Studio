@@ -31,6 +31,13 @@ describe("a figure that fits its width", () => {
   });
 });
 
+describe("a figure that cannot fit", () => {
+  it("stops shrinking at 10 px (the rest is clipped with an ellipsis by its card), and does not loop", () => {
+    sized((px) => px * 10, 30);
+    expect(render(<FitNum style={{ fontSize: 40 }}>1840 RPM</FitNum>).getByText("1840 RPM").style.fontSize).toBe("10px");
+  });
+});
+
 describe("a list that keeps the rows that end inside it", () => {
   it("drops a row that would run past its bottom (Departures under TUI drew a third 60 px row in 172 px)", async () => {
     const { FitList } = await import("@/widgets/core/views");

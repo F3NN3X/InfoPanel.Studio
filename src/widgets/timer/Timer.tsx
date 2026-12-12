@@ -72,7 +72,7 @@ export default function Timer(p: TimerProps) {
   const minute = Math.floor(useNow(60_000, !t.active) / 60_000);
   const caption = t.paused ? "Paused" : t.pomodoro ? `${t.label} · round ${t.pomodoro.round + 1}` : t.label || "Timer";
   return (
-    <Widget {...shell(p)} title={p.title ?? "Timer"} icon="timer" showHeader={p.showHeader} namesItself>
+    <Widget {...shell(p)} title={p.title ?? "Timer"} icon="timer" showHeader={p.showHeader}>
       {({ size, w, h }) => {
         if (!t.active) {
           const buttons = [...presets.map((m) => ({ key: `m${m}`, label: `${m}m`, run: () => timer.dispatch({ type: "start", minutes: m, label: `${m} min` }) }))];

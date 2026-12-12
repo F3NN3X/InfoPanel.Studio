@@ -79,10 +79,11 @@ export default function BottleneckLens(p: BottleneckLensProps) {
         const drawn = runs.some((r) => r.to - r.from >= 0.005);
         // the throttle verdict stays longest, then the frame rate, then the GPU temperature
         const stats = [
-          { text: Number.isFinite(input.fps) && input.fps > 0 ? `${fmt(input.fps, 0)} fps` : null, priority: 2 },
-          { text: Number.isFinite(input.gpuTemp) ? `${fmt(input.gpuTemp, 0)} °C GPU` : null, priority: 1 },
-          { text: !idle ? (thermalThrottle ? "Thermal throttle" : powerThrottle ? "Power throttle" : "No throttle") : null, priority: 3 },
-        ].flatMap((s) => (s.text ? [{ key: s.text, label: s.text, priority: s.priority, node: <span>{s.text}</span> }] : []));
+          { text: Number.isFinite(input.fps) && input.fps > 0 ? `${fmt(input.fps, 0)} fps` : null, priority: 2, throttle: false },
+          { text: Number.isFinite(input.gpuTemp) ? `${fmt(input.gpuTemp, 0)} °C GPU` : null, priority: 1, throttle: false },
+          // an active throttle is a warning: it is never dropped
+          { text: !idle ? (thermalThrottle ? "Thermal throttle" : powerThrottle ? "Power throttle" : "No throttle") : null, priority: 3, throttle: !!(thermalThrottle || powerThrottle) },
+        ].flatMap((s) => (s.text ? [{ key: s.text, label: s.text, priority: s.priority, alert: s.throttle, node: <span>{s.text}</span> }] : []));
         return (
           <div className={`flex h-full min-w-0 flex-col gap-1.5 ${room ? "justify-start" : "justify-center"}`}>
             {/* a wide strip, or one short grid row (a 42 px row), keeps the verdict and the reason on one line */}
@@ -126,7 +127,7 @@ export default function BottleneckLens(p: BottleneckLensProps) {
               </div>
             )}
             {room && stats.length > 0 && (
-              <PriorityRow className="mt-auto border-t border-[color:var(--w-track)] pt-3 text-xs text-[color:var(--w-muted)]" gap={12} items={stats} />
+              <PriorityRow className="mt-auto justify-between border-t border-[color:var(--w-track)] pt-3 text-xs text-[color:var(--w-muted)]" gap={12} items={stats} />
             )}
           </div>
         );
