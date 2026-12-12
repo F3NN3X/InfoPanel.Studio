@@ -45,6 +45,9 @@ describe("qa page copy for Claude", () => {
     const all = text([cut("1x1", { accepted: true, reason: "ok" }), cut("2x1", { accepted: true })]);
     expect(all).toContain("(accepted at 1x1, 2x1: ok)");
     expect(all.split("\n")[1]).toBe("0 issues · 0 flags · 0 empty · 0 open notes");
+    // fixed is per size too: the worst one fixed never hides a size still open
+    expect(text([cut("1x1", { dy: 5 }), cut("2x1", { status: "fixed", dy: 11 })])).toContain("(fixed at 2x1; still open at 1x1)");
+    expect(text([cut("1x1", { status: "fixed" }), cut("2x1", { status: "fixed" })])).toContain("(fixed)");
   });
 
   it("marks an accepted finding with its reason", () => {

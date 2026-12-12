@@ -34,9 +34,9 @@ export function selectorOf(el: Element, root: Element): string {
 
 /**
  * A path without its `[part]` annotations: what an id or a baseline key hashes, so naming an element (`data-part`) leaves them as they were.
- * An annotation follows a tag or class name's last letter; a Tailwind value (`w-[10px]`) follows a `-` or `/` and stays.
+ * An annotation follows a tag or class name's last letter, or a Tailwind value's `]` (`h-[40px][body]`); the value itself (`w-[10px]`) follows a `-` or `/` and stays.
  */
-export const stablePath = (path: string): string => path.replace(/(?<=[A-Za-z0-9_])\[[A-Za-z0-9_.-]+\](?=:nth-child)/g, "");
+export const stablePath = (path: string): string => path.replace(/(?<=[A-Za-z0-9_\]])\[[A-Za-z0-9_.-]+\](?=:nth-child)/g, "");
 
 /**
  * An element by part: the `data-part` names from the card down to it, joined by `.` (`header.value`; the card itself: `card`). An
