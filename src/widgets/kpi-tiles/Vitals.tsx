@@ -2,10 +2,14 @@
 // it merged into KPI Tiles (config v19).
 import { readSystemFlat } from "@/lib/system-metrics";
 import type { ModuleSettings } from "@/modules/types";
+import { PriorityRow } from "../core/PriorityRow";
 import { SKINS } from "../core/theme";
 import { fitFontPx } from "../fit-font";
 import { Unit, bodyGap, fitRows, lowStrip, Widget, shell, get, num, fmt, fmtRate, rateParts, toMBps, detect, Spark, useHistory, useSkin, tone, TONES, hw, type ShellProps } from "../kit";
 import { fpsReader } from "../shared/fps-data";
+
+/** A one-row card is drawn at its natural width: wide enough that its numerals take their full height (the priority row measures the card). */
+const ROW_CARD_W = 1000;
 
 type Metric = "cpu" | "gpu" | "ram" | "net" | "vram" | "fps";
 interface Vital {
@@ -98,6 +102,25 @@ export default function Vitals(p: VitalsProps) {
       compact={(box) => (box.shape === "tile" ? { label: "CPU · GPU", value: all.cpu.v, unit: "%", sub: `GPU ${fmt(all.gpu.v, 0)}% · RAM ${fmt(all.ram.v, 0)}%`, hist: H.cpu, min: 0, max: 100, icon: "vital_signs" } : undefined)}
     >
       {({ w, h, outerH }) => {
+        // one short grid row: each metric's card with its label and value on one line, as many as fit, in the order given
+        if (lowStrip(outerH)) {
+          return (
+            <PriorityRow
+              className="h-full"
+              gap={8}
+              items={keys.map((k, i) => ({
+                key: k,
+                label: `${all[k].label} ${all[k].text ?? fmt(all[k].v, 0)} ${all[k].unit}`.trim(),
+                priority: keys.length - i,
+                node: (
+                  <div className="flex" style={{ height: h }}>
+                    <VitalCard m={all[k]} hist={H[k]} w={ROW_CARD_W} h={h} tui={!!SKINS[p.skin ?? "default"]?.boxed} row />
+                  </div>
+                ),
+              }))}
+            />
+          );
+        }
         const gx = bodyGap(p.look, 8, w),
           gy = bodyGap(p.look, 8, h);
         const cols = Math.max(1, Math.min(w / h > 2.4 ? keys.length : w / h < 0.7 ? 1 : 2, Math.floor((w + gx) / (60 + gx))));
@@ -108,7 +131,7 @@ export default function Vitals(p: VitalsProps) {
         return (
           <div className="grid h-full gap-2" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))`, gridAutoRows: "minmax(0,1fr)" }}>
             {shown.map((k) => (
-              <VitalCard key={k} m={all[k]} hist={H[k]} w={cardW} h={cardH} tui={!!SKINS[p.skin ?? "default"]?.boxed} row={lowStrip(outerH)} />
+              <VitalCard key={k} m={all[k]} hist={H[k]} w={cardW} h={cardH} tui={!!SKINS[p.skin ?? "default"]?.boxed} />
             ))}
           </div>
         );
