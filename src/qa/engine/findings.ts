@@ -5,7 +5,7 @@
  */
 import type { Flag } from "./adoption";
 import type { Frame } from "./frames";
-import { isAcceptKey, noteAt, noteStatus, noteText, type NotesFile } from "./notes-file";
+import { isAcceptKey, noteAt, noteStatus, noteText, tweakOf, type NotesFile, type NoteTweak } from "./notes-file";
 import type { LookRead } from "./looks";
 import { stablePath, type Edge, type Issue } from "./probe";
 
@@ -41,6 +41,8 @@ export interface Finding {
   at?: string;
   /** A note's; unset: open. */
   status?: "open" | "fixed";
+  /** A tweak note's changes and its before and after images (V5). */
+  tweak?: NoteTweak;
   /** An overflow's or bleed's sub-kind (`Issue.kind`: exceeds, overlaps, clipped, bleeds): what its title says in words. */
   issue?: Issue["kind"];
   /** A flag's sub-kind (`Flag.kind`: colour, font, frame, contrast). */
@@ -175,8 +177,9 @@ export function noteFindings(notes: Readonly<NotesFile>, frames: readonly Pick<F
       Object.entries(byKey).filter(([key]) => !isAcceptKey(key)).flatMap(([key, note]) => {
         const on = key === "*" ? [] : frames.filter((f) => f.widget === widget && noteKeyOf(f) === key).map((f) => f.key);
         const at = noteAt(note);
+        const tweak = tweakOf(note);
         return (on.length ? on : [`${widget}@${key}`]).map(
-          (frameKey): Draft => ({ kind: "note", severity: "info", widget, frameKey, title: noteText(note), evidence: key, ...(at ? { at } : {}), status: noteStatus(note), key })
+          (frameKey): Draft => ({ kind: "note", severity: "info", widget, frameKey, title: noteText(note), evidence: key, ...(at ? { at } : {}), status: noteStatus(note), ...(tweak ? { tweak } : {}), key })
         );
       })
     )

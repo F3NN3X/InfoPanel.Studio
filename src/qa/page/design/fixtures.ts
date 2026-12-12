@@ -5,6 +5,8 @@
  */
 import type { FindingKind, Severity } from "@/qa/engine";
 import type { StatusCounts } from "../filters";
+import { TWEAK_PROPERTIES, type TweakChange, type TweakProperty } from "@/qa/engine/notes-file";
+import { tweakDiff } from "../tweak-note";
 
 /** The element a finding is about, as 3.2 names it. */
 export interface PartRef {
@@ -108,34 +110,13 @@ export interface NoteBox {
 
 export const FIXTURE_NOTE_BOX: NoteBox = { frameKey: "CodingAgents@2x4", x: 0.06, y: 0.12, w: 0.42, h: 0.3 };
 
-/** One property a tweak changes on one part: "value: font-size 14 → 18 px". */
-export interface TweakChange {
-  part: string;
-  property: TweakProperty;
-  from: string;
-  to: string;
-}
-
-/** The six properties 4.3 allows and no others. */
-export const TWEAK_PROPERTIES = ["font-size", "font-weight", "padding", "gap", "color", "hidden"] as const;
-export type TweakProperty = (typeof TWEAK_PROPERTIES)[number];
+// the tweak's types and one-line diff are the page's own (V5): the design states draw them from there
+export { TWEAK_PROPERTIES, tweakDiff, type TweakChange, type TweakProperty };
 
 export const FIXTURE_TWEAKS: readonly TweakChange[] = [
   { part: "num", property: "font-size", from: "14 px", to: "18 px" },
   { part: "card", property: "gap", from: "4 px", to: "2 px" },
 ];
-
-/** The one-line diff: `num: font-size 14 → 18 px; card: gap 4 → 2 px`. */
-export function tweakDiff(changes: readonly TweakChange[]): string {
-  return changes
-    .map((c) => {
-      if (c.property === "hidden") return `${c.part}: hidden`;
-      const unit = c.to.endsWith(" px") && c.from.endsWith(" px") ? " px" : "";
-      const strip = (v: string) => (unit ? v.slice(0, -3) : v);
-      return `${c.part}: ${c.property} ${strip(c.from)} → ${strip(c.to)}${unit}`;
-    })
-    .join("; ");
-}
 
 /** FIXTURE: Claude's proposal on a note, as V4's proof will carry it: a diff of the page, and the frames before and after. */
 export interface Proof {

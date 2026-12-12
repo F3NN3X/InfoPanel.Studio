@@ -43,6 +43,10 @@ pub const NOTES_MAX_BYTES: usize = 1024 * 1024;
 /// Longest string in an accepted finding, and most edges it names (notes-file.ts's `FINDING_STR_MAX`, `FINDING_EDGES_MAX`).
 pub const FINDING_STR_MAX: usize = 300;
 pub const FINDING_EDGES_MAX: usize = 4;
+/// Most changes a tweak holds, longest text in one, and the properties it may change (notes-file.ts's `TWEAK_CHANGES_MAX`, `TWEAK_STR_MAX`, `TWEAK_PROPERTIES`).
+pub const TWEAK_CHANGES_MAX: usize = 24;
+pub const TWEAK_STR_MAX: usize = 120;
+const TWEAK_PROPERTIES: [&str; 6] = ["font-size", "font-weight", "padding", "gap", "color", "hidden"];
 const STATUSES: [&str; 2] = ["open", "fixed"];
 /// The Vite dev server's port (vite.config.ts `server.port`): its page reaches this server through Vite's `/api` proxy, so its
 /// `Origin` is the one other this server takes, in a debug build only: a release build is no one's dev setup, and 5173 is the port
@@ -154,6 +158,34 @@ fn finding_problem(f: Option<&Value>) -> Option<String> {
     None
 }
 
+/// What is wrong with a note's tweak; none: `None`.
+fn tweak_problem(t: &Value) -> Option<String> {
+    let Some(o) = t.as_object() else { return Some("tweak is not an object".into()) };
+    let extra: Vec<&str> = json::keys(o).into_iter().map(String::as_str).filter(|k| !matches!(*k, "changes" | "before" | "after")).collect();
+    if !extra.is_empty() {
+        return Some(format!("unknown tweak field {}", extra.join(", ")));
+    }
+    let Some(changes) = o.get("changes").and_then(Value::as_array).filter(|c| !c.is_empty() && c.len() <= TWEAK_CHANGES_MAX) else {
+        return Some(format!("tweak changes is not 1 to {TWEAK_CHANGES_MAX} changes"));
+    };
+    for c in changes {
+        let text = |k: &str| c.get(k).and_then(Value::as_str).filter(|s| s.encode_utf16().count() <= TWEAK_STR_MAX);
+        let ok = c.as_object().is_some_and(|m| m.len() == 4) && ["part", "property", "from", "to"].iter().all(|k| text(k).is_some());
+        if !ok {
+            return Some(format!("a tweak change is a part, property, from and to, each text of at most {TWEAK_STR_MAX} characters"));
+        }
+        if !TWEAK_PROPERTIES.contains(&text("property").unwrap_or_default()) {
+            return Some(format!("tweak property {} is not one of {}", json::stringify(&c["property"]), TWEAK_PROPERTIES.join(", ")));
+        }
+    }
+    for k in ["before", "after"] {
+        if o.get(k).is_some_and(|h| !h.as_str().is_some_and(crate::qa_images::is_hash)) {
+            return Some(format!("tweak {k} is not an image name"));
+        }
+    }
+    None
+}
+
 /// What is wrong with one note, filed under `key`; none: `None`. An `accept:` key takes an accepted entry only, and only it does.
 fn note_problem(n: Option<&Value>, key: &str) -> Option<String> {
     let accept = is_accept_key(key);
@@ -173,7 +205,7 @@ fn note_problem(n: Option<&Value>, key: &str) -> Option<String> {
         let extra: Vec<&str> = json::keys(o)
             .into_iter()
             .map(String::as_str)
-            .filter(|k| !matches!(*k, "text" | "status" | "at") && !(accept && *k == "finding"))
+            .filter(|k| !matches!(*k, "text" | "status" | "at") && !(!accept && *k == "tweak") && !(accept && *k == "finding"))
             .collect();
         if !extra.is_empty() {
             return Some(format!("unknown field {}", extra.join(", ")));
@@ -188,6 +220,9 @@ fn note_problem(n: Option<&Value>, key: &str) -> Option<String> {
             Some(Value::String(at)) if at.encode_utf16().count() > AT_MAX => return Some(format!("at longer than {AT_MAX} characters")),
             Some(at) if !at.is_string() => return Some("at is not text".into()),
             _ => {}
+        }
+        if let Some(tweak) = o.get("tweak") {
+            return tweak_problem(tweak);
         }
         if accept {
             return finding_problem(o.get("finding"));
@@ -257,11 +292,11 @@ fn is_fixed(n: &Value) -> bool {
     n.get("status").and_then(Value::as_str) == Some("fixed")
 }
 
-/// A note as the file writes it: an open note is its text alone, a fixed one `{ text, status }`, and `at` makes either the
+/// A note as the file writes it: an open note is its text alone, a fixed one `{ text, status }`, and `at` or a `tweak` makes either the
 /// object form.
-fn note_of(text: &str, fixed: bool, at: Option<&str>) -> Value {
+fn note_of(text: &str, fixed: bool, at: Option<&str>, tweak: Option<&Value>) -> Value {
     let at = at.filter(|a| !a.is_empty());
-    if at.is_none() && !fixed {
+    if at.is_none() && !fixed && tweak.is_none() {
         return Value::String(text.into());
     }
     let mut o = Map::new();
@@ -271,6 +306,9 @@ fn note_of(text: &str, fixed: bool, at: Option<&str>) -> Value {
     }
     if let Some(at) = at {
         o.insert("at".into(), at.into());
+    }
+    if let Some(tweak) = tweak {
+        o.insert("tweak".into(), tweak.clone());
     }
     Value::Object(o)
 }
@@ -313,7 +351,7 @@ pub fn apply_edit(file: &Map<String, Value>, edit: &Value) -> Map<String, Value>
             let at = n.get("at").and_then(Value::as_str);
             let note = match n.get("finding") {
                 Some(finding) if is_accept_key(key) => accepted_note_of(js::trim(text), finding, at),
-                _ => note_of(js::trim(text), is_fixed(n), at),
+                _ => note_of(js::trim(text), is_fixed(n), at, n.get("tweak")),
             };
             by_key.insert(key.into(), note);
         }
@@ -534,7 +572,7 @@ impl QaNotes {
             return Err((409, format!("notes: the note on {widget} {key} changed after Claude proposed it fixed; reject the proposal")));
         }
         let text = note.as_str().or_else(|| note.get("text").and_then(Value::as_str)).unwrap_or_default();
-        let edit = serde_json::json!({ "module": widget, "key": key, "note": note_of(text, true, note.get("at").and_then(Value::as_str)) });
+        let edit = serde_json::json!({ "module": widget, "key": key, "note": note_of(text, true, note.get("at").and_then(Value::as_str), note.get("tweak")) });
         if let Some(problem) = edit_problem(&edit) {
             return Err((400, format!("notes: {problem}")));
         }

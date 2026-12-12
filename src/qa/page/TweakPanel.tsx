@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { fx } from "./design/loaded";
 import type { Picked } from "./PickLayer";
 import { stylesOf } from "./pick";
 import { ACTION } from "./Notes";
-import type { Tweaks } from "./tweaks";
+import { tweakDiff } from "./tweak-note";
+import { lookTokens, tokenColour, type Tweaks } from "./tweaks";
 
 const INPUT = "h-6 w-full rounded-ui-sm border border-ui-strong bg-ui-raised px-1.5 font-ui-mono text-micro text-ui-1 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ui-accent";
 
@@ -20,8 +20,8 @@ const Row = ({ label, htmlFor, children }: { label: string; htmlFor?: string; ch
 interface TweakPanelProps {
   picked: Picked;
   tweaks: Tweaks;
-  /** Save the changes as a note with their diff; the page puts the elements back. */
-  onSave: (diff: string) => void;
+  /** Save the changes as a note with their diff and pictures; the page puts the elements back. */
+  onSave: () => void;
   onDiscard: () => void;
 }
 
@@ -39,7 +39,9 @@ export function TweakPanel({ picked, tweaks, onSave, onDiscard }: TweakPanelProp
   const px = (n: number) => `${n}px`;
   const part = picked.el.getAttribute("data-part") ?? picked.el.tagName.toLowerCase();
   const hidden = picked.el.getAttribute("data-qa2-tweak") !== null && getComputedStyle(picked.el).display === "none";
-  const diff = fx().tweakDiff(tweaks.changes);
+  const diff = tweakDiff(tweaks.changes);
+  const tokens = lookTokens(picked.el);
+  const colour = tokens.find((t) => t.name === tweaks.applied(picked.el, "color"));
   const apply = tweaks.apply;
   return (
     <section aria-label="Tweak" data-qa2-tweak-panel="" className="flex shrink-0 flex-col gap-2 border-t border-ui-subtle p-3 text-micro">
@@ -54,7 +56,7 @@ export function TweakPanel({ picked, tweaks, onSave, onDiscard }: TweakPanelProp
         <button type="button" data-qa2-tweak-discard="" className={ACTION} onClick={onDiscard}>
           Discard
         </button>
-        <button type="button" data-qa2-tweak-save="" disabled={!tweaks.changes.length} className={ACTION} onClick={() => onSave(diff)}>
+        <button type="button" data-qa2-tweak-save="" disabled={!tweaks.changes.length} className={ACTION} onClick={onSave}>
           Save as a note
         </button>
       </span>
@@ -96,9 +98,9 @@ export function TweakPanel({ picked, tweaks, onSave, onDiscard }: TweakPanelProp
           <span className="text-ui-3">px</span>
         </Row>
         <Row label="Colour" htmlFor="qa2-tw-color">
-          <select id="qa2-tw-color" data-qa2-tweak-input="color" className={cn(INPUT, "cursor-pointer")} value="" onChange={(e) => { const tk = fx().FIXTURE_TOKENS.find((x) => x.id === e.target.value); if (tk) apply(picked, "color", { color: `var(--${tk.id})` }, tk.name); }}>
+          <select id="qa2-tw-color" data-qa2-tweak-input="color" className={cn(INPUT, "cursor-pointer")} value={colour?.id ?? ""} onChange={(e) => { const tk = tokens.find((x) => x.id === e.target.value); if (tk) apply(picked, "color", { color: tokenColour(tk.id) }, tk.name); }}>
             <option value="">The Look's own</option>
-            {fx().FIXTURE_TOKENS.map((tk) => (
+            {tokens.map((tk) => (
               <option key={tk.id} value={tk.id}>
                 {tk.name}
               </option>

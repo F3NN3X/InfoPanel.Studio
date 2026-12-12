@@ -33,6 +33,7 @@ import type { OnBox } from "./FrameBox";
 import { Inspector } from "./Inspector";
 import { PickLayer, type Picked } from "./PickLayer";
 import { TweakPanel } from "./TweakPanel";
+import { takeTweakPictures, tweakDiff, tweakNote } from "./tweak-note";
 import { useTweaks } from "./tweaks";
 import { keyAction, ownsKeys, stepIn } from "./keys";
 import { findingFrame, frameLabels } from "./labels";
@@ -169,8 +170,7 @@ function QaPageBody() {
   const [picked, setPicked] = useState<Picked | null>(null);
   const [drawing, setDrawing] = useState(false);
   const [noteBox, setNoteBox] = useState<NoteBox | undefined>(SCENE === "box" ? F!.FIXTURE_NOTE_BOX : undefined);
-  const tokenIds = useMemo(() => (F?.FIXTURE_TOKENS ?? []).map((t) => t.id), []);
-  const tweaks = useTweaks(tokenIds);
+  const tweaks = useTweaks();
   const tweaksNow = useRef(tweaks);
   tweaksNow.current = tweaks;
 
@@ -302,6 +302,18 @@ function QaPageBody() {
       const was = noteIn(file, widget, key);
       return { module: widget, key, note: writtenNote(text.trim(), was ? noteStatus(was) : "open", was, seen) };
     }, "Saved.").then((ok) => ok && composingNow.current === c && setComposing(undefined));
+  };
+  // Tweak panel's Save: the frame's pictures (the after with the tweaks drawn; they are put back after it), then the note with the diff
+  const saveTweak = async (frame: Frame, changes: typeof tweaks.changes) => {
+    const target = frameTarget(frame, labels.get(frame.key) ?? frame.key);
+    let boxes: HTMLElement[] = [];
+    const pictures = await takeTweakPictures(frame.key, () => void (boxes = tweaks.clear()));
+    recheck(boxes);
+    setPicked(null);
+    const seen = seenOn(frame, plan, layoutName);
+    const diff = tweakDiff(changes);
+    const ok = await commit((file) => ({ module: target.widget, key: target.key, note: tweakNote(noteIn(file, target.widget, target.key), changes, pictures, pictures.said, seen) }), `Saved as a note, with the diff: ${diff}. ${pictures.said}`);
+    if (!ok) setNotice((n) => `${n} The tweak was put back.`);
   };
   // a card edits the note as it is: no frame, so its `at` stays where it was seen
   const cardTarget = (f: Finding): NoteTarget => ({ widget: f.widget, key: f.evidence ?? "*", label: findingFrame(f.frameKey, labels) });
@@ -645,10 +657,10 @@ function QaPageBody() {
                           <TweakPanel
                             picked={pickedLive}
                             tweaks={tweaks}
-                            onSave={(diff) => {
-                              recheck(tweaks.clear());
-                              setPicked(null);
-                              setNotice(`Saved as a note, with the diff: ${diff}. The frames are as they were (fixture: nothing was written).`);
+                            onSave={() => {
+                              const box = pickedLive?.box.getAttribute("data-qa2-box");
+                              const frame = frames.find((f) => f.key === box);
+                              if (frame) void saveTweak(frame, tweaks.changes);
                             }}
                             onDiscard={() => recheck(tweaks.clear())}
                           />

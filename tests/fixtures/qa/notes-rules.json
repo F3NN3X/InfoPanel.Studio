@@ -1087,6 +1087,204 @@
         }
       },
       "problem": "accept:overflow-1a2b3c4d2: not a span, a view or *"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x4",
+        "note": {
+          "text": "t",
+          "tweak": {
+            "changes": [
+              {
+                "part": "value",
+                "property": "font-size",
+                "from": "14 px",
+                "to": "18 px"
+              }
+            ]
+          }
+        }
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x4",
+        "note": {
+          "text": "t",
+          "tweak": {
+            "changes": [
+              {
+                "part": "value",
+                "property": "font-size",
+                "from": "14 px",
+                "to": "18 px"
+              },
+              {
+                "part": "unit",
+                "property": "hidden",
+                "from": "shown",
+                "to": "hidden"
+              }
+            ],
+            "before": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "after": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x4",
+        "note": {
+          "text": "t",
+          "tweak": "x"
+        }
+      },
+      "problem": "tweak is not an object"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x4",
+        "note": {
+          "text": "t",
+          "tweak": {
+            "changes": [
+              {
+                "part": "value",
+                "property": "font-size",
+                "from": "14 px",
+                "to": "18 px"
+              }
+            ],
+            "by": 1
+          }
+        }
+      },
+      "problem": "unknown tweak field by"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x4",
+        "note": {
+          "text": "t",
+          "tweak": {
+            "changes": []
+          }
+        }
+      },
+      "problem": "tweak changes is not 1 to 24 changes"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x4",
+        "note": {
+          "text": "t",
+          "tweak": {
+            "changes": [
+              {
+                "part": "value",
+                "property": "margin",
+                "from": "14 px",
+                "to": "18 px"
+              }
+            ]
+          }
+        }
+      },
+      "problem": "tweak property \"margin\" is not one of font-size, font-weight, padding, gap, color, hidden"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x4",
+        "note": {
+          "text": "t",
+          "tweak": {
+            "changes": [
+              {
+                "part": "value",
+                "property": "font-size",
+                "from": "14 px",
+                "to": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+              }
+            ]
+          }
+        }
+      },
+      "problem": "a tweak change is a part, property, from and to, each text of at most 120 characters"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x4",
+        "note": {
+          "text": "t",
+          "tweak": {
+            "changes": [
+              {
+                "part": "a",
+                "property": "gap",
+                "from": "1 px"
+              }
+            ]
+          }
+        }
+      },
+      "problem": "a tweak change is a part, property, from and to, each text of at most 120 characters"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x4",
+        "note": {
+          "text": "t",
+          "tweak": {
+            "changes": [
+              {
+                "part": "value",
+                "property": "font-size",
+                "from": "14 px",
+                "to": "18 px"
+              }
+            ],
+            "before": "nope"
+          }
+        }
+      },
+      "problem": "tweak before is not an image name"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d",
+        "note": {
+          "text": "",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1"
+          },
+          "tweak": {
+            "changes": [
+              {
+                "part": "value",
+                "property": "font-size",
+                "from": "14 px",
+                "to": "18 px"
+              }
+            ]
+          }
+        }
+      },
+      "problem": "unknown field tweak"
     }
   ],
   "files": [
@@ -2123,6 +2321,109 @@
             }
           },
           "1x1": "n"
+        }
+      }
+    },
+    {
+      "file": {
+        "A": {
+          "2x4": "Open."
+        }
+      },
+      "edit": {
+        "module": "A",
+        "key": "2x4",
+        "note": {
+          "text": " Tweak. ",
+          "at": "Free 1920x550 · 360x228 px",
+          "tweak": {
+            "changes": [
+              {
+                "part": "value",
+                "property": "font-size",
+                "from": "14 px",
+                "to": "18 px"
+              }
+            ],
+            "before": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      },
+      "after": {
+        "A": {
+          "2x4": {
+            "text": "Tweak.",
+            "at": "Free 1920x550 · 360x228 px",
+            "tweak": {
+              "changes": [
+                {
+                  "part": "value",
+                  "property": "font-size",
+                  "from": "14 px",
+                  "to": "18 px"
+                }
+              ],
+              "before": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        }
+      }
+    },
+    {
+      "file": {
+        "A": {
+          "2x4": {
+            "text": "Tweak.",
+            "tweak": {
+              "changes": [
+                {
+                  "part": "value",
+                  "property": "font-size",
+                  "from": "14 px",
+                  "to": "18 px"
+                }
+              ],
+              "before": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        }
+      },
+      "edit": {
+        "module": "A",
+        "key": "2x4",
+        "note": {
+          "text": "Tweak.",
+          "status": "fixed",
+          "tweak": {
+            "changes": [
+              {
+                "part": "value",
+                "property": "font-size",
+                "from": "14 px",
+                "to": "18 px"
+              }
+            ],
+            "before": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      },
+      "after": {
+        "A": {
+          "2x4": {
+            "text": "Tweak.",
+            "status": "fixed",
+            "tweak": {
+              "changes": [
+                {
+                  "part": "value",
+                  "property": "font-size",
+                  "from": "14 px",
+                  "to": "18 px"
+                }
+              ],
+              "before": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
         }
       }
     }

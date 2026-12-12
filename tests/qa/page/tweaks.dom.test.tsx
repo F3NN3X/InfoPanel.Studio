@@ -16,7 +16,7 @@ describe("the tweaks", () => {
   afterEach(cleanup);
 
   it("holds the box of the frame a tweak is on, and only that one, until the tweak is put back", () => {
-    const { result } = renderHook(() => useTweaks([]));
+    const { result } = renderHook(() => useTweaks());
     expect(result.current.holds(el("box"))).toBe(false);
     act(() => hide(result.current, "a"));
     expect(result.current.holds(el("box"))).toBe(true);
@@ -29,7 +29,7 @@ describe("the tweaks", () => {
   });
 
   it("drops an entry whose element left the page: no change in the diff, no hold on a box", () => {
-    const { result } = renderHook(() => useTweaks([]));
+    const { result } = renderHook(() => useTweaks());
     act(() => hide(result.current, "a"));
     act(() => hide(result.current, "c", "other"));
     expect(result.current.changes.map((c) => c.part)).toEqual(["a", "c"]);

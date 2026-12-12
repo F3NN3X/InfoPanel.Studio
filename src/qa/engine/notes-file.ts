@@ -11,7 +11,30 @@ export const NOTE_STATUSES: readonly NoteStatus[] = ["open", "fixed"];
  * A note: its text, or its text, a status and where it was seen (`at`: a screen's zone, see `zoneAt` in claude.ts). An open note with
  * no `at` is written as its text alone, so today's file needs no migration.
  */
-export type Note = string | { text: string; status?: NoteStatus; at?: string } | AcceptedNote;
+export type Note = string | PlainNote | AcceptedNote;
+/** A note's object form: `tweak` is a tweak note's changes and pictures (V5). */
+export interface PlainNote {
+  text: string;
+  status?: NoteStatus;
+  at?: string;
+  tweak?: NoteTweak;
+}
+/** The six properties a tweak (4.3) may change, and no others. */
+export const TWEAK_PROPERTIES = ["font-size", "font-weight", "padding", "gap", "color", "hidden"] as const;
+export type TweakProperty = (typeof TWEAK_PROPERTIES)[number];
+/** One property a tweak changes on one part: "value: font-size 14 → 18 px". */
+export interface TweakChange {
+  part: string;
+  property: TweakProperty;
+  from: string;
+  to: string;
+}
+/** What a tweak note asks for (V5): the changes, and the frame as it was and as the tweak drew it (image names, `isImageHash`). */
+export interface NoteTweak {
+  changes: TweakChange[];
+  before?: string;
+  after?: string;
+}
 /** The finding an accepted entry stands for: enough to tell where it was (`frameKey`) and whether it has changed (kind, edge(s), amount). */
 export interface AcceptedFinding {
   kind: string;
@@ -47,6 +70,9 @@ export const NOTE_MAX = 2000;
 /** Longest string in an accepted finding (kind, frame key, evidence, an edge), and most edges it names. */
 export const FINDING_STR_MAX = 300;
 export const FINDING_EDGES_MAX = 4;
+/** Most changes a tweak holds, and longest text in one. */
+export const TWEAK_CHANGES_MAX = 24;
+export const TWEAK_STR_MAX = 120;
 /** Longest `at`, widget id, and whole file (in UTF-8 bytes, as written) the writers accept: a store never grows without bound. */
 export const AT_MAX = 300;
 export const WIDGET_ID_MAX = 64;
@@ -72,11 +98,16 @@ export const noteAt = (n: Note): string | undefined => (typeof n === "string" ? 
 export function noteFor(key: string, note: Note): Note {
   const text = noteText(note).trim();
   if (isAcceptKey(key) && typeof note !== "string" && "finding" in note) return { text, status: "accepted", finding: note.finding, ...(note.at ? { at: note.at } : {}) };
-  return noteOf(text, noteStatus(note), noteAt(note));
+  const tweak = tweakOf(note);
+  const written = noteOf(text, noteStatus(note), noteAt(note));
+  return tweak ? { ...(typeof written === "string" ? { text: written } : written), tweak } : written;
 }
 
+/** A note's tweak (V5), if it has one. */
+export const tweakOf = (n: Note): NoteTweak | undefined => (typeof n === "string" || n.status === "accepted" ? undefined : n.tweak);
+
 /** A note as the file writes it: an open note is its text alone, a fixed one `{ text, status }`, and `at` makes either the object form. */
-export const noteOf = (text: string, status: NoteStatus, at?: string): Note => (at ? { text, ...(status === "fixed" ? { status } : {}), at } : status === "fixed" ? { text, status } : text);
+export const noteOf = (text: string, status: NoteStatus, at?: string): string | PlainNote => (at ? { text, ...(status === "fixed" ? { status } : {}), at } : status === "fixed" ? { text, status } : text);
 
 /**
  * An edit to the file: one note set (`note`, whose `at` is written as given: an edit from a gallery frame carries none) or removed
@@ -109,6 +140,23 @@ function findingProblem(f: unknown): string | undefined {
   return undefined;
 }
 
+/** What is wrong with a note's tweak; none: `undefined`. */
+function tweakProblem(t: unknown): string | undefined {
+  if (!t || typeof t !== "object" || Array.isArray(t)) return "tweak is not an object";
+  const o = t as Record<string, unknown>;
+  const extra = Object.keys(o).filter((k) => !["changes", "before", "after"].includes(k));
+  if (extra.length) return `unknown tweak field ${extra.join(", ")}`;
+  if (!Array.isArray(o.changes) || !o.changes.length || o.changes.length > TWEAK_CHANGES_MAX) return `tweak changes is not 1 to ${TWEAK_CHANGES_MAX} changes`;
+  for (const c of o.changes as unknown[]) {
+    const ch = c && typeof c === "object" && !Array.isArray(c) ? (c as Record<string, unknown>) : undefined;
+    const keys = ch ? Object.keys(ch) : [];
+    if (!ch || keys.length !== 4 || !["part", "property", "from", "to"].every((k) => typeof ch[k] === "string" && (ch[k] as string).length <= TWEAK_STR_MAX)) return `a tweak change is a part, property, from and to, each text of at most ${TWEAK_STR_MAX} characters`;
+    if (!TWEAK_PROPERTIES.includes(ch.property as TweakProperty)) return `tweak property ${JSON.stringify(ch.property)} is not one of ${TWEAK_PROPERTIES.join(", ")}`;
+  }
+  for (const k of ["before", "after"]) if (o[k] !== undefined && (typeof o[k] !== "string" || !/^[0-9a-f]{64}$/.test(o[k] as string))) return `tweak ${k} is not an image name`;
+  return undefined;
+}
+
 /** What is wrong with one note, filed under `key`; none: `undefined`. An `accept:` key takes an accepted entry only, and only it does. */
 function noteProblem(n: unknown, key: string): string | undefined {
   const accept = isAcceptKey(key);
@@ -117,7 +165,7 @@ function noteProblem(n: unknown, key: string): string | undefined {
   if (value.length > NOTE_MAX) return `longer than ${NOTE_MAX} characters`;
   if (accept && typeof n === "string") return "an accepted finding is not a note";
   if (typeof n === "object") {
-    const extra = Object.keys(n as object).filter((k) => k !== "text" && k !== "status" && k !== "at" && !(accept && k === "finding"));
+    const extra = Object.keys(n as object).filter((k) => k !== "text" && k !== "status" && k !== "at" && !(!accept && k === "tweak") && !(accept && k === "finding"));
     if (extra.length) return `unknown field ${extra.join(", ")}`;
     const status = (n as { status?: unknown }).status;
     if (accept && status !== "accepted") return "an accepted finding's status is accepted";
@@ -125,6 +173,8 @@ function noteProblem(n: unknown, key: string): string | undefined {
     const at = (n as { at?: unknown }).at;
     if (at !== undefined && typeof at !== "string") return "at is not text";
     if (typeof at === "string" && at.length > AT_MAX) return `at longer than ${AT_MAX} characters`;
+    const tweak = (n as { tweak?: unknown }).tweak;
+    if (tweak !== undefined) return tweakProblem(tweak);
     if (accept) return findingProblem((n as { finding?: unknown }).finding);
   }
   return undefined;
@@ -210,9 +260,10 @@ export function noteWhere(s: SeenOn): string | undefined {
  * A note as written. From a frame (`seen`, the Note bar or `n` on a Screen, Free or Sizes frame) its `at` is that frame's (`noteWhere`:
  * Sizes has none); from a finding's card, or the widget with no frame, the `at` it had stays: a text edit never moves where it was seen.
  */
-export function writtenNote(text: string, status: NoteStatus, was: Note | undefined, seen?: SeenOn): Note {
+export function writtenNote(text: string, status: NoteStatus, was: Note | undefined, seen?: SeenOn): PlainNote {
   const at = seen ? noteWhere(seen) : was && noteAt(was);
-  return { text, status, ...(at ? { at } : {}) };
+  const tweak = was && tweakOf(was);
+  return { text, status, ...(at ? { at } : {}), ...(tweak ? { tweak } : {}) };
 }
 
 /** What an import does: the edits that bring it in, and how many notes it adds, replaces (the imported text wins) and finds the same. */
