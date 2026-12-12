@@ -1,0 +1,318 @@
+{
+  "1920x550/12x12/4,4": {
+    "Achievements": {
+      "truncated": 1
+    },
+    "AppSurfaces": {
+      "tiny": 2
+    },
+    "AudioMeter": {
+      "tiny": 1
+    },
+    "CodingAgents": {
+      "tiny": 9
+    },
+    "Countdown": {
+      "truncated": 2
+    },
+    "CustomGauge": {
+      "tiny": 3
+    },
+    "DiskIO": {
+      "truncated": 1
+    },
+    "Fans": {
+      "tiny": 1
+    },
+    "FpsMonitor": {
+      "truncated": 1
+    },
+    "Keys": {
+      "truncated": 5
+    },
+    "MemoryUsage": {
+      "truncated": 1
+    },
+    "NetworkThroughput": {
+      "truncated": 1
+    },
+    "Ping": {
+      "truncated": 1
+    },
+    "PowerDraw": {
+      "truncated": 1
+    },
+    "ServiceHealth": {
+      "truncated": 1
+    },
+    "StatusBar": {
+      "stacked": 2,
+      "tiny": 15
+    },
+    "SteamLibrary": {
+      "truncated": 2
+    },
+    "SteamNews": {
+      "tiny": 4
+    },
+    "StorageHealth": {
+      "truncated": 1
+    },
+    "StreamStats": {
+      "truncated": 2
+    },
+    "SystemOverview": {
+      "tiny": 10
+    },
+    "VolumeMixer": {
+      "truncated": 1
+    },
+    "WaveLink": {
+      "truncated": 1
+    }
+  },
+  "1024x600/12x6": {
+    "AppSurfaces": {
+      "tiny": 2
+    },
+    "AudioButton": {
+      "wasted": 1
+    },
+    "AudioFader": {
+      "wasted": 1
+    },
+    "AudioMeter": {
+      "tiny": 2,
+      "truncated": 4
+    },
+    "Bluetooth": {
+      "truncated": 4
+    },
+    "Clock": {
+      "wasted": 1
+    },
+    "CodingAgents": {
+      "tiny": 1
+    },
+    "CustomGauge": {
+      "truncated": 1
+    },
+    "DeviceBatteries": {
+      "tiny": 1
+    },
+    "Fans": {
+      "tiny": 2
+    },
+    "FpsMonitor": {
+      "clipped": 1,
+      "overlaps": 1
+    },
+    "Keys": {
+      "truncated": 8
+    },
+    "KpiTiles": {
+      "tiny": 1
+    },
+    "MenuBar": {
+      "clipped": 1
+    },
+    "MixerSolo": {
+      "wasted": 1
+    },
+    "NowPlaying": {
+      "truncated": 2
+    },
+    "ObsButton": {
+      "wasted": 1
+    },
+    "OsdStrip": {
+      "clipped": 1
+    },
+    "PowerDraw": {
+      "wasted": 1
+    },
+    "SteamLibrary": {
+      "wasted": 1
+    },
+    "SteamNews": {
+      "tiny": 1
+    },
+    "SystemOverview": {
+      "clipped": 1,
+      "tiny": 6
+    },
+    "TextFile": {
+      "wasted": 1
+    },
+    "Timer": {
+      "wasted": 1
+    },
+    "WaveLink": {
+      "clipped": 1,
+      "truncated": 5
+    }
+  },
+  "600x1024/6x12": {
+    "Achievements": {
+      "tiny": 2
+    },
+    "AppSurfaces": {
+      "tiny": 2
+    },
+    "AudioButton": {
+      "wasted": 1
+    },
+    "AudioFader": {
+      "clipped": 1,
+      "wasted": 1
+    },
+    "BottleneckLens": {
+      "wasted": 1
+    },
+    "Clock": {
+      "wasted": 1
+    },
+    "CodingAgents": {
+      "tiny": 1,
+      "truncated": 2
+    },
+    "Countdown": {
+      "clipped": 1
+    },
+    "DeviceBatteries": {
+      "tiny": 1,
+      "truncated": 2,
+      "wasted": 1
+    },
+    "Fans": {
+      "tiny": 2
+    },
+    "FpsMonitor": {
+      "clipped": 1
+    },
+    "Keys": {
+      "truncated": 2
+    },
+    "MemoryUsage": {
+      "tiny": 2
+    },
+    "MenuBar": {
+      "wasted": 1
+    },
+    "MixerSolo": {
+      "wasted": 1
+    },
+    "ObsButton": {
+      "wasted": 1
+    },
+    "OsdStrip": {
+      "wasted": 1
+    },
+    "PowerDraw": {
+      "wasted": 1
+    },
+    "RadialClockStack": {
+      "tiny": 2
+    },
+    "SensorValue": {
+      "wasted": 1
+    },
+    "StatusBar": {
+      "tiny": 8
+    },
+    "SteamFriends": {
+      "clipped": 1
+    },
+    "SteamLibrary": {
+      "clipped": 1,
+      "wasted": 1
+    },
+    "SteamNews": {
+      "tiny": 1,
+      "wasted": 1
+    },
+    "StorageHealth": {
+      "tiny": 2
+    },
+    "StreamMixer": {
+      "tiny": 1
+    },
+    "StreamStats": {
+      "clipped": 2,
+      "overlaps": 1
+    },
+    "SystemOverview": {
+      "tiny": 9,
+      "wasted": 1
+    },
+    "TextFile": {
+      "wasted": 1
+    },
+    "Timer": {
+      "wasted": 1
+    },
+    "VolumeMixer": {
+      "tiny": 2
+    },
+    "WaveLink": {
+      "truncated": 2
+    }
+  },
+  "1408x936/12x8/8,0": {
+    "AppSurfaces": {
+      "tiny": 2
+    },
+    "AudioButton": {
+      "wasted": 1
+    },
+    "AudioFader": {
+      "wasted": 1
+    },
+    "Bluetooth": {
+      "wasted": 1
+    },
+    "Clock": {
+      "wasted": 1
+    },
+    "CodingAgents": {
+      "tiny": 1
+    },
+    "Countdown": {
+      "wasted": 2
+    },
+    "DeviceBatteries": {
+      "truncated": 1,
+      "wasted": 1
+    },
+    "Keys": {
+      "truncated": 1
+    },
+    "MixerSolo": {
+      "wasted": 1
+    },
+    "ObsButton": {
+      "wasted": 1
+    },
+    "SensorValue": {
+      "wasted": 1
+    },
+    "SteamNews": {
+      "tiny": 1
+    },
+    "SystemOverview": {
+      "tiny": 6
+    },
+    "TextFile": {
+      "wasted": 1
+    },
+    "Timer": {
+      "wasted": 1
+    },
+    "WaveLink": {
+      "truncated": 2
+    },
+    "Weather": {
+      "wasted": 1
+    }
+  }
+}

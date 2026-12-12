@@ -13,6 +13,14 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
   redirects to `?qa`, keeping `w`, `look` and `data`, so old links still open; the server gates it as it gates `?qa`. See
   docs/widget-qa.md.
 
+### Added
+
+- **Widget QA reads four more things when asked.** For contributors. Truncated text (under four characters before an ellipsis), tiny
+  text (under 10 px), wasted space in a large card and text stacked in a one-line card are now warnings an agent or `report.mjs` can
+  read; the page's list does not show them yet. `report.mjs --matrix` (`npm run qa:matrix`) counts them and the overflow kinds per
+  panel and widget against a committed baseline. Findings now carry their kind, edges and amount as fields, and `report.mjs` counts
+  the frames it checked from the check store. See docs/widget-qa.md.
+
 ### Fixed
 
 - **Now Playing keeps asking Windows for its media controls.** When Windows didn't answer at startup, Now Playing stayed

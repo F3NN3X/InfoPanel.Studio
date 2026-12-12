@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
+import { compareMatrix, MATRIX_PANELS, matrixOf, totals } from "./matrix.mjs";
 import { cellPanel, eachView, flagOf, issueOf, listedWidgets, openQaPage, QA_PANEL, qaReady, qaUrl, showWidget, startQa, viewKey } from "./qa-page.mjs";
 
 /** The settings a flag sets on every Sizes and Free frame (`settings=`), as the old page's look keys did: `--skin` is the card's Look. */
@@ -21,7 +22,7 @@ const GONE = {
   wdata: "per-widget data is cut: use --data",
 };
 const VALUED = new Set(["module", "spans", "look", "data", "settings", "surface", "panel", "cell", "gap", "focus", "free", "screen", "page", "size", "cells", "spacing", "frame", "url", "shots", "shots-all", "fail-on", "out", ...Object.keys(SETTING_FLAGS), ...Object.keys(GONE)]);
-const FLAGS = new Set(["md", "all", "notes", "help", "vite"]);
+const FLAGS = new Set(["md", "all", "notes", "help", "vite", "matrix", "cut"]);
 /** The four looks reads (`src/qa/engine/looks.ts`): warnings the page's list does not show yet; the report reads them on every frame drawn. */
 const LOOKS = ["truncated", "tiny", "wasted", "stacked"];
 const FAIL_ON = { issues: "withIssues", flags: "withFlags", empty: "withEmpty", notes: "openNotes", unsettled: "unsettled" };
@@ -46,6 +47,11 @@ page flags (the URL of ?qa, src/qa/page/api.ts):
                         server (widget packages, recipes, data live) is not there
   gone with the old page (refused): --fx, --script, --theme (page palettes), --q, --ws, --wdata; and its layouts rows and
                         galleries
+  --matrix              sweep every widget (and its views) over four panels (1920x550/12x12/4,4, 1024x600/12x6, 600x1024/6x12 and the
+                        default 110 px cells) at the page's spans, and count the overflow kinds and the four looks reads per panel,
+                        widget and kind; fails (1) when a count is above tests/qa/matrix-baseline.json (npm run qa:matrix, ~20 min).
+                        A count below it prints a hint to re-cut. With --cut: write the baseline from this run instead.
+                        Takes no page flag but --url, --vite and --out
 output flags:
   --frame key           only one frame: 2x1, view:gauge, zone:<id>, free, surface:rail (any size), or "CpuMonitor 2x1"
   --all                 list the clean frames too (default: counted only)
@@ -88,6 +94,17 @@ for (const k of failOn)
     console.error(`report: --fail-on takes issues, flags, empty, notes or unsettled, not ${k}`);
     process.exit(2);
   }
+if (args.cut && !args.matrix) {
+  console.error("report: --cut goes with --matrix");
+  process.exit(2);
+}
+if (args.matrix) {
+  const bad = ["module", "spans", "panel", "cell", "gap", "look", "variant", "data", "settings", "surface", "focus", "free", "screen", "page", "size", "cells", "spacing", "frame", "shots", "shots-all", ...Object.keys(SETTING_FLAGS)].filter((k) => args[k] !== undefined);
+  if (bad.length) {
+    console.error(`report: --matrix sweeps the whole set on its own panels: no --${bad.join(", --")}`);
+    process.exit(2);
+  }
+}
 const shotDir = args["shots-all"] ?? args.shots;
 
 const [look, variant = ""] = (args.look ?? "").split("/");
@@ -178,6 +195,8 @@ try {
 }
 const browser = await chromium.launch({ headless: true });
 const frames = [];
+/** `--matrix`: each panel's frames. */
+const matrixFrames = {};
 const shots = new Map();
 /** Frames a shot was asked for and not taken: not visible when it came. */
 const skippedShots = [];
@@ -185,50 +204,55 @@ let unsettled = 0;
 try {
   // the overflow runner's page: the same clock, zone and image rule, so the issues read as its do
   const page = await openQaPage(browser, { base: qa.base, viewport: { width: 1800, height: 1000 }, clock: "2026-01-15T12:00:00Z", stubImages: true });
-  await page.goto(qaUrl(qa.base, params), { timeout: 120_000 });
-  if (!(await qaReady(page, { timeout: 120_000 }))) unsettled++;
-  // what one stage shows now, read once its frames are checked; its frames shot while they are drawn. A view's frame (`view`) is keyed
-  // `<widget>@view:<id>`, and its link opens the view.
-  const read = async (view) => {
-    const drawn = await page.evaluate(() => window.__qa2.frames());
-    const keyOf = new Map(drawn.map((f) => [f.key, view ? viewKey(f.key, view) : f.key]));
-    // the check store's word (`checked`), not the figure's `data-qa2-checked`, which lags it by a render
-    const checked = new Set(drawn.filter((f) => f.checked).map((f) => f.key));
-    const found = (await page.evaluate(() => window.__qa2.findings({ looks: true }))).map((x) => ({ ...x, frameKey: keyOf.get(x.frameKey) ?? x.frameKey }));
-    const linkOf = (f) => (view ? `${page.url().replace(/&sel=[^&]*/, "")}&sel=${f.key}` : qaUrl(qa.base, { ...params, ...(params.canvas ? {} : { w: f.widget }), sel: f.key }));
-    const listed = drawn.map((f) => ({ box: f.key, checked: checked.has(f.key), ...frameOf({ ...f, key: keyOf.get(f.key) }, found, linkOf(f)) })).filter((f) => !args.frame || matches(`${f.module}@${f.key}`, args.frame));
-    frames.push(...listed);
-    if (!shotDir) return;
-    fs.mkdirSync(shotDir, { recursive: true });
-    for (const f of listed.filter((f) => args["shots-all"] || args.all || wrong(f))) {
-      const key = f.box;
-      const box = page.locator(`[data-qa2-box="${key}"], figure[data-qa-zone][data-qa2-frame="${key}"] > [data-zone-id]`).first();
-      await box.evaluate((el) => el.scrollIntoView({ block: "center" }));
-      const b = await box.boundingBox();
-      if (!b) {
-        skippedShots.push(f.frame);
-        continue;
+  // one sweep of the stage under `at` (the page's params): every widget's frames, then each widget's views, into `into`
+  const sweep = async (at, into) => {
+    await page.goto(qaUrl(qa.base, at), { timeout: 120_000 });
+    if (!(await qaReady(page, { timeout: 120_000 }))) unsettled++;
+    // what one stage shows now, read once its frames are checked; its frames shot while they are drawn. A view's frame (`view`) is keyed
+    // `<widget>@view:<id>`, and its link opens the view.
+    const read = async (view) => {
+      const drawn = await page.evaluate(() => window.__qa2.frames());
+      const keyOf = new Map(drawn.map((f) => [f.key, view ? viewKey(f.key, view) : f.key]));
+      // the check store's word (`checked`), not the figure's `data-qa2-checked`, which lags it by a render
+      const checked = new Set(drawn.filter((f) => f.checked).map((f) => f.key));
+      const found = (await page.evaluate(() => window.__qa2.findings({ looks: true }))).map((x) => ({ ...x, frameKey: keyOf.get(x.frameKey) ?? x.frameKey }));
+      const linkOf = (f) => (view ? `${page.url().replace(/&sel=[^&]*/, "")}&sel=${f.key}` : qaUrl(qa.base, { ...at, ...(at.canvas ? {} : { w: f.widget }), sel: f.key }));
+      const listed = drawn.map((f) => ({ box: f.key, checked: checked.has(f.key), ...frameOf({ ...f, key: keyOf.get(f.key) }, found, linkOf(f)) })).filter((f) => !args.frame || matches(`${f.module}@${f.key}`, args.frame));
+      into.push(...listed);
+      if (!shotDir) return;
+      fs.mkdirSync(shotDir, { recursive: true });
+      for (const f of listed.filter((f) => args["shots-all"] || args.all || wrong(f))) {
+        const key = f.box;
+        const box = page.locator(`[data-qa2-box="${key}"], figure[data-qa-zone][data-qa2-frame="${key}"] > [data-zone-id]`).first();
+        await box.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        const b = await box.boundingBox();
+        if (!b) {
+          skippedShots.push(f.frame);
+          continue;
+        }
+        const file = path.join(shotDir, `${fileSafe(f.frame)}.png`);
+        // the box and a margin, so what pokes out of it is in the shot
+        await page.screenshot({ path: file, animations: "disabled", caret: "hide", clip: { x: Math.max(0, b.x - 12), y: Math.max(0, b.y - 12), width: b.width + 24, height: b.height + 24 } });
+        shots.set(f.frame, file);
       }
-      const file = path.join(shotDir, `${fileSafe(f.frame)}.png`);
-      // the box and a margin, so what pokes out of it is in the shot
-      await page.screenshot({ path: file, animations: "disabled", caret: "hide", clip: { x: Math.max(0, b.x - 12), y: Math.max(0, b.y - 12), width: b.width + 24, height: b.height + 24 } });
-      shots.set(f.frame, file);
+    };
+    if (canvas.canvas) await read();
+    else {
+      const widgets = await listedWidgets(page, { surfaces: !args.module });
+      for (const widget of widgets) {
+        if (!(await showWidget(page, widget, { timeout: 60_000 }))) unsettled++;
+        await read();
+      }
+      // then each widget's views, a page each (the view's settings are read as the page loads)
+      for (const widget of widgets)
+        await eachView(page, qa.base, at, widget, async (view, settled) => {
+          if (!settled) unsettled++;
+          await read(view);
+        });
     }
   };
-  if (canvas.canvas) await read();
-  else {
-    const widgets = await listedWidgets(page, { surfaces: !args.module });
-    for (const widget of widgets) {
-      if (!(await showWidget(page, widget, { timeout: 60_000 }))) unsettled++;
-      await read();
-    }
-    // then each widget's views, a page each (the view's settings are read as the page loads)
-    for (const widget of widgets)
-      await eachView(page, qa.base, params, widget, async (view, settled) => {
-        if (!settled) unsettled++;
-        await read(view);
-      });
-  }
+  if (args.matrix) for (const panel of MATRIX_PANELS) await sweep({ ...params, panel }, (matrixFrames[panel] = []));
+  else await sweep(params, frames);
 } catch (e) {
   console.error(`report: ${e.message}`);
   process.exitCode = 2;
@@ -237,6 +261,29 @@ try {
   qa.stop();
 }
 if (process.exitCode === 2) process.exit(2);
+if (args.matrix) {
+  const now = matrixOf(matrixFrames);
+  const file = path.resolve(import.meta.dirname, "../../tests/qa/matrix-baseline.json");
+  if (args.out) {
+    fs.mkdirSync(args.out, { recursive: true });
+    fs.writeFileSync(path.join(args.out, "matrix.json"), `${JSON.stringify(now, null, 2)}\n`);
+  }
+  console.log(`matrix: ${MATRIX_PANELS.map((p) => `${p} ${JSON.stringify(totals(now)[p])}`).join("\n        ")}`);
+  if (args.cut) {
+    fs.writeFileSync(file, `${JSON.stringify(now, null, 2)}\n`);
+    console.log(`matrix: baseline written to ${path.relative(process.cwd(), file)}`);
+    process.exit(0);
+  }
+  const { rose, fell } = compareMatrix(JSON.parse(fs.readFileSync(file, "utf8")), now);
+  const line = (r) => `  ${r.panel}  ${r.widget}  ${r.kind}: ${r.was} -> ${r.now}`;
+  if (fell.length) console.log(`matrix: ${fell.length} count(s) below the baseline (good): re-cut it with \`node tools/qa/report.mjs --vite --matrix --cut\`\n${fell.map(line).join("\n")}`);
+  if (rose.length) {
+    console.error(`matrix: ${rose.length} count(s) above the baseline:\n${rose.map(line).join("\n")}`);
+    process.exit(1);
+  }
+  console.log("matrix: no count above the baseline");
+  process.exit(0);
+}
 if (!frames.length) {
   console.error(`report: no frame matched${args.frame ? ` --frame ${args.frame}` : ""}${args.module ? ` (--module ${args.module})` : ""}`);
   process.exit(2);

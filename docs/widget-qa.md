@@ -86,6 +86,20 @@ it does it.
 Claude proposes; you confirm. `qa_resolve` only adds a proposal, shown on the note and in the strip. The note is marked fixed when you
 press **Confirm**, and stays open if you press **Reject**. Claude doesn't edit your notes.
 
+## Looks reads and the size matrix
+
+Four more checks read how a frame looks rather than whether it breaks: **truncated** (visible text cut to fewer than four characters and
+an ellipsis), **tiny** (text drawn under 10 px; a unit such as the "%" beside a number has a 7 px floor), **wasted** (a large card whose
+content takes under half of it; a few widgets built for a thin slot are exempt) and **stacked** (two or more lines of text in a card
+under 56 px tall). They are warnings. The page's list does not show them yet: they are read only on request, by
+`window.__qa2.findings({ looks: true })` and by `tools/qa/report.mjs`, which lists them under each frame as `looks` and counts them in
+its summary without counting the frame as wrong.
+
+`node tools/qa/report.mjs --vite --matrix` (`npm run qa:matrix`) sweeps every widget and its views over four panels (1920x550, 1024x600,
+600x1024 and the default 110 px cells) and counts the overflow kinds and the four reads per panel, widget and kind. It takes about 20
+minutes, so it is not part of `npm run verify`. It exits 1 when a count is above the committed `tests/qa/matrix-baseline.json`, and
+prints a hint to re-cut when one is below; `--matrix --cut` writes the baseline from the run.
+
 ## Keyboard
 
 | Key | Does |
