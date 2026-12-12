@@ -3,7 +3,8 @@
 // (src/qa/data/notes-dev.ts); this is the same writer for the app, with the same guards:
 //
 // - debug mode only, as the `?qa` page itself (404 while it is off);
-// - this machine only: a loopback peer, a loopback `Host`, and an `Origin`, when there is one, of a page on this machine;
+// - this machine only: a loopback peer, a loopback `Host`, and an `Origin`, when there is one, of a page on this machine and of this
+//   server's port (or the Vite dev server's, which forwards `/api` here: `DEV_PORT`);
 // - no cross-site request, and every request carries `X-QA-Notes: 1` (a cross-site page can't send it without a preflight,
 //   which nothing here answers); a write is JSON, at most 64 KB, and comes from a page: `Sec-Fetch-Site: same-origin` and a local
 //   `Origin` (`page_only`), which a plain HTTP client does not send, so an agent's shell can't mark a note fixed past the owner. A
@@ -43,6 +44,9 @@ pub const NOTES_MAX_BYTES: usize = 1024 * 1024;
 pub const FINDING_STR_MAX: usize = 300;
 pub const FINDING_EDGES_MAX: usize = 4;
 const STATUSES: [&str; 2] = ["open", "fixed"];
+/// The Vite dev server's port (vite.config.ts `server.port`): its page reaches this server through Vite's `/api` proxy, so its
+/// `Origin` is the one other this server takes.
+pub const DEV_PORT: u16 = 5173;
 const LOOPBACK_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
 
 /// A notes file: widget ids to their notes by frame key.
@@ -347,17 +351,19 @@ const NOTES: Route = Route {
     methods: "GET the file or POST an edit",
 };
 
-/// Why a request to the notes may not go on; allowed: `None`. Debug mode, this machine, the header, and a write as JSON.
-pub fn refusal(debug: bool, req: &Req) -> Option<Refusal> {
-    page_refusal(debug, req, &NOTES)
+/// Why a request to the notes may not go on; allowed: `None`. Debug mode, this machine and this server (`port`), the header, and a
+/// write as JSON.
+pub fn refusal(debug: bool, port: u16, req: &Req) -> Option<Refusal> {
+    page_refusal(debug, port, req, &NOTES)
 }
 
 /// `refusal` for any Widget QA route a page calls (`/api/qa/*`): every one holds the notes' guards and takes `X-QA-Notes: 1`.
-pub fn page_refusal(debug: bool, req: &Req, route: &Route) -> Option<Refusal> {
+pub fn page_refusal(debug: bool, port: u16, req: &Req, route: &Route) -> Option<Refusal> {
     let (host, origin, site) = (req.header("host"), req.header("origin"), req.header("sec-fetch-site"));
     let (marker, content_type) = (req.header(HEADER), req.header("content-type"));
     let asked = Asked {
         method: &req.method,
+        port,
         peer: Some(&req.peer),
         host: host.as_deref(),
         origin: origin.as_deref(),
@@ -368,10 +374,12 @@ pub fn page_refusal(debug: bool, req: &Req, route: &Route) -> Option<Refusal> {
     page_refusal_of(debug, &asked, route)
 }
 
-/// What a request to the notes says of itself: its method, peer address and the headers the guards read.
+/// What a request to the notes says of itself: its method, peer address and the headers the guards read, and the port the server
+/// listens on.
 #[derive(Debug, Clone, Copy)]
 pub struct Asked<'a> {
     pub method: &'a Method,
+    pub port: u16,
     pub peer: Option<&'a str>,
     pub host: Option<&'a str>,
     pub origin: Option<&'a str>,
@@ -385,7 +393,7 @@ pub fn refusal_of(debug: bool, asked: &Asked) -> Option<Refusal> {
 }
 
 pub fn page_refusal_of(debug: bool, asked: &Asked, route: &Route) -> Option<Refusal> {
-    let Asked { method, peer, host, origin, site, marker, content_type } = *asked;
+    let Asked { method, port, peer, host, origin, site, marker, content_type } = *asked;
     let name = route.name;
     if !debug {
         return Some(Refusal::new(404, route.off));
@@ -393,7 +401,7 @@ pub fn page_refusal_of(debug: bool, asked: &Asked, route: &Route) -> Option<Refu
     if method != Method::GET && method != Method::POST {
         return Some(Refusal::new(405, format!("{name}: {}", route.methods)));
     }
-    if let Some(refusal) = local_refusal(name, peer, host, origin) {
+    if let Some(refusal) = local_refusal(name, peer, host, origin, port) {
         return Some(refusal);
     }
     if site.is_some_and(|s| s != "same-origin" && s != "none") {
@@ -409,15 +417,21 @@ pub fn page_refusal_of(debug: bool, asked: &Asked, route: &Route) -> Option<Refu
 }
 
 /// Why a request is not from this machine: a loopback peer, a loopback `Host`, and an `Origin`, when there is one, of a page on this
-/// machine (the DNS-rebinding rule); allowed: `None`. Every Widget QA route holds it, `/mcp` too.
-pub fn local_refusal(name: &str, peer: Option<&str>, host: Option<&str>, origin: Option<&str>) -> Option<Refusal> {
+/// machine (the DNS-rebinding rule) served by this server, on its `port`, or by the Vite dev server (`DEV_PORT`), and over http;
+/// allowed: `None`. A page of another local server (another port) is not this one's. Every Widget QA route holds it, `/mcp` too.
+pub fn local_refusal(name: &str, peer: Option<&str>, host: Option<&str>, origin: Option<&str>, port: u16) -> Option<Refusal> {
     if !is_loopback(peer) || !hostname_of(host).is_some_and(|h| LOOPBACK_HOSTS.contains(&h.as_str())) {
         return Some(Refusal::new(403, format!("{name}: served to this machine only")));
     }
     if let Some(origin) = origin {
-        let host = url::Url::parse(origin).ok().and_then(|u| u.host_str().map(str::to_ascii_lowercase));
+        let url = url::Url::parse(origin).ok();
+        let host = url.as_ref().and_then(|u| u.host_str().map(str::to_ascii_lowercase));
         if !host.is_some_and(|h| LOOPBACK_HOSTS.contains(&h.as_str())) {
             return Some(Refusal::new(403, format!("{name}: the page is not one on this machine")));
+        }
+        let at = url.as_ref().filter(|u| u.scheme() == "http").and_then(url::Url::port_or_known_default);
+        if !at.is_some_and(|p| p == port || p == DEV_PORT) {
+            return Some(Refusal::new(403, format!("{name}: the page is not this server's")));
         }
     }
     None
@@ -532,7 +546,7 @@ impl QaNotes {
 
 /// GET and POST /api/qa/notes.
 pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> {
-    if let Some(refusal) = refusal(app.cfg.debug, &req) {
+    if let Some(refusal) = refusal(app.cfg.debug, app.port, &req) {
         return Ok(http::text(refusal.status, refusal.message));
     }
     let answer = |r: Result<Notes, Failed>| match r {
@@ -604,7 +618,7 @@ mod tests {
     #[test]
     fn refuses_debug_off_another_machine_another_page_no_header_and_a_write_not_json() {
         let at = |m: &Method, peer: &str, host: &str, origin: Option<&str>, site: Option<&str>, marker: Option<&str>, ct: Option<&str>| {
-            let asked = Asked { method: m, peer: Some(peer), host: Some(host), origin, site, marker, content_type: ct };
+            let asked = Asked { method: m, port: 3922, peer: Some(peer), host: Some(host), origin, site, marker, content_type: ct };
             refusal_of(true, &asked).map(|r| r.status)
         };
         let ok = |m: &Method, peer: &str, origin: Option<&str>, site: Option<&str>, marker: Option<&str>, ct: Option<&str>| {
@@ -613,6 +627,7 @@ mod tests {
         let json = Some("application/json; charset=utf-8");
         let get = Asked {
             method: &Method::GET,
+            port: 3922,
             peer: Some("127.0.0.1"),
             host: Some("127.0.0.1:3922"),
             origin: None,
@@ -631,6 +646,11 @@ mod tests {
         assert_eq!(at(&Method::GET, "127.0.0.1", "studio-pc:3922", None, None, Some("1"), None), Some(403));
         assert_eq!(ok(&Method::POST, "127.0.0.1", Some("http://studio-pc:3922"), None, Some("1"), json), Some(403));
         assert_eq!(ok(&Method::POST, "127.0.0.1", Some("null"), None, Some("1"), json), Some(403));
+        // a page on this machine, but another server's: another port, the default one, or https
+        assert_eq!(ok(&Method::POST, "127.0.0.1", Some("http://127.0.0.1:8080"), Some("same-origin"), Some("1"), json), Some(403));
+        assert_eq!(ok(&Method::POST, "127.0.0.1", Some("http://localhost"), Some("same-origin"), Some("1"), json), Some(403));
+        assert_eq!(ok(&Method::POST, "127.0.0.1", Some("https://127.0.0.1:3922"), Some("same-origin"), Some("1"), json), Some(403));
+        assert_eq!(ok(&Method::POST, "127.0.0.1", Some("http://127.0.0.1:3922"), Some("same-origin"), Some("1"), json), None);
         assert_eq!(ok(&Method::POST, "127.0.0.1", None, Some("cross-site"), Some("1"), json), Some(403));
         assert_eq!(ok(&Method::POST, "127.0.0.1", None, Some("same-site"), Some("1"), json), Some(403));
         assert_eq!(ok(&Method::GET, "127.0.0.1", None, None, None, None), Some(403));

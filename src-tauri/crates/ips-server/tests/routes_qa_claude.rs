@@ -121,9 +121,15 @@ fn text_of(r: &Reply) -> String {
 
 const READ: [(&str, &str); 1] = [("X-QA-Notes", "1")];
 const WRITE: [(&str, &str); 2] = [("Content-Type", "application/json"), ("X-QA-Notes", "1")];
-/// What the page sends to confirm or reject a proposal: a browser's same-origin fetch, with its Origin.
-const OWNER: [(&str, &str); 4] =
-    [("Content-Type", "application/json"), ("X-QA-Notes", "1"), ("Sec-Fetch-Site", "same-origin"), ("Origin", "http://127.0.0.1")];
+/// What the page sends to confirm or reject a proposal: a browser's same-origin fetch, with its Origin (`origin`, the server's own).
+fn owner(origin: &str) -> [(&str, &str); 4] {
+    [("Content-Type", "application/json"), ("X-QA-Notes", "1"), ("Sec-Fetch-Site", "same-origin"), ("Origin", origin)]
+}
+
+/// The server's own origin, a page of it sends.
+fn origin(port: u16) -> String {
+    format!("http://127.0.0.1:{port}")
+}
 /// What an MCP client sends: no Sec-Fetch-*, no custom header.
 const MCP: [(&str, &str); 2] = [("Content-Type", "application/json"), ("Accept", "application/json, text/event-stream")];
 
@@ -212,7 +218,7 @@ impl Page {
 }
 
 async fn answer(port: u16, body: Value) -> Reply {
-    send(port, "POST", "/api/qa/results", &OWNER, &body.to_string()).await
+    send(port, "POST", "/api/qa/results", &owner(&origin(port)), &body.to_string()).await
 }
 
 #[tokio::test]
@@ -245,6 +251,14 @@ async fn each_guard_refuses_another_machine_page_or_site_no_header_and_a_bad_bod
     let r = send(s.port, "POST", "/mcp", &origin, ping).await;
     assert_eq!(r.status, 403);
     assert!(!text_of(&r).contains("evil"), "the refusal does not echo the Origin");
+    // a page on this machine, but another server's (another port): refused; this server's own page is not
+    let other = format!("http://127.0.0.1:{}", s.port.wrapping_add(1));
+    let r = send(s.port, "POST", "/mcp", &[("Origin", other.as_str()), MCP[0]], ping).await;
+    assert_eq!((r.status, text_of(&r)), (403, "mcp: the page is not this server's".to_string()));
+    let r = send(s.port, "POST", "/api/qa/inbox", &[("Origin", other.as_str()), WRITE[0], WRITE[1]], r#"{"text":"t"}"#).await;
+    assert_eq!(r.status, 403);
+    let own = format!("http://127.0.0.1:{}", s.port);
+    assert_eq!(send(s.port, "POST", "/mcp", &[("Origin", own.as_str()), MCP[0]], ping).await.status, 200);
     // a cross-site fetch
     assert_eq!(send(s.port, "GET", "/api/qa/proposals", &[("Sec-Fetch-Site", "cross-site"), READ[0]], "").await.status, 403);
     assert_eq!(send(s.port, "POST", "/mcp", &[("Sec-Fetch-Site", "same-site"), MCP[0]], ping).await.status, 403);
@@ -449,7 +463,7 @@ async fn a_relayed_call_the_page_never_answers_times_out_after_its_wait() {
 async fn a_proposal_is_confirmed_into_a_fixed_note_or_rejected_and_writes_nothing_on_its_own() {
     let s = start(true).await;
     let note = json!({ "module": "NowPlaying", "key": "3x2", "note": { "text": "The track row is cut.", "at": "MyDefault 1920x550 p1 · 475x87 px" } });
-    assert_eq!(send(s.port, "POST", "/api/qa/notes", &OWNER, &note.to_string()).await.status, 200);
+    assert_eq!(send(s.port, "POST", "/api/qa/notes", &owner(&origin(s.port)), &note.to_string()).await.status, 200);
     let notes = || std::fs::read_to_string(s.data.join("qa-notes.json")).unwrap();
     let before = notes();
     let mut page = Page::open(s.port).await;
@@ -472,25 +486,24 @@ async fn a_proposal_is_confirmed_into_a_fixed_note_or_rejected_and_writes_nothin
 
     // reject: it goes, the note stays as it was
     let id = listed[0]["id"].as_str().unwrap().to_string();
-    let r = send(s.port, "POST", "/api/qa/proposals", &OWNER, &json!({ "id": id, "action": "reject" }).to_string()).await;
+    let r = send(s.port, "POST", "/api/qa/proposals", &owner(&origin(s.port)), &json!({ "id": id, "action": "reject" }).to_string()).await;
     assert_eq!((r.status, json_of(&r)["proposals"].clone()), (200, json!([])));
     assert_eq!(notes(), before);
-    assert_eq!(send(s.port, "POST", "/api/qa/proposals", &OWNER, &json!({ "id": id, "action": "reject" }).to_string()).await.status, 404);
+    assert_eq!(send(s.port, "POST", "/api/qa/proposals", &owner(&origin(s.port)), &json!({ "id": id, "action": "reject" }).to_string()).await.status, 404);
 
     // confirm: the note is marked fixed, its text and where it was seen kept
     call(s.port, "qa_resolve", resolve).await;
     let id = json_of(&send(s.port, "GET", "/api/qa/proposals", &READ, "").await)["proposals"][0]["id"].as_str().unwrap().to_string();
-    assert_eq!(send(s.port, "POST", "/api/qa/proposals", &OWNER, &json!({ "id": id, "action": "maybe" }).to_string()).await.status, 400);
+    assert_eq!(send(s.port, "POST", "/api/qa/proposals", &owner(&origin(s.port)), &json!({ "id": id, "action": "maybe" }).to_string()).await.status, 400);
     // a plain HTTP client, as an agent's shell would send it: no Sec-Fetch-Site, no Origin, or only one of them
     let confirm = json!({ "id": id, "action": "confirm" }).to_string();
-    for headers in
-        [&WRITE[..], &[WRITE[0], WRITE[1], ("Sec-Fetch-Site", "same-origin")], &[WRITE[0], WRITE[1], ("Origin", "http://127.0.0.1")]]
-    {
+    let own = origin(s.port);
+    for headers in [&WRITE[..], &[WRITE[0], WRITE[1], ("Sec-Fetch-Site", "same-origin")], &[WRITE[0], WRITE[1], ("Origin", own.as_str())]] {
         let r = send(s.port, "POST", "/api/qa/proposals", headers, &confirm).await;
         assert_eq!((r.status, text_of(&r)), (403, "qa: a proposal is confirmed or rejected in the Widget QA page".to_string()));
     }
     assert_eq!(notes(), before);
-    let r = send(s.port, "POST", "/api/qa/proposals", &OWNER, &confirm).await;
+    let r = send(s.port, "POST", "/api/qa/proposals", &owner(&origin(s.port)), &confirm).await;
     assert_eq!(r.status, 200, "{}", text_of(&r));
     let fixed = json!({ "NowPlaying": { "3x2": { "text": "The track row is cut.", "status": "fixed", "at": "MyDefault 1920x550 p1 · 475x87 px" } } });
     assert_eq!(json_of(&r)["notes"], fixed);
@@ -505,13 +518,13 @@ async fn a_proposal_is_confirmed_into_a_fixed_note_or_rejected_and_writes_nothin
 
     // a note rewritten after the proposal: the confirm is refused, and the proposal stays for the owner to reject
     let note = json!({ "module": "Clock", "key": "2x1", "note": "The seconds clip." });
-    assert_eq!(send(s.port, "POST", "/api/qa/notes", &OWNER, &note.to_string()).await.status, 200);
+    assert_eq!(send(s.port, "POST", "/api/qa/notes", &owner(&origin(s.port)), &note.to_string()).await.status, 200);
     call(s.port, "qa_resolve", json!({ "widget": "Clock", "span": "2x1", "noteId": "note-0", "message": "Done." })).await;
     let rewritten = json!({ "module": "Clock", "key": "2x1", "note": "The date wraps." });
-    assert_eq!(send(s.port, "POST", "/api/qa/notes", &OWNER, &rewritten.to_string()).await.status, 200);
+    assert_eq!(send(s.port, "POST", "/api/qa/notes", &owner(&origin(s.port)), &rewritten.to_string()).await.status, 200);
     let before = notes();
     let id = json_of(&send(s.port, "GET", "/api/qa/proposals", &READ, "").await)["proposals"][0]["id"].as_str().unwrap().to_string();
-    let r = send(s.port, "POST", "/api/qa/proposals", &OWNER, &json!({ "id": id, "action": "confirm" }).to_string()).await;
+    let r = send(s.port, "POST", "/api/qa/proposals", &owner(&origin(s.port)), &json!({ "id": id, "action": "confirm" }).to_string()).await;
     assert_eq!(r.status, 409, "{}", text_of(&r));
     assert!(text_of(&r).contains("changed after Claude proposed it fixed"), "{}", text_of(&r));
     assert_eq!(notes(), before);
@@ -523,9 +536,9 @@ async fn a_proposal_is_confirmed_into_a_fixed_note_or_rejected_and_writes_nothin
 async fn a_body_over_its_cap_and_the_rebinding_probes_are_refused() {
     let s = start(true).await;
     let big = json!({ "id": "x", "ok": true, "result": "x".repeat(1024 * 1024) }).to_string();
-    assert_eq!(send(s.port, "POST", "/api/qa/results", &OWNER, &big).await.status, 413);
+    assert_eq!(send(s.port, "POST", "/api/qa/results", &owner(&origin(s.port)), &big).await.status, 413);
     let big = json!({ "id": "x".repeat(5 * 1024), "action": "reject" }).to_string();
-    assert_eq!(send(s.port, "POST", "/api/qa/proposals", &OWNER, &big).await.status, 413);
+    assert_eq!(send(s.port, "POST", "/api/qa/proposals", &owner(&origin(s.port)), &big).await.status, 413);
     // a name that only starts like this machine's: the request guard's 421, before any route
     for host in ["localhost.evil.com", "127.0.0.1.evil.com"] {
         assert_eq!(send_to(s.port, host, "GET", "/api/qa/inbox", &READ, "").await.status, 421, "{host}");
@@ -562,7 +575,7 @@ async fn a_page_hears_the_proposals_in_the_order_they_were_written_and_none_fall
     let widgets: Vec<String> = (0..12).map(|i| format!("W{i}")).collect();
     for w in &widgets {
         let note = json!({ "module": w, "key": "1x1", "note": "Clips." });
-        assert_eq!(send(s.port, "POST", "/api/qa/notes", &OWNER, &note.to_string()).await.status, 200);
+        assert_eq!(send(s.port, "POST", "/api/qa/notes", &owner(&origin(s.port)), &note.to_string()).await.status, 200);
     }
     let port = s.port;
     let calls: Vec<_> = widgets
@@ -600,7 +613,7 @@ async fn only_a_page_writes_a_note_or_answers_a_command_and_a_proposal_goes_with
     let r = send(s.port, "POST", "/api/qa/results", &WRITE, r#"{"id":"x","ok":true}"#).await;
     assert_eq!((r.status, text_of(&r)), (403, "qa: a result comes from the Widget QA page".to_string()));
     // a proposal whose note the owner fixes by hand goes, and the page hears of it
-    assert_eq!(send(s.port, "POST", "/api/qa/notes", &OWNER, &note).await.status, 200);
+    assert_eq!(send(s.port, "POST", "/api/qa/notes", &owner(&origin(s.port)), &note).await.status, 200);
     assert_eq!(
         call(s.port, "qa_resolve", json!({ "widget": "Clock", "span": "2x1", "noteId": "n", "message": "Done." })).await["isError"],
         false
@@ -608,7 +621,7 @@ async fn only_a_page_writes_a_note_or_answers_a_command_and_a_proposal_goes_with
     let mut page = Page::open(s.port).await;
     assert_eq!(page.hello["proposals"].as_array().unwrap().len(), 1);
     let fixed = json!({ "module": "Clock", "key": "2x1", "note": { "text": "The seconds clip.", "status": "fixed" } });
-    assert_eq!(send(s.port, "POST", "/api/qa/notes", &OWNER, &fixed.to_string()).await.status, 200);
+    assert_eq!(send(s.port, "POST", "/api/qa/notes", &owner(&origin(s.port)), &fixed.to_string()).await.status, 200);
     assert_eq!(page.next_of("proposals").await["proposals"], json!([]));
     assert_eq!(json_of(&send(s.port, "GET", "/api/qa/proposals", &READ, "").await)["proposals"], json!([]));
     s.stop().await;

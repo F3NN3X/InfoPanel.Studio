@@ -469,7 +469,7 @@ async fn body_of(req: &mut Req, limit: usize) -> Result<Value, Response<Body>> {
 
 /// /api/qa/inbox, /api/qa/events, /api/qa/results and /api/qa/proposals.
 pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> {
-    if let Some(refusal) = page_refusal(app.cfg.debug, &req, &ROUTE) {
+    if let Some(refusal) = page_refusal(app.cfg.debug, app.port, &req, &ROUTE) {
         return Ok(refused(refusal.status, refusal.message));
     }
     let channel = &app.qa_channel;

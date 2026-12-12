@@ -10,7 +10,7 @@ import { applyNoteEdit, editProblem, NOTES_ENDPOINT, NOTES_HEADER, NOTES_PATH, n
  * the inspector copies the note's JSON instead. It writes `notes.json` in this repo and no other file.
  */
 
-/** A page on this machine: what may send a write (with no Origin, a tool on this machine). */
+/** A page on this machine. A write comes from this dev server's own page only (its Origin is the request's Host). */
 const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 const MAX_BODY = 64 * 1024;
 
@@ -43,14 +43,20 @@ async function bodyOf(req: NotesRequest): Promise<string | undefined> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-/** Why a request may not write; allowed: `undefined`. A POST with the header, from a page on this machine (or no page), as JSON. */
+/**
+ * Why a request may not write; allowed: `undefined`. A POST with the header, from this dev server's page, as JSON. The server's
+ * writer holds the same page-only rule (ips-server qa_notes.rs `page_only`): a page sends `Sec-Fetch-Site: same-origin` and its
+ * Origin, a plain HTTP client neither, so an agent's shell can't mark a note fixed past the owner.
+ */
 function refused(req: NotesRequest): [number, string] | undefined {
   if (req.method !== "POST") return [405, "notes: POST an edit"];
   if (req.headers[NOTES_HEADER.toLowerCase()] !== "1") return [403, `notes: a write carries ${NOTES_HEADER}: 1`];
   const origin = req.headers.origin;
   if (origin && !LOCAL_ORIGIN.test(origin)) return [403, `notes: ${origin} is not a page on this machine`];
+  if (origin && origin.replace(/^https?:\/\//, "") !== req.headers.host) return [403, `notes: ${origin} is not this dev server's page`];
   const site = req.headers["sec-fetch-site"];
   if (site && site !== "same-origin" && site !== "none") return [403, "notes: a cross-site write"];
+  if (site !== "same-origin" || !origin) return [403, "notes: an edit is made in the Widget QA page"];
   if (!String(req.headers["content-type"] ?? "").startsWith("application/json")) return [415, "notes: send application/json"];
   return undefined;
 }

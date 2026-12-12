@@ -5,8 +5,9 @@
 // The tools read what the owner sent (`qa_inbox`), drive the open `?qa` page through its relay (`qa_open`, `qa_check`, `qa_findings`,
 // `qa_shot`: qa_channel.rs) and propose a note fixed (`qa_resolve`): Claude proposes; the owner confirms in the page. Every call is told
 // to the page's live strip as it starts and as it ends. An MCP client is not a browser: it sends no `Sec-Fetch-*` and no custom header, so the guards are debug mode only, a
-// loopback peer and `Host`, and an `Origin`, when there is one, of a page on this machine (the spec's DNS-rebinding rule); a browser's
-// cross-site request is refused, and a body is JSON, at most 256 KB.
+// loopback peer and `Host`, and an `Origin`, when there is one, of a page on this machine served by this server (its port, or the
+// Vite dev server's: the spec's DNS-rebinding rule, qa_notes.rs `local_refusal`); a browser's cross-site request is refused, and a
+// body is JSON, at most 256 KB.
 //
 // Methods: `initialize` (the protocol version negotiated, `capabilities.tools`), `notifications/initialized` and any other notification
 // or response (202), `ping`, `tools/list`, `tools/call`. Answers are `application/json`; there is no server-initiated stream, so GET is
@@ -40,10 +41,11 @@ qa_findings and qa_shot drive the open Widget QA page (Studio → Widget QA, or 
 starts Check all and returns at once: qa_findings tells its progress and results. To say a note is fixed, use qa_resolve: Claude \
 proposes; the owner confirms in the page. Leave the owner's notes file to the owner.";
 
-/// Why a request to /mcp may not go on; allowed: `None`.
-pub fn refusal(debug: bool, req: &Req) -> Option<Refusal> {
+/// Why a request to /mcp may not go on; allowed: `None`. `port`: the one the server listens on.
+pub fn refusal(debug: bool, port: u16, req: &Req) -> Option<Refusal> {
     refusal_of(
         debug,
+        port,
         &req.method,
         Some(&req.peer),
         req.header("host").as_deref(),
@@ -55,6 +57,7 @@ pub fn refusal(debug: bool, req: &Req) -> Option<Refusal> {
 
 pub fn refusal_of(
     debug: bool,
+    port: u16,
     method: &Method,
     peer: Option<&str>,
     host: Option<&str>,
@@ -68,7 +71,7 @@ pub fn refusal_of(
     if method != Method::POST {
         return Some(Refusal::new(405, "mcp: POST a JSON-RPC message (no stream is served)"));
     }
-    if let Some(refusal) = local_refusal("mcp", peer, host, origin) {
+    if let Some(refusal) = local_refusal("mcp", peer, host, origin, port) {
         return Some(refusal);
     }
     if site.is_some_and(|s| s != "same-origin" && s != "none") {
@@ -375,7 +378,7 @@ pub fn speaks(version: &str) -> bool {
 
 /// POST /mcp.
 pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> {
-    if let Some(refusal) = refusal(app.cfg.debug, &req) {
+    if let Some(refusal) = refusal(app.cfg.debug, app.port, &req) {
         let mut response = http::text(refusal.status, refusal.message);
         if refusal.status == 405 {
             response.headers_mut().insert("Allow", axum::http::HeaderValue::from_static("POST"));
@@ -466,7 +469,7 @@ mod tests {
     fn refuses_debug_off_another_method_machine_or_page_and_a_body_not_json() {
         let json = Some("application/json");
         let at = |debug: bool, m: &Method, peer: &str, host: &str, origin: Option<&str>, site: Option<&str>, ct: Option<&str>| {
-            refusal_of(debug, m, Some(peer), Some(host), origin, site, ct).map(|r| r.status)
+            refusal_of(debug, 3922, m, Some(peer), Some(host), origin, site, ct).map(|r| r.status)
         };
         assert_eq!(at(true, &Method::POST, "127.0.0.1", "127.0.0.1:3922", None, None, json), None);
         assert_eq!(at(true, &Method::POST, "::1", "localhost:3922", Some("http://localhost:5173"), None, json), None);
@@ -475,6 +478,9 @@ mod tests {
         assert_eq!(at(true, &Method::POST, "192.168.1.20", "127.0.0.1:3922", None, None, json), Some(403));
         assert_eq!(at(true, &Method::POST, "127.0.0.1", "studio-pc:3922", None, None, json), Some(403));
         assert_eq!(at(true, &Method::POST, "127.0.0.1", "127.0.0.1:3922", Some("https://evil.example"), None, json), Some(403));
+        // a page on this machine, of another server
+        assert_eq!(at(true, &Method::POST, "127.0.0.1", "127.0.0.1:3922", Some("http://127.0.0.1:8080"), None, json), Some(403));
+        assert_eq!(at(true, &Method::POST, "127.0.0.1", "127.0.0.1:3922", Some("http://127.0.0.1:3922"), None, json), None);
         assert_eq!(at(true, &Method::POST, "127.0.0.1", "127.0.0.1:3922", None, Some("cross-site"), json), Some(403));
         assert_eq!(at(true, &Method::POST, "127.0.0.1", "127.0.0.1:3922", None, None, Some("text/plain")), Some(415));
     }
