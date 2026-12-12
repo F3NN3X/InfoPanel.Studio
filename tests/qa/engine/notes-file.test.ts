@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyNoteEdit, AT_MAX, editProblem, importEdits, isAcceptKey, NOTE_MAX, noteAt, noteOf, NOTES_MAX_BYTES, noteStatus, notesJson, notesProblems, noteText, noteWhere, sizeProblem, WIDGET_ID_MAX, writtenNote, type NoteEdit, type NotesFile } from "@/qa/engine/notes-file";
+import { applyNoteEdit, AT_MAX, editProblem, EXPORT_IMAGES_KEY, exportFile, importEdits, isAcceptKey, NOTE_MAX, noteAt, noteExtras, noteImageNames, noteOf, NOTES_MAX_BYTES, noteStatus, notesJson, notesProblems, noteText, noteWhere, sizeProblem, splitExport, WIDGET_ID_MAX, writtenNote, type NoteEdit, type NotesFile } from "@/qa/engine/notes-file";
 import rules from "../../fixtures/qa/notes-rules.json";
 
 // The notes file is the owner's queue: an edit that drops or garbles another widget's note loses it, so the edits are pinned here.
@@ -254,5 +254,90 @@ describe("an accepted finding", () => {
 
   it("is no problem for an old file: today's shape still loads", () => {
     expect(notesProblems({ CodingAgents: { "1x1": "Sparkline.", "2x1": { text: "Beside the count.", status: "fixed" }, "view:gauge": { text: "Clips.", at: "MyDefault 1920x550 p1 · 475x87 px" } } })).toEqual([]);
+  });
+});
+
+describe("a note's V3 fields (anchor, markup, images, before)", () => {
+  const h1 = "a".repeat(64);
+  const h2 = "b".repeat(64);
+  const anchor = { part: "CodingAgents › card.num", box: [0.1, 0.2, 0.3, 0.4] as [number, number, number, number], styles: { fontSize: "14px" }, src: "src/widgets/x.tsx:3" };
+  const before = { hash: h1, path: "native" };
+  const note = { text: "Too small.", at: "Free 1920x550 · 360x228 px", anchor, images: [h2], before };
+
+  it("makes the object form and keeps its order: text, status, at, then the V3 block", () => {
+    expect(Object.keys(noteOf("t", "fixed", "at", { before, anchor }) as object)).toEqual(["text", "status", "at", "anchor", "before"]);
+    expect(noteOf("t", "open", undefined, { images: [h1] })).toEqual({ text: "t", images: [h1] });
+    expect(noteOf("t", "open", undefined, {})).toBe("t");
+  });
+
+  it("is read from a note and is none for a text", () => {
+    expect(noteExtras("t")).toEqual({});
+    expect(noteExtras({ text: "t", status: "fixed" })).toEqual({});
+    expect(Object.keys(noteExtras({ ...note, before }))).toEqual(["anchor", "images", "before"]);
+  });
+
+  it("stays on a note through an edit, a status change and Clear fixed", () => {
+    const f: NotesFile = { A: { "2x1": note } };
+    expect(applyNoteEdit(f, { module: "A", key: "2x1", note: writtenNote("Too small.", "fixed", note) }).A["2x1"]).toEqual({ ...note, status: "fixed" });
+    expect(applyNoteEdit(f, { module: "A", key: "2x1", note: writtenNote("Bigger.", "open", note) }).A["2x1"]).toEqual({ ...note, text: "Bigger." });
+    expect(applyNoteEdit({ A: { "2x1": { ...note, status: "fixed" }, "1x1": note } }, { clear: "fixed" })).toEqual({ A: { "1x1": note } });
+  });
+
+  it("is replaced by an edit that brings its own and cleared by one that brings {}", () => {
+    expect(writtenNote("t", "open", note, undefined, { images: [h1] })).toEqual({ text: "t", status: "open", at: note.at, images: [h1] });
+    expect(writtenNote("t", "open", note, undefined, {})).toEqual({ text: "t", status: "open", at: note.at });
+  });
+
+  it("is checked: an anchor, markup, up to 4 image names and a before image", () => {
+    expect(editProblem({ module: "A", key: "1x1", note })).toBeUndefined();
+    expect(editProblem({ module: "A", key: "1x1", note: { text: "t", images: [h1, h1, h1, h1, h1] } })).toBe("images is not up to 4 image names");
+    expect(editProblem({ module: "A", key: "1x1", note: { text: "t", markup: { boxes: [{ x: 0, y: 0, w: "1", h: 1 }] } } })).toContain("markup is not");
+    expect(notesProblems({ A: { "accept:overflow-0123abcd": { text: "", status: "accepted", finding: { kind: "k", frameKey: "f" }, images: [h1] } } })).toEqual(["A accept:overflow-0123abcd: unknown field images"]);
+  });
+
+  it("is still the file an older note is: one with none loads and exports unchanged", () => {
+    const old: NotesFile = { A: { "1x1": "Plain.", "2x1": { text: "Seen.", status: "fixed", at: "x" } } };
+    expect(notesProblems(old)).toEqual([]);
+    expect(notesJson(applyNoteEdit(old, { module: "A", key: "1x1", note: "Plain." }))).toBe(notesJson(old));
+  });
+});
+
+describe("an export's images", () => {
+  const h1 = "a".repeat(64);
+  const h2 = "b".repeat(64);
+  const notes: NotesFile = { A: { "1x1": { text: "t", images: [h1], before: { hash: h2, path: "playwright" } }, "2x1": { text: "u", images: [h1] } } };
+
+  it("lists a tweak's before and after pictures too, once each, and an export carries and restores them", () => {
+    const h3 = "c".repeat(64);
+    const tweaked: NotesFile = { A: { "1x1": { text: "t", before: { hash: h2, path: "native" }, tweak: { changes: [{ part: "value", property: "font-size", from: "14 px", to: "18 px" }], before: h3, after: h1 } } } };
+    expect(noteImageNames(tweaked)).toEqual([h2, h3, h1]);
+    expect(notesProblems(tweaked)).toEqual([]);
+    const carried = { [h1]: "AAAA", [h3]: "CCCC" };
+    expect(splitExport(exportFile(tweaked, carried))).toEqual({ notes: tweaked, images: carried });
+    // a tweak is a note's field like the others: kept through a status change
+    expect(noteExtras(writtenNote("t", "fixed", tweaked.A["1x1"])).tweak).toEqual((tweaked.A["1x1"] as { tweak: unknown }).tweak);
+  });
+
+  it("lists each image once, reference and before", () => {
+    expect(noteImageNames(notes)).toEqual([h1, h2]);
+    expect(noteImageNames({ A: { "1x1": "plain" } })).toEqual([]);
+  });
+
+  it("is the notes alone with no images, and carries them under one key that is no widget id", () => {
+    expect(exportFile(notes, {})).toEqual(notes);
+    const out = exportFile(notes, { [h1]: "AAAA" });
+    expect(Object.keys(out)).toEqual(["A", EXPORT_IMAGES_KEY]);
+    expect(notesProblems(out)).toEqual([`${EXPORT_IMAGES_KEY}: not a widget id`]);
+  });
+
+  it("is split on import into its notes and the images some note holds", () => {
+    expect(splitExport(notes)).toEqual({ notes, images: {} });
+    const carried = { [h1]: "AAAA", [h2]: "BBBB", ["c".repeat(64)]: "CCCC" };
+    expect(splitExport(exportFile(notes, carried))).toEqual({ notes, images: { [h1]: "AAAA", [h2]: "BBBB" } });
+  });
+
+  it("is a problem when its images are not base64 text by name", () => {
+    expect(splitExport({ ...notes, [EXPORT_IMAGES_KEY]: { nope: "AAAA" } }).problem).toContain("not base64 text by image name");
+    expect(splitExport({ ...notes, [EXPORT_IMAGES_KEY]: [] }).problem).toContain("not base64 text");
   });
 });

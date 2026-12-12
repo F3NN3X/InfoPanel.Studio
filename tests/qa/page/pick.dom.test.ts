@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from "vitest";
-import { firstPart, keysAreTheirs, nearestPart, partName, stepPart, widgetOfBox } from "@/qa/page/pick";
+import { anchorOf, firstPart, keysAreTheirs, nearestPart, partName, sourceOf, stepPart, widgetOfBox } from "@/qa/page/pick";
 
 // a frame's box as a widget draws it: a card with an icon and a label, a value with a unit, and an element with no part
 const html = `<div id="box" data-qa2-box="CodingAgents@2x4"><div data-part="card" id="card"><div><span data-part="icon" id="icon"></span><span data-part="label" id="label">Agents</span></div><span data-part="num" id="num">38%<span data-part="unit" id="unit">5h</span></span><div id="plain"><i id="inner"></i></div></div></div>`;
@@ -47,5 +47,36 @@ describe("the keys pick mode leaves alone", () => {
     expect(keysAreTheirs(el("b"))).toBe(false);
     expect(keysAreTheirs(document.body)).toBe(false);
     expect(keysAreTheirs(null)).toBe(false);
+  });
+});
+
+describe("a picked element's source and anchor (4.1)", () => {
+  beforeEach(() => {
+    document.body.innerHTML = html;
+  });
+
+  it("reads the stamped source off the element or the nearest one above it inside the frame, and none in a build", () => {
+    expect(sourceOf(el("num"), el("box"))).toBeUndefined();
+    el("num").setAttribute("data-src", "src/widgets/coding-agents/view.tsx:41");
+    expect(sourceOf(el("num"), el("box"))).toBe("src/widgets/coding-agents/view.tsx:41");
+    expect(sourceOf(el("unit"), el("box"))).toBe("src/widgets/coding-agents/view.tsx:41");
+    // a stamp on the box's own parent is outside the frame
+    el("box").parentElement!.setAttribute("data-src", "outside:1");
+    expect(sourceOf(el("label"), el("box"))).toBeUndefined();
+  });
+
+  it("is the part's name, its box as fractions of the frame, the inspector's styles and the source", () => {
+    const rect = (e: HTMLElement, x: number, y: number, w: number, h: number) => (e.getBoundingClientRect = () => ({ left: x, top: y, width: w, height: h, right: x + w, bottom: y + h, x, y, toJSON: () => ({}) }));
+    rect(el("box"), 100, 50, 200, 100);
+    rect(el("num"), 120, 70, 40, 20);
+    el("num").setAttribute("data-src", "src/widgets/coding-agents/view.tsx:41");
+    const a = anchorOf(el("num"), el("box"));
+    expect(a.part).toBe("CodingAgents › card.num");
+    expect(a.box).toEqual([0.1, 0.2, 0.2, 0.2]);
+    // (a colour that is a Look token adds its name as colorToken; happy-dom resolves no custom property, so it is not asserted)
+    expect(Object.keys(a.styles).slice(0, 7)).toEqual(["fontFamily", "fontSize", "fontWeight", "lineHeight", "color", "padding", "gap"]);
+    expect(a.src).toBe("src/widgets/coding-agents/view.tsx:41");
+    delete el("num").dataset.src;
+    expect(anchorOf(el("num"), el("box")).src).toBeUndefined();
   });
 });

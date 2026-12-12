@@ -75,7 +75,13 @@ export const probeChannel = (get: typeof fetch = fetch): Promise<boolean> =>
 
 export const listInbox = (): Promise<InboxItem[]> => ask<{ items: InboxItem[] }>("inbox").then((r) => r.items);
 
-export const sendToInbox = (text: string, context: string): Promise<InboxItem> => ask("inbox", { method: "POST", body: JSON.stringify({ text, context }) });
+/** A note an inbox item is about: `qa_inbox` reads its anchor, markup and pictures from the app's store when Claude asks. */
+export interface NoteRef {
+  widget: string;
+  key: string;
+}
+
+export const sendToInbox = (text: string, context: string, notes: readonly NoteRef[] = []): Promise<InboxItem> => ask("inbox", { method: "POST", body: JSON.stringify({ text, context, ...(notes.length ? { notes } : {}) }) });
 
 /** Confirms (the note is marked fixed) or rejects a proposal: the proposals left, and the notes file a confirm wrote. */
 export const settleProposal = (id: string, action: "confirm" | "reject"): Promise<{ proposals: Proposal[]; notes?: NotesFile }> => ask("proposals", { method: "POST", body: JSON.stringify({ id, action }) });

@@ -5,7 +5,7 @@
  */
 import type { Flag } from "./adoption";
 import type { Frame } from "./frames";
-import { isAcceptKey, noteAt, noteStatus, noteText, tweakOf, type NotesFile, type NoteTweak } from "./notes-file";
+import { isAcceptKey, noteAt, noteStatus, noteText, noteExtras, type NotesFile, type NoteTweak } from "./notes-file";
 import type { LookRead } from "./looks";
 import { stablePath, type Edge, type Issue } from "./probe";
 
@@ -177,7 +177,7 @@ export function noteFindings(notes: Readonly<NotesFile>, frames: readonly Pick<F
       Object.entries(byKey).filter(([key]) => !isAcceptKey(key)).flatMap(([key, note]) => {
         const on = key === "*" ? [] : frames.filter((f) => f.widget === widget && noteKeyOf(f) === key).map((f) => f.key);
         const at = noteAt(note);
-        const tweak = tweakOf(note);
+        const { tweak } = noteExtras(note);
         return (on.length ? on : [`${widget}@${key}`]).map(
           (frameKey): Draft => ({ kind: "note", severity: "info", widget, frameKey, title: noteText(note), evidence: key, ...(at ? { at } : {}), status: noteStatus(note), ...(tweak ? { tweak } : {}), key })
         );

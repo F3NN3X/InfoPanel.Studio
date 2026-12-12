@@ -45,6 +45,16 @@ export function check(result, b = budgets) {
 /** The breaches of a bundle report, as messages (empty when within the fail bands). */
 export const breaches = (result, b = budgets) => check(result, b).breaches;
 
+/**
+ * The built files (anywhere under `dist`) that carry a widget's source location, the `data-src="src/widgets/…:<line>"` that Widget QA's
+ * dev-only transform stamps (src/qa/data/src-dev.ts): a build has none. The built JSX is `"data-src":"src/widgets/…"`.
+ */
+export function stampedSources(dist) {
+  const stamped = /"data-src"\s*:\s*"src\/widgets\//;
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : /\.(js|mjs|html)$/.test(e.name) ? [path.join(dir, e.name)] : []));
+  return fs.existsSync(dist) ? walk(dist).filter((file) => stamped.test(fs.readFileSync(file, "utf8"))).map((file) => path.relative(dist, file).replace(/\\/g, "/")) : [];
+}
+
 /** Warnings for the heavy kiosk screen's idle cost (a kiosk-idle perf result's `cases.heavy` medians) against `b.kioskIdleWarn`. Never a breach. */
 export function idleWarnings(kioskIdle, b = budgets) {
   const lines = b.kioskIdleWarn ?? {};
@@ -85,6 +95,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const { report } = await import("./bundle-report.mjs");
   const result = report({ dist: path.join(ROOT, "dist") });
   const { warnings, breaches: found } = check(result);
+  for (const file of stampedSources(path.join(ROOT, "dist"))) found.push(`data-src (Widget QA's dev-only source location) is in the build: ${file}`);
   const { kiosk, studio } = result.entries;
   const band = (name) => bandOf(name) ?? { warn: "?", fail: "?" };
   console.log(

@@ -1,37 +1,10 @@
 import { useCallback, useRef, useState } from "react";
 import type { TweakChange, TweakProperty } from "@/qa/engine";
 import { type Picked } from "./PickLayer";
-import { stylesOf } from "./pick";
-
-/** The text colours a Look sets as tokens (`--foreground` and the rest, HSL triplets), by the name the Tweak panel gives them. */
-const TOKEN_NAMES: readonly { id: string; name: string }[] = [
-  { id: "foreground", name: "Text" },
-  { id: "muted-foreground", name: "Muted text" },
-  { id: "primary", name: "Accent" },
-  { id: "destructive", name: "Danger" },
-];
-
-/** The colour tokens the Look worn at `el` sets, read as `el` resolves them (a Look's pack or screen level may set them on a card, not the page). */
-export const lookTokens = (el: Element): { id: string; name: string }[] => TOKEN_NAMES.filter((t) => getComputedStyle(el).getPropertyValue(`--${t.id}`).trim() !== "");
-
-/** A token as a CSS colour. */
-export const tokenColour = (id: string): string => `hsl(var(--${id}))`;
+import { lookTokens, stylesOf, tokenOf } from "./pick";
 
 /** The token (its name) a computed colour is, among those the Look sets at `el`; else none. */
-function tokenNameOf(color: string, el: HTMLElement): string | undefined {
-  const probe = document.createElement("span");
-  probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none";
-  el.appendChild(probe);
-  try {
-    return lookTokens(el).find((t) => {
-      probe.style.color = "";
-      probe.style.color = tokenColour(t.id);
-      return getComputedStyle(probe).color === color;
-    })?.name;
-  } finally {
-    probe.remove();
-  }
-}
+const tokenNameOf = (color: string, el: HTMLElement): string | undefined => lookTokens(el).find((t) => t.id === tokenOf(color, el))?.name;
 
 /** What a tweak changes on one element: the inline styles it put there, with what was there before, and each property's before and after. */
 interface Entry {

@@ -1,6 +1,6 @@
 import { captureFrame, capturePathHere, type Capture } from "@/qa/capture";
 import { putFitted } from "@/qa/capture/images";
-import { noteText, writtenNote, type Note, type NoteTweak, type PlainNote, type SeenOn, type TweakChange } from "@/qa/engine";
+import { noteExtras, noteText, writtenNote, type Note, type NoteTweak, type SeenOn, type TweakChange } from "@/qa/engine";
 import { NOTE_MAX, TWEAK_CHANGES_MAX } from "@/qa/engine/notes-file";
 
 /** The one-line diff: `num: font-size 14 → 18 px; card: gap 4 → 2 px`. */
@@ -19,14 +19,18 @@ export function tweakDiff(changes: readonly TweakChange[]): string {
 export const tweakText = (changes: readonly TweakChange[], pictures: string): string =>
   `Tweak, the result I want drawn on the frame, not CSS to paste: build it in the widget's own tokens and settings. ${tweakDiff(changes)}.${pictures ? ` ${pictures}` : ""}`;
 
+/** A note as `tweakNote` writes it: always the object form, with its tweak. */
+export type TweakNote = { text: string; status?: "open" | "fixed"; at?: string; tweak: NoteTweak };
+
 /**
  * The note a saved tweak makes on a frame's span: its text (added after what a note there already says: one note per span), open again,
  * with `tweak` (the changes and the pictures). Where the span has a note, its `at` stays unless the frame says where it was seen.
  */
-export function tweakNote(was: Note | undefined, changes: readonly TweakChange[], images: Pick<NoteTweak, "before" | "after">, pictures: string, seen?: SeenOn): PlainNote {
+export function tweakNote(was: Note | undefined, changes: readonly TweakChange[], images: Pick<NoteTweak, "before" | "after">, pictures: string, seen?: SeenOn): TweakNote {
   const said = was ? noteText(was).trim() : "";
   const text = (said ? `${said}\n\n${tweakText(changes, pictures)}` : tweakText(changes, pictures)).slice(0, NOTE_MAX);
-  return { ...writtenNote(text, "open", was, seen), tweak: { changes: changes.slice(0, TWEAK_CHANGES_MAX), ...(images.before ? { before: images.before } : {}), ...(images.after ? { after: images.after } : {}) } };
+  const tweak: NoteTweak = { changes: changes.slice(0, TWEAK_CHANGES_MAX), ...(images.before ? { before: images.before } : {}), ...(images.after ? { after: images.after } : {}) };
+  return writtenNote(text, "open", was, seen, { ...(was ? noteExtras(was) : {}), tweak }) as TweakNote;
 }
 
 /** What the pictures of a saved tweak are: kept (`before`, `after`) or why one is not. */

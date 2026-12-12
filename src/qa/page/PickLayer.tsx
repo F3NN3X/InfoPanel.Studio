@@ -12,6 +12,8 @@ interface PickLayerProps {
   /** Pick mode: the part under the cursor is outlined and named; a click picks it. */
   active: boolean;
   picked: Picked | null;
+  /** Nothing is drawn: the moment a capture is taken. */
+  hidden?: boolean;
   /** The frame the arrow keys start in when nothing was hovered (the selected one). */
   startBox: () => HTMLElement | null;
   onPick: (p: Picked) => void;
@@ -29,7 +31,7 @@ const sameSize = (el: HTMLElement) => {
  * size; a click picks it. The arrow keys move the cursor (↑ the parent part, ↓ the first child, ←/→ the sibling), Enter picks it, Esc
  * leaves. A picked element keeps its outline. A polite live region says the name the cursor is on, for a screen reader.
  */
-export function PickLayer({ active, picked, startBox, onPick, onExit }: PickLayerProps) {
+export function PickLayer({ active, picked, hidden, startBox, onPick, onExit }: PickLayerProps) {
   const [cursor, setCursor] = useState<Picked | null>(null);
   const [, tick] = useState(0);
   const latest = useRef({ cursor, onPick, onExit, startBox });
@@ -135,6 +137,7 @@ export function PickLayer({ active, picked, startBox, onPick, onExit }: PickLaye
     );
   };
   const live = on ? `${partName(on.el, on.box).name}, ${sameSize(on.el)}` : "";
+  if (hidden) return null;
   return createPortal(
     <>
       {picked && !on && mark(picked, "picked")}

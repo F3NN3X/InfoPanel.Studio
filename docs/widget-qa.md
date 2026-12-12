@@ -77,6 +77,33 @@ A note is a request on a frame (`n`), or on the widget as a whole. Write what is
 Where notes are kept: in the app, in the data folder as `qa-notes.json`, so they belong to the install. Under `npm run dev` they are
 the repository's `src/qa/data/notes.json`.
 
+### Pick, mark up, add pictures
+
+A note can say exactly where, and show it.
+
+- **Pick** (`p`, or the Pick button in the frame's inspector) outlines the part under the pointer in any frame, with its name and
+  size. A click or Enter picks it; the arrow keys move to the parent (↑), the first child (↓) and the siblings (← →); Esc leaves.
+  The inspector lists the picked element: its part name, its box in the frame, font, weight, colour (with the Look token it resolves
+  to, if it is one), padding and gap. Under `npm run dev` it also gives the element's source, `<file>:<line>`, which the dev server
+  stamps on a widget's elements as `data-src`. A build never has it (the build check fails if one does), so the inspector says
+  "none" there.
+- **Anchor.** A note written while an element is picked in the same frame is anchored to it: the note keeps the part's name, its box
+  as fractions of the frame, those styles and the source when there is one. The note editor says so, and **Remove anchor** writes the
+  note without it.
+- **Mark up.** While you write a note on a frame, **Draw a box** and **Draw an arrow** let you drag on that frame. Each is kept as
+  fractions of the frame, so it redraws at any zoom (the next time you write the note, it is on the frame again). With the shape
+  focused, the arrow keys move it, and Shift with them resizes the box or moves the arrow's head. When the note is saved and a picture
+  of the frame can be taken (Widget QA's window in the desktop app on Windows, or `npm run dev`), the frame with the markup drawn on
+  it is kept as the note's **before** picture. Where no picture can be taken (a tab of the built app), the note keeps the
+  coordinates and its card says no image was taken.
+- **Pictures.** Paste or drop pictures on the note editor, or choose them with **Add image…**: a sketch, another app's screenshot. A
+  note holds up to four. They are kept as the pictures of Claude's proofs are (see Pictures and proof), shown on the note's card,
+  and removed with their ✕ in the editor.
+- **Export and import** carry the pictures a note holds: the exported file has them, as base64 text, under a `$images` key, and an
+  import stores them first. An export with no pictures is as it was.
+
+A note is still its text alone when it holds none of this, and an older notes file loads as it is.
+
 ## Working with Claude
 
 **Send to Claude** (`Shift+C`) sends a message with the page's context (its frames, findings, notes and a command that reads them
@@ -95,7 +122,7 @@ under the bar shows what Claude does as it does it.
 
 | Tool | What it does |
 | --- | --- |
-| `qa_inbox` | Reads what you sent with Send to Claude |
+| `qa_inbox` | Reads what you sent with Send to Claude, and for the notes in it that have them, each note's anchor (part, box, styles, source), markup, before picture and reference pictures, as text and image content |
 | `qa_open` | Moves the page to a widget or a layout's page, a canvas, Panel, Look and data |
 | `qa_check` | Checks what the page shows, or starts Check all |
 | `qa_findings` | Reads the findings, and Check all's progress; under `npm run dev`, `changedSinceReload`: what Vite's last reload of a shown widget changed |
@@ -184,6 +211,7 @@ prints a hint to re-cut when one is below; `--matrix --cut` writes the baseline 
 | `←` / `→` | Previous or next frame |
 | `c` | Check all |
 | `n` | A note on the selected frame (none selected: on the widget) |
+| `p` | Pick an element in a frame; Esc leaves |
 | `Shift+C` | Send to Claude |
 | `1` `2` `3` `4` | Sizes, Screen, Free, Surfaces |
 | `Esc` | Clear the selection |

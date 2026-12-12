@@ -7,13 +7,14 @@ import { isQaWindow } from "@/qa/capture/host";
 import { modules } from "@/modules";
 import { filterModules, groupByCategory, SURFACES_MODULE } from "@/qa/data/catalog";
 import { captureFrame } from "@/qa/capture";
+import { exportImages, importImages, putFitted } from "@/qa/capture/images";
 import { installDemoStreams } from "@/qa/data/demo-streams";
 import { WIDGET_FILES } from "@/qa/data/files.generated";
 import { editJson, loadNotes, notesStore, writeNote, type NotesWrite } from "@/qa/data/notes-store";
 import { namedUserModules, USER_CATEGORIES, useUserWidgets } from "@/qa/data/packages";
 import { sensorsOf } from "@/qa/data/sensors";
 import { cellPx, DEFAULT_PANEL, formatPanel, importEdits, lookFindings, noteAt, noteStatus, noteText, parseQaUrl, plainFinding, planFree, readLooks, planScreen, planSizesBy, planSurfaces, SCREEN_LAYOUTS, SURFACES_ID, summarize, type Finding, type Frame, type Mounted, type NotesFile, type Plan, type QaUrl, withAccepted, writtenNote, acceptEdit, reopenEdit } from "@/qa/engine";
-import { notesJson, notesProblems } from "@/qa/engine/notes-file";
+import { exportFile, noteExtras, noteImageNames, notesJson, notesProblems, splitExport } from "@/qa/engine/notes-file";
 import { adoptionOptions } from "@/qa/look/adoption";
 import { QaScreen, qaLookIds, registerQaPacks, useQaTheme, wornBackground } from "@/qa/look/theme";
 import { patchOf } from "./api";
@@ -23,7 +24,7 @@ import { LiveStrip, PictureHint, SendToClaude } from "./ClaudeChannel";
 import { cardsOf } from "./cards";
 import { ContextBar } from "./ContextBar";
 import { DesignNotes } from "./DesignNotes";
-import type { FindingGroup, NoteBox } from "./design/fixtures";
+import type { FindingGroup } from "./design/fixtures";
 import { fx, loadFixtures } from "./design/loaded";
 import { sceneOf } from "./design/scene";
 import { byWidget, countsOf, listStatus, scopeFindings, scopeNotes, sortSections, type ListSort } from "./filters";
@@ -31,7 +32,11 @@ import { Findings } from "./Findings";
 import { defaultFree, FreeCanvas } from "./FreeCanvas";
 import type { OnBox } from "./FrameBox";
 import { Inspector } from "./Inspector";
+import { anchorOf, partName } from "./pick";
 import { PickLayer, type Picked } from "./PickLayer";
+import { NoteDetail } from "./NoteImages";
+import { draftOf, extrasOf, refsWithExtras, type Taking } from "./note-extras";
+import type { MarkupDraft, MarkupTool } from "./MarkupOverlay";
 import { TweakPanel } from "./TweakPanel";
 import { takeTweakPictures, tweakDiff, tweakNote } from "./tweak-note";
 import { useTweaks } from "./tweaks";
@@ -41,7 +46,7 @@ import { findingFrame, frameLabels } from "./labels";
 import { useChromeScheme } from "./light";
 import { MountHost, type MountAsk } from "./MountHost";
 import { allNotes, frameTarget, noteRowPatch, resolveSel, seenOn, widgetTarget, type NoteRow, type NoteTarget } from "./note-targets";
-import { NoteBar, NoteComposer, NotesMenu } from "./Notes";
+import { NoteBar, NoteComposer, NotesMenu, type Held, type ToolControl } from "./Notes";
 import { checkScope, runInScope, type CheckAllRunIn, type CheckAllState, type RelayPage } from "./relay";
 import { ScreenCanvas } from "./ScreenCanvas";
 import { SizesCanvas, type SizesHeaderState } from "./SizesCanvas";
@@ -51,7 +56,7 @@ import { createReadyGate, storeKey } from "./store";
 import type { StageView } from "./tone";
 import { subjectOf, framesFor, sizeRuleOf } from "./subject";
 import { BUILD, usePageChecks } from "./use-checks";
-import { adoptionOf, framesOf, isDrawn, roundTripOf, viewsOf } from "./tools";
+import { adoptionOf, frameBox, framesOf, isDrawn, roundTripOf, viewsOf } from "./tools";
 import { useClaudeChannel } from "./use-claude";
 import { applyPatch, hrefOf, navigationOf, parseLevers } from "./url-state";
 import { useUserScreens } from "./user-screens";
@@ -172,8 +177,11 @@ function QaPageBody() {
   const [fit, setFit] = useState(true);
   const [picking, setPicking] = useState(SCENE === "picker");
   const [picked, setPicked] = useState<Picked | null>(null);
-  const [drawing, setDrawing] = useState(false);
-  const [noteBox, setNoteBox] = useState<NoteBox | undefined>(SCENE === "box" ? F!.FIXTURE_NOTE_BOX : undefined);
+  // what is drawn on the frame a note is written from (4.2), the tool a drag draws with, and the moment a capture is taken (the marks come off)
+  const [draft, setDraft] = useState<MarkupDraft | undefined>(SCENE === "box" ? { frameKey: F!.FIXTURE_NOTE_BOX.frameKey, box: F!.FIXTURE_NOTE_BOX } : undefined);
+  const [tool, setTool] = useState<MarkupTool>();
+  const [capturing, setCapturing] = useState(false);
+  const [saving, setSaving] = useState(false);
   const tweaks = useTweaks();
   const tweaksNow = useRef(tweaks);
   tweaksNow.current = tweaks;
@@ -302,13 +310,44 @@ function QaPageBody() {
   };
   // a note's status and `at` are read when its write's turn comes, so a write queued behind another never undoes it
   const noteIn = (file: Readonly<NotesFile>, widget: string, key: string) => (Object.hasOwn(file, widget) && Object.hasOwn(file[widget], key) ? file[widget][key] : undefined);
-  const saveNote = (c: { target: NoteTarget; card?: string }, text: string) => {
+  // a note's anchor: the picked element when it is in the frame the note is written from, else the note's own (4.1)
+  const pickedIn = (c: { target: NoteTarget }) => (c.target.frame && pickedLive?.box.getAttribute("data-qa2-box") === c.target.frame.key ? pickedLive : undefined);
+  const anchorFor = (c: { target: NoteTarget }) => {
+    const here = pickedIn(c);
+    const was = noteIn(notesStore.get(), c.target.widget, c.target.key);
+    return here ? anchorOf(here.el, here.box) : was ? noteExtras(was).anchor : undefined;
+  };
+  // the markup's picture (4.2): the frame as drawn, with the marks off the page, then with the markup on it
+  const taking = (frameKey: string): Taking => ({
+    size: () => {
+      const r = frameBox(frameKey)?.getBoundingClientRect();
+      return r && { w: r.width, h: r.height };
+    },
+    capture: async (markup) => {
+      flushSync(() => setCapturing(true));
+      try {
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        return await captureFrame(frameKey, { markup });
+      } finally {
+        setCapturing(false);
+      }
+    },
+    keep: async (png) => (await putFitted(png)).hash,
+  });
+  const saveNote = async (c: { target: NoteTarget; card?: string }, text: string, held: Held) => {
     const { widget, key, frame } = c.target;
     const seen = frame && seenOn(frame, plan, layoutName);
-    void commit((file) => {
-      const was = noteIn(file, widget, key);
-      return { module: widget, key, note: writtenNote(text.trim(), was ? noteStatus(was) : "open", was, seen) };
-    }, "Saved.").then((ok) => ok && composingNow.current === c && setComposing(undefined));
+    setSaving(true);
+    try {
+      const { extras, notice: told } = await extrasOf({ anchor: held.anchored ? anchorFor(c) : undefined, frameKey: frame?.key, markup: draft?.frameKey === frame?.key ? draft : undefined, images: held.images }, noteIn(notesStore.get(), widget, key), taking(frame?.key ?? ""));
+      const ok = await commit((file) => {
+        const was = noteIn(file, widget, key);
+        return { module: widget, key, note: writtenNote(text.trim(), was ? noteStatus(was) : "open", was, seen, extras) };
+      }, told ? `Saved. ${told}` : "Saved.");
+      if (ok && composingNow.current === c) setComposing(undefined);
+    } finally {
+      setSaving(false);
+    }
   };
   // Tweak panel's Save: the frame's pictures (the after with the tweaks drawn; they are put back after it), then the note with the diff
   const saveTweak = async (frame: Frame, changes: typeof tweaks.changes) => {
@@ -322,6 +361,20 @@ function QaPageBody() {
     const ok = await commit((file) => ({ module: target.widget, key: target.key, note: tweakNote(noteIn(file, target.widget, target.key), changes, pictures, pictures.said, seen) }), `Saved as a note, with the diff: ${diff}. ${pictures.said}`);
     if (!ok) setNotice((n) => `${n} The tweak was put back.`);
   };
+  // the markup of the note being written starts from the note's own; none being written: nothing is drawn
+  const wasComposing = useRef(false);
+  useEffect(() => {
+    if (!composing) {
+      if (wasComposing.current) (setDraft(undefined), setTool(undefined));
+      wasComposing.current = false;
+      return;
+    }
+    wasComposing.current = true;
+    const frame = composing.target.frame;
+    const was = noteIn(notesStore.get(), composing.target.widget, composing.target.key);
+    const own = frame && was && draftOf(noteExtras(was).markup, frame.key);
+    if (own) setDraft(own);
+  }, [composing]);
   // a card edits the note as it is: no frame, so its `at` stays where it was seen
   const cardTarget = (f: Finding): NoteTarget => ({ widget: f.widget, key: f.evidence ?? "*", label: findingFrame(f.frameKey, labels) });
   const cardGone = !!composing?.card && !findings.some((f) => f.id === composing.card);
@@ -335,10 +388,16 @@ function QaPageBody() {
     const target = targets.frame ?? targets.widget;
     if (target && notesStore.kind() !== "loading") setComposing({ target });
   };
-  const exportNotes = () => {
-    const href = URL.createObjectURL(new Blob([notesJson(notesStore.get())], { type: "application/json" }));
+  const exportNotes = async () => {
+    const file = notesStore.get();
+    // the pictures the notes hold go with them (base64, under one key); one the store no longer has is left out
+    const names = noteImageNames(file);
+    const images = names.length ? await exportImages(names) : {};
+    const missing = names.length - Object.keys(images).length;
+    const href = URL.createObjectURL(new Blob([notesJson(exportFile(file, images) as NotesFile)], { type: "application/json" }));
     Object.assign(document.createElement("a"), { href, download: notesKind === "dev" ? "notes.json" : "qa-notes.json" }).click();
     setTimeout(() => URL.revokeObjectURL(href), 1000);
+    if (missing) setNotice(`Exported. ${missing} of the notes' ${names.length} images are no longer in the store and are left out.`);
   };
   const importNotes = async (file: File) => {
     let read: unknown;
@@ -347,11 +406,14 @@ function QaPageBody() {
     } catch {
       return setNotice(`Not imported: ${file.name} is not JSON.`);
     }
-    const problems = notesProblems(read);
+    const { notes: carried, images, problem } = splitExport(read);
+    if (problem) return setNotice(`Not imported: ${problem}.`);
+    const problems = notesProblems(carried);
     if (problems.length) return setNotice(`Not imported: ${problems[0]}.`);
-    const merge = importEdits(notesStore.get(), read as NotesFile);
+    const merge = importEdits(notesStore.get(), carried as NotesFile);
     try {
-      // one batch: the store takes all of it or none
+      // the images first, so no note is written that holds one the store lacks; then one batch: the store takes all of it or none
+      if (merge.edits.length) await importImages(images);
       if (merge.edits.length) await writeNote({ edits: merge.edits });
     } catch (e) {
       return setNotice(`Not imported: ${(e as Error).message}`);
@@ -377,10 +439,7 @@ function QaPageBody() {
       else if (a.type === "check-all") n.toggleCheckAll();
       else if (a.type === "note") n.noteKey();
       else if (a.type === "send") setSending(true);
-      else if (a.type === "pick") {
-        if (!SCENE) return;
-        setPicking((on) => !on);
-      }
+      else if (a.type === "pick") setPicking((on) => !on);
       else if (a.type === "canvas") n.set({ canvas: a.canvas });
       else if (ownsKeys(e.target)) return;
       else n.set({ sel: "" });
@@ -424,7 +483,7 @@ function QaPageBody() {
         if (!n.selected || notesStore.kind() === "loading") return;
         clearInterval(timer);
         n.noteKey();
-        setDrawing(true);
+        setTool("box");
         return;
       }
       const box = document.querySelector<HTMLElement>(`[data-qa2-box="${fx().DESIGN_WIDGET}@2x4"]`);
@@ -552,7 +611,14 @@ function QaPageBody() {
     checked: (f) => checked.has(storeKey(f)),
     selected,
     onSelect: (key) => set({ sel: key }),
-    markup: design ? { box: noteBox, drawing, onDraw: setNoteBox } : undefined,
+    markup: {
+      draft,
+      tool,
+      target: composing?.target.frame?.key,
+      hidden: capturing,
+      onBox: (frameKey, box) => setDraft((d) => ({ ...(d?.frameKey === frameKey ? d : {}), frameKey, box })),
+      onArrow: (frameKey, arrow) => setDraft((d) => ({ ...(d?.frameKey === frameKey ? d : {}), frameKey, arrow })),
+    },
   };
   const pickedLive = picked?.el.isConnected ? picked : null;
   const onDesignWidget = design && mod?.id === F?.DESIGN_WIDGET && url.canvas === "sizes";
@@ -576,7 +642,15 @@ function QaPageBody() {
   const sizesRule = url.classic ? `Classic sizes · the fixed list at ${cells}` : url.spans.length ? `Sizes as asked (spans=) at ${cells}` : `Sizes for ${cells}${fromScreens ? ` · ${fromScreens} from your screens` : ""}`;
   const sizesHeader: SizesHeaderState = { rule: sizesRule, classic: url.classic, onClassic: (c) => set({ classic: c }), ...(design ? { fit, onFit: setFit } : {}) };
   const chrome = useChromeScheme();
-  const boxControl = design ? { has: !!noteBox, drawing, onToggle: () => setDrawing((d) => !d), onClear: () => (setNoteBox(undefined), setDrawing(false)) } : undefined;
+  // the note composer, the same in a card being edited and under the list: its markup tools need a frame to draw on, its images the image store
+  const composer = (c: { target: NoteTarget; card?: string }) => {
+    const mine = c.target.frame && draft?.frameKey === c.target.frame.key ? draft : undefined;
+    const control = (shape: "box" | "arrow"): ToolControl => ({ has: !!mine?.[shape], drawing: tool === shape, onToggle: () => setTool((t) => (t === shape ? undefined : shape)), onClear: () => (setDraft((d) => d && { ...d, [shape]: undefined }), setTool(undefined)) });
+    const was = noteIn(notesFile, c.target.widget, c.target.key);
+    return (
+      <NoteComposer key={c.card ?? `${c.target.widget} ${c.target.key}`} target={c.target} initial={noteText(was ?? "")} readOnly={readOnly} onSave={(text, held) => void saveNote(c, text, held)} onCancel={() => setComposing(undefined)} box={c.target.frame ? control("box") : undefined} arrow={c.target.frame ? control("arrow") : undefined} anchor={pickedIn(c) ? partName(pickedIn(c)!.el, pickedIn(c)!.box).name : was ? noteExtras(was).anchor?.part : undefined} images={readOnly ? undefined : (was ? (noteExtras(was).images ?? []) : [])} busy={saving} />
+    );
+  };
   return (
     <QaScreen theme={worn} fx="" script>
       <div data-qa2="" data-qa2-relay={claude.status === "on" ? (claude.live ? "open" : "closed") : claude.status} className="relative grid h-screen grid-rows-[auto_minmax(0,1fr)_auto] bg-ui-app font-ui text-ui-1" style={chrome}>
@@ -585,7 +659,7 @@ function QaPageBody() {
           <LiveStrip reloaded={watch.reloaded} activity={claude.activity} lastCall={claude.lastCall} proposals={claude.proposals} onProposal={(p) => set(noteRowPatch({ widget: p.noteKey.widget, key: p.noteKey.span }, url.canvas))} onReject={(p) => void settle(p, "reject")} />
           <PictureHint activity={claude.activity} inWindow={isQaWindow()} onOpen={() => void openQa({ w: mod?.id, look: url.look })} />
         </div>
-        {sending && <SendToClaude context={contextText(claudeContext(), reproCommand(reproState()))} channel={claude.status} onClose={() => setSending(false)} />}
+        {sending && <SendToClaude context={contextText(claudeContext(), reproCommand(reproState()))} notes={refsWithExtras(findings, notesFile)} channel={claude.status} onClose={() => setSending(false)} />}
         <div className="grid min-h-0 grid-cols-[13.5rem_minmax(0,1fr)_20rem]">
           <WidgetList sections={sections} query={query} onQuery={setQuery} search={search} current={url.canvas === "screen" ? "" : (mod?.id ?? "")} status={(id) => listStatus(perWidget.get(id), notesFile[id], belowKeys.get(id))} counts={countsFor} sort={sort} onSort={setSort} onPick={(w) => set({ w, ...(url.canvas === "screen" && w !== SURFACES_ID ? { canvas: "sizes" as const } : {}) })} />
           <Stage canvas={url.canvas} onCanvas={(canvas) => set({ canvas })} context={context} bare={wornBackground(worn)} screen={url.canvas === "screen" ? { layout, onLayout: (l) => set({ layout: l, page: 1 }), page: plan?.screen?.page ?? url.page, pages: pageNames(plan), onPage: (page) => set({ page }) } : undefined}>
@@ -608,12 +682,16 @@ function QaPageBody() {
               selected={url.sel}
               onSelect={(f) => set({ sel: f.id })}
               groups={onDesignWidget ? { items: groupItems, selectedFrame: selected, onSelectFrame: (key) => set({ sel: key }), onAccept: (g, reason) => setAcceptedBy((a) => ({ ...a, [g.id]: { reason } })), onReopen: (g) => setAcceptedBy(({ [g.id]: _, ...rest }) => rest) } : { items: real.items, covers: true, selectedFrame: selected, onSelectFrame: (key) => set({ sel: key }), onAccept: acceptCause, onReopen: reopenCause }}
-              extra={onDesignWidget ? <DesignNotes frames={frames} view={view} box={noteBox} onSelectFrame={(key) => set({ sel: key })} /> : undefined}
+              extra={onDesignWidget ? <DesignNotes frames={frames} view={view} box={design && draft?.box ? { frameKey: draft.frameKey, ...draft.box } : undefined} onSelectFrame={(key) => set({ sel: key })} /> : undefined}
               startChip={SCENE === "accepted" ? "accepted" : "all"}
               notes={{
                 readOnly,
                 loading: loadingNotes,
-                editing: composing?.card ? { id: composing.card, composer: <NoteComposer key={composing.card} target={composing.target} initial={noteText(noteIn(notesFile, composing.target.widget, composing.target.key) ?? "")} readOnly={readOnly} onSave={(text) => saveNote(composing, text)} onCancel={() => setComposing(undefined)} box={boxControl} /> } : undefined,
+                editing: composing?.card ? { id: composing.card, composer: composer(composing) } : undefined,
+                detail: (f) => {
+                  const held = noteIn(notesFile, f.widget, f.evidence ?? "*");
+                  return held && <NoteDetail note={noteExtras(held)} />;
+                },
                 onEdit: (f) => setComposing({ target: cardTarget(f), card: f.id }),
                 onToggle: (f) => {
                   const key = f.evidence ?? "*";
@@ -637,7 +715,7 @@ function QaPageBody() {
             />
             <section aria-label="Notes" data-qa2-notes={notesKind} className="flex shrink-0 flex-col gap-2 border-t border-ui-subtle p-3">
               {composing && !composing.card ? (
-                <NoteComposer key={`${composing.target.widget} ${composing.target.key}`} target={composing.target} initial={noteText(noteIn(notesFile, composing.target.widget, composing.target.key) ?? "")} readOnly={readOnly} onSave={(text) => saveNote(composing, text)} onCancel={() => setComposing(undefined)} box={boxControl} />
+                composer(composing)
               ) : (
                 <NoteBar frame={targets.frame} widget={targets.widget} disabled={loadingNotes} onNote={(target) => setComposing({ target })} />
               )}
@@ -657,8 +735,7 @@ function QaPageBody() {
                 frame={selectedFrame}
                 live={live}
                 pick={
-                  design
-                    ? {
+                  {
                         active: picking,
                         onToggle: () => setPicking((on) => !on),
                         picked: pickedLive,
@@ -675,14 +752,14 @@ function QaPageBody() {
                           />
                         ),
                       }
-                    : undefined
                 }
               />
             )}
           </aside>
         </div>
-        {design && (
+        {
           <PickLayer
+            hidden={capturing}
             active={picking}
             picked={pickedLive}
             startBox={() => document.querySelector<HTMLElement>(`[data-qa2-box="${CSS.escape(selected)}"]`) ?? document.querySelector<HTMLElement>("[data-qa2-frame] [data-qa2-box]")}
@@ -694,9 +771,9 @@ function QaPageBody() {
             }}
             onExit={() => setPicking(false)}
           />
-        )}
+        }
         <footer className="flex items-center gap-4 border-t border-ui-subtle bg-ui-chrome px-4 py-1.5 text-micro text-ui-3">
-          <span>/ search · j/k widget · ←/→ frame · n note · c check all · C send to Claude{design ? " · p pick" : ""} · 1/2/3/4 canvas · Esc clear</span>
+          <span>/ search · j/k widget · ←/→ frame · n note · c check all · C send to Claude · p pick · 1/2/3/4 canvas · Esc clear</span>
           <span className="flex-1" />
           <span className="truncate font-ui-mono">{hrefOf(url).replace(window.location.pathname, "")}</span>
         </footer>

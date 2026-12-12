@@ -71,6 +71,20 @@ test("Tweak: the colour choices are the Look's tokens as the element reads them,
   await expect(select).toHaveValue("primary");
 });
 
+test("a real page (no design scene) reaches Tweak through Pick, and the picked element's colour is told by the Look's token", async ({ page, qa }) => {
+  await page.goto(`${qa.base}/?qa&data=fixtures&w=CodingAgents&panel=${MY_DEFAULT}&sel=${FRAME}`);
+  await page.waitForFunction(() => window.__qa2);
+  await page.evaluate(() => window.__qa2!.ready());
+  await page.keyboard.press("p");
+  const part = (await page.locator("[data-qa2-box] [data-part]").first().boundingBox())!;
+  await page.mouse.click(part.x + part.width / 2, part.y + part.height / 2);
+  await expect(page.locator("[data-qa2-tweak-panel]")).toBeVisible();
+  await page.locator('[data-qa2-tweak-input="font-size"]').fill("22");
+  await expect(page.locator("[data-qa2-tweak-diff]")).toContainText("font-size");
+  await page.locator("[data-qa2-tweak-discard]").click();
+  await expect(page.locator("[data-qa2-tweak]")).toHaveCount(0);
+});
+
 test("a tweak is not read by the checks: the frame's findings are the same with it applied, and after it is discarded", async ({ page, qa }) => {
   await open(page, qa);
   const untweaked = await ids(page);

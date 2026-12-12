@@ -4,7 +4,8 @@ import type { Picked } from "./PickLayer";
 import { stylesOf } from "./pick";
 import { ACTION } from "./Notes";
 import { tweakDiff } from "./tweak-note";
-import { lookTokens, tokenColour, type Tweaks } from "./tweaks";
+import { lookTokens, tokenColour } from "./pick";
+import type { Tweaks } from "./tweaks";
 
 const INPUT = "h-6 w-full rounded-ui-sm border border-ui-strong bg-ui-raised px-1.5 font-ui-mono text-micro text-ui-1 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ui-accent";
 

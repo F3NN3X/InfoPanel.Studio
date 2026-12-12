@@ -1,5 +1,8 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { breaches, budgets, check, idleWarnings } from "../../../tools/perf/check-budgets.mjs";
+import { breaches, budgets, check, idleWarnings, stampedSources } from "../../../tools/perf/check-budgets.mjs";
 
 // Bands as budgets.json sets them from a measured base of 1000 (kiosk +15 % / +40 %) and 2000 (studio +20 % / +50 %).
 const b = { kioskEntryGzipBytes: { warn: 1150, fail: 1400 }, studioEntryGzipBytes: { warn: 2400, fail: 3000 }, kioskServerRendererAllowed: false };
@@ -56,5 +59,29 @@ describe("idleWarnings", () => {
 
   it("ships the Gate 0 lines", () => {
     expect(budgets.kioskIdleWarn).toMatchObject({ taskMsPerS: 100, jsHeapMB: 24 });
+  });
+});
+
+describe("stampedSources", () => {
+  const dist = (files) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dist-"));
+    for (const [name, text] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+      fs.writeFileSync(path.join(dir, name), text);
+    }
+    return dir;
+  };
+
+  it("finds a built file that carries a widget's source location, wherever it is in dist", () => {
+    const dir = dist({ "assets/a.js": 'h("div",{"data-src":"src/widgets/clock/view.tsx:12"})', "assets/deep/b.js": "h(\"div\",{className:\"x\"})", "assets/qa.js": 'el.closest("[data-src]")' });
+    expect(stampedSources(dir)).toEqual(["assets/a.js"]);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("is none for a build without it, and for no dist", () => {
+    const dir = dist({ "assets/a.js": 'const s="data-src"; el.getAttribute(s)' });
+    expect(stampedSources(dir)).toEqual([]);
+    fs.rmSync(dir, { recursive: true, force: true });
+    expect(stampedSources(path.join(dir, "missing"))).toEqual([]);
   });
 });

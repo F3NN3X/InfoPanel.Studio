@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { lookTokens, tokenColour, useTweaks } from "@/qa/page/tweaks";
+import { lookTokens, tokenColour } from "@/qa/page/pick";
+import { useTweaks } from "@/qa/page/tweaks";
 
 // the Tweak panel's state: what is applied on which frame's box, and what stays of it once its frame is gone
 

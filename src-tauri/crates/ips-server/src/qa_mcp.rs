@@ -370,6 +370,150 @@ fn inbox_text(items: &[Value]) -> String {
         .join("\n\n---\n\n")
 }
 
+/// The most pictures one `qa_inbox` answer carries (before and reference images of the notes its items point at).
+const INBOX_IMAGES_MAX: usize = 8;
+
+/// A fraction as a percentage: `0.062` → `6%`.
+fn percent(v: &Value) -> String {
+    format!("{}%", (v.as_f64().unwrap_or_default() * 100.0).round())
+}
+
+/// What a note holds besides its text, as text for Claude, and the pictures it sends as (label, image name) in the order the text numbers
+/// them (`image 1`…, from `first`); a note with none of it, and one past `INBOX_IMAGES_MAX` pictures, say so. Empty when no note holds any.
+fn notes_detail(notes: &[(String, String, Value)], pictures: &mut Vec<(String, String)>) -> String {
+    let mut out = Vec::new();
+    for (widget, key, note) in notes {
+        let held = |k: &str| note.get(k).filter(|v| !v.is_null());
+        if held("anchor").is_none()
+            && held("markup").is_none()
+            && held("images").is_none()
+            && held("before").is_none()
+            && held("tweak").is_none()
+        {
+            continue;
+        }
+        let text = note.as_str().or_else(|| note["text"].as_str()).unwrap_or_default();
+        let name = if key == "*" { format!("{widget} (widget)") } else { format!("{widget} {key}") };
+        let mut lines = vec![format!("- {name}: \"{text}\"")];
+        if let Some(a) = held("anchor") {
+            let b = a["box"].as_array().map_or(String::new(), |b| b.iter().map(percent).collect::<Vec<_>>().join(" "));
+            let src = a["src"].as_str().map_or(String::new(), |s| format!(" · {s}"));
+            lines.push(format!(
+                "  anchor: {} · box {b} (left, top, width, height) of the frame{src}",
+                a["part"].as_str().unwrap_or_default()
+            ));
+            let styles: Vec<String> = a["styles"]
+                .as_object()
+                .map_or(Vec::new(), |s| s.iter().map(|(k, v)| format!("{k} {}", v.as_str().unwrap_or_default())).collect());
+            if !styles.is_empty() {
+                lines.push(format!("  styles: {}", styles.join(" · ")));
+            }
+        }
+        let sent = |label: String, hash: &str, pictures: &mut Vec<(String, String)>| {
+            if pictures.len() >= INBOX_IMAGES_MAX {
+                return format!("{label} not sent (an answer carries {INBOX_IMAGES_MAX} images at most)");
+            }
+            pictures.push((format!("{name}: {label}"), hash.to_string()));
+            format!("{label}: image {}", pictures.len())
+        };
+        if let Some(m) = held("markup") {
+            let boxes = m["boxes"].as_array().map_or(Vec::new(), |l| {
+                l.iter()
+                    .map(|b| format!("a box at {} {}, {} × {}", percent(&b["x"]), percent(&b["y"]), percent(&b["w"]), percent(&b["h"])))
+                    .collect()
+            });
+            let arrows = m["arrows"].as_array().map_or(Vec::new(), |l| {
+                l.iter()
+                    .map(|a| {
+                        format!(
+                            "an arrow from {}, {} to {}, {}",
+                            percent(&a["x1"]),
+                            percent(&a["y1"]),
+                            percent(&a["x2"]),
+                            percent(&a["y2"])
+                        )
+                    })
+                    .collect()
+            });
+            let drawn = [boxes, arrows].concat().join("; ");
+            let image = match held("before").and_then(|b| b["hash"].as_str().map(|h| (h, b["path"].as_str().unwrap_or("?")))) {
+                Some((hash, path)) => sent(format!("before image ({path})"), hash, pictures),
+                None => "no image was taken".to_string(),
+            };
+            lines.push(format!("  markup (fractions of the frame): {drawn} · {image}"));
+        } else if let Some((hash, path)) = held("before").and_then(|b| b["hash"].as_str().map(|h| (h, b["path"].as_str().unwrap_or("?")))) {
+            lines.push(format!("  {}", sent(format!("before image ({path})"), hash, pictures)));
+        }
+        if let Some(images) = held("images").and_then(Value::as_array) {
+            let each: Vec<String> = images
+                .iter()
+                .filter_map(Value::as_str)
+                .enumerate()
+                .map(|(i, hash)| sent(format!("reference {}", i + 1), hash, pictures))
+                .collect();
+            lines.push(format!("  reference images: {}", each.join(", ")));
+        }
+        if let Some(t) = held("tweak") {
+            // the changes are in the note's text too; here as data, with the pictures (the result wanted, not CSS to paste)
+            let changes: Vec<String> = t["changes"].as_array().map_or(Vec::new(), |l| {
+                l.iter()
+                    .map(|c| {
+                        format!(
+                            "{}: {} {} → {}",
+                            c["part"].as_str().unwrap_or_default(),
+                            c["property"].as_str().unwrap_or_default(),
+                            c["from"].as_str().unwrap_or_default(),
+                            c["to"].as_str().unwrap_or_default()
+                        )
+                    })
+                    .collect()
+            });
+            let mut shown = vec![format!("  tweak (the result wanted, not CSS to paste): {}", changes.join("; "))];
+            for (field, label) in [("before", "before image"), ("after", "after image (tweak drawn)")] {
+                if let Some(hash) = t[field].as_str() {
+                    shown.push(sent(label.to_string(), hash, pictures));
+                }
+            }
+            lines.push(shown.join(" · "));
+        }
+        out.push(lines.join("\n"));
+    }
+    if out.is_empty() {
+        String::new()
+    } else {
+        format!("Notes with an anchor, markup or pictures:\n{}", out.join("\n"))
+    }
+}
+
+/// The notes an inbox's items point at that hold any of it, as the store has them now: (widget, key, note), each once.
+fn notes_of_items(app: &App, items: &[Value]) -> Vec<(String, String, Value)> {
+    let mut seen = Vec::new();
+    for r in items.iter().flat_map(|i| i["notes"].as_array().into_iter().flatten()) {
+        let (Some(widget), Some(key)) = (r["widget"].as_str(), r["key"].as_str()) else { continue };
+        if seen.iter().any(|(w, k, _): &(String, String, Value)| w == widget && k == key) {
+            continue;
+        }
+        if let Ok(Some(note)) = app.qa_notes.note(widget, key) {
+            seen.push((widget.to_string(), key.to_string(), note));
+        }
+    }
+    seen
+}
+
+/// Each picture (the page's PNG, or none where the store no longer has it) as MCP image content, scaled down so all of them fit in
+/// `RESULT_MAX` together with `around` bytes of text and JSON (as `shot_result` shares it). It decodes and encodes: run it off the async workers.
+fn picture_content(pngs: &[Option<Vec<u8>>], around: usize) -> Vec<Option<Value>> {
+    let taken = pngs.iter().flatten().count().max(1);
+    let around = around.min(RESULT_MAX) + SENT_SLACK * taken;
+    let budget = (RESULT_MAX.saturating_sub(around) / taken * 3 / 4).saturating_sub(4);
+    pngs.iter()
+        .map(|png| {
+            let (png, _, _) = fit_png(png.as_deref()?, budget)?;
+            Some(json!({ "type": "image", "data": STANDARD.encode(png), "mimeType": "image/png" }))
+        })
+        .collect()
+}
+
 /// Whether `qa_inbox` asks for every item kept.
 fn all_items(args: &Map<String, Value>) -> bool {
     args.get("all") == Some(&Value::Bool(true))
@@ -384,9 +528,49 @@ async fn run(app: &App, name: &str, args: &Map<String, Value>) -> (Value, bool, 
                 // with all, the newest come back each time: no hint to call again
                 let more =
                     if remaining > 0 && !all_items(args) { format!("\n\n{remaining} more: call qa_inbox again.") } else { String::new() };
+                // the notes the items point at, as the store has them now: their anchor, markup and pictures
+                let notes = notes_of_items(app, &items);
+                let mut pictures = Vec::new();
+                let detail = notes_detail(&notes, &mut pictures);
+                let pngs: Vec<Option<Vec<u8>>> = pictures.iter().map(|(_, hash)| app.qa_images.get(hash)).collect();
                 // the text carries the items; the JSON only what is not text
                 let listed: Vec<Value> = items.iter().map(|i| json!({ "id": i["id"], "at": i["at"], "read": i["read"] })).collect();
-                (tool_result(format!("{}{more}", inbox_text(&items)), json!({ "items": listed, "remaining": remaining })), true, None)
+                let held: Vec<Value> =
+                    notes.iter().map(|(widget, key, note)| json!({ "widget": widget, "key": key, "note": note })).collect();
+                let structured = if held.is_empty() {
+                    json!({ "items": listed, "remaining": remaining })
+                } else {
+                    json!({ "items": listed, "remaining": remaining, "notes": held })
+                };
+                let text =
+                    format!("{}{}{more}", inbox_text(&items), if detail.is_empty() { String::new() } else { format!("\n\n{detail}") });
+                let mut answer = tool_result(text, structured);
+                if !pictures.is_empty() {
+                    let around = answer["content"][0]["text"].as_str().map_or(0, str::len) + answer["structuredContent"].to_string().len();
+                    // decoding and scaling a picture is work for a blocking thread, not an async worker
+                    let content = tokio::task::spawn_blocking(move || picture_content(&pngs, around)).await.unwrap_or_default();
+                    let mut told = Vec::new();
+                    for ((label, _), image) in pictures.iter().zip(content) {
+                        match image {
+                            Some(image) => {
+                                if let Some(c) = answer["content"].as_array_mut() {
+                                    c.push(json!({ "type": "text", "text": format!("Image: {label}") }));
+                                    c.push(image);
+                                }
+                            }
+                            None => told.push(label.clone()),
+                        }
+                    }
+                    if !told.is_empty() {
+                        answer["content"][0]["text"] = format!(
+                            "{}\n\nImages not sent (gone from the store, not a PNG, or too large for the answer): {}",
+                            answer["content"][0]["text"].as_str().unwrap_or_default(),
+                            told.join("; ")
+                        )
+                        .into();
+                    }
+                }
+                (answer, true, None)
             }
             Err(e) => (tool_error(&e), false, None),
         },
@@ -716,6 +900,73 @@ mod tests {
             content.iter().map(|c| c["text"].as_str().map_or(0, str::len) + c["data"].as_str().map_or(0, str::len)).sum::<usize>()
                 + crate::json::stringify(&answer["structuredContent"]).len();
         assert!(total <= RESULT_MAX + 2 * SENT_SLACK, "{total}");
+    }
+
+    fn anchored_note() -> (String, String, Value) {
+        let (before, reference) = ("a".repeat(64), "b".repeat(64));
+        (
+            "CodingAgents".into(),
+            "2x4".into(),
+            json!({
+                "text": "Too small.",
+                "anchor": { "part": "CodingAgents › card.num", "box": [0.1, 0.2, 0.3, 0.4], "styles": { "fontSize": "14px", "color": "rgb(1, 2, 3)" }, "src": "src/widgets/coding-agents/view.tsx:12" },
+                "markup": { "boxes": [{ "x": 0.1, "y": 0.2, "w": 0.3, "h": 0.4 }], "arrows": [{ "x1": 0.5, "y1": 0.5, "x2": 0.8, "y2": 0.2 }] },
+                "images": [reference],
+                "before": { "hash": before, "path": "native" }
+            }),
+        )
+    }
+
+    #[test]
+    fn a_notes_detail_says_its_anchor_styles_markup_and_numbers_its_pictures() {
+        let mut pictures = Vec::new();
+        let plain = ("A".to_string(), "1x1".to_string(), json!("Plain."));
+        let text = notes_detail(&[plain, anchored_note()], &mut pictures);
+        assert!(text.starts_with("Notes with an anchor, markup or pictures:\n- CodingAgents 2x4: \"Too small.\""), "{text}");
+        assert!(!text.contains("Plain."), "a note with none of it is the context's already");
+        assert!(text.contains("anchor: CodingAgents › card.num · box 10% 20% 30% 40% (left, top, width, height) of the frame · src/widgets/coding-agents/view.tsx:12"), "{text}");
+        assert!(text.contains("styles: fontSize 14px · color rgb(1, 2, 3)"), "{text}");
+        assert!(text.contains("markup (fractions of the frame): a box at 10% 20%, 30% × 40%; an arrow from 50%, 50% to 80%, 20% · before image (native): image 1"), "{text}");
+        assert!(text.contains("reference images: reference 1: image 2"), "{text}");
+        assert_eq!(pictures.iter().map(|(_, h)| h.chars().next().unwrap()).collect::<String>(), "ab");
+    }
+
+    #[test]
+    fn a_notes_detail_carries_a_tweaks_changes_and_its_before_and_after_pictures() {
+        let tweak = json!({
+            "changes": [{ "part": "value", "property": "font-size", "from": "14 px", "to": "18 px" }, { "part": "unit", "property": "hidden", "from": "shown", "to": "hidden" }],
+            "before": "c".repeat(64),
+            "after": "d".repeat(64)
+        });
+        let note = ("Clock".to_string(), "2x1".to_string(), json!({ "text": "Tweak.", "tweak": tweak }));
+        let mut pictures = Vec::new();
+        let text = notes_detail(&[note], &mut pictures);
+        assert!(text.contains("tweak (the result wanted, not CSS to paste): value: font-size 14 px → 18 px; unit: hidden shown → hidden · before image: image 1 · after image (tweak drawn): image 2"), "{text}");
+        assert_eq!(pictures.iter().map(|(_, h)| h.chars().next().unwrap()).collect::<String>(), "cd");
+    }
+
+    #[test]
+    fn markup_with_no_before_image_says_no_image_was_taken_and_pictures_stop_at_the_cap() {
+        let mut note = anchored_note();
+        note.2.as_object_mut().unwrap().remove("before");
+        let mut pictures = Vec::new();
+        assert!(notes_detail(&[note.clone()], &mut pictures)
+            .contains("a box at 10% 20%, 30% × 40%; an arrow from 50%, 50% to 80%, 20% · no image was taken"));
+        let many = vec![note.clone(); INBOX_IMAGES_MAX + 1];
+        let mut pictures = Vec::new();
+        let text = notes_detail(&many, &mut pictures);
+        assert_eq!(pictures.len(), INBOX_IMAGES_MAX);
+        assert!(text.contains("reference 1 not sent (an answer carries 8 images at most)"), "{text}");
+    }
+
+    #[test]
+    fn pictures_share_the_result_cap_with_the_text_and_one_the_store_lost_is_none() {
+        let pngs = vec![Some(noise_png(300, 130)), None, Some(noise_png(200, 90))];
+        let content = picture_content(&pngs, 4000);
+        assert!(content[0].is_some() && content[1].is_none() && content[2].is_some());
+        let bytes: usize = content.iter().flatten().map(|i| i["data"].as_str().unwrap().len()).sum();
+        assert!(bytes + 4000 <= RESULT_MAX + 2 * SENT_SLACK, "{bytes}");
+        assert!(content[0].as_ref().unwrap()["mimeType"] == "image/png");
     }
 
     #[test]

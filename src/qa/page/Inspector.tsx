@@ -5,8 +5,7 @@ import { withDemo } from "@/qa/data/demo-settings";
 import type { Frame } from "@/qa/engine";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
-import { fx } from "./design/loaded";
-import { partName, rectIn, stylesOf, tokenOf } from "./pick";
+import { partName, rectIn, sourceOf, stylesOf, tokenOf } from "./pick";
 import type { Picked } from "./PickLayer";
 
 /** The settings a frame draws with: a zone's own placement's, else the demo settings fixture data needs (`demo-settings.ts`). */
@@ -29,13 +28,13 @@ export interface PickControls {
 }
 
 /** The picked element: its part name, its box in the frame, its computed styles (the colour with the Look token it resolves to) and its source. */
-function PickedElement({ picked, widget }: { picked: Picked; widget: string }) {
+function PickedElement({ picked }: { picked: Picked }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const { name, named } = partName(picked.el, picked.box);
   const [x, y, w, h] = rectIn(picked.el, picked.box);
   const st = stylesOf(picked.el);
-  const token = tokenOf(st.color, picked.box, fx().FIXTURE_TOKENS.map((t) => t.id));
-  const files = WIDGET_FILES[widget];
+  const token = tokenOf(st.color, picked.el);
+  const src = sourceOf(picked.el, picked.box);
   // a pick lands focus on its panel, so Tab from there runs on to the Tweak panel
   useEffect(() => heading.current?.focus({ preventScroll: true }), [picked.el]);
   return (
@@ -51,9 +50,8 @@ function PickedElement({ picked, widget }: { picked: Picked; widget: string }) {
         <Row name="Colour">{token ? `${st.color} · ${token}` : st.color}</Row>
         <Row name="Padding">{st.padding}</Row>
         <Row name="Gap">{st.gap}</Row>
-        <Row name="Source">{files ? `src/widgets/${files.folder}/${files.files[0]}` : "none"}</Row>
+        <Row name="Source">{src ?? "none (only under npm run dev)"}</Row>
       </dl>
-      <p className="text-nano text-ui-3">Source line: the dev-only transform (V3) adds it; fixture here.</p>
     </section>
   );
 }
@@ -73,7 +71,7 @@ export function Inspector({ frame, live, pick }: { frame: Frame; live: boolean; 
         )}
       </h2>
       {pick?.active && <p className="text-ui-3" data-qa2-pick-help="">Move over a frame, or use the arrow keys: ↑ parent, ↓ child, ← → sibling. Enter or a click picks; Esc leaves.</p>}
-      {pick?.picked && <PickedElement picked={pick.picked} widget={frame.widget} />}
+      {pick?.picked && <PickedElement picked={pick.picked} />}
       {pick?.picked && pick.tweak}
       <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-2 gap-y-1">
         <Row name="Key">{frame.key}</Row>

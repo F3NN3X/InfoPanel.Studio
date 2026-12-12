@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { FIELD_BOX } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 import { activityText, isConnected, stripOf } from "./activity";
-import { listInbox, sendToInbox, type Activity, type InboxItem, type Proposal } from "./channel";
+import { listInbox, sendToInbox, type Activity, type InboxItem, type NoteRef, type Proposal } from "./channel";
 import { copyText } from "./claude";
 import { ProofPreview } from "./ProofPreview";
 import type { Reloaded } from "./watch";
@@ -16,6 +16,8 @@ const SENT_SHOWN = 3;
 interface SendProps {
   /** The auto context: the Copy for Claude block for what is shown, every frame and the repro command. */
   context: string;
+  /** The notes in it that hold an anchor, markup or pictures: Claude's `qa_inbox` brings those with the message. */
+  notes?: readonly NoteRef[];
   /** The app's server answers for Claude here; off: Copy only. */
   channel: "checking" | "on" | "off";
   onClose: () => void;
@@ -28,7 +30,7 @@ const sendText = (message: string, context: string) => (message.trim() ? `${mess
  * Send to Claude (`C`): a message, the auto context under it, Send (to the inbox, which Claude reads with qa_inbox) or Copy instead (the
  * same text), and the past sends with whether Claude has read them. Ctrl+Enter sends, Esc closes.
  */
-export function SendToClaude({ context, channel, onClose }: SendProps) {
+export function SendToClaude({ context, notes, channel, onClose }: SendProps) {
   const [message, setMessage] = useState("");
   const [said, setSaid] = useState("");
   const [sent, setSent] = useState<InboxItem[]>([]);
@@ -36,7 +38,7 @@ export function SendToClaude({ context, channel, onClose }: SendProps) {
   useEffect(() => void (on && listInbox().then(setSent, () => undefined)), [on]);
   const send = async () => {
     try {
-      await sendToInbox(message.trim(), context);
+      await sendToInbox(message.trim(), context, notes);
     } catch (e) {
       return setSaid(`Not sent: ${(e as Error).message}`);
     }

@@ -1091,6 +1091,553 @@
     {
       "edit": {
         "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "Full.",
+          "anchor": {
+            "part": "CodingAgents › card.num",
+            "box": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "styles": {
+              "fontSize": "14px",
+              "color": "rgb(1, 2, 3)"
+            },
+            "src": "src/widgets/coding-agents/view.tsx:12"
+          },
+          "markup": {
+            "boxes": [
+              {
+                "x": 0.1,
+                "y": 0.2,
+                "w": 0.3,
+                "h": 0.4
+              }
+            ],
+            "arrows": [
+              {
+                "x1": 0.5,
+                "y1": 0.5,
+                "x2": 0.8,
+                "y2": 0.2
+              }
+            ]
+          },
+          "images": [
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          "before": {
+            "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "path": "native"
+          }
+        }
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "Anchor only.",
+          "anchor": {
+            "part": "x",
+            "box": [
+              0,
+              0,
+              1,
+              1
+            ],
+            "styles": {}
+          }
+        }
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "Fixed too.",
+          "status": "fixed",
+          "at": "Free 1920x550 · 360x228 px",
+          "markup": {
+            "boxes": [
+              {
+                "x": 0.1,
+                "y": 0.2,
+                "w": 0.3,
+                "h": 0.4
+              }
+            ],
+            "arrows": [
+              {
+                "x1": 0.5,
+                "y1": 0.5,
+                "x2": 0.8,
+                "y2": 0.2
+              }
+            ]
+          }
+        }
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "anchor": "card"
+        }
+      },
+      "problem": "anchor is not { part, box, styles, src? }"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "anchor": {
+            "part": "CodingAgents › card.num",
+            "box": [
+              0,
+              0,
+              1
+            ],
+            "styles": {
+              "fontSize": "14px",
+              "color": "rgb(1, 2, 3)"
+            },
+            "src": "src/widgets/coding-agents/view.tsx:12"
+          }
+        }
+      },
+      "problem": "anchor is not { part, box, styles, src? }"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "anchor": {
+            "part": "CodingAgents › card.num",
+            "box": [
+              0,
+              0,
+              "1",
+              1
+            ],
+            "styles": {
+              "fontSize": "14px",
+              "color": "rgb(1, 2, 3)"
+            },
+            "src": "src/widgets/coding-agents/view.tsx:12"
+          }
+        }
+      },
+      "problem": "anchor is not { part, box, styles, src? }"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "anchor": {
+            "part": "CodingAgents › card.num",
+            "box": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "styles": {
+              "fontSize": 14
+            },
+            "src": "src/widgets/coding-agents/view.tsx:12"
+          }
+        }
+      },
+      "problem": "anchor is not { part, box, styles, src? }"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "anchor": {
+            "part": "CodingAgents › card.num",
+            "box": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "styles": {
+              "fontSize": "14px",
+              "color": "rgb(1, 2, 3)"
+            },
+            "src": "src/widgets/coding-agents/view.tsx:12",
+            "extra": 1
+          }
+        }
+      },
+      "problem": "anchor is not { part, box, styles, src? }"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "anchor": {
+            "part": "",
+            "box": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "styles": {
+              "fontSize": "14px",
+              "color": "rgb(1, 2, 3)"
+            },
+            "src": "src/widgets/coding-agents/view.tsx:12"
+          }
+        }
+      },
+      "problem": "anchor is not { part, box, styles, src? }"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "anchor": {
+            "part": "CodingAgents › card.num",
+            "box": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "styles": {
+              "fontSize": "14px",
+              "color": "rgb(1, 2, 3)"
+            },
+            "src": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        }
+      },
+      "problem": "anchor is not { part, box, styles, src? }"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "anchor": {
+            "part": "CodingAgents › card.num",
+            "box": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "styles": {
+              "k0": "v",
+              "k1": "v",
+              "k2": "v",
+              "k3": "v",
+              "k4": "v",
+              "k5": "v",
+              "k6": "v",
+              "k7": "v",
+              "k8": "v",
+              "k9": "v",
+              "k10": "v",
+              "k11": "v",
+              "k12": "v"
+            },
+            "src": "src/widgets/coding-agents/view.tsx:12"
+          }
+        }
+      },
+      "problem": "anchor is not { part, box, styles, src? }"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "markup": {
+            "circles": []
+          }
+        }
+      },
+      "problem": "markup is not boxes and arrows as fractions of the frame"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "markup": {
+            "boxes": [
+              {
+                "x": 0,
+                "y": 0,
+                "w": 1
+              }
+            ]
+          }
+        }
+      },
+      "problem": "markup is not boxes and arrows as fractions of the frame"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "markup": {
+            "boxes": [
+              {
+                "x": 0,
+                "y": 0,
+                "w": 1,
+                "h": 1
+              },
+              {
+                "x": 0,
+                "y": 0,
+                "w": 1,
+                "h": 1
+              },
+              {
+                "x": 0,
+                "y": 0,
+                "w": 1,
+                "h": 1
+              },
+              {
+                "x": 0,
+                "y": 0,
+                "w": 1,
+                "h": 1
+              },
+              {
+                "x": 0,
+                "y": 0,
+                "w": 1,
+                "h": 1
+              }
+            ]
+          }
+        }
+      },
+      "problem": "markup is not boxes and arrows as fractions of the frame"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "markup": {
+            "arrows": [
+              {
+                "x1": 0,
+                "y1": 0,
+                "x2": 1,
+                "y2": "1"
+              }
+            ]
+          }
+        }
+      },
+      "problem": "markup is not boxes and arrows as fractions of the frame"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "markup": []
+        }
+      },
+      "problem": "markup is not boxes and arrows as fractions of the frame"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "images": [
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        }
+      },
+      "problem": "images is not up to 4 image names"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "images": [
+            "nope"
+          ]
+        }
+      },
+      "problem": "images is not up to 4 image names"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "images": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "problem": "images is not up to 4 image names"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "images": [
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          ]
+        }
+      },
+      "problem": "images is not up to 4 image names"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "before": {
+            "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      },
+      "problem": "before is not { hash, path }"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "before": {
+            "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "path": ""
+          }
+        }
+      },
+      "problem": "before is not { hash, path }"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "before": {
+            "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "path": "native",
+            "extra": 1
+          }
+        }
+      },
+      "problem": "before is not { hash, path }"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "before": {
+            "hash": "xyz",
+            "path": "native"
+          }
+        }
+      },
+      "problem": "before is not { hash, path }"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "2x1",
+        "note": {
+          "text": "t",
+          "status": "wrong",
+          "anchor": "card"
+        }
+      },
+      "problem": "status \"wrong\" is not open or fixed"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-0123abcd",
+        "note": {
+          "text": "t",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "A@1x1"
+          },
+          "anchor": {
+            "part": "CodingAgents › card.num",
+            "box": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "styles": {
+              "fontSize": "14px",
+              "color": "rgb(1, 2, 3)"
+            },
+            "src": "src/widgets/coding-agents/view.tsx:12"
+          }
+        }
+      },
+      "problem": "unknown field anchor"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
         "key": "2x4",
         "note": {
           "text": "t",
@@ -1502,6 +2049,77 @@
         "A 2x1: unknown field finding",
         "A accept:bleed-1a2b3c4d: finding frameKey is not text",
         "A accept:empty-1a2b3c4d: finding dx is not a finite number"
+      ]
+    },
+    {
+      "file": {
+        "A": {
+          "2x1": {
+            "text": "Full.",
+            "anchor": {
+              "part": "CodingAgents › card.num",
+              "box": [
+                0.1,
+                0.2,
+                0.3,
+                0.4
+              ],
+              "styles": {
+                "fontSize": "14px",
+                "color": "rgb(1, 2, 3)"
+              },
+              "src": "src/widgets/coding-agents/view.tsx:12"
+            },
+            "markup": {
+              "boxes": [
+                {
+                  "x": 0.1,
+                  "y": 0.2,
+                  "w": 0.3,
+                  "h": 0.4
+                }
+              ],
+              "arrows": [
+                {
+                  "x1": 0.5,
+                  "y1": 0.5,
+                  "x2": 0.8,
+                  "y2": 0.2
+                }
+              ]
+            },
+            "images": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "before": {
+              "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "native"
+            }
+          }
+        }
+      },
+      "problems": []
+    },
+    {
+      "file": {
+        "A": {
+          "2x1": {
+            "text": "Bad.",
+            "anchor": {
+              "part": "x"
+            }
+          },
+          "3x2": {
+            "text": "Bad.",
+            "images": [
+              1
+            ]
+          }
+        }
+      },
+      "problems": [
+        "A 2x1: anchor is not { part, box, styles, src? }",
+        "A 3x2: images is not up to 4 image names"
       ]
     }
   ],
@@ -2321,6 +2939,267 @@
             }
           },
           "1x1": "n"
+        }
+      }
+    },
+    {
+      "file": {
+        "A": {
+          "1x1": "Open."
+        }
+      },
+      "edit": {
+        "module": "A",
+        "key": "2x1",
+        "note": {
+          "before": {
+            "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "path": "native"
+          },
+          "images": [
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          "text": " Anchored. ",
+          "markup": {
+            "boxes": [
+              {
+                "x": 0.1,
+                "y": 0.2,
+                "w": 0.3,
+                "h": 0.4
+              }
+            ],
+            "arrows": [
+              {
+                "x1": 0.5,
+                "y1": 0.5,
+                "x2": 0.8,
+                "y2": 0.2
+              }
+            ]
+          },
+          "anchor": {
+            "part": "CodingAgents › card.num",
+            "box": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "styles": {
+              "fontSize": "14px",
+              "color": "rgb(1, 2, 3)"
+            },
+            "src": "src/widgets/coding-agents/view.tsx:12"
+          }
+        }
+      },
+      "after": {
+        "A": {
+          "1x1": "Open.",
+          "2x1": {
+            "text": "Anchored.",
+            "anchor": {
+              "part": "CodingAgents › card.num",
+              "box": [
+                0.1,
+                0.2,
+                0.3,
+                0.4
+              ],
+              "styles": {
+                "fontSize": "14px",
+                "color": "rgb(1, 2, 3)"
+              },
+              "src": "src/widgets/coding-agents/view.tsx:12"
+            },
+            "markup": {
+              "boxes": [
+                {
+                  "x": 0.1,
+                  "y": 0.2,
+                  "w": 0.3,
+                  "h": 0.4
+                }
+              ],
+              "arrows": [
+                {
+                  "x1": 0.5,
+                  "y1": 0.5,
+                  "x2": 0.8,
+                  "y2": 0.2
+                }
+              ]
+            },
+            "images": [
+              "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "before": {
+              "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "native"
+            }
+          }
+        }
+      }
+    },
+    {
+      "file": {
+        "A": {
+          "1x1": "Open."
+        }
+      },
+      "edit": {
+        "module": "A",
+        "key": "1x1",
+        "note": {
+          "text": "Done.",
+          "status": "fixed",
+          "at": "Free 1920x550 · 360x228 px",
+          "markup": {
+            "boxes": [
+              {
+                "x": 0.1,
+                "y": 0.2,
+                "w": 0.3,
+                "h": 0.4
+              }
+            ],
+            "arrows": [
+              {
+                "x1": 0.5,
+                "y1": 0.5,
+                "x2": 0.8,
+                "y2": 0.2
+              }
+            ]
+          },
+          "before": {
+            "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "path": "native"
+          }
+        }
+      },
+      "after": {
+        "A": {
+          "1x1": {
+            "text": "Done.",
+            "status": "fixed",
+            "at": "Free 1920x550 · 360x228 px",
+            "markup": {
+              "boxes": [
+                {
+                  "x": 0.1,
+                  "y": 0.2,
+                  "w": 0.3,
+                  "h": 0.4
+                }
+              ],
+              "arrows": [
+                {
+                  "x1": 0.5,
+                  "y1": 0.5,
+                  "x2": 0.8,
+                  "y2": 0.2
+                }
+              ]
+            },
+            "before": {
+              "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "native"
+            }
+          }
+        }
+      }
+    },
+    {
+      "file": {
+        "A": {
+          "1x1": {
+            "text": "Had.",
+            "anchor": {
+              "part": "CodingAgents › card.num",
+              "box": [
+                0.1,
+                0.2,
+                0.3,
+                0.4
+              ],
+              "styles": {
+                "fontSize": "14px",
+                "color": "rgb(1, 2, 3)"
+              },
+              "src": "src/widgets/coding-agents/view.tsx:12"
+            },
+            "images": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
+          }
+        }
+      },
+      "edit": {
+        "module": "A",
+        "key": "1x1",
+        "note": "Plain now."
+      },
+      "after": {
+        "A": {
+          "1x1": "Plain now."
+        }
+      }
+    },
+    {
+      "file": {
+        "A": {
+          "1x1": {
+            "text": "Had.",
+            "anchor": {
+              "part": "CodingAgents › card.num",
+              "box": [
+                0.1,
+                0.2,
+                0.3,
+                0.4
+              ],
+              "styles": {
+                "fontSize": "14px",
+                "color": "rgb(1, 2, 3)"
+              },
+              "src": "src/widgets/coding-agents/view.tsx:12"
+            }
+          },
+          "2x1": {
+            "text": "Done.",
+            "status": "fixed",
+            "images": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
+          }
+        }
+      },
+      "edit": {
+        "clear": "fixed"
+      },
+      "after": {
+        "A": {
+          "1x1": {
+            "text": "Had.",
+            "anchor": {
+              "part": "CodingAgents › card.num",
+              "box": [
+                0.1,
+                0.2,
+                0.3,
+                0.4
+              ],
+              "styles": {
+                "fontSize": "14px",
+                "color": "rgb(1, 2, 3)"
+              },
+              "src": "src/widgets/coding-agents/view.tsx:12"
+            }
+          }
         }
       }
     },

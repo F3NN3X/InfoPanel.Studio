@@ -24,6 +24,8 @@ export interface NoteHandlers {
   loading: boolean;
   /** The note being edited, and its composer, drawn in its card. */
   editing?: { id: string; composer: ReactNode };
+  /** What a note holds besides its text (its anchor, markup and pictures), drawn under its card's button; unset or none: nothing. */
+  detail?: (f: Finding) => ReactNode;
   onEdit: (f: Finding) => void;
   onToggle: (f: Finding) => void;
   onDelete: (f: Finding) => void;
@@ -138,6 +140,7 @@ export function Findings({ scope, findings, labels, selected, onSelect, notes, g
               {f.evidence && f.kind !== "note" && <span className="break-all font-ui-mono text-nano text-ui-3">{f.evidence}</span>}
               {f.at && <span className="font-ui-mono text-nano text-ui-3">seen at {f.at}</span>}
             </button>
+            {f.kind === "note" && notes.detail?.(f)}
             {f.kind === "note" && <NoteActions fixed={f.status === "fixed"} readOnly={notes.readOnly} disabled={notes.loading} onEdit={() => notes.onEdit(f)} onToggle={() => notes.onToggle(f)} onDelete={() => notes.onDelete(f)} />}
             {f.kind === "note" && f.status !== "fixed" && (() => {
               const on = notes.proposal(f);

@@ -2,6 +2,7 @@
  * Picking an element in a frame (4.1): which part is under the pointer, what to call it, and where the arrow keys go from it. Pure DOM
  * reads, so the layer, the inspector and the specs share them. A part is an element with `data-part`; a frame's box is `[data-qa2-box]`.
  */
+import type { NoteAnchor } from "@/qa/engine/notes-file";
 import { ownsKeys } from "./keys";
 
 const BOX = "[data-qa2-box]";
@@ -92,20 +93,54 @@ export function stylesOf(el: Element): PickedStyles {
   };
 }
 
-/** The Look token a computed colour resolves to, if it is one of `tokens` (read as the box resolves each custom property); else none. */
-export function tokenOf(color: string, box: Element, tokens: readonly string[]): string | undefined {
+/** The text colours a Look sets as tokens (`--foreground` and the rest, HSL triplets), by the name the panels give them. */
+const TOKEN_NAMES: readonly { id: string; name: string }[] = [
+  { id: "foreground", name: "Text" },
+  { id: "muted-foreground", name: "Muted text" },
+  { id: "primary", name: "Accent" },
+  { id: "destructive", name: "Danger" },
+];
+
+/** The colour tokens the Look worn at `el` sets, read as `el` resolves them (a Look's pack or screen level may set them on a card, not the page). */
+export const lookTokens = (el: Element): { id: string; name: string }[] => TOKEN_NAMES.filter((t) => getComputedStyle(el).getPropertyValue(`--${t.id}`).trim() !== "");
+
+/** A token as a CSS colour. */
+export const tokenColour = (id: string): string => `hsl(var(--${id}))`;
+
+/** The Look token (its id) a computed colour resolves to, among those the Look sets at `el`; else none. */
+export function tokenOf(color: string, el: Element): string | undefined {
   const probe = document.createElement("span");
   probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none";
-  box.appendChild(probe);
+  el.appendChild(probe);
   try {
-    return tokens.find((id) => {
+    return lookTokens(el).find((t) => {
       probe.style.color = "";
-      probe.style.color = `var(--${id})`;
+      probe.style.color = tokenColour(t.id);
       return getComputedStyle(probe).color === color;
-    });
+    })?.id;
   } finally {
     probe.remove();
   }
+}
+
+/** The source location (`<file>:<line>`) the dev-only transform stamped on the element or the nearest one above it inside the frame's box; none in a build. */
+export function sourceOf(el: Element, box: Element): string | undefined {
+  for (let at: Element | null = el; at && at !== box.parentElement; at = at.parentElement) {
+    const src = at.getAttribute("data-src");
+    if (src) return src;
+  }
+  return undefined;
+}
+
+/** A picked element as a note's anchor (4.1): its part's name, its box as fractions of the frame, the styles the inspector lists (the colour's token too) and its source. */
+export function anchorOf(el: Element, box: Element): NoteAnchor {
+  const [x, y, w, h] = rectIn(el, box);
+  const b = box.getBoundingClientRect();
+  const fraction = (n: number, of: number) => (of > 0 ? Math.round((n / of) * 10000) / 10000 : 0);
+  const st = stylesOf(el);
+  const token = tokenOf(st.color, el);
+  const src = sourceOf(el, box);
+  return { part: partName(el, box).name, box: [fraction(x, b.width), fraction(y, b.height), fraction(w, b.width), fraction(h, b.height)], styles: { ...st, ...(token ? { colorToken: token } : {}) }, ...(src ? { src } : {}) };
 }
 
 /** Whether a key lands in something with keys of its own: a field, a dialog or a menu. Pick mode leaves those keys to it. */
