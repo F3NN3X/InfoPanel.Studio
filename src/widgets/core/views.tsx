@@ -6,6 +6,7 @@ import { labelStyle } from "@/components/widget-style";
 import { MotionText } from "@/looks/motion-render";
 import { clamp, fmt } from "./data";
 import { fitRows, lowStrip, tileHero } from "./layout";
+import { PriorityRow } from "./PriorityRow";
 import { mix } from "./tokens";
 import { useSkin, TONES, numGlowStyle } from "./theme";
 import { Icon, Bar, Ring, Spark, Img, Unit, RING_TEXT, isWordUnit, EmptyBox } from "./primitives";
@@ -202,18 +203,30 @@ export function CompactView({ c, shape, w, h, icon }: { c: Compact; shape: Shape
         <span className="text-sm text-[color:var(--w-fg)]">{c.idle}</span>
       </EmptyBox>
     );
-  // a one-row strip too narrow for a text value (a track, a title) beside its label drops the label and the bar: the value is what it is for
-  const besideLabel = w - 32 - (c.img ? h + 8 : 0) - (typeof c.label === "string" ? c.label.length * 7.6 + 24 : 0);
-  const textOnly = textVal && lowStrip(h) && besideLabel < Math.min(64, String(val ?? "").length * 8);
   if (shape === "strip")
     return (
       <div ref={stack} className="flex h-full min-w-0 items-center gap-4">
         {c.img ? <Img src={c.img} icon={c.icon ?? icon} className="aspect-square h-full max-h-20 shrink-0 rounded-lg" /> : null}
         {lowStrip(h) ? (
           // one short row: the label beside the value, and no sub line (it has no room under them)
-          <div className={`flex min-w-0 items-center gap-3 ${textVal || c.img ? "flex-1" : ""}`} title={textOnly && typeof c.label === "string" ? `${c.label}: ${val ?? ""}` : undefined}>
-            {!textOnly && label}
-            {textVal ? <div className="min-w-0 flex-1">{value("truncate text-base")}</div> : <div className="shrink-0">{value("", 22, w * 0.3)}</div>}
+          <div className={`flex min-w-0 items-center gap-3 ${textVal || c.img ? "flex-1" : ""}`}>
+            {textVal ? (
+              // a text value (a track, a title) is what the row is for: it stays and truncates; the label and the bar go first when it has no room beside them
+              <PriorityRow
+                className="min-w-0 flex-1"
+                gap={12}
+                items={[
+                  { key: "label", label: typeof c.label === "string" ? c.label : "label", priority: 1, node: label },
+                  { key: "value", label: String(val ?? ""), priority: 3, alert: true, node: <div className="min-w-0">{value("truncate text-base")}</div> },
+                  ...(!c.viz && Number.isFinite(c.pct) ? [{ key: "bar", label: `${c.pct}%`, priority: 0, node: <Bar value={c.pct!} className="h-1 w-12 shrink-0" /> }] : []),
+                ]}
+              />
+            ) : (
+              <>
+                {label}
+                <div className="shrink-0">{value("", 22, w * 0.3)}</div>
+              </>
+            )}
             {caption}
           </div>
         ) : (
@@ -231,7 +244,7 @@ export function CompactView({ c, shape, w, h, icon }: { c: Compact; shape: Shape
           </div>
         )}
         {kind === "ring" && <Ring value={c.pct!} t={c.t} color={c.color} className="h-[78%] shrink-0" />}
-        {c.viz ? <div className="min-w-0 flex-1">{c.viz("h-[56%] max-h-14")}</div> : textVal && !textOnly && Number.isFinite(c.pct) && <Bar value={c.pct!} className="h-1 w-1/4 shrink-0" />}
+        {c.viz ? <div className="min-w-0 flex-1">{c.viz("h-[56%] max-h-14")}</div> : textVal && !lowStrip(h) && Number.isFinite(c.pct) && <Bar value={c.pct!} className="h-1 w-1/4 shrink-0" />}
       </div>
     );
   if (shape === "column")

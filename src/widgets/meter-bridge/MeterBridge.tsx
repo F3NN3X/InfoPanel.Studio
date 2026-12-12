@@ -3,6 +3,7 @@ import { useFastSensors } from "@/hooks/useSensors";
 import { AUDIO } from "../shared/audio-device";
 import type { ModuleSettings } from "@/modules/types";
 import { lowStrip, useFitRows, Widget, shell, fmt, Dot, Icon, LedLadder, HoldMark, scaleX, scaleY, slideX, STATE, STATUS_INK, meterColour, useMeterBallistics, type BallisticsPreset, type ShellProps } from "../kit";
+import { PriorityRow } from "../core/PriorityRow";
 import { packMarks } from "../core/t3-tokens";
 import { audioIdsIn, defaultInputId, defaultOutputId, pickedIds, readDevice, type FlowFilter } from "../shared/audio-data";
 import { meta } from "./meta";
@@ -170,8 +171,21 @@ export default function MeterBridge(p: MeterBridgeProps) {
                   </div>
                   {details && (
                     <div className="flex flex-col text-right font-mono text-micro leading-tight tabular-nums text-[color:var(--w-muted)]">
-                      <span>{fmtDb(c.l)}</span>
-                      {w > 300 && !short && <span>{fmtDb(c.r)}</span>}
+                      {short ? (
+                        <PriorityRow
+                          className="justify-end"
+                          gap={4}
+                          items={[
+                            { key: "l", label: `L ${fmtDb(c.l)}`, priority: 2, node: <span>{fmtDb(c.l)}</span> },
+                            { key: "r", label: `R ${fmtDb(c.r)}`, priority: 1, node: <span>{fmtDb(c.r)}</span> },
+                          ]}
+                        />
+                      ) : (
+                        <>
+                          <span>{fmtDb(c.l)}</span>
+                          {w > 300 && <span>{fmtDb(c.r)}</span>}
+                        </>
+                      )}
                     </div>
                   )}
                 </li>

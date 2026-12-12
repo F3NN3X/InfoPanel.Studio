@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { PriorityRow } from "../core/PriorityRow";
 import { Widget, lowStrip, shell, Bar, TickBar, Num, fmt, roomy, TONES, tone, type ShellProps, type Tone } from "../kit";
 import { DEFAULT_BOTTLENECK, VERDICT_LABEL, classify, holdVerdict, logVerdict, reasonFor, verdictRuns, vramPct, type BottleneckInput, type HoldState, type Verdict, type VerdictAt } from "../core/bottleneck";
 import { useOnData } from "../core/history";
@@ -76,11 +77,12 @@ export default function BottleneckLens(p: BottleneckLensProps) {
         // a log holding one fresh verdict has no width to draw yet: that reads as empty
         const runs = verdictRuns(log.current, now, HISTORY_MS);
         const drawn = runs.some((r) => r.to - r.from >= 0.005);
+        // the throttle verdict stays longest, then the frame rate, then the GPU temperature
         const stats = [
-          Number.isFinite(input.fps) && input.fps > 0 ? `${fmt(input.fps, 0)} fps` : null,
-          Number.isFinite(input.gpuTemp) ? `${fmt(input.gpuTemp, 0)} °C GPU` : null,
-          !idle ? (thermalThrottle ? "Thermal throttle" : powerThrottle ? "Power throttle" : "No throttle") : null,
-        ].filter((x): x is string => !!x);
+          { text: Number.isFinite(input.fps) && input.fps > 0 ? `${fmt(input.fps, 0)} fps` : null, priority: 2 },
+          { text: Number.isFinite(input.gpuTemp) ? `${fmt(input.gpuTemp, 0)} °C GPU` : null, priority: 1 },
+          { text: !idle ? (thermalThrottle ? "Thermal throttle" : powerThrottle ? "Power throttle" : "No throttle") : null, priority: 3 },
+        ].flatMap((s) => (s.text ? [{ key: s.text, label: s.text, priority: s.priority, node: <span>{s.text}</span> }] : []));
         return (
           <div className={`flex h-full min-w-0 flex-col gap-1.5 ${room ? "justify-start" : "justify-center"}`}>
             {/* a wide strip, or one short grid row (a 42 px row), keeps the verdict and the reason on one line */}
@@ -124,11 +126,7 @@ export default function BottleneckLens(p: BottleneckLensProps) {
               </div>
             )}
             {room && stats.length > 0 && (
-              <div className="mt-auto flex justify-between gap-3 border-t border-[color:var(--w-track)] pt-3 text-xs text-[color:var(--w-muted)]">
-                {stats.map((x) => (
-                  <span key={x} className="truncate">{x}</span>
-                ))}
-              </div>
+              <PriorityRow className="mt-auto border-t border-[color:var(--w-track)] pt-3 text-xs text-[color:var(--w-muted)]" gap={12} items={stats} />
             )}
           </div>
         );

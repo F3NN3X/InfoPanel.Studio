@@ -166,17 +166,20 @@ describe("views", () => {
     expect(inCtx(h(CompactView, { c: { ...compact, img: "/a.png" }, shape: "tile", w: 150, h: 150 }))).toContain("/a.png");
   });
 
-  it("sets a one-row strip's label beside its value, without the sub line, and drops the label where a text value needs the room", () => {
+  it("sets a one-row strip's label beside its value, without the sub line, with a text value in a priority row", () => {
     const low = inCtx(h(CompactView, { c: { ...compact, kind: "value" }, shape: "strip", w: 315, h: 42 }));
     expect(low).toContain("CPU");
     expect(low).not.toContain("flex-col gap-1.5");
     expect(low).not.toContain("8 cores");
     expect(inCtx(h(CompactView, { c: { ...compact, kind: "value" }, shape: "strip", w: 315, h: 87 }))).toContain("8 cores");
     const track = { label: "Spotify", value: "Sample Track", kind: "text" as const, pct: 40, img: "/a.png" };
-    const narrow = inCtx(h(CompactView, { c: track, shape: "strip", w: 156, h: 42 }));
-    expect(narrow).not.toContain('data-part="label"');
-    expect(narrow).toContain('title="Spotify: Sample Track"');
-    expect(inCtx(h(CompactView, { c: track, shape: "strip", w: 475, h: 42 }))).toContain('data-part="label"');
+    // the text value sits in a priority row (the label and the bar go first, measured on the client); a static render has no widths, so it keeps them all
+    for (const w of [156, 475]) {
+      const row = inCtx(h(CompactView, { c: track, shape: "strip", w, h: 42 }));
+      expect(row, `${w}`).toContain('data-part="label"');
+      expect(row, `${w}`).toContain("Sample Track");
+      expect(row, `${w}`).toContain("data-qa-measure");
+    }
   });
 
   it("draws a card 56 px and taller as before: the word unit on its own line under the value, the sub line, no row title", () => {

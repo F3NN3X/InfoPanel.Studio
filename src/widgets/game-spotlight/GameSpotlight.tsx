@@ -6,6 +6,7 @@ import type { VizStyle } from "../core/viz/types";
 import { fpsReader } from "../shared/fps-data";
 import { widgetImage } from "../shared/data-adapter";
 import { steamGet, steamKey, steamOf } from "../shared/steam-data";
+import { PriorityRow } from "../core/PriorityRow";
 import { CompositeView } from "./GameSpotlightComposite";
 import { meta } from "./meta";
 
@@ -159,25 +160,54 @@ export default function GameSpotlight(p: GameSpotlightProps) {
                 </span>
                 <Logo src={logo} name={game} size={low ? "text-base" : "text-xl"} className={low ? "max-h-7 min-w-0 max-w-full truncate" : "max-h-9 max-w-full"} />
               </div>
-              <div className="relative flex shrink-0 items-center gap-2">
-                {w > 520 && fps > 0 && (
-                  <GlassPill>
-                    <Icon name="speed" className="text-sm" />
-                    {fmt(fps)} fps
-                  </GlassPill>
-                )}
-                <GlassPill>
-                  <Icon name="timer" className="text-sm" />
-                  {sessOf("current-session-time")}
-                </GlassPill>
-                {w > 420 && Number.isFinite(ach) && (
-                  <div className="h-9 w-9">
-                    <Ring value={ach} className="h-full w-full">
-                      <span className="text-micro font-semibold">{fmt(ach)}</span>
-                    </Ring>
-                  </div>
-                )}
-              </div>
+              <PriorityRow
+                className="relative basis-2/5 justify-end"
+                gap={8}
+                items={[
+                  {
+                    key: "session",
+                    label: `${sessOf("current-session-time")} session`,
+                    priority: 3,
+                    node: (
+                      <GlassPill>
+                        <Icon name="timer" className="text-sm" />
+                        {sessOf("current-session-time")}
+                      </GlassPill>
+                    ),
+                  },
+                  ...(fps > 0
+                    ? [
+                        {
+                          key: "fps",
+                          label: `${fmt(fps)} fps`,
+                          priority: 2,
+                          node: (
+                            <GlassPill>
+                              <Icon name="speed" className="text-sm" />
+                              {fmt(fps)} fps
+                            </GlassPill>
+                          ),
+                        },
+                      ]
+                    : []),
+                  ...(Number.isFinite(ach)
+                    ? [
+                        {
+                          key: "ach",
+                          label: `${fmt(ach)} % achievements`,
+                          priority: 1,
+                          node: (
+                            <div className="h-9 w-9">
+                              <Ring value={ach} className="h-full w-full">
+                                <span className="text-micro font-semibold">{fmt(ach)}</span>
+                              </Ring>
+                            </div>
+                          ),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
             </div>
           );
         if (lay === "poster" || lay === "poster-tall") {
