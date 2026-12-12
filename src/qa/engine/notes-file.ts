@@ -11,7 +11,31 @@ export const NOTE_STATUSES: readonly NoteStatus[] = ["open", "fixed"];
  * A note: its text, or its text, a status and where it was seen (`at`: a screen's zone, see `zoneAt` in claude.ts). An open note with
  * no `at` is written as its text alone, so today's file needs no migration.
  */
-export type Note = string | { text: string; status?: NoteStatus; at?: string } | AcceptedNote;
+export type Note = string | ({ text: string; status?: NoteStatus; at?: string } & NoteExtras) | AcceptedNote;
+/** The element a note is about, as the picker (4.1) read it: its part's name, its box in the frame (fractions of it), the computed styles the inspector lists and, under `npm run dev`, its source. */
+export interface NoteAnchor {
+  part: string;
+  box: [number, number, number, number];
+  styles: Record<string, string>;
+  /** `<repo-relative file>:<line>`, stamped by the dev-only transform (src/qa/data/src-dev.ts). */
+  src?: string;
+}
+/** Markup on the note's frame (4.2): boxes and arrows as fractions of the frame, so they redraw at any zoom. */
+export interface NoteMarkup {
+  boxes?: { x: number; y: number; w: number; h: number }[];
+  arrows?: { x1: number; y1: number; x2: number; y2: number }[];
+}
+/** What V3 adds to a note, in one block (V5's `tweak` goes beside it): where it points, what was drawn on the frame, the pictures it holds. All optional: an older note has none. */
+export interface NoteExtras {
+  anchor?: NoteAnchor;
+  markup?: NoteMarkup;
+  /** Reference images (4.4), by the image store's name (a SHA-256), at most `NOTE_IMAGES_MAX`. */
+  images?: string[];
+  /** The frame with the markup drawn on it, as captured when the note was saved (`path`: how). Markup without it: no image was taken. */
+  before?: { hash: string; path: string };
+}
+/** The note's extras, in the order the file writes them. */
+export const NOTE_EXTRA_KEYS = ["anchor", "markup", "images", "before"] as const;
 /** The finding an accepted entry stands for: enough to tell where it was (`frameKey`) and whether it has changed (kind, edge(s), amount). */
 export interface AcceptedFinding {
   kind: string;
@@ -51,6 +75,11 @@ export const FINDING_EDGES_MAX = 4;
 export const AT_MAX = 300;
 export const WIDGET_ID_MAX = 64;
 export const NOTES_MAX_BYTES = 1024 * 1024;
+/** Most reference images a note holds (the image store's `REFERENCES_MAX`), shapes in its markup, styles in its anchor, and longest anchor text. */
+export const NOTE_IMAGES_MAX = 4;
+export const MARKUP_SHAPES_MAX = 4;
+export const ANCHOR_STYLES_MAX = 12;
+export const ANCHOR_STR_MAX = 300;
 
 /**
  * A frame a note can name: a span, a view or the widget. Layouts take no notes; a surface is filed as a view (`view:surface-<id>`).
@@ -68,15 +97,25 @@ export const noteStatus = (n: Note): NoteStatus => (typeof n === "string" || n.s
 
 export const noteAt = (n: Note): string | undefined => (typeof n === "string" ? undefined : n.at);
 
+/** What V3 added to a note (none for a text or an accepted entry), in the file's order. */
+export function noteExtras(n: Note): NoteExtras {
+  if (typeof n === "string" || n.status === "accepted") return {};
+  const o = n as NoteExtras;
+  return Object.fromEntries(NOTE_EXTRA_KEYS.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
+}
+
 /** What an edit stores at `key`: a note as `noteOf` writes it, an accepted entry as `{ text, status, finding, at? }`. Text trimmed. */
 export function noteFor(key: string, note: Note): Note {
   const text = noteText(note).trim();
   if (isAcceptKey(key) && typeof note !== "string" && "finding" in note) return { text, status: "accepted", finding: note.finding, ...(note.at ? { at: note.at } : {}) };
-  return noteOf(text, noteStatus(note), noteAt(note));
+  return noteOf(text, noteStatus(note), noteAt(note), noteExtras(note));
 }
 
-/** A note as the file writes it: an open note is its text alone, a fixed one `{ text, status }`, and `at` makes either the object form. */
-export const noteOf = (text: string, status: NoteStatus, at?: string): Note => (at ? { text, ...(status === "fixed" ? { status } : {}), at } : status === "fixed" ? { text, status } : text);
+/** A note as the file writes it: an open note is its text alone, a fixed one `{ text, status }`, and `at` or any `extras` make either the object form. */
+export function noteOf(text: string, status: NoteStatus, at?: string, extras: NoteExtras = {}): Note {
+  const ordered = Object.fromEntries(NOTE_EXTRA_KEYS.filter((k) => extras[k] !== undefined).map((k) => [k, extras[k]]));
+  return at || Object.keys(ordered).length ? { text, ...(status === "fixed" ? { status } : {}), ...(at ? { at } : {}), ...ordered } : status === "fixed" ? { text, status } : text;
+}
 
 /**
  * An edit to the file: one note set (`note`, whose `at` is written as given: an edit from a gallery frame carries none) or removed
@@ -109,6 +148,38 @@ function findingProblem(f: unknown): string | undefined {
   return undefined;
 }
 
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const isNumber = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+const IMAGE_NAME = /^[0-9a-f]{64}$/;
+
+/** Whether `o` has only keys of `known`. */
+const only = (o: Record<string, unknown>, known: readonly string[]) => Object.keys(o).every((k) => known.includes(k));
+
+function anchorOk(a: unknown): boolean {
+  if (!isObject(a) || !only(a, ["part", "box", "styles", "src"])) return false;
+  if (typeof a.part !== "string" || !a.part || a.part.length > ANCHOR_STR_MAX) return false;
+  if (!Array.isArray(a.box) || a.box.length !== 4 || !a.box.every(isNumber)) return false;
+  if (!isObject(a.styles) || Object.keys(a.styles).length > ANCHOR_STYLES_MAX) return false;
+  if (Object.entries(a.styles).some(([k, v]) => k.length > ANCHOR_STR_MAX || typeof v !== "string" || v.length > ANCHOR_STR_MAX)) return false;
+  return a.src === undefined || (typeof a.src === "string" && a.src.length <= ANCHOR_STR_MAX);
+}
+
+function markupOk(m: unknown): boolean {
+  if (!isObject(m) || !only(m, ["boxes", "arrows"])) return false;
+  const shapes = (list: unknown, keys: readonly string[]) => list === undefined || (Array.isArray(list) && list.length <= MARKUP_SHAPES_MAX && list.every((s) => isObject(s) && Object.keys(s).length === keys.length && keys.every((k) => isNumber(s[k]))));
+  return shapes(m.boxes, ["x", "y", "w", "h"]) && shapes(m.arrows, ["x1", "y1", "x2", "y2"]);
+}
+
+/** What is wrong with a note's V3 fields (`NoteExtras`); none: `undefined`. */
+function extrasProblem(o: Record<string, unknown>): string | undefined {
+  if (o.anchor !== undefined && !anchorOk(o.anchor)) return "anchor is not { part, box, styles, src? }";
+  if (o.markup !== undefined && !markupOk(o.markup)) return "markup is not boxes and arrows as fractions of the frame";
+  if (o.images !== undefined && !(Array.isArray(o.images) && o.images.length <= NOTE_IMAGES_MAX && o.images.every((h) => typeof h === "string" && IMAGE_NAME.test(h)))) return `images is not up to ${NOTE_IMAGES_MAX} image names`;
+  const b = o.before;
+  if (b !== undefined && !(isObject(b) && only(b, ["hash", "path"]) && typeof b.hash === "string" && IMAGE_NAME.test(b.hash) && typeof b.path === "string" && !!b.path && b.path.length <= ANCHOR_STR_MAX)) return "before is not { hash, path }";
+  return undefined;
+}
+
 /** What is wrong with one note, filed under `key`; none: `undefined`. An `accept:` key takes an accepted entry only, and only it does. */
 function noteProblem(n: unknown, key: string): string | undefined {
   const accept = isAcceptKey(key);
@@ -117,7 +188,7 @@ function noteProblem(n: unknown, key: string): string | undefined {
   if (value.length > NOTE_MAX) return `longer than ${NOTE_MAX} characters`;
   if (accept && typeof n === "string") return "an accepted finding is not a note";
   if (typeof n === "object") {
-    const extra = Object.keys(n as object).filter((k) => k !== "text" && k !== "status" && k !== "at" && !(accept && k === "finding"));
+    const extra = Object.keys(n as object).filter((k) => k !== "text" && k !== "status" && k !== "at" && !(accept ? k === "finding" : (NOTE_EXTRA_KEYS as readonly string[]).includes(k)));
     if (extra.length) return `unknown field ${extra.join(", ")}`;
     const status = (n as { status?: unknown }).status;
     if (accept && status !== "accepted") return "an accepted finding's status is accepted";
@@ -126,6 +197,7 @@ function noteProblem(n: unknown, key: string): string | undefined {
     if (at !== undefined && typeof at !== "string") return "at is not text";
     if (typeof at === "string" && at.length > AT_MAX) return `at longer than ${AT_MAX} characters`;
     if (accept) return findingProblem((n as { finding?: unknown }).finding);
+    return extrasProblem(n as Record<string, unknown>);
   }
   return undefined;
 }
@@ -209,10 +281,36 @@ export function noteWhere(s: SeenOn): string | undefined {
 /**
  * A note as written. From a frame (`seen`, the Note bar or `n` on a Screen, Free or Sizes frame) its `at` is that frame's (`noteWhere`:
  * Sizes has none); from a finding's card, or the widget with no frame, the `at` it had stays: a text edit never moves where it was seen.
+ * `extras` (the V3 fields) replace the note's own; unset, a note keeps what it had.
  */
-export function writtenNote(text: string, status: NoteStatus, was: Note | undefined, seen?: SeenOn): Note {
+export function writtenNote(text: string, status: NoteStatus, was: Note | undefined, seen?: SeenOn, extras?: NoteExtras): Note {
   const at = seen ? noteWhere(seen) : was && noteAt(was);
-  return { text, status, ...(at ? { at } : {}) };
+  // the V3 fields stay as they were unless the edit brings its own (`{}` clears them)
+  return { text, status, ...(at ? { at } : {}), ...(extras ?? (was ? noteExtras(was) : {})) };
+}
+
+/** Where an export carries its images (base64 by image name): not a widget id, so an older importer refuses the file instead of dropping them. */
+export const EXPORT_IMAGES_KEY = "$images";
+
+/** Every image the notes hold (reference images and before images), once each. */
+export function noteImageNames(file: Readonly<NotesFile>): string[] {
+  const names = Object.values(file).flatMap((byKey) => Object.values(byKey).flatMap((n) => [...(noteExtras(n).images ?? []), ...(noteExtras(n).before ? [noteExtras(n).before!.hash] : [])]));
+  return [...new Set(names)];
+}
+
+/** An export: the notes and, when they hold images, those images (`images`: base64 by name) under `EXPORT_IMAGES_KEY`. */
+export const exportFile = (file: Readonly<NotesFile>, images: Readonly<Record<string, string>>): Record<string, unknown> => (Object.keys(images).length ? { ...file, [EXPORT_IMAGES_KEY]: images } : { ...file });
+
+/**
+ * A file read for import, split into its notes and its images: only an image some note holds is taken, and one that is not base64 text
+ * by a valid name is a problem. A file with no images key is notes alone.
+ */
+export function splitExport(read: unknown): { notes: unknown; images: Record<string, string>; problem?: string } {
+  if (!isObject(read) || !Object.hasOwn(read, EXPORT_IMAGES_KEY)) return { notes: read, images: {} };
+  const { [EXPORT_IMAGES_KEY]: carried, ...notes } = read;
+  if (!isObject(carried) || Object.entries(carried).some(([name, data]) => !IMAGE_NAME.test(name) || typeof data !== "string")) return { notes, images: {}, problem: `${EXPORT_IMAGES_KEY} is not base64 text by image name` };
+  const held = new Set(notesProblems(notes).length ? [] : noteImageNames(notes as NotesFile));
+  return { notes, images: Object.fromEntries(Object.entries(carried).filter(([name]) => held.has(name))) as Record<string, string> };
 }
 
 /** What an import does: the edits that bring it in, and how many notes it adds, replaces (the imported text wins) and finds the same. */

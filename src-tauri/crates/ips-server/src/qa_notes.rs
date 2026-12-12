@@ -43,6 +43,14 @@ pub const NOTES_MAX_BYTES: usize = 1024 * 1024;
 /// Longest string in an accepted finding, and most edges it names (notes-file.ts's `FINDING_STR_MAX`, `FINDING_EDGES_MAX`).
 pub const FINDING_STR_MAX: usize = 300;
 pub const FINDING_EDGES_MAX: usize = 4;
+/// The fields V3 adds to a note (anchor, markup, reference images, the before image), in the order the file writes them
+/// (notes-file.ts `NOTE_EXTRA_KEYS`).
+pub const NOTE_EXTRA_KEYS: [&str; 4] = ["anchor", "markup", "images", "before"];
+/// Most reference images a note holds, shapes in its markup, styles in its anchor, and longest anchor text.
+pub const NOTE_IMAGES_MAX: usize = 4;
+pub const MARKUP_SHAPES_MAX: usize = 4;
+pub const ANCHOR_STYLES_MAX: usize = 12;
+pub const ANCHOR_STR_MAX: usize = 300;
 const STATUSES: [&str; 2] = ["open", "fixed"];
 /// The Vite dev server's port (vite.config.ts `server.port`): its page reaches this server through Vite's `/api` proxy, so its
 /// `Origin` is the one other this server takes, in a debug build only: a release build is no one's dev setup, and 5173 is the port
@@ -154,6 +162,79 @@ fn finding_problem(f: Option<&Value>) -> Option<String> {
     None
 }
 
+/// Whether `v` is text of at most `max` characters (UTF-16 units, as the page counts them).
+fn text_within(v: Option<&Value>, max: usize) -> bool {
+    v.and_then(Value::as_str).is_some_and(|s| s.encode_utf16().count() <= max)
+}
+
+/// Whether `v` is an image's name: 64 lowercase hex digits.
+fn is_image_name(v: &Value) -> bool {
+    v.as_str().is_some_and(crate::qa_images::is_hash)
+}
+
+fn is_finite(v: Option<&Value>) -> bool {
+    v.is_some_and(|n| n.as_f64().is_some_and(f64::is_finite))
+}
+
+fn anchor_ok(a: &Value) -> bool {
+    let Some(o) = a.as_object() else { return false };
+    if json::keys(o).into_iter().any(|k| !matches!(k.as_str(), "part" | "box" | "styles" | "src")) {
+        return false;
+    }
+    if !text_within(o.get("part"), ANCHOR_STR_MAX) || o["part"].as_str().is_some_and(str::is_empty) {
+        return false;
+    }
+    if !o.get("box").and_then(Value::as_array).is_some_and(|b| b.len() == 4 && b.iter().all(|n| is_finite(Some(n)))) {
+        return false;
+    }
+    let Some(styles) = o.get("styles").and_then(Value::as_object) else { return false };
+    if styles.len() > ANCHOR_STYLES_MAX || styles.iter().any(|(k, v)| k.encode_utf16().count() > ANCHOR_STR_MAX || !text_within(Some(v), ANCHOR_STR_MAX)) {
+        return false;
+    }
+    o.get("src").is_none_or(|s| text_within(Some(s), ANCHOR_STR_MAX))
+}
+
+fn markup_ok(m: &Value) -> bool {
+    let Some(o) = m.as_object() else { return false };
+    if json::keys(o).into_iter().any(|k| !matches!(k.as_str(), "boxes" | "arrows")) {
+        return false;
+    }
+    let shapes = |list: Option<&Value>, keys: &[&str]| {
+        list.is_none_or(|l| {
+            l.as_array().is_some_and(|l| {
+                l.len() <= MARKUP_SHAPES_MAX
+                    && l.iter().all(|s| s.as_object().is_some_and(|s| s.len() == keys.len() && keys.iter().all(|k| is_finite(s.get(*k)))))
+            })
+        })
+    };
+    shapes(o.get("boxes"), &["x", "y", "w", "h"]) && shapes(o.get("arrows"), &["x1", "y1", "x2", "y2"])
+}
+
+/// What is wrong with a note's V3 fields; none: `None`.
+fn extras_problem(o: &Map<String, Value>) -> Option<String> {
+    if o.get("anchor").is_some_and(|a| !anchor_ok(a)) {
+        return Some("anchor is not { part, box, styles, src? }".into());
+    }
+    if o.get("markup").is_some_and(|m| !markup_ok(m)) {
+        return Some("markup is not boxes and arrows as fractions of the frame".into());
+    }
+    if o.get("images").is_some_and(|i| !i.as_array().is_some_and(|i| i.len() <= NOTE_IMAGES_MAX && i.iter().all(is_image_name))) {
+        return Some(format!("images is not up to {NOTE_IMAGES_MAX} image names"));
+    }
+    let before_ok = |b: &Value| {
+        b.as_object().is_some_and(|b| {
+            json::keys(b).into_iter().all(|k| matches!(k.as_str(), "hash" | "path"))
+                && b.get("hash").is_some_and(is_image_name)
+                && text_within(b.get("path"), ANCHOR_STR_MAX)
+                && b["path"].as_str().is_some_and(|p| !p.is_empty())
+        })
+    };
+    if o.get("before").is_some_and(|b| !before_ok(b)) {
+        return Some("before is not { hash, path }".into());
+    }
+    None
+}
+
 /// What is wrong with one note, filed under `key`; none: `None`. An `accept:` key takes an accepted entry only, and only it does.
 fn note_problem(n: Option<&Value>, key: &str) -> Option<String> {
     let accept = is_accept_key(key);
@@ -173,7 +254,7 @@ fn note_problem(n: Option<&Value>, key: &str) -> Option<String> {
         let extra: Vec<&str> = json::keys(o)
             .into_iter()
             .map(String::as_str)
-            .filter(|k| !matches!(*k, "text" | "status" | "at") && !(accept && *k == "finding"))
+            .filter(|k| !matches!(*k, "text" | "status" | "at") && !(if accept { *k == "finding" } else { NOTE_EXTRA_KEYS.contains(k) }))
             .collect();
         if !extra.is_empty() {
             return Some(format!("unknown field {}", extra.join(", ")));
@@ -192,6 +273,7 @@ fn note_problem(n: Option<&Value>, key: &str) -> Option<String> {
         if accept {
             return finding_problem(o.get("finding"));
         }
+        return extras_problem(o);
     }
     None
 }
@@ -257,11 +339,12 @@ fn is_fixed(n: &Value) -> bool {
     n.get("status").and_then(Value::as_str) == Some("fixed")
 }
 
-/// A note as the file writes it: an open note is its text alone, a fixed one `{ text, status }`, and `at` makes either the
-/// object form.
-fn note_of(text: &str, fixed: bool, at: Option<&str>) -> Value {
+/// A note as the file writes it: an open note is its text alone, a fixed one `{ text, status }`, and `at` or any of the V3 fields
+/// `extras` (the note they come from) carries make either the object form.
+fn note_of(text: &str, fixed: bool, at: Option<&str>, extras: &Value) -> Value {
     let at = at.filter(|a| !a.is_empty());
-    if at.is_none() && !fixed {
+    let extras: Vec<(&str, &Value)> = NOTE_EXTRA_KEYS.iter().filter_map(|k| extras.get(*k).map(|v| (*k, v))).collect();
+    if at.is_none() && !fixed && extras.is_empty() {
         return Value::String(text.into());
     }
     let mut o = Map::new();
@@ -271,6 +354,9 @@ fn note_of(text: &str, fixed: bool, at: Option<&str>) -> Value {
     }
     if let Some(at) = at {
         o.insert("at".into(), at.into());
+    }
+    for (k, v) in extras {
+        o.insert(k.into(), v.clone());
     }
     Value::Object(o)
 }
@@ -313,7 +399,7 @@ pub fn apply_edit(file: &Map<String, Value>, edit: &Value) -> Map<String, Value>
             let at = n.get("at").and_then(Value::as_str);
             let note = match n.get("finding") {
                 Some(finding) if is_accept_key(key) => accepted_note_of(js::trim(text), finding, at),
-                _ => note_of(js::trim(text), is_fixed(n), at),
+                _ => note_of(js::trim(text), is_fixed(n), at, n),
             };
             by_key.insert(key.into(), note);
         }
@@ -534,7 +620,7 @@ impl QaNotes {
             return Err((409, format!("notes: the note on {widget} {key} changed after Claude proposed it fixed; reject the proposal")));
         }
         let text = note.as_str().or_else(|| note.get("text").and_then(Value::as_str)).unwrap_or_default();
-        let edit = serde_json::json!({ "module": widget, "key": key, "note": note_of(text, true, note.get("at").and_then(Value::as_str)) });
+        let edit = serde_json::json!({ "module": widget, "key": key, "note": note_of(text, true, note.get("at").and_then(Value::as_str), note) });
         if let Some(problem) = edit_problem(&edit) {
             return Err((400, format!("notes: {problem}")));
         }
