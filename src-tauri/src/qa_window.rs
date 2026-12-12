@@ -131,6 +131,9 @@ impl ips_server::qa_channel::QaHost for Host {
         // built off the server's thread: building a webview waits on the event loop
         let app = self.0.clone();
         std::thread::spawn(move || {
+            // a window that exists but finds no page open is asleep: its page's stream dropped while it was suspended, and only a
+            // resume lets the page reconnect (build leaves an existing window as it is)
+            wake(&app);
             build(&app, "", false);
             OPENING.store(false, Ordering::SeqCst);
         });
