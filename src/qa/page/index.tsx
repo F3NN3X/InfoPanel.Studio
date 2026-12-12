@@ -317,21 +317,23 @@ function QaPageBody() {
     const was = noteIn(notesStore.get(), c.target.widget, c.target.key);
     return here ? anchorOf(here.el, here.box) : was ? noteExtras(was).anchor : undefined;
   };
+  // a picture of a frame is taken with the page's own marks (the markup layer, the pick outline) off it, drawn first
+  const whileCapturing = async <T,>(take: () => Promise<T>): Promise<T> => {
+    flushSync(() => setCapturing(true));
+    try {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      return await take();
+    } finally {
+      setCapturing(false);
+    }
+  };
   // the markup's picture (4.2): the frame as drawn, with the marks off the page, then with the markup on it
   const taking = (frameKey: string): Taking => ({
     size: () => {
       const r = frameBox(frameKey)?.getBoundingClientRect();
       return r && { w: r.width, h: r.height };
     },
-    capture: async (markup) => {
-      flushSync(() => setCapturing(true));
-      try {
-        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-        return await captureFrame(frameKey, { markup });
-      } finally {
-        setCapturing(false);
-      }
-    },
+    capture: (markup) => whileCapturing(() => captureFrame(frameKey, { markup })),
     keep: async (png) => (await putFitted(png)).hash,
   });
   const saveNote = async (c: { target: NoteTarget; card?: string }, text: string, held: Held) => {
@@ -353,7 +355,7 @@ function QaPageBody() {
   const saveTweak = async (frame: Frame, changes: typeof tweaks.changes) => {
     const target = frameTarget(frame, labels.get(frame.key) ?? frame.key);
     let boxes: HTMLElement[] = [];
-    const pictures = await takeTweakPictures(frame.key, () => void (boxes = tweaks.clear()));
+    const pictures = await whileCapturing(() => takeTweakPictures(frame.key, () => void (boxes = tweaks.clear())));
     recheck(boxes);
     setPicked(null);
     const seen = seenOn(frame, plan, layoutName);
