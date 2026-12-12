@@ -5,7 +5,7 @@
  */
 import type { Flag } from "./adoption";
 import type { Frame } from "./frames";
-import { noteAt, noteStatus, noteText, type NotesFile } from "./notes-file";
+import { isAcceptKey, noteAt, noteStatus, noteText, type NotesFile } from "./notes-file";
 import type { LookRead } from "./looks";
 import type { Edge, Issue } from "./probe";
 
@@ -159,7 +159,7 @@ export const noteKeyOf = (f: Pick<Frame, "span" | "surface">): string => (f.surf
 export function noteFindings(notes: Readonly<NotesFile>, frames: readonly Pick<Frame, "key" | "widget" | "span" | "surface">[]): Finding[] {
   return withIds(
     Object.entries(notes).flatMap(([widget, byKey]) =>
-      Object.entries(byKey).flatMap(([key, note]) => {
+      Object.entries(byKey).filter(([key]) => !isAcceptKey(key)).flatMap(([key, note]) => {
         const on = key === "*" ? [] : frames.filter((f) => f.widget === widget && noteKeyOf(f) === key).map((f) => f.key);
         const at = noteAt(note);
         return (on.length ? on : [`${widget}@${key}`]).map(

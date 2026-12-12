@@ -105,7 +105,7 @@ fn finding_problem(f: Option<&Value>) -> Option<String> {
     let extra: Vec<&str> = json::keys(o)
         .into_iter()
         .map(String::as_str)
-        .filter(|k| !matches!(*k, "kind" | "frameKey" | "evidence" | "edge" | "dx" | "dy"))
+        .filter(|k| !matches!(*k, "kind" | "frameKey" | "evidence" | "edges" | "dx" | "dy"))
         .collect();
     if !extra.is_empty() {
         return Some(format!("unknown finding field {}", extra.join(", ")));
@@ -123,13 +123,13 @@ fn finding_problem(f: Option<&Value>) -> Option<String> {
     if o.get("evidence").is_some_and(|e| !e.is_string()) {
         return Some("finding evidence is not text".into());
     }
-    if let Some(edge) = o.get("edge") {
+    if let Some(edge) = o.get("edges") {
         let ok = edge.as_array().is_some_and(|edges| {
             edges.len() <= FINDING_EDGES_MAX
                 && edges.iter().all(|e| e.as_str().is_some_and(|e| !e.is_empty() && e.encode_utf16().count() <= FINDING_STR_MAX))
         });
         if !ok {
-            return Some(format!("finding edge is not up to {FINDING_EDGES_MAX} edge names"));
+            return Some(format!("finding edges is not up to {FINDING_EDGES_MAX} edge names"));
         }
     }
     for k in ["dx", "dy"] {
@@ -729,7 +729,7 @@ mod tests {
         let key = "accept:overflow-1a2b3c4d";
         let accepted = serde_json::json!({
             "text": " Fine here. ", "status": "accepted", "at": "MyDefault 1920x550 p1 · 475x87 px",
-            "finding": { "kind": "overflow", "frameKey": "A@2x1", "edge": ["bottom"], "dx": 0, "dy": 9 }
+            "finding": { "kind": "overflow", "frameKey": "A@2x1", "edges": ["bottom"], "dx": 0, "dy": 9 }
         });
         notes.edit(&serde_json::json!({ "module": "A", "key": "2x1", "note": { "text": "Done.", "status": "fixed" } })).unwrap();
         let file = notes.edit(&serde_json::json!({ "module": "A", "key": key, "note": accepted })).unwrap();

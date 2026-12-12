@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { acceptedFor } from "@/qa/engine/accepted";
 import type { WidgetNotes } from "@/qa/engine/notes-file";
 
-const finding = { kind: "overflow", frameKey: "CodingAgents@2x1", evidence: "div.a", edge: ["bottom"], dx: 0, dy: 9 };
+const finding = { kind: "overflow", frameKey: "CodingAgents@2x1", evidence: "div.a", edges: ["bottom"], dx: 0, dy: 9 };
 const entry = { text: "", status: "accepted" as const, finding };
 const notes: WidgetNotes = { "1x1": "A note.", "accept:overflow-1a2b3c4d": entry };
-const same = { id: "overflow-1a2b3c4d", kind: "overflow", edge: ["bottom"], dx: 0, dy: 9 };
+const same = { id: "overflow-1a2b3c4d", kind: "overflow", edges: ["bottom"], dx: 0, dy: 9 };
 
 describe("acceptedFor", () => {
   it("returns the stored entry for the same kind, edge and amount", () => {
@@ -13,16 +13,16 @@ describe("acceptedFor", () => {
   });
 
   it("comes back undefined for a changed finding: another edge, another amount, another kind", () => {
-    expect(acceptedFor(notes, { ...same, edge: ["right"] })).toBeUndefined();
-    expect(acceptedFor(notes, { ...same, edge: ["bottom", "right"] })).toBeUndefined();
+    expect(acceptedFor(notes, { ...same, edges: ["right"] })).toBeUndefined();
+    expect(acceptedFor(notes, { ...same, edges: ["bottom", "right"] })).toBeUndefined();
     expect(acceptedFor(notes, { ...same, dy: 10 })).toBeUndefined();
     expect(acceptedFor(notes, { ...same, dx: undefined })).toBeUndefined();
     expect(acceptedFor(notes, { ...same, kind: "bleed" })).toBeUndefined();
   });
 
   it("ignores the order of edges, an unaccepted id, and anything that is not an accepted entry", () => {
-    const two: WidgetNotes = { "accept:overflow-1a2b3c4d": { ...entry, finding: { ...finding, edge: ["bottom", "right"] } } };
-    expect(acceptedFor(two, { ...same, edge: ["right", "bottom"] })).toBeDefined();
+    const two: WidgetNotes = { "accept:overflow-1a2b3c4d": { ...entry, finding: { ...finding, edges: ["bottom", "right"] } } };
+    expect(acceptedFor(two, { ...same, edges: ["right", "bottom"] })).toBeDefined();
     expect(acceptedFor(notes, { ...same, id: "overflow-00000000" })).toBeUndefined();
     expect(acceptedFor({ "accept:overflow-1a2b3c4d": "x" }, same)).toBeUndefined();
     expect(acceptedFor({}, same)).toBeUndefined();

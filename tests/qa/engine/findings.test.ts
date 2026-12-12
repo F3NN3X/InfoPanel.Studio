@@ -128,6 +128,13 @@ describe("qa engine findings: notes", () => {
     expect(noteFindings(notes, []).find((x) => x.evidence === "2x1")?.frameKey).toBe("CodingAgents@2x1");
   });
 
+  it("lists no finding for an accepted entry: it is not a note", () => {
+    const accepted: NotesFile = {
+      CodingAgents: { ...notes.CodingAgents, "accept:overflow-1a2b3c4d": { text: "", status: "accepted", finding: { kind: "overflow", frameKey: "CodingAgents@2x1" } } },
+    };
+    expect(noteFindings(accepted, frames)).toEqual(noteFindings(notes, frames));
+  });
+
   it("keeps a note's id when its text or status changes", () => {
     const edited: NotesFile = { CodingAgents: { ...notes.CodingAgents, "2x1": { text: "Reworded.", status: "fixed" } } };
     const id = (n: NotesFile) => noteFindings(n, frames).find((x) => x.frameKey === "CodingAgents@2x1")!.id;

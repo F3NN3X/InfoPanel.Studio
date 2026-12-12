@@ -17,7 +17,7 @@ export interface AcceptedFinding {
   kind: string;
   frameKey: string;
   evidence?: string;
-  edge?: string[];
+  edges?: string[];
   dx?: number;
   dy?: number;
 }
@@ -91,13 +91,13 @@ export type NoteEdit = { module: string; key: string; note: Note | null } | { cl
 function findingProblem(f: unknown): string | undefined {
   if (!f || typeof f !== "object" || Array.isArray(f)) return "finding is not an object";
   const o = f as Record<string, unknown>;
-  const extra = Object.keys(o).filter((k) => !["kind", "frameKey", "evidence", "edge", "dx", "dy"].includes(k));
+  const extra = Object.keys(o).filter((k) => !["kind", "frameKey", "evidence", "edges", "dx", "dy"].includes(k));
   if (extra.length) return `unknown finding field ${extra.join(", ")}`;
   for (const k of ["kind", "frameKey"]) if (typeof o[k] !== "string" || !o[k]) return `finding ${k} is not text`;
   for (const k of ["kind", "frameKey", "evidence"]) if (typeof o[k] === "string" && (o[k] as string).length > FINDING_STR_MAX) return `finding ${k} longer than ${FINDING_STR_MAX} characters`;
   if (o.evidence !== undefined && typeof o.evidence !== "string") return "finding evidence is not text";
-  if (o.edge !== undefined) {
-    if (!Array.isArray(o.edge) || o.edge.length > FINDING_EDGES_MAX || o.edge.some((e) => typeof e !== "string" || !e || e.length > FINDING_STR_MAX)) return `finding edge is not up to ${FINDING_EDGES_MAX} edge names`;
+  if (o.edges !== undefined) {
+    if (!Array.isArray(o.edges) || o.edges.length > FINDING_EDGES_MAX || o.edges.some((e) => typeof e !== "string" || !e || e.length > FINDING_STR_MAX)) return `finding edges is not up to ${FINDING_EDGES_MAX} edge names`;
   }
   for (const k of ["dx", "dy"]) if (o[k] !== undefined && (typeof o[k] !== "number" || !Number.isFinite(o[k]))) return `finding ${k} is not a finite number`;
   return undefined;

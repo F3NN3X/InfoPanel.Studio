@@ -196,7 +196,7 @@ describe("an import", () => {
 
 describe("an accepted finding", () => {
   const key = "accept:overflow-1a2b3c4d";
-  const finding = { kind: "overflow", frameKey: "CodingAgents@2x1", evidence: "div.a", edge: ["bottom"], dx: 0, dy: 9 };
+  const finding = { kind: "overflow", frameKey: "CodingAgents@2x1", evidence: "div.a", edges: ["bottom"], dx: 0, dy: 9 };
   const accepted = { text: "Fine here.", status: "accepted" as const, finding };
   const withNotes: NotesFile = { ...file, CodingAgents: { ...file.CodingAgents, [key]: accepted } };
 
@@ -222,7 +222,7 @@ describe("an accepted finding", () => {
     expect(editProblem({ module: "A", key, note: { ...accepted, text: "x".repeat(NOTE_MAX + 1) } })).toBe("longer than 2000 characters");
     expect(editProblem({ module: "A", key, note: { ...accepted, finding: { ...finding, evidence: "x".repeat(301) } } })).toBe("finding evidence longer than 300 characters");
     expect(editProblem({ module: "A", key, note: { ...accepted, finding: { ...finding, dx: Number.POSITIVE_INFINITY } } })).toBe("finding dx is not a finite number");
-    expect(editProblem({ module: "A", key, note: { ...accepted, finding: { ...finding, edge: "bottom" } } })).toBe("finding edge is not up to 4 edge names");
+    expect(editProblem({ module: "A", key, note: { ...accepted, finding: { ...finding, edges: "bottom" } } })).toBe("finding edges is not up to 4 edge names");
   });
 
   it("is stored trimmed with its finding and at, replaced, and removed", () => {

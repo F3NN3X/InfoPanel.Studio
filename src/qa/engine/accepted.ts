@@ -4,7 +4,7 @@ import type { AcceptedNote, WidgetNotes } from "./notes-file.ts";
 export interface AcceptableFinding {
   id: string;
   kind: string;
-  edge?: readonly string[];
+  edges?: readonly string[];
   dx?: number;
   dy?: number;
 }
@@ -19,5 +19,5 @@ export function acceptedFor(notes: WidgetNotes, f: AcceptableFinding): AcceptedN
   const entry = Object.hasOwn(notes, `accept:${f.id}`) ? notes[`accept:${f.id}`] : undefined;
   if (!entry || typeof entry === "string" || entry.status !== "accepted") return undefined;
   const { finding } = entry;
-  return finding.kind === f.kind && sameEdges(finding.edge, f.edge) && finding.dx === f.dx && finding.dy === f.dy ? entry : undefined;
+  return finding.kind === f.kind && sameEdges(finding.edges, f.edges) && finding.dx === f.dx && finding.dy === f.dy ? entry : undefined;
 }

@@ -438,7 +438,7 @@
             "kind": "overflow",
             "frameKey": "CodingAgents@2x1",
             "evidence": "div.a",
-            "edge": [
+            "edges": [
               "bottom"
             ],
             "dx": 0,
@@ -459,7 +459,7 @@
             "kind": "overflow",
             "frameKey": "CodingAgents@2x1",
             "evidence": "div.a",
-            "edge": [
+            "edges": [
               "bottom"
             ],
             "dx": 0,
@@ -480,7 +480,7 @@
             "kind": "overflow",
             "frameKey": "CodingAgents@2x1",
             "evidence": "div.a",
-            "edge": [
+            "edges": [
               "bottom"
             ],
             "dx": 0,
@@ -510,7 +510,7 @@
             "kind": "overflow",
             "frameKey": "CodingAgents@2x1",
             "evidence": "div.a",
-            "edge": [
+            "edges": [
               "bottom"
             ],
             "dx": 0,
@@ -531,7 +531,7 @@
             "kind": "overflow",
             "frameKey": "CodingAgents@2x1",
             "evidence": "div.a",
-            "edge": [
+            "edges": [
               "bottom"
             ],
             "dx": 0,
@@ -560,7 +560,7 @@
             "kind": "overflow",
             "frameKey": "CodingAgents@2x1",
             "evidence": "div.a",
-            "edge": [
+            "edges": [
               "bottom"
             ],
             "dx": 0,
@@ -580,7 +580,7 @@
             "kind": "overflow",
             "frameKey": "CodingAgents@2x1",
             "evidence": "div.a",
-            "edge": [
+            "edges": [
               "bottom"
             ],
             "dx": 0,
@@ -612,7 +612,7 @@
             "kind": "overflow",
             "frameKey": "CodingAgents@2x1",
             "evidence": "div.a",
-            "edge": [
+            "edges": [
               "bottom"
             ],
             "dx": 0,
@@ -633,7 +633,7 @@
             "kind": "overflow",
             "frameKey": "CodingAgents@2x1",
             "evidence": "div.a",
-            "edge": [
+            "edges": [
               "bottom"
             ],
             "dx": 0,
@@ -665,7 +665,7 @@
             "kind": "overflow",
             "frameKey": "CodingAgents@2x1",
             "evidence": "div.a",
-            "edge": [
+            "edges": [
               "bottom"
             ],
             "dx": 0,
@@ -686,7 +686,7 @@
             "kind": "overflow",
             "frameKey": "CodingAgents@2x1",
             "evidence": "div.a",
-            "edge": [
+            "edges": [
               "bottom"
             ],
             "dx": 0,
@@ -708,7 +708,7 @@
             "kind": "",
             "frameKey": "CodingAgents@2x1",
             "evidence": "div.a",
-            "edge": [
+            "edges": [
               "bottom"
             ],
             "dx": 0,
@@ -729,7 +729,7 @@
             "kind": "overflow",
             "frameKey": 3,
             "evidence": "div.a",
-            "edge": [
+            "edges": [
               "bottom"
             ],
             "dx": 0,
@@ -750,7 +750,7 @@
             "kind": "overflow",
             "frameKey": "CodingAgents@2x1",
             "evidence": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-            "edge": [
+            "edges": [
               "bottom"
             ],
             "dx": 0,
@@ -771,7 +771,7 @@
             "kind": "overflow",
             "frameKey": "CodingAgents@2x1",
             "evidence": 3,
-            "edge": [
+            "edges": [
               "bottom"
             ],
             "dx": 0,
@@ -792,13 +792,13 @@
             "kind": "overflow",
             "frameKey": "CodingAgents@2x1",
             "evidence": "div.a",
-            "edge": "bottom",
+            "edges": "bottom",
             "dx": 0,
             "dy": 9
           }
         }
       },
-      "problem": "finding edge is not up to 4 edge names"
+      "problem": "finding edges is not up to 4 edge names"
     },
     {
       "edit": {
@@ -811,7 +811,7 @@
             "kind": "overflow",
             "frameKey": "CodingAgents@2x1",
             "evidence": "div.a",
-            "edge": [
+            "edges": [
               "a",
               "b",
               "c",
@@ -823,7 +823,7 @@
           }
         }
       },
-      "problem": "finding edge is not up to 4 edge names"
+      "problem": "finding edges is not up to 4 edge names"
     },
     {
       "edit": {
@@ -836,7 +836,7 @@
             "kind": "overflow",
             "frameKey": "CodingAgents@2x1",
             "evidence": "div.a",
-            "edge": [
+            "edges": [
               3
             ],
             "dx": 0,
@@ -844,7 +844,7 @@
           }
         }
       },
-      "problem": "finding edge is not up to 4 edge names"
+      "problem": "finding edges is not up to 4 edge names"
     },
     {
       "edit": {
@@ -857,7 +857,7 @@
             "kind": "overflow",
             "frameKey": "CodingAgents@2x1",
             "evidence": "div.a",
-            "edge": [
+            "edges": [
               "bottom"
             ],
             "dx": "9",
@@ -878,7 +878,7 @@
             "kind": "overflow",
             "frameKey": "CodingAgents@2x1",
             "evidence": "div.a",
-            "edge": [
+            "edges": [
               "bottom"
             ],
             "dx": 0,
@@ -901,7 +901,7 @@
                 "kind": "overflow",
                 "frameKey": "CodingAgents@2x1",
                 "evidence": "div.a",
-                "edge": [
+                "edges": [
                   "bottom"
                 ],
                 "dx": 0,
@@ -1045,7 +1045,7 @@
               "kind": "overflow",
               "frameKey": "CodingAgents@2x1",
               "evidence": "div.a",
-              "edge": [
+              "edges": [
                 "bottom"
               ],
               "dx": 0,
@@ -1062,7 +1062,7 @@
               "kind": "overflow",
               "frameKey": "CodingAgents@2x1",
               "evidence": "div.a",
-              "edge": [
+              "edges": [
                 "bottom"
               ],
               "dx": 0,
@@ -1084,7 +1084,7 @@
               "kind": "overflow",
               "frameKey": "CodingAgents@2x1",
               "evidence": "div.a",
-              "edge": [
+              "edges": [
                 "bottom"
               ],
               "dx": 0,
@@ -1098,7 +1098,7 @@
               "kind": "overflow",
               "frameKey": "CodingAgents@2x1",
               "evidence": "div.a",
-              "edge": [
+              "edges": [
                 "bottom"
               ],
               "dx": 0,
@@ -1119,7 +1119,7 @@
               "kind": "overflow",
               "frameKey": "CodingAgents@2x1",
               "evidence": "div.a",
-              "edge": [
+              "edges": [
                 "bottom"
               ],
               "dx": "1",
@@ -1598,7 +1598,7 @@
             "kind": "overflow",
             "frameKey": "CodingAgents@2x1",
             "evidence": "div.a",
-            "edge": [
+            "edges": [
               "bottom"
             ],
             "dx": 0,
@@ -1621,7 +1621,7 @@
               "kind": "overflow",
               "frameKey": "CodingAgents@2x1",
               "evidence": "div.a",
-              "edge": [
+              "edges": [
                 "bottom"
               ],
               "dx": 0,
@@ -1652,7 +1652,7 @@
             "kind": "overflow",
             "frameKey": "CodingAgents@2x1",
             "evidence": "div.a",
-            "edge": [
+            "edges": [
               "bottom"
             ],
             "dx": 0,
@@ -1674,7 +1674,7 @@
               "kind": "overflow",
               "frameKey": "CodingAgents@2x1",
               "evidence": "div.a",
-              "edge": [
+              "edges": [
                 "bottom"
               ],
               "dx": 0,
@@ -1699,7 +1699,7 @@
               "kind": "overflow",
               "frameKey": "CodingAgents@2x1",
               "evidence": "div.a",
-              "edge": [
+              "edges": [
                 "bottom"
               ],
               "dx": 0,
@@ -1719,7 +1719,7 @@
             "kind": "overflow",
             "frameKey": "CodingAgents@2x1",
             "evidence": "div.a",
-            "edge": [
+            "edges": [
               "bottom"
             ],
             "dx": 0,
@@ -1741,7 +1741,7 @@
               "kind": "overflow",
               "frameKey": "CodingAgents@2x1",
               "evidence": "div.a",
-              "edge": [
+              "edges": [
                 "bottom"
               ],
               "dx": 0,
@@ -1766,7 +1766,7 @@
               "kind": "overflow",
               "frameKey": "CodingAgents@2x1",
               "evidence": "div.a",
-              "edge": [
+              "edges": [
                 "bottom"
               ],
               "dx": 0,
@@ -1789,7 +1789,7 @@
               "kind": "overflow",
               "frameKey": "CodingAgents@2x1",
               "evidence": "div.a",
-              "edge": [
+              "edges": [
                 "bottom"
               ],
               "dx": 0,
@@ -1810,7 +1810,7 @@
               "kind": "overflow",
               "frameKey": "CodingAgents@2x1",
               "evidence": "div.a",
-              "edge": [
+              "edges": [
                 "bottom"
               ],
               "dx": 0,
@@ -1831,7 +1831,7 @@
               "kind": "overflow",
               "frameKey": "CodingAgents@2x1",
               "evidence": "div.a",
-              "edge": [
+              "edges": [
                 "bottom"
               ],
               "dx": 0,
@@ -1856,7 +1856,7 @@
               "kind": "overflow",
               "frameKey": "CodingAgents@2x1",
               "evidence": "div.a",
-              "edge": [
+              "edges": [
                 "bottom"
               ],
               "dx": 0,
@@ -1891,7 +1891,7 @@
               "kind": "overflow",
               "frameKey": "CodingAgents@2x1",
               "evidence": "div.a",
-              "edge": [
+              "edges": [
                 "bottom"
               ],
               "dx": 0,
@@ -1921,7 +1921,7 @@
                 "kind": "overflow",
                 "frameKey": "CodingAgents@2x1",
                 "evidence": "div.a",
-                "edge": [
+                "edges": [
                   "bottom"
                 ],
                 "dx": 0,
@@ -1945,7 +1945,7 @@
               "kind": "overflow",
               "frameKey": "CodingAgents@2x1",
               "evidence": "div.a",
-              "edge": [
+              "edges": [
                 "bottom"
               ],
               "dx": 0,
