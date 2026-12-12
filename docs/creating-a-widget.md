@@ -144,7 +144,13 @@ A widget runs from its `minSize` (often a 1x1 on a 7-inch panel) to a full 4K sc
 - **One line stays one line:** `truncate`, and `whitespace-nowrap` on a label and value pair, with the space inside the text, not
   a flex gap (a screen reader reads `APID3D12` otherwise).
 - **Drop the least important parts first** when a box is short (facts, then metrics), measured, not by a height threshold
-  alone.
+  alone. In a one-line row, `PriorityRow` (`src/widgets/core/PriorityRow.tsx`) does it for you: give each item a `priority`
+  (higher stays longer), a `label` and `alert` for one that must never go. It measures each item, shows the highest-priority
+  set that fits on one line in your order, and names what it dropped in the row's `title` and accessible name.
+- **Name the size by its class, not by pixels.** The shell hands a layout `cls` (and `roomy`) next to `w` and `h`: `low-strip`
+  (under 56 px tall, one line), `strip`, `tile`, `column` or `box`, from the card's outer size
+  (`sizeClassOf` in `src/widgets/core/size-class.ts`; the card root carries it as `data-wp-class`). Branch on it instead of a
+  `w < 300` of your own: a test counts those comparisons per widget and fails when a count rises.
 - **Check the 1x1, 2x1 and 1x2 sizes, a wide strip and a full panel,** under a monospace theme (TUI, Term) and a wide one
   (Anime, Holo).
 
