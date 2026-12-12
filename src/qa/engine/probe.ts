@@ -1,11 +1,16 @@
 import { clippedContent, exceeds, overlaps, type Box } from "@/widgets/qa-geometry";
 
+/** A side of a box. */
+export type Edge = "top" | "right" | "bottom" | "left";
+
 export interface Issue {
   selector: string;
   /** `bleeds`: a screen zone's content crosses into a neighbour's zone or off the page (`overlap.ts`). */
   kind: "exceeds" | "overlaps" | "clipped" | "bleeds";
   dx: number;
   dy: number;
+  /** The sides it crosses: an `exceeds`'s past the zone box, a `clipped`'s where the content runs on (right, bottom); none for the rest. */
+  edges?: Edge[];
 }
 
 const toBox = (r: DOMRect): Box => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
@@ -19,6 +24,16 @@ export function selectorOf(el: Element, root: Element): string {
     parts.unshift(`${n.tagName.toLowerCase()}${cls ? "." + cls : ""}:nth-child(${idx})`);
   }
   return parts.join(" > ");
+}
+
+/** The sides of `box` that `rect` pokes out of by more than `tol` px, on the axes that count (`dx`, `dy` not 0). */
+function edgesOf(rect: Box, box: Box, dx: number, dy: number, tol = 1): Edge[] {
+  return [
+    ...(dy && box.top - rect.top > tol ? (["top"] as const) : []),
+    ...(dx && rect.right - box.right > tol ? (["right"] as const) : []),
+    ...(dy && rect.bottom - box.bottom > tol ? (["bottom"] as const) : []),
+    ...(dx && box.left - rect.left > tol ? (["left"] as const) : []),
+  ];
 }
 
 /** True when an ancestor between `el` and `root` clips that axis, so poking past the box there is invisible. */
@@ -66,7 +81,7 @@ export function probeElements(root: Element): Probed[] {
     const out = exceeds(box, rootBox, 1);
     const dx = clipped(el, root, "x") ? 0 : out.dx;
     const dy = clipped(el, root, "y") ? 0 : out.dy;
-    if (dx || dy) issues.push({ issue: { selector: selectorOf(el, root), kind: "exceeds", dx, dy }, el });
+    if (dx || dy) issues.push({ issue: { selector: selectorOf(el, root), kind: "exceeds", dx, dy, edges: edgesOf(box, rootBox, dx, dy) }, el });
     if (el.children.length === 0 && el.textContent?.trim()) leaves.push({ el, boxes: [...el.getClientRects()].map(toBox) });
     const cs = getComputedStyle(el);
     // screen-reader-only content is a clip by design: a tone cue's "warning: " (`sr-only`), a slider's own range input (Base UI hides it
@@ -85,7 +100,7 @@ export function probeElements(root: Element): Probed[] {
       scrollHeight: el.scrollHeight,
       clientHeight: el.clientHeight,
     });
-    if (cut.dx || cut.dy) issues.push({ issue: { selector: selectorOf(el, root), kind: "clipped", ...cut }, el });
+    if (cut.dx || cut.dy) issues.push({ issue: { selector: selectorOf(el, root), kind: "clipped", ...cut, edges: [...(cut.dx ? (["right"] as const) : []), ...(cut.dy ? (["bottom"] as const) : [])] }, el });
   }
   for (let i = 0; i < leaves.length; i++) {
     for (let j = i + 1; j < leaves.length; j++) {

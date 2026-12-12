@@ -49,6 +49,26 @@ describe("qa engine findings: adapters", () => {
     expect(bleedFindings(frame, [issue("exceeds", "a"), issue("bleeds", "off the page · d")]).map((x) => x.kind)).toEqual(["bleed"]);
   });
 
+  it("carries an issue's sub-kind, edges and amount as fields, so no consumer reads a title", () => {
+    const [exceeds, overlap, clipped, bleed] = issueFindings(frame, [
+      { ...issue("exceeds", "a", 4, 2), edges: ["right", "bottom"] },
+      issue("overlaps", "a  X  b", 24, 0),
+      { ...issue("clipped", "c", 0, 5), edges: ["bottom"] },
+      issue("bleeds", "into Clock · d", 4, 6),
+    ]);
+    expect(exceeds).toMatchObject({ issue: "exceeds", edges: ["right", "bottom"], dx: 4, dy: 2 });
+    expect(overlap).toMatchObject({ issue: "overlaps", dx: 24, dy: 0 });
+    expect(overlap).not.toHaveProperty("edges");
+    expect(clipped).toMatchObject({ issue: "clipped", edges: ["bottom"], dx: 0, dy: 5 });
+    expect(bleed).toMatchObject({ issue: "bleeds", dx: 4, dy: 6 });
+    expect(plainFinding(exceeds)).toMatchObject({ issue: "exceeds", edges: ["right", "bottom"], dx: 4, dy: 2 });
+  });
+
+  it("carries a flag's sub-kind as a field", () => {
+    const f = flagFindings(frame, [{ kind: "font", at: "span.value", prop: "font-family", value: "Arial" }]);
+    expect(f[0].flag).toBe("font");
+  });
+
   it("reads theme flags as warnings, a contrast flag keyed without its ratio", () => {
     const flag = (kind: Flag["kind"], value: string): Flag => ({ kind, at: "span.value", prop: "color", value });
     const [colour, contrast] = flagFindings(frame, [flag("colour", "rgb(0, 200, 0)"), flag("contrast", "2.10:1 (needs 4.5:1)")]);

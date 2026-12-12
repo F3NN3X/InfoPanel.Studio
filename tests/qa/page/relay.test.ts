@@ -6,7 +6,7 @@ import { checkScope, dispatch, FINDINGS_LISTED, openChange, runInScope, type Rel
 // state, store and engine, and answers with what it did.
 const summary: Summary = { total: 2, fixed: 0, byKind: { overflow: 1, bleed: 0, flag: 0, empty: 0, note: 1, unsettled: 0 }, bySeverity: { error: 1, warn: 0, info: 1 } };
 const findings: Finding[] = [
-  { id: "o", kind: "overflow", severity: "error", widget: "Clock", frameKey: "Clock@2x1", title: "Clipped" },
+  { id: "o", kind: "overflow", severity: "error", widget: "Clock", frameKey: "Clock@2x1", title: "Clipped", issue: "clipped", edges: ["right"], dx: 6, dy: 0 },
   { id: "n", kind: "note", severity: "info", widget: "Clock", frameKey: "Clock@2x1", title: "Too tight.", evidence: "2x1" },
 ];
 
@@ -52,6 +52,8 @@ describe("the relay's commands", () => {
 
     const all = (await dispatch({ tool: "qa_findings", args: {} }, page)).result as { findings: Finding[]; text: string; summary: Summary };
     expect(all.findings).toEqual(findings);
+    // an issue's sub-kind, edges and amount reach Claude as they are
+    expect(all.findings[0]).toMatchObject({ issue: "clipped", edges: ["right"], dx: 6, dy: 0 });
     expect(all.text).toBe("Widget QA · Clock");
     expect((all as unknown as { all: { done: number; summary: Summary } }).all).toMatchObject({ done: 40, summary: { total: 9 } });
     const notes = (await dispatch({ tool: "qa_findings", args: { kinds: ["note"] } }, page)).result as { findings: Finding[]; summary: Summary };

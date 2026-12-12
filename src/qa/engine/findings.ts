@@ -6,7 +6,7 @@
 import type { Flag } from "./adoption";
 import type { Frame } from "./frames";
 import { noteAt, noteStatus, noteText, type NotesFile } from "./notes-file";
-import type { Issue } from "./probe";
+import type { Edge, Issue } from "./probe";
 
 /** `unsettled`: a frame read before it settled (`unsettledFindings`); info only, neither an issue nor a theme flag. */
 export type FindingKind = "overflow" | "flag" | "bleed" | "empty" | "note" | "unsettled";
@@ -29,6 +29,15 @@ export interface Finding {
   at?: string;
   /** A note's; unset: open. */
   status?: "open" | "fixed";
+  /** An overflow's or bleed's sub-kind (`Issue.kind`: exceeds, overlaps, clipped, bleeds): what its title says in words. */
+  issue?: Issue["kind"];
+  /** A flag's sub-kind (`Flag.kind`: colour, font, frame, contrast). */
+  flag?: Flag["kind"];
+  /** The sides an overflow crosses (`Issue.edges`); unset for an overlap or a bleed. */
+  edges?: Edge[];
+  /** An overflow's or bleed's amount in px (`Issue.dx`, `dy`); an overlap's `dx` is its area in px² and its `dy` 0. */
+  dx?: number;
+  dy?: number;
   /** An overflow's, bleed's or flag's element as it was read when its frame was checked; only `__qa2.findings({ detail: true })` gives it. */
   element?: FindingElement;
 }
@@ -87,7 +96,7 @@ const withElement = (elements: readonly (FindingElement | undefined)[] | undefin
 /** A frame's probe issues as findings: `bleeds` as bleeds (a screen zone's, `overlap.ts`), the rest as overflow. All errors. */
 export function issueFindings(frame: FrameRef, issues: readonly Issue[], elements?: readonly (FindingElement | undefined)[]): Finding[] {
   return withIds(
-    issues.map((i, n): Draft => ({ kind: i.kind === "bleeds" ? "bleed" : "overflow", severity: "error", widget: frame.widget, frameKey: frame.key, title: ISSUE_TITLE[i.kind](i), evidence: i.selector, ...withElement(elements, n), key: `${i.kind}|${i.selector}` }))
+    issues.map((i, n): Draft => ({ kind: i.kind === "bleeds" ? "bleed" : "overflow", severity: "error", widget: frame.widget, frameKey: frame.key, title: ISSUE_TITLE[i.kind](i), issue: i.kind, ...(i.edges ? { edges: i.edges } : {}), dx: i.dx, dy: i.dy, evidence: i.selector, ...withElement(elements, n), key: `${i.kind}|${i.selector}` }))
   );
 }
 
@@ -108,6 +117,7 @@ export function flagFindings(frame: FrameRef, flags: readonly Flag[], elements?:
       widget: frame.widget,
       frameKey: frame.key,
       title: FLAG_TITLE[f.kind],
+      flag: f.kind,
       detail: `${f.prop} ${f.value}`,
       evidence: f.at,
       ...withElement(elements, n),

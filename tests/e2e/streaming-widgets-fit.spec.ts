@@ -38,7 +38,7 @@ for (const [name, { modules, spans, frames }] of Object.entries({ big: BIG, smal
         expect(read.reduce((n, r) => n + r.frames, 0)).toBe(frames);
         // The probe's "overlaps" compares leaf text boxes: in the chat it reads a wrapped line's name and text (inline boxes
         // spanning the lines) and messages scrolled under the header as overlapping, so the chat is held to the other two.
-        const found = read.flatMap((r) => r.found).filter((f) => !f.title.startsWith("Text overlaps text") || f.widget !== "StreamChat");
+        const found = read.flatMap((r) => r.found).filter((f) => f.issue !== "overlaps" || f.widget !== "StreamChat");
         // a frame read before it settled (`unsettled`), once more after a fresh load, is named too: its probe read a fallback face or a
         // frame mid-motion
         expect(found.map((f) => `${f.frameKey}: ${f.title} [${f.evidence ?? f.detail}]`)).toEqual([]);

@@ -119,26 +119,13 @@ export async function eachView(page, base, params, widget, read, { timeout = 30_
 /** A view's frame key on the stage (`<widget>@<span>`) as the reports name it (`<widget>@view:<id>`). */
 export const viewKey = (key, view) => key.replace(/@.*$/, `@view:${view.id}`);
 
-const ISSUE = [
-  [/^Pokes out of the zone by (-?[\d.]+)×(-?[\d.]+) px$/, "exceeds"],
-  [/^Content clipped by (-?[\d.]+)×(-?[\d.]+) px$/, "clipped"],
-  [/^Text overlaps text \((-?[\d.]+) px²\)$/, "overlaps"],
-  [/^Bleeds .* by (-?[\d.]+)×(-?[\d.]+) px$/, "bleeds"],
-];
-
-/** An overflow or bleed finding as the probe's issue (`{kind, selector, dx, dy}`), read back from its title; an overlap's area is whole px and its dy 0. */
+/** An overflow or bleed finding as the probe's issue (`{kind, selector, edges, dx, dy}`), from its fields; an overlap's `dx` is its area in whole px² and its `dy` 0. */
 export function issueOf(finding) {
-  for (const [re, kind] of ISSUE) {
-    const m = re.exec(finding.title);
-    if (m) return { kind, selector: finding.evidence ?? "", dx: Number(m[1]), dy: Number(m[2] ?? 0) };
-  }
-  return { kind: "exceeds", selector: finding.evidence ?? "", dx: 0, dy: 0 };
+  return { kind: finding.issue, selector: finding.evidence ?? "", edges: finding.edges ?? [], dx: finding.dx ?? 0, dy: finding.dy ?? 0 };
 }
-
-const FLAG = { "Colour not the Look's": "colour", "Font not the Look's": "font", "Pack decoration on chrome": "frame", "Text does not read on its ground": "contrast" };
 
 /** A flag finding as the theme check's flag (`{kind, prop, value, at}`): its detail is `<prop> <value>`. */
 export function flagOf(finding) {
   const [prop, ...value] = (finding.detail ?? "").split(" ");
-  return { kind: FLAG[finding.title] ?? finding.title, prop, value: value.join(" "), at: finding.evidence ?? "" };
+  return { kind: finding.flag, prop, value: value.join(" "), at: finding.evidence ?? "" };
 }
