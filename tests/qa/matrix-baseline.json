@@ -1,4 +1,10 @@
 {
+  "_frames": {
+    "1920x550/12x12/4,4": 466,
+    "1024x600/12x6": 466,
+    "600x1024/6x12": 466,
+    "1408x936/12x8/8,0": 466
+  },
   "1920x550/12x12/4,4": {
     "Achievements": {
       "truncated": 1
@@ -107,6 +113,9 @@
       "clipped": 1,
       "overlaps": 1
     },
+    "GameSpotlight": {
+      "wasted": 1
+    },
     "Keys": {
       "truncated": 8
     },
@@ -189,6 +198,9 @@
     },
     "FpsMonitor": {
       "clipped": 1
+    },
+    "GameSpotlight": {
+      "wasted": 1
     },
     "Keys": {
       "truncated": 2
@@ -282,6 +294,9 @@
     },
     "DeviceBatteries": {
       "truncated": 1,
+      "wasted": 1
+    },
+    "GameSpotlight": {
       "wasted": 1
     },
     "Keys": {
