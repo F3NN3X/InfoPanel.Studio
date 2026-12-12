@@ -72,7 +72,7 @@ export default function Timer(p: TimerProps) {
   const minute = Math.floor(useNow(60_000, !t.active) / 60_000);
   const caption = t.paused ? "Paused" : t.pomodoro ? `${t.label} · round ${t.pomodoro.round + 1}` : t.label || "Timer";
   return (
-    <Widget {...shell(p)} title={p.title ?? "Timer"} icon="timer" showHeader={p.showHeader}>
+    <Widget {...shell(p)} title={p.title ?? "Timer"} icon="timer" showHeader={p.showHeader} namesItself>
       {({ size, w, h }) => {
         if (!t.active) {
           const buttons = [...presets.map((m) => ({ key: `m${m}`, label: `${m}m`, run: () => timer.dispatch({ type: "start", minutes: m, label: `${m} min` }) }))];
@@ -111,7 +111,7 @@ export default function Timer(p: TimerProps) {
           const heroText = heroClock(t.durationMs > 0 ? t.durationMs : presets[0] * 60_000);
           const fit = presetsThatFit(buttons.length + (p.pomodoro ? 1 : 0), w, hero ? h - IDLE_HERO_H : h) - (p.pomodoro ? 1 : 0);
           const chips = (
-            <div className={`flex flex-wrap content-center items-center justify-center ${w > 0 && w < NARROW ? "gap-0.5" : "gap-1.5"}`}>
+            <div className={`flex max-h-full flex-wrap content-center items-center justify-center ${w > 0 && w < NARROW ? "gap-0.5" : "gap-1.5"}`}>
               {buttons.slice(0, Math.max(1, fit)).map((b) => (
                 <button key={b.key} type="button" aria-label={b.key === "pomo" ? "Start pomodoro" : `Start ${b.key.slice(1)} minute timer`} className={w > 0 && w < NARROW ? BTN_NARROW : BTN} onClick={b.run}>
                   {b.label}

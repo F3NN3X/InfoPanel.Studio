@@ -608,8 +608,8 @@ const smoothPath = (pts: Pt[]) =>
   }, "");
 const BR_L = [0x01, 0x02, 0x04, 0x40],
   BR_R = [0x08, 0x10, 0x20, 0x80];
-/** Braille columns that fit `width`; `charW` is the measured advance, as the glyph may fall back to a wider font. */
-export const brailleCols = (width: number, charW: number) => Math.max(1, Math.floor(width / (charW > 0 ? charW : 6.02)));
+/** Braille columns that fit `width` (none in a graph narrower than one: a clipped column draws nothing useful); `charW` is the measured advance, as the glyph may fall back to a wider font. */
+export const brailleCols = (width: number, charW: number) => Math.floor(width / (charW > 0 ? charW : 6.02));
 // btop-style braille area graph: 2×4 dots per character, rows tinted accent → red toward the top
 function Braille({ values, lo, hi, className }: { values: number[]; lo: number; hi: number; className: string }) {
   const ref = useRef<HTMLDivElement | null>(null);

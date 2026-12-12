@@ -72,6 +72,7 @@ export default function FrameHistogram(p: FrameHistogramProps) {
       {...shell(p)}
       title={p.title ?? "Frame histogram"}
       icon="equalizer"
+      namesItself
       right={idle ? undefined : <span className="font-mono text-micro text-[color:var(--w-faint)]">{span}</span>}
       compact={(box) =>
         box.shape === "tile" || box.shape === "column"

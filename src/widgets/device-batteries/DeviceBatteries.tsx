@@ -241,7 +241,7 @@ export default function DeviceBatteries(p: DeviceBatteriesProps) {
       <Ring value={d.percent ?? 0} t={toneOf(d)} color={inkOf(d)} className="h-full">
         <Num className="font-semibold leading-none" style={{ fontSize: `${Math.max(16, Math.round(size * 0.26))}px`, color: figure(d) }}>
           {d.percent !== undefined ? fmt(d.percent, 0) : "–"}
-          {d.percent !== undefined && <span className="ml-[0.12em] text-[0.5em] text-[color:var(--w-muted)]">%</span>}
+          {d.percent !== undefined && <span className="ml-[0.12em] text-[length:max(0.5em,10px)] text-[color:var(--w-muted)]">%</span>}
         </Num>
       </Ring>
     </div>
