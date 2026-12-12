@@ -31,6 +31,21 @@ const open = async (page: Page, query: string) => {
 const state = (page: Page) => page.evaluate(() => window.__qa2!.state());
 const box = (page: Page, key: string) => page.locator(`[data-qa2-frame="${key}"] [data-qa-mounted]`);
 
+test("Sizes follow the panel's cells, and sizes=classic is the old list one param away", async ({ page }) => {
+  const keys = () => page.locator("[data-qa2-frame]").evaluateAll((els) => els.map((el) => el.getAttribute("data-qa2-frame")));
+  await open(page, `w=CodingAgents&panel=${MY_DEFAULT}`);
+  const own = await keys();
+  expect(own.length).toBeGreaterThanOrEqual(4);
+  expect(new Set(own).size).toBe(own.length);
+  // 156x42 cells: the strip target is a row tall, and the list is not the old six
+  expect(own).toContain("CodingAgents@2x1");
+  expect(own).not.toEqual(CLASSIC.split(",").map((s) => `CodingAgents@${s}`));
+  expect((await state(page)).classic).toBe(false);
+  await open(page, `w=CodingAgents&sizes=classic&panel=${MY_DEFAULT}`);
+  expect(await keys()).toEqual(CLASSIC.split(",").map((s) => `CodingAgents@${s}`));
+  expect((await state(page)).classic).toBe(true);
+});
+
 test("opens with a widget, its Sizes frames at the Panel's real cell px", async ({ page }) => {
   await open(page, `w=CodingAgents&spans=${CLASSIC}&panel=${MY_DEFAULT}`);
   await expect(page.locator('[data-qa2-widget="CodingAgents"]')).toHaveAttribute("aria-current", "true");
@@ -110,7 +125,7 @@ test("Screen: MyDefault page 1 shows the NowPlaying clip, and its card selects t
   await open(page, `canvas=screen&layout=my-default&page=1&panel=${MY_DEFAULT}`);
   const grid = await page.locator("[data-qa-screen-grid]").boundingBox();
   expect([Math.round(grid!.width), Math.round(grid!.height)]).toEqual([1920, 550]);
-  const card = page.locator("[data-qa2-finding]", { hasText: "NowPlaying · 3x2" }).filter({ hasText: "clipped" });
+  const card = page.locator("[data-qa2-finding]", { hasText: "NowPlaying · 3x2" }).filter({ hasText: "cut off" });
   await expect(card.first()).toBeVisible({ timeout: 20_000 });
   await expect(page.locator("[data-qa2-finding]", { hasText: "zone:" })).toHaveCount(0);
   await card.first().click();
@@ -292,11 +307,11 @@ async function storeCpuCard() {
 
 test("a recipe the server holds is listed and drawn at its sizes; below=1 draws the sizes under its minimum in place", async ({ page }) => {
   await storeCpuCard();
-  await open(page, `w=recipe:cpu-card&panel=${MY_DEFAULT}`);
+  await open(page, `w=recipe:cpu-card&spans=${CLASSIC}&panel=${MY_DEFAULT}`);
   await expect(page.locator('[data-qa2-widget="recipe:cpu-card"]')).toHaveAttribute("aria-current", "true");
   await expect(box(page, "recipe:cpu-card@2x2").locator('[data-recipe="recipe:cpu-card"]')).toBeVisible();
   await expect(page.locator("[data-qa2-below]")).toHaveAttribute("data-qa2-below", "4");
-  await open(page, `w=recipe:cpu-card&below=1&panel=${MY_DEFAULT}`);
+  await open(page, `w=recipe:cpu-card&below=1&spans=${CLASSIC}&panel=${MY_DEFAULT}`);
   await expect(page.locator("[data-qa-below]")).toHaveCount(4);
   await expect(page.locator("[data-qa2-below]")).toHaveCount(0);
   await expect(page.locator("[data-qa2-frame]")).toHaveCount(2);
