@@ -35,6 +35,7 @@ import { PickLayer, type Picked } from "./PickLayer";
 import { TweakPanel } from "./TweakPanel";
 import { takeTweakPictures, tweakDiff, tweakNote } from "./tweak-note";
 import { useTweaks } from "./tweaks";
+import { useWatch } from "./watch";
 import { keyAction, ownsKeys, stepIn } from "./keys";
 import { findingFrame, frameLabels } from "./labels";
 import { useChromeScheme } from "./light";
@@ -132,7 +133,10 @@ function QaPageBody() {
   // the built-ins, and the widget packages, recipes and code widgets the server holds (one named by `w` or `module=` before it lists it);
   // `module=` lists only its own. One whose content changes on the server (a Developer folder reloaded) is checked again, alone: its revision
   // is in its cache keys and its frames draw again.
-  const { modules: users, revisions } = useUserWidgets();
+  const { modules: users, revisions: served } = useUserWidgets();
+  // dev: the widgets Vite hot-updated draw under a new revision, so their frames are checked again (watch mode)
+  const [hot, setHot] = useState<ReadonlyMap<string, string>>(new Map());
+  const revisions = useMemo(() => new Map([...served, ...hot]), [served, hot]);
   const revisionsNow = useRef(revisions);
   revisionsNow.current = revisions;
   const [revisionOf] = useState(() => (widget: string) => revisionsNow.current.get(widget) ?? "");
@@ -213,6 +217,9 @@ function QaPageBody() {
   const sizeRule = { ...sizeRuleOf(url, screens, mod?.id ?? ""), ...(F && !url.classic && !SPANS_GIVEN ? { spans: F.FIXTURE_PANEL_SPANS } : {}) };
   const plan: Plan | undefined = !panel ? undefined : url.canvas === "screen" ? (built?.key === screenKey ? built.plan : undefined) : url.canvas === "free" ? { frames: mod && free ? [planFree(mod, panel, free)] : [] } : url.canvas === "surfaces" ? { frames: planSurfaces(panel) } : { frames: mod ? planSizesBy(mod, panel, sizeRule) : [] };
   const frames = plan?.frames ?? [];
+  const watch = useWatch({ frames, store: checks.store, revisions: hot, revise: (widgets, rev) => setHot((h) => new Map([...h, ...widgets.map((w): [string, string] => [w, rev])])) });
+  const watchNow = useRef(watch);
+  watchNow.current = watch;
 
   const notes = useMemo(() => scopeNotes(notesFile, frames, url.canvas === "screen" ? undefined : mod?.id), [notesFile, frames, url.canvas, mod]);
   const findings = scopeFindings([...frames.flatMap((f) => checked.get(storeKey(f))?.findings ?? []), ...notes], frames, notesFile);
@@ -381,6 +388,7 @@ function QaPageBody() {
     };
     window.addEventListener("keydown", onKey);
     window.__qa2 = {
+      watch: { before: (paths) => watchNow.current.before(paths), after: (paths) => watchNow.current.after(paths), reloaded: () => watchNow.current.reloadedNow.current },
       state: () => ({ ...now.current.url, w: now.current.mod?.id ?? now.current.url.w, panel: now.current.panel ?? DEFAULT_PANEL }),
       // drawn before it returns, so a `ready()` straight after waits on what the change draws
       set: (change) => flushSync(() => now.current.set(patchOf(change))),
@@ -498,6 +506,7 @@ function QaPageBody() {
     findings: (opts) => ({ state: stateNow(), findings: [...shownNow(), ...(opts?.looks ? looksNow() : [])].map(plainFinding), text: claudeText(now.current.claudeContext()), all: checkAllNow() }),
     shot: () => ({ command: reproCommand(now.current.reproState()), frames: frameList(now.current.frames) }),
     frames: () => now.current.frames.filter(isDrawn),
+    reloaded: () => watchNow.current.reloadedNow.current,
     capture: (frameKey, timeoutMs) => captureFrame(frameKey, timeoutMs === undefined ? {} : { timeoutMs }),
   });
   const claude = useClaudeChannel(relayPage);
@@ -573,7 +582,7 @@ function QaPageBody() {
       <div data-qa2="" data-qa2-relay={claude.status === "on" ? (claude.live ? "open" : "closed") : claude.status} className="relative grid h-screen grid-rows-[auto_minmax(0,1fr)_auto] bg-ui-app font-ui text-ui-1" style={chrome}>
         <div>
           <ContextBar panel={panel ?? DEFAULT_PANEL} screens={screens} onPanel={(p) => set({ panel: p })} look={url.look} variant={url.variant} looks={qaLookIds()} variants={worn.variants} noLook={url.canvas === "screen" ? "Own" : "None"} onLook={(look, variant) => set({ look, variant })} data={url.data} onData={(data) => set({ data })} lookMissing={worn.missing ? url.look : ""} job={checks.job} ready={ready} listed={query.trim() ? listed.length : undefined} onCheckAll={toggleCheckAll} total={heldNow.length} onCopy={copy} onCopyAll={copyAll} copyOpen={SCENE === "copy"} onSend={() => setSending(true)} menu={<NotesMenu kind={notesKind} onExport={exportNotes} onImport={notesKind === "app" ? (f) => void importNotes(f) : undefined} />} />
-          <LiveStrip activity={claude.activity} lastCall={claude.lastCall} proposals={claude.proposals} onProposal={(p) => set(noteRowPatch({ widget: p.noteKey.widget, key: p.noteKey.span }, url.canvas))} onReject={(p) => void settle(p, "reject")} />
+          <LiveStrip reloaded={watch.reloaded} activity={claude.activity} lastCall={claude.lastCall} proposals={claude.proposals} onProposal={(p) => set(noteRowPatch({ widget: p.noteKey.widget, key: p.noteKey.span }, url.canvas))} onReject={(p) => void settle(p, "reject")} />
           <PictureHint activity={claude.activity} inWindow={isQaWindow()} onOpen={() => void openQa({ w: mod?.id, look: url.look })} />
         </div>
         {sending && <SendToClaude context={contextText(claudeContext(), reproCommand(reproState()))} channel={claude.status} onClose={() => setSending(false)} />}

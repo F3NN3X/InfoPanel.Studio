@@ -112,7 +112,7 @@ pub fn tools() -> Value {
             "data": { "type": "string", "enum": DATA },
         }), &[]),
         tool("qa_check", "Checks what the page shows (scope visible, the default: once its frames have settled) and returns the counts; or starts Check all on every listed widget at its sizes (all) and returns at once: qa_findings tells its progress and, once done, its counts.", json!({ "scope": { "type": "string", "enum": ["visible", "all"] } }), &[]),
-        tool("qa_findings", "The findings of what the page shows (the page's Copy for Claude text; the list as JSON), and Check all's progress and counts. kinds: only those.", json!({ "kinds": { "type": "array", "items": kind, "minItems": 1 } }), &[]),
+        tool("qa_findings", "The findings of what the page shows (the page's Copy for Claude text; the list as JSON), and Check all's progress and counts. Under npm run dev, after Vite reloaded a shown widget's files, changedSinceReload says what that changed on its shown frames: findings gone and new, boxes, fonts and colours. kinds: only those.", json!({ "kinds": { "type": "array", "items": kind, "minItems": 1 } }), &[]),
         tool("qa_shot", "Pictures of frames of what the page shows: frames (frame keys, CodingAgents@4x6), or the flagged ones of the widget shown. Each comes back as an image (scaled down so they fit together), with its frame key, px size, device pixel ratio and how it was taken (native: the desktop app's QA window; playwright: under npm run dev); where the page can't capture (a browser tab of the app, macOS, Linux), it says why. Always returns the repro command that writes the same frames as PNGs on the same Panel (node tools/qa/report.mjs --module <widget> --spans <spans> --panel <panel> … --shots <dir>, run in the repo).", json!({
             "frames": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": SHOT_FRAMES_MAX },
         }), &[]),
@@ -254,7 +254,9 @@ fn relayed_text(name: &str, result: &Value) -> String {
     match (name, result.get("text").and_then(Value::as_str)) {
         ("qa_findings", Some(copy)) => {
             let all = result.get("all").map(|a| format!("\n\nCheck all: {}", crate::json::stringify(a))).unwrap_or_default();
-            format!("{copy}{all}")
+            // under `npm run dev`, what Vite's last reload of a shown widget changed (the page's watch mode)
+            let reloaded = result["changedSinceReload"]["summary"].as_str().map(|s| format!("\n\nChanged since the reload: {s}")).unwrap_or_default();
+            format!("{copy}{all}{reloaded}")
         }
         _ => crate::json::stringify(result),
     }
@@ -623,6 +625,14 @@ mod tests {
         assert!(!speaks("2025-01-01"));
         assert!(!speaks("2026-1-1"));
         assert!(!speaks("next"));
+    }
+
+    #[test]
+    fn the_findings_text_adds_what_the_last_reload_changed_when_the_page_says() {
+        let plain = json!({ "text": "1 issue" });
+        assert_eq!(relayed_text("qa_findings", &plain), "1 issue");
+        let reloaded = json!({ "text": "1 issue", "changedSinceReload": { "summary": "Clock reloaded: 1 finding gone" } });
+        assert_eq!(relayed_text("qa_findings", &reloaded), "1 issue\n\nChanged since the reload: Clock reloaded: 1 finding gone");
     }
 
     #[test]

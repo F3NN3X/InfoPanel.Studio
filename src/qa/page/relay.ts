@@ -4,6 +4,7 @@ import { NO_CAPTURE } from "@/qa/capture/host";
 import { deadlineOf, shotKeys, shotsOf, type Shot } from "@/qa/capture/shots";
 import type { QaSet } from "./api";
 import type { Command } from "./channel";
+import type { Reloaded } from "./watch";
 
 /** What a relayed command does to the page: the page's own state, store and engine, no checks of its own. */
 export interface RelayPage {
@@ -21,6 +22,8 @@ export interface RelayPage {
   findings(opts?: { looks?: boolean }): { state: unknown; findings: readonly Finding[]; text: string; all: CheckAllState };
   /** The repro command for what is shown and each frame with its px. */
   shot(): { command: string | undefined; frames: readonly { key: string; label: string; px: string }[] };
+  /** Dev: what the last hot reload of a shown widget's files changed on its frames (watch mode, `changedSinceReload`). */
+  reloaded?(): Reloaded | undefined;
   /** The frames drawn now (src/qa/capture: a shot's and a proof's frames). */
   frames?(): readonly Frame[];
   /** A frame as a PNG (`captureFrame`, within `timeoutMs`), or why there is none. */
@@ -123,7 +126,8 @@ export async function dispatch(command: Pick<Command, "tool" | "args" | "expires
     const { state, findings, text, all } = page.findings(kinds?.some((k) => LOOK_KINDS.includes(k)) ? { looks: true } : undefined);
     const shown = kinds ? findings.filter((f) => kinds.includes(f.kind)) : findings;
     const more = shown.length - FINDINGS_LISTED;
-    return { result: { state, summary: summarize(shown), findings: shown.slice(0, FINDINGS_LISTED), ...(more > 0 ? { more } : {}), text, all } };
+    const changedSinceReload = page.reloaded?.();
+    return { result: { state, summary: summarize(shown), findings: shown.slice(0, FINDINGS_LISTED), ...(more > 0 ? { more } : {}), text, all, ...(changedSinceReload ? { changedSinceReload } : {}) } };
   }
   if (tool === "qa_shot") {
     await remember(page);

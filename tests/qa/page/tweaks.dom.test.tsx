@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { useTweaks } from "@/qa/page/tweaks";
+import { lookTokens, tokenColour, useTweaks } from "@/qa/page/tweaks";
 
 // the Tweak panel's state: what is applied on which frame's box, and what stays of it once its frame is gone
 
@@ -43,5 +43,23 @@ describe("the tweaks", () => {
     box.remove();
     act(() => void result.current.clear());
     expect(result.current.holds(box)).toBe(false);
+  });
+
+  it("offers the colour tokens the Look sets where the element is, and no one the Look leaves out", () => {
+    el("a").style.setProperty("--foreground", "0 0% 98%");
+    el("a").style.setProperty("--primary", "200 80% 50%");
+    expect(lookTokens(el("a")).map((t) => t.id)).toEqual(["foreground", "primary"]);
+    expect(lookTokens(el("c")).map((t) => t.id)).toEqual([]);
+    // the tokens are HSL triplets: a colour is the token inside hsl()
+    expect(tokenColour("primary")).toBe("hsl(var(--primary))");
+  });
+
+  it("writes a colour tweak with its token's name, and the diff reads it so", () => {
+    const { result } = renderHook(() => useTweaks());
+    act(() => result.current.apply(pick("a"), "color", { color: tokenColour("primary") }, "Accent"));
+    expect(result.current.changes).toEqual([expect.objectContaining({ part: "a", property: "color", to: "Accent" })]);
+    expect(result.current.applied(el("a"), "color")).toBe("Accent");
+    act(() => void result.current.clear());
+    expect(result.current.applied(el("a"), "color")).toBeUndefined();
   });
 });

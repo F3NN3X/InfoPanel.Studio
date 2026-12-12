@@ -21,6 +21,16 @@ function fakePage(url = DEFAULT_QA_URL): RelayPage & { [K in keyof RelayPage]: R
   };
 }
 
+describe("watch mode in qa_findings", () => {
+  it("returns what the last hot reload changed as changedSinceReload, and nothing where there was none", async () => {
+    const page = fakePage();
+    expect((await dispatch({ tool: "qa_findings", args: {} }, page)).result).not.toHaveProperty("changedSinceReload");
+    const reloaded = { widget: "Clock", files: ["Clock.tsx"], at: 1, summary: "Clock reloaded (Clock.tsx): 1 finding gone · no new findings", gone: ["overflow-1a2b3c4d"], added: [], changes: [] };
+    const result = (await dispatch({ tool: "qa_findings", args: { kinds: ["note"] } }, { ...page, reloaded: () => reloaded })).result as { changedSinceReload: unknown };
+    expect(result.changedSinceReload).toEqual(reloaded);
+  });
+});
+
 describe("the relay's commands", () => {
   it("opens a widget on its Sizes (or the canvas asked), a layout's page on Screen, with a Panel, a Look's variant and data", () => {
     expect(openChange({ widget: "Clock" }, DEFAULT_QA_URL)).toEqual({ w: "Clock", canvas: "sizes" });

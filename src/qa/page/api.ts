@@ -2,6 +2,7 @@ import { parsePanel, type Finding, type Panel, type QaUrl, type Summary } from "
 import type { FrameFlags } from "@/qa/engine/adoption";
 import type { TripDiff } from "@/qa/look/round-trip";
 import type { CheckAllState } from "./relay";
+import type { Reloaded } from "./watch";
 
 /**
  * The page's URL: `?qa&w=<widget>&canvas=sizes|screen|free|surfaces&panel=<w>x<h>/<cols>x<rows>[/<gap>,<padding>]&look=&variant=&data=fixtures|stress|live
@@ -85,6 +86,12 @@ export interface Qa2 {
   adoption(only?: string): Qa2Adoption;
   /** From the Look worn now (load the page with it, so it is a fresh load), wear `look` and come back; what stayed. */
   roundTrip(look: string, variant?: string): Promise<Qa2Trip>;
+  /**
+   * Watch mode (4.7), the calls Vite's hot-reload events make (`vite:beforeUpdate`, `vite:afterUpdate`), so a test can reload without Vite: `before`
+   * keeps the state of the shown frames of the widgets `paths` (`/src/widgets/<folder>/<file>`) belong to; `after` has them checked again;
+   * `reloaded` is what changed once they have been, or none.
+   */
+  watch: { before(paths: string[]): void; after(paths: string[]): void; reloaded(): Reloaded | undefined };
 }
 
 declare global {

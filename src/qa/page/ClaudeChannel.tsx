@@ -6,6 +6,7 @@ import { activityText, isConnected, stripOf } from "./activity";
 import { listInbox, sendToInbox, type Activity, type InboxItem, type Proposal } from "./channel";
 import { copyText } from "./claude";
 import { ProofPreview } from "./ProofPreview";
+import type { Reloaded } from "./watch";
 
 /** A small raised action, as a note card's. */
 const ACTION = "inline-flex h-6 disabled:opacity-50 disabled:pointer-events-none items-center whitespace-nowrap rounded-ui-md border border-ui-strong bg-ui-raised px-2 text-micro text-ui-2 hover:border-ui-hover-edge hover:text-ui-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent";
@@ -100,6 +101,8 @@ export function SendToClaude({ context, channel, onClose }: SendProps) {
 }
 
 interface StripProps {
+  /** Dev (watch mode): what Vite's last reload of a shown widget's files changed, told in one line. */
+  reloaded?: Reloaded;
   activity: readonly Activity[];
   lastCall: number | null;
   /** Every proposal waiting, wherever its note is; a click goes to the note. */
@@ -113,7 +116,7 @@ interface StripProps {
  * Under the context bar: Claude's last few actions (a call that is still running ends in …), whether it is connected (a call in the last
  * 2 min), and the proposals waiting for the owner, each going to its note. Nothing to show: nothing.
  */
-export function LiveStrip({ activity, lastCall, proposals, onProposal, onReject }: StripProps) {
+export function LiveStrip({ reloaded, activity, lastCall, proposals, onProposal, onReject }: StripProps) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 15_000);
@@ -121,7 +124,7 @@ export function LiveStrip({ activity, lastCall, proposals, onProposal, onReject 
   }, []);
   // a call that just came in reads as connected at once
   const connected = isConnected(lastCall, Math.max(now, Date.now()));
-  if (!activity.length && !connected && !proposals.length) return null;
+  if (!activity.length && !connected && !proposals.length && !reloaded) return null;
   return (
     <div aria-label="Claude" data-qa2-strip="" data-qa2-claude={connected ? "connected" : "idle"} className="flex items-center gap-3 border-b border-ui-subtle bg-ui-chrome px-4 py-1 text-micro text-ui-3">
       <span className="flex shrink-0 items-center gap-1.5">
@@ -133,6 +136,11 @@ export function LiveStrip({ activity, lastCall, proposals, onProposal, onReject 
           {activityText(a)}
         </span>
       ))}
+      {reloaded && (
+        <span data-qa2-reloaded={reloaded.widget} className="truncate font-ui-mono text-ui-2" title={reloaded.changes.join("\n")}>
+          {reloaded.summary}
+        </span>
+      )}
       {proposals.length > 0 && (
         <span data-qa2-proposals={proposals.length} className="ml-auto flex shrink-0 items-center gap-1.5">
           <span>{proposals.length === 1 ? "1 proposal waits:" : `${proposals.length} proposals wait:`}</span>
