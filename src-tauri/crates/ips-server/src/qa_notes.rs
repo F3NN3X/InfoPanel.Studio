@@ -45,7 +45,8 @@ pub const FINDING_STR_MAX: usize = 300;
 pub const FINDING_EDGES_MAX: usize = 4;
 const STATUSES: [&str; 2] = ["open", "fixed"];
 /// The Vite dev server's port (vite.config.ts `server.port`): its page reaches this server through Vite's `/api` proxy, so its
-/// `Origin` is the one other this server takes.
+/// `Origin` is the one other this server takes, in a debug build only: a release build is no one's dev setup, and 5173 is the port
+/// of any other project's Vite.
 pub const DEV_PORT: u16 = 5173;
 const LOOPBACK_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
 
@@ -417,9 +418,14 @@ pub fn page_refusal_of(debug: bool, asked: &Asked, route: &Route) -> Option<Refu
 }
 
 /// Why a request is not from this machine: a loopback peer, a loopback `Host`, and an `Origin`, when there is one, of a page on this
-/// machine (the DNS-rebinding rule) served by this server, on its `port`, or by the Vite dev server (`DEV_PORT`), and over http;
-/// allowed: `None`. A page of another local server (another port) is not this one's. Every Widget QA route holds it, `/mcp` too.
+/// machine (the DNS-rebinding rule) served by this server, on its `port`, or in a debug build by the Vite dev server (`DEV_PORT`), and
+/// over http; allowed: `None`. A page of another local server (another port) is not this one's. Every Widget QA route holds it, `/mcp` too.
 pub fn local_refusal(name: &str, peer: Option<&str>, host: Option<&str>, origin: Option<&str>, port: u16) -> Option<Refusal> {
+    local_refusal_in(name, peer, host, origin, port, cfg!(debug_assertions))
+}
+
+/// `local_refusal`, with whether the Vite dev server's origin (`DEV_PORT`) is taken (`dev`: a debug build).
+pub fn local_refusal_in(name: &str, peer: Option<&str>, host: Option<&str>, origin: Option<&str>, port: u16, dev: bool) -> Option<Refusal> {
     if !is_loopback(peer) || !hostname_of(host).is_some_and(|h| LOOPBACK_HOSTS.contains(&h.as_str())) {
         return Some(Refusal::new(403, format!("{name}: served to this machine only")));
     }
@@ -430,7 +436,7 @@ pub fn local_refusal(name: &str, peer: Option<&str>, host: Option<&str>, origin:
             return Some(Refusal::new(403, format!("{name}: the page is not one on this machine")));
         }
         let at = url.as_ref().filter(|u| u.scheme() == "http").and_then(url::Url::port_or_known_default);
-        if !at.is_some_and(|p| p == port || p == DEV_PORT) {
+        if !at.is_some_and(|p| p == port || (dev && p == DEV_PORT)) {
             return Some(Refusal::new(403, format!("{name}: the page is not this server's")));
         }
     }
@@ -613,6 +619,22 @@ mod tests {
         assert_eq!(notes_json(file.as_object().unwrap(), "\n"), "{\n  \"A\": {\n    \"1x1\": \"t\"\n  }\n}\n");
         assert_eq!(notes_json(file.as_object().unwrap(), "\r\n"), "{\r\n  \"A\": {\r\n    \"1x1\": \"t\"\r\n  }\r\n}\r\n");
         assert_eq!(notes_json(&Map::new(), "\n"), "{}\n");
+    }
+
+    #[test]
+    fn the_vite_dev_origin_is_taken_in_a_debug_build_only() {
+        let local = |dev: bool, origin: &str| {
+            local_refusal_in("qa", Some("127.0.0.1"), Some("localhost:3922"), Some(origin), 3922, dev).map(|r| r.status)
+        };
+        assert_eq!(local(true, "http://localhost:5173"), None);
+        assert_eq!(local(false, "http://localhost:5173"), Some(403), "a release build is no dev setup, and 5173 is any project's Vite");
+        assert_eq!(local(false, "http://localhost:3922"), None, "its own origin always");
+        assert_eq!(local(true, "http://localhost:5174"), Some(403));
+        // the build under test is a debug one, where the plain function takes it too
+        assert_eq!(
+            local_refusal("qa", Some("127.0.0.1"), Some("localhost:3922"), Some("http://localhost:5173"), 3922).is_none(),
+            cfg!(debug_assertions)
+        );
     }
 
     #[test]

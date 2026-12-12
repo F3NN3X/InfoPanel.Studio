@@ -8,9 +8,14 @@
 // 40 MB on and refuses a new image past 50. The routes hold the notes' guards (qa_notes.rs `page_refusal`), and a write comes from the
 // page (`page_only`).
 //
+// The folder keeps itself under its cap: a new image that would pass it first removes the oldest images no note and no waiting
+// proposal names (a 64-hex hash anywhere in the notes file or the proposals), and is refused only when what is left is all held. A write
+// is a PNG that decodes, whole (its chunks end at `IEND`); the server never decodes a size past `DECODE_EDGE_MAX` / `DECODE_PIXELS_MAX`.
+//
 // POST /api/qa/images          `{ png }` (base64) → 200 `{ hash, bytes, width, height, warning? }`
 // GET  /api/qa/images/<hash>   → 200 the PNG
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
@@ -32,6 +37,11 @@ pub const REFERENCES_MAX: usize = 4;
 /// The folder's cap (bytes), and where it starts to warn.
 pub const FOLDER_MAX_BYTES: u64 = 50 * 1024 * 1024;
 pub const FOLDER_WARN_BYTES: u64 = 40 * 1024 * 1024;
+/// The most the server decodes of a PNG, whatever it declares: its longest edge and its pixels (a header can say anything).
+pub const DECODE_EDGE_MAX: u32 = 8192;
+pub const DECODE_PIXELS_MAX: u64 = 40_000_000;
+/// The longest edge of a picture sent to Claude (the model API's own resize point).
+pub const SHOT_EDGE: u32 = 1568;
 /// A write's body: one image as base64 and the JSON around it.
 const MAX_BODY: usize = IMAGE_MAX_BYTES.div_ceil(3) * 4 + 1024;
 const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
@@ -52,13 +62,48 @@ pub fn png_size(bytes: &[u8]) -> Option<(u32, u32)> {
     (width > 0 && height > 0).then_some((width, height))
 }
 
-/// What is wrong with an image as stored; none: `None`. A PNG, at most `IMAGE_MAX_BYTES` and `EDGE_MAX` px on its long edge.
+/// Whether `bytes` are PNG chunks from the signature to an `IEND` that ends them: `IHDR` first, some `IDAT`, nothing after.
+pub fn png_whole(bytes: &[u8]) -> bool {
+    let (mut at, mut first, mut data) = (PNG_SIGNATURE.len(), true, false);
+    while let Some(head) = bytes.get(at..at + 8) {
+        let len = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize;
+        let name = &head[4..8];
+        if (first && name != b"IHDR") || (!first && name == b"IHDR") {
+            return false;
+        }
+        data |= name == b"IDAT";
+        let Some(end) = at.checked_add(12).and_then(|n| n.checked_add(len)) else { return false };
+        if end > bytes.len() {
+            return false;
+        }
+        if name == b"IEND" {
+            return data && end == bytes.len();
+        }
+        (first, at) = (false, end);
+    }
+    false
+}
+
+/// What is wrong with an image as stored; none: `None`. A PNG, whole, at most `IMAGE_MAX_BYTES` and `EDGE_MAX` px on its long edge.
 pub fn image_problem(bytes: &[u8]) -> Option<String> {
     if bytes.len() > IMAGE_MAX_BYTES {
         return Some(format!("the image is {} bytes, over {IMAGE_MAX_BYTES}", bytes.len()));
     }
     let Some((width, height)) = png_size(bytes) else { return Some("the image is not a PNG".into()) };
-    (width.max(height) > EDGE_MAX).then(|| format!("the image is {width}x{height} px, over {EDGE_MAX} px on its long edge"))
+    if width.max(height) > EDGE_MAX {
+        return Some(format!("the image is {width}x{height} px, over {EDGE_MAX} px on its long edge"));
+    }
+    (!png_whole(bytes)).then(|| "the image is not a whole PNG".into())
+}
+
+/// Why a PNG that declares `width` × `height` is not decoded here; fine: `None`. Read from the header, before any decoder or buffer.
+pub fn decode_problem(width: u32, height: u32) -> Option<String> {
+    (width.max(height) > DECODE_EDGE_MAX || u64::from(width) * u64::from(height) > DECODE_PIXELS_MAX).then(|| {
+        format!(
+            "the image declares {width}x{height} px, too large to read (at most {DECODE_EDGE_MAX} px a side, {} Mpx)",
+            DECODE_PIXELS_MAX / 1_000_000
+        )
+    })
 }
 
 /// What is wrong with `count` reference images on one note; none: `None`.
@@ -66,19 +111,34 @@ pub fn references_problem(count: usize) -> Option<String> {
     (count > REFERENCES_MAX).then(|| format!("{count} reference images, over {REFERENCES_MAX} on a note"))
 }
 
-/// The folder at `bytes` once a new image is in: refused past `FOLDER_MAX_BYTES` (the message), warned past `FOLDER_WARN_BYTES`.
+/// The folder at `bytes` once a new image is in (after the oldest images no note holds have gone): refused past `FOLDER_MAX_BYTES` (the
+/// message), warned past `FOLDER_WARN_BYTES`.
 pub fn folder_problem(bytes: u64) -> Result<Option<String>, String> {
     let mb = |b: u64| b / (1024 * 1024);
     if bytes > FOLDER_MAX_BYTES {
         return Err(format!(
-            "Widget QA's images would take {} MB, over {} MB: delete notes you are done with (their images go with them)",
+            "Widget QA's images would take {} MB, over {} MB, and every image kept is held by a note or a waiting proposal: delete notes you are done with, or reject proposals, and try again",
             mb(bytes),
             mb(FOLDER_MAX_BYTES)
         ));
     }
     Ok((bytes > FOLDER_WARN_BYTES).then(|| {
-        format!("Widget QA's images take {} MB of {} MB: delete notes you are done with before it is full", mb(bytes), mb(FOLDER_MAX_BYTES))
+        format!(
+            "Widget QA's images take {} MB of {} MB: at {} MB the oldest images no note holds are removed to make room",
+            mb(bytes),
+            mb(FOLDER_MAX_BYTES),
+            mb(FOLDER_MAX_BYTES)
+        )
     }))
+}
+
+fn mb_of(bytes: u64) -> u64 {
+    bytes / (1024 * 1024)
+}
+
+/// Every image name (64 lowercase hex digits) in `text`: how a note or a proposal holds an image, whatever field it is in.
+pub fn hashes_in(text: &str) -> HashSet<String> {
+    text.split(|c: char| !(c.is_ascii_digit() || ('a'..='f').contains(&c))).filter(|s| is_hash(s)).map(String::from).collect()
 }
 
 /// An image's name: its SHA-256, 64 lowercase hex digits.
@@ -90,12 +150,18 @@ pub fn hash_of(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// A PNG as RGBA, 8 bits a channel; one that does not decode: `None`.
+/// A PNG as RGBA, 8 bits a channel; one that does not decode, or declares more than `decode_problem` allows: `None`. The size is read
+/// from the header first, and the output buffer (which the decoder's own limit does not count) is checked before it is made.
 fn rgba_of(bytes: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
-    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    let (width, height) = png_size(bytes)?;
+    if decode_problem(width, height).is_some() {
+        return None;
+    }
+    let mut decoder = png::Decoder::new_with_limits(std::io::Cursor::new(bytes), png::Limits { bytes: 64 * 1024 * 1024 });
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder.read_info().ok()?;
-    let mut buf = vec![0; reader.output_buffer_size()?];
+    let size = reader.output_buffer_size().filter(|n| *n as u64 <= DECODE_PIXELS_MAX * 4)?;
+    let mut buf = vec![0; size];
     let info = reader.next_frame(&mut buf).ok()?;
     let pixels = &buf[..info.line_size * info.height as usize];
     let rows = pixels.chunks(info.line_size);
@@ -151,16 +217,21 @@ fn encode(rgba: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// `bytes` (a PNG) as one of at most `max` bytes, scaled down as little as that takes; its bytes and size. One that fits already is
-/// itself; one that does not decode, or would be under 16 px wide to fit: `None`.
+/// `bytes` (a PNG) as one of at most `max` bytes and `SHOT_EDGE` px on its long edge, scaled down as little as that takes; its bytes
+/// and size. One that fits already is itself, decoded never; one that declares too much to decode (`decode_problem`), does not decode,
+/// or would be under 16 px wide to fit: `None`.
 pub fn fit_png(bytes: &[u8], max: usize) -> Option<(Vec<u8>, u32, u32)> {
     let (width, height) = png_size(bytes)?;
-    if bytes.len() <= max {
+    let edge = f64::from(width.max(height));
+    if bytes.len() <= max && width.max(height) <= SHOT_EDGE {
         return Some((bytes.to_vec(), width, height));
     }
     let (rgba, width, height) = rgba_of(bytes)?;
     // PNG size goes roughly with the pixel count: start at the area that would fit, then step down
-    let mut scale = (max as f64 / bytes.len() as f64).sqrt().min(1.0);
+    let mut scale = (f64::from(SHOT_EDGE) / edge).min(1.0);
+    if bytes.len() > max {
+        scale = scale.min((max as f64 / bytes.len() as f64).sqrt());
+    }
     loop {
         let (w, h) = ((f64::from(width) * scale).round() as u32, (f64::from(height) * scale).round().max(1.0) as u32);
         if w < 16 {
@@ -211,22 +282,66 @@ impl QaImages {
             .unwrap_or(0)
     }
 
-    /// Keeps a checked image (one kept already is not written again); what it is: `{ hash, bytes, width, height, warning? }`.
-    pub fn put(&self, bytes: &[u8]) -> Result<Value, Failed> {
+    /// Removes the oldest images (`<hash>.png`) not in `held`, other than `keep`, until `need` bytes are free or none is left; how many
+    /// went.
+    fn evict(&self, need: u64, keep: &str, held: &HashSet<String>) -> usize {
+        let Ok(entries) = std::fs::read_dir(&self.dir) else { return 0 };
+        let mut old: Vec<(std::time::SystemTime, String, u64)> = entries
+            .flatten()
+            .filter_map(|e| {
+                let hash = e.file_name().to_str()?.strip_suffix(".png")?.to_string();
+                let meta = e.metadata().ok().filter(|m| m.is_file())?;
+                (is_hash(&hash) && hash != keep && !held.contains(&hash))
+                    .then(|| (meta.modified().unwrap_or(std::time::UNIX_EPOCH), hash, meta.len()))
+            })
+            .collect();
+        old.sort();
+        let (mut freed, mut gone) = (0, 0);
+        for (_, hash, len) in old {
+            if freed >= need {
+                break;
+            }
+            if std::fs::remove_file(self.file(&hash)).is_ok() {
+                freed += len;
+                gone += 1;
+            }
+        }
+        gone
+    }
+
+    /// Keeps a checked image (one kept already is not written again); what it is: `{ hash, bytes, width, height, warning? }`. One that
+    /// would take the folder past its cap first removes the oldest images `referenced` does not name (the hashes the notes and the
+    /// waiting proposals hold; `None`: not known, so none goes) and is refused only if that is not enough.
+    pub fn put(&self, bytes: &[u8], referenced: impl FnOnce() -> Option<HashSet<String>>) -> Result<Value, Failed> {
         if let Some(problem) = image_problem(bytes) {
             return Err((if bytes.len() > IMAGE_MAX_BYTES { 413 } else { 400 }, format!("images: {problem}")));
+        }
+        // at most EDGE_MAX px a side by now: a decode is cheap, and it says the bytes are the picture the header claims
+        if rgba_of(bytes).is_none() {
+            return Err((400, "images: the image does not decode as a PNG".into()));
         }
         let (width, height) = png_size(bytes).unwrap_or_default();
         let hash = hash_of(bytes);
         let _held = self.write.lock().unwrap_or_else(PoisonError::into_inner);
         let file = self.file(&hash);
         let kept = file.is_file();
-        let total = self.folder_bytes() + if kept { 0 } else { bytes.len() as u64 };
-        let warning = match folder_problem(total) {
+        let mut total = self.folder_bytes() + if kept { 0 } else { bytes.len() as u64 };
+        let mut evicted = 0;
+        if !kept && total > FOLDER_MAX_BYTES {
+            if let Some(held) = referenced() {
+                evicted = self.evict(total - FOLDER_MAX_BYTES, &hash, &held);
+                total = self.folder_bytes() + bytes.len() as u64;
+            }
+        }
+        let mut warning = match folder_problem(total) {
             Ok(warning) => warning,
             Err(full) if !kept => return Err((507, format!("images: {full}"))),
             Err(full) => Some(full),
         };
+        if evicted > 0 {
+            warning =
+                Some(format!("Widget QA's images were at {} MB: the {evicted} oldest no note holds were removed", mb_of(FOLDER_MAX_BYTES)));
+        }
         if !kept {
             std::fs::create_dir_all(&self.dir).map_err(|e| (500, format!("images: {DIR} could not be made: {}", e.kind())))?;
             store::write_atomic(&file, bytes).map_err(|e| (500, format!("images: the image could not be written: {}", e.kind())))?;
@@ -280,7 +395,13 @@ pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> 
         .and_then(|v| v.get("png").and_then(Value::as_str).map(String::from))
         .and_then(|b64| base64::engine::general_purpose::STANDARD.decode(b64).ok());
     let Some(png) = png else { return Ok(http::text(400, "images: send { png } (base64)")) };
-    Ok(match app.qa_images.put(&png) {
+    // the images a note or a waiting proposal holds stay; the notes or proposals unread: none is removed
+    let referenced = || {
+        let notes = serde_json::to_string(&app.qa_notes.get().ok()?).ok()?;
+        let proposals = serde_json::to_string(&app.qa_channel.proposals()).ok()?;
+        Some(&hashes_in(&notes) | &hashes_in(&proposals))
+    };
+    Ok(match app.qa_images.put(&png, referenced) {
         Ok(stored) => http::json(200, &stored),
         Err((status, message)) => http::text(status, message),
     })
@@ -289,6 +410,7 @@ pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     const CAPS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../tests/fixtures/qa/image-caps.json"));
 
@@ -350,21 +472,21 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let images = QaImages::new(dir.path());
         let png = noise(40, 30);
-        let stored = images.put(&png).unwrap();
+        let stored = images.put(&png, || None).unwrap();
         let hash = stored["hash"].as_str().unwrap().to_string();
         assert!(is_hash(&hash));
         assert_eq!(stored, json!({ "hash": hash, "bytes": png.len(), "width": 40, "height": 30 }));
         assert_eq!(images.get(&hash), Some(png.clone()));
-        assert_eq!(images.put(&png).unwrap()["hash"], hash.as_str());
+        assert_eq!(images.put(&png, || None).unwrap()["hash"], hash.as_str());
         assert_eq!(std::fs::read_dir(dir.path().join(DIR)).unwrap().count(), 1);
         assert_eq!(images.get("../qa-notes"), None);
-        assert_eq!(images.put(b"not a png").unwrap_err().0, 400);
+        assert_eq!(images.put(b"not a png", || None).unwrap_err().0, 400);
         // a folder near its cap: a warning; past it, a new image is refused and one kept already still answers
         std::fs::write(dir.path().join(DIR).join("filler.bin"), vec![0u8; (FOLDER_WARN_BYTES + 1) as usize]).unwrap();
-        assert!(images.put(&noise(8, 8)).unwrap()["warning"].as_str().unwrap().contains("of 50 MB"));
+        assert!(images.put(&noise(8, 8), || None).unwrap()["warning"].as_str().unwrap().contains("of 50 MB"));
         std::fs::write(dir.path().join(DIR).join("filler.bin"), vec![0u8; FOLDER_MAX_BYTES as usize]).unwrap();
-        assert_eq!(images.put(&noise(9, 9)).unwrap_err().0, 507);
-        assert!(images.put(&png).unwrap()["warning"].is_string());
+        assert_eq!(images.put(&noise(9, 9), || None).unwrap_err().0, 507);
+        assert!(images.put(&png, || None).unwrap()["warning"].is_string());
     }
 
     #[test]
@@ -391,5 +513,119 @@ mod tests {
         assert_eq!(fit_png(&png, png.len()).unwrap().0, png);
         assert_eq!(fit_png(&png, 10), None);
         assert_eq!(fit_png(b"not a png", 10), None);
+    }
+
+    /// A PNG's signature and header only, `width` × `height`, RGBA 16 bits: what a hostile page could send in 33 bytes.
+    fn lying_header(width: u32, height: u32) -> Vec<u8> {
+        let mut out = PNG_SIGNATURE.to_vec();
+        out.extend_from_slice(&[0, 0, 0, 13]);
+        out.extend_from_slice(b"IHDR");
+        out.extend_from_slice(&width.to_be_bytes());
+        out.extend_from_slice(&height.to_be_bytes());
+        out.extend_from_slice(&[16, 6, 0, 0, 0, 0, 0, 0, 0]);
+        out
+    }
+
+    #[test]
+    fn a_header_that_declares_a_huge_picture_is_refused_before_any_decode() {
+        for (w, h) in [(65_535, 65_535), (8193, 1), (1, 8193), (7000, 6000)] {
+            let hostile = lying_header(w, h);
+            assert!(decode_problem(w, h).is_some(), "{w}x{h}");
+            assert_eq!(fit_png(&hostile, 10), None, "{w}x{h}");
+            assert_eq!(crop_png(&hostile, 0, 0, 10, 10), None, "{w}x{h}");
+            assert!(rgba_of(&hostile).is_none(), "{w}x{h}");
+        }
+        assert_eq!(decode_problem(8192, 4880), None);
+        assert!(decode_problem(8192, 4883).is_some(), "over 40 Mpx");
+        // a lying header over a real stream does not decode either, whatever its size
+        let mut lie = noise(40, 30);
+        lie[16..20].copy_from_slice(&60_000u32.to_be_bytes());
+        assert_eq!(fit_png(&lie, 10), None);
+    }
+
+    #[test]
+    fn a_png_is_whole_from_its_signature_to_its_iend() {
+        let png = noise(20, 20);
+        assert!(png_whole(&png));
+        assert_eq!(image_problem(&png), None);
+        let mut trailing = png.clone();
+        trailing.extend_from_slice(b"<script>alert(1)</script>");
+        assert_eq!(image_problem(&trailing), Some("the image is not a whole PNG".into()));
+        assert!(!png_whole(&png[..png.len() - 5]));
+        assert!(!png_whole(&lying_header(10, 10)), "a header alone");
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(QaImages::new(dir.path()).put(&trailing, || None).unwrap_err().0, 400);
+        // whole in shape, not a picture: a decode says so
+        let mut empty = lying_header(10, 10);
+        empty[24] = 8;
+        empty[25] = 2;
+        empty.extend_from_slice(&[0, 0, 0, 4]);
+        empty.extend_from_slice(b"IDAT");
+        empty.extend_from_slice(&[1, 2, 3, 4, 0, 0, 0, 0, 0, 0, 0, 0]);
+        empty.extend_from_slice(b"IEND");
+        empty.extend_from_slice(&[0; 4]);
+        assert!(png_whole(&empty));
+        assert_eq!(QaImages::new(dir.path()).put(&empty, || None).unwrap_err(), (400, "images: the image does not decode as a PNG".into()));
+    }
+
+    #[test]
+    fn a_picture_over_the_edge_is_scaled_down_keeping_its_aspect_even_when_its_bytes_fit() {
+        let png = noise(1700, 40);
+        assert!(png.len() < 1024 * 1024);
+        let (small, w, h) = fit_png(&png, usize::MAX).unwrap();
+        assert_eq!((w, h), (SHOT_EDGE, 37));
+        assert_eq!(png_size(&small), Some((w, h)));
+        let (tall, w, h) = fit_png(&noise(40, 1700), usize::MAX).unwrap();
+        assert_eq!((w, h), (37, SHOT_EDGE));
+        assert_eq!(png_size(&tall), Some((w, h)));
+        // the byte cap is held after the scaling
+        let (tight, _, _) = fit_png(&png, 40 * 1024).unwrap();
+        assert!(tight.len() <= 40 * 1024);
+    }
+
+    /// Sets `file`'s modified time to `secs` seconds after the epoch.
+    fn age(file: &Path, secs: u64) {
+        let f = std::fs::OpenOptions::new().write(true).open(file).unwrap();
+        f.set_modified(std::time::UNIX_EPOCH + Duration::from_secs(secs)).unwrap();
+    }
+
+    #[test]
+    fn at_the_cap_the_oldest_images_no_note_holds_make_room_and_a_held_one_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let images = QaImages::new(dir.path());
+        let folder = dir.path().join(DIR);
+        let (old, held, young) = (noise(30, 30), noise(31, 30), noise(32, 30));
+        let hash = |png: &[u8]| images.put(png, || None).unwrap()["hash"].as_str().unwrap().to_string();
+        let (old_hash, held_hash, young_hash) = (hash(&old), hash(&held), hash(&young));
+        for (h, at) in [(&old_hash, 1_000), (&held_hash, 500), (&young_hash, 2_000)] {
+            age(&folder.join(format!("{h}.png")), at);
+        }
+        // the folder is full but for the three
+        let used: u64 = (old.len() + held.len() + young.len()) as u64;
+        std::fs::write(folder.join("filler.bin"), vec![0u8; (FOLDER_MAX_BYTES - used) as usize]).unwrap();
+        let fresh = noise(28, 30);
+        // nothing known of the references: nothing goes, the image is refused
+        assert_eq!(images.put(&fresh, || None).unwrap_err().0, 507);
+        assert!(images.get(&old_hash).is_some());
+        // the notes hold `held`: the oldest of the rest goes, the held one stays though it is older, the new one is kept
+        let stored = images.put(&fresh, || Some(HashSet::from([held_hash.clone()]))).unwrap();
+        assert!(stored["warning"].as_str().unwrap().contains("1 oldest no note holds were removed"));
+        assert_eq!(images.get(&old_hash), None);
+        assert!(images.get(&held_hash).is_some() && images.get(&young_hash).is_some());
+        assert_eq!(images.get(stored["hash"].as_str().unwrap()), Some(fresh));
+        // everything left is held (or not an image): refused, and nothing more goes
+        let all = HashSet::from([held_hash.clone(), young_hash.clone(), stored["hash"].as_str().unwrap().to_string()]);
+        std::fs::write(folder.join("filler.bin"), vec![0u8; (FOLDER_MAX_BYTES - 2_000) as usize]).unwrap();
+        let (status, message) = images.put(&noise(34, 30), || Some(all.clone())).unwrap_err();
+        assert_eq!(status, 507);
+        assert!(message.contains("held by a note"), "{message}");
+        assert!(images.get(&held_hash).is_some() && images.get(&young_hash).is_some());
+    }
+
+    #[test]
+    fn an_image_name_is_found_wherever_a_note_or_proposal_holds_it() {
+        let (a, b) = ("a".repeat(64), "0123456789abcdef".repeat(4));
+        let text = format!(r#"{{"Clock":{{"2x1":{{"before":"{a}","refs":["{b}","{}","{}F"]}}}}}}"#, "c".repeat(63), "d".repeat(63));
+        assert_eq!(hashes_in(&text), HashSet::from([a, b]));
     }
 }

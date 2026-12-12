@@ -94,10 +94,10 @@ pub fn zoom_factor(app: &AppHandle) -> f64 {
     f64::from(app.state::<AppState>().settings().zoom) / 100.0
 }
 
-/// Applies the app zoom (percent) to every app window. The kiosk runs in a browser, so it never
-/// gets it.
+/// Applies the app zoom (percent) to every app window but Widget QA's, whose frame px are the page's own (`build_qa`). The kiosk
+/// runs in a browser, so it never gets it.
 pub fn apply_zoom(app: &AppHandle, zoom: u16) {
-    for window in app.webview_windows().values() {
+    for window in app.webview_windows().values().filter(|w| w.label() != crate::qa_window::QA) {
         if let Err(e) = window.set_zoom(f64::from(zoom) / 100.0) {
             log::warn!("could not zoom {}: {e}", window.label());
         }
@@ -480,12 +480,20 @@ pub fn build_qa(app: &AppHandle, label: &str, url: Url, visible: bool) -> tauri:
         .inner_size(1600.0, 900.0)
         .min_inner_size(960.0, 600.0)
         .additional_browser_args(browser_args())
+        // the QA page of the server's origin only (`/?qa…`): any other page of it, which holds `qa_capture` here, opens in the browser
         .on_navigation(move |url| {
-            let allowed = origin.read().map(|o| url.origin().ascii_serialization() == *o).unwrap_or(false);
+            let allowed =
+                origin.read().map(|o| url.origin().ascii_serialization() == *o).unwrap_or(false) && crate::qa_window::is_qa_url(url);
             if !allowed {
                 open_external(&nav_app, url);
             }
             allowed
+        })
+        .on_page_load(|window, payload| {
+            // a webview keeps its zoom per origin in the shared profile: the studio's must not carry over
+            if payload.event() == PageLoadEvent::Finished {
+                let _ = window.set_zoom(1.0);
+            }
         })
         .on_new_window(move |url, _| {
             open_external(&popup_app, &url);

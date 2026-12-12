@@ -7,12 +7,14 @@
 //   the last 50, each at most 32 KB. Claude reads it with `qa_inbox`, a few at a time, which marks what it returned read.
 // - Relay: the open page holds GET /api/qa/events, which carries the commands (`{ type: "command", id, tool, args }`), each MCP call as
 //   it starts and ends (`activity`) and the proposals as they change. A page is a browser tab, or the desktop app's QA window
-//   (`?role=window`, src-tauri/src/qa_window.rs). A command goes to the tab that connected last, the one the owner is using, and to the
-//   QA window when no tab is open; a capture (`CAPTURES`: `qa_shot`, a proposal's after images) goes to the window first, which can
-//   capture a frame where a tab can't. With no page open, the app (`QaHost`) is asked to open its window hidden and the call waits for
+//   (`?role=window`, src-tauri/src/qa_window.rs). Every command, a capture too (`CAPTURES`: `qa_shot`, a proposal's after images), goes
+//   to the tab that connected last, the one the owner is using, and to the QA window only when no tab is open: the page that was
+//   driven (`qa_open`) is the page that is shot and proved, so a picture is never of another page's state (a tab cannot capture in the
+//   app, and says so). With no page open, the app (`QaHost`) is asked to open its window hidden and the call waits for
 //   it (`OPEN_WAIT`); the window, which sleeps when hidden and idle, is woken before each command. The page answers a command with
 //   POST /api/qa/results `{ id, ok, result | error }`, from the page alone (`page_only`, as a confirm); a call waits at most `WAIT`
-//   (`set_wait`), its command says until when (`expiresAt`, ms), and it fails at once when its page goes.
+//   (`CAPTURE_WAIT` for a capture, which takes a browser's start and a frame at a time under `npm run dev`; `set_wait` sets both),
+//   its command says until when (`expiresAt`, ms: the page gives what it has by then), and it fails at once when its page goes.
 //   At most `PAGES_MAX` pages hold a stream; another one ends the oldest's.
 // - Proposals: `qa_resolve` asks for a note to be marked fixed (DATA_DIR/qa-proposals.json, at most 50; one whose note is gone or fixed is
 //   dropped when the proposals are read, a page connects, or a note is written). It is stored with the note as it
@@ -47,6 +49,7 @@ use tokio::sync::{mpsc, oneshot, Notify};
 
 use crate::config::now_ms;
 use crate::http::{self, Req};
+use crate::qa_images::is_hash;
 use crate::qa_notes::{is_accept_key, is_note_key, is_widget_id, page_only, page_refusal, QaNotes, Route};
 use crate::request_guard::Refusal;
 use crate::{sse, store, App};
@@ -75,10 +78,16 @@ pub const TAKE_MAX_BYTES: usize = 64 * 1024;
 const SHOWN_MAX: usize = 200;
 /// How long a call with no page open waits for the QA window the app opens for it.
 pub const OPEN_WAIT: Duration = Duration::from_secs(15);
-/// The tools that capture a frame: the QA window can, a tab can't.
+/// The tools that capture a frame, each a frame at a time.
 pub const CAPTURES: [&str; 2] = ["qa_shot", "qa_proof"];
-/// The largest proof kept on a proposal (bytes, as JSON); past it its diff is left out.
+/// How long a capture waits for the page: sized for the Playwright path under `npm run dev` (a cold browser start, then a navigation
+/// and a shot a frame, up to 8 frames). The page answers by `expiresAt` with the frames it has taken and why it left the rest out.
+pub const CAPTURE_WAIT: Duration = Duration::from_secs(60);
+/// The largest proof kept on a proposal (bytes, as JSON); past it its diff is left out, then the proof itself. At most this many
+/// frames, `PROOF_TEXT_MAX` characters in a text of it.
 pub const PROOF_MAX_BYTES: usize = 32 * 1024;
+pub const PROOF_FRAMES_MAX: usize = 8;
+const PROOF_TEXT_MAX: usize = 300;
 pub const NO_PAGE: &str = "Open Widget QA (Studio → Widget QA, or ?qa) and try again.";
 pub const PAGE_GONE: &str = "The Widget QA page closed before it answered. Open Widget QA (Studio → Widget QA, or ?qa) and try again.";
 
@@ -120,11 +129,10 @@ pub trait QaHost: Send + Sync {
 }
 
 /// The page a command goes to among those open (`(role, connected)`, the one connected last at the end): the last tab, then the
-/// window; for a capture, the last window, then a tab. None open: `None`.
-pub fn target_of(pages: &[Role], capture: bool) -> Option<usize> {
+/// window. A capture is no different: the page that was driven is the page that is shot. None open: `None`.
+pub fn target_of(pages: &[Role]) -> Option<usize> {
     let last = |role: Role| pages.iter().rposition(|r| *r == role);
-    let (first, then) = if capture { (Role::Window, Role::Tab) } else { (Role::Tab, Role::Window) };
-    last(first).or_else(|| last(then))
+    last(Role::Tab).or_else(|| last(Role::Window))
 }
 
 /// The open pages and the calls waiting on them.
@@ -152,8 +160,9 @@ pub struct QaChannel {
     proposals: PathBuf,
     write: Mutex<()>,
     relay: Arc<Mutex<Relay>>,
-    /// How long a relayed call waits, ms (`WAIT`; a test sets less).
+    /// How long a relayed call waits, ms (`WAIT`; a test sets less), and a capture (`CAPTURE_WAIT`).
     wait_ms: AtomicU64,
+    capture_ms: AtomicU64,
     /// The app's QA window, when the server runs in the app.
     host: Mutex<Option<Arc<dyn QaHost>>>,
     /// Told when a page connects, so a call waiting for the window it asked for goes on.
@@ -290,6 +299,7 @@ impl QaChannel {
             write: Mutex::new(()),
             relay: Arc::new(Mutex::new(Relay::default())),
             wait_ms: AtomicU64::new(WAIT.as_millis() as u64),
+            capture_ms: AtomicU64::new(CAPTURE_WAIT.as_millis() as u64),
             host: Mutex::new(None),
             connected: Notify::new(),
         }
@@ -317,9 +327,19 @@ impl QaChannel {
         Duration::from_millis(self.wait_ms.load(Ordering::Relaxed))
     }
 
-    /// Sets how long a relayed call waits (`WAIT` unless a test sets less).
+    /// How long a call of `tool` waits: `wait`, or for a capture (`CAPTURES`) its own, longer budget.
+    pub fn wait_of(&self, tool: &str) -> Duration {
+        if CAPTURES.contains(&tool) {
+            Duration::from_millis(self.capture_ms.load(Ordering::Relaxed))
+        } else {
+            self.wait()
+        }
+    }
+
+    /// Sets how long a relayed call waits, a capture too (`WAIT` and `CAPTURE_WAIT` unless a test sets less).
     pub fn set_wait(&self, wait: Duration) {
         self.wait_ms.store(wait.as_millis() as u64, Ordering::Relaxed);
+        self.capture_ms.store(wait.as_millis() as u64, Ordering::Relaxed);
     }
 
     /// Every item, oldest first.
@@ -480,13 +500,13 @@ impl QaChannel {
         !relay.pages.is_empty()
     }
 
-    /// Sends `command` (call `id`) to the page `tool` goes to (`target_of`), and files `answer` as its call waiting on it, under one
+    /// Sends `command` (call `id`) to the page it goes to (`target_of`), and files `answer` as its call waiting on it, under one
     /// lock, so its answer never comes before it waits; the page's role. None open: `None`.
-    fn send_command(&self, tool: &str, id: &str, command: Bytes, answer: oneshot::Sender<Result<Value, Failed>>) -> Option<Role> {
+    fn send_command(&self, id: &str, command: Bytes, answer: oneshot::Sender<Result<Value, Failed>>) -> Option<Role> {
         let mut relay = self.relay();
         relay.pages.retain(|(_, _, tx)| !tx.is_closed());
         let roles: Vec<Role> = relay.pages.iter().map(|(_, role, _)| *role).collect();
-        let (page, role, tx) = &relay.pages[target_of(&roles, CAPTURES.contains(&tool))?];
+        let (page, role, tx) = &relay.pages[target_of(&roles)?];
         let (page, role) = (*page, *role);
         tx.send(command).ok()?;
         relay.pending.insert(id.to_string(), (page, answer));
@@ -524,7 +544,7 @@ impl QaChannel {
             }
         }
         let left = wait.saturating_sub(started.elapsed());
-        let Some(role) = self.send_command(tool, &id, command(left), answer) else { return Err(NO_PAGE.into()) };
+        let Some(role) = self.send_command(&id, command(left), answer) else { return Err(NO_PAGE.into()) };
         // a window that sleeps reads its stream once it is woken
         if let Some(host) = host.filter(|_| role == Role::Window) {
             host.wake();
@@ -568,16 +588,55 @@ impl QaChannel {
     }
 }
 
-/// A proof as a proposal keeps it: past `PROOF_MAX_BYTES` as JSON, its diff is left out and `cut` says so.
-pub fn proof_of(mut proof: Value) -> Value {
-    let bytes = crate::json::stringify(&proof).len();
+/// `text` as a short one: at most `PROOF_TEXT_MAX` characters.
+fn short(text: &str) -> String {
+    text.chars().take(PROOF_TEXT_MAX).collect()
+}
+
+/// A frame of a proof as kept; one that is not a frame of one: `None`. Only the fields the page gives, each of its own type: a
+/// frame key, an image's name (`is_hash`), its px, DPR and path, or why there is none.
+fn proof_frame(frame: &Value) -> Option<Value> {
+    let o = frame.as_object()?;
+    let key = o.get("frameKey")?.as_str().filter(|k| crate::qa_mcp::is_name(k, 160, &['@', ':']))?;
+    let mut kept = json!({ "frameKey": key });
+    for (field, value) in o {
+        match field.as_str() {
+            "frameKey" => {}
+            "hash" => kept[field] = value.as_str().filter(|h| is_hash(h))?.into(),
+            "width" | "height" | "dpr" | "scale" => kept[field] = value.as_f64().filter(|n| n.is_finite()).map(|_| value.clone())?,
+            "path" | "none" => kept[field] = short(value.as_str()?).into(),
+            _ => return None,
+        }
+    }
+    Some(kept)
+}
+
+/// A proof as a proposal keeps it: `{ none }`, or at most `PROOF_FRAMES_MAX` frames (`proof_frame`) and the page's diff. Past
+/// `PROOF_MAX_BYTES` as JSON its diff is left out and `cut` says so; still past it, or not a proof, it is `{ none }` and says why.
+pub fn proof_of(proof: Value) -> Value {
+    if let Some(why) = proof["none"].as_str() {
+        return json!({ "none": short(why) });
+    }
+    let frames: Option<Vec<Value>> =
+        proof["frames"].as_array().filter(|f| f.len() <= PROOF_FRAMES_MAX).and_then(|f| f.iter().map(proof_frame).collect());
+    let Some(frames) = frames else {
+        return json!({ "none": format!("the page's proof is not at most {PROOF_FRAMES_MAX} frames of a frame key, an image's name and its px") });
+    };
+    let mut kept = json!({ "frames": frames });
+    if let Some(diff) = proof.get("diff").filter(|d| d.is_object()) {
+        kept["diff"] = diff.clone();
+    }
+    let bytes = crate::json::stringify(&kept).len();
     if bytes > PROOF_MAX_BYTES {
-        if let Some(o) = proof.as_object_mut() {
+        if let Some(o) = kept.as_object_mut() {
             o.remove("diff");
             o.insert("cut".into(), format!("{} KB, over {} KB: the diff is left out", bytes / 1024, PROOF_MAX_BYTES / 1024).into());
         }
+        if crate::json::stringify(&kept).len() > PROOF_MAX_BYTES {
+            return json!({ "none": format!("the page's proof is {} KB, over {} KB", bytes / 1024, PROOF_MAX_BYTES / 1024) });
+        }
     }
-    proof
+    kept
 }
 
 fn refused(status: u16, message: impl Into<String>) -> Response<Body> {
@@ -877,16 +936,44 @@ mod tests {
     }
 
     #[test]
-    fn a_command_goes_to_the_last_tab_and_a_capture_to_the_window_each_then_to_the_other() {
+    fn a_command_and_a_capture_go_to_the_last_tab_and_to_the_window_only_when_no_tab_is_open() {
         use Role::{Tab, Window};
         assert_eq!(Role::of("?role=window"), Window);
         assert_eq!(Role::of("?role=tab&x=1"), Tab);
         assert_eq!(Role::of(""), Tab);
-        assert_eq!(target_of(&[], false), None);
-        assert_eq!(target_of(&[Tab, Window, Tab], false), Some(2));
-        assert_eq!(target_of(&[Tab, Window, Tab], true), Some(1));
-        assert_eq!(target_of(&[Window, Window], false), Some(1));
-        assert_eq!(target_of(&[Tab], true), Some(0));
+        assert_eq!(target_of(&[]), None);
+        assert_eq!(target_of(&[Tab, Window, Tab]), Some(2));
+        assert_eq!(target_of(&[Tab, Window]), Some(0), "the window connected last: the tab was driven, so it is shot");
+        assert_eq!(target_of(&[Window, Window]), Some(1));
+        assert_eq!(target_of(&[Tab]), Some(0));
+    }
+
+    #[tokio::test]
+    async fn a_capture_and_a_proof_go_to_the_tab_that_was_driven_not_to_the_window() {
+        let dir = tempfile::tempdir().unwrap();
+        let channel = QaChannel::new(dir.path());
+        let (mut tab, _t) = channel.connect(Role::Tab);
+        let (mut window, _w) = channel.connect(Role::Window);
+        tab.try_recv().unwrap();
+        window.try_recv().unwrap();
+        for tool in ["qa_open", "qa_shot", "qa_proof"] {
+            let _ = channel.call(tool, &json!({}), Duration::from_millis(20)).await;
+            assert!(String::from_utf8_lossy(&tab.try_recv().unwrap()).contains(tool), "{tool} went to the tab");
+            assert!(window.try_recv().is_err(), "{tool} did not go to the window");
+        }
+    }
+
+    #[test]
+    fn a_capture_has_its_own_longer_wait_and_a_test_sets_both() {
+        let dir = tempfile::tempdir().unwrap();
+        let channel = QaChannel::new(dir.path());
+        assert_eq!(
+            (channel.wait_of("qa_findings"), channel.wait_of("qa_shot"), channel.wait_of("qa_proof")),
+            (WAIT, CAPTURE_WAIT, CAPTURE_WAIT)
+        );
+        assert!(CAPTURE_WAIT > WAIT * 2);
+        channel.set_wait(Duration::from_millis(30));
+        assert_eq!((channel.wait_of("qa_findings"), channel.wait_of("qa_shot")), (Duration::from_millis(30), Duration::from_millis(30)));
     }
 
     /// The app's side, faked: a window it opens connects as one.
@@ -945,5 +1032,35 @@ mod tests {
         assert_eq!(channel.attach_proof("gone", proof), None);
         let big = proof_of(json!({ "frames": [], "diff": { "lines": vec!["x".repeat(100); 400] } }));
         assert!(big.get("diff").is_none() && big["cut"].as_str().unwrap().contains("the diff is left out"));
+    }
+
+    #[test]
+    fn a_proof_is_held_to_its_cap_whole_and_to_frames_of_a_key_a_hash_and_numbers() {
+        let frame =
+            |key: &str, hash: &str| json!({ "frameKey": key, "hash": hash, "width": 310, "height": 87, "dpr": 1.25, "path": "native" });
+        let good = json!({ "frames": [frame("Clock@zone:a1", &"b".repeat(64))], "diff": { "summary": "ok" } });
+        assert_eq!(proof_of(good.clone()), good);
+        assert_eq!(proof_of(json!({ "none": "n".repeat(900) }))["none"].as_str().unwrap().len(), PROOF_TEXT_MAX);
+        // frames the page cannot have sent: too many, a key or a hash that is not one, another field, a number that is text
+        let many = json!({ "frames": vec![frame("Clock@2x1", &"b".repeat(64)); PROOF_FRAMES_MAX + 1] });
+        let bad = [
+            many,
+            json!({ "frames": [frame("Clock@2x1", "../../etc")] }),
+            json!({ "frames": [frame("<b>@1", &"b".repeat(64))] }),
+            json!({ "frames": [{ "frameKey": "Clock@2x1", "extra": "x".repeat(900_000) }] }),
+            json!({ "frames": [{ "frameKey": "Clock@2x1", "width": "wide" }] }),
+            json!({ "frames": "x" }),
+            json!({}),
+        ];
+        for proof in bad {
+            assert!(proof_of(proof.clone())["none"].as_str().unwrap().contains("not at most 8 frames"), "{proof}");
+        }
+        // a field the page added is not kept; a frame list over the cap with its diff gone is no proof
+        assert_eq!(proof_of(json!({ "frames": [], "junk": "x".repeat(100_000) })), json!({ "frames": [] }));
+        let long = json!({ "frames": vec![json!({ "frameKey": "Clock@2x1", "none": "y".repeat(10_000) }); PROOF_FRAMES_MAX] });
+        assert!(proof_of(long).to_string().len() <= PROOF_MAX_BYTES);
+        let huge = json!({ "frames": vec![frame(&format!("Clock@{}", "9".repeat(150)), &"b".repeat(64)); PROOF_FRAMES_MAX], "diff": { "x": "y".repeat(40_000) } });
+        let kept = proof_of(huge);
+        assert!(kept.get("diff").is_none() && crate::json::stringify(&kept).len() <= PROOF_MAX_BYTES, "{kept}");
     }
 }

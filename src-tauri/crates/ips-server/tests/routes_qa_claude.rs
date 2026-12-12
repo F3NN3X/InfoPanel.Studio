@@ -677,14 +677,14 @@ fn base64_of(bytes: &[u8]) -> String {
 }
 
 #[tokio::test]
-async fn a_capture_goes_to_the_qa_window_and_comes_back_as_images_and_the_findings_keep_their_fields() {
+async fn a_capture_goes_to_the_page_that_was_driven_and_comes_back_as_images_and_the_findings_keep_their_fields() {
     let s = start(true).await;
     let port = s.port;
     let mut window = Page::open_window(port).await;
     let mut tab = Page::open(port).await;
-    // qa_shot goes to the window (it can capture), even with a tab connected after it
+    // qa_shot goes to the tab, the page the owner and Claude are driving, not to the window beside it
     let asked = tokio::spawn(async move { call(port, "qa_shot", json!({ "frames": ["CodingAgents@4x6"] })).await });
-    let command = window.next_of("command").await;
+    let command = tab.next_of("command").await;
     assert_eq!((command["tool"].clone(), command["args"].clone()), (json!("qa_shot"), json!({ "frames": ["CodingAgents@4x6"] })));
     let shot = json!({ "frameKey": "CodingAgents@4x6", "width": 634, "height": 269, "dpr": 1.25, "path": "native", "png": base64_of(&png_of(634, 269)) });
     let command_line = "node tools/qa/report.mjs --module CodingAgents --spans 4x6 --shots out";
@@ -707,6 +707,33 @@ async fn a_capture_goes_to_the_qa_window_and_comes_back_as_images_and_the_findin
     let page_result = json!({ "text": "1 issue", "summary": { "total": 1 }, "findings": [finding.clone()] });
     assert_eq!(answer(port, json!({ "id": command["id"], "ok": true, "result": page_result })).await.status, 204);
     assert_eq!(asked.await.unwrap()["structuredContent"]["findings"][0], finding);
+    assert!(window.drain(50).await.iter().all(|e| e["type"] != "command"), "the window was sent no command while a tab is open");
+    // a hostile answer (a 33-byte header that declares 65535 x 65535 px) is no image, and the server is still there
+    let asked = tokio::spawn(async move { call(port, "qa_shot", json!({ "frames": ["Clock@2x1"] })).await });
+    let command = tab.next_of("command").await;
+    let mut hostile = png_of(1, 1)[..16].to_vec();
+    hostile.extend_from_slice(&[0, 0, 0xff, 0xff, 0, 0, 0xff, 0xff, 16, 6, 0, 0, 0]);
+    let shot = json!({ "frameKey": "Clock@2x1", "width": 1, "height": 1, "dpr": 1, "path": "playwright", "png": base64_of(&hostile) });
+    assert_eq!(answer(port, json!({ "id": command["id"], "ok": true, "result": { "frames": [], "shots": [shot] } })).await.status, 204);
+    let result = asked.await.unwrap();
+    assert!(text_result(&result).contains("Clock@2x1: no image"), "{}", text_result(&result));
+    assert_eq!(result["content"].as_array().unwrap().iter().filter(|c| c["type"] == "image").count(), 0);
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn with_no_tab_open_a_capture_and_a_proof_go_to_the_window() {
+    let s = start(true).await;
+    let port = s.port;
+    let mut window = Page::open_window(port).await;
+    let asked = tokio::spawn(async move { call(port, "qa_shot", json!({})).await });
+    let command = window.next_of("command").await;
+    assert_eq!(command["tool"], "qa_shot");
+    let left = command["expiresAt"].as_i64().unwrap()
+        - std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+    assert!(left > 30_000, "a capture waits its own, longer budget: {left} ms");
+    assert_eq!(answer(port, json!({ "id": command["id"], "ok": true, "result": { "frames": [], "shots": [] } })).await.status, 204);
+    asked.await.unwrap();
     s.stop().await;
 }
 

@@ -89,7 +89,22 @@ fn flip(flag: &AtomicBool, to: bool) -> bool {
 /// Suspends the webview of the (just hidden or minimized) window, unless it is visible again by the
 /// time the main thread gets to it.
 pub fn suspend(window: &WebviewWindow) {
-    apply(window, true, slot(window.label()).shows.load(Ordering::SeqCst));
+    suspend_asked(window, shows(window.label()));
+}
+
+/// The window's resume requests so far: read it before deciding to suspend, and pass it to `suspend_asked`.
+pub fn shows(label: &str) -> u64 {
+    slot(label).shows.load(Ordering::SeqCst)
+}
+
+/// A command is about to reach the window: any suspend decided before now (`shows` read before it) is stale, resumed or not.
+pub fn cancel_suspends(label: &str) {
+    slot(label).shows.fetch_add(1, Ordering::SeqCst);
+}
+
+/// `suspend`, for a decision made when `asked` resumes had been requested: stale if one came since.
+pub fn suspend_asked(window: &WebviewWindow, asked: u64) {
+    apply(window, true, asked);
 }
 
 /// Resumes the webview; call before the window is shown. Also cancels a suspend still on its way.

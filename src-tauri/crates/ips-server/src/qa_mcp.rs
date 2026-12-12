@@ -42,10 +42,11 @@ const CANVASES: [&str; 4] = ["sizes", "screen", "free", "surfaces"];
 const DATA: [&str; 3] = ["fixtures", "stress", "live"];
 const KINDS: [&str; 10] = ["overflow", "bleed", "flag", "empty", "note", "unsettled", "truncated", "tiny", "wasted", "stacked"];
 const INSTRUCTIONS: &str = "Widget QA in InfoPanel Studio. qa_inbox reads what the owner sent from the page. qa_open, qa_check, \
-qa_findings and qa_shot drive the open Widget QA page (Studio → Widget QA, or ?qa): the desktop app's QA window, which opens on its \
-own when nothing else is open, or a browser tab, which must stay visible. qa_shot returns the frames as images where the page can \
-capture them. qa_check with scope all starts Check all and returns at once: qa_findings tells its progress and results. To say a note \
-is fixed, use qa_resolve: Claude proposes, with an after image of each frame and what changed; the owner confirms in the page. Leave \
+qa_findings and qa_shot drive the open Widget QA page (Studio → Widget QA, or ?qa): a browser tab \
+when one is open (it must stay visible), else the desktop app's QA window, which opens on its own when nothing else is open. qa_shot \
+returns the frames as images where that page can capture them (the QA window, not a tab of the app; a tab under npm run dev). \
+qa_check with scope all starts Check all and returns at once: qa_findings tells its progress and results. To say a note is fixed, \
+use qa_resolve: Claude proposes, with an after image of each frame and what changed; the owner confirms in the page. Leave \
 the owner's notes file to the owner.";
 /// The most frames one `qa_shot` asks for.
 const SHOT_FRAMES_MAX: usize = 8;
@@ -127,7 +128,7 @@ pub fn tools() -> Value {
 const TOOL_NAMES: [&str; 6] = ["qa_inbox", "qa_open", "qa_check", "qa_findings", "qa_shot", "qa_resolve"];
 
 /// A short text that is all letters, digits, `-`, `_`, `.` and those of `also`.
-fn is_name(s: &str, max: usize, also: &[char]) -> bool {
+pub(crate) fn is_name(s: &str, max: usize, also: &[char]) -> bool {
     !s.is_empty() && s.len() <= max && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') || also.contains(&c))
 }
 
@@ -282,30 +283,40 @@ fn shot_text(result: &Value) -> String {
     lines.join("\n")
 }
 
+/// What each shot's text and JSON add once its image is sent (`sent at WxH px`, `"sent": {..}`), which the budget leaves room for.
+const SENT_SLACK: usize = 160;
+
 /// `qa_shot`'s answer: its text, its JSON (each shot without its PNG), and each PNG the page took as MCP image content, scaled down so
-/// all of them fit in `RESULT_MAX` together (qa_images.rs `fit_png`).
+/// all of them fit in `RESULT_MAX` together with that text and JSON (qa_images.rs `fit_png`, which also holds each to `SHOT_EDGE` px).
+/// At most `SHOT_FRAMES_MAX` shots are read. It decodes and encodes: run it off the async workers.
 fn shot_result(mut result: Value) -> Value {
-    let shots = result.get_mut("shots").and_then(Value::as_array_mut).map(std::mem::take).unwrap_or_default();
-    let taken = shots.iter().filter(|s| s["png"].is_string()).count().max(1);
-    // base64 is 4/3 of the bytes it carries
-    let budget = RESULT_MAX / taken * 3 / 4;
-    let mut images = Vec::new();
-    let listed: Vec<Value> = shots
-        .into_iter()
-        .map(|mut shot| {
-            let png = shot.as_object_mut().and_then(|o| o.remove("png"));
-            let Some(png) = png.as_ref().and_then(Value::as_str) else { return shot };
-            match STANDARD.decode(png).ok().and_then(|bytes| fit_png(&bytes, budget)) {
-                Some((png, w, h)) => {
-                    shot["sent"] = json!({ "width": w, "height": h });
-                    images.push(json!({ "type": "image", "data": STANDARD.encode(png), "mimeType": "image/png" }));
-                }
-                None => shot["none"] = "the page's image did not read as a PNG, or would not fit the result".into(),
-            }
-            shot
-        })
+    let mut shots = result.get_mut("shots").and_then(Value::as_array_mut).map(std::mem::take).unwrap_or_default();
+    shots.truncate(SHOT_FRAMES_MAX);
+    // the PNGs come out of the JSON first: its size is what the images share the answer with
+    let pngs: Vec<Option<Option<Vec<u8>>>> = shots
+        .iter_mut()
+        .map(|shot| shot.as_object_mut().and_then(|o| o.remove("png")).map(|png| png.as_str().and_then(|p| STANDARD.decode(p).ok())))
         .collect();
-    result["shots"] = Value::Array(listed);
+    let taken = pngs.iter().flatten().count().max(1);
+    result["shots"] = Value::Array(shots.clone());
+    let around = shot_text(&result).len().min(RESULT_MAX) + crate::json::stringify(&result).len().min(RESULT_MAX) + SENT_SLACK * taken;
+    // base64 is 4/3 of the bytes it carries (and rounds up to 4): each image's share of what is left
+    let budget = (RESULT_MAX.saturating_sub(around) / taken * 3 / 4).saturating_sub(4);
+    let mut images = Vec::new();
+    for (shot, png) in shots.iter_mut().zip(&pngs) {
+        let Some(png) = png else { continue };
+        match png.as_deref().and_then(|png| fit_png(png, budget)) {
+            Some((png, w, h)) => {
+                shot["sent"] = json!({ "width": w, "height": h });
+                images.push(json!({ "type": "image", "data": STANDARD.encode(png), "mimeType": "image/png" }));
+            }
+            None => {
+                shot["none"] =
+                    "the page's image did not read as a PNG, declared a size too large to read, or would not fit the result".into()
+            }
+        }
+    }
+    result["shots"] = Value::Array(shots);
     let mut answer = tool_result(shot_text(&result), result);
     if let Some(content) = answer["content"].as_array_mut() {
         content.extend(images);
@@ -380,7 +391,7 @@ async fn run(app: &App, name: &str, args: &Map<String, Value>) -> (Value, bool, 
             Ok(p) => {
                 // the proof is the page's: the after images are taken now, when the proposal arrives
                 let key = p["noteKey"].clone();
-                let proof = channel.call("qa_proof", &key, channel.wait()).await.unwrap_or_else(|why| json!({ "none": why }));
+                let proof = channel.call("qa_proof", &key, channel.wait_of("qa_proof")).await.unwrap_or_else(|why| json!({ "none": why }));
                 let kept = channel.attach_proof(p["id"].as_str().unwrap_or_default(), proof).unwrap_or(p);
                 let text = format!(
                     "Proposed {} {} fixed. {}. Claude proposes; the owner confirms in the page (on the note's card in Widget QA) or rejects it. The note stays as it is until then.",
@@ -392,11 +403,15 @@ async fn run(app: &App, name: &str, args: &Map<String, Value>) -> (Value, bool, 
             }
             Err(e) => (tool_error(&e), false, None),
         },
-        "qa_shot" => match channel.call(name, &Value::Object(args.clone()), channel.wait()).await {
-            Ok(result) => (shot_result(result), true, None),
+        "qa_shot" => match channel.call(name, &Value::Object(args.clone()), channel.wait_of(name)).await {
+            // decoding and scaling a picture is work for a blocking thread, not an async worker
+            Ok(result) => match tokio::task::spawn_blocking(move || shot_result(result)).await {
+                Ok(answer) => (answer, true, None),
+                Err(_) => (tool_error("qa_shot: the pictures could not be prepared"), false, None),
+            },
             Err(e) => (tool_error(&e), false, None),
         },
-        _ => match channel.call(name, &Value::Object(args.clone()), channel.wait()).await {
+        _ => match channel.call(name, &Value::Object(args.clone()), channel.wait_of(name)).await {
             Ok(mut result) => {
                 let summary = result.get("summary").cloned();
                 let text = relayed_text(name, &result);
@@ -677,6 +692,41 @@ mod tests {
         let (w, h) = (sent["width"].as_u64().unwrap(), sent["height"].as_u64().unwrap());
         assert!(w < 300 && h < 130, "{w}x{h}: scaled down to fit");
         assert_eq!(answer["structuredContent"]["command"], "node tools/qa/report.mjs --module CodingAgents --spans 4x6 --shots out");
+    }
+
+    #[test]
+    fn a_shot_answer_holds_its_images_text_and_json_together_under_the_cap_and_none_is_read_past_8() {
+        let shot = |key: String, png: Vec<u8>| json!({ "frameKey": key, "width": 634, "height": 269, "dpr": 1.0, "path": "playwright", "png": STANDARD.encode(png) });
+        let shots: Vec<Value> = (0..10).map(|i| shot(format!("CodingAgents@{i}x6"), noise_png(160, 100))).collect();
+        let answer = shot_result(json!({ "command": "node tools/qa/report.mjs", "frames": [], "shots": shots }));
+        let content = answer["content"].as_array().unwrap();
+        assert_eq!(content.iter().filter(|c| c["type"] == "image").count(), SHOT_FRAMES_MAX, "past 8 shots none is read");
+        let total: usize =
+            content.iter().map(|c| c["text"].as_str().map_or(0, str::len) + c["data"].as_str().map_or(0, str::len)).sum::<usize>()
+                + crate::json::stringify(&answer["structuredContent"]).len();
+        assert!(total <= RESULT_MAX + 2 * SENT_SLACK, "{total}");
+    }
+
+    #[test]
+    fn a_hostile_shot_is_told_no_image_and_decodes_nothing() {
+        // 33 bytes that declare 65535 x 65535 px, RGBA 16 bits: a decode would ask for 17 GB
+        let mut hostile = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13];
+        hostile.extend_from_slice(b"IHDR");
+        hostile.extend_from_slice(&65_535u32.to_be_bytes());
+        hostile.extend_from_slice(&65_535u32.to_be_bytes());
+        hostile.extend_from_slice(&[16, 6, 0, 0, 0]);
+        let wide = noise_png(40, 30);
+        let shots = json!([
+            { "frameKey": "Clock@2x1", "width": 1, "height": 1, "png": STANDARD.encode(&hostile) },
+            { "frameKey": "Clock@3x1", "width": 1, "height": 1, "png": "not base64 !" },
+            { "frameKey": "Clock@4x1", "width": 40, "height": 30, "png": STANDARD.encode(&wide) },
+        ]);
+        let answer = shot_result(json!({ "shots": shots }));
+        let listed = answer["structuredContent"]["shots"].as_array().unwrap();
+        assert!(listed[0]["none"].as_str().unwrap().contains("too large to read"), "{}", listed[0]);
+        assert!(listed[1]["none"].is_string());
+        assert_eq!(listed[2]["sent"], json!({ "width": 40, "height": 30 }));
+        assert_eq!(answer["content"].as_array().unwrap().iter().filter(|c| c["type"] == "image").count(), 1);
     }
 
     #[test]

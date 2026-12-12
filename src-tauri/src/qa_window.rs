@@ -8,6 +8,7 @@
 // macOS and Linux keep Widget QA in a browser tab: a hidden webview there is throttled (unverified on macOS 14+), so `supported` is
 // false and the studio opens the tab as before.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -26,6 +27,8 @@ pub const CAPTURE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// When the window was last used: opened, shown, or sent a command.
 static LAST_USE: Mutex<Option<Instant>> = Mutex::new(None);
+/// A thread is building the window for the server (`Host::open`): a second call meanwhile builds nothing.
+static OPENING: AtomicBool = AtomicBool::new(false);
 
 /// Whether Widget QA has its own window on this platform.
 pub fn supported() -> bool {
@@ -91,9 +94,10 @@ pub fn show(app: &AppHandle, query: &str) -> bool {
     true
 }
 
-/// A command is about to reach the window: count it as used and resume it if it sleeps.
+/// A command is about to reach the window: count it as used, void any suspend decided before now, and resume it if it sleeps.
 pub fn wake(app: &AppHandle) {
     touch();
+    crate::webview2::cancel_suspends(QA);
     if let Some(window) = app.get_webview_window(QA).filter(|_| crate::webview2::is_suspended(QA)) {
         crate::webview2::resume(&window);
     }
@@ -105,10 +109,12 @@ pub fn watch_idle(app: &AppHandle) {
     std::thread::spawn(move || loop {
         std::thread::sleep(IDLE_CHECK);
         let Some(window) = app.get_webview_window(QA) else { continue };
+        // read before the decision: a command that wakes the window after this makes the suspend stale, not just late
+        let asked = crate::webview2::shows(QA);
         let visible = window.is_visible().unwrap_or(true) && !window.is_minimized().unwrap_or(false);
         if wants_sleep(visible, crate::webview2::is_suspended(QA), *lock(&LAST_USE), Instant::now()) {
             log::debug!("Widget QA's window is hidden and idle: suspending it");
-            crate::webview2::suspend(&window);
+            crate::webview2::suspend_asked(&window, asked);
         }
     });
 }
@@ -118,10 +124,15 @@ pub struct Host(pub AppHandle);
 
 impl ips_server::qa_channel::QaHost for Host {
     fn open(&self) {
+        // one build at a time: two calls that both find no window would build two
+        if OPENING.swap(true, Ordering::SeqCst) {
+            return;
+        }
         // built off the server's thread: building a webview waits on the event loop
         let app = self.0.clone();
         std::thread::spawn(move || {
             build(&app, "", false);
+            OPENING.store(false, Ordering::SeqCst);
         });
     }
 
@@ -151,11 +162,29 @@ pub struct Rect {
     pub dpr: f64,
 }
 
-/// What a page's rect may be: finite, inside 0..20000 CSS px, and not empty.
-pub fn rect_problem(r: &Rect) -> Option<&'static str> {
-    let finite = [r.x, r.y, r.width, r.height, r.dpr].iter().all(|v| v.is_finite());
-    let inside = finite && r.x >= 0.0 && r.y >= 0.0 && r.x + r.width <= 20_000.0 && r.y + r.height <= 20_000.0;
-    (!inside || r.width < 1.0 || r.height < 1.0 || !(0.25..=8.0).contains(&r.dpr)).then_some("the frame's rect is not one on the page")
+/// How far past the window's size a rect may reach (CSS px), and the most it may take (device px a side, squared).
+const RECT_SLACK: f64 = 64.0;
+const RECT_PX_MAX: f64 = 4096.0 * 4096.0;
+
+/// What a page's rect may be, in a window `viewport` CSS px across: finite, not empty, inside the window (the page does not scroll
+/// its document: the frame is scrolled into view first) and at most `RECT_PX_MAX` device px.
+pub fn rect_problem(r: &Rect, viewport: (f64, f64)) -> Option<&'static str> {
+    let finite = [r.x, r.y, r.width, r.height, r.dpr, viewport.0, viewport.1].iter().all(|v| v.is_finite());
+    let inside =
+        finite && r.x >= 0.0 && r.y >= 0.0 && r.x + r.width <= viewport.0 + RECT_SLACK && r.y + r.height <= viewport.1 + RECT_SLACK;
+    (!inside || r.width < 1.0 || r.height < 1.0 || !(0.25..=8.0).contains(&r.dpr) || r.width * r.dpr * r.height * r.dpr > RECT_PX_MAX)
+        .then_some("the frame's rect is not one on the page")
+}
+
+/// Whether `url` is the QA page: the server's `/` with `qa` in its query. The window loads nothing else (`windows.rs` `build_qa`),
+/// and `qa_capture` answers nothing else.
+pub fn is_qa_url(url: &Url) -> bool {
+    url.path() == "/" && url.query_pairs().any(|(k, _)| k == "qa")
+}
+
+/// What `open_qa_window`'s query may be: empty, or the page's own params after `?qa`: `&key=value` pairs of URL characters.
+pub fn query_ok(query: &str) -> bool {
+    (query.is_empty() || query.starts_with('&')) && query.chars().all(|c| c.is_ascii_alphanumeric() || "&=-_./%,".contains(c))
 }
 
 /// The frame at `rect` of Widget QA's window as a PNG. Its window and debug mode only.
@@ -167,7 +196,14 @@ pub async fn qa_capture(app: AppHandle, window: WebviewWindow, rect: Rect) -> Re
     if !app.state::<AppState>().debug() {
         return Err("Widget QA captures in debug mode only".into());
     }
-    if let Some(problem) = rect_problem(&rect) {
+    // only the QA page itself: not whatever else this origin serves
+    if !window.url().is_ok_and(|url| is_qa_url(&url)) {
+        return Err("Widget QA's window captures its own page only".into());
+    }
+    // the window's inner size in CSS px (it is not zoomed: windows.rs `build_qa`)
+    let viewport = window.inner_size().map(|s| (f64::from(s.width), f64::from(s.height))).unwrap_or_default();
+    let scale = window.scale_factor().unwrap_or(1.0).max(0.25);
+    if let Some(problem) = rect_problem(&rect, (viewport.0 / scale, viewport.1 / scale)) {
         return Err(problem.into());
     }
     touch();
@@ -179,9 +215,8 @@ pub async fn qa_capture(app: AppHandle, window: WebviewWindow, rect: Rect) -> Re
 #[tauri::command]
 pub fn open_qa_window(app: AppHandle, query: Option<String>) -> bool {
     let query = query.unwrap_or_default();
-    // the page's own params only: `&key=value` pairs, nothing that leaves `?qa`
-    let safe = query.chars().all(|c| c.is_ascii_alphanumeric() || "&=-_./%,".contains(c));
-    app.state::<AppState>().debug() && safe && show(&app, &query)
+    // the page's own params only: `&key=value` pairs, nothing that leaves `?qa` (`?qax` is another page)
+    app.state::<AppState>().debug() && query_ok(&query) && show(&app, &query)
 }
 
 #[cfg(not(windows))]
@@ -238,12 +273,13 @@ mod native {
         rx.await.map_err(|_| "the webview dropped the capture".to_string())?
     }
 
-    /// CDP `Page.captureScreenshot`, clipped to `rect` (CSS px of the document, beyond the viewport too): the PNG, base64.
+    /// CDP `Page.captureScreenshot`, clipped to `rect` (CSS px of the document, which does not scroll; the viewport only, so the page is
+    /// not resized and laid out again mid-check): the PNG, base64.
     pub async fn screenshot(window: &WebviewWindow, rect: Rect) -> Result<String, String> {
         let params = json!({
             "format": "png",
             "clip": { "x": rect.x, "y": rect.y, "width": rect.width, "height": rect.height, "scale": 1 },
-            "captureBeyondViewport": true,
+            "captureBeyondViewport": false,
         });
         let raw = on_core(window, move |core, tx| {
             let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, json| {
@@ -313,17 +349,39 @@ mod tests {
     }
 
     #[test]
-    fn a_rect_is_one_on_the_page() {
+    fn a_rect_is_one_inside_the_window_and_not_huge() {
+        let window = (1600.0, 900.0);
         let r = Rect { x: 10.0, y: 108.2, width: 634.66, height: 269.0, dpr: 1.25 };
-        assert_eq!(rect_problem(&r), None);
+        assert_eq!(rect_problem(&r, window), None);
         for bad in [
             Rect { x: -1.0, ..r },
             Rect { width: 0.5, ..r },
             Rect { height: f64::NAN, ..r },
             Rect { x: 19_900.0, ..r },
+            Rect { y: 900.0, ..r },
+            Rect { width: 20_000.0, x: 0.0, ..r },
             Rect { dpr: 0.0, ..r },
+            // inside the window, but more device px than a capture takes
+            Rect { x: 0.0, y: 0.0, width: 1600.0, height: 900.0, dpr: 8.0 },
         ] {
-            assert!(rect_problem(&bad).is_some(), "{bad:?}");
+            assert!(rect_problem(&bad, window).is_some(), "{bad:?}");
         }
+        assert_eq!(rect_problem(&Rect { x: 0.0, y: 0.0, width: 1600.0, height: 900.0, dpr: 2.0 }, window), None);
+        assert!(rect_problem(&r, (f64::NAN, 900.0)).is_some());
+    }
+
+    #[test]
+    fn only_the_qa_page_is_the_qa_pages_url_and_its_query_is_its_own_params() {
+        let url = |s: &str| Url::parse(s).unwrap();
+        assert!(is_qa_url(&url("http://127.0.0.1:3922/?qa")));
+        assert!(is_qa_url(&url("http://127.0.0.1:3922/?qa&w=Clock&role=window")));
+        for other in
+            ["http://127.0.0.1:3922/", "http://127.0.0.1:3922/?qax", "http://127.0.0.1:3922/studio?qa", "http://127.0.0.1:3922/kiosk/?qa"]
+        {
+            assert!(!is_qa_url(&url(other)), "{other}");
+        }
+        assert!(query_ok("") && query_ok("&w=Clock&panel=1920x550/12x12,2"));
+        assert!(!query_ok("x"), "?qax is another page");
+        assert!(!query_ok("&a=<b>") && !query_ok("&a=b c") && !query_ok("#x"));
     }
 }
