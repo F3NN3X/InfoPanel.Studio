@@ -1,6 +1,8 @@
 import type { Capture } from "@/qa/capture";
 import type { Markup } from "@/qa/capture/markup";
 import { noteExtras, NOTE_IMAGES_MAX, type Note, type NoteAnchor, type NoteExtras, type NoteMarkup } from "@/qa/engine/notes-file";
+import type { Finding } from "@/qa/engine";
+import type { NoteRef } from "./channel";
 import type { MarkupDraft } from "./MarkupOverlay";
 
 /** What a note being written holds of V3 (4.1, 4.2, 4.4), besides its text. */
@@ -11,6 +13,14 @@ export interface NoteDraft {
   frameKey?: string;
   markup?: MarkupDraft;
   images: readonly string[];
+}
+
+/** The open notes among `findings` that hold an anchor, markup or pictures, as Send to Claude names them for `qa_inbox`. */
+export function refsWithExtras(findings: readonly Finding[], file: Readonly<Record<string, Record<string, Note>>>): NoteRef[] {
+  return findings
+    .filter((f) => f.kind === "note" && f.status !== "fixed")
+    .map((f) => ({ widget: f.widget, key: f.evidence ?? "*" }))
+    .filter(({ widget, key }) => Object.hasOwn(file, widget) && Object.hasOwn(file[widget], key) && Object.keys(noteExtras(file[widget][key])).length > 0);
 }
 
 /** The note's markup as the file keeps it: the drawn box and arrow as one box and one arrow; none when nothing is drawn. */

@@ -241,12 +241,29 @@ pub fn unknown_keys(o: &Map<String, Value>, known: &[&str]) -> Vec<String> {
     o.keys().filter(|k| !known.contains(&k.as_str())).cloned().collect()
 }
 
+/// Most notes an item points at: `qa_inbox` attaches what each holds besides its text (anchor, markup, pictures).
+pub const ITEM_NOTES_MAX: usize = 12;
+
+/// `{ widget, key }`, a note the item is about: a widget id and a span, a view or `*` (an accepted finding is no note).
+fn note_ref(v: &Value) -> Option<Value> {
+    let o = v.as_object().filter(|o| o.len() == 2)?;
+    let (widget, key) = (o.get("widget")?.as_str()?, o.get("key")?.as_str()?);
+    (is_widget_id(widget) && is_note_key(key) && !is_accept_key(key)).then(|| json!({ "widget": widget, "key": key }))
+}
+
 /// A sent item from the page's body; what is wrong with it: the message.
 pub fn inbox_item(body: &Value) -> Result<Value, Failed> {
     let Some(o) = body.as_object() else { return Err("send { text, context }".into()) };
-    if let Some(extra) = unknown_keys(o, &["text", "context"]).first() {
+    if let Some(extra) = unknown_keys(o, &["text", "context", "notes"]).first() {
         return Err(format!("unknown field {extra}"));
     }
+    let notes: Vec<Value> = match o.get("notes") {
+        None => Vec::new(),
+        Some(Value::Array(list)) if list.len() <= ITEM_NOTES_MAX => {
+            list.iter().map(note_ref).collect::<Option<_>>().ok_or_else(|| format!("notes is a list of up to {ITEM_NOTES_MAX} {{ widget, key }}"))?
+        }
+        Some(_) => return Err(format!("notes is a list of up to {ITEM_NOTES_MAX} {{ widget, key }}")),
+    };
     let field = |k: &str| match o.get(k) {
         None => Ok(String::new()),
         Some(Value::String(s)) => Ok(s.trim().to_string()),
@@ -256,7 +273,10 @@ pub fn inbox_item(body: &Value) -> Result<Value, Failed> {
     if text.is_empty() && context.is_empty() {
         return Err("nothing to send".into());
     }
-    let item = json!({ "id": uuid::Uuid::new_v4().to_string(), "text": text, "context": context, "at": now_ms(), "read": false });
+    let mut item = json!({ "id": uuid::Uuid::new_v4().to_string(), "text": text, "context": context, "at": now_ms(), "read": false });
+    if !notes.is_empty() {
+        item["notes"] = Value::Array(notes);
+    }
     let bytes = crate::json::stringify(&item).len();
     if bytes > ITEM_MAX_BYTES {
         return Err(format!("the item is {bytes} bytes, over {ITEM_MAX_BYTES}"));
@@ -746,6 +766,13 @@ mod tests {
         assert!(inbox_item(&json!({ "text": "Look at the clock.", "context": "Widget QA · Clock" })).is_ok());
         assert_eq!(inbox_item(&json!({ "text": " ", "context": "" })).unwrap_err(), "nothing to send");
         assert_eq!(inbox_item(&json!({ "text": "t", "extra": 1 })).unwrap_err(), "unknown field extra");
+        // the notes an item is about, by widget and key
+        let item = inbox_item(&json!({ "text": "t", "notes": [{ "widget": "CodingAgents", "key": "2x4" }, { "widget": "A", "key": "*" }] })).unwrap();
+        assert_eq!(item["notes"][0], json!({ "widget": "CodingAgents", "key": "2x4" }));
+        assert!(inbox_item(&json!({ "text": "t" })).unwrap().get("notes").is_none());
+        for bad in [json!("x"), json!([{ "widget": "A" }]), json!([{ "widget": "A", "key": "accept:overflow-0123abcd" }]), json!([{ "widget": "A", "key": "2x4", "extra": 1 }]), json!([{ "widget": "bad id", "key": "2x4" }]), json!(vec![json!({ "widget": "A", "key": "1x1" }); ITEM_NOTES_MAX + 1])] {
+            assert!(inbox_item(&json!({ "text": "t", "notes": bad })).unwrap_err().starts_with("notes is a list"), "{bad}");
+        }
         assert_eq!(inbox_item(&json!({ "text": 3 })).unwrap_err(), "text is not text");
         assert!(inbox_item(&json!({ "text": "x".repeat(ITEM_MAX_BYTES) })).unwrap_err().contains("over"));
     }

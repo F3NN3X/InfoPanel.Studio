@@ -35,7 +35,7 @@ import { Inspector } from "./Inspector";
 import { anchorOf, partName } from "./pick";
 import { PickLayer, type Picked } from "./PickLayer";
 import { NoteDetail } from "./NoteImages";
-import { draftOf, extrasOf, type Taking } from "./note-extras";
+import { draftOf, extrasOf, refsWithExtras, type Taking } from "./note-extras";
 import type { MarkupDraft, MarkupTool } from "./MarkupOverlay";
 import { TweakPanel } from "./TweakPanel";
 import { useTweaks } from "./tweaks";
@@ -632,7 +632,7 @@ function QaPageBody() {
           <LiveStrip activity={claude.activity} lastCall={claude.lastCall} proposals={claude.proposals} onProposal={(p) => set(noteRowPatch({ widget: p.noteKey.widget, key: p.noteKey.span }, url.canvas))} onReject={(p) => void settle(p, "reject")} />
           <PictureHint activity={claude.activity} inWindow={isQaWindow()} onOpen={() => void openQa({ w: mod?.id, look: url.look })} />
         </div>
-        {sending && <SendToClaude context={contextText(claudeContext(), reproCommand(reproState()))} channel={claude.status} onClose={() => setSending(false)} />}
+        {sending && <SendToClaude context={contextText(claudeContext(), reproCommand(reproState()))} notes={refsWithExtras(findings, notesFile)} channel={claude.status} onClose={() => setSending(false)} />}
         <div className="grid min-h-0 grid-cols-[13.5rem_minmax(0,1fr)_20rem]">
           <WidgetList sections={sections} query={query} onQuery={setQuery} search={search} current={url.canvas === "screen" ? "" : (mod?.id ?? "")} status={(id) => listStatus(perWidget.get(id), notesFile[id], belowKeys.get(id))} counts={countsFor} sort={sort} onSort={setSort} onPick={(w) => set({ w, ...(url.canvas === "screen" && w !== SURFACES_ID ? { canvas: "sizes" as const } : {}) })} />
           <Stage canvas={url.canvas} onCanvas={(canvas) => set({ canvas })} context={context} bare={wornBackground(worn)} screen={url.canvas === "screen" ? { layout, onLayout: (l) => set({ layout: l, page: 1 }), page: plan?.screen?.page ?? url.page, pages: pageNames(plan), onPage: (page) => set({ page }) } : undefined}>
