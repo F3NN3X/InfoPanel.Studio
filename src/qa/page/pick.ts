@@ -2,6 +2,7 @@
  * Picking an element in a frame (4.1): which part is under the pointer, what to call it, and where the arrow keys go from it. Pure DOM
  * reads, so the layer, the inspector and the specs share them. A part is an element with `data-part`; a frame's box is `[data-qa2-box]`.
  */
+import type { NoteAnchor } from "@/qa/engine/notes-file";
 import { ownsKeys } from "./keys";
 
 const BOX = "[data-qa2-box]";
@@ -106,6 +107,29 @@ export function tokenOf(color: string, box: Element, tokens: readonly string[]):
   } finally {
     probe.remove();
   }
+}
+
+/** The Look tokens a picked colour is told by (the same four a tweak's colour may use): custom properties of the frame's box. */
+export const PICK_TOKENS: readonly string[] = ["foreground", "muted-foreground", "primary", "destructive"];
+
+/** The source location (`<file>:<line>`) the dev-only transform stamped on the element or the nearest one above it inside the frame's box; none in a build. */
+export function sourceOf(el: Element, box: Element): string | undefined {
+  for (let at: Element | null = el; at && at !== box.parentElement; at = at.parentElement) {
+    const src = at.getAttribute("data-src");
+    if (src) return src;
+  }
+  return undefined;
+}
+
+/** A picked element as a note's anchor (4.1): its part's name, its box as fractions of the frame, the styles the inspector lists (the colour's token too) and its source. */
+export function anchorOf(el: Element, box: Element, tokens: readonly string[] = PICK_TOKENS): NoteAnchor {
+  const [x, y, w, h] = rectIn(el, box);
+  const b = box.getBoundingClientRect();
+  const fraction = (n: number, of: number) => (of > 0 ? Math.round((n / of) * 10000) / 10000 : 0);
+  const st = stylesOf(el);
+  const token = tokenOf(st.color, box, tokens);
+  const src = sourceOf(el, box);
+  return { part: partName(el, box).name, box: [fraction(x, b.width), fraction(y, b.height), fraction(w, b.width), fraction(h, b.height)], styles: { ...st, ...(token ? { colorToken: token } : {}) }, ...(src ? { src } : {}) };
 }
 
 /** Whether a key lands in something with keys of its own: a field, a dialog or a menu. Pick mode leaves those keys to it. */
