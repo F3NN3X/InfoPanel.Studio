@@ -19,7 +19,7 @@ use crate::state::{lock, AppState, Phase};
 
 pub const QA: &str = "qa";
 /// How long the window may sit hidden and unused before its webview is suspended.
-pub const IDLE: Duration = Duration::from_secs(3 * 60);
+pub const IDLE: Duration = Duration::from_secs(10 * 60);
 /// How often the window is looked at for that.
 const IDLE_CHECK: Duration = Duration::from_secs(30);
 /// The most a capture may take: a suspended webview never calls back.
@@ -346,6 +346,9 @@ mod tests {
         assert!(!wants_sleep(false, false, just_now, now));
         assert!(!wants_sleep(true, false, long_ago, now));
         assert!(!wants_sleep(false, true, long_ago, now), "asleep already");
+        // ten minutes: a window unused for three still sits awake
+        assert_eq!(IDLE, Duration::from_secs(600));
+        assert!(!wants_sleep(false, false, now.checked_sub(Duration::from_secs(180)), now));
     }
 
     #[test]

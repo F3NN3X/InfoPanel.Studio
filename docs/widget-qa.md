@@ -89,7 +89,7 @@ claude mcp add --transport http infopanel-qa http://127.0.0.1:3922/mcp
 ```
 
 The server must be in debug mode. On Windows, Claude uses Widget QA's window: if no Widget QA page is open, the app opens the window
-hidden for it. A hidden window that sits unused for three minutes goes to sleep to save power, and wakes on Claude's next call. A tab
+hidden for it. A hidden window that sits unused for ten minutes goes to sleep to save power, and wakes on Claude's next call. A tab
 works too: an open tab gets Claude's commands before the window does, and must stay visible, as a hidden tab may not draw. The strip
 under the bar shows what Claude does as it does it.
 
@@ -128,7 +128,7 @@ reference pictures. A frame captured larger than that (a wide frame on a scaled 
 its shape, and the proof says by how much. The folder holds 50 MB: from 40 MB the page warns, and a new picture that would pass 50 MB
 first removes the oldest pictures that no note and no waiting proposal names. It is refused only when every picture kept is held; then
 delete notes you are done with, or reject proposals, and try again. Under `npm run dev` the folder knows your notes file only, not
-the app's proposals, so a proof's picture can go there once the folder is full.
+the app's proposals: a waiting proof's picture can be evicted under `npm run dev` once the folder is full.
 
 A capture takes up to a minute (the dev path starts a browser and loads the page for each frame). When the time runs out, `qa_shot`
 and the proof return the frames they have and say why each of the others was left out.

@@ -37,7 +37,7 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
   docs/widget-qa.md.
 - **Widget QA has its own window on Windows, and Claude can see the frames.** For contributors. Studio > Widget QA opens Widget QA in
   an app window on Windows (a tab elsewhere); when Claude calls and no Widget QA page is open, the app opens the window hidden, and it
-  sleeps after three minutes unused. `qa_shot` now returns pictures of the frames (taken in that window, or with Playwright under
+  sleeps after ten minutes unused. `qa_shot` now returns pictures of the frames (taken in that window, or with Playwright under
   `npm run dev`) with the repro command, and `qa_resolve` adds proof: a picture of each frame the note is on and what changed. See
   docs/widget-qa.md.
 - **Widget QA reads four more things when asked.** For contributors. Truncated text (under four characters before an ellipsis), tiny

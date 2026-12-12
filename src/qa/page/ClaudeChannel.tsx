@@ -185,3 +185,27 @@ export function ProposalBar({ proposal, readOnly, stale, onConfirm, onReject }: 
     </div>
   );
 }
+
+/** The tools whose answer is a picture of the frames (`qa_resolve` takes the proof's after pictures). */
+const PICTURE_TOOLS = ["qa_shot", "qa_resolve"];
+
+/**
+ * In a tab (not the QA window), when Claude asked for a picture: a tab cannot capture one, so the answer has none. A short note says so, with
+ * a button that opens or focuses the QA window; dismissed, it stays gone until Claude asks again.
+ */
+export function PictureHint({ activity, inWindow, onOpen }: { activity: readonly Activity[]; inWindow: boolean; onOpen: () => void }) {
+  const asked = activity.filter((a) => PICTURE_TOOLS.includes(a.tool)).at(-1)?.at ?? 0;
+  const [dismissed, setDismissed] = useState(0);
+  if (inWindow || !asked || asked <= dismissed) return null;
+  return (
+    <div role="status" data-qa2-picture-hint="" className="flex items-center gap-3 border-b border-ui-subtle bg-ui-active px-4 py-1 text-micro text-ui-1">
+      <span>Claude asked for a picture: open the QA window</span>
+      <button type="button" data-qa2-picture-open="" className={ACTION} onClick={onOpen}>
+        Open the QA window
+      </button>
+      <button type="button" data-qa2-picture-dismiss="" aria-label="Dismiss" className={cn(ACTION, "ml-auto")} onClick={() => setDismissed(asked)}>
+        Dismiss
+      </button>
+    </div>
+  );
+}
