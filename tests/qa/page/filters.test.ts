@@ -28,6 +28,10 @@ describe("qa page filters", () => {
   it("gives a widget its worst open finding's dot, then an open note, then clean or unchecked", () => {
     expect(listStatus([f("o", "overflow", "error", "W@1x1"), f("w", "flag", "warn", "W@1x1")], undefined)).toBe("error");
     expect(listStatus([f("w", "flag", "warn", "W@1x1")], { "1x1": "x" })).toBe("warn");
+    // an accepted finding's entry is no open note: the widget is clean with it, a note with a note beside it
+    const accepted = { text: "", status: "accepted" as const, finding: { kind: "overflow", frameKey: "W@1x1" } };
+    expect(listStatus([], { "accept:overflow-1a2b3c4d": accepted })).toBe("ok");
+    expect(listStatus([], { "accept:overflow-1a2b3c4d": accepted, "1x1": "x" })).toBe("note");
     expect(listStatus([], { "1x1": "x" })).toBe("note");
     expect(listStatus(undefined, { "1x1": "x" })).toBe("note");
     expect(listStatus([], { "1x1": { text: "x", status: "fixed" } })).toBe("ok");

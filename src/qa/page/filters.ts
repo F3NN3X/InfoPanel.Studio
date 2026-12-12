@@ -1,4 +1,4 @@
-import { noteFindings, noteStatus, SEVERITIES, type Finding, type FindingKind, type Frame, type NotesFile, type WidgetNotes } from "@/qa/engine";
+import { isAcceptKey, noteFindings, noteStatus, SEVERITIES, type Finding, type FindingKind, type Frame, type NotesFile, type WidgetNotes } from "@/qa/engine";
 
 /** The findings list's chips: everything, or one family of finding. */
 export type Chip = "all" | "issues" | "flags" | "notes";
@@ -44,7 +44,7 @@ export function listStatus(found: readonly Finding[] | undefined, notes: WidgetN
   const open = (found ?? []).filter((f) => f.status !== "fixed");
   if (open.some((f) => f.severity === "error")) return "error";
   if (open.some((f) => f.severity === "warn")) return "warn";
-  if (Object.values(notes ?? {}).some((n) => noteStatus(n) === "open")) return "note";
+  if (Object.entries(notes ?? {}).some(([key, n]) => !isAcceptKey(key) && noteStatus(n) === "open")) return "note";
   if (open.some((f) => f.kind === "unsettled")) return "unsettled";
   return found ? "ok" : "unchecked";
 }

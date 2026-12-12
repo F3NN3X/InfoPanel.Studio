@@ -58,6 +58,10 @@ describe("the relay's commands", () => {
     expect((all as unknown as { all: { done: number; summary: Summary } }).all).toMatchObject({ done: 40, summary: { total: 9 } });
     const notes = (await dispatch({ tool: "qa_findings", args: { kinds: ["note"] } }, page)).result as { findings: Finding[]; summary: Summary };
     expect(notes.findings.map((f) => f.id)).toEqual(["n"]);
+    // the looks reads run only when a looks kind is asked for
+    expect(page.findings).toHaveBeenLastCalledWith(undefined);
+    await dispatch({ tool: "qa_findings", args: { kinds: ["overflow", "tiny"] } }, page);
+    expect(page.findings).toHaveBeenLastCalledWith({ looks: true });
     expect(notes.summary.byKind).toMatchObject({ note: 1, overflow: 0 });
 
     const shot = (await dispatch({ tool: "qa_shot", args: {} }, page)).result as { command: string; frames: unknown[]; note: string };

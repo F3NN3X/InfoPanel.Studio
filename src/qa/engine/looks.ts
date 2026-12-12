@@ -165,22 +165,27 @@ function tinyIn(leaves: readonly Element[], card: Element, box: Element): LookRe
   });
 }
 
-/** What a card's content covers: its text lines, graphics, and painted elements under 60 % of the card (bars, chips, rings). */
+/** The line boxes of the text of `leaves`, one per line each text node wraps to (an element's own rects are one block). */
+function textRects(leaves: readonly Element[]): DOMRect[] {
+  return leaves.flatMap((el) =>
+    ownText(el).flatMap((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return [...range.getClientRects()];
+    })
+  );
+}
+
+/** What a card's content covers: its text lines, svg and canvas, and images, videos and painted elements under 60 % of the card (bars, chips, rings). */
 function marksIn(card: Element, leaves: readonly Element[]): Rect[] {
   const cr = card.getBoundingClientRect();
   const area = cr.width * cr.height;
-  const marks: Rect[] = [];
-  for (const el of leaves)
-    for (const node of ownText(el)) {
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      marks.push(...[...range.getClientRects()]);
-    }
+  const marks: Rect[] = textRects(leaves);
   for (const el of card.querySelectorAll("svg, canvas, img, video, [data-part]")) {
     if (el === card || el.parentElement?.closest("svg") || !visible(el)) continue;
     const r = el.getBoundingClientRect();
     const graphic = el.matches("svg, canvas, img, video");
-    if (!graphic && r.width * r.height > 0.6 * area) continue;
+    if (!el.matches("svg, canvas") && r.width * r.height > 0.6 * area) continue;
     if (!graphic) {
       const s = getComputedStyle(el);
       if (!painted(s) && !(parseFloat(s.borderTopWidth) > 0)) continue;
@@ -207,10 +212,10 @@ export function readLooks(box: Element, widget: string): LookRead[] {
   const reads = [...truncatedIn(leaves, box), ...tinyIn(leaves, card, box)];
   if (largeCard(cr.width, cr.height) && !Object.hasOwn(WASTED_ALLOWED, widget)) {
     const extent = extentOf(cr, marksIn(card, leaves));
-    if (extent < WASTED_EXTENT) reads.push({ kind: "wasted", key: "wasted", title: "Content fills little of the card", detail: `${Math.round(extent * 100)} % of ${Math.round(cr.width)}×${Math.round(cr.height)} px` });
+    if (extent > 0 && extent < WASTED_EXTENT) reads.push({ kind: "wasted", key: "wasted", title: "Content fills little of the card", detail: `${Math.round(extent * 100)} % of ${Math.round(cr.width)}×${Math.round(cr.height)} px` });
   }
   if (lowStrip(cr.height)) {
-    const lines = rowsOf(leaves.flatMap((el) => [...el.getClientRects()]), cr);
+    const lines = rowsOf(textRects(leaves), cr);
     if (lines >= 2) reads.push({ kind: "stacked", key: "stacked", title: `${lines} lines of text in a ${Math.round(cr.height)} px card`, detail: `${Math.round(cr.width)}×${Math.round(cr.height)} px` });
   }
   return reads;

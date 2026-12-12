@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { lookFindings, summarize } from "@/qa/engine/findings";
 import { charsBefore, extentOf, largeCard, readLooks, rowsOf, WASTED_ALLOWED } from "@/qa/engine/looks";
 
@@ -16,14 +16,27 @@ function frame(w: number, h: number) {
   card.setAttribute("data-part", "card");
   return { box, card };
 }
-function text(parent: Element, s: string, r: DOMRect, style: Partial<CSSStyleDeclaration> = {}, part?: string) {
+// the line boxes a text node wraps to, as a Range reads them (an element's own rects are one block)
+const lineBoxes = new WeakMap<Node, DOMRect[]>();
+const realRange = document.createRange.bind(document);
+beforeEach(() => {
+  document.createRange = () => {
+    let node: Node | undefined;
+    return { selectNodeContents: (n: Node) => void (node = n), setStart() {}, setEnd() {}, getClientRects: () => (node ? (lineBoxes.get(node) ?? []) : []), getBoundingClientRect: () => rect(0, 0, 0, 0) } as unknown as Range;
+  };
+});
+function text(parent: Element, s: string, r: DOMRect, style: Partial<CSSStyleDeclaration> = {}, part?: string, lines: DOMRect[] = [r]) {
   const el = at(parent.appendChild(document.createElement("span")), r);
   el.textContent = s;
+  lineBoxes.set(el.firstChild as Node, lines);
   Object.assign(el.style, { opacity: "1", ...style });
   if (part) el.setAttribute("data-part", part);
   return el;
 }
-afterEach(() => document.body.replaceChildren());
+afterEach(() => {
+  document.body.replaceChildren();
+  document.createRange = realRange;
+});
 const kinds = (box: Element, widget = "Clock") => readLooks(box, widget).map((r) => r.kind);
 
 describe("looks: pure reads", () => {
@@ -108,6 +121,22 @@ describe("looks: wasted", () => {
     expect(kinds(corner.box, "PageRail")).not.toContain("wasted");
     expect(Object.values(WASTED_ALLOWED).every((why) => why.length > 0)).toBe(true);
   });
+
+  it("does not flag a card with no marks at all (loading or empty: the empty check covers it)", () => {
+    const { box } = frame(400, 400);
+    expect(kinds(box)).not.toContain("wasted");
+  });
+
+  it("counts an image over 60 % of the card as no content, an svg of that size as content", () => {
+    const img = frame(400, 400);
+    at(img.card.appendChild(document.createElement("img")), rect(0, 0, 400, 400)).style.opacity = "1";
+    text(img.card, "hello", rect(0, 0, 60, 16), { fontSize: "16px" });
+    expect(kinds(img.box)).toContain("wasted");
+    const svg = frame(400, 400);
+    at(svg.card.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "svg")), rect(0, 0, 400, 400)).style.opacity = "1";
+    text(svg.card, "hello", rect(0, 0, 60, 16), { fontSize: "16px" });
+    expect(kinds(svg.box)).not.toContain("wasted");
+  });
 });
 
 describe("looks: stacked", () => {
@@ -124,6 +153,14 @@ describe("looks: stacked", () => {
     text(tall.card, "label", rect(0, 0, 60, 16), { fontSize: "12px" });
     text(tall.card, "value", rect(0, 20, 60, 38), { fontSize: "12px" });
     expect(kinds(tall.box)).not.toContain("stacked");
+  });
+});
+
+describe("looks: stacked, wrapped", () => {
+  it("counts the lines a block wraps to, as its text node's line boxes", () => {
+    const { box, card } = frame(300, 42);
+    text(card, "a long label that wraps", rect(0, 0, 200, 38), { fontSize: "12px" }, undefined, [rect(0, 0, 200, 16), rect(0, 20, 120, 36)]);
+    expect(readLooks(box, "Clock").find((r) => r.kind === "stacked")).toMatchObject({ title: "2 lines of text in a 42 px card" });
   });
 });
 

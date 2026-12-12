@@ -52,9 +52,9 @@ export const NOTES_MAX_BYTES = 1024 * 1024;
 
 /**
  * A frame a note can name: a span, a view or the widget. Layouts take no notes; a surface is filed as a view (`view:surface-<id>`).
- * `accept:<findingId>` (`<kind>-<8 hex>`, `findingId()` in findings.ts) is no frame but an accepted finding's entry.
+ * `accept:<findingId>` (`<kind>-<8 hex>`, with `~<n>` for a duplicate; `findingId()`, `withIds()` in findings.ts) is no frame but an accepted finding's entry.
  */
-export const NOTE_KEY = /^(\*|\d+x\d+|view:[\w-]+|accept:[a-z]+-[0-9a-f]{8})$/;
+export const NOTE_KEY = /^(\*|\d+x\d+|view:[\w-]+|accept:[a-z]+-[0-9a-f]{8}(~\d+)?)$/;
 /** Whether a key is an accepted finding's, not a note's (`NOTE_KEY`'s last form). */
 export const isAcceptKey = (key: string): boolean => key.startsWith("accept:");
 const WIDGET_ID = /^[A-Za-z][\w-]*$/;

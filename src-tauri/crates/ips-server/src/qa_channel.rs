@@ -40,7 +40,7 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::config::now_ms;
 use crate::http::{self, Req};
-use crate::qa_notes::{is_note_key, is_widget_id, page_only, page_refusal, QaNotes, Route};
+use crate::qa_notes::{is_accept_key, is_note_key, is_widget_id, page_only, page_refusal, QaNotes, Route};
 use crate::request_guard::Refusal;
 use crate::{sse, store, App};
 
@@ -310,10 +310,13 @@ impl QaChannel {
     }
 
     /// Stores a checked proposal with the note it is on as it is now, in place of one on the same note; the proposals after it. A note
-    /// that is not in `notes`, or is fixed already, is refused.
+    /// that is not in `notes`, is fixed already, or is an accepted finding's entry (no note), is refused.
     pub fn propose(&self, mut proposal: Value, notes: &QaNotes) -> Result<Vec<Value>, Failed> {
         let (widget, span) = (proposal["noteKey"]["widget"].clone(), proposal["noteKey"]["span"].clone());
         let (w, k) = (widget.as_str().unwrap_or_default(), span.as_str().unwrap_or_default());
+        if is_accept_key(k) {
+            return Err(format!("{k} is an accepted finding, not a note"));
+        }
         let _held = self.held();
         let note = notes.note(w, k).map_err(|(_, why)| why)?.ok_or_else(|| format!("{w} has no note on {k} in Widget QA's notes"))?;
         if note.get("status").and_then(Value::as_str) == Some("fixed") {
@@ -331,17 +334,16 @@ impl QaChannel {
         Ok(items)
     }
 
-    /// Drops each proposal whose note is gone or fixed (by hand, or deleted, after Claude proposed), so none waits on a note with no card
+    /// Drops each proposal whose note is gone, fixed or an accepted finding's entry (by hand, or deleted, after Claude proposed), so none waits on a note with no card
     /// to carry it. Notes that do not read leave the proposals as they are.
     pub fn prune(&self, notes: &QaNotes) {
         let _held = self.held();
         let Ok(file) = notes.get() else { return };
         let items = read_list(&self.proposals);
         let open = |p: &Value| {
-            let note = file
-                .get(p["noteKey"]["widget"].as_str().unwrap_or_default())
-                .and_then(|w| w.get(p["noteKey"]["span"].as_str().unwrap_or_default()));
-            note.is_some_and(|n| n.get("status").and_then(Value::as_str) != Some("fixed"))
+            let span = p["noteKey"]["span"].as_str().unwrap_or_default();
+            let note = file.get(p["noteKey"]["widget"].as_str().unwrap_or_default()).and_then(|w| w.get(span));
+            note.is_some_and(|_| !is_accept_key(span)) && note.is_some_and(|n| n.get("status").and_then(Value::as_str) != Some("fixed"))
         };
         let kept: Vec<Value> = items.iter().filter(|p| open(p)).cloned().collect();
         if kept.len() != items.len() && write_list(&self.proposals, &kept).is_ok() {
@@ -654,6 +656,24 @@ mod tests {
         assert!(channel.propose(proposal_of(&args("1x1")).unwrap(), &notes).unwrap_err().contains("fixed already"));
         let listed = channel.propose(proposal_of(&args("2x1")).unwrap(), &notes).unwrap();
         assert_eq!(listed[0]["note"], "Clips.");
+    }
+
+    #[test]
+    fn an_accepted_finding_is_no_note_to_propose_on_or_keep_a_proposal_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let (channel, notes) = (QaChannel::new(dir.path()), QaNotes::new(dir.path()));
+        let key = "accept:overflow-1a2b3c4d";
+        let accepted =
+            json!({ "text": "", "status": "accepted", "finding": { "kind": "overflow", "frameKey": "Clock@2x1", "dx": 0, "dy": 9 } });
+        notes.edit(&json!({ "module": "Clock", "key": key, "note": accepted })).unwrap();
+        let args = json!({ "widget": "Clock", "span": key, "noteId": "n", "message": "Done." }).as_object().cloned().unwrap();
+        let proposal = proposal_of(&args).unwrap();
+        assert!(channel.propose(proposal.clone(), &notes).unwrap_err().contains("not a note"));
+        assert!(channel.proposals().is_empty());
+        // one stored before the entry was an accepted finding's is dropped, not kept
+        write_list(&channel.proposals, &[proposal]).unwrap();
+        channel.prune(&notes);
+        assert!(channel.proposals().is_empty());
     }
 
     #[tokio::test]

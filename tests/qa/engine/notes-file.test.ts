@@ -208,6 +208,11 @@ describe("an accepted finding", () => {
     expect(editProblem({ module: "A", key: "accept:overflow", note: accepted })).toBe("accept:overflow: not a span, a view or *");
   });
 
+  it("takes the ~<n> of a duplicate finding id, and no other suffix", () => {
+    for (const ok of [`${key}~2`, `${key}~12`]) expect(editProblem({ module: "A", key: ok, note: accepted })).toBeUndefined();
+    for (const bad of [`${key}~`, `${key}~x`, `${key}~2~3`, `${key}~2x`]) expect(editProblem({ module: "A", key: bad, note: accepted })).toBe(`${bad}: not a span, a view or *`);
+  });
+
   it("is the only note that takes status accepted and a finding, and the only one an accept key takes", () => {
     expect(notesProblems(withNotes)).toEqual([]);
     expect(editProblem({ module: "A", key: "2x1", note: { text: "t", status: "accepted" } })).toBe('status "accepted" is not open or fixed');

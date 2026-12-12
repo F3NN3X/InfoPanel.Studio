@@ -408,7 +408,7 @@ export default function QaPage() {
       const { summary: _, ...progress } = checkAllNow();
       return { started: !running, ...progress };
     },
-    findings: () => ({ state: stateNow(), findings: shownNow().map(plainFinding), text: claudeText(now.current.claudeContext()), all: checkAllNow() }),
+    findings: (opts) => ({ state: stateNow(), findings: [...shownNow(), ...(opts?.looks ? now.current.frames.flatMap((f) => lookFindings(f, readLooksOf(f))) : [])].map(plainFinding), text: claudeText(now.current.claudeContext()), all: checkAllNow() }),
     shot: () => ({ command: reproCommand(now.current.reproState()), frames: frameList(now.current.frames) }),
   });
   const claude = useClaudeChannel(relayPage);

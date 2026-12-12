@@ -14,8 +14,8 @@ export interface RelayPage {
    * them as its end): `qa_findings` tells its progress and counts.
    */
   startCheckAll(): Omit<CheckAllState, "summary"> & { started: boolean };
-  /** The findings of what is shown, the Copy for Claude text, the state they are of, and Check all's progress and counts. */
-  findings(): { state: unknown; findings: readonly Finding[]; text: string; all: CheckAllState };
+  /** The findings of what is shown (with `looks`, the four looks reads of the frames as drawn now), the Copy for Claude text, the state they are of, and Check all's progress and counts. */
+  findings(opts?: { looks?: boolean }): { state: unknown; findings: readonly Finding[]; text: string; all: CheckAllState };
   /** The repro command for what is shown and each frame with its px. */
   shot(): { command: string | undefined; frames: readonly { key: string; label: string; px: string }[] };
 }
@@ -85,6 +85,8 @@ export function openChange(args: Readonly<Record<string, unknown>>, url: QaUrl):
   return change;
 }
 
+const LOOK_KINDS: readonly FindingKind[] = ["truncated", "tiny", "wasted", "stacked"];
+
 /** Runs a relayed command on the page: each tool to its page action. A tool the page does not know throws. */
 export async function dispatch(command: Pick<Command, "tool" | "args">, page: RelayPage): Promise<Dispatched> {
   const { tool, args } = command;
@@ -97,8 +99,9 @@ export async function dispatch(command: Pick<Command, "tool" | "args">, page: Re
     return { result: { scope: "visible", summary: await page.checkVisible() } };
   }
   if (tool === "qa_findings") {
-    const { state, findings, text, all } = page.findings();
     const kinds = Array.isArray(args.kinds) ? (args.kinds as FindingKind[]) : undefined;
+    // the looks reads are not part of the checks: they run only when a looks kind is asked for
+    const { state, findings, text, all } = page.findings(kinds?.some((k) => LOOK_KINDS.includes(k)) ? { looks: true } : undefined);
     const shown = kinds ? findings.filter((f) => kinds.includes(f.kind)) : findings;
     const more = shown.length - FINDINGS_LISTED;
     return { result: { state, summary: summarize(shown), findings: shown.slice(0, FINDINGS_LISTED), ...(more > 0 ? { more } : {}), text, all } };

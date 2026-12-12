@@ -39,7 +39,7 @@ export interface Finding {
   flag?: Flag["kind"];
   /** The sides an overflow crosses (`Issue.edges`); unset for an overlap or a bleed. */
   edges?: Edge[];
-  /** An overflow's or bleed's amount in px (`Issue.dx`, `dy`); an overlap's `dx` is its area in px² and its `dy` 0. */
+  /** An overflow's or bleed's amount in px (`Issue.dx`, `dy`); an overlap's `dx` is its area in whole px² and its `dy` 0. */
   dx?: number;
   dy?: number;
   /** An overflow's, bleed's or flag's element as it was read when its frame was checked; only `__qa2.findings({ detail: true })` gives it. */
@@ -100,7 +100,7 @@ const withElement = (elements: readonly (FindingElement | undefined)[] | undefin
 /** A frame's probe issues as findings: `bleeds` as bleeds (a screen zone's, `overlap.ts`), the rest as overflow. All errors. */
 export function issueFindings(frame: FrameRef, issues: readonly Issue[], elements?: readonly (FindingElement | undefined)[]): Finding[] {
   return withIds(
-    issues.map((i, n): Draft => ({ kind: i.kind === "bleeds" ? "bleed" : "overflow", severity: "error", widget: frame.widget, frameKey: frame.key, title: ISSUE_TITLE[i.kind](i), issue: i.kind, ...(i.edges ? { edges: i.edges } : {}), dx: i.dx, dy: i.dy, evidence: i.selector, ...withElement(elements, n), key: `${i.kind}|${i.selector}` }))
+    issues.map((i, n): Draft => ({ kind: i.kind === "bleeds" ? "bleed" : "overflow", severity: "error", widget: frame.widget, frameKey: frame.key, title: ISSUE_TITLE[i.kind](i), issue: i.kind, ...(i.edges ? { edges: i.edges } : {}), dx: i.kind === "overlaps" ? Math.round(i.dx) : i.dx, dy: i.dy, evidence: i.selector, ...withElement(elements, n), key: `${i.kind}|${i.selector}` }))
   );
 }
 

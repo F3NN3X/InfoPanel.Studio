@@ -1,4 +1,4 @@
-import { noteAt, noteKeyOf, noteStatus, noteText, SURFACES_ID, type Frame, type NotesFile, type Plan, type QaUrl, type SeenOn } from "@/qa/engine";
+import { isAcceptKey, noteAt, noteKeyOf, noteStatus, noteText, SURFACES_ID, type Frame, type NotesFile, type Plan, type QaUrl, type SeenOn } from "@/qa/engine";
 
 /** What a note is written on: a widget's frame, filed under its span (`2x1`; zones and free frames alike; a surface under `view:surface-<id>`), or the widget (`*`). */
 export interface NoteTarget {
@@ -33,9 +33,9 @@ export interface NoteRow {
   at?: string;
 }
 
-/** Every open note, widget by widget, and how many are fixed (what Clear fixed removes). */
+/** Every open note (an accepted finding is none), widget by widget, and how many are fixed (what Clear fixed removes). */
 export function allNotes(notes: Readonly<NotesFile>): { open: NoteRow[]; fixed: number } {
-  const all = Object.entries(notes).flatMap(([widget, byKey]) => Object.entries(byKey).map(([key, n]) => ({ widget, key, n })));
+  const all = Object.entries(notes).flatMap(([widget, byKey]) => Object.entries(byKey).filter(([key]) => !isAcceptKey(key)).map(([key, n]) => ({ widget, key, n })));
   const open = all.filter(({ n }) => noteStatus(n) === "open").map(({ widget, key, n }): NoteRow => ({ widget, key, text: noteText(n), ...(noteAt(n) ? { at: noteAt(n) } : {}) }));
   return { open, fixed: all.length - open.length };
 }

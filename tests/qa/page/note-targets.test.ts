@@ -51,6 +51,12 @@ describe("all notes", () => {
     expect(all).toEqual({ open: [{ widget: "A", key: "1x1", text: "One." }, { widget: "B", key: "*", text: "Whole.", at: "here" }], fixed: 1 });
   });
 
+  it("leaves an accepted finding's entry out, neither open nor fixed", () => {
+    const accepted = { text: "", status: "accepted" as const, finding: { kind: "overflow", frameKey: "W@1x1" } };
+    expect(allNotes({ A: { "1x1": "One.", "accept:overflow-1a2b3c4d": accepted } })).toEqual({ open: [{ widget: "A", key: "1x1", text: "One." }], fixed: 0 });
+    expect(allNotes({ A: { "accept:overflow-1a2b3c4d": accepted } })).toEqual({ open: [], fixed: 0 });
+  });
+
   it("goes to a row's widget on Sizes with its frame selected, the widget's own with none", () => {
     expect(noteRowPatch({ widget: "A", key: "2x1" }, "screen")).toEqual({ w: "A", canvas: "sizes", sel: "A@2x1" });
     expect(noteRowPatch({ widget: "A", key: "*" }, "free")).toEqual({ w: "A", sel: "" });

@@ -917,6 +917,153 @@
         ]
       },
       "problem": "edit 2: an accepted finding is not a note"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d~2",
+        "note": {
+          "text": "",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edges": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d~12",
+        "note": {
+          "text": "",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edges": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d~",
+        "note": {
+          "text": "",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edges": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "problem": "accept:overflow-1a2b3c4d~: not a span, a view or *"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d~x",
+        "note": {
+          "text": "",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edges": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "problem": "accept:overflow-1a2b3c4d~x: not a span, a view or *"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d~2~3",
+        "note": {
+          "text": "",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edges": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "problem": "accept:overflow-1a2b3c4d~2~3: not a span, a view or *"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d~2x",
+        "note": {
+          "text": "",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edges": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "problem": "accept:overflow-1a2b3c4d~2x: not a span, a view or *"
+    },
+    {
+      "edit": {
+        "module": "CodingAgents",
+        "key": "accept:overflow-1a2b3c4d2",
+        "note": {
+          "text": "",
+          "status": "accepted",
+          "finding": {
+            "kind": "overflow",
+            "frameKey": "CodingAgents@2x1",
+            "evidence": "div.a",
+            "edges": [
+              "bottom"
+            ],
+            "dx": 0,
+            "dy": 9
+          }
+        }
+      },
+      "problem": "accept:overflow-1a2b3c4d2: not a span, a view or *"
     }
   ],
   "files": [

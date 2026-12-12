@@ -45,6 +45,8 @@ describe("qa engine findings: adapters", () => {
       ["bleed", "error", "into Clock · d"],
     ]);
     expect(f[3].title).toBe("Bleeds into Clock by 4×6 px");
+    // an overlap's dx is whole px², as its title shows
+    expect(issueFindings(frame, [issue("overlaps", "a  X  b", 24.5)])[0]).toMatchObject({ dx: 25, title: "Text overlaps text (25 px²)" });
     expect(f.every((x) => x.widget === "CpuMonitor" && x.frameKey === "CpuMonitor@2x1")).toBe(true);
     expect(bleedFindings(frame, [issue("exceeds", "a"), issue("bleeds", "off the page · d")]).map((x) => x.kind)).toEqual(["bleed"]);
   });

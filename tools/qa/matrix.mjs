@@ -38,5 +38,24 @@ export function compareMatrix(base, now) {
   return { rose, fell };
 }
 
+/** The key of the baseline that holds each panel's frame count (not a panel: a widget id never starts with `_`). */
+export const FRAMES_KEY = "_frames";
+
+/** Each panel's frame count in a run (`matrixFrames`). */
+export const frameCounts = (framesByPanel) => Object.fromEntries(Object.entries(framesByPanel).map(([panel, frames]) => [panel, frames.length]));
+
+/** A baseline file split into its counts and its recorded frame counts (none in a file cut before they were recorded). */
+export const splitBaseline = ({ [FRAMES_KEY]: frames = {}, ...counts }) => ({ counts, frames });
+
+/**
+ * The frame counts of a run against the baseline's: `differ` where a panel's count is not the recorded one (frames the run did not read
+ * make its counts look lower), `unrecorded` for a panel the baseline has no count for (re-cut to record it).
+ */
+export function compareFrames(base, now) {
+  const differ = Object.entries(now).filter(([panel, n]) => panel in base && base[panel] !== n).map(([panel, n]) => ({ panel, was: base[panel], now: n }));
+  const unrecorded = Object.keys(now).filter((panel) => !(panel in base));
+  return { differ, unrecorded };
+}
+
 /** Counts per panel and kind, for a one-line read of a matrix. */
 export const totals = (m) => Object.fromEntries(Object.entries(m).map(([p, ws]) => [p, Object.fromEntries(MATRIX_KINDS.map((k) => [k, Object.values(ws).reduce((n, ks) => n + (ks[k] ?? 0), 0)]))]));

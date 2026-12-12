@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
-import { compareMatrix, MATRIX_PANELS, matrixOf, totals } from "./matrix.mjs";
+import { compareFrames, compareMatrix, FRAMES_KEY, frameCounts, MATRIX_PANELS, matrixOf, splitBaseline, totals } from "./matrix.mjs";
 import { cellPanel, eachView, flagOf, issueOf, listedWidgets, openQaPage, QA_PANEL, qaReady, qaUrl, showWidget, startQa, viewKey } from "./qa-page.mjs";
 
 /** The settings a flag sets on every Sizes and Free frame (`settings=`), as the old page's look keys did: `--skin` is the card's Look. */
@@ -171,10 +171,11 @@ const openNote = (f) => !!f.note && f.noteStatus !== "fixed";
 // a frame read before it settled is listed too: clean is not known for it
 const wrong = (f) => f.issues.length > 0 || f.flags.length > 0 || !!f.empty || openNote(f) || !!f.unsettled;
 
-/** The notes in notes.json (open, fixed or all), each with its frame reference, link and the report line that reads its frame. */
+/** The notes in notes.json (open, fixed or all; not the accepted findings'), each with its frame reference, link and the report line that reads its frame. */
 function notesOf(kind, base) {
   return Object.entries(notesFile).flatMap(([module, byKey]) =>
     Object.entries(byKey).flatMap(([key, n]) => {
+      if (key.startsWith("accept:")) return []; // an accepted finding's entry, not a note
       const status = typeof n === "string" ? "open" : (n.status ?? "open");
       if (kind !== "all" && status !== (kind === true ? "open" : kind)) return [];
       const text = typeof n === "string" ? n : n.text;
@@ -263,18 +264,32 @@ try {
 if (process.exitCode === 2) process.exit(2);
 if (args.matrix) {
   const now = matrixOf(matrixFrames);
+  const nowFrames = frameCounts(matrixFrames);
   const file = path.resolve(import.meta.dirname, "../../tests/qa/matrix-baseline.json");
   if (args.out) {
     fs.mkdirSync(args.out, { recursive: true });
     fs.writeFileSync(path.join(args.out, "matrix.json"), `${JSON.stringify(now, null, 2)}\n`);
   }
   console.log(`matrix: ${MATRIX_PANELS.map((p) => `${p} ${JSON.stringify(totals(now)[p])}`).join("\n        ")}`);
+  // a frame read before it settled is not what the kiosk draws: its counts are no baseline and no comparison
+  const unsettledNow = unsettled + Object.values(matrixFrames).flat().filter((f) => f.unsettled).length;
+  if (unsettledNow) {
+    console.error(`matrix: ${unsettledNow} frame(s) or stage(s) did not settle; the counts are not the kiosk's (run it again)`);
+    process.exit(1);
+  }
   if (args.cut) {
-    fs.writeFileSync(file, `${JSON.stringify(now, null, 2)}\n`);
+    fs.writeFileSync(file, `${JSON.stringify({ [FRAMES_KEY]: nowFrames, ...now }, null, 2)}\n`);
     console.log(`matrix: baseline written to ${path.relative(process.cwd(), file)}`);
     process.exit(0);
   }
-  const { rose, fell } = compareMatrix(JSON.parse(fs.readFileSync(file, "utf8")), now);
+  const base = splitBaseline(JSON.parse(fs.readFileSync(file, "utf8")));
+  const sizes = compareFrames(base.frames, nowFrames);
+  if (sizes.unrecorded.length) console.warn(`matrix: no frame count recorded for ${sizes.unrecorded.join(", ")}: re-cut to record frames`);
+  if (sizes.differ.length) {
+    console.error(`matrix: a panel's frame count is not the baseline's:\n${sizes.differ.map((r) => `  ${r.panel}: ${r.was} -> ${r.now}`).join("\n")}`);
+    process.exit(1);
+  }
+  const { rose, fell } = compareMatrix(base.counts, now);
   const line = (r) => `  ${r.panel}  ${r.widget}  ${r.kind}: ${r.was} -> ${r.now}`;
   if (fell.length) console.log(`matrix: ${fell.length} count(s) below the baseline (good): re-cut it with \`node tools/qa/report.mjs --vite --matrix --cut\`\n${fell.map(line).join("\n")}`);
   if (rose.length) {

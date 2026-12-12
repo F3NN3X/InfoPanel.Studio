@@ -64,15 +64,18 @@ pub fn is_accept_key(s: &str) -> bool {
     s.starts_with("accept:")
 }
 
-/// `/^(\*|\d+x\d+|view:[\w-]+|accept:[a-z]+-[0-9a-f]{8})$/`: the widget, a span, a view or an accepted finding.
+/// `/^(\*|\d+x\d+|view:[\w-]+|accept:[a-z]+-[0-9a-f]{8}(~\d+)?)$/`: the widget, a span, a view or an accepted finding (`~<n>`: its
+/// id's duplicate suffix).
 pub fn is_note_key(s: &str) -> bool {
     let digits = |d: &str| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit());
     if s == "*" {
         return true;
     }
     if let Some(id) = s.strip_prefix("accept:") {
-        return id.split_once('-').is_some_and(|(kind, hash)| {
+        return id.split_once('-').is_some_and(|(kind, rest)| {
+            let (hash, dup) = rest.split_once('~').map_or((rest, None), |(hash, dup)| (hash, Some(dup)));
             !kind.is_empty()
+                && dup.is_none_or(digits)
                 && kind.bytes().all(|b| b.is_ascii_lowercase())
                 && hash.len() == 8
                 && hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
@@ -709,7 +712,14 @@ mod tests {
     fn keys_an_accepted_finding_as_accept_kind_and_8_hex() {
         assert!(is_note_key("accept:overflow-1a2b3c4d") && is_accept_key("accept:overflow-1a2b3c4d"));
         assert!(!is_accept_key("2x1"));
+        for good in ["accept:overflow-1a2b3c4d~2", "accept:overflow-1a2b3c4d~12"] {
+            assert!(is_note_key(good) && is_accept_key(good), "{good}");
+        }
         for bad in [
+            "accept:overflow-1a2b3c4d~",
+            "accept:overflow-1a2b3c4d~x",
+            "accept:overflow-1a2b3c4d~2~3",
+            "accept:overflow-1a2b3c4d2",
             "accept:",
             "accept:overflow",
             "accept:Overflow-1a2b3c4d",
