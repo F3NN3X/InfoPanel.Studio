@@ -8,7 +8,8 @@ The page is in debug mode only for now: turn it on in Settings > Diagnostics.
 
 ## Open it
 
-In the Studio, choose **Widget QA** in the sidebar (it opens in its own window or tab). Or open `/?qa` on the app's server. The
+In the Studio, choose **Widget QA** in the sidebar. On Windows the desktop app opens it in its own window (and focuses that window
+when it is open already); on macOS and Linux, and from a browser, it opens in a tab. Or open `/?qa` on the app's server. The
 address carries the page's whole state, so a copied link opens the same view. Parameters: `w` (widget), `canvas` (`sizes`, `screen`
 or `free`), `panel`, `look`, `data`, `layout`, `page`.
 
@@ -71,8 +72,10 @@ To connect Claude Code to the app's server, once:
 claude mcp add --transport http infopanel-qa http://127.0.0.1:3922/mcp
 ```
 
-The server must be in debug mode, and Widget QA must be open and visible in a tab. The strip under the bar shows what Claude does as
-it does it.
+The server must be in debug mode. On Windows, Claude uses Widget QA's window: if no Widget QA page is open, the app opens the window
+hidden for it. A hidden window that sits unused for three minutes goes to sleep to save power, and wakes on Claude's next call. A tab
+works too: an open tab gets Claude's commands before the window does, and must stay visible, as a hidden tab may not draw. The strip
+under the bar shows what Claude does as it does it.
 
 | Tool | What it does |
 | --- | --- |
@@ -80,11 +83,33 @@ it does it.
 | `qa_open` | Moves the page to a widget or a layout's page, a canvas, Panel, Look and data |
 | `qa_check` | Checks what the page shows, or starts Check all |
 | `qa_findings` | Reads the findings, and Check all's progress |
-| `qa_shot` | Returns the command that writes PNGs of the flagged frames |
-| `qa_resolve` | Proposes that one of your notes is fixed, with a message |
+| `qa_shot` | Returns pictures of the frames it names, or of the flagged ones, with the command that writes them as PNGs |
+| `qa_resolve` | Proposes that one of your notes is fixed, with a message and proof |
 
 Claude proposes; you confirm. `qa_resolve` only adds a proposal, shown on the note and in the strip. The note is marked fixed when you
 press **Confirm**, and stays open if you press **Reject**. Claude doesn't edit your notes.
+
+### Pictures and proof
+
+`qa_shot` sends Claude a picture of each frame, scaled down so several fit in one answer, with the frame's size and how the picture
+was taken:
+
+- **native**: Widget QA's window in the desktop app on Windows takes the frame as the Studio draws it.
+- **playwright**: under `npm run dev`, the dev server draws the page's address again in a headless browser and takes the frame
+  there. That copy has only what the address carries.
+- Anywhere else (a browser tab of the app, macOS, Linux) there is no picture, and Claude is told why. The command that writes the
+  same frames as PNGs (`report.mjs --shots`) comes with every answer.
+
+The two ways differ by a few per cent of pixels on their own, so compare pictures taken the same way.
+
+When Claude proposes a note fixed, the page adds proof: a picture of each frame the note is on, taken as the proposal arrives, and
+a line on what changed since the page first showed Claude those frames (findings gone and new, and each named part's size, font and
+colour). Without a way to take pictures, the proof says why and still has the changes.
+
+Pictures are kept as files named by their content: in the app's data folder (`qa-images`) in the app, and in `src/qa/data/images`
+under `npm run dev`, which Git ignores. A picture is at most 1920 px on its long edge and 1 MB, a note holds at most four reference
+pictures, and the folder holds 50 MB: past 40 MB the page warns, and past 50 MB a new picture is refused until you delete notes you are
+done with.
 
 ## Looks reads and the size matrix
 
@@ -118,7 +143,13 @@ Keys do nothing while you type in a field, or while a modifier is held.
 ## Limits
 
 - The page and its server endpoints are on in debug mode only. Until that changes, no install exposes them otherwise.
-- One page receives Claude's commands: the most recent one open. Keep its tab visible, as a hidden tab may not draw.
+- One page receives each of Claude's commands: the most recent tab open, or Widget QA's window when no tab is. Pictures go to the
+  window first, as only it can take them. Keep a tab visible, as a hidden tab may not draw.
+- Pictures are taken on Windows only (the app's window) and under `npm run dev`. On macOS and Linux Widget QA stays a tab, which
+  can't take them.
+- The server's endpoints answer only pages of the server itself, on its own port (or the Vite dev server's, which forwards to it),
+  and only from this computer. Any program on this computer can still call `/mcp`, which has no password; that is acceptable for a
+  debug tool, and is why it is on in debug mode only.
 - The Confirm step guards against accidents, not against a program on your computer. A local program that sends the same headers
   as the page can confirm a proposal too.
 - Widget packages and recipes are not on the page yet.

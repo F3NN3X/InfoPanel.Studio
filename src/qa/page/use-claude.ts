@@ -80,6 +80,7 @@ export function useClaudeChannel(page: () => RelayPage): ClaudeChannel {
         setActivity((was) => withActivity(was, a));
         setLastCall(a.at);
       } else if (e.type === "proposals") setProposals(e.proposals);
+      else if (e.type === "proof") setProposals((was) => was.map((p) => (p.id === e.id ? { ...p, proof: e.proof } : p)));
       else if (e.type === "command") void run(e);
     };
     return openChannel(on, setLive);

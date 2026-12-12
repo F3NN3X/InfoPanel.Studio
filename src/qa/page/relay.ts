@@ -1,4 +1,7 @@
-import { summarize, SURFACES_ID, type Finding, type FindingKind, type QaUrl, type Summary } from "@/qa/engine";
+import { summarize, SURFACES_ID, type Finding, type FindingKind, type Frame, type QaUrl, type Summary } from "@/qa/engine";
+import type { Capture } from "@/qa/capture";
+import { NO_CAPTURE } from "@/qa/capture/host";
+import { shotKeys, shotsOf, type Shot } from "@/qa/capture/shots";
 import type { QaSet } from "./api";
 import type { Command } from "./channel";
 
@@ -18,6 +21,10 @@ export interface RelayPage {
   findings(opts?: { looks?: boolean }): { state: unknown; findings: readonly Finding[]; text: string; all: CheckAllState };
   /** The repro command for what is shown and each frame with its px. */
   shot(): { command: string | undefined; frames: readonly { key: string; label: string; px: string }[] };
+  /** The frames drawn now (src/qa/capture: a shot's and a proof's frames). */
+  frames?(): readonly Frame[];
+  /** A frame as a PNG (`captureFrame`), or why there is none. */
+  capture?(frameKey: string): Promise<Capture>;
 }
 
 /** Check all's run: idle (none yet), starting (waiting for the Panel and the Look), running, done (every frame has a result), cancelled. */
@@ -87,6 +94,13 @@ export function openChange(args: Readonly<Record<string, unknown>>, url: QaUrl):
 
 const LOOK_KINDS: readonly FindingKind[] = ["truncated", "tiny", "wasted", "stacked"];
 
+/** Keeps the state of the frames shown before a fix, for a proposal's proof to compare with (src/qa/capture/proof.ts). */
+async function remember(page: RelayPage): Promise<void> {
+  if (!page.frames) return;
+  const { rememberShown } = await import("@/qa/capture/proof");
+  rememberShown(page.frames(), page.findings().findings);
+}
+
 /** Runs a relayed command on the page: each tool to its page action. A tool the page does not know throws. */
 export async function dispatch(command: Pick<Command, "tool" | "args">, page: RelayPage): Promise<Dispatched> {
   const { tool, args } = command;
@@ -99,6 +113,7 @@ export async function dispatch(command: Pick<Command, "tool" | "args">, page: Re
     return { result: { scope: "visible", summary: await page.checkVisible() } };
   }
   if (tool === "qa_findings") {
+    await remember(page);
     const kinds = Array.isArray(args.kinds) ? (args.kinds as FindingKind[]) : undefined;
     // the looks reads are not part of the checks: they run only when a looks kind is asked for
     const { state, findings, text, all } = page.findings(kinds?.some((k) => LOOK_KINDS.includes(k)) ? { looks: true } : undefined);
@@ -107,9 +122,22 @@ export async function dispatch(command: Pick<Command, "tool" | "args">, page: Re
     return { result: { state, summary: summarize(shown), findings: shown.slice(0, FINDINGS_LISTED), ...(more > 0 ? { more } : {}), text, all } };
   }
   if (tool === "qa_shot") {
+    await remember(page);
     const { command: repro, frames } = page.shot();
-    const note = repro ? "No picture: the page cannot capture itself. Run the command in the repo; it writes a PNG of each flagged frame." : "No picture: the page cannot capture itself, and the app's surfaces have no repro command.";
-    return { result: { ...(repro ? { command: repro } : {}), frames, note } };
+    const keys = shotKeys(args.frames, page.findings().findings, page.frames?.() ?? frames);
+    const shots: Shot[] = page.capture ? await shotsOf(keys, page.capture) : keys.map((frameKey) => ({ frameKey, none: NO_CAPTURE }));
+    const note = shots.some((s) => s.png)
+      ? `Each frame as this page drew it (its path says how). ${repro ? "The command writes the same frames as PNGs in the repo." : "The app's surfaces have no repro command."}`
+      : repro
+        ? "No picture: the page cannot capture itself here. Run the command in the repo; it writes a PNG of each flagged frame."
+        : "No picture: the page cannot capture itself here, and the app's surfaces have no repro command.";
+    return { result: { ...(repro ? { command: repro } : {}), frames, note, shots } };
+  }
+  if (tool === "qa_proof") {
+    const { frames, capture } = page;
+    if (!frames || !capture) throw new Error("this page gives no proof");
+    const { proofOf } = await import("@/qa/capture/proof");
+    return { result: await proofOf({ widget: String(args.widget), span: String(args.span) }, { frames: () => frames(), findings: () => page.findings(), capture: (k) => capture(k) }) };
   }
   throw new Error(`the page has no tool ${tool}`);
 }

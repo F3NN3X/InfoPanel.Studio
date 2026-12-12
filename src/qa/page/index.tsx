@@ -4,6 +4,7 @@ import { INSERT_CATEGORIES } from "@/components/studio/insert-panel";
 import { DEFAULT_DEPS } from "@/lib/preview-data";
 import { modules } from "@/modules";
 import { filterModules, groupByCategory, SURFACES_MODULE } from "@/qa/data/catalog";
+import { captureFrame } from "@/qa/capture";
 import { installDemoStreams } from "@/qa/data/demo-streams";
 import { WIDGET_FILES } from "@/qa/data/files.generated";
 import { editJson, loadNotes, notesStore, writeNote, type NotesWrite } from "@/qa/data/notes-store";
@@ -412,6 +413,8 @@ export default function QaPage() {
     },
     findings: (opts) => ({ state: stateNow(), findings: [...shownNow(), ...(opts?.looks ? looksNow() : [])].map(plainFinding), text: claudeText(now.current.claudeContext()), all: checkAllNow() }),
     shot: () => ({ command: reproCommand(now.current.reproState()), frames: frameList(now.current.frames) }),
+    frames: () => now.current.frames.filter(isDrawn),
+    capture: (frameKey) => captureFrame(frameKey),
   });
   const claude = useClaudeChannel(relayPage);
   // a proposal is on the note it names, as the note was then: a note rewritten since makes it stale (the server refuses its confirm too)

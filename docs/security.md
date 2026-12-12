@@ -53,6 +53,19 @@ security model, what was fixed, what was decided, and what is deferred.
     framed by other sites; kiosk pages stay embeddable (e.g. a Home Assistant panel).
   - `X-Content-Type-Options: nosniff` everywhere; `Referrer-Policy: strict-origin-when-cross-origin` on HTML
     (YouTube embeds refuse to play without a referrer) and `no-referrer` elsewhere.
+- **Widget QA** (debug mode only; `crates/ips-server/src/qa_notes.rs`, `qa_channel.rs`, `qa_images.rs`, `qa_mcp.rs`): `/mcp`, the
+  notes, the Claude channel and the images routes answer a loopback peer with a loopback `Host` only, and an `Origin`, when there is
+  one, must be a loopback `http` origin on the server's own port or the Vite dev server's (5173, which proxies `/api` to it): a page
+  of another local server is refused (403), as is any remote origin (the MCP spec's DNS-rebinding rule). Cross-site
+  `Sec-Fetch-Site` is refused; every page route needs `X-QA-Notes: 1`. Writes (a note, a command's answer, a confirm, an image) need
+  `Sec-Fetch-Site: same-origin` plus an `Origin`, which a plain HTTP client does not send; the dev notes writer and the dev image
+  writer (`src/qa/data/notes-dev.ts`, `src/qa/capture/images-dev.ts`) hold the same rule against the dev server's own origin. Images
+  are PNGs of at most 1920 px and 1 MB, stored by SHA-256 in `qa-images`, with a 50 MB folder cap. `/mcp` has no authentication:
+  any local process can call it, which is accepted for a debug tool.
+- **Widget QA's window** (`src-tauri/src/qa_window.rs`): on Windows `?qa` can run in its own app window, which may load the server's
+  origin only. Its runtime capability grants `qa_capture` alone, to that window's label; the command also refuses any other window
+  and debug mode off, and checks the rect. The studio window may call `open_qa_window` (debug mode only), whose query takes URL
+  parameter characters only.
 - **Remote edits** (`remoteEditRefusal` in `crates/ips-server/src/request_guard.rs`): `POST /api/config`, `PATCH
   /api/config/settings`, `PUT /api/integrations` from non-loopback peers need `ALLOW_REMOTE_EDIT=1`. Assets, library
   and canvases already needed `ALLOW_REMOTE_UPLOAD=1`. Agent posts, stats, installed-profile routes and the studio

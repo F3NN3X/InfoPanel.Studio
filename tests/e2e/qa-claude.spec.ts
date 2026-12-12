@@ -91,6 +91,14 @@ test("qa_open moves the page and the strip shows it; qa_check and qa_findings an
   expect(bad.content[0].text).toBe("no widget NoSuchWidget");
   const shot = await mcp(qa, "qa_shot");
   expect((shot.structuredContent as { command: string }).command).toContain("node tools/qa/report.mjs --module Clock");
+  // a browser tab of the app has no capture: each frame says why, and the command stays (images come from the app's QA window or dev)
+  const shots = (shot.structuredContent as { shots: { frameKey: string; none?: string }[] }).shots;
+  expect(shots.length).toBeGreaterThan(0);
+  expect(shots.every((s) => s.frameKey.startsWith("Clock@") && s.none?.startsWith("no image here"))).toBe(true);
+  expect(shot.content.map((c) => c.type)).toEqual(["text"]);
+  expect(shot.content[0].text).toContain("no image here");
+  const asked = await mcp(qa, "qa_shot", { frames: [shots[0].frameKey] });
+  expect((asked.structuredContent as { shots: { frameKey: string }[] }).shots.map((s) => s.frameKey)).toEqual([shots[0].frameKey]);
 });
 
 test("qa_resolve shows a proposal on the note's card, and Confirm marks the note fixed", async ({ page, qa }) => {
@@ -103,6 +111,11 @@ test("qa_resolve shows a proposal on the note's card, and Confirm marks the note
 
   const proposed = await mcp(qa, "qa_resolve", { widget: "Clock", span: "2x1", noteId, message: "Seconds hide below 3x1 now." });
   expect(proposed.isError).toBe(false);
+  // the page's proof: the note's frame, with why a tab takes no after image, and the diff since the page first read it
+  const proof = (proposed.structuredContent as { proof: { frames: { frameKey: string; none?: string }[]; diff: { summary: string } } }).proof;
+  expect(proof.frames).toEqual([{ frameKey: "Clock@2x1", none: expect.stringContaining("no image here") }]);
+  expect(proof.diff.summary).toContain("no new findings");
+  expect(proposed.content[0].text).toContain("Proof: 0 of 1 after images");
   // a proposal writes no note: Claude proposes; the owner confirms in the page
   expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({ Clock: { "2x1": "The seconds clip." } });
   await expect(card.locator("[data-qa2-proposal]")).toContainText("Claude says fixed: Seconds hide below 3x1 now.");

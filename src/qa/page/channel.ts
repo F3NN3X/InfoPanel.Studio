@@ -1,5 +1,7 @@
 import { NOTES_HEADER } from "@/qa/engine/notes-file";
 import type { Note, NotesFile, Summary } from "@/qa/engine";
+import { isQaWindow } from "@/qa/capture/host";
+import type { Proof } from "@/qa/capture/proof";
 
 /**
  * The page's side of the app's Claude channel (ips-server qa_channel.rs): the inbox, the proposals, and the event stream that carries
@@ -24,6 +26,8 @@ export interface Proposal {
   note: Note;
   message: string;
   at: number;
+  /** What the page gave as proof when it arrived (after images by hash, the diff), or why there is none; comes a moment after it. */
+  proof?: Proof | { none: string };
 }
 
 /** One MCP call, as the live strip tells it: `pending` as it starts, then its end in its place (the same `call`). */
@@ -49,6 +53,7 @@ export type ChannelEvent =
   | { type: "hello"; proposals: Proposal[]; activity: Activity[]; lastCall: number | null }
   | ({ type: "activity" } & Activity)
   | { type: "proposals"; proposals: Proposal[] }
+  | { type: "proof"; id: string; proof: NonNullable<Proposal["proof"]> }
   | ({ type: "command" } & Command);
 
 const BASE = "/api/qa";
@@ -138,7 +143,8 @@ export function openChannel(on: (e: ChannelEvent) => void, onState: (open: boole
   const run = async () => {
     abort = new AbortController();
     try {
-      const res = await get(`${BASE}/events`, { headers: HEADERS, cache: "no-store", signal: abort.signal });
+      // the desktop app's Widget QA window says so: a capture goes to it first (ips-server qa_channel.rs)
+      const res = await get(`${BASE}/events${isQaWindow() ? "?role=window" : ""}`, { headers: HEADERS, cache: "no-store", signal: abort.signal });
       if (!res.ok || !res.body) throw new Error(`the server answered ${res.status}`);
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       onState(true);

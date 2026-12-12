@@ -20,6 +20,11 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ### Added
 
+- **Widget QA has its own window on Windows, and Claude can see the frames.** For contributors. Studio > Widget QA opens Widget QA in
+  an app window on Windows (a tab elsewhere); when Claude calls and no Widget QA page is open, the app opens the window hidden, and it
+  sleeps after three minutes unused. `qa_shot` now returns pictures of the frames (taken in that window, or with Playwright under
+  `npm run dev`) with the repro command, and `qa_resolve` adds proof: a picture of each frame the note is on and what changed. See
+  docs/widget-qa.md.
 - **Widget QA reads four more things when asked.** For contributors. Truncated text (under four characters before an ellipsis), tiny
   text (under 10 px), wasted space in a large card and text stacked in a one-line card are now warnings an agent or `report.mjs` can
   read; the page's list does not show them yet. `report.mjs --matrix` (`npm run qa:matrix`) counts them and the overflow kinds per
@@ -38,6 +43,9 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ### Security
 
+- **Widget QA answers only its own server's pages.** `/mcp` and Widget QA's endpoints now refuse a page served by another program on
+  this computer (another port), not only one from another site, and the dev server's notes writer takes a write from the page only,
+  as the app's does. Widget QA's pictures are capped at 1920 px and 1 MB each, in a 50 MB folder.
 - **Widget QA can't be framed by another site.** `?qa` now carries `frame-ancestors 'self'`, as the Studio and Settings
   do, so a page elsewhere can't show it in a frame and trick a click on Confirm or Send to Claude.
 
