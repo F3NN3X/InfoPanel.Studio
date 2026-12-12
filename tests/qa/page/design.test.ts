@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FIXTURE_GROUPS, FIXTURE_PANEL_SPANS, proofLine, TWEAK_PROPERTIES, tweakDiff } from "@/qa/page/design/fixtures";
 import { sceneOf } from "@/qa/page/design/scene";
-import { countsOf, countsText, dotOf, findingsWeight, sortSections, type StatusCounts } from "@/qa/page/filters";
+import { byFindings, countsOf, countsText, dotOf, findingsWeight, sortSections, type StatusCounts } from "@/qa/page/filters";
 import { keyAction } from "@/qa/page/keys";
 import { fitScale } from "@/qa/page/SizesCanvas";
 import type { Finding } from "@/qa/engine";
@@ -115,5 +115,14 @@ describe("zoom to fit", () => {
     const k = fitScale(frames, { w: 1064, h: 330 });
     expect(k).toBeLessThanOrEqual(2);
     expect(k).toBeGreaterThanOrEqual(0.5);
+  });
+});
+
+describe("byFindings", () => {
+  it("puts one issue above any number of flags, and one flag above any number of notes", () => {
+    const k = (issues: number, flags: number, notes: number) => ({ issues, flags, notes }) as StatusCounts;
+    expect(byFindings(k(1, 0, 0), k(0, 150, 0))).toBeLessThan(0);
+    expect(byFindings(k(0, 1, 0), k(0, 0, 150))).toBeLessThan(0);
+    expect(byFindings(undefined, k(0, 0, 1))).toBeGreaterThan(0);
   });
 });

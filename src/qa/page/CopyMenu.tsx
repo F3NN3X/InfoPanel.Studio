@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Menu } from "@/components/ui/menu";
@@ -21,14 +21,20 @@ interface CopyMenuProps {
  */
 export function CopyMenu({ onCopyWidget, onCopyAll, hasAll, openOnStart }: CopyMenuProps) {
   const [copied, setCopied] = useState<boolean>();
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
   const run = (copy: () => Promise<boolean>) =>
     void copy().then((ok) => {
       setCopied(ok);
-      setTimeout(() => setCopied(undefined), 1500);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setCopied(undefined), 1500);
     });
   const item = "flex-col items-start justify-center gap-0 h-auto py-1.5";
   return (
     <span className="inline-flex" role="group" aria-label="Copy">
+      <span className="sr-only" role="status" aria-live="polite">
+        {copied === undefined ? "" : copied ? "Copied" : "Copy failed"}
+      </span>
       <Button small data-qa2-copy="" title="Copy what this widget shows as text for Claude" icon={copied === undefined ? <Copy /> : copied ? <Check /> : <Copy />} className="rounded-r-none border-r-0" onClick={() => run(onCopyWidget)}>
         {copied === undefined ? "Copy" : copied ? "Copied" : "Copy failed"}
       </Button>

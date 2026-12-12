@@ -97,9 +97,12 @@ export function countsText(c: StatusCounts | undefined): string {
 export type ListSort = "category" | "findings";
 
 export const findingsWeight = (c: StatusCounts | undefined): number => (c ? c.issues * 10_000 + c.flags * 100 + c.notes : -1);
+/** Most findings first: issues, then flags, then notes, compared in that order (a weighted sum lets 100 flags outrank an issue). */
+export const byFindings = (a: StatusCounts | undefined, b: StatusCounts | undefined): number =>
+  !a || !b ? findingsWeight(b) - findingsWeight(a) : b.issues - a.issues || b.flags - a.flags || b.notes - a.notes;
 
 /** The sections as `sort` orders them: as given, or one untitled section of every widget, most findings first (ties by title). */
 export function sortSections<M extends { id: string; title: string }>(sections: readonly { id: string; category: string; mods: M[] }[], sort: ListSort, counts: (id: string) => StatusCounts | undefined): { id: string; category: string; mods: M[] }[] {
   if (sort === "category") return [...sections];
-  return [{ id: "", category: "", mods: sections.flatMap((s) => s.mods).sort((a, b) => findingsWeight(counts(b.id)) - findingsWeight(counts(a.id)) || a.title.localeCompare(b.title)) }];
+  return [{ id: "", category: "", mods: sections.flatMap((s) => s.mods).sort((a, b) => byFindings(counts(a.id), counts(b.id)) || a.title.localeCompare(b.title)) }];
 }
