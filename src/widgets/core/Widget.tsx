@@ -9,7 +9,7 @@ import { MotionCtx, MotionLayer, motionVars, useMotionCard, useMotionPlan } from
 import { exportOf, materialVars, resolveMaterial } from "@/looks/materials";
 import { chromeOf } from "@/modules/standard-settings";
 import type { ModuleSettings } from "@/modules/types";
-import { DESIGN_SIZE, ROOMY_SCALE, RoomyCtx, heroPx, roomy, summaryShape, useBox, type Box } from "./layout";
+import { DESIGN_SIZE, ROOMY_SCALE, RoomyCtx, heroPx, lowStrip, roomy, summaryShape, useBox, type Box } from "./layout";
 import { accentVars } from "./tokens";
 import { CardModeCtx, SkinCtx, resolveSurface, textVars } from "./theme";
 import { cardHex, contractVars, readableInk, readableInks } from "@/looks/contract";
@@ -165,6 +165,8 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
   const cRaw = form ? (typeof compact === "function" ? compact({ ...box, shape: form }) : compact) : undefined;
   // tui frames the title on the border even over a summary view, so the summary's own copy of it would repeat it; the other skins draw no header over a summary.
   const framed = !!sk.boxed && showHeader && titled && !!heading;
+  // In a low strip a box-legend title is not drawn (`SkinHeader`): the card's accessible name keeps it.
+  const lowLegend = sk.header === "box-legend" && !!sk.boxed && box.shape === "strip" && lowStrip(box.h);
   const cTitled = cRaw && untitled(withUserLook(cRaw, user), titled);
   const cObj = cTitled && framed && cTitled.label === heading ? { ...cTitled, label: "" } : cTitled;
   const useCompact = !!cObj;
@@ -244,7 +246,7 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
           </>
         )}
         <div data-mo-arrive={motion?.arrival && motion.arrival.style !== "line" ? motion.arrival.style : undefined} data-mo-body={motion?.boot ? "" : undefined} className={`relative flex min-h-0 min-w-0 flex-1 flex-col ${pad.className}`} style={{ ...pad.style, ...(zoom !== 1 ? { zoom } : null) }}>
-          {header && (anatomy ? <AnatomyHeader kind={anatomy} title={heading} icon={headIcon} right={right} w={box.w} /> : <SkinHeader kind={sk.header} title={heading} icon={headIcon} right={useCompact ? undefined : right} bleed={bleed} bg={mat.patch} w={box.w} />)}
+          {header && (anatomy ? <AnatomyHeader kind={anatomy} title={heading} icon={headIcon} right={right} w={box.w} /> : <SkinHeader kind={sk.header} title={heading} icon={headIcon} right={useCompact ? undefined : right} bleed={bleed} bg={mat.patch} w={box.w} low={lowLegend} />)}
           <div ref={cref} data-wp-body="" {...bodyFlags(chrome)} className="relative min-h-0 flex-1">
             {isStudio ? (
               <StudioView c={sObj!} w={box.w} h={box.h} icon={headIcon} />

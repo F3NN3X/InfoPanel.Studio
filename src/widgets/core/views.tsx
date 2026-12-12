@@ -460,6 +460,8 @@ export interface SkinHeaderProps {
   bg?: string;
   /** The card's width, px: a narrow one (`NARROW_CARD`) sets its caption tighter. */
   w?: number;
+  /** A low strip (`lowStrip`): a box-legend title has no line to sit on, so it is kept for the card's accessible name only. */
+  low?: boolean;
 }
 /** Whether the tui header's right slot fits on the box edge beside the title; it is dropped when it does not. */
 function useTuiRightFits(on: boolean) {
@@ -490,7 +492,7 @@ function useTuiRightFits(on: boolean) {
 /** The most space under a section header the look's gap may add. */
 export const HEADER_GAP_MAX = 12;
 
-export function SkinHeader({ kind, title: text, icon, right, bleed, bg = "var(--w-card)", w }: SkinHeaderProps) {
+export function SkinHeader({ kind, title: text, icon, right, bleed, bg = "var(--w-card)", w, low }: SkinHeaderProps) {
   const sk = useSkin();
   // The title decodes when it arrives on a pack with motion (`MotionText`; the plain text otherwise); its length and fit read the text itself.
   const title = <MotionText part="label">{text}</MotionText>;
@@ -585,6 +587,7 @@ export function SkinHeader({ kind, title: text, icon, right, bleed, bg = "var(--
       </header>
     );
   // The title in the card's top border, like a fieldset legend (a Look's `box-legend`; the tui header's padding and patches are not used). The header stays in flow at its normal height and the legend is lifted by the card's padding (`--wp-pad`, screen px) onto the frame's line 6 px in, so the body does not move; the header sits in the zoomed content, so the lift is divided by the zoom (`--wp-zoom`).
+  if (kind === "box-legend" && low) return <header data-part="header" className="sr-only">{text}</header>;
   if (kind === "box-legend")
     return (
       <header data-part="header" {...slab} className={`${base} mb-2 gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em]`} style={st("uppercase")}>

@@ -27,6 +27,9 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
   empty until the app restarted. It now asks again every 5 to 60 seconds and picks up as soon as Windows answers.
 - **Widgets draw on one line in a one-row card.** On a short-row panel (such as 1920×550 with 12 rows), values, labels
   and tiles that stacked or were cut off now sit on one line, dropping the least important parts first.
+- **The tui Look fits a one-row card.** In a one-row card (such as 42 px on a 1920×550 panel) the tui frame no longer clips
+  or stacks the content: the border title is left out there (the card's label stays beside the value) and the padding is
+  trimmed to clear the frame.
 
 ### Security
 
