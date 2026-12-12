@@ -161,7 +161,8 @@ fn finding_problem(f: Option<&Value>) -> Option<String> {
 /// What is wrong with a note's tweak; none: `None`.
 fn tweak_problem(t: &Value) -> Option<String> {
     let Some(o) = t.as_object() else { return Some("tweak is not an object".into()) };
-    let extra: Vec<&str> = json::keys(o).into_iter().map(String::as_str).filter(|k| !matches!(*k, "changes" | "before" | "after")).collect();
+    let extra: Vec<&str> =
+        json::keys(o).into_iter().map(String::as_str).filter(|k| !matches!(*k, "changes" | "before" | "after")).collect();
     if !extra.is_empty() {
         return Some(format!("unknown tweak field {}", extra.join(", ")));
     }

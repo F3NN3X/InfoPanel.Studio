@@ -255,7 +255,8 @@ fn relayed_text(name: &str, result: &Value) -> String {
         ("qa_findings", Some(copy)) => {
             let all = result.get("all").map(|a| format!("\n\nCheck all: {}", crate::json::stringify(a))).unwrap_or_default();
             // under `npm run dev`, what Vite's last reload of a shown widget changed (the page's watch mode)
-            let reloaded = result["changedSinceReload"]["summary"].as_str().map(|s| format!("\n\nChanged since the reload: {s}")).unwrap_or_default();
+            let reloaded =
+                result["changedSinceReload"]["summary"].as_str().map(|s| format!("\n\nChanged since the reload: {s}")).unwrap_or_default();
             format!("{copy}{all}{reloaded}")
         }
         _ => crate::json::stringify(result),
