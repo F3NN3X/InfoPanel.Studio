@@ -25,7 +25,7 @@ const sameWidths = (a: readonly number[], b: readonly number[]) => a.length === 
 export function PriorityRow({ items, gap = 8, className = "" }: { items: readonly PriorityRowItem[]; gap?: number; className?: string }) {
   const rowRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
-  const [rowW, setRowW] = useState(0);
+  const [rowW, setRowW] = useState<number | null>(null);
   const keys = items.map((it) => it.key).join("\0");
   const [widths, setWidths] = useState<number[]>([]);
   const read = useCallback(() => {
@@ -33,7 +33,7 @@ export function PriorityRow({ items, gap = 8, className = "" }: { items: readonl
     if (row) {
       // the room for the items is the content box: the caller's padding is not
       const cs = getComputedStyle(row);
-      setRowW(row.clientWidth - (Number.parseFloat(cs.paddingLeft) || 0) - (Number.parseFloat(cs.paddingRight) || 0));
+      setRowW(Math.max(0, row.clientWidth - (Number.parseFloat(cs.paddingLeft) || 0) - (Number.parseFloat(cs.paddingRight) || 0)));
     }
     if (measureRef.current) {
       const next = [...measureRef.current.children].map((c) => (c as HTMLElement).offsetWidth);
@@ -49,7 +49,7 @@ export function PriorityRow({ items, gap = 8, className = "" }: { items: readonl
     return () => ro.disconnect();
   }, [read, keys]);
   const measured = widths.length === items.length;
-  const kept = measured ? fitPriority(widths, rowW, gap, items) : items.map(() => true);
+  const kept = measured ? fitPriority(widths, rowW === null ? 0 : Math.max(rowW, Number.EPSILON), gap, items) : items.map(() => true);
   const name = droppedLabel(
     items.map((it) => it.label),
     kept,
@@ -58,7 +58,7 @@ export function PriorityRow({ items, gap = 8, className = "" }: { items: readonl
   const shown = items.filter((_, i) => kept[i]);
   // only alerts can be left too wide for the row: they shrink and truncate
   const used = measured ? widths.reduce((s, w, i) => (kept[i] ? s + w : s), 0) + gap * (shown.length - 1) : 0;
-  const over = rowW > 0 && used > rowW;
+  const over = rowW !== null && rowW > 0 && used > rowW;
   return (
     <div ref={rowRef} title={name} className={`relative flex min-w-0 items-center overflow-x-clip whitespace-nowrap ${className}`} style={{ columnGap: gap }}>
       {shown.map((it) => (
