@@ -99,7 +99,7 @@ export function TweakPanel({ picked, tweaks, onSave, onDiscard }: TweakPanelProp
           <span className="text-ui-3">px</span>
         </Row>
         <Row label="Colour" htmlFor="qa2-tw-color">
-          <select id="qa2-tw-color" data-qa2-tweak-input="color" className={cn(INPUT, "cursor-pointer")} value={colour?.id ?? ""} onChange={(e) => { const tk = tokens.find((x) => x.id === e.target.value); if (tk) apply(picked, "color", { color: tokenColour(tk.id) }, tk.name); }}>
+          <select id="qa2-tw-color" data-qa2-tweak-input="color" className={cn(INPUT, "cursor-pointer")} value={colour?.id ?? ""} onChange={(e) => { const tk = tokens.find((x) => x.id === e.target.value); if (tk) apply(picked, "color", { color: tokenColour(tk.id) }, tk.name); else tweaks.reset(picked, "color", ["color"]); }}>
             <option value="">The Look's own</option>
             {tokens.map((tk) => (
               <option key={tk.id} value={tk.id}>

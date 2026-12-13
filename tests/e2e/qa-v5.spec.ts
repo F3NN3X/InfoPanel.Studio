@@ -69,6 +69,12 @@ test("Tweak: the colour choices are the Look's tokens as the element reads them,
   await expect(page.locator("[data-qa2-tweak-diff]")).toContainText("num: color");
   await expect(page.locator("[data-qa2-tweak-diff]")).toContainText("Accent");
   await expect(select).toHaveValue("primary");
+  // "The Look's own" takes the tweak off: the Look's colour again, out of the diff, nothing to save
+  await select.selectOption("");
+  await expect(page.locator("[data-qa2-tweak-diff]")).toHaveText("No changes yet.");
+  await expect(page.locator("[data-qa2-tweak]")).toHaveCount(0);
+  await expect(page.locator("[data-qa2-tweak-save]")).toBeDisabled();
+  expect(await page.evaluate((box) => document.querySelector<HTMLElement>(`[data-qa2-box="${box}"] [data-part="num"]`)!.style.color, FRAME)).toBe("");
 });
 
 test("a real page (no design scene) reaches Tweak through Pick, and the picked element's colour is told by the Look's token", async ({ page, qa }) => {

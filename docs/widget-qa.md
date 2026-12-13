@@ -169,7 +169,7 @@ is chosen, by you or by Claude's `qa_open`.
 
 **Tweak** is for a change you want rather than a bug. Pick an element, and the Tweak panel under the picked element offers its font
 size, font weight, padding (all sides or each side), gap, colour and **Hide**, and nothing else. The colour choices are the tokens
-the worn Look sets on that element (Text, Muted text, Accent, Danger), never a free colour. A change draws on that frame only, as
+the worn Look sets on that element (Text, Muted text, Accent, Danger), never a free colour. **The Look's own** takes a colour tweak off again: the element wears the Look's colour, and the diff and the note leave it out. A change draws on that frame only, as
 an inline style the checks do not read: a frame with a tweak on it keeps the findings it had, and is checked again once the tweaks are
 put back. **Discard** puts everything back, on every size and canvas.
 
