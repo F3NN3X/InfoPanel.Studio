@@ -20,5 +20,5 @@ export default defineWidget({
     toProps: (s: ModuleSettings): Partial<NotificationsProps> => ({ showHistory: boolOf(s.showHistory), maxLines: numberOf(s.maxLines) }),
   },
   // Migrations and sample stay central (the default): the sample is src/widgets/__fixtures__/snapshot.json, with no
-  // widget-qa demo settings.
+  // Widget QA demo settings.
 });

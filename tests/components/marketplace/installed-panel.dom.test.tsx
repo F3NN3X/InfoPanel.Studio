@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InstalledPanel } from "@/components/marketplace/installed-panel";
+import { QaServedContext } from "@/components/studio/qa-served";
 import { refreshPackages } from "@/widgets/scripted/packages";
 
 const THEME = { id: "theme.alice.night", kind: "theme", title: "Night", version: "1.0.0", origin: "import", grants: ["permission:fonts"], trust: { state: "verified", signer: "themely", reason: null }, manifest: {} };
@@ -50,5 +51,29 @@ describe("the Installed section", () => {
     expect(calls.filter((c) => c.url === "/api/packages" && c.method === "POST")).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Install" }));
     await waitFor(() => expect(calls.some((c) => c.url === "/api/packages" && c.method === "POST")).toBe(true));
+  });
+
+  it("offers Check in Widget QA on a package in debug mode only, opening ?qa on a theme's Look and on a widget", async () => {
+    server();
+    await refreshPackages();
+    const open = vi.fn(() => null);
+    vi.stubGlobal("open", open);
+    const { unmount } = render(<InstalledPanel onAdd={vi.fn()} toast={vi.fn()} />);
+    await screen.findByText("From Themely, reviewed");
+    expect(screen.queryByRole("button", { name: "Check in Widget QA" })).toBeNull();
+    unmount();
+    render(
+      <QaServedContext value={true}>
+        <InstalledPanel onAdd={vi.fn()} toast={vi.fn()} />
+      </QaServedContext>,
+    );
+    // Night and Test run; Old is pulled, so it offers none
+    const row = async (title: string) => within((await screen.findByText(title)).closest("li")!);
+    expect(await screen.findAllByRole("button", { name: "Check in Widget QA" })).toHaveLength(2);
+    expect((await row("Old")).queryByRole("button", { name: "Check in Widget QA" })).toBeNull();
+    fireEvent.click((await row("Night")).getByRole("button", { name: "Check in Widget QA" }));
+    expect(open).toHaveBeenCalledWith(`${window.location.origin}/?qa&look=theme.alice.night`, "infopanel-qa");
+    fireEvent.click((await row("Test")).getByRole("button", { name: "Check in Widget QA" }));
+    expect(open).toHaveBeenLastCalledWith(`${window.location.origin}/?qa&w=plugin.me.test`, "infopanel-qa");
   });
 });

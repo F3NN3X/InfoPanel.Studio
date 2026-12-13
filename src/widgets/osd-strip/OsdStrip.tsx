@@ -84,6 +84,7 @@ export default function OsdStrip(p: OsdStripProps) {
     <Widget
       {...shell(p)}
       showHeader={false}
+      namesItself
       compact={(box) =>
         box.shape === "strip" ? undefined : { label: "FPS", value: idle ? "—" : fps, sub: idle ? idleText : fpsSubLine(low, ft), idle: idle ? idleText : undefined, kind: "value", icon: idle ? "sports_esports" : "videogame_asset", t: drop(fps) === DROP_CRIT ? "crit" : drop(fps) ? "warn" : "ok" }
       }
@@ -95,7 +96,7 @@ export default function OsdStrip(p: OsdStripProps) {
           const big = h >= 340 ? 32 : 28;
           const shown = keys.slice(0, 2 * Math.max(1, Math.floor((h - 28) / (STACK_CELL_H[big] + 1))));
           return (
-            <div className="flex h-full flex-col justify-center gap-1.5">
+            <div data-part="body" className="flex h-full flex-col justify-center gap-1.5">
               <div className="grid min-w-0 grid-cols-2 gap-px overflow-hidden rounded-md bg-w-border ring-1 ring-w-border">
                 {shown.map((k, i) => {
                   const [l, v, c] = ALL[k];
@@ -124,7 +125,7 @@ export default function OsdStrip(p: OsdStripProps) {
         const inline = h > 0 && h < INLINE_H;
         const n = Math.max(1, Math.min(keys.length, Math.floor(w / (inline ? 128 : 92))));
         return (
-          <div className="flex h-full flex-col justify-center gap-1.5">
+          <div data-part="body" className="flex h-full flex-col justify-center gap-1.5">
             <div className={`grid min-w-0 overflow-hidden rounded-md ${OSD_BG} ring-1 ring-w-border`} style={{ gridTemplateColumns: `repeat(${n}, minmax(0,1fr))` }}>
               {keys.slice(0, n).map((k, i) => {
                 const [l, v, c] = ALL[k];

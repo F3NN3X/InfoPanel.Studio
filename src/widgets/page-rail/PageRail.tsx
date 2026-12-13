@@ -334,7 +334,7 @@ function RailBody({ host, slots, edge, dense, chip, chipItem, pageLock, clock, d
   return (
     <SizeCtx.Provider value={size}>
       {/* more slots than the rail's height holds scroll, the foot with them (the editor warns of it, owner Q9) */}
-      <nav ref={navRef} aria-label="Pages and actions" className="flex h-full w-full flex-col items-center overflow-y-auto py-3 [scrollbar-width:none]" style={{ gap: size.gap }}>
+      <nav data-part="list" ref={navRef} aria-label="Pages and actions" className="flex h-full w-full flex-col items-center overflow-y-auto py-3 [scrollbar-width:none]" style={{ gap: size.gap }}>
         {chip && chipNode()}
         {head.map((group, i) => (
           <div key={group[0].group} className="contents">

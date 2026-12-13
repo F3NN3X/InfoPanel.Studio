@@ -97,7 +97,7 @@ function MonthCalendar(p: CalendarProps) {
             <div className="min-w-0 flex-1">{weekStrip}</div>
           </div>
         ) : (
-        <div className="flex h-full gap-5">
+        <div data-part="body" className="flex h-full gap-5">
           {(size === "lg" || w > 420) && (
             <div className={`flex shrink-0 flex-col ${room ? "gap-4" : "justify-between"}`}>
               <div className="flex flex-col gap-0.5">

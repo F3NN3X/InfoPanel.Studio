@@ -72,7 +72,7 @@ export default function SystemStatus(p: SystemStatusProps) {
         if (size === "md") {
           const big = roomy(w, h);
           return (
-            <div className="grid h-full min-h-0 grid-cols-2 gap-4" style={{ gridTemplateRows: "minmax(0,1fr)" }}>
+            <div data-part="body" className="grid h-full min-h-0 grid-cols-2 gap-4" style={{ gridTemplateRows: "minmax(0,1fr)" }}>
               {[
                 { l: "CPU", v: cpu, h: cpuH },
                 { l: "RAM", v: ram, h: ramH },

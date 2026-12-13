@@ -3,7 +3,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { QaServedContext } from "@/components/studio/qa-served";
 import { ThemeBrowse } from "@/components/studio/theme-browse";
 import type { PackImporterHandle } from "@/components/studio/user-packs";
 import { CLASSIC } from "@/looks";
@@ -13,8 +14,8 @@ vi.mock("@/looks", async (actual) => ({ ...(await actual<object>()), loadLook: (
 // The thumbnails draw real widgets; the loading is what is tested here.
 vi.mock("@/components/studio/look-thumb", () => ({ LookThumb: () => null }));
 
-/** Browse with the props a test does not care about filled in. */
-function mount(over: Partial<React.ComponentProps<typeof ThemeBrowse>> = {}) {
+/** Browse with the props a test does not care about filled in; `wrapper` around it (a context). */
+function mount(over: Partial<React.ComponentProps<typeof ThemeBrowse>> = {}, wrapper?: React.JSXElementConstructor<{ children: React.ReactNode }>) {
   return render(
     <ThemeBrowse
       levelName="Desk"
@@ -33,11 +34,14 @@ function mount(over: Partial<React.ComponentProps<typeof ThemeBrowse>> = {}) {
       onTemplates={() => {}}
       templatesText=""
       {...over}
-    />
+    />,
+    { wrapper }
   );
 }
 
 describe("ThemeBrowse", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it("names a theme whose chunk fails with Retry, and lists the others", async () => {
     let fail = true;
     loadLook.mockImplementation((id: string) => {
@@ -132,5 +136,24 @@ describe("ThemeBrowse", () => {
     await user.click(screen.getByRole("combobox", { name: "Style" }));
     await user.click(await screen.findByRole("option", { name: "All styles" }));
     expect(document.querySelector('[data-look-card="classic"]')).not.toBeNull();
+  });
+
+  it("offers Check in Widget QA in a theme's detail in debug mode only, opening ?qa wearing it", async () => {
+    loadLook.mockImplementation((id: string) => Promise.resolve(id === "classic" || id === "hud" ? { ...CLASSIC, id, name: id === "hud" ? "Hud" : "Classic" } : undefined));
+    const open = vi.fn(() => null);
+    vi.stubGlobal("open", open);
+    const { unmount } = mount();
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: /^HUD/ }));
+    await act(async () => {});
+    expect(screen.getByRole("complementary", { name: "Theme detail" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Check in Widget QA" })).toBeNull();
+    unmount();
+    mount({}, ({ children }) => <QaServedContext value={true}>{children}</QaServedContext>);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: /^HUD/ }));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Check in Widget QA" }));
+    expect(open).toHaveBeenCalledWith(`${window.location.origin}/?qa&look=hud`, "infopanel-qa");
   });
 });

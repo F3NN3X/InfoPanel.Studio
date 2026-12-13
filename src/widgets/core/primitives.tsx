@@ -63,11 +63,11 @@ export function ToneCue({ t, size = "max(8px, 0.45em)", glyph = true }: { t?: To
   );
 }
 
-/** A hero number's unit, one style everywhere: 0.4em, medium, muted, a small gap. */
-export const UNIT_CLASS = "ml-[0.18em] text-[0.4em] font-medium tracking-normal text-[color:var(--w-muted)]";
+/** A hero number's unit, one style everywhere: 0.4em (7 px at least), medium, muted, a small gap. */
+export const UNIT_CLASS = "ml-[0.18em] text-[length:max(0.4em,7px)] font-medium tracking-normal text-[color:var(--w-muted)]";
 /** The unit element: `className` goes before the unit style, `small` (a stat's unit, 0.7em) after it. */
 export function Unit({ children, className, small, style }: { children?: ReactNode; className?: string; small?: boolean; style?: CSSProperties }) {
-  return <span data-part="unit" className={`${className ? `${className} ` : ""}${UNIT_CLASS}${small ? " !text-[0.7em]" : ""}`} style={style}>{children}</span>;
+  return <span data-part="unit" className={`${className ? `${className} ` : ""}${UNIT_CLASS}${small ? " !text-[length:max(0.7em,7px)]" : ""}`} style={style}>{children}</span>;
 }
 /** A unit that is a word ("games", "online"): it sits under the number as a caption, not beside it. */
 export const isWordUnit = (u: unknown): u is string => typeof u === "string" && /^[a-z]{4,}$/.test(u);
@@ -608,8 +608,8 @@ const smoothPath = (pts: Pt[]) =>
   }, "");
 const BR_L = [0x01, 0x02, 0x04, 0x40],
   BR_R = [0x08, 0x10, 0x20, 0x80];
-/** Braille columns that fit `width`; `charW` is the measured advance, as the glyph may fall back to a wider font. */
-export const brailleCols = (width: number, charW: number) => Math.max(1, Math.floor(width / (charW > 0 ? charW : 6.02)));
+/** Braille columns that fit `width` (none in a graph narrower than one: a clipped column draws nothing useful); `charW` is the measured advance, as the glyph may fall back to a wider font. */
+export const brailleCols = (width: number, charW: number) => Math.floor(width / (charW > 0 ? charW : 6.02));
 // btop-style braille area graph: 2×4 dots per character, rows tinted accent → red toward the top
 function Braille({ values, lo, hi, className }: { values: number[]; lo: number; hi: number; className: string }) {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -1100,7 +1100,7 @@ export function LegendRow({ color, label, value, className = "text-small", tag }
 export const GlassPill = ({ children, className = "" }: { children?: ReactNode; className?: string }) => (
   <span data-part="chip" data-theme-ok="a plate over the art" {...slabAttrs(useSkin(), "chip")} style={ON_ART} className={`inline-flex shrink-0 items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1 text-micro font-medium text-w-fg ring-1 ring-w-border backdrop-blur-[min(12px,var(--wp-blur-cap,12px))] ${className}`} data-wp-inner-blur="">{children}</span>
 );
-/** Set by the QA page (`widget-qa/Frame.tsx`): `Empty` then marks itself `data-wp-empty`, so its parity check can tell an empty state from content. Elsewhere the markup stays as it is. */
+/** Set by the QA pages (`qa/page/FrameBox.tsx`, `qa/pack-check`): `Empty` then marks itself `data-wp-empty`, so its parity check can tell an empty state from content. Elsewhere the markup stays as it is. */
 export const MarkEmptyCtx = createContext(false);
 /**
  * The same mark for an empty state a widget draws itself (an idle FPS card, a planner with no calendar): spread on the element that
@@ -1112,7 +1112,7 @@ export function useEmptyMark(): { "data-wp-empty"?: "" } {
 /** A `div` that holds an empty state of a widget's own layout, marked as `Empty` marks itself (`useEmptyMark`). */
 export function EmptyBox({ className, children }: { className?: string; children?: ReactNode }) {
   return (
-    <div {...useEmptyMark()} className={className}>
+    <div data-part="empty" {...useEmptyMark()} className={className}>
       {children}
     </div>
   );
@@ -1121,7 +1121,7 @@ export function EmptyBox({ className, children }: { className?: string; children
 export function Empty({ icon = "sensors_off", label = "No data", hint, large }: { icon?: string; label?: ReactNode; /** The action line under the label. */ hint?: ReactNode; /** The 28px icon and 13px label of a widget whose whole body is the empty state. */ large?: boolean }) {
   const mark = useContext(MarkEmptyCtx);
   return (
-    <div data-wp-empty={mark ? "" : undefined} className="flex h-full flex-col items-center justify-center gap-1 text-center text-[color:var(--w-faint)]">
+    <div data-part="empty" data-wp-empty={mark ? "" : undefined} className="flex h-full flex-col items-center justify-center gap-1 text-center text-[color:var(--w-faint)]">
       <Icon name={icon} className={large ? "text-[28px]" : "text-xl"} />
       <span className={large ? "text-body" : "text-xs"}>{label}</span>
       {hint && <span className="text-micro">{hint}</span>}

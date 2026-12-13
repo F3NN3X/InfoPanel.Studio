@@ -1,127 +1,234 @@
-# The Widget QA page
+# Widget QA
 
-The Widget QA page draws every widget the app has, at a set of sizes and in each of its views and layouts, through the kiosk's own
-renderer. By default it draws from fixture sensors and demo streams, so it looks the same on every run. It checks each frame as it
-settles:
+Widget QA draws a widget, or a whole screen, through the kiosk's own renderer and checks what it draws. It is for people who build
+widgets, widget packs and themes, and for the coding agent that helps them. It shows what overflows, overlaps, is cut off, is empty or
+doesn't follow the theme, and it keeps a list of notes about what to fix.
 
-- **Issues**: something that overflows, overlaps or is cut off.
-- **Empty**: the frame draws its empty state ("No data", "Pick a data source").
-- **Theme flags**: text that doesn't read on its ground (under every Look), and under a worn Look, colours and fonts that aren't the Look's.
+The page is in debug mode only for now: turn it on in Settings > Diagnostics.
 
-It is the reference for what a widget looks like, and the place to work on one.
+## Open it
 
-Open it at `/?widget-qa` (or `/widget-qa`) on a Vite dev server (`npm run dev`), or on the dashboard server in debug mode
-(`DASHBOARD_DEBUG=1`, or Settings › Diagnostics). The `?` in its top bar lists every control. Each control's tooltip names its URL
-parameter, and the URL carries every setting, so a copied link opens exactly the same view.
+In the Studio, choose **Widget QA** in the sidebar. On Windows the desktop app opens it in its own window (and focuses that window
+when it is open already); on macOS and Linux, and from a browser, it opens in a tab. Or open `/?qa` on the app's server. The
+address carries the page's whole state, so a copied link opens the same view. Parameters: `w` (widget), `canvas` (`sizes`, `screen`
+or `free`), `panel`, `look`, `data`, `layout`, `page`, `spans` (exact spans) and `sizes=classic` (the old fixed list).
 
-## What it draws
+The Studio also has **Check in Widget QA** buttons, shown in debug mode: on a built-in widget on the Widgets page (in its More menu),
+and on a theme or theme pack (the Theme page's Browse detail, and Marketplace > Installed). They open the page scoped to that widget
+or Look. Widget packages and recipes are not listed on the page yet.
 
-- **Every built-in widget**, by category: the widget folders in `src/widgets/` and the group widgets in `src/widgets/registry/`.
-  The page reads the registry, so a new widget shows up once `npm run widgets:gen` has run.
-- **The merged-away widgets**, drawn the way their old placements migrate, in a group of their own.
-- **Widget packages, recipes and code widgets** the server holds: installed packages, and a folder loaded under
-  Marketplace › Developer. They come after the built-ins in their own sections, drawn by the kiosk's runtime from the server's data.
-  `module=plugin.<publisher>.<name>` draws one alone. A Vite dev server or a fresh scratch server holds none.
-- **The app's own surfaces**: the page rail, alerts, island, header and toasts.
+## The context bar
 
-### The demo data
+The bar sets what every canvas is drawn on.
 
-Each built-in widget draws content from the fixture data:
+- **Panel**: the screen's size and grid. It decides the real size of one cell, so a 2x1 frame is as large as it is on that screen.
+  Pick one of your screens, or a preset size. The default is your active screen.
+- **Look**: the theme the frames wear. The theme check only runs under a Look.
+- **Data**: `fixtures` (the same sensors and demo streams every run), `stress` (long text and top values), or `live` (the server's
+  own data).
 
-- the sensor snapshot in `src/widgets/__fixtures__/` (`snapshot.json`, with `extra.json` over it),
-- the demo streams in `src/widgets/widget-qa/demo-streams.ts`: OBS, chat, audio, Wave Link, the Stream Deck, the coding agents and
-  the calendar,
-- the demo settings in `src/widgets/widget-qa/demo-settings.ts`: a sensor, a host, a place, an FPS source.
+## The four canvases
 
-`tests/e2e/widget-qa-parity.spec.ts` fails when any widget draws its empty state on the page, or draws nothing. A widget that needs
-data the fixtures lack gets it there: a sensor in `extra.json`, a stream payload in `demo-streams.ts`, or a setting in
-`demo-settings.ts`. Don't change the widget to hide its empty state.
+- **Sizes**: one widget at the sizes that suit the Panel. Each shape (a one-line strip, a tile, a wide strip, a column, a box, a roomy
+  box) has a px target, projected onto the Panel's own cells, with the widget's default size and every size it has on your screens
+  (marked "on <screen>"), each span once. On 156×42 cells that is a few distinct spans, not 1x1 to 3x1 as the same row. A size under the
+  widget's minimum is greyed and not checked; a strip under 56 px tall that is wide enough for one line is checked against the one-line
+  rules. The header over the frames says which rule picked them, and its **Classic sizes** switch (`sizes=classic`, `--classic`) is the old list: 1x1, 2x1, 3x1, 1x2, 2x2, 4x2, judged in whole cells.
+- **Screen**: a screen layout's page, every widget in its zone, as the kiosk draws it.
+- **Free**: one widget at any size. Drag the corner; hold Shift to snap to cells.
+- **Surfaces**: the app's own surfaces under the worn Look: the page rail (every slot kind, and the one a kiosk draws), the alerts and banner, the action toast and the island in each state. They are the list's one "App surfaces" entry (`AppSurfaces`), which opens this canvas, and are checked once for the whole app, not per widget. A frame is `AppSurfaces@surface:<surface>:<span>`; a note on one is filed under `AppSurfaces` as `view:surface-<surface>`. Check all includes them. They have no repro command (`tools/qa/report.mjs` draws widgets and screens).
 
-A widget that draws an empty state in its own layout, not through `Empty`, marks it with `EmptyBox` or `useEmptyMark()` (from
-`src/widgets/kit.ts`). The mark is only set on the QA page, so the kiosk's markup doesn't change.
+## Findings
 
-## Working on one widget
+Each canvas has one list of findings, with chips to show all, issues, flags or notes.
 
-1. **Focus it.** Use the widget's Focus button (`focus=<Id>`). The page then draws that widget alone: a strip steps its frame
-   through the sizes, and its Skins and Surfaces galleries sit under its frames. Esc leaves focus mode.
-2. **Change its settings, for it alone.** Select the widget (its title, or any of its frames). The inspector's Settings rows are
-   editors, and a change writes that widget's own value (`ws=`). Only its frames redraw; every other widget keeps the page's settings.
-   A row you set is drawn in the accent colour, and its × puts it back.
-3. **Change its data, for it alone.** The inspector's Data control (`wdata=`):
-   - **Page's**: whatever the page draws from.
-   - **Empty**: no sensors and no demo settings, to see its empty states.
-   - **Stress**: the stress sensors (long text, top values). This only changes the widget's sensors, not the page's demo streams,
-     and it doesn't reload the page.
-4. **Try any size.** In focus mode, Free size adds a frame you resize by dragging its corner (`free=<w>x<h>`, in px). Hold Shift to
-   snap to the grid's cells.
-5. **Read what it found.** Each frame's caption has badges: red for issues, grey for empty, amber for theme flags. Selecting a frame
-   lists them in the inspector. Wear a Look (`look=<id>`) to run the theme check.
-
-Examples:
-
-- `?widget-qa&focus=FpsMonitor&ws={"FpsMonitor":{"fpsSource":"auto"}}` (URL-encode the JSON) shows FPS Monitor's "Pick a data source"
-  state. The demo settings pick PresentMon, because the fixtures hold both RTSS and PresentMon.
-- `?widget-qa&focus=Weather&wdata=Weather:empty` shows the Weather widget with no data.
-
-## Working on it with Claude (or another coding agent)
-
-An agent can't see the page, so give it text and pictures.
-
-- **From the page:** use Copy for Claude on a frame, a widget or the whole page, and paste the result into the prompt. Each frame's
-  block gives:
-  - its name and what it is drawn in (the widget's own settings and data included),
-  - a link to it, and the widget's files,
-  - its size and settings,
-  - its issues, empty state, theme flags and note,
-  - a `Reproduce:` command that reads the same frame again.
-- **From the terminal:** `npm run qa:widget -- <Id>` starts a Vite dev server, so it needs no build and no Rust toolchain. It reads
-  every frame of the widget and writes the following to `.cache/qa/<Id>/`, then prints `report.md`:
-  - `report.md`: the Copy for Claude text,
-  - `report.json`: the same report as JSON,
-  - `shots/`: a PNG of each frame.
-
-  Report flags pass through:
-
-  ```
-  npm run qa:widget -- FpsMonitor
-  npm run qa:widget -- FpsMonitor --look theme.f3nn3x.cyberspec/crimson
-  npm run qa:widget -- FpsMonitor --ws '{"FpsMonitor":{"fpsSource":"auto"}}' --wdata FpsMonitor:empty
-  npm run qa:widget -- FpsMonitor --focus FpsMonitor --free 300x200
-  npm run qa:widget -- FpsMonitor --fail-on issues,empty
-  ```
-
-  `--server` reads from a scratch debug server instead. That needs `npm run build` and the debug ips-server, and it is the only way
-  to draw widget packages and theme packages.
-
-The loop to give an agent:
-
-1. Run `npm run qa:widget -- <Id>`.
-2. Read `.cache/qa/<Id>/report.md` and look at the shots it lists.
-3. Change the widget in the files the report names.
-4. Run it again until the report is clean and the shots look right. Then run the unit tests and `npm run verify`.
-
-For a redesign, write the requests as notes (in the inspector, saved to `src/widgets/widget-qa/notes.json`).
-`npm run qa:report -- --notes --md` prints the open ones, each with the command that reads its frame. The agent works through them,
-then marks each one fixed.
-
-The page's console (`window.__qa.help()`) has the same tools for a browser-driving agent:
-
-| Call | What it does |
+| Finding | What it means |
 | --- | --- |
-| `report(filter)` and `markdown(filter)` | read every frame and return the report (JSON, or as Copy for Claude text) |
-| `focus(id)` | focus one widget |
-| `own(id, patch)` | set one widget's own settings |
-| `data(id, data)` | set one widget's own data |
-| `free(size)` | add the free-size frame at that size in px |
-| `select(frame)` | select a frame and open it in the inspector |
+| Issue | Content pokes out of its zone, two pieces of text overlap, or content is cut off by a box that clips |
+| Bleed | On Screen only: a widget paints across its zone's edge into a neighbour or off the page |
+| Theme flag | A colour, font or frame that isn't the worn Look's, or text that doesn't read on its ground |
+| Empty state | The frame draws "No data" or "Pick a data source" |
+| Note | A request someone wrote for that frame |
 
-## The report
+A finding is one cause, not one per size: the same kind, element and edge at several sizes is one card ("9 px cut off at the bottom ·
+1x1, 2x1, 3x1"). It says which edge and how far ("9 px cut off at the bottom", "6 px past the right edge") and names the element by
+part, `CodingAgents › header.value` (the `data-part` names from the card down), with the DOM path after it. An element with no part is
+its nearest named part and tag (`header > span`), marked unnamed. A finding can be accepted ("known, fine here"): it stays listed,
+marked, and does not count toward the red dot; if its amount or edge changes it is new again. The dot is red only for an unaccepted
+issue at a checked size, amber for a theme flag or a looks kind, and a note marker for an open note.
 
-`npm run qa:report` reads the page the way `qa:widget` does, for any set of widgets. Run it with `--help` for the flags:
+A widget names the direct children of its card body with `data-part`, from a short vocabulary (`body`, `list`, `media`, `empty`, then
+`title`, `item`, `sub`, `time`, `name`, `axis`, `legend-item` as widgets need them) that stays outside the pack slots (`card`, `num`,
+`label`, and so on): a pack may paint a slot, and a slot name on a new element would repaint it. `tests/widgets/parts.dom.test.tsx`
+holds every built-in widget to it, with a list of the ones not yet named that only shrinks.
 
-- `--module`, `--spans` and `--look` pick what to read,
-- `--md` prints the Copy for Claude text instead of JSON,
-- `--shots` and `--shots-all` write screenshots,
-- `--out <dir>` also writes `report.json` and `report.md` to a folder,
-- `--fail-on issues,flags,empty,notes` exits 1 when a frame has one of them,
-- `--vite` uses a Vite dev server instead of a scratch debug server.
+Frames are checked as they come into view, and the result is kept until the widget, size, Panel, Look or data changes.
+**Check all** (`c`) checks every listed widget in the background and shows its progress.
+
+## Notes
+
+A note is a request on a frame (`n`), or on the widget as a whole. Write what is wrong or what it should do.
+
+- **Edit** a note in its card; **Fixed** marks it done and **Reopen** undoes that; **Delete** removes it.
+- **All widgets** (under the Notes chip) lists every open note on every widget.
+- **Export notes** and **Import notes** are in the page's More (...) menu. Import merges a notes file in; a note it has replaces the
+  one here.
+
+Where notes are kept: in the app, in the data folder as `qa-notes.json`, so they belong to the install. Under `npm run dev` they are
+the repository's `src/qa/data/notes.json`.
+
+### Pick, mark up, add pictures
+
+A note can say exactly where, and show it.
+
+- **Pick** (`p`, or the Pick button in the frame's inspector) outlines the part under the pointer in any frame, with its name and
+  size. A click or Enter picks it; the arrow keys move to the parent (↑), the first child (↓) and the siblings (← →); Esc leaves.
+  The inspector lists the picked element: its part name, its box in the frame, font, weight, colour (with the Look token it resolves
+  to, if it is one), padding and gap. Under `npm run dev` it also gives the element's source, `<file>:<line>`, which the dev server
+  stamps on a widget's elements as `data-src`. A build never has it (the build check fails if one does), so the inspector says
+  "none" there.
+- **Anchor.** A note written while an element is picked in the same frame is anchored to it: the note keeps the part's name, its box
+  as fractions of the frame, those styles and the source when there is one. The note editor says so, and **Remove anchor** writes the
+  note without it.
+- **Mark up.** While you write a note on a frame, **Draw a box** and **Draw an arrow** let you drag on that frame. Each is kept as
+  fractions of the frame, so it redraws at any zoom (the next time you write the note, it is on the frame again). With the shape
+  focused, the arrow keys move it, and Shift with them resizes the box or moves the arrow's head. When the note is saved and a picture
+  of the frame can be taken (Widget QA's window in the desktop app on Windows, or `npm run dev`), the frame with the markup drawn on
+  it is kept as the note's **before** picture. Where no picture can be taken (a tab of the built app), the note keeps the
+  coordinates and its card says no image was taken.
+- **Pictures.** Paste or drop pictures on the note editor, or choose them with **Add image…**: a sketch, another app's screenshot. A
+  note holds up to four. They are kept as the pictures of Claude's proofs are (see Pictures and proof), shown on the note's card,
+  and removed with their ✕ in the editor.
+- **Export and import** carry the pictures a note holds: the exported file has them, as base64 text, under a `$images` key, and an
+  import stores them first. An export with no pictures is as it was.
+
+A note is still its text alone when it holds none of this, and an older notes file loads as it is.
+
+## Working with Claude
+
+**Send to Claude** (`Shift+C`) sends a message with the page's context (its frames, findings, notes and a command that reads them
+again) to a Claude Code session. **Copy** copies the same text, to paste into any agent: a click copies this widget, and its arrow offers **This widget** or **Everything** (every finding and note the page holds, by widget). The Findings list shows one card per cause: the same cut-off at several sizes is one card, with the element named by part, its DOM path under it and a button for each size (it selects that frame). **Accept** ("known, fine here", with an optional reason) writes an `accept:` entry into the notes for each size it is at; an accepted cause leaves the red dot and the Issues count and sits under the **Accepted** chip until you **Reopen** it, and a cause that has changed since (another edge or amount) is new again. A proposal from Claude shows the proof it came with: the diff's line and a picture of each frame after the fix. The widget list's dot is red for an unaccepted issue, amber for a flag, and an open note shows as a marker beside it; hover a dot for the counts, and sort the list by most findings first.
+
+To connect Claude Code to the app's server, once:
+
+```
+claude mcp add --transport http infopanel-qa http://127.0.0.1:3922/mcp
+```
+
+The server must be in debug mode. On Windows, Claude uses Widget QA's window: if no Widget QA page is open, the app opens the window
+hidden for it. A hidden window that sits unused for ten minutes goes to sleep to save power, and wakes on Claude's next call. A tab
+works too: an open tab gets Claude's commands before the window does, and must stay visible, as a hidden tab may not draw. The strip
+under the bar shows what Claude does as it does it.
+
+| Tool | What it does |
+| --- | --- |
+| `qa_inbox` | Reads what you sent with Send to Claude, and for the notes in it that have them, each note's anchor (part, box, styles, source), markup, before picture and reference pictures, as text and image content |
+| `qa_open` | Moves the page to a widget or a layout's page, a canvas, Panel, Look and data |
+| `qa_check` | Checks what the page shows, or starts Check all |
+| `qa_findings` | Reads the findings, and Check all's progress; under `npm run dev`, `changedSinceReload`: what Vite's last reload of a shown widget changed |
+| `qa_shot` | Returns pictures of the frames it names, or of the flagged ones, with the command that writes them as PNGs |
+| `qa_resolve` | Proposes that one of your notes is fixed, with a message and proof |
+
+Claude proposes; you confirm. `qa_resolve` only adds a proposal, shown on the note and in the strip. The note is marked fixed when you
+press **Confirm**, and stays open if you press **Reject**. Claude doesn't edit your notes.
+
+### Pictures and proof
+
+`qa_shot` sends Claude a picture of each frame, scaled down so several fit in one answer, with the frame's size and how the picture
+was taken:
+
+- **native**: Widget QA's window in the desktop app on Windows takes the frame as the Studio draws it.
+- **playwright**: under `npm run dev`, the dev server draws the page's address again in a headless browser and takes the frame
+  there. That copy has only what the address carries.
+- Anywhere else (a browser tab of the app, macOS, Linux) there is no picture, and Claude is told why. The command that writes the
+  same frames as PNGs (`report.mjs --shots`) comes with every answer.
+
+The two ways differ by a few per cent of pixels on their own, so compare pictures taken the same way.
+
+When Claude proposes a note fixed, the page adds proof: a picture of each frame the note is on, taken as the proposal arrives, and
+a line on what changed since the page first showed Claude those frames (findings gone and new, and each named part's size, font and
+colour). Without a way to take pictures, the proof says why and still has the changes.
+
+Pictures are kept as files named by their content: in the app's data folder (`qa-images`) in the app, and in `src/qa/data/images`
+under `npm run dev`, which Git ignores. A picture is a PNG of at most 1920 px on its long edge and 1 MB, and a note holds at most four
+reference pictures. A frame captured larger than that (a wide frame on a scaled screen is over 1920 px) is scaled down to fit, keeping
+its shape, and the proof says by how much. The folder holds 50 MB: from 40 MB the page warns, and a new picture that would pass 50 MB
+first removes the oldest pictures that no note and no waiting proposal names. It is refused only when every picture kept is held; then
+delete notes you are done with, or reject proposals, and try again. Under `npm run dev` the folder knows your notes file only, not
+the app's proposals: a waiting proof's picture can be evicted under `npm run dev` once the folder is full.
+
+A capture takes up to a minute (the dev path starts a browser and loads the page for each frame). When the time runs out, `qa_shot`
+and the proof return the frames they have and say why each of the others was left out.
+
+Pictures of what the page shows leave the machine: with data `live`, or with web-page widgets, a picture can hold your calendar, your
+agent sessions or a signed-in page. `qa_shot` hands it to Claude as image content, and a proof's pictures stay in the data folder until
+they are removed as above. The page, and a window the app opens for Claude, start on fixtures data: live content is in a picture only after `data=live`
+is chosen, by you or by Claude's `qa_open`.
+
+## Tweaks and watch mode
+
+**Tweak** is for a change you want rather than a bug. Pick an element, and the Tweak panel under the picked element offers its font
+size, font weight, padding (all sides or each side), gap, colour and **Hide**, and nothing else. The colour choices are the tokens
+the worn Look sets on that element (Text, Muted text, Accent, Danger), never a free colour. A change draws on that frame only, as
+an inline style the checks do not read: a frame with a tweak on it keeps the findings it had, and is checked again once the tweaks are
+put back. **Discard** puts everything back, on every size and canvas.
+
+**Save as a note** turns the tweaks into a note on that frame's size with the diff in words (`value: font-size 14 → 18 px; header: gap 4 →
+2 px; unit: hidden`) and says it is the result you want drawn on the frame, not CSS to paste: Claude builds it in the widget's own tokens
+and settings. The note keeps the changes as its `tweak` field (`changes`, and the names of its `before` and `after` pictures), and
+Send to Claude carries the note's text with it. A size holds one note: a tweak saved on a size that has a note goes after its text and
+opens it again. Taking the pictures needs a capture path (see Pictures and proof). The `after` picture, with the tweaks drawn, comes
+only from Widget QA's window; under `npm run dev` the capture is a second copy of the page that has no tweaks, so the note keeps the
+`before` picture only and says so. A page with no capture path keeps neither, and says so.
+
+**Watch mode** is for `npm run dev`. When Vite reloads the files of a widget whose frames are shown, the page checks those frames
+again and compares them with how they were before the reload: findings gone and new, and each named part's box, font and colour. The
+strip under the bar shows it in one line (`CodingAgents reloaded (cards.tsx): 1 finding gone · … · no new findings`), and `qa_findings`
+returns it as `changedSinceReload` (and adds it to the text), so Claude sees what its edit did in one call. The state before is kept
+in the tab's session storage, so it survives a reload that draws the page anew. It tells the last reload only, and nothing for a
+widget that is not shown.
+
+## Looks reads and the size matrix
+
+Four more checks read how a frame looks rather than whether it breaks: **truncated** (visible text cut to fewer than four characters and
+an ellipsis), **tiny** (text drawn under 10 px; a unit such as the "%" beside a number has a 7 px floor), **wasted** (a large card whose
+content takes under half of it; a few widgets built for a thin slot are exempt) and **stacked** (two or more lines of text in a card
+under 56 px tall). They are warnings. The page's list does not show them yet: they are read only on request, by
+`window.__qa2.findings({ looks: true })` and by `tools/qa/report.mjs`, which lists them under each frame as `looks` and counts them in
+its summary without counting the frame as wrong.
+
+`node tools/qa/report.mjs --vite --matrix` (`npm run qa:matrix`) sweeps every widget and its views over four panels (1920x550, 1024x600,
+600x1024 and the default 110 px cells) and counts the overflow kinds and the four reads per panel, widget and kind. It takes about 20
+minutes, so it is not part of `npm run verify`. It exits 1 when a count is above the committed `tests/qa/matrix-baseline.json`, and
+prints a hint to re-cut when one is below; `--matrix --cut` writes the baseline from the run.
+
+## Keyboard
+
+| Key | Does |
+| --- | --- |
+| `/` | Search the widget list |
+| `j` / `k` | Next or previous widget in the list (the "App surfaces" entry is first: `k` on the first widget opens it) |
+| `←` / `→` | Previous or next frame |
+| `c` | Check all |
+| `n` | A note on the selected frame (none selected: on the widget) |
+| `p` | Pick an element in a frame; Esc leaves |
+| `Shift+C` | Send to Claude |
+| `1` `2` `3` `4` | Sizes, Screen, Free, Surfaces |
+| `Esc` | Clear the selection |
+
+Keys do nothing while you type in a field, or while a modifier is held.
+
+## Limits
+
+- The page and its server endpoints are on in debug mode only. Until that changes, no install exposes them otherwise.
+- One page receives each of Claude's commands, pictures and proof included: the most recent tab open, or Widget QA's window only when
+  no tab is. A picture is always of the page Claude is driving, never of another one beside it. Keep a tab visible, as a hidden tab may
+  not draw.
+- Pictures are taken on Windows only (the app's window, when no tab is open) and under `npm run dev`. A tab of the app can't take
+  them: close it to let Claude use the window, or run the repro command. On macOS and Linux Widget QA stays a tab.
+- The server's endpoints answer only pages of the server itself, on its own port (or the Vite dev server's, which forwards to it),
+  and only from this computer. Any program on this computer can still call `/mcp`, which has no password; that is acceptable for a
+  debug tool, and is why it is on in debug mode only.
+- The Confirm step guards against accidents, not against a program on your computer. A local program that sends the same headers
+  as the page can confirm a proposal too.
+- Widget packages and recipes are not on the page yet.

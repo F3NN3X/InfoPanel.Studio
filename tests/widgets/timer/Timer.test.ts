@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { idleHeroPx, presetsThatFit, runningClockPx } from "@/widgets/timer/Timer";
+import { rowPx } from "@/widgets/core/layout";
+import { BTN_H, idleHeroPx, presetsThatFit, runningClockSize } from "@/widgets/timer/Timer";
 
 describe("presetsThatFit", () => {
   it("shows all before the box is measured", () => {
@@ -17,16 +18,23 @@ describe("presetsThatFit", () => {
   });
 });
 
-describe("runningClockPx", () => {
-  it("leaves the 44px Pause / Stop row and its gap under the clock in a short box", () => {
-    for (const h of [60, 64, 70, 100, 140]) {
-      const px = runningClockPx("md", 300, h);
-      if (px > 18) expect(px + 50).toBeLessThanOrEqual(h);
-    }
+describe("runningClockSize", () => {
+  it("leaves the Pause / Stop row (as tall as the box draws it), its gap, the caption and the bar under the clock", () => {
+    // the height term is the last length of the size: what is left of the box once the rest is drawn
+    const heightTerm = (size: string, w: number, h: number) => Number(/,\s*(-?[\d.]+)px\)\)$/.exec(runningClockSize(size, w, h))![1]);
+    // a short box, a tall one and a roomy one (the row grows there)
+    for (const [w, h] of [[300, 100], [300, 140], [300, 400], [500, 500]] as const) expect(heightTerm("md", w, h) + rowPx(BTN_H + 6, w, h) + 30).toBe(h);
+    // a tiny box has no caption and bar: the row alone
+    expect(heightTerm("xs", 100, 100) + BTN_H + 6).toBe(100);
   });
 
-  it("is capped by the width", () => {
-    expect(runningClockPx("md", 100, 400)).toBeCloseTo(92 / 4.2);
+  it("is capped by the width, 1/4.2 of it less 8px", () => {
+    expect(runningClockSize("md", 300, 400)).toContain("calc(23.81cqi - 1.9px)");
+  });
+
+  it("grows with the card's width from 34px at 220 to 96px at 500, and sits at 26px in a tiny box", () => {
+    expect(runningClockSize("md", 300, 400)).toContain("clamp(34px, calc(-14.71px + 22.14cqi), 96px)");
+    expect(runningClockSize("xs", 100, 100)).toContain("min(26px,");
   });
 });
 

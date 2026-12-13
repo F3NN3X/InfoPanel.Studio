@@ -21,5 +21,5 @@ export default defineWidget({
     toProps: (s: ModuleSettings): Partial<NetworkAdaptersProps> => ({ ...pass<Partial<NetworkAdaptersProps>>("showDown", "hideIp")(s), showIpv6: s.showIpv6 === "show" ? true : s.showIpv6 === "hide" ? false : undefined }),
   },
   // Migrations and sample stay central (the default): the sample is src/widgets/__fixtures__/snapshot.json, with no
-  // widget-qa demo settings.
+  // Widget QA demo settings.
 });

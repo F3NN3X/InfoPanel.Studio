@@ -23,7 +23,8 @@ import type { StudioBridge } from "@/components/library/library-actions";
 import { useHoldZoneShortcuts } from "@/components/library/use-hold-zone-shortcuts";
 import { download } from "@/components/infopanel/export-dialog";
 import { useSensors } from "@/hooks/useSensors";
-import { openSettings } from "@/lib/desktop";
+import { useQaServed } from "@/components/studio/qa-served";
+import { openQa, openSettings } from "@/lib/desktop";
 import { withHwinfoAliases } from "@/lib/hwinfo-aliases";
 import { CARDS_ID } from "@/lib/layout";
 import type { Appearance } from "@/lib/style-resolve";
@@ -187,6 +188,7 @@ export default function WidgetsPage({ bridge, appearance, pageStyle, onShowEdit,
   /** "Import a widget package…" asked for from the Gauges tab: the Widgets tab holds the file input, so it opens once that tab shows. */
   const [pickPackage, setPickPackage] = useState(false);
   const toast = bridge.toast;
+  const qaServed = useQaServed();
   // the studio's zone keys (Del, Ctrl+D, arrows …) would act on the screen hidden behind this page, as on Library and Gauges (B17)
   useHoldZoneShortcuts();
   // the live readings a save writes into the recipe's sample (only while the builder is open)
@@ -546,7 +548,7 @@ export default function WidgetsPage({ bridge, appearance, pageStyle, onShowEdit,
       primary: make
         ? { label: "Duplicate as a recipe", icon: "duplicate", run: () => open(make(`${m.title} recipe`, taken())) }
         : { label: "Duplicate as a recipe", icon: "duplicate", run: () => {}, disabled: true, title: `Can't be a recipe: ${whyNoStart(m.id)}` },
-      menu: [],
+      menu: qaServed ? [{ label: "Check in Widget QA", run: () => openQa({ w: m.id }) }] : [],
       presets: presets.map((p) => p.name),
       options: settings.map((s) => [s.label, typeof s.default === "boolean" ? (s.default ? "On" : "Off") : String(s.default || "Auto")]),
       screens: screensLine(uses(m.id)),

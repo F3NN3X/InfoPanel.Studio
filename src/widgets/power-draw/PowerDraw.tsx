@@ -30,7 +30,7 @@ export default function PowerDraw(p: PowerDrawProps) {
           short = h > 0 && h < 96,
           big = roomy(w, h);
         return (
-          <div className={`flex h-full min-w-0 flex-col ${short ? "justify-center gap-1.5" : "gap-3"}`}>
+          <div data-part="body" className={`flex h-full min-w-0 flex-col ${short ? "justify-center gap-1.5" : "gap-3"}`}>
             <div className={`flex min-w-0 ${narrow ? "flex-col items-start gap-1" : "items-end justify-between gap-3"}`}>
               <Num className={`${short ? "text-2xl" : size === "lg" ? "text-6xl" : size === "md" ? "text-5xl" : "text-3xl"} font-semibold leading-none tracking-tight`}>
                 {fmt(total, 0)}

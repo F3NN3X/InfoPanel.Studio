@@ -30,5 +30,5 @@ export default defineWidget({
   },
   // Migrations and sample stay central (the default): config v19 (settings-migrate.v19.ts) made every Vitals placement
   // this widget's cards view (its `metrics` as `cardMetrics`); the sample is src/widgets/__fixtures__/snapshot.json, with
-  // no widget-qa demo settings.
+  // no Widget QA demo settings.
 });

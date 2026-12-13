@@ -6,6 +6,77 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ## [Unreleased]
 
+### Added
+
+- **Widget QA: pick an element, mark up the frame, add pictures to a note.** For contributors. **Pick** (`p`) names the part under
+  the pointer in any frame and the inspector shows its box, styles and, under `npm run dev`, its source file and line (a build never
+  carries it). A note written with an element picked is anchored to it; a box and an arrow drawn on the frame are kept as fractions of
+  it and, where a picture can be taken, captured with the note as its before image; pictures pasted, dropped or chosen are kept with the
+  note and travel with its export and import. Claude's `qa_inbox` brings each of those with the message.
+
+### Changed
+
+- **Widget QA has one Copy button.** For contributors. **Copy for Claude** and **Copy all** are one **Copy** with a menu (This
+  widget, the default, or Everything); the widget list marks open notes beside its dot and can sort by most findings first. The
+  redesign's other target states are drawn at `?qa&design=<scene>` on fixture data, for review.
+- **Widgets adapt better to a one-line zone.** System Overview, Clock, Radial Clock Stack, KPI Tiles and Vitals now show the
+  readings that fit a one-row zone, measured, and keep a warning or critical one; a tui card in a one-row zone hides its title where the
+  widget already names itself.
+- **Game Spotlight shows the game in a one-row zone.** A 1x1 or 2x1 zone one short grid row tall drew an empty bar; it now names the game and adds the fps and session time where they fit.
+- **Press buttons and the Timer's clock scale smoothly.** The Audio, OBS and Mixer Solo buttons' glyph and the Timer's running clock follow the zone's width, so a large button fills its zone instead of stopping at a fixed size.
+- **Widget QA v2 at `?qa` replaces `?widget-qa`.** For contributors. The page draws a widget on a Panel at its real cell sizes, on a
+  Screen's page or at a dragged size, and keeps its findings, notes and Check all in one inspector. `?widget-qa` (and `/widget-qa`) now
+  redirects to `?qa`, keeping `w`, `look` and `data`, so old links still open; the server gates it as it gates `?qa`. See
+  docs/widget-qa.md.
+
+### Added
+
+- **Widget QA's Tweak panel saves a note, and watch mode tells what a reload changed.** For contributors. A tweak (font size and
+  weight, padding, gap, colour from the worn Look's tokens, hide) draws on one frame without changing its findings, and **Save as a
+  note** files it with its diff in words, its changes as the note's `tweak` and its before and after pictures where the page can take them;
+  Send to Claude carries it. Under `npm run dev`, when Vite reloads a shown widget's files the page checks its frames again, the strip
+  says what changed in one line, and `qa_findings` returns it as `changedSinceReload`. See docs/widget-qa.md.
+- **Widget QA's Sizes follow the panel.** For contributors. Instead of 1x1 to 4x2 on any panel, a widget is drawn at px targets per
+  shape (a one-line strip, a tile, a wide strip, a column, a box) projected onto the panel's cells, its default size and the sizes it
+  has on your screens, each once; a size under its minimum is not checked, and a strip wide enough for one line is checked as one.
+  **Classic sizes** (`sizes=classic`, `report.mjs --classic`) keeps the old list.
+- **Widget QA gives one finding per cause.** For contributors. The same cut-off or overflow at several sizes is one finding, with the
+  edge and amount ("9 px cut off at the bottom"), its element named by part (`CodingAgents › header.value`) and an accepted finding
+  marked and left out of the red dot. `report.mjs` lists causes and reads parts. See docs/widget-qa.md.
+- **Widget QA's page shows one card per cause and lets you accept it.** For contributors. The Findings list groups the same cut-off
+  at several sizes into one card (the element by part name, a button per size), **Accept** writes the `accept:` entries into the notes
+  and the **Accepted** chip lists them, Sizes' header names its rule and has the **Classic sizes** switch, a size on your screens
+  says "on <screen>", and the widget list's dot, counts and order come from the engine. A Claude proposal shows its proof. See
+  docs/widget-qa.md.
+- **Widget QA has its own window on Windows, and Claude can see the frames.** For contributors. Studio > Widget QA opens Widget QA in
+  an app window on Windows (a tab elsewhere); when Claude calls and no Widget QA page is open, the app opens the window hidden, and it
+  sleeps after ten minutes unused. `qa_shot` now returns pictures of the frames (taken in that window, or with Playwright under
+  `npm run dev`) with the repro command, and `qa_resolve` adds proof: a picture of each frame the note is on and what changed. See
+  docs/widget-qa.md.
+- **Widget QA reads four more things when asked.** For contributors. Truncated text (under four characters before an ellipsis), tiny
+  text (under 10 px), wasted space in a large card and text stacked in a one-line card are now warnings an agent or `report.mjs` can
+  read; the page's list does not show them yet. `report.mjs --matrix` (`npm run qa:matrix`) counts them and the overflow kinds per
+  panel and widget against a committed baseline. Findings now carry their kind, edges and amount as fields, and `report.mjs` counts
+  the frames it checked from the check store. See docs/widget-qa.md.
+
+### Fixed
+
+- **Now Playing keeps asking Windows for its media controls.** When Windows didn't answer at startup, Now Playing stayed
+  empty until the app restarted. It now asks again every 5 to 60 seconds and picks up as soon as Windows answers.
+- **Widgets draw on one line in a one-row card.** On a short-row panel (such as 1920×550 with 12 rows), values, labels
+  and tiles that stacked or were cut off now sit on one line, dropping the least important parts first.
+- **The tui Look fits a one-row card.** In a one-row card (such as 42 px on a 1920×550 panel) the tui frame no longer clips
+  or stacks the content: the border title is left out there (the card's label stays beside the value) and the padding is
+  trimmed to clear the frame.
+
+### Security
+
+- **Widget QA answers only its own server's pages.** `/mcp` and Widget QA's endpoints now refuse a page served by another program on
+  this computer (another port), not only one from another site, and the dev server's notes writer takes a write from the page only,
+  as the app's does. Widget QA's pictures are capped at 1920 px and 1 MB each, in a 50 MB folder.
+- **Widget QA can't be framed by another site.** `?qa` now carries `frame-ancestors 'self'`, as the Studio and Settings
+  do, so a page elsewhere can't show it in a frame and trick a click on Confirm or Send to Claude.
+
 ## [1.4.0-beta.5] - 2026-12-10
 
 ### Added

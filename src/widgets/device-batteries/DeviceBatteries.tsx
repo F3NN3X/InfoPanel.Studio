@@ -47,6 +47,9 @@ const SOLO_PX = 170;
 const SMALL_H = 110;
 /** A small body at least this many times wider than tall is one line; a squarer one is the stack. */
 const LINE_RATIO = 1.6;
+/** The one-device line's width in its side (the icon, the glyph and the charge; measured 1.85 at a 67 px side), and its two 8 px gaps. */
+const LINE_W = 1.9;
+const LINE_GAPS = 16;
 /** The small body's zone: measured, and a 1x1 or a short one. */
 const isSmall = (outerW: number, outerH: number): boolean => outerW > 0 && outerH > 0 && ((outerW < SOLO_PX && outerH < SOLO_PX) || outerH < SMALL_H);
 
@@ -238,7 +241,7 @@ export default function DeviceBatteries(p: DeviceBatteriesProps) {
       <Ring value={d.percent ?? 0} t={toneOf(d)} color={inkOf(d)} className="h-full">
         <Num className="font-semibold leading-none" style={{ fontSize: `${Math.max(16, Math.round(size * 0.26))}px`, color: figure(d) }}>
           {d.percent !== undefined ? fmt(d.percent, 0) : "–"}
-          {d.percent !== undefined && <span className="ml-[0.12em] text-[0.5em] text-[color:var(--w-muted)]">%</span>}
+          {d.percent !== undefined && <span className="ml-[0.12em] text-[length:max(0.5em,10px)] text-[color:var(--w-muted)]">%</span>}
         </Num>
       </Ring>
     </div>
@@ -289,7 +292,8 @@ export default function DeviceBatteries(p: DeviceBatteriesProps) {
         if (isSmall(outerW, outerH) && p.compactView !== "on" && p.compactView !== "off") {
           const one = (view === "single" ? target : lowest) ?? ordered[0];
           const side = Math.min(w, h) || 64;
-          return w >= h * LINE_RATIO ? line(one, side) : stack(one, side);
+          // the line is held under the width as well: it shrinks only where it would run past the card (a 1x2 of a 1920x550 panel)
+          return w >= h * LINE_RATIO ? line(one, Math.min(side, (w - LINE_GAPS) / LINE_W)) : stack(one, side);
         }
         if (narrow) {
           if ((view === "list" || view === "pills") && !showNum && showBar) return glyphGrid(ordered, w > 0 ? w : 64, h > 0 ? h : 64);
@@ -369,7 +373,7 @@ export default function DeviceBatteries(p: DeviceBatteriesProps) {
           </div>
         );
         return tall ? (
-          <div className="flex h-full min-h-0 flex-col gap-3">
+          <div data-part="body" className="flex h-full min-h-0 flex-col gap-3">
             {head}
             <div className="flex min-h-0 flex-1 flex-col justify-center gap-2.5 overflow-hidden">{shown.map((d, i) => row(d, view === "lowest" ? i === 0 && big : big))}</div>
           </div>

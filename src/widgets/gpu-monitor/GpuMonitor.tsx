@@ -88,7 +88,7 @@ function Monitor(p: GpuMonitorProps) {
             </div>
           </div>
         ) : (
-          <div className="flex h-full flex-col gap-3">
+          <div data-part="body" className="flex h-full flex-col gap-3">
             <div className="flex items-end gap-5 [[data-wp-roomy]_&]:flex-col [[data-wp-roomy]_&]:items-start [[data-wp-roomy]_&]:gap-3">
               <Metric ipKey={loadKey} value={load} unit="%" scale={size === "lg" ? "xl" : "lg"} sub="Core load" />
               <div className="grid flex-1 grid-cols-3 gap-3 [[data-wp-roomy]_&]:w-full [[data-wp-roomy]_&]:flex-none">

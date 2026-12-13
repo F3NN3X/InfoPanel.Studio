@@ -34,7 +34,7 @@ export default function SteamLibrary(p: SteamLibraryProps) {
         const recentN = size === "sm" ? 0 : Math.max(1, Math.floor((h - 110) / 34));
         const newsN = (p.showNews ?? size === "lg") ? Math.max(0, Math.floor((h - 110 - recentN * 34 - 50) / 32)) : 0;
         return (
-          <div className="flex h-full flex-col gap-4">
+          <div data-part="body" className="flex h-full flex-col gap-4">
             <div className="grid grid-cols-3 gap-3">
               <Metric label="Games" value={num(libOf("total-games"))} scale={size === "sm" ? "md" : "lg"} hero={false} />
               <Metric label="Total hrs" value={num(libOf("total-playtime"))} scale={size === "sm" ? "md" : "lg"} hero={false} />

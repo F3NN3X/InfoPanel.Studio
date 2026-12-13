@@ -36,7 +36,7 @@ export default function SteamGame(p: SteamGameProps) {
       compact={{ label: "Playing", value: sessOf("current-game"), kind: "text", sub: `${sessOf("current-session-time")} session · ${hoursText(sessOf("current-game-playtime"))}`, img: widgetImage(profOf("current_game_banner_url")), pct: (unlocked / total) * 100, icon: "stadia_controller" }}
     >
       {({ size }) => (
-        <div className="relative h-full w-full" style={ON_ART}>
+        <div data-part="body" className="relative h-full w-full" style={ON_ART}>
           {art !== "none" && <Img src={bg} icon="sports_esports" className="absolute inset-0 h-full w-full" />}
           <div className="absolute inset-0" style={{ background: `linear-gradient(to bottom, rgb(0 0 0 / ${scrim}) 0, transparent 28%, transparent 55%, rgb(0 0 0 / ${Math.min(1, +(scrim + 0.2).toFixed(2))}) 100%)` }} />
           <div className={`relative flex h-full flex-col ${size === "xs" ? "p-2.5" : "p-4"}`}>

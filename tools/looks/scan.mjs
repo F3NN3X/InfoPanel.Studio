@@ -18,8 +18,8 @@ const under = (prefixes) => (f) => prefixes.some((p) => f.startsWith(p));
 const GENERATED = /\/\* @generated:begin ([\w-]+)[\s\S]*?@generated:end \1 \*\//g;
 const handWritten = (text) => text.replace(GENERATED, (block) => block.replace(/[^\n]/g, ""));
 
-// vendored art, screen-template data, dev pages, the QA page, frozen migration data
-const COLOUR_SKIP = (f) => /\.cases\.ts$/.test(f) || under(["src/looks/", "src/assets/", "src/lib/screen-templates/", "src/lib/infopanel/templates/", "src/dev/", "src/widgets/widget-qa/", "src/widgets/__fixtures__/"])(f);
+// vendored art, screen-template data, dev pages, the QA page and its engine, frozen migration data
+const COLOUR_SKIP = (f) => /\.cases\.ts$/.test(f) || under(["src/looks/", "src/assets/", "src/lib/screen-templates/", "src/lib/infopanel/templates/", "src/dev/", "src/qa/", "src/widgets/__fixtures__/"])(f);
 
 export const RULES = [
   {
@@ -37,7 +37,7 @@ export const RULES = [
     name: "blur outside the cap",
     pattern: /backdrop-blur[\w-]*|(?<!backdrop-)blur\(\d+px\)|drop-shadow\(/g,
     // the cap helper's own lines are skipped below; allowed: the privacy blur, the cover art, page media, island keyframes
-    skip: under(["src/widgets/core/views.tsx", "src/widgets/network-adapters/NetworkAdapters.tsx", "src/widgets/now-playing/NowPlaying.tsx", "src/lib/appearance.ts", "src/index.css", "src/widgets/widget-qa/"]),
+    skip: under(["src/widgets/core/views.tsx", "src/widgets/network-adapters/NetworkAdapters.tsx", "src/widgets/now-playing/NowPlaying.tsx", "src/lib/appearance.ts", "src/index.css"]),
     lineSkip: /wp-blur-cap/,
   },
   {
@@ -46,7 +46,7 @@ export const RULES = [
     name: "palette class in widgets",
     pattern: /(?<![\w-])(?:[\w-]+:)*(?:bg|text|border|ring|from|via|to|fill|stroke|outline|shadow|divide|decoration|placeholder|caret)-(?:white|black|slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)(?:-\d{2,3})?(?:\/(?:\d{1,3}|\[[\d.]+\]))?(?![\w-])/g,
     only: under(["src/widgets/", "src/components/widgets/"]),
-    skip: under(["src/widgets/widget-qa/", "src/widgets/__fixtures__/", "src/widgets/core/viz/viz-gallery.tsx"]),
+    skip: under(["src/widgets/__fixtures__/", "src/widgets/core/viz/viz-gallery.tsx"]),
     lineSkip: /theme-ok/,
   },
   {
@@ -54,7 +54,7 @@ export const RULES = [
     pattern: /(?<![\w-])(?:--ui-|[\w:]*-ui-)[a-z0-9-]+/g,
     only: under(["src/widgets/"]),
     // the Widget QA page and the two dev galleries
-    skip: under(["src/widgets/widget-qa/", "src/widgets/core/viz/viz-gallery.tsx"]),
+    skip: under(["src/widgets/core/viz/viz-gallery.tsx"]),
   },
 ];
 

@@ -33,7 +33,7 @@ export default function Fans(p: FansProps) {
       title={p.title ?? "Fans"}
       icon="mode_fan"
       studio={{ label: "Fans", value: avg, unit: "RPM", rows: fans.map((f) => ({ n: f.label, v: f.rpm > 0 ? `${fmt(f.rpm)} RPM` : "Off", pct: (f.rpm / max) * 100 })) }}
-      compact={{ label: "Fans", value: avg, unit: "RPM", sub: `${fans.filter((f) => f.rpm > 0).length} spinning`, pct: (avg / max) * 100, icon: "mode_fan" }}
+      compact={{ label: "Fans", value: avg, unit: "rpm", sub: `${fans.filter((f) => f.rpm > 0).length} spinning`, pct: (avg / max) * 100, icon: "mode_fan" }}
     >
       {({ size, w, h, outerW, outerH }) => {
         // Tiles while each gets ~64px of width and ~80px of height; otherwise one line per fan, as many as fit.
@@ -41,7 +41,7 @@ export default function Fans(p: FansProps) {
         const tileRows = fitRows(h, 80, 8);
         if (h < 80 || (cols < 2 && fans.length > 1 && tileRows < fans.length))
           return (
-            <ul className="flex h-full flex-col justify-center gap-1">
+            <ul data-part="list" className="flex h-full flex-col justify-center gap-1">
               {fans.slice(0, fitRows(h, 22, 4)).map((f) => (
                 <li key={f.id} className="flex min-w-0 items-center gap-2 text-sm">
                   <Icon name="mode_fan" className={`shrink-0 text-base ${f.rpm > 0 ? "text-[color:var(--w-accent)]" : "text-[color:var(--w-faint)]"}`} />

@@ -1,11 +1,11 @@
 // The studio's half of a user pack's render check (L94), in a lazy chunk of its own: the candidate worn offscreen in a hidden frame
-// of this origin, on the Widget QA page (`?widget-qa&pack-check`, which the server opens for such a frame alone). The pack is not
+// of this origin, on its own page (`?pack-check`, src/qa/pack-check, which the server opens for such a frame alone). The pack is not
 // stored yet: its files reach the frame by message, through the loader's candidate path (`wearCandidate`). The frame answers with
 // what the measures refuse (`pack-render-measures`). Anything else, no answer in time included, refuses the pack: this check
 // fails closed. It runs here, in the client, so all a passed check can give the server is a claim (decision log, L94).
 import type { PackSource } from "./pack-validate";
 
-export const CHECK_URL = "/?widget-qa&pack-check=1";
+export const CHECK_URL = "/?pack-check=1";
 const LIMIT_MS = 90_000;
 const STUCK = "the render check could not finish, so the pack was not stored";
 

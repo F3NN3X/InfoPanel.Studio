@@ -4,8 +4,10 @@
 import { useEffect, useRef, useState } from "react";
 import { FileUp, Plus, ShieldAlert, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useQaServed } from "@/components/studio/qa-served";
 import { AlertDialogParts } from "@/components/ui/dialog";
 import { StatusChip } from "@/components/ui/status-chip";
+import { openQa } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
 import { packages, refreshPackages, subscribePackages, widgetManifest, type PackageInfo } from "@/widgets/scripted/packages";
 import { checkFile, installFile, MarketplaceError, removePackage, type FileCheck } from "./marketplace-api";
@@ -28,6 +30,7 @@ export function InstalledPanel({ onAdd, toast }: InstalledPanelProps) {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [problems, setProblems] = useState<{ name: string; lines: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
+  const qaServed = useQaServed();
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -122,6 +125,11 @@ export function InstalledPanel({ onAdd, toast }: InstalledPanelProps) {
                 {m && runs && (
                   <Button small icon={<Plus />} onClick={() => onAdd(p.id, m.title, m.size.default)}>
                     Add to screen
+                  </Button>
+                )}
+                {qaServed && runs && (p.kind === "theme" || m) && (
+                  <Button small onClick={() => openQa(p.kind === "theme" ? { look: p.id } : { w: p.id })}>
+                    Check in Widget QA
                   </Button>
                 )}
                 <Button small variant="ghost" icon={<Trash2 />} onClick={() => void remove(p)}>

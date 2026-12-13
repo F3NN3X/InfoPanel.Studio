@@ -1,11 +1,14 @@
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
 import { PACK_STYLES } from "../fixtures/packs/sample/styles.mjs";
-import { measurePack, readMaskImages, renderRefusals } from "../../src/looks/pack-render-measures";
-import { expect, installSamplePack, mountAll, test } from "./fixtures";
+import { measurePack, readMaskImages, renderRefusals, type Twin } from "../../src/looks/pack-render-measures";
+import { eachWidget, expect, installSamplePack, mergeTwins, QA_PANEL, qaReady, test } from "./fixtures";
 
 // The shape measures of the render check: what a pack's clip-path, mask-image and ::before/::after do to the text and the card, read from
 // what the browser drew. The sheet goes straight into the page as a `<style data-pack>` (the attribute the bare twin switches off), so
 // these specs hold the measures whatever the linters admit. Each case is judged against the same page without the sheet, as at import.
+// The page's findings are not read here: the render measures are their own, so the runner's `unsettled` (a frame read before its
+// fonts loaded or its motion stopped) does not apply. Each case compares two reads of the same page a moment apart, which a face
+// still loading affects alike.
 
 const measures = { look: "term", alphaMax: 0.4, minOpacity: 0.5 };
 const CARD = '[data-wp-tier][data-look="term"]';
@@ -14,7 +17,7 @@ const PADDED = '[data-wp-tier][data-look="term"][style*="--wp-pad"]:not([style*=
 
 test.describe.configure({ mode: "parallel" });
 
-// Each case measures every Term card at three spans, once per sheet: slow, and right. A CI runner takes 1 to 2 minutes a case on
+// Each case measures every Term card at three spans, once per sheet, a widget at a time on Widget QA's stage: slow, and right. A CI runner takes 1 to 2 minutes a case on
 // Linux and about twice that on Windows, where two of the five ran past 150 s in the 2026-11-23 nightly and the other three took
 // 2.3 to 2.5 minutes. The limit is a hang guard, so it sits well clear of the slowest runner.
 const SLOW = 360_000;
@@ -27,28 +30,40 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => qa.stop());
 
-/** The refusals of the Term page with `css` laid over its own pack, one stylesheet after another on the same page; `base` is page CSS that is not the pack's, on in both twins. */
+/**
+ * The refusals of the Term page with `css` laid over its own pack, one stylesheet after another on the same page: each widget and the
+ * app's surfaces in turn (Widget QA draws one widget's frames at a time) is measured under each sheet, and each sheet's measures are judged as one page
+ * (`mergeTwins`); `base` is page CSS that is not the pack's, on in both twins.
+ */
 async function judge(page: import("@playwright/test").Page, sheets: Record<string, string>, base = "") {
   const settings = encodeURIComponent(JSON.stringify(PACK_STYLES.term));
-  await page.goto(`${qa.base}/?widget-qa&eager=1&spans=1x1,2x2,4x4&settings=${settings}`);
-  await page.waitForFunction(() => window.__qaMountAll);
-  await mountAll(page);
+  await page.goto(`${qa.base}/?qa&panel=${QA_PANEL}&spans=1x1,2x2,4x4&settings=${settings}&w=CpuMonitor`);
+  await qaReady(page);
   await expect(page.locator(`${CARD}`).first()).toBeAttached({ timeout: 10_000 });
-  if (base) await page.addStyleTag({ content: base });
-  const out: Record<string, string[]> = {};
-  for (const [name, css] of Object.entries(sheets)) {
-    await page.evaluate((text) => {
-      const sheet = document.createElement("style");
-      sheet.setAttribute("data-pack", "shape-test");
-      sheet.textContent = text;
-      document.head.append(sheet);
-    }, css);
-    // the url() masks are decoded first, as the studio's render check does
-    const maskImages = await page.evaluate(readMaskImages, { look: measures.look });
-    out[name] = renderRefusals(await page.evaluate(measurePack, { ...measures, maskImages }));
-    await page.evaluate(() => document.querySelector('style[data-pack="shape-test"]')?.remove());
-  }
-  return out;
+  const withBase = async (on: import("@playwright/test").Page) => void (base && (await on.addStyleTag({ content: base })));
+  await withBase(page);
+  // each widget measured under each sheet in turn, then each sheet's measures judged together
+  const reads = await eachWidget(
+    page,
+    async (widget, on) => {
+      const twins: Record<string, Twin> = {};
+      for (const [name, css] of Object.entries(sheets)) {
+        await on.evaluate((text) => {
+          const sheet = document.createElement("style");
+          sheet.setAttribute("data-pack", "shape-test");
+          sheet.textContent = text;
+          document.head.append(sheet);
+        }, css);
+        // the url() masks are decoded first, as the studio's render check does
+        const maskImages = await on.evaluate(readMaskImages, { look: measures.look });
+        twins[name] = await on.evaluate(measurePack, { ...measures, maskImages });
+        await on.evaluate(() => document.querySelector('style[data-pack="shape-test"]')?.remove());
+      }
+      return { widget, twins };
+    },
+    { prepare: withBase, surfaces: true }
+  );
+  return Object.fromEntries(Object.keys(sheets).map((name) => [name, renderRefusals(mergeTwins(reads.map((r) => ({ widget: r.widget, twin: r.twins[name] }))))]));
 }
 
 test("clip-path: cut corners pass; a clip that cuts a value or most of a card is refused", async ({ page }) => {
@@ -130,7 +145,8 @@ const MASKS: Record<string, string> = {
 
 test("url() masks on real elements: an opaque image passes; a faint one, a tile that leaves the text bare, or one that will not load is refused", async ({ page }) => {
   test.setTimeout(SLOW);
-  await page.route("**/mask-test/*", (route) => {
+  // on the context: every page the widgets are spread over loads the masks
+  await page.context().route("**/mask-test/*", (route) => {
     const body = MASKS[new URL(route.request().url()).pathname.split("/").pop() as string];
     return body === undefined ? route.fulfill({ status: 404, body: "" }) : route.fulfill({ contentType: "image/svg+xml", body });
   });

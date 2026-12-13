@@ -4,7 +4,8 @@ import type { ModuleSettings } from "@/modules/types";
 import { diskMetric, filterDisks, formatTemp, netMetric, pickAdapter, pickDisk, rateTop, readAdaptersFlat, readSystemFlat, systemKeysFlat, type DiskReading, type DiskValue, type NetDirection } from "@/lib/system-metrics";
 import { MetricGauges, MetricGraphs, type MetricRow } from "./SystemOverviewViews";
 import { SKINS } from "../core/theme";
-import { accentVars, useFitRows, Widget, shell, get, num, fmt, fmtRate, pretty, Ring, RingStack, Spark, Bar, Empty, heat, useHistory, tone, TONES, hw, Num, scaleY, useSkin, useIpTag, ToneCue, seriesColour, type ShellProps, type Tone } from "../kit";
+import { PriorityRow } from "../core/PriorityRow";
+import { accentVars, useFitRows, Widget, shell, get, num, fmt, fmtRate, pretty, Ring, RingStack, Spark, Bar, Empty, heat, useHistory, tone, TONES, hw, Num, scaleY, useSkin, useIpTag, ToneCue, seriesColour, lowStrip, type ShellProps, type Tone } from "../kit";
 import { fpsReader } from "../shared/fps-data";
 import { packMarks } from "../core/t3-tokens";
 import { meta } from "./meta";
@@ -22,6 +23,11 @@ const sectionColor = (k: Section) => (SHIFT[k] ? `oklch(from var(--sys-base) l c
 /** The Look's series colour each section's own colour gives way to (the order of its colour rows' theme roles, settings.ts). */
 const SERIES: Record<Section, 1 | 2 | 3 | 4 | 5 | 6> = { cpu: 1, gpu: 2, ram: 3, vram: 4, disk: 5, net: 6 };
 const LABEL: Record<Section, string> = { cpu: "CPU", gpu: "GPU", ram: "RAM", vram: "VRAM", disk: "Disks", net: "NET" };
+/** One short grid row's metric: the value's px and the gap between metrics (the row measures the rest). */
+const ROW_NUM_PX = 18;
+const ROW_GAP = 18;
+/** The one-row tone cue never under 10 px, whatever its value's size (the other views' cue is frozen by the v8 render parity). */
+const CUE_SIZE = "max(10px, 0.45em)";
 
 /** The details each switch shows; an unset switch is on. */
 export type Detail = "names" | "temps" | "power" | "clock" | "hotspot" | "fans" | "memClock" | "powerLimit" | "memory" | "pageFile" | "diskTemp" | "diskIo" | "diskLife";
@@ -331,8 +337,37 @@ function SystemPanel(p: SystemOverviewProps) {
       icon="dashboard"
       studio={{ label: "System", value: lead.v, unit: "%", sub: lead.name, hist: H[keys[0] ?? "cpu"], min: 0, max: 100, rows: keys.map((k) => ({ n: label(k), v: shown(k), pct: ALL[k].v })) }}
     >
-      {({ w, h, shape }) => {
+      {({ w, h, shape, outerH }) => {
         if (keys.length === 0) return <Empty icon="dashboard" label="No system data" />;
+        // one short grid row: each metric's label beside its value on one line; what does not fit drops, a hot one never
+        if (lowStrip(outerH)) {
+          return (
+            <div className="h-full" style={{ "--sys-base": "var(--w-accent)" } as CSSProperties}>
+              <PriorityRow
+                className="h-full"
+                gap={ROW_GAP}
+                items={keys.map((k, i) => {
+                  const t = toneOf(k);
+                  return {
+                    key: k,
+                    label: `${label(k)} ${shown(k)}`,
+                    priority: keys.length - i,
+                    alert: t !== "ok",
+                    node: (
+                      <span className="flex min-w-0 items-baseline gap-2 whitespace-nowrap" style={vars(k)}>
+                        <span className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-[0.12em] text-[color:var(--w-muted)]">{label(k)}</span>
+                        <Num ipKey={ALL[k].big ? undefined : ALL[k].key} className="shrink-0 leading-none" style={{ fontSize: ROW_NUM_PX, color: t === "ok" ? "var(--w-accent)" : TONES[t] }}>
+                          <ToneCue t={t} size={CUE_SIZE} />
+                          {shown(k)}
+                        </Num>
+                      </span>
+                    ),
+                  };
+                })}
+              />
+            </div>
+          );
+        }
         // 1×1: concentric activity rings
         if (shape === "tile") {
           // VRAM is a detail of the GPU at this size: the three rings are the loads (CPU, GPU, RAM), amber / red when hot.
@@ -384,7 +419,7 @@ function SystemPanel(p: SystemOverviewProps) {
           roomy = h <= 0 || cellH >= 40;
         const rpx = Math.round(Math.max(40, Math.min(level === "min" ? cellH - 8 : 86, cellH * 0.42, cellW * 0.34)));
         return (
-          <div className="grid h-full" style={{ "--sys-base": "var(--w-accent)", gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))`, gridTemplateRows: `repeat(${rowsN}, minmax(0,1fr))`, columnGap: 18, rowGap: 14 } as CSSProperties}>
+          <div data-part="body" className="grid h-full" style={{ "--sys-base": "var(--w-accent)", gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))`, gridTemplateRows: `repeat(${rowsN}, minmax(0,1fr))`, columnGap: 18, rowGap: 14 } as CSSProperties}>
             {keys.map((k) => {
               const s = ALL[k],
                 t = toneOf(k),

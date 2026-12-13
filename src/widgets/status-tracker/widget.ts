@@ -62,5 +62,5 @@ export default defineWidget({
     },
   },
   // Migrations and sample stay central (the default): settings-migrate.ts moves the old `trackNWarn` / `trackNCrit` to
-  // `track.N.*` (v7); the sample is src/widgets/__fixtures__/snapshot.json, with no widget-qa demo settings.
+  // `track.N.*` (v7); the sample is src/widgets/__fixtures__/snapshot.json, with no Widget QA demo settings.
 });

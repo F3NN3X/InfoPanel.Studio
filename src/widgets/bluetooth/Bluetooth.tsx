@@ -113,7 +113,7 @@ export default function Bluetooth(p: BluetoothProps) {
           </div>
         );
         return tall ? (
-          <div className="flex h-full min-h-0 flex-col gap-3">
+          <div data-part="body" className="flex h-full min-h-0 flex-col gap-3">
             {head}
             <div className="flex min-h-0 flex-1 flex-col justify-center gap-2.5 overflow-hidden">{shown.map((d) => row(d, false, big))}</div>
           </div>

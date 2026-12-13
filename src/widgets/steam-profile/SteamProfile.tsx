@@ -57,7 +57,7 @@ export default function SteamProfile(p: SteamProfileProps) {
         const big = roomy(w, h);
         const n = Math.max(0, Math.floor((h - ((size === "lg" ? 64 : 48) + (big ? 77 : 64) + 32) + 10) / (big ? 48 : 43)));
         return (
-          <div className="flex h-full flex-col gap-4">
+          <div data-part="body" className="flex h-full flex-col gap-4">
             {head}
             <div className="grid grid-cols-3 gap-3 rounded-xl bg-[color:var(--w-track)] p-3">
               <Stat label="Online" value={socialOf("friends-online")} />

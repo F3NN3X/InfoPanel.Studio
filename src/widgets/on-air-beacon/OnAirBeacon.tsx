@@ -49,7 +49,7 @@ export default function OnAirBeacon(p: OnAirBeaconProps) {
         const dot = Math.max(10, Math.min(text * 0.7, h * 0.3));
         const sub = Math.max(11, text * 0.36);
         return (
-          <div className={`flex h-full min-w-0 items-center justify-center ${wide ? "gap-3" : "flex-col gap-2"}`} style={{ color }}>
+          <div data-part="body" className={`flex h-full min-w-0 items-center justify-center ${wide ? "gap-3" : "flex-col gap-2"}`} style={{ color }}>
             <span className="relative shrink-0" style={{ width: dot, height: dot }}>
               {onAir && <span className="wp-onair-halo absolute inset-0 rounded-full" style={{ background: color }} />}
               <span className="absolute inset-0 rounded-full" style={{ background: onAir ? color : "transparent", border: onAir ? "none" : `2px solid ${color}` }} />

@@ -55,5 +55,5 @@ export default defineWidget({
   island: fpsIsland,
   // Migrations and sample stay central (the default): settings-migrate.ts has the v8 trend view's `sparkline`, and config v19
   // (settings-migrate.v19.ts) made every Frame Pacing placement this widget's pacing view; the sample is
-  // src/widgets/__fixtures__/snapshot.json, with no widget-qa demo settings.
+  // src/widgets/__fixtures__/snapshot.json, with no Widget QA demo settings.
 });

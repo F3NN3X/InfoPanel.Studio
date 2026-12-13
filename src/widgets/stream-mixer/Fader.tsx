@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { clamp } from "../kit";
 import { useSkin } from "../core/theme";
 
@@ -16,6 +16,9 @@ interface FaderProps {
   label?: string;
   /** Called with 0-100 while the fader is dragged; absent = read-only. */
   onChange?: (value: number) => void;
+  /** The hit area past the track's long sides (above and below an across fader, left and right of a vertical one), px: 12 unless the
+   * box is too small to hold it (a 42 px grid row), where it reaches the card's content edge. */
+  slop?: number;
 }
 
 /** How long the dragged value is kept after release, for the server's answer to arrive. */
@@ -25,7 +28,7 @@ const HOLD_MS = 500;
 const KEY_STEPS: Record<string, number | "min" | "max"> = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10, Home: "min", End: "max" };
 
 /** The Stream Mixer's fader: LED segments or a bar with a handle, dragged by pointer (a finger through the kiosk's touch bridge too). */
-export function MixFader({ value, color, segs, mode, vertical = false, label, onChange }: FaderProps) {
+export function MixFader({ value, color, segs, mode, vertical = false, label, onChange, slop }: FaderProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<number | null>(null);
   const release = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -62,8 +65,8 @@ export function MixFader({ value, color, segs, mode, vertical = false, label, on
     <div
       ref={ref}
       data-fader=""
-      className={`relative h-full w-full ${live ? `cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-w-fg/70 before:absolute before:content-[''] ${vertical ? "before:-inset-x-3 before:inset-y-0" : "before:-inset-y-3 before:inset-x-0"}` : ""}`}
-      style={{ touchAction: "none" }}
+      className={`relative h-full w-full ${live ? `cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-w-fg/70 before:absolute before:content-[''] ${vertical ? (slop === undefined ? "before:-inset-x-3 before:inset-y-0" : "before:inset-x-[calc(var(--fader-slop)*-1)] before:inset-y-0") : slop === undefined ? "before:-inset-y-3 before:inset-x-0" : "before:inset-y-[calc(var(--fader-slop)*-1)] before:inset-x-0"}` : ""}`}
+      style={{ touchAction: "none", ...(slop === undefined ? null : ({ "--fader-slop": `${slop}px` } as CSSProperties)) }}
       role="slider"
       aria-label={label}
       aria-orientation={vertical ? "vertical" : "horizontal"}

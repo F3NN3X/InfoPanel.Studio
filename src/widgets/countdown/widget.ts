@@ -38,5 +38,5 @@ export default defineWidget({
     }),
   },
   // Migrations and sample stay central (the default): the sample is src/widgets/__fixtures__/snapshot.json, with the
-  // demo date from widget-qa/demo-settings.ts.
+  // demo date from src/qa/data/demo-settings.ts.
 });

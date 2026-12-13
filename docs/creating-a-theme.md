@@ -213,22 +213,22 @@ Run these in order. Each one catches what the one before can't.
 | Themely's check | `npm run check` or `node scripts/check.mjs themes/<name>` | `ips-package check` (envelope, permissions), the pack validator the import runs, the script's analysis and perf run, licences and credits |
 | The validator alone | `node tools/validate-pack.mjs <folder>` (in Studio) | each problem with its rule |
 | Rendered | `node tools/packs/themely-check.mjs <folder> --render` (in Studio) | wears the pack at 1x1, 2x2, 4x2 and 4x4, kiosk shots at every Effects level |
-| Widget QA | open `/?widget-qa&look=<theme id>` on a debug server | every widget at every size under your theme: overflow and the theme check, per frame |
+| Widget QA | open `/?qa&look=<theme id>` on a debug server, then Check all | every widget at every size under your theme: overflow and the theme check, per frame |
 | The audit | see below (in Studio) | every widget, size, view and variant, read and grouped |
 
-### The Widget QA page
+### Widget QA
 
-Open `/?widget-qa` on the dashboard server (`DASHBOARD_DEBUG=1`, a debug build). Useful parameters:
+Open `/?qa` on the dashboard server (`DASHBOARD_DEBUG=1`, a debug build); [Widget QA](widget-qa.md) has the whole page. Useful
+parameters:
 
-- `look=<theme id>&lookVariant=<variant id>`: wear your theme and a variant.
-- `module=Clock,CpuMonitor`: only these widgets.
+- `look=<theme id>&variant=<variant id>`: wear your theme and a variant.
+- `w=Clock`: the widget on the stage; `module=Clock,CpuMonitor`: list only these widgets.
 - `spans=1x1,2x2,4x2`: only these sizes.
-- `theme=paper&surface=theme`: the Paper palette behind Classic, the light check for the app's own palettes.
-- `flagged=1`: only the frames with a finding.
+- `panel=1024x600/12x6`: the screen size and grid the frames are drawn on.
 
-Each frame's flags name the property, the colour and the element: `colour` (not the theme's), `font` (not the pack's),
-`contrast` (with the ratio, what it needs and the ground), and overflow `issues`. In the browser console,
-`window.__qa.report()` returns the same as JSON.
+**Check all** (`c`) checks every listed widget. Each flag names the property, the colour and the element: `colour` (not the
+theme's), `font` (not the pack's), `contrast` (with the ratio, what it needs and the ground); overflow findings are listed beside
+them, and the Flags chip shows only the flags. In the browser console, `window.__qa2.findings()` returns the same as JSON.
 
 ### The theme audit
 
@@ -240,7 +240,8 @@ node tools/qa/theme-audit.mjs --themes ../infopanel-themes --looks theme.f3nn3x.
 ```
 
 - `--looks` limits it to your theme. Its variants are included unless you pass `--no-variants`.
-- `--no-palettes` skips the app's page palettes, `--spans 2x2,4x2` limits the sizes, and `--module` the widgets.
+- `--spans 2x2,4x2` limits the sizes, and `--module` the widgets. Each widget's views (a widget with two or more) are read too, each
+  at its own size. Layouts and the app's page palettes are not read: the audit reads widgets, not saved screens.
 - The audit reads the built-in widgets. The QA page doesn't draw widget packages (`--plugins` installs them on the scratch server,
   but draws nothing more), so check the plugins under your theme with the plugins repository's render tool:
   `node scripts/render.mjs <plugin> --theme ../infopanel-themes/themes/<name>`. It fails a run whose card isn't the theme's or

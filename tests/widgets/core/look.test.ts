@@ -34,8 +34,25 @@ describe("shellPad", () => {
     expect(shellPad({ box: box(600, 400, "lg"), studio: false, compact: false, tui: false })).toEqual({ className: "p-5" });
     expect(shellPad({ box: box(200, 100, "xs"), studio: false, compact: false, tui: false })).toEqual({ className: "p-2.5" });
     expect(shellPad({ box: box(300, 100, "xs", "strip"), studio: false, compact: true, tui: false }).className).toBe("px-4 py-2.5");
+    // a strip one short row tall (42 px) keeps 4 px top and bottom, room for its one line
+    expect(shellPad({ box: box(315, 42, "xs", "strip"), studio: false, compact: true, tui: false, decor: true })).toEqual({ className: "px-4 py-1", pad: 4 });
+    expect(shellPad({ box: box(315, 42, "xs", "strip"), studio: false, compact: false, tui: false }).className).toBe("px-2.5 py-1");
     expect(shellPad({ box: box(300, 200, "sm"), studio: true, compact: false, tui: false }).className).toBe("px-3 py-2.5");
     expect(shellPad({ box: box(300, 80, "xs"), studio: true, compact: false, tui: false }).className).toBe("px-3 py-0");
+  });
+
+  it("gives a tui low strip the low padding only where its title is not drawn", () => {
+    const o = { studio: false, compact: true, tui: true };
+    expect(shellPad({ ...o, box: box(315, 42, "xs", "strip"), lowLegend: true }).className).toBe("px-[14px] pb-1 pt-[7px]");
+    // the title is drawn (a taller strip, or a tui skin with no title to hide): the 16 px top clears it
+    expect(shellPad({ ...o, box: box(315, 42, "xs", "strip") }).className).toBe("px-[14px] pb-3 pt-[16px]");
+    expect(shellPad({ ...o, box: box(315, 100, "xs", "strip") }).className).toBe("px-[14px] pb-3 pt-[16px]");
+  });
+
+  it("gives a low card the low padding whatever its shape (the size class low-strip), except a compact tile", () => {
+    expect(shellPad({ box: box(100, 42, "xs", "tile"), studio: false, compact: false, tui: false }).className).toBe("px-2.5 py-1");
+    // the wider compact side padding is a strip's: a narrow short compact tile keeps p-2.5
+    expect(shellPad({ box: box(100, 42, "xs", "tile"), studio: false, compact: true, tui: false }).className).toBe("p-2.5");
   });
 });
 

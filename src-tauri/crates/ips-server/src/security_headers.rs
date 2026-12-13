@@ -1,7 +1,7 @@
 // Response headers of the static files (server/security-headers.mjs): the studio, Settings and kiosk pages, which run
 // with the desktop app's IPC on this origin. The policy goes on HTML only.
 
-/// The Studio and Settings pages may be framed by their own origin only; kiosk pages stay embeddable.
+/// The Studio, Settings and Widget QA pages may be framed by their own origin only; kiosk pages stay embeddable.
 const FRAME_SELF: &str = "frame-ancestors 'self'";
 
 const CSP: [&str; 11] = [
@@ -18,10 +18,12 @@ const CSP: [&str; 11] = [
     "frame-src 'self' blob: http: https:",
 ];
 
-/// Whether `search` (a URL's `?...`) names the Studio or Settings page (`?studio`, `?settings`), or the page the studio frames for a pack's render check.
+/// Whether `search` (a URL's `?...`) names the Studio, Settings or Widget QA page (`?studio`, `?settings`, `?qa`), or
+/// the page the studio frames for a pack's render check. Widget QA has Confirm and Send buttons another site mustn't
+/// trick a click on.
 pub fn is_editor_page(search: &str) -> bool {
     let query = search.strip_prefix('?').unwrap_or(search);
-    url::form_urlencoded::parse(query.as_bytes()).any(|(key, _)| key == "studio" || key == "settings" || key == "pack-check")
+    url::form_urlencoded::parse(query.as_bytes()).any(|(key, _)| matches!(key.as_ref(), "studio" | "settings" | "qa" | "pack-check"))
 }
 
 /// The security headers of a static response, in Node's order.

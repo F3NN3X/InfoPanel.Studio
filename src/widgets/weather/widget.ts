@@ -180,5 +180,5 @@ export default defineWidget({
   },
   // Migrations and sample stay central (the default): in settings-migrate.ts config v7 moved `units` to `tempUnit`, and
   // config v19 (settings-migrate.v19.ts) made every Forecast placement this widget's forecast view; the sample is
-  // src/widgets/__fixtures__/snapshot.json, with no widget-qa demo settings.
+  // src/widgets/__fixtures__/snapshot.json, with no Widget QA demo settings.
 });

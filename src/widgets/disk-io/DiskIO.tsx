@@ -38,7 +38,7 @@ export default function DiskIO(p: DiskIOProps) {
     >
       {({ size, w, h }) =>
         h < 200 ? (
-          <div className="flex h-full items-center gap-6">
+          <div data-part="body" className="flex h-full items-center gap-6">
             {/* a wide short box (4x2) keeps the total at the left and the disks at the right */}
             {w >= 360 && <Metric label="Total" value={fmtRate(total)} px={48} className="shrink-0" />}
           <ul className="flex h-full min-w-0 flex-1 flex-col justify-center gap-2.5 overflow-hidden">

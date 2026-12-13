@@ -96,7 +96,7 @@ export default function StorageHealth(p: StorageHealthProps) {
             </div>
           </div>
         ) : (
-          <div className="flex h-full flex-col gap-3">
+          <div data-part="body" className="flex h-full flex-col gap-3">
             <div className="flex items-end gap-5">
               <Metric value={life} unit="%" scale={size === "lg" ? "xl" : "lg"} sub="Drive life" t={lifeT} />
               <div className="grid flex-1 grid-cols-3 gap-3">

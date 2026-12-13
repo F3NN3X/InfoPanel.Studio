@@ -114,7 +114,7 @@ export default function DriveSpace(p: DriveSpaceProps) {
           );
         }
         return (
-          <div className="flex h-full flex-col gap-3 overflow-hidden">
+          <div data-part="body" className="flex h-full flex-col gap-3 overflow-hidden">
             {list.slice(0, n).map((x) => (
               <BarRow
                 key={x.id}

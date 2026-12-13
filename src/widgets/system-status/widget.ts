@@ -16,5 +16,5 @@ export default defineWidget({
     toProps: (s: ModuleSettings): Partial<SystemStatusProps> => thresholdsOf(s, "load", ["warn", "crit"]),
   },
   // Migrations and sample stay central (the default): settings-migrate.ts has its v7 threshold keys; the sample is
-  // src/widgets/__fixtures__/snapshot.json, with no widget-qa demo settings.
+  // src/widgets/__fixtures__/snapshot.json, with no Widget QA demo settings.
 });

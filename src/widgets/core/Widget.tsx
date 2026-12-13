@@ -9,7 +9,7 @@ import { MotionCtx, MotionLayer, motionVars, useMotionCard, useMotionPlan } from
 import { exportOf, materialVars, resolveMaterial } from "@/looks/materials";
 import { chromeOf } from "@/modules/standard-settings";
 import type { ModuleSettings } from "@/modules/types";
-import { DESIGN_SIZE, ROOMY_SCALE, RoomyCtx, heroPx, roomy, summaryShape, useBox, type Box } from "./layout";
+import { DESIGN_SIZE, ROOMY_SCALE, RoomyCtx, heroPx, lowStrip, roomy, summaryShape, useBox, type Box } from "./layout";
 import { accentVars } from "./tokens";
 import { CardModeCtx, SkinCtx, resolveSurface, textVars } from "./theme";
 import { cardHex, contractVars, readableInk, readableInks } from "@/looks/contract";
@@ -21,12 +21,17 @@ import { cardTreatments, frameToneVars, slabVars } from "./treatments";
 import { usePageLight } from "./page-mode";
 import { CompactView, StudioView, SkinHeader } from "./views";
 import { AnatomyFooter, AnatomyHeader, CardKindCtx, anatomyFits } from "./card-anatomy";
+import { sizeClassOf, type SizeClass } from "./size-class";
 import type { Compact, ShellProps, Studio, Tier } from "./types";
 
 /** What a template's layout callback receives: the inner content size plus the outer box. */
 export interface LayoutBox extends Box {
   outerW: number;
   outerH: number;
+  /** The size class of the outer size (`low-strip` under 56 px tall, else the shape). */
+  cls: SizeClass;
+  /** The 4x4 box: the outer size is roomy. */
+  roomy: boolean;
   /** The content's zoom (the shell's and Size %): a size meant in screen px is this much smaller in the content's px. */
   zoom: number;
   /** The card wears a pack: a layout that sets a row in a face wider than Classic's lets it wrap (Classic's markup stays as it was). */
@@ -72,6 +77,8 @@ export interface WidgetProps {
   design?: DesignSizeSpec | null;
   /** For a widget whose text sits in fixed-size controls (buttons, tiles, meters): a roomy box does not grow its type. */
   fixedType?: boolean;
+  /** For a widget with no summary view whose one-line layout in a low strip names itself (a label, or self-evident labels): the tui title is not drawn there. */
+  namesItself?: boolean;
 }
 
 type ShellInput = Partial<ShellProps> & { look?: ModuleSettings; iconOverride?: string };
@@ -114,7 +121,7 @@ export function Widget(props: WidgetProps) {
   return <WidgetCard key={framesOutside(props.slots?.decor?.frame) ? "out" : "in"} {...props} />;
 }
 
-function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, showHeader = true, right, className = "", style, children, bleed, compact, compactView, skin = "default", graph, meter, variant, studio, look, t3, slots, packId, backdrop, design = DESIGN_SIZE, fixedType }: WidgetProps) {
+function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, showHeader = true, right, className = "", style, children, bleed, compact, compactView, skin = "default", graph, meter, variant, studio, look, t3, slots, packId, backdrop, design = DESIGN_SIZE, fixedType, namesItself }: WidgetProps) {
   const chrome = useMemo(() => (look ? chromeOf(look) : undefined), [look]);
   // A zone past the design size zooms the content with it, and Size % on top; the tier and shape are taken from the zoomed size.
   const [ref, box, zoom] = useBox(forcedTier(look, size), (w, h) => zoomFor({ w, h }, design ?? undefined, chrome));
@@ -158,15 +165,18 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
   const sObj = sRaw && untitled(withUserLook(sRaw, user), titled);
   const form = isStudio ? null : summaryShape(compactView, box.shape, box.w, box.h);
   const cRaw = form ? (typeof compact === "function" ? compact({ ...box, shape: form }) : compact) : undefined;
-  // tui frames the title on the border even over a summary view, so the summary's own copy of it would repeat it; the other skins draw no header over a summary.
-  const framed = !!sk.boxed && showHeader && titled && !!heading;
   const cTitled = cRaw && untitled(withUserLook(cRaw, user), titled);
+  // In a low strip a tui title (box-legend or plain tui) is not drawn (`SkinHeader`) when the summary view draws its label in its place (or the widget's own one-line layout names itself):
+  // the card's accessible name keeps the title. A card with no summary view keeps its title.
+  const lowLegend = (sk.header === "box-legend" || sk.header === "tui") && !!sk.boxed && lowStrip(box.h) && (!!cTitled?.label || !!namesItself);
+  // tui frames the title on the border even over a summary view, so the summary's own copy of it would repeat it; the other skins draw no header over a summary.
+  const framed = !!sk.boxed && showHeader && titled && !!heading && !lowLegend;
   const cObj = cTitled && framed && cTitled.label === heading ? { ...cTitled, label: "" } : cTitled;
   const useCompact = !!cObj;
   const tui = !!sk.boxed;
   // A Look's ornament or tab band keeps inside the padding, so the shell hands it the padding as `--wp-pad`.
   const decor = !!(ctx.ornament || ctx.tabBand || ctx.decor || sk.header === "box-legend");
-  const pad = shellPad({ box, studio: isStudio, compact: useCompact, bleed, tui, decor, padding: chrome?.padding !== undefined ? Math.round((chrome.padding / zoom) * 100) / 100 : undefined });
+  const pad = shellPad({ box, studio: isStudio, compact: useCompact, bleed, tui, lowLegend, decor, padding: chrome?.padding !== undefined ? Math.round((chrome.padding / zoom) * 100) / 100 : undefined });
   const header = !isStudio && showHeader && titled && heading && (tui || (!useCompact && box.size !== "xs"));
   // the Look's card anatomy (`card-style: anatomy`) where the card has the room for its head and footer; the Look's own header otherwise
   const kind = useContext(CardKindCtx);
@@ -178,6 +188,7 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
   const frame = ctx.decor?.frame;
   const clip = frameClip(frame);
   const big = roomy(box.w, box.h);
+  const cls = sizeClassOf(box.w, box.h);
   // The card's flat colour (its export colour; the theme card's is the screen's `--card`), and the ink that reads on it (docs/theming.md).
   const flatCard = cardHex(mat.export);
   const ink = useMemo(() => readableInk(chrome, flatCard), [chrome, flatCard]);
@@ -218,7 +229,7 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
     ...style,
   } as CSSProperties;
   const card = (
-      <div ref={ref} style={rootStyle} data-part="card" data-look={packId} data-mat={mat.id} data-tone={tone} data-mode={tone === "light" ? "light" : undefined} data-mat-blur={mat.fallback ? "" : undefined} data-focus-outline={ctx.focusOutline ? "" : undefined} data-wp-scope={css ? scope : undefined} {...numGlowAttr(chrome)} {...cardTreatments(ctx)} data-frame-tone={frame?.tone} data-frame-rule={frame?.rule ? "" : undefined} data-wp-tier={box.size} data-wp-roomy={big ? "" : undefined} data-wp-shape={box.shape} data-wp-view={isStudio ? "studio" : useCompact ? "compact" : "body"} className={`relative flex h-full w-full min-w-0 flex-col overflow-hidden antialiased ${mat.className} ${className}`}>
+      <div ref={ref} style={rootStyle} data-part="card" data-look={packId} data-mat={mat.id} data-tone={tone} data-mode={tone === "light" ? "light" : undefined} data-mat-blur={mat.fallback ? "" : undefined} data-focus-outline={ctx.focusOutline ? "" : undefined} data-wp-scope={css ? scope : undefined} {...numGlowAttr(chrome)} {...cardTreatments(ctx)} data-frame-tone={frame?.tone} data-frame-rule={frame?.rule ? "" : undefined} data-wp-tier={box.size} data-wp-roomy={big ? "" : undefined} data-wp-shape={box.shape} data-wp-class={cls} data-wp-view={isStudio ? "studio" : useCompact ? "compact" : "body"} className={`relative flex h-full w-full min-w-0 flex-col overflow-hidden antialiased ${mat.className} ${className}`}>
         {css && <style>{css}</style>}
         {background && (
           <>
@@ -238,14 +249,14 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
           </>
         )}
         <div data-mo-arrive={motion?.arrival && motion.arrival.style !== "line" ? motion.arrival.style : undefined} data-mo-body={motion?.boot ? "" : undefined} className={`relative flex min-h-0 min-w-0 flex-1 flex-col ${pad.className}`} style={{ ...pad.style, ...(zoom !== 1 ? { zoom } : null) }}>
-          {header && (anatomy ? <AnatomyHeader kind={anatomy} title={heading} icon={headIcon} right={right} w={box.w} /> : <SkinHeader kind={sk.header} title={heading} icon={headIcon} right={useCompact ? undefined : right} bleed={bleed} bg={mat.patch} w={box.w} />)}
+          {header && (anatomy ? <AnatomyHeader kind={anatomy} title={heading} icon={headIcon} right={right} w={box.w} /> : <SkinHeader kind={sk.header} title={heading} icon={headIcon} right={useCompact ? undefined : right} bleed={bleed} bg={mat.patch} w={box.w} low={lowLegend} />)}
           <div ref={cref} data-wp-body="" {...bodyFlags(chrome)} className="relative min-h-0 flex-1">
             {isStudio ? (
               <StudioView c={sObj!} w={box.w} h={box.h} icon={headIcon} />
             ) : useCompact ? (
               <CompactView c={cObj!} shape={form ?? box.shape} w={box.w} h={box.h} icon={headIcon} />
             ) : typeof children === "function" ? (
-              children({ ...box, w: inner.w || box.w, h: inner.h || box.h, outerW: box.w, outerH: box.h, zoom, packed: !!packId })
+              children({ ...box, w: inner.w || box.w, h: inner.h || box.h, outerW: box.w, outerH: box.h, cls, roomy: big, zoom, packed: !!packId })
             ) : (
               children
             )}

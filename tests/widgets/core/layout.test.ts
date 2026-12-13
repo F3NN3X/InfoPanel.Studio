@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boxOf, easeHistory, fillRows, fitGrid, afterHero, heroPx, pickBy, roomy, rowPx, rowsFor, shapeOf, squareHero, summaryShape, tileHero, tierOf } from "@/widgets/core/layout";
+import { boxOf, easeHistory, fillRows, fitGrid, afterHero, heroPx, lowStrip, pickBy, roomy, rowPx, rowsFor, shapeOf, squareHero, summaryShape, tileHero, tierOf } from "@/widgets/core/layout";
 
 describe("tierOf", () => {
   it("splits at 220×140, 340×210 and 500×320", () => {
@@ -27,6 +27,16 @@ describe("shapeOf", () => {
   it("detects tiles under 240×240", () => {
     expect(shapeOf(239, 239)).toBe("tile");
     expect(shapeOf(240, 239)).toBe("box");
+  });
+});
+
+describe("lowStrip", () => {
+  it("is a strip one short grid row tall (a 1920x550 panel's 42 px), not a 110 px row nor an unmeasured box", () => {
+    expect(lowStrip(42)).toBe(true);
+    expect(lowStrip(55)).toBe(true);
+    expect(lowStrip(56)).toBe(false);
+    expect(lowStrip(87)).toBe(false);
+    expect(lowStrip(0)).toBe(false);
   });
 });
 

@@ -112,7 +112,7 @@ export default function StatusTracker(p: StatusTrackerProps) {
           );
         });
         return (
-          <div className="flex h-full min-w-0 flex-col gap-2.5">
+          <div data-part="body" className="flex h-full min-w-0 flex-col gap-2.5">
             {big && <SummaryHero value={okNow} t={failing.length ? "warn" : "ok"} label="OK now" sub={okSub} />}
             {/* roomy: the rows share the height the legend leaves */}
             {fill.spread ? <div className="flex min-h-0 flex-1 flex-col justify-evenly">{rows}</div> : rows}

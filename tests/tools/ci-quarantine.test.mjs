@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
-import { classify, gateWorkers, playwrightCommand, UNIT_RUNS, unproven, vitestCommand } from "../../tools/ci/flake-gate.mjs";
+import path from "node:path";
+import { classify, gateWorkers, playwrightCommand, provenFile, UNIT_RUNS, unproven, vitestCommand } from "../../tools/ci/flake-gate.mjs";
 import { playwrightScope, problems, QUARANTINE_FILE, readQuarantine } from "../../tools/ci/quarantine.mjs";
 
 const entry = { issue: 301, owner: "F3NN3X", until: "2026-12-01" };
@@ -55,5 +56,20 @@ describe("new-test gate", () => {
     const hashes = { "tests/a.test.ts": "h1", "tests/b.test.ts": "h2", "tests/c.test.ts": "h3" };
     expect(unproven(Object.keys(hashes), { "tests/a.test.ts": "h1", "tests/b.test.ts": "old" }, hashes)).toEqual(["tests/b.test.ts", "tests/c.test.ts"]);
     expect(unproven(Object.keys(hashes), {}, hashes)).toEqual(Object.keys(hashes));
+  });
+});
+
+describe("flake gate proven record", () => {
+  it("lives in the git common dir, so a worktree shares the main tree's record", () => {
+    const main = path.resolve("/repo");
+    expect(provenFile("/worktrees/wq1", () => path.join(main, ".git"))).toBe(path.join(main, ".git", "infopanel-flake-proven.json"));
+    expect(provenFile(main, () => ".git")).toBe(path.join(main, ".git", "infopanel-flake-proven.json"));
+  });
+
+  it("falls back to the tree's own .cache file outside git", () => {
+    const file = provenFile("/nowhere", () => {
+      throw new Error("not a git repository");
+    });
+    expect(file.replaceAll("\\", "/")).toMatch(/\.cache\/verify\/flake-proven\.json$/);
   });
 });

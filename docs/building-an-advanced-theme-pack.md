@@ -699,15 +699,15 @@ effect scripts** in Browse themes, or `PACK_SCRIPTS=off` on the server, turns ev
    the pack at 1x1, 2x2, 4x2 and 4x4 and takes a kiosk shot at every Effects level.
 3. **Import it**: Theme › Browse themes › **Import a pack**. The import report names anything refused, and a pack with
    `pack.css` goes through the render check before it is stored.
-4. **The Widget QA page** (`/?widget-qa` on the dashboard server) draws every widget at a set of sizes with an overflow probe
-   that marks anything cut off; the checker's `--render` step wears your pack there at 1x1, 2x2, 4x2 and 4x4. Look at the 1x1 cards most: that is where
+4. **Widget QA** (`/?qa` on the dashboard server, [widget-qa.md](widget-qa.md)) draws each widget at a set of sizes and marks
+   anything that overflows or is cut off; the checker's `--render` step wears your pack there at 1x1, 2x2, 4x2 and 4x4. Look at the 1x1 cards most: that is where
    ornaments, spines and text run out of room.
 5. **Every variant and level**: pick each variant in Quick changes, and set Effects to Full, Calm and Off, with lite mode and
    reduced motion too.
 6. **The theme audit**: `node tools/qa/theme-audit.mjs --themes <themes checkout> --looks <theme id> --jobs 8` reads every widget
-   at every size and view under the pack and each of its variants, with the QA page's overflow probe and theme check, and groups
-   what it finds in `summary.txt`. [Creating a theme](creating-a-theme.md#the-theme-audit) has its options and what its findings
-   usually mean.
+   at every size and in each of its views under the pack and each of its variants, with Widget QA's overflow probe and theme
+   check, and groups what it finds in `summary.txt`. [Creating a theme](creating-a-theme.md#the-theme-audit) has its options and
+   what its findings usually mean.
 
 ## 14. Limits we hit and how we solved them
 

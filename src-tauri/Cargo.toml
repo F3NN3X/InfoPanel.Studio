@@ -52,7 +52,7 @@ sysinfo = { workspace = true }
 if-addrs = "0.15"
 ips-agent = { path = "crates/ips-agent" }
 ips-server = { path = "crates/ips-server" }
-tokio = { workspace = true, features = ["sync"] }
+tokio = { workspace = true, features = ["sync", "time"] }
 # Experimental touch (src/touch): raw USB touch input from touch-kit, pinned to a release tag.
 touch-core = { git = "https://github.com/F3NN3X/touch-kit", tag = "v1.2.1" }
 # The never-activating window of the touch setup overlays.
@@ -67,9 +67,19 @@ webview2-com = "0.39"
 windows-core = "0.62"
 # The body of a framed page handed back to WebView2 (src/unframe.rs).
 base64 = { workspace = true }
+# Widget QA's fallback capture (src/qa_window.rs): CapturePreview writes the viewport's PNG to a memory stream.
+windows = { version = "0.62", features = ["Win32_System_Com", "Win32_UI_Shell"] }
 
 [dev-dependencies]
 socket2 = { workspace = true }
+
+# Debug builds keep line tables (backtraces, panic locations) but drop full debug info, and dependencies none: less to
+# compile and link in every fresh worktree. A debugger session that needs variables can set CARGO_PROFILE_DEV_DEBUG=2.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
 
 [profile.release]
 codegen-units = 1

@@ -1,11 +1,12 @@
 import { ON_ART_SHADOWED } from "@/looks/contract";
-import { Widget, GlassPill, shell, get, num, fmt, has, Img, Icon, Bar, Ring, Dot, MediaProgress, KenBurns, Logo, useIpTag, type ShellProps } from "../kit";
+import { Widget, GlassPill, lowStrip, shell, get, num, fmt, has, Img, Icon, Bar, Ring, Dot, MediaProgress, KenBurns, Logo, useIpTag, type ShellProps } from "../kit";
 import type { ModuleSettings } from "@/modules/types";
 import { sizeTierOf } from "@/modules/setting-readers";
 import type { VizStyle } from "../core/viz/types";
 import { fpsReader } from "../shared/fps-data";
 import { widgetImage } from "../shared/data-adapter";
 import { steamGet, steamKey, steamOf } from "../shared/steam-data";
+import { PriorityRow } from "../core/PriorityRow";
 import { CompositeView } from "./GameSpotlightComposite";
 import { meta } from "./meta";
 
@@ -41,7 +42,7 @@ export interface GameSpotlightProps extends ShellProps {
 }
 
 /**
- * The smallest content box (px) each layout fits without overflow, measured with `?widget-qa` across the
+ * The smallest content box (px) each layout fits without overflow, measured with Widget QA across the
  * skins: the hero drops its stats below 150px and fits from 110px high (its pills need ~250px wide in the padded skins); the
  * combo's music card and the poster's stats need more height; the ticker's pills need width.
  */
@@ -108,7 +109,7 @@ export default function GameSpotlight(p: GameSpotlightProps) {
       studio={{ label: statusText, live: true, value: game, sub: `${sessOf("current-session-time")} session · ${hoursText(sessOf("current-game-playtime"))}`, img: poster || banner, kind: "text", progress: { a: "Achievements", pct: ach, b: `${fmt(ach)}%` } }}
       compact={(box) => (box.shape === "tile" && p.layout !== "composite" ? { label: statusText, value: game, kind: "text", sub: `${sessOf("current-session-time")} session`, img: box.w < 132 ? banner || poster : poster || banner, pct: ach, icon: "stadia_controller" } : undefined)}
     >
-      {({ w, h, shape, packed }) => {
+      {({ w, h, shape, packed, outerH }) => {
         if (p.layout === "composite") {
           const N = (container: string, id: string) => steamGet(d, `SteamAPI-${container}.${id}`);
           return (
@@ -144,38 +145,70 @@ export default function GameSpotlight(p: GameSpotlightProps) {
         }
         const lay = fitLayout(p.layout ?? "hero", w, h, shape);
         const big = h > 260 ? "text-5xl" : h > 180 ? "text-4xl" : "text-2xl";
+        const low = lowStrip(outerH);
         if (lay === "ticker")
           return (
             <div className="relative flex h-full items-center gap-4 overflow-hidden px-4" style={ON_ART}>
               <KenBurns src={banner} on={motion} className="opacity-45" />
               <div data-theme-ok="scrim over the art" className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/60 to-black/20" />
               <Img src={icon} icon="stadia_controller" className="relative aspect-square h-[58%] shrink-0 rounded-xl ring-1 ring-w-border" />
-              <div className="relative flex min-w-0 flex-1 flex-col gap-1">
-                <span className="flex items-center gap-1.5 text-micro font-medium uppercase tracking-[0.12em] text-[color:var(--w-muted)]">
+              {/* one short grid row: the status beside the logo, not over it */}
+              <div className={`relative flex min-w-0 flex-1 ${low ? "items-center gap-3" : "flex-col gap-1"}`}>
+                <span className={`flex ${low ? "shrink-0 " : ""}items-center gap-1.5 text-micro font-medium uppercase tracking-[0.12em] text-[color:var(--w-muted)]`}>
                   <Dot ok />
                   {statusText}
                 </span>
-                <Logo src={logo} name={game} size="text-xl" className="max-h-9 max-w-full" />
+                <Logo src={logo} name={game} size={low ? "text-base" : "text-xl"} className={low ? "max-h-7 min-w-0 max-w-full truncate" : "max-h-9 max-w-full"} />
               </div>
-              <div className="relative flex shrink-0 items-center gap-2">
-                {w > 520 && fps > 0 && (
-                  <GlassPill>
-                    <Icon name="speed" className="text-sm" />
-                    {fmt(fps)} fps
-                  </GlassPill>
-                )}
-                <GlassPill>
-                  <Icon name="timer" className="text-sm" />
-                  {sessOf("current-session-time")}
-                </GlassPill>
-                {w > 420 && Number.isFinite(ach) && (
-                  <div className="h-9 w-9">
-                    <Ring value={ach} className="h-full w-full">
-                      <span className="text-micro font-semibold">{fmt(ach)}</span>
-                    </Ring>
-                  </div>
-                )}
-              </div>
+              <PriorityRow
+                className="relative justify-end"
+                share={0.4}
+                gap={8}
+                items={[
+                  ...(fps > 0
+                    ? [
+                        {
+                          key: "fps",
+                          label: `${fmt(fps)} fps`,
+                          priority: 2,
+                          node: (
+                            <GlassPill>
+                              <Icon name="speed" className="text-sm" />
+                              {fmt(fps)} fps
+                            </GlassPill>
+                          ),
+                        },
+                      ]
+                    : []),
+                  {
+                    key: "session",
+                    label: `${sessOf("current-session-time")} session`,
+                    priority: 3,
+                    node: (
+                      <GlassPill>
+                        <Icon name="timer" className="text-sm" />
+                        {sessOf("current-session-time")}
+                      </GlassPill>
+                    ),
+                  },
+                  ...(Number.isFinite(ach)
+                    ? [
+                        {
+                          key: "ach",
+                          label: `${fmt(ach)} % achievements`,
+                          priority: 1,
+                          node: (
+                            <div className="h-9 w-9">
+                              <Ring value={ach} className="h-full w-full">
+                                <span className="text-micro font-semibold">{fmt(ach)}</span>
+                              </Ring>
+                            </div>
+                          ),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
             </div>
           );
         if (lay === "poster" || lay === "poster-tall") {
@@ -215,13 +248,34 @@ export default function GameSpotlight(p: GameSpotlightProps) {
             </div>
           );
         }
+        // one short grid row (a 1x1 or 2x1 on a 1920x550 panel): the game's name, which never drops (it truncates), then the session's fps and time where they fit
+        // (the name is plain text, not the `Logo` image: at this height a logo is unreadable)
+        if (lay === "mini" && low) {
+          const session = sessOf("current-session-time");
+          const name = game || "Not playing";
+          return (
+            <div className="relative flex h-full min-w-0 items-center overflow-hidden px-2" style={ON_ART}>
+              <KenBurns src={banner} on={motion} className="opacity-60" />
+              <div data-theme-ok="scrim over the art" className="absolute inset-0 bg-black/55" />
+              <PriorityRow
+                className="relative min-w-0 flex-1"
+                gap={8}
+                items={[
+                  { key: "game", label: name, priority: 3, alert: true, node: <span className="text-sm font-semibold">{name}</span> },
+                  ...(fps > 0 ? [{ key: "fps", label: `${fmt(fps)} fps`, priority: 2, node: <span className="text-micro tabular-nums">{fmt(fps)} fps</span> }] : []),
+                  ...(session ? [{ key: "session", label: `${session} session`, priority: 1, node: <span className="text-micro tabular-nums">{session}</span> }] : []),
+                ]}
+              />
+            </div>
+          );
+        }
         if (lay === "mini")
           return (
             <div className="relative flex h-full min-w-0 flex-col items-center justify-center gap-1.5 overflow-hidden p-2 text-center" style={ON_ART}>
               <KenBurns src={banner} on={motion} className="opacity-60" />
               <div data-theme-ok="scrim over the art" className="absolute inset-0 bg-black/55" />
               <Logo src={logo} name={game} size="text-sm" className="relative mx-auto max-h-[55%] max-w-full !object-center text-center" />
-              {h >= 56 && (
+              {!low && (
                 <span className="relative flex max-w-full items-center gap-1.5 text-micro text-[color:var(--w-fg)]">
                   <Dot ok />
                   <span className="truncate tabular-nums">{sessOf("current-session-time")}</span>
@@ -242,7 +296,7 @@ export default function GameSpotlight(p: GameSpotlightProps) {
             </div>
           );
         return (
-          <div className="relative h-full overflow-hidden" style={ON_ART}>
+          <div data-part="body" className="relative h-full overflow-hidden" style={ON_ART}>
             <KenBurns src={banner} on={motion} ip={tag(banner ? steam("SteamAPI-Profile.current_game_banner_url") : undefined, { kind: "image" })} />
             <div className="absolute inset-0" style={{ background: `linear-gradient(0deg, rgba(8,8,10,${Math.min(1, scrim + 0.35)}) 0%, rgba(8,8,10,${scrim * 0.5}) 45%, rgba(8,8,10,${scrim * 0.15}) 100%), linear-gradient(90deg, rgba(8,8,10,${scrim * 0.7}), transparent 60%)` }} />
             <div className="relative flex h-full flex-col p-4">

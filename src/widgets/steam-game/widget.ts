@@ -18,5 +18,5 @@ export default defineWidget({
     toProps: (s: ModuleSettings): Partial<SteamGameProps> => ({ art: oneOf(s.art, ["banner", "grid", "none"]), scrim: numberOf(s.scrim) }),
   },
   // Migrations and sample stay central (the default): the sample is src/widgets/__fixtures__/snapshot.json, with no
-  // widget-qa demo settings.
+  // Widget QA demo settings.
 });

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ButtonTile, type ButtonTileProps } from "@/widgets/core/button-tile";
+import { ButtonTile, fluidGlyph, type ButtonTileProps } from "@/widgets/core/button-tile";
 
 afterEach(cleanup);
 
@@ -20,6 +20,15 @@ describe("ButtonTile", () => {
     expect((small.querySelector("span") as HTMLElement).style.fontSize).toBe("31px");
     cleanup();
     expect((tile({ w: 60, h: 60 }).btn.querySelector("span") as HTMLElement).style.fontSize).toBe("26px");
+  });
+
+  it("sets the glyph fluid, grown past the JS 120 px cap, and makes the button the container it reads", () => {
+    expect(tile({ fluid: true }).btn.className).toContain("container-type:inline-size");
+    cleanup();
+    expect(tile().btn.className).not.toContain("container-type");
+    expect(fluidGlyph(464)).toBe("max(26px, min(clamp(26px, calc(-30.29px + 93.81cqi), 420px), 344px))");
+    // a short box keeps the JS size: 28 % of its height
+    expect(fluidGlyph(110)).toContain("30.8px)");
   });
 
   it("shows the status line only from 90px", () => {

@@ -128,6 +128,7 @@ export function templateModule<P extends object>({ meta, Component, settings, to
     title: title ?? meta.name,
     minCols: meta.minSize[0],
     minRows: meta.minSize[1],
+    ...(meta.oneLine === false ? { oneLine: false } : {}),
     prefixes: meta.prefixes,
     reads: prefixes,
     readsAll: !meta.sensorless && meta.prefixes.length === 0 && !prefixes?.length ? true : undefined,

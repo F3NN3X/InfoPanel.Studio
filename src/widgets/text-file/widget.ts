@@ -15,5 +15,5 @@ export default defineWidget({
     toProps: (s: ModuleSettings): Partial<TextFileProps> => ({ showMeta: boolOf(s.showMeta) }),
   },
   // Migrations and sample stay central (the default): the sample is src/widgets/__fixtures__/snapshot.json, with no
-  // widget-qa demo settings.
+  // Widget QA demo settings.
 });

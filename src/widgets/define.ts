@@ -58,7 +58,7 @@ export interface WidgetPreset {
   default?: true;
 }
 
-/** What a package ships for previews and QA (built-ins keep `src/widgets/__fixtures__` and widget-qa). */
+/** What a package ships for previews and QA (built-ins keep `src/widgets/__fixtures__` and `src/qa/data`). */
 export interface WidgetSample {
   sensors: Record<string, string | number>;
   settings?: ModuleSettings;
@@ -89,7 +89,7 @@ export interface WidgetDefinition<P extends object = object> {
   /** Absent = "central", the built-ins' default. Packages: their own steps and version, stated (`PackageWidgetDefinition`). */
   migrations?: Central | { version: number; steps: readonly WidgetMigration[] };
   /**
-   * Absent = "central" (fixtures, widget-qa demo settings), the built-ins' default, or `{ none: why }`. Packages: a
+   * Absent = "central" (fixtures, Widget QA demo settings), the built-ins' default, or `{ none: why }`. Packages: a
    * loader, stated (`PackageWidgetDefinition`).
    */
   sample?: Central | { none: string } | (() => Promise<{ default: WidgetSample }>);

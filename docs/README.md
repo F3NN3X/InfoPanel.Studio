@@ -13,8 +13,8 @@ using the app is inside the app itself (the Help view).
   precedence from the screen's Look to a widget's own override, and the checks that hold it.
 - [Building an advanced theme pack](building-an-advanced-theme-pack.md) - the Cyberspec theme package step by step: colours and
   variants, pack CSS, frames, effects, motion, an effect script, signing and testing.
-- [The Widget QA page](widget-qa.md) - every widget at every size from fixture data, with its checks: working on one widget
-  (focus, its own settings and data, a free size), the demo data every widget draws from, and the loop with Claude (`npm run qa:widget`).
+- [Widget QA](widget-qa.md) - the page that draws every widget and screen on a Panel and a Look and checks them: the findings, notes,
+  and sending them to Claude Code (debug mode).
 - [Widget catalog](module-catalog.md) - every widget, its picker name, size, data keys and options, its presets, and the
   recipe and code widgets you can add on the Widgets page.
 - [Writing a code widget](code-widgets.md) - for authors: the package, the bundle's contract, signing, the publisher rule and how

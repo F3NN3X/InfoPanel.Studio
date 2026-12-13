@@ -175,7 +175,7 @@ function Current(p: WeatherProps) {
           showLo = budget >= 78 + 22,
           showRain = budget >= 78 + 22 + 21 + (bar ? 46 : 0);
         return (
-          <div className={`flex h-full flex-col ${tight ? "gap-3" : "gap-4"}`}>
+          <div data-part="body" className={`flex h-full flex-col ${tight ? "gap-3" : "gap-4"}`}>
             <div className="flex items-start justify-between gap-4">
               {nowBlock}
               {showStats && !big && <div className="grid shrink-0 grid-cols-2 gap-x-4 gap-y-2">

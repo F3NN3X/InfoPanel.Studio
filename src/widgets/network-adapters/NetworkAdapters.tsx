@@ -63,7 +63,7 @@ export default function NetworkAdapters(p: NetworkAdaptersProps) {
         const big = roomy(outerW, outerH);
         const fill = fillRows(room, Math.min(n, ads.length), rowH, 8, big);
         return (
-          <div className="flex h-full flex-col gap-2">
+          <div data-part="body" className="flex h-full flex-col gap-2">
             {pub}
             {n > 0 && <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden border-t border-[color:var(--w-track)] pt-2">
               {ads.slice(0, n).map((a) => (

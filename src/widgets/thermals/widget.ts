@@ -39,5 +39,5 @@ export default defineWidget({
     }),
   },
   // Migrations and sample stay central (the default): settings-migrate.ts has its v7 levels (`sensorLimits`) and the v8
-  // fan colour role; the sample is src/widgets/__fixtures__/snapshot.json, with no widget-qa demo settings.
+  // fan colour role; the sample is src/widgets/__fixtures__/snapshot.json, with no Widget QA demo settings.
 });

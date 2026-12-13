@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { modules } from "@/modules";
 import { fixtureSensors } from "@/widgets/__fixtures__";
-import { withDemo } from "@/widgets/widget-qa/demo-settings";
+import { withDemo } from "@/qa/data/demo-settings";
 import { WIDGET_ORDER } from "@/widgets/order";
 import { FOLDER_WIDGETS } from "@/widgets/registry.generated";
 import { INSPECTOR_META } from "@/widgets/registry/inspector-meta";

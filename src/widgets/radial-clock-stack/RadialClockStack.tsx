@@ -1,9 +1,10 @@
 import { useGeneral } from "@/hooks/use-general";
 import { hour12Of } from "@/modules/setting-readers";
 import type { ModuleSettings } from "@/modules/types";
-import { seriesColour, Widget, shell, get, num, hue, pretty, sensorLabel, Num, RingStack, TONES, type ShellProps } from "../kit";
+import { lowStrip, seriesColour, Widget, shell, get, num, hue, pretty, sensorLabel, Num, RingStack, TONES, type ShellProps } from "../kit";
 import { packMarks } from "../core/t3-tokens";
 import { dayFraction, nextEvent, rangeFraction, secondFraction, untilText, weekFraction, yearFraction } from "./fractions";
+import { PriorityRow } from "../core/PriorityRow";
 import { useExtras, useNow } from "../time-hooks";
 import { meta } from "./meta";
 
@@ -36,6 +37,10 @@ interface RingRow {
 }
 
 const pct = (f: number) => `${Math.round(f * 100)}%`;
+
+/** One short grid row: the time's px and the gap between items (the priority row measures the rest). */
+const ROW_TIME_PX = 18;
+const ROW_GAP = 16;
 
 export default function RadialClockStack(p: RadialClockStackProps) {
   const { locale } = useGeneral();
@@ -73,17 +78,47 @@ export default function RadialClockStack(p: RadialClockStackProps) {
 
   return (
     <Widget {...shell(p)} title={p.title ?? "Rings"} icon="donut_large" showHeader={p.showHeader} compact={(box) => (box.shape === "tile" ? summary : undefined)} studio={summary}>
-      {({ w, h }) => {
-        const side = Math.max(0, Math.min(h, w));
-        const legend = w >= h * 1.7 && w - h >= 150;
-        const ringSide = legend ? h : side;
+      {({ w, h, outerH }) => {
         const n = rows.length;
         const step = Math.min(11, 30 / n);
         const thickness = step * 0.6;
+        // one short grid row: small rings, the time beside them, then each ring's label and value on the same line; the rings' order
+        // is their priority (the first is an alert), so the ones past the width drop from the end
+        if (lowStrip(outerH)) {
+          return (
+            <div className="flex h-full min-w-0 items-center gap-4">
+              <RingStack rings={rows.map((r) => ({ v: r.v, color: r.color }))} thickness={thickness} gap={step * 0.4} className="shrink-0" style={{ width: h, height: h }} />
+              <Num className="shrink-0 whitespace-nowrap leading-none" weight={600} style={{ fontSize: ROW_TIME_PX }}>
+                {time}
+              </Num>
+              <PriorityRow
+                className="h-full min-w-0 flex-1"
+                gap={ROW_GAP}
+                items={rows.map((r, i) => ({
+                  key: r.key,
+                  label: `${r.label} ${r.value}`,
+                  priority: rows.length - i,
+                  // the first ring's label truncates rather than leave the row empty
+                  alert: i === 0,
+                  node: (
+                    <span className="flex items-center gap-1.5 whitespace-nowrap text-xs">
+                      <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: r.color }} />
+                      <span className="text-[color:var(--w-muted)]">{r.label}</span>
+                      <span className="tabular-nums">{r.value}</span>
+                    </span>
+                  ),
+                }))}
+              />
+            </div>
+          );
+        }
+        const side = Math.max(0, Math.min(h, w));
+        const legend = w >= h * 1.7 && w - h >= 150;
+        const ringSide = legend ? h : side;
         // the time sits in the hole: about 36% of the side across
         const timePx = Math.max(10, Math.min(ringSide * 0.14, (ringSide * 0.36) / (time.length * 0.55)));
         return (
-          <div className="flex h-full min-w-0 items-center justify-center gap-4">
+          <div data-part="body" className="flex h-full min-w-0 items-center justify-center gap-4">
             <RingStack rings={rows.map((r) => ({ v: r.v, color: r.color }))} thickness={thickness} gap={step * 0.4} className="shrink-0" style={{ width: ringSide, height: ringSide }}>
               <Num className="whitespace-nowrap leading-none" weight={600} style={{ fontSize: timePx }}>
                 {time}

@@ -10,10 +10,21 @@ import { suppressNativeMenu } from "./lib/native-menu";
 // ?ui-preview: a gallery of the studio chrome primitives (a lazy chunk, never linked).
 const UiPreview = lazy(() => import("@/components/ui/ui-preview"));
 const preview = new URLSearchParams(window.location.search).has("ui-preview");
-// /widget-qa (or ?widget-qa): every module at a set of spans from fixture sensors, with an overflow probe (a lazy chunk).
-// The server serves the page in debug mode only.
-const WidgetQa = lazy(() => import("@/widgets/widget-qa"));
-const widgetQa = window.location.pathname === "/widget-qa" || new URLSearchParams(window.location.search).has("widget-qa");
+// /widget-qa (or ?widget-qa) is Widget QA's old address: it goes to ?qa, keeping the params that still mean something there (old links
+// and bookmarks keep working). The server gates it as it gates ?qa.
+const oldQa = new URLSearchParams(window.location.search);
+if (window.location.pathname === "/widget-qa" || oldQa.has("widget-qa")) {
+  const to = new URLSearchParams({ qa: "" });
+  for (const key of ["w", "look", "data"]) if (oldQa.has(key)) to.set(key, oldQa.get(key)!);
+  window.history.replaceState(null, "", `${window.location.pathname === "/widget-qa" ? "/" : window.location.pathname}?${to.toString().replace("qa=", "qa")}${window.location.hash}`);
+}
+// ?qa: Widget QA, every widget on a Panel at its sizes, on a screen's page or at a dragged size, on the QA engine (a lazy chunk).
+const QaPage = lazy(() => import("@/qa/page"));
+const qaPage = new URLSearchParams(window.location.search).has("qa");
+// ?pack-check: the page a user pack's render check frames (src/looks/pack-render-check.ts), opened by the server for such a frame
+// alone (a lazy chunk).
+const PackCheck = lazy(() => import("@/qa/pack-check"));
+const packCheck = new URLSearchParams(window.location.search).has("pack-check");
 // ?viz-gallery: every visualiser style and look from a deterministic test signal (a lazy chunk, never linked).
 const VizGallery = lazy(() => import("@/widgets/core/viz/viz-gallery"));
 const vizGallery = new URLSearchParams(window.location.search).has("viz-gallery");
@@ -32,8 +43,8 @@ const WidgetBench =
 const widgetBench = WidgetBench !== null && new URLSearchParams(window.location.search).has("widget-bench");
 // ?settings: the Settings window (PLAN decision 21), in the desktop app's Settings window or a browser tab (a lazy chunk).
 const SettingsWindow = lazy(() => import("@/settings/window"));
-// A tool page wins over a stray `settings=` (?widget-qa&settings= is the QA page).
-const settings = new URLSearchParams(window.location.search).has("settings") && !widgetQa;
+// A tool page wins over a stray `settings=` (?qa&settings= is the QA page).
+const settings = new URLSearchParams(window.location.search).has("settings") && !qaPage;
 
 // Desktop app: forward the studio's errors and (in debug mode) sample its health, once per page load. The Settings
 // window has the App pages' own Diagnostics and Logs.
@@ -57,9 +68,13 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
       <Suspense fallback={null}>
         <UiPreview />
       </Suspense>
-    ) : widgetQa ? (
+    ) : packCheck ? (
       <Suspense fallback={null}>
-        <WidgetQa />
+        <PackCheck />
+      </Suspense>
+    ) : qaPage ? (
+      <Suspense fallback={null}>
+        <QaPage />
       </Suspense>
     ) : vizGallery ? (
       <Suspense fallback={null}>

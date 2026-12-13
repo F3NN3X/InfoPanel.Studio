@@ -25,6 +25,13 @@ export const shapeOf = (w: number, h: number): Shape => {
   return "box";
 };
 
+/**
+ * A card one short grid row tall (a 1920×550 panel's 42 px row): too low for a label over a value, so it draws them on one line.
+ * `h` is the card's outer height as the shell measures it (`outerH`, the zoomed box): Size 50 % makes a 112 px row low, Size 150 %
+ * keeps a 42 px row two lines. Every one-line rule keys on this and nothing else, so a card 56 px and taller draws as it did.
+ */
+export const lowStrip = (h: number): boolean => h > 0 && h < 56;
+
 /** The Summary card setting: `auto` in small zones (the default), `off` never, `on` at any size. */
 export type SummaryMode = "auto" | "off" | "on";
 

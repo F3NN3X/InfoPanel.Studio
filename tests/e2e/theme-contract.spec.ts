@@ -1,8 +1,8 @@
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
-import { expect, installSamplePack, mountAll, test } from "./fixtures";
+import { eachWidget, expect, installSamplePack, QA_PANEL, test } from "./fixtures";
 
-// The token contract under a pack (docs/theming.md): every built-in widget on the Widget QA page, wearing a light pack (Anime) and a
-// dark pack (Cyberspec) at the screen level as a kiosk does (`look=`, resolved per widget by the kiosk's own parts). Read from computed
+// The token contract under a pack (docs/theming.md): every built-in widget on Widget QA (`?qa`, a widget at a time on its stage), wearing a
+// light pack (Anime) and a dark pack (Cyberspec) at the screen level as a kiosk does (`look=`, resolved per widget by the kiosk's own parts). Read from computed
 // styles: each card wears the Look's own card (so a light pack gives light cards and a dark pack dark ones), and its text and secondary
 // text keep their contrast against the card colour. This is the check that a widget, a level's stale value or the resolution can no
 // longer draw a dark card with the Look's navy text on a light pack.
@@ -15,7 +15,7 @@ const PACKS = [
 const READABLE = { fg: 4.5, muted: 3 };
 
 test.describe.configure({ mode: "parallel" });
-// every widget at two spans, mounted together: a hang guard, well clear of a slow runner
+// every widget at two spans, one after another: a hang guard, well clear of a slow runner
 const SLOW = 240_000;
 
 let qa: Scratch;
@@ -39,7 +39,7 @@ interface CardRead {
   mutedRatio: number;
 }
 
-/** Each QA figure's card, its contract colours as the browser resolves them on the card, and their contrast. */
+/** Each QA frame's card (`<widget>@<span>`), its contract colours as the browser resolves them on the card, and their contrast. */
 function readCards(): CardRead[] {
   const rgb = (s: string): number[] => (s.match(/[\d.]+/g) ?? []).map(Number);
   const lum = ([r, g, b]: number[]) => {
@@ -52,7 +52,7 @@ function readCards(): CardRead[] {
   };
   // a colour with an alpha laid over the card, as it is painted
   const flat = (c: number[], under: number[]) => (c.length > 3 && c[3] < 1 ? c.slice(0, 3).map((v, i) => v * c[3] + under[i] * (1 - c[3])) : c.slice(0, 3));
-  return [...document.querySelectorAll<HTMLElement>("figure[data-qa-module]")].flatMap((fig) => {
+  return [...document.querySelectorAll<HTMLElement>("figure[data-qa2-frame]")].flatMap((fig) => {
     const card = fig.querySelector<HTMLElement>('[data-part="card"]');
     if (!card) return [];
     const probe = document.createElement("span");
@@ -64,8 +64,8 @@ function readCards(): CardRead[] {
     const fg = flat(rgb(cs.color), cardFlat);
     const muted = flat(rgb(cs.borderTopColor), cardFlat);
     const out: CardRead = {
-      module: fig.dataset.qaModule ?? "",
-      span: fig.dataset.qaSpan ?? "",
+      module: (fig.dataset.qa2Frame ?? "").split("@")[0],
+      span: (fig.dataset.qa2Frame ?? "").split("@")[1] ?? "",
       mat: card.dataset.mat ?? "",
       tone: card.dataset.tone ?? "",
       look: card.dataset.look ?? "",
@@ -84,11 +84,9 @@ for (const pack of PACKS) {
   test(`every widget wears the ${pack.id} pack's own card, ${pack.tone}, with readable ink`, async ({ page }) => {
     test.setTimeout(SLOW);
     await page.setViewportSize({ width: 1600, height: 1000 });
-    await page.goto(`${qa.base}/?widget-qa&eager=1&data=fixtures&spans=2x2,4x4&look=${pack.id}`);
-    await page.waitForFunction(() => window.__qaMountAll);
-    await mountAll(page);
+    await page.goto(`${qa.base}/?qa&data=fixtures&panel=${QA_PANEL}&spans=2x2,4x4&look=${pack.id}&w=CpuMonitor`);
     await expect(page.locator(`[data-part="card"][data-look="${pack.id}"]`).first()).toBeAttached({ timeout: 20_000 });
-    const cards = await page.evaluate(readCards);
+    const cards = (await eachWidget(page, (_widget, on) => on.evaluate(readCards))).flat();
     expect(cards.length).toBeGreaterThan(50);
 
     // the Look's own card on every widget (its default or one of its materials), in the Look's mode
@@ -110,11 +108,9 @@ test("a screen that kept the theme card from before its Look wears the Look's ca
   // the level MyDefault has: the Look, plus the theme card a pick left behind
   const settings = encodeURIComponent(JSON.stringify({ lookId: "f3nn3x-anime", surface: "theme" }));
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await page.goto(`${qa.base}/?widget-qa&eager=1&data=fixtures&spans=4x4&module=CpuMonitor,NetworkThroughput,FpsMonitor,WaveLink,Calendar,Weather&look=f3nn3x-anime&settings=${settings}`);
-  await page.waitForFunction(() => window.__qaMountAll);
-  await mountAll(page);
+  await page.goto(`${qa.base}/?qa&data=fixtures&panel=${QA_PANEL}&spans=4x4&module=CpuMonitor,NetworkThroughput,FpsMonitor,WaveLink,Calendar,Weather&look=f3nn3x-anime&settings=${settings}&w=CpuMonitor`);
   await expect(page.locator('[data-part="card"][data-look="f3nn3x-anime"]').first()).toBeAttached({ timeout: 20_000 });
-  const cards = await page.evaluate(readCards);
+  const cards = (await eachWidget(page, (_widget, on) => on.evaluate(readCards))).flat();
   expect(cards.length).toBeGreaterThan(0);
   for (const c of cards) {
     expect(c.mat, c.module).toBe("look-f3nn3x-anime");

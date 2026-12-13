@@ -19,5 +19,5 @@ export default defineWidget({
     reads: ["libre."],
   },
   // Migrations and sample stay central (the default): settings-migrate.ts has its v7 device key `disk`; the sample is
-  // src/widgets/__fixtures__/snapshot.json, with no widget-qa demo settings.
+  // src/widgets/__fixtures__/snapshot.json, with no Widget QA demo settings.
 });

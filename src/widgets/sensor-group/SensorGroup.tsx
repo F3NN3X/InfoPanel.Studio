@@ -97,7 +97,7 @@ function Listed(p: SensorGroupProps) {
           );
         }
         return (
-          <ul className="flex h-full flex-col justify-center gap-2.5 overflow-hidden">
+          <ul data-part="list" className="flex h-full flex-col justify-center gap-2.5 overflow-hidden">
             {items.slice(0, useFitRows(h, p.bars !== false ? 28 : 20, 10)).map((x) => (
               <li key={x.key} className="flex flex-col gap-1">
                 <div className="flex items-baseline gap-2 text-xs">

@@ -5,7 +5,8 @@ import { ON_ART } from "@/looks/contract";
 import { labelStyle } from "@/components/widget-style";
 import { MotionText } from "@/looks/motion-render";
 import { clamp, fmt } from "./data";
-import { fitRows, tileHero } from "./layout";
+import { fitRows, lowStrip, tileHero } from "./layout";
+import { PriorityRow } from "./PriorityRow";
 import { mix } from "./tokens";
 import { useSkin, TONES, numGlowStyle } from "./theme";
 import { Icon, Bar, Ring, Spark, Img, Unit, RING_TEXT, isWordUnit, EmptyBox } from "./primitives";
@@ -19,6 +20,16 @@ const isNoValue = (v: unknown): boolean => v == null || v === "" || v === "–" 
 /** A text value with no spaces (an IP address) cannot wrap: shrink it to the width instead of cutting it off. */
 const tokenFit = (v: unknown, avail: number, base: number): CSSProperties | undefined =>
   typeof v === "string" && v.length > 0 && !/\s/.test(v) ? { fontSize: Math.max(11, Math.min(base, avail / (v.length * 0.6))) } : undefined;
+/** A spilled stack (CompactView): two columns in which every line spans both but the word unit (`data-spill-unit`) and the value before
+ * it, side by side; the value's column may shrink below its figure, so `FitNum` can still fit a wide face. */
+const SPILL = "grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] items-baseline gap-x-1.5 [&>*]:col-span-2 [&>:has(+[data-spill-unit])]:col-span-1 [&>[data-spill-unit]]:col-span-1";
+
+/**
+ * What CompactView measures its stack again on: the shape and size, whether it has a word unit and a sub line, and the length of the
+ * figure as drawn (its font size and a text value's line count follow it). A reading of the same length keeps the key.
+ */
+export const compactFitKey = (shape: Shape, w: number, h: number, unit: boolean, sub: boolean, textLen: number): string =>
+  `${shape}|${w}x${h}|${unit ? "unit" : ""}|${sub ? "sub" : ""}|${Math.round(textLen * 10) / 10}`;
 const NO_VALUE: CSSProperties = { color: "var(--w-faint)", fontWeight: 400, textShadow: "none", WebkitTextStroke: "0" };
 
 /**
@@ -41,7 +52,7 @@ export function FitNum({ style, ...rest }: ComponentProps<"span">) {
     }
     if (el.scrollWidth > el.clientWidth + 0.5) {
       const cur = Number.parseFloat(getComputedStyle(el).fontSize);
-      const next = Math.max(9, Math.floor(((cur * el.clientWidth) / el.scrollWidth) * 10) / 10);
+      const next = Math.max(10, Math.floor(((cur * el.clientWidth) / el.scrollWidth) * 10) / 10);
       if (next < cur) {
         seen.current = now;
         setPx(next);
@@ -135,13 +146,32 @@ export function CompactView({ c, shape, w, h, icon }: { c: Compact; shape: Shape
   // a Look's readout scale (`readout-*`) draws the value larger than it is fitted here, then fits it to the card itself
   const readout = none ? undefined : sk.readout;
   const fit = (base: number, avail: number) => ({ fontSize: Math.round(Math.max(13, Math.min(base, avail / (Math.max(2.5, textLen) * 0.62 * (sk.numWide ?? 1))))) });
-  const value = (cls: string, base?: number, avail = 0) => (
-    <FitNum data-part="num" {...c.ip} {...stateAttr(sk, c.t)} className={`${cls} ${c.blur ? "blur-xs hover:blur-0" : ""} block max-w-full overflow-x-clip whitespace-nowrap font-semibold leading-none tracking-tight tabular-nums`} style={{ ...(base ? fit(base, avail) : null), fontFamily: sk.num, fontWeight: sk.numWeight, ...(sk.numGlow || sk.numFill || sk.numChroma ? { ...(sk.numChroma && !sk.numGlow && !sk.numFill ? null : NUM_TINT), ...numGlowStyle(sk) } : null), ...(c.t && c.t !== "ok" ? { color: TONES[c.t] } : null), ...(none ? NO_VALUE : null) }}>
+  // `still`: a plain span, not the self-measuring FitNum (a priority row draws its items twice, and a measuring one would answer the other copy)
+  const value = (cls: string, base?: number, avail = 0, still = false) => {
+    const Figure = still ? "span" : FitNum;
+    return (
+    <Figure data-part="num" {...c.ip} {...stateAttr(sk, c.t)} className={`${cls} ${c.blur ? "blur-xs hover:blur-0" : ""} block max-w-full overflow-x-clip text-ellipsis whitespace-nowrap font-semibold leading-none tracking-tight tabular-nums`} style={{ ...(base ? fit(base, avail) : null), fontFamily: sk.num, fontWeight: sk.numWeight, ...(sk.numGlow || sk.numFill || sk.numChroma ? { ...(sk.numChroma && !sk.numGlow && !sk.numFill ? null : NUM_TINT), ...numGlowStyle(sk) } : null), ...(c.t && c.t !== "ok" ? { color: TONES[c.t] } : null), ...(none ? NO_VALUE : null) }}>
       {readout ? <Readout spec={readout} value={val ?? "–"} unit={inlineUnit && <Unit>{inlineUnit}</Unit>} /> : <MotionText part="num">{val ?? "–"}</MotionText>}
       {!readout && inlineUnit && !none && <Unit>{inlineUnit}</Unit>}
-    </FitNum>
-  );
-  const caption = word && !none && <span className="truncate text-micro text-[color:var(--w-muted)]">{c.unit}</span>;
+    </Figure>
+    );
+  };
+  const hasUnit = !!word && !none;
+  // A wide card whose stack runs past it (a 2-row zone: the label, the value, the unit's own line and the sub line) sets the word unit
+  // beside the value. Measured, so a card that fits keeps its stack, and so does a narrow one (it has no room beside the value). Measured
+  // again when what the stack's height follows changes: the size, a unit or a sub line, and the figure's length (`value` sizes the
+  // figure from it, and a longer text value can take a second line), not on a reading of the same length (63 to 64). The flip changes
+  // only classes and one attribute (`SPILL`), so no element moves or remounts.
+  const stack = useRef<HTMLDivElement>(null);
+  const fitKey = compactFitKey(shape, w, h, hasUnit, !!c.sub, textLen);
+  const [spilled, setSpilled] = useState<string>();
+  useLayoutEffect(() => {
+    const el = stack.current;
+    if (!el || !hasUnit || w < h * 1.6 || spilled === fitKey) return;
+    if (el.scrollHeight > el.clientHeight + 0.5) setSpilled(fitKey);
+  }, [fitKey]);
+  const spill = hasUnit && spilled === fitKey;
+  const caption = hasUnit && <span data-spill-unit={spill ? "" : undefined} className="truncate text-micro text-[color:var(--w-muted)]">{c.unit}</span>;
   // a 1x1 whose label would be cut ("ACHIEVEM…") shows the icon alone, faint, and keeps the label as its title
   const iconOnly = shape === "tile" && w < 140 && typeof c.label === "string" && c.label.length * 7.6 > w - 46;
   // a narrow card sets a caption it would cut tighter, and drops the icon when the text still would not fit beside it
@@ -153,7 +183,7 @@ export function CompactView({ c, shape, w, h, icon }: { c: Compact; shape: Shape
   ) : (
     <div className={`flex min-w-0 items-center gap-1.5 text-micro font-medium uppercase ${narrow ? "tracking-[0.04em]" : "tracking-[0.08em]"} text-[color:var(--w-muted)]`} style={labelStyle()}>
       {!bareLabel && <Icon name={c.icon ?? icon} className="text-lead text-[color:var(--w-accent)]" />}
-      <span data-part="label" className="truncate"><MotionText part="label">{c.label}</MotionText></span>
+      <span data-part="label" className="truncate" title={lowStrip(h) && typeof c.label === "string" ? c.label : undefined}><MotionText part="label">{c.label}</MotionText></span>
     </div>
   ));
   const textVal = kind === "text";
@@ -179,14 +209,38 @@ export function CompactView({ c, shape, w, h, icon }: { c: Compact; shape: Shape
     );
   if (shape === "strip")
     return (
-      <div className="flex h-full min-w-0 items-center gap-4">
+      <div ref={stack} className="flex h-full min-w-0 items-center gap-4">
         {c.img ? <Img src={c.img} icon={c.icon ?? icon} className="aspect-square h-full max-h-20 shrink-0 rounded-lg" /> : null}
-        <div className={`flex min-w-0 flex-col gap-1.5 ${textVal || c.img ? "flex-1" : "shrink-0"}`}>
-          {label}
-          {textVal ? value("truncate text-base") : value("", h < 130 ? 24 : 30, w * 0.38)}
-          {caption}
-          {c.sub && <span className="truncate text-micro text-[color:var(--w-faint)]">{c.sub}</span>}
-        </div>
+        {lowStrip(h) ? (
+          // one short row: the label beside the value, and no sub line (it has no room under them)
+          <div className={`flex min-w-0 items-center gap-3 ${textVal || c.img ? "flex-1" : ""}`}>
+            {textVal ? (
+              // a text value (a track, a title) is what the row is for: it stays and truncates; the label and the bar go first when it has no room beside them
+              <PriorityRow
+                className="min-w-0 flex-1"
+                gap={12}
+                items={[
+                  { key: "label", label: typeof c.label === "string" ? c.label : "label", priority: 1, node: label },
+                  { key: "value", label: String(val ?? ""), priority: 3, alert: true, node: <div className="min-w-0">{value("truncate text-base", undefined, 0, true)}</div> },
+                  ...(!c.viz && Number.isFinite(c.pct) ? [{ key: "bar", label: `${c.pct}%`, priority: 0, node: <Bar value={c.pct!} className="h-1 w-12 shrink-0" /> }] : []),
+                ]}
+              />
+            ) : (
+              <>
+                {label}
+                <div className="shrink-0">{value("", 22, w * 0.3)}</div>
+              </>
+            )}
+            {caption}
+          </div>
+        ) : (
+          <div className={`${spill ? `${SPILL} min-w-0 gap-y-1.5` : "flex min-w-0 flex-col gap-1.5"} ${textVal || c.img ? "flex-1" : "shrink-0"}`}>
+            {label}
+            {textVal ? value("truncate text-base") : value("", h < 130 ? 24 : 30, w * 0.38)}
+            {caption}
+            {c.sub && <span className="truncate text-micro text-[color:var(--w-faint)]">{c.sub}</span>}
+          </div>
+        )}
         {kind === "spark" && <Spark values={c.hist} min={c.min} max={c.max} color={c.color} className="h-[70%] min-w-0 flex-1" />}
         {kind === "bar" && (
           <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -194,7 +248,7 @@ export function CompactView({ c, shape, w, h, icon }: { c: Compact; shape: Shape
           </div>
         )}
         {kind === "ring" && <Ring value={c.pct!} t={c.t} color={c.color} className="h-[78%] shrink-0" />}
-        {c.viz ? <div className="min-w-0 flex-1">{c.viz("h-[56%] max-h-14")}</div> : textVal && Number.isFinite(c.pct) && <Bar value={c.pct!} className="h-1 w-1/4 shrink-0" />}
+        {c.viz ? <div className="min-w-0 flex-1">{c.viz("h-[56%] max-h-14")}</div> : textVal && !lowStrip(h) && Number.isFinite(c.pct) && <Bar value={c.pct!} className="h-1 w-1/4 shrink-0" />}
       </div>
     );
   if (shape === "column")
@@ -220,7 +274,7 @@ export function CompactView({ c, shape, w, h, icon }: { c: Compact; shape: Shape
   // a 2x2 centres a hero of about a quarter of the height between the label and the graph, not at the bottom edge
   const hero = tileHero(w, h);
   return (
-    <div className="flex h-full min-w-0 flex-col">
+    <div ref={stack} className="flex h-full min-w-0 flex-col">
       {label}
       {kind === "ring" ? (
         // a size container: the ring takes the smaller side, so a tall box (Summary card: Always) cannot push it past the width
@@ -236,7 +290,7 @@ export function CompactView({ c, shape, w, h, icon }: { c: Compact; shape: Shape
         </div>
       ) : (
         <>
-          <div className={`${hero ? "my-auto" : "mt-auto"} flex flex-col gap-1`}>
+          <div className={`${hero ? "my-auto" : "mt-auto"} ${spill ? `${SPILL} gap-y-1` : "flex flex-col gap-1"}`}>
             {textVal ? <span {...c.ip} className={`${tiny ? "text-body" : "text-sm"} ${c.blur ? "blur-xs hover:blur-0" : ""} line-clamp-2 font-semibold leading-tight`}>{val}</span> : (hero && c.lead ? <div className="flex min-w-0 items-center gap-3">{c.lead}{value("", Math.round(h * 0.26), w - 26 - 52)}</div> : value("", tiny ? 22 : hero ? Math.round(h * 0.26) : w < 160 || h < 160 ? 24 : 34, w - 26))}
             {caption}
             {c.sub && !(tiny && (kind === "spark" || kind === "bar" || textVal)) && <span className="truncate text-micro text-[color:var(--w-faint)]">{c.sub}</span>}
@@ -423,6 +477,8 @@ export interface SkinHeaderProps {
   bg?: string;
   /** The card's width, px: a narrow one (`NARROW_CARD`) sets its caption tighter. */
   w?: number;
+  /** A low strip (`lowStrip`): a box-legend or tui title has no line to sit on, so it is kept for the card's accessible name only. */
+  low?: boolean;
 }
 /** Whether the tui header's right slot fits on the box edge beside the title; it is dropped when it does not. */
 function useTuiRightFits(on: boolean) {
@@ -453,7 +509,7 @@ function useTuiRightFits(on: boolean) {
 /** The most space under a section header the look's gap may add. */
 export const HEADER_GAP_MAX = 12;
 
-export function SkinHeader({ kind, title: text, icon, right, bleed, bg = "var(--w-card)", w }: SkinHeaderProps) {
+export function SkinHeader({ kind, title: text, icon, right, bleed, bg = "var(--w-card)", w, low }: SkinHeaderProps) {
   const sk = useSkin();
   // The title decodes when it arrives on a pack with motion (`MotionText`; the plain text otherwise); its length and fit read the text itself.
   const title = <MotionText part="label">{text}</MotionText>;
@@ -464,6 +520,7 @@ export function SkinHeader({ kind, title: text, icon, right, bleed, bg = "var(--
   // own rows are counted without it); its label case applies to every header.
   const st = (def: "uppercase" | "none"): CSSProperties => ({ ...labelStyle(def), ...(sk.gap !== undefined ? { marginBottom: Math.min(sk.gap, HEADER_GAP_MAX) } : null) });
   const r = right && <span className="ml-auto flex shrink-0 items-center gap-1.5 normal-case tracking-normal">{right}</span>;
+  if (kind === "tui" && low) return <header data-part="header" className="sr-only">{text}</header>;
   if (kind === "tui")
     return (
       <>
@@ -548,6 +605,7 @@ export function SkinHeader({ kind, title: text, icon, right, bleed, bg = "var(--
       </header>
     );
   // The title in the card's top border, like a fieldset legend (a Look's `box-legend`; the tui header's padding and patches are not used). The header stays in flow at its normal height and the legend is lifted by the card's padding (`--wp-pad`, screen px) onto the frame's line 6 px in, so the body does not move; the header sits in the zoomed content, so the lift is divided by the zoom (`--wp-zoom`).
+  if (kind === "box-legend" && low) return <header data-part="header" className="sr-only">{text}</header>;
   if (kind === "box-legend")
     return (
       <header data-part="header" {...slab} className={`${base} mb-2 gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em]`} style={st("uppercase")}>

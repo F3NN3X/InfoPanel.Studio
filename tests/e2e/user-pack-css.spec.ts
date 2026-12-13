@@ -170,10 +170,11 @@ test("CSS put straight into the folder is not a pack, and a pack beside it is un
 });
 
 test("the render check's page opens for its frame alone: a page that asks for it gets what Widget QA gives with debug off", async ({ page, scratch }) => {
-  for (const url of ["/?widget-qa&pack-check=1", "/?widget-qa", "/widget-qa?pack-check=1"]) {
+  // the old page's addresses redirect to ?qa on the client, so the server gives them the same gate (ips-server `is_qa`)
+  for (const url of ["/?pack-check=1", "/?qa&pack-check=1", "/?qa", "/?widget-qa&pack-check=1", "/?widget-qa", "/widget-qa?pack-check=1"]) {
     const res = await page.goto(`${scratch.base}${url}`);
     expect(res?.status(), url).toBe(404);
     await expect(page.locator("body")).toContainText("Turn on debug mode");
-    expect(await page.evaluate(() => typeof window.__qaMountAll)).toBe("undefined");
+    expect(await page.evaluate(() => typeof window.__qa2)).toBe("undefined");
   }
 });

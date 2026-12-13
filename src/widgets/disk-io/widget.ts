@@ -23,5 +23,5 @@ export default defineWidget({
     toProps: (s: ModuleSettings): Partial<DiskIOProps> => ({ ...pass<Partial<DiskIOProps>>("readColor", "writeColor")(s), disk: deviceOf(s, "disk"), showHistory: boolOf(s.showHistory) }),
   },
   // Migrations and sample stay central (the default): settings-migrate.ts has its v7 device key `disk` and the v8 colour
-  // roles; the sample is src/widgets/__fixtures__/snapshot.json, with no widget-qa demo settings.
+  // roles; the sample is src/widgets/__fixtures__/snapshot.json, with no Widget QA demo settings.
 });

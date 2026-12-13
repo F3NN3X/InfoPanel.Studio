@@ -18,5 +18,5 @@ export default defineWidget({
     toProps: (s: ModuleSettings): Partial<ProcessListProps> => ({ sort: oneOf(s.sort, ["cpu", "utility", "memory"]), rows: numberOf(s.rows) || undefined }),
   },
   // Migrations and sample stay central (the default): no migration steps of its own today; the sample is
-  // src/widgets/__fixtures__/snapshot.json, with no widget-qa demo settings.
+  // src/widgets/__fixtures__/snapshot.json, with no Widget QA demo settings.
 });

@@ -2,13 +2,14 @@ import { lazy, Suspense, useRef, useState, type ReactElement, type ReactNode } f
 import { Menu } from "@/components/ui/menu";
 import { PopoverParts } from "@/components/ui/popover";
 import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
-import { Bell, Blocks, ChevronRight, CircleHelp, Images, Keyboard, LayoutGrid, Palette, PanelLeft, Pencil, Radio, Search, Settings, Store, type LucideIcon } from "lucide-react";
+import { Bell, Blocks, ChevronRight, CircleHelp, Images, Keyboard, LayoutGrid, Palette, PanelLeft, Pencil, Radio, ScanSearch, Search, Settings, Store, type LucideIcon } from "lucide-react";
 import { CONTROL_MOTION, FOCUS_RING } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { StatusDot } from "@/components/ui/status-chip";
 import type { DashboardConfig } from "@/lib/layout";
-import { isTauri } from "@/lib/desktop";
+import { isTauri, openQa } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
+import { useQaServed } from "../qa-served";
 import { StudioLogo } from "../studio-logo";
 import type { NavTarget, RailItem } from "../studio-nav";
 import { useStorageKey, useStoredFlag } from "../use-stored-flag";
@@ -237,7 +238,7 @@ function StatusCard({ rail, status, live, config, onAddress, onNavigate, liveOpe
 
 /**
  * The app sidebar on every page but a phone's (232 px, a 60 px rail when collapsed): the Frame mark, the views, then
- * Settings, Help and shortcuts, what needs attention and the status card (Live and the Data API). Collapse is the
+ * Widget QA (its own window, in debug mode), Settings, Help and shortcuts, what needs attention and the status card (Live and the Data API). Collapse is the
  * user's choice, kept across every page; until it is made, Edit opens on the rail and the other pages open expanded. Below 960 px it stays a rail. A lazy chunk, so the studio's entry does not carry it.
  */
 export default function StudioSidebar(props: StudioSidebarProps) {
@@ -255,6 +256,7 @@ export default function StudioSidebar(props: StudioSidebarProps) {
   const narrow = windowWidth < RAIL_MAX;
   const rail = narrow || collapsed;
   const drag = isTauri();
+  const qaServed = useQaServed();
   const toggle = () => {
     setStored(!collapsed);
     setChosen(true);
@@ -281,6 +283,7 @@ export default function StudioSidebar(props: StudioSidebarProps) {
           ))}
         </nav>
         <div className="mt-auto flex flex-col gap-0.5">
+          {qaServed && <NavRow label="Widget QA" icon={ScanSearch} rail={rail} title={rail ? undefined : "How every widget draws on a screen, and what overflows or is off-theme (opens a new window; debug mode)"} onClick={() => openQa()} />}
           <NavRow label="Settings" icon={Settings} rail={rail} title={status.server.kind === "browser" ? "App settings live in the desktop app" : undefined} onClick={() => onSelect("settings")} />
           <HelpMenu rail={rail} onHelp={onHelp} onShortcuts={onShortcuts} onPalette={onPalette} onSettings={() => onSelect("settings")} />
           <AttentionRows status={status} rail={rail} onNavigate={onNavigate} />

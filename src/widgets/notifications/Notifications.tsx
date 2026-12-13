@@ -89,7 +89,7 @@ function NotificationsList(p: NotificationsProps) {
         const counts = room && showHistory ? [...lines.reduce((m, l) => m.set(l.type, (m.get(l.type) ?? 0) + 1), new Map<string, number>())] : [];
         const text = size === "lg" ? "text-sm" : "text-xs";
         return (
-          <div className="flex h-full min-h-0 flex-col">
+          <div data-part="body" className="flex h-full min-h-0 flex-col">
             {/* with the history shown, its first line is the latest notification: the headline is the summary instead of a copy of it */}
             {showHistory ? (
               <div title={summary} className={`truncate font-medium ${size === "lg" ? "text-base" : "text-sm"}`} style={{ color: typeColor(worst === "crit" ? "Error" : worst === "warn" ? "Warning" : "") ?? "var(--w-fg)" }}>{summary}</div>

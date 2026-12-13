@@ -43,6 +43,7 @@ import { placeForAdd, placesFreely } from "@/lib/page-model/gesture";
 import type { StoredItem } from "@/lib/infopanel/import/stored";
 import { withScreenPerformance } from "./screens-model";
 import { StatusBar } from "./status-bar";
+import { QaServedContext, useQaProbe } from "./qa-served";
 import { useStatusBar } from "./use-status-bar";
 import { StudioInspector } from "./studio-inspector";
 import { StudioShell } from "./studio-shell";
@@ -892,6 +893,7 @@ function StudioViewBody({
   );
 
   const statusBar = useStatusBar(control, offline ? "offline" : pushPending ? "unsaved" : "saved");
+  const qaServed = useQaProbe(statusBar.server);
 
   const canvasEl = showSources ? (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background/40">
@@ -1380,6 +1382,7 @@ function StudioViewBody({
   );
 
   return (
+    <QaServedContext value={qaServed}>
     <div className="studio-root flex h-screen flex-col overflow-hidden bg-ui-app font-ui text-ui-1">
       {/* Past the sidebar and top bar (13 Tab stops) to the page itself; a button, so the studio keeps its URL. */}
       <button
@@ -1614,5 +1617,6 @@ function StudioViewBody({
         toast={toast}
       />
     </div>
+    </QaServedContext>
   );
 }

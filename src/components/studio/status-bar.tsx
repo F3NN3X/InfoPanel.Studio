@@ -3,9 +3,9 @@ import type { Phase } from "@/settings/types";
 import type { NavTarget } from "./studio-nav";
 import type { ApiLink } from "./use-data-api-grace";
 
-/** The server as the status bar knows it: the desktop shell's (port, LAN, phase) or the page's own host. */
+/** The server as the status bar knows it: the desktop shell's (port, LAN, phase, debug mode as it runs) or the page's own host. */
 export type StatusServer =
-  | { kind: "desktop"; port: number; lan?: boolean; phase?: Phase }
+  | { kind: "desktop"; port: number; lan?: boolean; phase?: Phase; debug?: boolean }
   | { kind: "browser"; host: string };
 
 export type SaveState = "unsaved" | "saved" | "offline";

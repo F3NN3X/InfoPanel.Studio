@@ -583,8 +583,9 @@ export function measurePack({ look, alphaMax, minOpacity, maskImages = {} }: Mea
     cards.forEach((card, c) => {
       const track = rgba(tracks.get(card) as string);
       // the frame the card is in (a widget and its span) and, below, the text in it: a problem cancels only against the same text in the twin, not the same words elsewhere
-      const fig = card.closest("figure[data-qa-module]");
-      const place = fig ? `${fig.getAttribute("data-qa-module")}@${fig.getAttribute("data-qa-span")}` : `card ${c}`;
+      // a frame of Widget QA (`?qa`: its key is the place) or of the render check's page
+      const fig = card.closest("figure[data-qa2-frame], figure[data-qa-module]");
+      const place = fig ? (fig.getAttribute("data-qa2-frame") ?? `${fig.getAttribute("data-qa-module")}@${fig.getAttribute("data-qa-span")}`) : `card ${c}`;
       faded.clear();
       shapes(card, c, place);
       // every element's border widths, against the twin's: a style on a `medium` border gives it 3 px, which moves what it holds
@@ -713,7 +714,7 @@ export function measurePack({ look, alphaMax, minOpacity, maskImages = {} }: Mea
 
     // each Widget QA frame's gauges by place: lit means a mark that is not the card's track
     const gauges: GaugeInk[] = [];
-    [...document.querySelectorAll("figure[data-qa-module]")].forEach((fig, i) => {
+    [...document.querySelectorAll("figure[data-qa2-frame], figure[data-qa-module]")].forEach((fig, i) => {
       const card = fig.querySelector("[data-wp-tier]");
       if (!card) return;
       fig.querySelectorAll('[data-part="ring"], [data-part="bar"], [data-part="meter"]').forEach((gauge, n) => {
@@ -724,7 +725,7 @@ export function measurePack({ look, alphaMax, minOpacity, maskImages = {} }: Mea
           if (ring) return cs.stroke !== "none" && rgba(cs.stroke)[3] > 0 && Number(cs.strokeOpacity) > 0.1;
           return (rgba(cs.backgroundColor)[3] > 0 && cs.backgroundColor !== tracks.get(card)) || cs.backgroundImage !== "none";
         });
-        gauges.push({ key: `${i}:${fig.getAttribute("data-qa-module")}#${n}`, lit: ink.length > 0 });
+        gauges.push({ key: `${i}:${fig.getAttribute("data-qa-module") ?? fig.getAttribute("data-qa2-frame")?.split("@")[0]}#${n}`, lit: ink.length > 0 });
       });
     });
 

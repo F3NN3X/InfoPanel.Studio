@@ -37,7 +37,7 @@ export default function PlaytimeShare(p: PlaytimeShareProps) {
           slim = h > 0 && h < 110;
         const rowsN = slim || (w > 0 && w < 150) ? 0 : Math.max(0, Math.floor((h - 99 - (footer ? 28 : 0) + 6) / 28));
         return (
-          <div className={`flex h-full min-w-0 flex-col ${slim ? "justify-center gap-2" : "gap-3"}`}>
+          <div data-part="body" className={`flex h-full min-w-0 flex-col ${slim ? "justify-center gap-2" : "gap-3"}`}>
             {slim ? (
               <span className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap text-xs text-[color:var(--w-muted)]">
                 <Num ip={tag(lib("recent-playtime"), { decimals: 1, unit: "" })} className="text-xl font-semibold leading-none text-[color:var(--w-fg)]">{fmt(num(libOf("recent-playtime")), 1)}</Num>h

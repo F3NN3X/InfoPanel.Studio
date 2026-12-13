@@ -276,7 +276,7 @@ export default function NowPlaying(p: NowPlayingProps) {
             </div>
           );
         return (
-          <div className="flex h-full items-center gap-3">
+          <div data-part="body" className="flex h-full items-center gap-3">
             {art && <Img src={cover} icon="album" className="aspect-square shrink-0 rounded-lg" style={{ height: artPx(size, w, h) }} />}
             <div className="flex min-w-0 flex-1 flex-col gap-2.5">
               {text(size === "md" ? "text-lg" : "text-sm")}
