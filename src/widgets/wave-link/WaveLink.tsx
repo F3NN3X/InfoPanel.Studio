@@ -410,6 +410,7 @@ export default function WaveLink(p: WaveLinkProps) {
   return (
     <Widget
       {...shell(p)}
+      namesItself
       title={p.title ?? "Wave Link"}
       icon="mic"
       design={DESIGN}

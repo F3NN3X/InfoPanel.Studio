@@ -5,7 +5,7 @@ import { useTick } from "@/hooks/use-tick";
 import { islandIdleWidth } from "@/components/island/island-model";
 import { chromeOf } from "@/modules/standard-settings";
 import type { ModuleSettings } from "@/modules/types";
-import { Widget, shell, stacksIn, usePane, type RateUnit, type ShellProps, type WeatherIconProps } from "../kit";
+import { Widget, shell, lowStrip, stacksIn, usePane, type RateUnit, type ShellProps, type WeatherIconProps } from "../kit";
 import { Bar, barPad, isPreset, type StatusBarView } from "./Bar";
 import { StackView, stackTiles } from "./Stack";
 import { cardWidth } from "./card-model";
@@ -93,7 +93,8 @@ export default function StatusBar(p: StatusBarProps) {
 
   return (
     <Widget {...shell(p)} title={p.title ?? "Status Bar"} icon="panel_top" showHeader={false} bleed compactView="off" design={null} style={{ ...p.style, ...style }} studio={{ label: "Status Bar", value: "" }}>
-      {({ w, h }) => {
+      {({ w, h, outerH }) => {
+        const low = lowStrip(outerH);
         // not a strip (a square-ish zone): the items stack as labelled tiles
         // (a bar of cards only has no tiles to stack: it stays a bar)
         const tiles = stacksIn(w, h) ? stackTiles(keys, readings) : [];
@@ -104,7 +105,7 @@ export default function StatusBar(p: StatusBarProps) {
         // an item's width: its icon, its text at ~0.58em a character and the spacing (and divider) after it
         const cost = (k: ItemKey, fs: number, u: number) => {
           const r = readings[k]!;
-          if (r.card) return cardWidth(r.card, u) + spacing * (separators ? 2 : 1) + (separators ? 1 : 0);
+          if (r.card) return cardWidth(r.card, u, low) + spacing * (separators ? 2 : 1) + (separators ? 1 : 0);
           const shown = shownOf(r, display);
           const chars = Math.min(shown.value?.length ?? 0, k === "media" ? MEDIA_MAX_CHARS : Infinity);
           return (shown.icon ? fs * 1.6 : 0) + chars * fs * CHAR_EM + spacing * (separators ? 2 : 1) + (separators ? 1 : 0);
@@ -132,7 +133,7 @@ export default function StatusBar(p: StatusBarProps) {
               : isPreset(view)
                 ? fitByRank(have, room, costAt, rankOf)
                 : fitSlots(have, room, costAt);
-        const bar = <Bar view={view} u={u} slots={fit} readings={readings} display={display} separators={separators} spacing={spacing} fs={fs} gap={gap} barRef={barRef} icons={{ set: p.iconSet, style: p.iconStyle, animated: p.iconAnimated }} />;
+        const bar = <Bar view={view} u={u} slots={fit} readings={readings} display={display} separators={separators} spacing={spacing} fs={fs} gap={gap} low={low} barRef={barRef} icons={{ set: p.iconSet, style: p.iconStyle, animated: p.iconAnimated }} />;
         return capsule ? <Capsule height={Math.min(bh, Math.round(Math.max(u + 8, fs * 2.2)))}>{bar}</Capsule> : bar;
       }}
     </Widget>

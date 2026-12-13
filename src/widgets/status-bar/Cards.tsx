@@ -1,6 +1,6 @@
 import { Fragment, type CSSProperties } from "react";
 import { Num, Ring, RingStack, TONES, hue, fmt, seriesColour, useSkin, type SkinContext } from "../kit";
-import { lineSize, rowCount, rowPx, sizeOf, type Accent, type Card, type CardRow } from "./card-model";
+import { lineSize, rowCount, rowPx, sizeOf, TEXT_MIN, type Accent, type Card, type CardRow } from "./card-model";
 
 /** The three accents follow the theme's: the first is the accent itself, the others turn its hue, or are the Look's series 2 and 3 where it sets them. */
 const ACCENT: Record<Accent, string> = { 1: TONES.ok, 2: hue(55), 3: hue(-70) };
@@ -13,11 +13,12 @@ const caption = (color: string, px: number): CSSProperties => ({ color, fontSize
 const quiet = (px: number): CSSProperties => ({ color: "var(--w-muted)", fontSize: px, lineHeight: 1.1 });
 
 /** The label with the temperature big under it, and optionally a small line. */
-function Lines({ label, accent, temp, small, end, u }: { label: string; accent: Accent; temp?: string; small?: string; end: boolean; u: number }) {
+function Lines({ label, accent, temp, small, end, u, low }: { label: string; accent: Accent; temp?: string; small?: string; end: boolean; u: number; low: boolean }) {
   const z = sizeOf(u);
   const sk = useSkin();
   return (
-    <div className="flex min-w-0 flex-col justify-center whitespace-nowrap" style={{ textAlign: end ? "right" : "left" }}>
+    // one short grid row: the label, the temperature and the small line side by side, not over each other
+    <div className={`flex min-w-0 whitespace-nowrap ${low ? "items-baseline" : "flex-col justify-center"}`} style={{ textAlign: end ? "right" : "left", ...(low ? { gap: z.gap } : null) }}>
       <span style={caption(accentOf(sk, accent), z.cap)}>{label}</span>
       {temp && <Num style={{ fontSize: z.big, lineHeight: 1.05 }}>{temp}</Num>}
       {small && <span style={quiet(z.small)}>{small}</span>}
@@ -52,7 +53,7 @@ function Rows({ rows, color, u }: { rows: CardRow[]; color: string; u: number })
 }
 
 /** One drawn item of the bar. `end` puts the ring at the slot's outer right end, with the text to its left. */
-export function CardView({ card, u, end }: { card: Card; u: number; end: boolean }) {
+export function CardView({ card, u, end, low = false }: { card: Card; u: number; end: boolean; low?: boolean }) {
   const z = sizeOf(u);
   const color = accentOf(useSkin(), card.accent);
   switch (card.kind) {
@@ -61,10 +62,10 @@ export function CardView({ card, u, end }: { card: Card; u: number; end: boolean
         <div className="flex min-w-0 items-center" style={{ gap: z.gap, flexDirection: end ? "row-reverse" : "row" }}>
           <div className="shrink-0" style={{ width: z.ring, height: z.ring }}>
             <Ring value={card.load} color={color} className="h-full w-full" ipKey={card.loadKey}>
-              <Num style={{ fontSize: z.ring * 0.3 }}>{fmt(card.load, 0)}</Num>
+              <Num style={{ fontSize: Math.max(TEXT_MIN, z.ring * 0.3) }}>{fmt(card.load, 0)}</Num>
             </Ring>
           </div>
-          <Lines label={card.label} accent={card.accent} temp={card.temp} small={card.power} end={end} u={u} />
+          <Lines label={card.label} accent={card.accent} temp={card.temp} small={card.power} end={end} u={u} low={low} />
         </div>
       );
     case "dual": {
@@ -74,10 +75,10 @@ export function CardView({ card, u, end }: { card: Card; u: number; end: boolean
           <div className="flex min-w-0 shrink-0 items-center" style={{ gap: z.gap }}>
             <div className="shrink-0" style={{ width: z.ring, height: z.ring }}>
               <RingStack rings={[{ v: card.load, color, ipKey: card.loadKey }, { v: card.heat, color: heatOf(card.heat) }]} className="h-full w-full">
-                <Num style={{ fontSize: z.ring * 0.26 }}>{fmt(card.load, 0)}</Num>
+                <Num style={{ fontSize: Math.max(TEXT_MIN, z.ring * 0.26) }}>{fmt(card.load, 0)}</Num>
               </RingStack>
             </div>
-            <Lines label={card.label} accent={card.accent} temp={card.temp} end={false} u={u} />
+            <Lines label={card.label} accent={card.accent} temp={card.temp} end={false} u={u} low={low} />
           </div>
           {rows.length > 0 && <Rows rows={rows} color={color} u={u} />}
         </div>
@@ -85,7 +86,7 @@ export function CardView({ card, u, end }: { card: Card; u: number; end: boolean
     }
     case "stat": {
       const one = (label: string, value: string, c: string, idle = false) => (
-        <div className="flex min-w-0 flex-col items-center whitespace-nowrap" style={{ opacity: idle ? 0.4 : 1 }}>
+        <div className={`flex min-w-0 whitespace-nowrap ${low ? "items-baseline" : "flex-col items-center"}`} style={{ opacity: idle ? 0.4 : 1, ...(low ? { gap: z.gap } : null) }}>
           <span style={caption(c, z.cap)}>{label}</span>
           <Num style={{ fontSize: z.stat, lineHeight: 1.05 }}>{value}</Num>
         </div>

@@ -77,7 +77,7 @@ export default function RadialClockStack(p: RadialClockStackProps) {
   const summary = { label: time, value: pct(dayPct), sub: "of the day", kind: "ring" as const, pct: dayPct * 100 };
 
   return (
-    <Widget {...shell(p)} title={p.title ?? "Rings"} icon="donut_large" showHeader={p.showHeader} compact={(box) => (box.shape === "tile" ? summary : undefined)} studio={summary}>
+    <Widget {...shell(p)} namesItself title={p.title ?? "Rings"} icon="donut_large" showHeader={p.showHeader} compact={(box) => (box.shape === "tile" ? summary : undefined)} studio={summary}>
       {({ w, h, outerH }) => {
         const n = rows.length;
         const step = Math.min(11, 30 / n);

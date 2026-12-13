@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isRoomy, sizeClassOf } from "@/widgets/core/size-class";
+import { isRoomy, legendFits, sizeClassOf } from "@/widgets/core/size-class";
 
 describe("sizeClassOf", () => {
   it("is low-strip under 56 px tall, whatever the width", () => {
@@ -40,5 +40,14 @@ describe("isRoomy", () => {
     expect(isRoomy(360, 340)).toBe(true);
     expect(isRoomy(359, 340)).toBe(false);
     expect(isRoomy(360, 339)).toBe(false);
+  });
+});
+
+describe("legendFits", () => {
+  it("is false for a page rail's 72 px slot and true from 96 px, and before the card is measured", () => {
+    expect(legendFits(72)).toBe(false);
+    expect(legendFits(95)).toBe(false);
+    expect(legendFits(96)).toBe(true);
+    expect(legendFits(0)).toBe(true);
   });
 });
