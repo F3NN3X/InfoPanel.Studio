@@ -317,7 +317,7 @@ function QaPageBody() {
     const was = noteIn(notesStore.get(), c.target.widget, c.target.key);
     return here ? anchorOf(here.el, here.box) : was ? noteExtras(was).anchor : undefined;
   };
-  // a picture of a frame is taken with the page's own marks (the markup layer, the pick outline) off it, drawn first
+  // a picture of a frame is taken with the page's own marks (the frames' pins, outlines and labels, the markup layer, the pick outline) off it, drawn first
   const whileCapturing = async <T,>(take: () => Promise<T>): Promise<T> => {
     flushSync(() => setCapturing(true));
     try {
@@ -613,6 +613,7 @@ function QaPageBody() {
     checked: (f) => checked.has(storeKey(f)),
     selected,
     onSelect: (key) => set({ sel: key }),
+    capturing,
     markup: {
       draft,
       tool,

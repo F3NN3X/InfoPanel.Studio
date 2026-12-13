@@ -48,6 +48,8 @@ export interface StageView {
   onSelect: (key: string) => void;
   /** A note's box drawn on a frame, and drawing one (4.2); unset: none. */
   markup?: MarkupView;
+  /** A picture is being taken: the page's own marks on and around the frames (pins, outlines, labels, handles) are off. */
+  capturing?: boolean;
 }
 
 /** A frame's label: its span and its px on the Panel. */

@@ -143,6 +143,8 @@ was taken:
 - Anywhere else (a browser tab of the app, macOS, Linux) there is no picture, and Claude is told why. The command that writes the
   same frames as PNGs (`report.mjs --shots`) comes with every answer.
 
+A picture has none of the page's own marks on it: the frame's pin, outline and label, the pick outline and the markup layer are off while it is taken.
+
 The two ways differ by a few per cent of pixels on their own, so compare pictures taken the same way.
 
 When Claude proposes a note fixed, the page adds proof: a picture of each frame the note is on, taken as the proposal arrives, and
