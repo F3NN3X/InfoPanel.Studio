@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { ModuleSettings } from "@/modules/types";
 import { clockOf, leftOf, timer, type TimerState } from "@/lib/timer";
 import { useNow } from "../time-hooks";
+import { PriorityRow } from "../core/PriorityRow";
 import { Widget, shell, lowStrip, Num, Bar, Icon, roomy, rowPx, FLUID_BOX, fluidAtMost, fluidOfWidth, fluidRamp, type ShellProps } from "../kit";
 import { meta } from "./meta";
 
@@ -22,6 +23,9 @@ const BTN =
 /** The same chip in a 1x1 box (under `NARROW` px wide): 44 px at least each way, with 2 px gaps, so two sit side by side in 90 px. */
 const BTN_NARROW =
   "flex h-11 max-h-full min-w-11 shrink-0 items-center justify-center gap-1 rounded-full border border-[color:var(--w-track)] px-1.5 text-caption font-semibold tabular-nums hover:bg-[color:var(--w-track)] active:scale-95";
+/** The chip in a one-row strip (a card under 56 px): a touch target the card's height, less its padding, not the 44 px of a taller card. */
+const BTN_LOW =
+  "flex h-7 shrink-0 items-center justify-center gap-1 rounded-full border border-[color:var(--w-track)] px-2 text-caption font-semibold tabular-nums hover:bg-[color:var(--w-track)] active:scale-95";
 const NARROW = 100;
 /** A preset tile at 4x4: a touch target, not a chip. */
 const TILE =
@@ -130,10 +134,24 @@ export default function Timer(p: TimerProps) {
               {chips}
             </div>
           ) : lowStrip(outerH) ? (
-            // one short grid row: the word beside the chips, so the row says what it is where a tui title has no line to sit on
-            <div data-part="body" className="flex h-full items-center justify-center gap-2">
-              <span className="shrink-0 text-micro font-medium uppercase tracking-[0.08em] text-[color:var(--w-muted)]">{p.title ?? "Timer"}</span>
-              {chips}
+            // one short grid row: the word, then the chips that fit (the last one going before the word), so the row says what it is where a tui title has no line to sit on
+            <div data-part="body" className="flex h-full items-center justify-center">
+              <PriorityRow
+                gap={6}
+                items={[
+                  { key: "name", label: p.title ?? "Timer", priority: 1.5, node: <span className="text-micro font-medium uppercase tracking-[0.08em] text-[color:var(--w-muted)]">{p.title ?? "Timer"}</span> },
+                  ...buttons.map((b, i) => ({
+                    key: b.key,
+                    label: b.label,
+                    priority: buttons.length - i,
+                    node: (
+                      <button type="button" aria-label={b.key === "pomo" ? "Start pomodoro" : `Start ${b.key.slice(1)} minute timer`} className={BTN_LOW} onClick={b.run}>
+                        {b.label}
+                      </button>
+                    ),
+                  })),
+                ]}
+              />
             </div>
           ) : (
             <div data-part="body" className="flex h-full flex-col justify-center">{chips}</div>
