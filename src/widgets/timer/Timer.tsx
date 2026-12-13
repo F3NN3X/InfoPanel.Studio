@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { ModuleSettings } from "@/modules/types";
 import { clockOf, leftOf, timer, type TimerState } from "@/lib/timer";
 import { useNow } from "../time-hooks";
-import { Widget, shell, Num, Bar, Icon, roomy, rowPx, FLUID_BOX, fluidAtMost, fluidOfWidth, fluidRamp, type ShellProps } from "../kit";
+import { Widget, shell, lowStrip, Num, Bar, Icon, roomy, rowPx, FLUID_BOX, fluidAtMost, fluidOfWidth, fluidRamp, type ShellProps } from "../kit";
 import { meta } from "./meta";
 
 export { meta };
@@ -75,8 +75,8 @@ export default function Timer(p: TimerProps) {
   const minute = Math.floor(useNow(60_000, !t.active) / 60_000);
   const caption = t.paused ? "Paused" : t.pomodoro ? `${t.label} · round ${t.pomodoro.round + 1}` : t.label || "Timer";
   return (
-    <Widget {...shell(p)} namesItself title={p.title ?? "Timer"} icon="timer" showHeader={p.showHeader}>
-      {({ size, w, h }) => {
+    <Widget {...shell(p)} title={p.title ?? "Timer"} icon="timer" showHeader={p.showHeader} namesItself={() => !t.active}>
+      {({ size, w, h, outerH }) => {
         if (!t.active) {
           const buttons = [...presets.map((m) => ({ key: `m${m}`, label: `${m}m`, run: () => timer.dispatch({ type: "start", minutes: m, label: `${m} min` }) }))];
           if (p.pomodoro) buttons.push({ key: "pomo", label: "Pomodoro", run: () => timer.dispatch({ type: "pomodoro", focusMin: focus, breakMin: brk }) });
@@ -127,6 +127,12 @@ export default function Timer(p: TimerProps) {
               <Num className="leading-none text-[color:var(--w-muted)]" style={{ fontSize: idleHeroPx(heroText, w) }}>
                 {heroText}
               </Num>
+              {chips}
+            </div>
+          ) : lowStrip(outerH) ? (
+            // one short grid row: the word beside the chips, so the row says what it is where a tui title has no line to sit on
+            <div data-part="body" className="flex h-full items-center justify-center gap-2">
+              <span className="shrink-0 text-micro font-medium uppercase tracking-[0.08em] text-[color:var(--w-muted)]">{p.title ?? "Timer"}</span>
               {chips}
             </div>
           ) : (

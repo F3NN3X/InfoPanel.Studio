@@ -2,7 +2,7 @@
 import type { ModuleSettings } from "@/modules/types";
 import { isToday } from "@/lib/weather-days";
 import { appIconName, weatherKind } from "@/lib/weather-icons";
-import { Widget, shell, fmt, RangeBar, WeatherGlyph, type ShellProps, type WeatherIconProps } from "../kit";
+import { Widget, shell, lowStrip, fmt, RangeBar, WeatherGlyph, type ShellProps, type WeatherIconProps } from "../kit";
 import type { Place } from "../recipe/types";
 import { weatherReading, type PluginProvider, type WeatherDay } from "./reading";
 
@@ -69,13 +69,14 @@ export default function Forecast(p: ForecastProps) {
   return (
     <Widget
       {...shell(p)}
+      namesItself
       title={p.title ?? "Forecast"}
       icon="calendar_month"
       right={reading.source === "native" && reading.provider ? <span className="text-micro text-[color:var(--w-faint)]">{reading.provider}</span> : undefined}
       studio={{ label: "Forecast", value: `${fmt(first?.hi ?? NaN, 0)}°`, sub: `${firstLabel} · ${first?.cond ?? ""}`, kind: "value", rows: fc.map((f, i) => ({ n: i === 0 ? firstLabel : f.day, v: `${fmt(f.hi, 0)}° / ${fmt(f.lo, 0)}°` })) }}
       compact={(box) => (box.shape === "tile" && first ? { label: firstLabel, value: `${fmt(first.hi, 0)}°`, sub: `${first.cond} · ${fmt(first.lo, 0)}°`, icon: appIconName(weatherKind("", first.cond)), kind: "value" } : undefined)}
     >
-      {({ w, h }) => {
+      {({ w, h, outerH }) => {
         const tall = h > w * 1.1;
         // under 130px the fixed columns alone (36 + 20 + 32 + gaps) outgrow the row: the range bar goes and the day takes the slack
         const narrow = w < 130;
@@ -93,13 +94,15 @@ export default function Forecast(p: ForecastProps) {
               ))}
             </ul>
           );
-        const n = p.days ?? Math.max(1, Math.min(fc.length, Math.floor(w / 62)));
+        // one short grid row: a day is its name, icon and hi / lo on one line, so a day needs more width
+        const low = lowStrip(outerH);
+        const n = p.days ?? Math.max(1, Math.min(fc.length, Math.floor(w / (low ? 124 : 62))));
         // under 100px tall (a two-row zone of a short-row grid) a day is its name over one line of icon and hi / lo
         if (h < 100)
           return (
             <div className="grid h-full items-center gap-1" style={{ gridTemplateColumns: `repeat(${n}, minmax(0,1fr))` }}>
               {fc.slice(0, n).map((f, i) => (
-                <div key={i} className="flex min-w-0 flex-col items-center gap-0.5" title={tip(f)}>
+                <div key={i} className={low ? "flex min-w-0 items-center justify-center gap-2" : "flex min-w-0 flex-col items-center gap-0.5"} title={tip(f)}>
                   {h >= 34 && <span className="text-micro leading-3.5 text-[color:var(--w-muted)]">{f.day}</span>}
                   <span className="flex min-w-0 items-center gap-1 text-xs leading-4">
                     {glyph(f.cond, "shrink-0 text-base text-[color:var(--w-fg)]")}

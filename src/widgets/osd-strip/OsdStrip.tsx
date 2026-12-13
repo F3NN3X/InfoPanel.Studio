@@ -123,7 +123,7 @@ export default function OsdStrip(p: OsdStripProps) {
         }
         // Under INLINE_H the label and the value share one line, so the strip still fits.
         const inline = h > 0 && h < INLINE_H;
-        const n = Math.max(1, Math.min(keys.length, Math.floor(w / (inline ? 128 : 92))));
+        const n = Math.max(1, Math.min(keys.length, Math.floor(w / (inline ? 160 : 92))));
         return (
           <div data-part="body" className="flex h-full flex-col justify-center gap-1.5">
             <div className={`grid min-w-0 overflow-hidden rounded-md ${OSD_BG} ring-1 ring-w-border`} style={{ gridTemplateColumns: `repeat(${n}, minmax(0,1fr))` }}>

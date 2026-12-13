@@ -133,7 +133,7 @@ export default function MenuBar(p: MenuBarProps) {
         };
         return (
           <div data-part="body" className="flex h-full flex-col gap-2.5">
-            <div className={`flex shrink-0 gap-0.5 rounded-lg border border-[color:var(--w-track)] bg-[color:var(--w-track)] ${low ? "h-full items-center p-0.5" : "flex-wrap p-1"}`}>
+            <div className={`flex shrink-0 ${low ? "" : "flex-wrap "}gap-0.5 rounded-lg border border-[color:var(--w-track)] bg-[color:var(--w-track)] ${low ? "h-full items-center p-0.5" : "p-1"}`}>
               {low ? (
                 // one short grid row: the tabs that fit by priority (the first ones stay longest, the open one never drops), each a finger's target the bar's height
                 <PriorityRow

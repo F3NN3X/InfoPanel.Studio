@@ -78,7 +78,7 @@ export interface WidgetProps {
   /** For a widget whose text sits in fixed-size controls (buttons, tiles, meters): a roomy box does not grow its type. */
   fixedType?: boolean;
   /** For a widget with no summary view whose one-line layout in a low strip names itself (a label, or self-evident labels): the tui title is not drawn there. */
-  namesItself?: boolean;
+  namesItself?: boolean | ((box: Box) => boolean);
 }
 
 type ShellInput = Partial<ShellProps> & { look?: ModuleSettings; iconOverride?: string };
@@ -166,9 +166,9 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
   const form = isStudio ? null : summaryShape(compactView, box.shape, box.w, box.h);
   const cRaw = form ? (typeof compact === "function" ? compact({ ...box, shape: form }) : compact) : undefined;
   const cTitled = cRaw && untitled(withUserLook(cRaw, user), titled);
-  // In a low strip a tui title (box-legend or plain tui) is not drawn (`SkinHeader`) when the summary view draws its label in its place (or the widget's own one-line layout names itself):
+  // In a low strip a tui title (box-legend or plain tui) is not drawn (`SkinHeader`) when the summary view draws its label in its place (or the widget's own one-line layout names itself: `namesItself`, a flag or a test of the box):
   // the card's accessible name keeps the title. A card with no summary view keeps its title.
-  const lowLegend = (sk.header === "box-legend" || sk.header === "tui") && !!sk.boxed && lowStrip(box.h) && (!!cTitled?.label || !!namesItself);
+  const lowLegend = (sk.header === "box-legend" || sk.header === "tui") && !!sk.boxed && lowStrip(box.h) && (!!cTitled?.label || !!(typeof namesItself === "function" ? namesItself(box) : namesItself));
   // a card too narrow for its tui title (a page rail's slot) draws none, as a low strip does: the title stays in the accessible name
   const noLegend = !!sk.boxed && !legendFits(box.w);
   // tui frames the title on the border even over a summary view, so the summary's own copy of it would repeat it; the other skins draw no header over a summary.

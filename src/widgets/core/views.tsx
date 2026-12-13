@@ -237,10 +237,10 @@ export function CompactView({ c, shape, w, h, icon }: { c: Compact; shape: Shape
                 gap={12}
                 items={[
                   ...(label ? [{ key: "label", label: typeof c.label === "string" ? c.label : "label", priority: 1, node: label }] : []),
-                  { key: "value", label: String(val ?? ""), priority: 3, alert: true, node: <div className="shrink-0">{value("", 22, w * 0.3, true)}</div> },
+                  // a word unit ("online") is the figure's caption: it stays with it
+                  { key: "value", label: `${val ?? ""}${hasUnit && c.unit ? ` ${c.unit}` : ""}`, priority: 3, alert: true, node: <div className="flex shrink-0 items-baseline gap-2">{value("", 22, w * 0.3, true)}{caption}</div> },
                 ]}
               />
-              {caption}
             </>
           )
         ) : (
