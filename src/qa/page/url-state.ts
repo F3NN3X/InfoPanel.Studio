@@ -73,5 +73,16 @@ export function leverQuery(search: string): string {
   return LEVER_KEYS.flatMap((k) => (q.has(k) ? [`&${k}=${encodeURIComponent(q.get(k)!).replace(/%2C/gi, ",")}`] : [])).join("");
 }
 
-/** The address a state is at, on the page's own path, keeping its levers and its hash. */
-export const hrefOf = (u: QaUrl, loc: Pick<Location, "pathname" | "hash"> & { search?: string } = window.location): string => `${loc.pathname}${formatQaUrl(u)}${leverQuery(loc.search ?? "")}${loc.hash}`;
+/** The page's views, from the icon rail (`view=`); more arrive with their screens. */
+export const VIEWS = ["widgets"] as const;
+export type QaView = (typeof VIEWS)[number];
+export const DEFAULT_VIEW: QaView = "widgets";
+
+/** The view a query string names; one it does not know is the default. */
+export const parseView = (search: string): QaView => VIEWS.find((v) => v === new URLSearchParams(search).get("view")) ?? DEFAULT_VIEW;
+
+/** `&view=…` for a view other than the default; none for the default. */
+export const viewQuery = (view: QaView): string => (view === DEFAULT_VIEW ? "" : `&view=${view}`);
+
+/** The address a state is at, on the page's own path, keeping its levers, its view (unless one is given) and its hash. */
+export const hrefOf = (u: QaUrl, loc: Pick<Location, "pathname" | "hash"> & { search?: string } = window.location, view: QaView = parseView(loc.search ?? "")): string => `${loc.pathname}${formatQaUrl(u)}${viewQuery(view)}${leverQuery(loc.search ?? "")}${loc.hash}`;

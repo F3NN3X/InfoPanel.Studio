@@ -1,16 +1,16 @@
 import type { ReactNode } from "react";
 import { FIELD_BOX } from "@/components/ui/field";
-import { Tabs } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import { CANVASES, SCREEN_LAYOUTS, type Canvas } from "@/qa/engine";
+import { SCREEN_LAYOUTS, type Canvas } from "@/qa/engine";
+import type { ListTally } from "./filters";
 
-const CANVAS_NAME: Readonly<Record<Canvas, string>> = { sizes: "Sizes", screen: "Screen", free: "Free", surfaces: "Surfaces" };
 const SELECT = cn(FIELD_BOX, "h-7 cursor-pointer px-2 text-caption");
 
 interface StageProps {
   canvas: Canvas;
-  onCanvas: (canvas: Canvas) => void;
-  /** What is drawn, as a line beside the tabs. */
+  /** How many widgets are checked, with issues, flags and not checked yet: the progress line. */
+  tally: ListTally;
+  /** What is drawn, as a line beside the layout and page. */
   context: string;
   /** Screen: the layout and its pages. */
   screen?: { layout: string; onLayout: (layout: string) => void; page: number; pages: readonly string[]; onPage: (page: number) => void };
@@ -19,12 +19,29 @@ interface StageProps {
   children: ReactNode;
 }
 
-/** The stage: the canvas tabs (1/2/3/4), a line saying what is drawn, Screen's layout and page, then the canvas on a screen's dark ground (a worn pack's own). */
-export function Stage({ canvas, onCanvas, context, screen, bare, children }: StageProps) {
+/** The progress line: what Check all has covered, in mono, over a thin bar by status (clean, issues, flags; the rest not checked). */
+function Progress({ tally }: { tally: ListTally }) {
+  const share = (n: number) => (tally.total ? `${(n / tally.total) * 100}%` : "0%");
   return (
-    <main className="flex min-h-0 min-w-0 flex-col">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-ui-subtle bg-ui-chrome px-4">
-        <Tabs label="Canvas" tabs={CANVASES.map((c, i) => ({ value: c, label: `${CANVAS_NAME[c]}`, title: `${CANVAS_NAME[c]} (${i + 1})` }))} value={canvas} onChange={onCanvas} className="border-b-0" />
+    <div data-qa2-progress="" className="flex items-center gap-4 border-b border-ui-subtle px-4 py-2">
+      <span className="font-ui-mono text-micro text-ui-2">
+        <b className="font-medium text-ui-1">{tally.checked}</b> checked · <b className="font-medium text-ui-danger-text">{tally.error}</b> with issues · <b className="font-medium text-ui-1">{tally.unchecked}</b> not checked
+      </span>
+      <span aria-hidden className="ml-auto flex h-1.5 w-56 overflow-hidden rounded-full bg-ui-active">
+        <i className="bg-ui-ok" style={{ width: share(tally.ok) }} />
+        <i className="bg-ui-danger" style={{ width: share(tally.error) }} />
+        <i className="bg-ui-warn" style={{ width: share(tally.warn) }} />
+      </span>
+    </div>
+  );
+}
+
+/** The stage card: the progress line, Screen's layout and page beside a line saying what is drawn, then the canvas on a screen's dark ground (a worn pack's own). The canvas tabs are the top bar's. */
+export function Stage({ canvas, tally, context, screen, bare, children }: StageProps) {
+  return (
+    <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-ui-subtle bg-ui-panel">
+      <Progress tally={tally} />
+      <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-1 border-b border-ui-subtle px-4 py-1">
         {screen && (
           <span className="flex items-center gap-2">
             <select aria-label="Layout" className={SELECT} value={screen.layout} onChange={(e) => screen.onLayout(e.target.value)}>

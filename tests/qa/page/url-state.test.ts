@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_QA_URL, parsePanel, parseQaUrl, type QaUrl } from "@/qa/engine";
 import { patchOf } from "@/qa/page/api";
-import { applyPatch, hrefOf, leverQuery, navigationOf, parseLevers } from "@/qa/page/url-state";
+import { applyPatch, hrefOf, leverQuery, navigationOf, parseLevers, parseView } from "@/qa/page/url-state";
 
 const at: QaUrl = { ...DEFAULT_QA_URL, w: "CpuMonitor", sel: "CpuMonitor@2x1" };
 
@@ -82,5 +82,12 @@ describe("qa page url state", () => {
     expect(href).toBe(`/?qa&w=CpuMonitor&sel=CpuMonitor%402x1&module=Clock,CpuMonitor&settings=${encodeURIComponent('{"a":1}')}&below=1`);
     expect(parseLevers(href.slice(1))).toEqual(parseLevers(search));
     expect(parseQaUrl(href.slice(1))).toEqual(at);
+  });
+
+  it("keeps the view out of the address when it is the default, and reads an unknown one as the default", () => {
+    const loc = { pathname: "/", hash: "" };
+    expect(parseView("?qa&view=widgets")).toBe("widgets");
+    expect(parseView("?qa&view=nope")).toBe("widgets");
+    expect(hrefOf(at, { ...loc, search: "?qa&view=widgets" })).toBe(`/?qa&w=CpuMonitor&sel=CpuMonitor%402x1`);
   });
 });

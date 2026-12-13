@@ -62,6 +62,27 @@ export function countsOf(found: readonly Finding[] | undefined, notes: WidgetNot
 /** The dot: red for an unaccepted issue, amber for a flag or a looks finding, green when checked clean; a note is the marker beside it, not a dot. */
 export const dotOf = (c: StatusCounts | undefined): ListStatus => (!c?.checked ? "unchecked" : c.issues ? "error" : c.flags || c.looks ? "warn" : "ok");
 
+/** A row's mark: the counts' dot (a note is a marker, not a dot); a frame read before it settled stays its own ring. */
+export const rowDot = (st: ListStatus, c: StatusCounts | undefined): ListStatus => (c && st !== "unsettled" ? dotOf(c) : st);
+
+/** How many widgets wear each mark, how many hold an open note, and how many have been checked. */
+export interface ListTally extends Record<ListStatus, number> {
+  checked: number;
+  total: number;
+}
+
+export function tallyOf(ids: readonly string[], status: (id: string) => ListStatus, counts?: (id: string) => StatusCounts | undefined): ListTally {
+  const out: ListTally = { error: 0, warn: 0, note: 0, unsettled: 0, ok: 0, unchecked: 0, checked: 0, total: ids.length };
+  for (const id of ids) {
+    const c = counts?.(id);
+    const dot = rowDot(status(id), c);
+    out[dot]++;
+    if (c && c.notes > 0) out.note++;
+    if (dot !== "unchecked") out.checked++;
+  }
+  return out;
+}
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** The tooltip and the accessible name of a row's dot: "2 issues · 1 flag · 2 open notes · 1 accepted". */

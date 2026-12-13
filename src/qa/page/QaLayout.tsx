@@ -6,7 +6,9 @@ import { QaScreen, qaLookIds, wornBackground } from "@/qa/look/theme";
 import { contextText, reproCommand } from "./claude";
 import { LiveStrip, PictureHint, SendToClaude } from "./ClaudeChannel";
 import { ContextBar } from "./ContextBar";
-import { listStatus } from "./filters";
+import { countsText, listStatus, rowDot, tallyOf } from "./filters";
+import { Footer } from "./Footer";
+import { Rail } from "./Rail";
 import { Findings } from "./Findings";
 import { FreeCanvas } from "./FreeCanvas";
 import { Inspector } from "./Inspector";
@@ -28,19 +30,24 @@ import type { useQaPage } from "./use-qa-page";
 
 /** The page's regions, drawn from `useQaPage`'s state. */
 export function QaLayout(q: ReturnType<typeof useQaPage>) {
-  const { claude, chrome, worn, panel, screens, set, url, checks, ready, query, setQuery, listed, toggleCheckAll, heldNow, copy, copyAll, design, setSending, notesKind, exportNotes, importNotes, watch, settle, mod, sending, claudeContext, reproState, findings, notesFile, sections, search, perWidget, belowKeys, countsFor, sort, setSort, context, layout, layoutName, plan, view, asks, free, frames, sizesHeader, selected, labels, real, designed, acceptCause, reopenCause, readOnly, loadingNotes, composing, setComposing, composer, noteIn, cardTarget, openNotes, fixedNotes, proposalOf, sharesNotes, targets, another, notesProblem, notice, selectedFrame, live, picking, setPicking, pickedLive, tweaks, saveTweak, recheck, capturing, setPicked, revisionOf, commit } = q;
+  const { stepWidget, pageView, setPageView, catalog, claude, chrome, worn, panel, screens, set, url, checks, ready, query, setQuery, listed, toggleCheckAll, heldNow, copy, copyAll, design, setSending, notesKind, exportNotes, importNotes, watch, settle, mod, sending, claudeContext, reproState, findings, notesFile, sections, search, perWidget, belowKeys, countsFor, sort, setSort, context, layout, layoutName, plan, view, asks, free, frames, sizesHeader, selected, labels, real, designed, acceptCause, reopenCause, readOnly, loadingNotes, composing, setComposing, composer, noteIn, cardTarget, openNotes, fixedNotes, proposalOf, sharesNotes, targets, another, notesProblem, notice, selectedFrame, live, picking, setPicking, pickedLive, tweaks, saveTweak, recheck, capturing, setPicked, revisionOf, commit } = q;
+  const status = (id: string) => listStatus(perWidget.get(id), notesFile[id], belowKeys.get(id));
+  const at = listed.findIndex((m) => m.id === mod?.id);
+  const here = mod && { title: mod.title, status: rowDot(status(mod.id), countsFor(mod.id)), tip: countsText(countsFor(mod.id)), at: at + 1, of: listed.length };
+  const switcher = here && at >= 0 ? here : undefined;
   return (
     <QaScreen theme={worn} fx="" script>
       <div data-qa2="" data-qa2-relay={claude.status === "on" ? (claude.live ? "open" : "closed") : claude.status} className="relative grid h-screen grid-rows-[auto_minmax(0,1fr)_auto] bg-ui-app font-ui text-ui-1" style={chrome}>
         <div>
-          <ContextBar panel={panel ?? DEFAULT_PANEL} screens={screens} onPanel={(p) => set({ panel: p })} look={url.look} variant={url.variant} looks={qaLookIds()} variants={worn.variants} noLook={url.canvas === "screen" ? "Own" : "None"} onLook={(look, variant) => set({ look, variant })} data={url.data} onData={(data) => set({ data })} lookMissing={worn.missing ? url.look : ""} job={checks.job} ready={ready} listed={query.trim() ? listed.length : undefined} onCheckAll={toggleCheckAll} total={heldNow.length} onCopy={copy} onCopyAll={copyAll} copyOpen={design.copyOpen} onSend={() => setSending(true)} menu={<NotesMenu kind={notesKind} onExport={exportNotes} onImport={notesKind === "app" ? (f) => void importNotes(f) : undefined} />} />
+          <ContextBar widget={switcher} onStep={stepWidget} canvas={url.canvas} onCanvas={(canvas) => set({ canvas })} panel={panel ?? DEFAULT_PANEL} screens={screens} onPanel={(p) => set({ panel: p })} look={url.look} variant={url.variant} looks={qaLookIds()} variants={worn.variants} noLook={url.canvas === "screen" ? "Own" : "None"} onLook={(look, variant) => set({ look, variant })} data={url.data} onData={(data) => set({ data })} lookMissing={worn.missing ? url.look : ""} job={checks.job} ready={ready} listed={query.trim() ? listed.length : undefined} onCheckAll={toggleCheckAll} total={heldNow.length} onCopy={copy} onCopyAll={copyAll} copyOpen={design.copyOpen} onSend={() => setSending(true)} menu={<NotesMenu kind={notesKind} onExport={exportNotes} onImport={notesKind === "app" ? (f) => void importNotes(f) : undefined} />} />
           <LiveStrip reloaded={watch.reloaded} activity={claude.activity} lastCall={claude.lastCall} proposals={claude.proposals} onProposal={(p) => set(noteRowPatch({ widget: p.noteKey.widget, key: p.noteKey.span }, url.canvas))} onReject={(p) => void settle(p, "reject")} />
           <PictureHint activity={claude.activity} inWindow={isQaWindow()} windowTakes={windowCapture()}onOpen={() => void openQa({ w: mod?.id, look: url.look })} />
         </div>
         {sending && <SendToClaude context={contextText(claudeContext(), reproCommand(reproState()))} notes={refsWithExtras(findings, notesFile)} channel={claude.status} onClose={() => setSending(false)} />}
-        <div className="grid min-h-0 grid-cols-[13.5rem_minmax(0,1fr)_20rem]">
-          <WidgetList sections={sections} query={query} onQuery={setQuery} search={search} current={url.canvas === "screen" ? "" : (mod?.id ?? "")} status={(id) => listStatus(perWidget.get(id), notesFile[id], belowKeys.get(id))} counts={countsFor} sort={sort} onSort={setSort} onPick={(w) => set({ w, ...(url.canvas === "screen" && w !== SURFACES_ID ? { canvas: "sizes" as const } : {}) })} />
-          <Stage canvas={url.canvas} onCanvas={(canvas) => set({ canvas })} context={context} bare={wornBackground(worn)} screen={url.canvas === "screen" ? { layout, onLayout: (l) => set({ layout: l, page: 1 }), page: plan?.screen?.page ?? url.page, pages: pageNames(plan), onPage: (page) => set({ page }) } : undefined}>
+        <div className="flex min-h-0 gap-2 p-2">
+          <Rail view={pageView} onView={setPageView} />
+          <WidgetList sections={sections} query={query} onQuery={setQuery} search={search} current={url.canvas === "screen" ? "" : (mod?.id ?? "")} status={status} counts={countsFor} sort={sort} onSort={setSort} onPick={(w) => set({ w, ...(url.canvas === "screen" && w !== SURFACES_ID ? { canvas: "sizes" as const } : {}) })} />
+          <Stage canvas={url.canvas} tally={tallyOf(catalog.map((m) => m.id), status, countsFor)} context={context} bare={wornBackground(worn)} screen={url.canvas === "screen" ? { layout, onLayout: (l) => set({ layout: l, page: 1 }), page: plan?.screen?.page ?? url.page, pages: pageNames(plan), onPage: (page) => set({ page }) } : undefined}>
             {!panel ? null : url.canvas === "screen" ? (
               <ScreenCanvas plan={plan} layoutName={layoutName} worn={!!url.look} view={view} />
             ) : url.canvas === "surfaces" ? (
@@ -52,7 +59,7 @@ export function QaLayout(q: ReturnType<typeof useQaPage>) {
             )}
             <MountHost asks={asks} data={url.data} appearance={worn.appearance} settings={LEVERS.settings} revision={revisionOf} />
           </Stage>
-          <aside className="flex min-h-0 flex-col border-l border-ui-subtle bg-ui-chrome">
+          <aside className="flex min-h-0 w-85 shrink-0 flex-col overflow-hidden rounded-xl border border-ui-subtle bg-ui-panel">
             <Findings
               scope={url.canvas === "screen" ? "this page" : "this widget"}
               findings={findings}
@@ -150,11 +157,7 @@ export function QaLayout(q: ReturnType<typeof useQaPage>) {
             onExit={() => setPicking(false)}
           />
         }
-        <footer className="flex items-center gap-4 border-t border-ui-subtle bg-ui-chrome px-4 py-1.5 text-micro text-ui-3">
-          <span>/ search · j/k widget · ←/→ frame · n note · c check all · C send to Claude · p pick · 1/2/3/4 canvas · Esc clear</span>
-          <span className="flex-1" />
-          <span className="truncate font-ui-mono">{hrefOf(url).replace(window.location.pathname, "")}</span>
-        </footer>
+        <Footer href={hrefOf(url).replace(window.location.pathname, "")} />
       </div>
     </QaScreen>
   );

@@ -276,7 +276,7 @@ export function NotesMenu({ kind, onExport, onImport }: NotesMenuProps) {
   return (
     <>
       <Menu.Root>
-        <Menu.Trigger aria-label="More" title="More: export and import notes" data-qa2-menu="" className="inline-flex h-7 w-7 items-center justify-center rounded-ui-md text-ui-2 hover:bg-ui-hover hover:text-ui-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent data-popup-open:bg-ui-active">
+        <Menu.Trigger aria-label="More" title="More: export and import notes" data-qa2-menu="" className="inline-flex h-8 w-8 items-center justify-center rounded-ui-md text-ui-2 hover:bg-ui-hover hover:text-ui-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent data-popup-open:bg-ui-active">
           <MoreHorizontal aria-hidden className="h-4 w-4" />
         </Menu.Trigger>
         <Menu.Content align="end" className="min-w-60">

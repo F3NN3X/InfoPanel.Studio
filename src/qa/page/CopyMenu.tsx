@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Copy } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { FOCUS_RING } from "@/components/ui/button";
 import { Menu } from "@/components/ui/menu";
 import { cn } from "@/lib/utils";
 
@@ -35,12 +35,13 @@ export function CopyMenu({ onCopyWidget, onCopyAll, hasAll, openOnStart }: CopyM
       <span className="sr-only" role="status" aria-live="polite">
         {copied === undefined ? "" : copied ? "Copied" : "Copy failed"}
       </span>
-      <Button small data-qa2-copy="" title="Copy what this widget shows as text for Claude" icon={copied === undefined ? <Copy /> : copied ? <Check /> : <Copy />} className="rounded-r-none border-r-0" onClick={() => run(onCopyWidget)}>
-        {copied === undefined ? "Copy" : copied ? "Copied" : "Copy failed"}
-      </Button>
+      <button type="button" data-qa2-copy="" aria-label="Copy" title="Copy what this widget shows as text for Claude" className={cn("inline-flex h-8 items-center justify-center gap-1.5 rounded-l-ui-md text-caption text-ui-2 hover:bg-ui-hover hover:text-ui-1", FOCUS_RING, copied === undefined ? "w-8" : "px-2")} onClick={() => run(onCopyWidget)}>
+        {copied ? <Check aria-hidden className="h-4 w-4" strokeWidth={1.5} /> : <Copy aria-hidden className="h-4 w-4" strokeWidth={1.5} />}
+        {copied === undefined ? null : copied ? "Copied" : "Copy failed"}
+      </button>
       <Menu.Root defaultOpen={openOnStart}>
-        <Menu.Trigger aria-label="Copy options" title="Copy options: this widget or everything" data-qa2-copy-menu="" className={cn("inline-flex h-7 w-7 items-center justify-center rounded-l-none rounded-r-ui-sm border border-ui-strong bg-ui-raised text-ui-2 hover:border-ui-hover-edge hover:text-ui-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent data-popup-open:bg-ui-active")}>
-          <ChevronDown aria-hidden className="h-3.5 w-3.5" />
+        <Menu.Trigger aria-label="Copy options" title="Copy options: this widget or everything" data-qa2-copy-menu="" className={cn("inline-flex h-8 w-5 items-center justify-center rounded-r-ui-md text-ui-3 hover:bg-ui-hover hover:text-ui-1 data-popup-open:bg-ui-active", FOCUS_RING)}>
+          <ChevronDown aria-hidden className="h-3.5 w-3.5" strokeWidth={1.5} />
         </Menu.Trigger>
         <Menu.Content align="end" className="min-w-64">
           <Menu.Item data-qa2-copy-widget="" className={item} onClick={() => run(onCopyWidget)}>

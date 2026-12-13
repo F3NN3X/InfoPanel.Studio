@@ -46,7 +46,7 @@ import { useListCounts } from "./list-order";
 import { BUILD, usePageChecks } from "./use-checks";
 import { adoptionOf, frameBox, framesOf, isDrawn, roundTripOf, viewsOf } from "./tools";
 import { useClaudeChannel } from "./use-claude";
-import { applyPatch, hrefOf, leverQuery, navigationOf } from "./url-state";
+import { applyPatch, hrefOf, leverQuery, navigationOf, parseView, type QaView } from "./url-state";
 import { useUserScreens } from "./user-screens";
 import { useQaNotes, noteIn } from "./use-qa-notes";
 import { CATEGORIES, LEVERS, READY_MS, RELAY_MS, RELAY_READY_MS, START, pageNames, readLooksOf, waitFor } from "./qa-env";
@@ -65,8 +65,17 @@ export function useQaPage() {
     urlNow.current = next;
     setUrl(next);
   }, []);
+  // the icon rail's view (`view=`), kept beside the state `__qa2` reads
+  const [pageView, setPageViewState] = useState(() => parseView(window.location.search));
+  const setPageView = useCallback((v: QaView) => {
+    window.history.pushState(null, "", hrefOf(urlNow.current, window.location, v));
+    setPageViewState(v);
+  }, []);
   useEffect(() => {
-    const back = () => setUrl(parseQaUrl(window.location.search));
+    const back = () => {
+      setUrl(parseQaUrl(window.location.search));
+      setPageViewState(parseView(window.location.search));
+    };
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
   }, []);
@@ -310,6 +319,12 @@ export function useQaPage() {
   const allScope = checkScope(scopeKey, url.classic ? "classic" : url.spans, listed.map((m) => m.id));
   const now = useRef({ url, panel, catalog, listed, mod, frames, plan, notes, selected, checks, adoption, set, held, checkAll, toggleCheckAll, noteKey, claudeContext, reproState, allScope, screens, notesFile });
   now.current = { url, panel, catalog, listed, mod, frames, plan, notes, selected, checks, adoption, set, held, checkAll, toggleCheckAll, noteKey, claudeContext, reproState, allScope, screens, notesFile };
+  // j/k and the top bar's ‹ ›: the listed widget before or after this one
+  const stepWidget = (by: 1 | -1) => {
+    const n = now.current;
+    const w = stepIn(n.listed.map((m) => m.id), n.mod?.id, by) ?? n.url.w;
+    n.set({ w, ...(n.url.canvas === "screen" && w !== SURFACES_ID ? { canvas: "sizes" as const } : {}) });
+  };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
@@ -317,10 +332,8 @@ export function useQaPage() {
       const n = now.current;
       if (!a) return;
       if (a.type === "search") search.current?.focus();
-      else if (a.type === "widget") {
-        const w = stepIn(n.listed.map((m) => m.id), n.mod?.id, a.by) ?? n.url.w;
-        n.set({ w, ...(n.url.canvas === "screen" && w !== SURFACES_ID ? { canvas: "sizes" as const } : {}) });
-      } else if (a.type === "frame") n.set({ sel: stepIn(n.frames.filter((f) => !f.below && !f.placeholder).map((f) => f.key), n.selected || undefined, a.by) ?? "" });
+      else if (a.type === "widget") stepWidget(a.by);
+      else if (a.type === "frame") n.set({ sel: stepIn(n.frames.filter((f) => !f.below && !f.placeholder).map((f) => f.key), n.selected || undefined, a.by) ?? "" });
       else if (a.type === "check-all") n.toggleCheckAll();
       else if (a.type === "note") n.noteKey();
       else if (a.type === "send") setSending(true);
@@ -551,5 +564,5 @@ export function useQaPage() {
       <NoteComposer key={c.card ?? `${c.target.widget} ${c.target.key}`} target={c.target} initial={noteText(was ?? "")} readOnly={readOnly} onSave={(text, held) => void saveNote(c, text, held)} onCancel={() => setComposing(undefined)} box={c.target.frame ? control("box") : undefined} arrow={c.target.frame ? control("arrow") : undefined} anchor={pickedIn(c) ? partName(pickedIn(c)!.el, pickedIn(c)!.box).name : was ? noteExtras(was).anchor?.part : undefined} images={readOnly ? undefined : (was ? (noteExtras(was).images ?? []) : [])} busy={saving} />
     );
   };
-  return { claude, chrome, worn, panel, screens, set, url, checks, ready, query, setQuery, listed, toggleCheckAll, heldNow, copy, copyAll, design, setSending, notesKind, exportNotes, importNotes, watch, settle, mod, sending, claudeContext, reproState, findings, notesFile, sections, search, perWidget, belowKeys, countsFor, sort, setSort, context, layout, layoutName, plan, view, asks, free, frames, sizesHeader, selected, labels, real, designed, acceptCause, reopenCause, readOnly, loadingNotes, composing, setComposing, composer, noteIn, cardTarget, openNotes, fixedNotes, proposalOf, sharesNotes, targets, another, notesProblem, notice, selectedFrame, live, picking, setPicking, pickedLive, tweaks, saveTweak, recheck, capturing, setPicked, revisionOf, commit };
+  return { stepWidget, pageView, setPageView, catalog, claude, chrome, worn, panel, screens, set, url, checks, ready, query, setQuery, listed, toggleCheckAll, heldNow, copy, copyAll, design, setSending, notesKind, exportNotes, importNotes, watch, settle, mod, sending, claudeContext, reproState, findings, notesFile, sections, search, perWidget, belowKeys, countsFor, sort, setSort, context, layout, layoutName, plan, view, asks, free, frames, sizesHeader, selected, labels, real, designed, acceptCause, reopenCause, readOnly, loadingNotes, composing, setComposing, composer, noteIn, cardTarget, openNotes, fixedNotes, proposalOf, sharesNotes, targets, another, notesProblem, notice, selectedFrame, live, picking, setPicking, pickedLive, tweaks, saveTweak, recheck, capturing, setPicked, revisionOf, commit };
 }
