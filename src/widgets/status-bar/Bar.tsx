@@ -29,12 +29,14 @@ export interface BarProps {
   gap: { left: number; width: number } | null;
   barRef: RefObject<HTMLDivElement | null>;
   icons: WeatherIconProps;
+  /** One short grid row (a card under 56 px): a drawn item's lines run side by side. */
+  low?: boolean;
 }
 
-function ItemView({ r, display, fs, u, end, icons }: { r: Reading; display: Display; fs: number; u: number; end: boolean; icons: WeatherIconProps }) {
+function ItemView({ r, display, fs, u, end, icons, low }: { r: Reading; display: Display; fs: number; u: number; end: boolean; icons: WeatherIconProps; low: boolean }) {
   const shown = shownOf(r, display);
   const tag = useIpTag();
-  if (r.card) return <CardView card={r.card} u={u} end={end} />;
+  if (r.card) return <CardView card={r.card} u={u} end={end} low={low} />;
   return (
     <span className="flex min-w-0 items-center whitespace-nowrap font-normal" style={{ gap: fs * 0.4, fontSize: fs }}>
       {shown.icon &&
@@ -86,7 +88,7 @@ export function Bar(p: BarProps) {
   const islands = view === "islands";
   const padX = islands ? 0 : barPad(view, fs, p.u);
   // a drawn item in the right slot has its ring at the outer end
-  const node = (key: ItemKey, end: boolean) => p.readings[key] && <ItemView r={p.readings[key]} display={p.display} fs={fs} u={p.u} end={end} icons={p.icons} />;
+  const node = (key: ItemKey, end: boolean) => p.readings[key] && <ItemView r={p.readings[key]} display={p.display} fs={fs} u={p.u} end={end} icons={p.icons} low={!!p.low} />;
   const slot = (items: ItemKey[], end = false) => {
     if (items.length === 0) return null;
     const row = (
