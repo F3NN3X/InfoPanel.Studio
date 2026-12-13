@@ -1,16 +1,20 @@
 import { INSERT_CATEGORIES } from "@/components/studio/insert-panel";
 import { installDemoStreams } from "@/qa/data/demo-streams";
 import { USER_CATEGORIES } from "@/qa/data/packages";
-import { parseQaUrl, readLooks, type Frame, type Plan } from "@/qa/engine";
+import { formatQaUrl, parseQaUrl, readLooks, type Frame, type Plan } from "@/qa/engine";
 import { registerQaPacks } from "@/qa/look/theme";
-import { parseLevers } from "./url-state";
+import { applyDefaults, settingsStore } from "./settings-store";
+import { hrefOf, parseLevers } from "./url-state";
 
 /**
  * Widget QA (`?qa`): one context bar (Panel, Look, data), the widget list, a stage with four canvases (Sizes, Screen, Free, Surfaces) and the
  * findings of what is shown, all on the QA engine (`src/qa/engine`). Its state is its URL; `window.__qa2` drives it from outside.
  */
 
-export const START = parseQaUrl(window.location.search);
+const ASKED = parseQaUrl(window.location.search);
+/** The page's starting state: the address, with the Settings' defaults where it does not say (it is then written to the address, so Back and a reload keep it). */
+export const START = applyDefaults(ASKED, window.location.search, settingsStore.get());
+if (formatQaUrl(START) !== formatQaUrl(ASKED)) window.history.replaceState(null, "", hrefOf(START));
 export const LEVERS = parseLevers(window.location.search);
 // fixture data answers the streaming widgets' event streams itself, before anything mounts; changing the data loads the page again
 if (START.data !== "live") installDemoStreams(START.data === "stress");

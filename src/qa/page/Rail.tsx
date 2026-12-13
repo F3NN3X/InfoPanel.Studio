@@ -1,9 +1,9 @@
-import { LayoutGrid, Sparkles, StickyNote, type LucideIcon } from "lucide-react";
+import { LayoutGrid, ListChecks, Settings, Sparkles, StickyNote, type LucideIcon } from "lucide-react";
 import { FOCUS_RING } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { VIEWS, type QaView } from "./url-state";
 
-const ITEMS: Readonly<Record<QaView, { label: string; icon: LucideIcon }>> = { widgets: { label: "Widgets", icon: LayoutGrid }, notes: { label: "Notes", icon: StickyNote }, claude: { label: "Claude", icon: Sparkles } };
+const ITEMS: Readonly<Record<QaView, { label: string; icon: LucideIcon }>> = { widgets: { label: "Widgets", icon: LayoutGrid }, runs: { label: "Runs", icon: ListChecks }, notes: { label: "Notes", icon: StickyNote }, claude: { label: "Claude", icon: Sparkles }, settings: { label: "Settings", icon: Settings } };
 
 interface RailProps {
   view: QaView;
@@ -21,7 +21,7 @@ export function Rail({ view, onView, counts = {} }: RailProps) {
         const on = v === view;
         const n = counts[v] ?? 0;
         return (
-          <button key={v} type="button" aria-label={n ? `${label}, ${n}` : label} title={label} data-qa2-rail-item={v} aria-current={on ? "page" : undefined} onClick={() => onView(v)} className={cn("relative inline-flex h-8 w-8 items-center justify-center rounded-ui-md border text-ui-3", FOCUS_RING, on ? "border-ui-edge bg-ui-raised text-ui-1" : "border-transparent hover:bg-ui-hover hover:text-ui-1")}>
+          <button key={v} type="button" aria-label={n ? `${label}, ${n}` : label} title={label} data-qa2-rail-item={v} aria-current={on ? "page" : undefined} onClick={() => onView(v)} className={cn(v === "settings" && "mt-auto", "relative inline-flex h-8 w-8 items-center justify-center rounded-ui-md border text-ui-3", FOCUS_RING, on ? "border-ui-edge bg-ui-raised text-ui-1" : "border-transparent hover:bg-ui-hover hover:text-ui-1")}>
             <Icon aria-hidden className="h-4 w-4" strokeWidth={1.5} />
             {n > 0 && (
               <span data-qa2-rail-count={n} aria-hidden className="absolute -right-1.5 -top-1.5 min-w-4 rounded-full border border-ui-strong bg-ui-raised px-1 text-center font-ui-mono text-nano leading-[14px] text-ui-1">

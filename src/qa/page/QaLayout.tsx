@@ -6,6 +6,8 @@ import { ConfigureButton, ConfigurePopover } from "./Configure";
 import { DEFAULT_PANEL, formatPanel, planFree, SURFACES_ID } from "@/qa/engine";
 import { ClaudeScreen } from "./ClaudeScreen";
 import { NotesScreen } from "./NotesScreen";
+import { RunsScreen } from "./RunsScreen";
+import { SettingsScreen } from "./SettingsScreen";
 import { QaScreen, qaLookIds, wornBackground } from "@/qa/look/theme";
 import { contextText, reproCommand } from "./claude";
 import { LiveStrip, PictureHint, SendToClaude } from "./ClaudeChannel";
@@ -32,8 +34,10 @@ import type { QaPage } from "./use-qa-page";
 /** What the top bar says on a rail screen, where the canvas steps are on Widgets. */
 const VIEW_TITLE: Readonly<Record<QaView, { name: string; about: string } | undefined>> = {
   widgets: undefined,
+  runs: { name: "Runs", about: "Results of Check all, kept per run and compared with a baseline." },
   notes: { name: "Notes", about: "Every note across widgets, with fixed ones and accepted findings." },
   claude: { name: "Claude", about: "The connection, its tools, your sends and Claude's proposals." },
+  settings: { name: "Settings", about: "Defaults, the checks' thresholds, reads and shortcuts, for this browser." },
 };
 
 /** The page's regions, drawn from `useQaPage`'s state. */
@@ -51,7 +55,7 @@ export function QaLayout(q: QaPage) {
       <div data-qa2="" data-qa2-relay={claude.status === "on" ? (claude.live ? "open" : "closed") : claude.status} className="relative grid h-screen grid-rows-[auto_minmax(0,1fr)_auto] bg-ui-app font-ui text-ui-1" style={chrome}>
         <div>
           <ContextBar widget={switcher} onStep={stepWidget} canvas={url.canvas} onCanvas={(canvas) => set({ canvas })} panel={panel ?? DEFAULT_PANEL} screens={screens} onPanel={(p) => set({ panel: p })} look={url.look} variant={url.variant} looks={qaLookIds()} variants={worn.variants} noLook={url.canvas === "screen" ? "Own" : "None"} onLook={(look, variant) => set({ look, variant })} data={url.data} onData={(data) => set({ data })} lookMissing={worn.missing ? url.look : ""} job={checks.job} ready={ready} listed={query.trim() ? listed.length : undefined} onCheckAll={toggleCheckAll} total={heldNow.length} onCopy={copy} onCopyAll={copyAll} copyOpen={design.copyOpen} onSend={() => setSending(true)} menu={pageView === "notes" ? undefined : <NotesMenu kind={notesKind} onExport={exportNotes} onImport={notesKind === "app" ? (f) => void importNotes(f) : undefined} />} title={VIEW_TITLE[pageView]} />
-          <LiveStrip reloaded={watch.reloaded} activity={claude.activity} lastCall={claude.lastCall} proposals={claude.proposals} onProposal={(p) => (setTab("claude"), setPageView("widgets"), set(noteRowPatch({ widget: p.noteKey.widget, key: p.noteKey.span }, url.canvas)))} onReject={(p) => void settle(p, "reject")} />
+          {q.prefs.strip && <LiveStrip reloaded={watch.reloaded} activity={claude.activity} lastCall={claude.lastCall} proposals={claude.proposals} onProposal={(p) => (setTab("claude"), setPageView("widgets"), set(noteRowPatch({ widget: p.noteKey.widget, key: p.noteKey.span }, url.canvas)))} onReject={(p) => void settle(p, "reject")} />}
           <PictureHint activity={claude.activity} inWindow={isQaWindow()} windowTakes={windowCapture()}onOpen={() => void openQa({ w: mod?.id, look: url.look })} />
         </div>
         {sending && <SendToClaude context={contextText(claudeContext(), reproCommand(reproState()))} notes={refsWithExtras(findings, notesFile)} channel={claude.status} onClose={() => setSending(false)} />}
@@ -74,8 +78,10 @@ export function QaLayout(q: QaPage) {
           </Stage>
           <RightCard {...q} />
           </div>
+          {pageView === "runs" && <RunsScreen {...q} />}
           {pageView === "notes" && <NotesScreen {...q} />}
           {pageView === "claude" && <ClaudeScreen {...q} />}
+          {pageView === "settings" && <SettingsScreen {...q} />}
         </div>
         {
           <PickLayer
@@ -92,7 +98,7 @@ export function QaLayout(q: QaPage) {
             onExit={() => setPicking(false)}
           />
         }
-        <Footer href={hrefOf(url, window.location, pageView).replace(window.location.pathname, "")} rail={pageView !== "widgets"} />
+        <Footer href={hrefOf(url, window.location, pageView).replace(window.location.pathname, "")} view={pageView} />
       </div>
     </QaScreen>
   );

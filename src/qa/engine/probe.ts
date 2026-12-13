@@ -1,4 +1,5 @@
 import { clippedContent, exceeds, overlaps, type Box } from "@/widgets/qa-geometry";
+import { OVERFLOW_TOLERANCE_PX, OVERLAP_MIN_AREA_PX2, TEXT_SLIVER_PX } from "./thresholds";
 
 /** A side of a box. */
 export type Edge = "top" | "right" | "bottom" | "left";
@@ -107,8 +108,6 @@ export interface Probed {
   other?: Element;
 }
 
-/** Text boxes that meet by less than this (px, either way) do not overlap: a line's content area pokes a pixel past its line box. */
-const TEXT_SLIVER = 1.5;
 
 /** An overlap's two elements by part, joined ` × `. */
 function overlapPart(a: Element, b: Element, root: Element): { part: string; unnamed?: true } {
@@ -134,7 +133,7 @@ export function probeElements(root: Element): Probed[] {
     const rect = el.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) continue;
     const box = toBox(rect);
-    const out = exceeds(box, rootBox, 1);
+    const out = exceeds(box, rootBox, OVERFLOW_TOLERANCE_PX);
     const dx = clipped(el, root, "x") ? 0 : out.dx;
     const dy = clipped(el, root, "y") ? 0 : out.dy;
     if (dx || dy) {
@@ -166,7 +165,7 @@ export function probeElements(root: Element): Probed[] {
   }
   for (let i = 0; i < leaves.length; i++) {
     for (let j = i + 1; j < leaves.length; j++) {
-      const area = Math.max(0, ...leaves[i].boxes.flatMap((a) => leaves[j].boxes.map((b) => overlaps(a, b, 2, TEXT_SLIVER))));
+      const area = Math.max(0, ...leaves[i].boxes.flatMap((a) => leaves[j].boxes.map((b) => overlaps(a, b, OVERLAP_MIN_AREA_PX2, TEXT_SLIVER_PX))));
       if (area) issues.push({ issue: { selector: `${selectorOf(leaves[i].el, root)}  X  ${selectorOf(leaves[j].el, root)}`, kind: "overlaps", dx: area, dy: 0, ...overlapPart(leaves[i].el, leaves[j].el, root) }, el: leaves[i].el, other: leaves[j].el });
     }
   }

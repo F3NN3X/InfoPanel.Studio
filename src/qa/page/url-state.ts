@@ -73,8 +73,8 @@ export function leverQuery(search: string): string {
   return LEVER_KEYS.flatMap((k) => (q.has(k) ? [`&${k}=${encodeURIComponent(q.get(k)!).replace(/%2C/gi, ",")}`] : [])).join("");
 }
 
-/** The page's views, from the icon rail (`view=`): the widgets, and the screens that read the notes and the Claude channel; more arrive with their screens. */
-export const VIEWS = ["widgets", "notes", "claude"] as const;
+/** The page's views, from the icon rail (`view=`): the widgets, and the screens for Check all's runs, the notes, the Claude channel and the settings; Compare arrives with its screen. */
+export const VIEWS = ["widgets", "runs", "notes", "claude", "settings"] as const;
 export type QaView = (typeof VIEWS)[number];
 export const DEFAULT_VIEW: QaView = "widgets";
 

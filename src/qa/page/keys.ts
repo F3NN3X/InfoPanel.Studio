@@ -12,6 +12,20 @@ export type KeyAction =
   | { type: "canvas"; canvas: Canvas }
   | { type: "clear" };
 
+/** The keys as Settings lists them: what each does, and its keys (a chip each). */
+export const SHORTCUTS: readonly { what: string; keys: readonly string[] }[] = [
+  { what: "Search widgets", keys: ["/"] },
+  { what: "Check all", keys: ["C"] },
+  { what: "Next / previous widget", keys: ["J", "K"] },
+  { what: "Note on the frame or the widget", keys: ["N"] },
+  { what: "Previous / next frame", keys: ["←", "→"] },
+  { what: "Pick an element", keys: ["P"] },
+  { what: "Send to Claude", keys: ["Shift", "C"] },
+  { what: "Canvases", keys: ["1–4"] },
+  { what: "Clear the selection, or leave a screen", keys: ["Esc"] },
+  { what: "Save a note or Settings", keys: ["Ctrl", "Enter"] },
+];
+
 const CANVAS_KEYS: Readonly<Record<string, Canvas>> = { "1": "sizes", "2": "screen", "3": "free", "4": "surfaces" };
 
 /**

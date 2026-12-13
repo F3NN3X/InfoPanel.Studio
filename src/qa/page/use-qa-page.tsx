@@ -11,7 +11,7 @@ import { WIDGET_FILES } from "@/qa/data/files.generated";
 import { notesStore } from "@/qa/data/notes-store";
 import { namedUserModules, useUserWidgets } from "@/qa/data/packages";
 import { sensorsOf } from "@/qa/data/sensors";
-import { cellPx, DEFAULT_PANEL, formatPanel, freeNoteKey, lookFindings, noteAt, noteStatus, noteText, parseQaUrl, plainFinding, planFree, planScreen, planSizesBy, planSurfaces, SCREEN_LAYOUTS, SURFACES_ID, summarize, type Finding, type Frame, type Mounted, type Plan, type QaUrl, withAccepted, writtenNote, acceptEdit, reopenEdit } from "@/qa/engine";
+import { CHECK_ALL_AT_ONCE, cellPx, DEFAULT_PANEL, formatPanel, freeNoteKey, lookFindings, noteAt, noteStatus, noteText, parseQaUrl, plainFinding, planFree, readLooks, planScreen, planSizesBy, planSurfaces, SCREEN_LAYOUTS, SURFACES_ID, summarize, type Finding, type Frame, type LookKind, type Mounted, type Plan, type QaUrl, withAccepted, writtenNote, acceptEdit, reopenEdit } from "@/qa/engine";
 import { noteExtras } from "@/qa/engine/notes-file";
 import { NOTES_SCREEN_CARD } from "./notes-view";
 import { adoptionOptions } from "@/qa/look/adoption";
@@ -34,6 +34,9 @@ import type { RightTab } from "./RightCard";
 import { takeTweakPictures, tweakDiff, tweakNote } from "./tweak-note";
 import { useTweaks } from "./tweaks";
 import { useWatch } from "./watch";
+import { buildRun, runsStore } from "./runs-store";
+import { settingsStore } from "./settings-store";
+import { LOOKS_SETTLE_MS, runConfigOf, type RunSnapshot } from "./run-config";
 import { keyAction, ownsKeys, stepIn } from "./keys";
 import { findingFrame, frameLabels } from "./labels";
 import { useChromeScheme } from "./light";
@@ -209,19 +212,71 @@ export function useQaPage() {
   // and the scope it checked: a later change of Panel, Look, data, spans or widget list reads it as idle (`runInScope`)
   const allRun = useRef<CheckAllRunIn>({ state: "idle", total: 0, scope: "" });
   const checkAll = async (onProgress?: (done: number, total: number) => void) => {
+    // a Check all already running is joined, not recorded twice: its own caller records it
+    const joined = !!now.current.checks.job;
     allRun.current = { state: "starting", total: 0, scope: "" };
+    const looksRead = new Map<string, Finding[]>();
+    let reached = { done: 0, total: 0 };
+    let startedAt = Date.now();
+    let snapshot: RunSnapshot | undefined;
     try {
       await gate.wait(READY_MS);
       const n = now.current;
       const frames = n.listed.flatMap((m) => framesFor(m, n.panel!, sizeRuleOf(n.url, n.screens, m.id)));
       allRun.current = { state: "running", total: frames.filter((f) => !f.below && !f.placeholder).length, scope: n.allScope };
-      const complete = await n.checks.checkAll(frames, mount, onProgress);
+      startedAt = Date.now();
+      snapshot = { frames, listed: n.listed, config: runConfigOf(n.url, n.panel!) };
+      const complete = await n.checks.checkAll(frames, readingLooks(mount, looksRead), (done, total) => ((reached = { done, total }), onProgress?.(done, total)));
       allRun.current = { ...allRun.current, state: complete ? "done" : "cancelled" };
+      if (complete && !joined) await readCachedLooks(frames, looksRead);
+      if (!joined) recordRun(snapshot, looksRead, startedAt, complete ? undefined : Math.round((reached.done / Math.max(1, reached.total)) * 100));
     } catch (e) {
       allRun.current = { ...allRun.current, state: "cancelled" };
       throw e;
     }
     return summarize(now.current.held());
+  };
+  // the looks reads of a frame, taken when its Check all check is done and its box is still drawn (`unmount` comes after the check)
+  const readingLooks = (draw: (frame: Frame) => Promise<Mounted>, into: Map<string, Finding[]>) => async (frame: Frame): Promise<Mounted> => {
+    const m = await draw(frame);
+    return {
+      ...m,
+      unmount: () => {
+        try {
+          into.set(frame.key, lookFindings(frame, readLooks(m.box, frame.widget)));
+        } catch {
+          // a box already gone reads none
+        }
+        m.unmount?.();
+      },
+    };
+  };
+  // a frame the cache answered was not drawn by the run: drawn now, a settle later, for its looks reads
+  const readCachedLooks = async (frames: readonly Frame[], into: Map<string, Finding[]>) => {
+    const todo = frames.filter((f) => !f.below && !f.placeholder && !into.has(f.key));
+    for (let i = 0; i < todo.length; i += CHECK_ALL_AT_ONCE) {
+      await Promise.all(
+        todo.slice(i, i + CHECK_ALL_AT_ONCE).map(async (frame) => {
+          const m = await mount(frame);
+          try {
+            await new Promise((r) => setTimeout(r, LOOKS_SETTLE_MS));
+            into.set(frame.key, lookFindings(frame, readLooks(m.box, frame.widget)));
+          } finally {
+            m.unmount?.();
+          }
+        })
+      );
+    }
+  };
+  // a finished (or cancelled) Check all kept in the browser's run history: the widgets it covered and what the page holds for them
+  const recordRun = (snap: RunSnapshot, looksRead: ReadonlyMap<string, Finding[]>, startedAt: number, cancelled?: number) => {
+    const store = checks.store.get();
+    const done = snap.frames.filter((f) => !f.below && !f.placeholder && store.has(storeKey(f)));
+    const keys = new Set(done.map((f) => f.key));
+    const covered = snap.listed.filter((m) => done.some((f) => f.widget === m.id));
+    const ids = new Set(covered.map((m) => m.id));
+    const found = [...now.current.held().filter((f) => (f.kind === "note" ? ids.has(f.widget) : keys.has(f.frameKey))), ...[...looksRead].filter(([k]) => keys.has(k)).flatMap(([, l]) => l)];
+    runsStore.add(buildRun({ at: Date.now(), startedAt, cancelled, config: snap.config, frames: done.length, widgets: covered.map((m) => ({ id: m.id, size: m.defaultSize ? `${m.defaultSize[0]}x${m.defaultSize[1]}` : "" })), findings: found }));
   };
   const toggleCheckAll = () => (checks.job ? checks.cancel() : void checkAll().catch(() => undefined));
   const layoutName = SCREEN_LAYOUTS.find((l) => l.id === layout)?.name ?? layout;
@@ -654,7 +709,10 @@ export function useQaPage() {
     }
   };
   const tools = { active: canvasTool, onTool, canDraw: !!targets.frame || !!(composing && !composing.card && composing.target.frame) };
-  return { tab, setTab, focus, setFocus, looks, toggleNote, staleOf, tools, stepWidget, pageView, setPageView, catalog, claude, chrome, worn, panel, screens, set, url, checks, ready, query, setQuery, listed, toggleCheckAll, heldNow, copy, copyAll, design, setSending, notesKind, exportNotes, importNotes, watch, settle, mod, sending, claudeContext, reproState, findings, notesFile, sections, search, perWidget, belowKeys, countsFor, sort, setSort, context, layout, layoutName, plan, view: stage, asks, free, frames, sizesHeader, selected, labels, real, designed, acceptCause, reopenCause, readOnly, loadingNotes, composing, setComposing, composer, noteIn, cardTarget, openNotes, fixedNotes, proposalOf, sharesNotes, targets, another, notesProblem, notice, selectedFrame, live, picking, setPicking, pickedLive, tweaks, saveTweak, recheck, capturing, setPicked, revisionOf, commit };
+  // Settings' display choices: which looks reads the Looks chip lists, and the live strip
+  const prefs = useSyncExternalStore(settingsStore.subscribe, settingsStore.get);
+  const shownLooks = useMemo(() => looks.filter((f) => prefs.reads[f.kind as LookKind] !== false), [looks, prefs.reads]);
+  return { prefs, tab, setTab, focus, setFocus, looks: shownLooks, toggleNote, staleOf, tools, stepWidget, pageView, setPageView, catalog, claude, chrome, worn, panel, screens, set, url, checks, ready, query, setQuery, listed, toggleCheckAll, heldNow, copy, copyAll, design, setSending, notesKind, exportNotes, importNotes, watch, settle, mod, sending, claudeContext, reproState, findings, notesFile, sections, search, perWidget, belowKeys, countsFor, sort, setSort, context, layout, layoutName, plan, view: stage, asks, free, frames, sizesHeader, selected, labels, real, designed, acceptCause, reopenCause, readOnly, loadingNotes, composing, setComposing, composer, noteIn, cardTarget, openNotes, fixedNotes, proposalOf, sharesNotes, targets, another, notesProblem, notice, selectedFrame, live, picking, setPicking, pickedLive, tweaks, saveTweak, recheck, capturing, setPicked, revisionOf, commit };
 }
 
 /** What the page controller gives its layout. */
