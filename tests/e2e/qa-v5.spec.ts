@@ -107,6 +107,31 @@ test("a tweak is not read by the checks: the frame's findings are the same with 
   expect(await ids(page)).toEqual(untweaked);
 });
 
+test("another copy of the page draws a frame's tweaks as this page has them (the dev capture's and the QA window's copy), or says why not", async ({ page, qa, context }) => {
+  await open(page, qa);
+  await pickNum(page);
+  await page.locator('[data-qa2-tweak-input="font-size"]').fill("31");
+  await expect(page.locator("[data-qa2-tweak]")).not.toHaveCount(0);
+  // the overlay as captureFrame sends it (src/qa/capture/overlay.ts overlayOf): each tweaked element's child path, part and style
+  const overlay = await page.evaluate((key) => {
+    const box = document.querySelector(`[data-qa2-box="${key}"]`)!;
+    return [...box.querySelectorAll("[data-qa2-tweak]")].map((el) => {
+      const path: number[] = [];
+      for (let at = el; at !== box; at = at.parentElement!) path.unshift([...at.parentElement!.children].indexOf(at));
+      return { path, part: el.getAttribute("data-part") ?? el.tagName.toLowerCase(), style: el.getAttribute("style") ?? "" };
+    });
+  }, FRAME);
+  expect(overlay).toHaveLength(1);
+  const copy = await context.newPage();
+  await open(copy, qa);
+  const size = () => copy.evaluate((key) => getComputedStyle(document.querySelector(`[data-qa2-box="${key}"] [data-part="num"]`)!).fontSize, FRAME);
+  expect(await size()).not.toBe("31px");
+  expect(await copy.evaluate(([key, o]) => window.__qa2!.tweak(key, o), [FRAME, overlay] as const)).toBeUndefined();
+  expect(await size()).toBe("31px");
+  expect(await copy.evaluate(([key, o]) => window.__qa2!.tweak(key, o), [FRAME, [{ ...overlay[0], part: "unit" }]] as const)).toBe("the tweaked unit is not drawn the same way here");
+  expect(await copy.evaluate((o) => window.__qa2!.tweak("Nope@1x1", o), overlay)).toBe("Nope@1x1 is not drawn on the page now");
+});
+
 test("Save as a note: the note carries the diff and the tweak, says it is the result wanted, drops the tweaks, and Send to Claude carries it to qa_inbox", async ({ page, qa }) => {
   await open(page, qa);
   await expect(page.locator("[data-qa2-relay]")).toHaveAttribute("data-qa2-relay", "open");

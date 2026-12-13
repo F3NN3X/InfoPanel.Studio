@@ -147,7 +147,7 @@ was taken:
 
 - **native**: Widget QA's window in the desktop app on Windows takes the frame as the Studio draws it.
 - **playwright**: under `npm run dev`, the dev server draws the page's address again in a headless browser and takes the frame
-  there. That copy has only what the address carries.
+  there. That copy has what the address carries, and the frame's tweaks, which the page sends with it.
 - Anywhere else (a browser tab of the app, macOS, Linux) there is no picture, and Claude is told why. The command that writes the
   same frames as PNGs (`report.mjs --shots`) comes with every answer.
 
@@ -186,9 +186,9 @@ put back. **Discard** puts everything back, on every size and canvas.
 **Save as a note** turns the tweaks into a note on that frame's size with the diff in words (`value: font-size 14 → 18 px; header: gap 4 →
 2 px; unit: hidden`) and says it is the result you want drawn on the frame, not CSS to paste: Claude builds it in the widget's own tokens
 and settings. The note keeps the changes as its `tweak` field (`changes`, and the names of its `before` and `after` pictures), and
-Send to Claude carries the note's text with it. A tweak saved on a size that has notes is a note of its own beside them. Taking the pictures needs a capture path (see Pictures and proof). The `after` picture, with the tweaks drawn, comes
-only from Widget QA's window; under `npm run dev` the capture is a second copy of the page that has no tweaks, so the note keeps the
-`before` picture only and says so. A page with no capture path keeps neither, and says so.
+Send to Claude carries the note's text with it. A tweak saved on a size that has notes is a note of its own beside them. Taking the pictures needs a capture path (see Pictures and proof). Every path takes both: the `after` with the tweaks drawn, then the
+`before` once they are put back. Under `npm run dev` the capture is a second copy of the page, and the frame's tweaks are carried to it and
+drawn there before the picture. A page with no capture path keeps neither, and says so.
 
 **Watch mode** is for `npm run dev`. When Vite reloads the files of a widget whose frames are shown, the page checks those frames
 again and compares them with how they were before the reload: findings gone and new, and each named part's box, font and colour. The

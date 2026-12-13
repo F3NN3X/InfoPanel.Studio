@@ -1,6 +1,7 @@
 import { parsePanel, type Finding, type Panel, type QaUrl, type Summary } from "@/qa/engine";
 import type { FrameFlags } from "@/qa/engine/adoption";
 import type { TripDiff } from "@/qa/look/round-trip";
+import type { Overlay } from "@/qa/capture/overlay";
 import type { CheckAllState } from "./relay";
 import type { Reloaded } from "./watch";
 
@@ -92,6 +93,11 @@ export interface Qa2 {
    * `reloaded` is what changed once they have been, or none.
    */
   watch: { before(paths: string[]): void; after(paths: string[]): void; reloaded(): Reloaded | undefined };
+  /**
+   * Draws a frame's tweaks as another page has them (`overlay`, src/qa/capture/overlay.ts), for a picture of this copy of the page (the dev
+   * server's capture, shot-dev.ts); why not, if it cannot. They stay until the frame draws again.
+   */
+  tweak(frameKey: string, overlay: Overlay): string | undefined;
 }
 
 declare global {

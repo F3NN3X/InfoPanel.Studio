@@ -8,6 +8,7 @@ import { modules } from "@/modules";
 import { filterModules, groupByCategory, SURFACES_MODULE } from "@/qa/data/catalog";
 import { captureFrame } from "@/qa/capture";
 import { exportImages, importImages, putFitted } from "@/qa/capture/images";
+import { applyOverlay } from "@/qa/capture/overlay";
 import { installDemoStreams } from "@/qa/data/demo-streams";
 import { WIDGET_FILES } from "@/qa/data/files.generated";
 import { editJson, loadNotes, notesStore, writeNote, type NotesWrite } from "@/qa/data/notes-store";
@@ -467,6 +468,11 @@ function QaPageBody() {
         return progress;
       },
       adoption: (only) => adoptionOf(now.current.frames, now.current.adoption, now.current.url.look, only),
+      tweak: (frameKey, overlay) => {
+        const box = frameBox(frameKey);
+        const drawn = box ? applyOverlay(box, overlay) : { problem: `${frameKey} is not drawn on the page now` };
+        return "problem" in drawn ? drawn.problem : undefined;
+      },
       roundTrip: (look, variant = "") => roundTripOf({ look: now.current.url.look, variant: now.current.url.variant }, { look, variant }, (l, v) => flushSync(() => now.current.set({ look: l, variant: v }))),
     };
     return () => {

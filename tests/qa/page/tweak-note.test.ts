@@ -78,12 +78,19 @@ describe("a tweak's pictures", () => {
     expect(pictures).toMatchObject({ before: A, after: A, said: "Pictures: the frame before, and with the tweak drawn." });
   });
 
-  it("takes only the before where the capture draws a second copy of the page (the dev server's), and says so", async () => {
-    const d = deps("playwright", async () => shot("playwright"));
+  it("takes both under the dev server's capture too: its copy of the page draws the frame's tweaks, so the after is taken before they go", async () => {
+    const order: string[] = [];
+    const d = deps("playwright", async () => (order.push("capture"), shot("playwright")));
+    const pictures = await tweakPictures("Clock@2x1", () => void order.push("release"), d);
+    expect(order).toEqual(["capture", "release", "capture"]);
+    expect(pictures).toMatchObject({ before: A, after: A, said: "Pictures: the frame before, and with the tweak drawn." });
+  });
+
+  it("keeps the before when the after could not be taken, and says so", async () => {
+    let n = 0;
+    const d = deps("playwright", async () => (n++ === 0 ? { ok: false, why: "the tweaked num is not drawn the same way here" } : shot("playwright")));
     const pictures = await tweakPictures("Clock@2x1", () => undefined, d);
-    expect(d.capture).toHaveBeenCalledTimes(1);
-    expect(pictures.after).toBeUndefined();
-    expect(pictures.said).toContain("cannot draw the tweak");
+    expect(pictures).toEqual({ before: A, said: "Picture: the frame before; the one with the tweak drawn could not be taken." });
   });
 
   it("keeps no picture where there is no capture path, and says why; the tweaks are still put back", async () => {

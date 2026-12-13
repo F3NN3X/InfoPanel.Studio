@@ -49,21 +49,20 @@ interface PictureDeps {
 
 /**
  * The before and after pictures of a frame the tweaks are on, through `captureFrame`: the after is taken first, with the tweaks drawn,
- * then `release` puts them back (it always runs) and the before is taken. Only the desktop app's QA window draws the tweaks in a picture:
- * the dev server's capture draws a second copy of the page from its address, so there the after is left out, and the note says so.
+ * then `release` puts them back (it always runs) and the before is taken. Every capture path draws the tweaks: the QA window on its own
+ * page, and a copy of the page (the dev server's, the QA window's for a tab) with the frame's tweaks carried to it.
  */
 export async function tweakPictures(frameKey: string, release: () => Promise<void> | void, deps: PictureDeps): Promise<TweakPictures> {
   const keep = async (shot: Capture): Promise<string | undefined> => (shot.ok ? (await deps.put(shot.png).catch(() => undefined))?.hash : undefined);
-  const drawsTweaks = deps.path() === "native";
   let after: string | undefined;
   try {
-    if (drawsTweaks) after = await keep(await deps.capture(frameKey));
+    if (deps.path()) after = await keep(await deps.capture(frameKey));
   } finally {
     await release();
   }
   const shot = await deps.capture(frameKey);
   const before = await keep(shot);
-  const said = before && after ? "Pictures: the frame before, and with the tweak drawn." : before ? "Picture: the frame before; this page cannot draw the tweak in a picture." : `No pictures: ${shot.ok ? "the frame could not be kept" : shot.why}.`;
+  const said = before && after ? "Pictures: the frame before, and with the tweak drawn." : before ? "Picture: the frame before; the one with the tweak drawn could not be taken." : `No pictures: ${shot.ok ? "the frame could not be kept" : shot.why}.`;
   return { ...(before ? { before } : {}), ...(after ? { after } : {}), said };
 }
 

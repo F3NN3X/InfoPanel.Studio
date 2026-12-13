@@ -121,6 +121,16 @@ describe("the dev server's Playwright capture", () => {
     expect(shotProblem({ ...ask, viewport: { w: 10, h: 10 } })).toContain("viewport");
     expect(qaShot()).toMatchObject({ name: "qa-shot", apply: "serve" });
   });
+
+  it("takes the frame's tweaks with the ask, as child paths, parts and inline styles, and nothing else", () => {
+    const ask = { search: "?qa&w=Clock", frameKey: "Clock@2x4", dpr: 1, viewport: { w: 1600, h: 900 } };
+    const tweak = { path: [0, 2], part: "num", style: "font-size: 18px !important;" };
+    expect(shotProblem({ ...ask, tweaks: [tweak] })).toBeUndefined();
+    expect(shotProblem({ ...ask, tweaks: [] })).toBeUndefined();
+    expect(shotProblem({ ...ask, tweaks: "font-size: 18px" })).toContain("tweaks");
+    expect(shotProblem({ ...ask, tweaks: Array(25).fill(tweak) })).toContain("tweaks");
+    for (const bad of [{ ...tweak, path: [-1] }, { ...tweak, path: ["0"] }, { ...tweak, part: "" }, { ...tweak, style: "x".repeat(2001) }, { ...tweak, script: "x" }]) expect(shotProblem({ ...ask, tweaks: [bad] }), JSON.stringify(bad)).toContain("a tweak is");
+  });
 });
 
 describe("a capture call's time budget", () => {
