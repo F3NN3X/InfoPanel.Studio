@@ -21,7 +21,7 @@ import { cardTreatments, frameToneVars, slabVars } from "./treatments";
 import { usePageLight } from "./page-mode";
 import { CompactView, StudioView, SkinHeader } from "./views";
 import { AnatomyFooter, AnatomyHeader, CardKindCtx, anatomyFits } from "./card-anatomy";
-import { sizeClassOf, type SizeClass } from "./size-class";
+import { legendFits, sizeClassOf, type SizeClass } from "./size-class";
 import type { Compact, ShellProps, Studio, Tier } from "./types";
 
 /** What a template's layout callback receives: the inner content size plus the outer box. */
@@ -169,15 +169,17 @@ function WidgetCard({ title, icon, iconOverride, accent, surface, radius, size, 
   // In a low strip a tui title (box-legend or plain tui) is not drawn (`SkinHeader`) when the summary view draws its label in its place (or the widget's own one-line layout names itself):
   // the card's accessible name keeps the title. A card with no summary view keeps its title.
   const lowLegend = (sk.header === "box-legend" || sk.header === "tui") && !!sk.boxed && lowStrip(box.h) && (!!cTitled?.label || !!namesItself);
+  // a card too narrow for its tui title (a page rail's slot) draws none, as a low strip does: the title stays in the accessible name
+  const noLegend = !!sk.boxed && !legendFits(box.w);
   // tui frames the title on the border even over a summary view, so the summary's own copy of it would repeat it; the other skins draw no header over a summary.
-  const framed = !!sk.boxed && showHeader && titled && !!heading && !lowLegend;
+  const framed = !!sk.boxed && showHeader && titled && !!heading && !lowLegend && !noLegend;
   const cObj = cTitled && framed && cTitled.label === heading ? { ...cTitled, label: "" } : cTitled;
   const useCompact = !!cObj;
   const tui = !!sk.boxed;
   // A Look's ornament or tab band keeps inside the padding, so the shell hands it the padding as `--wp-pad`.
   const decor = !!(ctx.ornament || ctx.tabBand || ctx.decor || sk.header === "box-legend");
-  const pad = shellPad({ box, studio: isStudio, compact: useCompact, bleed, tui, lowLegend, decor, padding: chrome?.padding !== undefined ? Math.round((chrome.padding / zoom) * 100) / 100 : undefined });
-  const header = !isStudio && showHeader && titled && heading && (tui || (!useCompact && box.size !== "xs"));
+  const pad = shellPad({ box, studio: isStudio, compact: useCompact, bleed, tui, lowLegend: lowLegend || noLegend, decor, padding: chrome?.padding !== undefined ? Math.round((chrome.padding / zoom) * 100) / 100 : undefined });
+  const header = !isStudio && showHeader && titled && heading && !noLegend && (tui || (!useCompact && box.size !== "xs"));
   // the Look's card anatomy (`card-style: anatomy`) where the card has the room for its head and footer; the Look's own header otherwise
   const kind = useContext(CardKindCtx);
   const anatomy = header && !tui && sk.anatomy && kind && anatomyFits(box.w, box.h) ? kind : undefined;
