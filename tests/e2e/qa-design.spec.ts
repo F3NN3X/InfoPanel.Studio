@@ -3,6 +3,7 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
 import { expect, test } from "./fixtures";
+import { expandGroups } from "./qa-list";
 
 // Widget QA's Gate 1 design states (`?qa&design=<scene>`, src/qa/page/design): the redesign's target states drawn on the real page with
 // fixture data. Each new control is driven here and its result read back through `window.__qa2` (the URL state, the frames) and the DOM.
@@ -29,6 +30,7 @@ const selected = (page: Page) => page.evaluate(() => window.__qa2!.state().sel);
 
 test("the list: a red dot for unaccepted issues, amber for flags, a note marker, a tooltip with the counts", async ({ page }) => {
   await open(page, "list");
+  await expandGroups(page);
   const kpi = page.locator('[data-qa2-widget="KpiTiles"]');
   await expect(kpi).toHaveAttribute("data-qa2-dot", "error");
   await expect(kpi.locator("[role=img]")).toHaveAttribute("aria-label", "3 issues · 4 flags");
@@ -42,6 +44,7 @@ test("the list: a red dot for unaccepted issues, amber for flags, a note marker,
 
 test("the list sorts by most findings first, and back by category", async ({ page }) => {
   await open(page, "list");
+  await expandGroups(page);
   const first = () => page.locator("[data-qa2-list] [data-qa2-widget]").first().getAttribute("data-qa2-widget");
   await expect(page.locator("[data-qa2-list]")).toHaveAttribute("data-qa2-sort", "category");
   expect(await first()).toBe("AppSurfaces");
@@ -298,7 +301,7 @@ test("Sizes: a frame under the widget's minimum is greyed, says what it needs, a
   }
 });
 
-test("without design= and no frame selected there is no Pick and no fixture: the Sizes header, the groups and the Accepted chip are the engine's, with no zoom", async ({ page }) => {
+test("without design= and no frame selected there is no Pick and no fixture: the Sizes header, the groups and the Accepted chip are the engine's, at 100 %", async ({ page }) => {
   await page.goto(`${qa.base}/?qa&data=fixtures&w=CodingAgents&panel=${MY_DEFAULT}`);
   await page.waitForFunction(() => window.__qa2);
   await page.evaluate(() => window.__qa2!.ready());
@@ -306,7 +309,8 @@ test("without design= and no frame selected there is no Pick and no fixture: the
   // the fixture's groups are the design widget's in a scene only
   await expect(page.locator('[data-qa2-group="g-value-bottom"]')).toHaveCount(0);
   await expect(page.locator("[data-qa2-sizes-header]")).toHaveCount(1);
-  await expect(page.locator("[data-qa2-zoom]")).toHaveCount(0);
+  // the stage's zoom is real on every canvas: Sizes opens at its own px, and only a scene opens it fitted
+  await expect(page.locator("[data-qa2-zoom]")).toHaveAttribute("data-qa2-zoom", "100");
   await expect(page.locator('[data-qa2-chip="accepted"]')).toHaveText("Accepted 0");
   // p shows no pick label with no pointer over a frame
   await page.keyboard.press("p");

@@ -3,6 +3,7 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
 import { expect, test as base } from "./fixtures";
+import { expandGroups } from "./qa-list";
 
 // Widget QA v2's notes on a built page (`?qa`, src/qa/data/notes-store.ts): the app server keeps them in its data folder
 // (ips-server qa_notes.rs, `<data dir>/qa-notes.json`), here a scratch one per test (DASHBOARD_DATA_DIR), never the real folder or the
@@ -49,6 +50,7 @@ const writeNote = async (page: Page, label: string, text: string) => {
 
 test("a note on a Screen zone: written with where it was seen, kept, listed, fixed, exported and deleted", async ({ page, qa }) => {
   await open(page, qa, `canvas=screen&layout=my-default&page=1&panel=${MY_DEFAULT}`);
+  await expandGroups(page);
   await expect(dot(page)).toHaveAttribute("data-qa2-status", "ok");
   await page.locator(`[data-qa2-frame="${WEATHER}"] [data-zone-id]`).click();
   await expect(page.locator('[data-qa2-add-note="frame"]')).toHaveText("Note on Weather · 3x5…");

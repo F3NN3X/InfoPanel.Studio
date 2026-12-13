@@ -19,7 +19,7 @@ import { registerQaPacks, useQaTheme } from "@/qa/look/theme";
 import { patchOf } from "./api";
 import { settleProposal, type Proposal } from "./channel";
 import { agentAllText, agentText, copyText, frameList, reproCommand, type AgentContext, type ReproState } from "./agent";
-import { cardsOf } from "./cards";
+import { cardsOf, type Cards } from "./cards";
 import { SCENE_TAB, useDesign, type SceneStart } from "./design/host";
 import type { FindingGroup } from "./design/fixtures";
 import { byWidget, countsOf, scopeFindings, scopeNotes, sortSections, type ListSort } from "./filters";
@@ -37,7 +37,7 @@ import { useWatch } from "./watch";
 import { buildRun, runsStore } from "./runs-store";
 import { settingsStore } from "./settings-store";
 import { LOOKS_SETTLE_MS, runConfigOf, type RunSnapshot } from "./run-config";
-import { keyAction, ownsKeys, stepIn } from "./keys";
+import { keyAction, ownsKeys, stepIn, type KeyAction } from "./keys";
 import { findingFrame, frameLabels } from "./labels";
 import { useChromeScheme } from "./light";
 import type { MountAsk } from "./MountHost";
@@ -149,7 +149,7 @@ export function useQaPage() {
   const [picking, setPicking] = useState(design.picking);
   const [picked, setPicked] = useState<Picked | null>(null);
   // the finding card the owner chose: its element is boxed on the selected frame
-  const [focus, setFocus] = useState("");
+  const [focus, setFocus] = useState(() => design.startFocus ?? "");
   // what is drawn on the frame a note is written from (4.2), the tool a drag draws with, and the moment a capture is taken (the marks come off)
   const [draft, setDraft] = useState<MarkupDraft | undefined>(design.draft);
   const [tool, setTool] = useState<MarkupTool>();
@@ -167,6 +167,8 @@ export function useQaPage() {
   }, [users, url.w]);
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
+  // the rail screen shown registers the handler of its own keys here (`useScreenKeys`); it answers whether it took the key
+  const screenKeys = useRef<(a: KeyAction) => boolean>(undefined);
   const grouped = useMemo(() => groupByCategory(filterModules(catalog, query), CATEGORIES), [catalog, query]);
   const perWidget = useMemo(() => byWidget(checked.values()), [checked]);
   // the frames under the minimum as the plan stands now: a result cached before the plan changed does not count in a widget's dot
@@ -210,7 +212,9 @@ export function useQaPage() {
   const notes = useMemo(() => scopeNotes(notesFile, frames, url.canvas === "screen" ? undefined : mod?.id), [notesFile, frames, url.canvas, mod]);
   const findings = scopeFindings([...frames.flatMap((f) => checked.get(storeKey(f))?.findings ?? []), ...notes], frames, notesFile);
   const labels = useMemo(() => frameLabels(frames), [frames]);
-  const selected = resolveSel(findings.find((f) => f.id === url.sel)?.frameKey ?? (url.sel.includes("@") ? url.sel : ""), frames);
+  const asked = resolveSel(findings.find((f) => f.id === url.sel)?.frameKey ?? (url.sel.includes("@") ? url.sel : ""), frames);
+  // Free draws one frame, and it is the subject: selected on open, on switching to Free and after a drag (its key follows its size)
+  const selected = url.canvas === "free" && !frames.some((f) => f.key === asked) ? (frames[0]?.key ?? "") : asked;
   const selectedFrame = frames.find((f) => f.key === selected);
   useEffect(() => void (selected && document.querySelector(`[data-qa2-frame="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" })), [selected]);
 
@@ -438,10 +442,14 @@ export function useQaPage() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
-      const a = keyAction(e, ownsKeys(e.target), now.current.pageView !== "widgets");
+      const a = keyAction(e, ownsKeys(e.target), now.current.pageView);
       const n = now.current;
       if (!a) return;
-      if (a.type === "search") search.current?.focus();
+      // a rail screen's own keys: the screen shown takes them (Enter on a button or a link is that control's own)
+      if (a.type === "filter" || a.type === "row" || a.type === "column" || a.type === "differences" || a.type === "open" || a.type === "new-note") {
+        if (a.type === "open" && e.target instanceof HTMLElement && e.target.closest("button, a, summary, select, [role='tab'], [role='radio'], [role='switch']")) return;
+        if (!screenKeys.current?.(a)) return;
+      } else if (a.type === "search") search.current?.focus();
       else if (a.type === "widget") stepWidget(a.by);
       else if (a.type === "frame") n.set({ sel: stepIn(n.frames.filter((f) => !f.below && !f.placeholder).map((f) => f.key), n.selected || undefined, a.by) ?? "" });
       else if (a.type === "check-all") n.toggleCheckAll();
@@ -710,15 +718,25 @@ export function useQaPage() {
   const evidenceOf =
     findings.find((f) => f.id === url.sel && f.kind !== "note" && f.evidence) ??
     (focused && findings.find((f) => f.frameKey === selected && f.kind !== "note" && !!f.evidence && (f.part ? `${f.widget} › ${f.part}` : f.widget) === focused.part.name));
-  const stage: StageView = { ...view, evidence: evidenceOf && { frameKey: evidenceOf.frameKey, finding: evidenceOf } };
+  // a design scene's fixture group has no element to measure: its own box, on the selected frame when the cause is there, else its first
+  const fixtureAt = designed && focused?.evidence ? (focused.frames.find((f) => f.key === selected) ?? focused.frames[0]) : undefined;
+  const stage: StageView = { ...view, evidence: evidenceOf ? { frameKey: evidenceOf.frameKey, id: evidenceOf.id, finding: evidenceOf } : fixtureAt && focused ? { frameKey: fixtureAt.key, id: focused.id, fixture: { ...focused.evidence!, severity: focused.severity } } : undefined };
   // Accept writes an `accept:` entry per member still open, Reopen takes them back: one batch, so the store takes all of it or none
-  const acceptCause = (g: FindingGroup, reason: string) => {
-    const edits = (real.causes.get(g.id)?.members ?? []).filter((m) => !m.accepted).map((m) => acceptEdit(m, reason));
+  const acceptCause = (g: FindingGroup, reason: string, causes: Cards["causes"] = real.causes) => {
+    const edits = (causes.get(g.id)?.members ?? []).filter((m) => !m.accepted).map((m) => acceptEdit(m, reason));
     if (edits.length) void commit({ edits }, `Accepted ${g.title}.`);
   };
-  const reopenCause = (g: FindingGroup) => {
-    const edits = (real.causes.get(g.id)?.members ?? []).filter((m) => m.accepted).map(reopenEdit);
+  const reopenCause = (g: FindingGroup, causes: Cards["causes"] = real.causes) => {
+    const edits = (causes.get(g.id)?.members ?? []).filter((m) => m.accepted).map(reopenEdit);
     if (edits.length) void commit({ edits }, "Reopened.");
+  };
+  // everything the page holds (the All scope of the findings), as Copy all reads it: its findings and frames' labels, one card per cause
+  const everything = () => {
+    const found = held();
+    const shown = new Map([...checks.store.get().values()].map((c) => c.frame).concat(frames).map((f) => [f.key, f]));
+    const names = frameLabels([...shown.values()]);
+    const cards = cardsOf(found, names);
+    return { findings: found, labels: names, cards };
   };
   const cell = panel ? cellPx(panel) : undefined;
   const context = !panel || !cell ? "" : url.canvas === "screen" ? `page ${plan?.screen?.page ?? url.page} of ${pageNames(plan).length || "…"} · cells ${Math.round(cell.w)}×${Math.round(cell.h)} · gap ${panel.gap}` : `${mod?.id ?? ""} · cells ${Math.round(cell.w)}×${Math.round(cell.h)}${url.canvas === "free" ? " · drag the corner" : ""}`;
@@ -726,7 +744,7 @@ export function useQaPage() {
   const fromScreens = design.screenSizes ?? frames.filter((f) => f.onScreen).length;
   const cells = cell ? `${Math.round(cell.w)}×${Math.round(cell.h)} cells` : "";
   const sizesRule = url.classic ? `Classic sizes · the fixed list at ${cells}` : url.spans.length ? `Sizes as asked (spans=) at ${cells}` : `Sizes for ${cells}${fromScreens ? ` · ${fromScreens} from your screens` : ""}`;
-  const sizesHeader: SizesHeaderState = { rule: sizesRule, classic: url.classic, onClassic: (c) => set({ classic: c }), ...design.zoom };
+  const sizesHeader: SizesHeaderState = { rule: sizesRule, classic: url.classic, onClassic: (c) => set({ classic: c }) };
   const chrome = useChromeScheme();
   // the note composer, the same in a card being edited and under the list: its markup tools need a frame to draw on, its images the image store
   const composer = (c: { target: NoteTarget; card?: string }) => {
@@ -772,7 +790,7 @@ export function useQaPage() {
   // Settings' display choices: which looks reads the Looks chip lists, and the live strip
   const prefs = useSyncExternalStore(settingsStore.subscribe, settingsStore.get);
   const shownLooks = useMemo(() => looks.filter((f) => prefs.reads[f.kind as LookKind] !== false), [looks, prefs.reads]);
-  return { cmp, setCmp, compareExtra, prefs, tab, setTab, focus, setFocus, looks: shownLooks, toggleNote, staleOf, tools, stepWidget, pageView, setPageView, catalog, agent, chrome, worn, panel, screens, set, url, checks, ready, query, setQuery, listed, toggleCheckAll, heldNow, copy, copyAll, design, setSending, notesKind, exportNotes, importNotes, watch, settle, mod, sending, agentContext, reproState, findings, notesFile, sections, search, perWidget, belowKeys, countsFor, sort, setSort, context, layout, layoutName, plan, view: stage, asks, free, frames, sizesHeader, selected, labels, real, designed, acceptCause, reopenCause, readOnly, loadingNotes, composing, setComposing, composer, noteIn, cardTarget, openNotes, fixedNotes, proposalOf, sharesNotes, targets, another, notesProblem, notice, selectedFrame, live, picking, setPicking, pickedLive, tweaks, saveTweak, recheck, capturing, setPicked, revisionOf, commit, keep };
+  return { screenKeys, cmp, setCmp, compareExtra, prefs, tab, setTab, focus, setFocus, looks: shownLooks, toggleNote, staleOf, tools, stepWidget, pageView, setPageView, catalog, agent, chrome, worn, panel, screens, set, url, checks, ready, query, setQuery, listed, toggleCheckAll, heldNow, copy, copyAll, design, setSending, notesKind, exportNotes, importNotes, watch, settle, mod, sending, agentContext, reproState, findings, notesFile, sections, search, perWidget, belowKeys, countsFor, sort, setSort, context, layout, layoutName, plan, view: stage, asks, free, frames, sizesHeader, selected, labels, real, designed, acceptCause, reopenCause, everything, readOnly, loadingNotes, composing, setComposing, composer, noteIn, cardTarget, openNotes, fixedNotes, proposalOf, sharesNotes, targets, another, notesProblem, notice, selectedFrame, live, picking, setPicking, pickedLive, tweaks, saveTweak, recheck, capturing, setPicked, revisionOf, commit, keep };
 }
 
 /** What the page controller gives its layout. */

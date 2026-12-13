@@ -12,6 +12,7 @@ import { SHORTCUTS } from "./keys";
 import { KEPT } from "./Notes";
 import { changesIn, LOOK_READS, parseSettings, serializeSettings, settingsStore, type QaSettings } from "./settings-store";
 import type { QaPage } from "./use-qa-page";
+import { parseSection, writeScreenParams } from "./url-state";
 
 const LABEL = "text-micro font-medium uppercase tracking-wider text-ui-3";
 const SELECT = "h-8 max-w-80 cursor-pointer rounded-ui-md border border-ui-strong bg-ui-raised px-2.5 text-caption text-ui-1 hover:border-ui-hover-edge focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent";
@@ -82,7 +83,9 @@ export function SettingsScreen(q: QaPage) {
   const { screens, notesKind, exportNotes, importNotes, setPageView } = q;
   const saved = useSyncExternalStore(settingsStore.subscribe, settingsStore.get);
   const [draft, setDraft] = useState<QaSettings>(saved);
-  const [section, setSection] = useState(SECTIONS[0].id);
+  // the section open is in the address (`section=`)
+  const [section, setSection] = useState(() => parseSection(window.location.search));
+  useEffect(() => writeScreenParams({ section: section === SECTIONS[0].id ? "" : section }), [section]);
   const scroller = useRef<HTMLDivElement>(null);
   const importer = useRef<HTMLInputElement>(null);
   const changes = changesIn(draft, saved);
@@ -106,6 +109,8 @@ export function SettingsScreen(q: QaPage) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  // a link to a section opens at it
+  useEffect(() => void (section !== SECTIONS[0].id && scroller.current?.querySelector(`[data-qa2-settings-section="${section}"]`)?.scrollIntoView({ block: "start" })), []);
   const go = (id: string) => {
     setSection(id);
     scroller.current?.querySelector(`[data-qa2-settings-section="${id}"]`)?.scrollIntoView({ block: "start" });
@@ -209,8 +214,8 @@ export function SettingsScreen(q: QaPage) {
             </Section>
 
             <Section id="agent" title="Agent">
-              <Row name="Live strip" about="The last calls and proposals, under the top bar.">
-                <Toggle label="Show the live strip" checked={draft.strip} onChange={(strip) => edit({ strip })} />
+              <Row name="Agent activity" about="The agent's connection and last calls, under the top bar. The reload line and the proposals always show.">
+                <Toggle label="Show the agent's activity" checked={draft.strip} onChange={(strip) => edit({ strip })} />
                 <span className="text-caption text-ui-2">{draft.strip ? "Shown" : "Hidden"}</span>
               </Row>
               <Row name="Connection" about="The endpoint, the tools and what was sent.">

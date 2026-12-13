@@ -1,7 +1,9 @@
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useContext, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { cellPx, planFree, spanOf, spanSize, type Frame, type Panel, type WidgetRef } from "@/qa/engine";
-import { FrameBox } from "./FrameBox";
+import { FrameBox, type OnBox } from "./FrameBox";
 import { FrameCell } from "./FrameCell";
+import { StageZoom, ZoomContext } from "./StageZoom";
+import { rowsLayout } from "./zoom";
 import type { StageView } from "./tone";
 
 /** The free frame's size bounds (`parseFree`). */
@@ -20,8 +22,10 @@ export function defaultFree(widget: WidgetRef & { defaultSize?: [number, number]
  */
 function ResizeHandle({ w, h, snap, onResize, onCancel }: { w: number; h: number; snap: (px: number, axis: "w" | "h") => number; onResize: (w: number, h: number, done: boolean) => void; onCancel: () => void }) {
   const from = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+  // the pointer moves in screen px, the frame is drawn at the stage's zoom: a px on the frame is `zoom` of a screen px
+  const zoom = useContext(ZoomContext) || 1;
   const size = (e: ReactPointerEvent, f: NonNullable<typeof from.current>): [number, number] => {
-    const [nw, nh] = [clamp(f.w + e.clientX - f.x), clamp(f.h + e.clientY - f.y)];
+    const [nw, nh] = [clamp(f.w + (e.clientX - f.x) / zoom), clamp(f.h + (e.clientY - f.y) / zoom)];
     return e.shiftKey ? [snap(nw, "w"), snap(nh, "h")] : [nw, nh];
   };
   const cancel = () => {
@@ -60,6 +64,9 @@ function ResizeHandle({ w, h, snap, onResize, onCancel }: { w: number; h: number
   );
 }
 
+/** A zoomed free frame on the canvas: its unscaled copy is the one checked. */
+const UNCHECKED: OnBox = () => undefined;
+
 /** Free: the widget at a size dragged by its corner, checked at that size; its span is the nearest whole cells of the Panel. */
 export function FreeCanvas({ widget, panel, free, onFree, view }: { widget: WidgetRef; panel: Panel; free: [number, number]; onFree: (size: [number, number]) => void; view: StageView }) {
   const [dragged, setDragged] = useState<[number, number]>();
@@ -69,26 +76,40 @@ export function FreeCanvas({ widget, panel, free, onFree, view }: { widget: Widg
     const n = axis === "w" ? cell.w : cell.h;
     return clamp(spanSize(spanOf(v, n, panel.gap), n, panel.gap));
   };
+  const box = (onBox: OnBox) => <FrameBox frame={frame} data={view.data} appearance={view.appearance} settings={view.settings} revision={view.revision(frame.widget)} onBox={onBox} />;
   return (
-    <FrameCell
-      frame={frame}
-      label={`free · ${frame.px.w}×${frame.px.h} · ${frame.span.cols}x${frame.span.rows} cells`}
-      view={view}
-      handle={
-        <ResizeHandle
-          w={frame.px.w}
-          h={frame.px.h}
-          snap={snap}
-          onResize={(w, h, done) => {
-            if (!done) return setDragged([w, h]);
-            setDragged(undefined);
-            onFree([w, h]);
-          }}
-          onCancel={() => setDragged(undefined)}
-        />
+    <StageZoom
+      canvas="free"
+      layout={rowsLayout([frame])}
+      capturing={view.capturing}
+      measured={
+        <div aria-hidden data-qa2-measured="" className="pointer-events-none fixed top-0" style={{ left: -20000 }}>
+          {box(view.onBox)}
+        </div>
       }
     >
-      <FrameBox frame={frame} data={view.data} appearance={view.appearance} settings={view.settings} revision={view.revision(frame.widget)} onBox={view.onBox} />
-    </FrameCell>
+      {({ scaled }) => (
+        <FrameCell
+          frame={frame}
+          label={`free · ${frame.px.w}×${frame.px.h} · ${frame.span.cols}x${frame.span.rows} cells`}
+          view={view}
+          handle={
+            <ResizeHandle
+              w={frame.px.w}
+              h={frame.px.h}
+              snap={snap}
+              onResize={(w, h, done) => {
+                if (!done) return setDragged([w, h]);
+                setDragged(undefined);
+                onFree([w, h]);
+              }}
+              onCancel={() => setDragged(undefined)}
+            />
+          }
+        >
+          {box(scaled ? UNCHECKED : view.onBox)}
+        </FrameCell>
+      )}
+    </StageZoom>
   );
 }

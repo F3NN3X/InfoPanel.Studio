@@ -5,6 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
 import { startScratch, FIXTURE_DIR, type Scratch } from "../../tools/perf/scratch.mjs";
 import type { Measured, Twin } from "../../src/looks/pack-render-measures";
+import { expandGroups } from "./qa-list";
 
 /** tests/fixtures/perf/fixture.json: the fixture's profile and zone ids (tools/perf/make-fixture.mjs). */
 export interface FixtureManifest {
@@ -121,6 +122,7 @@ export async function eachWidget<T>(
   { surfaces = false, lanes = 4, prepare }: { surfaces?: boolean; lanes?: number; prepare?: (on: Page) => Promise<void> } = {}
 ): Promise<T[]> {
   await qaReady(page);
+  await expandGroups(page);
   const ids = await page.$$eval("[data-qa2-widget]", (rows, keep) => rows.map((r) => r.getAttribute("data-qa2-widget") ?? "").filter((id) => id && (keep || id !== "AppSurfaces")), surfaces);
   const extra = await Promise.all(
     Array.from({ length: Math.min(lanes, ids.length) - 1 }, async () => {
@@ -165,6 +167,7 @@ export async function eachView<T>(
   { lanes = 4, prepare }: { lanes?: number; prepare?: (on: Page) => Promise<void> } = {}
 ): Promise<T[]> {
   await qaReady(page);
+  await expandGroups(page);
   const runs = await page.evaluate(() =>
     [...document.querySelectorAll("[data-qa2-widget]")].flatMap((row) => {
       const widget = row.getAttribute("data-qa2-widget") ?? "";

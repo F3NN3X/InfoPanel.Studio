@@ -31,6 +31,8 @@ export interface NoteFilter {
   status: StatusFilter;
   scope?: NoteScope;
   widget?: string;
+  /** Words that must all be in the note's text (case does not matter); none: every note. */
+  text?: string;
 }
 
 /** A span key as the page says it (`2x1~2` is `2×1~2`); a view's or the widget's stays as it is. */
@@ -62,7 +64,10 @@ export function statusCounts(items: readonly NoteItem[]): Record<StatusFilter, n
 }
 
 /** The items under the filter; scope and widget are each unset for all. */
-export const filterNotes = (items: readonly NoteItem[], f: NoteFilter): NoteItem[] => items.filter((i) => hasStatus(i, f.status) && (!f.scope || i.scope === f.scope) && (!f.widget || i.widget === f.widget));
+export function filterNotes(items: readonly NoteItem[], f: NoteFilter): NoteItem[] {
+  const words = (f.text ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  return items.filter((i) => hasStatus(i, f.status) && (!f.scope || i.scope === f.scope) && (!f.widget || i.widget === f.widget) && words.every((w) => i.text.toLowerCase().includes(w)));
+}
 
 /** How many items per scope and per widget, in the Status the filter has (the other two filters leave them as they are). */
 export function facetCounts(items: readonly NoteItem[], status: StatusFilter): { scope: Record<NoteScope, number>; widget: Map<string, number> } {

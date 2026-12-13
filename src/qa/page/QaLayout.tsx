@@ -14,6 +14,7 @@ import { LiveStrip, PictureHint, SendToAgent } from "./AgentChannel";
 import { ContextBar } from "./ContextBar";
 import { countsText, listStatus, rowDot, tallyOf } from "./filters";
 import { Footer } from "./Footer";
+import { LeaderLine } from "./LeaderLine";
 import { Rail } from "./Rail";
 import { FreeCanvas } from "./FreeCanvas";
 import { RightCard } from "./RightCard";
@@ -56,7 +57,7 @@ export function QaLayout(q: QaPage) {
       <div data-qa2="" data-qa2-relay={agent.status === "on" ? (agent.live ? "open" : "closed") : agent.status} className="relative grid h-screen grid-rows-[auto_minmax(0,1fr)_auto] bg-ui-app font-ui text-ui-1" style={chrome}>
         <div>
           <ContextBar widget={switcher} onStep={stepWidget} canvas={url.canvas} onCanvas={(canvas) => set({ canvas })} panel={panel ?? DEFAULT_PANEL} screens={screens} onPanel={(p) => set({ panel: p })} look={url.look} variant={url.variant} looks={qaLookIds()} variants={worn.variants} noLook={url.canvas === "screen" ? "Own" : "None"} onLook={(look, variant) => set({ look, variant })} data={url.data} onData={(data) => set({ data })} lookMissing={worn.missing ? url.look : ""} job={checks.job} ready={ready} listed={query.trim() ? listed.length : undefined} onCheckAll={toggleCheckAll} total={heldNow.length} onCopy={copy} onCopyAll={copyAll} copyOpen={design.copyOpen} onSend={() => setSending(true)} menu={pageView === "notes" ? undefined : <NotesMenu kind={notesKind} onExport={exportNotes} onImport={notesKind === "app" ? (f) => void importNotes(f) : undefined} />} title={VIEW_TITLE[pageView]} />
-          {q.prefs.strip && <LiveStrip reloaded={watch.reloaded} activity={agent.activity} lastCall={agent.lastCall} proposals={agent.proposals} onProposal={(p) => (setTab("agent"), setPageView("widgets"), set(noteRowPatch({ widget: p.noteKey.widget, key: p.noteKey.span }, url.canvas)))} onReject={(p) => void settle(p, "reject")} />}
+          <LiveStrip showActivity={q.prefs.strip} reloaded={watch.reloaded} activity={agent.activity} lastCall={agent.lastCall} proposals={agent.proposals} onProposal={(p) => (setTab("agent"), setPageView("widgets"), set(noteRowPatch({ widget: p.noteKey.widget, key: p.noteKey.span }, url.canvas)))} onReject={(p) => void settle(p, "reject")} />
           <PictureHint activity={agent.activity} inWindow={isQaWindow()} windowTakes={windowCapture()} repro={reproCommand(reproState())} onCopy={(command) => void copyText(command)} />
         </div>
         {sending && <SendToAgent context={contextText(agentContext(), reproCommand(reproState())) + (pageView === "compare" && q.compareExtra.current ? `\n\n${q.compareExtra.current}` : "")} notes={refsWithExtras(findings, notesFile)} channel={agent.status} keep={q.keep || undefined} onClose={() => setSending(false)} />}
@@ -71,9 +72,9 @@ export function QaLayout(q: QaPage) {
             ) : url.canvas === "surfaces" ? (
               <SurfacesCanvas frames={frames} view={view} />
             ) : !mod ? null : url.canvas === "free" && free ? (
-              <FreeCanvas widget={mod} panel={panel} free={free} onFree={(f) => set({ free: f, ...(selected === frames[0]?.key ? { sel: planFree(mod, panel, f).key } : {}) })} view={view} />
+              <FreeCanvas widget={mod} panel={panel} free={free} onFree={(f) => set({ free: f, sel: planFree(mod, panel, f).key })} view={view} />
             ) : (
-              <SizesCanvas frames={frames} min={`${mod.minCols ?? 1}x${mod.minRows ?? 1}`} plain={LEVERS.below} view={view} header={sizesHeader} />
+              <SizesCanvas frames={frames} min={`${mod.minCols ?? 1}x${mod.minRows ?? 1}`} plain={LEVERS.below} view={view} zoom={design.zoom} />
             )}
             <MountHost asks={asks} data={url.data} appearance={worn.appearance} settings={LEVERS.settings} revision={revisionOf} />
           </Stage>
@@ -100,6 +101,7 @@ export function QaLayout(q: QaPage) {
             onExit={() => setPicking(false)}
           />
         }
+        <LeaderLine hidden={capturing || pageView !== "widgets"} />
         <Footer href={hrefOf(url, window.location, pageView).replace(window.location.pathname, "")} view={pageView} />
       </div>
     </QaScreen>

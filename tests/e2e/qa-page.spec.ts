@@ -4,6 +4,7 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
 import { expect, test } from "./fixtures";
+import { expandGroups } from "./qa-list";
 
 // Widget QA v2 (`?qa`, src/qa/page): the context bar, the widget list, the three canvases, the findings and `window.__qa2`, on fixture
 // data and a pinned Panel. MyDefault's own Panel (1920x550, 12x12, gap and padding 4) has cells of 155.67x41.5 px. The page is served in
@@ -44,7 +45,7 @@ test("Sizes follow the panel's cells, and sizes=classic is the old list one para
   expect((await state(page)).classic).toBe(false);
   // the header says which rule picked them, and its Classic switch is the same flag
   await expect(page.locator("[data-qa2-sizes-rule]")).toHaveText(/^Sizes for 156×42 cells/);
-  await expect(page.locator("[data-qa2-zoom]")).toHaveCount(0);
+  await expect(page.locator("[data-qa2-zoom]")).toHaveAttribute("data-qa2-zoom", "100");
   await page.getByRole("switch", { name: "Classic sizes" }).click();
   await expect(page.locator("[data-qa2-sizes-rule]")).toHaveText("Classic sizes · the fixed list at 156×42 cells");
   expect((await state(page)).classic).toBe(true);
@@ -160,6 +161,7 @@ test("Check all with no search checks every widget (at one span every widget's m
   test.setTimeout(120_000);
   await open(page, `w=CpuMonitor&spans=6x6&panel=${MY_DEFAULT}`);
   await expect(page.locator("[data-qa2-check-all]")).toHaveText("Check all");
+  await expandGroups(page);
   const summary = await page.evaluate(() => window.__qa2!.checkAll());
   expect(summary.total).toBe((await page.evaluate(() => window.__qa2!.findings())).length);
   await expect(page.locator('[data-qa2-widget][data-qa2-status="unchecked"]')).toHaveCount(0);
@@ -176,8 +178,9 @@ test("a Look that is not there draws Classic, says so, and Check all still runs"
 test("Screen: MyDefault page 1 shows the NowPlaying clip as one cause, and its size selects the zone", async ({ page }) => {
   test.setTimeout(60_000);
   await open(page, `canvas=screen&layout=my-default&page=1&panel=${MY_DEFAULT}`);
-  const grid = await page.locator("[data-qa-screen-grid]").boundingBox();
-  expect([Math.round(grid!.width), Math.round(grid!.height)]).toEqual([1920, 550]);
+  // the page is drawn at its own px inside the stage's zoom (Screen opens fitted)
+  const grid = await page.locator("[data-qa-screen-grid]").evaluate((el) => [(el as HTMLElement).offsetWidth, (el as HTMLElement).offsetHeight]);
+  expect(grid).toEqual([1920, 550]);
   const card = page.locator("[data-qa2-group]", { hasText: "NowPlaying · 3x2" }).filter({ hasText: "cut off" });
   await expect(card.first()).toBeVisible({ timeout: 20_000 });
   await expect(page.locator("[data-qa2-group]", { hasText: "zone:" })).toHaveCount(0);
@@ -327,6 +330,7 @@ test("__qa2's tools: ready, the frames drawn, the findings with their elements, 
 test("module= lists only its widgets and stays on the address; Check all tells its progress, and progress() reads it from outside", async ({ page }) => {
   test.setTimeout(60_000);
   await open(page, `module=CpuMonitor,Clock&spans=2x1,2x2&panel=${MY_DEFAULT}`);
+  await expandGroups(page);
   await expect(page.locator("[data-qa2-widget]")).toHaveCount(2);
   const run = await page.evaluate(async () => {
     const seen: [number, number][] = [];
@@ -432,6 +436,7 @@ test("Check all over a list with a recipe finishes: the recipe learning its sett
   test.setTimeout(60_000);
   await storeCpuCard();
   await open(page, `module=recipe:cpu-card,Clock&spans=2x2,4x2&panel=${MY_DEFAULT}`);
+  await expandGroups(page);
   await expect(page.locator("[data-qa2-widget]")).toHaveCount(2);
   const run = await page.evaluate(async () => {
     const seen: [number, number][] = [];

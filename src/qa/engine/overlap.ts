@@ -97,14 +97,17 @@ function paintedIn(root: Element): Painted<Element>[] {
 
 /** A screen zone's bleeds (`bleeds`), read from the page, as probe issues: `bleeds into <widget>` or `bleeds off the page`. */
 export function zoneBleeds(box: Element): Probed[] {
-  const zone = box.closest("[data-qa-zone]");
-  const grid = box.closest("[data-qa-screen-grid]");
+  // the page's own screen is `data-qa-zone` in a `data-qa-screen-grid`; the unscaled copy of it the checks read while the stage is zoomed
+  // wears the `-copy` names, so the page's selectors find the one shown only
+  const zoneOf = (el: Element) => el.getAttribute("data-qa-zone") ?? el.getAttribute("data-qa-zone-copy") ?? "";
+  const zone = box.closest("[data-qa-zone], [data-qa-zone-copy]");
+  const grid = box.closest("[data-qa-screen-grid], [data-qa-screen-grid-copy]");
   if (!zone || !grid) return [];
-  const zones = [...grid.querySelectorAll("[data-qa-zone]")].flatMap((z): ZoneBox[] => {
+  const zones = [...grid.querySelectorAll("[data-qa-zone], [data-qa-zone-copy]")].flatMap((z): ZoneBox[] => {
     const b = zoneBoxOf(z);
-    return b ? [{ id: z.getAttribute("data-qa-zone") ?? "", widget: z.getAttribute("data-qa-widget") ?? "", box: toBox(b.getBoundingClientRect()) }] : [];
+    return b ? [{ id: zoneOf(z), widget: z.getAttribute("data-qa-widget") ?? "", box: toBox(b.getBoundingClientRect()) }] : [];
   });
-  return bleeds(paintedIn(box), zone.getAttribute("data-qa-zone") ?? "", zones, toBox(grid.getBoundingClientRect())).map((b) => ({
+  return bleeds(paintedIn(box), zoneOf(zone), zones, toBox(grid.getBoundingClientRect())).map((b) => ({
     issue: { selector: `${b.into ? `into ${b.into}` : "off the page"} · ${selectorOf(b.at, box)}`, kind: "bleeds", dx: b.dx, dy: b.dy, ...partOf(b.at, box) },
     el: b.at,
   }));

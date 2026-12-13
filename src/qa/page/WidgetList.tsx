@@ -1,4 +1,4 @@
-import { useState, type RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { defaultSize } from "@/components/studio/widget-presets";
 import { ChevronDown, ChevronRight, Search, StickyNote } from "lucide-react";
 import { FIELD_BOX } from "@/components/ui/field";
@@ -33,8 +33,11 @@ const LEGEND: readonly (readonly [ListStatus, string])[] = [["error", "Issues"],
  * counts and its default size; j/k step through what is listed. The legend at the foot counts the marks.
  */
 export function WidgetList({ sections, query, onQuery, search, current, status, counts, sort, onSort, onPick }: WidgetListProps) {
-  // a collapsed group stays collapsed for the visit; a search opens them all
-  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  // the groups start collapsed but the current widget's, which opens whenever the widget changes (j/k, the top bar, a link); a group the owner
+  // opened or closed stays so for the visit; a search opens them all
+  const home = sections.find((s) => s.category && s.mods.some((m) => m.id === current))?.id;
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set(home ? [home] : []));
+  useEffect(() => void (home && setOpened((o) => (o.has(home) ? o : new Set([...o, home])))), [home, current]);
   const mods = sections.flatMap((s) => s.mods);
   const tally = tallyOf(mods.map((m) => m.id), status, counts);
   const row = (m: Section["mods"][number]) => {
@@ -91,12 +94,12 @@ export function WidgetList({ sections, query, onQuery, search, current, status, 
       )}
       <div data-qa2-list="" data-qa2-sort={sort} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         {sections.map((s) => {
-          const open = !s.category || !!query.trim() || !folded.has(s.id);
+          const open = !s.category || !!query.trim() || opened.has(s.id);
           const Chevron = open ? ChevronDown : ChevronRight;
           return (
             <div key={s.id}>
               {s.category && (
-                <button type="button" aria-expanded={open} onClick={() => setFolded((f) => new Set(open ? [...f, s.id] : [...f].filter((id) => id !== s.id)))} className="mt-1 flex h-7 w-full items-center gap-1.5 rounded-ui-sm px-2 text-left text-micro font-medium text-ui-2 hover:bg-ui-hover hover:text-ui-1">
+                <button type="button" aria-expanded={open} onClick={() => setOpened((o) => new Set(open ? [...o].filter((id) => id !== s.id) : [...o, s.id]))} className="mt-1 flex h-7 w-full items-center gap-1.5 rounded-ui-sm px-2 text-left text-micro font-medium text-ui-2 hover:bg-ui-hover hover:text-ui-1">
                   <Chevron aria-hidden className="h-3.5 w-3.5 text-ui-3" strokeWidth={1.5} />
                   {s.category}
                   <span className="ml-auto font-ui-mono text-ui-hint">{s.mods.length}</span>

@@ -40,6 +40,8 @@ export interface FindingGroup {
   frames: readonly GroupFrame[];
   /** Marked Accepted ("known, fine here"), with its reason. */
   accepted?: { reason: string };
+  /** FIXTURE: where the element is on its frame (fractions of the frame) and the tag its box wears; the engine's cards have none (they measure the element). */
+  evidence?: { x: number; y: number; w: number; h: number; tag: string };
 }
 
 /** The widget the design states are drawn on, and its frames at the 1920×550 panel's spans. */
@@ -58,6 +60,7 @@ export const FIXTURE_GROUPS: readonly FindingGroup[] = [
       { key: "CodingAgents@2x4", label: "2x4" },
       { key: "CodingAgents@3x4", label: "3x4" },
     ],
+    evidence: { x: 0.08, y: 0.1, w: 0.52, h: 0.2, tag: "cut 9 px" },
   },
   {
     id: "g-label-right",
@@ -66,6 +69,7 @@ export const FIXTURE_GROUPS: readonly FindingGroup[] = [
     title: "Label 6 px past the right edge",
     part: { name: "CodingAgents › header.label", domPath: "div.flex > span.truncate", named: true },
     frames: [{ key: "CodingAgents@1x2", label: "1x2" }],
+    evidence: { x: 0.08, y: 0.5, w: 0.84, h: 0.12, tag: "over 6 px" },
   },
   {
     id: "g-contrast",
@@ -77,6 +81,7 @@ export const FIXTURE_GROUPS: readonly FindingGroup[] = [
       { key: "CodingAgents@2x4", label: "2x4" },
       { key: "CodingAgents@4x6", label: "4x6" },
     ],
+    evidence: { x: 0.08, y: 0.72, w: 0.6, h: 0.14, tag: "flag · contrast 3.1:1" },
   },
   {
     id: "g-unit-right",
@@ -86,6 +91,7 @@ export const FIXTURE_GROUPS: readonly FindingGroup[] = [
     part: { name: "CodingAgents › header.unit", domPath: "span.text-xs", named: true },
     frames: [{ key: "CodingAgents@1x2", label: "1x2" }],
     accepted: { reason: "Known: the unit is hidden on a one-row strip by design." },
+    evidence: { x: 0.7, y: 0.12, w: 0.2, h: 0.1, tag: "over 2 px" },
   },
 ];
 

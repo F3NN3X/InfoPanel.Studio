@@ -21,11 +21,54 @@ describe("qa page keys", () => {
     expect(keyAction(key("x"), false)).toBeUndefined();
   });
 
-  it("on a rail screen leaves j/k, the arrows, n, p, 1-4 and / alone: only c, C and Esc act", () => {
-    for (const k of ["/", "j", "k", "ArrowRight", "n", "p", "1", "4"]) expect(keyAction(key(k), false, true)).toBeUndefined();
-    expect(keyAction(key("c"), false, true)).toEqual({ type: "check-all" });
-    expect(keyAction(key("C"), false, true)).toEqual({ type: "send" });
-    expect(keyAction(key("Escape"), false, true)).toEqual({ type: "clear" });
+  it("on Agent and Settings leaves every key alone but c, C and Esc", () => {
+    for (const view of ["agent", "settings"] as const) {
+      for (const k of ["/", "j", "k", "ArrowRight", "n", "p", "1", "4", "d", "Enter"]) expect(keyAction(key(k), false, view)).toBeUndefined();
+      expect(keyAction(key("c"), false, view)).toEqual({ type: "check-all" });
+      expect(keyAction(key("C"), false, view)).toEqual({ type: "send" });
+      expect(keyAction(key("Escape"), false, view)).toEqual({ type: "clear" });
+    }
+  });
+
+  it("gives Compare its footer's keys: left/right column, D differences, J/K widget, Shift+C send", () => {
+    expect(keyAction(key("ArrowRight"), false, "compare")).toEqual({ type: "column", by: 1 });
+    expect(keyAction(key("ArrowLeft"), false, "compare")).toEqual({ type: "column", by: -1 });
+    expect(keyAction(key("d"), false, "compare")).toEqual({ type: "differences" });
+    expect(keyAction(key("j"), false, "compare")).toEqual({ type: "widget", by: 1 });
+    expect(keyAction(key("k"), false, "compare")).toEqual({ type: "widget", by: -1 });
+    expect(keyAction(key("C"), false, "compare")).toEqual({ type: "send" });
+    for (const k of ["/", "n", "p", "1", "Enter"]) expect(keyAction(key(k), false, "compare")).toBeUndefined();
+  });
+
+  it("gives Runs its footer's keys: / filter, J/K row, Enter open in Sizes, C check all", () => {
+    expect(keyAction(key("/"), false, "runs")).toEqual({ type: "filter" });
+    expect(keyAction(key("j"), false, "runs")).toEqual({ type: "row", by: 1 });
+    expect(keyAction(key("k"), false, "runs")).toEqual({ type: "row", by: -1 });
+    expect(keyAction(key("Enter"), false, "runs")).toEqual({ type: "open" });
+    expect(keyAction(key("c"), false, "runs")).toEqual({ type: "check-all" });
+    for (const k of ["n", "d", "ArrowRight", "1"]) expect(keyAction(key(k), false, "runs")).toBeUndefined();
+  });
+
+  it("gives Notes its footer's keys: / search, N new note, J/K note", () => {
+    expect(keyAction(key("/"), false, "notes")).toEqual({ type: "filter" });
+    expect(keyAction(key("n"), false, "notes")).toEqual({ type: "new-note" });
+    expect(keyAction(key("j"), false, "notes")).toEqual({ type: "row", by: 1 });
+    expect(keyAction(key("k"), false, "notes")).toEqual({ type: "row", by: -1 });
+    for (const k of ["d", "ArrowRight", "Enter", "p"]) expect(keyAction(key(k), false, "notes")).toBeUndefined();
+  });
+
+  it("keeps a screen's keys inert while typing or with a modifier held, and takes a held n or Enter once", () => {
+    for (const view of ["compare", "runs", "notes"] as const) {
+      for (const k of ["/", "j", "d", "n", "Enter", "ArrowRight"]) {
+        expect(keyAction(key(k), true, view)).toBeUndefined();
+        expect(keyAction(key(k, { ctrlKey: true }), false, view)).toBeUndefined();
+        expect(keyAction(key(k, { altKey: true }), false, view)).toBeUndefined();
+      }
+      expect(keyAction(key("Escape"), true, view)).toEqual({ type: "clear" });
+    }
+    expect(keyAction({ ...key("n"), repeat: true }, false, "notes")).toBeUndefined();
+    expect(keyAction({ ...key("Enter"), repeat: true }, false, "runs")).toBeUndefined();
+    expect(keyAction({ ...key("j"), repeat: true }, false, "runs")).toEqual({ type: "row", by: 1 });
   });
 
   it("leaves a key with a modifier alone, and every key but Esc while typing", () => {

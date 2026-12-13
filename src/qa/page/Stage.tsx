@@ -36,7 +36,7 @@ interface StageProps {
   children: ReactNode;
 }
 
-/** The progress line: what Check all has covered, in mono, over a thin bar by status (clean, issues, flags; the rest not checked). */
+/** The progress line: what Check all has covered, in mono, over a thin bar by status (clean, issues, flags, notes; the rest not checked). */
 function Progress({ tally }: { tally: ListTally }) {
   const share = (n: number) => (tally.total ? `${(n / tally.total) * 100}%` : "0%");
   return (
@@ -48,6 +48,7 @@ function Progress({ tally }: { tally: ListTally }) {
         <i className="bg-ui-ok" style={{ width: share(tally.ok) }} />
         <i className="bg-ui-danger" style={{ width: share(tally.error) }} />
         <i className="bg-ui-warn" style={{ width: share(tally.warn) }} />
+        <i data-qa2-progress-notes={tally.note} className="bg-ui-accent" style={{ width: share(Math.min(tally.note, Math.max(0, tally.total - tally.ok - tally.error - tally.warn))) }} />
       </span>
     </div>
   );

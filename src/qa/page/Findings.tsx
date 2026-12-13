@@ -101,9 +101,38 @@ export function FindingItem({ f, labels, selected, onSelect, notes }: { f: Findi
   );
 }
 
+/** What the list covers: the widget (a Screen: the page), the selected frame (a Screen: its zone), or every widget the page holds. */
+export type FindingsScope = "widget" | "frame" | "all";
+const SCOPE_NAME: Readonly<Record<"widget" | "screen", Readonly<Record<FindingsScope, string>>>> = {
+  widget: { widget: "This widget", frame: "This frame", all: "All" },
+  screen: { widget: "This page", frame: "This zone", all: "All" },
+};
+
+/** Everything the page holds (as Copy all reads it), for the All scope: its findings, its frames' labels and its cards. */
+export interface Everything {
+  findings: readonly Finding[];
+  labels: ReadonlyMap<string, string>;
+  groups: GroupHandlers;
+}
+
+/** The rows grouped by widget, in the order each first appears. */
+function zonesOf<T extends { widget: string }>(rows: readonly T[]): { widget: string; rows: T[] }[] {
+  const by = new Map<string, T[]>();
+  for (const r of rows) by.set(r.widget, [...(by.get(r.widget) ?? []), r]);
+  return [...by].map(([widget, list]) => ({ widget, rows: list }));
+}
+
 interface FindingsProps {
-  /** What the list is about: "this widget" or "this page". */
-  scope: string;
+  /** The Screen canvas: the scope names say page and zone, and the cards are grouped per zone under a header. */
+  screen?: boolean;
+  scope: FindingsScope;
+  onScope: (scope: FindingsScope) => void;
+  /** The selected frame's key; "": none (the frame scope is then empty). */
+  selectedFrame: string;
+  /** A zone's name, for its group's header on Screen. */
+  zoneName: (widget: string) => string;
+  /** Every widget's findings and cards; read only while the All scope is shown. */
+  everything: () => Everything;
   findings: readonly Finding[];
   /** The looks reads of the frames drawn (`lookFindings`): the Looks chip lists them; they are in no other count. */
   looks: readonly Finding[];
@@ -124,9 +153,14 @@ interface FindingsProps {
  * and span, what is wrong, the element, where it was seen and what to do. A click on a card makes it the selected finding; Looks lists the
  * reads of how a frame looks (display only).
  */
-export function Findings({ scope, findings, looks, labels, selected, onSelect, notes, groups, cause, startChip = "all" }: FindingsProps) {
+export function Findings({ screen, scope, onScope, selectedFrame, zoneName, everything, findings: ofWidget, looks, labels: ofWidgetLabels, selected, onSelect, notes, groups: ofWidgetGroups, cause, startChip = "all" }: FindingsProps) {
   const [chip, setChip] = useState<View>(startChip);
   const [everywhere, setEverywhere] = useState(false);
+  // the scope: this frame keeps what is on it (a cause that is on it, shown with its sizes), All reads every widget the page holds
+  const every = scope === "all" ? everything() : undefined;
+  const findings = every ? every.findings : scope === "frame" ? ofWidget.filter((f) => f.frameKey === selectedFrame) : ofWidget;
+  const labels = every?.labels ?? ofWidgetLabels;
+  const groups: GroupHandlers | undefined = every ? every.groups : ofWidgetGroups && scope === "frame" ? { ...ofWidgetGroups, items: ofWidgetGroups.items.filter((g) => g.frames.some((f) => f.key === selectedFrame)) } : ofWidgetGroups;
   // the cards stand for the findings that are not notes: those are left out of the list, so a cause is one card and counts once
   const plain = groups?.covers ? findings.filter((f) => f.kind === "note") : findings;
   const base = chipCounts(plain);
@@ -136,15 +170,48 @@ export function Findings({ scope, findings, looks, labels, selected, onSelect, n
   const counts: Record<View, number> = { ...base, looks: looks.length, all: base.all + open.length, issues: base.issues + open.filter((g) => under(g, "issues")).length, flags: base.flags + open.filter((g) => under(g, "flags")).length, accepted: (groups?.items ?? []).length - open.length };
   const views = ORDER.filter((c) => c !== "accepted" || groups);
   const cards = (groups?.items ?? []).filter((g) => (chip === "accepted" || chip === "looks" ? chip === "accepted" && !!g.accepted : !g.accepted && under(g, chip as Chip)));
-  const all = chip === "notes" && everywhere;
+  const all = chip === "notes" && everywhere && scope === "widget";
   const shown = chip === "accepted" ? [] : chip === "looks" ? looks : plain.filter((f) => inChip(f, chip));
+  // the cards, then the other findings, each a row with the widget (a Screen: the zone) it is on
+  const rows: { widget: string; node: ReactNode }[] = [
+    ...(groups
+      ? cards.map((g) => ({
+          widget: g.widget,
+          node: (
+            <li key={g.id}>
+              <FindingGroupCard group={g} kind={g.kind ? KIND_NAME[g.kind] : g.severity === "error" ? "Issue" : "Theme flag"} selectedFrame={groups.selectedFrame} selected={cause.selected === g.id} onSelect={cause.onSelect} onSelectFrame={groups.onSelectFrame} onNote={cause.onNote} onSend={cause.onSend} onAccept={groups.onAccept} onReopen={groups.onReopen} />
+            </li>
+          ),
+        }))
+      : []),
+    ...shown.map((f) => ({
+      widget: f.widget,
+      node: (
+        <li key={f.id}>
+          <FindingItem f={f} labels={labels} selected={selected} onSelect={onSelect} notes={notes} />
+        </li>
+      ),
+    })),
+  ];
+  // on Screen the rows are grouped per zone, each under its header with its count (a zone with none is left out)
+  const zoned = !!screen && scope !== "frame";
+  const zones = zoned ? zonesOf(rows) : [];
   return (
     <section aria-label="Findings" className="flex min-h-0 flex-1 flex-col gap-2.5 p-3">
       <header className="flex items-baseline justify-between gap-2">
         <h2 className="text-caption text-ui-2">
           <span data-qa2-count={findings.length} className="font-ui-mono font-medium text-ui-1">{counts.all}</span> findings
         </h2>
-        <span className="text-micro text-ui-3">{groups && !groups.covers ? `${scope} · grouped: fixture` : scope}</span>
+        <span className="flex items-center gap-1">
+          <span role="radiogroup" aria-label="Scope" data-qa2-scope={scope} className="flex items-center gap-0.5 text-micro">
+            {(Object.keys(SCOPE_NAME.widget) as FindingsScope[]).map((s) => (
+              <button key={s} type="button" role="radio" aria-checked={scope === s} data-qa2-scope-option={s} disabled={s === "frame" && !selectedFrame} onClick={() => onScope(s)} className={cn("rounded-full border px-1.5 py-0.5 disabled:opacity-40", scope === s ? "border-ui-strong bg-ui-active font-medium text-ui-1" : "border-transparent text-ui-3 hover:text-ui-1")}>
+                {SCOPE_NAME[screen ? "screen" : "widget"][s]}
+              </button>
+            ))}
+          </span>
+          {groups && !groups.covers && <span className="text-micro text-ui-3">· grouped: fixture</span>}
+        </span>
       </header>
       <div role="radiogroup" aria-label="Show" className="flex flex-wrap gap-1">
         {views.map((c) => (
@@ -162,20 +229,22 @@ export function Findings({ scope, findings, looks, labels, selected, onSelect, n
       {all ? (
         <AllNotes rows={notes.all.open} fixed={notes.all.fixed} readOnly={notes.readOnly} onPick={notes.onPick} onClearFixed={notes.onClearFixed} />
       ) : (
-      <ul className="-mx-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1">
-        {groups &&
-          cards.map((g) => (
-            <li key={g.id}>
-              <FindingGroupCard group={g} kind={g.kind ? KIND_NAME[g.kind] : g.severity === "error" ? "Issue" : "Theme flag"} selectedFrame={groups.selectedFrame} selected={cause.selected === g.id} onSelect={cause.onSelect} onSelectFrame={groups.onSelectFrame} onNote={cause.onNote} onSend={cause.onSend} onAccept={groups.onAccept} onReopen={groups.onReopen} />
-            </li>
-          ))}
-        {shown.map((f) => (
-          <li key={f.id}>
-            <FindingItem f={f} labels={labels} selected={selected} onSelect={onSelect} notes={notes} />
-          </li>
-        ))}
-        {!shown.length && !cards.length && <li className="px-1 text-caption text-ui-3">{chip === "accepted" ? "Nothing accepted here." : chip === "looks" ? "No looks reads here: cut, tiny, wasted or stacked text shows up when it is found." : findings.length ? "Nothing of this kind." : "Nothing found yet: checks run on the frames shown."}</li>}
-      </ul>
+      <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1">
+        {zoned ? (
+          zones.map(({ widget, rows: inZone }) => (
+            <section key={widget} aria-label={zoneName(widget)} data-qa2-zone-group={widget}>
+              <h3 className="mb-1.5 mt-1 flex items-baseline gap-1.5 text-micro font-medium text-ui-2">
+                {zoneName(widget)}
+                <span className="font-ui-mono text-ui-3">{inZone.length}</span>
+              </h3>
+              <ul className="flex flex-col gap-2">{inZone.map((r) => r.node)}</ul>
+            </section>
+          ))
+        ) : (
+          <ul className="flex flex-col gap-2">{rows.map((r) => r.node)}</ul>
+        )}
+        {!rows.length && <p className="px-1 text-caption text-ui-3">{chip === "accepted" ? "Nothing accepted here." : chip === "looks" ? "No looks reads here: cut, tiny, wasted or stacked text shows up when it is found." : scope === "frame" && !selectedFrame ? "Select a frame to see what is on it." : findings.length ? "Nothing of this kind." : "Nothing found yet: checks run on the frames shown."}</p>}
+      </div>
       )}
     </section>
   );

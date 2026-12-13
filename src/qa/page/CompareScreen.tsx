@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useScreenKeys } from "./use-screen-keys";
 import { Check, ClipboardCopy, Pencil, Plus, Send, X } from "lucide-react";
 import { Button, FOCUS_RING } from "@/components/ui/button";
 import { FIELD_BOX } from "@/components/ui/field";
@@ -105,6 +106,8 @@ function useColumnRead(frame: React.RefObject<HTMLIFrameElement | null>, src: st
 
 interface ColumnProps {
   index: number;
+  /** The column the arrow keys are on. */
+  focused: boolean;
   axis: CompareAxis;
   value: string;
   label: string;
@@ -122,7 +125,7 @@ interface ColumnProps {
 }
 
 /** A column: its value's control and status, the frame in its iframe scaled to the column's width, and what its page found. */
-function Column({ index, axis, value, label, src, px, result, onResult, onRemove, outlines, control }: ColumnProps) {
+function Column({ index, focused, axis, value, label, src, px, result, onResult, onRemove, outlines, control }: ColumnProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const area = useRef<HTMLDivElement>(null);
   const [avail, setAvail] = useState(0);
@@ -143,8 +146,8 @@ function Column({ index, axis, value, label, src, px, result, onResult, onRemove
   const st = statusOf(result?.findings ?? []);
   const phase = result?.phase ?? "loading";
   return (
-    <section data-qa2-compare-col={value} data-qa2-compare-status={phase} data-qa2-compare-count={phase === "ready" ? open.length : undefined} aria-label={label} className="flex min-w-0 flex-col gap-2.5">
-      <div className="flex flex-col gap-2 rounded-ui-lg border border-ui-subtle bg-ui-chrome p-2.5">
+    <section data-qa2-compare-col={value} data-qa2-compare-status={phase} data-qa2-compare-count={phase === "ready" ? open.length : undefined} aria-label={label} data-qa2-compare-focus={focused ? "" : undefined} className="flex min-w-0 flex-col gap-2.5">
+      <div className={cn("flex flex-col gap-2 rounded-ui-lg border bg-ui-chrome p-2.5", focused ? "border-ui-accent" : "border-ui-subtle")}>
         <div className="flex items-center gap-1.5">
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">{control}</div>
           {onRemove && (
@@ -268,6 +271,8 @@ export function CompareScreen(q: QaPage) {
   const { catalog, listed, panel, url, set, screens, cmp, setCmp, setPageView, setSending, setComposing, compareExtra } = q;
   const widget = catalog.find((m) => m.id === url.w && m.id !== SURFACES_ID) ?? listed.find((m) => m.id !== SURFACES_ID);
   const [showDiff, setShowDiff] = useState(true);
+  // the column ←/→ is on (a ring round it); D shows the differences
+  const [focus, setFocus] = useState(0);
   const [everything, setEverything] = useState(false);
   const [attach, setAttach] = useState(true);
   const [copied, setCopied] = useState(false);
@@ -304,6 +309,12 @@ export function CompareScreen(q: QaPage) {
   }, [axis, screens, panel, url.data, url.look, url.variant, def?.key, values]);
   const ready = !!widget && !!panel && (axis !== "setting" || !!def);
   const cols = cmp.cols.length >= MIN_COLS ? cmp.cols : startColumns(options.options, options.current, options.count);
+  useScreenKeys(q.screenKeys, (a) => {
+    if (a.type === "column") setFocus((f) => Math.min(cols.length - 1, Math.max(0, f + a.by)));
+    else if (a.type === "differences") setShowDiff((on) => !on);
+    else return false;
+    return true;
+  });
   // the address keeps what was started with, so a reload and a shared link show the same columns
   useEffect(() => {
     if (ready && (cmp.cols.length < MIN_COLS || (axis === "setting" && cmp.key !== def?.key))) setCmp({ axis, cols, key: def?.key ?? "" });
@@ -439,6 +450,7 @@ export function CompareScreen(q: QaPage) {
               <Column
                 key={c.value}
                 index={i}
+                focused={i === Math.min(focus, columns.length - 1) && columns.length > 1}
                 axis={axis}
                 value={c.value}
                 label={c.label}

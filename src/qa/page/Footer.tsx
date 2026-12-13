@@ -13,25 +13,44 @@ const HINTS: readonly (readonly [keys: readonly string[], what: string])[] = [
   [["Esc"], "clear"],
 ];
 
-/** What a rail screen's keys are: Check all, Send to agent, and Esc back to the widgets. */
-const RAIL_HINTS: readonly (readonly [keys: readonly string[], what: string])[] = [
-  [["C"], "check all"],
-  [["Shift", "C"], "send"],
-  [["Esc"], "widgets"],
-];
+type Hints = readonly (readonly [keys: readonly string[], what: string])[];
 
-/** Settings' own: save, and Esc back to the widgets. */
-const SETTINGS_HINTS: readonly (readonly [keys: readonly string[], what: string])[] = [
-  [["Ctrl", "Enter"], "save"],
-  [["Esc"], "widgets"],
-];
+/** What each rail screen's keys are (its design footer): the keys `keyAction` gives it, and what Esc and Ctrl+Enter do there. */
+const SCREEN_HINTS: Readonly<Record<Exclude<QaView, "widgets">, Hints>> = {
+  compare: [
+    [["←", "→"], "previous / next column"],
+    [["D"], "show differences"],
+    [["J", "K"], "widget"],
+    [["Shift", "C"], "send"],
+  ],
+  runs: [
+    [["/"], "filter runs"],
+    [["J", "K"], "next / previous row"],
+    [["Enter"], "open in Sizes"],
+    [["C"], "check all"],
+  ],
+  notes: [
+    [["/"], "search note text"],
+    [["N"], "new note"],
+    [["J", "K"], "next / previous note"],
+  ],
+  agent: [
+    [["Shift", "C"], "send to agent"],
+    [["Ctrl", "Enter"], "send"],
+    [["Esc"], "close"],
+  ],
+  settings: [
+    [["Ctrl", "Enter"], "save"],
+    [["Esc"], "back"],
+  ],
+};
 
-/** The foot: the page's keys as chips (a rail screen's are fewer), and its address in mono. */
+/** The foot: the page's keys as chips (a rail screen's are its own), and its address in mono. */
 export function Footer({ href, view = "widgets" }: { href: string; view?: QaView }) {
   return (
     <footer className="flex h-8 items-center gap-4 px-3 text-micro text-ui-3">
       <span className="flex min-w-0 items-center gap-3 overflow-hidden whitespace-nowrap">
-        {(view === "settings" ? SETTINGS_HINTS : view !== "widgets" ? RAIL_HINTS : HINTS).map(([keys, what]) => (
+        {(view === "widgets" ? HINTS : SCREEN_HINTS[view]).map(([keys, what]) => (
           <span key={what} className="flex items-center gap-1">
             {keys.map((k) => (
               <Kbd key={k}>{k}</Kbd>

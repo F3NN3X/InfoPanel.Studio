@@ -3,7 +3,7 @@ import { FIXTURE_GROUPS, FIXTURE_PANEL_SPANS, proofLine, TWEAK_PROPERTIES, tweak
 import { sceneOf } from "@/qa/page/design/scene";
 import { byFindings, countsOf, countsText, dotOf, findingsWeight, sortSections, type StatusCounts } from "@/qa/page/filters";
 import { keyAction } from "@/qa/page/keys";
-import { fitScale } from "@/qa/page/SizesCanvas";
+import { fitScale, OTHER_FIT, stepZoom } from "@/qa/page/zoom";
 import type { Finding } from "@/qa/engine";
 
 const f = (id: string, severity: Finding["severity"], status?: Finding["status"], kind: Finding["kind"] = "overflow"): Finding => ({ id, kind, severity, widget: "W", frameKey: "W@1x1", title: id, ...(status ? { status } : {}) });
@@ -119,6 +119,27 @@ describe("zoom to fit", () => {
   it("is 1 with nothing to fit or no canvas measured yet", () => {
     expect(fitScale([], { w: 800, h: 600 })).toBe(1);
     expect(fitScale(frames, { w: 0, h: 0 })).toBe(1);
+  });
+
+  it("fits the other canvases further down (to a tenth) and never up: the 84x1500 page rail and the 960x380 alerts fit a stage", () => {
+    const stage = { w: 1000, h: 620 };
+    const rail = [{ px: { w: 84, h: 1500 } }];
+    const k = fitScale(rail, stage, OTHER_FIT);
+    expect(k).toBeLessThan(0.45);
+    expect(k).toBeGreaterThanOrEqual(0.1);
+    expect((1500 + 24) * k).toBeLessThanOrEqual(stage.h);
+    expect(fitScale([{ px: { w: 960, h: 380 } }], { w: 700, h: 620 }, OTHER_FIT)).toBeLessThan(0.75);
+    expect(fitScale([{ px: { w: 100, h: 100 } }], { w: 5000, h: 5000 }, OTHER_FIT)).toBe(1);
+    expect(fitScale([{ px: { w: 5000, h: 5000 } }], { w: 100, h: 100 }, OTHER_FIT)).toBe(0.1);
+  });
+
+  it("steps the zoom up and down through the usual stops, the ends holding", () => {
+    expect(stepZoom(1, 1)).toBe(1.25);
+    expect(stepZoom(1, -1)).toBe(0.75);
+    expect(stepZoom(0.47, -1)).toBe(0.33);
+    expect(stepZoom(0.47, 1)).toBe(0.5);
+    expect(stepZoom(4, 1)).toBe(4);
+    expect(stepZoom(0.1, -1)).toBe(0.1);
   });
 
   it("never lets the wrapped rows overflow the height", () => {

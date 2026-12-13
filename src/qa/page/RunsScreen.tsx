@@ -8,6 +8,9 @@ import type { ListStatus } from "./filters";
 import { StatusShape } from "./StatusShape";
 import { chipTotals, dayText, diffRuns, durationText, exportRun, groupByDay, RUN_CHIPS, RUN_COLUMNS, runRows, runsStore, timeText, type Run, type RunChip, type RunStatus } from "./runs-store";
 import type { QaPage } from "./use-qa-page";
+import { useScreenKeys } from "./use-screen-keys";
+import { stepIn } from "./keys";
+import { parseRunsQuery, writeScreenParams } from "./url-state";
 
 const LABEL = "text-micro font-medium uppercase tracking-wider text-ui-3";
 const CARD = "flex min-h-0 flex-col overflow-hidden rounded-xl border border-ui-subtle bg-ui-panel";
@@ -49,9 +52,12 @@ function Counts({ run }: { run: Run }) {
 export function RunsScreen(q: QaPage) {
   const { catalog, set, setPageView, copyAll, checks } = q;
   const store = useSyncExternalStore(runsStore.subscribe, runsStore.get);
-  const [picked, setPicked] = useState("");
+  // the run shown and the one it is read against are in the address (`run=`, `vs=`), read as the screen opens and written as they change
+  const [start] = useState(() => parseRunsQuery(window.location.search));
+  const [picked, setPicked] = useState(start.run);
   const [find, setFind] = useState("");
-  const [against, setAgainst] = useState("");
+  const [against, setAgainst] = useState(start.vs);
+  useEffect(() => writeScreenParams({ run: picked, vs: against }), [picked, against]);
   const [chip, setChip] = useState<RunChip>("all");
   const [kind, setKind] = useState<FindingKind | "">("");
   const [changed, setChanged] = useState(false);
@@ -90,6 +96,23 @@ export function RunsScreen(q: QaPage) {
     // the run's own Panel, Look and sizes when they are not the page's now (a change of data would reload the page: it is not applied)
     set({ w: id, canvas: "sizes", sel: "", ...(panel ? { panel } : {}), look: c.look, variant: c.variant, classic: c.spans === "classic", spans: c.spans === "classic" ? [] : parseSpans(c.spans) });
   };
+  // J/K move the highlighted row of the table, Enter opens it in Sizes, / goes to the history filter
+  const [hot, setHot] = useState("");
+  const filter = useRef<HTMLInputElement>(null);
+  const hotId = rows.some((r) => r.id === hot) ? hot : "";
+  useScreenKeys(q.screenKeys, (a) => {
+    if (a.type === "filter") filter.current?.focus();
+    else if (a.type === "row") {
+      const next = stepIn(rows.map((r) => r.id), hotId || undefined, a.by);
+      if (!next) return false;
+      setHot(next);
+      requestAnimationFrame(() => document.querySelector(`[data-qa2-run-row="${CSS.escape(next)}"]`)?.scrollIntoView({ block: "nearest" }));
+    } else if (a.type === "open") {
+      if (!hotId) return false;
+      openInSizes(hotId);
+    } else return false;
+    return true;
+  });
   const download = () => {
     if (!run) return;
     const url = URL.createObjectURL(new Blob([exportRun(run, store.baseline)], { type: "application/json" }));
@@ -135,7 +158,7 @@ export function RunsScreen(q: QaPage) {
           </p>
           <label className="flex h-8 items-center gap-2 rounded-ui-md border border-ui-strong bg-ui-raised px-2.5 text-ui-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ui-accent">
             <Search aria-hidden className="h-3.5 w-3.5" strokeWidth={1.5} />
-            <input data-qa2-run-filter="" aria-label="Filter runs" placeholder="Filter runs" value={find} onChange={(e) => setFind(e.target.value)} className="min-w-0 flex-1 bg-transparent text-caption text-ui-1 outline-none placeholder:text-ui-3" />
+            <input ref={filter} data-qa2-run-filter="" aria-label="Filter runs" placeholder="Filter runs" value={find} onChange={(e) => setFind(e.target.value)} className="min-w-0 flex-1 bg-transparent text-caption text-ui-1 outline-none placeholder:text-ui-3" />
           </label>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto py-1">
@@ -274,7 +297,7 @@ export function RunsScreen(q: QaPage) {
               {rows.map((r) => {
                 const st = STATUS[r.widget.status];
                 return (
-                  <tr key={r.id} data-qa2-run-row={r.id} data-qa2-run-status={r.widget.status} className="group border-b border-ui-subtle hover:bg-ui-hover">
+                  <tr key={r.id} data-qa2-run-row={r.id} data-qa2-run-hot={r.id === hotId ? "" : undefined} data-qa2-run-status={r.widget.status} className={cn("group border-b border-ui-subtle hover:bg-ui-hover", r.id === hotId && "bg-ui-raised outline-2 -outline-offset-2 outline-ui-accent")}>
                     <td className="py-1.5 pl-5 pr-2">
                       <span className="flex items-center gap-2">
                         <span className="truncate text-ui-1">{titleOf(r.id)}</span>

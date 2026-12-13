@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, Box, Frame as FrameIcon, PanelsTopLeft, Bot, Trash2 } from "lucide-react";
 import { Button, FOCUS_RING } from "@/components/ui/button";
+import { FIELD_BOX } from "@/components/ui/field";
+import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
 import { noteExtras } from "@/qa/engine/notes-file";
 import { noteText, writtenNote } from "@/qa/engine";
@@ -9,6 +11,11 @@ import { KEPT, NotesMenu, noteLabels } from "./Notes";
 import { facetCounts, filterNotes, groupNotes, noteItems, NOTES_SCREEN_CARD, statusCounts, widgetPath, type NoteItem, type NoteScope, type StatusFilter } from "./notes-view";
 import { noteRowPatch } from "./note-targets";
 import type { QaPage } from "./use-qa-page";
+import { useScreenKeys } from "./use-screen-keys";
+import { stepIn } from "./keys";
+import { Search } from "lucide-react";
+import { widgetTarget } from "./note-targets";
+import { notesParams, parseNotesQuery, writeScreenParams } from "./url-state";
 
 /** The small mono label over a filter group or a list. */
 const LABEL = "px-2.5 text-micro font-medium uppercase tracking-wider text-ui-3";
@@ -39,15 +46,40 @@ function FilterRow({ on, onClick, children, count, attr }: { on: boolean; onClic
 /** The Notes screen (`view=notes`): a filter card, and every note grouped by widget in a card of its own, over the notes the page already holds. */
 export function NotesScreen(q: QaPage) {
   const { notesFile, agent, catalog, readOnly, notesKind, loadingNotes, composing, setComposing, composer, commit, noteIn, settle, staleOf, sharesNotes, url, set, setPageView, fixedNotes, exportNotes, importNotes } = q;
-  const [status, setStatus] = useState<StatusFilter>("open");
-  const [scope, setScope] = useState<NoteScope>();
-  const [widget, setWidget] = useState<string>();
+  // the filters are in the address (`nf=`, `nq=`), read as the screen opens and written as they change
+  const [start] = useState(() => parseNotesQuery(window.location.search));
+  const [status, setStatus] = useState<StatusFilter>(start.status);
+  const [scope, setScope] = useState<NoteScope | undefined>(start.scope);
+  const [widget, setWidget] = useState<string | undefined>(start.widget);
+  const [text, setText] = useState(start.text);
+  useEffect(() => writeScreenParams(notesParams({ status, scope, widget, text })), [status, scope, widget, text]);
+  const search = useRef<HTMLInputElement>(null);
+  // J/K move through the notes shown, / goes to the search, n writes a new note on the widget (the one filtered to, else the page's)
+  const [hot, setHot] = useState("");
   const items = useMemo(() => noteItems(notesFile, agent.proposals), [notesFile, agent.proposals]);
   const counts = statusCounts(items);
   const facets = facetCounts(items, status);
-  const shown = filterNotes(items, { status, scope, widget });
+  const shown = filterNotes(items, { status, scope, widget, text });
   const titleOf = (id: string) => catalog.find((m) => m.id === id)?.title ?? id;
   const groups = groupNotes(shown, titleOf);
+  const idOf = (i: NoteItem) => `${i.widget} ${i.key}`;
+  const flat = groups.flatMap((g) => g.items.map(idOf));
+  const hotId = flat.includes(hot) ? hot : "";
+  const newNote = `${NOTES_SCREEN_CARD}new`;
+  const target = widget ?? q.mod?.id;
+  useScreenKeys(q.screenKeys, (a) => {
+    if (a.type === "filter") search.current?.focus();
+    else if (a.type === "row") {
+      const next = stepIn(flat, hotId || undefined, a.by);
+      if (!next) return false;
+      setHot(next);
+      requestAnimationFrame(() => document.querySelector(`[data-qa2-note-card="${CSS.escape(next)}"]`)?.scrollIntoView({ block: "nearest" }));
+    } else if (a.type === "new-note") {
+      if (!target || loadingNotes) return false;
+      setComposing({ target: widgetTarget(target), card: newNote });
+    } else return false;
+    return true;
+  });
   const widgets = [...new Set(items.map((i) => i.widget))].sort((a, b) => titleOf(a).localeCompare(titleOf(b)));
   const label = noteLabels(readOnly);
   // a note being edited here is closed when the screen is left
@@ -75,7 +107,7 @@ export function NotesScreen(q: QaPage) {
     const accepted = i.state === "accepted" && typeof i.note !== "string" && "finding" in i.note ? i.note.finding : undefined;
     const stale = i.proposal ? staleOf(i.proposal) : false;
     return (
-      <article key={id} data-qa2-note-card={id} data-qa2-note-state={i.state} className={cn("flex min-w-0 flex-col gap-2 rounded-ui-lg border bg-ui-app p-3", i.state === "accepted" ? "border-dashed border-ui-strong" : i.proposal ? "border-ui-strong" : "border-ui-subtle")}>
+      <article key={id} data-qa2-note-card={id} data-qa2-note-state={i.state} data-qa2-note-hot={id === hotId ? "" : undefined} className={cn("flex min-w-0 flex-col gap-2 rounded-ui-lg border bg-ui-app p-3", i.state === "accepted" ? "border-dashed border-ui-strong" : i.proposal ? "border-ui-strong" : "border-ui-subtle", id === hotId && "outline-2 outline-ui-accent")}>
         {accepted ? (
           <p data-qa2-accepted="" className="break-words text-caption leading-normal text-ui-2">
             <span aria-hidden className="mr-1.5 inline-block h-2 w-2 rounded-full border border-ui-3" />
@@ -155,6 +187,27 @@ export function NotesScreen(q: QaPage) {
     <div data-qa2-view="notes" data-qa2-notes-kind={notesKind} className="flex min-h-0 min-w-0 flex-1 gap-2">
       <aside aria-label="Note filters" data-qa2-note-filters="" className="flex w-60 shrink-0 flex-col overflow-hidden rounded-xl border border-ui-subtle bg-ui-panel">
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-2">
+          <label className="relative block">
+            <Search aria-hidden className="pointer-events-none absolute left-2.5 top-2.25 h-3.5 w-3.5 text-ui-3" strokeWidth={1.5} />
+            <input
+              ref={search}
+              type="search"
+              spellCheck={false}
+              data-qa2-notes-search=""
+              aria-label="Search note text"
+              placeholder="Search note text"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                // Esc leaves the field and keeps the search
+                if (e.key !== "Escape") return;
+                e.preventDefault();
+                e.currentTarget.blur();
+              }}
+              className={cn(FIELD_BOX, "h-8 w-full pl-8 pr-8 text-caption placeholder:text-ui-3")}
+            />
+            <Kbd className="pointer-events-none absolute right-2 top-1.75">/</Kbd>
+          </label>
           <div className="flex flex-col gap-0.5">
             <p className={cn(LABEL, "flex h-7 items-center")}>Status</p>
             {STATUS_ROWS.map((r) => (
@@ -198,6 +251,12 @@ export function NotesScreen(q: QaPage) {
           <NotesMenu kind={notesKind} onExport={exportNotes} onImport={notesKind === "app" ? (f) => void importNotes(f) : undefined} />
         </header>
         <div data-qa2-notes-list="" className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 py-4">
+          {composing?.card === newNote && (
+            <section aria-label="New note" data-qa2-note-new="" className="flex flex-col gap-2 rounded-ui-lg border border-ui-strong bg-ui-app p-3">
+              <p className="text-micro text-ui-3">New note on {titleOf(composing.target.widget)}</p>
+              {composer(composing)}
+            </section>
+          )}
           {groups.map((g) => {
             const path = widgetPath(g.widget);
             const first = g.items[0];
@@ -217,7 +276,7 @@ export function NotesScreen(q: QaPage) {
           })}
           {!groups.length && (
             <p data-qa2-notes-empty="" className="text-caption text-ui-3">
-              {loadingNotes ? "Asking the app for its notes…" : status === "open" ? "No open notes. Select a frame on Widgets and press n to write one." : "Nothing here."}
+              {loadingNotes ? "Asking the app for its notes…" : text.trim() || scope || widget ? "No note matches." : status === "open" ? "No open notes. Press n here, or select a frame on Widgets and press n." : "Nothing here."}
             </p>
           )}
         </div>

@@ -47,7 +47,21 @@ export interface FrameActions {
 /** What the selected finding is about on its frame: the dashed box round its element (`EvidenceMark`). */
 export interface Evidence {
   frameKey: string;
-  finding: Finding;
+  /** The card's id: what the dashed box is called (`data-qa2-evidence`). */
+  id: string;
+  finding?: Finding;
+  /** A design scene's fixture group: its box, as there is no element to measure. */
+  fixture?: FixtureEvidence;
+}
+
+/** A fixture finding's box on its frame (fractions of the frame) and the tag it wears. */
+export interface FixtureEvidence {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  tag: string;
+  severity: "error" | "warn" | "info";
 }
 
 /** What every canvas draws its frames with and tells its selection to. */

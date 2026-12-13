@@ -151,13 +151,15 @@ interface StripProps {
   onProposal: (p: Proposal) => void;
   /** Rejects a proposal from the strip: its note may have no card to carry it (fixed, deleted, or off this page). */
   onReject: (p: Proposal) => void;
+  /** Settings' "Agent activity" choice: false hides the connection and the calls; the reload line and the proposals stay. */
+  showActivity?: boolean;
 }
 
 /**
  * Under the context bar: The agent's last few actions (a call that is still running ends in …), whether it is connected (a call in the last
  * 2 min), and the proposals waiting for the owner, each going to its note. Nothing to show: nothing.
  */
-export function LiveStrip({ reloaded, activity, lastCall, proposals, onProposal, onReject }: StripProps) {
+export function LiveStrip({ reloaded, activity, lastCall, proposals, onProposal, onReject, showActivity = true }: StripProps) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 15_000);
@@ -165,14 +167,18 @@ export function LiveStrip({ reloaded, activity, lastCall, proposals, onProposal,
   }, []);
   // a call that just came in reads as connected at once
   const connected = isConnected(lastCall, Math.max(now, Date.now()));
-  if (!activity.length && !connected && !proposals.length && !reloaded) return null;
+  // the Settings choice hides the agent's own lines (its connection and its calls); the reload line and the proposals always show
+  const agentLines = showActivity && (activity.length > 0 || connected);
+  if (!agentLines && !proposals.length && !reloaded) return null;
   return (
     <div aria-label="Agent" data-qa2-strip="" data-qa2-agent={connected ? "connected" : "idle"} className="flex items-center gap-3 border-b border-ui-subtle bg-ui-chrome px-4 py-1 text-micro text-ui-3">
-      <span className="flex shrink-0 items-center gap-1.5">
-        <span aria-hidden className={cn("h-2 w-2 rounded-full", connected ? "bg-ui-ok" : "bg-ui-active")} />
-        {connected ? "Agent connected" : "Agent idle"}
-      </span>
-      {stripOf(activity).map((a, i) => (
+      {showActivity && (
+        <span className="flex shrink-0 items-center gap-1.5">
+          <span aria-hidden className={cn("h-2 w-2 rounded-full", connected ? "bg-ui-ok" : "bg-ui-active")} />
+          {connected ? "Agent connected" : "Agent idle"}
+        </span>
+      )}
+      {(showActivity ? stripOf(activity) : []).map((a, i) => (
         <span key={a.call ?? `${a.at} ${i}`} data-qa2-activity={a.tool} data-qa2-pending={a.pending ? "" : undefined} className={cn("truncate", i === 0 ? "text-ui-1" : "text-ui-3")}>
           {activityText(a)}
         </span>

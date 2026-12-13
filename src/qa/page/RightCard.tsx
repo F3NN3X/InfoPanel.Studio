@@ -5,14 +5,14 @@ import { cn } from "@/lib/utils";
 import { noteExtras } from "@/qa/engine/notes-file";
 import { useConnected } from "./AgentChannel";
 import { AgentTab } from "./AgentTab";
-import { Findings, FindingItem, type NoteHandlers } from "./Findings";
+import { Findings, FindingItem, type Everything, type FindingsScope, type NoteHandlers } from "./Findings";
 import { Inspector } from "./Inspector";
 import { NoteDetail } from "./NoteImages";
 import { AllNotes, NoteBar } from "./Notes";
 import { frameTarget, noteRowPatch, type NoteRow } from "./note-targets";
 import { TweakPanel } from "./TweakPanel";
 import type { QaPage } from "./use-qa-page";
-import type { Finding } from "@/qa/engine";
+import { SURFACES_ID, type Finding, type QaUrl } from "@/qa/engine";
 
 export type RightTab = "findings" | "inspect" | "notes" | "agent";
 
@@ -101,6 +101,7 @@ function AgentFoot({ q }: { q: QaPage }) {
  * The agent's status at the foot. Actions open the tab they belong to (a note: Notes, Pick: Inspect, a proposal: Agent).
  */
 export function RightCard(q: QaPage) {
+  const [scope, setScope] = useState<FindingsScope>("widget");
   const { tab, setTab, findings, agent, real, designed, url, set, notesFile, readOnly, loadingNotes, composing, setComposing, composer, noteIn, cardTarget, openNotes, fixedNotes, proposalOf, sharesNotes, settle, commit, toggleNote } = q;
   const groupItems = designed?.groups.items ?? real.items;
   const issues = groupItems.filter((g) => !g.accepted).length + (designed ? findings.filter((f) => f.kind !== "note").length : 0);
@@ -134,6 +135,26 @@ export function RightCard(q: QaPage) {
     q.set({ sel: frame.key });
     q.setComposing({ target: frameTarget(frame, q.labels.get(frame.key) ?? frame.key) });
   };
+  // All: every widget the page holds; a card there goes to its own widget (Accept and Reopen write that widget's notes as well)
+  const everything = (): Everything => {
+    const all = q.everything();
+    return {
+      findings: all.findings,
+      labels: all.labels,
+      groups: {
+        items: all.cards.items,
+        covers: true,
+        selectedFrame: q.selected,
+        onSelectFrame: (key: string) => set(frameNav(key)),
+        onAccept: (g, reason) => q.acceptCause(g, reason, all.cards.causes),
+        onReopen: (g) => q.reopenCause(g, all.cards.causes),
+      },
+    };
+  };
+  const frameNav = (key: string): Partial<QaUrl> => {
+    const widget = key.slice(0, key.indexOf("@"));
+    return { w: widget, ...(widget === SURFACES_ID ? { canvas: "surfaces" as const } : url.canvas === "screen" || url.canvas === "surfaces" ? { canvas: "sizes" as const } : {}), sel: key };
+  };
   const tabs = [
     { value: "findings" as const, label: <>Findings <span className="font-ui-mono text-micro text-ui-2">{issues}</span></> },
     { value: "inspect" as const, label: "Inspect" },
@@ -150,14 +171,19 @@ export function RightCard(q: QaPage) {
       <div className={cn("flex min-h-0 flex-1 flex-col", tab !== "notes" && "overflow-y-auto")}>
         {tab === "findings" && (
           <Findings
-            scope={url.canvas === "screen" ? "this page" : "this widget"}
+            screen={url.canvas === "screen"}
+            scope={scope}
+            onScope={setScope}
+            selectedFrame={q.selected}
+            zoneName={(w) => q.catalog.find((m) => m.id === w)?.title ?? w}
+            everything={everything}
             findings={findings}
             looks={q.looks}
             labels={q.labels}
             selected={url.sel}
             onSelect={(f) => set({ sel: f.id })}
             groups={real_}
-            cause={{ selected: q.focus, onSelect: (g) => (q.setFocus(g.id), set({ sel: frameOf(g) })), onNote: writeOn, onSend: () => q.setSending(true) }}
+            cause={{ selected: q.focus || (real.items.find((g) => real.causes.get(g.id)?.members.some((m) => m.id === url.sel))?.id ?? ""), onSelect: (g) => (q.setFocus(g.id), set(scope === "all" && g.widget !== url.w && g.widget !== q.mod?.id ? frameNav(frameOf(g)) : { sel: frameOf(g) })), onNote: writeOn, onSend: () => q.setSending(true) }}
             startChip={q.design.startChip}
             notes={notes}
           />

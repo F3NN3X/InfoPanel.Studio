@@ -10,6 +10,7 @@ import type { StageView } from "../tone";
 import type { Tweaks } from "../tweaks";
 import { fx } from "./loaded";
 import { sceneOf } from "./scene";
+import type { ZoomMode } from "../zoom";
 
 /**
  * Gate 1's design states (`design=<scene>`, `scene.ts`) as the page wears them: the fixtures' list counts, Sizes' fixture spans and zoom,
@@ -54,8 +55,10 @@ export interface DesignHost {
   spans: (url: Pick<QaUrl, "classic">) => readonly [number, number][] | undefined;
   /** How many sizes come from the owner's screens, in the fixture; none: the frames say. */
   screenSizes?: number;
-  /** Sizes' zoom (fit to the canvas, or 100 %): design only. */
-  zoom: { fit?: boolean; onFit?: (fit: boolean) => void };
+  /** Where Sizes opens when no zoom was chosen: fitted, in a scene; else its own default. */
+  zoom?: ZoomMode;
+  /** The finding card chosen at the start: the scenes that show the finding list open on its first cause, so its element is boxed on the frame. */
+  startFocus?: string;
   /** The picker is on at the start (`picker`). */
   picking: boolean;
   /** The note box drawn at the start (`box`). */
@@ -70,7 +73,6 @@ export interface DesignHost {
 export function useDesign(start: () => SceneStart): DesignHost {
   const F = SCENE ? fx() : undefined;
   const [acceptedBy, setAcceptedBy] = useState<Readonly<Record<string, { reason: string }>>>(() => Object.fromEntries((F?.FIXTURE_GROUPS ?? []).filter((g) => g.accepted).map((g) => [g.id, g.accepted!])));
-  const [fit, setFit] = useState(true);
   const [settled, setSettled] = useState<Settled>("");
 
   // the design scenes that start with something done: a note being marked up, an element picked with two tweaks applied
@@ -103,7 +105,8 @@ export function useDesign(start: () => SceneStart): DesignHost {
     counts: (id) => F?.FIXTURE_COUNTS[id],
     spans: (url) => (F && !url.classic && !SPANS_GIVEN ? F.FIXTURE_PANEL_SPANS : undefined),
     screenSizes: F?.FIXTURE_SCREEN_SIZES,
-    zoom: F ? { fit, onFit: setFit } : {},
+    zoom: F ? "fit" : undefined,
+    startFocus: F && (SCENE === "group" || SCENE === "sizes" || SCENE === "list") ? F.FIXTURE_GROUPS[0]?.id : undefined,
     picking: SCENE === "picker",
     draft: SCENE === "box" ? { frameKey: F!.FIXTURE_NOTE_BOX.frameKey, box: F!.FIXTURE_NOTE_BOX } : undefined,
     startChip: SCENE === "accepted" ? "accepted" : "all",

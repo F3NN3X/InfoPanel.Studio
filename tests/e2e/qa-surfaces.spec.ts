@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
 import { expect, installSamplePack, test } from "./fixtures";
+import { expandGroups } from "./qa-list";
 
 // Widget QA v2's Surfaces canvas (`?qa&canvas=surfaces`, src/qa/page/SurfacesCanvas.tsx; the surfaces are the engine's `SURFACES`): the
 // page rail, the alerts, the toast and the island in each state, each a frame that is checked, listed and takes notes. It carries the old
@@ -43,6 +44,10 @@ test("opens Surfaces: a frame for every surface, drawn at its px and checked, on
   expect(frames.map((f) => f.key.replace(/^AppSurfaces@surface:([^:]+):.*$/, "$1"))).toEqual(SURFACES);
   expect(frames.every((f) => f.widget === "AppSurfaces")).toBe(true);
   expect(frames[0].key).toMatch(/^AppSurfaces@surface:rail:\d+x\d+$/);
+  // Surfaces opens fitted to the stage: the rail's px are its own at 100 %
+  await expect(page.locator("[data-qa2-zoom]")).not.toHaveAttribute("data-qa2-zoom", "100");
+  await page.getByRole("radio", { name: "100 %" }).click();
+  await expect(page.locator("[data-qa2-zoom]")).toHaveAttribute("data-qa2-zoom", "100");
   const rail = await page.locator('[data-qa-surface="rail"]').boundingBox();
   expect([Math.round(rail!.width), Math.round(rail!.height)]).toEqual([84, 1500]);
   // every surface drew something
@@ -100,6 +105,7 @@ test("a note row for a surface selects its frame", async ({ page }) => {
   await page.keyboard.press("Control+Enter");
   await expect(page.locator("[data-qa2-notice]")).toHaveText("Saved.");
   await page.keyboard.press("Escape");
+  await expandGroups(page);
   await page.locator('[data-qa2-widget="Clock"]').click();
   await page.getByRole("tab", { name: /^Findings/ }).click();
   await page.locator('[data-qa2-chip="notes"]').click();
