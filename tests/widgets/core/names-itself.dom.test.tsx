@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // A tui card in a low strip drops its title where the widget names itself (`namesItself`). A widget passes it only where its own low
-// layout carries a name: Timer's running clock does not (its idle chips carry the word Timer), Frame histogram's idle box and Meter bridge's names-off ladders do not.
+// layout carries a name: Timer's low strip does (idle: the word Timer beside the chips; running: the clock, its buttons and its caption), Frame histogram's idle box and Meter bridge's names-off ladders do not.
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fixtureSensors } from "@/widgets/__fixtures__";
@@ -39,7 +39,7 @@ const lowTui = (node: React.ReactElement) => {
 };
 
 describe("namesItself in a tui low strip", () => {
-  it("Timer drops its title while idle, where its low strip is the word Timer beside the chips", () => {
+  it("Timer drops its title, where its idle low strip is the word Timer beside the chips", () => {
     const c = lowTui(<Timer data={sensors} skin="tui" />);
     expect(titleDrawn(c)).toBe(false);
     expect(c.querySelector('[data-part="body"]')?.textContent).toContain("Timer");

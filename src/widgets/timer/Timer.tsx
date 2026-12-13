@@ -79,7 +79,7 @@ export default function Timer(p: TimerProps) {
   const minute = Math.floor(useNow(60_000, !t.active) / 60_000);
   const caption = t.paused ? "Paused" : t.pomodoro ? `${t.label} · round ${t.pomodoro.round + 1}` : t.label || "Timer";
   return (
-    <Widget {...shell(p)} title={p.title ?? "Timer"} icon="timer" showHeader={p.showHeader} namesItself={() => !t.active}>
+    <Widget {...shell(p)} title={p.title ?? "Timer"} icon="timer" showHeader={p.showHeader} namesItself>
       {({ size, w, h, outerH }) => {
         if (!t.active) {
           const buttons = [...presets.map((m) => ({ key: `m${m}`, label: `${m}m`, run: () => timer.dispatch({ type: "start", minutes: m, label: `${m} min` }) }))];
@@ -157,6 +157,39 @@ export default function Timer(p: TimerProps) {
             <div data-part="body" className="flex h-full flex-col justify-center">{chips}</div>
           );
         }
+        if (lowStrip(outerH))
+          // one short grid row: the clock first (it never drops), then Pause and Stop, then what the timer is, the last to go
+          return (
+            <div data-part="body" className="flex h-full items-center justify-center">
+              <PriorityRow
+                gap={8}
+                items={[
+                  { key: "clock", label: clockOf(left), priority: 4, alert: true, node: <Num className="text-lead font-semibold leading-none">{clockOf(left)}</Num> },
+                  {
+                    key: "toggle",
+                    label: t.paused ? "Resume" : "Pause",
+                    priority: 3,
+                    node: (
+                      <button type="button" aria-label={t.paused ? "Resume" : "Pause"} className={BTN_LOW} onClick={() => timer.dispatch({ type: t.paused ? "resume" : "pause" })}>
+                        <Icon name={t.paused ? "play_arrow" : "pause"} />
+                      </button>
+                    ),
+                  },
+                  {
+                    key: "stop",
+                    label: "Stop",
+                    priority: 2,
+                    node: (
+                      <button type="button" aria-label="Stop" className={BTN_LOW} onClick={() => timer.dispatch({ type: "stop" })}>
+                        <Icon name="stop" />
+                      </button>
+                    ),
+                  },
+                  { key: "caption", label: caption, priority: 1, node: <span className="text-micro text-[color:var(--w-muted)]">{caption}</span> },
+                ]}
+              />
+            </div>
+          );
         const tiny = size === "xs" || h < 70;
         const px = runningClockSize(size, w, h);
         const big = !tiny && roomy(w, h);

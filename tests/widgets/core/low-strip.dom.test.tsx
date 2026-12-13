@@ -9,6 +9,8 @@ import GameSpotlight from "@/widgets/game-spotlight/GameSpotlight";
 import { CompactView } from "@/widgets/core/views";
 import KpiTiles from "@/widgets/kpi-tiles/KpiTiles";
 import Vitals from "@/widgets/kpi-tiles/Vitals";
+import Timer from "@/widgets/timer/Timer";
+import { timer } from "@/lib/timer";
 import RadialClockStack from "@/widgets/radial-clock-stack/RadialClockStack";
 import { fixtureSensors } from "@/widgets/__fixtures__";
 import { toFlat } from "@/widgets/shared/data-adapter";
@@ -176,5 +178,22 @@ describe("the summary view's one-row strip", () => {
 
   it("keeps the label where there is room", () => {
     expect(dropped(strip(view, 400, [156, 42]))).toEqual([]);
+  });
+});
+
+describe("a running Timer's one-row strip", () => {
+  it("keeps the clock first, then Pause and Stop, and drops the caption before them", () => {
+    timer.dispatch({ type: "start", minutes: 5, label: "Tea" });
+    try {
+      const c = strip(<Timer data={data} />, 2000);
+      expect(kept(c)[0]).toMatch(/^\d+:\d\d$/);
+      expect(c.querySelector('[aria-label="Pause"]')).not.toBeNull();
+      cleanup();
+      const tight = strip(<Timer data={data} />, 0);
+      expect(kept(tight)).toEqual([expect.stringMatching(/^\d+:\d\d$/)]);
+      expect(dropped(tight).length).toBe(3);
+    } finally {
+      timer.dispatch({ type: "stop" });
+    }
   });
 });
