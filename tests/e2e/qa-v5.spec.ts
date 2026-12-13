@@ -56,6 +56,7 @@ test("Tweak: the colour choices are the Look's tokens as the element reads them,
   }, FRAME);
   expect(read.length).toBeGreaterThan(0);
   expect(offered).toEqual(read);
+  const drawnBefore = await page.evaluate((box) => document.querySelector<HTMLElement>(`[data-qa2-box="${box}"] [data-part="num"]`)!.style.color, FRAME);
   await select.selectOption("primary");
   const [drawn, token] = await page.evaluate((box) => {
     const el = document.querySelector(`[data-qa2-box="${box}"] [data-part="num"]`)!;
@@ -69,12 +70,13 @@ test("Tweak: the colour choices are the Look's tokens as the element reads them,
   await expect(page.locator("[data-qa2-tweak-diff]")).toContainText("num: color");
   await expect(page.locator("[data-qa2-tweak-diff]")).toContainText("Accent");
   await expect(select).toHaveValue("primary");
-  // "The Look's own" takes the tweak off: the Look's colour again, out of the diff, nothing to save
+  // "The Look's own" takes the tweak off: the element's own colour again (its inline one, as the widget drew it), out of the diff,
+  // nothing to save
   await select.selectOption("");
   await expect(page.locator("[data-qa2-tweak-diff]")).toHaveText("No changes yet.");
   await expect(page.locator("[data-qa2-tweak]")).toHaveCount(0);
   await expect(page.locator("[data-qa2-tweak-save]")).toBeDisabled();
-  expect(await page.evaluate((box) => document.querySelector<HTMLElement>(`[data-qa2-box="${box}"] [data-part="num"]`)!.style.color, FRAME)).toBe("");
+  expect(await page.evaluate((box) => document.querySelector<HTMLElement>(`[data-qa2-box="${box}"] [data-part="num"]`)!.style.color, FRAME)).toBe(drawnBefore);
 });
 
 test("a real page (no design scene) reaches Tweak through Pick, and the picked element's colour is told by the Look's token", async ({ page, qa }) => {
@@ -160,7 +162,7 @@ test("Save as a note: the note carries the diff and the tweak, says it is the re
   expect(read.content[0].text).toContain("not CSS to paste");
 });
 
-test("a size holds several notes: a second tweak, and n on a size with notes, each write a note of its own that Claude reads on its own", async ({ page, qa }) => {
+test("a size holds several notes: a second tweak, and Another note on a size with notes, each write a note of its own that Claude reads on its own", async ({ page, qa }) => {
   await open(page, qa);
   await pickNum(page);
   await page.locator('[data-qa2-tweak-input="font-size"]').fill("31");
@@ -170,8 +172,8 @@ test("a size holds several notes: a second tweak, and n on a size with notes, ea
   await page.locator('[data-qa2-tweak-input="gap"]').fill("9");
   await page.locator("[data-qa2-tweak-save]").click();
   await expect(page.locator("[data-qa2-notice]")).toContainText("Saved as a note, with the diff: num: gap");
-  // n on the frame: a third note, not the first one opened again
-  await page.keyboard.press("n");
+  // Another note on the frame: a third note, beside the others (n still opens the frame's first)
+  await page.locator('[data-qa2-add-note="another"]').click();
   const box = page.getByRole("textbox", { name: /^Note on / });
   await expect(box).toHaveValue("");
   await box.fill("And the unit is cut.");

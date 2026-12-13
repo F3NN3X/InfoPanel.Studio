@@ -45,7 +45,7 @@ import { keyAction, ownsKeys, stepIn } from "./keys";
 import { findingFrame, frameLabels } from "./labels";
 import { useChromeScheme } from "./light";
 import { MountHost, type MountAsk } from "./MountHost";
-import { allNotes, frameTarget, noteRowPatch, resolveSel, seenOn, widgetTarget, type NoteRow, type NoteTarget } from "./note-targets";
+import { allNotes, anotherTarget, frameTarget, noteRowPatch, resolveSel, seenOn, widgetTarget, type NoteRow, type NoteTarget } from "./note-targets";
 import { NoteBar, NoteComposer, NotesMenu, type Held, type ToolControl } from "./Notes";
 import { checkScope, runInScope, type CaptureAsk, type CheckAllRunIn, type CheckAllState, type RelayPage } from "./relay";
 import { ScreenCanvas } from "./ScreenCanvas";
@@ -383,9 +383,11 @@ function QaPageBody() {
   useEffect(() => void (cardGone && setComposing(undefined)), [cardGone]);
   const { open: openNotes, fixed: fixedNotes } = allNotes(notesFile);
   const targets = {
-    frame: selectedFrame && !selectedFrame.placeholder ? frameTarget(selectedFrame, labels.get(selectedFrame.key) ?? selectedFrame.key, notesFile[selectedFrame.widget]) : undefined,
-    widget: url.canvas === "screen" ? selectedFrame && widgetTarget(selectedFrame.widget, selectedFrame, notesFile[selectedFrame.widget]) : mod && widgetTarget(mod.id, selectedFrame, notesFile[mod.id]),
+    frame: selectedFrame && !selectedFrame.placeholder ? frameTarget(selectedFrame, labels.get(selectedFrame.key) ?? selectedFrame.key) : undefined,
+    widget: url.canvas === "screen" ? selectedFrame && widgetTarget(selectedFrame.widget, selectedFrame) : mod && widgetTarget(mod.id, selectedFrame),
   };
+  // a frame that holds a note takes another beside it (`2x1~2`); `n` and "Note on …" write or edit its first
+  const another = targets.frame && anotherTarget(targets.frame, notesFile[targets.frame.widget]);
   const noteKey = () => {
     const target = targets.frame ?? targets.widget;
     if (target && notesStore.kind() !== "loading") setComposing({ target });
@@ -605,10 +607,15 @@ function QaPageBody() {
   };
 
   // a frame with a tweak on it is not checked: it would read the what-if, not the widget. `recheck` asks again once the tweaks are put back
-  const onBox = useCallback<OnBox>((frame, box) => checks.onBox(frame, () => ((b) => (b && !tweaksNow.current.holds(b) ? b : null))(box())), [checks.onBox]);
+  // a zoomed Sizes checks an unscaled copy of each frame (SizesCanvas `Measured`): the copy waits while its frame has a tweak, and is the
+  // one checked again once the tweaks go
+  const heldBox = (b: HTMLElement) => tweaksNow.current.holds(b) || (!!b.closest("[data-qa2-measured]") && tweaksNow.current.holdsFrame(b.getAttribute("data-qa2-box") ?? ""));
+  const onBox = useCallback<OnBox>((frame, box) => checks.onBox(frame, () => ((b) => (b && !heldBox(b) ? b : null))(box())), [checks.onBox]);
   const recheck = (boxes: readonly HTMLElement[]) => {
-    for (const box of boxes) {
-      const frame = box.isConnected ? frames.find((f) => f.key === box.getAttribute("data-qa2-box")) : undefined;
+    for (const shown of boxes) {
+      const key = shown.getAttribute("data-qa2-box") ?? "";
+      const box = document.querySelector<HTMLElement>(`[data-qa2-measured] [data-qa2-box="${CSS.escape(key)}"]`) ?? shown;
+      const frame = box.isConnected ? frames.find((f) => f.key === key) : undefined;
       if (frame) checks.onBox(frame, () => (box.isConnected ? box : null));
     }
   };
@@ -729,7 +736,7 @@ function QaPageBody() {
               {composing && !composing.card ? (
                 composer(composing)
               ) : (
-                <NoteBar frame={targets.frame} widget={targets.widget} disabled={loadingNotes} onNote={(target) => setComposing({ target })} />
+                <NoteBar frame={targets.frame} another={another} widget={targets.widget} disabled={loadingNotes} onNote={(target) => setComposing({ target })} />
               )}
               {notesProblem && (
                 <p role="alert" data-qa2-notes-problem="" className="text-micro text-ui-warn-text">

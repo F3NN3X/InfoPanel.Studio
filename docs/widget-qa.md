@@ -68,8 +68,8 @@ Frames are checked as they come into view, and the result is kept until the widg
 ## Notes
 
 A note is a request on a frame (`n`), or on the widget as a whole. Write what is wrong or what it should do. A frame holds several
-notes: `n` on a frame that has one writes another, each with its own text, anchor, markup, pictures and tweak, and each is edited,
-fixed and proposed fixed on its own. In the notes file the first is under the frame's key (`2x1`), the next ones under the key and
+notes: `n` writes the frame's note (or opens it again), and **Another note…** under the list writes one more beside it, each with its
+own text, anchor, markup, pictures and tweak, and each is edited, fixed and proposed fixed on its own. In the notes file the first is under the frame's key (`2x1`), the next ones under the key and
 `~2`, `~3` (`2x1~2`); an app or importer from before this refuses such a file rather than drop a note.
 
 - **Edit** a note in its card; **Fixed** marks it done and **Reopen** undoes that; **Delete** removes it.

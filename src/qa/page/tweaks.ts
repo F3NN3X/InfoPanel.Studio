@@ -97,6 +97,11 @@ export function useTweaks() {
     prune();
     return [...entries.current.values()].some((e) => e.box === box);
   };
+  /** Is a tweak applied on the frame `key` is (a copy of it waits as its frame does: a zoomed Sizes checks an unscaled copy)? */
+  const holdsFrame = (key: string) => {
+    prune();
+    return [...entries.current.values()].some((e) => e.box.getAttribute("data-qa2-box") === key);
+  };
   /** Puts every element back, and returns the frames' boxes it was on (the checks they missed run again). */
   const clear = useCallback((): HTMLElement[] => {
     const boxes = [...new Set([...entries.current.values()].map((e) => e.box))];
@@ -108,7 +113,7 @@ export function useTweaks() {
     bump((n) => n + 1);
     return boxes;
   }, []);
-  return { changes: changes(), apply, reset, applied, clear, holds };
+  return { changes: changes(), apply, reset, applied, clear, holds, holdsFrame };
 }
 
 export type Tweaks = ReturnType<typeof useTweaks>;

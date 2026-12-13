@@ -38,6 +38,16 @@ describe("the tweaks", () => {
     expect(el("a").style.display).toBe("");
   });
 
+  it("holds the frame a tweak is on by its key too, so a copy of it (a zoomed Sizes' unscaled one) waits as well", () => {
+    const { result } = renderHook(() => useTweaks());
+    expect(result.current.holdsFrame("W@1x1")).toBe(false);
+    act(() => hide(result.current, "a"));
+    expect(result.current.holdsFrame("W@1x1")).toBe(true);
+    expect(result.current.holdsFrame("W@2x2")).toBe(false);
+    act(() => void result.current.clear());
+    expect(result.current.holdsFrame("W@1x1")).toBe(false);
+  });
+
   it("drops an entry whose element left the page: no change in the diff, no hold on a box", () => {
     const { result } = renderHook(() => useTweaks());
     act(() => hide(result.current, "a"));

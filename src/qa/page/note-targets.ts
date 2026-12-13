@@ -2,7 +2,7 @@ import { freeNoteKey, isAcceptKey, noteAt, noteFrameOf, noteKeyOf, noteStatus, n
 
 /**
  * What a note is written on: a widget's frame, filed under its span (`2x1`; zones and free frames alike; a surface under `view:surface-<id>`),
- * or the widget (`*`); a frame that holds a note already takes a new one under its next `~<n>` (`2x1~2`).
+ * or the widget (`*`); another note on a frame that holds one goes under its next `~<n>` (`2x1~2`, `anotherTarget`).
  */
 export interface NoteTarget {
   widget: string;
@@ -15,11 +15,15 @@ export interface NoteTarget {
 
 export const spanKey = (f: Pick<Frame, "span">): string => `${f.span.cols}x${f.span.rows}`;
 
-/** A new note on a frame, under the frame's label (`frameLabels`); `held`, the widget's notes, puts it after the ones the frame has. */
-export const frameTarget = (frame: Frame, label: string, held?: Readonly<WidgetNotes>): NoteTarget => ({ widget: frame.widget, key: freeNoteKey(held, noteKeyOf(frame)), label, frame });
+/** A note on a frame (its first, which `n` writes or edits), under the frame's label (`frameLabels`). */
+export const frameTarget = (frame: Frame, label: string): NoteTarget => ({ widget: frame.widget, key: noteKeyOf(frame), label, frame });
 
-/** A new note on the widget as a whole; `frame`, when one is selected, still says where it was seen. */
-export const widgetTarget = (widget: string, frame?: Frame, held?: Readonly<WidgetNotes>): NoteTarget => ({ widget, key: freeNoteKey(held, "*"), label: "the widget", ...(frame && frame.widget === widget ? { frame } : {}) });
+/** A note on the widget as a whole; `frame`, when one is selected, still says where it was seen. */
+export const widgetTarget = (widget: string, frame?: Frame): NoteTarget => ({ widget, key: "*", label: "the widget", ...(frame && frame.widget === widget ? { frame } : {}) });
+
+/** Another note beside the one `target` holds in `held` (the widget's notes), under the next `~<n>`; none held there: none (write that one). */
+export const anotherTarget = (target: NoteTarget, held: Readonly<WidgetNotes> | undefined): NoteTarget | undefined =>
+  held && Object.hasOwn(held, target.key) ? { ...target, key: freeNoteKey(held, target.key) } : undefined;
 
 /** Where a frame is seen, for its note's `at`: its canvas, px and Panel, and on a screen the layout's name, page and own grid. */
 export function seenOn(frame: Frame, plan: Plan | undefined, layoutName: string): SeenOn {
