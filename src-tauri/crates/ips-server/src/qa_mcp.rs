@@ -535,17 +535,21 @@ async fn run(app: &App, name: &str, args: &Map<String, Value>) -> (Value, bool, 
                 let mut pictures = Vec::new();
                 let detail = notes_detail(&notes, &mut pictures);
                 let pngs: Vec<Option<Vec<u8>>> = pictures.iter().map(|(_, hash)| app.qa_images.get(hash)).collect();
-                // the text carries the items; the JSON only what is not text
-                let listed: Vec<Value> = items.iter().map(|i| json!({ "id": i["id"], "at": i["at"], "read": i["read"] })).collect();
+                let text =
+                    format!("{}{}{more}", inbox_text(&items), if detail.is_empty() { String::new() } else { format!("\n\n{detail}") });
+                // a client that shows the JSON in place of the text (Claude Code does) still reads every message: each item carries its
+                // own, and `text` the whole answer as the text block has it (a string, so it stays when the lists are cut for size)
+                let listed: Vec<Value> = items
+                    .iter()
+                    .map(|i| json!({ "id": i["id"], "at": i["at"], "read": i["read"], "text": i["text"], "notes": i["notes"] }))
+                    .collect();
                 let held: Vec<Value> =
                     notes.iter().map(|(widget, key, note)| json!({ "widget": widget, "key": key, "note": note })).collect();
                 let structured = if held.is_empty() {
-                    json!({ "items": listed, "remaining": remaining })
+                    json!({ "text": capped(text.clone()), "items": listed, "remaining": remaining })
                 } else {
-                    json!({ "items": listed, "remaining": remaining, "notes": held })
+                    json!({ "text": capped(text.clone()), "items": listed, "remaining": remaining, "notes": held })
                 };
-                let text =
-                    format!("{}{}{more}", inbox_text(&items), if detail.is_empty() { String::new() } else { format!("\n\n{detail}") });
                 let mut answer = tool_result(text, structured);
                 if !pictures.is_empty() {
                     let around = answer["content"][0]["text"].as_str().map_or(0, str::len) + answer["structuredContent"].to_string().len();

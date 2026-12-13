@@ -49,6 +49,8 @@ test("Send to Claude: the message and the page's context land in the inbox, whic
   await expect(context).toContainText("Widget QA · Clock · Sizes");
   await expect(context).toContainText("Repro: node tools/qa/report.mjs --module Clock --spans 1x1,2x1");
   await send.getByRole("textbox", { name: "Message to Claude" }).fill("The seconds clip at 1x1.");
+  // a message alone here: the note it would keep is the next test's
+  await send.locator("[data-qa2-send-keep]").uncheck();
   await send.locator("[data-qa2-send-go]").click();
   await expect(send.locator("[data-qa2-send-said]")).toHaveText("Sent · Claude reads it with qa_inbox");
   await expect(send.locator("[data-qa2-sent]")).toHaveAttribute("data-qa2-sent", "unread");
@@ -93,13 +95,17 @@ test("qa_inbox brings the notes a message is about with their anchor, markup and
   await page.keyboard.press("Shift+C");
   const send = page.locator('[aria-label="Send to Claude"]');
   await send.getByRole("textbox", { name: "Message to Claude" }).fill("Make the number bigger.");
+  // the frame holds a note: the send goes with it, and keeps no second one
+  await expect(send.locator("[data-qa2-send-held]")).toContainText("2x4");
+  await expect(send.locator("[data-qa2-send-keep]")).toHaveCount(0);
   await send.locator("[data-qa2-send-go]").click();
-  await expect(send.locator("[data-qa2-send-said]")).toHaveText("Sent · Claude reads it with qa_inbox");
+  await expect(send.locator("[data-qa2-send-said]")).toHaveText("Sent with the note on 2x4 · Claude reads it with qa_inbox");
 
   const read = await mcp(qa, "qa_inbox");
   expect(read.isError).toBe(false);
   const text = read.content[0].text;
   expect(text).toContain("Make the number bigger.");
+  expect(text).toContain("About the note: widget CodingAgents, span 2x4. When it is fixed, propose it with qa_resolve on that widget and span.");
   expect(text).toContain('- CodingAgents 2x4: "The number reads small."');
   expect(text).toContain("anchor: CodingAgents › card.num · box 10% 20% 30% 40% (left, top, width, height) of the frame · src/widgets/coding-agents/view.tsx:12");
   expect(text).toContain("styles: fontSize 14px · color rgb(1, 2, 3)");
@@ -174,6 +180,33 @@ test("qa_resolve shows a proposal on the note's card, and Confirm marks the note
   await expect(card.locator('[data-qa2-note-action="reopen"]')).toBeVisible();
   await expect(card.locator("[data-qa2-proposal]")).toHaveCount(0);
   expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({ Clock: { "2x1": { text: "The seconds clip.", status: "fixed" } } });
+});
+
+test("Send keeps the message as a note on the selected frame: a client that reads only the JSON gets it, and Claude can propose it fixed", async ({ page, qa }) => {
+  await open(page, qa, "w=Clock&spans=2x1&sel=Clock@2x1");
+  await page.keyboard.press("Shift+C");
+  const send = page.locator('[aria-label="Send to Claude"]');
+  await expect(send.locator("[data-qa2-send-keep]")).toBeChecked();
+  await send.getByRole("textbox", { name: "Message to Claude" }).fill("The seconds clip.");
+  await send.locator("[data-qa2-send-go]").click();
+  await expect(send.locator("[data-qa2-send-said]")).toContainText("kept as a note");
+  expect(JSON.stringify(readNotes(qa).Clock["2x1"])).toContain("The seconds clip.");
+
+  // Claude Code shows structuredContent in place of the text: the message, the note it names and how to close it are there too
+  const read = await mcp(qa, "qa_inbox");
+  const json = read.structuredContent as { text: string; items: { text: string; notes: { widget: string; key: string }[] }[] };
+  expect(json.items[0].text).toContain("The seconds clip.");
+  expect(json.items[0].notes).toEqual([{ widget: "Clock", key: "2x1" }]);
+  expect(json.text).toContain("propose it with qa_resolve on that widget and span");
+  expect(json.text).toBe(read.content[0].text);
+
+  expect((await mcp(qa, "qa_resolve", { widget: "Clock", span: "2x1", noteId: "n", message: "Seconds hide below 3x1 now." })).isError).toBe(false);
+  await page.keyboard.press("Escape");
+  const card = noteCard(page, "The seconds clip.");
+  await expect(card.locator("[data-qa2-proposal]")).toContainText("Claude says fixed: Seconds hide below 3x1 now.");
+  await card.locator('[data-qa2-proposal-action="confirm"]').click();
+  await expect(card.locator('[data-qa2-note-action="reopen"]')).toBeVisible();
+  expect(JSON.stringify(readNotes(qa).Clock["2x1"])).toContain('"status":"fixed"');
 });
 
 /** Writes the scratch server's notes file before the page reads it. */

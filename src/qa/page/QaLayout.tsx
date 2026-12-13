@@ -60,7 +60,7 @@ export function QaLayout(q: QaPage) {
           {q.prefs.strip && <LiveStrip reloaded={watch.reloaded} activity={claude.activity} lastCall={claude.lastCall} proposals={claude.proposals} onProposal={(p) => (setTab("claude"), setPageView("widgets"), set(noteRowPatch({ widget: p.noteKey.widget, key: p.noteKey.span }, url.canvas)))} onReject={(p) => void settle(p, "reject")} />}
           <PictureHint activity={claude.activity} inWindow={isQaWindow()} windowTakes={windowCapture()}onOpen={() => void openQa({ w: mod?.id, look: url.look })} />
         </div>
-        {sending && <SendToClaude context={contextText(claudeContext(), reproCommand(reproState())) + (pageView === "compare" && q.compareExtra.current ? `\n\n${q.compareExtra.current}` : "")} notes={refsWithExtras(findings, notesFile)} channel={claude.status} onClose={() => setSending(false)} />}
+        {sending && <SendToClaude context={contextText(claudeContext(), reproCommand(reproState())) + (pageView === "compare" && q.compareExtra.current ? `\n\n${q.compareExtra.current}` : "")} notes={refsWithExtras(findings, notesFile)} channel={claude.status} keep={q.keep || undefined} onClose={() => setSending(false)} />}
         <div className="relative flex min-h-0 gap-2 p-2">
           <Rail view={pageView} onView={setPageView} counts={{ notes: q.openNotes.length, claude: claude.proposals.length + (q.designed?.claudeCount ?? 0) }} />
           {/* a rail screen leaves the canvases drawn but unseen (the checks and Claude's commands still measure them) */}

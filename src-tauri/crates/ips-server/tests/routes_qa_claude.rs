@@ -341,6 +341,10 @@ async fn the_inbox_round_trips_keeps_the_last_50_and_qa_inbox_marks_them_read() 
     assert_eq!(first["isError"], false);
     let text = text_result(&first);
     assert!(text.contains("The clock's seconds clip.") && text.contains("Widget QA · Clock"), "{text}");
+    // a client that reads only the JSON (Claude Code shows structuredContent in place of the text) gets the message and its context too
+    let structured = &first["structuredContent"];
+    assert_eq!(structured["items"][0]["text"], "The clock's seconds clip.");
+    assert_eq!(structured["text"].as_str(), Some(text.as_str()));
     assert_eq!(text_result(&call(s.port, "qa_inbox", json!({})).await), "Nothing new from the owner.");
     assert_eq!(json_of(&send(s.port, "GET", "/api/qa/inbox", &READ, "").await)["items"][0]["read"], true);
     for i in 0..55 {

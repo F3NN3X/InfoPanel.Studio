@@ -21,6 +21,11 @@ interface SendProps {
   /** The app's server answers for Claude here; off: Copy only. */
   channel: "checking" | "on" | "off";
   onClose: () => void;
+  /**
+   * Keeps the message as a note on the selected frame (or the widget) as it is sent: a note is what Claude proposes fixed (qa_resolve)
+   * and the owner confirms; a message alone has nothing to close. Unset: nothing is selected, or the notes are read-only here.
+   */
+  keep?: { label: string; held?: boolean; onKeep: (text: string) => Promise<NoteRef | undefined> };
 }
 
 /** The whole text sent or copied: the owner's message, then the context. */
@@ -30,20 +35,30 @@ const sendText = (message: string, context: string) => (message.trim() ? `${mess
  * Send to Claude (`C`): a message, the auto context under it, Send (to the inbox, which Claude reads with qa_inbox) or Copy instead (the
  * same text), and the past sends with whether Claude has read them. Ctrl+Enter sends, Esc closes.
  */
-export function SendToClaude({ context, notes, channel, onClose }: SendProps) {
+export function SendToClaude({ context, notes, channel, onClose, keep }: SendProps) {
   const [message, setMessage] = useState("");
   const [said, setSaid] = useState("");
   const [sent, setSent] = useState<InboxItem[]>([]);
+  const [keeping, setKeeping] = useState(true);
   const on = channel === "on";
   useEffect(() => void (on && listInbox().then(setSent, () => undefined)), [on]);
   const send = async () => {
+    const text = message.trim();
+    let kept: NoteRef | undefined;
+    // the frame's own note goes with the send as it is; else the message is kept as one, if asked
+    if (keep && (keep.held || (keeping && text))) {
+      kept = await keep.onKeep(text);
+      if (!kept) return setSaid("Not sent: the note could not be saved.");
+    }
+    // Claude closes a note with qa_resolve on its widget and key: the message says which
+    const told = kept ? `${text}\n\n(${keep?.held ? "About the note" : "Kept as a note"}: widget ${kept.widget}, span ${kept.key}. When it is fixed, propose it with qa_resolve on that widget and span.)`.trim() : text;
     try {
-      await sendToInbox(message.trim(), context, notes);
+      await sendToInbox(told, context, kept ? [...(notes ?? []).filter((n) => n.widget !== kept.widget || n.key !== kept.key), kept] : notes);
     } catch (e) {
       return setSaid(`Not sent: ${(e as Error).message}`);
     }
     setMessage("");
-    setSaid("Sent · Claude reads it with qa_inbox");
+    setSaid(kept ? `${keep?.held ? "Sent with the note on" : "Sent, and kept as a note on"} ${keep?.label} · Claude reads it with qa_inbox` : "Sent · Claude reads it with qa_inbox");
     // the list is only shown: a failure to read it again leaves the send as sent
     listInbox().then(setSent, () => undefined);
   };
@@ -66,6 +81,19 @@ export function SendToClaude({ context, notes, channel, onClose }: SendProps) {
       <pre data-qa2-send-context="" className="max-h-48 overflow-auto whitespace-pre-wrap rounded-ui-md border border-ui-subtle bg-ui-panel p-2 font-ui-mono text-nano text-ui-3">
         {context}
       </pre>
+      {keep?.held && on && (
+        <p data-qa2-send-held="" className="text-micro text-ui-2">
+          Goes with the note on <span className="font-ui-mono text-ui-1">{keep.label}</span>, so Claude can propose it fixed and you confirm it
+        </p>
+      )}
+      {keep && !keep.held && on && (
+        <label className="flex items-center gap-2 text-micro text-ui-2">
+          <input type="checkbox" data-qa2-send-keep="" checked={keeping} onChange={(e) => setKeeping(e.target.checked)} className="size-3.5 accent-ui-1" />
+          <span>
+            Keep it as a note on <span className="font-ui-mono text-ui-1">{keep.label}</span>, so Claude can propose it fixed and you confirm it
+          </span>
+        </label>
+      )}
       {channel === "off" && <p className="text-micro text-ui-warn-text">The app's server does not answer for Claude here (it needs InfoPanel Studio running with debug mode on): copy the text instead.</p>}
       <span className="flex items-center justify-end gap-1.5">
         {said && (

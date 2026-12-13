@@ -4,7 +4,7 @@ import { DEFAULT_DEPS } from "@/lib/preview-data";
 import { isQaWindow } from "@/qa/capture/host";
 import { modules } from "@/modules";
 import { filterModules, groupByCategory, SURFACES_MODULE } from "@/qa/data/catalog";
-import { captureFrame, type Capture } from "@/qa/capture";
+import { captureFrame, capturePathHere, type Capture } from "@/qa/capture";
 import { fitImage, putFitted } from "@/qa/capture/images";
 import { applyOverlay } from "@/qa/capture/overlay";
 import { WIDGET_FILES } from "@/qa/data/files.generated";
@@ -407,6 +407,23 @@ export function useQaPage() {
     const target = targets.frame ?? targets.widget;
     if (target && notesStore.kind() !== "loading") setComposing({ target });
   };
+  // Send to Claude's "Keep it as a note": the message as a note of its own on the selected frame (else the widget), after any it holds,
+  // so the send names a note Claude can propose fixed. Read-only notes, or nothing selected: none to keep.
+  const keepTarget = readOnly || notesStore.kind() === "loading" ? undefined : (targets.frame ?? targets.widget);
+  const keepAsNote = async (text: string): Promise<{ widget: string; key: string } | undefined> => {
+    const target = keepTarget;
+    if (!target) return undefined;
+    const seen = target.frame && seenOn(target.frame, plan, layoutName);
+    let key = target.key;
+    const ok = await commit((file) => {
+      key = freeNoteKey(Object.hasOwn(file, target.widget) ? file[target.widget] : undefined, target.key);
+      return { module: target.widget, key, note: writtenNote(text, "open", undefined, seen) };
+    }, "Saved as a note and sent.");
+    return ok ? { widget: target.widget, key } : undefined;
+  };
+  // a frame that holds a note already: the send is about that note, and keeps no other
+  const holdsNote = !!keepTarget && !!noteIn(notesFile, keepTarget.widget, keepTarget.key);
+  const keep = keepTarget && { label: keepTarget.label, held: holdsNote, onKeep: holdsNote ? async () => ({ widget: keepTarget.widget, key: keepTarget.key }) : keepAsNote };
 
   // the keys and `__qa2` read the page as it is now, not as it was when they were installed
   const allScope = checkScope(scopeKey, url.classic ? "classic" : url.spans, listed.map((m) => m.id));
@@ -510,6 +527,14 @@ export function useQaPage() {
     const done = state === "done" ? total : (job?.done ?? 0);
     return { state, running: state === "starting" || state === "running", done, total, summary: summarize(now.current.held()) };
   };
+  // a picture this page takes itself (the native path: the QA window) is of its canvas: a rail screen (Claude, Notes…) keeps the frames
+  // mounted but invisible, so a capture there would take that screen at the frame's place. The canvas is shown first, and stays. A tab
+  // whose picture is taken elsewhere (the window, the dev server's copy) keeps its screen: that copy opens on the canvas (captureSearch).
+  const showCanvas = async () => {
+    if (now.current.pageView === "widgets" || capturePathHere() !== "native") return;
+    flushSync(() => setPageView("widgets"));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  };
   const relayPage = (): RelayPage => ({
     url: () => now.current.url,
     open: async (change) => {
@@ -542,13 +567,17 @@ export function useQaPage() {
     shot: () => ({ command: reproCommand(now.current.reproState()), frames: frameList(now.current.frames) }),
     frames: () => now.current.frames.filter(isDrawn),
     reloaded: () => watchNow.current.reloadedNow.current,
-    capture: (frameKey, timeoutMs) => captureFrame(frameKey, timeoutMs === undefined ? {} : { timeoutMs }),
+    capture: async (frameKey, timeoutMs) => {
+      await showCanvas();
+      return captureFrame(frameKey, timeoutMs === undefined ? {} : { timeoutMs });
+    },
     ...(isQaWindow() ? { captureAs } : {}),
   });
   // the QA window takes a tab's picture (`qa_capture`): it moves to the tab's address (another data or other test levers load it again,
   // and the server asks once more when it is back), draws the frame's tweaks, takes the frame with the page's marks off it, and puts the
   // tweaks back. A capture over what the answer carries is scaled down here, as the image store would.
   const captureAs = async ({ frameKey, search, tweaks = [], timeoutMs }: CaptureAsk): Promise<Capture> => {
+    await showCanvas();
     const want = parseQaUrl(search);
     if (want.data !== now.current.url.data || leverQuery(search) !== leverQuery(window.location.search)) {
       window.location.assign(`${window.location.pathname}${search}`);
@@ -743,7 +772,7 @@ export function useQaPage() {
   // Settings' display choices: which looks reads the Looks chip lists, and the live strip
   const prefs = useSyncExternalStore(settingsStore.subscribe, settingsStore.get);
   const shownLooks = useMemo(() => looks.filter((f) => prefs.reads[f.kind as LookKind] !== false), [looks, prefs.reads]);
-  return { cmp, setCmp, compareExtra, prefs, tab, setTab, focus, setFocus, looks: shownLooks, toggleNote, staleOf, tools, stepWidget, pageView, setPageView, catalog, claude, chrome, worn, panel, screens, set, url, checks, ready, query, setQuery, listed, toggleCheckAll, heldNow, copy, copyAll, design, setSending, notesKind, exportNotes, importNotes, watch, settle, mod, sending, claudeContext, reproState, findings, notesFile, sections, search, perWidget, belowKeys, countsFor, sort, setSort, context, layout, layoutName, plan, view: stage, asks, free, frames, sizesHeader, selected, labels, real, designed, acceptCause, reopenCause, readOnly, loadingNotes, composing, setComposing, composer, noteIn, cardTarget, openNotes, fixedNotes, proposalOf, sharesNotes, targets, another, notesProblem, notice, selectedFrame, live, picking, setPicking, pickedLive, tweaks, saveTweak, recheck, capturing, setPicked, revisionOf, commit };
+  return { cmp, setCmp, compareExtra, prefs, tab, setTab, focus, setFocus, looks: shownLooks, toggleNote, staleOf, tools, stepWidget, pageView, setPageView, catalog, claude, chrome, worn, panel, screens, set, url, checks, ready, query, setQuery, listed, toggleCheckAll, heldNow, copy, copyAll, design, setSending, notesKind, exportNotes, importNotes, watch, settle, mod, sending, claudeContext, reproState, findings, notesFile, sections, search, perWidget, belowKeys, countsFor, sort, setSort, context, layout, layoutName, plan, view: stage, asks, free, frames, sizesHeader, selected, labels, real, designed, acceptCause, reopenCause, readOnly, loadingNotes, composing, setComposing, composer, noteIn, cardTarget, openNotes, fixedNotes, proposalOf, sharesNotes, targets, another, notesProblem, notice, selectedFrame, live, picking, setPicking, pickedLive, tweaks, saveTweak, recheck, capturing, setPicked, revisionOf, commit, keep };
 }
 
 /** What the page controller gives its layout. */

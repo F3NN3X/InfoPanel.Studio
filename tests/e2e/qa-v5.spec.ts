@@ -156,7 +156,7 @@ test("Save as a note: the note carries the diff and the tweak, says it is the re
   const send = page.locator('[aria-label="Send to Claude"]');
   await send.getByRole("textbox", { name: "Message to Claude" }).fill("Tweaked the value.");
   await send.locator("[data-qa2-send-go]").click();
-  await expect(send.locator("[data-qa2-send-said]")).toHaveText("Sent · Claude reads it with qa_inbox");
+  await expect(send.locator("[data-qa2-send-said]")).toHaveText("Sent with the note on 2x4 · Claude reads it with qa_inbox");
   const read = await mcp(qa, "qa_inbox");
   expect(read.content[0].text).toContain("num: font-size");
   expect(read.content[0].text).toContain("not CSS to paste");
@@ -195,7 +195,7 @@ test("a size holds several notes: a second tweak, and Another note on a size wit
   const send = page.locator('[aria-label="Send to Claude"]');
   await send.getByRole("textbox", { name: "Message to Claude" }).fill("Two tweaks.");
   await send.locator("[data-qa2-send-go]").click();
-  await expect(send.locator("[data-qa2-send-said]")).toHaveText("Sent · Claude reads it with qa_inbox");
+  await expect(send.locator("[data-qa2-send-said]")).toHaveText("Sent with the note on 2x4 · Claude reads it with qa_inbox");
   const read = await mcp(qa, "qa_inbox");
   expect(read.content[0].text).toContain("- CodingAgents 2x4: ");
   expect(read.content[0].text).toContain("- CodingAgents 2x4~2: ");
