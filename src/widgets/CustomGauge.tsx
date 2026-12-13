@@ -49,6 +49,24 @@ function useLabelRoom(named: boolean) {
   return [ref, named ? room : 0] as const;
 }
 
+/** The smallest a gauge's text is drawn, px (the 10 px floor Widget QA reads as tiny). */
+const TEXT_FLOOR = 10;
+
+/** The spec with its value, title and tick-label text grown so each draws at `TEXT_FLOOR` px at scale `k`; the same spec where none is smaller. */
+export function withTextFloor(gauge: VectorGauge, k: number): VectorGauge {
+  if (!(k > 0) || k >= 1) return gauge;
+  // half a px over: the svg is sized to whole px, so its scale is a little under `k`
+  const min = Math.ceil((TEXT_FLOOR + 0.5) / k);
+  const grow = <T extends { size: number }>(t: T): T => (t.size < min ? { ...t, size: min } : t);
+  const labels = gauge.ticks?.labels;
+  return {
+    ...gauge,
+    ...(gauge.text ? { text: grow(gauge.text) } : {}),
+    ...(gauge.title ? { title: grow(gauge.title) } : {}),
+    ...(gauge.ticks && labels ? { ticks: { ...gauge.ticks, labels: grow(labels) } } : {}),
+  };
+}
+
 /** The spec's shape scaled to fit a `w` × `h` body (before it is measured: its own size, clipped); a `label` takes a line under it from 160px tall. */
 export function FittedVectorGauge({ gauge, p, id, width, height, label }: { gauge: VectorGauge; p: number; id: string; width: number; height: number; label?: string }) {
   const named = !!label && height >= 160;
@@ -57,9 +75,10 @@ export function FittedVectorGauge({ gauge, p, id, width, height, label }: { gaug
   const k = width > 0 && height > 0 ? Math.min(width / gauge.width, room / gauge.height) : 1;
   // under a pack Look the text takes the card's face; under Classic the system's, as the InfoPanel export draws it
   const font = useSkin().packLook ? "inherit" : undefined;
+  const drawn = withTextFloor(gauge, k);
   return (
     <div data-part="body" className="flex h-full w-full flex-col items-center justify-center overflow-hidden">
-      <VectorGaugeSvg gauge={gauge} p={p} id={id} width={Math.floor(gauge.width * k)} height={Math.floor(gauge.height * k)} font={font} style={CARD_SCOPE} />
+      <VectorGaugeSvg gauge={drawn} p={p} id={id} width={Math.floor(gauge.width * k)} height={Math.floor(gauge.height * k)} font={font} style={CARD_SCOPE} />
       {named && <span ref={labelRef} className="mt-1.5 max-w-full shrink-0 truncate px-4 text-center text-micro text-[color:var(--w-muted)]">{label}</span>}
     </div>
   );
