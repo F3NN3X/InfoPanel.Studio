@@ -35,7 +35,7 @@ export function ClaudeTab(q: QaPage) {
           {connected ? "connected · via MCP" : claude.status === "off" ? "not reachable: Copy only" : "idle"}
         </span>
       </header>
-      <Title count={claude.proposals.length}>Proposals</Title>
+      <Title count={claude.proposals.length + (q.designed?.claudeCount ?? 0)}>Proposals</Title>
       <ul className="flex flex-col gap-2">
         {claude.proposals.map((p, i) => (
           <li key={p.id} data-qa2-claude-proposal={p.id} className="flex flex-col gap-1.5 rounded-ui-lg border border-ui-subtle bg-ui-panel p-3">

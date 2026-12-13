@@ -28,29 +28,39 @@ export function panelText(panel: Panel): string {
   return `${panel.width}×${panel.height} · ${panel.cols}×${panel.rows} → ${Math.round(cell.w)}×${Math.round(cell.h)}`;
 }
 
-/** The Panel picker: the user's screens, then the app's sizes by shape with their hints; a Panel from the URL that is neither stays listed. */
-function PanelPicker({ panel, screens, onPanel }: { panel: Panel; screens?: UserScreens; onPanel: (p: Panel) => void }) {
+/** The Panel picker's options: the user's screens, then the app's sizes by shape with their hints; a Panel from the URL that is neither stays listed. */
+export function PanelOptions({ panel, screens }: { panel: Panel; screens?: UserScreens }) {
   const value = formatPanel(panel);
   const listed = [...(screens?.screens ?? []).map((s) => s.panel), ...PANEL_PRESETS.map((p) => p.panel)].some((p) => formatPanel(p) === value);
+  return (
+    <>
+      {!listed && <option value={value}>{`Custom ${panel.width}×${panel.height}`}</option>}
+      {!!screens?.screens.length && (
+        <optgroup label="Your screens">
+          {screens.screens.map((s) => (
+            <option key={s.id} value={formatPanel(s.panel)}>{`${s.name} · ${s.panel.width}×${s.panel.height}`}</option>
+          ))}
+        </optgroup>
+      )}
+      {SHAPE_CLASSES.map((shape) => (
+        <optgroup key={shape} label={shape[0].toUpperCase() + shape.slice(1)}>
+          {PANEL_PRESETS.filter((p) => p.shape === shape).map((p) => (
+            <option key={p.id} value={formatPanel(p.panel)}>{`${p.panel.width}×${p.panel.height}${p.hint ? ` · ${p.hint}` : ""}`}</option>
+          ))}
+        </optgroup>
+      ))}
+    </>
+  );
+}
+
+/** The Panel picker. */
+function PanelPicker({ panel, screens, onPanel }: { panel: Panel; screens?: UserScreens; onPanel: (p: Panel) => void }) {
+  const value = formatPanel(panel);
   return (
     <label className={CHIP} title={panelText(panel)}>
       <Monitor aria-hidden className={cn(CHIP_ICON, "left-2.5")} strokeWidth={1.5} />
       <select aria-label="Panel" data-qa2-panel={value} className={cn(SELECT, "max-w-80")} value={value} onChange={(e) => onPanel(parsePanel(e.target.value) ?? panel)}>
-        {!listed && <option value={value}>{`Custom ${panel.width}×${panel.height}`}</option>}
-        {!!screens?.screens.length && (
-          <optgroup label="Your screens">
-            {screens.screens.map((s) => (
-              <option key={s.id} value={formatPanel(s.panel)}>{`${s.name} · ${s.panel.width}×${s.panel.height}`}</option>
-            ))}
-          </optgroup>
-        )}
-        {SHAPE_CLASSES.map((shape) => (
-          <optgroup key={shape} label={shape[0].toUpperCase() + shape.slice(1)}>
-            {PANEL_PRESETS.filter((p) => p.shape === shape).map((p) => (
-              <option key={p.id} value={formatPanel(p.panel)}>{`${p.panel.width}×${p.panel.height}${p.hint ? ` · ${p.hint}` : ""}`}</option>
-            ))}
-          </optgroup>
-        ))}
+        <PanelOptions panel={panel} screens={screens} />
       </select>
     </label>
   );

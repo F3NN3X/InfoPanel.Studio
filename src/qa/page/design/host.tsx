@@ -42,6 +42,8 @@ interface DesignFindings {
   groups: GroupHandlers;
   notes: ReactNode;
   claude: ReactNode;
+  /** How many proposals the Claude node shows (waiting, not settled): the tab's count adds them. */
+  claudeCount: number;
 }
 
 export interface DesignHost {
@@ -113,6 +115,7 @@ export function useDesign(start: () => SceneStart): DesignHost {
       return {
         groups: { items, selectedFrame: selected, onSelectFrame, onAccept: (g, reason) => setAcceptedBy((a) => ({ ...a, [g.id]: { reason } })), onReopen: (g) => setAcceptedBy(({ [g.id]: _, ...rest }) => rest) },
         notes: <DesignNotes part="box" frames={frames} view={view} box={draft?.box ? { frameKey: draft.frameKey, ...draft.box } : undefined} onSelectFrame={onSelectFrame} settled={settled} onSettle={setSettled} />,
+        claudeCount: settled === "" && frames.some((f) => f.key === `${f.widget}@${F.FIXTURE_PROPOSAL_NOTE.key}` && !f.below) ? 1 : 0,
         claude: <DesignNotes part="proposal" frames={frames} view={view} onSelectFrame={onSelectFrame} settled={settled} onSettle={setSettled} />,
       };
     },

@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { openQa } from "@/lib/desktop";
 import { isQaWindow, windowCapture } from "@/qa/capture/host";
 import { CANVAS_NAME } from "./ContextBar";
-import { DEFAULT_PANEL, planFree, SURFACES_ID } from "@/qa/engine";
+import { ConfigureButton, ConfigurePopover } from "./Configure";
+import { DEFAULT_PANEL, formatPanel, planFree, SURFACES_ID } from "@/qa/engine";
 import { QaScreen, qaLookIds, wornBackground } from "@/qa/look/theme";
 import { contextText, reproCommand } from "./claude";
 import { LiveStrip, PictureHint, SendToClaude } from "./ClaudeChannel";
@@ -27,6 +29,7 @@ import type { QaPage } from "./use-qa-page";
 
 /** The page's regions, drawn from `useQaPage`'s state. */
 export function QaLayout(q: QaPage) {
+  const [configuring, setConfiguring] = useState(false);
   const { stepWidget, pageView, setPageView, catalog, claude, chrome, worn, panel, screens, set, url, checks, ready, query, setQuery, listed, toggleCheckAll, heldNow, copy, copyAll, design, setSending, notesKind, exportNotes, importNotes, watch, settle, mod, sending, claudeContext, reproState, findings, notesFile, sections, search, perWidget, belowKeys, countsFor, sort, setSort, context, layout, layoutName, plan, view, asks, free, frames, sizesHeader, selected, labels, picking, setPicking, pickedLive, setPicked, capturing, revisionOf, setTab, tools } = q;
   const status = (id: string) => listStatus(perWidget.get(id), notesFile[id], belowKeys.get(id));
   const at = listed.findIndex((m) => m.id === mod?.id);
@@ -46,7 +49,7 @@ export function QaLayout(q: QaPage) {
         <div className="flex min-h-0 gap-2 p-2">
           <Rail view={pageView} onView={setPageView} />
           <WidgetList sections={sections} query={query} onQuery={setQuery} search={search} current={url.canvas === "screen" ? "" : (mod?.id ?? "")} status={status} counts={countsFor} sort={sort} onSort={setSort} onPick={(w) => set({ w, ...(url.canvas === "screen" && w !== SURFACES_ID ? { canvas: "sizes" as const } : {}) })} />
-          <Stage canvas={url.canvas} tally={tallyOf(catalog.map((m) => m.id), status, countsFor)} context={context} header={url.canvas === "sizes" ? <SizesHeader header={sizesHeader} /> : undefined} crumb={crumb} tools={tools} bare={wornBackground(worn)} screen={url.canvas === "screen" ? { layout, onLayout: (l) => set({ layout: l, page: 1 }), page: plan?.screen?.page ?? url.page, pages: pageNames(plan), onPage: (page) => set({ page }) } : undefined}>
+          <Stage canvas={url.canvas} tally={tallyOf(catalog.map((m) => m.id), status, countsFor)} context={context} header={url.canvas === "sizes" ? <SizesHeader header={sizesHeader} /> : undefined} crumb={crumb} tools={tools} bare={wornBackground(worn)} configure={panel ? <ConfigureButton open={configuring} onToggle={() => setConfiguring((o) => !o)} /> : undefined} popover={panel && configuring ? <ConfigurePopover key={`${mod?.id}|${formatPanel(panel)}|${url.canvas}`} {...q} onClose={() => setConfiguring(false)} /> : undefined} screen={url.canvas === "screen" ? { layout, onLayout: (l) => set({ layout: l, page: 1 }), page: plan?.screen?.page ?? url.page, pages: pageNames(plan), onPage: (page) => set({ page }) } : undefined}>
             {!panel ? null : url.canvas === "screen" ? (
               <ScreenCanvas plan={plan} layoutName={layoutName} worn={!!url.look} view={view} />
             ) : url.canvas === "surfaces" ? (

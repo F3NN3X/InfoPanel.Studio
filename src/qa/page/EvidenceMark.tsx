@@ -69,12 +69,13 @@ export function EvidenceMark({ boxOf, finding }: { boxOf: () => HTMLElement | nu
   }, [finding.id, finding.evidence]);
   if (!rect) return null;
   const warn = finding.severity !== "error";
-  // the tag sits over the box, or under it when the box is at the frame's top edge (the caption is there)
-  const under = rect.y < 20;
+  // the tag sits over the box; where the box is at the frame's top edge (the caption is there) it sits beside it, to the right: under it is
+  // the frame, and the floating toolbar under a small frame would cover it
+  const aside = rect.y < 20;
   return (
     <div aria-hidden data-qa2-evidence={finding.id} className="pointer-events-none absolute z-20" style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}>
       <span className={cn("absolute inset-0 rounded-[2px] border-[1.5px] border-dashed", warn ? "border-ui-warn" : "border-ui-danger")} />
-      <span style={{ transform: "scale(calc(1 / var(--qa-zoom, 1)))", transformOrigin: under ? "left top" : "left bottom" }} className={cn("absolute left-0 whitespace-nowrap rounded-[3px] px-1 font-ui-mono text-nano font-semibold text-white", under ? "top-full mt-0.5" : "bottom-full mb-0.5", warn ? "bg-ui-warn" : "bg-ui-danger")}>
+      <span style={{ transform: "scale(calc(1 / var(--qa-zoom, 1)))", transformOrigin: aside ? "left top" : "left bottom" }} className={cn("absolute whitespace-nowrap rounded-[3px] px-1 font-ui-mono text-nano font-semibold text-white", aside ? "left-full top-0 ml-1" : "bottom-full left-0 mb-0.5", warn ? "bg-ui-warn" : "bg-ui-danger")}>
         {amountText(finding)}
       </span>
     </div>

@@ -30,6 +30,9 @@ interface StageProps {
   tools: CanvasToolsProps;
   /** A worn pack draws the page's ground (its stage), which shows through as on a kiosk. */
   bare: boolean;
+  /** The Configure button, beside the cell readout in the header, and its popover over the canvas. */
+  configure?: ReactNode;
+  popover?: ReactNode;
   children: ReactNode;
 }
 
@@ -69,7 +72,7 @@ function Legend() {
  * then the canvas on a screen's dark ground (a worn pack's own) with a dot grid, and over it the breadcrumb chip, the tool rail, the legend
  * and the zoom pill. The canvas tabs are the top bar's.
  */
-export function Stage({ canvas, tally, context, header, screen, crumb, tools, bare, children }: StageProps) {
+export function Stage({ canvas, tally, context, header, screen, crumb, tools, bare, configure, popover, children }: StageProps) {
   const [zoom, setZoom] = useState<HTMLElement | null>(null);
   return (
     <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-ui-subtle bg-ui-panel">
@@ -92,10 +95,11 @@ export function Stage({ canvas, tally, context, header, screen, crumb, tools, ba
           </span>
         )}
         {header}
-        <span className="ml-auto font-ui-mono text-micro text-ui-3">{context}</span>
+        <span data-qa2-context="" className="ml-auto font-ui-mono text-micro text-ui-3">{context}</span>
+        {configure}
       </div>
       <div className="relative min-h-0 flex-1">
-        <div data-qa2-canvas={canvas} className={cn("absolute inset-0 overflow-auto pb-6 pl-16 pr-6 pt-14 text-zinc-100", !bare && "bg-zinc-950")} style={bare ? undefined : GRID}>
+        <div data-qa2-canvas={canvas} className={cn("absolute inset-0 overflow-auto pb-20 pl-16 pr-6 pt-14 text-zinc-100", !bare && "bg-zinc-950")} style={bare ? undefined : GRID}>
           <ZoomSlot.Provider value={zoom}>{children}</ZoomSlot.Provider>
         </div>
         <nav aria-label="Where" data-qa2-crumb="" className="pointer-events-none absolute left-3 top-3 z-10 flex max-w-[calc(100%-2rem)] items-center gap-1.5 rounded-ui-lg border border-ui-strong bg-ui-chrome px-3 py-1.5 text-caption text-ui-2 shadow-ui-modal">
@@ -109,6 +113,7 @@ export function Stage({ canvas, tally, context, header, screen, crumb, tools, ba
         <CanvasTools {...tools} />
         <Legend />
         <div ref={setZoom} className="absolute bottom-3 right-3 z-10" />
+        {popover}
       </div>
     </main>
   );

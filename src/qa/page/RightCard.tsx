@@ -138,7 +138,7 @@ export function RightCard(q: QaPage) {
     { value: "findings" as const, label: <>Findings <span className="font-ui-mono text-micro text-ui-2">{issues}</span></> },
     { value: "inspect" as const, label: "Inspect" },
     { value: "notes" as const, label: <>Notes <span className="font-ui-mono text-micro text-ui-2">{noteCount}</span></> },
-    { value: "claude" as const, label: <>Claude <span className="font-ui-mono text-micro text-ui-2">{claude.proposals.length}</span></> },
+    { value: "claude" as const, label: <>Claude <span className="font-ui-mono text-micro text-ui-2">{claude.proposals.length + (designed?.claudeCount ?? 0)}</span></> },
   ];
   return (
     <aside data-qa2-card="" className="flex min-h-0 w-85 shrink-0 flex-col overflow-hidden rounded-xl border border-ui-subtle bg-ui-panel">
