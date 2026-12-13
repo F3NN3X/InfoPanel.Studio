@@ -12,6 +12,14 @@ interface TauriWindow {
   __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } };
 }
 
+/** Where a tab of the app asks for a picture taken in the app's Widget QA window (ips-server qa_channel.rs `capture_in_window`). */
+export const CAPTURE_ENDPOINT = "/api/qa/capture";
+
+let windowCaptures = false;
+/** The app's server takes a tab's pictures in its Widget QA window: its stream's hello says so (the desktop app on Windows). */
+export const setWindowCapture = (on: boolean): void => void (windowCaptures = on);
+export const windowCapture = (): boolean => windowCaptures;
+
 /** Whether this page is the desktop app's Widget QA window. */
 export const isQaWindow = (): boolean => typeof window !== "undefined" && (window as TauriWindow).__TAURI_INTERNALS__?.metadata?.currentWindow?.label === QA_WINDOW;
 

@@ -101,9 +101,9 @@ A note can say exactly where, and show it.
 - **Mark up.** While you write a note on a frame, **Draw a box** and **Draw an arrow** let you drag on that frame. Each is kept as
   fractions of the frame, so it redraws at any zoom (the next time you write the note, it is on the frame again). With the shape
   focused, the arrow keys move it, and Shift with them resizes the box or moves the arrow's head. When the note is saved and a picture
-  of the frame can be taken (Widget QA's window in the desktop app on Windows, or `npm run dev`), the frame with the markup drawn on
-  it is kept as the note's **before** picture. Where no picture can be taken (a tab of the built app), the note keeps the
-  coordinates and its card says no image was taken.
+  of the frame can be taken (the desktop app on Windows, in Widget QA's window or a tab of it, or `npm run dev`), the frame with the
+  markup drawn on it is kept as the note's **before** picture. Where no picture can be taken (macOS, Linux, a server with no Widget
+  QA window), the note keeps the coordinates and its card says no image was taken.
 - **Pictures.** Paste or drop pictures on the note editor, or choose them with **Add image…**: a sketch, another app's screenshot. A
   note holds up to four. They are kept as the pictures of Claude's proofs are (see Pictures and proof), shown on the note's card,
   and removed with their ✕ in the editor.
@@ -125,8 +125,9 @@ claude mcp add --transport http infopanel-qa http://127.0.0.1:3922/mcp
 
 The server must be in debug mode. On Windows, Claude uses Widget QA's window: if no Widget QA page is open, the app opens the window
 hidden for it. A hidden window that sits unused for ten minutes goes to sleep to save power, and wakes on Claude's next call. A tab
-works too: an open tab gets Claude's commands before the window does, and must stay visible, as a hidden tab may not draw. The strip
-under the bar shows what Claude does as it does it.
+works too: an open tab gets Claude's commands before the window does, and must stay visible, as a hidden tab may not draw. A tab can't
+take a picture itself, so the app takes it in Widget QA's window, as the tab shows the frame (see Pictures and proof). The strip under
+the bar shows what Claude does as it does it.
 
 | Tool | What it does |
 | --- | --- |
@@ -145,10 +146,14 @@ press **Confirm**, and stays open if you press **Reject**. Claude doesn't edit y
 `qa_shot` sends Claude a picture of each frame, scaled down so several fit in one answer, with the frame's size and how the picture
 was taken:
 
-- **native**: Widget QA's window in the desktop app on Windows takes the frame as the Studio draws it.
+- **native**: Widget QA's window in the desktop app on Windows takes the frame as the Studio draws it. For a tab of the app the
+  window does it too: the app opens the window (hidden) or wakes it, brings it to the tab's address (widget, canvas, Panel, Look,
+  data) and the frame's tweaks, and takes the frame there. Claude still drives the tab, and a proof's changes are read on the tab,
+  before and after; only the picture is the window's. Data other than the window's loads the window's page again first, which
+  takes a few seconds.
 - **playwright**: under `npm run dev`, the dev server draws the page's address again in a headless browser and takes the frame
   there. That copy has what the address carries, and the frame's tweaks, which the page sends with it.
-- Anywhere else (a browser tab of the app, macOS, Linux) there is no picture, and Claude is told why. The command that writes the
+- Anywhere else (macOS, Linux, a server with no Widget QA window) there is no picture, and Claude is told why. The command that writes the
   same frames as PNGs (`report.mjs --shots`) comes with every answer.
 
 A picture has none of the page's own marks on it: the frame's pin, outline and label, the pick outline and the markup layer are off while it is taken.
@@ -231,10 +236,10 @@ Keys do nothing while you type in a field, or while a modifier is held.
 
 - The page and its server endpoints are on in debug mode only. Until that changes, no install exposes them otherwise.
 - One page receives each of Claude's commands, pictures and proof included: the most recent tab open, or Widget QA's window only when
-  no tab is. A picture is always of the page Claude is driving, never of another one beside it. Keep a tab visible, as a hidden tab may
-  not draw.
-- Pictures are taken on Windows only (the app's window, when no tab is open) and under `npm run dev`. A tab of the app can't take
-  them: close it to let Claude use the window, or run the repro command. On macOS and Linux Widget QA stays a tab.
+  no tab is. A picture is always of the page Claude is driving: a tab's is taken in the window brought to that tab's state, which
+  moves the window to it. Keep a tab visible, as a hidden tab may not draw.
+- Pictures are taken on Windows only (the app's window, for itself or for a tab of the app) and under `npm run dev`. On macOS and
+  Linux Widget QA stays a tab, with no pictures: run the repro command.
 - The server's endpoints answer only pages of the server itself, on its own port (or the Vite dev server's, which forwards to it),
   and only from this computer. Any program on this computer can still call `/mcp`, which has no password; that is acceptable for a
   debug tool, and is why it is on in debug mode only.

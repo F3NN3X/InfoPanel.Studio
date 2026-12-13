@@ -1,10 +1,10 @@
 import { frameBox } from "@/qa/page/tools";
 import { fromBase64, pngSize } from "./caps";
-import { CAPTURE_MS, isQaWindow, NO_CAPTURE } from "./host";
+import { CAPTURE_ENDPOINT, CAPTURE_MS, isQaWindow, NO_CAPTURE, windowCapture } from "./host";
 import { drawMarkup, type Markup } from "./markup";
 import { overlayOf, type Overlay } from "./overlay";
 
-export { CAPTURE_MS, isQaWindow, NO_CAPTURE, QA_WINDOW } from "./host";
+export { CAPTURE_MS, isQaWindow, NO_CAPTURE, QA_WINDOW, setWindowCapture } from "./host";
 
 /**
  * `captureFrame`: one frame of the page as a PNG, at its real size and device pixel ratio, and which path made it (the v3 investigation's
@@ -13,7 +13,10 @@ export { CAPTURE_MS, isQaWindow, NO_CAPTURE, QA_WINDOW } from "./host";
  *   clipped to the frame (`native`), or `CapturePreview` cropped to it (`native-preview`). Faithful to what the Studio's webview draws;
  * - **playwright**, under `npm run dev`: the dev server shoots the page's own address in headless Chromium (shot-dev.ts), the path
  *   tools/qa/report.mjs takes. It draws a second copy of the page from its address, with the frame's tweaks (overlay.ts) drawn on it;
- * - **none** anywhere else (a browser tab of the app, macOS, Linux): no image, and why. A DOM-to-image library is not offered: it gets
+ * - **window**, in a browser tab of the desktop app on Windows (the server says so: `windowCapture`): the server opens or wakes the app's
+ *   Widget QA window, brings it to this page's address and the frame's tweaks, and takes the frame natively there (qa_channel.rs
+ *   `capture_in_window`). The tab keeps being the page Claude drives; only the picture is the window's, of the same state;
+ * - **none** anywhere else (macOS, Linux, a server with no window): no image, and why. A DOM-to-image library is not offered: it gets
  *   fonts, pack-script canvases and `backdrop-filter` wrong, which is what Widget QA looks at.
  * The two paths differ by about 2.5 % of pixels on their own, so a before and after pair must come from one path: each image says which.
  * Every capture has a timeout (`CAPTURE_MS`): a suspended webview never answers.
@@ -39,9 +42,10 @@ export interface NoCapture {
 export type Capture = Captured | NoCapture;
 
 /** The path a capture takes here, if any. */
-export function capturePathHere(dev = import.meta.env.DEV): "native" | "playwright" | undefined {
+export function capturePathHere(dev = import.meta.env.DEV): "native" | "playwright" | "window" | undefined {
   if (isQaWindow()) return "native";
-  return dev ? "playwright" : undefined;
+  if (dev) return "playwright";
+  return windowCapture() ? "window" : undefined;
 }
 
 const frame = () => new Promise((r) => requestAnimationFrame(() => r(undefined)));
@@ -71,6 +75,19 @@ async function playwrightShot(frameKey: string, tweaks: Overlay): Promise<{ png:
   return { png: fromBase64(shot.png), path: "playwright" };
 }
 
+async function windowShot(frameKey: string, tweaks: Overlay, timeoutMs: number): Promise<{ png: Uint8Array; path: CapturePath }> {
+  const res = await fetch(CAPTURE_ENDPOINT, {
+    method: "POST",
+    headers: { "X-QA-Notes": "1", "Content-Type": "application/json" },
+    body: JSON.stringify({ frameKey, search: location.search, timeoutMs: Math.round(timeoutMs), ...(tweaks.length ? { tweaks } : {}) }),
+  });
+  if (!res.ok) throw new Error((await res.text()) || `the app's server answered ${res.status}`);
+  const shot = (await res.json()) as { png: string; path: CapturePath };
+  return { png: fromBase64(shot.png), path: shot.path };
+}
+
+const PATH_NAME = { native: "Widget QA's window", playwright: "the dev server's capture", window: "Widget QA's window" } as const;
+
 /**
  * The frame `frameKey` as a PNG, with `markup` (boxes and arrows in the frame's px) drawn on it, by the first path there is here; or why
  * there is no image.
@@ -82,7 +99,7 @@ export async function captureFrame(frameKey: string, { markup, timeoutMs = CAPTU
   if (!box) return { ok: false, why: `${frameKey} is not drawn on the page now` };
   const cssWidth = box.getBoundingClientRect().width;
   try {
-    const shot = await timed(path === "native" ? nativeShot(box) : playwrightShot(frameKey, overlayOf(box)), timeoutMs, path === "native" ? "Widget QA's window" : "the dev server's capture");
+    const shot = await timed(path === "native" ? nativeShot(box) : path === "window" ? windowShot(frameKey, overlayOf(box), timeoutMs) : playwrightShot(frameKey, overlayOf(box)), timeoutMs, PATH_NAME[path]);
     const png = markup && (markup.boxes?.length || markup.arrows?.length) ? await drawMarkup(shot.png, markup, cssWidth) : shot.png;
     const size = pngSize(png) ?? { width: 0, height: 0 };
     return { ok: true, png, path: shot.path, ...size, dpr: devicePixelRatio };

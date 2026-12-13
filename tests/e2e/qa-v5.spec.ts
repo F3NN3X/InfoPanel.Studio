@@ -126,9 +126,9 @@ test("another copy of the page draws a frame's tweaks as this page has them (the
   await open(copy, qa);
   const size = () => copy.evaluate((key) => getComputedStyle(document.querySelector(`[data-qa2-box="${key}"] [data-part="num"]`)!).fontSize, FRAME);
   expect(await size()).not.toBe("31px");
-  expect(await copy.evaluate(([key, o]) => window.__qa2!.tweak(key, o), [FRAME, overlay] as const)).toBeUndefined();
+  expect(await copy.evaluate(([key, o]) => window.__qa2!.tweak(key, o), [FRAME, overlay] as [string, typeof overlay])).toBeUndefined();
   expect(await size()).toBe("31px");
-  expect(await copy.evaluate(([key, o]) => window.__qa2!.tweak(key, o), [FRAME, [{ ...overlay[0], part: "unit" }]] as const)).toBe("the tweaked unit is not drawn the same way here");
+  expect(await copy.evaluate(([key, o]) => window.__qa2!.tweak(key, o), [FRAME, [{ ...overlay[0], part: "unit" }]] as [string, typeof overlay])).toBe("the tweaked unit is not drawn the same way here");
   expect(await copy.evaluate((o) => window.__qa2!.tweak("Nope@1x1", o), overlay)).toBe("Nope@1x1 is not drawn on the page now");
 });
 

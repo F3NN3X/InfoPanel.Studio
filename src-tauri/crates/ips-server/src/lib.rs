@@ -574,7 +574,8 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
     let library = LibraryStore::new(cfg.data_dir.join("library"));
     let actions = actions::Actions::new(cfg.data_dir.clone());
     // Widget QA's notes and images: the data folder's, or under `npm run dev` the repo's that the dev page writes (tools/start.mjs `--dev`)
-    let (qa_notes_dev, qa_images_dev) = (env::non_empty(qa_notes::DEV_ENV).map(|f| env::resolve(&f)), env::non_empty(qa_images::DEV_ENV).map(|d| env::resolve(&d)));
+    let (qa_notes_dev, qa_images_dev) =
+        (env::non_empty(qa_notes::DEV_ENV).map(|f| env::resolve(&f)), env::non_empty(qa_images::DEV_ENV).map(|d| env::resolve(&d)));
     let qa_notes = qa_notes_dev.clone().map_or_else(|| qa_notes::QaNotes::new(&cfg.data_dir), qa_notes::QaNotes::at);
     let qa_channel = qa_channel::QaChannel::new(&cfg.data_dir);
     let qa_images = qa_images_dev.clone().map_or_else(|| qa_images::QaImages::new(&cfg.data_dir), qa_images::QaImages::at);
@@ -782,7 +783,9 @@ async fn route(app: &App, mut req: Req) -> Result<Response<Body>, String> {
             approvals::handle(app, req).await.map_err(io)
         }
         "/api/qa/notes" => qa_notes::handle(app, req).await.map_err(io),
-        "/api/qa/inbox" | "/api/qa/events" | "/api/qa/results" | "/api/qa/proposals" => qa_channel::handle(app, req).await.map_err(io),
+        "/api/qa/inbox" | "/api/qa/events" | "/api/qa/results" | "/api/qa/proposals" | "/api/qa/capture" => {
+            qa_channel::handle(app, req).await.map_err(io)
+        }
         p if is_family(p, "/api/qa/images") => qa_images::handle(app, req).await.map_err(io),
         "/mcp" => qa_mcp::handle(app, req).await.map_err(io),
         "/api/image-proxy" => proxy::handle(req).await,

@@ -6,8 +6,8 @@ import { DEFAULT_DEPS } from "@/lib/preview-data";
 import { isQaWindow } from "@/qa/capture/host";
 import { modules } from "@/modules";
 import { filterModules, groupByCategory, SURFACES_MODULE } from "@/qa/data/catalog";
-import { captureFrame } from "@/qa/capture";
-import { exportImages, importImages, putFitted } from "@/qa/capture/images";
+import { captureFrame, type Capture } from "@/qa/capture";
+import { exportImages, fitImage, importImages, putFitted } from "@/qa/capture/images";
 import { applyOverlay } from "@/qa/capture/overlay";
 import { installDemoStreams } from "@/qa/data/demo-streams";
 import { WIDGET_FILES } from "@/qa/data/files.generated";
@@ -47,7 +47,7 @@ import { useChromeScheme } from "./light";
 import { MountHost, type MountAsk } from "./MountHost";
 import { allNotes, frameTarget, noteRowPatch, resolveSel, seenOn, widgetTarget, type NoteRow, type NoteTarget } from "./note-targets";
 import { NoteBar, NoteComposer, NotesMenu, type Held, type ToolControl } from "./Notes";
-import { checkScope, runInScope, type CheckAllRunIn, type CheckAllState, type RelayPage } from "./relay";
+import { checkScope, runInScope, type CaptureAsk, type CheckAllRunIn, type CheckAllState, type RelayPage } from "./relay";
 import { ScreenCanvas } from "./ScreenCanvas";
 import { SizesCanvas, type SizesHeaderState } from "./SizesCanvas";
 import { Stage } from "./Stage";
@@ -59,7 +59,7 @@ import { useListCounts } from "./list-order";
 import { BUILD, usePageChecks } from "./use-checks";
 import { adoptionOf, frameBox, framesOf, isDrawn, roundTripOf, viewsOf } from "./tools";
 import { useClaudeChannel } from "./use-claude";
-import { applyPatch, hrefOf, navigationOf, parseLevers } from "./url-state";
+import { applyPatch, hrefOf, leverQuery, navigationOf, parseLevers } from "./url-state";
 import { useUserScreens } from "./user-screens";
 import { WidgetList } from "./WidgetList";
 
@@ -551,7 +551,32 @@ function QaPageBody() {
     frames: () => now.current.frames.filter(isDrawn),
     reloaded: () => watchNow.current.reloadedNow.current,
     capture: (frameKey, timeoutMs) => captureFrame(frameKey, timeoutMs === undefined ? {} : { timeoutMs }),
+    ...(isQaWindow() ? { captureAs } : {}),
   });
+  // the QA window takes a tab's picture (`qa_capture`): it moves to the tab's address (another data or other test levers load it again,
+  // and the server asks once more when it is back), draws the frame's tweaks, takes the frame with the page's marks off it, and puts the
+  // tweaks back. A capture over what the answer carries is scaled down here, as the image store would.
+  const captureAs = async ({ frameKey, search, tweaks = [], timeoutMs }: CaptureAsk): Promise<Capture> => {
+    const want = parseQaUrl(search);
+    if (want.data !== now.current.url.data || leverQuery(search) !== leverQuery(window.location.search)) {
+      window.location.assign(`${window.location.pathname}${search}`);
+      return new Promise<Capture>(() => {});
+    }
+    flushSync(() => now.current.set({ ...want, panel: want.panel, free: want.free }));
+    const moved = urlNow.current;
+    await waitFor(() => now.current.url === moved && !!frameBox(frameKey), RELAY_MS);
+    await visibleChecked(RELAY_MS);
+    const box = frameBox(frameKey);
+    if (!box) return { ok: false, why: `${frameKey} is not drawn in Widget QA's window` };
+    const drawn = applyOverlay(box, tweaks);
+    if ("problem" in drawn) return { ok: false, why: drawn.problem };
+    try {
+      const shot = await whileCapturing(() => captureFrame(frameKey, timeoutMs === undefined ? {} : { timeoutMs }));
+      return shot.ok ? { ...shot, png: (await fitImage(shot.png)).png } : shot;
+    } finally {
+      drawn.undo();
+    }
+  };
   const claude = useClaudeChannel(relayPage);
   // a proposal is on the note it names, as the note was then: a note rewritten since makes it stale (the server refuses its confirm too)
   // the notes the server proposes on and marks: the app's, or the dev page's repo file that `npm run dev:server` gives it

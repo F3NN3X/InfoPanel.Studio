@@ -126,7 +126,8 @@ async fn a_dev_server_reads_and_marks_the_notes_and_pictures_the_dev_page_keeps(
     assert_eq!(inbox["structuredContent"]["notes"][0]["key"], "2x1~2");
 
     // qa_resolve proposes on that note, and the owner's confirm marks it fixed in the repo's file, keeping its line ends
-    let proposed = call(port, "qa_resolve", json!({ "widget": "Clock", "span": "2x1~2", "noteId": "note-1", "message": "Larger now." })).await;
+    let proposed =
+        call(port, "qa_resolve", json!({ "widget": "Clock", "span": "2x1~2", "noteId": "note-1", "message": "Larger now." })).await;
     assert_eq!(proposed["isError"], false, "{proposed}");
     let (_, listed) = send(port, "GET", "/api/qa/proposals", &[("X-QA-Notes", "1")], "").await;
     let id = listed["proposals"][0]["id"].as_str().unwrap().to_string();

@@ -5,7 +5,8 @@
 // The tools read what the owner sent (`qa_inbox`), drive the open `?qa` page through its relay (`qa_open`, `qa_check`, `qa_findings`,
 // `qa_shot`: qa_channel.rs) and propose a note fixed (`qa_resolve`, with the page's proof: an after image of each frame the note is on,
 // and what changed): Claude proposes; the owner confirms in the page. `qa_shot` returns the frames the page captured (the QA window
-// natively, or Playwright under `npm run dev`) as MCP image content, scaled down to fit the result cap together. Every call is told
+// natively, for a tab of the app too through the window, or Playwright under `npm run dev`) as MCP image content, scaled down to fit
+// the result cap together. Every call is told
 // to the page's live strip as it starts and as it ends. An MCP client is not a browser: it sends no `Sec-Fetch-*` and no custom header, so the guards are debug mode only, a
 // loopback peer and `Host`, and an `Origin`, when there is one, of a page on this machine served by this server (its port, or the
 // Vite dev server's: the spec's DNS-rebinding rule, qa_notes.rs `local_refusal`); a browser's cross-site request is refused, and a
@@ -44,7 +45,8 @@ const KINDS: [&str; 10] = ["overflow", "bleed", "flag", "empty", "note", "unsett
 const INSTRUCTIONS: &str = "Widget QA in InfoPanel Studio. qa_inbox reads what the owner sent from the page. qa_open, qa_check, \
 qa_findings and qa_shot drive the open Widget QA page (Studio → Widget QA, or ?qa): a browser tab \
 when one is open (it must stay visible), else the desktop app's QA window, which opens on its own when nothing else is open. qa_shot \
-returns the frames as images where that page can capture them (the QA window, not a tab of the app; a tab under npm run dev). \
+returns the frames as images: the QA window takes them, for a tab of the app too (the app opens or wakes the window and brings it to \
+the tab's view and tweaks for each picture, and the tab stays the page you drive); a tab under npm run dev takes them itself. \
 qa_check with scope all starts Check all and returns at once: qa_findings tells its progress and results. To say a note is fixed, \
 use qa_resolve: Claude proposes, with an after image of each frame and what changed; the owner confirms in the page. Leave \
 the owner's notes file to the owner.";
@@ -113,7 +115,7 @@ pub fn tools() -> Value {
         }), &[]),
         tool("qa_check", "Checks what the page shows (scope visible, the default: once its frames have settled) and returns the counts; or starts Check all on every listed widget at its sizes (all) and returns at once: qa_findings tells its progress and, once done, its counts.", json!({ "scope": { "type": "string", "enum": ["visible", "all"] } }), &[]),
         tool("qa_findings", "The findings of what the page shows (the page's Copy for Claude text; the list as JSON), and Check all's progress and counts. Under npm run dev, after Vite reloaded a shown widget's files, changedSinceReload says what that changed on its shown frames: findings gone and new, boxes, fonts and colours. kinds: only those.", json!({ "kinds": { "type": "array", "items": kind, "minItems": 1 } }), &[]),
-        tool("qa_shot", "Pictures of frames of what the page shows: frames (frame keys, CodingAgents@4x6), or the flagged ones of the widget shown. Each comes back as an image (scaled down so they fit together), with its frame key, px size, device pixel ratio and how it was taken (native: the desktop app's QA window; playwright: under npm run dev); where the page can't capture (a browser tab of the app, macOS, Linux), it says why. Always returns the repro command that writes the same frames as PNGs on the same Panel (node tools/qa/report.mjs --module <widget> --spans <spans> --panel <panel> … --shots <dir>, run in the repo).", json!({
+        tool("qa_shot", "Pictures of frames of what the page shows: frames (frame keys, CodingAgents@4x6), or the flagged ones of the widget shown. Each comes back as an image (scaled down so they fit together), with its frame key, px size, device pixel ratio and how it was taken (native: the desktop app's QA window; playwright: under npm run dev); a tab of the app has them taken in the QA window, brought to the tab's view and tweaks; where no picture can be taken (macOS, Linux, a server with no QA window), it says why. Always returns the repro command that writes the same frames as PNGs on the same Panel (node tools/qa/report.mjs --module <widget> --spans <spans> --panel <panel> … --shots <dir>, run in the repo).", json!({
             "frames": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": SHOT_FRAMES_MAX },
         }), &[]),
         tool("qa_resolve", "Proposes one of the owner's open notes fixed, saying why: the note on a widget's span (2x1, view:gauge or *), or a later one on the same span (2x1~2: a span holds several notes, each its own, as qa_inbox and qa_findings give their keys). The page adds the proof: an after image of each frame the note is on and what changed since the note (boxes, colours and fonts; findings gone and new). Claude proposes; the owner confirms in the page (on the note's card in Widget QA) or rejects it. The note must exist and be open; a confirm marks it fixed only if it is still the note proposed on.", json!({

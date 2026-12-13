@@ -9,9 +9,12 @@
 //   it starts and ends (`activity`) and the proposals as they change. A page is a browser tab, or the desktop app's QA window
 //   (`?role=window`, src-tauri/src/qa_window.rs). Every command, a capture too (`CAPTURES`: `qa_shot`, a proposal's after images), goes
 //   to the tab that connected last, the one the owner is using, and to the QA window only when no tab is open: the page that was
-//   driven (`qa_open`) is the page that is shot and proved, so a picture is never of another page's state (a tab cannot capture in the
-//   app, and says so). With no page open, the app (`QaHost`) is asked to open its window hidden and the call waits for
-//   it (`OPEN_WAIT`); the window, which sleeps when hidden and idle, is woken before each command. The page answers a command with
+//   driven (`qa_open`) is the page that is shot and proved. A tab of the app cannot capture itself, so it asks for each picture
+//   (POST /api/qa/capture `{ frameKey, search, tweaks?, timeoutMs? }`, `capture_in_window`): the QA window is opened or woken, brought
+//   to the tab's address and the frame's tweaks (`qa_capture`), and takes the frame there; the tab stays the page Claude drives, and a
+//   proof's diff, before and after, stays the tab's. The hello says whether the server can (`windowCapture`: the app set its `QaHost`).
+//   With no page open, the app (`QaHost`) is asked to open its window hidden and the call waits for it (`OPEN_WAIT`); the window, which
+//   sleeps when hidden and idle, is woken before each command. The page answers a command with
 //   POST /api/qa/results `{ id, ok, result | error }`, from the page alone (`page_only`, as a confirm); a call waits at most `WAIT`
 //   (`CAPTURE_WAIT` for a capture, which takes a browser's start and a frame at a time under `npm run dev`; `set_wait` sets both),
 //   its command says until when (`expiresAt`, ms: the page gives what it has by then), and it fails at once when its page goes.
@@ -33,6 +36,8 @@
 // GET  /api/qa/events      → the page's stream (`?role=window`: the QA window's); its first event `{ type: "hello", proposals, activity, lastCall }`,
 //                            then `command`, `activity`, `proposals` and `proof` (a proposal's, once the page has given it)
 // POST /api/qa/results     `{ id, ok, result | error }` → 204; 404 for a command no call waits on now
+// POST /api/qa/capture     `{ frameKey, search, tweaks?, timeoutMs? }` → 200 `{ png, width, height, dpr, path }` (png: base64), taken
+//                          in the app's QA window; 503 where there is none
 // GET  /api/qa/proposals   → 200 `{ proposals }`
 // POST /api/qa/proposals   `{ id, action: "confirm" | "reject" }` → 200 `{ proposals, notes? }` (confirm: the notes file after it)
 
@@ -62,8 +67,13 @@ pub const ITEM_MAX_BYTES: usize = 32 * 1024;
 /// The most proposals waiting at once, and the longest message (characters).
 pub const PROPOSALS_MAX: usize = 50;
 pub const MESSAGE_MAX: usize = 2000;
-/// The largest result a page posts (a screen's findings, every one).
-pub const RESULT_MAX_BYTES: usize = 1024 * 1024;
+/// The largest result a page posts (a screen's findings, every one; a picture the QA window takes for a tab, 1 MB as base64).
+pub const RESULT_MAX_BYTES: usize = 2 * 1024 * 1024;
+/// The largest ask for a picture in the QA window: its address and the frame's tweaks (src/qa/capture/overlay.ts).
+const CAPTURE_ASK_MAX_BYTES: usize = 64 * 1024;
+/// What a tab is told where the server has no QA window to take its picture in.
+pub const NO_WINDOW: &str =
+    "no image here: a tab's pictures are taken in Widget QA's window of the desktop app on Windows; run the repro command in the repo";
 const SMALL_BODY: usize = 4 * 1024;
 /// How long a relayed call waits for the page (the page's own waits stay under it: src/qa/page/index.tsx `RELAY_MS`).
 pub const WAIT: Duration = Duration::from_secs(20);
@@ -129,7 +139,8 @@ pub trait QaHost: Send + Sync {
 }
 
 /// The page a command goes to among those open (`(role, connected)`, the one connected last at the end): the last tab, then the
-/// window. A capture is no different: the page that was driven is the page that is shot. None open: `None`.
+/// window. A capture is no different: the page that was driven is the page that is shot; a tab takes its pictures through the window
+/// (`capture_in_window`). None open: `None`.
 pub fn target_of(pages: &[Role]) -> Option<usize> {
     let last = |role: Role| pages.iter().rposition(|r| *r == role);
     last(Role::Tab).or_else(|| last(Role::Window))
@@ -239,6 +250,44 @@ fn write_list(file: &Path, items: &[Value]) -> Result<(), Failed> {
 /// The keys of `o` that are not in `known`.
 pub fn unknown_keys(o: &Map<String, Value>, known: &[&str]) -> Vec<String> {
     o.keys().filter(|k| !known.contains(&k.as_str())).cloned().collect()
+}
+
+/// A tab's ask for a picture in the QA window as it is relayed (`qa_capture`); what is wrong with it otherwise. The frame's key, the
+/// tab's own `?qa` address, the frame's tweaks as src/qa/capture/overlay.ts writes them (`overlayProblem`'s rules), and the time it has.
+pub fn capture_ask_of(body: &Value) -> Result<Value, Failed> {
+    let o = body.as_object().ok_or("send { frameKey, search, tweaks?, timeoutMs? }")?;
+    if let Some(extra) = unknown_keys(o, &["frameKey", "search", "tweaks", "timeoutMs"]).first() {
+        return Err(format!("unknown field {extra}"));
+    }
+    let key = o.get("frameKey").and_then(Value::as_str).filter(|k| crate::qa_mcp::is_name(k, 160, &['@', ':']) && k.contains('@'));
+    let key = key.ok_or("frameKey is a frame's key (CodingAgents@4x6)")?;
+    let search = o.get("search").and_then(Value::as_str).unwrap_or_default();
+    let ours = (search == "?qa" || search.starts_with("?qa&")) && search.len() <= 2000 && !search.chars().any(char::is_control);
+    if !ours {
+        return Err("search is the page's ?qa address".into());
+    }
+    let mut ask = json!({ "frameKey": key, "search": search });
+    if let Some(tweaks) = o.get("tweaks") {
+        let entry_ok = |e: &Value| {
+            e.as_object().is_some_and(|e| {
+                e.len() == 3
+                    && e.get("path")
+                        .and_then(Value::as_array)
+                        .is_some_and(|p| p.len() <= 64 && p.iter().all(|i| i.as_u64().is_some_and(|i| i < 10_000)))
+                    && e.get("part").and_then(Value::as_str).is_some_and(|p| !p.is_empty() && p.chars().count() <= 120)
+                    && e.get("style").and_then(Value::as_str).is_some_and(|s| s.chars().count() <= 2000)
+            })
+        };
+        if !tweaks.as_array().is_some_and(|t| t.len() <= 24 && t.iter().all(entry_ok)) {
+            return Err("tweaks is a list of at most 24 { path, part, style }".into());
+        }
+        ask["tweaks"] = tweaks.clone();
+    }
+    if let Some(ms) = o.get("timeoutMs") {
+        let ms = ms.as_u64().filter(|ms| (1_000..=CAPTURE_WAIT.as_millis() as u64).contains(ms)).ok_or("timeoutMs is 1000 to 60000")?;
+        ask["timeoutMs"] = ms.into();
+    }
+    Ok(ask)
 }
 
 /// Most notes an item points at: `qa_inbox` attaches what each holds besides its text (anchor, markup, pictures).
@@ -501,7 +550,8 @@ impl QaChannel {
         let proposals = read_list(&self.proposals);
         let (tx, rx) = mpsc::unbounded_channel();
         let mut relay = self.relay();
-        let hello = json!({ "type": "hello", "proposals": proposals, "activity": relay.activity, "lastCall": relay.last_call });
+        let window_capture = self.host().is_some();
+        let hello = json!({ "type": "hello", "proposals": proposals, "activity": relay.activity, "lastCall": relay.last_call, "windowCapture": window_capture });
         let _ = tx.send(sse::event(&crate::json::stringify(&hello)));
         relay.pages.retain(|(_, _, tx)| !tx.is_closed());
         while relay.pages.len() >= PAGES_MAX {
@@ -522,13 +572,26 @@ impl QaChannel {
         !relay.pages.is_empty()
     }
 
-    /// Sends `command` (call `id`) to the page it goes to (`target_of`), and files `answer` as its call waiting on it, under one
-    /// lock, so its answer never comes before it waits; the page's role. None open: `None`.
-    fn send_command(&self, id: &str, command: Bytes, answer: oneshot::Sender<Result<Value, Failed>>) -> Option<Role> {
+    /// Whether the QA window is open (its stream is held).
+    fn window_open(&self) -> bool {
+        let mut relay = self.relay();
+        relay.pages.retain(|(_, _, tx)| !tx.is_closed());
+        relay.pages.iter().any(|(_, role, _)| *role == Role::Window)
+    }
+
+    /// Sends `command` (call `id`) to the page `pick` chooses among those open (`target_of`, or the window), and files `answer` as its
+    /// call waiting on it, under one lock, so its answer never comes before it waits; the page's role. None: `None`.
+    fn send_command(
+        &self,
+        id: &str,
+        command: Bytes,
+        answer: oneshot::Sender<Result<Value, Failed>>,
+        pick: fn(&[Role]) -> Option<usize>,
+    ) -> Option<Role> {
         let mut relay = self.relay();
         relay.pages.retain(|(_, _, tx)| !tx.is_closed());
         let roles: Vec<Role> = relay.pages.iter().map(|(_, role, _)| *role).collect();
-        let (page, role, tx) = &relay.pages[target_of(&roles)?];
+        let (page, role, tx) = &relay.pages[pick(&roles)?];
         let (page, role) = (*page, *role);
         tx.send(command).ok()?;
         relay.pending.insert(id.to_string(), (page, answer));
@@ -566,7 +629,7 @@ impl QaChannel {
             }
         }
         let left = wait.saturating_sub(started.elapsed());
-        let Some(role) = self.send_command(&id, command(left), answer) else { return Err(NO_PAGE.into()) };
+        let Some(role) = self.send_command(&id, command(left), answer, target_of) else { return Err(NO_PAGE.into()) };
         // a window that sleeps reads its stream once it is woken
         if let Some(host) = host.filter(|_| role == Role::Window) {
             host.wake();
@@ -579,6 +642,51 @@ impl QaChannel {
                 wait_text(wait)
             )),
         }
+    }
+
+    /// A picture a tab asks for (`ask`, `capture_ask_of`), taken in the app's QA window: the window is opened (hidden) or woken, sent
+    /// `qa_capture`, and brought to the tab's address and the frame's tweaks there before it captures. A window that goes while it
+    /// answers (it loads the page again for other data) is waited for and asked once more. No window here (the browser-only server):
+    /// `NO_WINDOW`.
+    pub async fn capture_in_window(&self, ask: &Value, wait: Duration) -> Result<Value, Failed> {
+        let Some(host) = self.host() else { return Err(NO_WINDOW.into()) };
+        let started = Instant::now();
+        for again in [false, true] {
+            if !self.window_open() {
+                host.open();
+                let until = started + OPEN_WAIT.min(wait);
+                loop {
+                    // listening before the look, so a window that connects in between is not missed
+                    let connected = self.connected.notified();
+                    tokio::pin!(connected);
+                    connected.as_mut().enable();
+                    if self.window_open() {
+                        break;
+                    }
+                    if tokio::time::timeout_at(until.into(), connected).await.is_err() {
+                        return Err("Widget QA's window did not open to take the picture; try again".into());
+                    }
+                }
+            }
+            let id = uuid::Uuid::new_v4().to_string();
+            let (answer, answered) = oneshot::channel();
+            let left = wait.saturating_sub(started.elapsed());
+            let command = sse::event(&crate::json::stringify(
+                &json!({ "type": "command", "id": id, "tool": "qa_capture", "args": ask, "expiresAt": now_ms() + left.as_millis() as i64 }),
+            ));
+            let window = |roles: &[Role]| roles.iter().rposition(|r| *r == Role::Window);
+            if self.send_command(&id, command, answer, window).is_none() {
+                continue;
+            }
+            host.wake();
+            let _waiting = Waiting { relay: &self.relay, id };
+            match tokio::time::timeout(left, answered).await {
+                Ok(Ok(Err(gone))) if gone == PAGE_GONE && !again => continue,
+                Ok(Ok(result)) => return result,
+                _ => return Err(format!("Widget QA's window did not take the picture in {}", wait_text(wait))),
+            }
+        }
+        Err("Widget QA's window closed while it took the picture; try again".into())
     }
 
     /// A page's answer to command `id`; false when no call waits on it (it timed out, or never was).
@@ -672,7 +780,7 @@ async fn body_of(req: &mut Req, limit: usize) -> Result<Value, Response<Body>> {
     crate::json::parse(&body).ok_or_else(|| refused(400, "qa: the body is not JSON"))
 }
 
-/// /api/qa/inbox, /api/qa/events, /api/qa/results and /api/qa/proposals.
+/// /api/qa/inbox, /api/qa/events, /api/qa/results, /api/qa/proposals and /api/qa/capture.
 pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> {
     if let Some(refusal) = page_refusal(app.cfg.debug, app.port, &req, &ROUTE) {
         return Ok(refused(refusal.status, refusal.message));
@@ -753,6 +861,31 @@ pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> 
                 Err((status, message)) => refused(status, message),
             }
         }
+        ("/api/qa/capture", false) => {
+            if let Some(refusal) = page_only(
+                req.header("sec-fetch-site").as_deref(),
+                req.header("origin").as_deref(),
+                "qa: a picture is asked for by the Widget QA page",
+            ) {
+                return Ok(refused(refusal.status, refusal.message));
+            }
+            let body = match body_of(&mut req, CAPTURE_ASK_MAX_BYTES).await {
+                Ok(body) => body,
+                Err(answer) => return Ok(answer),
+            };
+            let ask = match capture_ask_of(&body) {
+                Ok(ask) => ask,
+                Err(problem) => return Ok(refused(400, format!("qa: {problem}"))),
+            };
+            // the page's own budget for the picture, within a capture's
+            let wait = ask["timeoutMs"].as_u64().map_or(channel.wait_of("qa_shot"), Duration::from_millis).min(channel.wait_of("qa_shot"));
+            match channel.capture_in_window(&ask, wait).await {
+                Ok(shot) => http::json(200, &shot),
+                Err(why) if why == NO_WINDOW => refused(503, why),
+                Err(why) => refused(502, why),
+            }
+        }
+        ("/api/qa/capture", true) => refused(405, "qa: POST the frame to capture"),
         ("/api/qa/events", false) => refused(405, "qa: GET the stream"),
         ("/api/qa/results", true) => refused(405, "qa: POST a result"),
         _ => http::empty(404),
@@ -890,7 +1023,10 @@ mod tests {
         channel.propose(proposal_of(&args("2x1")).unwrap(), &notes).unwrap();
         let listed = channel.propose(proposal_of(&args("2x1~2")).unwrap(), &notes).unwrap();
         // two proposals, one per note: the second does not replace the first
-        assert_eq!(listed.iter().map(|p| p["note"].clone()).collect::<Vec<_>>(), [json!("Clips."), json!({ "text": "Bigger.", "tweak": tweak })]);
+        assert_eq!(
+            listed.iter().map(|p| p["note"].clone()).collect::<Vec<_>>(),
+            [json!("Clips."), json!({ "text": "Bigger.", "tweak": tweak })]
+        );
         let second = listed[1]["id"].as_str().unwrap().to_string();
         let (rest, file) = channel.settle(&second, Some(&notes)).unwrap();
         assert_eq!(rest.len(), 1);
@@ -1076,6 +1212,126 @@ mod tests {
         let _ = channel.call("qa_findings", &json!({}), Duration::from_millis(50)).await;
         assert!(String::from_utf8_lossy(&tab.try_recv().unwrap()).contains("\"qa_findings\""));
         assert_eq!((host.opened.load(Ordering::SeqCst), host.woken.load(Ordering::SeqCst)), (1, 1));
+    }
+
+    /// The event in a page's stream bytes.
+    fn event_of(bytes: &Bytes) -> Value {
+        let text = String::from_utf8_lossy(bytes);
+        serde_json::from_str(text.trim().trim_start_matches("data: ")).unwrap()
+    }
+
+    /// Answers the next `qa_capture` the fake host's window `at` gets with `answer`; that window's command.
+    async fn answer_window(channel: &QaChannel, host: &Host, at: usize, answer: Result<Value, Failed>) -> Value {
+        loop {
+            let got = host.held.lock().unwrap().get_mut(at).and_then(|(rx, _)| rx.try_recv().ok());
+            match got.map(|b| event_of(&b)) {
+                Some(e) if e["type"] == "command" => {
+                    assert!(channel.answer(e["id"].as_str().unwrap(), answer));
+                    return e;
+                }
+                _ => tokio::time::sleep(Duration::from_millis(5)).await,
+            }
+        }
+    }
+
+    fn host_of(channel: &Arc<QaChannel>) -> Arc<Host> {
+        let host = Arc::new(Host { channel: Arc::downgrade(channel), opened: 0.into(), woken: 0.into(), held: Mutex::new(vec![]) });
+        channel.set_host(host.clone());
+        host
+    }
+
+    #[tokio::test]
+    async fn a_tabs_picture_is_taken_in_the_window_the_app_opens_and_wakes_and_the_tab_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let channel = Arc::new(QaChannel::new(dir.path()));
+        let host = host_of(&channel);
+        let (mut tab, _t) = channel.connect(Role::Tab);
+        assert_eq!(event_of(&tab.try_recv().unwrap())["windowCapture"], true);
+        let ask = capture_ask_of(&json!({ "frameKey": "Clock@2x1", "search": "?qa&w=Clock&look=tui", "tweaks": [{ "path": [0, 1], "part": "num", "style": "font-size: 18px !important" }] })).unwrap();
+        let taking = tokio::spawn({
+            let (channel, ask) = (Arc::clone(&channel), ask.clone());
+            async move { channel.capture_in_window(&ask, Duration::from_secs(5)).await }
+        });
+        let shot = json!({ "png": "iVBORw0KGgo=", "width": 2, "height": 2, "dpr": 1, "path": "native" });
+        // the window the app opened gets the tab's address and the frame's tweaks
+        let command = answer_window(&channel, &host, 0, Ok(shot.clone())).await;
+        assert_eq!((command["tool"].clone(), command["args"].clone()), (json!("qa_capture"), ask));
+        assert_eq!(taking.await.unwrap(), Ok(shot));
+        assert_eq!((host.opened.load(Ordering::SeqCst), host.woken.load(Ordering::SeqCst)), (1, 1));
+        assert!(tab.try_recv().is_err(), "the tab got no command");
+        // an open window is not opened again, and is woken for each picture
+        let again = tokio::spawn({
+            let channel = Arc::clone(&channel);
+            async move { channel.capture_in_window(&json!({ "frameKey": "Clock@2x1", "search": "?qa" }), Duration::from_secs(5)).await }
+        });
+        answer_window(&channel, &host, 0, Err("Clock@2x1 is not drawn in Widget QA's window".into())).await;
+        assert_eq!(again.await.unwrap(), Err("Clock@2x1 is not drawn in Widget QA's window".into()));
+        assert_eq!((host.opened.load(Ordering::SeqCst), host.woken.load(Ordering::SeqCst)), (1, 2));
+    }
+
+    #[tokio::test]
+    async fn a_window_that_loads_the_page_again_for_the_tabs_data_is_asked_once_more_when_it_is_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let channel = Arc::new(QaChannel::new(dir.path()));
+        let host = host_of(&channel);
+        let taking = tokio::spawn({
+            let channel = Arc::clone(&channel);
+            async move {
+                channel.capture_in_window(&json!({ "frameKey": "Clock@2x1", "search": "?qa&data=live" }), Duration::from_secs(5)).await
+            }
+        });
+        // the window reads the command and goes (it loads the page with the other data): its stream ends
+        loop {
+            let got = host.held.lock().unwrap().first_mut().and_then(|(rx, _)| rx.try_recv().ok());
+            if got.is_some_and(|b| event_of(&b)["type"] == "command") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        drop(host.held.lock().unwrap().remove(0));
+        let shot = json!({ "png": "iVBORw0KGgo=", "width": 2, "height": 2, "dpr": 1, "path": "native" });
+        answer_window(&channel, &host, 0, Ok(shot.clone())).await;
+        assert_eq!(taking.await.unwrap(), Ok(shot));
+        assert_eq!(host.opened.load(Ordering::SeqCst), 2, "the window was waited for again");
+    }
+
+    #[tokio::test]
+    async fn with_no_window_here_a_tabs_picture_is_refused_at_once_and_the_hello_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let channel = QaChannel::new(dir.path());
+        let (mut tab, _t) = channel.connect(Role::Tab);
+        assert_eq!(event_of(&tab.try_recv().unwrap())["windowCapture"], false);
+        assert_eq!(channel.capture_in_window(&json!({ "frameKey": "Clock@2x1", "search": "?qa" }), WAIT).await, Err(NO_WINDOW.into()));
+        assert!(tab.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_tabs_ask_for_a_picture_is_a_frame_its_own_address_its_tweaks_and_a_time() {
+        let good = json!({ "frameKey": "Clock@zone:a1", "search": "?qa&w=Clock", "tweaks": [{ "path": [], "part": "card", "style": "" }], "timeoutMs": 15000 });
+        assert_eq!(capture_ask_of(&good).unwrap(), good);
+        assert_eq!(
+            capture_ask_of(&json!({ "frameKey": "Clock@2x1", "search": "?qa" })).unwrap(),
+            json!({ "frameKey": "Clock@2x1", "search": "?qa" })
+        );
+        let tweak = json!({ "path": [0], "part": "num", "style": "x" });
+        for (bad, why) in [
+            (json!({ "frameKey": "Clock@2x1", "search": "?qa", "extra": 1 }), "unknown field extra"),
+            (json!({ "frameKey": "Clock", "search": "?qa" }), "frameKey"),
+            (json!({ "frameKey": "<b>@1", "search": "?qa" }), "frameKey"),
+            (json!({ "frameKey": "Clock@2x1", "search": "?qaa" }), "?qa address"),
+            (json!({ "frameKey": "Clock@2x1", "search": "https://evil.example/?qa" }), "?qa address"),
+            (json!({ "frameKey": "Clock@2x1", "search": "?qa&w=a\nb" }), "?qa address"),
+            (json!({ "frameKey": "Clock@2x1", "search": "?qa", "tweaks": vec![tweak.clone(); 25] }), "tweaks"),
+            (json!({ "frameKey": "Clock@2x1", "search": "?qa", "tweaks": [{ "path": [-1], "part": "num", "style": "" }] }), "tweaks"),
+            (json!({ "frameKey": "Clock@2x1", "search": "?qa", "tweaks": [{ "path": [0], "part": "", "style": "" }] }), "tweaks"),
+            (
+                json!({ "frameKey": "Clock@2x1", "search": "?qa", "tweaks": [{ "path": [0], "part": "num", "style": "x", "js": 1 }] }),
+                "tweaks",
+            ),
+            (json!({ "frameKey": "Clock@2x1", "search": "?qa", "timeoutMs": 999_999 }), "timeoutMs"),
+        ] {
+            assert!(capture_ask_of(&bad).unwrap_err().contains(why), "{bad}");
+        }
     }
 
     #[test]

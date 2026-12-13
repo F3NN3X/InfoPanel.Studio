@@ -247,6 +247,36 @@ async fn debug_off_refuses_every_route_and_writes_nothing() {
 }
 
 #[tokio::test]
+async fn a_tabs_ask_for_a_picture_in_the_window_is_the_pages_own_and_a_server_with_no_window_says_so() {
+    let s = start(true).await;
+    let ask = json!({ "frameKey": "Clock@2x1", "search": "?qa&w=Clock" }).to_string();
+    let own = origin(s.port);
+    // the page's own same-origin fetch: this server has no QA window (it is not the app), so there is no picture, and why
+    let r = send(s.port, "POST", "/api/qa/capture", &owner(&own), &ask).await;
+    assert_eq!(r.status, 503);
+    assert!(text_of(&r).contains("Widget QA's window of the desktop app"), "{}", text_of(&r));
+    // a plain HTTP client, another machine's page, another port's page, a bad ask
+    assert_eq!(send(s.port, "POST", "/api/qa/capture", &WRITE, &ask).await.status, 403);
+    let other = format!("http://127.0.0.1:{}", s.port.wrapping_add(1));
+    assert_eq!(send(s.port, "POST", "/api/qa/capture", &owner(&other), &ask).await.status, 403);
+    assert_eq!(send_to(s.port, "studio-pc", "POST", "/api/qa/capture", &owner(&own), &ask).await.status, 403);
+    let r = send(
+        s.port,
+        "POST",
+        "/api/qa/capture",
+        &owner(&own),
+        &json!({ "frameKey": "Clock@2x1", "search": "//evil.example/?qa" }).to_string(),
+    )
+    .await;
+    assert_eq!((r.status, text_of(&r)), (400, "qa: search is the page's ?qa address".to_string()));
+    assert_eq!(send(s.port, "GET", "/api/qa/capture", &READ, "").await.status, 405);
+    s.stop().await;
+    let off = start(false).await;
+    assert_eq!(send(off.port, "POST", "/api/qa/capture", &owner(&origin(off.port)), &ask).await.status, 404);
+    off.stop().await;
+}
+
+#[tokio::test]
 async fn each_guard_refuses_another_machine_page_or_site_no_header_and_a_bad_body() {
     let s = start(true).await;
     let ping = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
@@ -557,7 +587,8 @@ async fn a_proposal_is_confirmed_into_a_fixed_note_or_rejected_and_writes_nothin
 #[tokio::test]
 async fn a_body_over_its_cap_and_the_rebinding_probes_are_refused() {
     let s = start(true).await;
-    let big = json!({ "id": "x", "ok": true, "result": "x".repeat(1024 * 1024) }).to_string();
+    // over RESULT_MAX_BYTES (2 MB: a picture the QA window takes for a tab, as base64)
+    let big = json!({ "id": "x", "ok": true, "result": "x".repeat(2 * 1024 * 1024) }).to_string();
     assert_eq!(send(s.port, "POST", "/api/qa/results", &owner(&origin(s.port)), &big).await.status, 413);
     let big = json!({ "id": "x".repeat(5 * 1024), "action": "reject" }).to_string();
     assert_eq!(send(s.port, "POST", "/api/qa/proposals", &owner(&origin(s.port)), &big).await.status, 413);
