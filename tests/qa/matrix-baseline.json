@@ -1,6 +1,6 @@
 {
   "_frames": {
-    "1920x550/12x12/4,4": 529,
+    "1920x550/12x12/4,4": 530,
     "1024x600/12x6": 345,
     "600x1024/6x12": 332,
     "1408x936/12x8/8,0": 515
@@ -27,9 +27,6 @@
     "DeviceBatteries": {
       "truncated": 1
     },
-    "Keys": {
-      "truncated": 5
-    },
     "MemoryUsage": {
       "wasted": 1
     },
@@ -54,24 +51,11 @@
     "ServiceHealth": {
       "wasted": 1
     },
-    "StatusBar": {
-      "stacked": 2,
-      "tiny": 15
-    },
     "SteamLibrary": {
       "wasted": 1
     },
     "SteamNews": {
       "wasted": 1
-    },
-    "StreamControl": {
-      "clipped": 2
-    },
-    "StreamDeck": {
-      "tiny": 14
-    },
-    "SystemOverview": {
-      "tiny": 9
     },
     "SystemStatus": {
       "wasted": 1
@@ -154,12 +138,6 @@
     "SteamNews": {
       "wasted": 1
     },
-    "StreamDeck": {
-      "tiny": 14
-    },
-    "SystemOverview": {
-      "tiny": 4
-    },
     "TextFile": {
       "wasted": 3
     },
@@ -220,20 +198,10 @@
     "SessionStats": {
       "clipped": 1
     },
-    "StatusBar": {
-      "tiny": 8
-    },
     "SteamNews": {
       "wasted": 2
     },
-    "StreamControl": {
-      "clipped": 1
-    },
-    "StreamDeck": {
-      "tiny": 28
-    },
     "SystemOverview": {
-      "tiny": 8,
       "wasted": 1
     },
     "TextFile": {
@@ -292,9 +260,6 @@
     },
     "SteamNews": {
       "wasted": 1
-    },
-    "SystemOverview": {
-      "tiny": 7
     },
     "TextFile": {
       "wasted": 2
