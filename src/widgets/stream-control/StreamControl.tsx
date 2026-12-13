@@ -210,8 +210,9 @@ export default function StreamControl(p: StreamControlProps) {
                     {on && live && <span className="whitespace-nowrap rounded bg-w-fg px-1.5 py-0.5 text-micro font-bold uppercase tracking-[0.1em] text-w-card">On air</span>}
                   </div>
                   <div className="mt-auto min-w-0 pt-2">
-                    <div className="line-clamp-2 text-lead font-semibold leading-tight">{s.name}</div>
-                    {s.sub && tileH > 96 && <div className="mt-0.5 truncate text-micro text-w-faint">{s.sub}</div>}
+                    {/* a name on two lines (the badge, the name and the padding take about 100 px) leaves no room under it for the sub line before 118 px */}
+                    <div className={`${tileH >= 100 ? "line-clamp-2" : "truncate"} text-lead font-semibold leading-tight`}>{s.name}</div>
+                    {s.sub && tileH > 118 && <div className="mt-0.5 truncate text-micro text-w-faint">{s.sub}</div>}
                   </div>
                 </Tile>
               );
