@@ -102,13 +102,21 @@ describe("RadialClockStack", () => {
 });
 
 describe("GameSpotlight's ticker", () => {
+  // a card of 80 px is past the one-row strip (56 px), where the ticker draws its status, logo and pills
+  const tall = [800, 80] as const;
+
   it("drops the achievements ring before the session time (the row takes 0.4 of its parent)", () => {
     const playing = { ...data, "plugins.InfoPanel.SteamAPI.SteamAPI-Session.current-session-time": "1:23:45" };
-    expect(kept(strip(<GameSpotlight data={playing} layout="ticker" />, 300))).toEqual(["1:23:45", "78"]);
+    expect(kept(strip(<GameSpotlight data={playing} layout="ticker" />, 300, tall))).toEqual(["1:23:45", "78"]);
     cleanup();
-    const tight = strip(<GameSpotlight data={playing} layout="ticker" />, 200);
+    const tight = strip(<GameSpotlight data={playing} layout="ticker" />, 200, tall);
     expect(kept(tight)).toEqual(["1:23:45"]);
     expect(dropped(tight)).toEqual(["78"]);
+  });
+
+  it("names the game in a one-row strip, where the ticker has no room for a logo", () => {
+    const playing = { ...data, "plugins.InfoPanel.SteamAPI.SteamAPI-Session.current-game": "ARC Raiders", "plugins.InfoPanel.SteamAPI.SteamAPI-Session.current-session-time": "1:23:45" };
+    expect(kept(strip(<GameSpotlight data={playing} layout="ticker" />, 400))[0]).toBe("ARC Raiders");
   });
 });
 

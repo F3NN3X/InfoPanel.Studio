@@ -147,7 +147,7 @@ export default function GameSpotlight(p: GameSpotlightProps) {
         const big = h > 260 ? "text-5xl" : h > 180 ? "text-4xl" : "text-2xl";
         const low = lowStrip(outerH);
         // one short grid row (a 1x1 to 4x1 on a 1920x550 panel): the game's name, which never drops (it truncates), then what fits of the session's
-        // fps and time and the status, by priority (the name is plain text, not the `Logo` image: at this height a logo is unreadable)
+        // fps and time, by priority (the name is plain text, not the `Logo` image: at this height a logo is unreadable)
         if (low && (lay === "mini" || lay === "ticker")) {
           const session = sessOf("current-session-time");
           const name = game || "Not playing";
@@ -158,22 +158,11 @@ export default function GameSpotlight(p: GameSpotlightProps) {
               {lay === "ticker" && <Img src={icon} icon="stadia_controller" className="relative aspect-square h-[70%] shrink-0 rounded-lg ring-1 ring-w-border" />}
               <PriorityRow
                 className="relative min-w-0 flex-1"
-                gap={12}
+                gap={8}
                 items={[
-                  { key: "game", label: name, priority: 5, alert: true, node: <span className="text-sm font-semibold">{name}</span> },
-                  {
-                    key: "status",
-                    label: statusText,
-                    priority: 1,
-                    node: (
-                      <span className="flex items-center gap-1.5 text-micro font-medium uppercase tracking-[0.12em] text-[color:var(--w-muted)]">
-                        <Dot ok />
-                        {statusText}
-                      </span>
-                    ),
-                  },
-                  ...(fps > 0 ? [{ key: "fps", label: `${fmt(fps)} fps`, priority: 3, node: <span className="text-micro tabular-nums">{fmt(fps)} fps</span> }] : []),
-                  ...(session ? [{ key: "session", label: `${session} session`, priority: 4, node: <span className="text-micro tabular-nums">{session}</span> }] : []),
+                  { key: "game", label: name, priority: 3, alert: true, node: <span className="text-sm font-semibold">{name}</span> },
+                  ...(fps > 0 ? [{ key: "fps", label: `${fmt(fps)} fps`, priority: 2, node: <span className="text-micro tabular-nums">{fmt(fps)} fps</span> }] : []),
+                  ...(session ? [{ key: "session", label: `${session} session`, priority: 1, node: <span className="text-micro tabular-nums">{session}</span> }] : []),
                 ]}
               />
             </div>
