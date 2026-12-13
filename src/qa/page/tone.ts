@@ -29,6 +29,25 @@ export function worst(findings: readonly Finding[]): Severity | undefined {
   return SEVERITIES.find((s) => open.some((f) => f.severity === s));
 }
 
+/** What the floating toolbar under the selected frame does: each is an action the page already has, drawn at the frame. */
+export interface FrameActions {
+  onNote: () => void;
+  /** The frame holds a note: another beside it. */
+  onAnother?: () => void;
+  onPick: () => void;
+  onSend: () => void;
+  /** Sizes, Screen and Surfaces: the same widget at this size on Free. */
+  onFree?: () => void;
+  /** The frame holds an open note: marks it fixed. */
+  onFixed?: () => void;
+}
+
+/** What the selected finding is about on its frame: the dashed box round its element (`EvidenceMark`). */
+export interface Evidence {
+  frameKey: string;
+  finding: Finding;
+}
+
 /** What every canvas draws its frames with and tells its selection to. */
 export interface StageView {
   data: QaData;
@@ -50,6 +69,10 @@ export interface StageView {
   markup?: MarkupView;
   /** A picture is being taken: the page's own marks on and around the frames (pins, outlines, labels, handles) are off. */
   capturing?: boolean;
+  /** The toolbar under the selected frame; unset: none. */
+  toolbar?: FrameActions;
+  /** The selected finding's element, boxed on its frame; unset: none. */
+  evidence?: Evidence;
 }
 
 /** A frame's label: its span and its px on the Panel. */

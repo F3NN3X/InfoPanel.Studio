@@ -1,10 +1,19 @@
-import type { ReactNode } from "react";
+import { createContext, useState, type ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
 import { FIELD_BOX } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 import { SCREEN_LAYOUTS, type Canvas } from "@/qa/engine";
+import { CanvasTools, type CanvasToolsProps } from "./CanvasTools";
 import type { ListTally } from "./filters";
+import { StatusShape } from "./StatusShape";
 
 const SELECT = cn(FIELD_BOX, "h-7 cursor-pointer px-2 text-caption");
+
+/** Where a canvas puts its zoom pill (bottom right of the stage): the element, once the stage has drawn it. */
+export const ZoomSlot = createContext<HTMLElement | null>(null);
+
+/** The faint dot grid on the stage well. */
+const GRID = { backgroundImage: "radial-gradient(rgb(255 255 255 / 0.07) 1px, transparent 1px)", backgroundSize: "20px 20px" };
 
 interface StageProps {
   canvas: Canvas;
@@ -12,8 +21,13 @@ interface StageProps {
   tally: ListTally;
   /** What is drawn, as a line beside the layout and page. */
   context: string;
+  /** Sizes: the rule that picked the sizes and the Classic switch, in the header. */
+  header?: ReactNode;
   /** Screen: the layout and its pages. */
   screen?: { layout: string; onLayout: (layout: string) => void; page: number; pages: readonly string[]; onPage: (page: number) => void };
+  /** The breadcrumb chip, top left: the widget, the canvas and the selected frame. */
+  crumb: readonly string[];
+  tools: CanvasToolsProps;
   /** A worn pack draws the page's ground (its stage), which shows through as on a kiosk. */
   bare: boolean;
   children: ReactNode;
@@ -36,8 +50,27 @@ function Progress({ tally }: { tally: ListTally }) {
   );
 }
 
-/** The stage card: the progress line, Screen's layout and page beside a line saying what is drawn, then the canvas on a screen's dark ground (a worn pack's own). The canvas tabs are the top bar's. */
-export function Stage({ canvas, tally, context, screen, bare, children }: StageProps) {
+/** The severity legend, bottom left: the status shapes the list and the cards wear. */
+function Legend() {
+  return (
+    <ul aria-label="Severity" data-qa2-legend="" className="absolute bottom-3 left-3 z-10 flex items-center gap-3 rounded-ui-lg border border-ui-strong bg-ui-chrome px-3 py-1.5 text-micro text-ui-2 shadow-ui-modal">
+      {([["error", "issue"], ["warn", "flag"], ["note", "note"], ["unchecked", "not checked"]] as const).map(([status, name]) => (
+        <li key={name} className="flex items-center gap-1.5">
+          <StatusShape status={status} />
+          {name}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * The stage card: the progress line, a header (the Sizes rule and Classic switch; Screen's layout and page; a line saying what is drawn),
+ * then the canvas on a screen's dark ground (a worn pack's own) with a dot grid, and over it the breadcrumb chip, the tool rail, the legend
+ * and the zoom pill. The canvas tabs are the top bar's.
+ */
+export function Stage({ canvas, tally, context, header, screen, crumb, tools, bare, children }: StageProps) {
+  const [zoom, setZoom] = useState<HTMLElement | null>(null);
   return (
     <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-ui-subtle bg-ui-panel">
       <Progress tally={tally} />
@@ -58,10 +91,24 @@ export function Stage({ canvas, tally, context, screen, bare, children }: StageP
             </select>
           </span>
         )}
-        <span className="font-ui-mono text-micro text-ui-3">{context}</span>
+        {header}
+        <span className="ml-auto font-ui-mono text-micro text-ui-3">{context}</span>
       </div>
-      <div data-qa2-canvas={canvas} className={cn("relative min-h-0 flex-1 overflow-auto p-6 text-zinc-100", !bare && "bg-zinc-950")}>
-        {children}
+      <div className="relative min-h-0 flex-1">
+        <div data-qa2-canvas={canvas} className={cn("absolute inset-0 overflow-auto pb-6 pl-16 pr-6 pt-14 text-zinc-100", !bare && "bg-zinc-950")} style={bare ? undefined : GRID}>
+          <ZoomSlot.Provider value={zoom}>{children}</ZoomSlot.Provider>
+        </div>
+        <nav aria-label="Where" data-qa2-crumb="" className="pointer-events-none absolute left-3 top-3 z-10 flex max-w-[calc(100%-2rem)] items-center gap-1.5 rounded-ui-lg border border-ui-strong bg-ui-chrome px-3 py-1.5 text-caption text-ui-2 shadow-ui-modal">
+          {crumb.map((part, i) => (
+            <span key={`${i}-${part}`} className="flex min-w-0 items-center gap-1.5">
+              {i > 0 && <ChevronRight aria-hidden className="h-3 w-3 shrink-0 text-ui-3" strokeWidth={1.5} />}
+              <span className={cn("truncate", i === crumb.length - 1 ? "font-ui-mono font-medium text-ui-1" : "")}>{part}</span>
+            </span>
+          ))}
+        </nav>
+        <CanvasTools {...tools} />
+        <Legend />
+        <div ref={setZoom} className="absolute bottom-3 right-3 z-10" />
       </div>
     </main>
   );

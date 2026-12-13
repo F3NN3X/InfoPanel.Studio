@@ -103,6 +103,8 @@ test("Clear fixed asks first, and removes only the fixed notes", async ({ page, 
   await card(page, "Done soon.").locator('[data-qa2-note-action="fixed"]').click();
   await expect(card(page, "Done soon.").locator('[data-qa2-note-action="reopen"]')).toBeVisible();
 
+  // the notes were written in the Notes tab; the chips are the Findings tab's
+  await page.getByRole("tab", { name: /^Findings/ }).click();
   await page.locator('[data-qa2-chip="notes"]').click();
   await page.locator("[data-qa2-all-notes]").click();
   await expect(page.locator("[data-qa2-note-row]")).toHaveCount(1);

@@ -1,0 +1,82 @@
+import { useLayoutEffect, useState } from "react";
+import { cn } from "@/lib/utils";
+import type { Finding } from "@/qa/engine";
+import { selectorOf } from "@/qa/engine/probe";
+
+/** A box in px from the frame box's top left, as it is drawn (before any zoom). */
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** How often a frame that changes under the mark (a widget that draws late) is measured again, ms. */
+const REMEASURE_MS = 250;
+
+/** The tag's words: what the finding says in px ("cut 9 px"), or for a flag its kind. */
+export function amountText(f: Finding): string {
+  const n = Math.max(0, ...Object.values(f.amounts ?? {}), f.dx ?? 0, f.dy ?? 0);
+  if (f.kind === "flag") return f.flag ? `flag · ${f.flag}` : "flag";
+  if (f.issue === "overlaps") return `overlap ${f.dx ?? 0} px²`;
+  if (f.issue === "clipped") return `cut ${n} px`;
+  if (f.issue === "bleeds") return `bleeds ${n} px`;
+  return `over ${n} px`;
+}
+
+/** The finding's element in the frame's live DOM: the one whose short path is its evidence (an overlap: its first element). */
+function elementOf(box: HTMLElement, f: Finding): Element | undefined {
+  const path = (f.evidence ?? "").split("  X  ")[0];
+  if (!path) return undefined;
+  return [...box.querySelectorAll("*")].find((el) => selectorOf(el, box) === path);
+}
+
+/** Where the element is now, from the live DOM; the checked read (`element.rects`) when the path finds nothing (a frame drawn another way). */
+function measure(box: HTMLElement, f: Finding): Rect | undefined {
+  const el = elementOf(box, f);
+  const b = box.getBoundingClientRect();
+  // a zoomed frame is scaled by a transform: its px are the box's own size over what is drawn
+  const scale = box.offsetWidth ? b.width / box.offsetWidth : 1;
+  if (el) {
+    const r = el.getBoundingClientRect();
+    return { x: (r.left - b.left) / scale, y: (r.top - b.top) / scale, w: r.width / scale, h: r.height / scale };
+  }
+  const read = f.element?.rects[0];
+  return read && { x: read[0], y: read[1], w: read[2], h: read[3] };
+}
+
+const same = (a?: Rect, b?: Rect) => (!a || !b ? a === b : a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h);
+
+/**
+ * The selected finding on its frame: a dashed box round its element, measured from the live DOM, with a small tag of the amount. Red for an
+ * error, amber for a flag. It sits over the box and is none of the widget: the frame's own marks come off while a picture is taken.
+ */
+export function EvidenceMark({ boxOf, finding }: { boxOf: () => HTMLElement | null | undefined; finding: Finding }) {
+  const [rect, setRect] = useState<Rect>();
+  useLayoutEffect(() => {
+    const box = boxOf();
+    if (!box) return;
+    const read = () => setRect((was) => ((now) => (same(was, now) ? was : now))(measure(box, finding)));
+    read();
+    const resize = new ResizeObserver(read);
+    resize.observe(box);
+    // a widget that draws late (a chart, a font) moves the element: measured again while it is mounted
+    const timer = setInterval(read, REMEASURE_MS);
+    return () => {
+      resize.disconnect();
+      clearInterval(timer);
+    };
+  }, [finding.id, finding.evidence]);
+  if (!rect) return null;
+  const warn = finding.severity !== "error";
+  // the tag sits over the box, or under it when the box is at the frame's top edge (the caption is there)
+  const under = rect.y < 20;
+  return (
+    <div aria-hidden data-qa2-evidence={finding.id} className="pointer-events-none absolute z-20" style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}>
+      <span className={cn("absolute inset-0 rounded-[2px] border-[1.5px] border-dashed", warn ? "border-ui-warn" : "border-ui-danger")} />
+      <span style={{ transform: "scale(calc(1 / var(--qa-zoom, 1)))", transformOrigin: under ? "left top" : "left bottom" }} className={cn("absolute left-0 whitespace-nowrap rounded-[3px] px-1 font-ui-mono text-nano font-semibold text-white", under ? "top-full mt-0.5" : "bottom-full mb-0.5", warn ? "bg-ui-warn" : "bg-ui-danger")}>
+        {amountText(finding)}
+      </span>
+    </div>
+  );
+}

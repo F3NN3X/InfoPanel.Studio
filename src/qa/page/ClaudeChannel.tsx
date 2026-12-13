@@ -102,6 +102,17 @@ export function SendToClaude({ context, notes, channel, onClose }: SendProps) {
   );
 }
 
+/** Whether Claude reads as connected (an MCP call in the last 2 min), as of now; the clock ticks so it lapses on its own. */
+export function useConnected(lastCall: number | null): boolean {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(tick);
+  }, []);
+  // a call that just came in reads as connected at once
+  return isConnected(lastCall, Math.max(now, Date.now()));
+}
+
 interface StripProps {
   /** Dev (watch mode): what Vite's last reload of a shown widget's files changed, told in one line. */
   reloaded?: Reloaded;
@@ -174,12 +185,14 @@ interface ProposalProps {
   stale: boolean;
   onConfirm: () => void;
   onReject: () => void;
+  /** Drawn on its own (the Claude tab), not inside a note's card: no margins. */
+  bare?: boolean;
 }
 
 /** Claude's proposal on a note's card: what it says, Confirm (the note is marked fixed) and Reject. */
-export function ProposalBar({ proposal, readOnly, stale, onConfirm, onReject }: ProposalProps) {
+export function ProposalBar({ proposal, readOnly, stale, onConfirm, onReject, bare }: ProposalProps) {
   return (
-    <div data-qa2-proposal={proposal.id} data-qa2-stale={stale ? "" : undefined} className="mx-2 mb-2 flex flex-col gap-1.5 rounded-ui-md border border-ui-accent/40 bg-ui-active p-2">
+    <div data-qa2-proposal={proposal.id} data-qa2-stale={stale ? "" : undefined} className={cn("flex flex-col gap-1.5 rounded-ui-md border border-ui-accent/40 bg-ui-active p-2", !bare && "mx-2 mb-2")}>
       <span className="text-caption text-ui-1">Claude says fixed: {proposal.message}</span>
       {proposal.proof && <ProofPreview proof={proposal.proof} />}
       {stale && <span className="text-micro text-ui-warn-text">The note changed after Claude proposed this: reject it, and ask again if it still holds.</span>}

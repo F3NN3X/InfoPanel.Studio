@@ -18,7 +18,7 @@ import type { UserScreens } from "./user-screens";
 const CHIP = "relative inline-flex h-8 shrink-0 items-center rounded-ui-md border border-ui-strong bg-ui-raised text-ui-1 hover:border-ui-hover-edge focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ui-accent";
 const SELECT = "h-full min-w-0 max-w-56 cursor-pointer bg-transparent pl-8 pr-2.5 text-caption outline-none";
 const CHIP_ICON = "pointer-events-none absolute h-3.5 w-3.5 text-ui-3";
-const CANVAS_NAME: Readonly<Record<Canvas, string>> = { sizes: "Sizes", screen: "Screen", free: "Free", surfaces: "Surfaces" };
+export const CANVAS_NAME: Readonly<Record<Canvas, string>> = { sizes: "Sizes", screen: "Screen", free: "Free", surfaces: "Surfaces" };
 const DATA_NAME: Readonly<Record<QaData, string>> = { fixtures: "Fixtures", stress: "Stress", live: "Live" };
 const DATA_TIP: Readonly<Record<QaData, string>> = { fixtures: "The snapshot and demo streams", stress: "The same pushed to long text and top values", live: "The server's own data" };
 
@@ -35,7 +35,7 @@ function PanelPicker({ panel, screens, onPanel }: { panel: Panel; screens?: User
   return (
     <label className={CHIP} title={panelText(panel)}>
       <Monitor aria-hidden className={cn(CHIP_ICON, "left-2.5")} strokeWidth={1.5} />
-      <select aria-label="Panel" data-qa2-panel={value} className={SELECT} value={value} onChange={(e) => onPanel(parsePanel(e.target.value) ?? panel)}>
+      <select aria-label="Panel" data-qa2-panel={value} className={cn(SELECT, "max-w-80")} value={value} onChange={(e) => onPanel(parsePanel(e.target.value) ?? panel)}>
         {!listed && <option value={value}>{`Custom ${panel.width}×${panel.height}`}</option>}
         {!!screens?.screens.length && (
           <optgroup label="Your screens">

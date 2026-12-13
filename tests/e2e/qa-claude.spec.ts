@@ -212,11 +212,14 @@ test("a proposal off screen is listed in the strip and goes to its note; Reject 
   await expect(page.locator("[data-qa2-proposals]")).toHaveAttribute("data-qa2-proposals", "1");
   await go.click();
   expect(await page.evaluate(() => window.__qa2!.state())).toMatchObject({ w: "Weather", sel: "Weather@2x2" });
-  const card = noteCard(page, "The rows are cut.");
-  await expect(card.locator("[data-qa2-proposal]")).toContainText("Claude says fixed: Rows wrap now.");
-  await card.locator('[data-qa2-proposal-action="reject"]').click();
-  await expect(card.locator("[data-qa2-proposal]")).toHaveCount(0);
+  // a proposal click opens the Claude tab, where the proposal is, with its proof and Confirm and Reject
+  const proposal = page.locator("[data-qa2-claude-proposal] [data-qa2-proposal]");
+  await expect(proposal).toContainText("Claude says fixed: Rows wrap now.");
+  await proposal.locator('[data-qa2-proposal-action="reject"]').click();
+  await expect(proposal).toHaveCount(0);
   await expect(page.locator("[data-qa2-proposals]")).toHaveCount(0);
+  await page.getByRole("tab", { name: /^Findings/ }).click();
+  const card = noteCard(page, "The rows are cut.");
   await expect(card.locator('[data-qa2-note-action="fixed"]')).toBeVisible();
   expect(readNotes(qa)).toEqual({ Weather: { "2x2": "The rows are cut." } });
 

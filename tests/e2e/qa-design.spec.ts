@@ -124,6 +124,8 @@ test("the Copy button: a click copies this widget; the arrow offers This widget 
 
 test("the picker: p enters pick mode, the part under the pointer is named, a click picks it, Esc leaves", async ({ page }) => {
   await open(page, "list");
+  // the Pick button is the Inspect tab's
+  await page.getByRole("tab", { name: "Inspect" }).click();
   const pick = page.locator("[data-qa2-pick]");
   await expect(pick).toHaveAttribute("aria-pressed", "false");
   await page.keyboard.press("p");
@@ -335,8 +337,9 @@ test("pick mode leaves the keys of a field to it: the arrows move the caret and 
   await page.keyboard.press("n");
   const note = page.locator("textarea").first();
   await note.fill("one");
-  await page.locator("[data-qa2-pick]").click();
-  await expect(page.locator("[data-qa2-pick]")).toHaveAttribute("aria-pressed", "true");
+  // the canvas's Pick tool: a note being written keeps the Notes tab, so the Inspect tab's button is not there
+  await page.locator('[data-qa2-tool="pick"]').click();
+  await expect(page.locator('[data-qa2-tool="pick"]')).toHaveAttribute("aria-pressed", "true");
   await note.focus();
   await page.keyboard.press("Enter");
   await page.keyboard.type("two");
@@ -344,7 +347,7 @@ test("pick mode leaves the keys of a field to it: the arrows move the caret and 
   await page.keyboard.type("X");
   await expect(note).toHaveValue("one\ntwXo");
   await page.keyboard.press("Escape");
-  await expect(page.locator("[data-qa2-pick]")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator('[data-qa2-tool="pick"]')).toHaveAttribute("aria-pressed", "false");
 });
 
 test("a picked element's outline follows the page when it resizes", async ({ page }) => {

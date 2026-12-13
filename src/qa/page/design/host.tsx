@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Frame, QaUrl } from "@/qa/engine";
-import { DesignNotes } from "../DesignNotes";
+import { DesignNotes, type Settled } from "../DesignNotes";
+import type { RightTab } from "../RightCard";
 import type { StatusCounts } from "../filters";
 import type { GroupHandlers } from "../Findings";
 import type { MarkupDraft, MarkupTool } from "../MarkupOverlay";
@@ -33,10 +34,14 @@ export interface SceneStart {
   tweaks: Tweaks;
 }
 
-/** What the Findings panel gets on the design widget: its fixture groups and note cards. */
+/** The right card's tab a scene opens on: the proposal's is Claude's. */
+export const SCENE_TAB: RightTab = SCENE === "proposal" ? "claude" : "findings";
+
+/** What the right card gets on the design widget: its fixture groups, the note with a box (Notes tab) and the note with Claude's proposal (Claude tab). */
 interface DesignFindings {
   groups: GroupHandlers;
-  extra: ReactNode;
+  notes: ReactNode;
+  claude: ReactNode;
 }
 
 export interface DesignHost {
@@ -64,6 +69,7 @@ export function useDesign(start: () => SceneStart): DesignHost {
   const F = SCENE ? fx() : undefined;
   const [acceptedBy, setAcceptedBy] = useState<Readonly<Record<string, { reason: string }>>>(() => Object.fromEntries((F?.FIXTURE_GROUPS ?? []).filter((g) => g.accepted).map((g) => [g.id, g.accepted!])));
   const [fit, setFit] = useState(true);
+  const [settled, setSettled] = useState<Settled>("");
 
   // the design scenes that start with something done: a note being marked up, an element picked with two tweaks applied
   useEffect(() => {
@@ -106,7 +112,8 @@ export function useDesign(start: () => SceneStart): DesignHost {
       const items = F.FIXTURE_GROUPS.map((g) => ({ ...g, accepted: acceptedBy[g.id] }));
       return {
         groups: { items, selectedFrame: selected, onSelectFrame, onAccept: (g, reason) => setAcceptedBy((a) => ({ ...a, [g.id]: { reason } })), onReopen: (g) => setAcceptedBy(({ [g.id]: _, ...rest }) => rest) },
-        extra: <DesignNotes frames={frames} view={view} box={draft?.box ? { frameKey: draft.frameKey, ...draft.box } : undefined} onSelectFrame={onSelectFrame} />,
+        notes: <DesignNotes part="box" frames={frames} view={view} box={draft?.box ? { frameKey: draft.frameKey, ...draft.box } : undefined} onSelectFrame={onSelectFrame} settled={settled} onSettle={setSettled} />,
+        claude: <DesignNotes part="proposal" frames={frames} view={view} onSelectFrame={onSelectFrame} settled={settled} onSettle={setSettled} />,
       };
     },
   };

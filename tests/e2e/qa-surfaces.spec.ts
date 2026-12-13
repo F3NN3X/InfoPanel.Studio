@@ -101,10 +101,12 @@ test("a note row for a surface selects its frame", async ({ page }) => {
   await expect(page.locator("[data-qa2-notice]")).toHaveText("Saved.");
   await page.keyboard.press("Escape");
   await page.locator('[data-qa2-widget="Clock"]').click();
+  await page.getByRole("tab", { name: /^Findings/ }).click();
   await page.locator('[data-qa2-chip="notes"]').click();
   await page.locator("[data-qa2-all-notes]").click();
   await page.locator('[data-qa2-note-row="AppSurfaces view:surface-alerts"]').click();
   await expect(page).toHaveURL(/canvas=surfaces/);
+  await page.getByRole("tab", { name: "Inspect" }).click();
   await expect(page.locator("[data-qa2-inspector]")).toHaveAttribute("data-qa2-inspector", /^AppSurfaces@surface:alerts:/);
 });
 
@@ -164,6 +166,7 @@ test("a surface selects as a frame, and its inspector keeps its own colours unde
   test.setTimeout(60_000);
   await open(page, `w=Clock&canvas=surfaces&panel=${MY_DEFAULT}&${WORN}`);
   await page.locator('[data-qa-surface="toast"]').click();
+  await page.getByRole("tab", { name: "Inspect" }).click();
   const inspector = page.locator("[data-qa2-inspector]");
   await expect(inspector).toHaveAttribute("data-qa2-inspector", /^AppSurfaces@surface:toast:/);
   await expect(page.locator('[data-look="cyberspec"]').first()).toBeAttached({ timeout: 15_000 });
@@ -187,6 +190,7 @@ test("a note on a surface frame is kept in the app's store and survives a reload
   // the note is on the toast's frame, not on every frame of its span
   await expect(page.locator(frame("toast"))).toBeAttached();
   await page.locator("[data-qa2-finding]", { hasText: text }).click();
+  await page.getByRole("tab", { name: "Inspect" }).click();
   await expect(page.locator("[data-qa2-inspector]")).toHaveAttribute("data-qa2-inspector", /^AppSurfaces@surface:toast:/);
 });
 

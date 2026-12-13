@@ -56,23 +56,24 @@ function PickedElement({ picked }: { picked: Picked }) {
   );
 }
 
-/** The selected frame: its key, size, the settings in effect and the widget's files; the Pick button and, once an element is picked, its panel and the Tweak panel. */
+/** What the Inspect tab shows of the selected frame: the Pick button and, once an element is picked, its panel and the Tweak panel; then its key, size, the settings in effect and the widget's files. */
 export function Inspector({ frame, live, pick }: { frame: Frame; live: boolean; pick?: PickControls }) {
   const settings = Object.entries(settingsOf(frame, live));
   const files = WIDGET_FILES[frame.widget];
   return (
-    <section aria-label="Selected frame" data-qa2-inspector={frame.key} className={`flex ${pick?.picked ? "max-h-[70%]" : pick ? "max-h-[34%]" : "max-h-[45%]"} shrink-0 flex-col gap-2 overflow-y-auto border-t border-ui-subtle p-3 text-micro`}>
-      <h2 className="flex items-center justify-between text-caption font-semibold text-ui-1">
-        Frame
-        {pick && (
+    <section aria-label="Selected frame" data-qa2-inspector={frame.key} className="flex flex-col gap-2 p-3 text-micro">
+      {pick && (
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-body font-semibold text-ui-1">Inspect</h2>
           <Button small data-qa2-pick="" aria-pressed={pick.active} title="Pick an element in a frame (p); Esc leaves" icon={<Crosshair />} className={pick.active ? "border-ui-accent bg-ui-active" : ""} onClick={pick.onToggle}>
             {pick.active ? "Picking…" : "Pick"} <Kbd>p</Kbd>
           </Button>
-        )}
-      </h2>
+        </div>
+      )}
       {pick?.active && <p className="text-ui-3" data-qa2-pick-help="">Move over a frame, or use the arrow keys: ↑ parent, ↓ child, ← → sibling. Enter or a click picks; Esc leaves.</p>}
       {pick?.picked && <PickedElement picked={pick.picked} />}
       {pick?.picked && pick.tweak}
+      <h3 className="pt-1 font-medium text-ui-2">Frame</h3>
       <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-2 gap-y-1">
         <Row name="Key">{frame.key}</Row>
         <Row name="Span">{`${frame.span.cols}x${frame.span.rows}`}</Row>
@@ -95,9 +96,9 @@ export function Inspector({ frame, live, pick }: { frame: Frame; live: boolean; 
       {files && (
         <>
           <h3 className="pt-1 font-medium text-ui-2">Files</h3>
-          <ul className="font-ui-mono text-ui-2">
+          <ul className="rounded-ui-md border border-ui-subtle bg-ui-app px-2 py-1.5 font-ui-mono text-ui-2">
             {files.files.map((f) => (
-              <li key={f}>{`src/widgets/${files.folder}/${f}`}</li>
+              <li key={f} className="break-all">{`src/widgets/${files.folder}/${f}`}</li>
             ))}
           </ul>
         </>

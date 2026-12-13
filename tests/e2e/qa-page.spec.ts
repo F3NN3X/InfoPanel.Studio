@@ -182,6 +182,8 @@ test("Screen: MyDefault page 1 shows the NowPlaying clip as one cause, and its s
   await expect(card.first()).toBeVisible({ timeout: 20_000 });
   await expect(page.locator("[data-qa2-group]", { hasText: "zone:" })).toHaveCount(0);
   await card.first().locator(`[data-qa2-group-size="${NOW_PLAYING}"]`).click();
+  // the frame's facts are the Inspect tab's
+  await page.getByRole("tab", { name: "Inspect" }).click();
   await expect(page.locator("[data-qa2-inspector]")).toHaveAttribute("data-qa2-inspector", NOW_PLAYING);
   expect((await state(page)).sel).toBe(NOW_PLAYING);
   await expect(page.locator(`[data-qa2-frame="${NOW_PLAYING}"] > [data-qa2-mark]`)).toHaveCSS("outline-style", "solid");
@@ -266,13 +268,16 @@ test("the URL round-trips on reload on a Screen: a zone selected, then a finding
   await open(page, `canvas=screen&layout=my-default&panel=${MY_DEFAULT}`);
   await page.locator(`[data-qa2-frame="${NOW_PLAYING}"] [data-zone-id]`).click();
   expect(await reloaded(page)).toMatchObject({ canvas: "screen", layout: "my-default", sel: NOW_PLAYING });
+  await page.getByRole("tab", { name: "Inspect" }).click();
   await expect(page.locator("[data-qa2-inspector]")).toHaveAttribute("data-qa2-inspector", NOW_PLAYING);
 
+  await page.getByRole("tab", { name: /^Findings/ }).click();
   const size = page.locator("[data-qa2-group]", { hasText: "NowPlaying · 3x2" }).locator(`[data-qa2-group-size="${NOW_PLAYING}"]`).first();
   await expect(size).toBeVisible({ timeout: 20_000 });
   await size.click();
   expect(await reloaded(page)).toMatchObject({ sel: NOW_PLAYING });
   await expect(size).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
+  await page.getByRole("tab", { name: "Inspect" }).click();
   await expect(page.locator("[data-qa2-inspector]")).toHaveAttribute("data-qa2-inspector", NOW_PLAYING);
 });
 

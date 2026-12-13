@@ -10,6 +10,8 @@ import { cn } from "@/lib/utils";
 import { withDemo } from "@/qa/data/demo-settings";
 import { sensorsOf } from "@/qa/data/sensors";
 import { screenPage, type Frame, type Plan, type QaData } from "@/qa/engine";
+import { EvidenceMark } from "./EvidenceMark";
+import { FrameToolbar } from "./FrameToolbar";
 import { KIOSK_TYPE, SEVERITY_DOT, worst, type StageView } from "./tone";
 
 let frozen: PreviewSnapshot | undefined;
@@ -36,10 +38,13 @@ function Zone({ frame, view: page, cols, live, stage }: { frame: Frame; view: Pa
   // a picture being taken draws no mark: the pin sits inside the zone's top right corner
   const tone = !stage.capturing && worst(open);
   const selected = !stage.capturing && stage.selected === frame.key;
+  const evidence = !stage.capturing && stage.evidence?.frameKey === frame.key ? stage.evidence.finding : undefined;
   return (
     <figure ref={ref} data-qa-zone={p.id} data-qa-widget={p.module} data-qa2-frame={frame.key} data-qa2-checked={stage.checked(frame) ? "" : undefined} className="m-0" style={{ display: "contents" }}>
       <PageZones profile={page} placements={[drawn]} appearance={stage.zoneAppearance} zoneId />
       <div aria-hidden data-qa2-mark="" className={cn("pointer-events-none relative z-20 rounded-ui-sm", selected && "outline-2 outline-offset-2 outline-ui-accent")} style={{ ...areaOf(p, cols), outlineStyle: selected ? "solid" : undefined }}>
+        {evidence && <EvidenceMark boxOf={() => ref.current?.querySelector<HTMLElement>(":scope > [data-zone-id]")} finding={evidence} />}
+        {selected && stage.toolbar && <FrameToolbar actions={stage.toolbar} className="pointer-events-auto" />}
         {tone && <span className={cn("absolute right-1 top-1 grid h-4.5 min-w-4.5 place-items-center rounded-full px-1 font-ui-mono text-nano font-semibold text-white", SEVERITY_DOT[tone])}>{open.length}</span>}
       </div>
     </figure>

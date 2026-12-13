@@ -19,7 +19,7 @@ import { patchOf } from "./api";
 import { settleProposal, type Proposal } from "./channel";
 import { claudeAllText, claudeText, copyText, frameList, reproCommand, type ClaudeContext, type ReproState } from "./claude";
 import { cardsOf } from "./cards";
-import { useDesign, type SceneStart } from "./design/host";
+import { SCENE_TAB, useDesign, type SceneStart } from "./design/host";
 import type { FindingGroup } from "./design/fixtures";
 import { byWidget, countsOf, scopeFindings, scopeNotes, sortSections, type ListSort } from "./filters";
 import { defaultFree } from "./FreeCanvas";
@@ -28,6 +28,8 @@ import { anchorOf, partName } from "./pick";
 import type { Picked } from "./PickLayer";
 import { draftOf, extrasOf, type Taking } from "./note-extras";
 import type { MarkupDraft, MarkupTool } from "./MarkupOverlay";
+import type { CanvasTool } from "./CanvasTools";
+import type { RightTab } from "./RightCard";
 import { takeTweakPictures, tweakDiff, tweakNote } from "./tweak-note";
 import { useTweaks } from "./tweaks";
 import { useWatch } from "./watch";
@@ -40,7 +42,7 @@ import { NoteComposer, type Held, type ToolControl } from "./Notes";
 import { checkScope, runInScope, type CaptureAsk, type CheckAllRunIn, type CheckAllState, type RelayPage } from "./relay";
 import type { SizesHeaderState } from "./SizesCanvas";
 import { createReadyGate, storeKey } from "./store";
-import type { StageView } from "./tone";
+import type { FrameActions, StageView } from "./tone";
 import { subjectOf, framesFor, sizeRuleOf } from "./subject";
 import { useListCounts } from "./list-order";
 import { BUILD, usePageChecks } from "./use-checks";
@@ -106,7 +108,13 @@ export function useQaPage() {
   useEffect(() => gate.set(ready), [ready]);
 
   const { notesFile, notesKind, notesProblem, readOnly, loadingNotes, notice, setNotice, commit, exportNotes, importNotes } = useQaNotes();
-  const [composing, setComposing] = useState<{ target: NoteTarget; card?: string }>();
+  const [composing, setComposingState] = useState<{ target: NoteTarget; card?: string }>();
+  // the right card's tab: a note being written opens Notes in the same render, so its field is there to take the focus; Pick opens Inspect
+  const [tab, setTab] = useState<RightTab>(SCENE_TAB);
+  const setComposing = useCallback((c: { target: NoteTarget; card?: string } | undefined) => {
+    if (c && !c.card) setTab("notes");
+    setComposingState(c);
+  }, []);
   const composingNow = useRef(composing);
   composingNow.current = composing;
   // the list's order, the picker, the tweaks, a note's box; the design states (`design=`) are the host's (`design/host.tsx`)
@@ -115,6 +123,8 @@ export function useQaPage() {
   const design = useDesign(() => sceneStart.current!());
   const [picking, setPicking] = useState(design.picking);
   const [picked, setPicked] = useState<Picked | null>(null);
+  // the finding card the owner chose: its element is boxed on the selected frame
+  const [focus, setFocus] = useState("");
   // what is drawn on the frame a note is written from (4.2), the tool a drag draws with, and the moment a capture is taken (the marks come off)
   const [draft, setDraft] = useState<MarkupDraft | undefined>(design.draft);
   const [tool, setTool] = useState<MarkupTool>();
@@ -123,6 +133,8 @@ export function useQaPage() {
   const tweaks = useTweaks();
   const tweaksNow = useRef(tweaks);
   tweaksNow.current = tweaks;
+  // picking opens Inspect, unless a note is being written: its tab stays, the picked part becomes the note's anchor
+  useEffect(() => void ((picking || picked) && !composingNow.current && setTab("inspect")), [picking, picked]);
 
   const catalog = useMemo(() => {
     const all = [SURFACES_MODULE, ...modules, ...users, ...namedUserModules([...LEVERS.module, url.w], users)];
@@ -283,7 +295,8 @@ export function useQaPage() {
     const diff = tweakDiff(changes);
     // a note of its own: after the ones the frame holds, as the file is when the write goes
     const ok = await commit((file) => ({ module: target.widget, key: freeNoteKey(Object.hasOwn(file, target.widget) ? file[target.widget] : undefined, target.key), note: tweakNote(changes, pictures, pictures.said, seen) }), `Saved as a note, with the diff: ${diff}. ${pictures.said}`);
-    if (!ok) setNotice((n) => `${n} The tweak was put back.`);
+    if (ok) setTab("notes");
+    else setNotice((n) => `${n} The tweak was put back.`);
   };
   // the markup of the note being written starts from the note's own; none being written: nothing is drawn
   const wasComposing = useRef(false);
@@ -477,14 +490,16 @@ export function useQaPage() {
   // a proposal is on the note it names, as the note was then: a note rewritten since makes it stale (the server refuses its confirm too)
   // the notes the server proposes on and marks: the app's, or the dev page's repo file that `npm run dev:server` gives it
   const sharesNotes = notesKind === "app" || notesKind === "dev";
-  const proposalOf = (f: Finding) => {
-    const proposal = claude.proposals.find((p) => p.noteKey.widget === f.widget && p.noteKey.span === (f.evidence ?? "*"));
-    if (!proposal) return undefined;
-    const current = noteIn(notesFile, f.widget, f.evidence ?? "*");
+  const staleOf = (proposal: Proposal) => {
+    const current = noteIn(notesFile, proposal.noteKey.widget, proposal.noteKey.span);
     // the server's test (qa_notes.rs `same_note`): text, status and where it was seen. Read-only notes are not the ones proposed on,
     // so nothing reads stale there (Confirm waits instead)
     const same = !!current && noteText(current) === noteText(proposal.note) && noteStatus(current) === noteStatus(proposal.note) && (noteAt(current) ?? "") === (noteAt(proposal.note) ?? "");
-    return { proposal, stale: sharesNotes && !same };
+    return sharesNotes && !same;
+  };
+  const proposalOf = (f: Finding) => {
+    const proposal = claude.proposals.find((p) => p.noteKey.widget === f.widget && p.noteKey.span === (f.evidence ?? "*"));
+    return proposal && { proposal, stale: staleOf(proposal) };
   };
   // the server marks the note in its store: the app's, or under dev the repo's when it was started for the dev page (`npm run dev:server`;
   // a server that was not has no such note, so Claude's qa_resolve is refused there and no proposal comes)
@@ -514,6 +529,35 @@ export function useQaPage() {
     }
   };
 
+  // Mark fixed and the card's Fixed/Reopen: the note's text and `at` are the note's as it is when the write goes, never the card's copy
+  const toggleNote = (f: Finding) => {
+    const key = f.evidence ?? "*";
+    const fixed = f.status === "fixed";
+    void commit((file) => {
+      const was = noteIn(file, f.widget, key);
+      return was ? { module: f.widget, key, note: writtenNote(noteText(was), fixed ? "open" : "fixed", was) } : undefined;
+    }, fixed ? "Reopened." : "Marked fixed.");
+  };
+  // the toolbar under the selected frame: the page's own actions at it
+  const frameNote = selectedFrame && findings.find((f) => f.kind === "note" && f.frameKey === selectedFrame.key && f.status !== "fixed");
+  const freeWidget = selectedFrame && url.canvas !== "free" && !selectedFrame.below && !selectedFrame.surface ? catalog.find((m) => m.id === selectedFrame.widget) : undefined;
+  const toolbar: FrameActions | undefined =
+    selectedFrame && !selectedFrame.placeholder
+      ? {
+          onNote: () => noteKey(),
+          onAnother: another ? () => setComposing({ target: another }) : undefined,
+          onPick: () => setPicking(true),
+          onSend: () => setSending(true),
+          onFree:
+            freeWidget && panel
+              ? () => {
+                  const size: [number, number] = [Math.round(selectedFrame.px.w), Math.round(selectedFrame.px.h)];
+                  set({ canvas: "free", w: freeWidget.id, free: size, sel: planFree(freeWidget, panel, size).key });
+                }
+              : undefined,
+          onFixed: frameNote ? () => toggleNote(frameNote) : undefined,
+        }
+      : undefined;
   const view: StageView = {
     data: url.data,
     appearance: worn.appearance,
@@ -523,8 +567,12 @@ export function useQaPage() {
     found: (f) => [...(checked.get(storeKey(f))?.findings ?? []), ...notes.filter((n) => n.frameKey === f.key)],
     checked: (f) => checked.has(storeKey(f)),
     selected,
-    onSelect: (key) => set({ sel: key }),
+    onSelect: (key) => {
+      setFocus("");
+      set({ sel: key });
+    },
     capturing,
+    toolbar,
     markup: {
       draft,
       tool,
@@ -538,6 +586,12 @@ export function useQaPage() {
   // one card per cause: the engine's grouping of what is shown, except on the design widget in a design scene (its fixture groups)
   const real = cardsOf(findings, labels);
   const designed = design.findings({ widget: mod?.id, canvas: url.canvas, frames, view, draft, selected, onSelectFrame: (key) => set({ sel: key }) });
+  // the selected finding on its frame: a finding the address names, or the card chosen, at the selected frame (the same cause there)
+  const focused = (designed?.groups.items ?? real.items).find((g) => g.id === focus);
+  const evidenceOf =
+    findings.find((f) => f.id === url.sel && f.kind !== "note" && f.evidence) ??
+    (focused && findings.find((f) => f.frameKey === selected && f.kind !== "note" && !!f.evidence && (f.part ? `${f.widget} › ${f.part}` : f.widget) === focused.part.name));
+  const stage: StageView = { ...view, evidence: evidenceOf && { frameKey: evidenceOf.frameKey, finding: evidenceOf } };
   // Accept writes an `accept:` entry per member still open, Reopen takes them back: one batch, so the store takes all of it or none
   const acceptCause = (g: FindingGroup, reason: string) => {
     const edits = (real.causes.get(g.id)?.members ?? []).filter((m) => !m.accepted).map((m) => acceptEdit(m, reason));
@@ -564,5 +618,40 @@ export function useQaPage() {
       <NoteComposer key={c.card ?? `${c.target.widget} ${c.target.key}`} target={c.target} initial={noteText(was ?? "")} readOnly={readOnly} onSave={(text, held) => void saveNote(c, text, held)} onCancel={() => setComposing(undefined)} box={c.target.frame ? control("box") : undefined} arrow={c.target.frame ? control("arrow") : undefined} anchor={pickedIn(c) ? partName(pickedIn(c)!.el, pickedIn(c)!.box).name : was ? noteExtras(was).anchor?.part : undefined} images={readOnly ? undefined : (was ? (noteExtras(was).images ?? []) : [])} busy={saving} />
     );
   };
-  return { stepWidget, pageView, setPageView, catalog, claude, chrome, worn, panel, screens, set, url, checks, ready, query, setQuery, listed, toggleCheckAll, heldNow, copy, copyAll, design, setSending, notesKind, exportNotes, importNotes, watch, settle, mod, sending, claudeContext, reproState, findings, notesFile, sections, search, perWidget, belowKeys, countsFor, sort, setSort, context, layout, layoutName, plan, view, asks, free, frames, sizesHeader, selected, labels, real, designed, acceptCause, reopenCause, readOnly, loadingNotes, composing, setComposing, composer, noteIn, cardTarget, openNotes, fixedNotes, proposalOf, sharesNotes, targets, another, notesProblem, notice, selectedFrame, live, picking, setPicking, pickedLive, tweaks, saveTweak, recheck, capturing, setPicked, revisionOf, commit };
+  // the looks reads of the frames drawn (the Looks chip, display only): read from the page once its checks have settled
+  const [looks, setLooks] = useState<Finding[]>([]);
+  const settledKey = `${frames.map((f) => f.key).join("|")}#${frames.filter((f) => checked.has(storeKey(f))).length}`;
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const next = looksNow();
+      setLooks((was) => (was.length === next.length && was.every((f, i) => f.id === next[i].id) ? was : next));
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [settledKey]);
+  // the tool rail: Select, Pick, the markup tools (they draw on a note's frame: with none being written, the selected frame's is started), Note
+  const writing = !!composing && !composing.card;
+  const canvasTool: CanvasTool = picking ? "pick" : tool ?? (writing ? "note" : "select");
+  const onTool = (t: CanvasTool) => {
+    if (t === "select") {
+      setPicking(false);
+      setTool(undefined);
+    } else if (t === "pick") {
+      setTool(undefined);
+      setPicking((on) => !on);
+    } else if (t === "note") {
+      setPicking(false);
+      noteKey();
+    } else {
+      const here = composing && !composing.card && composing.target.frame;
+      if (!here && (!targets.frame || notesStore.kind() === "loading")) return;
+      if (!here) setComposing({ target: targets.frame! });
+      setPicking(false);
+      setTool((now) => (now === t ? undefined : t));
+    }
+  };
+  const tools = { active: canvasTool, onTool, canDraw: !!targets.frame || !!(composing && !composing.card && composing.target.frame) };
+  return { tab, setTab, focus, setFocus, looks, toggleNote, staleOf, tools, stepWidget, pageView, setPageView, catalog, claude, chrome, worn, panel, screens, set, url, checks, ready, query, setQuery, listed, toggleCheckAll, heldNow, copy, copyAll, design, setSending, notesKind, exportNotes, importNotes, watch, settle, mod, sending, claudeContext, reproState, findings, notesFile, sections, search, perWidget, belowKeys, countsFor, sort, setSort, context, layout, layoutName, plan, view: stage, asks, free, frames, sizesHeader, selected, labels, real, designed, acceptCause, reopenCause, readOnly, loadingNotes, composing, setComposing, composer, noteIn, cardTarget, openNotes, fixedNotes, proposalOf, sharesNotes, targets, another, notesProblem, notice, selectedFrame, live, picking, setPicking, pickedLive, tweaks, saveTweak, recheck, capturing, setPicked, revisionOf, commit };
 }
+
+/** What the page controller gives its layout. */
+export type QaPage = ReturnType<typeof useQaPage>;

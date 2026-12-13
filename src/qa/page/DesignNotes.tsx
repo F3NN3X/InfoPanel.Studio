@@ -1,4 +1,3 @@
-import { useState } from "react";
 import type { Frame } from "@/qa/engine";
 import type { NoteBox } from "./design/fixtures";
 import { fx } from "./design/loaded";
@@ -6,12 +5,19 @@ import { ACTION } from "./Notes";
 import { ProposalCard } from "./ProposalCard";
 import type { StageView } from "./tone";
 
+/** What a fixture proposal was done with. */
+export type Settled = "" | "confirmed" | "rejected";
+
 interface DesignNotesProps {
+  /** The note with a box on its frame goes in the Notes tab, the one with Claude's proposal in the Claude tab. */
+  part: "box" | "proposal";
   frames: readonly Frame[];
   view: StageView;
   /** The box on the frame (the one drawn, or the fixture's). */
   box?: NoteBox;
   onSelectFrame: (key: string) => void;
+  settled: Settled;
+  onSettle: (settled: Settled) => void;
 }
 
 const CARD = "rounded-ui-md border border-ui-subtle bg-ui-panel";
@@ -20,13 +26,12 @@ const CARD = "rounded-ui-md border border-ui-subtle bg-ui-panel";
  * FIXTURE note cards for the design states: a note with a box drawn on its frame (4.2) and a note with Claude's proposal showing the
  * before and after (4.6). The real ones come from the notes file with V3 (markup) and V4 (proof); these are what they will look like.
  */
-export function DesignNotes({ frames, view, box, onSelectFrame }: DesignNotesProps) {
-  const [settled, setSettled] = useState<"" | "confirmed" | "rejected">("");
+export function DesignNotes({ part, frames, view, box, onSelectFrame, settled, onSettle: setSettled }: DesignNotesProps) {
   const proofFrame = frames.find((f) => f.key === `${f.widget}@${fx().FIXTURE_PROPOSAL_NOTE.key}` && !f.below);
   const boxFrame = box && frames.find((f) => f.key === box.frameKey);
   return (
     <>
-      {boxFrame && (
+      {part === "box" && boxFrame && (
         <li data-qa2-design-note="box" className={CARD}>
           <button type="button" aria-label={`Note on ${boxFrame.span.cols}x${boxFrame.span.rows}, with a box drawn on the frame`} onClick={() => onSelectFrame(boxFrame.key)} className="flex w-full flex-col gap-0.5 rounded-ui-md p-2 text-left hover:bg-ui-hover">
             <span className="flex items-center gap-1.5 text-caption font-medium text-ui-1">
@@ -39,7 +44,7 @@ export function DesignNotes({ frames, view, box, onSelectFrame }: DesignNotesPro
           </button>
         </li>
       )}
-      {proofFrame && settled !== "confirmed" && (
+      {part === "proposal" && proofFrame && settled !== "confirmed" && (
         <li data-qa2-design-note="proposal" className={CARD}>
           <span className="flex flex-col gap-0.5 p-2">
             <span className="flex items-center gap-1.5 text-caption font-medium text-ui-1">
@@ -62,7 +67,7 @@ export function DesignNotes({ frames, view, box, onSelectFrame }: DesignNotesPro
           )}
         </li>
       )}
-      {settled === "confirmed" && (
+      {part === "proposal" && settled === "confirmed" && (
         <li data-qa2-design-note="confirmed" className={`${CARD} flex items-center gap-2 p-2 text-micro text-ui-2`}>
           Marked fixed (fixture: nothing was written).
           <button type="button" className={ACTION} onClick={() => setSettled("")}>

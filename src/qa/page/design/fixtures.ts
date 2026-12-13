@@ -34,6 +34,8 @@ export interface FindingGroup {
   kind?: FindingKind;
   /** "Value cut off 9 px at the bottom". */
   title: string;
+  /** More of what is wrong, when the finding has it (a flag's property and value). */
+  detail?: string;
   part: PartRef;
   frames: readonly GroupFrame[];
   /** Marked Accepted ("known, fine here"), with its reason. */
