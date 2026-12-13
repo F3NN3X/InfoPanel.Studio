@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 // Arbitrary `[…px]` Tailwind values across src/**/*.tsx, counted as Gate 0 counted them (1,564 then, brief Phase 5:
 // at most 313). Step 1 moved every value that has a token onto it; this only goes down. When a change removes some,
 // lower CEILING to the new count in the same change.
-const CEILING = 140;
+const CEILING = 134;
 
 const SRC = path.resolve(import.meta.dirname, "../../../src");
 const CLASS = /(?<![\w\]])(?:[\w-]+:)*!?-?[a-z][a-z0-9-]*(?:\/[a-z0-9-]+)?-\[([^\]\s]+)\]|(?<![\w\]])(?:[\w-]+:)*\[[a-z-]+:([^\]\s]+)\]/g;

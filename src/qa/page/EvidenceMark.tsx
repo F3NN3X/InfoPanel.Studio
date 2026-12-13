@@ -74,8 +74,8 @@ export function EvidenceMark({ boxOf, finding }: { boxOf: () => HTMLElement | nu
   const aside = rect.y < 20;
   return (
     <div aria-hidden data-qa2-evidence={finding.id} className="pointer-events-none absolute z-20" style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}>
-      <span className={cn("absolute inset-0 rounded-[2px] border-[1.5px] border-dashed", warn ? "border-ui-warn" : "border-ui-danger")} />
-      <span style={{ transform: "scale(calc(1 / var(--qa-zoom, 1)))", transformOrigin: aside ? "left top" : "left bottom" }} className={cn("absolute whitespace-nowrap rounded-[3px] px-1 font-ui-mono text-nano font-semibold text-white", aside ? "left-full top-0 ml-1" : "bottom-full left-0 mb-0.5", warn ? "bg-ui-warn" : "bg-ui-danger")}>
+      <span className={cn("absolute inset-0 rounded-xs border-[1.5px] border-dashed", warn ? "border-ui-warn" : "border-ui-danger")} />
+      <span style={{ transform: "scale(calc(1 / var(--qa-zoom, 1)))", transformOrigin: aside ? "left top" : "left bottom" }} className={cn("absolute whitespace-nowrap rounded-xs px-1 font-ui-mono text-nano font-semibold text-white", aside ? "left-full top-0 ml-1" : "bottom-full left-0 mb-0.5", warn ? "bg-ui-warn" : "bg-ui-danger")}>
         {amountText(finding)}
       </span>
     </div>

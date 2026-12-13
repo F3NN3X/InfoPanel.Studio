@@ -116,7 +116,7 @@ export function SettingsScreen(q: QaPage) {
 
   return (
     <div data-qa2-view="settings" data-qa2-changes={changes} className="flex min-h-0 min-w-0 flex-1 gap-2">
-      <nav aria-label="Settings sections" className="flex w-[200px] shrink-0 flex-col gap-0.5 rounded-xl border border-ui-subtle bg-ui-panel p-2">
+      <nav aria-label="Settings sections" className="flex w-50 shrink-0 flex-col gap-0.5 rounded-xl border border-ui-subtle bg-ui-panel p-2">
         <p className={cn(LABEL, "px-2.5 pb-1.5 pt-1")}>Widget QA</p>
         {SECTIONS.map(({ id, name, icon: Icon }) => (
           <button key={id} type="button" data-qa2-settings-nav={id} aria-current={section === id ? "true" : undefined} onClick={() => go(id)} className={cn("flex h-8 items-center gap-2.5 rounded-ui-md border px-2.5 text-left text-caption", FOCUS_RING, section === id ? "border-ui-edge bg-ui-raised font-medium text-ui-1" : "border-transparent text-ui-2 hover:bg-ui-hover hover:text-ui-1")}>
@@ -127,7 +127,7 @@ export function SettingsScreen(q: QaPage) {
       </nav>
       <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-ui-subtle bg-ui-panel">
         <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-8 py-5">
-          <div className="flex max-w-[900px] flex-col gap-8">
+          <div className="flex max-w-225 flex-col gap-8">
             <Section id="defaults" title="Defaults" aside="Used when the address does not set them">
               <Row name="Panel" about="The size and grid frames are built at.">
                 <select aria-label="Default Panel" data-qa2-default="panel" className={SELECT} value={draft.panel} onChange={(e) => edit({ panel: e.target.value })}>
@@ -138,7 +138,7 @@ export function SettingsScreen(q: QaPage) {
               <Row name="Spans" about="The frames the Sizes canvas draws.">
                 <Segmented label="Default spans" options={[{ value: "auto", label: "Panel's own" }, { value: "classic", label: "Classic sizes" }, { value: "custom", label: "These spans" }]} value={mode} onChange={(m) => edit({ spans: m === "auto" ? "" : m === "classic" ? "classic" : "1x1,2x1,2x2" })} />
                 {mode === "custom" && (
-                  <input aria-label="Default spans, such as 2x1,3x1" data-qa2-default="spans" aria-invalid={spansBad || undefined} value={draft.spans} onChange={(e) => edit({ spans: e.target.value })} placeholder="1x1,2x1,2x2" className={cn("h-8 w-44 rounded-ui-md border bg-ui-raised px-2.5 font-ui-mono text-caption text-ui-1 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent", spansBad ? "border-ui-danger" : "border-ui-strong")} />
+                  <input aria-label="Default spans, such as 2x1,3x1" data-qa2-default="spans" aria-invalid={spansBad || undefined} value={draft.spans} onChange={(e) => edit({ spans: e.target.value })} placeholder="1x1,2x1,2x2" className={cn("h-8 w-44 rounded-ui-md border bg-ui-raised px-2.5 font-ui-mono text-caption text-ui-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent", spansBad ? "border-ui-danger" : "border-ui-strong")} />
                 )}
               </Row>
               <Row name="Look">

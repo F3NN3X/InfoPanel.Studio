@@ -55,8 +55,8 @@ export function FrameCell({ frame, label, view, children, handle }: FrameCellPro
 function Handles() {
   return (
     <>
-      {["-left-[9px] -top-[9px]", "-right-[9px] -top-[9px]", "-bottom-[9px] -left-[9px]", "-bottom-[9px] -right-[9px]"].map((at) => (
-        <span key={at} aria-hidden className={cn("pointer-events-none absolute z-10 h-1.5 w-1.5 rounded-[1px] border border-ui-accent bg-white", at)} />
+      {["-left-2.25 -top-2.25", "-right-2.25 -top-2.25", "-bottom-2.25 -left-2.25", "-bottom-2.25 -right-2.25"].map((at) => (
+        <span key={at} aria-hidden className={cn("pointer-events-none absolute z-10 h-1.5 w-1.5 rounded-xs border border-ui-accent bg-white", at)} />
       ))}
     </>
   );

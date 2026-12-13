@@ -164,7 +164,7 @@ function Column({ index, axis, value, label, src, px, result, onResult, onRemove
             <iframe ref={frame} key={src} src={src} title={`${label} (${AXIS_NAME[axis]} ${index + 1})`} data-qa2-compare-frame={value} className="block border-0 bg-zinc-950" style={{ width: iw, height: ih }} />
           </div>
           {outlines.map((o, n) => (
-            <span key={o.part} data-qa2-compare-outline={o.part} aria-hidden className="pointer-events-none absolute rounded-[2px] outline-1 -outline-offset-1 outline-ui-accent" style={{ left: (EMBED_PAD + o.rect[0]) * scale, top: (EMBED_PAD + o.rect[1]) * scale, width: Math.max(4, o.rect[2] * scale), height: Math.max(4, o.rect[3] * scale), outlineStyle: "dashed", outlineWidth: 1.5 }}>
+            <span key={o.part} data-qa2-compare-outline={o.part} aria-hidden className="pointer-events-none absolute rounded-xs outline-1 -outline-offset-1 outline-ui-accent" style={{ left: (EMBED_PAD + o.rect[0]) * scale, top: (EMBED_PAD + o.rect[1]) * scale, width: Math.max(4, o.rect[2] * scale), height: Math.max(4, o.rect[3] * scale), outlineStyle: "dashed", outlineWidth: 1.5 }}>
               {n < 2 && <span className="absolute left-0 top-0 z-10 max-w-40 truncate whitespace-nowrap rounded-ui-sm bg-ui-accent px-1 py-px font-ui-mono text-nano text-white">{o.tag}</span>}
             </span>
           ))}
@@ -494,7 +494,7 @@ export function CompareScreen(q: QaPage) {
                 <table className="w-full table-fixed border-collapse text-caption">
                   <thead>
                     <tr className="text-left text-micro uppercase tracking-wider text-ui-3">
-                      <th className="w-[168px] py-2 pl-4 font-medium">Part</th>
+                      <th className="w-42 py-2 pl-4 font-medium">Part</th>
                       {columns.map((c) => (
                         <th key={c.value} className="truncate py-2 pr-2 font-medium">
                           {c.label}
@@ -521,7 +521,7 @@ export function CompareScreen(q: QaPage) {
         </div>
       </main>
 
-      <aside aria-label="Summary" data-qa2-compare-summary="" className={cn(CARD, "w-[300px] shrink-0")}>
+      <aside aria-label="Summary" data-qa2-compare-summary="" className={cn(CARD, "w-75 shrink-0")}>
         <div className="flex h-11 shrink-0 items-center border-b border-ui-subtle px-4 text-body font-medium text-ui-1">Summary</div>
         <div className="min-h-0 flex-1 overflow-y-auto">
           <section className="px-4 pb-3 pt-4">

@@ -63,7 +63,7 @@ export function ClaudeScreen(q: QaPage) {
   };
   return (
     <div data-qa2-view="claude" data-qa2-claude-state={connected ? "connected" : claude.status === "on" ? "idle" : claude.status} className="flex min-h-0 min-w-0 flex-1 gap-2">
-      <section aria-label="Connection and tools" className="flex w-[440px] shrink-0 flex-col gap-2 overflow-y-auto">
+      <section aria-label="Connection and tools" className="flex w-110 shrink-0 flex-col gap-2 overflow-y-auto">
         <div data-qa2-connection="" className={cn(CARD, "shrink-0 gap-3 p-4")}>
           <p className="flex items-center">
             <span className={LABEL}>Connection</span>

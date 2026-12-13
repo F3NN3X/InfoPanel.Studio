@@ -249,7 +249,7 @@ export function ConfigurePopover(q: QaPage & { onClose: () => void }) {
                       data-qa2-configure-span={`${c}x${r}`}
                       onMouseEnter={() => setHover([c, r])}
                       onClick={() => setSpans((s) => toggleSpan(s, [c, r]))}
-                      className={cn("h-5 w-5 rounded-[3px] border", FOCUS_RING, chosen ? "border-ui-strong-text bg-ui-strong-text" : inside ? "border-ui-hover-edge bg-ui-active" : "border-ui-strong bg-ui-app hover:border-ui-hover-edge", selected && "outline-2 outline-offset-1 outline-ui-accent")}
+                      className={cn("h-5 w-5 rounded-xs border", FOCUS_RING, chosen ? "border-ui-strong-text bg-ui-strong-text" : inside ? "border-ui-hover-edge bg-ui-active" : "border-ui-strong bg-ui-app hover:border-ui-hover-edge", selected && "outline-2 outline-offset-1 outline-ui-accent")}
                       style={selected ? { outlineStyle: "solid" } : undefined}
                     />
                   );
@@ -267,7 +267,7 @@ export function ConfigurePopover(q: QaPage & { onClose: () => void }) {
                 {spans.map((s) => (
                   <li key={spanName(s)} data-qa2-configure-chip={`${s[0]}x${s[1]}`} className={cn("inline-flex h-6 items-center gap-1 rounded-ui-sm border pl-2 pr-1 font-ui-mono text-micro", sel && sel[0] === s[0] && sel[1] === s[1] ? "border-ui-accent text-ui-1" : "border-ui-strong text-ui-2")}>
                     {spanName(s)}
-                    <button type="button" aria-label={`Remove ${spanName(s)}`} onClick={() => setSpans((all) => toggleSpan(all, s))} className={cn("inline-flex h-4 w-4 items-center justify-center rounded-[3px] text-ui-3 hover:bg-ui-hover hover:text-ui-1", FOCUS_RING)}>
+                    <button type="button" aria-label={`Remove ${spanName(s)}`} onClick={() => setSpans((all) => toggleSpan(all, s))} className={cn("inline-flex h-4 w-4 items-center justify-center rounded-xs text-ui-3 hover:bg-ui-hover hover:text-ui-1", FOCUS_RING)}>
                       <X aria-hidden className="h-3 w-3" strokeWidth={1.5} />
                     </button>
                   </li>

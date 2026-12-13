@@ -3,8 +3,8 @@ import type { ListStatus } from "./filters";
 
 /** A status's mark: an issue a square, a flag or a looks finding a diamond, a note round in the accent, clean round green, the rest rings (not checked: grey; read before it settled: amber). Shapes, not only colours. */
 const SHAPE: Readonly<Record<ListStatus, string>> = {
-  error: "rounded-[2px] bg-ui-danger",
-  warn: "rotate-45 rounded-[1px] bg-ui-warn",
+  error: "rounded-xs bg-ui-danger",
+  warn: "rotate-45 rounded-xs bg-ui-warn",
   note: "rounded-full bg-ui-accent",
   unsettled: "rounded-full border-[1.5px] border-ui-warn",
   ok: "rounded-full bg-ui-ok",

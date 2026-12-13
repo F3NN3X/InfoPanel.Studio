@@ -24,7 +24,7 @@ export function Rail({ view, onView, counts = {} }: RailProps) {
           <button key={v} type="button" aria-label={n ? `${label}, ${n}` : label} title={label} data-qa2-rail-item={v} aria-current={on ? "page" : undefined} onClick={() => onView(v)} className={cn(v === "settings" && "mt-auto", "relative inline-flex h-8 w-8 items-center justify-center rounded-ui-md border text-ui-3", FOCUS_RING, on ? "border-ui-edge bg-ui-raised text-ui-1" : "border-transparent hover:bg-ui-hover hover:text-ui-1")}>
             <Icon aria-hidden className="h-4 w-4" strokeWidth={1.5} />
             {n > 0 && (
-              <span data-qa2-rail-count={n} aria-hidden className="absolute -right-1.5 -top-1.5 min-w-4 rounded-full border border-ui-strong bg-ui-raised px-1 text-center font-ui-mono text-nano leading-[14px] text-ui-1">
+              <span data-qa2-rail-count={n} aria-hidden className="absolute -right-1.5 -top-1.5 min-w-4 rounded-full border border-ui-strong bg-ui-raised px-1 text-center font-ui-mono text-nano leading-3.5 text-ui-1">
                 {n > 99 ? "99+" : n}
               </span>
             )}
