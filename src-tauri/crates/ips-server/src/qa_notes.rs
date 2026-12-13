@@ -1,6 +1,8 @@
 // Widget QA's notes for a built page (`?qa`, src/qa/data/notes-store.ts): the owner's and a widget author's notes on what they
 // saw, kept in DATA_DIR/qa-notes.json. Under `npm run dev` the page writes the repo's notes.json through Vite instead
-// (src/qa/data/notes-dev.ts); this is the same writer for the app, with the same guards:
+// (src/qa/data/notes-dev.ts); this is the same writer for the app, with the same guards. A server started for that dev page
+// (`npm run dev:server`, tools/start.mjs `--dev`) is given that file (`DEV_ENV`), so qa_inbox and a confirmed proposal read and
+// write the notes the dev page shows:
 //
 // - debug mode only, as the `?qa` page itself (404 while it is off);
 // - this machine only: a loopback peer, a loopback `Host`, and an `Origin`, when there is one, of a page on this machine and of this
@@ -31,6 +33,9 @@ use crate::request_guard::{hostname_of, is_loopback, Refusal};
 use crate::{js, json, store, App};
 
 pub const FILE: &str = "qa-notes.json";
+/// The notes file a dev setup names in place of DATA_DIR/qa-notes.json: the repo's `src/qa/data/notes.json`, which the Vite dev page
+/// writes (set by tools/start.mjs `--dev` only).
+pub const DEV_ENV: &str = "DASHBOARD_QA_NOTES";
 /// The header every request carries (notes-file.ts `NOTES_HEADER`).
 pub const HEADER: &str = "x-qa-notes";
 pub const MAX_BODY: usize = 64 * 1024;
@@ -615,7 +620,17 @@ pub struct QaNotes {
 
 impl QaNotes {
     pub fn new(data_dir: &Path) -> Self {
-        Self { file: data_dir.join(FILE), write: Mutex::new(()) }
+        Self::at(data_dir.join(FILE))
+    }
+
+    /// The notes in `file`: the data folder's, or the one a dev setup names (`DEV_ENV`).
+    pub fn at(file: PathBuf) -> Self {
+        Self { file, write: Mutex::new(()) }
+    }
+
+    /// The file's name, for a message.
+    fn name(&self) -> std::borrow::Cow<'_, str> {
+        self.file.file_name().map_or(FILE.into(), |n| n.to_string_lossy())
     }
 
     /// The file and its line end; none yet: empty. One that does not read, or is not a notes file now: the status and why.
@@ -624,11 +639,11 @@ impl QaNotes {
             // a BOM an editor left reads as nothing
             Ok(text) => text.strip_prefix('\u{feff}').map(String::from).unwrap_or(text),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((Map::new(), "\n")),
-            Err(e) => return Err((500, format!("notes: {FILE} could not be read: {e}"))),
+            Err(e) => return Err((500, format!("notes: {} could not be read: {e}", self.name()))),
         };
-        let Some(value) = json::parse(&text) else { return Err((500, format!("notes: {FILE} is not JSON"))) };
+        let Some(value) = json::parse(&text) else { return Err((500, format!("notes: {} is not JSON", self.name()))) };
         if let Some(broken) = notes_problems(&value).into_iter().next() {
-            return Err((409, format!("notes: {FILE} is not a notes file now ({broken}); fix it by hand first")));
+            return Err((409, format!("notes: {} is not a notes file now ({broken}); fix it by hand first", self.name())));
         }
         let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
         Ok((value.as_object().cloned().unwrap_or_default(), eol))
@@ -686,7 +701,7 @@ impl QaNotes {
         if let Some(problem) = size_problem(text.len()) {
             return Err((409, format!("notes: {problem}")));
         }
-        store::write_atomic(&self.file, text.as_bytes()).map_err(|e| (500, format!("notes: {FILE} could not be written: {e}")))?;
+        store::write_atomic(&self.file, text.as_bytes()).map_err(|e| (500, format!("notes: {} could not be written: {e}", self.name())))?;
         Ok(next)
     }
 }

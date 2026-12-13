@@ -548,16 +548,19 @@ function QaPageBody() {
   });
   const claude = useClaudeChannel(relayPage);
   // a proposal is on the note it names, as the note was then: a note rewritten since makes it stale (the server refuses its confirm too)
+  // the notes the server proposes on and marks: the app's, or the dev page's repo file that `npm run dev:server` gives it
+  const sharesNotes = notesKind === "app" || notesKind === "dev";
   const proposalOf = (f: Finding) => {
     const proposal = claude.proposals.find((p) => p.noteKey.widget === f.widget && p.noteKey.span === (f.evidence ?? "*"));
     if (!proposal) return undefined;
     const current = noteIn(notesFile, f.widget, f.evidence ?? "*");
-    // the server's test (qa_notes.rs `same_note`): text, status and where it was seen. Notes that are not the app's are not the ones
-    // proposed on, so nothing reads stale there (Confirm waits instead)
+    // the server's test (qa_notes.rs `same_note`): text, status and where it was seen. Read-only notes are not the ones proposed on,
+    // so nothing reads stale there (Confirm waits instead)
     const same = !!current && noteText(current) === noteText(proposal.note) && noteStatus(current) === noteStatus(proposal.note) && (noteAt(current) ?? "") === (noteAt(proposal.note) ?? "");
-    return { proposal, stale: notesKind === "app" && !same };
+    return { proposal, stale: sharesNotes && !same };
   };
-  // the server marks the note in its store (the app's); under dev the notes are the repo's, which it does not keep, so Confirm waits there
+  // the server marks the note in its store: the app's, or under dev the repo's when it was started for the dev page (`npm run dev:server`;
+  // a server that was not has no such note, so Claude's qa_resolve is refused there and no proposal comes)
   const settle = async (p: Proposal, action: "confirm" | "reject") => {
     const { widget, span } = p.noteKey;
     try {
@@ -684,7 +687,7 @@ function QaPageBody() {
                 all: { open: openNotes, fixed: fixedNotes },
                 onPick: (row: NoteRow) => set(noteRowPatch(row, url.canvas)),
                 proposal: proposalOf,
-                confirmOff: notesKind !== "app",
+                confirmOff: !sharesNotes,
                 onProposal: (p, action) => void settle(p, action),
                 onClearFixed: () => {
                   if (readOnly || window.confirm(`Remove the ${fixedNotes} fixed ${fixedNotes === 1 ? "note" : "notes"}?`)) void commit({ clear: "fixed" }, `Cleared ${fixedNotes} fixed ${fixedNotes === 1 ? "note" : "notes"}.`);

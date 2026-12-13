@@ -35,7 +35,7 @@ export interface NoteHandlers {
   onClearFixed: () => void;
   /** Claude's proposal to mark a note fixed, shown on its card with Confirm and Reject, and whether its note changed since. */
   proposal: (f: Finding) => { proposal: Proposal; stale: boolean } | undefined;
-  /** Confirm waits: the notes are not the app's store. */
+  /** Confirm waits: the notes are not the ones the server keeps (read-only). */
   confirmOff: boolean;
   onProposal: (p: Proposal, action: "confirm" | "reject") => void;
 }

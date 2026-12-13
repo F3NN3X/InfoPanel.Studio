@@ -78,7 +78,10 @@ fixed and proposed fixed on its own. In the notes file the first is under the fr
   one here.
 
 Where notes are kept: in the app, in the data folder as `qa-notes.json`, so they belong to the install. Under `npm run dev` they are
-the repository's `src/qa/data/notes.json`.
+the repository's `src/qa/data/notes.json`, and their pictures are in `src/qa/data/images`. Run the server the dev page forwards to with
+`npm run dev:server` (in place of `npm start`): it starts in debug mode with those two as its notes and pictures, so Claude's
+`qa_inbox` reads the dev page's notes and pictures, `qa_resolve` proposes on them, and **Confirm** marks the note fixed in that
+file. A server started another way keeps its own notes and cannot see the dev page's.
 
 ### Pick, mark up, add pictures
 

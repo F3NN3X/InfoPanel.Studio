@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:server": "node tools/start.mjs --dev",
     "build": "tsc -b && vite build && npm run lab:build",
     "typecheck": "tsc -b",
     "test": "vitest run",

@@ -573,9 +573,11 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
     history.start(&shutdown);
     let library = LibraryStore::new(cfg.data_dir.join("library"));
     let actions = actions::Actions::new(cfg.data_dir.clone());
-    let qa_notes = qa_notes::QaNotes::new(&cfg.data_dir);
+    // Widget QA's notes and images: the data folder's, or under `npm run dev` the repo's that the dev page writes (tools/start.mjs `--dev`)
+    let (qa_notes_dev, qa_images_dev) = (env::non_empty(qa_notes::DEV_ENV).map(|f| env::resolve(&f)), env::non_empty(qa_images::DEV_ENV).map(|d| env::resolve(&d)));
+    let qa_notes = qa_notes_dev.clone().map_or_else(|| qa_notes::QaNotes::new(&cfg.data_dir), qa_notes::QaNotes::at);
     let qa_channel = qa_channel::QaChannel::new(&cfg.data_dir);
-    let qa_images = qa_images::QaImages::new(&cfg.data_dir);
+    let qa_images = qa_images_dev.clone().map_or_else(|| qa_images::QaImages::new(&cfg.data_dir), qa_images::QaImages::at);
     let approvals = approvals::Approvals::new(
         cfg.agent_approvals.clone(),
         approvals::WAIT,
@@ -585,6 +587,11 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
     println!("InfoPanel Studio on http://{}:{port} (config: {})", cfg.host, cfg.config_file().display());
     if cfg.debug {
         println!("[debug] DASHBOARD_DEBUG=1: logging requests and SSE clients; stats at /api/debug/stats");
+        for (what, at) in [("notes", &qa_notes_dev), ("images", &qa_images_dev)] {
+            if let Some(at) = at {
+                println!("[debug] Widget QA {what}: {} (the dev page's)", at.display());
+            }
+        }
     }
     let app = App {
         cfg,
