@@ -1,4 +1,4 @@
-// Widget QA's Claude channel over a real socket (qa_channel.rs, qa_mcp.rs): a server on a free port with a temp data folder, in debug
+// Widget QA's agent channel over a real socket (qa_channel.rs, qa_mcp.rs): a server on a free port with a temp data folder, in debug
 // mode, which `studio-pc` may also name (ALLOWED_HOSTS), so a page of that name passes the request guard and only the routes' own
 // this-machine check refuses it. The page is faked: a stream read off the socket (GET /api/qa/events) and its answers posted to
 // /api/qa/results. A server with debug mode off refuses everything.
@@ -254,7 +254,7 @@ async fn a_tabs_ask_for_a_picture_in_the_window_is_the_pages_own_and_a_server_wi
     // the page's own same-origin fetch: this server has no QA window (it is not the app), so there is no picture, and why
     let r = send(s.port, "POST", "/api/qa/capture", &owner(&own), &ask).await;
     assert_eq!(r.status, 503);
-    assert!(text_of(&r).contains("Widget QA's window of the desktop app"), "{}", text_of(&r));
+    assert!(text_of(&r).contains("the desktop app takes a tab's pictures on its own on Windows"), "{}", text_of(&r));
     // a plain HTTP client, another machine's page, another port's page, a bad ask
     assert_eq!(send(s.port, "POST", "/api/qa/capture", &WRITE, &ask).await.status, 403);
     let other = format!("http://127.0.0.1:{}", s.port.wrapping_add(1));
@@ -341,7 +341,7 @@ async fn the_inbox_round_trips_keeps_the_last_50_and_qa_inbox_marks_them_read() 
     assert_eq!(first["isError"], false);
     let text = text_result(&first);
     assert!(text.contains("The clock's seconds clip.") && text.contains("Widget QA · Clock"), "{text}");
-    // a client that reads only the JSON (Claude Code shows structuredContent in place of the text) gets the message and its context too
+    // a client that reads only the JSON (some clients shows structuredContent in place of the text) gets the message and its context too
     let structured = &first["structuredContent"];
     assert_eq!(structured["items"][0]["text"], "The clock's seconds clip.");
     assert_eq!(structured["text"].as_str(), Some(text.as_str()));
@@ -582,7 +582,7 @@ async fn a_proposal_is_confirmed_into_a_fixed_note_or_rejected_and_writes_nothin
     let id = json_of(&send(s.port, "GET", "/api/qa/proposals", &READ, "").await)["proposals"][0]["id"].as_str().unwrap().to_string();
     let r = send(s.port, "POST", "/api/qa/proposals", &owner(&origin(s.port)), &json!({ "id": id, "action": "confirm" }).to_string()).await;
     assert_eq!(r.status, 409, "{}", text_of(&r));
-    assert!(text_of(&r).contains("changed after Claude proposed it fixed"), "{}", text_of(&r));
+    assert!(text_of(&r).contains("changed after the agent proposed it fixed"), "{}", text_of(&r));
     assert_eq!(notes(), before);
     assert_eq!(json_of(&send(s.port, "GET", "/api/qa/proposals", &READ, "").await)["proposals"].as_array().unwrap().len(), 1);
     s.stop().await;
@@ -748,7 +748,7 @@ async fn a_capture_goes_to_the_page_that_was_driven_and_comes_back_as_images_and
     let port = s.port;
     let mut window = Page::open_window(port).await;
     let mut tab = Page::open(port).await;
-    // qa_shot goes to the tab, the page the owner and Claude are driving, not to the window beside it
+    // qa_shot goes to the tab, the page the owner and the agent are driving, not to the window beside it
     let asked = tokio::spawn(async move { call(port, "qa_shot", json!({ "frames": ["CodingAgents@4x6"] })).await });
     let command = tab.next_of("command").await;
     assert_eq!((command["tool"].clone(), command["args"].clone()), (json!("qa_shot"), json!({ "frames": ["CodingAgents@4x6"] })));

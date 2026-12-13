@@ -5,7 +5,7 @@ import { KIND_NAME } from "./Findings";
 
 /**
  * Compare's model: its state in the address (`cmp=`, `cols=`, `ck=`), the address of a column's embedded page, what a column's page
- * measured and the table of what differs between columns, and the texts the summary and Claude get. Pure but for `embedHref`'s base.
+ * measured and the table of what differs between columns, and the texts the summary and the agent get. Pure but for `embedHref`'s base.
  */
 
 export const COMPARE_AXES = ["look", "panel", "setting", "data"] as const;
@@ -245,7 +245,7 @@ function causeOf(cols: readonly SummaryColumn[], open: readonly (readonly Findin
 
 const joinNames = (names: readonly string[]): string => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 
-/** What Claude gets from a compare: what was compared, each column's findings, and (`table`) the table of what differs. */
+/** What the agent gets from a compare: what was compared, each column's findings, and (`table`) the table of what differs. */
 export interface CompareText {
   axis: CompareAxis;
   widget: string;

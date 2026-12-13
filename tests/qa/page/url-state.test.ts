@@ -88,6 +88,9 @@ describe("qa page url state", () => {
     const loc = { pathname: "/", hash: "" };
     expect(parseView("?qa&view=widgets")).toBe("widgets");
     expect(parseView("?qa&view=nope")).toBe("widgets");
+    // the old name of the Agent screen still opens it
+    expect(parseView("?qa&view=claude")).toBe("agent");
+    expect(parseView("?qa&view=agent")).toBe("agent");
     expect(hrefOf(at, { ...loc, search: "?qa&view=widgets" })).toBe(`/?qa&w=CpuMonitor&sel=CpuMonitor%402x1`);
   });
 });

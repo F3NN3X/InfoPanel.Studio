@@ -315,7 +315,7 @@ test("__qa2's tools: ready, the frames drawn, the findings with their elements, 
   const clip = detailed.find((f) => f.frameKey === NOW_PLAYING && f.kind === "overflow");
   expect(clip?.element?.rects[0]).toHaveLength(4);
   expect(typeof clip?.element?.text).toBe("string");
-  // without detail, as Claude's channel and the page carry them
+  // without detail, as the agent's channel and the page carry them
   const plain = await page.evaluate(() => window.__qa2!.findings());
   expect(plain.map((f) => f.id)).toEqual(detailed.map((f) => f.id));
   expect(plain.some((f) => "element" in f)).toBe(false);

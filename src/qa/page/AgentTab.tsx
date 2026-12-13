@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { activityText } from "./activity";
 import { listInbox, type InboxItem, type Proposal } from "./channel";
-import { ProposalBar, useConnected } from "./ClaudeChannel";
+import { ProposalBar, useConnected } from "./AgentChannel";
 import { ACTION } from "./Notes";
 import { noteRowPatch } from "./note-targets";
 import type { QaPage } from "./use-qa-page";
@@ -17,36 +17,36 @@ const Title = ({ children, count }: { children: ReactNode; count?: number }) => 
   </h3>
 );
 
-/** What the owner sent, newest last: read when the channel is on, and again as the proposals and the activity change (Claude reading one is an action). */
-export function useSends(claude: Pick<QaPage["claude"], "status" | "activity" | "proposals">): InboxItem[] {
+/** What the owner sent, newest last: read when the channel is on, and again as the proposals and the activity change (Agent reading one is an action). */
+export function useSends(agent: Pick<QaPage["agent"], "status" | "activity" | "proposals">): InboxItem[] {
   const [sent, setSent] = useState<InboxItem[]>([]);
-  const on = claude.status === "on";
-  useEffect(() => void (on && listInbox().then(setSent, () => undefined)), [on, claude.activity.length, claude.proposals.length]);
+  const on = agent.status === "on";
+  useEffect(() => void (on && listInbox().then(setSent, () => undefined)), [on, agent.activity.length, agent.proposals.length]);
   return sent;
 }
 
-/** The Claude tab: the proposals waiting (each with its proof and Confirm and Reject), what was sent and whether Claude read it, and what Claude did lately. */
-export function ClaudeTab(q: QaPage) {
-  const { claude, set, url, settle, staleOf, sharesNotes, design } = q;
-  const connected = useConnected(claude.lastCall);
-  const sent = useSends(claude);
-  const on = claude.status === "on";
+/** The agent tab: the proposals waiting (each with its proof and Confirm and Reject), what was sent and whether the agent read it, and what the agent did lately. */
+export function AgentTab(q: QaPage) {
+  const { agent, set, url, settle, staleOf, sharesNotes, design } = q;
+  const connected = useConnected(agent.lastCall);
+  const sent = useSends(agent);
+  const on = agent.status === "on";
   const name = (p: Proposal) => (p.noteKey.span === "*" ? p.noteKey.widget : `${p.noteKey.widget} ${p.noteKey.span}`);
   return (
-    <section aria-label="Claude" data-qa2-claude-tab="" className="flex flex-col gap-3 p-3">
+    <section aria-label="Agent" data-qa2-agent-tab="" className="flex flex-col gap-3 p-3">
       <header className="flex items-center gap-2">
-        <h2 className="text-body font-semibold text-ui-1">Claude</h2>
+        <h2 className="text-body font-semibold text-ui-1">Agent</h2>
         <span className="flex items-center gap-1.5 text-micro text-ui-2">
           <span aria-hidden className={cn("h-2 w-2 rounded-full", connected ? "bg-ui-ok" : "bg-ui-active")} />
-          {connected ? "connected · via MCP" : claude.status === "off" ? "not reachable: Copy only" : "idle"}
+          {connected ? "connected · via MCP" : agent.status === "off" ? "not reachable: Copy only" : "idle"}
         </span>
       </header>
-      <Title count={claude.proposals.length + (q.designed?.claudeCount ?? 0)}>Proposals</Title>
+      <Title count={agent.proposals.length + (q.designed?.agentCount ?? 0)}>Proposals</Title>
       <ul className="flex flex-col gap-2">
-        {claude.proposals.map((p, i) => (
-          <li key={p.id} data-qa2-claude-proposal={p.id} className="flex flex-col gap-1.5 rounded-ui-lg border border-ui-subtle bg-ui-panel p-3">
+        {agent.proposals.map((p, i) => (
+          <li key={p.id} data-qa2-agent-proposal={p.id} className="flex flex-col gap-1.5 rounded-ui-lg border border-ui-subtle bg-ui-panel p-3">
             <span className="flex items-center gap-2 text-micro text-ui-3">
-              <span className="font-ui-mono uppercase">{`Proposal ${i + 1} of ${claude.proposals.length}`}</span>
+              <span className="font-ui-mono uppercase">{`Proposal ${i + 1} of ${agent.proposals.length}`}</span>
               <span className="ml-auto text-ui-warn-text">waits</span>
             </span>
             <span className="font-ui-mono text-micro text-ui-1">{name(p)}</span>
@@ -56,10 +56,10 @@ export function ClaudeTab(q: QaPage) {
             </button>
           </li>
         ))}
-        {design.on && q.designed?.claude}
-        {!claude.proposals.length && !design.on && <li className="text-caption text-ui-3">Nothing waits. When Claude proposes a note fixed, its proof is here, with Confirm and Reject.</li>}
+        {design.on && q.designed?.agent}
+        {!agent.proposals.length && !design.on && <li className="text-caption text-ui-3">Nothing waits. When the agent proposes a note fixed, its proof is here, with Confirm and Reject.</li>}
       </ul>
-      <Title count={sent.length}>Sent to Claude</Title>
+      <Title count={sent.length}>Sent to the agent</Title>
       <ul aria-label="Recent sends" className="flex flex-col gap-1">
         {sent
           .slice(-RECENT)
@@ -72,14 +72,14 @@ export function ClaudeTab(q: QaPage) {
           ))}
         {!sent.length && <li className="text-caption text-ui-3">{on ? "Nothing sent yet (Shift+C)." : "Sending needs the app's server."}</li>}
       </ul>
-      <Title count={claude.activity.length}>Activity</Title>
+      <Title count={agent.activity.length}>Activity</Title>
       <ul aria-label="Activity" className="flex flex-col gap-1">
-        {[...claude.activity].reverse().map((a, i) => (
-          <li key={a.call ?? `${a.at} ${i}`} data-qa2-claude-activity={a.tool} className={cn("text-micro", i === 0 ? "text-ui-1" : "text-ui-3")}>
+        {[...agent.activity].reverse().map((a, i) => (
+          <li key={a.call ?? `${a.at} ${i}`} data-qa2-agent-activity={a.tool} className={cn("text-micro", i === 0 ? "text-ui-1" : "text-ui-3")}>
             {activityText(a)}
           </li>
         ))}
-        {!claude.activity.length && <li className="text-caption text-ui-3">No calls since the server started.</li>}
+        {!agent.activity.length && <li className="text-caption text-ui-3">No calls since the server started.</li>}
       </ul>
     </section>
   );

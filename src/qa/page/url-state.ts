@@ -74,13 +74,18 @@ export function leverQuery(search: string): string {
   return LEVER_KEYS.flatMap((k) => (q.has(k) ? [`&${k}=${encodeURIComponent(q.get(k)!).replace(/%2C/gi, ",")}`] : [])).join("");
 }
 
-/** The page's views, from the icon rail (`view=`): the widgets, and the screens for Check all's runs, Compare, the notes, the Claude channel and the settings. */
-export const VIEWS = ["widgets", "runs", "compare", "notes", "claude", "settings"] as const;
+/** The page's views, from the icon rail (`view=`): the widgets, and the screens for Check all's runs, Compare, the notes, the agent channel and the settings. */
+export const VIEWS = ["widgets", "runs", "compare", "notes", "agent", "settings"] as const;
 export type QaView = (typeof VIEWS)[number];
 export const DEFAULT_VIEW: QaView = "widgets";
 
 /** The view a query string names; one it does not know is the default. */
-export const parseView = (search: string): QaView => VIEWS.find((v) => v === new URLSearchParams(search).get("view")) ?? DEFAULT_VIEW;
+export const parseView = (search: string): QaView => {
+  const raw = new URLSearchParams(search).get("view");
+  // `view=claude` is the old name of the Agent screen: links made before the rename still open it
+  const name = raw === "claude" ? "agent" : raw;
+  return VIEWS.find((v) => v === name) ?? DEFAULT_VIEW;
+};
 
 /** `&view=…` for a view other than the default; none for the default. */
 export const viewQuery = (view: QaView): string => (view === DEFAULT_VIEW ? "" : `&view=${view}`);

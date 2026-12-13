@@ -226,7 +226,7 @@ or test the drawn result in Playwright (`tests/e2e/`).
 to drag to any size, Screen draws a layout's page as a kiosk does, and Data switches between the fixtures, stressed values and live
 data. The demo data must give your widget content: add its sample keys to `src/widgets/__fixtures__/extra.json` and anything it needs set to
 `src/qa/data/demo-settings.ts`, or the parity check fails on its empty state. `npm run qa:widget -- <Id>` writes its
-report, the Copy for Claude text and a PNG per frame to `.cache/qa/<Id>/`, the loop to give a coding agent.
+report, the Copy for agent text and a PNG per frame to `.cache/qa/<Id>/`, the loop to give a coding agent.
 
 On Widget QA, `look=<id>` wears a Look, `spans=1x1,2x2` picks sizes and `panel=1024x600/12x6` the screen they are drawn on; the
 chips show only the issues, flags or notes. `window.__qa2.findings()` returns every finding as JSON. Look at your widget under

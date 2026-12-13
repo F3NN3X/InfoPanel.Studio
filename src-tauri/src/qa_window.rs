@@ -1,12 +1,13 @@
-// Widget QA's own window: `?qa` in a Studio window, the primary host of Claude's QA tools on Windows, where a hidden Tauri window keeps
-// drawing at full rate and captures a frame natively (the v3 investigation's spike). The studio's Widget QA entry opens or focuses it
-// (`open_qa_window`); the server opens it hidden when a call finds no page open and wakes it before each command (ips-server
-// qa_channel.rs `QaHost`). Hidden and unused for `IDLE`, its webview is suspended (webview2.rs, its own state, never the studio's), and
-// the next command resumes it. Its page tells the relay it is the window (src/qa/page/channel.ts) and captures through `qa_capture`:
-// CDP `Page.captureScreenshot` clipped to the frame, `CapturePreview` cropped to it when that fails, each within `CAPTURE_TIMEOUT`, since
-// a suspended webview never answers. Both commands are this window's and the studio's alone (control.rs), and debug mode's only.
-// macOS and Linux keep Widget QA in a browser tab: a hidden webview there is throttled (unverified on macOS 14+), so `supported` is
-// false and the studio opens the tab as before.
+// Widget QA's hidden capture engine: the owner's Widget QA is a page in their browser (`openQa`, src/lib/desktop.ts), never a window of
+// the app. This window is never shown or focused: it exists so the agent's QA tools can take a frame's picture on Windows, where a hidden
+// Tauri window keeps drawing at full rate and captures natively (the v3 investigation's spike), and run commands when no tab is open.
+// The server opens it hidden when a call finds no page open and wakes it before each command (ips-server qa_channel.rs `QaHost`).
+// Hidden and unused for `IDLE`, its webview is suspended (webview2.rs, its own state, never the studio's), and the next command
+// resumes it. Its page tells the relay it is the window (src/qa/page/channel.ts) and captures through `qa_capture`: CDP
+// `Page.captureScreenshot` clipped to the frame, `CapturePreview` cropped to it when that fails, each within `CAPTURE_TIMEOUT`, since a
+// suspended webview never answers. `qa_capture` is this window's alone (control.rs), and debug mode's only.
+// macOS and Linux have no such window: a hidden webview there is throttled (unverified on macOS 14+), so `supported` is false and a
+// browser tab is the only page.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -25,12 +26,12 @@ const IDLE_CHECK: Duration = Duration::from_secs(30);
 /// The most a capture may take: a suspended webview never calls back.
 pub const CAPTURE_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// When the window was last used: opened, shown, or sent a command.
+/// When the window was last used: opened, or sent a command.
 static LAST_USE: Mutex<Option<Instant>> = Mutex::new(None);
 /// A thread is building the window for the server (`Host::open`): a second call meanwhile builds nothing.
 static OPENING: AtomicBool = AtomicBool::new(false);
 
-/// Whether Widget QA has its own window on this platform.
+/// Whether the hidden capture window exists on this platform.
 pub fn supported() -> bool {
     cfg!(windows)
 }
@@ -44,20 +45,20 @@ pub fn wants_sleep(visible: bool, suspended: bool, last_use: Option<Instant>, no
     !visible && !suspended && last_use.is_none_or(|t| now.duration_since(t) >= IDLE)
 }
 
-/// `?qa` (and `query`, `&w=…`) on the server's origin while it runs; otherwise `None`.
-fn qa_url(app: &AppHandle, query: &str) -> Option<Url> {
+/// `?qa` on the server's origin while it runs; otherwise `None`.
+fn qa_url(app: &AppHandle) -> Option<Url> {
     let status = app.state::<AppState>().status();
-    (status.state == Phase::Running).then(|| Url::parse(&format!("{}/?qa{query}", status.origin)).ok()).flatten()
+    (status.state == Phase::Running).then(|| Url::parse(&format!("{}/?qa", status.origin)).ok()).flatten()
 }
 
-/// Builds the window at `query` unless it is open; whether it is open now.
-fn build(app: &AppHandle, query: &str, visible: bool) -> bool {
+/// Builds the window, hidden, unless it is open; whether it is open now. Nothing shows it.
+fn build(app: &AppHandle) -> bool {
     if app.get_webview_window(QA).is_some() {
         return true;
     }
-    let Some(url) = qa_url(app, query) else { return false };
+    let Some(url) = qa_url(app) else { return false };
     touch();
-    match crate::windows::build_qa(app, QA, url, visible) {
+    match crate::windows::build_qa(app, QA, url) {
         Ok(window) => {
             // a window closed while asleep leaves no sleep behind for the next one
             window.on_window_event(|event| {
@@ -72,26 +73,6 @@ fn build(app: &AppHandle, query: &str, visible: bool) -> bool {
             false
         }
     }
-}
-
-/// The studio's Widget QA entry: shows and focuses the window (built if needed, at `query`; an open one moves there). False where
-/// Widget QA has no window (the studio opens a tab), or the server is not running.
-pub fn show(app: &AppHandle, query: &str) -> bool {
-    if !supported() {
-        return false;
-    }
-    let Some(window) = app.get_webview_window(QA) else { return build(app, query, true) };
-    touch();
-    crate::webview2::resume(&window);
-    if !query.is_empty() {
-        if let Some(url) = qa_url(app, query) {
-            let _ = window.navigate(url);
-        }
-    }
-    let _ = window.show();
-    let _ = window.unminimize();
-    let _ = window.set_focus();
-    true
 }
 
 /// A command is about to reach the window: count it as used, void any suspend decided before now, and resume it if it sleeps.
@@ -134,7 +115,7 @@ impl ips_server::qa_channel::QaHost for Host {
             // a window that exists but finds no page open is asleep: its page's stream dropped while it was suspended, and only a
             // resume lets the page reconnect (build leaves an existing window as it is)
             wake(&app);
-            build(&app, "", false);
+            build(&app);
             OPENING.store(false, Ordering::SeqCst);
         });
     }
@@ -185,11 +166,6 @@ pub fn is_qa_url(url: &Url) -> bool {
     url.path() == "/" && url.query_pairs().any(|(k, _)| k == "qa")
 }
 
-/// What `open_qa_window`'s query may be: empty, or the page's own params after `?qa`: `&key=value` pairs of URL characters.
-pub fn query_ok(query: &str) -> bool {
-    (query.is_empty() || query.starts_with('&')) && query.chars().all(|c| c.is_ascii_alphanumeric() || "&=-_./%,".contains(c))
-}
-
 /// The frame at `rect` of Widget QA's window as a PNG. Its window and debug mode only.
 #[tauri::command]
 pub async fn qa_capture(app: AppHandle, window: WebviewWindow, rect: Rect) -> Result<Capture, String> {
@@ -211,16 +187,6 @@ pub async fn qa_capture(app: AppHandle, window: WebviewWindow, rect: Rect) -> Re
     }
     touch();
     capture(&window, rect).await
-}
-
-/// Opens or focuses Widget QA's window (`query`: the page's own params, `&w=Clock`); false where it has none, and the studio opens a
-/// tab. Debug mode only, as the page. Async: a sync command runs on the main thread, and building a window there deadlocks on
-/// Windows (the window stays at about:blank and the call never returns).
-#[tauri::command]
-pub async fn open_qa_window(app: AppHandle, query: Option<String>) -> bool {
-    let query = query.unwrap_or_default();
-    // the page's own params only: `&key=value` pairs, nothing that leaves `?qa` (`?qax` is another page)
-    app.state::<AppState>().debug() && query_ok(&query) && show(&app, &query)
 }
 
 #[cfg(not(windows))]
@@ -378,7 +344,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_qa_page_is_the_qa_pages_url_and_its_query_is_its_own_params() {
+    fn only_the_qa_page_is_the_qa_pages_url() {
         let url = |s: &str| Url::parse(s).unwrap();
         assert!(is_qa_url(&url("http://127.0.0.1:3922/?qa")));
         assert!(is_qa_url(&url("http://127.0.0.1:3922/?qa&w=Clock&role=window")));
@@ -387,8 +353,5 @@ mod tests {
         {
             assert!(!is_qa_url(&url(other)), "{other}");
         }
-        assert!(query_ok("") && query_ok("&w=Clock&panel=1920x550/12x12,2"));
-        assert!(!query_ok("x"), "?qax is another page");
-        assert!(!query_ok("&a=<b>") && !query_ok("&a=b c") && !query_ok("#x"));
     }
 }

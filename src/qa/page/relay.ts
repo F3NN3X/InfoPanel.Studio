@@ -20,7 +20,7 @@ export interface RelayPage {
    * them as its end): `qa_findings` tells its progress and counts.
    */
   startCheckAll(): Omit<CheckAllState, "summary"> & { started: boolean };
-  /** The findings of what is shown (with `looks`, the four looks reads of the frames as drawn now), the Copy for Claude text, the state they are of, and Check all's progress and counts. */
+  /** The findings of what is shown (with `looks`, the four looks reads of the frames as drawn now), the Copy for agent text, the state they are of, and Check all's progress and counts. */
   findings(opts?: { looks?: boolean }): { state: unknown; findings: readonly Finding[]; text: string; all: CheckAllState };
   /** The repro command for what is shown and each frame with its px. */
   shot(): { command: string | undefined; frames: readonly { key: string; label: string; px: string }[] };
@@ -67,7 +67,7 @@ export function runInScope(run: CheckAllRunIn, scope: string): CheckAllRunIn {
   return run.state !== "starting" && run.state !== "idle" && run.scope !== scope ? { state: "idle", total: 0, scope } : run;
 }
 
-/** Check all as Claude reads it: its run, whether it is under way, how far, and the counts of everything the page holds. */
+/** Check all as the agent reads it: its run, whether it is under way, how far, and the counts of everything the page holds. */
 export interface CheckAllState {
   state: CheckAllRun;
   running: boolean;

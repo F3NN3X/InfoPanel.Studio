@@ -18,7 +18,7 @@ function Tool({ id, icon, title, onClick, children }: { id: string; icon: ReactN
 }
 
 /**
- * The toolbar 8 px under the selected frame: its actions are the page's own (a note, another note, Pick, Send to Claude, Compare, the frame on Free,
+ * The toolbar 8 px under the selected frame: its actions are the page's own (a note, another note, Pick, Send to agent, Compare, the frame on Free,
  * Mark fixed), drawn at the frame. It keeps its size when the canvas is zoomed (`--qa-zoom`, set by the zoomed row).
  */
 export function FrameToolbar({ actions, className }: { actions: FrameActions; className?: string }) {
@@ -43,8 +43,8 @@ export function FrameToolbar({ actions, className }: { actions: FrameActions; cl
         Pick
         <Kbd>p</Kbd>
       </Tool>
-      <Tool id="send" icon={<Send />} title="Send what this page shows to Claude (Shift+C)" onClick={actions.onSend}>
-        Send to Claude
+      <Tool id="send" icon={<Send />} title="Send what this page shows to the agent (Shift+C)" onClick={actions.onSend}>
+        Send to agent
       </Tool>
       {actions.onCompare && (
         <Tool id="compare" icon={<Columns2 />} title="This frame under other Looks, side by side" onClick={actions.onCompare}>

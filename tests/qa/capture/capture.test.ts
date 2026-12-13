@@ -8,7 +8,7 @@ import { ANSWER_MARGIN_MS, captureBudget, CAPTURE_MIN_MS, deadlineOf, SHOT_DEFAU
 import { boxSelector, lazy, qaShot, SHOT_ENDPOINT, shotHandler, shotProblem, type Shot as DevShot } from "@/qa/capture/shot-dev";
 import { dispatch, type RelayPage } from "@/qa/page/relay";
 
-// captureFrame's pieces (4.5) and what Claude's tools get from them (4.6): qa_shot's frames and images, a proposal's proof, a note's
+// captureFrame's pieces (4.5) and what the agent's tools get from them (4.6): qa_shot's frames and images, a proposal's proof, a note's
 // markup. The native and Playwright captures themselves run in the app's window and under `npm run dev`; here, what is around them.
 
 const frame = (key: string, cols: number, rows: number): Frame => ({ key, widget: key.split("@")[0], canvas: "sizes", span: { cols, rows }, px: { w: 100, h: 40 }, cell: { w: 50, h: 40 }, panel: {} as Frame["panel"], below: false });
@@ -16,7 +16,7 @@ const captured = (bytes: number): Capture => ({ ok: true, png: new Uint8Array(by
 
 describe("the address a copy takes its picture at", () => {
   it("drops the rail screen and Compare's columns, so the copy opens on the canvas with its frames shown", () => {
-    expect(captureSearch("?qa&w=NowPlaying&canvas=screen&sel=NowPlaying%402x1&view=claude")).toBe("?qa&w=NowPlaying&canvas=screen&sel=NowPlaying%402x1");
+    expect(captureSearch("?qa&w=NowPlaying&canvas=screen&sel=NowPlaying%402x1&view=agent")).toBe("?qa&w=NowPlaying&canvas=screen&sel=NowPlaying%402x1");
     expect(captureSearch("?qa&w=Fans&view=compare&cmp=look&cols=classic,deck&look=deck")).toBe("?qa&w=Fans&look=deck");
     expect(captureSearch("?qa&view=notes")).toBe("?qa");
     expect(captureSearch("?qa&w=Clock&data=stress")).toBe("?qa&w=Clock&data=stress");

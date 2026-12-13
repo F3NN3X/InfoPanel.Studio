@@ -7,8 +7,8 @@ import type { Proposal } from "./channel";
 export type NoteState = "open" | "fixed" | "accepted";
 /** Where a note is written: on a frame (a span or a view), on the widget as a whole, or on an app surface. */
 export type NoteScope = "frame" | "widget" | "surface";
-/** The Status filter: Claude says fixed is every note that holds a proposal. */
-export type StatusFilter = NoteState | "claude";
+/** The Status filter: Agent says fixed is every note that holds a proposal. */
+export type StatusFilter = NoteState | "agent";
 
 export interface NoteItem {
   widget: string;
@@ -23,7 +23,7 @@ export interface NoteItem {
   text: string;
   at?: string;
   note: Note;
-  /** The proposal Claude has on this note. */
+  /** The proposal the agent has on this note. */
   proposal?: Proposal;
 }
 
@@ -53,12 +53,12 @@ export function noteItems(file: Readonly<NotesFile>, proposals: readonly Proposa
   );
 }
 
-const hasStatus = (i: NoteItem, status: StatusFilter): boolean => (status === "claude" ? !!i.proposal : i.state === status);
+const hasStatus = (i: NoteItem, status: StatusFilter): boolean => (status === "agent" ? !!i.proposal : i.state === status);
 
 /** How many each Status row counts. */
 export function statusCounts(items: readonly NoteItem[]): Record<StatusFilter, number> {
   const n = (s: StatusFilter) => items.filter((i) => hasStatus(i, s)).length;
-  return { open: n("open"), fixed: n("fixed"), accepted: n("accepted"), claude: n("claude") };
+  return { open: n("open"), fixed: n("fixed"), accepted: n("accepted"), agent: n("agent") };
 }
 
 /** The items under the filter; scope and widget are each unset for all. */

@@ -12,7 +12,7 @@ import { hrefOf, parseLevers } from "./url-state";
  */
 
 const ASKED = parseQaUrl(window.location.search);
-/** Embed mode (`embed=1`): a Compare column's iframe, which draws one frame on the stage ground and does nothing else (no Claude channel, notes writes, watch, keys, defaults or history). */
+/** Embed mode (`embed=1`): a Compare column's iframe, which draws one frame on the stage ground and does nothing else (no the agent channel, notes writes, watch, keys, defaults or history). */
 export const EMBED = new URLSearchParams(window.location.search).get("embed") === "1";
 /** The page's starting state: the address, with the Settings' defaults where it does not say (it is then written to the address, so Back and a reload keep it). An embed takes the address as it is. */
 export const START = EMBED ? ASKED : applyDefaults(ASKED, window.location.search, settingsStore.get());

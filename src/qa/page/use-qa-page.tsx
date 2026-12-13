@@ -18,7 +18,7 @@ import { adoptionOptions } from "@/qa/look/adoption";
 import { registerQaPacks, useQaTheme } from "@/qa/look/theme";
 import { patchOf } from "./api";
 import { settleProposal, type Proposal } from "./channel";
-import { claudeAllText, claudeText, copyText, frameList, reproCommand, type ClaudeContext, type ReproState } from "./claude";
+import { agentAllText, agentText, copyText, frameList, reproCommand, type AgentContext, type ReproState } from "./agent";
 import { cardsOf } from "./cards";
 import { SCENE_TAB, useDesign, type SceneStart } from "./design/host";
 import type { FindingGroup } from "./design/fixtures";
@@ -51,14 +51,14 @@ import { subjectOf, framesFor, sizeRuleOf } from "./subject";
 import { useListCounts } from "./list-order";
 import { BUILD, usePageChecks } from "./use-checks";
 import { adoptionOf, frameBox, framesOf, isDrawn, roundTripOf, viewsOf } from "./tools";
-import { useClaudeChannel } from "./use-claude";
+import { useAgentChannel } from "./use-agent";
 import { applyPatch, hrefOf, leverQuery, navigationOf, parseView, type QaView } from "./url-state";
 import { useUserScreens } from "./user-screens";
 import { useQaNotes, noteIn } from "./use-qa-notes";
 import { CATEGORIES, EMBED, LEVERS, READY_MS, RELAY_MS, RELAY_READY_MS, START, pageNames, readLooksOf, waitFor } from "./qa-env";
 import { parseCompare, type CompareState } from "./compare-model";
 
-/** The page's state and logic: URL, plan, frames, checks, notes, the Claude channel, tweaks, watch, pick and `window.__qa2`; `QaLayout` only draws it. */
+/** The page's state and logic: URL, plan, frames, checks, notes, the agent channel, tweaks, watch, pick and `window.__qa2`; `QaLayout` only draws it. */
 export function useQaPage() {
   const [url, setUrl] = useState(START);
   const urlNow = useRef(url);
@@ -228,7 +228,7 @@ export function useQaPage() {
     return withAccepted([...done.flatMap((c) => c.findings), ...new Map([...scopeNotes(notesFile, drawn), ...notes].map((n) => [n.id, n])).values()], notesFile);
   };
   // waits for the Panel and the Look (a page still loading would read clean); then the page as it is by then
-  // Check all's run as Claude reads it: set before the wait for the Panel and the Look, so a run that has not started its job yet reads as
+  // Check all's run as the agent reads it: set before the wait for the Panel and the Look, so a run that has not started its job yet reads as
   // starting, never as a clean finish; done only once every frame has a result, cancelled when the job was (`c`, or the scope changed)
   // and the scope it checked: a later change of Panel, Look, data, spans or widget list reads it as idle (`runInScope`)
   const allRun = useRef<CheckAllRunIn>({ state: "idle", total: 0, scope: "" });
@@ -301,13 +301,13 @@ export function useQaPage() {
   };
   const toggleCheckAll = () => (checks.job ? checks.cancel() : void checkAll().catch(() => undefined));
   const layoutName = SCREEN_LAYOUTS.find((l) => l.id === layout)?.name ?? layout;
-  const claudeContext = (): ClaudeContext => ({ scope: url.canvas === "screen" ? `${layoutName} page ${plan?.screen?.page ?? url.page}` : (mod?.id ?? ""), canvas: url.canvas, panel: panel ?? DEFAULT_PANEL, look: url.look, data: url.data, frames, findings, href: window.location.href, files: url.canvas === "screen" || !mod ? undefined : WIDGET_FILES[mod.id] });
+  const agentContext = (): AgentContext => ({ scope: url.canvas === "screen" ? `${layoutName} page ${plan?.screen?.page ?? url.page}` : (mod?.id ?? ""), canvas: url.canvas, panel: panel ?? DEFAULT_PANEL, look: url.look, data: url.data, frames, findings, href: window.location.href, files: url.canvas === "screen" || !mod ? undefined : WIDGET_FILES[mod.id] });
   const reproState = (): ReproState => ({ canvas: url.canvas, widget: mod?.id ?? "", layout, page: plan?.screen?.page ?? url.page, panel: panel ?? DEFAULT_PANEL, look: url.look, variant: url.variant, data: url.data, spans: url.spans, classic: url.classic, free: url.canvas === "free" ? free : undefined });
-  const copy = () => copyText(claudeText(claudeContext()));
+  const copy = () => copyText(agentText(agentContext()));
   const heldNow = held();
   const copyAll = () =>
     copyText(
-      claudeAllText({
+      agentAllText({
         panel: panel ?? DEFAULT_PANEL,
         look: url.look,
         data: url.data,
@@ -319,7 +319,7 @@ export function useQaPage() {
       }),
     );
   const [sending, setSending] = useState(false);
-  // what the Compare screen adds to what Send to Claude carries: its context and its differences table (set by the screen while it is open)
+  // what the Compare screen adds to what Send to agent carries: its context and its differences table (set by the screen while it is open)
   const compareExtra = useRef("");
 
   // a note's anchor: the picked element when it is in the frame the note is written from, else the note's own (4.1)
@@ -407,8 +407,8 @@ export function useQaPage() {
     const target = targets.frame ?? targets.widget;
     if (target && notesStore.kind() !== "loading") setComposing({ target });
   };
-  // Send to Claude's "Keep it as a note": the message as a note of its own on the selected frame (else the widget), after any it holds,
-  // so the send names a note Claude can propose fixed. Read-only notes, or nothing selected: none to keep.
+  // Send to agent's "Keep it as a note": the message as a note of its own on the selected frame (else the widget), after any it holds,
+  // so the send names a note the agent can propose fixed. Read-only notes, or nothing selected: none to keep.
   const keepTarget = readOnly || notesStore.kind() === "loading" ? undefined : (targets.frame ?? targets.widget);
   const keepAsNote = async (text: string): Promise<{ widget: string; key: string } | undefined> => {
     const target = keepTarget;
@@ -427,8 +427,8 @@ export function useQaPage() {
 
   // the keys and `__qa2` read the page as it is now, not as it was when they were installed
   const allScope = checkScope(scopeKey, url.classic ? "classic" : url.spans, listed.map((m) => m.id));
-  const now = useRef({ url, panel, catalog, listed, mod, frames, plan, notes, selected, checks, adoption, set, held, checkAll, toggleCheckAll, noteKey, claudeContext, reproState, allScope, screens, notesFile, pageView });
-  now.current = { url, panel, catalog, listed, mod, frames, plan, notes, selected, checks, adoption, set, held, checkAll, toggleCheckAll, noteKey, claudeContext, reproState, allScope, screens, notesFile, pageView };
+  const now = useRef({ url, panel, catalog, listed, mod, frames, plan, notes, selected, checks, adoption, set, held, checkAll, toggleCheckAll, noteKey, agentContext, reproState, allScope, screens, notesFile, pageView });
+  now.current = { url, panel, catalog, listed, mod, frames, plan, notes, selected, checks, adoption, set, held, checkAll, toggleCheckAll, noteKey, agentContext, reproState, allScope, screens, notesFile, pageView };
   // j/k and the top bar's ‹ ›: the listed widget before or after this one
   const stepWidget = (by: 1 | -1) => {
     const n = now.current;
@@ -492,7 +492,7 @@ export function useQaPage() {
 
   sceneStart.current = () => ({ selected: () => now.current.selected, notesLoading: () => notesStore.kind() === "loading", noteKey: () => now.current.noteKey(), setTool, setPicked, tweaks: tweaksNow.current });
 
-  // Claude's commands run on the page as it is when each one comes (`now`), through its own state, store and engine
+  // The agent's commands run on the page as it is when each one comes (`now`), through its own state, store and engine
   const stateNow = () => {
     const n = now.current;
     return { ...n.url, w: n.mod?.id ?? n.url.w, panel: formatPanel(n.panel ?? DEFAULT_PANEL) };
@@ -527,7 +527,7 @@ export function useQaPage() {
     const done = state === "done" ? total : (job?.done ?? 0);
     return { state, running: state === "starting" || state === "running", done, total, summary: summarize(now.current.held()) };
   };
-  // a picture this page takes itself (the native path: the QA window) is of its canvas: a rail screen (Claude, Notes…) keeps the frames
+  // a picture this page takes itself (the native path: the QA window) is of its canvas: a rail screen (Agent, Notes…) keeps the frames
   // mounted but invisible, so a capture there would take that screen at the frame's place. The canvas is shown first, and stays. A tab
   // whose picture is taken elsewhere (the window, the dev server's copy) keeps its screen: that copy opens on the canvas (captureSearch).
   const showCanvas = async () => {
@@ -563,7 +563,7 @@ export function useQaPage() {
       const { summary: _, ...progress } = checkAllNow();
       return { started: !running, ...progress };
     },
-    findings: (opts) => ({ state: stateNow(), findings: [...shownNow(), ...(opts?.looks ? looksNow() : [])].map(plainFinding), text: claudeText(now.current.claudeContext()), all: checkAllNow() }),
+    findings: (opts) => ({ state: stateNow(), findings: [...shownNow(), ...(opts?.looks ? looksNow() : [])].map(plainFinding), text: agentText(now.current.agentContext()), all: checkAllNow() }),
     shot: () => ({ command: reproCommand(now.current.reproState()), frames: frameList(now.current.frames) }),
     frames: () => now.current.frames.filter(isDrawn),
     reloaded: () => watchNow.current.reloadedNow.current,
@@ -598,7 +598,7 @@ export function useQaPage() {
       drawn.undo();
     }
   };
-  const claude = useClaudeChannel(relayPage, !EMBED);
+  const agent = useAgentChannel(relayPage, !EMBED);
   // a proposal is on the note it names, as the note was then: a note rewritten since makes it stale (the server refuses its confirm too)
   // the notes the server proposes on and marks: the app's, or the dev page's repo file that `npm run dev:server` gives it
   const sharesNotes = notesKind === "app" || notesKind === "dev";
@@ -610,18 +610,18 @@ export function useQaPage() {
     return sharesNotes && !same;
   };
   const proposalOf = (f: Finding) => {
-    const proposal = claude.proposals.find((p) => p.noteKey.widget === f.widget && p.noteKey.span === (f.evidence ?? "*"));
+    const proposal = agent.proposals.find((p) => p.noteKey.widget === f.widget && p.noteKey.span === (f.evidence ?? "*"));
     return proposal && { proposal, stale: staleOf(proposal) };
   };
   // the server marks the note in its store: the app's, or under dev the repo's when it was started for the dev page (`npm run dev:server`;
-  // a server that was not has no such note, so Claude's qa_resolve is refused there and no proposal comes)
+  // a server that was not has no such note, so the agent's qa_resolve is refused there and no proposal comes)
   const settle = async (p: Proposal, action: "confirm" | "reject") => {
     const { widget, span } = p.noteKey;
     try {
       const settled = await settleProposal(p.id, action);
       if (settled.notes) notesStore.adopt(settled.notes);
-      claude.setProposals(settled.proposals);
-      setNotice(action === "confirm" ? `Marked ${widget} ${span} fixed, as Claude proposed.` : `Kept ${widget} ${span} open.`);
+      agent.setProposals(settled.proposals);
+      setNotice(action === "confirm" ? `Marked ${widget} ${span} fixed, as the agent proposed.` : `Kept ${widget} ${span} open.`);
     } catch (e) {
       setNotice(`Not done: ${(e as Error).message}`);
     }
@@ -772,7 +772,7 @@ export function useQaPage() {
   // Settings' display choices: which looks reads the Looks chip lists, and the live strip
   const prefs = useSyncExternalStore(settingsStore.subscribe, settingsStore.get);
   const shownLooks = useMemo(() => looks.filter((f) => prefs.reads[f.kind as LookKind] !== false), [looks, prefs.reads]);
-  return { cmp, setCmp, compareExtra, prefs, tab, setTab, focus, setFocus, looks: shownLooks, toggleNote, staleOf, tools, stepWidget, pageView, setPageView, catalog, claude, chrome, worn, panel, screens, set, url, checks, ready, query, setQuery, listed, toggleCheckAll, heldNow, copy, copyAll, design, setSending, notesKind, exportNotes, importNotes, watch, settle, mod, sending, claudeContext, reproState, findings, notesFile, sections, search, perWidget, belowKeys, countsFor, sort, setSort, context, layout, layoutName, plan, view: stage, asks, free, frames, sizesHeader, selected, labels, real, designed, acceptCause, reopenCause, readOnly, loadingNotes, composing, setComposing, composer, noteIn, cardTarget, openNotes, fixedNotes, proposalOf, sharesNotes, targets, another, notesProblem, notice, selectedFrame, live, picking, setPicking, pickedLive, tweaks, saveTweak, recheck, capturing, setPicked, revisionOf, commit, keep };
+  return { cmp, setCmp, compareExtra, prefs, tab, setTab, focus, setFocus, looks: shownLooks, toggleNote, staleOf, tools, stepWidget, pageView, setPageView, catalog, agent, chrome, worn, panel, screens, set, url, checks, ready, query, setQuery, listed, toggleCheckAll, heldNow, copy, copyAll, design, setSending, notesKind, exportNotes, importNotes, watch, settle, mod, sending, agentContext, reproState, findings, notesFile, sections, search, perWidget, belowKeys, countsFor, sort, setSort, context, layout, layoutName, plan, view: stage, asks, free, frames, sizesHeader, selected, labels, real, designed, acceptCause, reopenCause, readOnly, loadingNotes, composing, setComposing, composer, noteIn, cardTarget, openNotes, fixedNotes, proposalOf, sharesNotes, targets, another, notesProblem, notice, selectedFrame, live, picking, setPicking, pickedLive, tweaks, saveTweak, recheck, capturing, setPicked, revisionOf, commit, keep };
 }
 
 /** What the page controller gives its layout. */

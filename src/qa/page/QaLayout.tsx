@@ -1,17 +1,16 @@
 import { useState } from "react";
-import { openQa } from "@/lib/desktop";
 import { isQaWindow, windowCapture } from "@/qa/capture/host";
 import { CANVAS_NAME } from "./ContextBar";
 import { ConfigureButton, ConfigurePopover } from "./Configure";
 import { DEFAULT_PANEL, formatPanel, planFree, SURFACES_ID } from "@/qa/engine";
-import { ClaudeScreen } from "./ClaudeScreen";
+import { AgentScreen } from "./AgentScreen";
 import { CompareScreen } from "./CompareScreen";
 import { NotesScreen } from "./NotesScreen";
 import { RunsScreen } from "./RunsScreen";
 import { SettingsScreen } from "./SettingsScreen";
 import { QaScreen, qaLookIds, wornBackground } from "@/qa/look/theme";
-import { contextText, reproCommand } from "./claude";
-import { LiveStrip, PictureHint, SendToClaude } from "./ClaudeChannel";
+import { contextText, copyText, reproCommand } from "./agent";
+import { LiveStrip, PictureHint, SendToAgent } from "./AgentChannel";
 import { ContextBar } from "./ContextBar";
 import { countsText, listStatus, rowDot, tallyOf } from "./filters";
 import { Footer } from "./Footer";
@@ -38,14 +37,14 @@ const VIEW_TITLE: Readonly<Record<QaView, { name: string; about: string } | unde
   runs: { name: "Runs", about: "Check all results, kept per run" },
   compare: { name: "Compare", about: "One frame, side by side" },
   notes: { name: "Notes", about: "Every note on every widget" },
-  claude: { name: "Claude", about: "Connection, sends and proposals" },
+  agent: { name: "Agent", about: "Connection, sends and proposals" },
   settings: { name: "Settings", about: "Defaults and checks, for this browser" },
 };
 
 /** The page's regions, drawn from `useQaPage`'s state. */
 export function QaLayout(q: QaPage) {
   const [configuring, setConfiguring] = useState(false);
-  const { stepWidget, pageView, setPageView, catalog, claude, chrome, worn, panel, screens, set, url, checks, ready, query, setQuery, listed, toggleCheckAll, heldNow, copy, copyAll, design, setSending, notesKind, exportNotes, importNotes, watch, settle, mod, sending, claudeContext, reproState, findings, notesFile, sections, search, perWidget, belowKeys, countsFor, sort, setSort, context, layout, layoutName, plan, view, asks, free, frames, sizesHeader, selected, labels, picking, setPicking, pickedLive, setPicked, capturing, revisionOf, setTab, tools } = q;
+  const { stepWidget, pageView, setPageView, catalog, agent, chrome, worn, panel, screens, set, url, checks, ready, query, setQuery, listed, toggleCheckAll, heldNow, copy, copyAll, design, setSending, notesKind, exportNotes, importNotes, watch, settle, mod, sending, agentContext, reproState, findings, notesFile, sections, search, perWidget, belowKeys, countsFor, sort, setSort, context, layout, layoutName, plan, view, asks, free, frames, sizesHeader, selected, labels, picking, setPicking, pickedLive, setPicked, capturing, revisionOf, setTab, tools } = q;
   const status = (id: string) => listStatus(perWidget.get(id), notesFile[id], belowKeys.get(id));
   const at = listed.findIndex((m) => m.id === mod?.id);
   const here = mod && { title: mod.title, status: rowDot(status(mod.id), countsFor(mod.id)), tip: countsText(countsFor(mod.id)), at: at + 1, of: listed.length };
@@ -54,16 +53,16 @@ export function QaLayout(q: QaPage) {
   const crumb = [url.canvas === "screen" ? layoutName : url.canvas === "surfaces" ? "App surfaces" : (mod?.id ?? ""), CANVAS_NAME[url.canvas], (labels.get(selected) ?? "").replace("x", "×")].filter(Boolean);
   return (
     <QaScreen theme={worn} fx="" script>
-      <div data-qa2="" data-qa2-relay={claude.status === "on" ? (claude.live ? "open" : "closed") : claude.status} className="relative grid h-screen grid-rows-[auto_minmax(0,1fr)_auto] bg-ui-app font-ui text-ui-1" style={chrome}>
+      <div data-qa2="" data-qa2-relay={agent.status === "on" ? (agent.live ? "open" : "closed") : agent.status} className="relative grid h-screen grid-rows-[auto_minmax(0,1fr)_auto] bg-ui-app font-ui text-ui-1" style={chrome}>
         <div>
           <ContextBar widget={switcher} onStep={stepWidget} canvas={url.canvas} onCanvas={(canvas) => set({ canvas })} panel={panel ?? DEFAULT_PANEL} screens={screens} onPanel={(p) => set({ panel: p })} look={url.look} variant={url.variant} looks={qaLookIds()} variants={worn.variants} noLook={url.canvas === "screen" ? "Own" : "None"} onLook={(look, variant) => set({ look, variant })} data={url.data} onData={(data) => set({ data })} lookMissing={worn.missing ? url.look : ""} job={checks.job} ready={ready} listed={query.trim() ? listed.length : undefined} onCheckAll={toggleCheckAll} total={heldNow.length} onCopy={copy} onCopyAll={copyAll} copyOpen={design.copyOpen} onSend={() => setSending(true)} menu={pageView === "notes" ? undefined : <NotesMenu kind={notesKind} onExport={exportNotes} onImport={notesKind === "app" ? (f) => void importNotes(f) : undefined} />} title={VIEW_TITLE[pageView]} />
-          {q.prefs.strip && <LiveStrip reloaded={watch.reloaded} activity={claude.activity} lastCall={claude.lastCall} proposals={claude.proposals} onProposal={(p) => (setTab("claude"), setPageView("widgets"), set(noteRowPatch({ widget: p.noteKey.widget, key: p.noteKey.span }, url.canvas)))} onReject={(p) => void settle(p, "reject")} />}
-          <PictureHint activity={claude.activity} inWindow={isQaWindow()} windowTakes={windowCapture()}onOpen={() => void openQa({ w: mod?.id, look: url.look })} />
+          {q.prefs.strip && <LiveStrip reloaded={watch.reloaded} activity={agent.activity} lastCall={agent.lastCall} proposals={agent.proposals} onProposal={(p) => (setTab("agent"), setPageView("widgets"), set(noteRowPatch({ widget: p.noteKey.widget, key: p.noteKey.span }, url.canvas)))} onReject={(p) => void settle(p, "reject")} />}
+          <PictureHint activity={agent.activity} inWindow={isQaWindow()} windowTakes={windowCapture()} repro={reproCommand(reproState())} onCopy={(command) => void copyText(command)} />
         </div>
-        {sending && <SendToClaude context={contextText(claudeContext(), reproCommand(reproState())) + (pageView === "compare" && q.compareExtra.current ? `\n\n${q.compareExtra.current}` : "")} notes={refsWithExtras(findings, notesFile)} channel={claude.status} keep={q.keep || undefined} onClose={() => setSending(false)} />}
+        {sending && <SendToAgent context={contextText(agentContext(), reproCommand(reproState())) + (pageView === "compare" && q.compareExtra.current ? `\n\n${q.compareExtra.current}` : "")} notes={refsWithExtras(findings, notesFile)} channel={agent.status} keep={q.keep || undefined} onClose={() => setSending(false)} />}
         <div className="relative flex min-h-0 gap-2 p-2">
-          <Rail view={pageView} onView={setPageView} counts={{ notes: q.openNotes.length, claude: claude.proposals.length + (q.designed?.claudeCount ?? 0) }} />
-          {/* a rail screen leaves the canvases drawn but unseen (the checks and Claude's commands still measure them) */}
+          <Rail view={pageView} onView={setPageView} counts={{ notes: q.openNotes.length, agent: agent.proposals.length + (q.designed?.agentCount ?? 0) }} />
+          {/* a rail screen leaves the canvases drawn but unseen (the checks and the agent's commands still measure them) */}
           <div data-qa2-widgets-view={pageView === "widgets" ? "shown" : "hidden"} aria-hidden={pageView !== "widgets" || undefined} inert={pageView !== "widgets"} className={pageView === "widgets" ? "contents" : "pointer-events-none invisible absolute inset-y-2 left-16 right-2 flex gap-2"}>
           <WidgetList sections={sections} query={query} onQuery={setQuery} search={search} current={url.canvas === "screen" ? "" : (mod?.id ?? "")} status={status} counts={countsFor} sort={sort} onSort={setSort} onPick={(w) => set({ w, ...(url.canvas === "screen" && w !== SURFACES_ID ? { canvas: "sizes" as const } : {}) })} />
           <Stage canvas={url.canvas} tally={tallyOf(catalog.map((m) => m.id), status, countsFor)} context={context} header={url.canvas === "sizes" ? <SizesHeader header={sizesHeader} /> : undefined} crumb={crumb} tools={tools} bare={wornBackground(worn)} configure={panel ? <ConfigureButton open={configuring} onToggle={() => setConfiguring((o) => !o)} /> : undefined} popover={panel && configuring ? <ConfigurePopover key={`${mod?.id}|${formatPanel(panel)}|${url.canvas}`} {...q} onClose={() => setConfiguring(false)} /> : undefined} screen={url.canvas === "screen" ? { layout, onLayout: (l) => set({ layout: l, page: 1 }), page: plan?.screen?.page ?? url.page, pages: pageNames(plan), onPage: (page) => set({ page }) } : undefined}>
@@ -83,7 +82,7 @@ export function QaLayout(q: QaPage) {
           {pageView === "runs" && <RunsScreen {...q} />}
           {pageView === "compare" && <CompareScreen {...q} />}
           {pageView === "notes" && <NotesScreen {...q} />}
-          {pageView === "claude" && <ClaudeScreen {...q} />}
+          {pageView === "agent" && <AgentScreen {...q} />}
           {pageView === "settings" && <SettingsScreen {...q} />}
         </div>
         {

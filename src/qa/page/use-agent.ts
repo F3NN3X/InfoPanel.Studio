@@ -4,9 +4,9 @@ import { withActivity } from "./activity";
 import { answerCommand, backoff, openChannel, probeChannel, type Activity, type ChannelEvent, type Command, type Proposal } from "./channel";
 import { dispatch, type RelayPage } from "./relay";
 
-/** The Claude channel as the page sees it. */
-export interface ClaudeChannel {
-  /** checking: asking the app's server; on: it answers for Claude; off: it does not (no app, debug mode off), so Copy only. */
+/** The agent channel as the page sees it. */
+export interface AgentChannel {
+  /** checking: asking the app's server; on: it answers for the agent; off: it does not (no app, debug mode off), so Copy only. */
   status: "checking" | "on" | "off";
   /** The event stream is open. */
   live: boolean;
@@ -20,7 +20,7 @@ export interface ClaudeChannel {
 /**
  * Runs commands one at a time, in the order they came: two calls never move the page under each other. Each is answered (its result, or
  * why not) before the next starts; then its `after` (a reload) runs. One whose deadline passed while it waited is not run: the server has
- * told Claude it failed, so the page does not move for it.
+ * told the agent it failed, so the page does not move for it.
  */
 export function commandQueue(page: () => RelayPage, answer = answerCommand, now = Date.now): (command: Command) => Promise<void> {
   let queue: Promise<void> = Promise.resolve();
@@ -44,8 +44,8 @@ export function commandQueue(page: () => RelayPage, answer = answerCommand, now 
  * event stream open, runs each command on the page (`dispatch` on `page()`, the page as it is now) and answers it, and keeps the activity
  * and the proposals.
  */
-export function useClaudeChannel(page: () => RelayPage, enabled = true): ClaudeChannel {
-  const [status, setStatus] = useState<ClaudeChannel["status"]>(enabled ? "checking" : "off");
+export function useAgentChannel(page: () => RelayPage, enabled = true): AgentChannel {
+  const [status, setStatus] = useState<AgentChannel["status"]>(enabled ? "checking" : "off");
   const [live, setLive] = useState(false);
   const [activity, setActivity] = useState<readonly Activity[]>([]);
   const [lastCall, setLastCall] = useState<number | null>(null);
@@ -53,7 +53,7 @@ export function useClaudeChannel(page: () => RelayPage, enabled = true): ClaudeC
   const pageNow = useRef(page);
   pageNow.current = page;
   useEffect(() => {
-    // an embedded page (a Compare column) never asks, so it is never the page that receives Claude's commands
+    // an embedded page (a Compare column) never asks, so it is never the page that receives the agent's commands
     if (!enabled) return;
     let tries = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;

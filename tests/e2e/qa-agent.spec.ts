@@ -5,9 +5,9 @@ import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
 import { expect, test as base } from "./fixtures";
 import { png } from "./qa-png";
 
-// Widget QA v2's Claude channel on a built page (`?qa`, src/qa/page/use-claude.ts): the app server's inbox, the page's relay and the
-// proposals (ips-server qa_channel.rs), driven here as a Claude Code session drives them, over MCP (`POST /mcp`, qa_mcp.rs). Each test
-// has its own scratch server and data folder (DASHBOARD_DATA_DIR), never the real folder or ~/.claude.
+// Widget QA v2's the agent channel on a built page (`?qa`, src/qa/page/use-agent.ts): the app server's inbox, the page's relay and the
+// proposals (ips-server qa_channel.rs), driven here as an agent session drives them, over MCP (`POST /mcp`, qa_mcp.rs). Each test
+// has its own scratch server and data folder (DASHBOARD_DATA_DIR), never the real folder or ~/.agent.
 
 const test = base.extend<{ qa: Scratch }>({
   // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this destructuring.
@@ -40,19 +40,19 @@ const open = async (page: Page, qa: Scratch, query: string) => {
   await expect(page.locator("[data-qa2-relay]")).toHaveAttribute("data-qa2-relay", "open");
 };
 
-test("Send to Claude: the message and the page's context land in the inbox, which qa_inbox reads and marks read", async ({ page, qa }) => {
+test("Send to agent: the message and the page's context land in the inbox, which qa_inbox reads and marks read", async ({ page, qa }) => {
   await open(page, qa, "w=Clock&spans=1x1,2x1");
   await page.keyboard.press("Shift+C");
-  const send = page.locator('[aria-label="Send to Claude"]');
+  const send = page.locator('[aria-label="Send to agent"]');
   await expect(send).toHaveAttribute("data-qa2-send", "on");
   const context = send.locator("[data-qa2-send-context]");
   await expect(context).toContainText("Widget QA · Clock · Sizes");
   await expect(context).toContainText("Repro: node tools/qa/report.mjs --module Clock --spans 1x1,2x1");
-  await send.getByRole("textbox", { name: "Message to Claude" }).fill("The seconds clip at 1x1.");
+  await send.getByRole("textbox", { name: "Message to agent" }).fill("The seconds clip at 1x1.");
   // a message alone here: the note it would keep is the next test's
   await send.locator("[data-qa2-send-keep]").uncheck();
   await send.locator("[data-qa2-send-go]").click();
-  await expect(send.locator("[data-qa2-send-said]")).toHaveText("Sent · Claude reads it with qa_inbox");
+  await expect(send.locator("[data-qa2-send-said]")).toHaveText("Sent · the agent reads it with qa_inbox");
   await expect(send.locator("[data-qa2-sent]")).toHaveAttribute("data-qa2-sent", "unread");
 
   const read = await mcp(qa, "qa_inbox");
@@ -60,11 +60,11 @@ test("Send to Claude: the message and the page's context land in the inbox, whic
   expect(read.content[0].text).toContain("The seconds clip at 1x1.");
   expect(read.content[0].text).toContain("Widget QA · Clock · Sizes");
   expect((await mcp(qa, "qa_inbox")).content[0].text).toBe("Nothing new from the owner.");
-  // the page shows it read, and the strip that Claude read it
+  // the page shows it read, and the strip that the agent read it
   await page.keyboard.press("Escape");
   await page.locator("[data-qa2-send-open]").click();
   await expect(send.locator("[data-qa2-sent]")).toHaveAttribute("data-qa2-sent", "read");
-  await expect(page.locator("[data-qa2-strip]")).toContainText("Claude read what you sent");
+  await expect(page.locator("[data-qa2-strip]")).toContainText("The agent read what you sent");
 });
 
 test("qa_inbox brings the notes a message is about with their anchor, markup and pictures: the text, and the before and reference images", async ({ page, qa }) => {
@@ -93,13 +93,13 @@ test("qa_inbox brings the notes a message is about with their anchor, markup and
   await expect(page.locator("[data-qa2-note-anchor]")).toContainText("CodingAgents › card.num");
 
   await page.keyboard.press("Shift+C");
-  const send = page.locator('[aria-label="Send to Claude"]');
-  await send.getByRole("textbox", { name: "Message to Claude" }).fill("Make the number bigger.");
+  const send = page.locator('[aria-label="Send to agent"]');
+  await send.getByRole("textbox", { name: "Message to agent" }).fill("Make the number bigger.");
   // the frame holds a note: the send goes with it, and keeps no second one
   await expect(send.locator("[data-qa2-send-held]")).toContainText("2x4");
   await expect(send.locator("[data-qa2-send-keep]")).toHaveCount(0);
   await send.locator("[data-qa2-send-go]").click();
-  await expect(send.locator("[data-qa2-send-said]")).toHaveText("Sent with the note on 2x4 · Claude reads it with qa_inbox");
+  await expect(send.locator("[data-qa2-send-said]")).toHaveText("Sent with the note on 2x4 · the agent reads it with qa_inbox");
 
   const read = await mcp(qa, "qa_inbox");
   expect(read.isError).toBe(false);
@@ -129,14 +129,14 @@ test("qa_open moves the page and the strip shows it; qa_check and qa_findings an
   expect(opened.structuredContent).toMatchObject({ w: "Clock", canvas: "sizes" });
   expect(await page.evaluate(() => window.__qa2!.state())).toMatchObject({ w: "Clock", canvas: "sizes" });
   const strip = page.locator("[data-qa2-strip]");
-  await expect(strip).toHaveAttribute("data-qa2-claude", "connected");
-  await expect(strip.locator('[data-qa2-activity="qa_open"]')).toHaveText("Claude opened Clock · Sizes");
+  await expect(strip).toHaveAttribute("data-qa2-agent", "connected");
+  await expect(strip.locator('[data-qa2-activity="qa_open"]')).toHaveText("Agent opened Clock · Sizes");
 
   const checked = await mcp(qa, "qa_check");
   expect(checked.isError).toBe(false);
   const summary = (checked.structuredContent as { summary: { total: number; byKind: Record<string, number> } }).summary;
   expect(summary.byKind).toHaveProperty("overflow");
-  await expect(strip.locator('[data-qa2-activity="qa_check"]')).toHaveText(/^Claude ran checks · \d+ issues?$/);
+  await expect(strip.locator('[data-qa2-activity="qa_check"]')).toHaveText(/^Agent ran checks · \d+ issues?$/);
 
   const found = await mcp(qa, "qa_findings");
   expect(found.isError).toBe(false);
@@ -173,26 +173,26 @@ test("qa_resolve shows a proposal on the note's card, and Confirm marks the note
   expect(proof.frames).toEqual([{ frameKey: "Clock@2x1", none: expect.stringContaining("no image here") }]);
   expect(proof.diff.summary).toContain("no new findings");
   expect(proposed.content[0].text).toContain("Proof: 0 of 1 after images");
-  // a proposal writes no note: Claude proposes; the owner confirms in the page
+  // a proposal writes no note: The agent proposes; the owner confirms in the page
   expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({ Clock: { "2x1": "The seconds clip." } });
-  await expect(card.locator("[data-qa2-proposal]")).toContainText("Claude says fixed: Seconds hide below 3x1 now.");
+  await expect(card.locator("[data-qa2-proposal]")).toContainText("Agent says fixed: Seconds hide below 3x1 now.");
   await card.locator('[data-qa2-proposal-action="confirm"]').click();
   await expect(card.locator('[data-qa2-note-action="reopen"]')).toBeVisible();
   await expect(card.locator("[data-qa2-proposal]")).toHaveCount(0);
   expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({ Clock: { "2x1": { text: "The seconds clip.", status: "fixed" } } });
 });
 
-test("Send keeps the message as a note on the selected frame: a client that reads only the JSON gets it, and Claude can propose it fixed", async ({ page, qa }) => {
+test("Send keeps the message as a note on the selected frame: a client that reads only the JSON gets it, and the agent can propose it fixed", async ({ page, qa }) => {
   await open(page, qa, "w=Clock&spans=2x1&sel=Clock@2x1");
   await page.keyboard.press("Shift+C");
-  const send = page.locator('[aria-label="Send to Claude"]');
+  const send = page.locator('[aria-label="Send to agent"]');
   await expect(send.locator("[data-qa2-send-keep]")).toBeChecked();
-  await send.getByRole("textbox", { name: "Message to Claude" }).fill("The seconds clip.");
+  await send.getByRole("textbox", { name: "Message to agent" }).fill("The seconds clip.");
   await send.locator("[data-qa2-send-go]").click();
   await expect(send.locator("[data-qa2-send-said]")).toContainText("kept as a note");
   expect(JSON.stringify(readNotes(qa).Clock["2x1"])).toContain("The seconds clip.");
 
-  // Claude Code shows structuredContent in place of the text: the message, the note it names and how to close it are there too
+  // Some clients show structuredContent in place of the text: the message, the note it names and how to close it are there too
   const read = await mcp(qa, "qa_inbox");
   const json = read.structuredContent as { text: string; items: { text: string; notes: { widget: string; key: string }[] }[] };
   expect(json.items[0].text).toContain("The seconds clip.");
@@ -203,7 +203,7 @@ test("Send keeps the message as a note on the selected frame: a client that read
   expect((await mcp(qa, "qa_resolve", { widget: "Clock", span: "2x1", noteId: "n", message: "Seconds hide below 3x1 now." })).isError).toBe(false);
   await page.keyboard.press("Escape");
   const card = noteCard(page, "The seconds clip.");
-  await expect(card.locator("[data-qa2-proposal]")).toContainText("Claude says fixed: Seconds hide below 3x1 now.");
+  await expect(card.locator("[data-qa2-proposal]")).toContainText("Agent says fixed: Seconds hide below 3x1 now.");
   await card.locator('[data-qa2-proposal-action="confirm"]').click();
   await expect(card.locator('[data-qa2-note-action="reopen"]')).toBeVisible();
   expect(JSON.stringify(readNotes(qa).Clock["2x1"])).toContain('"status":"fixed"');
@@ -222,7 +222,7 @@ test("qa_check scope all starts Check all and answers at once; qa_findings tells
   expect(Date.now() - started).toBeLessThan(5_000);
   expect(check.isError).toBe(false);
   expect(check.structuredContent).toMatchObject({ scope: "all", started: true });
-  await expect(page.locator('[data-qa2-activity="qa_check"]')).toHaveText("Claude started Check all");
+  await expect(page.locator('[data-qa2-activity="qa_check"]')).toHaveText("Agent started Check all");
   type All = { state: string; running: boolean; done: number; total: number; summary: { total: number } };
   const allNow = async () => ((await mcp(qa, "qa_findings")).structuredContent as { all: All }).all;
   // never a clean finish before it has run: starting or running until every frame has a result
@@ -245,9 +245,9 @@ test("a proposal off screen is listed in the strip and goes to its note; Reject 
   await expect(page.locator("[data-qa2-proposals]")).toHaveAttribute("data-qa2-proposals", "1");
   await go.click();
   expect(await page.evaluate(() => window.__qa2!.state())).toMatchObject({ w: "Weather", sel: "Weather@2x2" });
-  // a proposal click opens the Claude tab, where the proposal is, with its proof and Confirm and Reject
-  const proposal = page.locator("[data-qa2-claude-proposal] [data-qa2-proposal]");
-  await expect(proposal).toContainText("Claude says fixed: Rows wrap now.");
+  // a proposal click opens the agent tab, where the proposal is, with its proof and Confirm and Reject
+  const proposal = page.locator("[data-qa2-agent-proposal] [data-qa2-proposal]");
+  await expect(proposal).toContainText("Agent says fixed: Rows wrap now.");
   await proposal.locator('[data-qa2-proposal-action="reject"]').click();
   await expect(proposal).toHaveCount(0);
   await expect(page.locator("[data-qa2-proposals]")).toHaveCount(0);
@@ -279,7 +279,7 @@ test("a note rewritten after the proposal: Confirm is refused, and once the page
   expect(rewrite).toBe(200);
   const card = noteCard(page, "The seconds clip.");
   await card.locator('[data-qa2-proposal-action="confirm"]').click();
-  await expect(page.locator("[data-qa2-notice]")).toContainText("changed after Claude proposed it fixed");
+  await expect(page.locator("[data-qa2-notice]")).toContainText("changed after the agent proposed it fixed");
   expect(readNotes(qa)).toEqual({ Clock: { "2x1": "The date wraps." } });
   await page.reload();
   await page.waitForFunction(() => window.__qa2);

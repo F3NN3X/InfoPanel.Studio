@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_QA_URL, type Finding, type Summary } from "@/qa/engine";
 import { checkScope, dispatch, FINDINGS_LISTED, openChange, runInScope, type RelayPage } from "@/qa/page/relay";
 
-// Claude's relayed commands (ips-server qa_channel.rs → src/qa/page/use-claude.ts): each tool runs one page action, with the page's own
+// The agent's relayed commands (ips-server qa_channel.rs → src/qa/page/use-agent.ts): each tool runs one page action, with the page's own
 // state, store and engine, and answers with what it did.
 const summary: Summary = { total: 2, fixed: 0, accepted: 0, byKind: { overflow: 1, bleed: 0, flag: 0, empty: 0, note: 1, unsettled: 0, truncated: 0, tiny: 0, wasted: 0, stacked: 0 }, bySeverity: { error: 1, warn: 0, info: 1 } };
 const findings: Finding[] = [
@@ -62,7 +62,7 @@ describe("the relay's commands", () => {
 
     const all = (await dispatch({ tool: "qa_findings", args: {} }, page)).result as { findings: Finding[]; text: string; summary: Summary };
     expect(all.findings).toEqual(findings);
-    // an issue's sub-kind, edges and amount reach Claude as they are
+    // an issue's sub-kind, edges and amount reach the agent as they are
     expect(all.findings[0]).toMatchObject({ issue: "clipped", edges: ["right"], dx: 6, dy: 0 });
     expect(all.text).toBe("Widget QA · Clock");
     expect((all as unknown as { all: { done: number; summary: Summary } }).all).toMatchObject({ done: 40, summary: { total: 9 } });

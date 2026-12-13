@@ -466,16 +466,16 @@ fn show_page(app: &AppHandle, label: &str, title: &str, url: WebviewUrl, server:
     false
 }
 
-/// Builds Widget QA's window (qa_window.rs) at `url`, on the server's origin only, shown or hidden. It
+/// Builds Widget QA's hidden capture window (qa_window.rs) at `url`, on the server's origin only. It
 /// keeps the window frame (the page draws no title bar of its own) and is not zoomed: a capture's rect is
 /// the page's own px.
-pub fn build_qa(app: &AppHandle, label: &str, url: Url, visible: bool) -> tauri::Result<WebviewWindow> {
+pub fn build_qa(app: &AppHandle, label: &str, url: Url) -> tauri::Result<WebviewWindow> {
     let nav_app = app.clone();
     let popup_app = app.clone();
     let origin = app.state::<AppState>().origin.clone();
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
         .title("Widget QA · InfoPanel Studio")
-        .visible(visible)
+        .visible(false)
         .background_color(PAGE_BACKGROUND)
         .inner_size(1600.0, 900.0)
         .min_inner_size(960.0, 600.0)

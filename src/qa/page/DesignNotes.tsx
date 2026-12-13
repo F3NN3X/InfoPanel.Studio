@@ -9,7 +9,7 @@ import type { StageView } from "./tone";
 export type Settled = "" | "confirmed" | "rejected";
 
 interface DesignNotesProps {
-  /** The note with a box on its frame goes in the Notes tab, the one with Claude's proposal in the Claude tab. */
+  /** The note with a box on its frame goes in the Notes tab, the one with the agent's proposal in the agent tab. */
   part: "box" | "proposal";
   frames: readonly Frame[];
   view: StageView;
@@ -23,7 +23,7 @@ interface DesignNotesProps {
 const CARD = "rounded-ui-md border border-ui-subtle bg-ui-panel";
 
 /**
- * FIXTURE note cards for the design states: a note with a box drawn on its frame (4.2) and a note with Claude's proposal showing the
+ * FIXTURE note cards for the design states: a note with a box drawn on its frame (4.2) and a note with the agent's proposal showing the
  * before and after (4.6). The real ones come from the notes file with V3 (markup) and V4 (proof); these are what they will look like.
  */
 export function DesignNotes({ part, frames, view, box, onSelectFrame, settled, onSettle: setSettled }: DesignNotesProps) {
@@ -50,7 +50,7 @@ export function DesignNotes({ part, frames, view, box, onSelectFrame, settled, o
             <span className="flex items-center gap-1.5 text-caption font-medium text-ui-1">
               <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-ui-accent" />
               Note · <span className="font-normal text-ui-2">{fx().FIXTURE_PROPOSAL_NOTE.key}</span>
-              <span className="ml-auto rounded-full border border-ui-accent/50 px-1.5 text-nano font-normal text-ui-2">Claude says fixed</span>
+              <span className="ml-auto rounded-full border border-ui-accent/50 px-1.5 text-nano font-normal text-ui-2">Agent says fixed</span>
             </span>
             <span className="text-caption text-ui-2">{fx().FIXTURE_PROPOSAL_NOTE.text}</span>
             <span className="font-ui-mono text-nano text-ui-3">seen at {fx().FIXTURE_PROPOSAL_NOTE.at}</span>

@@ -8,7 +8,7 @@ export type NoteStatus = "open" | "fixed";
 export const NOTE_STATUSES: readonly NoteStatus[] = ["open", "fixed"];
 
 /**
- * A note: its text, or its text, a status and where it was seen (`at`: a screen's zone, see `zoneAt` in claude.ts). An open note with
+ * A note: its text, or its text, a status and where it was seen (`at`: a screen's zone, see `zoneAt` in agent.ts). An open note with
  * no `at` is written as its text alone, so today's file needs no migration.
  */
 export type Note = string | ({ text: string; status?: NoteStatus; at?: string } & NoteExtras) | AcceptedNote;

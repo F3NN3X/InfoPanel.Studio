@@ -128,7 +128,7 @@ test("Settings: a default Look is worn when the address sets none, the address w
 test("Settings: the sections, the shortcuts, the server and a read switched off are kept", async ({ page, qa }) => {
   await ready(page, `${qa.base}/${SMALL}&view=settings`);
   const view = page.locator('[data-qa2-view="settings"]');
-  for (const id of ["defaults", "checks", "reads", "notes", "claude", "server", "shortcuts"]) await expect(view.locator(`[data-qa2-settings-nav="${id}"]`)).toBeVisible();
+  for (const id of ["defaults", "checks", "reads", "notes", "agent", "server", "shortcuts"]) await expect(view.locator(`[data-qa2-settings-nav="${id}"]`)).toBeVisible();
   await view.locator('[data-qa2-settings-nav="shortcuts"]').click();
   await expect(view.locator('[data-qa2-shortcut="Check all"]')).toContainText("C");
   await expect(view.locator("[data-qa2-server-address]")).toContainText(new URL(qa.base).host);

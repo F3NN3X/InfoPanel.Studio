@@ -18,8 +18,6 @@ pub const STATUS_EVENT: &str = "server-status";
 /// The permissions the studio page gets on its origin: what the studio itself calls.
 const STUDIO_PERMISSIONS: &[&str] = &[
     "allow-open-help",
-    // Widget QA's own window (qa_window.rs), opened from the studio's Widget QA entry.
-    "allow-open-qa-window",
     "allow-kiosk-window",
     "allow-save-text-file",
     "allow-save-binary-file",

@@ -15,7 +15,7 @@ export { CAPTURE_MS, isQaWindow, NO_CAPTURE, QA_WINDOW, setWindowCapture } from 
  *   tools/qa/report.mjs takes. It draws a second copy of the page from its address, with the frame's tweaks (overlay.ts) drawn on it;
  * - **window**, in a browser tab of the desktop app on Windows (the server says so: `windowCapture`): the server opens or wakes the app's
  *   Widget QA window, brings it to this page's address and the frame's tweaks, and takes the frame natively there (qa_channel.rs
- *   `capture_in_window`). The tab keeps being the page Claude drives; only the picture is the window's, of the same state;
+ *   `capture_in_window`). The tab keeps being the page the agent drives; only the picture is the window's, of the same state;
  * - **none** anywhere else (macOS, Linux, a server with no window): no image, and why. A DOM-to-image library is not offered: it gets
  *   fonts, pack-script canvases and `backdrop-filter` wrong, which is what Widget QA looks at.
  * The two paths differ by about 2.5 % of pixels on their own, so a before and after pair must come from one path: each image says which.

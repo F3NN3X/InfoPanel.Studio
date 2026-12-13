@@ -118,7 +118,7 @@ test("the Copy button: a click copies this widget; the arrow offers This widget 
     await expect(page.locator("[data-qa2-copy]")).toHaveText("Copied");
   }
   // the two top-bar buttons it replaces are gone
-  await expect(page.getByRole("button", { name: "Copy for Claude" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Copy for agent" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Copy all" })).toHaveCount(0);
 });
 

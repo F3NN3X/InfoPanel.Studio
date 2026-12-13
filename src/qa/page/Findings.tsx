@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import type { Finding, FindingKind } from "@/qa/engine";
 import type { Proposal } from "./channel";
-import { ProposalBar } from "./ClaudeChannel";
+import { ProposalBar } from "./AgentChannel";
 import { chipCounts, inChip, type Chip, type ListStatus } from "./filters";
 import type { FindingGroup } from "./design/fixtures";
 import { FindingGroupCard } from "./FindingGroupCard";
@@ -37,7 +37,7 @@ export interface NoteHandlers {
   all: { open: readonly NoteRow[]; fixed: number };
   onPick: (row: NoteRow) => void;
   onClearFixed: () => void;
-  /** Claude's proposal to mark a note fixed, shown on its card with Confirm and Reject, and whether its note changed since. */
+  /** The agent's proposal to mark a note fixed, shown on its card with Confirm and Reject, and whether its note changed since. */
   proposal: (f: Finding) => { proposal: Proposal; stale: boolean } | undefined;
   /** Confirm waits: the notes are not the ones the server keeps (read-only). */
   confirmOff: boolean;
@@ -55,7 +55,7 @@ export interface GroupHandlers {
   onReopen: (g: FindingGroup) => void;
 }
 
-/** What a cause's card does with the page: it is the selected finding (its element boxed on its frame), a note on its frame, Send to Claude. */
+/** What a cause's card does with the page: it is the selected finding (its element boxed on its frame), a note on its frame, Send to agent. */
 export interface CauseHandlers {
   selected: string;
   onSelect: (g: FindingGroup) => void;
@@ -87,7 +87,7 @@ function FindingRow({ f, labels, selected, onSelect }: { f: Finding; labels: Rea
   );
 }
 
-/** A note's card or any other finding's: the owner's note with its actions, extras and Claude's proposal; being edited, its composer. */
+/** A note's card or any other finding's: the owner's note with its actions, extras and the agent's proposal; being edited, its composer. */
 export function FindingItem({ f, labels, selected, onSelect, notes }: { f: Finding; labels: ReadonlyMap<string, string>; selected: string; onSelect: (f: Finding) => void; notes: NoteHandlers }) {
   if (notes.editing?.id === f.id) return <div className="rounded-ui-lg border border-ui-subtle bg-ui-panel p-2">{notes.editing.composer}</div>;
   const proposal = f.kind === "note" && f.status !== "fixed" ? notes.proposal(f) : undefined;

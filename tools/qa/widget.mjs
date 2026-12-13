@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // One widget on Widget QA (`?qa`), everything about it in one folder: every frame (each size, on the Panel --panel names: 110 px cells
-// by default) read by the report (issues, empty states, theme flags, notes), a PNG of each frame, and the report as text for Claude,
+// by default) read by the report (issues, empty states, theme flags, notes), a PNG of each frame, and the report as text for the agent,
 // printed and saved. The loop for working on a widget: run it, read report.md and the shots, change the widget, run it again. It is
 // report.mjs with these flags set; any other report flag passes through (--look, --spans, --panel, --settings, --data, …).
 //   npm run qa:widget -- <Id> [report flags]        (on a Vite dev server: no build, no ips-server)

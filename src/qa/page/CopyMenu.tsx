@@ -5,7 +5,7 @@ import { Menu } from "@/components/ui/menu";
 import { cn } from "@/lib/utils";
 
 interface CopyMenuProps {
-  /** What this widget (or page) shows, as text for Claude: the click's default. */
+  /** What this widget (or page) shows, as text for the agent: the click's default. */
   onCopyWidget: () => Promise<boolean>;
   /** Everything the page holds (Check all's results and the notes), by widget. */
   onCopyAll: () => Promise<boolean>;
@@ -16,7 +16,7 @@ interface CopyMenuProps {
 }
 
 /**
- * The one Copy button (it folds Copy for Claude and Copy all): a click copies "This widget", the default; the arrow opens "This widget"
+ * The one Copy button (it folds Copy for agent and Copy all): a click copies "This widget", the default; the arrow opens "This widget"
  * and "Everything". The button says Copied or Copy failed for a moment after either.
  */
 export function CopyMenu({ onCopyWidget, onCopyAll, hasAll, openOnStart }: CopyMenuProps) {
@@ -35,7 +35,7 @@ export function CopyMenu({ onCopyWidget, onCopyAll, hasAll, openOnStart }: CopyM
       <span className="sr-only" role="status" aria-live="polite">
         {copied === undefined ? "" : copied ? "Copied" : "Copy failed"}
       </span>
-      <button type="button" data-qa2-copy="" aria-label="Copy" title="Copy what this widget shows as text for Claude" className={cn("inline-flex h-8 items-center justify-center gap-1.5 rounded-l-ui-md text-caption text-ui-2 hover:bg-ui-hover hover:text-ui-1", FOCUS_RING, copied === undefined ? "w-8" : "px-2")} onClick={() => run(onCopyWidget)}>
+      <button type="button" data-qa2-copy="" aria-label="Copy" title="Copy what this widget shows as text for the agent" className={cn("inline-flex h-8 items-center justify-center gap-1.5 rounded-l-ui-md text-caption text-ui-2 hover:bg-ui-hover hover:text-ui-1", FOCUS_RING, copied === undefined ? "w-8" : "px-2")} onClick={() => run(onCopyWidget)}>
         {copied ? <Check aria-hidden className="h-4 w-4" strokeWidth={1.5} /> : <Copy aria-hidden className="h-4 w-4" strokeWidth={1.5} />}
         {copied === undefined ? null : copied ? "Copied" : "Copy failed"}
       </button>

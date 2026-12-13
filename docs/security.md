@@ -65,11 +65,10 @@ security model, what was fixed, what was decided, and what is deferred.
   50 MB folder cap that makes room by removing the oldest images no note or proposal names; the server never decodes a PNG that
   declares over 8192 px a side or 40 Mpx. A proposal keeps at most 8 frames of a key, an image's name and px, in 32 KB. `/mcp` has no authentication:
   any local process can call it, which is accepted for a debug tool.
-- **Widget QA's window** (`src-tauri/src/qa_window.rs`): on Windows `?qa` can run in its own app window, which may load the server's
+- **Widget QA's hidden capture window** (`src-tauri/src/qa_window.rs`): Widget QA itself opens in the system browser; on Windows the app keeps a hidden, never shown window for the agent's pictures, which may load the server's
   origin only, and only `/?qa…` of it (any other page opens in the browser). Its runtime capability grants `qa_capture` alone, to that
   window's label; the command also refuses any other window, any page of it but `/?qa…` and debug mode off, and checks the rect
-  (inside the window, at most 4096 x 4096 device px, no capture beyond the viewport). The window is not zoomed. The studio window may call `open_qa_window` (debug mode only), whose query takes URL
-  parameter characters only.
+  (inside the window, at most 4096 x 4096 device px, no capture beyond the viewport). The window is not zoomed. No page can show or focus it: the studio window has no command for it.
 - **Remote edits** (`remoteEditRefusal` in `crates/ips-server/src/request_guard.rs`): `POST /api/config`, `PATCH
   /api/config/settings`, `PUT /api/integrations` from non-loopback peers need `ALLOW_REMOTE_EDIT=1`. Assets, library
   and canvases already needed `ALLOW_REMOTE_UPLOAD=1`. Agent posts, stats, installed-profile routes and the studio

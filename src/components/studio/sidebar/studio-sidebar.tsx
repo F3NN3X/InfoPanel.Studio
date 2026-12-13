@@ -238,7 +238,7 @@ function StatusCard({ rail, status, live, config, onAddress, onNavigate, liveOpe
 
 /**
  * The app sidebar on every page but a phone's (232 px, a 60 px rail when collapsed): the Frame mark, the views, then
- * Widget QA (its own window, in debug mode), Settings, Help and shortcuts, what needs attention and the status card (Live and the Data API). Collapse is the
+ * Widget QA (a tab in the browser, in debug mode), Settings, Help and shortcuts, what needs attention and the status card (Live and the Data API). Collapse is the
  * user's choice, kept across every page; until it is made, Edit opens on the rail and the other pages open expanded. Below 960 px it stays a rail. A lazy chunk, so the studio's entry does not carry it.
  */
 export default function StudioSidebar(props: StudioSidebarProps) {
@@ -283,7 +283,7 @@ export default function StudioSidebar(props: StudioSidebarProps) {
           ))}
         </nav>
         <div className="mt-auto flex flex-col gap-0.5">
-          {qaServed && <NavRow label="Widget QA" icon={ScanSearch} rail={rail} title={rail ? undefined : "How every widget draws on a screen, and what overflows or is off-theme (opens a new window; debug mode)"} onClick={() => openQa()} />}
+          {qaServed && <NavRow label="Widget QA" icon={ScanSearch} rail={rail} title={rail ? undefined : "How every widget draws on a screen, and what overflows or is off-theme (opens in your browser; debug mode)"} onClick={() => openQa()} />}
           <NavRow label="Settings" icon={Settings} rail={rail} title={status.server.kind === "browser" ? "App settings live in the desktop app" : undefined} onClick={() => onSelect("settings")} />
           <HelpMenu rail={rail} onHelp={onHelp} onShortcuts={onShortcuts} onPalette={onPalette} onSettings={() => onSelect("settings")} />
           <AttentionRows status={status} rail={rail} onNavigate={onNavigate} />

@@ -13,7 +13,7 @@ const HINTS: readonly (readonly [keys: readonly string[], what: string])[] = [
   [["Esc"], "clear"],
 ];
 
-/** What a rail screen's keys are: Check all, Send to Claude, and Esc back to the widgets. */
+/** What a rail screen's keys are: Check all, Send to agent, and Esc back to the widgets. */
 const RAIL_HINTS: readonly (readonly [keys: readonly string[], what: string])[] = [
   [["C"], "check all"],
   [["Shift", "C"], "send"],

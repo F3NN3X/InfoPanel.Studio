@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowRight, Box, Frame as FrameIcon, PanelsTopLeft, Sparkles, Trash2 } from "lucide-react";
+import { ArrowRight, Box, Frame as FrameIcon, PanelsTopLeft, Bot, Trash2 } from "lucide-react";
 import { Button, FOCUS_RING } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { noteExtras } from "@/qa/engine/notes-file";
@@ -18,14 +18,14 @@ const STATUS_ROWS: readonly { id: StatusFilter; name: string; mark: ReactNode }[
   { id: "open", name: "Open", mark: <i aria-hidden className="h-2 w-2 rounded-full bg-ui-accent" /> },
   { id: "fixed", name: "Fixed", mark: <i aria-hidden className="h-2 w-2 rounded-full bg-ui-ok" /> },
   { id: "accepted", name: "Accepted", mark: <i aria-hidden className="h-2 w-2 rounded-full border border-ui-3" /> },
-  { id: "claude", name: "Claude says fixed", mark: <Sparkles aria-hidden className="h-3 w-3 text-ui-2" strokeWidth={1.5} /> },
+  { id: "agent", name: "Agent says fixed", mark: <Bot aria-hidden className="h-3 w-3 text-ui-2" strokeWidth={1.5} /> },
 ];
 const SCOPE_ROWS: readonly { id: NoteScope; name: string; icon: typeof Box }[] = [
   { id: "frame", name: "On a frame", icon: FrameIcon },
   { id: "widget", name: "On the widget", icon: Box },
   { id: "surface", name: "Surfaces", icon: PanelsTopLeft },
 ];
-const HEAD: Readonly<Record<StatusFilter, string>> = { open: "Open notes", fixed: "Fixed notes", accepted: "Accepted findings", claude: "Claude says fixed" };
+const HEAD: Readonly<Record<StatusFilter, string>> = { open: "Open notes", fixed: "Fixed notes", accepted: "Accepted findings", agent: "Agent says fixed" };
 
 function FilterRow({ on, onClick, children, count, attr }: { on: boolean; onClick: () => void; children: ReactNode; count: number; attr: Record<string, string> }) {
   return (
@@ -38,11 +38,11 @@ function FilterRow({ on, onClick, children, count, attr }: { on: boolean; onClic
 
 /** The Notes screen (`view=notes`): a filter card, and every note grouped by widget in a card of its own, over the notes the page already holds. */
 export function NotesScreen(q: QaPage) {
-  const { notesFile, claude, catalog, readOnly, notesKind, loadingNotes, composing, setComposing, composer, commit, noteIn, settle, staleOf, sharesNotes, url, set, setPageView, fixedNotes, exportNotes, importNotes } = q;
+  const { notesFile, agent, catalog, readOnly, notesKind, loadingNotes, composing, setComposing, composer, commit, noteIn, settle, staleOf, sharesNotes, url, set, setPageView, fixedNotes, exportNotes, importNotes } = q;
   const [status, setStatus] = useState<StatusFilter>("open");
   const [scope, setScope] = useState<NoteScope>();
   const [widget, setWidget] = useState<string>();
-  const items = useMemo(() => noteItems(notesFile, claude.proposals), [notesFile, claude.proposals]);
+  const items = useMemo(() => noteItems(notesFile, agent.proposals), [notesFile, agent.proposals]);
   const counts = statusCounts(items);
   const facets = facetCounts(items, status);
   const shown = filterNotes(items, { status, scope, widget });
@@ -90,8 +90,8 @@ export function NotesScreen(q: QaPage) {
               {i.state === "fixed" && <span className="text-micro text-ui-3">Fixed</span>}
               {i.proposal && (
                 <span className="ml-auto flex items-center gap-1 text-micro text-ui-2">
-                  <Sparkles aria-hidden className="h-3 w-3" strokeWidth={1.5} />
-                  Claude says fixed
+                  <Bot aria-hidden className="h-3 w-3" strokeWidth={1.5} />
+                  Agent says fixed
                 </span>
               )}
             </p>
@@ -112,8 +112,8 @@ export function NotesScreen(q: QaPage) {
         )}
         {i.proposal && !editing(i) && (
           <div data-qa2-note-proposal={i.proposal.id} data-qa2-stale={stale ? "" : undefined} className="flex flex-col gap-1.5 rounded-ui-md border border-ui-subtle bg-ui-chrome p-2">
-            <span className="text-micro text-ui-2">Claude says fixed: {i.proposal.message}</span>
-            {stale && <span className="text-micro text-ui-warn-text">The note changed after Claude proposed this: reject it, and ask again if it still holds.</span>}
+            <span className="text-micro text-ui-2">Agent says fixed: {i.proposal.message}</span>
+            {stale && <span className="text-micro text-ui-warn-text">The note changed after the agent proposed this: reject it, and ask again if it still holds.</span>}
             {!sharesNotes && <span className="text-micro text-ui-3">Confirm in the app's Widget QA: these notes are not the app's.</span>}
             <span className="flex justify-end gap-1.5">
               <button type="button" data-qa2-proposal-action="reject" className={ACT} title="Keep the note open" onClick={() => void settle(i.proposal!, "reject")}>

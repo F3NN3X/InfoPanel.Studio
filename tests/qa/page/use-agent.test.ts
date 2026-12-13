@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_QA_URL, type Summary } from "@/qa/engine";
 import type { RelayPage } from "@/qa/page/relay";
-import { commandQueue } from "@/qa/page/use-claude";
+import { commandQueue } from "@/qa/page/use-agent";
 
-// Claude's commands on the page run one at a time, in the order they came, each answered before the next starts: two calls never move
+// The agent's commands on the page run one at a time, in the order they came, each answered before the next starts: two calls never move
 // the page under each other, and a reload (`after`) runs only once its answer is posted.
 const summary: Summary = { total: 0, fixed: 0, accepted: 0, byKind: { overflow: 0, bleed: 0, flag: 0, empty: 0, note: 0, unsettled: 0, truncated: 0, tiny: 0, wasted: 0, stacked: 0 }, bySeverity: { error: 0, warn: 0, info: 0 } };
 

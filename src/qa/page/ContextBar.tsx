@@ -101,7 +101,7 @@ interface ContextBarProps {
   onCopyAll: () => Promise<boolean>;
   /** The Copy menu starts open (a design scene). */
   copyOpen?: boolean;
-  /** Opens Send to Claude. */
+  /** Opens Send to agent. */
   onSend: () => void;
   /** The page's ⋯ menu (`NotesMenu`); none where the screen has its own. */
   menu?: ReactNode;
@@ -109,7 +109,7 @@ interface ContextBarProps {
   title?: { name: string; about: string };
 }
 
-/** The top bar: the app mark, the widget switcher, the Panel and Look every canvas draws with, the canvas steps, the data, Copy, Send to Claude, Check all and the page's menu. */
+/** The top bar: the app mark, the widget switcher, the Panel and Look every canvas draws with, the canvas steps, the data, Copy, Send to agent, Check all and the page's menu. */
 export function ContextBar(p: ContextBarProps) {
   const pct = p.job?.total ? Math.round((p.job.done / p.job.total) * 100) : 0;
   return (
@@ -178,8 +178,8 @@ export function ContextBar(p: ContextBarProps) {
       <Segmented label="Data" options={QA_DATA.map((d) => ({ value: d, label: DATA_NAME[d], title: DATA_TIP[d] }))} value={p.data} onChange={p.onData} />
       <div className="flex shrink-0 items-center gap-1.5">
         <CopyMenu onCopyWidget={p.onCopy} onCopyAll={p.onCopyAll} hasAll={p.total > 0} openOnStart={p.copyOpen} />
-        <Button icon={<Send strokeWidth={1.5} />} data-qa2-send-open="" title="Send what this page shows to Claude, with a message (Shift+C)" onClick={p.onSend}>
-          Send to Claude
+        <Button icon={<Send strokeWidth={1.5} />} data-qa2-send-open="" title="Send what this page shows to the agent, with a message (Shift+C)" onClick={p.onSend}>
+          Send to agent
         </Button>
         <Button
           variant="primary"

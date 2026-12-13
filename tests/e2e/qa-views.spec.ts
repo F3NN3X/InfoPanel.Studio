@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
 import { expect, test as base } from "./fixtures";
 
-// Widget QA's rail screens (`?qa&view=notes|claude`, src/qa/page/NotesScreen.tsx, ClaudeScreen.tsx): the notes and the Claude channel read
+// Widget QA's rail screens (`?qa&view=notes|agent`, src/qa/page/NotesScreen.tsx, AgentScreen.tsx): the notes and the agent channel read
 // from the data the page already holds. Each test has its own scratch server and data folder (DASHBOARD_DEBUG, DASHBOARD_DATA_DIR).
 
 const MY_DEFAULT = "1920x550/12x12/4,4";
@@ -105,15 +105,19 @@ test("Notes: edit in the card, Delete, and Clear fixed", async ({ page, qa }) =>
   await expect(view.locator("[data-qa2-notes-kept]")).toContainText("qa-notes.json");
 });
 
-test("Claude: the setup command, the six tools, and a proposal from the design scene with Confirm and Reject", async ({ page, qa }) => {
+test("Agent: the setup config and command, the six tools, and a proposal from the design scene with Confirm and Reject", async ({ page, qa }) => {
   await page.goto(`${qa.base}/?qa&data=fixtures&w=CodingAgents&panel=${MY_DEFAULT}&sel=CodingAgents@2x4&design=proposal`);
   await page.waitForFunction(() => window.__qa2);
   await page.evaluate(() => window.__qa2!.ready());
-  await expect(rail(page, "Claude").locator("[data-qa2-rail-count]")).toHaveAttribute("data-qa2-rail-count", "1");
-  await rail(page, "Claude").click();
-  const view = page.locator('[data-qa2-view="claude"]');
+  await expect(rail(page, "Agent").locator("[data-qa2-rail-count]")).toHaveAttribute("data-qa2-rail-count", "1");
+  await rail(page, "Agent").click();
+  const view = page.locator('[data-qa2-view="agent"]');
   await expect(view).toBeVisible();
-  expect(page.url()).toContain("view=claude");
+  expect(page.url()).toContain("view=agent");
+  const mcp = `http://${new URL(qa.base).host}/mcp`;
+  expect(JSON.parse((await view.locator("[data-qa2-mcp-config]").textContent()) ?? "")).toEqual({ mcpServers: { "infopanel-qa": { type: "http", url: mcp } } });
+  await expect(view.locator("[data-qa2-mcp-config-copy]")).toBeVisible();
+  await expect(view.locator("[data-qa2-mcp-copy]")).toBeVisible();
   await expect(view.locator("[data-qa2-mcp-command]")).toHaveText(`$ claude mcp add --transport http infopanel-qa http://${new URL(qa.base).host}/mcp`);
   await expect(view.locator("[data-qa2-tool]")).toHaveText([/qa_inbox/, /qa_open/, /qa_check/, /qa_findings/, /qa_shot/, /qa_resolve/]);
   await expect(view.locator("[data-qa2-waiting]")).toHaveAttribute("data-qa2-waiting", "1");
@@ -126,20 +130,20 @@ test("Claude: the setup command, the six tools, and a proposal from the design s
   await expect(view.locator('[data-qa2-design-note="confirmed"]')).toBeVisible();
 });
 
-test("Claude: a proposal from qa_resolve is listed across widgets, and Confirm marks the note fixed", async ({ page, qa }) => {
+test("Agent: a proposal from qa_resolve is listed across widgets, and Confirm marks the note fixed", async ({ page, qa }) => {
   writeNotes(qa, { Clock: { "2x1": "The seconds clip." } });
   await page.goto(`${qa.base}/?qa&data=fixtures&w=Clock&spans=2x1`);
   await page.waitForFunction(() => window.__qa2);
   await expect(page.locator("[data-qa2-relay]")).toHaveAttribute("data-qa2-relay", "open");
   const noteId = await page.locator("[data-qa2-finding]", { hasText: "The seconds clip." }).getAttribute("data-qa2-finding");
-  await rail(page, "Claude").click();
-  const view = page.locator('[data-qa2-view="claude"]');
+  await rail(page, "Agent").click();
+  const view = page.locator('[data-qa2-view="agent"]');
   await expect(view.locator("[data-qa2-waiting]")).toHaveAttribute("data-qa2-waiting", "0");
   expect((await mcp(qa, "qa_resolve", { widget: "Clock", span: "2x1", noteId, message: "Seconds hide below 3x1 now." })).isError).toBe(false);
-  const proposal = view.locator("[data-qa2-claude-proposal]");
-  await expect(proposal).toContainText("Claude says fixed: Seconds hide below 3x1 now.");
+  const proposal = view.locator("[data-qa2-agent-proposal]");
+  await expect(proposal).toContainText("Agent says fixed: Seconds hide below 3x1 now.");
   await expect(proposal).toContainText("The seconds clip.");
-  await expect(view.locator("[data-qa2-claude-activity]").first()).toContainText("Claude proposed Clock 2x1 fixed");
+  await expect(view.locator("[data-qa2-agent-activity]").first()).toContainText("Agent proposed Clock 2x1 fixed");
   await proposal.locator('[data-qa2-proposal-action="confirm"]').click();
   await expect(proposal).toHaveCount(0);
   expect(readNotes(qa)).toEqual({ Clock: { "2x1": { text: "The seconds clip.", status: "fixed" } } });

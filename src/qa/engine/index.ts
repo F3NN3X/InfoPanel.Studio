@@ -1,6 +1,6 @@
 /**
  * The Widget QA engine: plan a canvas's frames on a Panel, check them, and read what was found as one list of findings. The `?qa`
- * page, the CLI and CI tools and the Claude tools all call this, so they all get the same results. No React here.
+ * page, the CLI and CI tools and the agent tools all call this, so they all get the same results. No React here.
  */
 
 /** Panel: the screen checked on (size, grid, gap, padding); its cell px; the URL form `<w>x<h>/<cols>x<rows>[/<gap>,<padding>]`. */

@@ -134,7 +134,7 @@ test("another copy of the page draws a frame's tweaks as this page has them (the
   expect(await copy.evaluate((o) => window.__qa2!.tweak("Nope@1x1", o), overlay)).toBe("Nope@1x1 is not drawn on the page now");
 });
 
-test("Save as a note: the note carries the diff and the tweak, says it is the result wanted, drops the tweaks, and Send to Claude carries it to qa_inbox", async ({ page, qa }) => {
+test("Save as a note: the note carries the diff and the tweak, says it is the result wanted, drops the tweaks, and Send to agent carries it to qa_inbox", async ({ page, qa }) => {
   await open(page, qa);
   await expect(page.locator("[data-qa2-relay]")).toHaveAttribute("data-qa2-relay", "open");
   await pickNum(page);
@@ -151,18 +151,18 @@ test("Save as a note: the note carries the diff and the tweak, says it is the re
   expect(note.text).toContain("num: font-size");
   expect(note.tweak.changes.map((c) => [c.part, c.property])).toEqual([["num", "font-size"], ["num", "hidden"]]);
   expect(note.tweak.before).toBeUndefined();
-  // the saved note is a card on the page and goes to Claude with the diff
+  // the saved note is a card on the page and goes to the agent with the diff
   await page.keyboard.press("Shift+C");
-  const send = page.locator('[aria-label="Send to Claude"]');
-  await send.getByRole("textbox", { name: "Message to Claude" }).fill("Tweaked the value.");
+  const send = page.locator('[aria-label="Send to agent"]');
+  await send.getByRole("textbox", { name: "Message to agent" }).fill("Tweaked the value.");
   await send.locator("[data-qa2-send-go]").click();
-  await expect(send.locator("[data-qa2-send-said]")).toHaveText("Sent with the note on 2x4 · Claude reads it with qa_inbox");
+  await expect(send.locator("[data-qa2-send-said]")).toHaveText("Sent with the note on 2x4 · the agent reads it with qa_inbox");
   const read = await mcp(qa, "qa_inbox");
   expect(read.content[0].text).toContain("num: font-size");
   expect(read.content[0].text).toContain("not CSS to paste");
 });
 
-test("a size holds several notes: a second tweak, and Another note on a size with notes, each write a note of its own that Claude reads on its own", async ({ page, qa }) => {
+test("a size holds several notes: a second tweak, and Another note on a size with notes, each write a note of its own that the agent reads on its own", async ({ page, qa }) => {
   await open(page, qa);
   await pickNum(page);
   await page.locator('[data-qa2-tweak-input="font-size"]').fill("31");
@@ -190,12 +190,12 @@ test("a size holds several notes: a second tweak, and Another note on a size wit
   // three cards on the frame, each with its own actions
   await expect(page.locator("[data-qa2-finding]", { hasText: "And the unit is cut." })).toHaveCount(1);
   await expect(page.locator("[data-qa2-finding]", { hasText: "Tweak, the result I want" })).toHaveCount(2);
-  // Send to Claude names both tweak notes, and qa_inbox lists each on its own
+  // Send to agent names both tweak notes, and qa_inbox lists each on its own
   await page.keyboard.press("Shift+C");
-  const send = page.locator('[aria-label="Send to Claude"]');
-  await send.getByRole("textbox", { name: "Message to Claude" }).fill("Two tweaks.");
+  const send = page.locator('[aria-label="Send to agent"]');
+  await send.getByRole("textbox", { name: "Message to agent" }).fill("Two tweaks.");
   await send.locator("[data-qa2-send-go]").click();
-  await expect(send.locator("[data-qa2-send-said]")).toHaveText("Sent with the note on 2x4 · Claude reads it with qa_inbox");
+  await expect(send.locator("[data-qa2-send-said]")).toHaveText("Sent with the note on 2x4 · the agent reads it with qa_inbox");
   const read = await mcp(qa, "qa_inbox");
   expect(read.content[0].text).toContain("- CodingAgents 2x4: ");
   expect(read.content[0].text).toContain("- CodingAgents 2x4~2: ");

@@ -60,7 +60,7 @@ export interface Qa2Trip {
 }
 
 /**
- * The page's hooks for tests, the CLI and Claude (`window.__qa2`); `_docs/plans/widget-qa-v2/phase5-api-map.md` maps the old page's
+ * The page's hooks for tests, the CLI and the agent (`window.__qa2`); `_docs/plans/widget-qa-v2/phase5-api-map.md` maps the old page's
  * `__qa*` globals onto it.
  */
 export interface Qa2 {

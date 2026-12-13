@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { ArrowRight, Copy, Sparkles } from "lucide-react";
+import { ArrowRight, Copy, Bot } from "lucide-react";
 import { Button, FOCUS_RING } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { activityText } from "./activity";
 import type { Proposal } from "./channel";
-import { ProposalBar, useConnected } from "./ClaudeChannel";
-import { copyText } from "./claude";
-import { useSends } from "./ClaudeTab";
+import { ProposalBar, useConnected } from "./AgentChannel";
+import { copyText } from "./agent";
+import { useSends } from "./AgentTab";
 import { tagOf } from "./notes-view";
 import { noteRowPatch } from "./note-targets";
 import type { QaPage } from "./use-qa-page";
@@ -40,29 +40,30 @@ const Row = ({ children, last, attr }: { children: React.ReactNode; last?: boole
   </li>
 );
 
-/** The Claude screen (`view=claude`): the connection, its tools and what was sent on the left; the proposals waiting and Claude's activity on the right. */
-export function ClaudeScreen(q: QaPage) {
-  const { claude, catalog, set, url, settle, staleOf, sharesNotes, design, designed, setPageView } = q;
-  const connected = useConnected(claude.lastCall);
-  const sent = useSends(claude);
-  const [copied, setCopied] = useState(false);
-  const on = claude.status === "on";
+/** The Agent screen (`view=agent`): the connection, its tools and what was sent on the left; the proposals waiting and the agent's activity on the right. */
+export function AgentScreen(q: QaPage) {
+  const { agent, catalog, set, url, settle, staleOf, sharesNotes, design, designed, setPageView } = q;
+  const connected = useConnected(agent.lastCall);
+  const sent = useSends(agent);
+  const [copied, setCopied] = useState<"config" | "command" | "">("");
+  const on = agent.status === "on";
   const endpoint = `http://${window.location.host}/mcp`;
+  const config = JSON.stringify({ mcpServers: { "infopanel-qa": { type: "http", url: endpoint } } }, null, 2);
   const command = `claude mcp add --transport http infopanel-qa ${endpoint}`;
   const titleOf = (id: string) => catalog.find((m) => m.id === id)?.title ?? id;
-  const waiting = claude.proposals.length + (designed?.claudeCount ?? 0);
-  const state = connected ? "Claude connected" : claude.status === "off" ? "Claude not reachable" : claude.status === "checking" ? "Checking the app's server…" : "Claude idle";
-  const detail = claude.status === "off" ? "Copy only: the app's server does not answer for Claude here." : claude.lastCall ? `last call ${agoText(claude.lastCall, Date.now())}` : "no call since the server started";
-  const copy = async () => {
-    setCopied(await copyText(command));
-    setTimeout(() => setCopied(false), 2000);
+  const waiting = agent.proposals.length + (designed?.agentCount ?? 0);
+  const state = connected ? "Agent connected" : agent.status === "off" ? "Agent not reachable" : agent.status === "checking" ? "Checking the app's server…" : "Agent idle";
+  const detail = agent.status === "off" ? "Copy only: the app's server does not answer for the agent here." : agent.lastCall ? `last call ${agoText(agent.lastCall, Date.now())}` : "no call since the server started";
+  const copy = async (which: "config" | "command") => {
+    setCopied((await copyText(which === "config" ? config : command)) ? which : "");
+    setTimeout(() => setCopied(""), 2000);
   };
   const openNote = (p: Proposal) => {
     setPageView("widgets");
     set(noteRowPatch({ widget: p.noteKey.widget, key: p.noteKey.span }, url.canvas));
   };
   return (
-    <div data-qa2-view="claude" data-qa2-claude-state={connected ? "connected" : claude.status === "on" ? "idle" : claude.status} className="flex min-h-0 min-w-0 flex-1 gap-2">
+    <div data-qa2-view="agent" data-qa2-agent-state={connected ? "connected" : agent.status === "on" ? "idle" : agent.status} className="flex min-h-0 min-w-0 flex-1 gap-2">
       <section aria-label="Connection and tools" className="flex w-110 shrink-0 flex-col gap-2 overflow-y-auto">
         <div data-qa2-connection="" className={cn(CARD, "shrink-0 gap-3 p-4")}>
           <p className="flex items-center">
@@ -81,18 +82,27 @@ export function ClaudeScreen(q: QaPage) {
             <span data-qa2-endpoint="" className="min-w-0 break-all font-ui-mono text-micro text-ui-1">{endpoint}</span>
           </p>
           <div>
-            <p className="mb-1.5 text-micro text-ui-3">Add it to Claude Code once:</p>
+            <p className="mb-1.5 text-micro text-ui-3">Add this to your agent's MCP config once:</p>
+            <div className="flex items-start gap-2 rounded-ui-md border border-ui-subtle bg-ui-app py-2 pl-3 pr-2">
+              <pre data-qa2-mcp-config="" className="min-w-0 flex-1 overflow-x-auto font-ui-mono text-micro leading-normal text-ui-1">{config}</pre>
+              <Button small variant="ghost" data-qa2-mcp-config-copy="" icon={<Copy strokeWidth={1.5} />} onClick={() => void copy("config")}>
+                {copied === "config" ? "Copied" : "Copy"}
+              </Button>
+            </div>
+          </div>
+          <div>
+            <p className="mb-1.5 text-micro text-ui-3">Claude Code:</p>
             <div className="flex items-start gap-2 rounded-ui-md border border-ui-subtle bg-ui-app py-2 pl-3 pr-2">
               <code data-qa2-mcp-command="" className="min-w-0 flex-1 break-all font-ui-mono text-micro leading-normal text-ui-1">
                 <span aria-hidden className="select-none text-ui-hint">$ </span>
                 {command}
               </code>
-              <Button small variant="ghost" data-qa2-mcp-copy="" icon={<Copy strokeWidth={1.5} />} onClick={() => void copy()}>
-                {copied ? "Copied" : "Copy"}
+              <Button small variant="ghost" data-qa2-mcp-copy="" icon={<Copy strokeWidth={1.5} />} onClick={() => void copy("command")}>
+                {copied === "command" ? "Copied" : "Copy"}
               </Button>
             </div>
           </div>
-          <p className="text-micro leading-normal text-ui-3">Debug mode must be on. Loopback only: no password. The most recent visible QA tab receives Claude's commands, else the QA window.</p>
+          <p className="text-micro leading-normal text-ui-3">Debug mode must be on. Loopback only: no password. The most recent visible QA tab receives the agent's commands, else the app's hidden QA window.</p>
         </div>
         <div data-qa2-tools="" className={cn(CARD, "shrink-0")}>
           <p className="flex h-10 items-center gap-1.5 border-b border-ui-subtle px-4">
@@ -112,7 +122,7 @@ export function ClaudeScreen(q: QaPage) {
           <p className="flex h-10 items-center gap-1.5 border-b border-ui-subtle px-4">
             <span className={LABEL}>Sent</span>
             <span className="font-ui-mono text-micro text-ui-hint">{sent.length}</span>
-            <span className="ml-auto text-micro text-ui-3">Read when Claude calls qa_inbox</span>
+            <span className="ml-auto text-micro text-ui-3">Read when the agent calls qa_inbox</span>
           </p>
           <ul aria-label="Recent sends">
             {sent
@@ -133,14 +143,14 @@ export function ClaudeScreen(q: QaPage) {
         <header className="flex h-12 shrink-0 items-center gap-2 border-b border-ui-subtle px-5">
           <span className={LABEL}>Proposals waiting</span>
           <span data-qa2-waiting={waiting} className="font-ui-mono text-micro text-ui-hint">{waiting}</span>
-          <span className="ml-auto text-micro text-ui-3">Confirm only marks the note fixed. Claude never edits notes.</span>
+          <span className="ml-auto text-micro text-ui-3">Confirm only marks the note fixed. Agent never edits notes.</span>
         </header>
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
           <ul aria-label="Proposals" className="flex flex-col gap-3">
-            {claude.proposals.map((p) => (
-              <li key={p.id} data-qa2-claude-proposal={p.id} className="flex flex-col gap-2 rounded-ui-lg border border-ui-strong bg-ui-app p-4">
+            {agent.proposals.map((p) => (
+              <li key={p.id} data-qa2-agent-proposal={p.id} className="flex flex-col gap-2 rounded-ui-lg border border-ui-strong bg-ui-app p-4">
                 <p className="flex items-center gap-2 text-caption">
-                  <Sparkles aria-hidden className="h-3.5 w-3.5 text-ui-2" strokeWidth={1.5} />
+                  <Bot aria-hidden className="h-3.5 w-3.5 text-ui-2" strokeWidth={1.5} />
                   <span className="font-medium text-ui-1">{titleOf(p.noteKey.widget)}</span>
                   <span className="rounded-ui-sm border border-ui-subtle px-1.5 font-ui-mono text-micro text-ui-1">{tagOf(p.noteKey.span)}</span>
                   <span className="ml-auto font-ui-mono text-micro text-ui-3">{hhmm(p.at)}</span>
@@ -155,22 +165,22 @@ export function ClaudeScreen(q: QaPage) {
                 </button>
               </li>
             ))}
-            {design.on && designed?.claude}
-            {!waiting && <li className="text-caption text-ui-3">Nothing waits. When Claude proposes a note fixed, its proof is here, with Confirm and Reject.</li>}
+            {design.on && designed?.agent}
+            {!waiting && <li className="text-caption text-ui-3">Nothing waits. When the agent proposes a note fixed, its proof is here, with Confirm and Reject.</li>}
           </ul>
           <p className="mt-2 flex items-center gap-2">
             <span className={LABEL}>Activity</span>
-            <span className="font-ui-mono text-micro text-ui-hint">{claude.activity.length}</span>
+            <span className="font-ui-mono text-micro text-ui-hint">{agent.activity.length}</span>
           </p>
           <ul aria-label="Activity" className="overflow-hidden rounded-ui-lg border border-ui-subtle">
-            {[...claude.activity].reverse().map((a, i, all) => (
-              <Row key={a.call ?? `${a.at} ${i}`} last={i === all.length - 1} attr={{ "data-qa2-claude-activity": a.tool }}>
+            {[...agent.activity].reverse().map((a, i, all) => (
+              <Row key={a.call ?? `${a.at} ${i}`} last={i === all.length - 1} attr={{ "data-qa2-agent-activity": a.tool }}>
                 <span className="w-11 shrink-0 font-ui-mono text-micro text-ui-3">{hhmm(a.at)}</span>
                 <span className={cn("min-w-0 flex-1 truncate text-caption", i === 0 ? "text-ui-1" : "text-ui-2")}>{activityText(a)}</span>
                 <span className="shrink-0 font-ui-mono text-nano text-ui-hint">{a.tool}</span>
               </Row>
             ))}
-            {!claude.activity.length && <li className="px-4 py-2.5 text-caption text-ui-3">No calls since the server started.</li>}
+            {!agent.activity.length && <li className="px-4 py-2.5 text-caption text-ui-3">No calls since the server started.</li>}
           </ul>
         </div>
       </main>

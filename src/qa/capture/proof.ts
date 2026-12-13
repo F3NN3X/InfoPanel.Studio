@@ -7,10 +7,10 @@ import type { Capture } from "./index";
 import { captureBudget, TIME_UP } from "./shots";
 
 /**
- * `qa_resolve`'s proof (4.6), which the page gives when Claude's proposal arrives: an after image of each frame the note is on, and what
+ * `qa_resolve`'s proof (4.6), which the page gives when the agent's proposal arrives: an after image of each frame the note is on, and what
  * changed since the note: each named part's box, font and colour, the findings gone and new, and the frames' computed colours
  * (`qaSnapshot` / `diffSnapshots`, the round trip's). "Since the note" is the first time this page read those frames in this session
- * (`rememberShown`, on each of Claude's reads: a fix comes after them); sessionStorage keeps it across the reload a build makes.
+ * (`rememberShown`, on each of the agent's reads: a fix comes after them); sessionStorage keeps it across the reload a build makes.
  */
 
 /** A part of a frame as the proof reads it: its box in the frame, its font and its colour. */

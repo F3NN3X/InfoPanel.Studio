@@ -1,9 +1,9 @@
-import { Columns2, LayoutGrid, ListChecks, Settings, Sparkles, StickyNote, type LucideIcon } from "lucide-react";
+import { Columns2, LayoutGrid, ListChecks, Settings, Bot, StickyNote, type LucideIcon } from "lucide-react";
 import { FOCUS_RING } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { VIEWS, type QaView } from "./url-state";
 
-const ITEMS: Readonly<Record<QaView, { label: string; icon: LucideIcon }>> = { widgets: { label: "Widgets", icon: LayoutGrid }, runs: { label: "Runs", icon: ListChecks }, compare: { label: "Compare", icon: Columns2 }, notes: { label: "Notes", icon: StickyNote }, claude: { label: "Claude", icon: Sparkles }, settings: { label: "Settings", icon: Settings } };
+const ITEMS: Readonly<Record<QaView, { label: string; icon: LucideIcon }>> = { widgets: { label: "Widgets", icon: LayoutGrid }, runs: { label: "Runs", icon: ListChecks }, compare: { label: "Compare", icon: Columns2 }, notes: { label: "Notes", icon: StickyNote }, agent: { label: "Agent", icon: Bot }, settings: { label: "Settings", icon: Settings } };
 
 interface RailProps {
   view: QaView;

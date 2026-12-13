@@ -48,7 +48,7 @@ export function allNotes(notes: Readonly<NotesFile>): { open: NoteRow[]; fixed: 
 }
 
 /**
- * The frame a selection names: a frame's own key, or for a surface a note's (`AppSurfaces@view:surface-toast`, as a note row or a Claude
+ * The frame a selection names: a frame's own key, or for a surface a note's (`AppSurfaces@view:surface-toast`, as a note row or an agent
  * proposal names it, whose frame key also carries its span); a selection no frame has stays as it was.
  */
 export const resolveSel = (sel: string, frames: readonly Pick<Frame, "key" | "widget" | "span" | "surface">[]): string =>

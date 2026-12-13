@@ -3,7 +3,7 @@ import { DEFAULT_PANEL, parsePanel, parseQaUrl, type Finding } from "@/qa/engine
 import { colourHex, compareQuery, compareText, columnState, diffRows, embedHref, lookOf, lookValue, parseCompare, settingChoices, startColumns, statusOf, summaryOf, type Measured } from "@/qa/page/compare-model";
 import { hrefOf } from "@/qa/page/url-state";
 
-// Compare's model: its address, a column's embedded page, the table of what differs and what the summary and Claude say of it.
+// Compare's model: its address, a column's embedded page, the table of what differs and what the summary and the agent say of it.
 
 const found = (over: Partial<Finding>): Finding => ({ id: "a", kind: "truncated", severity: "error", widget: "CpuMonitor", frameKey: "CpuMonitor@4x2", title: "14 px cut off at the right", ...over });
 const part = (size: string, extra: Partial<Measured[string]> = {}): Measured[string] => ({ size, font: "14px Geist", weight: "400", colour: "#ffffff", rect: [0, 0, 10, 10], ...extra });
@@ -109,7 +109,7 @@ describe("the summary", () => {
     expect(summaryOf("look", cols([], [cut("name")], []), rows).cause).toBeUndefined();
   });
 
-  it("gives Claude the context, each column's findings and the differences table when it is attached", () => {
+  it("gives the agent the context, each column's findings and the differences table when it is attached", () => {
     const rows = diffRows([classic0(), { name: part("104×18") }], [[], [cut("name")]]);
     const base = { axis: "look" as const, widget: "CPU monitor", frame: "4×2", panel: "1920x1080/12x6", look: "", data: "fixtures", columns: [{ label: "Classic", findings: [] }, { label: "Deck", findings: [cut("name")] }], rows, href: "http://x/?qa", table: true };
     const text = compareText(base);

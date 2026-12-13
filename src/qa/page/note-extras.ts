@@ -15,7 +15,7 @@ export interface NoteDraft {
   images: readonly string[];
 }
 
-/** The open notes among `findings` that hold an anchor, markup or pictures, as Send to Claude names them for `qa_inbox`. */
+/** The open notes among `findings` that hold an anchor, markup or pictures, as Send to agent names them for `qa_inbox`. */
 export function refsWithExtras(findings: readonly Finding[], file: Readonly<Record<string, Record<string, Note>>>): NoteRef[] {
   return findings
     .filter((f) => f.kind === "note" && f.status !== "fixed")

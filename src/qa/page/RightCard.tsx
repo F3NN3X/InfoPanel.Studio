@@ -3,8 +3,8 @@ import { Crosshair, Eye, X } from "lucide-react";
 import { Tabs } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { noteExtras } from "@/qa/engine/notes-file";
-import { useConnected } from "./ClaudeChannel";
-import { ClaudeTab } from "./ClaudeTab";
+import { useConnected } from "./AgentChannel";
+import { AgentTab } from "./AgentTab";
 import { Findings, FindingItem, type NoteHandlers } from "./Findings";
 import { Inspector } from "./Inspector";
 import { NoteDetail } from "./NoteImages";
@@ -14,7 +14,7 @@ import { TweakPanel } from "./TweakPanel";
 import type { QaPage } from "./use-qa-page";
 import type { Finding } from "@/qa/engine";
 
-export type RightTab = "findings" | "inspect" | "notes" | "claude";
+export type RightTab = "findings" | "inspect" | "notes" | "agent";
 
 /** The frame the card is about, as its header says it: `Frame 2×4` and its px. */
 function FrameHeader(q: QaPage) {
@@ -83,25 +83,25 @@ function NotesTab(q: QaPage & { notes: NoteHandlers }) {
   );
 }
 
-/** The slim Claude status at the card's foot: connected or idle, and the proposals waiting; it opens the Claude tab. */
-function ClaudeFoot({ q }: { q: QaPage }) {
-  const connected = useConnected(q.claude.lastCall);
-  const n = q.claude.proposals.length;
+/** The slim the agent status at the card's foot: connected or idle, and the proposals waiting; it opens the agent tab. */
+function AgentFoot({ q }: { q: QaPage }) {
+  const connected = useConnected(q.agent.lastCall);
+  const n = q.agent.proposals.length;
   return (
-    <button type="button" data-qa2-claude-foot={connected ? "connected" : "idle"} onClick={() => q.setTab("claude")} className="flex h-9 shrink-0 items-center gap-2 border-t border-ui-subtle px-3 text-left text-micro text-ui-2 hover:bg-ui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ui-accent">
+    <button type="button" data-qa2-agent-foot={connected ? "connected" : "idle"} onClick={() => q.setTab("agent")} className="flex h-9 shrink-0 items-center gap-2 border-t border-ui-subtle px-3 text-left text-micro text-ui-2 hover:bg-ui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ui-accent">
       <span aria-hidden className={cn("h-2 w-2 rounded-full", connected ? "bg-ui-ok" : "bg-ui-active")} />
-      <span className="text-ui-1">{connected ? "Claude connected" : "Claude idle"}</span>
+      <span className="text-ui-1">{connected ? "Agent connected" : "Agent idle"}</span>
       {n > 0 && <span className="ml-auto text-ui-warn-text">{n === 1 ? "1 proposal waits" : `${n} proposals wait`}</span>}
     </button>
   );
 }
 
 /**
- * The right card: the selected frame's header, the tabs Findings · Inspect · Notes · Claude (counts in mono), the open tab, the notices and
- * Claude's status at the foot. Actions open the tab they belong to (a note: Notes, Pick: Inspect, a proposal: Claude).
+ * The right card: the selected frame's header, the tabs Findings · Inspect · Notes · Agent (counts in mono), the open tab, the notices and
+ * The agent's status at the foot. Actions open the tab they belong to (a note: Notes, Pick: Inspect, a proposal: Agent).
  */
 export function RightCard(q: QaPage) {
-  const { tab, setTab, findings, claude, real, designed, url, set, notesFile, readOnly, loadingNotes, composing, setComposing, composer, noteIn, cardTarget, openNotes, fixedNotes, proposalOf, sharesNotes, settle, commit, toggleNote } = q;
+  const { tab, setTab, findings, agent, real, designed, url, set, notesFile, readOnly, loadingNotes, composing, setComposing, composer, noteIn, cardTarget, openNotes, fixedNotes, proposalOf, sharesNotes, settle, commit, toggleNote } = q;
   const groupItems = designed?.groups.items ?? real.items;
   const issues = groupItems.filter((g) => !g.accepted).length + (designed ? findings.filter((f) => f.kind !== "note").length : 0);
   const noteCount = findings.filter((f) => f.kind === "note" && f.status !== "fixed").length;
@@ -138,7 +138,7 @@ export function RightCard(q: QaPage) {
     { value: "findings" as const, label: <>Findings <span className="font-ui-mono text-micro text-ui-2">{issues}</span></> },
     { value: "inspect" as const, label: "Inspect" },
     { value: "notes" as const, label: <>Notes <span className="font-ui-mono text-micro text-ui-2">{noteCount}</span></> },
-    { value: "claude" as const, label: <>Claude <span className="font-ui-mono text-micro text-ui-2">{claude.proposals.length + (designed?.claudeCount ?? 0)}</span></> },
+    { value: "agent" as const, label: <>Agent <span className="font-ui-mono text-micro text-ui-2">{agent.proposals.length + (designed?.agentCount ?? 0)}</span></> },
   ];
   return (
     <aside data-qa2-card="" className="flex min-h-0 w-85 shrink-0 flex-col overflow-hidden rounded-xl border border-ui-subtle bg-ui-panel">
@@ -189,7 +189,7 @@ export function RightCard(q: QaPage) {
             <p className="p-3 text-caption text-ui-3">Select a frame to see its size, its settings and its files, and to pick an element in it.</p>
           ))}
         <NotesTab {...q} notes={notes} />
-        {tab === "claude" && <ClaudeTab {...q} />}
+        {tab === "agent" && <AgentTab {...q} />}
       </div>
       {q.notesProblem && (
         <p role="alert" data-qa2-notes-problem="" className="shrink-0 border-t border-ui-subtle px-3 py-1.5 text-micro text-ui-warn-text">
@@ -201,7 +201,7 @@ export function RightCard(q: QaPage) {
           {q.notice}
         </p>
       )}
-      <ClaudeFoot q={q} />
+      <AgentFoot q={q} />
     </aside>
   );
 }

@@ -55,7 +55,7 @@ interface ProposalCardProps {
 }
 
 /**
- * A note with Claude's proposal (4.6): the before and after of the frame it is on in a slider, the one-line diff ("1 finding gone ·
+ * A note with the agent's proposal (4.6): the before and after of the frame it is on in a slider, the one-line diff ("1 finding gone ·
  * num: font-size 26 → 30 px · no new findings") and Confirm and Reject. The font-size change is read from the real "before" and the
  * "after" draws it larger by `GROW_PX`: the findings counts are fixture.
  */

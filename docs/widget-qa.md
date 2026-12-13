@@ -8,8 +8,9 @@ The page is in debug mode only for now: turn it on in Settings > Diagnostics.
 
 ## Open it
 
-In the Studio, choose **Widget QA** in the sidebar. On Windows the desktop app opens it in its own window (and focuses that window
-when it is open already); on macOS and Linux, and from a browser, it opens in a tab. Or open `/?qa` on the app's server. The
+In the Studio, choose **Widget QA** in the sidebar (or **Check in Widget QA** on a widget or a Look). Widget QA always opens in your
+browser, never in a window of the app: from the desktop app it goes to the system browser, and from a browser tab it reuses the tab it
+opened before. Or open `/?qa` on the app's server. The
 address carries the page's whole state, so a copied link opens the same view. Parameters: `w` (widget), `canvas` (`sizes`, `screen`
 or `free`), `panel`, `look`, `data`, `layout`, `page`, `spans` (exact spans) and `sizes=classic` (the old fixed list).
 
@@ -79,7 +80,7 @@ own text, anchor, markup, pictures and tweak, and each is edited, fixed and prop
 
 Where notes are kept: in the app, in the data folder as `qa-notes.json`, so they belong to the install. Under `npm run dev` they are
 the repository's `src/qa/data/notes.json`, and their pictures are in `src/qa/data/images`. Run the server the dev page forwards to with
-`npm run dev:server` (in place of `npm start`): it starts in debug mode with those two as its notes and pictures, so Claude's
+`npm run dev:server` (in place of `npm start`): it starts in debug mode with those two as its notes and pictures, so the agent's
 `qa_inbox` reads the dev page's notes and pictures, `qa_resolve` proposes on them, and **Confirm** marks the note fixed in that
 file. A server started another way keeps its own notes and cannot see the dev page's. The dev page forwards to port 3922; with the desktop app installed
 and running there, start the server on another port (`PORT=3931 npm run dev:server`) and the dev page with the same port
@@ -103,67 +104,69 @@ A note can say exactly where, and show it.
 - **Mark up.** While you write a note on a frame, **Draw a box** and **Draw an arrow** let you drag on that frame. Each is kept as
   fractions of the frame, so it redraws at any zoom (the next time you write the note, it is on the frame again). With the shape
   focused, the arrow keys move it, and Shift with them resizes the box or moves the arrow's head. When the note is saved and a picture
-  of the frame can be taken (the desktop app on Windows, in Widget QA's window or a tab of it, or `npm run dev`), the frame with the
-  markup drawn on it is kept as the note's **before** picture. Where no picture can be taken (macOS, Linux, a server with no Widget
-  QA window), the note keeps the coordinates and its card says no image was taken.
+  of the frame can be taken (the desktop app on Windows, for a tab in your browser too, or `npm run dev`), the frame with the
+  markup drawn on it is kept as the note's **before** picture. Where no picture can be taken (macOS, Linux, a server with no capture window), the note keeps the coordinates and its card says no image was taken.
 - **Pictures.** Paste or drop pictures on the note editor, or choose them with **Add image…**: a sketch, another app's screenshot. A
-  note holds up to four. They are kept as the pictures of Claude's proofs are (see Pictures and proof), shown on the note's card,
+  note holds up to four. They are kept as the pictures of the agent's proofs are (see Pictures and proof), shown on the note's card,
   and removed with their ✕ in the editor.
 - **Export and import** carry the pictures a note holds: the exported file has them, as base64 text, under a `$images` key, and an
   import stores them first. An export with no pictures is as it was.
 
 A note is still its text alone when it holds none of this, and an older notes file loads as it is.
 
-## Working with Claude
+## Working with the agent
 
-**Send to Claude** (`Shift+C`) sends a message with the page's context (its frames, findings, notes and a command that reads them
-again) to a Claude Code session. **Copy** copies the same text, to paste into any agent: a click copies this widget, and its arrow offers **This widget** or **Everything** (every finding and note the page holds, by widget). The Findings list shows one card per cause: the same cut-off at several sizes is one card, with the element named by part, its DOM path under it and a button for each size (it selects that frame). **Accept** ("known, fine here", with an optional reason) writes an `accept:` entry into the notes for each size it is at; an accepted cause leaves the red dot and the Issues count and sits under the **Accepted** chip until you **Reopen** it, and a cause that has changed since (another edge or amount) is new again. A proposal from Claude shows the proof it came with: the diff's line and a picture of each frame after the fix. The widget list's dot is red for an unaccepted issue, amber for a flag, and an open note shows as a marker beside it; hover a dot for the counts, and sort the list by most findings first. While Check all runs the list keeps the order it had when the run started (and so does the widget shown when the address names none), and it is sorted again when the run ends.
+**Send to agent** (`Shift+C`) sends a message with the page's context (its frames, findings, notes and a command that reads them
+again) to an agent session. **Copy** copies the same text, to paste into any agent: a click copies this widget, and its arrow offers **This widget** or **Everything** (every finding and note the page holds, by widget). The Findings list shows one card per cause: the same cut-off at several sizes is one card, with the element named by part, its DOM path under it and a button for each size (it selects that frame). **Accept** ("known, fine here", with an optional reason) writes an `accept:` entry into the notes for each size it is at; an accepted cause leaves the red dot and the Issues count and sits under the **Accepted** chip until you **Reopen** it, and a cause that has changed since (another edge or amount) is new again. A proposal from the agent shows the proof it came with: the diff's line and a picture of each frame after the fix. The widget list's dot is red for an unaccepted issue, amber for a flag, and an open note shows as a marker beside it; hover a dot for the counts, and sort the list by most findings first. While Check all runs the list keeps the order it had when the run started (and so does the widget shown when the address names none), and it is sorted again when the run ends.
 
-To connect Claude Code to the app's server, once:
+To connect an agent to the app's server, once, add it to the agent's MCP config (the Agent screen shows this with your address, with a
+Copy button):
 
+```json
+{ "mcpServers": { "infopanel-qa": { "type": "http", "url": "http://127.0.0.1:3922/mcp" } } }
 ```
-claude mcp add --transport http infopanel-qa http://127.0.0.1:3922/mcp
-```
 
-The server must be in debug mode. On Windows, Claude uses Widget QA's window: if no Widget QA page is open, the app opens the window
-hidden for it. A hidden window that sits unused for ten minutes goes to sleep to save power, and wakes on Claude's next call. A tab
-works too: an open tab gets Claude's commands before the window does, and must stay visible, as a hidden tab may not draw. A tab can't
-take a picture itself, so the app takes it in Widget QA's window, as the tab shows the frame (see Pictures and proof). The strip under
-the bar shows what Claude does as it does it.
+Claude Code: `claude mcp add --transport http infopanel-qa http://127.0.0.1:3922/mcp`
+
+The server must be in debug mode. On Windows the desktop app keeps a hidden capture window for the agent, never shown: if no Widget QA tab is open, the agent's commands
+run in it. A hidden window that sits unused for ten minutes goes to sleep to save power, and wakes on the agent's next call. A tab
+works too: an open tab gets the agent's commands before the window does, and must stay visible, as a hidden tab may not draw. A tab can't
+take a picture itself, so the app takes it in its hidden capture window, as the tab shows the frame (see Pictures and proof). The strip under
+the bar shows what the agent does as it does it.
 
 | Tool | What it does |
 | --- | --- |
-| `qa_inbox` | Reads what you sent with Send to Claude, and for the notes in it that have them, each note's anchor (part, box, styles, source), markup, before picture and reference pictures, as text and image content |
+| `qa_inbox` | Reads what you sent with Send to agent, and for the notes in it that have them, each note's anchor (part, box, styles, source), markup, before picture and reference pictures, as text and image content |
 | `qa_open` | Moves the page to a widget or a layout's page, a canvas, Panel, Look and data |
 | `qa_check` | Checks what the page shows, or starts Check all |
 | `qa_findings` | Reads the findings, and Check all's progress; under `npm run dev`, `changedSinceReload`: what Vite's last reload of a shown widget changed |
 | `qa_shot` | Returns pictures of the frames it names, or of the flagged ones, with the command that writes them as PNGs |
 | `qa_resolve` | Proposes that one of your notes is fixed, with a message and proof; a later note on a size is named by its key (`2x1~2`) |
 
-Claude proposes; you confirm. `qa_resolve` only adds a proposal, shown on the note and in the strip. The note is marked fixed when you
-press **Confirm**, and stays open if you press **Reject**. Claude doesn't edit your notes.
+The agent proposes; you confirm. `qa_resolve` only adds a proposal, shown on the note and in the strip. The note is marked fixed when you
+press **Confirm**, and stays open if you press **Reject**. Agent doesn't edit your notes.
 
 ### Pictures and proof
 
-`qa_shot` sends Claude a picture of each frame, scaled down so several fit in one answer, with the frame's size and how the picture
+`qa_shot` sends the agent a picture of each frame, scaled down so several fit in one answer, with the frame's size and how the picture
 was taken:
 
-- **native**: Widget QA's window in the desktop app on Windows takes the frame as the Studio draws it. For a tab of the app the
+- **native**: the desktop app's hidden capture window on Windows takes the frame as the Studio draws it. For a tab in your browser the
   window does it too: the app opens the window (hidden) or wakes it, brings it to the tab's address (widget, canvas, Panel, Look,
-  data) and the frame's tweaks, and takes the frame there. Claude still drives the tab, and a proof's changes are read on the tab,
+  data) and the frame's tweaks, and takes the frame there. Agent still drives the tab, and a proof's changes are read on the tab,
   before and after; only the picture is the window's. Data other than the window's loads the window's page again first, which
   takes a few seconds.
 - **playwright**: under `npm run dev`, the dev server draws the page's address again in a headless browser and takes the frame
   there. That copy has what the address carries, and the frame's tweaks, which the page sends with it.
-- Anywhere else (macOS, Linux, a server with no Widget QA window) there is no picture, and Claude is told why. The command that writes the
+- Anywhere else (macOS, Linux, a server with no capture window) there is no picture, and the agent is told why. The command that writes the
   same frames as PNGs (`report.mjs --shots`) comes with every answer.
 
 A picture has none of the page's own marks on it: the frame's pin, outline and label, the pick outline and the markup layer are off while it is taken.
 
 The two ways differ by a few per cent of pixels on their own, so compare pictures taken the same way.
 
-When Claude proposes a note fixed, the page adds proof: a picture of each frame the note is on, taken as the proposal arrives, and
-a line on what changed since the page first showed Claude those frames (findings gone and new, and each named part's size, font and
+When the agent proposes a note fixed, the page adds proof: a picture of each frame the note is on, taken as the proposal arrives, and
+a line on what changed since the page first showed the agent those frames (findings gone and new, and each named part's size, font and
 colour). Without a way to take pictures, the proof says why and still has the changes.
 
 Pictures are kept as files named by their content: in the app's data folder (`qa-images`) in the app, and in `src/qa/data/images`
@@ -178,9 +181,9 @@ A capture takes up to a minute (the dev path starts a browser and loads the page
 and the proof return the frames they have and say why each of the others was left out.
 
 Pictures of what the page shows leave the machine: with data `live`, or with web-page widgets, a picture can hold your calendar, your
-agent sessions or a signed-in page. `qa_shot` hands it to Claude as image content, and a proof's pictures stay in the data folder until
-they are removed as above. The page, and a window the app opens for Claude, start on fixtures data: live content is in a picture only after `data=live`
-is chosen, by you or by Claude's `qa_open`.
+agent sessions or a signed-in page. `qa_shot` hands it to the agent as image content, and a proof's pictures stay in the data folder until
+they are removed as above. The page, and a window the app opens for the agent, start on fixtures data: live content is in a picture only after `data=live`
+is chosen, by you or by the agent's `qa_open`.
 
 ## Tweaks and watch mode
 
@@ -191,16 +194,16 @@ an inline style the checks do not read: a frame with a tweak on it keeps the fin
 put back. **Discard** puts everything back, on every size and canvas.
 
 **Save as a note** turns the tweaks into a note on that frame's size with the diff in words (`value: font-size 14 → 18 px; header: gap 4 →
-2 px; unit: hidden`) and says it is the result you want drawn on the frame, not CSS to paste: Claude builds it in the widget's own tokens
+2 px; unit: hidden`) and says it is the result you want drawn on the frame, not CSS to paste: the agent builds it in the widget's own tokens
 and settings. The note keeps the changes as its `tweak` field (`changes`, and the names of its `before` and `after` pictures), and
-Send to Claude carries the note's text with it. A tweak saved on a size that has notes is a note of its own beside them. Taking the pictures needs a capture path (see Pictures and proof). Every path takes both: the `after` with the tweaks drawn, then the
+Send to agent carries the note's text with it. A tweak saved on a size that has notes is a note of its own beside them. Taking the pictures needs a capture path (see Pictures and proof). Every path takes both: the `after` with the tweaks drawn, then the
 `before` once they are put back. Under `npm run dev` the capture is a second copy of the page, and the frame's tweaks are carried to it and
 drawn there before the picture. A page with no capture path keeps neither, and says so.
 
 **Watch mode** is for `npm run dev`. When Vite reloads the files of a widget whose frames are shown, the page checks those frames
 again and compares them with how they were before the reload: findings gone and new, and each named part's box, font and colour. The
 strip under the bar shows it in one line (`CodingAgents reloaded (cards.tsx): 1 finding gone · … · no new findings`), and `qa_findings`
-returns it as `changedSinceReload` (and adds it to the text), so Claude sees what its edit did in one call. The state before is kept
+returns it as `changedSinceReload` (and adds it to the text), so the agent sees what its edit did in one call. The state before is kept
 in the tab's session storage, so it survives a reload that draws the page anew. It tells the last reload only, and nothing for a
 widget that is not shown.
 
@@ -228,7 +231,7 @@ prints a hint to re-cut when one is below; `--matrix --cut` writes the baseline 
 | `c` | Check all |
 | `n` | A note on the selected frame (none selected: on the widget) |
 | `p` | Pick an element in a frame; Esc leaves |
-| `Shift+C` | Send to Claude |
+| `Shift+C` | Send to agent |
 | `1` `2` `3` `4` | Sizes, Screen, Free, Surfaces |
 | `Esc` | Clear the selection |
 
@@ -237,11 +240,11 @@ Keys do nothing while you type in a field, or while a modifier is held.
 ## Limits
 
 - The page and its server endpoints are on in debug mode only. Until that changes, no install exposes them otherwise.
-- One page receives each of Claude's commands, pictures and proof included: the most recent tab open, or Widget QA's window only when
-  no tab is. A picture is always of the page Claude is driving: a tab's is taken in the window brought to that tab's state, which
+- One page receives each of the agent's commands, pictures and proof included: the most recent tab open, or the hidden capture window only when
+  no tab is. A picture is always of the page the agent is driving: a tab's is taken in the window brought to that tab's state, which
   moves the window to it. Keep a tab visible, as a hidden tab may not draw.
-- Pictures are taken on Windows only (the app's window, for itself or for a tab of the app) and under `npm run dev`. On macOS and
-  Linux Widget QA stays a tab, with no pictures: run the repro command.
+- Pictures are taken on Windows only (the app's hidden capture window, for itself or for a tab in your browser) and under `npm run dev`. On macOS and
+  Linux Widget QA is a browser tab, with no pictures: run the repro command.
 - The server's endpoints answer only pages of the server itself, on its own port (or the Vite dev server's, which forwards to it),
   and only from this computer. Any program on this computer can still call `/mcp`, which has no password; that is acceptable for a
   debug tool, and is why it is on in debug mode only.

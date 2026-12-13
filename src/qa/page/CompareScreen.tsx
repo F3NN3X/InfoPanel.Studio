@@ -262,7 +262,7 @@ function Value({ axis, text }: { axis: DiffRow["aspect"]; text?: string }) {
 /**
  * The Compare screen (`view=compare`): one frame of one widget across two to four columns that differ in one thing (Look, Panel, a setting
  * or the data), each an embedded page of this one (`embed=1`) so each column wears its own Look and data. Under the columns, the parts that
- * measure differently; at the right, what the compare says, and what Claude gets.
+ * measure differently; at the right, what the compare says, and what the agent gets.
  */
 export function CompareScreen(q: QaPage) {
   const { catalog, listed, panel, url, set, screens, cmp, setCmp, setPageView, setSending, setComposing, compareExtra } = q;
@@ -347,7 +347,7 @@ export function CompareScreen(q: QaPage) {
   const text = widget && panel && span
     ? compareText({ axis, widget: widget.title, frame: `${span[0]}×${span[1]}`, panel: formatPanel(panel), look: url.look, data: url.data, columns: columns.map((c) => ({ label: c.label, findings: c.result?.findings ?? [] })), rows, table: attach, href: window.location.href })
     : "";
-  // Send to Claude carries it on top of the page's own context
+  // Send to agent carries it on top of the page's own context
   compareExtra.current = text;
 
   const change = (patch: Partial<CompareState>) => setCmp({ ...cmp, cols, ...patch });
@@ -367,7 +367,7 @@ export function CompareScreen(q: QaPage) {
       .map((p) => ({ part: p.part, rect: measured[p.part].rect, tag: p.part.replace(/#\d+$/, "") }));
   };
   const copy = async () => {
-    const { copyText } = await import("./claude");
+    const { copyText } = await import("./agent");
     setCopied(await copyText(text));
     setTimeout(() => setCopied(false), 2000);
   };
@@ -568,7 +568,7 @@ export function CompareScreen(q: QaPage) {
             </section>
           )}
           <section className="border-t border-ui-subtle px-4 py-3">
-            <h3 className={cn(LABEL, "mb-2")}>What Claude gets</h3>
+            <h3 className={cn(LABEL, "mb-2")}>What the agent gets</h3>
             <pre data-qa2-compare-preview="" className="max-h-44 overflow-auto whitespace-pre-wrap rounded-ui-md border border-ui-subtle bg-ui-app px-2.5 py-2 font-ui-mono text-nano leading-relaxed text-ui-2">
               {text}
             </pre>
@@ -580,7 +580,7 @@ export function CompareScreen(q: QaPage) {
         </div>
         <div className="flex shrink-0 flex-col gap-2 border-t border-ui-subtle bg-ui-chrome p-3">
           <Button variant="primary" className="w-full" icon={<Send strokeWidth={1.5} />} data-qa2-compare-send="" onClick={() => setSending(true)}>
-            Send to Claude
+            Send to agent
             <Kbd>Shift+C</Kbd>
           </Button>
           <div className="flex gap-2">

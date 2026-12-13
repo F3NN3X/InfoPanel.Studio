@@ -34,16 +34,16 @@ export interface SceneStart {
   tweaks: Tweaks;
 }
 
-/** The right card's tab a scene opens on: the proposal's is Claude's. */
-export const SCENE_TAB: RightTab = SCENE === "proposal" ? "claude" : "findings";
+/** The right card's tab a scene opens on: the proposal's is the agent's. */
+export const SCENE_TAB: RightTab = SCENE === "proposal" ? "agent" : "findings";
 
-/** What the right card gets on the design widget: its fixture groups, the note with a box (Notes tab) and the note with Claude's proposal (Claude tab). */
+/** What the right card gets on the design widget: its fixture groups, the note with a box (Notes tab) and the note with the agent's proposal (Agent tab). */
 interface DesignFindings {
   groups: GroupHandlers;
   notes: ReactNode;
-  claude: ReactNode;
-  /** How many proposals the Claude node shows (waiting, not settled): the tab's count adds them. */
-  claudeCount: number;
+  agent: ReactNode;
+  /** How many proposals the agent node shows (waiting, not settled): the tab's count adds them. */
+  agentCount: number;
 }
 
 export interface DesignHost {
@@ -115,8 +115,8 @@ export function useDesign(start: () => SceneStart): DesignHost {
       return {
         groups: { items, selectedFrame: selected, onSelectFrame, onAccept: (g, reason) => setAcceptedBy((a) => ({ ...a, [g.id]: { reason } })), onReopen: (g) => setAcceptedBy(({ [g.id]: _, ...rest }) => rest) },
         notes: <DesignNotes part="box" frames={frames} view={view} box={draft?.box ? { frameKey: draft.frameKey, ...draft.box } : undefined} onSelectFrame={onSelectFrame} settled={settled} onSettle={setSettled} />,
-        claudeCount: settled === "" && frames.some((f) => f.key === `${f.widget}@${F.FIXTURE_PROPOSAL_NOTE.key}` && !f.below) ? 1 : 0,
-        claude: <DesignNotes part="proposal" frames={frames} view={view} onSelectFrame={onSelectFrame} settled={settled} onSettle={setSettled} />,
+        agentCount: settled === "" && frames.some((f) => f.key === `${f.widget}@${F.FIXTURE_PROPOSAL_NOTE.key}` && !f.below) ? 1 : 0,
+        agent: <DesignNotes part="proposal" frames={frames} view={view} onSelectFrame={onSelectFrame} settled={settled} onSettle={setSettled} />,
       };
     },
   };

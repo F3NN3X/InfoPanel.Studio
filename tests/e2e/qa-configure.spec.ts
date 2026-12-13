@@ -121,9 +121,9 @@ test("a widget's view and settings go to settings=, and Reset takes them back to
   await page.waitForFunction(() => !new URLSearchParams(location.search).has("settings"));
 });
 
-test("the Claude tab counts the proposal it shows, and the evidence tag stays clear of the frame toolbar", async ({ page }) => {
+test("the agent tab counts the proposal it shows, and the evidence tag stays clear of the frame toolbar", async ({ page }) => {
   await open(page, `w=CodingAgents&panel=${PANEL}&sel=CodingAgents@2x4&design=proposal`);
-  await expect(page.getByRole("tab", { name: /^Claude/ })).toContainText("1");
+  await expect(page.getByRole("tab", { name: /^Agent/ })).toContainText("1");
   await open(page, "w=Fans&panel=1024x600/12x12/4,4&sizes=classic&sel=Fans@1x1");
   const id = await page.evaluate(() => window.__qa2!.findings().find((f) => f.frameKey === "Fans@1x1" && f.kind !== "note")!.id);
   await open(page, `w=Fans&panel=1024x600/12x12/4,4&sizes=classic&sel=${id}`);

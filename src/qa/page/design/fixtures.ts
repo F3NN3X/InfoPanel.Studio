@@ -120,7 +120,7 @@ export const FIXTURE_TWEAKS: readonly TweakChange[] = [
   { part: "card", property: "gap", from: "4 px", to: "2 px" },
 ];
 
-/** FIXTURE: Claude's proposal on a note, as V4's proof will carry it: a diff of the page, and the frames before and after. */
+/** FIXTURE: The agent's proposal on a note, as V4's proof will carry it: a diff of the page, and the frames before and after. */
 export interface Proof {
   frameKey: string;
   findingsGone: number;

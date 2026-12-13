@@ -24,7 +24,7 @@ const columnsReady = (page: Page, n: number) =>
 const SMALL = "?qa&data=stress&module=Thermals&w=Thermals";
 
 test("Compare: two Looks side by side, a status and findings per column, what differs, and the Panel axis", async ({ page, qa }) => {
-  // no embedded page asks the server for Claude's channel (the inbox probe, the event stream) or writes: the page that holds the columns is the only one that does
+  // no embedded page asks the server for the agent's channel (the inbox probe, the event stream) or writes: the page that holds the columns is the only one that does
   const asked: string[] = [];
   page.on("request", (r) => r.url().includes("/api/qa/") && asked.push(`${r.frame() === page.mainFrame() ? "page" : "embed"} ${r.method()} ${new URL(r.url()).pathname}`));
 
@@ -70,7 +70,7 @@ test("Compare: two Looks side by side, a status and findings per column, what di
   await expect(page.locator("[data-qa2-compare-summary]")).toContainText("Across 2 Looks");
   await expect(page.locator("[data-qa2-compare-preview]")).toContainText("Widget QA · Compare · Look");
 
-  // Send to Claude carries the compare context and the differences table on top of the page's own
+  // Send to agent carries the compare context and the differences table on top of the page's own
   await page.locator("[data-qa2-compare-send]").click();
   await expect(page.locator("[data-qa2-send-context]")).toContainText("Widget QA · Compare · Look");
   await expect(page.locator("[data-qa2-send-context]")).toContainText("What differs");
@@ -134,7 +134,7 @@ test("Compare: an embedded page draws one frame and does nothing else (no channe
   await page.keyboard.press("j");
   await page.waitForTimeout(500);
   expect(page.url()).toBe(before);
-  // no probe of the channel and no event stream: this page can never receive Claude's commands
+  // no probe of the channel and no event stream: this page can never receive the agent's commands
   expect(asked.filter((p) => /\/(inbox|events|proposals|results)/.test(p))).toEqual([]);
   // the notes are read (an accepted finding reads as accepted), never written
   expect(asked.every((p) => p === "GET /api/qa/notes")).toBe(true);

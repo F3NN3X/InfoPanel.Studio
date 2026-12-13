@@ -33,7 +33,7 @@ describe("the Notes screen's model", () => {
 
   it("counts by status, and facets by scope and widget in the chosen status", () => {
     const items = noteItems(file, [proposal]);
-    expect(statusCounts(items)).toEqual({ open: 4, fixed: 1, accepted: 1, claude: 1 });
+    expect(statusCounts(items)).toEqual({ open: 4, fixed: 1, accepted: 1, agent: 1 });
     const open = facetCounts(items, "open");
     expect(open.scope).toEqual({ frame: 2, widget: 1, surface: 1 });
     expect(open.widget.get("CodingAgents")).toBe(2);
@@ -43,7 +43,7 @@ describe("the Notes screen's model", () => {
   it("filters by status, scope and widget, and groups by widget title", () => {
     const items = noteItems(file, [proposal]);
     expect(filterNotes(items, { status: "fixed" }).map((i) => i.key)).toEqual(["2x1~2"]);
-    expect(filterNotes(items, { status: "claude" }).map((i) => i.key)).toEqual(["1x1"]);
+    expect(filterNotes(items, { status: "agent" }).map((i) => i.key)).toEqual(["1x1"]);
     expect(filterNotes(items, { status: "open", scope: "frame", widget: "NowPlaying" }).map((i) => i.key)).toEqual(["view:compact"]);
     const titles: Record<string, string> = { CodingAgents: "Coding agents", NowPlaying: "Media Now Playing", AppSurfaces: "App surfaces" };
     expect(groupNotes(items, (w) => titles[w]).map((g) => g.title)).toEqual(["App surfaces", "Coding agents", "Media Now Playing"]);

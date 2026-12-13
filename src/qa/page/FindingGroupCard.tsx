@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { copyText } from "./claude";
+import { copyText } from "./agent";
 import type { FindingGroup } from "./design/fixtures";
 import { ACTION } from "./Notes";
 import { StatusShape } from "./StatusShape";
@@ -28,7 +28,7 @@ interface FindingGroupCardProps {
 /**
  * One finding for one cause: its kind and where, what is wrong and by how much, the element by part name with its DOM path in an inset
  * (copyable), the sizes it is seen at (each selects its frame), and Note, Accept here ("known, fine here", with an optional reason) and
- * Send to Claude. An accepted one says so and why.
+ * Send to agent. An accepted one says so and why.
  */
 export function FindingGroupCard({ group, kind, selectedFrame, selected, onSelect, onSelectFrame, onNote, onSend, onAccept, onReopen }: FindingGroupCardProps) {
   const [asking, setAsking] = useState(false);
@@ -134,8 +134,8 @@ export function FindingGroupCard({ group, kind, selectedFrame, selected, onSelec
               Accept here
             </button>
           )}
-          <button type="button" data-qa2-group-send={group.id} title="Send what this page shows to Claude" className={ACTION} onClick={onSend}>
-            Send to Claude
+          <button type="button" data-qa2-group-send={group.id} title="Send what this page shows to the agent" className={ACTION} onClick={onSend}>
+            Send to agent
           </button>
         </span>
       )}

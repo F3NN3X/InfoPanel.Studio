@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Download, Eye, Keyboard, ScanSearch, Server, SlidersHorizontal, Sparkles, StickyNote, Upload, type LucideIcon } from "lucide-react";
+import { Download, Eye, Keyboard, ScanSearch, Server, SlidersHorizontal, Bot, StickyNote, Upload, type LucideIcon } from "lucide-react";
 import { Button, FOCUS_RING } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Segmented } from "@/components/ui/segmented";
@@ -22,7 +22,7 @@ const SECTIONS: readonly { id: string; name: string; icon: LucideIcon }[] = [
   { id: "checks", name: "Checks", icon: ScanSearch },
   { id: "reads", name: "Reads", icon: Eye },
   { id: "notes", name: "Notes", icon: StickyNote },
-  { id: "claude", name: "Claude", icon: Sparkles },
+  { id: "agent", name: "Agent", icon: Bot },
   { id: "server", name: "Server", icon: Server },
   { id: "shortcuts", name: "Shortcuts", icon: Keyboard },
 ];
@@ -208,14 +208,14 @@ export function SettingsScreen(q: QaPage) {
               </Row>
             </Section>
 
-            <Section id="claude" title="Claude">
+            <Section id="agent" title="Agent">
               <Row name="Live strip" about="The last calls and proposals, under the top bar.">
                 <Toggle label="Show the live strip" checked={draft.strip} onChange={(strip) => edit({ strip })} />
                 <span className="text-caption text-ui-2">{draft.strip ? "Shown" : "Hidden"}</span>
               </Row>
               <Row name="Connection" about="The endpoint, the tools and what was sent.">
-                <Button small icon={<Sparkles strokeWidth={1.5} />} data-qa2-settings-claude="" onClick={() => setPageView("claude")}>
-                  Open the Claude screen
+                <Button small icon={<Bot strokeWidth={1.5} />} data-qa2-settings-agent="" onClick={() => setPageView("agent")}>
+                  Open the Agent screen
                 </Button>
               </Row>
             </Section>

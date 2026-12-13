@@ -20,7 +20,7 @@ export interface QaSettings {
   canvas: Canvas;
   /** The looks reads the Looks chip lists. */
   reads: Record<LookKind, boolean>;
-  /** The Claude live strip under the top bar. */
+  /** The agent live strip under the top bar. */
   strip: boolean;
 }
 

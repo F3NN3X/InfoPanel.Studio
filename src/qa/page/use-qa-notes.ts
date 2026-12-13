@@ -3,7 +3,7 @@ import { exportImages, importImages } from "@/qa/capture/images";
 import { editJson, loadNotes, notesStore, writeNote, type NotesWrite } from "@/qa/data/notes-store";
 import { importEdits, type NotesFile } from "@/qa/engine";
 import { exportFile, noteImageNames, notesJson, notesProblems, splitExport } from "@/qa/engine/notes-file";
-import { copyText } from "./claude";
+import { copyText } from "./agent";
 
 /** The notes store as the page holds it: the file, its kind, the notice line, the write (`commit`), and Export and Import. */
 export function useQaNotes() {
