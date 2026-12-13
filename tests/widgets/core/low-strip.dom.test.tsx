@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import BottleneckLens from "@/widgets/bottleneck-lens/BottleneckLens";
 import Clock from "@/widgets/clock/Clock";
 import GameSpotlight from "@/widgets/game-spotlight/GameSpotlight";
+import { CompactView } from "@/widgets/core/views";
 import KpiTiles from "@/widgets/kpi-tiles/KpiTiles";
 import Vitals from "@/widgets/kpi-tiles/Vitals";
 import RadialClockStack from "@/widgets/radial-clock-stack/RadialClockStack";
@@ -161,5 +162,19 @@ describe("BottleneckLens' stat row", () => {
     const c = strip(<BottleneckLens data={gpu(true)} names={names} />, 100, roomy);
     expect(kept(c)).toEqual(["Thermal throttle"]);
     expect(dropped(c)).toEqual(["144 fps", "70 °C GPU"]);
+  });
+});
+
+describe("the summary view's one-row strip", () => {
+  const view = <CompactView c={{ label: "Disk I/O", value: 24, unit: "%", kind: "bar", pct: 24 }} shape="strip" w={156} h={42} />;
+
+  it("keeps the figure and drops a label that has no room beside it, where it would be cut to a stub", () => {
+    const c = strip(view, 60, [156, 42]);
+    expect(kept(c)).toEqual([expect.stringContaining("24")]);
+    expect(dropped(c)).toEqual([expect.stringContaining("Disk I/O")]);
+  });
+
+  it("keeps the label where there is room", () => {
+    expect(dropped(strip(view, 400, [156, 42]))).toEqual([]);
   });
 });
