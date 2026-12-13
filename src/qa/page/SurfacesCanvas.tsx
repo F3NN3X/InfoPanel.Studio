@@ -16,6 +16,8 @@ import { SURFACES, type Frame } from "@/qa/engine";
 import { QA_RAIL_PAGES, qaRailSlots, type QaRailWidget } from "@/qa/look/surfaces-plan";
 import { loadRailWidgets } from "./rail-widgets";
 import { FrameCell } from "./FrameCell";
+import { StageZoom } from "./StageZoom";
+import { FRAME_GAP, rowsLayout, type Layout } from "./zoom";
 import type { OnBox } from "./FrameBox";
 import { KIOSK_TYPE, type StageView } from "./tone";
 
@@ -142,7 +144,7 @@ function Drawn({ id, widgets, view }: { id: string; widgets: readonly QaRailWidg
  * surface drawn in it by the kiosk's components. The kiosk's fixed layers (the alerts, the toast) are drawn in it: a transform makes it
  * their containing block. The stage and Check all's mount host draw it alike.
  */
-export function SurfaceBox({ frame, data, appearance, onBox }: Look & { frame: Frame; onBox: OnBox }) {
+export function SurfaceBox({ frame, data, appearance, onBox, measured }: Look & { frame: Frame; onBox: OnBox; /** The unscaled copy the checks read while the canvas is zoomed: not the surface the page shows, so it wears none of its markers. */ measured?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const widgets = useRailWidgets();
   // the rail is checked once its widgets are in it; a box no longer on the page is no box: its frame is not checked, nor cached, from a detached copy.
@@ -151,21 +153,56 @@ export function SurfaceBox({ frame, data, appearance, onBox }: Look & { frame: F
   useEffect(() => (waiting ? undefined : onBox(frame, () => (ref.current?.isConnected ? ref.current : null))), [onBox, frame.key, frame.px.w, frame.px.h, appearance, waiting]);
   const style: CSSProperties = { width: frame.px.w, height: frame.px.h, ...(frame.chrome ? {} : { transform: "translateZ(0)", overflow: "hidden" }) };
   return (
-    <div ref={ref} data-qa2-box={frame.key} data-qa-surface={frame.surface} data-qa-chrome={frame.chrome ? "" : undefined} className={`relative ${KIOSK_TYPE}`} style={style}>
+    <div ref={ref} data-qa2-box={frame.key} data-qa-surface={measured ? undefined : frame.surface} data-qa-chrome={frame.chrome && !measured ? "" : undefined} className={`relative ${KIOSK_TYPE}`} style={style}>
       <Drawn id={frame.surface ?? ""} widgets={widgets ?? []} view={{ data, appearance }} />
     </div>
   );
 }
 
-/** Surfaces: the app's own surfaces under the worn Look, each a frame at its px. */
-export function SurfacesCanvas({ frames, view }: { frames: readonly Frame[]; view: StageView }) {
+/** The surfaces as the checks read them while the canvas is zoomed: each at its own px, off the canvas's edge (as Sizes' copies are). */
+function MeasuredSurfaces({ frames, view }: { frames: readonly Frame[]; view: StageView }) {
   return (
-    <div className="flex flex-wrap items-start gap-7">
+    <div aria-hidden data-qa2-measured="" className="pointer-events-none fixed top-0 flex flex-col items-start gap-4" style={{ left: -20000 }}>
       {frames.map((f) => (
-        <FrameCell key={f.key} frame={f} label={`${SURFACES.find((s) => s.id === f.surface)?.name ?? f.surface} · ${Math.round(f.px.w)}×${Math.round(f.px.h)}`} view={view}>
-          <SurfaceBox frame={f} data={view.data} appearance={view.appearance} onBox={view.onBox} />
-        </FrameCell>
+        <SurfaceBox key={f.key} frame={f} data={view.data} appearance={view.appearance} onBox={view.onBox} measured />
       ))}
     </div>
+  );
+}
+
+/** A zoomed surface on the canvas: its unscaled copy is the one checked. */
+const UNCHECKED: OnBox = () => undefined;
+
+/**
+ * The Surfaces' layout: the tall page rails side by side at the left, every other surface wrapped into rows beside them, so a Fit that makes
+ * the 1500 px rail fit the stage leaves the rest large enough to read.
+ */
+function layoutOf(rails: readonly Frame[], others: readonly Frame[]): Layout {
+  const railsW = rails.reduce((w, f) => w + f.px.w + FRAME_GAP, 0);
+  const railsH = Math.max(0, ...rails.map((f) => f.px.h + 24));
+  const beside = rowsLayout(others);
+  return { minWidth: railsW + beside.minWidth, height: (width) => Math.max(railsH, beside.height(Math.max(1, width - railsW))) };
+}
+
+/** Surfaces: the app's own surfaces under the worn Look, each a frame at its px; zoomed to fit the stage (the page rail is 1500 px tall). */
+export function SurfacesCanvas({ frames, view }: { frames: readonly Frame[]; view: StageView }) {
+  const rails = frames.filter((f) => f.chrome);
+  const others = frames.filter((f) => !f.chrome);
+  return (
+    <StageZoom canvas="surfaces" layout={layoutOf(rails, others)} capturing={view.capturing} measured={<MeasuredSurfaces frames={frames} view={view} />}>
+      {({ scaled }) => {
+        const cell = (f: Frame) => (
+          <FrameCell key={f.key} frame={f} label={`${SURFACES.find((s) => s.id === f.surface)?.name ?? f.surface} · ${Math.round(f.px.w)}×${Math.round(f.px.h)}`} view={view}>
+            <SurfaceBox frame={f} data={view.data} appearance={view.appearance} onBox={scaled ? UNCHECKED : view.onBox} />
+          </FrameCell>
+        );
+        return (
+          <div className="flex items-start gap-7">
+            <div className="flex shrink-0 items-start gap-7">{rails.map(cell)}</div>
+            <div className="flex min-w-0 flex-1 flex-wrap items-start gap-7">{others.map(cell)}</div>
+          </div>
+        );
+      }}
+    </StageZoom>
   );
 }

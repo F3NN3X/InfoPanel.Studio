@@ -68,7 +68,7 @@ export interface FindingElement {
   view?: string;
 }
 
-/** A finding without its element: what the page, its list and Claude's channel carry. */
+/** A finding without its element: what the page, its list and the agent's channel carry. */
 export const plainFinding = ({ element: _, ...f }: Finding): Finding => f;
 
 /** 32-bit FNV-1a, as 8 hex digits. */

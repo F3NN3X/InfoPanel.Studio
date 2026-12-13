@@ -6,8 +6,9 @@ import type { Frame } from "@/qa/engine";
 import type { OnBox } from "@/qa/page/FrameBox";
 import { SizesCanvas } from "@/qa/page/SizesCanvas";
 import type { StageView } from "@/qa/page/tone";
+import { zoomStore } from "@/qa/page/zoom";
 
-// review L7: Sizes' zoom to fit (design) scales the frames on the canvas; the checks must not measure a scaled frame. While zoomed they get
+// review L7: The stage's zoom to fit scales the frames on the canvas; the checks must not measure a scaled frame. While zoomed they get
 // an unscaled copy of each, and none of the scaled ones
 
 vi.mock("@/qa/page/FrameBox", () => ({
@@ -31,7 +32,7 @@ function draw(fit: boolean) {
   Object.defineProperty(canvas, "clientWidth", { value: 2000 });
   Object.defineProperty(canvas, "clientHeight", { value: 1000 });
   document.body.append(canvas);
-  render(<SizesCanvas frames={frames} min="1x1" view={view} header={{ rule: "Sizes", classic: false, onClassic: () => {}, fit, onFit: () => {} }} />, { container: canvas });
+  render(<SizesCanvas frames={frames} min="1x1" view={view} zoom={fit ? "fit" : 1} />, { container: canvas });
   const scaled = (el: HTMLElement) => {
     for (let at: HTMLElement | null = el; at; at = at.parentElement) if (at.style.transform.includes("scale")) return true;
     return false;
@@ -41,6 +42,7 @@ function draw(fit: boolean) {
 
 describe("Sizes' zoom to fit and the checks", () => {
   afterEach(() => {
+    zoomStore.reset();
     cleanup();
     document.body.innerHTML = "";
   });

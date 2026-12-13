@@ -1,17 +1,17 @@
-// Widget QA's channel to a Claude Code session on this machine: what the owner sends from `?qa`, the open page's command relay, and
-// Claude's proposals to mark a note fixed. The session reaches it over MCP (qa_mcp.rs); the page over the routes below
+// Widget QA's channel to an agent session on this machine: what the owner sends from `?qa`, the open page's command relay, and
+// The agent's proposals to mark a note fixed. The session reaches it over MCP (qa_mcp.rs); the page over the routes below
 // (src/qa/page/channel.ts), each with the notes' guards (qa_notes.rs `page_refusal`): debug mode only, this machine only, no
 // cross-site request, `X-QA-Notes: 1` on every request, and a body as JSON, capped.
 //
-// - Inbox: what the owner sends (`{ text, context }`, the context the page's Copy for Claude block), kept in DATA_DIR/qa-inbox.json:
-//   the last 50, each at most 32 KB. Claude reads it with `qa_inbox`, a few at a time, which marks what it returned read.
+// - Inbox: what the owner sends (`{ text, context }`, the context the page's Copy for agent block), kept in DATA_DIR/qa-inbox.json:
+//   the last 50, each at most 32 KB. The agent reads it with `qa_inbox`, a few at a time, which marks what it returned read.
 // - Relay: the open page holds GET /api/qa/events, which carries the commands (`{ type: "command", id, tool, args }`), each MCP call as
 //   it starts and ends (`activity`) and the proposals as they change. A page is a browser tab, or the desktop app's QA window
 //   (`?role=window`, src-tauri/src/qa_window.rs). Every command, a capture too (`CAPTURES`: `qa_shot`, a proposal's after images), goes
 //   to the tab that connected last, the one the owner is using, and to the QA window only when no tab is open: the page that was
 //   driven (`qa_open`) is the page that is shot and proved. A tab of the app cannot capture itself, so it asks for each picture
 //   (POST /api/qa/capture `{ frameKey, search, tweaks?, timeoutMs? }`, `capture_in_window`): the QA window is opened or woken, brought
-//   to the tab's address and the frame's tweaks (`qa_capture`), and takes the frame there; the tab stays the page Claude drives, and a
+//   to the tab's address and the frame's tweaks (`qa_capture`), and takes the frame there; the tab stays the page the agent drives, and a
 //   proof's diff, before and after, stays the tab's. The hello says whether the server can (`windowCapture`: the app set its `QaHost`).
 //   With no page open, the app (`QaHost`) is asked to open its window hidden and the call waits for it (`OPEN_WAIT`); the window, which
 //   sleeps when hidden and idle, is woken before each command. The page answers a command with
@@ -21,7 +21,7 @@
 //   At most `PAGES_MAX` pages hold a stream; another one ends the oldest's.
 // - Proposals: `qa_resolve` asks for a note to be marked fixed (DATA_DIR/qa-proposals.json, at most 50; one whose note is gone or fixed is
 //   dropped when the proposals are read, a page connects, or a note is written). It is stored with the note as it
-//   is then, which must exist and be open. Claude proposes; the owner confirms in the page (the notes store marks the note fixed if it is
+//   is then, which must exist and be open. The agent proposes; the owner confirms in the page (the notes store marks the note fixed if it is
 //   still the note proposed on, 409 if it changed) or rejects, and either way the proposal goes. When it is made, the page is asked
 //   for its proof (`qa_proof`: an after image of each frame the note is on, and what changed since the note), kept on it as `proof`
 //   (`{ none }` when no page could give it). A confirm or reject must come from a
@@ -73,7 +73,7 @@ pub const RESULT_MAX_BYTES: usize = 2 * 1024 * 1024;
 const CAPTURE_ASK_MAX_BYTES: usize = 64 * 1024;
 /// What a tab is told where the server has no QA window to take its picture in.
 pub const NO_WINDOW: &str =
-    "no image here: a tab's pictures are taken in Widget QA's window of the desktop app on Windows; run the repro command in the repo";
+    "no image here: the desktop app takes a tab's pictures on its own on Windows; elsewhere, run the repro command in the repo";
 const SMALL_BODY: usize = 4 * 1024;
 /// How long a relayed call waits for the page (the page's own waits stay under it: src/qa/page/index.tsx `RELAY_MS`).
 pub const WAIT: Duration = Duration::from_secs(20);
@@ -103,7 +103,7 @@ pub const PAGE_GONE: &str = "The Widget QA page closed before it answered. Open 
 
 const ROUTE: Route = Route {
     name: "qa",
-    off: "Widget QA's Claude channel is on in debug mode only: turn it on in Settings > Diagnostics.",
+    off: "Widget QA's agent channel is on in debug mode only: turn it on in Settings > Diagnostics.",
     methods: "GET or POST",
 };
 
@@ -502,7 +502,7 @@ impl QaChannel {
         Some(kept)
     }
 
-    /// Drops each proposal whose note is gone, fixed or an accepted finding's entry (by hand, or deleted, after Claude proposed), so none waits on a note with no card
+    /// Drops each proposal whose note is gone, fixed or an accepted finding's entry (by hand, or deleted, after the agent proposed), so none waits on a note with no card
     /// to carry it. Notes that do not read leave the proposals as they are.
     pub fn prune(&self, notes: &QaNotes) {
         let _held = self.held();

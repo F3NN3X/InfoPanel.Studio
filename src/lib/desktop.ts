@@ -44,13 +44,13 @@ export async function openSettings(page?: string): Promise<void> {
 }
 
 /**
- * Opens Widget QA (`/?qa`) on this server, scoped to a widget (`w`) or a worn Look (`look`) when given. The desktop app on Windows has its
- * own Widget QA window (src-tauri/src/qa_window.rs), opened or focused here, which Claude's QA tools also use; elsewhere (macOS, Linux, or
- * a browser) it opens a tab, reused by name. The studio window opens no other page, so in the app the tab is the system browser's.
+ * Opens Widget QA (`/?qa`) on this server, scoped to a widget (`w`) or a worn Look (`look`) when given. Widget QA is always a page in the
+ * system browser, never a window of the app: a browser reuses the tab by name, and the desktop app's studio window routes `window.open` to
+ * the system browser (`on_new_window`, src-tauri/src/windows.rs), which opens a tab per call. The app's hidden QA window
+ * (src-tauri/src/qa_window.rs) only takes pictures for the agent and is never shown.
  */
 export async function openQa(scope: { w?: string; look?: string } = {}): Promise<void> {
   const query = (Object.entries(scope) as [string, string | undefined][]).filter(([, v]) => v).map(([k, v]) => `&${k}=${encodeURIComponent(v!).replace(/%2F/gi, "/")}`);
-  if (isTauri() && (await call<boolean>("open_qa_window", { query: query.join("") }).catch(() => false))) return;
   const w = window.open(new URL(`/?qa${query.join("")}`, window.location.origin).href, "infopanel-qa");
   if (w) w.opener = null;
 }

@@ -89,6 +89,8 @@ interface WatchPage {
   /** The revisions the page gives widgets after a hot update (merged into the checks' revisions, so those widgets' frames are checked again). */
   revisions: ReadonlyMap<string, string>;
   revise: (widgets: readonly string[], rev: string) => void;
+  /** An embedded page (a Compare column) watches nothing and keeps nothing in the session. */
+  off?: boolean;
 }
 
 /**
@@ -99,7 +101,7 @@ interface WatchPage {
 export function useWatch(page: WatchPage) {
   const now = useRef(page);
   now.current = page;
-  const pending = useRef(new Map<string, Pending>(Object.entries(kept()).map(([w, p]) => [w, { ...p, ready: true }])));
+  const pending = useRef(new Map<string, Pending>(page.off ? [] : Object.entries(kept()).map(([w, p]) => [w, { ...p, ready: true }])));
   const [reloaded, setReloaded] = useState<Reloaded>();
   const reloadedNow = useRef(reloaded);
   reloadedNow.current = reloaded;
@@ -133,11 +135,13 @@ export function useWatch(page: WatchPage) {
   }, []);
 
   const before = useCallback((paths: readonly string[]) => {
+    if (now.current.off) return;
     const shown = new Set(now.current.frames.filter((f) => !f.placeholder).map((f) => f.widget));
     for (const [widget, files] of widgetsOf(paths)) if (shown.has(widget)) pending.current.set(widget, { files, before: stateOf(widget), ready: false });
     keep(pending.current);
   }, []);
   const after = useCallback((paths: readonly string[]) => {
+    if (now.current.off) return;
     const rev = String(Date.now());
     const hit = [...widgetsOf(paths).keys()].filter((w) => pending.current.get(w)?.rev === undefined && pending.current.has(w));
     if (!hit.length) return;
@@ -162,7 +166,7 @@ export function useWatch(page: WatchPage) {
   // Vite's events: dev only (`import.meta.hot` is none in a build)
   useEffect(() => {
     const hot = import.meta.hot;
-    if (!hot) return;
+    if (!hot || now.current.off) return;
     const paths = (p: { updates?: { path: string }[]; path?: string }) => [...(p.updates?.map((u) => u.path) ?? []), ...(p.path ? [p.path] : [])];
     const onBefore = (p: Parameters<typeof paths>[0]) => before(paths(p));
     const onAfter = (p: Parameters<typeof paths>[0]) => after(paths(p));

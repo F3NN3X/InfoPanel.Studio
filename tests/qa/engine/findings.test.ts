@@ -206,7 +206,7 @@ describe("qa engine findings: elements", () => {
     expect(read[0].element).toEqual(at(2, "bleed"));
   });
 
-  it("takes the element off for the page and Claude's channel", () => {
+  it("takes the element off for the page and the agent's channel", () => {
     const [f] = issueFindings(frame, [issue("exceeds", "a")], [at(1, "one")]);
     const { element: _, ...rest } = f;
     expect(plainFinding(f)).toEqual(rest);

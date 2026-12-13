@@ -1,6 +1,6 @@
 /**
  * The Widget QA engine: plan a canvas's frames on a Panel, check them, and read what was found as one list of findings. The `?qa`
- * page, the CLI and CI tools and the Claude tools all call this, so they all get the same results. No React here.
+ * page, the CLI and CI tools and the agent tools all call this, so they all get the same results. No React here.
  */
 
 /** Panel: the screen checked on (size, grid, gap, padding); its cell px; the URL form `<w>x<h>/<cols>x<rows>[/<gap>,<padding>]`. */
@@ -19,14 +19,14 @@ export { askOf, buildScreen, SCREEN_LAYOUTS, screenPage, screenZones, type Scree
 export { bleedFindings, emptyFindings, FINDING_KINDS, findingId, flagFindings, issueFindings, lookFindings, noteFindings, noteKeyOf, plainFinding, SEVERITIES, summarize, unsettledFindings, type Finding, type FindingElement, type FindingKind, type Severity, type Summary } from "./findings";
 
 /** Looks: the four aesthetic reads (truncated, tiny, wasted, stacked), run only when asked. */
-export { readLooks, WASTED_ALLOWED, type LookKind, type LookRead } from "./looks";
+export { readLooks, STUB_CHARS, TINY_PX, TINY_UNIT_PX, WASTED_ALLOWED, WASTED_EXTENT, type LookKind, type LookRead } from "./looks";
 
 /** Checks: `(box, ctx) => Finding[]` on a settled frame's zone box. */
 export { adoptionCheck, bleedCheck, DEFAULT_CHECKS, elementOf, emptyCheck, prepareAll, probeCheck, runChecks, type Check, type CheckContext, type RawReads, type RunScope } from "./checks";
 
 /** The runner: settle, batch, check, cache and tell; Check all as a cancellable background job. */
 export { CHECK_ALL_AT_ONCE, createRunner, type Job, type Mounted, type Queued, type Runner, type RunnerEvent, type RunnerOptions } from "./runner";
-export { BATCH_MS, createBatcher, pageSettled, SETTLE_MS, type Batcher, type Prepare } from "./settle";
+export { BATCH_MS, createBatcher, FONTS_MS, MOTION_MS, pageSettled, SETTLE_MS, type Batcher, type Prepare } from "./settle";
 
 /** The cache: results by frame, cell px, Look, data and build, in a bounded LRU. */
 export { CACHE_MAX, cacheKey, createCache, type Cache, type CacheScope } from "./cache";
@@ -45,4 +45,7 @@ export { groupFindings, type FindingGroup } from "./groups";
 export { DEFAULT_QA_URL, formatQaUrl, parseQaUrl, QA_DATA, type QaData, type QaUrl } from "./url";
 
 /** The theme check's options, for a `RunScope`'s `adoption`. */
-export { lookColours, type CheckOptions } from "./adoption";
+export { lookColours, TEXT_CONTRAST, type CheckOptions } from "./adoption";
+
+// the probe's own limits
+export { OVERFLOW_TOLERANCE_PX, OVERLAP_MIN_AREA_PX2, STACKED_BELOW_PX, TEXT_SLIVER_PX } from "./thresholds";

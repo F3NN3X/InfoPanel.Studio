@@ -112,7 +112,7 @@ async fn a_dev_server_reads_and_marks_the_notes_and_pictures_the_dev_page_keeps(
     let (status, read) = send(port, "GET", "/api/qa/notes", &[("X-QA-Notes", "1")], "").await;
     assert_eq!((status, read), (200, file.clone()));
 
-    // Send to Claude names the note with a picture; qa_inbox reads it from the repo's file, with the picture from the repo's folder
+    // Send to agent names the note with a picture; qa_inbox reads it from the repo's file, with the picture from the repo's folder
     let item = json!({ "text": "See the second note.", "context": "Widget QA · Clock", "notes": [{ "widget": "Clock", "key": "2x1~2" }] });
     let write = [("Content-Type", "application/json"), ("X-QA-Notes", "1")];
     assert_eq!(send(port, "POST", "/api/qa/inbox", &write, &item.to_string()).await.0, 200);

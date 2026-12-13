@@ -1,10 +1,10 @@
-// Widget QA's tools for a Claude Code session on this machine, over MCP (Streamable HTTP, JSON-RPC 2.0) at POST /mcp:
+// Widget QA's tools for an agent session on this machine, over MCP (Streamable HTTP, JSON-RPC 2.0) at POST /mcp:
 //
 //   claude mcp add --transport http infopanel-qa http://127.0.0.1:3922/mcp
 //
 // The tools read what the owner sent (`qa_inbox`), drive the open `?qa` page through its relay (`qa_open`, `qa_check`, `qa_findings`,
 // `qa_shot`: qa_channel.rs) and propose a note fixed (`qa_resolve`, with the page's proof: an after image of each frame the note is on,
-// and what changed): Claude proposes; the owner confirms in the page. `qa_shot` returns the frames the page captured (the QA window
+// and what changed): The agent proposes; the owner confirms in the page. `qa_shot` returns the frames the page captured (the QA window
 // natively, for a tab of the app too through the window, or Playwright under `npm run dev`) as MCP image content, scaled down to fit
 // the result cap together. Every call is told
 // to the page's live strip as it starts and as it ends. An MCP client is not a browser: it sends no `Sec-Fetch-*` and no custom header, so the guards are debug mode only, a
@@ -17,7 +17,7 @@
 // 405. A tool's bad arguments are its error (`isError: true`), not a JSON-RPC one. One message per request: a batch (an array, which
 // 2025-03-26 allowed and 2025-06-18 removed) is refused.
 //
-// A tool's answer is its text, what Claude reads, and `structuredContent`, the same as JSON for a client that takes it; neither is
+// A tool's answer is its text, what the agent reads, and `structuredContent`, the same as JSON for a client that takes it; neither is
 // longer than `RESULT_MAX` (a findings list past it is left out of the JSON, and the text cut). `qa_inbox` returns a few items at a time.
 
 use axum::body::Body;
@@ -48,7 +48,7 @@ when one is open (it must stay visible), else the desktop app's QA window, which
 returns the frames as images: the QA window takes them, for a tab of the app too (the app opens or wakes the window and brings it to \
 the tab's view and tweaks for each picture, and the tab stays the page you drive); a tab under npm run dev takes them itself. \
 qa_check with scope all starts Check all and returns at once: qa_findings tells its progress and results. To say a note is fixed, \
-use qa_resolve: Claude proposes, with an after image of each frame and what changed; the owner confirms in the page. Leave \
+use qa_resolve: the agent proposes, with an after image of each frame and what changed; the owner confirms in the page. Leave \
 the owner's notes file to the owner.";
 /// The most frames one `qa_shot` asks for.
 const SHOT_FRAMES_MAX: usize = 8;
@@ -103,7 +103,7 @@ fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> 
 pub fn tools() -> Value {
     let kind = json!({ "type": "string", "enum": KINDS });
     json!([
-        tool("qa_inbox", "What the owner sent from Widget QA (Send to Claude): up to 8 unread items, oldest first, each with the page's context (frames, findings, notes, the repro command), and how many more wait. Marks those returned read. all: the newest kept, read or not.", json!({ "all": { "type": "boolean" } }), &[]),
+        tool("qa_inbox", "What the owner sent from Widget QA (Send to agent): up to 8 unread items, oldest first, each with the page's context (frames, findings, notes, the repro command), and how many more wait. Marks those returned read. all: the newest kept, read or not.", json!({ "all": { "type": "boolean" } }), &[]),
         tool("qa_open", "Moves the open Widget QA page: a widget's Sizes (widget), or a screen layout's page (layout, page), on a canvas (sizes, screen, free, or surfaces: the app's own rail, alerts, toast and island, the widget AppSurfaces), Panel (1920x550/12x12[/gap,padding]), Look (id or id/variant) and data. Returns the page's state once it has moved.", json!({
             "widget": { "type": "string", "description": "A widget id, as the page lists it (NowPlaying)" },
             "layout": { "type": "string", "description": "my-default or a screen template id" },
@@ -114,11 +114,11 @@ pub fn tools() -> Value {
             "data": { "type": "string", "enum": DATA },
         }), &[]),
         tool("qa_check", "Checks what the page shows (scope visible, the default: once its frames have settled) and returns the counts; or starts Check all on every listed widget at its sizes (all) and returns at once: qa_findings tells its progress and, once done, its counts.", json!({ "scope": { "type": "string", "enum": ["visible", "all"] } }), &[]),
-        tool("qa_findings", "The findings of what the page shows (the page's Copy for Claude text; the list as JSON), and Check all's progress and counts. Under npm run dev, after Vite reloaded a shown widget's files, changedSinceReload says what that changed on its shown frames: findings gone and new, boxes, fonts and colours. kinds: only those.", json!({ "kinds": { "type": "array", "items": kind, "minItems": 1 } }), &[]),
+        tool("qa_findings", "The findings of what the page shows (the page's Copy for agent text; the list as JSON), and Check all's progress and counts. Under npm run dev, after Vite reloaded a shown widget's files, changedSinceReload says what that changed on its shown frames: findings gone and new, boxes, fonts and colours. kinds: only those.", json!({ "kinds": { "type": "array", "items": kind, "minItems": 1 } }), &[]),
         tool("qa_shot", "Pictures of frames of what the page shows: frames (frame keys, CodingAgents@4x6), or the flagged ones of the widget shown. Each comes back as an image (scaled down so they fit together), with its frame key, px size, device pixel ratio and how it was taken (native: the desktop app's QA window; playwright: under npm run dev); a tab of the app has them taken in the QA window, brought to the tab's view and tweaks; where no picture can be taken (macOS, Linux, a server with no QA window), it says why. Always returns the repro command that writes the same frames as PNGs on the same Panel (node tools/qa/report.mjs --module <widget> --spans <spans> --panel <panel> … --shots <dir>, run in the repo).", json!({
             "frames": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": SHOT_FRAMES_MAX },
         }), &[]),
-        tool("qa_resolve", "Proposes one of the owner's open notes fixed, saying why: the note on a widget's span (2x1, view:gauge or *), or a later one on the same span (2x1~2: a span holds several notes, each its own, as qa_inbox and qa_findings give their keys). The page adds the proof: an after image of each frame the note is on and what changed since the note (boxes, colours and fonts; findings gone and new). Claude proposes; the owner confirms in the page (on the note's card in Widget QA) or rejects it. The note must exist and be open; a confirm marks it fixed only if it is still the note proposed on.", json!({
+        tool("qa_resolve", "Proposes one of the owner's open notes fixed, saying why: the note on a widget's span (2x1, view:gauge or *), or a later one on the same span (2x1~2: a span holds several notes, each its own, as qa_inbox and qa_findings give their keys). The page adds the proof: an after image of each frame the note is on and what changed since the note (boxes, colours and fonts; findings gone and new). The agent proposes; the owner confirms in the page (on the note's card in Widget QA) or rejects it. The note must exist and be open; a confirm marks it fixed only if it is still the note proposed on.", json!({
             "widget": { "type": "string" },
             "span": { "type": "string", "description": "The note's key: its span, view or *, with ~<n> for a later note on it (2x1~2)" },
             "noteId": { "type": "string", "description": "The note's finding id (qa_findings)" },
@@ -251,7 +251,7 @@ fn tool_result(text: String, structured: Value) -> Value {
     result
 }
 
-/// What a relayed tool's result reads as: for the findings, the page's Copy for Claude text; for the rest, the result itself.
+/// What a relayed tool's result reads as: for the findings, the page's Copy for agent text; for the rest, the result itself.
 fn relayed_text(name: &str, result: &Value) -> String {
     match (name, result.get("text").and_then(Value::as_str)) {
         ("qa_findings", Some(copy)) => {
@@ -380,7 +380,7 @@ fn percent(v: &Value) -> String {
     format!("{}%", (v.as_f64().unwrap_or_default() * 100.0).round())
 }
 
-/// What a note holds besides its text, as text for Claude, and the pictures it sends as (label, image name) in the order the text numbers
+/// What a note holds besides its text, as text for the agent, and the pictures it sends as (label, image name) in the order the text numbers
 /// them (`image 1`…, from `first`); a note with none of it, and one past `INBOX_IMAGES_MAX` pictures, say so. Empty when no note holds any.
 fn notes_detail(notes: &[(String, String, Value)], pictures: &mut Vec<(String, String)>) -> String {
     let mut out = Vec::new();
@@ -535,17 +535,21 @@ async fn run(app: &App, name: &str, args: &Map<String, Value>) -> (Value, bool, 
                 let mut pictures = Vec::new();
                 let detail = notes_detail(&notes, &mut pictures);
                 let pngs: Vec<Option<Vec<u8>>> = pictures.iter().map(|(_, hash)| app.qa_images.get(hash)).collect();
-                // the text carries the items; the JSON only what is not text
-                let listed: Vec<Value> = items.iter().map(|i| json!({ "id": i["id"], "at": i["at"], "read": i["read"] })).collect();
+                let text =
+                    format!("{}{}{more}", inbox_text(&items), if detail.is_empty() { String::new() } else { format!("\n\n{detail}") });
+                // a client that shows the JSON in place of the text (some clients does) still reads every message: each item carries its
+                // own, and `text` the whole answer as the text block has it (a string, so it stays when the lists are cut for size)
+                let listed: Vec<Value> = items
+                    .iter()
+                    .map(|i| json!({ "id": i["id"], "at": i["at"], "read": i["read"], "text": i["text"], "notes": i["notes"] }))
+                    .collect();
                 let held: Vec<Value> =
                     notes.iter().map(|(widget, key, note)| json!({ "widget": widget, "key": key, "note": note })).collect();
                 let structured = if held.is_empty() {
-                    json!({ "items": listed, "remaining": remaining })
+                    json!({ "text": capped(text.clone()), "items": listed, "remaining": remaining })
                 } else {
-                    json!({ "items": listed, "remaining": remaining, "notes": held })
+                    json!({ "text": capped(text.clone()), "items": listed, "remaining": remaining, "notes": held })
                 };
-                let text =
-                    format!("{}{}{more}", inbox_text(&items), if detail.is_empty() { String::new() } else { format!("\n\n{detail}") });
                 let mut answer = tool_result(text, structured);
                 if !pictures.is_empty() {
                     let around = answer["content"][0]["text"].as_str().map_or(0, str::len) + answer["structuredContent"].to_string().len();
@@ -583,7 +587,7 @@ async fn run(app: &App, name: &str, args: &Map<String, Value>) -> (Value, bool, 
                 let proof = channel.call("qa_proof", &key, channel.wait_of("qa_proof")).await.unwrap_or_else(|why| json!({ "none": why }));
                 let kept = channel.attach_proof(p["id"].as_str().unwrap_or_default(), proof).unwrap_or(p);
                 let text = format!(
-                    "Proposed {} {} fixed. {}. Claude proposes; the owner confirms in the page (on the note's card in Widget QA) or rejects it. The note stays as it is until then.",
+                    "Proposed {} {} fixed. {}. The agent proposes; the owner confirms in the page (on the note's card in Widget QA) or rejects it. The note stays as it is until then.",
                     key["widget"].as_str().unwrap_or_default(),
                     key["span"].as_str().unwrap_or_default(),
                     proof_text(&kept["proof"])
@@ -800,7 +804,7 @@ mod tests {
         // the proposal tool says who confirms, and claims no more
         let resolve =
             tools.as_array().unwrap().iter().find(|t| t["name"] == "qa_resolve").unwrap()["description"].as_str().unwrap().to_string();
-        assert!(resolve.contains("Claude proposes; the owner confirms in the page"), "{resolve}");
+        assert!(resolve.contains("The agent proposes; the owner confirms in the page"), "{resolve}");
         assert!(!resolve.contains("never") && !resolve.contains("cannot"), "{resolve}");
     }
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { parsePanel, planSizes, type Finding, type Frame } from "@/qa/engine";
-import { claudeAllText, claudeText, contextText, frameList, reproCommand, type ReproState } from "@/qa/page/claude";
+import { agentAllText, agentText, contextText, frameList, reproCommand, type ReproState } from "@/qa/page/agent";
 
-describe("qa page copy for Claude", () => {
+describe("qa page copy for the agent", () => {
   it("says the context, the counts, each finding where it is, the address and the files", () => {
     const panel = parsePanel("1920x550/12x12/4,4")!;
     const frames = planSizes({ id: "CodingAgents" }, panel, [[2, 1]]);
@@ -10,7 +10,7 @@ describe("qa page copy for Claude", () => {
       { id: "o", kind: "overflow", severity: "error", widget: "CodingAgents", frameKey: "CodingAgents@2x1", title: "Content clipped by 3×1 px", evidence: "div.row:nth-child(1)" },
       { id: "n", kind: "note", severity: "info", widget: "CodingAgents", frameKey: "CodingAgents@2x1", title: "Room for a sparkline.", evidence: "2x1", status: "fixed" },
     ];
-    const text = claudeText({ scope: "CodingAgents", canvas: "sizes", panel, look: "", data: "fixtures", frames, findings, href: "http://x/?qa&w=CodingAgents", files: { folder: "coding-agents", files: ["widget.ts", "meta.ts"] } });
+    const text = agentText({ scope: "CodingAgents", canvas: "sizes", panel, look: "", data: "fixtures", frames, findings, href: "http://x/?qa&w=CodingAgents", files: { folder: "coding-agents", files: ["widget.ts", "meta.ts"] } });
     expect(text.split("\n")).toEqual([
       "Widget QA · CodingAgents · Sizes (panel 1920x550/12x12/4,4, cell 156×42, look none, fixtures)",
       "1 issues · 0 flags · 0 empty · 0 open notes",
@@ -25,7 +25,7 @@ describe("qa page copy for Claude", () => {
     const panel = parsePanel("1920x550/12x12/4,4")!;
     const frames = planSizes({ id: "CodingAgents" }, panel, [[2, 1]]);
     const note = (id: string, key: string, title: string): Finding => ({ id, kind: "note", severity: "info", widget: "CodingAgents", frameKey: "CodingAgents@2x1", title, evidence: key, status: "open" });
-    const lines = claudeText({ scope: "CodingAgents", canvas: "sizes", panel, look: "", data: "fixtures", frames, findings: [note("a", "2x1", "Room for a sparkline."), note("b", "2x1~2", "Bigger value.")], href: "h" }).split("\n");
+    const lines = agentText({ scope: "CodingAgents", canvas: "sizes", panel, look: "", data: "fixtures", frames, findings: [note("a", "2x1", "Room for a sparkline."), note("b", "2x1~2", "Bigger value.")], href: "h" }).split("\n");
     expect(lines).toContain('- Note · 2x1 (315×42 px): "Room for a sparkline."');
     expect(lines).toContain('- Note · 2x1 (315×42 px): "Bigger value."  [2x1~2]');
   });
@@ -35,7 +35,7 @@ describe("qa page copy for Claude", () => {
     const frames = planSizes({ id: "CodingAgents" }, panel, [[1, 1], [2, 1], [3, 1]]);
     const cut = (span: string, id: string, extra: Partial<Finding> = {}): Finding => ({ id, kind: "overflow", severity: "error", widget: "CodingAgents", frameKey: `CodingAgents@${span}`, title: "9 px cut off at the bottom", issue: "clipped", edges: ["bottom"], dy: 9, dx: 0, evidence: "div[header] > span[value]:nth-child(1)", part: "header.value", ...extra });
     const findings = [cut("1x1", "a"), cut("2x1", "b"), cut("3x1", "c"), cut("1x1", "d", { evidence: "p:nth-child(2)", part: "p > em", unnamed: true, title: "3 px past the right edge", edges: ["right"], dx: 3, dy: 0 })];
-    const lines = claudeText({ scope: "CodingAgents", canvas: "sizes", panel, look: "", data: "fixtures", frames, findings, href: "h" }).split("\n");
+    const lines = agentText({ scope: "CodingAgents", canvas: "sizes", panel, look: "", data: "fixtures", frames, findings, href: "h" }).split("\n");
     expect(lines).toContain("- Issue · 1x1, 2x1, 3x1: CodingAgents › header.value: 9 px cut off at the bottom  [div[header] > span[value]:nth-child(1)]");
     expect(lines).toContain("- Issue · 1x1 (156×42 px): CodingAgents › p > em (unnamed part): 3 px past the right edge  [p:nth-child(2)]");
   });
@@ -44,7 +44,7 @@ describe("qa page copy for Claude", () => {
     const panel = parsePanel("1920x550/12x12/4,4")!;
     const frames = planSizes({ id: "Clock" }, panel, [[1, 1], [2, 1], [3, 1]]);
     const cut = (span: string, extra: Partial<Finding> = {}): Finding => ({ id: `c${span}`, kind: "overflow", severity: "error", widget: "Clock", frameKey: `Clock@${span}`, title: "9 px cut off", issue: "clipped", edges: ["bottom"], dy: 9, dx: 0, evidence: "p:nth-child(1)", part: "body.row", ...extra });
-    const text = (findings: Finding[]) => claudeText({ scope: "Clock", canvas: "sizes", panel, look: "", data: "fixtures", frames, findings, href: "h" });
+    const text = (findings: Finding[]) => agentText({ scope: "Clock", canvas: "sizes", panel, look: "", data: "fixtures", frames, findings, href: "h" });
     // the worst (3x1) is the open one, the accepted is 2x1
     const mixed = text([cut("1x1", { dy: 5 }), cut("2x1", { accepted: true, reason: "ok" }), cut("3x1", { dy: 11 })]);
     expect(mixed).toContain("(accepted at 2x1; still open at 1x1, 3x1)");
@@ -63,7 +63,7 @@ describe("qa page copy for Claude", () => {
     const panel = parsePanel("1920x550/12x12/4,4")!;
     const frames = planSizes({ id: "Clock" }, panel, [[2, 1]]);
     const accepted: Finding = { id: "a", kind: "overflow", severity: "error", widget: "Clock", frameKey: "Clock@2x1", title: "2 px past the right edge", accepted: true, reason: "the face is meant to bleed" };
-    expect(claudeText({ scope: "Clock", canvas: "sizes", panel, look: "", data: "fixtures", frames, findings: [accepted], href: "h" })).toContain("past the right edge (accepted: the face is meant to bleed)");
+    expect(agentText({ scope: "Clock", canvas: "sizes", panel, look: "", data: "fixtures", frames, findings: [accepted], href: "h" })).toContain("past the right edge (accepted: the face is meant to bleed)");
   });
 
   it("copies every finding held, a section per widget with its counts, address and files", () => {
@@ -74,7 +74,7 @@ describe("qa page copy for Claude", () => {
       { id: "b", kind: "overflow", severity: "error", widget: "Clock", frameKey: "Clock@1x1", title: "Content clipped by 2×0 px" },
       { id: "c", kind: "overflow", severity: "error", widget: "CodingAgents", frameKey: "CodingAgents@2x1", title: "Content clipped by 0×9 px" },
     ];
-    const text = claudeAllText({ panel, look: "", data: "fixtures", frames, findings, href: (w) => `http://x/?qa&w=${w}`, files: (w) => (w === "Clock" ? { folder: "clock", files: ["widget.ts"] } : undefined) });
+    const text = agentAllText({ panel, look: "", data: "fixtures", frames, findings, href: (w) => `http://x/?qa&w=${w}`, files: (w) => (w === "Clock" ? { folder: "clock", files: ["widget.ts"] } : undefined) });
     expect(text.split("\n")).toEqual([
       "Widget QA · all checked widgets (panel 1920x550/12x12/4,4, cell 156×42, look none, fixtures)",
       "3 issues · 0 flags · 0 empty · 0 open notes · 2 widgets with findings",
@@ -95,7 +95,7 @@ describe("qa page copy for Claude", () => {
     const panel = parsePanel("1920x550/12x12/4,4")!;
     const frames = planSizes({ id: "CodingAgents" }, panel, [[2, 1]]);
     const read: Finding = { id: "u", kind: "unsettled", severity: "info", widget: "CodingAgents", frameKey: "CodingAgents@2x1", title: "Read before it settled", detail: "a font face still loading after 5 s" };
-    const text = claudeText({ scope: "CodingAgents", canvas: "sizes", panel, look: "", data: "fixtures", frames, findings: [read], href: "http://x/?qa&w=CodingAgents" }).split("\n");
+    const text = agentText({ scope: "CodingAgents", canvas: "sizes", panel, look: "", data: "fixtures", frames, findings: [read], href: "http://x/?qa&w=CodingAgents" }).split("\n");
     expect(text[1]).toBe("0 issues · 0 flags · 0 empty · 0 open notes · 1 read before settled");
     expect(text[2]).toBe("- Unsettled · 2x1 (315×42 px): Read before it settled — a font face still loading after 5 s");
   });
@@ -108,7 +108,7 @@ describe("qa page copy for Claude", () => {
       { id: "c", kind: "overflow", severity: "error", widget: "NowPlaying", frameKey: "NowPlaying@zone:NowPlaying-mv6n6z2q-368", title: "Content clipped by 36×7 px" },
       { id: "b", kind: "bleed", severity: "error", widget: "FpsMonitor", frameKey: "FpsMonitor@zone:FpsMonitor-b2", title: "Bleeds into Clock by 2×0 px" },
     ];
-    const lines = claudeText({ scope: "MyDefault page 1", canvas: "screen", panel, look: "", data: "fixtures", frames, findings, href: "h" }).split("\n");
+    const lines = agentText({ scope: "MyDefault page 1", canvas: "screen", panel, look: "", data: "fixtures", frames, findings, href: "h" }).split("\n");
     expect(lines).toContain("- Issue · NowPlaying · 3x2 (475×87 px): Content clipped by 36×7 px");
     expect(lines).toContain("- Bleed · FpsMonitor · 2x1 #2 (315×42 px): Bleeds into Clock by 2×0 px");
     expect(lines.join("\n")).not.toContain("zone:");
@@ -126,7 +126,7 @@ describe("qa page copy for Claude", () => {
     expect(reproCommand({ ...base, canvas: "surfaces" })).toBeUndefined();
   });
 
-  it("sends the Copy for Claude block with every frame and the repro command under it", () => {
+  it("sends the Copy for agent block with every frame and the repro command under it", () => {
     const panel = parsePanel("1920x550/12x12/4,4")!;
     const frames = planSizes({ id: "Clock" }, panel, [[1, 1], [2, 1]]);
     const c = { scope: "Clock", canvas: "sizes" as const, panel, look: "", data: "fixtures" as const, frames, findings: [], href: "h" };
@@ -135,7 +135,7 @@ describe("qa page copy for Claude", () => {
       { key: "Clock@2x1", label: "2x1", px: "315×42 px" },
     ]);
     const lines = contextText(c, "node tools/qa/report.mjs --module Clock").split("\n");
-    expect(lines.slice(0, 3)).toEqual(claudeText(c).split("\n"));
+    expect(lines.slice(0, 3)).toEqual(agentText(c).split("\n"));
     expect(lines.slice(-2)).toEqual(["Frames: 1x1 156×42 px, 2x1 315×42 px", "Repro: node tools/qa/report.mjs --module Clock"]);
   });
 });

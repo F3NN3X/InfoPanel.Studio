@@ -676,7 +676,7 @@ impl QaNotes {
         Ok(self.read()?.0.get(widget).and_then(|by_key| by_key.get(key)).cloned())
     }
 
-    /// Marks the note on `widget` at `key` fixed, its text and `at` kept (a proposal of Claude's the owner confirmed, qa_channel.rs),
+    /// Marks the note on `widget` at `key` fixed, its text and `at` kept (a proposal of the agent's, which the owner confirmed, qa_channel.rs),
     /// as long as it is still `was`, the note the proposal was made on; the file it wrote. No such note: 404; another note now: 409.
     pub fn mark_fixed(&self, widget: &str, key: &str, was: &Value) -> Result<Notes, Failed> {
         let _held = self.write.lock().unwrap_or_else(PoisonError::into_inner);
@@ -685,7 +685,7 @@ impl QaNotes {
             return Err((404, format!("notes: no note on {widget} {key}")));
         };
         if !same_note(note, was) {
-            return Err((409, format!("notes: the note on {widget} {key} changed after Claude proposed it fixed; reject the proposal")));
+            return Err((409, format!("notes: the note on {widget} {key} changed after the agent proposed it fixed; reject the proposal")));
         }
         let text = note.as_str().or_else(|| note.get("text").and_then(Value::as_str)).unwrap_or_default();
         let edit =

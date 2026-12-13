@@ -7,10 +7,10 @@ import type { Capture } from "./index";
 import { captureBudget, TIME_UP } from "./shots";
 
 /**
- * `qa_resolve`'s proof (4.6), which the page gives when Claude's proposal arrives: an after image of each frame the note is on, and what
+ * `qa_resolve`'s proof (4.6), which the page gives when the agent's proposal arrives: an after image of each frame the note is on, and what
  * changed since the note: each named part's box, font and colour, the findings gone and new, and the frames' computed colours
  * (`qaSnapshot` / `diffSnapshots`, the round trip's). "Since the note" is the first time this page read those frames in this session
- * (`rememberShown`, on each of Claude's reads: a fix comes after them); sessionStorage keeps it across the reload a build makes.
+ * (`rememberShown`, on each of the agent's reads: a fix comes after them); sessionStorage keeps it across the reload a build makes.
  */
 
 /** A part of a frame as the proof reads it: its box in the frame, its font and its colour. */
@@ -76,20 +76,40 @@ export const viewOf = (key: string): string | undefined => frameBox(key)?.queryS
 
 const round = (n: number) => Math.round(n * 10) / 10;
 
+/** A named part as read off a box: its state, and its box in px from the frame's top left (`[x, y, w, h]`), for what draws over it. */
+export interface PartRead {
+  name: string;
+  state: PartState;
+  rect: [number, number, number, number];
+}
+
+/**
+ * The named parts (`data-part`) of a frame's box, each with its box, font and colour; a name that repeats is numbered (`value#2`). Read in the
+ * box's own window, so a box in another document of this origin (a Compare column's iframe) reads as it is drawn there.
+ */
+export function readParts(box: HTMLElement): PartRead[] {
+  const at = box.getBoundingClientRect();
+  const view = box.ownerDocument.defaultView ?? window;
+  const seen = new Set<string>();
+  const out: PartRead[] = [];
+  for (const el of box.querySelectorAll<HTMLElement>("[data-part]")) {
+    const base = el.getAttribute("data-part") ?? "";
+    let name = base;
+    for (let n = 2; seen.has(name); n++) name = `${base}#${n}`;
+    seen.add(name);
+    const r = el.getBoundingClientRect();
+    const s = view.getComputedStyle(el);
+    out.push({ name, rect: [round(r.left - at.left), round(r.top - at.top), round(r.width), round(r.height)], state: { box: `${round(r.width)}x${round(r.height)} at ${round(r.left - at.left)},${round(r.top - at.top)}`, font: `${s.fontSize} ${s.fontWeight} ${s.fontFamily.split(",")[0].trim()}`, colour: s.color } });
+  }
+  return out;
+}
+
 /** The frame `frameKey` as drawn now, with `findings` (its findings' ids); not drawn: `undefined`. */
 export function frameState(frameKey: string, findings: readonly string[]): FrameState | undefined {
   const box = frameBox(frameKey);
   if (!box) return undefined;
-  const at = box.getBoundingClientRect();
   const parts: Record<string, PartState> = {};
-  for (const el of box.querySelectorAll<HTMLElement>("[data-part]")) {
-    const base = el.getAttribute("data-part") ?? "";
-    let name = base;
-    for (let n = 2; name in parts; n++) name = `${base}#${n}`;
-    const r = el.getBoundingClientRect();
-    const s = getComputedStyle(el);
-    parts[name] = { box: `${round(r.width)}x${round(r.height)} at ${round(r.left - at.left)},${round(r.top - at.top)}`, font: `${s.fontSize} ${s.fontWeight} ${s.fontFamily.split(",")[0].trim()}`, colour: s.color };
-  }
+  for (const p of readParts(box)) parts[p.name] = p.state;
   const colours = Object.fromEntries(Object.entries(qaSnapshot().colours).filter(([k]) => k.startsWith(`${frameKey}|`)));
   return { frameKey, findings: [...findings].sort(), parts, colours };
 }

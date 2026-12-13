@@ -261,7 +261,7 @@ export function AllNotes({ rows, fixed, readOnly, onPick, onClearFixed }: AllNot
   );
 }
 
-const KEPT: Readonly<Record<NotesStoreKind, string>> = { loading: "Asking the app for its notes…", dev: "Notes are written to src/qa/data/notes.json (npm run dev).", app: "Notes are kept in the app's data folder (qa-notes.json).", "read-only": "Notes are read-only here: an edit copies its JSON." };
+export const KEPT: Readonly<Record<NotesStoreKind, string>> = { loading: "Asking the app for its notes…", dev: "Notes are written to src/qa/data/notes.json (npm run dev).", app: "Notes are kept in the app's data folder (qa-notes.json).", "read-only": "Notes are read-only here: an edit copies its JSON." };
 
 interface NotesMenuProps {
   kind: NotesStoreKind;
@@ -276,7 +276,7 @@ export function NotesMenu({ kind, onExport, onImport }: NotesMenuProps) {
   return (
     <>
       <Menu.Root>
-        <Menu.Trigger aria-label="More" title="More: export and import notes" data-qa2-menu="" className="inline-flex h-7 w-7 items-center justify-center rounded-ui-md text-ui-2 hover:bg-ui-hover hover:text-ui-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent data-popup-open:bg-ui-active">
+        <Menu.Trigger aria-label="More" title="More: export and import notes" data-qa2-menu="" className="inline-flex h-8 w-8 items-center justify-center rounded-ui-md text-ui-2 hover:bg-ui-hover hover:text-ui-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-accent data-popup-open:bg-ui-active">
           <MoreHorizontal aria-hidden className="h-4 w-4" />
         </Menu.Trigger>
         <Menu.Content align="end" className="min-w-60">

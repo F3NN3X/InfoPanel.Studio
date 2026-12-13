@@ -187,7 +187,7 @@ export async function generate() {
     ].join("\n"),
   );
 
-  // The Widget QA pages' map of each folder's files (their inspectors and Copy for Claude's Files line): the definition and meta first,
+  // The Widget QA pages' map of each folder's files (their inspectors and Copy for agent's Files line): the definition and meta first,
   // then the components and the rest, the README last. Only the QA chunks import it.
   const order = (name) => (name === "widget.ts" ? 0 : name === "meta.ts" ? 1 : name === "README.md" ? 4 : name.endsWith(".tsx") ? 2 : 3);
   const filesOf = (folder) =>
@@ -199,7 +199,7 @@ export async function generate() {
     "src/qa/data/files.generated.ts",
     [
       `// ${NOTE}`,
-      "// Each widget folder and its files, for the Widget QA pages only (their inspectors' Files and Copy for Claude's Files line).",
+      "// Each widget folder and its files, for the Widget QA pages only (their inspectors' Files and Copy for agent's Files line).",
       "export const WIDGET_FILES: Readonly<Record<string, { folder: string; files: readonly string[] }>> = {",
       ...folders.map((f) => `  ${f.meta.id}: { folder: "${f.folder}", files: [${filesOf(f.folder).map((n) => JSON.stringify(n)).join(", ")}] },`),
       "};",

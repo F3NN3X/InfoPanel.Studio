@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { answerCommand, backoff, openChannel, probeChannel, readEvents, RESULT_MAX_BYTES, type ChannelEvent } from "@/qa/page/channel";
 
-// The page's side of the Claude channel: the event stream read off a fetch (an EventSource cannot send the X-QA-Notes header), and
+// The page's side of the agent channel: the event stream read off a fetch (an EventSource cannot send the X-QA-Notes header), and
 // tried again with a backoff when the server goes away.
 const streamOf = (...chunks: string[]) =>
   new Response(
@@ -15,7 +15,7 @@ const streamOf = (...chunks: string[]) =>
 
 afterEach(() => vi.useRealTimers());
 
-describe("the Claude channel", () => {
+describe("the agent channel", () => {
   it("reads whole events, skips comments and keeps a partial one for the next chunk", () => {
     const read = readEvents('data: {"type":"hello"}\n\n: keep-alive\n\ndata: {"type":"act');
     expect(read.events).toEqual([{ type: "hello" }]);
@@ -27,7 +27,7 @@ describe("the Claude channel", () => {
     expect([0, 1, 2, 3, 4, 5, 9].map(backoff)).toEqual([1000, 2000, 4000, 8000, 16000, 30000, 30000]);
   });
 
-  it("asks with the header, says whether the app's server answers for Claude, and reconnects after the stream ends", async () => {
+  it("asks with the header, says whether the app's server answers for the agent, and reconnects after the stream ends", async () => {
     vi.useFakeTimers();
     const fetch = vi.fn(async (url: RequestInfo | URL, _init?: RequestInit) => (String(url).endsWith("/inbox") ? Response.json({ items: [] }) : streamOf('data: {"type":"hello","proposals":[],"activity":[],"lastCall":null}\n\n')));
     expect(await probeChannel(fetch)).toBe(true);

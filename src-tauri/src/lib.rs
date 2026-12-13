@@ -229,7 +229,6 @@ pub fn run() {
             agent_prompt::agent_answers_log,
             agent_prompt::agent_prompt_room,
             qa_window::qa_capture,
-            qa_window::open_qa_window,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();

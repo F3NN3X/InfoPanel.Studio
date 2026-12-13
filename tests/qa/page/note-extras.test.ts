@@ -78,7 +78,7 @@ describe("the fields a note is written with", () => {
   });
 });
 
-describe("the notes Send to Claude names for qa_inbox", () => {
+describe("the notes Send to agent names for qa_inbox", () => {
   const finding = (over: Partial<Finding>): Finding => ({ kind: "note", widget: "A", evidence: "2x4", status: "open", ...over }) as Finding;
   const file: NotesFile = { A: { "2x4": { text: "t", images: [H1] }, "1x1": "plain", "*": { text: "u", anchor } } };
 

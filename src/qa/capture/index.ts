@@ -15,7 +15,7 @@ export { CAPTURE_MS, isQaWindow, NO_CAPTURE, QA_WINDOW, setWindowCapture } from 
  *   tools/qa/report.mjs takes. It draws a second copy of the page from its address, with the frame's tweaks (overlay.ts) drawn on it;
  * - **window**, in a browser tab of the desktop app on Windows (the server says so: `windowCapture`): the server opens or wakes the app's
  *   Widget QA window, brings it to this page's address and the frame's tweaks, and takes the frame natively there (qa_channel.rs
- *   `capture_in_window`). The tab keeps being the page Claude drives; only the picture is the window's, of the same state;
+ *   `capture_in_window`). The tab keeps being the page the agent drives; only the picture is the window's, of the same state;
  * - **none** anywhere else (macOS, Linux, a server with no window): no image, and why. A DOM-to-image library is not offered: it gets
  *   fonts, pack-script canvases and `backdrop-filter` wrong, which is what Widget QA looks at.
  * The two paths differ by about 2.5 % of pixels on their own, so a before and after pair must come from one path: each image says which.
@@ -64,11 +64,21 @@ async function nativeShot(box: HTMLElement): Promise<{ png: Uint8Array; path: Ca
   return { png: fromBase64(shot.png), path: shot.path };
 }
 
+/**
+ * The page's address for a copy that takes its picture: without the rail screen (`view=`) and Compare's columns (`cmp=`, `cols=`), so the
+ * copy opens on the canvas with its frames shown, not on a screen that hides them (a picture of that screen, at the frame's place).
+ */
+export function captureSearch(search: string): string {
+  // the other parts stay as written: the window compares its levers with the tab's as text
+  const kept = search.replace(/^\?/, "").split("&").filter((part) => part && !["view", "cmp", "cols"].includes(part.split("=")[0]));
+  return `?${kept.join("&")}`;
+}
+
 async function playwrightShot(frameKey: string, tweaks: Overlay): Promise<{ png: Uint8Array; path: CapturePath }> {
   const res = await fetch("/__qa/shot", {
     method: "POST",
     headers: { "X-QA-Notes": "1", "Content-Type": "application/json" },
-    body: JSON.stringify({ search: location.search, frameKey, dpr: devicePixelRatio, viewport: { w: innerWidth, h: innerHeight }, ...(tweaks.length ? { tweaks } : {}) }),
+    body: JSON.stringify({ search: captureSearch(location.search), frameKey, dpr: devicePixelRatio, viewport: { w: innerWidth, h: innerHeight }, ...(tweaks.length ? { tweaks } : {}) }),
   });
   if (!res.ok) throw new Error((await res.text()) || `the dev server answered ${res.status}`);
   const shot = (await res.json()) as { png: string };
@@ -79,7 +89,7 @@ async function windowShot(frameKey: string, tweaks: Overlay, timeoutMs: number):
   const res = await fetch(CAPTURE_ENDPOINT, {
     method: "POST",
     headers: { "X-QA-Notes": "1", "Content-Type": "application/json" },
-    body: JSON.stringify({ frameKey, search: location.search, timeoutMs: Math.round(timeoutMs), ...(tweaks.length ? { tweaks } : {}) }),
+    body: JSON.stringify({ frameKey, search: captureSearch(location.search), timeoutMs: Math.round(timeoutMs), ...(tweaks.length ? { tweaks } : {}) }),
   });
   if (!res.ok) throw new Error((await res.text()) || `the app's server answered ${res.status}`);
   const shot = (await res.json()) as { png: string; path: CapturePath };

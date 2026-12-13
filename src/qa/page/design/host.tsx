@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Frame, QaUrl } from "@/qa/engine";
-import { DesignNotes } from "../DesignNotes";
+import { DesignNotes, type Settled } from "../DesignNotes";
+import type { RightTab } from "../RightCard";
 import type { StatusCounts } from "../filters";
 import type { GroupHandlers } from "../Findings";
 import type { MarkupDraft, MarkupTool } from "../MarkupOverlay";
@@ -9,6 +10,7 @@ import type { StageView } from "../tone";
 import type { Tweaks } from "../tweaks";
 import { fx } from "./loaded";
 import { sceneOf } from "./scene";
+import type { ZoomMode } from "../zoom";
 
 /**
  * Gate 1's design states (`design=<scene>`, `scene.ts`) as the page wears them: the fixtures' list counts, Sizes' fixture spans and zoom,
@@ -33,10 +35,16 @@ export interface SceneStart {
   tweaks: Tweaks;
 }
 
-/** What the Findings panel gets on the design widget: its fixture groups and note cards. */
+/** The right card's tab a scene opens on: the proposal's is the agent's. */
+export const SCENE_TAB: RightTab = SCENE === "proposal" ? "agent" : "findings";
+
+/** What the right card gets on the design widget: its fixture groups, the note with a box (Notes tab) and the note with the agent's proposal (Agent tab). */
 interface DesignFindings {
   groups: GroupHandlers;
-  extra: ReactNode;
+  notes: ReactNode;
+  agent: ReactNode;
+  /** How many proposals the agent node shows (waiting, not settled): the tab's count adds them. */
+  agentCount: number;
 }
 
 export interface DesignHost {
@@ -47,8 +55,10 @@ export interface DesignHost {
   spans: (url: Pick<QaUrl, "classic">) => readonly [number, number][] | undefined;
   /** How many sizes come from the owner's screens, in the fixture; none: the frames say. */
   screenSizes?: number;
-  /** Sizes' zoom (fit to the canvas, or 100 %): design only. */
-  zoom: { fit?: boolean; onFit?: (fit: boolean) => void };
+  /** Where Sizes opens when no zoom was chosen: fitted, in a scene; else its own default. */
+  zoom?: ZoomMode;
+  /** The finding card chosen at the start: the scenes that show the finding list open on its first cause, so its element is boxed on the frame. */
+  startFocus?: string;
   /** The picker is on at the start (`picker`). */
   picking: boolean;
   /** The note box drawn at the start (`box`). */
@@ -63,7 +73,7 @@ export interface DesignHost {
 export function useDesign(start: () => SceneStart): DesignHost {
   const F = SCENE ? fx() : undefined;
   const [acceptedBy, setAcceptedBy] = useState<Readonly<Record<string, { reason: string }>>>(() => Object.fromEntries((F?.FIXTURE_GROUPS ?? []).filter((g) => g.accepted).map((g) => [g.id, g.accepted!])));
-  const [fit, setFit] = useState(true);
+  const [settled, setSettled] = useState<Settled>("");
 
   // the design scenes that start with something done: a note being marked up, an element picked with two tweaks applied
   useEffect(() => {
@@ -95,7 +105,8 @@ export function useDesign(start: () => SceneStart): DesignHost {
     counts: (id) => F?.FIXTURE_COUNTS[id],
     spans: (url) => (F && !url.classic && !SPANS_GIVEN ? F.FIXTURE_PANEL_SPANS : undefined),
     screenSizes: F?.FIXTURE_SCREEN_SIZES,
-    zoom: F ? { fit, onFit: setFit } : {},
+    zoom: F ? "fit" : undefined,
+    startFocus: F && (SCENE === "group" || SCENE === "sizes" || SCENE === "list") ? F.FIXTURE_GROUPS[0]?.id : undefined,
     picking: SCENE === "picker",
     draft: SCENE === "box" ? { frameKey: F!.FIXTURE_NOTE_BOX.frameKey, box: F!.FIXTURE_NOTE_BOX } : undefined,
     startChip: SCENE === "accepted" ? "accepted" : "all",
@@ -106,7 +117,9 @@ export function useDesign(start: () => SceneStart): DesignHost {
       const items = F.FIXTURE_GROUPS.map((g) => ({ ...g, accepted: acceptedBy[g.id] }));
       return {
         groups: { items, selectedFrame: selected, onSelectFrame, onAccept: (g, reason) => setAcceptedBy((a) => ({ ...a, [g.id]: { reason } })), onReopen: (g) => setAcceptedBy(({ [g.id]: _, ...rest }) => rest) },
-        extra: <DesignNotes frames={frames} view={view} box={draft?.box ? { frameKey: draft.frameKey, ...draft.box } : undefined} onSelectFrame={onSelectFrame} />,
+        notes: <DesignNotes part="box" frames={frames} view={view} box={draft?.box ? { frameKey: draft.frameKey, ...draft.box } : undefined} onSelectFrame={onSelectFrame} settled={settled} onSettle={setSettled} />,
+        agentCount: settled === "" && frames.some((f) => f.key === `${f.widget}@${F.FIXTURE_PROPOSAL_NOTE.key}` && !f.below) ? 1 : 0,
+        agent: <DesignNotes part="proposal" frames={frames} view={view} onSelectFrame={onSelectFrame} settled={settled} onSettle={setSettled} />,
       };
     },
   };

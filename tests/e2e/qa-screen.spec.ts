@@ -53,7 +53,8 @@ async function unexpected(page: Page) {
   return found.filter((f) => f.kind === "unsettled" || !(f.frameKey.slice(f.frameKey.indexOf("@zone:") + 6) in KNOWN)).map((f) => `${f.frameKey}: ${f.kind} ${f.title}`);
 }
 
-const gridSize = (page: Page) => page.locator("[data-qa-screen-grid]").evaluate((el) => [Math.round(el.getBoundingClientRect().width), Math.round(el.getBoundingClientRect().height)]);
+// the page at its own px: the stage zooms it (Screen opens fitted), which a transform leaves out of the layout size
+const gridSize = (page: Page) => page.locator("[data-qa-screen-grid]").evaluate((el) => [(el as HTMLElement).offsetWidth, (el as HTMLElement).offsetHeight]);
 
 for (const n of [1, 2, 3]) {
   test(`MyDefault page ${n} at its own size: 1920x550, every visible placement a zone, nothing but the known issues`, async ({ page }) => {

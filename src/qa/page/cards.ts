@@ -24,6 +24,7 @@ export function cardsOf(findings: readonly Finding[], labels: ReadonlyMap<string
       severity: f.severity,
       kind: f.kind,
       title: f.title,
+      ...(f.detail ? { detail: f.detail } : {}),
       part: { name: f.part ? `${f.widget} › ${f.part}` : f.widget, domPath: f.evidence ?? "", named: !f.unnamed },
       frames: g.frameKeys.map((key) => ({ key, label: findingFrame(key, labels), accepted: g.members.filter((m) => m.frameKey === key).every((m) => m.accepted) })),
       ...(accepted.length === g.members.length ? { accepted: { reason: accepted.find((m) => m.reason)?.reason ?? "" } } : {}),

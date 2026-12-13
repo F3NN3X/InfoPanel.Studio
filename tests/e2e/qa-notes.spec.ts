@@ -3,6 +3,7 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
 import { expect, test as base } from "./fixtures";
+import { expandGroups } from "./qa-list";
 
 // Widget QA v2's notes on a built page (`?qa`, src/qa/data/notes-store.ts): the app server keeps them in its data folder
 // (ips-server qa_notes.rs, `<data dir>/qa-notes.json`), here a scratch one per test (DASHBOARD_DATA_DIR), never the real folder or the
@@ -37,7 +38,8 @@ const open = async (page: Page, qa: Scratch, query: string, kind = "app") => {
 };
 const finding = (page: Page, text: string) => page.locator("[data-qa2-finding]", { hasText: text });
 const card = (page: Page, text: string) => page.locator("li").filter({ has: finding(page, text) });
-const dot = (page: Page) => page.locator('[data-qa2-widget="Weather"]');
+// on Screen the list is the page's zones: the zone's row carries the dot
+const dot = (page: Page) => page.locator(`[data-qa2-frame-row="${WEATHER}"]`);
 const file = (qa: Scratch) => path.join(qa.dataDir, "qa-notes.json");
 /** Writes a note on the selected frame as the page does: `n`, the text, Ctrl+Enter. */
 const writeNote = async (page: Page, label: string, text: string) => {
@@ -49,6 +51,7 @@ const writeNote = async (page: Page, label: string, text: string) => {
 
 test("a note on a Screen zone: written with where it was seen, kept, listed, fixed, exported and deleted", async ({ page, qa }) => {
   await open(page, qa, `canvas=screen&layout=my-default&page=1&panel=${MY_DEFAULT}`);
+  await expandGroups(page);
   await expect(dot(page)).toHaveAttribute("data-qa2-status", "ok");
   await page.locator(`[data-qa2-frame="${WEATHER}"] [data-zone-id]`).click();
   await expect(page.locator('[data-qa2-add-note="frame"]')).toHaveText("Note on Weather · 3x5…");
@@ -103,6 +106,8 @@ test("Clear fixed asks first, and removes only the fixed notes", async ({ page, 
   await card(page, "Done soon.").locator('[data-qa2-note-action="fixed"]').click();
   await expect(card(page, "Done soon.").locator('[data-qa2-note-action="reopen"]')).toBeVisible();
 
+  // the notes were written in the Notes tab; the chips are the Findings tab's
+  await page.getByRole("tab", { name: /^Findings/ }).click();
   await page.locator('[data-qa2-chip="notes"]').click();
   await page.locator("[data-qa2-all-notes]").click();
   await expect(page.locator("[data-qa2-note-row]")).toHaveCount(1);

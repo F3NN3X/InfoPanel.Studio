@@ -49,7 +49,7 @@ export function TweakPanel({ picked, tweaks, onSave, onDiscard }: TweakPanelProp
       <h3 className="flex items-baseline justify-between text-caption font-semibold text-ui-1">
         Tweak <span className="font-ui-mono text-micro font-normal text-ui-2">{part}</span>
       </h3>
-      <p className="text-ui-3">The result you want, drawn on this frame only. Claude builds it in the widget's own tokens; it is not CSS to paste.</p>
+      <p className="text-ui-3">The result you want, drawn on this frame only. The agent builds it in the widget's own tokens; it is not CSS to paste.</p>
       <p data-qa2-tweak-diff="" aria-live="polite" className="min-h-4 break-words font-ui-mono text-nano text-ui-2">
         {diff || "No changes yet."}
       </p>

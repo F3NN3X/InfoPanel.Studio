@@ -57,7 +57,7 @@ page flags (the URL of ?qa, src/qa/page/api.ts):
 output flags:
   --frame key           only one frame: 2x1, view:gauge, zone:<id>, free, surface:rail (any size), or "CpuMonitor 2x1"
   --all                 list the clean frames too (default: counted only)
-  --md                  print the report as text for Claude instead of JSON
+  --md                  print the report as text for the agent instead of JSON
   --notes [open|fixed|all]   add the notes queue: the open notes in notes.json (or the fixed ones, or all), each
                         with its status, frame reference, link and the report line that reads its frame
   --shots <dir>         write a PNG of each listed frame (its box and 12 px around it) to <dir>
@@ -363,8 +363,8 @@ const report = {
 };
 
 /**
- * The report as text for Claude: the counts, a block per listed frame, the notes when asked for, the shots. The page's Copy for Claude
- * (`src/qa/page/claude.ts`, `claudeText`) writes the same lines from the page's own frames and findings; a change to one belongs in both.
+ * The report as text for the agent: the counts, a block per listed frame, the notes when asked for, the shots. The page's Copy for agent
+ * (`src/qa/page/agent.ts`, `agentText`) writes the same lines from the page's own frames and findings; a change to one belongs in both.
  */
 function markdown(r) {
   const s = r.summary;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_QA_URL, parsePanel, parseQaUrl, type QaUrl } from "@/qa/engine";
 import { patchOf } from "@/qa/page/api";
-import { applyPatch, hrefOf, leverQuery, navigationOf, parseLevers } from "@/qa/page/url-state";
+import { applyPatch, hrefOf, leverQuery, navigationOf, notesParams, notesQuery, parseLevers, parseNotesQuery, parseRunsQuery, parseSection, parseView, runsQuery, sectionQuery, screenQuery, withParams } from "@/qa/page/url-state";
 
 const at: QaUrl = { ...DEFAULT_QA_URL, w: "CpuMonitor", sel: "CpuMonitor@2x1" };
 
@@ -82,5 +82,64 @@ describe("qa page url state", () => {
     expect(href).toBe(`/?qa&w=CpuMonitor&sel=CpuMonitor%402x1&module=Clock,CpuMonitor&settings=${encodeURIComponent('{"a":1}')}&below=1`);
     expect(parseLevers(href.slice(1))).toEqual(parseLevers(search));
     expect(parseQaUrl(href.slice(1))).toEqual(at);
+  });
+
+  it("keeps the view out of the address when it is the default, and reads an unknown one as the default", () => {
+    const loc = { pathname: "/", hash: "" };
+    expect(parseView("?qa&view=widgets")).toBe("widgets");
+    expect(parseView("?qa&view=nope")).toBe("widgets");
+    // the old name of the Agent screen still opens it
+    expect(parseView("?qa&view=claude")).toBe("agent");
+    expect(parseView("?qa&view=agent")).toBe("agent");
+    expect(hrefOf(at, { ...loc, search: "?qa&view=widgets" })).toBe(`/?qa&w=CpuMonitor&sel=CpuMonitor%402x1`);
+  });
+});
+
+describe("the rail screens' own state in the address", () => {
+  it("reads and writes Notes' filters as nf= status/scope/widget and nq= text, leaving the defaults out", () => {
+    expect(parseNotesQuery("?qa&view=notes")).toEqual({ status: "open", scope: undefined, widget: undefined, text: "" });
+    expect(notesQuery({ status: "open", text: "" })).toBe("");
+    expect(notesQuery({ status: "fixed", text: "" })).toBe("&nf=fixed");
+    expect(notesQuery({ status: "open", scope: "frame", text: "" })).toBe("&nf=/frame");
+    expect(notesQuery({ status: "fixed", scope: "widget", widget: "CpuMonitor", text: "cut off" })).toBe("&nf=fixed/widget/CpuMonitor&nq=cut%20off");
+    expect(notesQuery({ status: "open", widget: "CpuMonitor", text: "" })).toBe("&nf=//CpuMonitor");
+    const f = { status: "accepted" as const, scope: "surface" as const, widget: "a/b%c", text: "x & y" };
+    expect(parseNotesQuery(`?${notesQuery(f).slice(1)}`)).toEqual(f);
+    expect(notesParams({ status: "open", text: "  " })).toEqual({ nf: "", nq: "" });
+  });
+
+  it("takes an unknown status or scope as the default", () => {
+    expect(parseNotesQuery("?nf=nope/nowhere/W")).toEqual({ status: "open", scope: undefined, widget: "W", text: "" });
+  });
+
+  it("reads and writes Runs' run= and vs=, the baseline being the default", () => {
+    expect(parseRunsQuery("?view=runs")).toEqual({ run: "", vs: "" });
+    expect(parseRunsQuery("?view=runs&run=r1&vs=baseline")).toEqual({ run: "r1", vs: "" });
+    expect(parseRunsQuery("?run=r1&vs=none")).toEqual({ run: "r1", vs: "none" });
+    expect(runsQuery({ run: "", vs: "" })).toBe("");
+    expect(runsQuery({ run: "r1", vs: "r2" })).toBe("&run=r1&vs=r2");
+  });
+
+  it("reads and writes Settings' section=, Defaults being the default", () => {
+    expect(parseSection("?view=settings")).toBe("defaults");
+    expect(parseSection("?section=shortcuts")).toBe("shortcuts");
+    expect(parseSection("?section=nope")).toBe("defaults");
+    expect(sectionQuery("defaults")).toBe("");
+    expect(sectionQuery("reads")).toBe("&section=reads");
+  });
+
+  it("keeps a screen's params on the next address, and only while that screen is open", () => {
+    const loc = { pathname: "/", hash: "", search: "?qa&w=CpuMonitor&view=notes&nf=fixed&nq=cut&run=r1&section=reads" };
+    expect(screenQuery("notes", loc.search)).toBe("&nf=fixed&nq=cut");
+    expect(screenQuery("runs", loc.search)).toBe("&run=r1");
+    expect(screenQuery("widgets", loc.search)).toBe("");
+    expect(hrefOf(at, loc, "notes")).toContain("&view=notes&nf=fixed&nq=cut");
+    expect(hrefOf(at, loc, "notes")).not.toContain("run=");
+    expect(hrefOf(at, loc, "widgets")).not.toContain("nf=");
+  });
+
+  it("sets and removes params with every other part as written", () => {
+    expect(withParams("?qa&module=a,b&nf=fixed", { nf: "", nq: "a b" })).toBe("?qa&module=a,b&nq=a%20b");
+    expect(withParams("", { section: "reads" })).toBe("?section=reads");
   });
 });

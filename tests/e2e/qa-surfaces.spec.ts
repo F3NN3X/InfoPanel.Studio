@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
 import { expect, installSamplePack, test } from "./fixtures";
+import { expandGroups } from "./qa-list";
 
 // Widget QA v2's Surfaces canvas (`?qa&canvas=surfaces`, src/qa/page/SurfacesCanvas.tsx; the surfaces are the engine's `SURFACES`): the
 // page rail, the alerts, the toast and the island in each state, each a frame that is checked, listed and takes notes. It carries the old
@@ -33,8 +34,8 @@ test("opens Surfaces: a frame for every surface, drawn at its px and checked, on
   await open(page, `w=Clock&panel=${MY_DEFAULT}`);
   await page.keyboard.press("4");
   await expect(page).toHaveURL(/canvas=surfaces/);
-  // the list's "App surfaces" entry is the current one, and a widget picked from it leaves Surfaces
-  await expect(page.locator('[data-qa2-widget="AppSurfaces"]')).toHaveAttribute("aria-current", "true");
+  // the list is the surfaces by kind, and its way back leads to the widget list, where a widget picked leaves Surfaces
+  await expect(page.locator('[data-qa2-frame-list="surfaces"] [data-qa2-frame-row]')).toHaveCount(SURFACES.length);
   expect((await page.evaluate(() => window.__qa2!.state())).w).toBe("AppSurfaces");
   await expect(page.locator("[data-qa2-frame]")).toHaveCount(SURFACES.length);
   expect(await page.evaluate(() => window.__qa2!.ready())).toBe(true);
@@ -43,14 +44,20 @@ test("opens Surfaces: a frame for every surface, drawn at its px and checked, on
   expect(frames.map((f) => f.key.replace(/^AppSurfaces@surface:([^:]+):.*$/, "$1"))).toEqual(SURFACES);
   expect(frames.every((f) => f.widget === "AppSurfaces")).toBe(true);
   expect(frames[0].key).toMatch(/^AppSurfaces@surface:rail:\d+x\d+$/);
+  // Surfaces opens fitted to the stage: the rail's px are its own at 100 %
+  await expect(page.locator("[data-qa2-zoom]")).not.toHaveAttribute("data-qa2-zoom", "100");
+  await page.getByRole("radio", { name: "100 %" }).click();
+  await expect(page.locator("[data-qa2-zoom]")).toHaveAttribute("data-qa2-zoom", "100");
   const rail = await page.locator('[data-qa-surface="rail"]').boundingBox();
   expect([Math.round(rail!.width), Math.round(rail!.height)]).toEqual([84, 1500]);
   // every surface drew something
   for (const id of SURFACES) expect(await page.locator(`[data-qa-surface="${id}"]`).evaluate((el) => el.childElementCount), id).toBeGreaterThan(0);
   await expect(page.locator('[data-qa-surface="alerts"] [data-part="alert"]').first()).toBeAttached();
+  await page.locator("[data-qa2-list-back]").click();
   await page.locator('[data-qa2-widget="Clock"]').click();
   await expect(page).toHaveURL(/w=Clock/);
   expect((await page.evaluate(() => window.__qa2!.state())).canvas).toBe("sizes");
+  await expandGroups(page);
   await page.locator('[data-qa2-widget="AppSurfaces"]').click();
   await expect(page).toHaveURL(/canvas=surfaces/);
   await expect(page.locator("[data-qa2-frame]")).toHaveCount(SURFACES.length);
@@ -58,11 +65,11 @@ test("opens Surfaces: a frame for every surface, drawn at its px and checked, on
 
 test("canvas=surfaces with a widget lands on App surfaces, and the entry opens the canvas from any other", async ({ page }) => {
   await open(page, `w=Clock&canvas=surfaces&panel=${MY_DEFAULT}`);
-  await expect(page.locator('[data-qa2-widget="AppSurfaces"]')).toHaveAttribute("aria-current", "true");
+  await expect(page.locator('[data-qa2-frame-list="surfaces"]')).toBeVisible();
   expect((await page.evaluate(() => window.__qa2!.state())).w).toBe("AppSurfaces");
   await page.keyboard.press("2");
   await expect(page.locator("[data-qa2-screen]")).toBeVisible();
-  await page.locator('[data-qa2-widget="AppSurfaces"]').click();
+  await page.keyboard.press("4");
   await expect(page).toHaveURL(/canvas=surfaces/);
   // Sizes comes back to the widget the address had
   await page.keyboard.press("1");
@@ -77,7 +84,7 @@ test("Back and Forward cross the Surfaces canvas, and its entry opens by name wh
   await expect(page).not.toHaveURL(/canvas=surfaces/);
   await expect(page.locator('[data-qa2-widget="Clock"]')).toHaveAttribute("aria-current", "true");
   await page.goForward();
-  await expect(page.locator('[data-qa2-widget="AppSurfaces"]')).toHaveAttribute("aria-current", "true");
+  await expect(page.locator('[data-qa2-frame-list="surfaces"]')).toBeVisible();
   expect(await page.evaluate(() => window.__qa2!.state())).toMatchObject({ canvas: "surfaces", w: "AppSurfaces" });
   // module=Clock lists only Clock, yet the entry can still be asked for by name (and a state handed back keeps its canvas)
   await open(page, `module=Clock&panel=${MY_DEFAULT}`);
@@ -100,11 +107,15 @@ test("a note row for a surface selects its frame", async ({ page }) => {
   await page.keyboard.press("Control+Enter");
   await expect(page.locator("[data-qa2-notice]")).toHaveText("Saved.");
   await page.keyboard.press("Escape");
+  await page.locator("[data-qa2-list-back]").click();
+  await expandGroups(page);
   await page.locator('[data-qa2-widget="Clock"]').click();
+  await page.getByRole("tab", { name: /^Findings/ }).click();
   await page.locator('[data-qa2-chip="notes"]').click();
   await page.locator("[data-qa2-all-notes]").click();
   await page.locator('[data-qa2-note-row="AppSurfaces view:surface-alerts"]').click();
   await expect(page).toHaveURL(/canvas=surfaces/);
+  await page.getByRole("tab", { name: "Inspect" }).click();
   await expect(page.locator("[data-qa2-inspector]")).toHaveAttribute("data-qa2-inspector", /^AppSurfaces@surface:alerts:/);
 });
 
@@ -164,6 +175,7 @@ test("a surface selects as a frame, and its inspector keeps its own colours unde
   test.setTimeout(60_000);
   await open(page, `w=Clock&canvas=surfaces&panel=${MY_DEFAULT}&${WORN}`);
   await page.locator('[data-qa-surface="toast"]').click();
+  await page.getByRole("tab", { name: "Inspect" }).click();
   const inspector = page.locator("[data-qa2-inspector]");
   await expect(inspector).toHaveAttribute("data-qa2-inspector", /^AppSurfaces@surface:toast:/);
   await expect(page.locator('[data-look="cyberspec"]').first()).toBeAttached({ timeout: 15_000 });
@@ -187,6 +199,7 @@ test("a note on a surface frame is kept in the app's store and survives a reload
   // the note is on the toast's frame, not on every frame of its span
   await expect(page.locator(frame("toast"))).toBeAttached();
   await page.locator("[data-qa2-finding]", { hasText: text }).click();
+  await page.getByRole("tab", { name: "Inspect" }).click();
   await expect(page.locator("[data-qa2-inspector]")).toHaveAttribute("data-qa2-inspector", /^AppSurfaces@surface:toast:/);
 });
 

@@ -30,6 +30,8 @@ const LIGHT = {
   "--ui-accent": "#2563eb",
   "--ui-accent-text": "#1d4ed8",
   "--ui-accent-soft": "rgb(37 99 235 / 0.12)",
+  "--ui-inverse-bg": "#18181b",
+  "--ui-inverse-fg": "#fafafa",
   "--ui-ok": "#16a34a",
   "--ui-warn": "#d97706",
   "--ui-danger": "#dc2626",

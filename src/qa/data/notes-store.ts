@@ -26,7 +26,7 @@ export interface NotesStore {
   load(): Promise<NotesStoreKind>;
   /** Writes an edit, one at a time in the order asked, and takes the file the store wrote back; read-only and loading throw. */
   write(edit: NotesWrite): Promise<Readonly<NotesFile>>;
-  /** Takes the file the app's server wrote another way (a proposal of Claude's the owner confirmed); the app's store only. */
+  /** Takes the file the app's server wrote another way (a proposal of the agent's, which the owner confirmed); the app's store only. */
   adopt(file: Readonly<NotesFile>): void;
 }
 

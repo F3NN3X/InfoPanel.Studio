@@ -29,6 +29,41 @@ export function worst(findings: readonly Finding[]): Severity | undefined {
   return SEVERITIES.find((s) => open.some((f) => f.severity === s));
 }
 
+/** What the floating toolbar under the selected frame does: each is an action the page already has, drawn at the frame. */
+export interface FrameActions {
+  onNote: () => void;
+  /** The frame holds a note: another beside it. */
+  onAnother?: () => void;
+  onPick: () => void;
+  onSend: () => void;
+  /** Sizes: this widget at this size under other Looks, in Compare. */
+  onCompare?: () => void;
+  /** Sizes, Screen and Surfaces: the same widget at this size on Free. */
+  onFree?: () => void;
+  /** The frame holds an open note: marks it fixed. */
+  onFixed?: () => void;
+}
+
+/** What the selected finding is about on its frame: the dashed box round its element (`EvidenceMark`). */
+export interface Evidence {
+  frameKey: string;
+  /** The card's id: what the dashed box is called (`data-qa2-evidence`). */
+  id: string;
+  finding?: Finding;
+  /** A design scene's fixture group: its box, as there is no element to measure. */
+  fixture?: FixtureEvidence;
+}
+
+/** A fixture finding's box on its frame (fractions of the frame) and the tag it wears. */
+export interface FixtureEvidence {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  tag: string;
+  severity: "error" | "warn" | "info";
+}
+
 /** What every canvas draws its frames with and tells its selection to. */
 export interface StageView {
   data: QaData;
@@ -50,6 +85,19 @@ export interface StageView {
   markup?: MarkupView;
   /** A picture is being taken: the page's own marks on and around the frames (pins, outlines, labels, handles) are off. */
   capturing?: boolean;
+  /** The toolbar under the selected frame; unset: none. */
+  toolbar?: FrameActions;
+  /** The selected finding's element, boxed on its frame; unset: none. */
+  evidence?: Evidence;
+  /** A frame's open note as the canvas shows it (a bubble at the frame), and whether it was sent to the agent and read; unset: no note. */
+  bubble?: (frame: Frame) => NoteBubble | undefined;
+}
+
+/** What a frame's note bubble says. */
+export interface NoteBubble {
+  text: string;
+  label: string;
+  sent: "none" | "sent" | "read";
 }
 
 /** A frame's label: its span and its px on the Panel. */

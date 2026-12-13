@@ -1,8 +1,8 @@
 import { cellPx, formatPanel, groupFindings, summarize, type Canvas, type Finding, type FindingGroup, type FindingKind, type Frame, type Panel, type QaData } from "@/qa/engine";
 import { findingFrame, frameLabels } from "./labels";
 
-/** What a Copy for Claude block says the page is showing. */
-export interface ClaudeContext {
+/** What a Copy for agent block says the page is showing. */
+export interface AgentContext {
   /** The widget, or the layout and page on a screen. */
   scope: string;
   canvas: Canvas;
@@ -53,7 +53,7 @@ function findingLine(g: FindingGroup, frames: ReadonlyMap<string, Frame>, labels
   return `- ${KIND[f.kind]} · ${where}: ${name}${text}${f.detail ? ` — ${f.detail}` : ""}${f.evidence && (f.kind !== "note" || f.evidence.includes("~")) ? `  [${f.evidence}]` : ""}${f.at ? ` · seen at ${f.at}` : ""}${state}`;
 }
 
-const setup = (c: Pick<ClaudeContext, "panel" | "look" | "data">) => {
+const setup = (c: Pick<AgentContext, "panel" | "look" | "data">) => {
   const cell = cellPx(c.panel);
   return `panel ${formatPanel(c.panel)}, cell ${Math.round(cell.w)}×${Math.round(cell.h)}, look ${c.look || "none"}, ${c.data}`;
 };
@@ -64,10 +64,10 @@ function counts(findings: readonly Finding[]): string {
   return `${s.byKind.overflow + s.byKind.bleed} issues · ${s.byKind.flag} flags · ${s.byKind.empty} empty · ${s.byKind.note} open notes${s.byKind.unsettled ? ` · ${s.byKind.unsettled} read before settled` : ""}`;
 }
 
-const filesLine = (files: ClaudeContext["files"]) => (files ? [`Files: src/widgets/${files.folder}/: ${files.files.join(", ")}`] : []);
+const filesLine = (files: AgentContext["files"]) => (files ? [`Files: src/widgets/${files.folder}/: ${files.files.join(", ")}`] : []);
 
-/** The page as it is, as text for Claude: the context, the counts, each finding, the address and the widget's files. */
-export function claudeText(c: ClaudeContext): string {
+/** The page as it is, as text for the agent: the context, the counts, each finding, the address and the widget's files. */
+export function agentText(c: AgentContext): string {
   const frames = new Map(c.frames.map((f) => [f.key, f]));
   const labels = frameLabels(c.frames);
   return [
@@ -80,17 +80,17 @@ export function claudeText(c: ClaudeContext): string {
 }
 
 /** Everything the page holds (a Check all's results and the notes), for Copy all. */
-export interface ClaudeAllContext extends Pick<ClaudeContext, "panel" | "look" | "data"> {
+export interface AgentAllContext extends Pick<AgentContext, "panel" | "look" | "data"> {
   /** Every frame the findings are on: the checked ones and those shown. */
   frames: readonly Frame[];
   findings: readonly Finding[];
   /** The address that opens a widget's Sizes. */
   href: (widget: string) => string;
-  files: (widget: string) => ClaudeContext["files"];
+  files: (widget: string) => AgentContext["files"];
 }
 
-/** Every finding the page holds as text for Claude: the totals, then a section per widget with findings, each with its address and files. */
-export function claudeAllText(c: ClaudeAllContext): string {
+/** Every finding the page holds as text for the agent: the totals, then a section per widget with findings, each with its address and files. */
+export function agentAllText(c: AgentAllContext): string {
   const byWidget = new Map<string, Finding[]>();
   for (const f of c.findings) byWidget.set(f.widget, [...(byWidget.get(f.widget) ?? []), f]);
   const frames = new Map(c.frames.map((f) => [f.key, f]));
@@ -118,7 +118,7 @@ export interface ReproState {
   free?: readonly [number, number];
 }
 
-/** What Send to Claude says for a canvas with no repro command (`tools/qa/report.mjs` draws widgets and screens, not the app's surfaces). */
+/** What Send to agent says for a canvas with no repro command (`tools/qa/report.mjs` draws widgets and screens, not the app's surfaces). */
 export const NO_REPRO = "none: the app's surfaces are only on the page (open its Surfaces canvas)";
 
 /** Where the repro command writes its PNGs. */
@@ -148,10 +148,10 @@ export function frameList(frames: readonly Frame[]): { key: string; label: strin
   return frames.map((f) => ({ key: f.key, label: findingFrame(f.key, labels), px: px(f) }));
 }
 
-/** What Send to Claude adds under the owner's message: the Copy for Claude block, every frame drawn and the repro command. */
-export function contextText(c: ClaudeContext, repro: string | undefined): string {
+/** What Send to agent adds under the owner's message: the Copy for agent block, every frame drawn and the repro command. */
+export function contextText(c: AgentContext, repro: string | undefined): string {
   const frames = frameList(c.frames);
-  return [claudeText(c), ...(frames.length ? [`Frames: ${frames.map((f) => `${f.label} ${f.px}`).join(", ")}`] : []), `Repro: ${repro ?? NO_REPRO}`].join("\n");
+  return [agentText(c), ...(frames.length ? [`Frames: ${frames.map((f) => `${f.label} ${f.px}`).join(", ")}`] : []), `Repro: ${repro ?? NO_REPRO}`].join("\n");
 }
 
 /** Copies text, falling back to a hidden text area where the Clipboard API is missing (a plain-http LAN address). */

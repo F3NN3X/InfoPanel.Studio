@@ -4,8 +4,8 @@ import { isQaWindow } from "@/qa/capture/host";
 import type { Proof } from "@/qa/capture/proof";
 
 /**
- * The page's side of the app's Claude channel (ips-server qa_channel.rs): the inbox, the proposals, and the event stream that carries
- * Claude's commands, the activity feed and the proposals as they change. Every request carries the notes' header (`X-QA-Notes: 1`), so
+ * The page's side of the app's the agent channel (ips-server qa_channel.rs): the inbox, the proposals, and the event stream that carries
+ * The agent's commands, the activity feed and the proposals as they change. Every request carries the notes' header (`X-QA-Notes: 1`), so
  * the stream is read with `fetch`, not an EventSource, which cannot send one. Under `npm run dev` Vite forwards `/api` to the app's server
  * on 3922 (vite.config.ts), so the channel is there when that server runs in debug mode; otherwise the page offers Copy only.
  */
@@ -19,7 +19,7 @@ export interface InboxItem {
   read: boolean;
 }
 
-/** Claude asking for a note to be marked fixed, with the note as it was then; the owner confirms or rejects it. */
+/** Agent asking for a note to be marked fixed, with the note as it was then; the owner confirms or rejects it. */
 export interface Proposal {
   id: string;
   noteKey: { widget: string; span: string; noteId: string };
@@ -66,7 +66,7 @@ async function ask<T>(path: string, init: RequestInit = {}, get: typeof fetch = 
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
-/** Whether the app's server answers for Claude here (debug mode on, a server that has the channel). */
+/** Whether the app's server answers for the agent here (debug mode on, a server that has the channel). */
 export const probeChannel = (get: typeof fetch = fetch): Promise<boolean> =>
   ask<{ items: InboxItem[] }>("inbox", {}, get).then(
     (r) => Array.isArray(r?.items),
@@ -75,7 +75,7 @@ export const probeChannel = (get: typeof fetch = fetch): Promise<boolean> =>
 
 export const listInbox = (): Promise<InboxItem[]> => ask<{ items: InboxItem[] }>("inbox").then((r) => r.items);
 
-/** A note an inbox item is about: `qa_inbox` reads its anchor, markup and pictures from the app's store when Claude asks. */
+/** A note an inbox item is about: `qa_inbox` reads its anchor, markup and pictures from the app's store when the agent asks. */
 export interface NoteRef {
   widget: string;
   key: string;
@@ -95,7 +95,7 @@ export const RESULT_MAX_BYTES = 2 * 1024 * 1024;
 
 /**
  * Answers a command, whatever happens: a result that does not serialize, is over `RESULT_MAX_BYTES` or is refused is answered as an error
- * instead, so Claude hears why rather than waiting out the server's timeout.
+ * instead, so the agent hears why rather than waiting out the server's timeout.
  */
 export async function answerCommand(id: string, outcome: { ok: true; result: unknown } | { ok: false; error: string }, post = postResult): Promise<void> {
   const fail = (error: string) => post(id, { ok: false, error }).catch(() => undefined);

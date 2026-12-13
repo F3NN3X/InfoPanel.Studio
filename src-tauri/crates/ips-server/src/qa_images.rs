@@ -43,7 +43,7 @@ pub const FOLDER_WARN_BYTES: u64 = 40 * 1024 * 1024;
 /// The most the server decodes of a PNG, whatever it declares: its longest edge and its pixels (a header can say anything).
 pub const DECODE_EDGE_MAX: u32 = 8192;
 pub const DECODE_PIXELS_MAX: u64 = 40_000_000;
-/// The longest edge of a picture sent to Claude (the model API's own resize point).
+/// The longest edge of a picture sent to the agent (the model API's own resize point).
 pub const SHOT_EDGE: u32 = 1568;
 /// A write's body: one image as base64 and the JSON around it.
 const MAX_BODY: usize = IMAGE_MAX_BYTES.div_ceil(3) * 4 + 1024;
