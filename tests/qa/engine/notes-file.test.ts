@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyNoteEdit, AT_MAX, editProblem, EXPORT_IMAGES_KEY, exportFile, importEdits, isAcceptKey, NOTE_MAX, noteAt, noteExtras, noteImageNames, noteOf, NOTES_MAX_BYTES, noteStatus, notesJson, notesProblems, noteText, noteWhere, sizeProblem, splitExport, WIDGET_ID_MAX, writtenNote, type NoteEdit, type NotesFile } from "@/qa/engine/notes-file";
+import { applyNoteEdit, AT_MAX, editProblem, EXPORT_IMAGES_KEY, exportFile, freeNoteKey, importEdits, isAcceptKey, NOTE_MAX, noteAt, noteExtras, noteFrameOf, noteImageNames, noteOf, NOTES_MAX_BYTES, noteStatus, notesJson, notesProblems, noteText, noteWhere, sizeProblem, splitExport, WIDGET_ID_MAX, writtenNote, type NoteEdit, type NotesFile } from "@/qa/engine/notes-file";
 import rules from "../../fixtures/qa/notes-rules.json";
 
 // The notes file is the owner's queue: an edit that drops or garbles another widget's note loses it, so the edits are pinned here.
@@ -339,5 +339,59 @@ describe("an export's images", () => {
   it("is a problem when its images are not base64 text by name", () => {
     expect(splitExport({ ...notes, [EXPORT_IMAGES_KEY]: { nope: "AAAA" } }).problem).toContain("not base64 text by image name");
     expect(splitExport({ ...notes, [EXPORT_IMAGES_KEY]: [] }).problem).toContain("not base64 text");
+  });
+});
+
+describe("several notes on a frame", () => {
+  const A = "a".repeat(64);
+  const B = "b".repeat(64);
+  const several: NotesFile = {
+    Clock: {
+      "2x1": { text: "The seconds clip.", anchor: { part: "Clock › time", box: [0, 0, 0.5, 1], styles: {} } },
+      "2x1~2": { text: "Tweak: bigger.", tweak: { changes: [{ part: "time", property: "font-size", from: "14 px", to: "18 px" }], before: A } },
+      "2x1~3": { text: "Done.", status: "fixed", images: [B] },
+      "*": "Whole.",
+      "*~2": "Whole, again.",
+    },
+  };
+
+  it("files each after the frame's first under `~<n>`, and each names its frame", () => {
+    expect(notesProblems(several)).toEqual([]);
+    expect(freeNoteKey(undefined, "2x1")).toBe("2x1");
+    expect(freeNoteKey({ "1x1": "a" }, "2x1")).toBe("2x1");
+    expect(freeNoteKey(several.Clock, "2x1")).toBe("2x1~4");
+    expect(freeNoteKey(several.Clock, "*")).toBe("*~3");
+    // a gap is filled first
+    expect(freeNoteKey({ "2x1": "a", "2x1~3": "c" }, "2x1")).toBe("2x1~2");
+    expect(noteFrameOf("2x1~2")).toBe("2x1");
+    expect(noteFrameOf("view:gauge~12")).toBe("view:gauge");
+    expect(noteFrameOf("*~2")).toBe("*");
+    expect(noteFrameOf("2x1")).toBe("2x1");
+    expect(noteFrameOf("accept:overflow-1a2b3c4d~2")).toBe("accept:overflow-1a2b3c4d~2");
+  });
+
+  it("keeps each note's own text, extras and status through an edit, a status change and Clear fixed of another", () => {
+    const edited = applyNoteEdit(several, { module: "Clock", key: "2x1~2", note: writtenNote("Tweak: bigger, please.", "fixed", several.Clock["2x1~2"]) });
+    expect(edited.Clock["2x1"]).toEqual(several.Clock["2x1"]);
+    expect(edited.Clock["2x1~2"]).toMatchObject({ text: "Tweak: bigger, please.", status: "fixed", tweak: (several.Clock["2x1~2"] as { tweak: unknown }).tweak });
+    const cleared = applyNoteEdit(edited, { clear: "fixed" });
+    expect(Object.keys(cleared.Clock)).toEqual(["2x1", "*", "*~2"]);
+    const gone = applyNoteEdit(several, { module: "Clock", key: "2x1", note: null });
+    expect(Object.keys(gone.Clock)).toEqual(["2x1~2", "2x1~3", "*", "*~2"]);
+  });
+
+  it("exports every note's pictures and imports each note on its own", () => {
+    expect(noteImageNames(several).sort()).toEqual([A, B]);
+    const back = splitExport(JSON.parse(notesJson(exportFile(several, { [A]: "AA==", [B]: "AA==" }) as NotesFile)));
+    expect(back.notes).toEqual(several);
+    expect(Object.keys(back.images).sort()).toEqual([A, B]);
+    const into = importEdits({ Clock: { "2x1": "Other text." } }, several);
+    expect(into).toMatchObject({ added: 4, replaced: 1, same: 0 });
+    expect(into.edits.map((e) => (e as { key: string }).key)).toEqual(["2x1", "2x1~2", "2x1~3", "*", "*~2"]);
+  });
+
+  it("is a key an older checker refuses, so an older importer or app refuses the file rather than drop a note", () => {
+    const OLD_NOTE_KEY = /^(\*|\d+x\d+|view:[\w-]+|accept:[a-z]+-[0-9a-f]{8}(~\d+)?)$/;
+    expect(Object.keys(several.Clock).filter((k) => !OLD_NOTE_KEY.test(k))).toEqual(["2x1~2", "2x1~3", "*~2"]);
   });
 });

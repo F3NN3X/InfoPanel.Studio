@@ -67,7 +67,10 @@ Frames are checked as they come into view, and the result is kept until the widg
 
 ## Notes
 
-A note is a request on a frame (`n`), or on the widget as a whole. Write what is wrong or what it should do.
+A note is a request on a frame (`n`), or on the widget as a whole. Write what is wrong or what it should do. A frame holds several
+notes: `n` on a frame that has one writes another, each with its own text, anchor, markup, pictures and tweak, and each is edited,
+fixed and proposed fixed on its own. In the notes file the first is under the frame's key (`2x1`), the next ones under the key and
+`~2`, `~3` (`2x1~2`); an app or importer from before this refuses such a file rather than drop a note.
 
 - **Edit** a note in its card; **Fixed** marks it done and **Reopen** undoes that; **Delete** removes it.
 - **All widgets** (under the Notes chip) lists every open note on every widget.
@@ -129,7 +132,7 @@ under the bar shows what Claude does as it does it.
 | `qa_check` | Checks what the page shows, or starts Check all |
 | `qa_findings` | Reads the findings, and Check all's progress; under `npm run dev`, `changedSinceReload`: what Vite's last reload of a shown widget changed |
 | `qa_shot` | Returns pictures of the frames it names, or of the flagged ones, with the command that writes them as PNGs |
-| `qa_resolve` | Proposes that one of your notes is fixed, with a message and proof |
+| `qa_resolve` | Proposes that one of your notes is fixed, with a message and proof; a later note on a size is named by its key (`2x1~2`) |
 
 Claude proposes; you confirm. `qa_resolve` only adds a proposal, shown on the note and in the strip. The note is marked fixed when you
 press **Confirm**, and stays open if you press **Reject**. Claude doesn't edit your notes.
@@ -180,8 +183,7 @@ put back. **Discard** puts everything back, on every size and canvas.
 **Save as a note** turns the tweaks into a note on that frame's size with the diff in words (`value: font-size 14 → 18 px; header: gap 4 →
 2 px; unit: hidden`) and says it is the result you want drawn on the frame, not CSS to paste: Claude builds it in the widget's own tokens
 and settings. The note keeps the changes as its `tweak` field (`changes`, and the names of its `before` and `after` pictures), and
-Send to Claude carries the note's text with it. A size holds one note: a tweak saved on a size that has a note goes after its text and
-opens it again. Taking the pictures needs a capture path (see Pictures and proof). The `after` picture, with the tweaks drawn, comes
+Send to Claude carries the note's text with it. A tweak saved on a size that has notes is a note of its own beside them. Taking the pictures needs a capture path (see Pictures and proof). The `after` picture, with the tweaks drawn, comes
 only from Widget QA's window; under `npm run dev` the capture is a second copy of the page that has no tweaks, so the note keeps the
 `before` picture only and says so. A page with no capture path keeps neither, and says so.
 

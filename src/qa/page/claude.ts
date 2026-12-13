@@ -50,7 +50,7 @@ function findingLine(g: FindingGroup, frames: ReadonlyMap<string, Frame>, labels
   const fixed = g.members.filter((m) => m.status === "fixed");
   const live = g.members.filter((m) => m.status !== "fixed" && !m.accepted);
   const state = !fixed.length ? acceptedState(g, labels) : !live.length && fixed.length === g.members.length ? " (fixed)" : live.length ? ` (fixed at ${framesOf(fixed, labels)}; still open at ${framesOf(live, labels)})` : ` (fixed at ${framesOf(fixed, labels)})${acceptedState(g, labels)}`;
-  return `- ${KIND[f.kind]} · ${where}: ${name}${text}${f.detail ? ` — ${f.detail}` : ""}${f.evidence && f.kind !== "note" ? `  [${f.evidence}]` : ""}${f.at ? ` · seen at ${f.at}` : ""}${state}`;
+  return `- ${KIND[f.kind]} · ${where}: ${name}${text}${f.detail ? ` — ${f.detail}` : ""}${f.evidence && (f.kind !== "note" || f.evidence.includes("~")) ? `  [${f.evidence}]` : ""}${f.at ? ` · seen at ${f.at}` : ""}${state}`;
 }
 
 const setup = (c: Pick<ClaudeContext, "panel" | "look" | "data">) => {

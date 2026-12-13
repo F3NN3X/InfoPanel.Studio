@@ -1,6 +1,9 @@
-import { isAcceptKey, noteAt, noteKeyOf, noteStatus, noteText, SURFACES_ID, type Frame, type NotesFile, type Plan, type QaUrl, type SeenOn } from "@/qa/engine";
+import { freeNoteKey, isAcceptKey, noteAt, noteFrameOf, noteKeyOf, noteStatus, noteText, SURFACES_ID, type Frame, type NotesFile, type Plan, type QaUrl, type SeenOn, type WidgetNotes } from "@/qa/engine";
 
-/** What a note is written on: a widget's frame, filed under its span (`2x1`; zones and free frames alike; a surface under `view:surface-<id>`), or the widget (`*`). */
+/**
+ * What a note is written on: a widget's frame, filed under its span (`2x1`; zones and free frames alike; a surface under `view:surface-<id>`),
+ * or the widget (`*`); a frame that holds a note already takes a new one under its next `~<n>` (`2x1~2`).
+ */
 export interface NoteTarget {
   widget: string;
   key: string;
@@ -12,11 +15,11 @@ export interface NoteTarget {
 
 export const spanKey = (f: Pick<Frame, "span">): string => `${f.span.cols}x${f.span.rows}`;
 
-/** A note on a frame, under the frame's label (`frameLabels`). */
-export const frameTarget = (frame: Frame, label: string): NoteTarget => ({ widget: frame.widget, key: noteKeyOf(frame), label, frame });
+/** A new note on a frame, under the frame's label (`frameLabels`); `held`, the widget's notes, puts it after the ones the frame has. */
+export const frameTarget = (frame: Frame, label: string, held?: Readonly<WidgetNotes>): NoteTarget => ({ widget: frame.widget, key: freeNoteKey(held, noteKeyOf(frame)), label, frame });
 
-/** A note on the widget as a whole; `frame`, when one is selected, still says where it was seen. */
-export const widgetTarget = (widget: string, frame?: Frame): NoteTarget => ({ widget, key: "*", label: "the widget", ...(frame && frame.widget === widget ? { frame } : {}) });
+/** A new note on the widget as a whole; `frame`, when one is selected, still says where it was seen. */
+export const widgetTarget = (widget: string, frame?: Frame, held?: Readonly<WidgetNotes>): NoteTarget => ({ widget, key: freeNoteKey(held, "*"), label: "the widget", ...(frame && frame.widget === widget ? { frame } : {}) });
 
 /** Where a frame is seen, for its note's `at`: its canvas, px and Panel, and on a screen the layout's name, page and own grid. */
 export function seenOn(frame: Frame, plan: Plan | undefined, layoutName: string): SeenOn {
@@ -48,4 +51,7 @@ export const resolveSel = (sel: string, frames: readonly Pick<Frame, "key" | "wi
   frames.find((f) => f.key === sel)?.key ?? frames.find((f) => f.surface && `${f.widget}@${noteKeyOf(f)}` === sel)?.key ?? sel;
 
 /** Where a row of All widgets goes: its widget on Sizes (a screen has no one widget), its frame selected (the widget's own: none). */
-export const noteRowPatch = (row: Pick<NoteRow, "widget" | "key">, canvas: QaUrl["canvas"]): Partial<QaUrl> => ({ w: row.widget, ...(canvas === "screen" && row.widget !== SURFACES_ID ? { canvas: "sizes" as const } : {}), sel: row.key === "*" ? "" : `${row.widget}@${row.key}` });
+export const noteRowPatch = (row: Pick<NoteRow, "widget" | "key">, canvas: QaUrl["canvas"]): Partial<QaUrl> => {
+  const frame = noteFrameOf(row.key);
+  return { w: row.widget, ...(canvas === "screen" && row.widget !== SURFACES_ID ? { canvas: "sizes" as const } : {}), sel: frame === "*" ? "" : `${row.widget}@${frame}` };
+};

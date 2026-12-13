@@ -72,7 +72,10 @@ export interface AcceptedNote {
   finding: AcceptedFinding;
   at?: string;
 }
-/** One widget's notes, by frame: a span (`2x1`), a view (`view:gauge`) or `*` for the widget as a whole. */
+/**
+ * One widget's notes, by frame: a span (`2x1`), a view (`view:gauge`) or `*` for the widget as a whole. A frame holds several notes: the
+ * first under the frame's key, each one after it under the key and `~<n>` (`2x1~2`), each with its own text, extras and status.
+ */
 export type WidgetNotes = Record<string, Note>;
 export type NotesFile = Record<string, WidgetNotes>;
 
@@ -103,12 +106,23 @@ export const TWEAK_CHANGES_MAX = 24;
 export const TWEAK_STR_MAX = 120;
 
 /**
- * A frame a note can name: a span, a view or the widget. Layouts take no notes; a surface is filed as a view (`view:surface-<id>`).
- * `accept:<findingId>` (`<kind>-<8 hex>`, with `~<n>` for a duplicate; `findingId()`, `withIds()` in findings.ts) is no frame but an accepted finding's entry.
+ * A frame a note can name: a span, a view or the widget, with `~<n>` for a second note on it and on (`2x1~2`). Layouts take no notes; a
+ * surface is filed as a view (`view:surface-<id>`). `accept:<findingId>` (`<kind>-<8 hex>`, with `~<n>` for a duplicate; `findingId()`,
+ * `withIds()` in findings.ts) is no frame but an accepted finding's entry. A file with a `~<n>` note key is refused whole by a checker from
+ * before several notes per frame, so an older app or importer never drops those notes.
  */
-export const NOTE_KEY = /^(\*|\d+x\d+|view:[\w-]+|accept:[a-z]+-[0-9a-f]{8}(~\d+)?)$/;
+export const NOTE_KEY = /^((\*|\d+x\d+|view:[\w-]+)(~\d+)?|accept:[a-z]+-[0-9a-f]{8}(~\d+)?)$/;
 /** Whether a key is an accepted finding's, not a note's (`NOTE_KEY`'s last form). */
 export const isAcceptKey = (key: string): boolean => key.startsWith("accept:");
+/** The frame a note's key names, without the `~<n>` of a second note on it: `2x1~2` is on `2x1`. An accepted finding's key is its own. */
+export const noteFrameOf = (key: string): string => (isAcceptKey(key) ? key : key.replace(/~\d+$/, ""));
+/** Where a new note on `frame` goes: the frame's key when it holds no note, else the first `<frame>~<n>` free (from 2). */
+export function freeNoteKey(byKey: Readonly<WidgetNotes> | undefined, frame: string): string {
+  if (!byKey || !Object.hasOwn(byKey, frame)) return frame;
+  let n = 2;
+  while (Object.hasOwn(byKey, `${frame}~${n}`)) n++;
+  return `${frame}~${n}`;
+}
 const WIDGET_ID = /^[A-Za-z][\w-]*$/;
 const isWidgetId = (id: string) => id.length <= WIDGET_ID_MAX && WIDGET_ID.test(id);
 

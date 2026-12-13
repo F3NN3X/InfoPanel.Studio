@@ -186,8 +186,10 @@ function notesOf(kind, base) {
       const text = typeof n === "string" ? n : n.text;
       const at = typeof n === "string" ? undefined : n.at;
       const ref = key === "*" ? module : `${module} ${key}`;
-      const frame = /^\d+x\d+$/.test(key) ? ` --frame ${key} --spans ${key}` : "";
-      return [{ module, key, text, status, ...(at ? { at } : {}), ref, link: qaUrl(base, { panel: QA_PANEL, w: module, ...(frame ? { sel: `${module}@${key}` } : {}) }), reproduce: `node tools/qa/report.mjs --module ${module}${frame}` }];
+      // a later note on a span (`2x1~2`) is on the span's frame
+      const span = key.replace(/~\d+$/, "");
+      const frame = /^\d+x\d+$/.test(span) ? ` --frame ${span} --spans ${span}` : "";
+      return [{ module, key, text, status, ...(at ? { at } : {}), ref, link: qaUrl(base, { panel: QA_PANEL, w: module, ...(frame ? { sel: `${module}@${span}` } : {}) }), reproduce: `node tools/qa/report.mjs --module ${module}${frame}` }];
     })
   );
 }

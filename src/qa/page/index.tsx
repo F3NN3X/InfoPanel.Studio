@@ -13,7 +13,7 @@ import { WIDGET_FILES } from "@/qa/data/files.generated";
 import { editJson, loadNotes, notesStore, writeNote, type NotesWrite } from "@/qa/data/notes-store";
 import { namedUserModules, USER_CATEGORIES, useUserWidgets } from "@/qa/data/packages";
 import { sensorsOf } from "@/qa/data/sensors";
-import { cellPx, DEFAULT_PANEL, formatPanel, importEdits, lookFindings, noteAt, noteStatus, noteText, parseQaUrl, plainFinding, planFree, readLooks, planScreen, planSizesBy, planSurfaces, SCREEN_LAYOUTS, SURFACES_ID, summarize, type Finding, type Frame, type Mounted, type NotesFile, type Plan, type QaUrl, withAccepted, writtenNote, acceptEdit, reopenEdit } from "@/qa/engine";
+import { cellPx, DEFAULT_PANEL, formatPanel, freeNoteKey, importEdits, lookFindings, noteAt, noteStatus, noteText, parseQaUrl, plainFinding, planFree, readLooks, planScreen, planSizesBy, planSurfaces, SCREEN_LAYOUTS, SURFACES_ID, summarize, type Finding, type Frame, type Mounted, type NotesFile, type Plan, type QaUrl, withAccepted, writtenNote, acceptEdit, reopenEdit } from "@/qa/engine";
 import { exportFile, noteExtras, noteImageNames, notesJson, notesProblems, splitExport } from "@/qa/engine/notes-file";
 import { adoptionOptions } from "@/qa/look/adoption";
 import { QaScreen, qaLookIds, registerQaPacks, useQaTheme, wornBackground } from "@/qa/look/theme";
@@ -358,7 +358,8 @@ function QaPageBody() {
     setPicked(null);
     const seen = seenOn(frame, plan, layoutName);
     const diff = tweakDiff(changes);
-    const ok = await commit((file) => ({ module: target.widget, key: target.key, note: tweakNote(noteIn(file, target.widget, target.key), changes, pictures, pictures.said, seen) }), `Saved as a note, with the diff: ${diff}. ${pictures.said}`);
+    // a note of its own: after the ones the frame holds, as the file is when the write goes
+    const ok = await commit((file) => ({ module: target.widget, key: freeNoteKey(Object.hasOwn(file, target.widget) ? file[target.widget] : undefined, target.key), note: tweakNote(changes, pictures, pictures.said, seen) }), `Saved as a note, with the diff: ${diff}. ${pictures.said}`);
     if (!ok) setNotice((n) => `${n} The tweak was put back.`);
   };
   // the markup of the note being written starts from the note's own; none being written: nothing is drawn
@@ -381,8 +382,8 @@ function QaPageBody() {
   useEffect(() => void (cardGone && setComposing(undefined)), [cardGone]);
   const { open: openNotes, fixed: fixedNotes } = allNotes(notesFile);
   const targets = {
-    frame: selectedFrame && !selectedFrame.placeholder ? frameTarget(selectedFrame, labels.get(selectedFrame.key) ?? selectedFrame.key) : undefined,
-    widget: url.canvas === "screen" ? selectedFrame && widgetTarget(selectedFrame.widget, selectedFrame) : mod && widgetTarget(mod.id, selectedFrame),
+    frame: selectedFrame && !selectedFrame.placeholder ? frameTarget(selectedFrame, labels.get(selectedFrame.key) ?? selectedFrame.key, notesFile[selectedFrame.widget]) : undefined,
+    widget: url.canvas === "screen" ? selectedFrame && widgetTarget(selectedFrame.widget, selectedFrame, notesFile[selectedFrame.widget]) : mod && widgetTarget(mod.id, selectedFrame, notesFile[mod.id]),
   };
   const noteKey = () => {
     const target = targets.frame ?? targets.widget;

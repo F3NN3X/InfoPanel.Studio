@@ -32,7 +32,7 @@ export { BATCH_MS, createBatcher, pageSettled, SETTLE_MS, type Batcher, type Pre
 export { CACHE_MAX, cacheKey, createCache, type Cache, type CacheScope } from "./cache";
 
 /** The owner's notes file (`notes.json`): its shape, a note's text, status and where it was seen (`noteWhere`, the one rule for `at`), and an import's merge. */
-export { importEdits, isAcceptKey, noteAt, noteStatus, noteText, noteExtras, noteWhere, TWEAK_PROPERTIES, writtenNote, type Note, type NoteEdit, type NotesFile, type NotesImport, type NoteStatus, type NoteTweak, type SeenOn, type TweakChange, type TweakProperty, type WidgetNotes } from "./notes-file";
+export { freeNoteKey, importEdits, isAcceptKey, noteAt, noteFrameOf, noteStatus, noteText, noteExtras, noteWhere, TWEAK_PROPERTIES, writtenNote, type Note, type NoteEdit, type NotesFile, type NotesImport, type NoteStatus, type NoteTweak, type SeenOn, type TweakChange, type TweakProperty, type WidgetNotes } from "./notes-file";
 
 /** What a list says of a widget: its dot (red only for an unaccepted issue at a checked size), its counts, the "most findings first" order, and which findings the notes accept. */
 export { listStatus, mostFirst, statusCounts, withAccepted, type ListStatus, type StatusCounts } from "./status";

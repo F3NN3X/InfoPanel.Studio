@@ -81,9 +81,22 @@ pub fn is_accept_key(s: &str) -> bool {
     s.starts_with("accept:")
 }
 
-/// `/^(\*|\d+x\d+|view:[\w-]+|accept:[a-z]+-[0-9a-f]{8}(~\d+)?)$/`: the widget, a span, a view or an accepted finding (`~<n>`: its
-/// id's duplicate suffix).
+/// `/^((\*|\d+x\d+|view:[\w-]+)(~\d+)?|accept:[a-z]+-[0-9a-f]{8}(~\d+)?)$/`: the widget, a span or a view, with `~<n>` for a second
+/// note on it and on (`2x1~2`), or an accepted finding (`~<n>`: its id's duplicate suffix). A checker from before several notes per frame
+/// refuses a `~<n>` note key, so an older app or importer refuses such a file whole instead of dropping a note.
 pub fn is_note_key(s: &str) -> bool {
+    let digits = |d: &str| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit());
+    if s.starts_with("accept:") {
+        return is_frame_key(s);
+    }
+    match s.split_once('~') {
+        Some((frame, n)) => digits(n) && is_frame_key(frame),
+        None => is_frame_key(s),
+    }
+}
+
+/// The widget, a span, a view or an accepted finding: `is_note_key` without a note's `~<n>`.
+fn is_frame_key(s: &str) -> bool {
     let digits = |d: &str| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit());
     if s == "*" {
         return true;
@@ -875,6 +888,16 @@ mod tests {
         assert_eq!(limits["fileBytes"], NOTES_MAX_BYTES);
         for case in rules()["sizes"].as_array().unwrap() {
             assert_eq!(size_problem(case["bytes"].as_u64().unwrap() as usize), case["problem"].as_str().map(String::from));
+        }
+    }
+
+    #[test]
+    fn keys_a_second_note_on_a_frame_with_a_tilde_and_a_number() {
+        for good in ["2x1~2", "2x1~12", "*~2", "view:gauge~3", "view:surface-toast~2"] {
+            assert!(is_note_key(good) && !is_accept_key(good), "{good}");
+        }
+        for bad in ["2x1~", "2x1~x", "2x1~2~3", "~2", "2x1~-2", "zone:a~2", "view:~2"] {
+            assert!(!is_note_key(bad), "{bad}");
         }
     }
 

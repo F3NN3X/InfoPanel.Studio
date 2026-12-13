@@ -135,6 +135,45 @@ test("Save as a note: the note carries the diff and the tweak, says it is the re
   expect(read.content[0].text).toContain("not CSS to paste");
 });
 
+test("a size holds several notes: a second tweak, and n on a size with notes, each write a note of its own that Claude reads on its own", async ({ page, qa }) => {
+  await open(page, qa);
+  await pickNum(page);
+  await page.locator('[data-qa2-tweak-input="font-size"]').fill("31");
+  await page.locator("[data-qa2-tweak-save]").click();
+  await expect(page.locator("[data-qa2-notice]")).toContainText("Saved as a note");
+  await pickNum(page);
+  await page.locator('[data-qa2-tweak-input="gap"]').fill("9");
+  await page.locator("[data-qa2-tweak-save]").click();
+  await expect(page.locator("[data-qa2-notice]")).toContainText("Saved as a note, with the diff: num: gap");
+  // n on the frame: a third note, not the first one opened again
+  await page.keyboard.press("n");
+  const box = page.getByRole("textbox", { name: /^Note on / });
+  await expect(box).toHaveValue("");
+  await box.fill("And the unit is cut.");
+  await page.keyboard.press("Control+Enter");
+  await expect(page.locator("[data-qa2-notice]")).toHaveText("Saved.");
+  type Kept = { text: string; tweak?: { changes: { part: string; property: string }[] } };
+  const file = JSON.parse(fs.readFileSync(path.join(qa.dataDir, "qa-notes.json"), "utf8")) as Record<string, Record<string, Kept | string>>;
+  const notes = file.CodingAgents;
+  expect(Object.keys(notes).filter((k) => k.startsWith("2x4"))).toEqual(["2x4", "2x4~2", "2x4~3"]);
+  expect((notes["2x4"] as Kept).tweak!.changes.map((c) => c.property)).toEqual(["font-size"]);
+  expect((notes["2x4~2"] as Kept).tweak!.changes.map((c) => c.property)).toEqual(["gap"]);
+  expect((notes["2x4"] as Kept).text).not.toContain("gap");
+  expect(notes["2x4~3"]).toBe("And the unit is cut.");
+  // three cards on the frame, each with its own actions
+  await expect(page.locator("[data-qa2-finding]", { hasText: "And the unit is cut." })).toHaveCount(1);
+  await expect(page.locator("[data-qa2-finding]", { hasText: "Tweak, the result I want" })).toHaveCount(2);
+  // Send to Claude names both tweak notes, and qa_inbox lists each on its own
+  await page.keyboard.press("Shift+C");
+  const send = page.locator('[aria-label="Send to Claude"]');
+  await send.getByRole("textbox", { name: "Message to Claude" }).fill("Two tweaks.");
+  await send.locator("[data-qa2-send-go]").click();
+  await expect(send.locator("[data-qa2-send-said]")).toHaveText("Sent · Claude reads it with qa_inbox");
+  const read = await mcp(qa, "qa_inbox");
+  expect(read.content[0].text).toContain("- CodingAgents 2x4: ");
+  expect(read.content[0].text).toContain("- CodingAgents 2x4~2: ");
+});
+
 test("a note with no tweak loads and exports as it was", async ({ page, qa }) => {
   const before = fs.readFileSync(path.join(qa.dataDir, "qa-notes.json"), "utf8");
   await open(page, qa);

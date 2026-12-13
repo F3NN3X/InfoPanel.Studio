@@ -1,6 +1,6 @@
 import { captureFrame, capturePathHere, type Capture } from "@/qa/capture";
 import { putFitted } from "@/qa/capture/images";
-import { noteExtras, noteText, writtenNote, type Note, type NoteTweak, type SeenOn, type TweakChange } from "@/qa/engine";
+import { writtenNote, type NoteTweak, type SeenOn, type TweakChange } from "@/qa/engine";
 import { NOTE_MAX, TWEAK_CHANGES_MAX } from "@/qa/engine/notes-file";
 
 /** The one-line diff: `num: font-size 14 → 18 px; card: gap 4 → 2 px`. */
@@ -23,14 +23,13 @@ export const tweakText = (changes: readonly TweakChange[], pictures: string): st
 export type TweakNote = { text: string; status?: "open" | "fixed"; at?: string; tweak: NoteTweak };
 
 /**
- * The note a saved tweak makes on a frame's span: its text (added after what a note there already says: one note per span), open again,
- * with `tweak` (the changes and the pictures). Where the span has a note, its `at` stays unless the frame says where it was seen.
+ * The note a saved tweak makes on a frame: a note of its own (the page files it after the notes the frame holds, `freeNoteKey`), open,
+ * with its text and `tweak` (the changes and the pictures), seen where the frame says.
  */
-export function tweakNote(was: Note | undefined, changes: readonly TweakChange[], images: Pick<NoteTweak, "before" | "after">, pictures: string, seen?: SeenOn): TweakNote {
-  const said = was ? noteText(was).trim() : "";
-  const text = (said ? `${said}\n\n${tweakText(changes, pictures)}` : tweakText(changes, pictures)).slice(0, NOTE_MAX);
+export function tweakNote(changes: readonly TweakChange[], images: Pick<NoteTweak, "before" | "after">, pictures: string, seen?: SeenOn): TweakNote {
+  const text = tweakText(changes, pictures).slice(0, NOTE_MAX);
   const tweak: NoteTweak = { changes: changes.slice(0, TWEAK_CHANGES_MAX), ...(images.before ? { before: images.before } : {}), ...(images.after ? { after: images.after } : {}) };
-  return writtenNote(text, "open", was, seen, { ...(was ? noteExtras(was) : {}), tweak }) as TweakNote;
+  return writtenNote(text, "open", undefined, seen, { tweak }) as TweakNote;
 }
 
 /** What the pictures of a saved tweak are: kept (`before`, `after`) or why one is not. */

@@ -116,9 +116,9 @@ pub fn tools() -> Value {
         tool("qa_shot", "Pictures of frames of what the page shows: frames (frame keys, CodingAgents@4x6), or the flagged ones of the widget shown. Each comes back as an image (scaled down so they fit together), with its frame key, px size, device pixel ratio and how it was taken (native: the desktop app's QA window; playwright: under npm run dev); where the page can't capture (a browser tab of the app, macOS, Linux), it says why. Always returns the repro command that writes the same frames as PNGs on the same Panel (node tools/qa/report.mjs --module <widget> --spans <spans> --panel <panel> … --shots <dir>, run in the repo).", json!({
             "frames": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": SHOT_FRAMES_MAX },
         }), &[]),
-        tool("qa_resolve", "Proposes the owner's open note on a widget's span (2x1, view:gauge or *) fixed, saying why. The page adds the proof: an after image of each frame the note is on and what changed since the note (boxes, colours and fonts; findings gone and new). Claude proposes; the owner confirms in the page (on the note's card in Widget QA) or rejects it. The note must exist and be open; a confirm marks it fixed only if it is still the note proposed on.", json!({
+        tool("qa_resolve", "Proposes one of the owner's open notes fixed, saying why: the note on a widget's span (2x1, view:gauge or *), or a later one on the same span (2x1~2: a span holds several notes, each its own, as qa_inbox and qa_findings give their keys). The page adds the proof: an after image of each frame the note is on and what changed since the note (boxes, colours and fonts; findings gone and new). Claude proposes; the owner confirms in the page (on the note's card in Widget QA) or rejects it. The note must exist and be open; a confirm marks it fixed only if it is still the note proposed on.", json!({
             "widget": { "type": "string" },
-            "span": { "type": "string" },
+            "span": { "type": "string", "description": "The note's key: its span, view or *, with ~<n> for a later note on it (2x1~2)" },
             "noteId": { "type": "string", "description": "The note's finding id (qa_findings)" },
             "message": { "type": "string", "maxLength": 2000 },
         }), &["widget", "span", "noteId", "message"]),
@@ -943,6 +943,20 @@ mod tests {
         let text = notes_detail(&[note], &mut pictures);
         assert!(text.contains("tweak (the result wanted, not CSS to paste): value: font-size 14 px → 18 px; unit: hidden shown → hidden · before image: image 1 · after image (tweak drawn): image 2"), "{text}");
         assert_eq!(pictures.iter().map(|(_, h)| h.chars().next().unwrap()).collect::<String>(), "cd");
+    }
+
+    #[test]
+    fn a_notes_detail_lists_each_note_on_a_span_on_its_own_with_its_own_pictures() {
+        let tweak = json!({ "changes": [{ "part": "value", "property": "gap", "from": "4 px", "to": "2 px" }], "before": "c".repeat(64) });
+        let second = ("CodingAgents".to_string(), "2x4~2".to_string(), json!({ "text": "Tighter.", "tweak": tweak }));
+        let mut pictures = Vec::new();
+        let text = notes_detail(&[anchored_note(), second], &mut pictures);
+        assert!(text.contains("- CodingAgents 2x4: \"Too small.\""), "{text}");
+        assert!(text.contains("- CodingAgents 2x4~2: \"Tighter.\""), "{text}");
+        let (first, rest) = text.split_once("- CodingAgents 2x4~2").unwrap();
+        assert!(first.contains("anchor: CodingAgents › card.num") && !first.contains("tweak"), "{text}");
+        assert!(rest.contains("value: gap 4 px → 2 px · before image: image 3") && !rest.contains("anchor"), "{text}");
+        assert_eq!(pictures.iter().map(|(_, h)| h.chars().next().unwrap()).collect::<String>(), "abc");
     }
 
     #[test]

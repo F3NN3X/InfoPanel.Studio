@@ -1,4 +1,4 @@
-import type { Frame } from "@/qa/engine";
+import { noteFrameOf, type Frame } from "@/qa/engine";
 import { frameBox } from "@/qa/page/tools";
 import { diffSnapshots, qaSnapshot, type QaSnapshot, type TripDiff } from "@/qa/look/round-trip";
 import type { StoredImage } from "./caps";
@@ -62,8 +62,9 @@ const PROOF_FRAMES = 8;
 const CHANGES_LISTED = 40;
 const STORE_KEY = "qa-proof-before:";
 
-/** The frames drawn that a note on `widget` at `span` is on: a span's, a view's (`view:gauge`), or (`*`) every one of the widget. */
-export function noteFrames(frames: readonly Frame[], widget: string, span: string, viewOf: (key: string) => string | undefined = () => undefined): Frame[] {
+/** The frames drawn that a note on `widget` at `key` is on: a span's, a view's (`view:gauge`), or (`*`) every one of the widget; `2x1~2` is on `2x1`. */
+export function noteFrames(frames: readonly Frame[], widget: string, key: string, viewOf: (key: string) => string | undefined = () => undefined): Frame[] {
+  const span = noteFrameOf(key);
   const mine = frames.filter((f) => f.widget === widget);
   if (span === "*") return mine.slice(0, PROOF_FRAMES);
   if (span.startsWith("view:")) return mine.filter((f) => viewOf(f.key) === span.slice(5)).slice(0, PROOF_FRAMES);

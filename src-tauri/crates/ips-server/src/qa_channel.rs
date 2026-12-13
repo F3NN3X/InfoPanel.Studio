@@ -880,6 +880,27 @@ mod tests {
     }
 
     #[test]
+    fn each_note_on_a_span_takes_its_own_proposal_and_a_confirm_marks_that_one_fixed() {
+        let dir = tempfile::tempdir().unwrap();
+        let (channel, notes) = (QaChannel::new(dir.path()), QaNotes::new(dir.path()));
+        notes.edit(&json!({ "module": "Clock", "key": "2x1", "note": "Clips." })).unwrap();
+        let tweak = json!({ "changes": [{ "part": "time", "property": "font-size", "from": "14 px", "to": "18 px" }] });
+        notes.edit(&json!({ "module": "Clock", "key": "2x1~2", "note": { "text": "Bigger.", "tweak": tweak } })).unwrap();
+        let args = |key: &str| json!({ "widget": "Clock", "span": key, "noteId": "n", "message": "Done." }).as_object().cloned().unwrap();
+        channel.propose(proposal_of(&args("2x1")).unwrap(), &notes).unwrap();
+        let listed = channel.propose(proposal_of(&args("2x1~2")).unwrap(), &notes).unwrap();
+        // two proposals, one per note: the second does not replace the first
+        assert_eq!(listed.iter().map(|p| p["note"].clone()).collect::<Vec<_>>(), [json!("Clips."), json!({ "text": "Bigger.", "tweak": tweak })]);
+        let second = listed[1]["id"].as_str().unwrap().to_string();
+        let (rest, file) = channel.settle(&second, Some(&notes)).unwrap();
+        assert_eq!(rest.len(), 1);
+        let file = file.unwrap();
+        assert_eq!(file["Clock"]["2x1"], "Clips.");
+        assert_eq!(file["Clock"]["2x1~2"], json!({ "text": "Bigger.", "status": "fixed", "tweak": tweak }));
+        assert!(channel.propose(proposal_of(&args("2x1~3")).unwrap(), &notes).unwrap_err().contains("no note on 2x1~3"));
+    }
+
+    #[test]
     fn an_accepted_finding_is_no_note_to_propose_on_or_keep_a_proposal_for() {
         let dir = tempfile::tempdir().unwrap();
         let (channel, notes) = (QaChannel::new(dir.path()), QaNotes::new(dir.path()));
