@@ -92,9 +92,17 @@ export async function qaReady(page, { timeout = 30_000 } = {}) {
   return page.evaluate((ms) => window.__qa2.ready(ms), timeout);
 }
 
+/** Opens every collapsed group of the widget list, so each widget's row is drawn. */
+export async function expandGroups(page) {
+  const closed = page.locator('[data-qa2-list] button[aria-expanded="false"]');
+  while (await closed.count()) await closed.first().click();
+}
+
 /** The widgets the page lists (`module=` lists only those), without the app's surfaces' entry unless `surfaces`. */
-export const listedWidgets = (page, { surfaces = false } = {}) =>
-  page.$$eval("[data-qa2-widget]", (rows, keep) => rows.map((r) => r.getAttribute("data-qa2-widget") ?? "").filter((id) => id && (keep || id !== "AppSurfaces")), surfaces);
+export async function listedWidgets(page, { surfaces = false } = {}) {
+  await expandGroups(page);
+  return page.$$eval("[data-qa2-widget]", (rows, keep) => rows.map((r) => r.getAttribute("data-qa2-widget") ?? "").filter((id) => id && (keep || id !== "AppSurfaces")), surfaces);
+}
 
 /** Puts `widget` on the stage (Sizes, or the Surfaces canvas for `AppSurfaces`) and waits for its frames: whether they settled. */
 export async function showWidget(page, widget, { timeout = 30_000 } = {}) {
