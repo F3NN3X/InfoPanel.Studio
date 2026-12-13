@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type NotesRequest, type NotesResponse, notesHandler, qaNotes } from "@/qa/data/notes-dev";
+import { exportFile, importEdits, notesJson, notesProblems, splitExport, type NotesFile } from "@/qa/engine/notes-file";
 
 // The dev server's notes writer writes a tracked file from a browser request: it must refuse what is not the page's own edit, and
 // never leave the file half written or in a shape the page and notes.test.ts reject. Each test writes a scratch copy, never the repo's.
@@ -55,6 +56,19 @@ describe("the dev server's notes writer", () => {
     expect(onDisk()).toBe(`${JSON.stringify(next, null, 2)}\n`.replace(/\n/g, "\r\n"));
     expect(res.written).toEqual([onDisk()]);
     expect(readdirSync(dir)).toEqual(["notes.json"]);
+  });
+
+  it("writes a recipe's note, and the file it leaves exports and imports back whole", async () => {
+    const res = await send(request({ module: "recipe:cpu-card", key: "2x2", note: "The ring clips." }));
+    expect(res.statusCode).toBe(200);
+    const written = JSON.parse(onDisk()) as NotesFile;
+    expect(written["recipe:cpu-card"]).toEqual({ "2x2": "The ring clips." });
+    // export (no pictures) and import into an empty store: the recipe's note comes back as one added edit
+    const { notes, images, problem } = splitExport(JSON.parse(notesJson(exportFile(written, {}) as NotesFile)));
+    expect([problem, images, notesProblems(notes)]).toEqual([undefined, {}, []]);
+    const merged = importEdits({}, notes as NotesFile);
+    expect(merged.added).toBe(2);
+    expect(merged.edits).toContainEqual({ module: "recipe:cpu-card", key: "2x2", note: "The ring clips." });
   });
 
   it("deletes a note and clears the fixed ones", async () => {

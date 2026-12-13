@@ -12,6 +12,9 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
   (**Another note…**), each with its own text, pictures, tweak and fix proposal; a tweak saved on a size with a note is a note of its
   own, and a notes file with them is refused by older versions rather than losing notes. `npm run dev:server` starts the server for
   `npm run dev` with the dev page's notes and pictures, so `qa_inbox`, `qa_resolve` and the page's Confirm see them.
+- **Widget QA: a recipe takes notes and accepted findings.** For contributors. A recipe's frames (`recipe:<name>`) can be noted and
+  their findings accepted, exported, imported and sent to Claude like a built-in widget's; before, Accept on one did nothing. A notes
+  file with a recipe's notes is refused by older versions rather than losing them.
 - **Widget QA: pick an element, mark up the frame, add pictures to a note.** For contributors. **Pick** (`p`) names the part under
   the pointer in any frame and the inspector shows its box, styles and, under `npm run dev`, its source file and line (a build never
   carries it). A note written with an element picked is anchored to it; a box and an arrow drawn on the frame are kept as fractions of

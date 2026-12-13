@@ -54,6 +54,14 @@ describe("an edit", () => {
     expect(editProblem("x")).toBe("not an edit");
   });
 
+  it("takes a recipe's id as its package names it (recipe:<lowercase name>), and no other namespaced id", () => {
+    expect(editProblem({ module: "recipe:cpu-card", key: "2x2", note: "x" })).toBeUndefined();
+    expect(editProblem({ module: "recipe:cpu-card", key: "accept:overflow-0a1b2c3d", note: null })).toBeUndefined();
+    for (const module of ["recipe:CPU", "recipe:-cpu", "recipe:", `recipe:${"x".repeat(49)}`, "ext:acme.clock", "recipe:../x"])
+      expect(editProblem({ module, key: "2x2", note: "x" }), module).toBe("no widget id");
+    expect(notesProblems({ "recipe:cpu-card": { "2x2": "x" } })).toEqual([]);
+  });
+
   it("sets one note, trimmed, in place or last, and writes an open one as its text", () => {
     expect(applyNoteEdit(file, { module: "CodingAgents", key: "1x1", note: { text: " Done. ", status: "fixed" } })).toEqual({
       CodingAgents: { "1x1": { text: "Done.", status: "fixed" }, "2x1": { text: "Beside the count.", status: "fixed" } },

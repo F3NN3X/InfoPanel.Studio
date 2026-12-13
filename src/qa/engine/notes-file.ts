@@ -123,7 +123,8 @@ export function freeNoteKey(byKey: Readonly<WidgetNotes> | undefined, frame: str
   while (Object.hasOwn(byKey, `${frame}~${n}`)) n++;
   return `${frame}~${n}`;
 }
-const WIDGET_ID = /^[A-Za-z][\w-]*$/;
+/** A built-in's id (`CpuMonitor`), or a recipe's as its package names it (`recipe:cpu-card`, recipe.schema.json's `id`). */
+const WIDGET_ID = /^([A-Za-z][\w-]*|recipe:[a-z0-9][a-z0-9-]{0,47})$/;
 const isWidgetId = (id: string) => id.length <= WIDGET_ID_MAX && WIDGET_ID.test(id);
 
 export const noteText = (n: Note): string => (typeof n === "string" ? n : n.text);

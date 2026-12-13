@@ -690,6 +690,37 @@ async fn only_a_page_writes_a_note_or_answers_a_command_and_a_proposal_goes_with
     s.stop().await;
 }
 
+#[tokio::test]
+async fn a_recipes_note_is_written_sent_read_by_qa_inbox_and_marked_fixed_by_qa_resolve() {
+    // a recipe's id is its package's (`recipe:<name>`): a note on it goes the whole way a built-in's does
+    let s = start_waiting(true, Some(PROOF_WAIT)).await;
+    let note = json!({ "module": "recipe:cpu-card", "key": "2x2", "note": "The ring clips." });
+    assert_eq!(send(s.port, "POST", "/api/qa/notes", &owner(&origin(s.port)), &note.to_string()).await.status, 200);
+    let accept = json!({ "module": "recipe:cpu-card", "key": "accept:overflow-0a1b2c3d", "note": { "text": "Known.", "status": "accepted",
+        "finding": { "kind": "overflow", "frameKey": "recipe:cpu-card@2x2", "evidence": "div.a", "edges": ["bottom"], "dx": 0, "dy": 9 } } });
+    assert_eq!(send(s.port, "POST", "/api/qa/notes", &owner(&origin(s.port)), &accept.to_string()).await.status, 200);
+    let item = json!({ "text": "See the note.", "context": "Widget QA · recipe:cpu-card", "notes": [{ "widget": "recipe:cpu-card", "key": "2x2" }] });
+    assert_eq!(send(s.port, "POST", "/api/qa/inbox", &WRITE, &item.to_string()).await.status, 200);
+    let inbox = call(s.port, "qa_inbox", json!({})).await;
+    assert_eq!(inbox["isError"], false);
+    assert!(text_result(&inbox).contains("Widget QA · recipe:cpu-card"), "{}", text_result(&inbox));
+    assert_eq!(inbox["structuredContent"]["notes"], json!([{ "widget": "recipe:cpu-card", "key": "2x2", "note": "The ring clips." }]));
+
+    let resolve = json!({ "widget": "recipe:cpu-card", "span": "2x2", "noteId": "note-1", "message": "The ring shrinks now." });
+    let proposed = call(s.port, "qa_resolve", resolve).await;
+    assert_eq!(proposed["isError"], false, "{}", text_result(&proposed));
+    let id = json_of(&send(s.port, "GET", "/api/qa/proposals", &READ, "").await)["proposals"][0]["id"].as_str().unwrap().to_string();
+    let r = send(s.port, "POST", "/api/qa/proposals", &owner(&origin(s.port)), &json!({ "id": id, "action": "confirm" }).to_string()).await;
+    assert_eq!(r.status, 200, "{}", text_of(&r));
+    let written: Value = serde_json::from_str(&std::fs::read_to_string(s.data.join("qa-notes.json")).unwrap()).unwrap();
+    assert_eq!(written["recipe:cpu-card"]["2x2"], json!({ "text": "The ring clips.", "status": "fixed" }));
+    assert_eq!(written["recipe:cpu-card"]["accept:overflow-0a1b2c3d"]["status"], "accepted");
+    // another namespace is still no widget id
+    let other = call(s.port, "qa_resolve", json!({ "widget": "ext:acme.clock", "span": "2x2", "noteId": "n", "message": "Done." })).await;
+    assert_eq!((other["isError"].clone(), text_result(&other)), (json!(true), "qa_resolve: ext:acme.clock is not a widget id".to_string()));
+    s.stop().await;
+}
+
 /// A small PNG (`width` × `height`, one colour).
 fn png_of(width: u32, height: u32) -> Vec<u8> {
     let mut out = Vec::new();

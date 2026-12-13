@@ -72,12 +72,17 @@ pub type Notes = Map<String, Value>;
 /// Why a read or a write failed: its status and message.
 pub type Failed = (u16, String);
 
-/// `/^[A-Za-z][\w-]*$/`, at most `WIDGET_ID_MAX` long.
+/// `/^([A-Za-z][\w-]*|recipe:[a-z0-9][a-z0-9-]{0,47})$/`, at most `WIDGET_ID_MAX` long: a built-in's id (`CpuMonitor`), or a recipe's as
+/// its package names it (`recipe:cpu-card`, recipe.schema.json's `id`).
 pub fn is_widget_id(s: &str) -> bool {
-    let mut chars = s.chars();
     if s.len() > WIDGET_ID_MAX {
         return false;
     }
+    if let Some(name) = s.strip_prefix("recipe:") {
+        let lower = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit();
+        return (1..=48).contains(&name.len()) && name.chars().next().is_some_and(lower) && name.chars().all(|c| lower(c) || c == '-');
+    }
+    let mut chars = s.chars();
     chars.next().is_some_and(|c| c.is_ascii_alphabetic()) && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
@@ -766,6 +771,17 @@ mod tests {
         for case in rules()["applies"].as_array().unwrap() {
             let next = apply_edit(case["file"].as_object().unwrap(), &case["edit"]);
             assert_eq!(json::stringify(&Value::Object(next)), json::stringify(&case["after"]), "{}", case["edit"]);
+        }
+    }
+
+    #[test]
+    fn a_widget_id_is_a_built_ins_or_a_recipes_as_its_package_names_it() {
+        for id in ["CpuMonitor", "My-Widget_2", "recipe:cpu-card", "recipe:0", &format!("recipe:{}", "x".repeat(48))] {
+            assert!(is_widget_id(id), "{id}");
+        }
+        for id in ["recipe:CPU", "recipe:-cpu", "recipe:", &format!("recipe:{}", "x".repeat(49)), "ext:acme.clock", "recipe:../x", "2Fast"]
+        {
+            assert!(!is_widget_id(id), "{id}");
         }
     }
 
