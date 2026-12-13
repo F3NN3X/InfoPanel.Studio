@@ -141,13 +141,23 @@ export function tokenOf(color: string, el: Element): string | undefined {
   }
 }
 
-/** The source location (`<file>:<line>`) the dev-only transform stamped on the element or the nearest one above it inside the frame's box; none in a build. */
+/** Files of the pieces every widget shares: a stamp there names the piece, not the widget that placed it. */
+const SHARED_SRC = /^src\/widgets\/(core|shared)\//;
+
+/**
+ * The source location (`<file>:<line>`) the dev-only transform stamped on the element or the nearest one above it inside the frame's box;
+ * none in a build. The nearest stamp outside the shared widget pieces wins, so an element a core primitive draws points at the widget's
+ * line that placed it (what a fix edits), and the primitive's own stamp only where nothing else is stamped.
+ */
 export function sourceOf(el: Element, box: Element): string | undefined {
+  let shared: string | undefined;
   for (let at: Element | null = el; at && at !== box.parentElement; at = at.parentElement) {
     const src = at.getAttribute("data-src");
-    if (src) return src;
+    if (!src) continue;
+    if (!SHARED_SRC.test(src)) return src;
+    shared ??= src;
   }
-  return undefined;
+  return shared;
 }
 
 /** A picked element as a note's anchor (4.1): its part's name, its box as fractions of the frame, the styles the inspector lists (the colour's token too) and its source. */

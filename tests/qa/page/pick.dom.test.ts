@@ -118,6 +118,11 @@ describe("a picked element's source and anchor (4.1)", () => {
     // a stamp on the box's own parent is outside the frame
     el("box").parentElement!.setAttribute("data-src", "outside:1");
     expect(sourceOf(el("label"), el("box"))).toBeUndefined();
+    // a core primitive's own stamp gives way to the widget's line above it, and stands where nothing else is stamped
+    el("unit").setAttribute("data-src", "src/widgets/core/primitives.tsx:1150");
+    expect(sourceOf(el("unit"), el("box"))).toBe("src/widgets/coding-agents/view.tsx:41");
+    el("num").removeAttribute("data-src");
+    expect(sourceOf(el("unit"), el("box"))).toBe("src/widgets/core/primitives.tsx:1150");
   });
 
   it("is the part's name, its box as fractions of the frame, the inspector's styles and the source", () => {

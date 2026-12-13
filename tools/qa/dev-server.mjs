@@ -8,6 +8,12 @@ import path from "node:path";
 export const NOTES_FILE = "src/qa/data/notes.json";
 export const IMAGES_DIR = "src/qa/data/images";
 
+/**
+ * How `cargo run` builds the server: `npm start` a release build; the dev server a debug one, because only a debug build takes the Vite
+ * dev page's origin (`DEV_PORT`, qa_notes.rs `local_refusal`) and the dev page's results, sends and Confirm would be refused.
+ */
+export const cargoArgs = (dev) => ["run", ...(dev ? [] : ["--release"]), "-p", "ips-server"];
+
 /** The environment a dev server for the repo at `root` runs with. */
 export const devServerEnv = (root) => ({
   DASHBOARD_DEBUG: "1",
