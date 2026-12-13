@@ -55,6 +55,7 @@ import { SurfacesCanvas } from "./SurfacesCanvas";
 import { createReadyGate, storeKey } from "./store";
 import type { StageView } from "./tone";
 import { subjectOf, framesFor, sizeRuleOf } from "./subject";
+import { useListCounts } from "./list-order";
 import { BUILD, usePageChecks } from "./use-checks";
 import { adoptionOf, frameBox, framesOf, isDrawn, roundTripOf, viewsOf } from "./tools";
 import { useClaudeChannel } from "./use-claude";
@@ -198,7 +199,9 @@ function QaPageBody() {
   const belowKeys = useMemo(() => new Map(catalog.map((m) => [m.id, new Set(panel ? framesFor(m, panel, sizeRuleOf(url, screens, m.id)).filter((f) => f.below).map((f) => f.key) : [])])), [catalog, panel, url.spans, url.classic, screens]);
   // what a row counts: the page's checks and notes (design: the fixture's for the widgets it names)
   const countsFor = (id: string) => (F && F.FIXTURE_COUNTS[id]) || countsOf(perWidget.get(id), notesFile[id], belowKeys.get(id));
-  const sections = useMemo(() => sortSections(grouped, sort, countsFor), [grouped, sort, perWidget, notesFile]);
+  // while Check all runs the list keeps its order, and with it the default subject; sorted again when the job ends
+  const sortCounts = useListCounts(!!checks.job, catalog.map((m) => m.id), countsFor);
+  const sections = useMemo(() => sortSections(grouped, sort, sortCounts), [grouped, sort, sortCounts === countsFor ? perWidget : sortCounts, notesFile]);
   const listed = sections.flatMap((s) => s.mods);
   const mod = subjectOf(url.canvas, url.w, catalog, listed);
   // the list's dots for what the cache already holds in this scope
