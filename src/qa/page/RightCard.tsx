@@ -164,11 +164,16 @@ export function RightCard(q: QaPage) {
   return (
     <aside data-qa2-card="" className="flex min-h-0 w-85 shrink-0 flex-col overflow-hidden rounded-xl border border-ui-subtle bg-ui-panel">
       <FrameHeader {...q} />
+      {url.canvas === "surfaces" && (
+        <p data-qa2-surfaces-note="" className="shrink-0 border-b border-ui-subtle px-3 py-1.5 text-micro text-ui-3">
+          Checked once for the app, not per widget.
+        </p>
+      )}
       {/* a mouse click on a tab leaves the focus out of the tab list, so the page's keys (n, p, c) work at once; the arrow keys keep it */}
       <div onClick={(e) => e.detail > 0 && (e.target as HTMLElement).closest('[role="tab"]') && (document.activeElement as HTMLElement | null)?.blur()}>
         <Tabs label="Details" tabs={tabs} value={tab} onChange={setTab} className="shrink-0 gap-4 px-3" />
       </div>
-      <div className={cn("flex min-h-0 flex-1 flex-col", tab !== "notes" && "overflow-y-auto")}>
+      <div className={cn("flex min-h-0 flex-1 flex-col", tab !== "notes" && tab !== "agent" && "overflow-y-auto")}>
         {tab === "findings" && (
           <Findings
             screen={url.canvas === "screen"}
@@ -185,6 +190,7 @@ export function RightCard(q: QaPage) {
             groups={real_}
             cause={{ selected: q.focus || (real.items.find((g) => real.causes.get(g.id)?.members.some((m) => m.id === url.sel))?.id ?? ""), onSelect: (g) => (q.setFocus(g.id), set(scope === "all" && g.widget !== url.w && g.widget !== q.mod?.id ? frameNav(frameOf(g)) : { sel: frameOf(g) })), onNote: writeOn, onSend: () => q.setSending(true) }}
             startChip={q.design.startChip}
+            free={url.canvas === "free" ? q.freeDiff : undefined}
             notes={notes}
           />
         )}

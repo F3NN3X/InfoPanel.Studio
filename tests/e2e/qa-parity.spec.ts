@@ -195,9 +195,12 @@ test("a selected finding draws a leader line from its card to its evidence box",
   await cut.locator("[data-qa2-group-select]").click();
   await expect(page.locator("[data-qa2-evidence]")).toBeVisible();
   await expect(page.locator("[data-qa2-evidence] > span").nth(1)).toHaveText(/^cut 9 px$/);
-  const line = page.locator("[data-qa2-leader] line");
+  // a line under the frame toolbar is two pieces: the one from the card, and the one to the box
+  const lines = page.locator("[data-qa2-leader] line");
+  const line = lines.first();
   await expect(line).toBeAttached();
-  const [x1, y1, x2, y2] = await Promise.all(["x1", "y1", "x2", "y2"].map((a) => line.getAttribute(a).then(Number)));
+  const [x1, y1] = await Promise.all(["x1", "y1"].map((a) => line.getAttribute(a).then(Number)));
+  const [x2, y2] = await Promise.all(["x2", "y2"].map((a) => lines.last().getAttribute(a).then(Number)));
   const card = (await cut.boundingBox())!;
   const evidence = (await page.locator("[data-qa2-evidence]").boundingBox())!;
   // from the card's left edge to the box's right edge
@@ -208,10 +211,20 @@ test("a selected finding draws a leader line from its card to its evidence box",
   expect(y2).toBeGreaterThanOrEqual(evidence.y - 1);
   expect(y2).toBeLessThanOrEqual(evidence.y + evidence.height + 1);
   expect(await line.evaluate((el) => getComputedStyle(el).strokeWidth)).toBe("1px");
+  // none of it is drawn over the frame toolbar
+  const bar = await page.locator("[data-qa2-frame-toolbar]").boundingBox();
+  if (bar)
+    for (let i = 0; i < (await lines.count()); i++) {
+      const [ax, ay, bx, by] = await Promise.all(["x1", "y1", "x2", "y2"].map((a) => lines.nth(i).getAttribute(a).then(Number)));
+      for (let t = 0; t <= 1; t += 0.05) {
+        const [px, py] = [ax + (bx - ax) * t, ay + (by - ay) * t];
+        expect(px > bar.x + 1 && px < bar.x + bar.width - 1 && py > bar.y + 1 && py < bar.y + bar.height - 1, `the line is over the toolbar at ${Math.round(px)},${Math.round(py)}`).toBe(false);
+      }
+    }
   // it does not take the pointer, and follows the card when the list scrolls or the window resizes
   expect(await page.locator("[data-qa2-leader]").evaluate((el) => getComputedStyle(el).pointerEvents)).toBe("none");
   await page.setViewportSize({ width: 1280, height: 800 });
-  await expect.poll(async () => Number(await line.getAttribute("x1"))).toBeLessThan(x1);
+  await expect.poll(async () => Number(await lines.first().getAttribute("x1"))).toBeLessThan(x1);
   // Esc clears the selection... and a picture takes it away: the design scenes show it from the start too
   await open(page, qa, `w=CodingAgents&panel=${MY_DEFAULT}&sel=CodingAgents@2x4&design=group`);
   await expect(page.locator("[data-qa2-evidence]")).toBeVisible();

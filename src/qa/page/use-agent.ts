@@ -14,6 +14,8 @@ export interface AgentChannel {
   /** The last MCP call, ms; null: none since the server started. */
   lastCall: number | null;
   proposals: readonly Proposal[];
+  /** The MCP calls that ended since this page opened, by tool: the page counts what it is told, so it knows no more than that. */
+  calls: Readonly<Record<string, number>>;
   setProposals: (proposals: Proposal[]) => void;
 }
 
@@ -50,6 +52,7 @@ export function useAgentChannel(page: () => RelayPage, enabled = true): AgentCha
   const [activity, setActivity] = useState<readonly Activity[]>([]);
   const [lastCall, setLastCall] = useState<number | null>(null);
   const [proposals, setProposals] = useState<Proposal[]>([]);
+  const [calls, setCalls] = useState<Readonly<Record<string, number>>>({});
   const pageNow = useRef(page);
   pageNow.current = page;
   useEffect(() => {
@@ -84,11 +87,13 @@ export function useAgentChannel(page: () => RelayPage, enabled = true): AgentCha
         const { type: _, ...a } = e;
         setActivity((was) => withActivity(was, a));
         setLastCall(a.at);
+        // a call is told as it starts (pending) and again as it ends: counted once, at its end
+        if (!a.pending) setCalls((was) => ({ ...was, [a.tool]: (was[a.tool] ?? 0) + 1 }));
       } else if (e.type === "proposals") setProposals(e.proposals);
       else if (e.type === "proof") setProposals((was) => was.map((p) => (p.id === e.id ? { ...p, proof: e.proof } : p)));
       else if (e.type === "command") void run(e);
     };
     return openChannel(on, setLive);
   }, [status]);
-  return { status, live, activity, lastCall, proposals, setProposals };
+  return { status, live, activity, lastCall, proposals, calls, setProposals };
 }

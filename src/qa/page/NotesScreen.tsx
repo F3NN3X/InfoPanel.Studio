@@ -32,6 +32,9 @@ const SCOPE_ROWS: readonly { id: NoteScope; name: string; icon: typeof Box }[] =
   { id: "widget", name: "On the widget", icon: Box },
   { id: "surface", name: "Surfaces", icon: PanelsTopLeft },
 ];
+/** A size in bytes as the footer says it: "812 B", "18 KB". */
+const sizeText = (bytes: number): string => (bytes < 1024 ? `${bytes} B` : `${Math.round(bytes / 1024)} KB`);
+
 const HEAD: Readonly<Record<StatusFilter, string>> = { open: "Open notes", fixed: "Fixed notes", accepted: "Accepted findings", agent: "Agent says fixed" };
 
 function FilterRow({ on, onClick, children, count, attr }: { on: boolean; onClick: () => void; children: ReactNode; count: number; attr: Record<string, string> }) {
@@ -59,6 +62,7 @@ export function NotesScreen(q: QaPage) {
   const items = useMemo(() => noteItems(notesFile, agent.proposals), [notesFile, agent.proposals]);
   const counts = statusCounts(items);
   const facets = facetCounts(items, status);
+  const notesBytes = useMemo(() => new TextEncoder().encode(JSON.stringify(notesFile)).length, [notesFile]);
   const shown = filterNotes(items, { status, scope, widget, text });
   const titleOf = (id: string) => catalog.find((m) => m.id === id)?.title ?? id;
   const groups = groupNotes(shown, titleOf);
@@ -282,6 +286,10 @@ export function NotesScreen(q: QaPage) {
         </div>
         <footer className="flex min-h-11 shrink-0 items-center gap-3 border-t border-ui-subtle px-5 py-2 text-micro text-ui-3">
           <span data-qa2-notes-kept="">{KEPT[notesKind]}</span>
+          <span data-qa2-notes-size={notesBytes} title="The notes file as it is kept: JSON, at most 1 MB" className="font-ui-mono">
+            {`${sizeText(notesBytes)} of 1 MB`}
+          </span>
+          {counts.accepted > 0 && <span data-qa2-accepted-note="">Accepted findings are hidden from the findings and Runs counts, and stay here to reopen.</span>}
           {q.notice && (
             <span role="status" data-qa2-notes-notice="" className="ml-auto min-w-0 truncate">
               {q.notice}

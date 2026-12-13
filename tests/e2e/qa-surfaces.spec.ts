@@ -34,8 +34,8 @@ test("opens Surfaces: a frame for every surface, drawn at its px and checked, on
   await open(page, `w=Clock&panel=${MY_DEFAULT}`);
   await page.keyboard.press("4");
   await expect(page).toHaveURL(/canvas=surfaces/);
-  // the list's "App surfaces" entry is the current one, and a widget picked from it leaves Surfaces
-  await expect(page.locator('[data-qa2-widget="AppSurfaces"]')).toHaveAttribute("aria-current", "true");
+  // the list is the surfaces by kind, and its way back leads to the widget list, where a widget picked leaves Surfaces
+  await expect(page.locator('[data-qa2-frame-list="surfaces"] [data-qa2-frame-row]')).toHaveCount(SURFACES.length);
   expect((await page.evaluate(() => window.__qa2!.state())).w).toBe("AppSurfaces");
   await expect(page.locator("[data-qa2-frame]")).toHaveCount(SURFACES.length);
   expect(await page.evaluate(() => window.__qa2!.ready())).toBe(true);
@@ -53,9 +53,11 @@ test("opens Surfaces: a frame for every surface, drawn at its px and checked, on
   // every surface drew something
   for (const id of SURFACES) expect(await page.locator(`[data-qa-surface="${id}"]`).evaluate((el) => el.childElementCount), id).toBeGreaterThan(0);
   await expect(page.locator('[data-qa-surface="alerts"] [data-part="alert"]').first()).toBeAttached();
+  await page.locator("[data-qa2-list-back]").click();
   await page.locator('[data-qa2-widget="Clock"]').click();
   await expect(page).toHaveURL(/w=Clock/);
   expect((await page.evaluate(() => window.__qa2!.state())).canvas).toBe("sizes");
+  await expandGroups(page);
   await page.locator('[data-qa2-widget="AppSurfaces"]').click();
   await expect(page).toHaveURL(/canvas=surfaces/);
   await expect(page.locator("[data-qa2-frame]")).toHaveCount(SURFACES.length);
@@ -63,11 +65,11 @@ test("opens Surfaces: a frame for every surface, drawn at its px and checked, on
 
 test("canvas=surfaces with a widget lands on App surfaces, and the entry opens the canvas from any other", async ({ page }) => {
   await open(page, `w=Clock&canvas=surfaces&panel=${MY_DEFAULT}`);
-  await expect(page.locator('[data-qa2-widget="AppSurfaces"]')).toHaveAttribute("aria-current", "true");
+  await expect(page.locator('[data-qa2-frame-list="surfaces"]')).toBeVisible();
   expect((await page.evaluate(() => window.__qa2!.state())).w).toBe("AppSurfaces");
   await page.keyboard.press("2");
   await expect(page.locator("[data-qa2-screen]")).toBeVisible();
-  await page.locator('[data-qa2-widget="AppSurfaces"]').click();
+  await page.keyboard.press("4");
   await expect(page).toHaveURL(/canvas=surfaces/);
   // Sizes comes back to the widget the address had
   await page.keyboard.press("1");
@@ -82,7 +84,7 @@ test("Back and Forward cross the Surfaces canvas, and its entry opens by name wh
   await expect(page).not.toHaveURL(/canvas=surfaces/);
   await expect(page.locator('[data-qa2-widget="Clock"]')).toHaveAttribute("aria-current", "true");
   await page.goForward();
-  await expect(page.locator('[data-qa2-widget="AppSurfaces"]')).toHaveAttribute("aria-current", "true");
+  await expect(page.locator('[data-qa2-frame-list="surfaces"]')).toBeVisible();
   expect(await page.evaluate(() => window.__qa2!.state())).toMatchObject({ canvas: "surfaces", w: "AppSurfaces" });
   // module=Clock lists only Clock, yet the entry can still be asked for by name (and a state handed back keeps its canvas)
   await open(page, `module=Clock&panel=${MY_DEFAULT}`);
@@ -105,6 +107,7 @@ test("a note row for a surface selects its frame", async ({ page }) => {
   await page.keyboard.press("Control+Enter");
   await expect(page.locator("[data-qa2-notice]")).toHaveText("Saved.");
   await page.keyboard.press("Escape");
+  await page.locator("[data-qa2-list-back]").click();
   await expandGroups(page);
   await page.locator('[data-qa2-widget="Clock"]').click();
   await page.getByRole("tab", { name: /^Findings/ }).click();

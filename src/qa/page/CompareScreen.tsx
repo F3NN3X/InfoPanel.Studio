@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useScreenKeys } from "./use-screen-keys";
-import { Check, ClipboardCopy, Pencil, Plus, Send, X } from "lucide-react";
+import { ArrowLeft, Check, ClipboardCopy, Pencil, Plus, Send, X } from "lucide-react";
 import { Button, FOCUS_RING } from "@/components/ui/button";
 import { FIELD_BOX } from "@/components/ui/field";
 import { Kbd } from "@/components/ui/kbd";
@@ -11,7 +11,7 @@ import { CLASSIC_LOOK } from "@/looks/ids";
 import { defaultOf, type ModuleSettings } from "@/modules/types";
 import { readParts } from "@/qa/capture/proof";
 import { withDemo } from "@/qa/data/demo-settings";
-import { formatPanel, PANEL_PRESETS, parsePanel, planSizes, plainFinding, SURFACES_ID, QA_DATA, type Finding, type Frame } from "@/qa/engine";
+import { acceptEdit, formatPanel, PANEL_PRESETS, parsePanel, planSizes, plainFinding, SURFACES_ID, QA_DATA, type Finding, type Frame } from "@/qa/engine";
 import { qaLookIds, useQaTheme } from "@/qa/look/theme";
 import {
   AXIS_NAME,
@@ -42,6 +42,7 @@ import { EMBED_PAD } from "./EmbedView";
 import { KIND_NAME } from "./Findings";
 import { frameLabels } from "./labels";
 import { frameTarget } from "./note-targets";
+import { ACTION } from "./Notes";
 import { LEVERS } from "./qa-env";
 import { StatusShape } from "./StatusShape";
 import { sizeRuleOf, framesFor } from "./subject";
@@ -122,10 +123,14 @@ interface ColumnProps {
   outlines: { part: string; rect: [number, number, number, number]; tag: string }[];
   /** The control that sets this column's value. */
   control: React.ReactNode;
+  /** Accepts a finding here ("known, fine"): unset where the notes are read-only. */
+  onAccept?: (f: Finding) => void;
+  /** The findings accepted from this screen, by id. */
+  accepted: ReadonlySet<string>;
 }
 
 /** A column: its value's control and status, the frame in its iframe scaled to the column's width, and what its page found. */
-function Column({ index, focused, axis, value, label, src, px, result, onResult, onRemove, outlines, control }: ColumnProps) {
+function Column({ index, focused, axis, value, label, src, px, result, onResult, onRemove, outlines, control, onAccept, accepted }: ColumnProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const area = useRef<HTMLDivElement>(null);
   const [avail, setAvail] = useState(0);
@@ -188,6 +193,17 @@ function Column({ index, focused, axis, value, label, src, px, result, onResult,
             <span className="min-w-0 basis-full truncate text-micro text-ui-3" title={f.title}>
               {f.title}
             </span>
+            {accepted.has(f.id) ? (
+              <span data-qa2-compare-accepted={f.id} className="ml-auto rounded-full border border-ui-strong px-1.5 text-nano font-medium text-ui-2">
+                Accepted
+              </span>
+            ) : (
+              onAccept && (
+                <button type="button" data-qa2-compare-accept={f.id} title={`Known, fine in ${label}. Accepting writes one acceptance for the finding, so it counts for every Look (the notes keep no acceptance per Look).`} className={cn(ACTION, "ml-auto")} onClick={() => onAccept(f)}>
+                  Accept here
+                </button>
+              )
+            )}
           </li>
         ))}
       </ul>
@@ -276,6 +292,9 @@ export function CompareScreen(q: QaPage) {
   const [everything, setEverything] = useState(false);
   const [attach, setAttach] = useState(true);
   const [copied, setCopied] = useState(false);
+  // findings accepted from a column: the embedded page read the notes before, so the column says so itself
+  const [accepted, setAccepted] = useState<ReadonlySet<string>>(new Set());
+  const accept = (f: Finding) => void q.commit({ edits: [acceptEdit(f, "")] }, `Accepted ${f.title}.`).then((ok) => ok && setAccepted((was) => new Set([...was, f.id])));
   const [results, setResults] = useState<Record<string, ColumnResult>>({});
   const onResult = (src: string, r: ColumnResult) => setResults((was) => (was[src] === r ? was : { ...was, [src]: r }));
 
@@ -402,6 +421,10 @@ export function CompareScreen(q: QaPage) {
     <div data-qa2-view="compare" data-qa2-compare-axis={axis} data-qa2-compare-cols={cols.length} className="flex min-h-0 min-w-0 flex-1 gap-2">
       <main className={cn(CARD, "min-w-0 flex-1")}>
         <div data-qa2-compare-header="" className="flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-ui-subtle px-4 py-2.5">
+          <Button small variant="ghost" icon={<ArrowLeft strokeWidth={1.5} />} data-qa2-compare-back="" title="Back to the Sizes canvas" onClick={() => (setPageView("widgets"), set({ canvas: "sizes" }))}>
+            Back to Sizes
+          </Button>
+          <span className="h-5 w-px bg-ui-active" aria-hidden />
           <span className="text-caption text-ui-3">Across</span>
           <span data-qa2-compare-axis-seg="">
             <Segmented label="Axis" options={COMPARE_AXES.map((a) => ({ value: a, label: AXIS_NAME[a] }))} value={axis} onChange={(a) => setCmp({ axis: a, cols: [], key: "" })} />
@@ -461,6 +484,8 @@ export function CompareScreen(q: QaPage) {
                 onValue={(v) => setValue(i, v)}
                 onRemove={cols.length > MIN_COLS ? () => change({ cols: cols.filter((_, n) => n !== i) }) : undefined}
                 outlines={outlinesFor(i)}
+                accepted={accepted}
+                onAccept={q.readOnly || q.loadingNotes ? undefined : accept}
                 control={
                   axis === "look" ? (
                     <LookControl value={c.value} onChange={(v) => setValue(i, v)} />

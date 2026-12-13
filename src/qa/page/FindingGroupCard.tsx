@@ -23,6 +23,8 @@ interface FindingGroupCardProps {
   /** Mark it Accepted ("known, fine here"), with the reason typed (may be empty). */
   onAccept: (group: FindingGroup, reason: string) => void;
   onReopen: (group: FindingGroup) => void;
+  /** Free: this cause was not there at the size checked before this one. */
+  isNew?: boolean;
 }
 
 /**
@@ -30,7 +32,7 @@ interface FindingGroupCardProps {
  * (copyable), the sizes it is seen at (each selects its frame), and Note, Accept here ("known, fine here", with an optional reason) and
  * Send to agent. An accepted one says so and why.
  */
-export function FindingGroupCard({ group, kind, selectedFrame, selected, onSelect, onSelectFrame, onNote, onSend, onAccept, onReopen }: FindingGroupCardProps) {
+export function FindingGroupCard({ group, kind, selectedFrame, selected, onSelect, onSelectFrame, onNote, onSend, onAccept, onReopen, isNew }: FindingGroupCardProps) {
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState("");
   const [copied, setCopied] = useState(false);
@@ -47,6 +49,7 @@ export function FindingGroupCard({ group, kind, selectedFrame, selected, onSelec
         <span className="flex w-full items-center gap-1.5 text-micro text-ui-2">
           <StatusShape status={accepted ? "unchecked" : group.severity === "error" ? "error" : group.severity === "warn" ? "warn" : "note"} />
           <b className="font-medium text-ui-1">{kind}</b>
+          {isNew && <span data-qa2-new="" className="rounded-full border border-ui-warn px-1.5 text-nano font-medium text-ui-warn-text">new</span>}
           {here && <span className="font-ui-mono text-ui-3">· {here.label.replace("x", "×")}</span>}
           {accepted && (
             <span data-qa2-accepted-chip="" className="ml-auto shrink-0 rounded-full border border-ui-strong px-1.5 text-nano font-medium text-ui-2">

@@ -17,13 +17,15 @@ import { NOTES_SCREEN_CARD } from "./notes-view";
 import { adoptionOptions } from "@/qa/look/adoption";
 import { registerQaPacks, useQaTheme } from "@/qa/look/theme";
 import { patchOf } from "./api";
-import { settleProposal, type Proposal } from "./channel";
+import { settleProposal, type InboxItem, type NoteRef, type Proposal } from "./channel";
+import { useSends } from "./AgentTab";
 import { agentAllText, agentText, copyText, frameList, reproCommand, type AgentContext, type ReproState } from "./agent";
 import { cardsOf, type Cards } from "./cards";
 import { SCENE_TAB, useDesign, type SceneStart } from "./design/host";
 import type { FindingGroup } from "./design/fixtures";
 import { byWidget, countsOf, scopeFindings, scopeNotes, sortSections, type ListSort } from "./filters";
 import { defaultFree } from "./FreeCanvas";
+import { breaksOf, freeDiff, sampleOf, withSamples, type FreeSample } from "./free-log";
 import type { OnBox } from "./FrameBox";
 import { anchorOf, partName } from "./pick";
 import type { Picked } from "./PickLayer";
@@ -153,6 +155,11 @@ export function useQaPage() {
   // what is drawn on the frame a note is written from (4.2), the tool a drag draws with, and the moment a capture is taken (the marks come off)
   const [draft, setDraft] = useState<MarkupDraft | undefined>(design.draft);
   const [tool, setTool] = useState<MarkupTool>();
+  // the tool rail's Hand, Zoom and Measure act on the canvas, not on a note
+  const [stageTool, setStageTool] = useState<"hand" | "zoom" | "measure">();
+  const stageToolNow = useRef(stageTool);
+  stageToolNow.current = stageTool;
+  const toolNow = useRef<(t: CanvasTool) => void>(() => undefined);
   const [capturing, setCapturing] = useState(false);
   const [saving, setSaving] = useState(false);
   const tweaks = useTweaks();
@@ -236,7 +243,7 @@ export function useQaPage() {
   // starting, never as a clean finish; done only once every frame has a result, cancelled when the job was (`c`, or the scope changed)
   // and the scope it checked: a later change of Panel, Look, data, spans or widget list reads it as idle (`runInScope`)
   const allRun = useRef<CheckAllRunIn>({ state: "idle", total: 0, scope: "" });
-  const checkAll = async (onProgress?: (done: number, total: number) => void) => {
+  const checkAll = async (onProgress?: (done: number, total: number) => void, only?: readonly string[]) => {
     // a Check all already running is joined, not recorded twice: its own caller records it
     const joined = !!now.current.checks.job;
     allRun.current = { state: "starting", total: 0, scope: "" };
@@ -247,10 +254,12 @@ export function useQaPage() {
     try {
       await gate.wait(READY_MS);
       const n = now.current;
-      const frames = n.listed.flatMap((m) => framesFor(m, n.panel!, sizeRuleOf(n.url, n.screens, m.id)));
-      allRun.current = { state: "running", total: frames.filter((f) => !f.below && !f.placeholder).length, scope: n.allScope };
+      // Check surfaces (the Surfaces canvas's button) is Check all over the app's surfaces alone: it is not the whole page's run the agent reads
+      const pool = only ? n.listed.filter((m) => only.includes(m.id)) : n.listed;
+      const frames = pool.flatMap((m) => framesFor(m, n.panel!, sizeRuleOf(n.url, n.screens, m.id)));
+      allRun.current = { state: "running", total: frames.filter((f) => !f.below && !f.placeholder).length, scope: only ? checkScope(scopeKey, n.url.classic ? "classic" : n.url.spans, pool.map((m) => m.id)) : n.allScope };
       startedAt = Date.now();
-      snapshot = { frames, listed: n.listed, config: runConfigOf(n.url, n.panel!) };
+      snapshot = { frames, listed: pool, config: runConfigOf(n.url, n.panel!) };
       const complete = await n.checks.checkAll(frames, readingLooks(mount, looksRead), (done, total) => ((reached = { done, total }), onProgress?.(done, total)));
       allRun.current = { ...allRun.current, state: complete ? "done" : "cancelled" };
       if (complete && !joined) await readCachedLooks(frames, looksRead);
@@ -303,7 +312,7 @@ export function useQaPage() {
     const found = [...now.current.held().filter((f) => (f.kind === "note" ? ids.has(f.widget) : keys.has(f.frameKey))), ...[...looksRead].filter(([k]) => keys.has(k)).flatMap(([, l]) => l)];
     runsStore.add(buildRun({ at: Date.now(), startedAt, cancelled, config: snap.config, frames: done.length, widgets: covered.map((m) => ({ id: m.id, size: m.defaultSize ? `${m.defaultSize[0]}x${m.defaultSize[1]}` : "" })), findings: found }));
   };
-  const toggleCheckAll = () => (checks.job ? checks.cancel() : void checkAll().catch(() => undefined));
+  const toggleCheckAll = () => (checks.job ? checks.cancel() : void checkAll(undefined, url.canvas === "surfaces" ? [SURFACES_ID] : undefined).catch(() => undefined));
   const layoutName = SCREEN_LAYOUTS.find((l) => l.id === layout)?.name ?? layout;
   const agentContext = (): AgentContext => ({ scope: url.canvas === "screen" ? `${layoutName} page ${plan?.screen?.page ?? url.page}` : (mod?.id ?? ""), canvas: url.canvas, panel: panel ?? DEFAULT_PANEL, look: url.look, data: url.data, frames, findings, href: window.location.href, files: url.canvas === "screen" || !mod ? undefined : WIDGET_FILES[mod.id] });
   const reproState = (): ReproState => ({ canvas: url.canvas, widget: mod?.id ?? "", layout, page: plan?.screen?.page ?? url.page, panel: panel ?? DEFAULT_PANEL, look: url.look, variant: url.variant, data: url.data, spans: url.spans, classic: url.classic, free: url.canvas === "free" ? free : undefined });
@@ -456,8 +465,11 @@ export function useQaPage() {
       else if (a.type === "note") n.noteKey();
       else if (a.type === "send") setSending(true);
       else if (a.type === "pick") setPicking((on) => !on);
+      else if (a.type === "tool") toolNow.current(a.tool);
       else if (a.type === "canvas") n.set({ canvas: a.canvas });
       else if (ownsKeys(e.target)) return;
+      // Esc puts a canvas tool down before it clears anything
+      else if (n.pageView === "widgets" && stageToolNow.current) setStageTool(undefined);
       // Esc leaves a rail screen for the widgets
       else if (n.pageView !== "widgets") setPageView("widgets");
       else n.set({ sel: "" });
@@ -685,7 +697,23 @@ export function useQaPage() {
           onFixed: frameNote ? () => toggleNote(frameNote) : undefined,
         }
       : undefined;
+  // the notes this page sent to the agent (with a message), and whether the agent has read that message since: what a frame's note bubble says
+  const [noteSent, setNoteSent] = useState<Readonly<Record<string, string>>>({});
+  const [sendTick, setSendTick] = useState(0);
+  const onSent = (item: InboxItem, refs: readonly NoteRef[]) => {
+    setNoteSent((was) => ({ ...was, ...Object.fromEntries(refs.map((r) => [`${r.widget}|${r.key}`, item.id])) }));
+    setSendTick((n) => n + 1);
+  };
+  const sends = useSends(agent, sendTick);
+  const bubble = (f: Frame) => {
+    const note = findings.find((n) => n.kind === "note" && n.frameKey === f.key && n.status !== "fixed");
+    if (!note) return undefined;
+    const sentId = noteSent[`${note.widget}|${note.evidence ?? "*"}`];
+    const item = sentId ? sends.find((s) => s.id === sentId) : undefined;
+    return { text: note.title, label: labels.get(f.key) ?? f.key, sent: item ? (item.read ? ("read" as const) : ("sent" as const)) : sentId ? ("sent" as const) : ("none" as const) };
+  };
   const view: StageView = {
+    bubble,
     data: url.data,
     appearance: worn.appearance,
     settings: LEVERS.settings,
@@ -712,6 +740,32 @@ export function useQaPage() {
   const pickedLive = picked?.el.isConnected ? picked : null;
   // one card per cause: the engine's grouping of what is shown, except on the design widget in a design scene (its fixture groups)
   const real = cardsOf(findings, labels);
+  // Free: the sizes checked this session (each once, in the order they were checked), what the size drawn gained and lost against the one before it,
+  // and where each kind of finding turned up. Only sizes the checks read: nothing is swept.
+  const [freeLog, setFreeLog] = useState<{ scope: string; samples: readonly FreeSample[] }>({ scope: "", samples: [] });
+  const logScope = `${scopeKey}|${mod?.id ?? ""}`;
+  useEffect(() => {
+    if (url.canvas !== "free" || !mod) return;
+    const read = [...checked.values()].filter((c) => c.frame.canvas === "free" && c.frame.widget === mod.id).map((c) => sampleOf(c.frame, c.findings));
+    setFreeLog((was) => {
+      const base = was.scope === logScope ? was.samples : [];
+      const next = withSamples(base, read);
+      return next === was.samples && was.scope === logScope ? was : { scope: logScope, samples: next };
+    });
+  }, [checked, logScope, url.canvas]);
+  const freeSamples = freeLog.scope === logScope ? freeLog.samples : [];
+  const freeNow = url.canvas === "free" && selectedFrame ? sampleOf(selectedFrame, findings.filter((f) => f.frameKey === selectedFrame.key)) : undefined;
+  const diff = freeNow && checked.has(storeKey(selectedFrame!)) ? freeDiff(freeSamples, freeNow.key, freeNow.causes) : undefined;
+  const freeDiffOf = diff && { from: diff.from, gone: diff.gone, fresh: new Set(real.items.filter((g) => diff.fresh.has(real.causes.get(g.id)?.key ?? "")).map((g) => g.id)) };
+  const breaks = breaksOf(freeSamples);
+  // Add to spans: the span of the free size joins the spans Sizes draws (spans=; with none asked, the ones Sizes draws now)
+  const addSpan = (span: { cols: number; rows: number }) => {
+    if (!mod || !panel) return;
+    const base: [number, number][] = url.spans.length ? url.spans : planSizesBy(mod, panel, sizeRuleOf(url, screens, mod.id)).filter((f) => !f.placeholder).map((f): [number, number] => [f.span.cols, f.span.rows]);
+    const next = [...base.filter(([c, r]) => c !== span.cols || r !== span.rows), [span.cols, span.rows] as [number, number]].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    set({ spans: next });
+    setNotice(`Added ${span.cols}×${span.rows} to spans=; Sizes draws ${next.length} sizes.`);
+  };
   const designed = design.findings({ widget: mod?.id, canvas: url.canvas, frames, view, draft, selected, onSelectFrame: (key) => set({ sel: key }) });
   // the selected finding on its frame: a finding the address names, or the card chosen, at the selected frame (the same cause there)
   const focused = (designed?.groups.items ?? real.items).find((g) => g.id === focus);
@@ -767,8 +821,14 @@ export function useQaPage() {
   }, [settledKey]);
   // the tool rail: Select, Pick, the markup tools (they draw on a note's frame: with none being written, the selected frame's is started), Note
   const writing = !!composing && !composing.card;
-  const canvasTool: CanvasTool = picking ? "pick" : tool ?? (writing ? "note" : "select");
+  const canvasTool: CanvasTool = picking ? "pick" : stageTool ?? tool ?? (writing ? "note" : "select");
   const onTool = (t: CanvasTool) => {
+    if (t === "hand" || t === "zoom" || t === "measure") {
+      setPicking(false);
+      setTool(undefined);
+      return setStageTool((was) => (was === t ? undefined : t));
+    }
+    setStageTool(undefined);
     if (t === "select") {
       setPicking(false);
       setTool(undefined);
@@ -786,11 +846,14 @@ export function useQaPage() {
       setTool((now) => (now === t ? undefined : t));
     }
   };
+  toolNow.current = onTool;
+  // a note being written or Pick takes the pointer back from Hand, Zoom and Measure
+  useEffect(() => void ((composing || picking) && setStageTool(undefined)), [composing, picking]);
   const tools = { active: canvasTool, onTool, canDraw: !!targets.frame || !!(composing && !composing.card && composing.target.frame) };
   // Settings' display choices: which looks reads the Looks chip lists, and the live strip
   const prefs = useSyncExternalStore(settingsStore.subscribe, settingsStore.get);
   const shownLooks = useMemo(() => looks.filter((f) => prefs.reads[f.kind as LookKind] !== false), [looks, prefs.reads]);
-  return { screenKeys, cmp, setCmp, compareExtra, prefs, tab, setTab, focus, setFocus, looks: shownLooks, toggleNote, staleOf, tools, stepWidget, pageView, setPageView, catalog, agent, chrome, worn, panel, screens, set, url, checks, ready, query, setQuery, listed, toggleCheckAll, heldNow, copy, copyAll, design, setSending, notesKind, exportNotes, importNotes, watch, settle, mod, sending, agentContext, reproState, findings, notesFile, sections, search, perWidget, belowKeys, countsFor, sort, setSort, context, layout, layoutName, plan, view: stage, asks, free, frames, sizesHeader, selected, labels, real, designed, acceptCause, reopenCause, everything, readOnly, loadingNotes, composing, setComposing, composer, noteIn, cardTarget, openNotes, fixedNotes, proposalOf, sharesNotes, targets, another, notesProblem, notice, selectedFrame, live, picking, setPicking, pickedLive, tweaks, saveTweak, recheck, capturing, setPicked, revisionOf, commit, keep };
+  return { onSent, addSpan, freeBreaks: breaks, freeChecked: freeSamples.length, freeDiff: freeDiffOf, screenKeys, cmp, setCmp, compareExtra, prefs, tab, setTab, focus, setFocus, looks: shownLooks, toggleNote, staleOf, tools, stepWidget, pageView, setPageView, catalog, agent, chrome, worn, panel, screens, set, url, checks, ready, query, setQuery, listed, toggleCheckAll, heldNow, copy, copyAll, design, setSending, notesKind, exportNotes, importNotes, watch, settle, mod, sending, agentContext, reproState, findings, notesFile, sections, search, perWidget, belowKeys, countsFor, sort, setSort, context, layout, layoutName, plan, view: stage, asks, free, frames, sizesHeader, selected, labels, real, designed, acceptCause, reopenCause, everything, readOnly, loadingNotes, composing, setComposing, composer, noteIn, cardTarget, openNotes, fixedNotes, proposalOf, sharesNotes, targets, another, notesProblem, notice, selectedFrame, live, picking, setPicking, pickedLive, tweaks, saveTweak, recheck, capturing, setPicked, revisionOf, commit, keep };
 }
 
 /** What the page controller gives its layout. */

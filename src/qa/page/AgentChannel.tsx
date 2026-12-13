@@ -26,6 +26,8 @@ interface SendProps {
    * and the owner confirms; a message alone has nothing to close. Unset: nothing is selected, or the notes are read-only here.
    */
   keep?: { label: string; held?: boolean; onKeep: (text: string) => Promise<NoteRef | undefined> };
+  /** What was sent and the notes it carried: the page keeps which notes went, so a frame's note bubble can say whether the agent read it. */
+  onSent?: (item: InboxItem, notes: readonly NoteRef[]) => void;
 }
 
 /** The whole text sent or copied: the owner's message, then the context. */
@@ -35,7 +37,7 @@ const sendText = (message: string, context: string) => (message.trim() ? `${mess
  * Send to agent (`C`): a message, the auto context under it, Send (to the inbox, which the agent reads with qa_inbox) or Copy instead (the
  * same text), and the past sends with whether the agent has read them. Ctrl+Enter sends, Esc closes.
  */
-export function SendToAgent({ context, notes, channel, onClose, keep }: SendProps) {
+export function SendToAgent({ context, notes, channel, onClose, keep, onSent }: SendProps) {
   const [message, setMessage] = useState("");
   const [said, setSaid] = useState("");
   const [sent, setSent] = useState<InboxItem[]>([]);
@@ -53,7 +55,8 @@ export function SendToAgent({ context, notes, channel, onClose, keep }: SendProp
     // Agent closes a note with qa_resolve on its widget and key: the message says which
     const told = kept ? `${text}\n\n(${keep?.held ? "About the note" : "Kept as a note"}: widget ${kept.widget}, span ${kept.key}. When it is fixed, propose it with qa_resolve on that widget and span.)`.trim() : text;
     try {
-      await sendToInbox(told, context, kept ? [...(notes ?? []).filter((n) => n.widget !== kept.widget || n.key !== kept.key), kept] : notes);
+      const refs = kept ? [...(notes ?? []).filter((n) => n.widget !== kept.widget || n.key !== kept.key), kept] : (notes ?? []);
+      onSent?.(await sendToInbox(told, context, refs), refs);
     } catch (e) {
       return setSaid(`Not sent: ${(e as Error).message}`);
     }

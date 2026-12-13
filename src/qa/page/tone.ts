@@ -89,6 +89,15 @@ export interface StageView {
   toolbar?: FrameActions;
   /** The selected finding's element, boxed on its frame; unset: none. */
   evidence?: Evidence;
+  /** A frame's open note as the canvas shows it (a bubble at the frame), and whether it was sent to the agent and read; unset: no note. */
+  bubble?: (frame: Frame) => NoteBubble | undefined;
+}
+
+/** What a frame's note bubble says. */
+export interface NoteBubble {
+  text: string;
+  label: string;
+  sent: "none" | "sent" | "read";
 }
 
 /** A frame's label: its span and its px on the Panel. */

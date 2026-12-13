@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Crosshair } from "lucide-react";
 import { WIDGET_FILES } from "@/qa/data/files.generated";
 import { withDemo } from "@/qa/data/demo-settings";
-import type { Frame } from "@/qa/engine";
+import { SURFACES, type Frame } from "@/qa/engine";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { partName, rectIn, sourceOf, stylesOf, tokenOf } from "./pick";
@@ -56,6 +56,9 @@ function PickedElement({ picked }: { picked: Picked }) {
   );
 }
 
+/** A surface's state as the Inspect rows say it: an island's own, else what its frame holds. */
+const stateOf = (id: string): string => (id.startsWith("island-") ? id.slice(7) : id === "rail" ? "every slot kind" : id === "rail-kiosk" ? "a kiosk's default" : id === "alerts" ? "info, warning, critical, banner" : "the action note");
+
 /** What the Inspect tab shows of the selected frame: the Pick button and, once an element is picked, its panel and the Tweak panel; then its key, size, the settings in effect and the widget's files. */
 export function Inspector({ frame, live, pick }: { frame: Frame; live: boolean; pick?: PickControls }) {
   const settings = Object.entries(settingsOf(frame, live));
@@ -73,16 +76,23 @@ export function Inspector({ frame, live, pick }: { frame: Frame; live: boolean; 
       {pick?.active && <p className="text-ui-3" data-qa2-pick-help="">Move over a frame, or use the arrow keys: ↑ parent, ↓ child, ← → sibling. Enter or a click picks; Esc leaves.</p>}
       {pick?.picked && <PickedElement picked={pick.picked} />}
       {pick?.picked && pick.tweak}
-      <h3 className="pt-1 font-medium text-ui-2">Frame</h3>
+      <h3 className="pt-1 font-medium text-ui-2">{frame.surface ? "Surface" : "Frame"}</h3>
       <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-2 gap-y-1">
+        {frame.surface && (
+          <>
+            <Row name="Surface">{SURFACES.find((s) => s.id === frame.surface)?.name ?? frame.surface}</Row>
+            <Row name="Id">{frame.surface}</Row>
+            <Row name="State">{stateOf(frame.surface)}</Row>
+          </>
+        )}
         <Row name="Key">{frame.key}</Row>
         <Row name="Span">{`${frame.span.cols}x${frame.span.rows}`}</Row>
         <Row name="Size">{`${Math.round(frame.px.w * 10) / 10}×${Math.round(frame.px.h * 10) / 10} px`}</Row>
         <Row name="Cell">{`${Math.round(frame.cell.w * 10) / 10}×${Math.round(frame.cell.h * 10) / 10} px`}</Row>
         {frame.layout && <Row name="Layout">{frame.layout}</Row>}
       </dl>
-      <h3 className="pt-1 font-medium text-ui-2">Settings in effect</h3>
-      {settings.length ? (
+      {!frame.surface && <h3 className="pt-1 font-medium text-ui-2">Settings in effect</h3>}
+      {frame.surface ? null : settings.length ? (
         <dl className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] gap-x-2 gap-y-0.5">
           {settings.map(([k, v]) => (
             <Row key={k} name={k}>
@@ -93,7 +103,7 @@ export function Inspector({ frame, live, pick }: { frame: Frame; live: boolean; 
       ) : (
         <p className="text-ui-3">The widget's defaults.</p>
       )}
-      {files && (
+      {files && !frame.surface && (
         <>
           <h3 className="pt-1 font-medium text-ui-2">Files</h3>
           <ul className="rounded-ui-md border border-ui-subtle bg-ui-app px-2 py-1.5 font-ui-mono text-ui-2">

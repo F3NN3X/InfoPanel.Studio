@@ -38,7 +38,8 @@ const open = async (page: Page, qa: Scratch, query: string, kind = "app") => {
 };
 const finding = (page: Page, text: string) => page.locator("[data-qa2-finding]", { hasText: text });
 const card = (page: Page, text: string) => page.locator("li").filter({ has: finding(page, text) });
-const dot = (page: Page) => page.locator('[data-qa2-widget="Weather"]');
+// on Screen the list is the page's zones: the zone's row carries the dot
+const dot = (page: Page) => page.locator(`[data-qa2-frame-row="${WEATHER}"]`);
 const file = (qa: Scratch) => path.join(qa.dataDir, "qa-notes.json");
 /** Writes a note on the selected frame as the page does: `n`, the text, Ctrl+Enter. */
 const writeNote = async (page: Page, label: string, text: string) => {

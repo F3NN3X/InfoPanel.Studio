@@ -7,6 +7,7 @@ const HINTS: readonly (readonly [keys: readonly string[], what: string])[] = [
   [["←", "→"], "frame"],
   [["N"], "note"],
   [["P"], "pick"],
+  [["V", "H", "Z", "M"], "tools"],
   [["C"], "check all"],
   [["Shift", "C"], "send"],
   [["1–4"], "canvas"],

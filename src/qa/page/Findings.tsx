@@ -146,6 +146,8 @@ interface FindingsProps {
   cause: CauseHandlers;
   /** The chip the list opens on. */
   startChip?: View;
+  /** Free: what the size drawn gained and lost against the size checked before it: the cards that are new, and the causes that are gone. */
+  free?: { from?: string; fresh: ReadonlySet<string>; gone: readonly { key: string; title: string; kind: FindingKind }[] };
 }
 
 /**
@@ -153,7 +155,7 @@ interface FindingsProps {
  * and span, what is wrong, the element, where it was seen and what to do. A click on a card makes it the selected finding; Looks lists the
  * reads of how a frame looks (display only).
  */
-export function Findings({ screen, scope, onScope, selectedFrame, zoneName, everything, findings: ofWidget, looks, labels: ofWidgetLabels, selected, onSelect, notes, groups: ofWidgetGroups, cause, startChip = "all" }: FindingsProps) {
+export function Findings({ screen, scope, onScope, selectedFrame, zoneName, everything, findings: ofWidget, looks, labels: ofWidgetLabels, selected, onSelect, notes, groups: ofWidgetGroups, cause, startChip = "all", free }: FindingsProps) {
   const [chip, setChip] = useState<View>(startChip);
   const [everywhere, setEverywhere] = useState(false);
   // the scope: this frame keeps what is on it (a cause that is on it, shown with its sizes), All reads every widget the page holds
@@ -179,7 +181,7 @@ export function Findings({ screen, scope, onScope, selectedFrame, zoneName, ever
           widget: g.widget,
           node: (
             <li key={g.id}>
-              <FindingGroupCard group={g} kind={g.kind ? KIND_NAME[g.kind] : g.severity === "error" ? "Issue" : "Theme flag"} selectedFrame={groups.selectedFrame} selected={cause.selected === g.id} onSelect={cause.onSelect} onSelectFrame={groups.onSelectFrame} onNote={cause.onNote} onSend={cause.onSend} onAccept={groups.onAccept} onReopen={groups.onReopen} />
+              <FindingGroupCard group={g} kind={g.kind ? KIND_NAME[g.kind] : g.severity === "error" ? "Issue" : "Theme flag"} selectedFrame={groups.selectedFrame} selected={cause.selected === g.id} onSelect={cause.onSelect} onSelectFrame={groups.onSelectFrame} onNote={cause.onNote} onSend={cause.onSend} onAccept={groups.onAccept} onReopen={groups.onReopen} isNew={free?.fresh.has(g.id)} />
             </li>
           ),
         }))
@@ -226,6 +228,17 @@ export function Findings({ screen, scope, onScope, selectedFrame, zoneName, ever
           </button>
         )}
       </div>
+      {free?.from && free.gone.length > 0 && (
+        <ul aria-label={`Gone since ${free.from}`} data-qa2-free-gone={free.gone.length} className="flex flex-col gap-1">
+          {free.gone.map((g) => (
+            <li key={g.key} className="flex items-center gap-1.5 rounded-ui-md border border-ui-subtle px-2 py-1 text-micro text-ui-3">
+              <span className="rounded-full border border-ui-ok-text/40 px-1.5 text-nano font-medium text-ui-ok-text">gone</span>
+              <span className="min-w-0 truncate">{`${KIND_NAME[g.kind]} · ${g.title}`}</span>
+              <span className="ml-auto shrink-0 font-ui-mono text-nano">{`at ${free.from}`}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       {all ? (
         <AllNotes rows={notes.all.open} fixed={notes.all.fixed} readOnly={notes.readOnly} onPick={notes.onPick} onClearFixed={notes.onClearFixed} />
       ) : (

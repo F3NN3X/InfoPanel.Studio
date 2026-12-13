@@ -5,6 +5,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/lib/utils";
 import type { Canvas } from "@/qa/engine";
 import { ZoomSlot } from "./Stage";
+import { ZoomHandleContext } from "./stage-control";
 import { fitLayout, OTHER_FIT, SIZES_FIT, stepZoom, useZoomMode, type Layout, type ZoomMode } from "./zoom";
 
 /** The zoom the frames are drawn at now (1: their own px), for what is dragged on them (Free's corner takes screen px). */
@@ -77,6 +78,12 @@ export function StageZoom({ canvas, layout, capturing, start, children, measured
     return () => watch.disconnect();
   }, []);
   const zoom = mode === "fit" ? fitLayout(layout, avail, canvas === "sizes" ? SIZES_FIT : OTHER_FIT) : mode;
+  // the stage's Zoom tool and Measure read the zoom, and step it, through this
+  const handle = useContext(ZoomHandleContext);
+  useLayoutEffect(() => {
+    if (handle) handle.current = { zoom, step: (by) => setMode(stepZoom(zoom, by)) };
+  });
+  useLayoutEffect(() => () => void (handle && (handle.current = null)), [handle]);
   // zoomed (Fit from the first draw, before the zoom is known): the checks read the unscaled copies
   const scaled = mode === "fit" || zoom !== 1;
   const applied = capturing ? 1 : zoom;

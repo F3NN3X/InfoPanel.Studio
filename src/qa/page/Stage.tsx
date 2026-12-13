@@ -1,4 +1,4 @@
-import { createContext, useState, type ReactNode } from "react";
+import { createContext, useRef, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { FIELD_BOX } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
@@ -6,6 +6,8 @@ import { SCREEN_LAYOUTS, type Canvas } from "@/qa/engine";
 import { CanvasTools, type CanvasToolsProps } from "./CanvasTools";
 import type { ListTally } from "./filters";
 import { StatusShape } from "./StatusShape";
+import { ZoomHandleContext, type ZoomHandle } from "./stage-control";
+import { ToolLayer } from "./ToolLayer";
 
 const SELECT = cn(FIELD_BOX, "h-7 cursor-pointer px-2 text-caption");
 
@@ -25,6 +27,10 @@ interface StageProps {
   header?: ReactNode;
   /** Screen: the layout and its pages. */
   screen?: { layout: string; onLayout: (layout: string) => void; page: number; pages: readonly string[]; onPage: (page: number) => void };
+  /** The Panel as the canvas header reads it (`1920×1080 · 12×6 → 156×176`: size, grid, one cell). */
+  readout?: string;
+  /** The Variant of the Look worn, as the chip names it; unset: the Look has none to choose. */
+  variant?: string;
   /** The breadcrumb chip, top left: the widget, the canvas and the selected frame. */
   crumb: readonly string[];
   tools: CanvasToolsProps;
@@ -73,8 +79,9 @@ function Legend() {
  * then the canvas on a screen's dark ground (a worn pack's own) with a dot grid, and over it the breadcrumb chip, the tool rail, the legend
  * and the zoom pill. The canvas tabs are the top bar's.
  */
-export function Stage({ canvas, tally, context, header, screen, crumb, tools, bare, configure, popover, children }: StageProps) {
+export function Stage({ canvas, tally, context, readout, variant, header, screen, crumb, tools, bare, configure, popover, children }: StageProps) {
   const [zoom, setZoom] = useState<HTMLElement | null>(null);
+  const handle = useRef<ZoomHandle | null>(null);
   return (
     <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-ui-subtle bg-ui-panel">
       <Progress tally={tally} />
@@ -96,12 +103,27 @@ export function Stage({ canvas, tally, context, header, screen, crumb, tools, ba
           </span>
         )}
         {header}
-        <span data-qa2-context="" className="ml-auto font-ui-mono text-micro text-ui-3">{context}</span>
+        {/* takes the room left and gives it up first (the context truncates), so Configure stays on the header's line */}
+        <span className="ml-auto flex min-w-0 flex-1 basis-0 items-center justify-end gap-2 overflow-hidden">
+          {variant && (
+            <span data-qa2-variant-chip="" title="The Look's variant (top bar)" className="shrink-0 rounded-full border border-ui-subtle px-2 py-0.5 text-micro text-ui-2">
+              Variant <b className="font-medium text-ui-1">{variant}</b>
+            </span>
+          )}
+          {readout && (
+            <span data-qa2-panel-readout="" title="The Panel: its size, its grid, and one cell" className="shrink-0 rounded-full border border-ui-subtle px-2 py-0.5 font-ui-mono text-micro text-ui-2">
+              {readout}
+            </span>
+          )}
+          <span data-qa2-context="" className="min-w-0 truncate font-ui-mono text-micro text-ui-3">{context}</span>
+        </span>
         {configure}
       </div>
       <div className="relative min-h-0 flex-1">
         <div data-qa2-canvas={canvas} className={cn("absolute inset-0 overflow-auto pb-20 pl-16 pr-6 pt-14 text-zinc-100", !bare && "bg-zinc-950")} style={bare ? undefined : GRID}>
-          <ZoomSlot.Provider value={zoom}>{children}</ZoomSlot.Provider>
+          <ZoomHandleContext.Provider value={handle}>
+            <ZoomSlot.Provider value={zoom}>{children}</ZoomSlot.Provider>
+          </ZoomHandleContext.Provider>
         </div>
         <nav aria-label="Where" data-qa2-crumb="" className="pointer-events-none absolute left-3 top-3 z-10 flex max-w-[calc(100%-2rem)] items-center gap-1.5 rounded-ui-lg border border-ui-strong bg-ui-chrome px-3 py-1.5 text-caption text-ui-2 shadow-ui-modal">
           {crumb.map((part, i) => (
@@ -111,6 +133,7 @@ export function Stage({ canvas, tally, context, header, screen, crumb, tools, ba
             </span>
           ))}
         </nav>
+        {(tools.active === "hand" || tools.active === "zoom" || tools.active === "measure") && <ToolLayer key={tools.active} tool={tools.active} zoom={handle} />}
         <CanvasTools {...tools} />
         <Legend />
         <div ref={setZoom} className="absolute bottom-3 right-3 z-10" />

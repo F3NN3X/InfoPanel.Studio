@@ -113,10 +113,10 @@ interface ContextBarProps {
 export function ContextBar(p: ContextBarProps) {
   const pct = p.job?.total ? Math.round((p.job.done / p.job.total) * 100) : 0;
   return (
-    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-ui-subtle bg-ui-chrome px-4">
+    <header className="flex h-14 min-w-0 shrink-0 items-center gap-2.5 border-b border-ui-subtle bg-ui-chrome px-4">
       <div className="flex shrink-0 items-center gap-2.5">
         <StudioLogo className="h-6 w-6" />
-        <h1 className="text-body font-medium text-ui-1">Widget QA</h1>
+        <h1 className="text-body font-medium text-ui-1 max-2xl:sr-only">Widget QA</h1>
       </div>
       <div data-qa2-switcher="" className="flex shrink-0 items-center gap-0.5 rounded-ui-md border border-ui-strong bg-ui-raised pr-2.5 text-caption">
         <button type="button" aria-label="Previous widget" title="Previous widget (k)" disabled={!p.widget} onClick={() => p.onStep(-1)} className={cn("inline-flex h-7 w-7 items-center justify-center rounded-ui-sm text-ui-3 hover:text-ui-1 disabled:opacity-40", FOCUS_RING)}>
@@ -186,7 +186,7 @@ export function ContextBar(p: ContextBarProps) {
           disabled={!p.ready && !p.job}
           data-qa2-check-all={p.job ? "running" : "idle"}
           data-qa2-total={p.total}
-          title={p.job ? "Cancel the check (c)" : p.listed === undefined ? "Check every widget at its sizes, in the background (c)" : `Check the ${p.listed} widgets the search lists at their sizes, in the background (c)`}
+          title={p.job ? "Cancel the check (c)" : p.canvas === "surfaces" ? "Check the app's surfaces, in the background (c)" : p.listed === undefined ? "Check every widget at its sizes, in the background (c)" : `Check the ${p.listed} widgets the search lists at their sizes, in the background (c)`}
           className="hover:bg-ui-strong-text"
           onClick={p.onCheckAll}
         >
@@ -198,6 +198,8 @@ export function ContextBar(p: ContextBarProps) {
               </span>
               <span className="font-ui-mono text-micro">{pct}%</span>
             </>
+          ) : p.canvas === "surfaces" ? (
+            "Check surfaces"
           ) : p.listed === undefined ? (
             "Check all"
           ) : (

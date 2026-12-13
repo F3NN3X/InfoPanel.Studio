@@ -12,7 +12,7 @@ import { noteRowPatch } from "./note-targets";
 import type { QaPage } from "./use-qa-page";
 import { noteText } from "@/qa/engine";
 
-/** The six MCP tools, each in a line (the brief's list; the page does not count calls, so no counts). */
+/** The six MCP tools, each in a line, with how many calls the page has been told of since it opened. */
 const TOOLS: readonly (readonly [name: string, what: string])[] = [
   ["qa_inbox", "Reads what you sent, up to 8 unread, and marks it read."],
   ["qa_open", "Opens a widget or layout, with its Panel, Look and data."],
@@ -108,12 +108,14 @@ export function AgentScreen(q: QaPage) {
           <p className="flex h-10 items-center gap-1.5 border-b border-ui-subtle px-4">
             <span className={LABEL}>Tools</span>
             <span className="font-ui-mono text-micro text-ui-hint">{TOOLS.length}</span>
+            <span className="ml-auto text-micro text-ui-3">Calls since this page opened</span>
           </p>
           <ul>
             {TOOLS.map(([name, what], i) => (
               <Row key={name} last={i === TOOLS.length - 1} attr={{ "data-qa2-tool": name }}>
                 <span className="w-24 shrink-0 font-ui-mono text-micro text-ui-1">{name}</span>
                 <span className="min-w-0 flex-1 text-micro text-ui-2">{what}</span>
+                <span data-qa2-tool-calls={agent.calls[name] ?? 0} title="Calls since this page opened" className={cn("w-8 shrink-0 text-right font-ui-mono text-micro", agent.calls[name] ? "text-ui-1" : "text-ui-hint")}>{agent.calls[name] ?? 0}</span>
               </Row>
             ))}
           </ul>

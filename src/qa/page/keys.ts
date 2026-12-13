@@ -10,6 +10,7 @@ export type KeyAction =
   | { type: "note" }
   | { type: "send" }
   | { type: "pick" }
+  | { type: "tool"; tool: "select" | "hand" | "zoom" | "measure" }
   | { type: "canvas"; canvas: Canvas }
   | { type: "clear" }
   // a rail screen's own keys, handled by the screen (`useScreenKeys`)
@@ -28,12 +29,14 @@ export const SHORTCUTS: readonly { what: string; keys: readonly string[] }[] = [
   { what: "Note on the frame or the widget", keys: ["N"] },
   { what: "Previous / next frame", keys: ["←", "→"] },
   { what: "Pick an element", keys: ["P"] },
+  { what: "Select, Hand, Zoom, Measure", keys: ["V", "H", "Z", "M"] },
   { what: "Send to agent", keys: ["Shift", "C"] },
   { what: "Canvases", keys: ["1–4"] },
   { what: "Clear the selection, or leave a screen", keys: ["Esc"] },
   { what: "Save a note or Settings", keys: ["Ctrl", "Enter"] },
 ];
 
+const TOOL_KEYS: Readonly<Record<string, "select" | "hand" | "zoom" | "measure">> = { v: "select", h: "hand", z: "zoom", m: "measure" };
 const CANVAS_KEYS: Readonly<Record<string, Canvas>> = { "1": "sizes", "2": "screen", "3": "free", "4": "surfaces" };
 
 /**
@@ -75,6 +78,8 @@ export function keyAction(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" |
   if (e.key === "n") return e.repeat ? undefined : { type: "note" };
   if (e.key === "C") return e.repeat ? undefined : { type: "send" };
   if (e.key === "p") return e.repeat ? undefined : { type: "pick" };
+  const tool = TOOL_KEYS[e.key];
+  if (tool) return e.repeat ? undefined : { type: "tool", tool };
   const canvas = CANVAS_KEYS[e.key];
   return canvas ? { type: "canvas", canvas } : undefined;
 }

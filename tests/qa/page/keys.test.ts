@@ -95,4 +95,14 @@ describe("qa page keys", () => {
     expect(stepIn(ids, "gone", 1)).toBe("a");
     expect(stepIn([], "a", 1)).toBeUndefined();
   });
+
+  it("gives the tool rail its keys on the widgets view only, and none with a modifier", () => {
+    const key = (k: string, o: Record<string, boolean> = {}) => keyAction({ key: k, ctrlKey: false, metaKey: false, altKey: false, ...o }, false);
+    expect(key("h")).toEqual({ type: "tool", tool: "hand" });
+    expect(key("z")).toEqual({ type: "tool", tool: "zoom" });
+    expect(key("m")).toEqual({ type: "tool", tool: "measure" });
+    expect(key("v")).toEqual({ type: "tool", tool: "select" });
+    expect(key("h", { ctrlKey: true })).toBeUndefined();
+    expect(keyAction({ key: "h", ctrlKey: false, metaKey: false, altKey: false }, false, "runs")).toBeUndefined();
+  });
 });
