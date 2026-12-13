@@ -21,6 +21,13 @@ describe("qa page keys", () => {
     expect(keyAction(key("x"), false)).toBeUndefined();
   });
 
+  it("on a rail screen leaves j/k, the arrows, n, p, 1-4 and / alone: only c, C and Esc act", () => {
+    for (const k of ["/", "j", "k", "ArrowRight", "n", "p", "1", "4"]) expect(keyAction(key(k), false, true)).toBeUndefined();
+    expect(keyAction(key("c"), false, true)).toEqual({ type: "check-all" });
+    expect(keyAction(key("C"), false, true)).toEqual({ type: "send" });
+    expect(keyAction(key("Escape"), false, true)).toEqual({ type: "clear" });
+  });
+
   it("leaves a key with a modifier alone, and every key but Esc while typing", () => {
     expect(keyAction(key("c", { ctrlKey: true }), false)).toBeUndefined();
     expect(keyAction(key("j", { metaKey: true }), false)).toBeUndefined();

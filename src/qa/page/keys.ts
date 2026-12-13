@@ -16,12 +16,14 @@ const CANVAS_KEYS: Readonly<Record<string, Canvas>> = { "1": "sizes", "2": "scre
 
 /**
  * The page's keys: `/` search, j/k widget, ←/→ frame, `c` Check all, `n` a note on the frame (none selected: on the widget), `C`
- * (Shift+C, as `c` is Check all) Send to Claude, `p` Pick an element (the design scenes), 1/2/3/4 canvas, Esc clears the selection. None while a modifier is held, and none but Esc in a control with keys of its own (`ownsKeys`).
+ * (Shift+C, as `c` is Check all) Send to Claude, `p` Pick an element (the design scenes), 1/2/3/4 canvas, Esc clears the selection. On a rail screen (`onRail`) only `c`, `C` and Esc act. None while a modifier is held, and none but Esc in a control with keys of its own (`ownsKeys`).
  */
-export function keyAction(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey"> & Partial<Pick<KeyboardEvent, "repeat">>, typing: boolean): KeyAction | undefined {
+export function keyAction(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey"> & Partial<Pick<KeyboardEvent, "repeat">>, typing: boolean, onRail = false): KeyAction | undefined {
   if (e.ctrlKey || e.metaKey || e.altKey) return undefined;
   if (e.key === "Escape") return { type: "clear" };
   if (typing) return undefined;
+  // a rail screen draws no canvas: only Check all and Send to Claude still act
+  if (onRail) return e.repeat ? undefined : e.key === "c" ? { type: "check-all" } : e.key === "C" ? { type: "send" } : undefined;
   if (e.key === "/") return { type: "search" };
   if (e.key === "j" || e.key === "k") return { type: "widget", by: e.key === "j" ? 1 : -1 };
   if (e.key === "ArrowRight" || e.key === "ArrowLeft") return { type: "frame", by: e.key === "ArrowRight" ? 1 : -1 };

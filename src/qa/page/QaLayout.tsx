@@ -4,6 +4,8 @@ import { isQaWindow, windowCapture } from "@/qa/capture/host";
 import { CANVAS_NAME } from "./ContextBar";
 import { ConfigureButton, ConfigurePopover } from "./Configure";
 import { DEFAULT_PANEL, formatPanel, planFree, SURFACES_ID } from "@/qa/engine";
+import { ClaudeScreen } from "./ClaudeScreen";
+import { NotesScreen } from "./NotesScreen";
 import { QaScreen, qaLookIds, wornBackground } from "@/qa/look/theme";
 import { contextText, reproCommand } from "./claude";
 import { LiveStrip, PictureHint, SendToClaude } from "./ClaudeChannel";
@@ -22,10 +24,17 @@ import { ScreenCanvas } from "./ScreenCanvas";
 import { SizesCanvas, SizesHeader } from "./SizesCanvas";
 import { Stage } from "./Stage";
 import { SurfacesCanvas } from "./SurfacesCanvas";
-import { hrefOf } from "./url-state";
+import { hrefOf, type QaView } from "./url-state";
 import { WidgetList } from "./WidgetList";
 import { LEVERS, pageNames } from "./qa-env";
 import type { QaPage } from "./use-qa-page";
+
+/** What the top bar says on a rail screen, where the canvas steps are on Widgets. */
+const VIEW_TITLE: Readonly<Record<QaView, { name: string; about: string } | undefined>> = {
+  widgets: undefined,
+  notes: { name: "Notes", about: "Every note across widgets, with fixed ones and accepted findings." },
+  claude: { name: "Claude", about: "The connection, its tools, your sends and Claude's proposals." },
+};
 
 /** The page's regions, drawn from `useQaPage`'s state. */
 export function QaLayout(q: QaPage) {
@@ -41,13 +50,15 @@ export function QaLayout(q: QaPage) {
     <QaScreen theme={worn} fx="" script>
       <div data-qa2="" data-qa2-relay={claude.status === "on" ? (claude.live ? "open" : "closed") : claude.status} className="relative grid h-screen grid-rows-[auto_minmax(0,1fr)_auto] bg-ui-app font-ui text-ui-1" style={chrome}>
         <div>
-          <ContextBar widget={switcher} onStep={stepWidget} canvas={url.canvas} onCanvas={(canvas) => set({ canvas })} panel={panel ?? DEFAULT_PANEL} screens={screens} onPanel={(p) => set({ panel: p })} look={url.look} variant={url.variant} looks={qaLookIds()} variants={worn.variants} noLook={url.canvas === "screen" ? "Own" : "None"} onLook={(look, variant) => set({ look, variant })} data={url.data} onData={(data) => set({ data })} lookMissing={worn.missing ? url.look : ""} job={checks.job} ready={ready} listed={query.trim() ? listed.length : undefined} onCheckAll={toggleCheckAll} total={heldNow.length} onCopy={copy} onCopyAll={copyAll} copyOpen={design.copyOpen} onSend={() => setSending(true)} menu={<NotesMenu kind={notesKind} onExport={exportNotes} onImport={notesKind === "app" ? (f) => void importNotes(f) : undefined} />} />
-          <LiveStrip reloaded={watch.reloaded} activity={claude.activity} lastCall={claude.lastCall} proposals={claude.proposals} onProposal={(p) => (setTab("claude"), set(noteRowPatch({ widget: p.noteKey.widget, key: p.noteKey.span }, url.canvas)))} onReject={(p) => void settle(p, "reject")} />
+          <ContextBar widget={switcher} onStep={stepWidget} canvas={url.canvas} onCanvas={(canvas) => set({ canvas })} panel={panel ?? DEFAULT_PANEL} screens={screens} onPanel={(p) => set({ panel: p })} look={url.look} variant={url.variant} looks={qaLookIds()} variants={worn.variants} noLook={url.canvas === "screen" ? "Own" : "None"} onLook={(look, variant) => set({ look, variant })} data={url.data} onData={(data) => set({ data })} lookMissing={worn.missing ? url.look : ""} job={checks.job} ready={ready} listed={query.trim() ? listed.length : undefined} onCheckAll={toggleCheckAll} total={heldNow.length} onCopy={copy} onCopyAll={copyAll} copyOpen={design.copyOpen} onSend={() => setSending(true)} menu={pageView === "notes" ? undefined : <NotesMenu kind={notesKind} onExport={exportNotes} onImport={notesKind === "app" ? (f) => void importNotes(f) : undefined} />} title={VIEW_TITLE[pageView]} />
+          <LiveStrip reloaded={watch.reloaded} activity={claude.activity} lastCall={claude.lastCall} proposals={claude.proposals} onProposal={(p) => (setTab("claude"), setPageView("widgets"), set(noteRowPatch({ widget: p.noteKey.widget, key: p.noteKey.span }, url.canvas)))} onReject={(p) => void settle(p, "reject")} />
           <PictureHint activity={claude.activity} inWindow={isQaWindow()} windowTakes={windowCapture()}onOpen={() => void openQa({ w: mod?.id, look: url.look })} />
         </div>
         {sending && <SendToClaude context={contextText(claudeContext(), reproCommand(reproState()))} notes={refsWithExtras(findings, notesFile)} channel={claude.status} onClose={() => setSending(false)} />}
-        <div className="flex min-h-0 gap-2 p-2">
-          <Rail view={pageView} onView={setPageView} />
+        <div className="relative flex min-h-0 gap-2 p-2">
+          <Rail view={pageView} onView={setPageView} counts={{ notes: q.openNotes.length, claude: claude.proposals.length + (q.designed?.claudeCount ?? 0) }} />
+          {/* a rail screen leaves the canvases drawn but unseen (the checks and Claude's commands still measure them) */}
+          <div data-qa2-widgets-view={pageView === "widgets" ? "shown" : "hidden"} aria-hidden={pageView !== "widgets" || undefined} inert={pageView !== "widgets"} className={pageView === "widgets" ? "contents" : "pointer-events-none invisible absolute inset-y-2 left-16 right-2 flex gap-2"}>
           <WidgetList sections={sections} query={query} onQuery={setQuery} search={search} current={url.canvas === "screen" ? "" : (mod?.id ?? "")} status={status} counts={countsFor} sort={sort} onSort={setSort} onPick={(w) => set({ w, ...(url.canvas === "screen" && w !== SURFACES_ID ? { canvas: "sizes" as const } : {}) })} />
           <Stage canvas={url.canvas} tally={tallyOf(catalog.map((m) => m.id), status, countsFor)} context={context} header={url.canvas === "sizes" ? <SizesHeader header={sizesHeader} /> : undefined} crumb={crumb} tools={tools} bare={wornBackground(worn)} configure={panel ? <ConfigureButton open={configuring} onToggle={() => setConfiguring((o) => !o)} /> : undefined} popover={panel && configuring ? <ConfigurePopover key={`${mod?.id}|${formatPanel(panel)}|${url.canvas}`} {...q} onClose={() => setConfiguring(false)} /> : undefined} screen={url.canvas === "screen" ? { layout, onLayout: (l) => set({ layout: l, page: 1 }), page: plan?.screen?.page ?? url.page, pages: pageNames(plan), onPage: (page) => set({ page }) } : undefined}>
             {!panel ? null : url.canvas === "screen" ? (
@@ -62,6 +73,9 @@ export function QaLayout(q: QaPage) {
             <MountHost asks={asks} data={url.data} appearance={worn.appearance} settings={LEVERS.settings} revision={revisionOf} />
           </Stage>
           <RightCard {...q} />
+          </div>
+          {pageView === "notes" && <NotesScreen {...q} />}
+          {pageView === "claude" && <ClaudeScreen {...q} />}
         </div>
         {
           <PickLayer
@@ -78,7 +92,7 @@ export function QaLayout(q: QaPage) {
             onExit={() => setPicking(false)}
           />
         }
-        <Footer href={hrefOf(url).replace(window.location.pathname, "")} />
+        <Footer href={hrefOf(url, window.location, pageView).replace(window.location.pathname, "")} rail={pageView !== "widgets"} />
       </div>
     </QaScreen>
   );

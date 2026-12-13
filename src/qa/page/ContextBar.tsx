@@ -103,8 +103,10 @@ interface ContextBarProps {
   copyOpen?: boolean;
   /** Opens Send to Claude. */
   onSend: () => void;
-  /** The page's ⋯ menu (`NotesMenu`). */
-  menu: ReactNode;
+  /** The page's ⋯ menu (`NotesMenu`); none where the screen has its own. */
+  menu?: ReactNode;
+  /** A rail screen's title and one line, shown where the canvas steps are; unset: the canvas steps. */
+  title?: { name: string; about: string };
 }
 
 /** The top bar: the app mark, the widget switcher, the Panel and Look every canvas draws with, the canvas steps, the data, Copy, Send to Claude, Check all and the page's menu. */
@@ -157,6 +159,12 @@ export function ContextBar(p: ContextBarProps) {
         </span>
       )}
       <div className="flex min-w-0 flex-1 justify-center">
+        {p.title ? (
+          <div data-qa2-view-title="" className="flex min-w-0 flex-col items-center leading-tight">
+            <b className="text-body font-medium text-ui-1">{p.title.name}</b>
+            <span className="max-w-full truncate text-micro text-ui-3">{p.title.about}</span>
+          </div>
+        ) : (
         <Tabs
           label="Canvas"
           tabs={CANVASES.map((c, i) => ({ value: c, label: <><span aria-hidden className="font-ui-mono text-micro text-ui-hint">{i + 1}</span>{CANVAS_NAME[c]}</>, title: `${CANVAS_NAME[c]} (${i + 1})` }))}
@@ -165,6 +173,7 @@ export function ContextBar(p: ContextBarProps) {
           className="gap-0.5 rounded-ui-md border border-ui-strong bg-ui-raised p-0.5"
           tabClassName="mb-0 h-6.5 rounded-ui-sm px-2.5 text-caption aria-selected:bg-ui-active"
         />
+        )}
       </div>
       <Segmented label="Data" options={QA_DATA.map((d) => ({ value: d, label: DATA_NAME[d], title: DATA_TIP[d] }))} value={p.data} onChange={p.onData} />
       <div className="flex shrink-0 items-center gap-1.5">

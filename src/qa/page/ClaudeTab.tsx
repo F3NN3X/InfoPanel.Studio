@@ -17,14 +17,20 @@ const Title = ({ children, count }: { children: ReactNode; count?: number }) => 
   </h3>
 );
 
+/** What the owner sent, newest last: read when the channel is on, and again as the proposals and the activity change (Claude reading one is an action). */
+export function useSends(claude: Pick<QaPage["claude"], "status" | "activity" | "proposals">): InboxItem[] {
+  const [sent, setSent] = useState<InboxItem[]>([]);
+  const on = claude.status === "on";
+  useEffect(() => void (on && listInbox().then(setSent, () => undefined)), [on, claude.activity.length, claude.proposals.length]);
+  return sent;
+}
+
 /** The Claude tab: the proposals waiting (each with its proof and Confirm and Reject), what was sent and whether Claude read it, and what Claude did lately. */
 export function ClaudeTab(q: QaPage) {
   const { claude, set, url, settle, staleOf, sharesNotes, design } = q;
   const connected = useConnected(claude.lastCall);
-  const [sent, setSent] = useState<InboxItem[]>([]);
+  const sent = useSends(claude);
   const on = claude.status === "on";
-  // the sends are read when the tab opens, and again as the proposals and the activity change (Claude reading one is an action)
-  useEffect(() => void (on && listInbox().then(setSent, () => undefined)), [on, claude.activity.length, claude.proposals.length]);
   const name = (p: Proposal) => (p.noteKey.span === "*" ? p.noteKey.widget : `${p.noteKey.widget} ${p.noteKey.span}`);
   return (
     <section aria-label="Claude" data-qa2-claude-tab="" className="flex flex-col gap-3 p-3">

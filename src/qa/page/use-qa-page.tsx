@@ -13,6 +13,7 @@ import { namedUserModules, useUserWidgets } from "@/qa/data/packages";
 import { sensorsOf } from "@/qa/data/sensors";
 import { cellPx, DEFAULT_PANEL, formatPanel, freeNoteKey, lookFindings, noteAt, noteStatus, noteText, parseQaUrl, plainFinding, planFree, planScreen, planSizesBy, planSurfaces, SCREEN_LAYOUTS, SURFACES_ID, summarize, type Finding, type Frame, type Mounted, type Plan, type QaUrl, withAccepted, writtenNote, acceptEdit, reopenEdit } from "@/qa/engine";
 import { noteExtras } from "@/qa/engine/notes-file";
+import { NOTES_SCREEN_CARD } from "./notes-view";
 import { adoptionOptions } from "@/qa/look/adoption";
 import { registerQaPacks, useQaTheme } from "@/qa/look/theme";
 import { patchOf } from "./api";
@@ -314,7 +315,8 @@ export function useQaPage() {
   }, [composing]);
   // a card edits the note as it is: no frame, so its `at` stays where it was seen
   const cardTarget = (f: Finding): NoteTarget => ({ widget: f.widget, key: f.evidence ?? "*", label: findingFrame(f.frameKey, labels) });
-  const cardGone = !!composing?.card && !findings.some((f) => f.id === composing.card);
+  // a card id of the Notes screen is no finding: that screen closes its own
+  const cardGone = !!composing?.card && !composing.card.startsWith(NOTES_SCREEN_CARD) && !findings.some((f) => f.id === composing.card);
   useEffect(() => void (cardGone && setComposing(undefined)), [cardGone]);
   const { open: openNotes, fixed: fixedNotes } = allNotes(notesFile);
   const targets = {
@@ -330,8 +332,8 @@ export function useQaPage() {
 
   // the keys and `__qa2` read the page as it is now, not as it was when they were installed
   const allScope = checkScope(scopeKey, url.classic ? "classic" : url.spans, listed.map((m) => m.id));
-  const now = useRef({ url, panel, catalog, listed, mod, frames, plan, notes, selected, checks, adoption, set, held, checkAll, toggleCheckAll, noteKey, claudeContext, reproState, allScope, screens, notesFile });
-  now.current = { url, panel, catalog, listed, mod, frames, plan, notes, selected, checks, adoption, set, held, checkAll, toggleCheckAll, noteKey, claudeContext, reproState, allScope, screens, notesFile };
+  const now = useRef({ url, panel, catalog, listed, mod, frames, plan, notes, selected, checks, adoption, set, held, checkAll, toggleCheckAll, noteKey, claudeContext, reproState, allScope, screens, notesFile, pageView });
+  now.current = { url, panel, catalog, listed, mod, frames, plan, notes, selected, checks, adoption, set, held, checkAll, toggleCheckAll, noteKey, claudeContext, reproState, allScope, screens, notesFile, pageView };
   // j/k and the top bar's ‹ ›: the listed widget before or after this one
   const stepWidget = (by: 1 | -1) => {
     const n = now.current;
@@ -341,7 +343,7 @@ export function useQaPage() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
-      const a = keyAction(e, ownsKeys(e.target));
+      const a = keyAction(e, ownsKeys(e.target), now.current.pageView !== "widgets");
       const n = now.current;
       if (!a) return;
       if (a.type === "search") search.current?.focus();
@@ -353,6 +355,8 @@ export function useQaPage() {
       else if (a.type === "pick") setPicking((on) => !on);
       else if (a.type === "canvas") n.set({ canvas: a.canvas });
       else if (ownsKeys(e.target)) return;
+      // Esc leaves a rail screen for the widgets
+      else if (n.pageView !== "widgets") setPageView("widgets");
       else n.set({ sel: "" });
       e.preventDefault();
     };

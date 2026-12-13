@@ -261,7 +261,7 @@ export function AllNotes({ rows, fixed, readOnly, onPick, onClearFixed }: AllNot
   );
 }
 
-const KEPT: Readonly<Record<NotesStoreKind, string>> = { loading: "Asking the app for its notes…", dev: "Notes are written to src/qa/data/notes.json (npm run dev).", app: "Notes are kept in the app's data folder (qa-notes.json).", "read-only": "Notes are read-only here: an edit copies its JSON." };
+export const KEPT: Readonly<Record<NotesStoreKind, string>> = { loading: "Asking the app for its notes…", dev: "Notes are written to src/qa/data/notes.json (npm run dev).", app: "Notes are kept in the app's data folder (qa-notes.json).", "read-only": "Notes are read-only here: an edit copies its JSON." };
 
 interface NotesMenuProps {
   kind: NotesStoreKind;
