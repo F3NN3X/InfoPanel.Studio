@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Capture } from "@/qa/capture";
 import { noteFindings, TWEAK_PROPERTIES, writtenNote, type NotesFile, type TweakChange } from "@/qa/engine";
-import { applyNoteEdit, notesProblems } from "@/qa/engine/notes-file";
+import { applyNoteEdit, freeNoteKey, notesProblems } from "@/qa/engine/notes-file";
 import { tweakDiff, tweakNote, tweakPictures } from "@/qa/page/tweak-note";
 
 // Tweak save (4.3): the note a tweak makes, its pictures, and that the note keeps its tweak wherever the file passes it on.
@@ -13,31 +13,36 @@ const frames = [{ key: "Clock@2x1", widget: "Clock", span: { cols: 2, rows: 1 } 
 
 describe("a tweak note", () => {
   it("says the diff in words, that it is the result wanted and not CSS to paste, and keeps the changes and pictures", () => {
-    const note = tweakNote(undefined, [change(), change({ part: "unit", property: "hidden", from: "shown", to: "hidden" })], { before: A, after: B }, "Pictures: the frame before, and with the tweak drawn.");
+    const note = tweakNote([change(), change({ part: "unit", property: "hidden", from: "shown", to: "hidden" })], { before: A, after: B }, "Pictures: the frame before, and with the tweak drawn.");
     expect(note.text).toContain("value: font-size 14 → 18 px; unit: hidden");
     expect(note.text).toContain("not CSS to paste");
     expect(note.text).toContain("widget's own tokens");
     expect(note).toMatchObject({ status: "open", tweak: { changes: [change(), change({ part: "unit", property: "hidden", from: "shown", to: "hidden" })], before: A, after: B } });
   });
 
-  it("goes after the note the span already has, keeps its `at`, and opens a fixed one again", () => {
-    const was = { text: "The value is small.", status: "fixed" as const, at: "Free 1920x550 · 360x228 px" };
-    const note = tweakNote(was, [change()], {}, "");
-    expect(note.text.startsWith("The value is small.\n\nTweak")).toBe(true);
-    expect(note).toMatchObject({ status: "open", at: was.at });
-    expect(note.tweak).toEqual({ changes: [change()] });
+  it("is a note of its own: on a span that holds notes it goes after them, which stay as they were", () => {
+    const was: NotesFile = { Clock: { "2x1": { text: "The value is small.", status: "fixed", at: "Free 1920x550 · 360x228 px" }, "2x1~2": "Also the unit." } };
+    const note = tweakNote([change()], {}, "");
+    expect(note.text.startsWith("Tweak")).toBe(true);
+    expect(note).toMatchObject({ text: expect.not.stringContaining("small"), status: "open", tweak: { changes: [change()] } });
+    const key = freeNoteKey(was.Clock, "2x1");
+    expect(key).toBe("2x1~3");
+    const file = applyNoteEdit(was, { module: "Clock", key, note });
+    expect(file.Clock).toEqual({ ...was.Clock, "2x1~3": { text: note.text, tweak: note.tweak } });
+    // each is a finding of its own on the 2x1 frame
+    expect(noteFindings(file, frames).map((f) => [f.frameKey, f.evidence, f.status])).toEqual([["Clock@2x1", "2x1", "fixed"], ["Clock@2x1", "2x1~2", "open"], ["Clock@2x1", "2x1~3", "open"]]);
   });
 
   it("is a note the file accepts, whole and under its limits", () => {
-    const many = Array.from({ length: 40 }, (_, i) => change({ part: `part-${i}` }));
-    const note = tweakNote({ text: "x".repeat(1900) }, many, { before: A }, "Picture.");
+    const many = Array.from({ length: 40 }, (_, i) => change({ part: `part-${i}-${"x".repeat(100)}` }));
+    const note = tweakNote(many, { before: A }, "Picture.");
     expect(note.text.length).toBeLessThanOrEqual(2000);
     expect(note.tweak?.changes).toHaveLength(24);
     expect(notesProblems({ Clock: { "2x1": note } })).toEqual([]);
   });
 
   it("is kept by an edit, a status change and the note's findings", () => {
-    const note = tweakNote(undefined, [change()], { before: A }, "");
+    const note = tweakNote([change()], { before: A }, "");
     const file = applyNoteEdit({}, { module: "Clock", key: "2x1", note });
     expect((file.Clock["2x1"] as { tweak?: unknown }).tweak).toEqual(note.tweak);
     const fixed = applyNoteEdit(file, { module: "Clock", key: "2x1", note: writtenNote("Done.", "fixed", file.Clock["2x1"]) });
@@ -73,12 +78,19 @@ describe("a tweak's pictures", () => {
     expect(pictures).toMatchObject({ before: A, after: A, said: "Pictures: the frame before, and with the tweak drawn." });
   });
 
-  it("takes only the before where the capture draws a second copy of the page (the dev server's), and says so", async () => {
-    const d = deps("playwright", async () => shot("playwright"));
+  it("takes both under the dev server's capture too: its copy of the page draws the frame's tweaks, so the after is taken before they go", async () => {
+    const order: string[] = [];
+    const d = deps("playwright", async () => (order.push("capture"), shot("playwright")));
+    const pictures = await tweakPictures("Clock@2x1", () => void order.push("release"), d);
+    expect(order).toEqual(["capture", "release", "capture"]);
+    expect(pictures).toMatchObject({ before: A, after: A, said: "Pictures: the frame before, and with the tweak drawn." });
+  });
+
+  it("keeps the before when the after could not be taken, and says so", async () => {
+    let n = 0;
+    const d = deps("playwright", async () => (n++ === 0 ? { ok: false, why: "the tweaked num is not drawn the same way here" } : shot("playwright")));
     const pictures = await tweakPictures("Clock@2x1", () => undefined, d);
-    expect(d.capture).toHaveBeenCalledTimes(1);
-    expect(pictures.after).toBeUndefined();
-    expect(pictures.said).toContain("cannot draw the tweak");
+    expect(pictures).toEqual({ before: A, said: "Picture: the frame before; the one with the tweak drawn could not be taken." });
   });
 
   it("keeps no picture where there is no capture path, and says why; the tweaks are still put back", async () => {

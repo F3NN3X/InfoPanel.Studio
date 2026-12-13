@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { setWindowCapture } from "@/qa/capture/host";
 import { withActivity } from "./activity";
 import { answerCommand, backoff, openChannel, probeChannel, type Activity, type ChannelEvent, type Command, type Proposal } from "./channel";
 import { dispatch, type RelayPage } from "./relay";
@@ -72,6 +73,8 @@ export function useClaudeChannel(page: () => RelayPage): ClaudeChannel {
     const run = commandQueue(() => pageNow.current());
     const on = (e: ChannelEvent) => {
       if (e.type === "hello") {
+        // a tab of the desktop app has its pictures taken in the app's Widget QA window
+        setWindowCapture(e.windowCapture === true);
         setProposals(e.proposals);
         setActivity(e.activity);
         setLastCall(e.lastCall);

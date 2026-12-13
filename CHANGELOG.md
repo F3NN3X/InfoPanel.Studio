@@ -8,6 +8,13 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ### Added
 
+- **Widget QA: several notes per size, and a dev server Claude can read.** For contributors. A size holds several notes
+  (**Another note…**), each with its own text, pictures, tweak and fix proposal; a tweak saved on a size with a note is a note of its
+  own, and a notes file with them is refused by older versions rather than losing notes. `npm run dev:server` starts the server for
+  `npm run dev` with the dev page's notes and pictures, so `qa_inbox`, `qa_resolve` and the page's Confirm see them.
+- **Widget QA: a recipe takes notes and accepted findings.** For contributors. A recipe's frames (`recipe:<name>`) can be noted and
+  their findings accepted, exported, imported and sent to Claude like a built-in widget's; before, Accept on one did nothing. A notes
+  file with a recipe's notes is refused by older versions rather than losing them.
 - **Widget QA: pick an element, mark up the frame, add pictures to a note.** For contributors. **Pick** (`p`) names the part under
   the pointer in any frame and the inspector shows its box, styles and, under `npm run dev`, its source file and line (a build never
   carries it). A note written with an element picked is anchored to it; a box and an arrow drawn on the frame are kept as fractions of
@@ -61,6 +68,18 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ### Fixed
 
+- **Every widget has a one-line form, or says why not.** Game Spotlight names the game at every one-row size; Menu Bar, Status Bar,
+  Timer (running too), Keys, Meter Bridge, OSD Strip, Custom Gauge and the forecast drop by priority in a one-row card; the rail's
+  Batteries slot and a tui title on a narrow card draw clean; summary cards drop a label with no room instead of cutting it. Stream
+  Deck keys, Custom Gauge rings and System Overview no longer draw text under 10 px, and Stream Control's short scene tiles no longer
+  cut their name.
+- **Widget QA's pictures and tweaks.** For contributors. A tweak note gets its picture with the tweak drawn under `npm run dev` too, and
+  in a browser tab of the desktop app, whose pictures (`qa_shot`, proofs, note pictures) are now taken in Widget QA's window brought to
+  the tab's view; pictures no longer show the frame's note pin. The Tweak colour's "The Look's own" puts the Look's colour back, and
+  Discard keeps an element's own `!important` styles. The list keeps its order and the shown widget while Check all runs; the picker
+  drops its outline off the frames, ignores clicks on menus and toasts over a frame, and its arrow keys pass over hidden parts.
+  Studio > Widget QA opens its window again instead of hanging on a blank one; a picked element's source is the widget's own line,
+  not the shared piece that drew it; and a frame with no picture says why.
 - **Now Playing keeps asking Windows for its media controls.** When Windows didn't answer at startup, Now Playing stayed
   empty until the app restarted. It now asks again every 5 to 60 seconds and picks up as soon as Windows answers.
 - **Widgets draw on one line in a one-row card.** On a short-row panel (such as 1920×550 with 12 rows), values, labels

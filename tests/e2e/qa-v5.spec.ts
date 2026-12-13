@@ -56,6 +56,7 @@ test("Tweak: the colour choices are the Look's tokens as the element reads them,
   }, FRAME);
   expect(read.length).toBeGreaterThan(0);
   expect(offered).toEqual(read);
+  const drawnBefore = await page.evaluate((box) => document.querySelector<HTMLElement>(`[data-qa2-box="${box}"] [data-part="num"]`)!.style.color, FRAME);
   await select.selectOption("primary");
   const [drawn, token] = await page.evaluate((box) => {
     const el = document.querySelector(`[data-qa2-box="${box}"] [data-part="num"]`)!;
@@ -69,6 +70,13 @@ test("Tweak: the colour choices are the Look's tokens as the element reads them,
   await expect(page.locator("[data-qa2-tweak-diff]")).toContainText("num: color");
   await expect(page.locator("[data-qa2-tweak-diff]")).toContainText("Accent");
   await expect(select).toHaveValue("primary");
+  // "The Look's own" takes the tweak off: the element's own colour again (its inline one, as the widget drew it), out of the diff,
+  // nothing to save
+  await select.selectOption("");
+  await expect(page.locator("[data-qa2-tweak-diff]")).toHaveText("No changes yet.");
+  await expect(page.locator("[data-qa2-tweak]")).toHaveCount(0);
+  await expect(page.locator("[data-qa2-tweak-save]")).toBeDisabled();
+  expect(await page.evaluate((box) => document.querySelector<HTMLElement>(`[data-qa2-box="${box}"] [data-part="num"]`)!.style.color, FRAME)).toBe(drawnBefore);
 });
 
 test("a real page (no design scene) reaches Tweak through Pick, and the picked element's colour is told by the Look's token", async ({ page, qa }) => {
@@ -101,6 +109,31 @@ test("a tweak is not read by the checks: the frame's findings are the same with 
   expect(await ids(page)).toEqual(untweaked);
 });
 
+test("another copy of the page draws a frame's tweaks as this page has them (the dev capture's and the QA window's copy), or says why not", async ({ page, qa, context }) => {
+  await open(page, qa);
+  await pickNum(page);
+  await page.locator('[data-qa2-tweak-input="font-size"]').fill("31");
+  await expect(page.locator("[data-qa2-tweak]")).not.toHaveCount(0);
+  // the overlay as captureFrame sends it (src/qa/capture/overlay.ts overlayOf): each tweaked element's child path, part and style
+  const overlay = await page.evaluate((key) => {
+    const box = document.querySelector(`[data-qa2-box="${key}"]`)!;
+    return [...box.querySelectorAll("[data-qa2-tweak]")].map((el) => {
+      const path: number[] = [];
+      for (let at = el; at !== box; at = at.parentElement!) path.unshift([...at.parentElement!.children].indexOf(at));
+      return { path, part: el.getAttribute("data-part") ?? el.tagName.toLowerCase(), style: el.getAttribute("style") ?? "" };
+    });
+  }, FRAME);
+  expect(overlay).toHaveLength(1);
+  const copy = await context.newPage();
+  await open(copy, qa);
+  const size = () => copy.evaluate((key) => getComputedStyle(document.querySelector(`[data-qa2-box="${key}"] [data-part="num"]`)!).fontSize, FRAME);
+  expect(await size()).not.toBe("31px");
+  expect(await copy.evaluate(([key, o]) => window.__qa2!.tweak(key, o), [FRAME, overlay] as [string, typeof overlay])).toBeUndefined();
+  expect(await size()).toBe("31px");
+  expect(await copy.evaluate(([key, o]) => window.__qa2!.tweak(key, o), [FRAME, [{ ...overlay[0], part: "unit" }]] as [string, typeof overlay])).toBe("the tweaked unit is not drawn the same way here");
+  expect(await copy.evaluate((o) => window.__qa2!.tweak("Nope@1x1", o), overlay)).toBe("Nope@1x1 is not drawn on the page now");
+});
+
 test("Save as a note: the note carries the diff and the tweak, says it is the result wanted, drops the tweaks, and Send to Claude carries it to qa_inbox", async ({ page, qa }) => {
   await open(page, qa);
   await expect(page.locator("[data-qa2-relay]")).toHaveAttribute("data-qa2-relay", "open");
@@ -127,6 +160,45 @@ test("Save as a note: the note carries the diff and the tweak, says it is the re
   const read = await mcp(qa, "qa_inbox");
   expect(read.content[0].text).toContain("num: font-size");
   expect(read.content[0].text).toContain("not CSS to paste");
+});
+
+test("a size holds several notes: a second tweak, and Another note on a size with notes, each write a note of its own that Claude reads on its own", async ({ page, qa }) => {
+  await open(page, qa);
+  await pickNum(page);
+  await page.locator('[data-qa2-tweak-input="font-size"]').fill("31");
+  await page.locator("[data-qa2-tweak-save]").click();
+  await expect(page.locator("[data-qa2-notice]")).toContainText("Saved as a note");
+  await pickNum(page);
+  await page.locator('[data-qa2-tweak-input="gap"]').fill("9");
+  await page.locator("[data-qa2-tweak-save]").click();
+  await expect(page.locator("[data-qa2-notice]")).toContainText("Saved as a note, with the diff: num: gap");
+  // Another note on the frame: a third note, beside the others (n still opens the frame's first)
+  await page.locator('[data-qa2-add-note="another"]').click();
+  const box = page.getByRole("textbox", { name: /^Note on / });
+  await expect(box).toHaveValue("");
+  await box.fill("And the unit is cut.");
+  await page.keyboard.press("Control+Enter");
+  await expect(page.locator("[data-qa2-notice]")).toHaveText("Saved.");
+  type Kept = { text: string; tweak?: { changes: { part: string; property: string }[] } };
+  const file = JSON.parse(fs.readFileSync(path.join(qa.dataDir, "qa-notes.json"), "utf8")) as Record<string, Record<string, Kept | string>>;
+  const notes = file.CodingAgents;
+  expect(Object.keys(notes).filter((k) => k.startsWith("2x4"))).toEqual(["2x4", "2x4~2", "2x4~3"]);
+  expect((notes["2x4"] as Kept).tweak!.changes.map((c) => c.property)).toEqual(["font-size"]);
+  expect((notes["2x4~2"] as Kept).tweak!.changes.map((c) => c.property)).toEqual(["gap"]);
+  expect((notes["2x4"] as Kept).text).not.toContain("gap");
+  expect(notes["2x4~3"]).toBe("And the unit is cut.");
+  // three cards on the frame, each with its own actions
+  await expect(page.locator("[data-qa2-finding]", { hasText: "And the unit is cut." })).toHaveCount(1);
+  await expect(page.locator("[data-qa2-finding]", { hasText: "Tweak, the result I want" })).toHaveCount(2);
+  // Send to Claude names both tweak notes, and qa_inbox lists each on its own
+  await page.keyboard.press("Shift+C");
+  const send = page.locator('[aria-label="Send to Claude"]');
+  await send.getByRole("textbox", { name: "Message to Claude" }).fill("Two tweaks.");
+  await send.locator("[data-qa2-send-go]").click();
+  await expect(send.locator("[data-qa2-send-said]")).toHaveText("Sent · Claude reads it with qa_inbox");
+  const read = await mcp(qa, "qa_inbox");
+  expect(read.content[0].text).toContain("- CodingAgents 2x4: ");
+  expect(read.content[0].text).toContain("- CodingAgents 2x4~2: ");
 });
 
 test("a note with no tweak loads and exports as it was", async ({ page, qa }) => {

@@ -10,7 +10,7 @@ export const meta: WidgetMeta = {
   sensorless: true,
   defaultSize: [3, 4],
   minSize: [2, 2],
-  oneLine: false,
+  oneLine: false, // a day's timeline needs height to show its hours
   blurb: "Calendar events on a time rail with weather",
   tags: "calendar agenda schedule events timeline weather rain today tomorrow",
   description: "Today's events on a time rail with a now line, over a band for the temperature and rain. It reads the calendar links set under Settings › Connections and the Yr weather plugin.",

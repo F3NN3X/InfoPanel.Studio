@@ -146,19 +146,40 @@ export default function GameSpotlight(p: GameSpotlightProps) {
         const lay = fitLayout(p.layout ?? "hero", w, h, shape);
         const big = h > 260 ? "text-5xl" : h > 180 ? "text-4xl" : "text-2xl";
         const low = lowStrip(outerH);
+        // one short grid row (a 1x1 to 4x1 on a 1920x550 panel): the game's name, which never drops (it truncates), then what fits of the session's
+        // fps and time, by priority (the name is plain text, not the `Logo` image: at this height a logo is unreadable)
+        if (low && (lay === "mini" || lay === "ticker")) {
+          const session = sessOf("current-session-time");
+          const name = game || "Not playing";
+          return (
+            <div className="relative flex h-full min-w-0 items-center gap-3 overflow-hidden px-2" style={ON_ART}>
+              <KenBurns src={banner} on={motion} className="opacity-60" />
+              <div data-theme-ok="scrim over the art" className="absolute inset-0 bg-black/55" />
+              {lay === "ticker" && <Img src={icon} icon="stadia_controller" className="relative aspect-square h-[70%] shrink-0 rounded-lg ring-1 ring-w-border" />}
+              <PriorityRow
+                className="relative min-w-0 flex-1"
+                gap={8}
+                items={[
+                  { key: "game", label: name, priority: 3, alert: true, node: <span className="text-sm font-semibold">{name}</span> },
+                  ...(fps > 0 ? [{ key: "fps", label: `${fmt(fps)} fps`, priority: 2, node: <span className="text-micro tabular-nums">{fmt(fps)} fps</span> }] : []),
+                  ...(session ? [{ key: "session", label: `${session} session`, priority: 1, node: <span className="text-micro tabular-nums">{session}</span> }] : []),
+                ]}
+              />
+            </div>
+          );
+        }
         if (lay === "ticker")
           return (
             <div className="relative flex h-full items-center gap-4 overflow-hidden px-4" style={ON_ART}>
               <KenBurns src={banner} on={motion} className="opacity-45" />
               <div data-theme-ok="scrim over the art" className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/60 to-black/20" />
               <Img src={icon} icon="stadia_controller" className="relative aspect-square h-[58%] shrink-0 rounded-xl ring-1 ring-w-border" />
-              {/* one short grid row: the status beside the logo, not over it */}
-              <div className={`relative flex min-w-0 flex-1 ${low ? "items-center gap-3" : "flex-col gap-1"}`}>
-                <span className={`flex ${low ? "shrink-0 " : ""}items-center gap-1.5 text-micro font-medium uppercase tracking-[0.12em] text-[color:var(--w-muted)]`}>
+              <div className="relative flex min-w-0 flex-1 flex-col gap-1">
+                <span className="flex items-center gap-1.5 text-micro font-medium uppercase tracking-[0.12em] text-[color:var(--w-muted)]">
                   <Dot ok />
                   {statusText}
                 </span>
-                <Logo src={logo} name={game} size={low ? "text-base" : "text-xl"} className={low ? "max-h-7 min-w-0 max-w-full truncate" : "max-h-9 max-w-full"} />
+                <Logo src={logo} name={game} size="text-xl" className="max-h-9 max-w-full" />
               </div>
               <PriorityRow
                 className="relative justify-end"
@@ -248,39 +269,16 @@ export default function GameSpotlight(p: GameSpotlightProps) {
             </div>
           );
         }
-        // one short grid row (a 1x1 or 2x1 on a 1920x550 panel): the game's name, which never drops (it truncates), then the session's fps and time where they fit
-        // (the name is plain text, not the `Logo` image: at this height a logo is unreadable)
-        if (lay === "mini" && low) {
-          const session = sessOf("current-session-time");
-          const name = game || "Not playing";
-          return (
-            <div className="relative flex h-full min-w-0 items-center overflow-hidden px-2" style={ON_ART}>
-              <KenBurns src={banner} on={motion} className="opacity-60" />
-              <div data-theme-ok="scrim over the art" className="absolute inset-0 bg-black/55" />
-              <PriorityRow
-                className="relative min-w-0 flex-1"
-                gap={8}
-                items={[
-                  { key: "game", label: name, priority: 3, alert: true, node: <span className="text-sm font-semibold">{name}</span> },
-                  ...(fps > 0 ? [{ key: "fps", label: `${fmt(fps)} fps`, priority: 2, node: <span className="text-micro tabular-nums">{fmt(fps)} fps</span> }] : []),
-                  ...(session ? [{ key: "session", label: `${session} session`, priority: 1, node: <span className="text-micro tabular-nums">{session}</span> }] : []),
-                ]}
-              />
-            </div>
-          );
-        }
         if (lay === "mini")
           return (
             <div className="relative flex h-full min-w-0 flex-col items-center justify-center gap-1.5 overflow-hidden p-2 text-center" style={ON_ART}>
               <KenBurns src={banner} on={motion} className="opacity-60" />
               <div data-theme-ok="scrim over the art" className="absolute inset-0 bg-black/55" />
               <Logo src={logo} name={game} size="text-sm" className="relative mx-auto max-h-[55%] max-w-full !object-center text-center" />
-              {!low && (
-                <span className="relative flex max-w-full items-center gap-1.5 text-micro text-[color:var(--w-fg)]">
-                  <Dot ok />
-                  <span className="truncate tabular-nums">{sessOf("current-session-time")}</span>
-                </span>
-              )}
+              <span className="relative flex max-w-full items-center gap-1.5 text-micro text-[color:var(--w-fg)]">
+                <Dot ok />
+                <span className="truncate tabular-nums">{sessOf("current-session-time")}</span>
+              </span>
             </div>
           );
         if (lay === "logo")

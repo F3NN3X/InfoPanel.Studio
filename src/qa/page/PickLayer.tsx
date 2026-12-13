@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { firstPart, keysAreTheirs, partName, stepPart, targetAt } from "./pick";
 
@@ -36,13 +36,17 @@ export function PickLayer({ active, picked, hidden, startBox, onPick, onExit }: 
   const [, tick] = useState(0);
   const latest = useRef({ cursor, onPick, onExit, startBox });
   const shown = useRef<HTMLElement[]>([]);
-  latest.current = { cursor, onPick, onExit, startBox };
+  // the window's handlers read the latest props and cursor, set once each render is committed
+  useLayoutEffect(() => {
+    latest.current = { cursor, onPick, onExit, startBox };
+  });
 
   useEffect(() => {
     if (!active) return void setCursor(null);
     const move = (e: PointerEvent) => {
       const t = targetAt(e.clientX, e.clientY);
-      setCursor((now) => (t ? (now?.el === t.el ? now : t) : now));
+      // off every frame: no cursor, so the label goes and Enter picks nothing stale
+      setCursor((now) => (t ? (now?.el === t.el ? now : t) : null));
     };
     // the click picks and goes no further: it must not also select the frame under it or press a control
     const click = (e: MouseEvent) => {

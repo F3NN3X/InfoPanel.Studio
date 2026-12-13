@@ -6,8 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import BottleneckLens from "@/widgets/bottleneck-lens/BottleneckLens";
 import Clock from "@/widgets/clock/Clock";
 import GameSpotlight from "@/widgets/game-spotlight/GameSpotlight";
+import { CompactView } from "@/widgets/core/views";
 import KpiTiles from "@/widgets/kpi-tiles/KpiTiles";
 import Vitals from "@/widgets/kpi-tiles/Vitals";
+import Timer from "@/widgets/timer/Timer";
+import { timer } from "@/lib/timer";
 import RadialClockStack from "@/widgets/radial-clock-stack/RadialClockStack";
 import { fixtureSensors } from "@/widgets/__fixtures__";
 import { toFlat } from "@/widgets/shared/data-adapter";
@@ -102,13 +105,21 @@ describe("RadialClockStack", () => {
 });
 
 describe("GameSpotlight's ticker", () => {
+  // a card of 80 px is past the one-row strip (56 px), where the ticker draws its status, logo and pills
+  const tall = [800, 80] as const;
+
   it("drops the achievements ring before the session time (the row takes 0.4 of its parent)", () => {
     const playing = { ...data, "plugins.InfoPanel.SteamAPI.SteamAPI-Session.current-session-time": "1:23:45" };
-    expect(kept(strip(<GameSpotlight data={playing} layout="ticker" />, 300))).toEqual(["1:23:45", "78"]);
+    expect(kept(strip(<GameSpotlight data={playing} layout="ticker" />, 300, tall))).toEqual(["1:23:45", "78"]);
     cleanup();
-    const tight = strip(<GameSpotlight data={playing} layout="ticker" />, 200);
+    const tight = strip(<GameSpotlight data={playing} layout="ticker" />, 200, tall);
     expect(kept(tight)).toEqual(["1:23:45"]);
     expect(dropped(tight)).toEqual(["78"]);
+  });
+
+  it("names the game in a one-row strip, where the ticker has no room for a logo", () => {
+    const playing = { ...data, "plugins.InfoPanel.SteamAPI.SteamAPI-Session.current-game": "ARC Raiders", "plugins.InfoPanel.SteamAPI.SteamAPI-Session.current-session-time": "1:23:45" };
+    expect(kept(strip(<GameSpotlight data={playing} layout="ticker" />, 400))[0]).toBe("ARC Raiders");
   });
 });
 
@@ -153,5 +164,36 @@ describe("BottleneckLens' stat row", () => {
     const c = strip(<BottleneckLens data={gpu(true)} names={names} />, 100, roomy);
     expect(kept(c)).toEqual(["Thermal throttle"]);
     expect(dropped(c)).toEqual(["144 fps", "70 °C GPU"]);
+  });
+});
+
+describe("the summary view's one-row strip", () => {
+  const view = <CompactView c={{ label: "Disk I/O", value: 24, unit: "%", kind: "bar", pct: 24 }} shape="strip" w={156} h={42} />;
+
+  it("keeps the figure and drops a label that has no room beside it, where it would be cut to a stub", () => {
+    const c = strip(view, 60, [156, 42]);
+    expect(kept(c)).toEqual([expect.stringContaining("24")]);
+    expect(dropped(c)).toEqual([expect.stringContaining("Disk I/O")]);
+  });
+
+  it("keeps the label where there is room", () => {
+    expect(dropped(strip(view, 400, [156, 42]))).toEqual([]);
+  });
+});
+
+describe("a running Timer's one-row strip", () => {
+  it("keeps the clock first, then Pause and Stop, and drops the caption before them", () => {
+    timer.dispatch({ type: "start", minutes: 5, label: "Tea" });
+    try {
+      const c = strip(<Timer data={data} />, 2000);
+      expect(kept(c)[0]).toMatch(/^\d+:\d\d$/);
+      expect(c.querySelector('[aria-label="Pause"]')).not.toBeNull();
+      cleanup();
+      const tight = strip(<Timer data={data} />, 0);
+      expect(kept(tight)).toEqual([expect.stringMatching(/^\d+:\d\d$/)]);
+      expect(dropped(tight).length).toBe(3);
+    } finally {
+      timer.dispatch({ type: "stop" });
+    }
   });
 });

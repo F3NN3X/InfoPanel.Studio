@@ -153,7 +153,7 @@ export default function MeterBridge(p: MeterBridgeProps) {
           const narrow = w < 150,
             details = showDetails && !narrow;
           const segs = p.segments ?? Math.max(narrow ? 6 : 12, Math.floor(w / 14));
-          // one short grid row (a 42 px row) sets the name and the volume on one line
+          // one short grid row (a 42 px row) sets the name and the volume on one line; a 1x1 has the room for the name alone
           const short = lowStrip(outerH);
           return (
             <ul data-part="list" className="flex h-full flex-col justify-center gap-2 overflow-hidden">
@@ -164,7 +164,7 @@ export default function MeterBridge(p: MeterBridgeProps) {
                       {showName && <span className="truncate">{c.name}</span>}
                       {mute(c)}
                     </span>
-                    {p.showVolume !== false && Number.isFinite(c.vol) && <span className={`${short ? "shrink-0 " : ""}text-micro tabular-nums text-[color:var(--w-faint)]`}>{fmt(c.vol)}%</span>}
+                    {p.showVolume !== false && !(short && narrow) && Number.isFinite(c.vol) && <span className={`${short ? "shrink-0 " : ""}text-micro tabular-nums text-[color:var(--w-faint)]`}>{fmt(c.vol)}%</span>}
                   </div>
                   <div className="flex h-5.5 flex-col gap-0.75">
                     {ladder(c.l, c.lh, segs, true)}

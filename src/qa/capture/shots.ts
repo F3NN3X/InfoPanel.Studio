@@ -36,7 +36,7 @@ export function captureBudget(until: number | undefined, now: () => number = Dat
 
 /** The frames shot when none are asked for. */
 export const SHOT_DEFAULT = 4;
-/** The most base64 one result carries: the relay takes 1 MB (ips-server qa_channel.rs `RESULT_MAX_BYTES`). */
+/** The most base64 one result carries, well under what the relay takes (ips-server qa_channel.rs `RESULT_MAX_BYTES`). */
 export const SHOTS_MAX_BYTES = 900 * 1024;
 
 /** The frames to shoot: those asked for (`frames`, as drawn), else the flagged ones shown, else the first shown; at most `SHOT_DEFAULT` unasked. */

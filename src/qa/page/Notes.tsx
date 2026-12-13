@@ -168,6 +168,8 @@ export function NoteComposer({ target, initial, readOnly, onSave, onCancel, box,
 interface NoteBarProps {
   /** The selected frame's note target; unset: none selected. */
   frame?: NoteTarget;
+  /** Another note on that frame, beside the one it holds; unset: it holds none. */
+  another?: NoteTarget;
   /** The widget's; unset: no one widget (a screen with nothing selected). */
   widget?: NoteTarget;
   /** The store is loading: nothing to add to yet. */
@@ -175,14 +177,19 @@ interface NoteBarProps {
   onNote: (target: NoteTarget) => void;
 }
 
-/** Add a note: on the selected frame, or on the widget (`n` takes the first there is). */
-export function NoteBar({ frame, widget, disabled, onNote }: NoteBarProps) {
+/** Add a note: on the selected frame (another beside the one it holds), or on the widget (`n` takes the first there is). */
+export function NoteBar({ frame, another, widget, disabled, onNote }: NoteBarProps) {
   if (!frame && !widget) return null;
   return (
     <div className="flex flex-wrap gap-1.5">
       {frame && (
         <button type="button" data-qa2-add-note="frame" disabled={disabled} className={ACTION} title="A note on this frame, filed under its span (n)" onClick={() => onNote(frame)}>
           {`Note on ${frame.label}…`}
+        </button>
+      )}
+      {another && (
+        <button type="button" data-qa2-add-note="another" disabled={disabled} className={ACTION} title="Another note on this frame, beside the one it holds" onClick={() => onNote(another)}>
+          Another note…
         </button>
       )}
       {widget && (

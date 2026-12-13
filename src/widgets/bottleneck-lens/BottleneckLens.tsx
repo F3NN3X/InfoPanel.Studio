@@ -62,6 +62,7 @@ export default function BottleneckLens(p: BottleneckLensProps) {
   return (
     <Widget
       {...shell(p)}
+      namesItself
       title={p.title ?? "Bottleneck"}
       icon="speed"
       compact={(box) => (box.shape === "tile" || box.shape === "column" ? { label: "Bottleneck", value: label, sub: reason, t: t === "muted" ? undefined : t, kind: "text", idle: idle ? "No game running" : undefined } : undefined)}

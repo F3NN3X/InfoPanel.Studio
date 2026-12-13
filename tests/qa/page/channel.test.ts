@@ -52,7 +52,7 @@ describe("the Claude channel", () => {
     await answerCommand("a", { ok: true, result: { n: 1 } }, post);
     expect(post).toHaveBeenLastCalledWith("a", { ok: true, result: { n: 1 } });
     await answerCommand("b", { ok: true, result: "x".repeat(RESULT_MAX_BYTES) }, post);
-    expect(post).toHaveBeenLastCalledWith("b", { ok: false, error: expect.stringMatching(/^the page's result is too large \(\d+ bytes, over 1048576\)/) });
+    expect(post).toHaveBeenLastCalledWith("b", { ok: false, error: expect.stringMatching(new RegExp(`^the page's result is too large \\(\\d+ bytes, over ${RESULT_MAX_BYTES}\\)`)) });
     const loop: Record<string, unknown> = {};
     loop.self = loop;
     await answerCommand("c", { ok: true, result: loop }, post);

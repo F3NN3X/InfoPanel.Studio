@@ -3,17 +3,18 @@ import { flushSync } from "react-dom";
 import { INSERT_CATEGORIES } from "@/components/studio/insert-panel";
 import { openQa } from "@/lib/desktop";
 import { DEFAULT_DEPS } from "@/lib/preview-data";
-import { isQaWindow } from "@/qa/capture/host";
+import { isQaWindow, windowCapture } from "@/qa/capture/host";
 import { modules } from "@/modules";
 import { filterModules, groupByCategory, SURFACES_MODULE } from "@/qa/data/catalog";
-import { captureFrame } from "@/qa/capture";
-import { exportImages, importImages, putFitted } from "@/qa/capture/images";
+import { captureFrame, type Capture } from "@/qa/capture";
+import { exportImages, fitImage, importImages, putFitted } from "@/qa/capture/images";
+import { applyOverlay } from "@/qa/capture/overlay";
 import { installDemoStreams } from "@/qa/data/demo-streams";
 import { WIDGET_FILES } from "@/qa/data/files.generated";
 import { editJson, loadNotes, notesStore, writeNote, type NotesWrite } from "@/qa/data/notes-store";
 import { namedUserModules, USER_CATEGORIES, useUserWidgets } from "@/qa/data/packages";
 import { sensorsOf } from "@/qa/data/sensors";
-import { cellPx, DEFAULT_PANEL, formatPanel, importEdits, lookFindings, noteAt, noteStatus, noteText, parseQaUrl, plainFinding, planFree, readLooks, planScreen, planSizesBy, planSurfaces, SCREEN_LAYOUTS, SURFACES_ID, summarize, type Finding, type Frame, type Mounted, type NotesFile, type Plan, type QaUrl, withAccepted, writtenNote, acceptEdit, reopenEdit } from "@/qa/engine";
+import { cellPx, DEFAULT_PANEL, formatPanel, freeNoteKey, importEdits, lookFindings, noteAt, noteStatus, noteText, parseQaUrl, plainFinding, planFree, readLooks, planScreen, planSizesBy, planSurfaces, SCREEN_LAYOUTS, SURFACES_ID, summarize, type Finding, type Frame, type Mounted, type NotesFile, type Plan, type QaUrl, withAccepted, writtenNote, acceptEdit, reopenEdit } from "@/qa/engine";
 import { exportFile, noteExtras, noteImageNames, notesJson, notesProblems, splitExport } from "@/qa/engine/notes-file";
 import { adoptionOptions } from "@/qa/look/adoption";
 import { QaScreen, qaLookIds, registerQaPacks, useQaTheme, wornBackground } from "@/qa/look/theme";
@@ -23,10 +24,9 @@ import { claudeAllText, claudeText, contextText, copyText, frameList, reproComma
 import { LiveStrip, PictureHint, SendToClaude } from "./ClaudeChannel";
 import { cardsOf } from "./cards";
 import { ContextBar } from "./ContextBar";
-import { DesignNotes } from "./DesignNotes";
+import { SCENE, useDesign, type SceneStart } from "./design/host";
 import type { FindingGroup } from "./design/fixtures";
-import { fx, loadFixtures } from "./design/loaded";
-import { sceneOf } from "./design/scene";
+import { loadFixtures } from "./design/loaded";
 import { byWidget, countsOf, listStatus, scopeFindings, scopeNotes, sortSections, type ListSort } from "./filters";
 import { Findings } from "./Findings";
 import { defaultFree, FreeCanvas } from "./FreeCanvas";
@@ -45,9 +45,9 @@ import { keyAction, ownsKeys, stepIn } from "./keys";
 import { findingFrame, frameLabels } from "./labels";
 import { useChromeScheme } from "./light";
 import { MountHost, type MountAsk } from "./MountHost";
-import { allNotes, frameTarget, noteRowPatch, resolveSel, seenOn, widgetTarget, type NoteRow, type NoteTarget } from "./note-targets";
+import { allNotes, anotherTarget, frameTarget, noteRowPatch, resolveSel, seenOn, widgetTarget, type NoteRow, type NoteTarget } from "./note-targets";
 import { NoteBar, NoteComposer, NotesMenu, type Held, type ToolControl } from "./Notes";
-import { checkScope, runInScope, type CheckAllRunIn, type CheckAllState, type RelayPage } from "./relay";
+import { checkScope, runInScope, type CaptureAsk, type CheckAllRunIn, type CheckAllState, type RelayPage } from "./relay";
 import { ScreenCanvas } from "./ScreenCanvas";
 import { SizesCanvas, type SizesHeaderState } from "./SizesCanvas";
 import { Stage } from "./Stage";
@@ -55,10 +55,11 @@ import { SurfacesCanvas } from "./SurfacesCanvas";
 import { createReadyGate, storeKey } from "./store";
 import type { StageView } from "./tone";
 import { subjectOf, framesFor, sizeRuleOf } from "./subject";
+import { useListCounts } from "./list-order";
 import { BUILD, usePageChecks } from "./use-checks";
 import { adoptionOf, frameBox, framesOf, isDrawn, roundTripOf, viewsOf } from "./tools";
 import { useClaudeChannel } from "./use-claude";
-import { applyPatch, hrefOf, navigationOf, parseLevers } from "./url-state";
+import { applyPatch, hrefOf, leverQuery, navigationOf, parseLevers } from "./url-state";
 import { useUserScreens } from "./user-screens";
 import { WidgetList } from "./WidgetList";
 
@@ -69,9 +70,6 @@ import { WidgetList } from "./WidgetList";
 
 const START = parseQaUrl(window.location.search);
 const LEVERS = parseLevers(window.location.search);
-// Gate 1's design states (`design=<scene>`, `design/scene.ts`): the target states of the redesign, on fixtures; none without it
-const SCENE = sceneOf(window.location.search);
-const SPANS_GIVEN = new URLSearchParams(window.location.search).has("spans");
 // fixture data answers the streaming widgets' event streams itself, before anything mounts; changing the data loads the page again
 if (START.data !== "live") installDemoStreams(START.data === "stress");
 void registerQaPacks([START.look]);
@@ -169,16 +167,14 @@ function QaPageBody() {
   const composingNow = useRef(composing);
   composingNow.current = composing;
   const [notice, setNotice] = useState("");
-  // the list's order, and (design) what the new states hold: accepted findings, Sizes' rule and zoom, the picker, the tweaks, a note's box
+  // the list's order, the picker, the tweaks, a note's box; the design states (`design=`) are the host's (`design/host.tsx`)
   const [sort, setSort] = useState<ListSort>("category");
-  const design = !!SCENE;
-  const F = design ? fx() : undefined;
-  const [acceptedBy, setAcceptedBy] = useState<Readonly<Record<string, { reason: string }>>>(() => Object.fromEntries((F?.FIXTURE_GROUPS ?? []).filter((g) => g.accepted).map((g) => [g.id, g.accepted!])));
-  const [fit, setFit] = useState(true);
-  const [picking, setPicking] = useState(SCENE === "picker");
+  const sceneStart = useRef<() => SceneStart>(undefined);
+  const design = useDesign(() => sceneStart.current!());
+  const [picking, setPicking] = useState(design.picking);
   const [picked, setPicked] = useState<Picked | null>(null);
   // what is drawn on the frame a note is written from (4.2), the tool a drag draws with, and the moment a capture is taken (the marks come off)
-  const [draft, setDraft] = useState<MarkupDraft | undefined>(SCENE === "box" ? { frameKey: F!.FIXTURE_NOTE_BOX.frameKey, box: F!.FIXTURE_NOTE_BOX } : undefined);
+  const [draft, setDraft] = useState<MarkupDraft | undefined>(design.draft);
   const [tool, setTool] = useState<MarkupTool>();
   const [capturing, setCapturing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -197,8 +193,10 @@ function QaPageBody() {
   // the frames under the minimum as the plan stands now: a result cached before the plan changed does not count in a widget's dot
   const belowKeys = useMemo(() => new Map(catalog.map((m) => [m.id, new Set(panel ? framesFor(m, panel, sizeRuleOf(url, screens, m.id)).filter((f) => f.below).map((f) => f.key) : [])])), [catalog, panel, url.spans, url.classic, screens]);
   // what a row counts: the page's checks and notes (design: the fixture's for the widgets it names)
-  const countsFor = (id: string) => (F && F.FIXTURE_COUNTS[id]) || countsOf(perWidget.get(id), notesFile[id], belowKeys.get(id));
-  const sections = useMemo(() => sortSections(grouped, sort, countsFor), [grouped, sort, perWidget, notesFile]);
+  const countsFor = (id: string) => design.counts(id) || countsOf(perWidget.get(id), notesFile[id], belowKeys.get(id));
+  // while Check all runs the list keeps its order, and with it the default subject; sorted again when the job ends
+  const sortCounts = useListCounts(!!checks.job, catalog.map((m) => m.id), countsFor);
+  const sections = useMemo(() => sortSections(grouped, sort, sortCounts), [grouped, sort, sortCounts === countsFor ? perWidget : sortCounts, notesFile]);
   const listed = sections.flatMap((s) => s.mods);
   const mod = subjectOf(url.canvas, url.w, catalog, listed);
   // the list's dots for what the cache already holds in this scope
@@ -222,7 +220,8 @@ function QaPageBody() {
   }, [screenKey]);
   const free = url.free ?? (mod && panel && url.canvas !== "surfaces" ? defaultFree(mod, panel) : undefined);
   // design: Sizes follow the panel's cell shape on the design widget's fixture list, with the real list one toggle away (Classic sizes)
-  const sizeRule = { ...sizeRuleOf(url, screens, mod?.id ?? ""), ...(F && !url.classic && !SPANS_GIVEN ? { spans: F.FIXTURE_PANEL_SPANS } : {}) };
+  const designSpans = design.spans(url);
+  const sizeRule = { ...sizeRuleOf(url, screens, mod?.id ?? ""), ...(designSpans ? { spans: designSpans } : {}) };
   const plan: Plan | undefined = !panel ? undefined : url.canvas === "screen" ? (built?.key === screenKey ? built.plan : undefined) : url.canvas === "free" ? { frames: mod && free ? [planFree(mod, panel, free)] : [] } : url.canvas === "surfaces" ? { frames: planSurfaces(panel) } : { frames: mod ? planSizesBy(mod, panel, sizeRule) : [] };
   const frames = plan?.frames ?? [];
   const watch = useWatch({ frames, store: checks.store, revisions: hot, revise: (widgets, rev) => setHot((h) => new Map([...h, ...widgets.map((w): [string, string] => [w, rev])])) });
@@ -317,7 +316,7 @@ function QaPageBody() {
     const was = noteIn(notesStore.get(), c.target.widget, c.target.key);
     return here ? anchorOf(here.el, here.box) : was ? noteExtras(was).anchor : undefined;
   };
-  // a picture of a frame is taken with the page's own marks (the markup layer, the pick outline) off it, drawn first
+  // a picture of a frame is taken with the page's own marks (the frames' pins, outlines and labels, the markup layer, the pick outline) off it, drawn first
   const whileCapturing = async <T,>(take: () => Promise<T>): Promise<T> => {
     flushSync(() => setCapturing(true));
     try {
@@ -360,7 +359,8 @@ function QaPageBody() {
     setPicked(null);
     const seen = seenOn(frame, plan, layoutName);
     const diff = tweakDiff(changes);
-    const ok = await commit((file) => ({ module: target.widget, key: target.key, note: tweakNote(noteIn(file, target.widget, target.key), changes, pictures, pictures.said, seen) }), `Saved as a note, with the diff: ${diff}. ${pictures.said}`);
+    // a note of its own: after the ones the frame holds, as the file is when the write goes
+    const ok = await commit((file) => ({ module: target.widget, key: freeNoteKey(Object.hasOwn(file, target.widget) ? file[target.widget] : undefined, target.key), note: tweakNote(changes, pictures, pictures.said, seen) }), `Saved as a note, with the diff: ${diff}. ${pictures.said}`);
     if (!ok) setNotice((n) => `${n} The tweak was put back.`);
   };
   // the markup of the note being written starts from the note's own; none being written: nothing is drawn
@@ -386,6 +386,8 @@ function QaPageBody() {
     frame: selectedFrame && !selectedFrame.placeholder ? frameTarget(selectedFrame, labels.get(selectedFrame.key) ?? selectedFrame.key) : undefined,
     widget: url.canvas === "screen" ? selectedFrame && widgetTarget(selectedFrame.widget, selectedFrame) : mod && widgetTarget(mod.id, selectedFrame),
   };
+  // a frame that holds a note takes another beside it (`2x1~2`); `n` and "Note on …" write or edit its first
+  const another = targets.frame && anotherTarget(targets.frame, notesFile[targets.frame.widget]);
   const noteKey = () => {
     const target = targets.frame ?? targets.widget;
     if (target && notesStore.kind() !== "loading") setComposing({ target });
@@ -468,6 +470,11 @@ function QaPageBody() {
         return progress;
       },
       adoption: (only) => adoptionOf(now.current.frames, now.current.adoption, now.current.url.look, only),
+      tweak: (frameKey, overlay) => {
+        const box = frameBox(frameKey);
+        const drawn = box ? applyOverlay(box, overlay) : { problem: `${frameKey} is not drawn on the page now` };
+        return "problem" in drawn ? drawn.problem : undefined;
+      },
       roundTrip: (look, variant = "") => roundTripOf({ look: now.current.url.look, variant: now.current.url.variant }, { look, variant }, (l, v) => flushSync(() => now.current.set({ look: l, variant: v }))),
     };
     return () => {
@@ -476,30 +483,7 @@ function QaPageBody() {
     };
   }, []);
 
-  // the design scenes that start with something done: a note being marked up, an element picked with two tweaks applied
-  useEffect(() => {
-    if (SCENE !== "box" && SCENE !== "tweak") return;
-    const timer = setInterval(() => {
-      const n = now.current;
-      if (SCENE === "box") {
-        if (!n.selected || notesStore.kind() === "loading") return;
-        clearInterval(timer);
-        n.noteKey();
-        setTool("box");
-        return;
-      }
-      const box = document.querySelector<HTMLElement>(`[data-qa2-box="${fx().DESIGN_WIDGET}@2x4"]`);
-      const num = box?.querySelector<HTMLElement>('[data-part="num"]');
-      const card = box?.querySelector<HTMLElement>('[data-part="card"]');
-      if (!box || !num || !card) return;
-      clearInterval(timer);
-      setPicked({ el: num, box });
-      const size = Math.round(parseFloat(getComputedStyle(num).fontSize));
-      tweaks.apply({ el: num, box }, "font-size", { "font-size": `${size + 4}px` }, `${size + 4} px`);
-      tweaks.apply({ el: card, box }, "gap", { gap: "2px" }, "2 px");
-    }, 150);
-    return () => clearInterval(timer);
-  }, []);
+  sceneStart.current = () => ({ selected: () => now.current.selected, notesLoading: () => notesStore.kind() === "loading", noteKey: () => now.current.noteKey(), setTool, setPicked, tweaks: tweaksNow.current });
 
   // Claude's commands run on the page as it is when each one comes (`now`), through its own state, store and engine
   const stateNow = () => {
@@ -569,19 +553,47 @@ function QaPageBody() {
     frames: () => now.current.frames.filter(isDrawn),
     reloaded: () => watchNow.current.reloadedNow.current,
     capture: (frameKey, timeoutMs) => captureFrame(frameKey, timeoutMs === undefined ? {} : { timeoutMs }),
+    ...(isQaWindow() ? { captureAs } : {}),
   });
+  // the QA window takes a tab's picture (`qa_capture`): it moves to the tab's address (another data or other test levers load it again,
+  // and the server asks once more when it is back), draws the frame's tweaks, takes the frame with the page's marks off it, and puts the
+  // tweaks back. A capture over what the answer carries is scaled down here, as the image store would.
+  const captureAs = async ({ frameKey, search, tweaks = [], timeoutMs }: CaptureAsk): Promise<Capture> => {
+    const want = parseQaUrl(search);
+    if (want.data !== now.current.url.data || leverQuery(search) !== leverQuery(window.location.search)) {
+      window.location.assign(`${window.location.pathname}${search}`);
+      return new Promise<Capture>(() => {});
+    }
+    flushSync(() => now.current.set({ ...want, panel: want.panel, free: want.free }));
+    const moved = urlNow.current;
+    await waitFor(() => now.current.url === moved && !!frameBox(frameKey), RELAY_MS);
+    await visibleChecked(RELAY_MS);
+    const box = frameBox(frameKey);
+    if (!box) return { ok: false, why: `${frameKey} is not drawn in Widget QA's window` };
+    const drawn = applyOverlay(box, tweaks);
+    if ("problem" in drawn) return { ok: false, why: drawn.problem };
+    try {
+      const shot = await whileCapturing(() => captureFrame(frameKey, timeoutMs === undefined ? {} : { timeoutMs }));
+      return shot.ok ? { ...shot, png: (await fitImage(shot.png)).png } : shot;
+    } finally {
+      drawn.undo();
+    }
+  };
   const claude = useClaudeChannel(relayPage);
   // a proposal is on the note it names, as the note was then: a note rewritten since makes it stale (the server refuses its confirm too)
+  // the notes the server proposes on and marks: the app's, or the dev page's repo file that `npm run dev:server` gives it
+  const sharesNotes = notesKind === "app" || notesKind === "dev";
   const proposalOf = (f: Finding) => {
     const proposal = claude.proposals.find((p) => p.noteKey.widget === f.widget && p.noteKey.span === (f.evidence ?? "*"));
     if (!proposal) return undefined;
     const current = noteIn(notesFile, f.widget, f.evidence ?? "*");
-    // the server's test (qa_notes.rs `same_note`): text, status and where it was seen. Notes that are not the app's are not the ones
-    // proposed on, so nothing reads stale there (Confirm waits instead)
+    // the server's test (qa_notes.rs `same_note`): text, status and where it was seen. Read-only notes are not the ones proposed on,
+    // so nothing reads stale there (Confirm waits instead)
     const same = !!current && noteText(current) === noteText(proposal.note) && noteStatus(current) === noteStatus(proposal.note) && (noteAt(current) ?? "") === (noteAt(proposal.note) ?? "");
-    return { proposal, stale: notesKind === "app" && !same };
+    return { proposal, stale: sharesNotes && !same };
   };
-  // the server marks the note in its store (the app's); under dev the notes are the repo's, which it does not keep, so Confirm waits there
+  // the server marks the note in its store: the app's, or under dev the repo's when it was started for the dev page (`npm run dev:server`;
+  // a server that was not has no such note, so Claude's qa_resolve is refused there and no proposal comes)
   const settle = async (p: Proposal, action: "confirm" | "reject") => {
     const { widget, span } = p.noteKey;
     try {
@@ -595,10 +607,15 @@ function QaPageBody() {
   };
 
   // a frame with a tweak on it is not checked: it would read the what-if, not the widget. `recheck` asks again once the tweaks are put back
-  const onBox = useCallback<OnBox>((frame, box) => checks.onBox(frame, () => ((b) => (b && !tweaksNow.current.holds(b) ? b : null))(box())), [checks.onBox]);
+  // a zoomed Sizes checks an unscaled copy of each frame (SizesCanvas `Measured`): the copy waits while its frame has a tweak, and is the
+  // one checked again once the tweaks go
+  const heldBox = (b: HTMLElement) => tweaksNow.current.holds(b) || (!!b.closest("[data-qa2-measured]") && tweaksNow.current.holdsFrame(b.getAttribute("data-qa2-box") ?? ""));
+  const onBox = useCallback<OnBox>((frame, box) => checks.onBox(frame, () => ((b) => (b && !heldBox(b) ? b : null))(box())), [checks.onBox]);
   const recheck = (boxes: readonly HTMLElement[]) => {
-    for (const box of boxes) {
-      const frame = box.isConnected ? frames.find((f) => f.key === box.getAttribute("data-qa2-box")) : undefined;
+    for (const shown of boxes) {
+      const key = shown.getAttribute("data-qa2-box") ?? "";
+      const box = document.querySelector<HTMLElement>(`[data-qa2-measured] [data-qa2-box="${CSS.escape(key)}"]`) ?? shown;
+      const frame = box.isConnected ? frames.find((f) => f.key === key) : undefined;
       if (frame) checks.onBox(frame, () => (box.isConnected ? box : null));
     }
   };
@@ -613,6 +630,7 @@ function QaPageBody() {
     checked: (f) => checked.has(storeKey(f)),
     selected,
     onSelect: (key) => set({ sel: key }),
+    capturing,
     markup: {
       draft,
       tool,
@@ -623,10 +641,9 @@ function QaPageBody() {
     },
   };
   const pickedLive = picked?.el.isConnected ? picked : null;
-  const onDesignWidget = design && mod?.id === F?.DESIGN_WIDGET && url.canvas === "sizes";
   // one card per cause: the engine's grouping of what is shown, except on the design widget in a design scene (its fixture groups)
   const real = cardsOf(findings, labels);
-  const groupItems: FindingGroup[] = (F?.FIXTURE_GROUPS ?? []).map((g) => ({ ...g, accepted: acceptedBy[g.id] }));
+  const designed = design.findings({ widget: mod?.id, canvas: url.canvas, frames, view, draft, selected, onSelectFrame: (key) => set({ sel: key }) });
   // Accept writes an `accept:` entry per member still open, Reopen takes them back: one batch, so the store takes all of it or none
   const acceptCause = (g: FindingGroup, reason: string) => {
     const edits = (real.causes.get(g.id)?.members ?? []).filter((m) => !m.accepted).map((m) => acceptEdit(m, reason));
@@ -639,10 +656,10 @@ function QaPageBody() {
   const cell = panel ? cellPx(panel) : undefined;
   const context = !panel || !cell ? "" : url.canvas === "screen" ? `page ${plan?.screen?.page ?? url.page} of ${pageNames(plan).length || "…"} · cells ${Math.round(cell.w)}×${Math.round(cell.h)} · gap ${panel.gap}` : `${mod?.id ?? ""} · cells ${Math.round(cell.w)}×${Math.round(cell.h)}${url.canvas === "free" ? " · drag the corner" : ""}`;
   // Sizes' header: the rule that picked the sizes (the engine's frames say how many are the owner's screens), the Classic toggle (`sizes=classic`) and, in design, the zoom
-  const fromScreens = F?.FIXTURE_SCREEN_SIZES ?? frames.filter((f) => f.onScreen).length;
+  const fromScreens = design.screenSizes ?? frames.filter((f) => f.onScreen).length;
   const cells = cell ? `${Math.round(cell.w)}×${Math.round(cell.h)} cells` : "";
   const sizesRule = url.classic ? `Classic sizes · the fixed list at ${cells}` : url.spans.length ? `Sizes as asked (spans=) at ${cells}` : `Sizes for ${cells}${fromScreens ? ` · ${fromScreens} from your screens` : ""}`;
-  const sizesHeader: SizesHeaderState = { rule: sizesRule, classic: url.classic, onClassic: (c) => set({ classic: c }), ...(design ? { fit, onFit: setFit } : {}) };
+  const sizesHeader: SizesHeaderState = { rule: sizesRule, classic: url.classic, onClassic: (c) => set({ classic: c }), ...design.zoom };
   const chrome = useChromeScheme();
   // the note composer, the same in a card being edited and under the list: its markup tools need a frame to draw on, its images the image store
   const composer = (c: { target: NoteTarget; card?: string }) => {
@@ -657,9 +674,9 @@ function QaPageBody() {
     <QaScreen theme={worn} fx="" script>
       <div data-qa2="" data-qa2-relay={claude.status === "on" ? (claude.live ? "open" : "closed") : claude.status} className="relative grid h-screen grid-rows-[auto_minmax(0,1fr)_auto] bg-ui-app font-ui text-ui-1" style={chrome}>
         <div>
-          <ContextBar panel={panel ?? DEFAULT_PANEL} screens={screens} onPanel={(p) => set({ panel: p })} look={url.look} variant={url.variant} looks={qaLookIds()} variants={worn.variants} noLook={url.canvas === "screen" ? "Own" : "None"} onLook={(look, variant) => set({ look, variant })} data={url.data} onData={(data) => set({ data })} lookMissing={worn.missing ? url.look : ""} job={checks.job} ready={ready} listed={query.trim() ? listed.length : undefined} onCheckAll={toggleCheckAll} total={heldNow.length} onCopy={copy} onCopyAll={copyAll} copyOpen={SCENE === "copy"} onSend={() => setSending(true)} menu={<NotesMenu kind={notesKind} onExport={exportNotes} onImport={notesKind === "app" ? (f) => void importNotes(f) : undefined} />} />
+          <ContextBar panel={panel ?? DEFAULT_PANEL} screens={screens} onPanel={(p) => set({ panel: p })} look={url.look} variant={url.variant} looks={qaLookIds()} variants={worn.variants} noLook={url.canvas === "screen" ? "Own" : "None"} onLook={(look, variant) => set({ look, variant })} data={url.data} onData={(data) => set({ data })} lookMissing={worn.missing ? url.look : ""} job={checks.job} ready={ready} listed={query.trim() ? listed.length : undefined} onCheckAll={toggleCheckAll} total={heldNow.length} onCopy={copy} onCopyAll={copyAll} copyOpen={design.copyOpen} onSend={() => setSending(true)} menu={<NotesMenu kind={notesKind} onExport={exportNotes} onImport={notesKind === "app" ? (f) => void importNotes(f) : undefined} />} />
           <LiveStrip reloaded={watch.reloaded} activity={claude.activity} lastCall={claude.lastCall} proposals={claude.proposals} onProposal={(p) => set(noteRowPatch({ widget: p.noteKey.widget, key: p.noteKey.span }, url.canvas))} onReject={(p) => void settle(p, "reject")} />
-          <PictureHint activity={claude.activity} inWindow={isQaWindow()} onOpen={() => void openQa({ w: mod?.id, look: url.look })} />
+          <PictureHint activity={claude.activity} inWindow={isQaWindow()} windowTakes={windowCapture()}onOpen={() => void openQa({ w: mod?.id, look: url.look })} />
         </div>
         {sending && <SendToClaude context={contextText(claudeContext(), reproCommand(reproState()))} notes={refsWithExtras(findings, notesFile)} channel={claude.status} onClose={() => setSending(false)} />}
         <div className="grid min-h-0 grid-cols-[13.5rem_minmax(0,1fr)_20rem]">
@@ -683,9 +700,9 @@ function QaPageBody() {
               labels={labels}
               selected={url.sel}
               onSelect={(f) => set({ sel: f.id })}
-              groups={onDesignWidget ? { items: groupItems, selectedFrame: selected, onSelectFrame: (key) => set({ sel: key }), onAccept: (g, reason) => setAcceptedBy((a) => ({ ...a, [g.id]: { reason } })), onReopen: (g) => setAcceptedBy(({ [g.id]: _, ...rest }) => rest) } : { items: real.items, covers: true, selectedFrame: selected, onSelectFrame: (key) => set({ sel: key }), onAccept: acceptCause, onReopen: reopenCause }}
-              extra={onDesignWidget ? <DesignNotes frames={frames} view={view} box={design && draft?.box ? { frameKey: draft.frameKey, ...draft.box } : undefined} onSelectFrame={(key) => set({ sel: key })} /> : undefined}
-              startChip={SCENE === "accepted" ? "accepted" : "all"}
+              groups={designed?.groups ?? { items: real.items, covers: true, selectedFrame: selected, onSelectFrame: (key) => set({ sel: key }), onAccept: acceptCause, onReopen: reopenCause }}
+              extra={designed?.extra}
+              startChip={design.startChip}
               notes={{
                 readOnly,
                 loading: loadingNotes,
@@ -708,7 +725,7 @@ function QaPageBody() {
                 all: { open: openNotes, fixed: fixedNotes },
                 onPick: (row: NoteRow) => set(noteRowPatch(row, url.canvas)),
                 proposal: proposalOf,
-                confirmOff: notesKind !== "app",
+                confirmOff: !sharesNotes,
                 onProposal: (p, action) => void settle(p, action),
                 onClearFixed: () => {
                   if (readOnly || window.confirm(`Remove the ${fixedNotes} fixed ${fixedNotes === 1 ? "note" : "notes"}?`)) void commit({ clear: "fixed" }, `Cleared ${fixedNotes} fixed ${fixedNotes === 1 ? "note" : "notes"}.`);
@@ -719,7 +736,7 @@ function QaPageBody() {
               {composing && !composing.card ? (
                 composer(composing)
               ) : (
-                <NoteBar frame={targets.frame} widget={targets.widget} disabled={loadingNotes} onNote={(target) => setComposing({ target })} />
+                <NoteBar frame={targets.frame} another={another} widget={targets.widget} disabled={loadingNotes} onNote={(target) => setComposing({ target })} />
               )}
               {notesProblem && (
                 <p role="alert" data-qa2-notes-problem="" className="text-micro text-ui-warn-text">

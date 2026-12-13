@@ -33,8 +33,9 @@ function Zone({ frame, view: page, cols, live, stage }: { frame: Frame; view: Pa
   const drawn = useMemo(() => (live ? p : { ...p, settings: withDemo(p.module, p.settings ?? {}, false) }), [p, live]);
   useEffect(() => stage.onBox(frame, () => (ref.current?.isConnected ? ref.current.querySelector<HTMLElement>(":scope > [data-zone-id]") : null)), [stage.onBox, frame.key, stage.zoneAppearance, stage.revision(frame.widget)]);
   const open = stage.found(frame).filter((f) => f.status !== "fixed");
-  const tone = worst(open);
-  const selected = stage.selected === frame.key;
+  // a picture being taken draws no mark: the pin sits inside the zone's top right corner
+  const tone = !stage.capturing && worst(open);
+  const selected = !stage.capturing && stage.selected === frame.key;
   return (
     <figure ref={ref} data-qa-zone={p.id} data-qa-widget={p.module} data-qa2-frame={frame.key} data-qa2-checked={stage.checked(frame) ? "" : undefined} className="m-0" style={{ display: "contents" }}>
       <PageZones profile={page} placements={[drawn]} appearance={stage.zoneAppearance} zoneId />

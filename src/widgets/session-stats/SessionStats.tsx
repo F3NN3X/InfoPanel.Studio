@@ -68,6 +68,7 @@ function Stats(p: SessionStatsProps) {
   return (
     <Widget
       {...shell(p)}
+      namesItself
       title={p.title ?? "Session stats"}
       icon="query_stats"
       compact={(box) =>

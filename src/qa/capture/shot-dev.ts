@@ -3,16 +3,18 @@ import type { Browser } from "@playwright/test";
 import type { Plugin } from "vite";
 import { NOTES_HEADER } from "../engine/notes-file.ts";
 import { type Peered, peerRefused } from "./dev-peer.ts";
+import { type Overlay, overlayProblem } from "./overlay.ts";
 
 /**
  * The dev server's capture: a frame of the Widget QA page as Playwright draws it, for `captureFrame` under `npm run dev` (the path
  * tools/qa/report.mjs takes for `--shots`). It loads the page's own address (`?qa…`, on this dev server only) in a headless Chromium at
  * the page's viewport and device pixel ratio, waits for its frames (`window.__qa2.ready`), and shoots the frame's box. It goes to the dev server's own address (the one Vite listens on), whatever the request says, and takes one capture at a time. It draws a second
- * copy of the page, so what the address does not carry (a tweak, a picked element) is not in it. Node only, `apply: "serve"`; the
- * browser starts on the first capture and is kept for the next (one that fails to start is tried again). One capture takes `SHOT_MS` at
- * most, all its steps together.
+ * copy of the page, so what the address does not carry is not in it, but for the frame's tweaks: the ask carries them (`tweaks`,
+ * overlay.ts) and the copy draws them on the frame (`window.__qa2.tweak`) before the shot, so a tweak note gets its `after` picture here
+ * too. Node only, `apply: "serve"`; the browser starts on the first capture and is kept for the next (one that fails to start is tried
+ * again). One capture takes `SHOT_MS` at most, all its steps together.
  *
- * POST /__qa/shot  `{ search, frameKey, dpr, viewport: { w, h } }` → 200 `{ png, width, height }` (png: base64)
+ * POST /__qa/shot  `{ search, frameKey, dpr, viewport: { w, h }, tweaks? }` → 200 `{ png, width, height }` (png: base64)
  */
 
 export const SHOT_ENDPOINT = "/__qa/shot";
@@ -24,7 +26,12 @@ export interface ShotAsk {
   frameKey: string;
   dpr: number;
   viewport: { w: number; h: number };
+  /** The frame's tweaks, drawn on the copy before the shot (overlay.ts). */
+  tweaks?: Overlay;
 }
+
+/** The largest ask, its tweaks included. */
+const ASK_MAX = 64 * 1024;
 
 /** What is wrong with a capture's ask; none: `undefined`. The page's own `?qa` address, a frame key, a sane viewport and DPR. */
 export function shotProblem(ask: unknown): string | undefined {
@@ -35,7 +42,7 @@ export function shotProblem(ask: unknown): string | undefined {
   if (typeof a.dpr !== "number" || !(a.dpr >= 0.5 && a.dpr <= 4)) return "dpr is the page's devicePixelRatio";
   const v = a.viewport;
   if (!v || !Number.isInteger(v.w) || !Number.isInteger(v.h) || v.w < 320 || v.h < 240 || v.w > 7680 || v.h > 4320) return "viewport is the page's size in px";
-  return undefined;
+  return a.tweaks === undefined ? undefined : overlayProblem(a.tweaks);
 }
 
 interface ShotRequest extends AsyncIterable<Buffer | string>, Peered {
@@ -87,6 +94,11 @@ async function shoot(base: string, ask: ShotAsk): Promise<Shot> {
     await page.goto(`${base.replace(/\/$/, "")}/${ask.search}`, { timeout: left() });
     await page.waitForFunction(() => (window as unknown as { __qa2?: unknown }).__qa2, null, { timeout: left() });
     await page.evaluate((ms) => (window as unknown as { __qa2: { ready(ms: number): Promise<boolean> } }).__qa2.ready(ms), left());
+    // the frame's tweaks, which the address does not carry, drawn as the page has them
+    if (ask.tweaks?.length) {
+      const problem = await page.evaluate(([key, tweaks]) => (window as unknown as { __qa2: { tweak(key: string, tweaks: Overlay): string | undefined } }).__qa2.tweak(key, tweaks), [ask.frameKey, ask.tweaks] as const);
+      if (problem) throw new Error(problem);
+    }
     const box = page.locator(boxSelector(ask.frameKey)).first();
     await box.scrollIntoViewIfNeeded({ timeout: left() });
     const png = await box.screenshot({ animations: "disabled", timeout: left() });
@@ -120,7 +132,7 @@ export function shotHandler({ base, shoot }: ShotDeps) {
     let body = "";
     for await (const chunk of req) {
       body += chunk.toString();
-      if (body.length > 4096) return send(res, 413, "shot: the ask is too large");
+      if (body.length > ASK_MAX) return send(res, 413, "shot: the ask is too large");
     }
     let ask: unknown;
     try {

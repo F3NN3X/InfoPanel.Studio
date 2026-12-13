@@ -238,7 +238,7 @@ export default function StreamDeck(p: StreamDeckProps) {
       compact={(box) => (ready && box.shape === "tile" && box.w >= 200 && box.h >= 200 ? undefined : summary)}
       studio={summary}
     >
-      {({ w, h }) => {
+      {({ w, h, zoom }) => {
         if (!ready)
           return (
             <Empty
@@ -259,7 +259,9 @@ export default function StreamDeck(p: StreamDeckProps) {
         const windows = w > 0 && whole.size > 0 && whole.size < MIN_TOUCH_KEY && win3.size >= WINDOW_MIN_KEY && deck.cols * deck.rows > WINDOW_COLS * WINDOW_ROWS ? keyWindows(deck.cols, deck.rows) : null;
         const shownWin = windows?.[Math.min(win, windows.length - 1)];
         const fit = windows ? win3 : whole;
-        const titles = p.showTitles !== false ? (windows ? 11 : titlePx(fit.size, p.titleSize ?? "md")) : 0;
+        // a title is never drawn under 10 px on screen: the shell's zoom (under 1 in a small card) scales it, so the floor is in content px; a key too small for one has none
+        const titleAt = windows ? 11 : titlePx(fit.size, p.titleSize ?? "md");
+        const titles = p.showTitles !== false && titleAt > 0 ? Math.max(Math.ceil(10 / zoom), titleAt) : 0;
         const byIndex = new Map(deck.keys.map((k) => [k.index, k]));
         const turn = (to: "next" | "prev") => void deckAct({ op: "page", device: deck.id, to });
         const swipes = deck.page.total > 1 && p.swipe !== false;

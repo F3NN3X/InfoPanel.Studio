@@ -1,6 +1,8 @@
 import { summarize, SURFACES_ID, type Finding, type FindingKind, type Frame, type QaUrl, type Summary } from "@/qa/engine";
 import type { Capture } from "@/qa/capture";
+import { toBase64 } from "@/qa/capture/caps";
 import { NO_CAPTURE } from "@/qa/capture/host";
+import type { Overlay } from "@/qa/capture/overlay";
 import { deadlineOf, shotKeys, shotsOf, type Shot } from "@/qa/capture/shots";
 import type { QaSet } from "./api";
 import type { Command } from "./channel";
@@ -28,6 +30,19 @@ export interface RelayPage {
   frames?(): readonly Frame[];
   /** A frame as a PNG (`captureFrame`, within `timeoutMs`), or why there is none. */
   capture?(frameKey: string, timeoutMs?: number): Promise<Capture>;
+  /**
+   * The desktop app's QA window only: a frame as a tab of the app shows it (`qa_capture`, ips-server qa_channel.rs `capture_in_window`):
+   * this page moved to the tab's address, the frame's tweaks drawn on it, captured, and the tweaks taken off again.
+   */
+  captureAs?(ask: CaptureAsk): Promise<Capture>;
+}
+
+/** A tab's ask for a picture in the QA window: its address, the frame, the frame's tweaks (src/qa/capture/overlay.ts) and the time it has. */
+export interface CaptureAsk {
+  frameKey: string;
+  search: string;
+  tweaks?: Overlay;
+  timeoutMs?: number;
 }
 
 /** Check all's run: idle (none yet), starting (waiting for the Panel and the Look), running, done (every frame has a result), cancelled. */
@@ -136,7 +151,9 @@ export async function dispatch(command: Pick<Command, "tool" | "args" | "expires
     const shots: Shot[] = page.capture ? await shotsOf(keys, page.capture, until, now) : keys.map((frameKey) => ({ frameKey, none: NO_CAPTURE }));
     const note = shots.some((s) => s.png)
       ? `Each frame as this page drew it (its path says how). ${repro ? "The command writes the same frames as PNGs in the repo." : "The app's surfaces have no repro command."}`
-      : repro
+      : page.capture
+        ? `No picture: ${shots.map((s) => s.none).filter(Boolean).join("; ")}.`
+        : repro
         ? "No picture: the page cannot capture itself here. Run the command in the repo; it writes a PNG of each flagged frame."
         : "No picture: the page cannot capture itself here, and the app's surfaces have no repro command.";
     return { result: { ...(repro ? { command: repro } : {}), frames, note, shots } };
@@ -146,6 +163,12 @@ export async function dispatch(command: Pick<Command, "tool" | "args" | "expires
     if (!frames || !capture) throw new Error("this page gives no proof");
     const { proofOf } = await import("@/qa/capture/proof");
     return { result: await proofOf({ widget: String(args.widget), span: String(args.span) }, { frames: () => frames(), findings: () => page.findings(), capture: (k, ms) => capture(k, ms), until, now }) };
+  }
+  if (tool === "qa_capture") {
+    if (!page.captureAs) throw new Error("this page takes no picture for another: only Widget QA's window does");
+    const shot = await page.captureAs(args as unknown as CaptureAsk);
+    if (!shot.ok) throw new Error(shot.why);
+    return { result: { png: toBase64(shot.png), width: shot.width, height: shot.height, dpr: shot.dpr, path: shot.path } };
   }
   throw new Error(`the page has no tool ${tool}`);
 }

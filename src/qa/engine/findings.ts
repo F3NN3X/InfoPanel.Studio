@@ -5,7 +5,7 @@
  */
 import type { Flag } from "./adoption";
 import type { Frame } from "./frames";
-import { isAcceptKey, noteAt, noteStatus, noteText, noteExtras, type NotesFile, type NoteTweak } from "./notes-file";
+import { isAcceptKey, noteAt, noteFrameOf, noteStatus, noteText, noteExtras, type NotesFile, type NoteTweak } from "./notes-file";
 import type { LookRead } from "./looks";
 import { stablePath, type Edge, type Issue } from "./probe";
 
@@ -167,7 +167,8 @@ export function unsettledFindings(frame: FrameRef, waits: readonly string[]): Fi
 export const noteKeyOf = (f: Pick<Frame, "span" | "surface">): string => (f.surface ? `view:surface-${f.surface}` : `${f.span.cols}x${f.span.rows}`);
 
 /**
- * The owner's notes (`notes.json`) as findings. A span key (`2x1`) is one finding on each of `frames` of that widget at that span (a
+ * The owner's notes (`notes.json`) as findings, one per note (several on a frame: `2x1`, `2x1~2`, each its own, `evidence` its key). A
+ * span key (`2x1`) is one finding on each of `frames` of that widget at that span (a
  * size, a zone, a free frame); `*` is the widget's own (`<widget>@*`); a key no frame has (a view, a size not planned) stands on its
  * own frame key (`<widget>@<key>`). Each keeps its `at` and its status.
  */
@@ -175,10 +176,12 @@ export function noteFindings(notes: Readonly<NotesFile>, frames: readonly Pick<F
   return withIds(
     Object.entries(notes).flatMap(([widget, byKey]) =>
       Object.entries(byKey).filter(([key]) => !isAcceptKey(key)).flatMap(([key, note]) => {
-        const on = key === "*" ? [] : frames.filter((f) => f.widget === widget && noteKeyOf(f) === key).map((f) => f.key);
+        // a second note on a frame (`2x1~2`) is on that frame too
+        const frame = noteFrameOf(key);
+        const on = frame === "*" ? [] : frames.filter((f) => f.widget === widget && noteKeyOf(f) === frame).map((f) => f.key);
         const at = noteAt(note);
         const { tweak } = noteExtras(note);
-        return (on.length ? on : [`${widget}@${key}`]).map(
+        return (on.length ? on : [`${widget}@${frame}`]).map(
           (frameKey): Draft => ({ kind: "note", severity: "info", widget, frameKey, title: noteText(note), evidence: key, ...(at ? { at } : {}), status: noteStatus(note), ...(tweak ? { tweak } : {}), key })
         );
       })

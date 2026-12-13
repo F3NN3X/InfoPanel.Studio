@@ -83,6 +83,11 @@ describe("the relay's commands", () => {
     const none = (await dispatch({ tool: "qa_shot", args: {} }, page)).result as { command?: string; note: string };
     expect(none).not.toHaveProperty("command");
     expect(none.note).toContain("no repro command");
+    // a page that can capture says why each frame has no picture, not that it cannot capture
+    page.shot = vi.fn(() => ({ command: "node tools/qa/report.mjs --module Clock", frames: [] }));
+    const capturing = { ...page, capture: vi.fn(async () => ({ ok: false as const, why: "Clock@2x2 is not drawn on the page now" })) };
+    const why = (await dispatch({ tool: "qa_shot", args: { frames: ["Clock@2x2"] } }, capturing)).result as { note: string };
+    expect(why.note).toBe("No picture: Clock@2x2 is not drawn on the page now.");
   });
 
   it("lists at most FINDINGS_LISTED findings, saying how many more, and counts every one", async () => {

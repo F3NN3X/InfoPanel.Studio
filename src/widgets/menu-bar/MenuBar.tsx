@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { readSystemFlat } from "@/lib/system-metrics";
 import type { ModuleSettings } from "@/modules/types";
+import { PriorityRow } from "../core/PriorityRow";
 import { Widget, shell, lowStrip, get, num, fmt, gbParts, fmtRate, adapterOf, firstDisk, Spark, useHistory, tone, TONES, useSkin, numFont, hw, type RateUnit, type ShellProps } from "../kit";
 import { meta } from "./meta";
 
@@ -100,37 +101,49 @@ export default function MenuBar(p: MenuBarProps) {
         // the items that fit; the open one always stays among them (it takes the last place)
         const first = keys.slice(0, n);
         const visible = open && keys.includes(open) && !first.includes(open) ? [...first.slice(0, n - 1), open] : first;
+        // `fixedH`: one tab's height in the one-row bar, px; the tabs of a taller bar take their own
+        const tab = (key: Key, fixedH?: number) => {
+          const m = ALL[key],
+            t = tone(m.v, m.warn, m.crit),
+            on = open === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => p.dropdown !== false && setOpen(on ? null : key)}
+              style={fixedH === undefined ? undefined : { height: fixedH }}
+              className={`flex ${low ? "min-h-0" : "min-h-8.5"} min-w-0 ${fixedH === undefined ? "flex-1" : "shrink-0"} items-center gap-2 rounded-md px-2.5 ${low ? "py-0.5" : "py-1"} text-left transition-colors ${on ? "bg-[var(--w-accent)] text-w-ink" : "hover:bg-[color:var(--w-track)]"}`}
+            >
+              <span className={`grid min-w-0 leading-[1.05] ${stacked ? "" : "grid-flow-col items-baseline gap-1.5"}`}>
+                <span className={`truncate text-micro font-semibold uppercase tracking-[0.08em] ${on ? "opacity-80" : "text-[color:var(--w-muted)]"}`}>{m.k}</span>
+                <span className="whitespace-nowrap text-lead font-semibold tabular-nums" style={{ ...numFont(sk), color: !on && t !== "ok" ? TONES[t] : undefined }}>
+                  {shown(m)[0]}
+                  <small className={`text-micro font-medium ${m.text ? "ml-0.5" : ""}`}>{shown(m)[1]}</small>
+                </span>
+              </span>
+              {w / n > 120 && (
+                <span className="ml-auto flex h-5.5 w-10.5 shrink-0 items-end gap-px">
+                  {H[key].slice(-14).map((v, i) => (
+                    <i key={i} className="min-h-px flex-1 rounded-t-[1px] bg-current opacity-80" style={{ height: `${Math.max(4, (v / (m.max ?? Math.max(1, ...H[key]))) * 100)}%` }} />
+                  ))}
+                </span>
+              )}
+            </button>
+          );
+        };
         return (
           <div data-part="body" className="flex h-full flex-col gap-2.5">
-            <div className={`flex shrink-0 flex-wrap gap-0.5 rounded-lg border border-[color:var(--w-track)] bg-[color:var(--w-track)] ${low ? "h-full p-0.5" : "p-1"}`}>
-              {visible.map((key) => {
-                const m = ALL[key],
-                  t = tone(m.v, m.warn, m.crit),
-                  on = open === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => p.dropdown !== false && setOpen(on ? null : key)}
-                    className={`flex ${low ? "min-h-0" : "min-h-8.5"} min-w-0 flex-1 items-center gap-2 rounded-md px-2.5 ${low ? "py-0.5" : "py-1"} text-left transition-colors ${on ? "bg-[var(--w-accent)] text-w-ink" : "hover:bg-[color:var(--w-track)]"}`}
-                  >
-                    <span className={`grid min-w-0 leading-[1.05] ${stacked ? "" : "grid-flow-col items-baseline gap-1.5"}`}>
-                      <span className={`truncate text-micro font-semibold uppercase tracking-[0.08em] ${on ? "opacity-80" : "text-[color:var(--w-muted)]"}`}>{m.k}</span>
-                      <span className="whitespace-nowrap text-lead font-semibold tabular-nums" style={{ ...numFont(sk), color: !on && t !== "ok" ? TONES[t] : undefined }}>
-                        {shown(m)[0]}
-                        <small className={`text-micro font-medium ${m.text ? "ml-0.5" : ""}`}>{shown(m)[1]}</small>
-                      </span>
-                    </span>
-                    {w / n > 120 && (
-                      <span className="ml-auto flex h-5.5 w-10.5 shrink-0 items-end gap-px">
-                        {H[key].slice(-14).map((v, i) => (
-                          <i key={i} className="min-h-px flex-1 rounded-t-[1px] bg-current opacity-80" style={{ height: `${Math.max(4, (v / (m.max ?? Math.max(1, ...H[key]))) * 100)}%` }} />
-                        ))}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+            <div className={`flex shrink-0 ${low ? "" : "flex-wrap "}gap-0.5 rounded-lg border border-[color:var(--w-track)] bg-[color:var(--w-track)] ${low ? "h-full items-center p-0.5" : "p-1"}`}>
+              {low ? (
+                // one short grid row: the tabs that fit by priority (the first ones stay longest, the open one never drops), each a finger's target the bar's height
+                <PriorityRow
+                  className="w-full justify-between"
+                  gap={2}
+                  items={keys.map((key, i) => ({ key, label: `${ALL[key].k} ${shown(ALL[key]).join(" ")}`.trim(), priority: keys.length - i, alert: open === key, node: tab(key, Math.max(0, h - 6)) }))}
+                />
+              ) : (
+                visible.map((key) => tab(key))
+              )}
             </div>
             {/* the detail needs the bar (~44px) plus its own ~110px; shorter zones keep just the selected tab */}
             {it && detailKey && h >= 160 && (

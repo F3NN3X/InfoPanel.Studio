@@ -214,9 +214,10 @@ pub async fn qa_capture(app: AppHandle, window: WebviewWindow, rect: Rect) -> Re
 }
 
 /// Opens or focuses Widget QA's window (`query`: the page's own params, `&w=Clock`); false where it has none, and the studio opens a
-/// tab. Debug mode only, as the page.
+/// tab. Debug mode only, as the page. Async: a sync command runs on the main thread, and building a window there deadlocks on
+/// Windows (the window stays at about:blank and the call never returns).
 #[tauri::command]
-pub fn open_qa_window(app: AppHandle, query: Option<String>) -> bool {
+pub async fn open_qa_window(app: AppHandle, query: Option<String>) -> bool {
     let query = query.unwrap_or_default();
     // the page's own params only: `&key=value` pairs, nothing that leaves `?qa` (`?qax` is another page)
     app.state::<AppState>().debug() && query_ok(&query) && show(&app, &query)

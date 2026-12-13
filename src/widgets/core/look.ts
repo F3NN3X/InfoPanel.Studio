@@ -10,6 +10,7 @@ import { sizeTierOf } from "@/modules/setting-readers";
 import { chromeOf } from "@/modules/standard-settings";
 import type { ModuleSettings } from "@/modules/types";
 import type { Box } from "./layout";
+import { legendFits } from "./size-class";
 import { lowStrip, pickBy } from "./layout";
 import { SKINS } from "./theme";
 import { t3Tokens } from "./t3-tokens";
@@ -92,7 +93,8 @@ export function shellPad(o: {
   if (studio) return box.h < 100 || (box.w / box.h >= 2.6 && box.h < 130) ? out("px-3 py-0", 0) : out("px-3 py-2.5", 10);
   // one short grid row (a 1920×550 panel's 42 px): 4 px top and bottom leave the room of one line of text; under tui the top 7 px clear the
   // 6 px inset border (and there is no title to carry: `SkinHeader` draws none)
-  if (tui && lowLegend) return out("px-[14px] pb-1 pt-[7px]", 7);
+  // (a card too narrow for its title, a page rail's 72 px slot, takes 10 px at the sides, not 14, to keep its content's room)
+  if (tui && lowLegend) return out(legendFits(box.w) ? "px-[14px] pb-1 pt-[7px]" : "px-2.5 pb-1 pt-[7px]", 7);
   if (tui) return out(compact ? "px-[14px] pb-3 pt-[16px]" : "px-[14px] pb-[12px] pt-[16px]", 12);
   // a narrow short compact tile is not a strip: it keeps the compact tile's padding below
   if (lowStrip(box.h) && !(compact && box.shape !== "strip")) return out(compact ? "px-4 py-1" : "px-2.5 py-1", 4);

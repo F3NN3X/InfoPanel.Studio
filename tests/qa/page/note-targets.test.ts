@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PANEL, planFree, planSizes, planSurfaces, writtenNote, type Frame, type Plan } from "@/qa/engine";
-import { allNotes, frameTarget, noteRowPatch, resolveSel, seenOn, widgetTarget, type NoteTarget } from "@/qa/page/note-targets";
+import { allNotes, anotherTarget, frameTarget, noteRowPatch, resolveSel, seenOn, widgetTarget, type NoteTarget } from "@/qa/page/note-targets";
 
 const MY_DEFAULT = { width: 1920, height: 550, cols: 12, rows: 12, gap: 4, padding: 4 };
 const zone: Frame = { ...planSizes({ id: "NowPlaying" }, MY_DEFAULT, [[3, 2]])[0], key: "NowPlaying@zone:z1", canvas: "screen", layout: "my-default" };
@@ -60,5 +60,24 @@ describe("all notes", () => {
   it("goes to a row's widget on Sizes with its frame selected, the widget's own with none", () => {
     expect(noteRowPatch({ widget: "A", key: "2x1" }, "screen")).toEqual({ w: "A", canvas: "sizes", sel: "A@2x1" });
     expect(noteRowPatch({ widget: "A", key: "*" }, "free")).toEqual({ w: "A", sel: "" });
+  });
+});
+
+describe("several notes on a frame", () => {
+  const frame = planSizes({ id: "Clock" }, MY_DEFAULT, [[2, 1]])[0];
+
+  it("n writes or edits the frame's first note; Another note goes beside the ones it holds, and none is offered on a frame with none", () => {
+    const first = frameTarget(frame, "2x1");
+    expect(first.key).toBe("2x1");
+    expect(anotherTarget(first, undefined)).toBeUndefined();
+    expect(anotherTarget(first, { "1x1": "Other size." })).toBeUndefined();
+    expect(anotherTarget(first, { "2x1": "Clips." })).toEqual({ ...first, key: "2x1~2" });
+    expect(anotherTarget(first, { "2x1": "Clips.", "2x1~2": "Bigger." })?.key).toBe("2x1~3");
+    expect(anotherTarget(widgetTarget("Clock"), { "*": "Whole." })?.key).toBe("*~2");
+  });
+
+  it("a later note's row opens the frame it is on", () => {
+    expect(noteRowPatch({ widget: "Clock", key: "2x1~2" }, "sizes")).toEqual({ w: "Clock", sel: "Clock@2x1" });
+    expect(noteRowPatch({ widget: "Clock", key: "*~2" }, "sizes")).toEqual({ w: "Clock", sel: "" });
   });
 });

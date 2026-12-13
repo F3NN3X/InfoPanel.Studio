@@ -51,7 +51,7 @@ const NUM_TINT: CSSProperties = { color: "color-mix(in oklab, var(--w-accent) 55
 const NUM_HALO = "0 0 30px color-mix(in oklab, var(--w-accent) 50%, transparent)";
 
 /** A small glyph (`glyph={false}`: only the word) and screen-reader word beside a number whose colour says warn or crit, so the state is not colour alone. Nothing for ok. */
-export function ToneCue({ t, size = "max(8px, 0.45em)", glyph = true }: { t?: Tone; size?: string; glyph?: boolean }) {
+export function ToneCue({ t, size = "max(10px, 0.45em)", glyph = true }: { t?: Tone; size?: string; glyph?: boolean }) {
   const sk = useSkin();
   const skip = useContext(IpTagCtx) ? { "data-ip-skip": "" } : undefined;
   if (!t || t === "ok") return null;

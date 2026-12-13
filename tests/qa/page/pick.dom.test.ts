@@ -1,15 +1,24 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from "vitest";
-import { anchorOf, firstPart, keysAreTheirs, nearestPart, partName, sourceOf, stepPart, widgetOfBox } from "@/qa/page/pick";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { anchorOf, firstPart, keysAreTheirs, nearestPart, partName, sourceOf, stepPart, targetAt, widgetOfBox } from "@/qa/page/pick";
 
 // a frame's box as a widget draws it: a card with an icon and a label, a value with a unit, and an element with no part
 const html = `<div id="box" data-qa2-box="CodingAgents@2x4"><div data-part="card" id="card"><div><span data-part="icon" id="icon"></span><span data-part="label" id="label">Agents</span></div><span data-part="num" id="num">38%<span data-part="unit" id="unit">5h</span></span><div id="plain"><i id="inner"></i></div></div></div>`;
 const el = (id: string) => document.getElementById(id)!;
 
+/** happy-dom lays nothing out: every element is drawn 10×10, one marked `data-zero` 0×0. */
+const laidOut = () =>
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const n = this.hasAttribute("data-zero") ? 0 : 10;
+    return { left: 0, top: 0, width: n, height: n, right: n, bottom: n, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+  });
+
 describe("picking an element", () => {
   beforeEach(() => {
     document.body.innerHTML = html;
+    laidOut();
   });
+  afterEach(() => vi.restoreAllMocks());
 
   it("finds the widget a box draws and the nearest part at or above an element, no higher than the box", () => {
     expect(widgetOfBox(el("box"))).toBe("CodingAgents");
@@ -38,6 +47,52 @@ describe("picking an element", () => {
     expect(stepPart(el("card"), box, "parent")).toBeNull();
     expect(stepPart(el("unit"), box, "child")).toBeNull();
   });
+
+  it("passes over parts that are not drawn: display none (or under it) and zero-size", () => {
+    const box = el("box");
+    el("label").style.display = "none";
+    expect(stepPart(el("icon"), box, "next")).toBe(el("num"));
+    expect(stepPart(el("num"), box, "prev")).toBe(el("icon"));
+    el("unit").setAttribute("data-zero", "");
+    expect(stepPart(el("num"), box, "child")).toBeNull();
+    el("num").style.display = "none";
+    el("unit").removeAttribute("data-zero");
+    // under a hidden part, the unit is not drawn either
+    expect(stepPart(el("icon"), box, "next")).toBeNull();
+    expect(stepPart(el("card"), box, "child")).toBe(el("icon"));
+  });
+
+  it("from an element that is no part: up to its part, down to the first part inside it, across to the parts before and after it", () => {
+    const box = el("box");
+    // #plain comes after num in the card
+    expect(stepPart(el("plain"), box, "parent")).toBe(el("card"));
+    expect(stepPart(el("plain"), box, "prev")).toBe(el("num"));
+    expect(stepPart(el("plain"), box, "next")).toBeNull();
+    expect(stepPart(el("plain"), box, "child")).toBeNull();
+    // the div around icon and label: the parts inside it come after it, and nothing of the card's comes before
+    const wrap = el("icon").parentElement!;
+    expect(stepPart(wrap, box, "child")).toBe(el("icon"));
+    expect(stepPart(wrap, box, "next")).toBe(el("icon"));
+    expect(stepPart(wrap, box, "prev")).toBeNull();
+  });
+
+  it("picks under a point only when a frame is on top there: an overlay over a frame (a toast, a menu) covers it", () => {
+    const toast = document.createElement("div");
+    document.body.append(toast);
+    const hits = vi.fn<(x: number, y: number) => Element[]>();
+    document.elementsFromPoint = hits;
+    hits.mockReturnValue([el("label"), el("card"), el("box"), document.body]);
+    expect(targetAt(1, 1)).toEqual({ el: el("label"), box: el("box") });
+    hits.mockReturnValue([el("inner"), el("plain"), el("card"), el("box")]);
+    expect(targetAt(1, 1)).toEqual({ el: el("card"), box: el("box") });
+    hits.mockReturnValue([toast, el("label"), el("card"), el("box"), document.body]);
+    expect(targetAt(1, 1)).toBeNull();
+    hits.mockReturnValue([document.body]);
+    expect(targetAt(1, 1)).toBeNull();
+    el("box").setAttribute("data-qa2-box", "CodingAgents@2x4|after");
+    hits.mockReturnValue([el("label"), el("card"), el("box")]);
+    expect(targetAt(1, 1)).toBeNull();
+  });
 });
 
 describe("the keys pick mode leaves alone", () => {
@@ -63,6 +118,11 @@ describe("a picked element's source and anchor (4.1)", () => {
     // a stamp on the box's own parent is outside the frame
     el("box").parentElement!.setAttribute("data-src", "outside:1");
     expect(sourceOf(el("label"), el("box"))).toBeUndefined();
+    // a core primitive's own stamp gives way to the widget's line above it, and stands where nothing else is stamped
+    el("unit").setAttribute("data-src", "src/widgets/core/primitives.tsx:1150");
+    expect(sourceOf(el("unit"), el("box"))).toBe("src/widgets/coding-agents/view.tsx:41");
+    el("num").removeAttribute("data-src");
+    expect(sourceOf(el("unit"), el("box"))).toBe("src/widgets/core/primitives.tsx:1150");
   });
 
   it("is the part's name, its box as fractions of the frame, the inspector's styles and the source", () => {

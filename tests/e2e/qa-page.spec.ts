@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
@@ -56,12 +57,13 @@ test("Sizes follow the panel's cells, and sizes=classic is the old list one para
 test("a cause is one card; Accept writes an accept: entry for each size, the list's dot stops being red, Reopen takes it back", async ({ page }) => {
   test.setTimeout(60_000);
   const file = path.join(qa.dataDir, "qa-notes.json");
-  const accepted = () => Object.keys(JSON.parse(fs.readFileSync(file, "utf8")).StreamControl ?? {}).filter((k) => k.startsWith("accept:"));
-  await open(page, `w=StreamControl&spans=3x6&panel=${MY_DEFAULT}`);
+  const accepted = () => Object.keys(JSON.parse(fs.readFileSync(file, "utf8"))[CLIP_CARD] ?? {}).filter((k) => k.startsWith("accept:"));
+  await storeClipCard();
+  await open(page, `w=${CLIP_CARD}&spans=2x2&panel=${MY_DEFAULT}`);
   await page.evaluate(() => window.__qa2!.ready());
   const cards = page.locator("[data-qa2-group]");
-  const dot = page.locator('[data-qa2-widget="StreamControl"]');
-  // two unnamed buttons clip at the bottom: two causes
+  const dot = page.locator(`[data-qa2-widget="${CLIP_CARD}"]`);
+  // two background layers cut their lists off at the bottom: two causes
   await expect(cards).toHaveCount(2);
   await expect(cards.first()).toContainText("cut off");
   await expect(dot).toHaveAttribute("data-qa2-dot", "error");
@@ -351,6 +353,43 @@ async function storeCpuCard() {
   if (listed.some((w) => w.id === "recipe:cpu-card")) return;
   const dir = path.join("tests/fixtures/recipes", "cpu-card");
   const files = ["manifest.json", "recipe.json"].map((p) => ({ path: p, data: fs.readFileSync(path.join(dir, p)).toString("base64") }));
+  const stored = await fetch(`${qa.base}/api/widgets`, { method: "POST", headers: { "Content-Type": "application/json", "X-Dashboard-Widget": "1" }, body: JSON.stringify({ files }) });
+  expect(stored.ok).toBe(true);
+}
+
+// A recipe that clips on purpose, so the Accept test has a finding no widget fix takes away: two cards side by side, each with a
+// background layer (it clips, `overflow-hidden`) holding 14 values, far more than a 2x2 has room for. The second card's layer sits
+// behind a bar, so the two clipped layers have different paths: two causes.
+const CLIP_CARD = "recipe:qa-clip";
+
+/** Stores the clipping recipe (built here, its manifest hashed here) on the page's server, once. */
+async function storeClipCard() {
+  const listed = (await (await fetch(`${qa.base}/api/widgets`)).json()) as { id: string }[];
+  if (listed.some((w) => w.id === CLIP_CARD)) return;
+  const sensor = "libre.amd_ryzen_9_9950x3d_cpu_total";
+  const lines = Array.from({ length: 14 }, (_, i) => ({ type: "value", bind: { sensor }, label: `Line ${i + 1}`, opacity: 40 }));
+  const layer = (n: number) => ({ type: "card", name: `Layer ${n}`, background: { opacity: 40 }, children: lines });
+  const bar = { type: "bar", bind: { sensor }, min: 0, max: 100, background: { opacity: 40 } };
+  const recipe = {
+    format: 2,
+    id: CLIP_CARD,
+    name: "QA clip",
+    version: "1.0.0",
+    author: "Tests",
+    category: "Recipes",
+    icon: "dashboard",
+    size: { min: [2, 2], max: [4, 4], default: [2, 2] },
+    options: [],
+    presets: [{ id: "default", name: "Default", settings: {}, size: [2, 2], default: true }],
+    root: { type: "card", title: "QA clip", children: [{ type: "row", children: [{ type: "card", name: "Side 1", children: [layer(1)] }, { type: "card", name: "Side 2", children: [bar, layer(2)] }] }] },
+    sample: { sensors: { [sensor]: "53.51 %" } },
+  };
+  const body = Buffer.from(JSON.stringify(recipe));
+  const manifest = { format: 1, kind: "recipe", id: CLIP_CARD, version: "1.0.0", author: "Tests", name: "QA clip", files: [{ path: "recipe.json", bytes: body.length, sha256: crypto.createHash("sha256").update(body).digest("hex") }] };
+  const files = [
+    { path: "manifest.json", data: Buffer.from(JSON.stringify(manifest)).toString("base64") },
+    { path: "recipe.json", data: body.toString("base64") },
+  ];
   const stored = await fetch(`${qa.base}/api/widgets`, { method: "POST", headers: { "Content-Type": "application/json", "X-Dashboard-Widget": "1" }, body: JSON.stringify({ files }) });
   expect(stored.ok).toBe(true);
 }

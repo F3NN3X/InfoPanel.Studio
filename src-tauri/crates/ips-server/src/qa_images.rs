@@ -30,6 +30,9 @@ use crate::qa_notes::{page_only, page_refusal, Failed, Route};
 use crate::{store, App};
 
 pub const DIR: &str = "qa-images";
+/// The folder a dev setup names in place of DATA_DIR/qa-images: the repo's `src/qa/data/images`, which the Vite dev page writes (set by
+/// tools/start.mjs `--dev` only, beside qa_notes.rs `DEV_ENV`).
+pub const DEV_ENV: &str = "DASHBOARD_QA_IMAGES";
 /// The longest edge of an image (px), the largest one (bytes), and the most reference images on a note.
 pub const EDGE_MAX: u32 = 1920;
 pub const IMAGE_MAX_BYTES: usize = 1024 * 1024;
@@ -268,7 +271,12 @@ pub struct QaImages {
 
 impl QaImages {
     pub fn new(data_dir: &Path) -> Self {
-        Self { dir: data_dir.join(DIR), write: Mutex::new(()) }
+        Self::at(data_dir.join(DIR))
+    }
+
+    /// The images in `dir`: the data folder's, or the one a dev setup names (`DEV_ENV`).
+    pub fn at(dir: PathBuf) -> Self {
+        Self { dir, write: Mutex::new(()) }
     }
 
     fn file(&self, hash: &str) -> PathBuf {

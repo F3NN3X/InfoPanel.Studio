@@ -213,9 +213,9 @@ export function CompactView({ c, shape, w, h, icon }: { c: Compact; shape: Shape
         {c.img ? <Img src={c.img} icon={c.icon ?? icon} className="aspect-square h-full max-h-20 shrink-0 rounded-lg" /> : null}
         {lowStrip(h) ? (
           // one short row: the label beside the value, and no sub line (it has no room under them)
-          <div className={`flex min-w-0 items-center gap-3 ${textVal || c.img ? "flex-1" : ""}`}>
-            {textVal ? (
-              // a text value (a track, a title) is what the row is for: it stays and truncates; the label and the bar go first when it has no room beside them
+          textVal ? (
+            <div className={`flex min-w-0 items-center gap-3 ${textVal || c.img ? "flex-1" : ""}`}>
+              {/* a text value (a track, a title) is what the row is for: it stays and truncates; the label and the bar go first when it has no room beside them */}
               <PriorityRow
                 className="min-w-0 flex-1"
                 gap={12}
@@ -225,14 +225,24 @@ export function CompactView({ c, shape, w, h, icon }: { c: Compact; shape: Shape
                   ...(!c.viz && Number.isFinite(c.pct) ? [{ key: "bar", label: `${c.pct}%`, priority: 0, node: <Bar value={c.pct!} className="h-1 w-12 shrink-0" /> }] : []),
                 ]}
               />
-            ) : (
-              <>
-                {label}
-                <div className="shrink-0">{value("", 22, w * 0.3)}</div>
-              </>
-            )}
-            {caption}
-          </div>
+              {caption}
+            </div>
+          ) : (
+            // the label beside the figure, the label going first when it has no room: a label cut to a stub says nothing. The row is a child of the
+            // strip, so its room is the strip's: it takes up to 65 % of it when a graph shares it, and the graph keeps the rest
+            <>
+              <PriorityRow
+                className="min-w-0"
+                share={kind === "spark" || kind === "bar" || kind === "ring" || c.viz ? 0.65 : 1}
+                gap={12}
+                items={[
+                  ...(label ? [{ key: "label", label: typeof c.label === "string" ? c.label : "label", priority: 1, node: label }] : []),
+                  // a word unit ("online") is the figure's caption: it stays with it
+                  { key: "value", label: `${val ?? ""}${hasUnit && c.unit ? ` ${c.unit}` : ""}`, priority: 3, alert: true, node: <div className="flex shrink-0 items-baseline gap-2">{value("", 22, w * 0.3, true)}{caption}</div> },
+                ]}
+              />
+            </>
+          )
         ) : (
           <div className={`${spill ? `${SPILL} min-w-0 gap-y-1.5` : "flex min-w-0 flex-col gap-1.5"} ${textVal || c.img ? "flex-1" : "shrink-0"}`}>
             {label}

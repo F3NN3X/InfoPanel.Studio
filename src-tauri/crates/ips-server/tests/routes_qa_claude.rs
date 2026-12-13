@@ -247,6 +247,36 @@ async fn debug_off_refuses_every_route_and_writes_nothing() {
 }
 
 #[tokio::test]
+async fn a_tabs_ask_for_a_picture_in_the_window_is_the_pages_own_and_a_server_with_no_window_says_so() {
+    let s = start(true).await;
+    let ask = json!({ "frameKey": "Clock@2x1", "search": "?qa&w=Clock" }).to_string();
+    let own = origin(s.port);
+    // the page's own same-origin fetch: this server has no QA window (it is not the app), so there is no picture, and why
+    let r = send(s.port, "POST", "/api/qa/capture", &owner(&own), &ask).await;
+    assert_eq!(r.status, 503);
+    assert!(text_of(&r).contains("Widget QA's window of the desktop app"), "{}", text_of(&r));
+    // a plain HTTP client, another machine's page, another port's page, a bad ask
+    assert_eq!(send(s.port, "POST", "/api/qa/capture", &WRITE, &ask).await.status, 403);
+    let other = format!("http://127.0.0.1:{}", s.port.wrapping_add(1));
+    assert_eq!(send(s.port, "POST", "/api/qa/capture", &owner(&other), &ask).await.status, 403);
+    assert_eq!(send_to(s.port, "studio-pc", "POST", "/api/qa/capture", &owner(&own), &ask).await.status, 403);
+    let r = send(
+        s.port,
+        "POST",
+        "/api/qa/capture",
+        &owner(&own),
+        &json!({ "frameKey": "Clock@2x1", "search": "//evil.example/?qa" }).to_string(),
+    )
+    .await;
+    assert_eq!((r.status, text_of(&r)), (400, "qa: search is the page's ?qa address".to_string()));
+    assert_eq!(send(s.port, "GET", "/api/qa/capture", &READ, "").await.status, 405);
+    s.stop().await;
+    let off = start(false).await;
+    assert_eq!(send(off.port, "POST", "/api/qa/capture", &owner(&origin(off.port)), &ask).await.status, 404);
+    off.stop().await;
+}
+
+#[tokio::test]
 async fn each_guard_refuses_another_machine_page_or_site_no_header_and_a_bad_body() {
     let s = start(true).await;
     let ping = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
@@ -557,7 +587,8 @@ async fn a_proposal_is_confirmed_into_a_fixed_note_or_rejected_and_writes_nothin
 #[tokio::test]
 async fn a_body_over_its_cap_and_the_rebinding_probes_are_refused() {
     let s = start(true).await;
-    let big = json!({ "id": "x", "ok": true, "result": "x".repeat(1024 * 1024) }).to_string();
+    // over RESULT_MAX_BYTES (2 MB: a picture the QA window takes for a tab, as base64)
+    let big = json!({ "id": "x", "ok": true, "result": "x".repeat(2 * 1024 * 1024) }).to_string();
     assert_eq!(send(s.port, "POST", "/api/qa/results", &owner(&origin(s.port)), &big).await.status, 413);
     let big = json!({ "id": "x".repeat(5 * 1024), "action": "reject" }).to_string();
     assert_eq!(send(s.port, "POST", "/api/qa/proposals", &owner(&origin(s.port)), &big).await.status, 413);
@@ -656,6 +687,37 @@ async fn only_a_page_writes_a_note_or_answers_a_command_and_a_proposal_goes_with
     assert_eq!(send(s.port, "POST", "/api/qa/notes", &owner(&origin(s.port)), &fixed.to_string()).await.status, 200);
     assert_eq!(page.next_of("proposals").await["proposals"], json!([]));
     assert_eq!(json_of(&send(s.port, "GET", "/api/qa/proposals", &READ, "").await)["proposals"], json!([]));
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn a_recipes_note_is_written_sent_read_by_qa_inbox_and_marked_fixed_by_qa_resolve() {
+    // a recipe's id is its package's (`recipe:<name>`): a note on it goes the whole way a built-in's does
+    let s = start_waiting(true, Some(PROOF_WAIT)).await;
+    let note = json!({ "module": "recipe:cpu-card", "key": "2x2", "note": "The ring clips." });
+    assert_eq!(send(s.port, "POST", "/api/qa/notes", &owner(&origin(s.port)), &note.to_string()).await.status, 200);
+    let accept = json!({ "module": "recipe:cpu-card", "key": "accept:overflow-0a1b2c3d", "note": { "text": "Known.", "status": "accepted",
+        "finding": { "kind": "overflow", "frameKey": "recipe:cpu-card@2x2", "evidence": "div.a", "edges": ["bottom"], "dx": 0, "dy": 9 } } });
+    assert_eq!(send(s.port, "POST", "/api/qa/notes", &owner(&origin(s.port)), &accept.to_string()).await.status, 200);
+    let item = json!({ "text": "See the note.", "context": "Widget QA · recipe:cpu-card", "notes": [{ "widget": "recipe:cpu-card", "key": "2x2" }] });
+    assert_eq!(send(s.port, "POST", "/api/qa/inbox", &WRITE, &item.to_string()).await.status, 200);
+    let inbox = call(s.port, "qa_inbox", json!({})).await;
+    assert_eq!(inbox["isError"], false);
+    assert!(text_result(&inbox).contains("Widget QA · recipe:cpu-card"), "{}", text_result(&inbox));
+    assert_eq!(inbox["structuredContent"]["notes"], json!([{ "widget": "recipe:cpu-card", "key": "2x2", "note": "The ring clips." }]));
+
+    let resolve = json!({ "widget": "recipe:cpu-card", "span": "2x2", "noteId": "note-1", "message": "The ring shrinks now." });
+    let proposed = call(s.port, "qa_resolve", resolve).await;
+    assert_eq!(proposed["isError"], false, "{}", text_result(&proposed));
+    let id = json_of(&send(s.port, "GET", "/api/qa/proposals", &READ, "").await)["proposals"][0]["id"].as_str().unwrap().to_string();
+    let r = send(s.port, "POST", "/api/qa/proposals", &owner(&origin(s.port)), &json!({ "id": id, "action": "confirm" }).to_string()).await;
+    assert_eq!(r.status, 200, "{}", text_of(&r));
+    let written: Value = serde_json::from_str(&std::fs::read_to_string(s.data.join("qa-notes.json")).unwrap()).unwrap();
+    assert_eq!(written["recipe:cpu-card"]["2x2"], json!({ "text": "The ring clips.", "status": "fixed" }));
+    assert_eq!(written["recipe:cpu-card"]["accept:overflow-0a1b2c3d"]["status"], "accepted");
+    // another namespace is still no widget id
+    let other = call(s.port, "qa_resolve", json!({ "widget": "ext:acme.clock", "span": "2x2", "noteId": "n", "message": "Done." })).await;
+    assert_eq!((other["isError"].clone(), text_result(&other)), (json!(true), "qa_resolve: ext:acme.clock is not a widget id".to_string()));
     s.stop().await;
 }
 

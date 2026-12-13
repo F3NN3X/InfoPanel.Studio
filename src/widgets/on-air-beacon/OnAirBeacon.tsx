@@ -35,7 +35,7 @@ export default function OnAirBeacon(p: OnAirBeaconProps) {
   const color = colorOf(kind, p.liveColor, p.recColor);
 
   return (
-    <Widget {...shell(p)} title={p.title ?? "On air"} icon="sensors" showHeader={p.showHeader}>
+    <Widget {...shell(p)} namesItself title={p.title ?? "On air"} icon="sensors" showHeader={p.showHeader}>
       {({ w, h }) => {
         if (kind === "unset" && studio)
           return (

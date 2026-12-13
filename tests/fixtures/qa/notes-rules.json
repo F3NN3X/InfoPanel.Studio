@@ -121,6 +121,78 @@
     },
     {
       "edit": {
+        "module": "recipe:cpu-card",
+        "key": "2x2",
+        "note": "t"
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "module": "recipe:rxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "key": "accept:overflow-0a1b2c3d",
+        "note": null
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "module": "recipe:CPU-card",
+        "key": "2x1",
+        "note": "t"
+      },
+      "problem": "no widget id"
+    },
+    {
+      "edit": {
+        "module": "recipe:-card",
+        "key": "2x1",
+        "note": "t"
+      },
+      "problem": "no widget id"
+    },
+    {
+      "edit": {
+        "module": "recipe:",
+        "key": "2x1",
+        "note": "t"
+      },
+      "problem": "no widget id"
+    },
+    {
+      "edit": {
+        "module": "recipe:rxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "key": "2x1",
+        "note": "t"
+      },
+      "problem": "no widget id"
+    },
+    {
+      "edit": {
+        "module": "recipe:cpu.card",
+        "key": "2x1",
+        "note": "t"
+      },
+      "problem": "no widget id"
+    },
+    {
+      "edit": {
+        "module": "ext:acme.clock",
+        "key": "2x1",
+        "note": "t"
+      },
+      "problem": "no widget id"
+    },
+    {
+      "edit": {
+        "module": "Recipe:cpu-card",
+        "key": "2x1",
+        "note": "t"
+      },
+      "problem": "no widget id"
+    },
+    {
+      "edit": {
         "module": "A",
         "key": "zone:x",
         "note": "t"
@@ -1832,6 +1904,78 @@
         }
       },
       "problem": "unknown field tweak"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "2x1~2",
+        "note": "Another."
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "*~2",
+        "note": "Another."
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "view:gauge~3",
+        "note": "Another."
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "2x1~12",
+        "note": "Another."
+      },
+      "problem": null
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "2x1~",
+        "note": "t"
+      },
+      "problem": "2x1~: not a span, a view or *"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "2x1~x",
+        "note": "t"
+      },
+      "problem": "2x1~x: not a span, a view or *"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "2x1~2~3",
+        "note": "t"
+      },
+      "problem": "2x1~2~3: not a span, a view or *"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "~2",
+        "note": "t"
+      },
+      "problem": "~2: not a span, a view or *"
+    },
+    {
+      "edit": {
+        "module": "A",
+        "key": "2x1~-2",
+        "note": "t"
+      },
+      "problem": "2x1~-2: not a span, a view or *"
     }
   ],
   "files": [
@@ -1853,6 +1997,37 @@
         }
       },
       "problems": []
+    },
+    {
+      "file": {
+        "recipe:cpu-card": {
+          "2x2": "The ring clips.",
+          "accept:overflow-0a1b2c3d": {
+            "text": "Known.",
+            "status": "accepted",
+            "finding": {
+              "kind": "overflow",
+              "frameKey": "recipe:cpu-card@2x2",
+              "evidence": "div.a",
+              "edges": [
+                "bottom"
+              ],
+              "dx": 0,
+              "dy": 9
+            }
+          }
+        },
+        "recipe:Cpu": {
+          "1x1": "t"
+        },
+        "recipe:../x": {
+          "1x1": "t"
+        }
+      },
+      "problems": [
+        "recipe:Cpu: not a widget id",
+        "recipe:../x: not a widget id"
+      ]
     },
     {
       "file": [],
@@ -2120,6 +2295,30 @@
       "problems": [
         "A 2x1: anchor is not { part, box, styles, src? }",
         "A 3x2: images is not up to 4 image names"
+      ]
+    },
+    {
+      "file": {
+        "A": {
+          "2x1": "First.",
+          "2x1~2": {
+            "text": "Second.",
+            "status": "fixed"
+          },
+          "*": "Whole.",
+          "*~2": "Whole again."
+        }
+      },
+      "problems": []
+    },
+    {
+      "file": {
+        "A": {
+          "2x1~": "t"
+        }
+      },
+      "problems": [
+        "A 2x1~: not a span, a view or *"
       ]
     }
   ],
@@ -3303,6 +3502,88 @@
               "before": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             }
           }
+        }
+      }
+    },
+    {
+      "file": {
+        "A": {
+          "2x1": "First.",
+          "2x1~2": {
+            "text": "Second.",
+            "status": "fixed"
+          },
+          "*": "Whole.",
+          "*~2": "Whole again."
+        }
+      },
+      "edit": {
+        "module": "A",
+        "key": "2x1~2",
+        "note": {
+          "text": "Second, open again.",
+          "status": "open"
+        }
+      },
+      "after": {
+        "A": {
+          "2x1": "First.",
+          "2x1~2": "Second, open again.",
+          "*": "Whole.",
+          "*~2": "Whole again."
+        }
+      }
+    },
+    {
+      "file": {
+        "A": {
+          "2x1": "First.",
+          "2x1~2": {
+            "text": "Second.",
+            "status": "fixed"
+          },
+          "*": "Whole.",
+          "*~2": "Whole again."
+        }
+      },
+      "edit": {
+        "module": "A",
+        "key": "2x1~3",
+        "note": "Third."
+      },
+      "after": {
+        "A": {
+          "2x1": "First.",
+          "2x1~2": {
+            "text": "Second.",
+            "status": "fixed"
+          },
+          "*": "Whole.",
+          "*~2": "Whole again.",
+          "2x1~3": "Third."
+        }
+      }
+    },
+    {
+      "file": {
+        "A": {
+          "2x1": "First.",
+          "2x1~2": {
+            "text": "Second.",
+            "status": "fixed"
+          },
+          "*": "Whole.",
+          "*~2": "Whole again."
+        }
+      },
+      "edit": {
+        "clear": "fixed"
+      },
+      "after": {
+        "A": {
+          "2x1": "First.",
+          "*": "Whole.",
+          "*~2": "Whole again."
         }
       }
     }

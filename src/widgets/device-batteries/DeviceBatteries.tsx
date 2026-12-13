@@ -272,6 +272,7 @@ export default function DeviceBatteries(p: DeviceBatteriesProps) {
   return (
     <Widget
       {...shell(p)}
+      namesItself
       title={p.title ?? "Batteries"}
       icon="battery_full"
       right={(view === "list" || view === "tiles") && count > 0 ? <Chip>{countLabel}</Chip> : undefined}

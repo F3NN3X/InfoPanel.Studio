@@ -50,7 +50,7 @@ export interface Command {
 }
 
 export type ChannelEvent =
-  | { type: "hello"; proposals: Proposal[]; activity: Activity[]; lastCall: number | null }
+  | { type: "hello"; proposals: Proposal[]; activity: Activity[]; lastCall: number | null; windowCapture?: boolean }
   | ({ type: "activity" } & Activity)
   | { type: "proposals"; proposals: Proposal[] }
   | { type: "proof"; id: string; proof: NonNullable<Proposal["proof"]> }
@@ -91,7 +91,7 @@ export const postResult = (id: string, outcome: { ok: true; result: unknown } | 
   ask("results", { method: "POST", body: JSON.stringify({ id, ...outcome }) });
 
 /** The largest result the server takes (ips-server qa_channel.rs `RESULT_MAX_BYTES`). */
-export const RESULT_MAX_BYTES = 1024 * 1024;
+export const RESULT_MAX_BYTES = 2 * 1024 * 1024;
 
 /**
  * Answers a command, whatever happens: a result that does not serialize, is over `RESULT_MAX_BYTES` or is refused is answered as an error

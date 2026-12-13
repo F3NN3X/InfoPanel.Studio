@@ -21,6 +21,15 @@ describe("qa page copy for Claude", () => {
     ]);
   });
 
+  it("says each note on a size on its own, and a later one's key, which qa_resolve takes", () => {
+    const panel = parsePanel("1920x550/12x12/4,4")!;
+    const frames = planSizes({ id: "CodingAgents" }, panel, [[2, 1]]);
+    const note = (id: string, key: string, title: string): Finding => ({ id, kind: "note", severity: "info", widget: "CodingAgents", frameKey: "CodingAgents@2x1", title, evidence: key, status: "open" });
+    const lines = claudeText({ scope: "CodingAgents", canvas: "sizes", panel, look: "", data: "fixtures", frames, findings: [note("a", "2x1", "Room for a sparkline."), note("b", "2x1~2", "Bigger value.")], href: "h" }).split("\n");
+    expect(lines).toContain('- Note · 2x1 (315×42 px): "Room for a sparkline."');
+    expect(lines).toContain('- Note · 2x1 (315×42 px): "Bigger value."  [2x1~2]');
+  });
+
   it("says one cause once, with its part, edge and every size it is at", () => {
     const panel = parsePanel("1920x550/12x12/4,4")!;
     const frames = planSizes({ id: "CodingAgents" }, panel, [[1, 1], [2, 1], [3, 1]]);

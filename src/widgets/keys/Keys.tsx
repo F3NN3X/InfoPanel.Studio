@@ -44,6 +44,9 @@ const SAMPLE: KeySlot[] = [
   { id: "lock", name: "Lock PC", icon: { from: "set", name: "lock" }, touch: { hold: { op: "lock" } } },
 ];
 
+/** The narrowest a key in a one-row strip is, px: its glyph beside a name of about ten characters. */
+const ROW_KEY_W = 112;
+
 const BACK: KeySlot = { id: "keys:back", name: "Back" };
 /** The last key while a level has more keys than fit: it shows the next ones, and after the last, the first again. */
 const MORE: KeySlot = { id: "keys:more", name: "More" };
@@ -202,7 +205,9 @@ export default function Keys(p: KeysProps) {
           );
         // a folder's Back stays first; what doesn't fit at a finger's size waits behind More
         const lead = folder ? [BACK] : [];
-        const win = keyWindow(items, Math.max(2, keyRoom(w, h, GAP) - lead.length), start);
+        // one short grid row: a key needs the room for its glyph and a name, so fewer keys than fit at a finger's size, the rest behind More
+        const room = lowStrip(outerH) ? Math.min(keyRoom(w, h, GAP), Math.floor((w + GAP) / (ROW_KEY_W + GAP))) : keyRoom(w, h, GAP);
+        const win = keyWindow(items, Math.max(2, room - lead.length), start);
         const level = [...lead, ...win.shown, ...(win.more ? [MORE] : [])];
         const { cols, rows } = keyGrid(level.length, w, h, p.columns);
         const side = keySide(w, h, cols, rows, GAP);

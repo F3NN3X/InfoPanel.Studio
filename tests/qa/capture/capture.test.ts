@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_QA_URL, type Finding, type Frame, type Summary } from "@/qa/engine";
 import type { Capture } from "@/qa/capture";
-import { CAPTURE_MS, capturePathHere, NO_CAPTURE } from "@/qa/capture";
+import { CAPTURE_MS, capturePathHere, NO_CAPTURE, setWindowCapture } from "@/qa/capture";
 import { arrowHead, scaleMarkup } from "@/qa/capture/markup";
 import { diffStates, noteFrames, type FrameState } from "@/qa/capture/proof";
 import { ANSWER_MARGIN_MS, captureBudget, CAPTURE_MIN_MS, deadlineOf, SHOT_DEFAULT, shotKeys, shotsOf, SHOTS_MAX_BYTES, TIME_UP } from "@/qa/capture/shots";
@@ -15,9 +15,17 @@ const frame = (key: string, cols: number, rows: number): Frame => ({ key, widget
 const captured = (bytes: number): Capture => ({ ok: true, png: new Uint8Array(bytes).fill(1), path: "native", width: 125, height: 50, dpr: 1.25 });
 
 describe("where a capture is taken", () => {
-  it("is native in the app's Widget QA window, Playwright under dev, and nowhere else", () => {
+  it("is native in the app's Widget QA window, Playwright under dev, the window for a tab of the app that has one, and nowhere else", () => {
     expect(capturePathHere(true)).toBe("playwright");
     expect(capturePathHere(false)).toBeUndefined();
+    // the app's server says it takes a tab's pictures in its window (its stream's hello)
+    setWindowCapture(true);
+    try {
+      expect(capturePathHere(false)).toBe("window");
+      expect(capturePathHere(true)).toBe("playwright");
+    } finally {
+      setWindowCapture(false);
+    }
     const w = globalThis as { window?: unknown };
     w.window = { __TAURI_INTERNALS__: { metadata: { currentWindow: { label: "qa" } } } };
     try {
@@ -76,6 +84,17 @@ describe("the relay's capture commands", () => {
     const drawn = page({ frames: () => [frame("Other@2x4", 2, 4)], capture: async () => captured(10) });
     await expect(dispatch({ tool: "qa_proof", args: { widget: "Clock", span: "2x4" } }, drawn)).rejects.toThrow("no frame of the note is drawn");
   });
+
+  it("qa_capture is the QA window's: it takes the tab's frame as the tab shows it and answers the PNG, or why not", async () => {
+    const ask = { frameKey: "Clock@2x4", search: "?qa&w=Clock&look=tui", tweaks: [{ path: [0], part: "num", style: "font-size: 18px !important" }], timeoutMs: 15_000 };
+    await expect(dispatch({ tool: "qa_capture", args: ask }, page())).rejects.toThrow("only Widget QA's window");
+    const captureAs = vi.fn(async () => captured(6));
+    const shot = (await dispatch({ tool: "qa_capture", args: ask }, page({ captureAs }))).result;
+    expect(captureAs).toHaveBeenCalledWith(ask);
+    expect(shot).toEqual({ png: "AQEBAQEB", width: 125, height: 50, dpr: 1.25, path: "native" });
+    const refused = page({ captureAs: async () => ({ ok: false, why: "the tweaked num is not drawn the same way here" }) });
+    await expect(dispatch({ tool: "qa_capture", args: ask }, refused)).rejects.toThrow("not drawn the same way here");
+  });
 });
 
 describe("a proposal's proof", () => {
@@ -120,6 +139,16 @@ describe("the dev server's Playwright capture", () => {
     expect(shotProblem({ ...ask, dpr: 40 })).toContain("dpr");
     expect(shotProblem({ ...ask, viewport: { w: 10, h: 10 } })).toContain("viewport");
     expect(qaShot()).toMatchObject({ name: "qa-shot", apply: "serve" });
+  });
+
+  it("takes the frame's tweaks with the ask, as child paths, parts and inline styles, and nothing else", () => {
+    const ask = { search: "?qa&w=Clock", frameKey: "Clock@2x4", dpr: 1, viewport: { w: 1600, h: 900 } };
+    const tweak = { path: [0, 2], part: "num", style: "font-size: 18px !important;" };
+    expect(shotProblem({ ...ask, tweaks: [tweak] })).toBeUndefined();
+    expect(shotProblem({ ...ask, tweaks: [] })).toBeUndefined();
+    expect(shotProblem({ ...ask, tweaks: "font-size: 18px" })).toContain("tweaks");
+    expect(shotProblem({ ...ask, tweaks: Array(25).fill(tweak) })).toContain("tweaks");
+    for (const bad of [{ ...tweak, path: [-1] }, { ...tweak, path: ["0"] }, { ...tweak, part: "" }, { ...tweak, style: "x".repeat(2001) }, { ...tweak, script: "x" }]) expect(shotProblem({ ...ask, tweaks: [bad] }), JSON.stringify(bad)).toContain("a tweak is");
   });
 });
 
