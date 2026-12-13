@@ -78,6 +78,8 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
   the tab's view; pictures no longer show the frame's note pin. The Tweak colour's "The Look's own" puts the Look's colour back, and
   Discard keeps an element's own `!important` styles. The list keeps its order and the shown widget while Check all runs; the picker
   drops its outline off the frames, ignores clicks on menus and toasts over a frame, and its arrow keys pass over hidden parts.
+  Studio > Widget QA opens its window again instead of hanging on a blank one; a picked element's source is the widget's own line,
+  not the shared piece that drew it; and a frame with no picture says why.
 - **Now Playing keeps asking Windows for its media controls.** When Windows didn't answer at startup, Now Playing stayed
   empty until the app restarted. It now asks again every 5 to 60 seconds and picks up as soon as Windows answers.
 - **Widgets draw on one line in a one-row card.** On a short-row panel (such as 1920×550 with 12 rows), values, labels
