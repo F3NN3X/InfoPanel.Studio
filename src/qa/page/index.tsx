@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { INSERT_CATEGORIES } from "@/components/studio/insert-panel";
 import { openQa } from "@/lib/desktop";
 import { DEFAULT_DEPS } from "@/lib/preview-data";
-import { isQaWindow } from "@/qa/capture/host";
+import { isQaWindow, windowCapture } from "@/qa/capture/host";
 import { modules } from "@/modules";
 import { filterModules, groupByCategory, SURFACES_MODULE } from "@/qa/data/catalog";
 import { captureFrame, type Capture } from "@/qa/capture";
@@ -676,7 +676,7 @@ function QaPageBody() {
         <div>
           <ContextBar panel={panel ?? DEFAULT_PANEL} screens={screens} onPanel={(p) => set({ panel: p })} look={url.look} variant={url.variant} looks={qaLookIds()} variants={worn.variants} noLook={url.canvas === "screen" ? "Own" : "None"} onLook={(look, variant) => set({ look, variant })} data={url.data} onData={(data) => set({ data })} lookMissing={worn.missing ? url.look : ""} job={checks.job} ready={ready} listed={query.trim() ? listed.length : undefined} onCheckAll={toggleCheckAll} total={heldNow.length} onCopy={copy} onCopyAll={copyAll} copyOpen={design.copyOpen} onSend={() => setSending(true)} menu={<NotesMenu kind={notesKind} onExport={exportNotes} onImport={notesKind === "app" ? (f) => void importNotes(f) : undefined} />} />
           <LiveStrip reloaded={watch.reloaded} activity={claude.activity} lastCall={claude.lastCall} proposals={claude.proposals} onProposal={(p) => set(noteRowPatch({ widget: p.noteKey.widget, key: p.noteKey.span }, url.canvas))} onReject={(p) => void settle(p, "reject")} />
-          <PictureHint activity={claude.activity} inWindow={isQaWindow()} onOpen={() => void openQa({ w: mod?.id, look: url.look })} />
+          <PictureHint activity={claude.activity} inWindow={isQaWindow()} windowTakes={windowCapture()}onOpen={() => void openQa({ w: mod?.id, look: url.look })} />
         </div>
         {sending && <SendToClaude context={contextText(claudeContext(), reproCommand(reproState()))} notes={refsWithExtras(findings, notesFile)} channel={claude.status} onClose={() => setSending(false)} />}
         <div className="grid min-h-0 grid-cols-[13.5rem_minmax(0,1fr)_20rem]">

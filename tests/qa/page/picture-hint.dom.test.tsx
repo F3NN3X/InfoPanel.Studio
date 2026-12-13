@@ -30,6 +30,11 @@ describe("PictureHint", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("says nothing in a tab whose pictures the server takes in the QA window", () => {
+    render(<PictureHint activity={[a("qa_shot", 2)]} inWindow={false} windowTakes onOpen={() => undefined} since={0} />);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("leaves out a picture asked before the tab opened: the QA window answered that one", () => {
     const { rerender } = render(<PictureHint activity={[a("qa_shot", 5)]} inWindow={false} onOpen={() => undefined} since={10} />);
     expect(screen.queryByRole("status")).toBeNull();

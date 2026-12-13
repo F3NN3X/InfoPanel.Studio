@@ -151,7 +151,9 @@ export async function dispatch(command: Pick<Command, "tool" | "args" | "expires
     const shots: Shot[] = page.capture ? await shotsOf(keys, page.capture, until, now) : keys.map((frameKey) => ({ frameKey, none: NO_CAPTURE }));
     const note = shots.some((s) => s.png)
       ? `Each frame as this page drew it (its path says how). ${repro ? "The command writes the same frames as PNGs in the repo." : "The app's surfaces have no repro command."}`
-      : repro
+      : page.capture
+        ? `No picture: ${shots.map((s) => s.none).filter(Boolean).join("; ")}.`
+        : repro
         ? "No picture: the page cannot capture itself here. Run the command in the repo; it writes a PNG of each flagged frame."
         : "No picture: the page cannot capture itself here, and the app's surfaces have no repro command.";
     return { result: { ...(repro ? { command: repro } : {}), frames, note, shots } };
