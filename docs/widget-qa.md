@@ -82,7 +82,9 @@ the repository's `src/qa/data/notes.json`.
 A note can say exactly where, and show it.
 
 - **Pick** (`p`, or the Pick button in the frame's inspector) outlines the part under the pointer in any frame, with its name and
-  size. A click or Enter picks it; the arrow keys move to the parent (↑), the first child (↓) and the siblings (← →); Esc leaves.
+  size. A click or Enter picks it; the arrow keys move to the parent (↑), the first child (↓) and the siblings (← →), passing over
+  parts that are hidden or have no size; Esc leaves. Off every frame there is no outline, and Enter picks nothing; a click on
+  something drawn over a frame (a menu, a toast) is not a pick of what it covers.
   The inspector lists the picked element: its part name, its box in the frame, font, weight, colour (with the Look token it resolves
   to, if it is one), padding and gap. Under `npm run dev` it also gives the element's source, `<file>:<line>`, which the dev server
   stamps on a widget's elements as `data-src`. A build never has it (the build check fails if one does), so the inspector says
