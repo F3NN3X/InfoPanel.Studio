@@ -1,5 +1,6 @@
 import type { ModuleSettings } from "@/modules/types";
 import { formatQaUrl, samePanel, SURFACES_ID, type QaUrl } from "@/qa/engine";
+import { compareQuery, parseCompare, type CompareState } from "./compare-model";
 
 /**
  * The page's state is its URL (`?qa&w=…`, the engine's `parseQaUrl`/`formatQaUrl`). A change lands in history as the browser's Back
@@ -73,8 +74,8 @@ export function leverQuery(search: string): string {
   return LEVER_KEYS.flatMap((k) => (q.has(k) ? [`&${k}=${encodeURIComponent(q.get(k)!).replace(/%2C/gi, ",")}`] : [])).join("");
 }
 
-/** The page's views, from the icon rail (`view=`): the widgets, and the screens for Check all's runs, the notes, the Claude channel and the settings; Compare arrives with its screen. */
-export const VIEWS = ["widgets", "runs", "notes", "claude", "settings"] as const;
+/** The page's views, from the icon rail (`view=`): the widgets, and the screens for Check all's runs, Compare, the notes, the Claude channel and the settings. */
+export const VIEWS = ["widgets", "runs", "compare", "notes", "claude", "settings"] as const;
 export type QaView = (typeof VIEWS)[number];
 export const DEFAULT_VIEW: QaView = "widgets";
 
@@ -84,5 +85,6 @@ export const parseView = (search: string): QaView => VIEWS.find((v) => v === new
 /** `&view=…` for a view other than the default; none for the default. */
 export const viewQuery = (view: QaView): string => (view === DEFAULT_VIEW ? "" : `&view=${view}`);
 
-/** The address a state is at, on the page's own path, keeping its levers, its view (unless one is given) and its hash. */
-export const hrefOf = (u: QaUrl, loc: Pick<Location, "pathname" | "hash"> & { search?: string } = window.location, view: QaView = parseView(loc.search ?? "")): string => `${loc.pathname}${formatQaUrl(u)}${viewQuery(view)}${leverQuery(loc.search ?? "")}${loc.hash}`;
+/** The address a state is at, on the page's own path, keeping its levers, its view and Compare's state (unless given) and its hash. Compare's state is written on its own screen only. */
+export const hrefOf = (u: QaUrl, loc: Pick<Location, "pathname" | "hash"> & { search?: string } = window.location, view: QaView = parseView(loc.search ?? ""), cmp: CompareState = parseCompare(loc.search ?? "")): string =>
+  `${loc.pathname}${formatQaUrl(u)}${viewQuery(view)}${view === "compare" ? compareQuery(cmp) : ""}${leverQuery(loc.search ?? "")}${loc.hash}`;

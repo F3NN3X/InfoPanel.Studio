@@ -42,6 +42,10 @@ test("Runs: a Check all is kept, shown with its counts, set as the baseline, exp
   await expect(view.locator("[data-qa2-run-result]")).toContainText("4 frames");
   await expect(view.locator("[data-qa2-run-row]")).toHaveCount(2);
   await expect(view.locator('[data-qa2-run-row="Clock"] [data-qa2-run-count="overflow"]')).toBeVisible();
+  // a row says the widget's title (the id only where there is none), and the selects draw the browser's one arrow
+  await expect(view.locator('[data-qa2-run-row="CpuMonitor"]')).toContainText("CPU Monitor");
+  await expect(view.locator('[data-qa2-run-row="CpuMonitor"]')).not.toContainText("CpuMonitor");
+  await expect(view.locator("[data-qa2-against] svg, [data-qa2-run-filters] label svg")).toHaveCount(0);
   // the stored summary: versioned key, the widgets with a count per kind
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("ips.qa.runs.v1")!) as { runs: { config: { data: string }; widgets: Record<string, { c: object; ids: string[] }> }[]; baseline: string });
   expect(stored.runs).toHaveLength(1);

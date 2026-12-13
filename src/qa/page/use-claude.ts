@@ -44,8 +44,8 @@ export function commandQueue(page: () => RelayPage, answer = answerCommand, now 
  * event stream open, runs each command on the page (`dispatch` on `page()`, the page as it is now) and answers it, and keeps the activity
  * and the proposals.
  */
-export function useClaudeChannel(page: () => RelayPage): ClaudeChannel {
-  const [status, setStatus] = useState<ClaudeChannel["status"]>("checking");
+export function useClaudeChannel(page: () => RelayPage, enabled = true): ClaudeChannel {
+  const [status, setStatus] = useState<ClaudeChannel["status"]>(enabled ? "checking" : "off");
   const [live, setLive] = useState(false);
   const [activity, setActivity] = useState<readonly Activity[]>([]);
   const [lastCall, setLastCall] = useState<number | null>(null);
@@ -53,6 +53,8 @@ export function useClaudeChannel(page: () => RelayPage): ClaudeChannel {
   const pageNow = useRef(page);
   pageNow.current = page;
   useEffect(() => {
+    // an embedded page (a Compare column) never asks, so it is never the page that receives Claude's commands
+    if (!enabled) return;
     let tries = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
@@ -69,7 +71,7 @@ export function useClaudeChannel(page: () => RelayPage): ClaudeChannel {
     };
   }, []);
   useEffect(() => {
-    if (status !== "on") return;
+    if (!enabled || status !== "on") return;
     const run = commandQueue(() => pageNow.current());
     const on = (e: ChannelEvent) => {
       if (e.type === "hello") {

@@ -55,7 +55,8 @@ import { useClaudeChannel } from "./use-claude";
 import { applyPatch, hrefOf, leverQuery, navigationOf, parseView, type QaView } from "./url-state";
 import { useUserScreens } from "./user-screens";
 import { useQaNotes, noteIn } from "./use-qa-notes";
-import { CATEGORIES, LEVERS, READY_MS, RELAY_MS, RELAY_READY_MS, START, pageNames, readLooksOf, waitFor } from "./qa-env";
+import { CATEGORIES, EMBED, LEVERS, READY_MS, RELAY_MS, RELAY_READY_MS, START, pageNames, readLooksOf, waitFor } from "./qa-env";
+import { parseCompare, type CompareState } from "./compare-model";
 
 /** The page's state and logic: URL, plan, frames, checks, notes, the Claude channel, tweaks, watch, pick and `window.__qa2`; `QaLayout` only draws it. */
 export function useQaPage() {
@@ -66,6 +67,11 @@ export function useQaPage() {
     const prev = urlNow.current;
     const next = applyPatch(prev, patch);
     const nav = navigationOf(prev, next);
+    // an embedded page (a Compare column) is set by its address alone: it writes none, and does not reload
+    if (EMBED) {
+      urlNow.current = next;
+      return setUrl(next);
+    }
     if (nav === "reload") return window.location.assign(hrefOf(next));
     window.history[nav === "push" ? "pushState" : "replaceState"](null, "", hrefOf(next));
     urlNow.current = next;
@@ -73,14 +79,29 @@ export function useQaPage() {
   }, []);
   // the icon rail's view (`view=`), kept beside the state `__qa2` reads
   const [pageView, setPageViewState] = useState(() => parseView(window.location.search));
-  const setPageView = useCallback((v: QaView) => {
-    window.history.pushState(null, "", hrefOf(urlNow.current, window.location, v));
+  // Compare's own state (`cmp=`, `cols=`), written to the address while its screen is open
+  const [cmp, setCmpState] = useState(() => parseCompare(window.location.search));
+  const cmpNow = useRef(cmp);
+  cmpNow.current = cmp;
+  const setPageView = useCallback((v: QaView, next?: CompareState) => {
+    if (next) {
+      cmpNow.current = next;
+      setCmpState(next);
+    }
+    window.history.pushState(null, "", hrefOf(urlNow.current, window.location, v, cmpNow.current));
     setPageViewState(v);
   }, []);
+  const setCmp = useCallback((next: CompareState) => {
+    cmpNow.current = next;
+    setCmpState(next);
+    window.history.replaceState(null, "", hrefOf(urlNow.current, window.location, parseView(window.location.search), next));
+  }, []);
   useEffect(() => {
+    if (EMBED) return;
     const back = () => {
       setUrl(parseQaUrl(window.location.search));
       setPageViewState(parseView(window.location.search));
+      setCmpState(parseCompare(window.location.search));
     };
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
@@ -182,7 +203,7 @@ export function useQaPage() {
   const sizeRule = { ...sizeRuleOf(url, screens, mod?.id ?? ""), ...(designSpans ? { spans: designSpans } : {}) };
   const plan: Plan | undefined = !panel ? undefined : url.canvas === "screen" ? (built?.key === screenKey ? built.plan : undefined) : url.canvas === "free" ? { frames: mod && free ? [planFree(mod, panel, free)] : [] } : url.canvas === "surfaces" ? { frames: planSurfaces(panel) } : { frames: mod ? planSizesBy(mod, panel, sizeRule) : [] };
   const frames = plan?.frames ?? [];
-  const watch = useWatch({ frames, store: checks.store, revisions: hot, revise: (widgets, rev) => setHot((h) => new Map([...h, ...widgets.map((w): [string, string] => [w, rev])])) });
+  const watch = useWatch({ frames, store: checks.store, off: EMBED, revisions: hot, revise: (widgets, rev) => setHot((h) => new Map([...h, ...widgets.map((w): [string, string] => [w, rev])])) });
   const watchNow = useRef(watch);
   watchNow.current = watch;
 
@@ -298,6 +319,8 @@ export function useQaPage() {
       }),
     );
   const [sending, setSending] = useState(false);
+  // what the Compare screen adds to what Send to Claude carries: its context and its differences table (set by the screen while it is open)
+  const compareExtra = useRef("");
 
   // a note's anchor: the picked element when it is in the frame the note is written from, else the note's own (4.1)
   const pickedIn = (c: { target: NoteTarget }) => (c.target.frame && pickedLive?.box.getAttribute("data-qa2-box") === c.target.frame.key ? pickedLive : undefined);
@@ -415,7 +438,8 @@ export function useQaPage() {
       else n.set({ sel: "" });
       e.preventDefault();
     };
-    window.addEventListener("keydown", onKey);
+    // an embedded page has no keys: the page that holds it has them
+    if (!EMBED) window.addEventListener("keydown", onKey);
     window.__qa2 = {
       watch: { before: (paths) => watchNow.current.before(paths), after: (paths) => watchNow.current.after(paths), reloaded: () => watchNow.current.reloadedNow.current },
       state: () => ({ ...now.current.url, w: now.current.mod?.id ?? now.current.url.w, panel: now.current.panel ?? DEFAULT_PANEL }),
@@ -545,7 +569,7 @@ export function useQaPage() {
       drawn.undo();
     }
   };
-  const claude = useClaudeChannel(relayPage);
+  const claude = useClaudeChannel(relayPage, !EMBED);
   // a proposal is on the note it names, as the note was then: a note rewritten since makes it stale (the server refuses its confirm too)
   // the notes the server proposes on and marks: the app's, or the dev page's repo file that `npm run dev:server` gives it
   const sharesNotes = notesKind === "app" || notesKind === "dev";
@@ -607,6 +631,13 @@ export function useQaPage() {
           onAnother: another ? () => setComposing({ target: another }) : undefined,
           onPick: () => setPicking(true),
           onSend: () => setSending(true),
+          onCompare:
+            freeWidget && panel
+              ? () => {
+                  set({ w: freeWidget.id, sel: `${freeWidget.id}@${selectedFrame.span.cols}x${selectedFrame.span.rows}` });
+                  setPageView("compare", { axis: "look", cols: [], key: "" });
+                }
+              : undefined,
           onFree:
             freeWidget && panel
               ? () => {
@@ -712,7 +743,7 @@ export function useQaPage() {
   // Settings' display choices: which looks reads the Looks chip lists, and the live strip
   const prefs = useSyncExternalStore(settingsStore.subscribe, settingsStore.get);
   const shownLooks = useMemo(() => looks.filter((f) => prefs.reads[f.kind as LookKind] !== false), [looks, prefs.reads]);
-  return { prefs, tab, setTab, focus, setFocus, looks: shownLooks, toggleNote, staleOf, tools, stepWidget, pageView, setPageView, catalog, claude, chrome, worn, panel, screens, set, url, checks, ready, query, setQuery, listed, toggleCheckAll, heldNow, copy, copyAll, design, setSending, notesKind, exportNotes, importNotes, watch, settle, mod, sending, claudeContext, reproState, findings, notesFile, sections, search, perWidget, belowKeys, countsFor, sort, setSort, context, layout, layoutName, plan, view: stage, asks, free, frames, sizesHeader, selected, labels, real, designed, acceptCause, reopenCause, readOnly, loadingNotes, composing, setComposing, composer, noteIn, cardTarget, openNotes, fixedNotes, proposalOf, sharesNotes, targets, another, notesProblem, notice, selectedFrame, live, picking, setPicking, pickedLive, tweaks, saveTweak, recheck, capturing, setPicked, revisionOf, commit };
+  return { cmp, setCmp, compareExtra, prefs, tab, setTab, focus, setFocus, looks: shownLooks, toggleNote, staleOf, tools, stepWidget, pageView, setPageView, catalog, claude, chrome, worn, panel, screens, set, url, checks, ready, query, setQuery, listed, toggleCheckAll, heldNow, copy, copyAll, design, setSending, notesKind, exportNotes, importNotes, watch, settle, mod, sending, claudeContext, reproState, findings, notesFile, sections, search, perWidget, belowKeys, countsFor, sort, setSort, context, layout, layoutName, plan, view: stage, asks, free, frames, sizesHeader, selected, labels, real, designed, acceptCause, reopenCause, readOnly, loadingNotes, composing, setComposing, composer, noteIn, cardTarget, openNotes, fixedNotes, proposalOf, sharesNotes, targets, another, notesProblem, notice, selectedFrame, live, picking, setPicking, pickedLive, tweaks, saveTweak, recheck, capturing, setPicked, revisionOf, commit };
 }
 
 /** What the page controller gives its layout. */

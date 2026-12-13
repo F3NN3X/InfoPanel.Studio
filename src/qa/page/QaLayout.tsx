@@ -5,6 +5,7 @@ import { CANVAS_NAME } from "./ContextBar";
 import { ConfigureButton, ConfigurePopover } from "./Configure";
 import { DEFAULT_PANEL, formatPanel, planFree, SURFACES_ID } from "@/qa/engine";
 import { ClaudeScreen } from "./ClaudeScreen";
+import { CompareScreen } from "./CompareScreen";
 import { NotesScreen } from "./NotesScreen";
 import { RunsScreen } from "./RunsScreen";
 import { SettingsScreen } from "./SettingsScreen";
@@ -34,10 +35,11 @@ import type { QaPage } from "./use-qa-page";
 /** What the top bar says on a rail screen, where the canvas steps are on Widgets. */
 const VIEW_TITLE: Readonly<Record<QaView, { name: string; about: string } | undefined>> = {
   widgets: undefined,
-  runs: { name: "Runs", about: "Results of Check all, kept per run and compared with a baseline." },
-  notes: { name: "Notes", about: "Every note across widgets, with fixed ones and accepted findings." },
-  claude: { name: "Claude", about: "The connection, its tools, your sends and Claude's proposals." },
-  settings: { name: "Settings", about: "Defaults, the checks' thresholds, reads and shortcuts, for this browser." },
+  runs: { name: "Runs", about: "Check all results, kept per run" },
+  compare: { name: "Compare", about: "One frame, side by side" },
+  notes: { name: "Notes", about: "Every note on every widget" },
+  claude: { name: "Claude", about: "Connection, sends and proposals" },
+  settings: { name: "Settings", about: "Defaults and checks, for this browser" },
 };
 
 /** The page's regions, drawn from `useQaPage`'s state. */
@@ -58,7 +60,7 @@ export function QaLayout(q: QaPage) {
           {q.prefs.strip && <LiveStrip reloaded={watch.reloaded} activity={claude.activity} lastCall={claude.lastCall} proposals={claude.proposals} onProposal={(p) => (setTab("claude"), setPageView("widgets"), set(noteRowPatch({ widget: p.noteKey.widget, key: p.noteKey.span }, url.canvas)))} onReject={(p) => void settle(p, "reject")} />}
           <PictureHint activity={claude.activity} inWindow={isQaWindow()} windowTakes={windowCapture()}onOpen={() => void openQa({ w: mod?.id, look: url.look })} />
         </div>
-        {sending && <SendToClaude context={contextText(claudeContext(), reproCommand(reproState()))} notes={refsWithExtras(findings, notesFile)} channel={claude.status} onClose={() => setSending(false)} />}
+        {sending && <SendToClaude context={contextText(claudeContext(), reproCommand(reproState())) + (pageView === "compare" && q.compareExtra.current ? `\n\n${q.compareExtra.current}` : "")} notes={refsWithExtras(findings, notesFile)} channel={claude.status} onClose={() => setSending(false)} />}
         <div className="relative flex min-h-0 gap-2 p-2">
           <Rail view={pageView} onView={setPageView} counts={{ notes: q.openNotes.length, claude: claude.proposals.length + (q.designed?.claudeCount ?? 0) }} />
           {/* a rail screen leaves the canvases drawn but unseen (the checks and Claude's commands still measure them) */}
@@ -79,6 +81,7 @@ export function QaLayout(q: QaPage) {
           <RightCard {...q} />
           </div>
           {pageView === "runs" && <RunsScreen {...q} />}
+          {pageView === "compare" && <CompareScreen {...q} />}
           {pageView === "notes" && <NotesScreen {...q} />}
           {pageView === "claude" && <ClaudeScreen {...q} />}
           {pageView === "settings" && <SettingsScreen {...q} />}

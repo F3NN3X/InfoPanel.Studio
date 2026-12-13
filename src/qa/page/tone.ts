@@ -36,6 +36,8 @@ export interface FrameActions {
   onAnother?: () => void;
   onPick: () => void;
   onSend: () => void;
+  /** Sizes: this widget at this size under other Looks, in Compare. */
+  onCompare?: () => void;
   /** Sizes, Screen and Surfaces: the same widget at this size on Free. */
   onFree?: () => void;
   /** The frame holds an open note: marks it fixed. */

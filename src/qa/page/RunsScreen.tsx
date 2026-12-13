@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowRight, ChevronDown, Copy, Download, Flag, Search } from "lucide-react";
+import { ArrowRight, Copy, Download, Flag, Search } from "lucide-react";
 import { Button, FOCUS_RING } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
@@ -15,6 +15,9 @@ const CHIP_NAME: Readonly<Record<RunChip, string>> = { all: "All", issues: "Issu
 const STATUS: Readonly<Record<RunStatus, { shape: ListStatus; word: string }>> = { issues: { shape: "error", word: "Issues" }, flags: { shape: "warn", word: "Flags" }, unsettled: { shape: "unsettled", word: "Unsettled" }, clean: { shape: "ok", word: "Clean" } };
 const TONE: Readonly<Record<string, string>> = { issue: "text-ui-danger-text", flag: "text-ui-warn-text", look: "text-ui-warn-text", note: "text-ui-1" };
 const DATA_NAME: Readonly<Record<string, string>> = { fixtures: "Fixtures", stress: "Stress", live: "Live" };
+
+/** A widget id the catalog does not hold now (a package since removed, a run from another build) as words: `MediaNowPlaying` is "Media now playing". */
+const humane = (id: string): string => id.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase()).replace(/ ([A-Z])(?=[a-z])/g, (_, c: string) => ` ${c.toLowerCase()}`);
 
 /** `1920x1080/12x6` as `1920×1080` and `12×6`. */
 function panelParts(text: string): { size: string; grid: string } {
@@ -62,7 +65,7 @@ export function RunsScreen(q: QaPage) {
     seen.current = newest;
   }, [newest]);
   const run = store.runs.find((r) => r.id === picked) ?? store.runs[0];
-  const titleOf = (id: string) => catalog.find((m) => m.id === id)?.title ?? id;
+  const titleOf = (id: string) => catalog.find((m) => m.id === id)?.title ?? humane(id);
   const others = store.runs.filter((r) => r.id !== run?.id);
   // read against: the baseline unless this run is it; "none", or any other run, when chosen
   const againstId = against && (against === "none" || others.some((r) => r.id === against)) ? against : store.baseline && store.baseline !== run?.id ? store.baseline : "none";
@@ -190,7 +193,7 @@ export function RunsScreen(q: QaPage) {
             <div data-qa2-against="" className="ml-auto flex items-center gap-2 text-caption">
               <span className="text-ui-3">Against</span>
               <label className="relative inline-flex h-7 items-center rounded-ui-md border border-ui-strong bg-ui-raised text-ui-1 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ui-accent">
-                <select aria-label="Against" data-qa2-against-select={againstId} value={againstId} onChange={(e) => setAgainst(e.target.value)} className="h-full max-w-56 cursor-pointer appearance-none bg-transparent pl-2.5 pr-7 text-caption outline-none">
+                <select aria-label="Against" data-qa2-against-select={againstId} value={againstId} onChange={(e) => setAgainst(e.target.value)} className="h-full max-w-56 cursor-pointer bg-transparent pl-2 pr-1 text-caption outline-none">
                   <option value="none">No run</option>
                   {others.map((r) => (
                     <option key={r.id} value={r.id}>
@@ -198,7 +201,6 @@ export function RunsScreen(q: QaPage) {
                     </option>
                   ))}
                 </select>
-                <ChevronDown aria-hidden className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-ui-3" strokeWidth={1.5} />
               </label>
               {diff && (
                 <span data-qa2-diff={`${diff.addedTotal}/${diff.fixedTotal}`} className="font-ui-mono text-micro">
@@ -232,7 +234,7 @@ export function RunsScreen(q: QaPage) {
           <span className="flex-1" />
           <label className="relative inline-flex h-6 items-center gap-1.5 rounded-ui-md border border-ui-strong bg-ui-raised pl-2 text-caption text-ui-1 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ui-accent">
             <span className="text-micro text-ui-3">Kind</span>
-            <select aria-label="Kind" data-qa2-run-kind="" value={kind} onChange={(e) => setKind(e.target.value as FindingKind | "")} className="h-full cursor-pointer appearance-none bg-transparent pr-6 text-caption outline-none">
+            <select aria-label="Kind" data-qa2-run-kind="" value={kind} onChange={(e) => setKind(e.target.value as FindingKind | "")} className="h-full cursor-pointer bg-transparent pr-1 text-caption outline-none">
               <option value="">Any</option>
               {RUN_COLUMNS.map((c) => (
                 <option key={c.kind} value={c.kind}>
@@ -240,7 +242,6 @@ export function RunsScreen(q: QaPage) {
                 </option>
               ))}
             </select>
-            <ChevronDown aria-hidden className="pointer-events-none absolute right-1.5 h-3.5 w-3.5 text-ui-3" strokeWidth={1.5} />
           </label>
           <label className={cn("inline-flex h-6 items-center gap-1.5 text-caption", diff ? "cursor-pointer text-ui-1" : "text-ui-hint")} title={diff ? "Only the widgets whose findings are not the same as in the run read against" : "Choose a run to read against"}>
             <input type="checkbox" data-qa2-only-changed="" checked={changed && !!diff} disabled={!diff} onChange={(e) => setChanged(e.target.checked)} className="h-3.5 w-3.5 accent-[var(--color-ui-inverse)]" />

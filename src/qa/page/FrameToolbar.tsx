@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Check, Crosshair, ExternalLink, Pencil, Plus, Send } from "lucide-react";
+import { Check, Columns2, Crosshair, ExternalLink, Pencil, Plus, Send } from "lucide-react";
 import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
 import type { FrameActions } from "./tone";
@@ -18,7 +18,7 @@ function Tool({ id, icon, title, onClick, children }: { id: string; icon: ReactN
 }
 
 /**
- * The toolbar 8 px under the selected frame: its actions are the page's own (a note, another note, Pick, Send to Claude, the frame on Free,
+ * The toolbar 8 px under the selected frame: its actions are the page's own (a note, another note, Pick, Send to Claude, Compare, the frame on Free,
  * Mark fixed), drawn at the frame. It keeps its size when the canvas is zoomed (`--qa-zoom`, set by the zoomed row).
  */
 export function FrameToolbar({ actions, className }: { actions: FrameActions; className?: string }) {
@@ -46,6 +46,11 @@ export function FrameToolbar({ actions, className }: { actions: FrameActions; cl
       <Tool id="send" icon={<Send />} title="Send what this page shows to Claude (Shift+C)" onClick={actions.onSend}>
         Send to Claude
       </Tool>
+      {actions.onCompare && (
+        <Tool id="compare" icon={<Columns2 />} title="This frame under other Looks, side by side" onClick={actions.onCompare}>
+          Compare
+        </Tool>
+      )}
       {actions.onFree && (
         <Tool id="free" icon={<ExternalLink />} title="This widget at this size, on Free" onClick={actions.onFree}>
           Open in Free
