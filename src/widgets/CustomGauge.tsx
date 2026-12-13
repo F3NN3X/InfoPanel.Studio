@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { CARD_SCOPE, VectorGaugeSvg } from "@/components/infopanel/VectorGaugeSvg";
 import { STARTERS } from "@/lib/infopanel/gauges/presets";
 import { fraction, normalizeGauge, type VectorGauge } from "@/lib/infopanel/gauges/vector";
-import { Widget, shell, get, num, Metric, Ring, useSkin, type ShellProps } from "./kit";
+import { Widget, shell, lowStrip, get, num, Metric, Ring, useSkin, type ShellProps } from "./kit";
 import { meta } from "./meta/CustomGauge";
 
 export { meta };
@@ -123,8 +123,20 @@ export default function CustomGauge(p: CustomGaugeProps) {
   const v = num(get(p.data, p.sensor ?? ""));
   const label = p.label ?? p.title ?? String(p.sensor ?? "").split(".").pop()!.replace(/[_-]+/g, " ");
   return (
-    <Widget {...shell(p)} title={label} icon="gauge">
-      {({ w, h }) => <GaugeBody g={g} v={v} id={id} width={w} height={h} label={label} />}
+    <Widget {...shell(p)} title={label} icon="gauge" namesItself>
+      {({ w, h, outerH }) =>
+        lowStrip(outerH) ? (
+          // one short grid row: the gauge as tall as the row, its name beside it (a tui title has no line to sit on here)
+          <div data-part="body" className="flex h-full min-w-0 items-center gap-2">
+            <div className="h-full shrink-0" style={{ width: h }}>
+              <GaugeBody g={g} v={v} id={id} width={h} height={h} />
+            </div>
+            <span className="min-w-0 truncate text-[length:max(10px,var(--text-micro,10px))] text-[color:var(--w-muted)]">{label}</span>
+          </div>
+        ) : (
+          <GaugeBody g={g} v={v} id={id} width={w} height={h} label={label} />
+        )
+      }
     </Widget>
   );
 }

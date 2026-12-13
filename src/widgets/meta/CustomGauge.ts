@@ -9,7 +9,6 @@ export const meta: WidgetMeta = {
   prefixes: [],
   defaultSize: [1, 1],
   minSize: [1, 1],
-  oneLine: false, // a gauge you design is a drawing: its ring cannot be set in one line
   blurb: "A gauge you design, on any value",
   tags: "gauge dial custom",
   description: "A gauge you design in Gauges, driven by any one data point.",

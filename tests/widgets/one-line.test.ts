@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { modules } from "@/modules";
 
-const OPTED_OUT = ["CoreHeatmap", "CustomGauge", "DayPlanner"];
+const OPTED_OUT = ["CoreHeatmap", "DayPlanner"];
 
 const sources = (dir: string): string[] =>
   fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === "__fixtures__" ? [] : sources(path.join(dir, e.name))) : e.name.endsWith(".ts") ? [path.join(dir, e.name)] : []));
