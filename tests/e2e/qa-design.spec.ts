@@ -296,7 +296,7 @@ test("Sizes: a frame under the widget's minimum is greyed, says what it needs, a
   }
 });
 
-test("without design= there is no Pick and no fixture: the Sizes header, the groups and the Accepted chip are the engine's, with no zoom", async ({ page }) => {
+test("without design= and no frame selected there is no Pick and no fixture: the Sizes header, the groups and the Accepted chip are the engine's, with no zoom", async ({ page }) => {
   await page.goto(`${qa.base}/?qa&data=fixtures&w=CodingAgents&panel=${MY_DEFAULT}`);
   await page.waitForFunction(() => window.__qa2);
   await page.evaluate(() => window.__qa2!.ready());
@@ -306,7 +306,7 @@ test("without design= there is no Pick and no fixture: the Sizes header, the gro
   await expect(page.locator("[data-qa2-sizes-header]")).toHaveCount(1);
   await expect(page.locator("[data-qa2-zoom]")).toHaveCount(0);
   await expect(page.locator('[data-qa2-chip="accepted"]')).toHaveText("Accepted 0");
-  // p is not a key there
+  // p shows no pick label with no pointer over a frame
   await page.keyboard.press("p");
   await expect(page.locator("[data-qa2-pick-label]")).toHaveCount(0);
 });
