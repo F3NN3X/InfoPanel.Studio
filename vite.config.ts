@@ -187,13 +187,13 @@ export default defineConfig(({ mode }) => ({
     port: 5173,
     // The config store and image proxy live in the dashboard server
     // (ips-server, `npm start`); forward them so dev and the built pages
-    // share one config.
-    proxy: {
-      "/api": "http://127.0.0.1:3922",
-      "/events/config": "http://127.0.0.1:3922",
-      "/events/control": "http://127.0.0.1:3922",
-      "/events/extras": "http://127.0.0.1:3922",
-      "/events/weather": "http://127.0.0.1:3922",
-    },
+    // share one config. DASHBOARD_PORT points it at a server on another port
+    // (the server's own PORT), so dev can run beside an installed app on 3922.
+    proxy: Object.fromEntries(
+      ["/api", "/events/config", "/events/control", "/events/extras", "/events/weather"].map((p) => [
+        p,
+        `http://127.0.0.1:${process.env.DASHBOARD_PORT || 3922}`,
+      ]),
+    ),
   },
 }));

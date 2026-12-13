@@ -15,7 +15,7 @@ or `free`), `panel`, `look`, `data`, `layout`, `page`, `spans` (exact spans) and
 
 The Studio also has **Check in Widget QA** buttons, shown in debug mode: on a built-in widget on the Widgets page (in its More menu),
 and on a theme or theme pack (the Theme page's Browse detail, and Marketplace > Installed). They open the page scoped to that widget
-or Look. Widget packages and recipes are not listed on the page yet.
+or Look. The page's list also holds the widget packages, recipes and code widgets the server has.
 
 ## The context bar
 
@@ -81,7 +81,9 @@ Where notes are kept: in the app, in the data folder as `qa-notes.json`, so they
 the repository's `src/qa/data/notes.json`, and their pictures are in `src/qa/data/images`. Run the server the dev page forwards to with
 `npm run dev:server` (in place of `npm start`): it starts in debug mode with those two as its notes and pictures, so Claude's
 `qa_inbox` reads the dev page's notes and pictures, `qa_resolve` proposes on them, and **Confirm** marks the note fixed in that
-file. A server started another way keeps its own notes and cannot see the dev page's.
+file. A server started another way keeps its own notes and cannot see the dev page's. The dev page forwards to port 3922; with the desktop app installed
+and running there, start the server on another port (`PORT=3931 npm run dev:server`) and the dev page with the same port
+(`DASHBOARD_PORT=3931 npm run dev`).
 
 ### Pick, mark up, add pictures
 
@@ -245,4 +247,3 @@ Keys do nothing while you type in a field, or while a modifier is held.
   debug tool, and is why it is on in debug mode only.
 - The Confirm step guards against accidents, not against a program on your computer. A local program that sends the same headers
   as the page can confirm a proposal too.
-- Widget packages and recipes are not on the page yet.
