@@ -12,6 +12,13 @@ const el = (id: string) => document.getElementById(id)!;
 const pick = (id: string, box = "box") => ({ el: el(id), box: el(box) });
 const hide = (tweaks: ReturnType<typeof useTweaks>, id: string, box?: string) => tweaks.apply(pick(id, box), "hidden", { display: "none" }, "hidden");
 
+/** The Tweak panel on its own hook's state, which `onTweaks` hands out each render. */
+function Panel({ picked, onTweaks }: { picked: ReturnType<typeof pick>; onTweaks: (t: ReturnType<typeof useTweaks>) => void }) {
+  const tweaks = useTweaks();
+  onTweaks(tweaks);
+  return <TweakPanel picked={picked} tweaks={tweaks} onSave={() => {}} onDiscard={() => {}} />;
+}
+
 describe("the tweaks", () => {
   beforeEach(() => {
     document.body.innerHTML = `<div id="box" data-qa2-box="W@1x1"><span id="a" data-part="a"></span><span id="b" data-part="b"></span></div><div id="other" data-qa2-box="W@2x2"><span id="c" data-part="c"></span></div>`;
@@ -87,11 +94,7 @@ describe("the tweaks", () => {
     el("a").style.setProperty("--foreground", "0 0% 98%");
     el("a").style.setProperty("--primary", "200 80% 50%");
     let tweaks!: ReturnType<typeof useTweaks>;
-    const Panel = () => {
-      tweaks = useTweaks();
-      return <TweakPanel picked={pick("a")} tweaks={tweaks} onSave={() => {}} onDiscard={() => {}} />;
-    };
-    render(<Panel />);
+    render(<Panel picked={pick("a")} onTweaks={(t) => (tweaks = t)} />);
     const select = screen.getByLabelText("Colour") as HTMLSelectElement;
     fireEvent.change(select, { target: { value: "primary" } });
     expect(tweakDiff(tweaks.changes)).toContain("Accent");
