@@ -64,6 +64,7 @@ export default function StatusTracker(p: StatusTrackerProps) {
   return (
     <Widget
       {...shell(p)}
+      namesItself
       title={p.title ?? "Status tracker"}
       icon="view_week"
       right={<Chip>Last {N} readings</Chip>}
