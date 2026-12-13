@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Segmented } from "@/components/ui/segmented";
 import { Toggle } from "@/components/ui/toggle";
 import type { Frame } from "@/qa/engine";
-import { FrameBox } from "./FrameBox";
+import { FrameBox, type OnBox } from "./FrameBox";
 import { FrameCell } from "./FrameCell";
 import { frameLabel, type StageView } from "./tone";
 
@@ -13,10 +13,13 @@ const CAPTION = 24;
 const HEADER = 56;
 /** Zoom to fit never draws a frame smaller than half or larger than four times its px. */
 const FIT_RANGE = [0.5, 4] as const;
+/** A zoomed frame on the canvas: its unscaled copy (`Measured`) is the one checked. */
+const UNCHECKED: OnBox = () => undefined;
 
 /**
  * What the Sizes header says and does (3.1): which rule picked the sizes and the old fixed list ("Classic sizes", `sizes=classic`). The zoom
- * (fit to the canvas, or the frames' own px: 100 %) is the design states' only: a scaled frame is measured scaled, so the checks stay at 1:1.
+ * (fit to the canvas, or the frames' own px: 100 %) is the design states' only. A scaled frame would be measured scaled, so while the canvas
+ * is zoomed the checks read an unscaled copy of each frame instead (`Measured`).
  */
 export interface SizesHeaderState {
   /** "Sizes for 156×42 cells · 2 from your screens". */
@@ -81,6 +84,18 @@ function SizesHeader({ header, zoom }: { header: SizesHeaderState; zoom: number 
 }
 
 /**
+ * The frames as the checks read them while the canvas is zoomed: each at its own px, untransformed, off the canvas's edge (where Check all
+ * draws the frames it mounts, on the same ground), with the boxes handed to the checks. The zoomed ones on the canvas are only shown.
+ */
+function Measured({ frames, view }: { frames: readonly Frame[]; view: StageView }) {
+  return (
+    <div aria-hidden data-qa2-measured="" className="pointer-events-none fixed top-0 flex flex-col items-start gap-4" style={{ left: -20000 }}>
+      {frames.map((f) => !f.below && <FrameBox key={f.key} frame={f} data={view.data} appearance={view.appearance} settings={view.settings} revision={view.revision(f.widget)} onBox={view.onBox} />)}
+    </div>
+  );
+}
+
+/**
  * Sizes: the widget at each span at the Panel's real cell px, under a header with the rule that picked the sizes and the Classic toggle.
  * A span the widget cannot be checked at (under its minimum, or a strip it has no one-line form for) is drawn in place as a greyed
  * placeholder saying what it needs (`plain`, the `below=1` lever the look baselines pin: the original dimmed placeholder); a size placed on
@@ -107,6 +122,8 @@ export function SizesCanvas({ frames, min, plain, view, header }: { frames: read
   const fit = zoomed && header.fit;
   const zoom = fit ? fitScale(frames, avail) : 1;
   const width = fit ? avail.w / zoom : undefined;
+  // zoomed (from the first draw, before the zoom is known): the checks read the unscaled copies
+  const scaled = fit;
   const row = (
     <div className="flex flex-wrap items-start gap-7" style={fit ? { width, transform: `scale(${zoom})`, transformOrigin: "0 0" } : undefined}>
       {frames.map((f) =>
@@ -127,7 +144,7 @@ export function SizesCanvas({ frames, min, plain, view, header }: { frames: read
           </div>
         ) : (
           <FrameCell key={f.key} frame={f} label={captionOf(f)} view={view}>
-            <FrameBox frame={f} data={view.data} appearance={view.appearance} settings={view.settings} revision={view.revision(f.widget)} onBox={view.onBox} />
+            <FrameBox frame={f} data={view.data} appearance={view.appearance} settings={view.settings} revision={view.revision(f.widget)} onBox={scaled ? UNCHECKED : view.onBox} />
           </FrameCell>
         )
       )}
@@ -142,6 +159,7 @@ export function SizesCanvas({ frames, min, plain, view, header }: { frames: read
       ) : (
         row
       )}
+      {scaled && <Measured frames={frames} view={view} />}
     </div>
   );
 }
