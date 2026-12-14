@@ -384,26 +384,151 @@ pub fn settings_file(config_dir: &Path) -> PathBuf {
     config_dir.join("settings.json")
 }
 
-/// Reads settings.json, creating it with defaults on first run. A file that does not parse is
-/// kept as settings.invalid.json and replaced by defaults.
-pub fn load(config_dir: &Path) -> Settings {
-    let file = settings_file(config_dir);
-    let loaded = match std::fs::read_to_string(&file) {
-        Ok(text) => match load_from_str(&text) {
-            Ok(s) => Some(s),
-            Err(err) => {
-                log::warn!("settings.json does not parse ({err}); using defaults");
-                let _ = std::fs::rename(&file, config_dir.join("settings.invalid.json"));
-                None
-            }
-        },
-        Err(_) => None,
+/// What reading settings.json found.
+#[derive(Debug)]
+pub enum Read {
+    /// No file: a first run.
+    Missing,
+    Valid(Settings),
+    /// The bytes are there but are not UTF-8 JSON settings (the reason).
+    Invalid {
+        bytes: Vec<u8>,
+        reason: String,
+    },
+    /// The file exists but could not be read (access denied, a folder, locked).
+    Unreadable(std::io::Error),
+}
+
+pub fn read(config_dir: &Path) -> Read {
+    let bytes = match std::fs::read(settings_file(config_dir)) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Read::Missing,
+        Err(e) => return Read::Unreadable(e),
     };
-    let s = loaded.unwrap_or_default();
-    if let Err(err) = save(config_dir, &s) {
-        log::warn!("could not write settings.json: {err}");
+    let parsed = match std::str::from_utf8(&bytes) {
+        // Notepad may save a UTF-8 BOM, which JSON does not allow.
+        Ok(text) => load_from_str(text.strip_prefix('\u{feff}').unwrap_or(text)).map_err(|e| e.to_string()),
+        Err(_) => Err("it is not UTF-8 text".to_string()),
+    };
+    match parsed {
+        Ok(s) => Read::Valid(s),
+        Err(reason) => Read::Invalid { bytes, reason },
     }
-    s
+}
+
+/// A settings.json the app could not use. The app runs on defaults held in memory and writes nothing until it is
+/// reset (after a verified backup) or fixed by hand and the app restarted.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Recovery {
+    /// `invalid` (unparsable bytes) or `unreadable` (the file could not be read).
+    pub kind: &'static str,
+    pub detail: String,
+    pub file: PathBuf,
+    /// A byte-for-byte copy of the file, checked after writing; None when none could be made.
+    pub backup: Option<PathBuf>,
+}
+
+/// Where damaged settings files are copied.
+pub fn recovery_dir(config_dir: &Path) -> PathBuf {
+    config_dir.join("settings-recovery")
+}
+
+/// Copies `bytes` to a new file in `settings-recovery`, never replacing one, and reads it back to check it.
+pub fn backup(config_dir: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
+    use std::io::Write;
+    let dir = recovery_dir(config_dir);
+    std::fs::create_dir_all(&dir)?;
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    for n in 0..100u32 {
+        let name = if n == 0 { format!("settings-{stamp}.json") } else { format!("settings-{stamp}-{n}.json") };
+        let path = dir.join(name);
+        let mut file = match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        };
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        if std::fs::read(&path)? != bytes {
+            return Err(std::io::Error::other("the backup does not match the original"));
+        }
+        return Ok(path);
+    }
+    Err(std::io::Error::other("no free backup name"))
+}
+
+/// Reads settings.json, creating it with defaults on a first run (and rewriting a valid one in the current layout).
+/// A file that is there but can't be used is never written: the defaults are returned with a `Recovery` saying why,
+/// and an invalid file's bytes are first copied to `settings-recovery`.
+pub fn load(config_dir: &Path) -> (Settings, Option<Recovery>) {
+    let file = settings_file(config_dir);
+    let (s, recovery) = match read(config_dir) {
+        Read::Missing => (Settings::default(), None),
+        Read::Valid(s) => (s, None),
+        Read::Invalid { bytes, reason } => {
+            let backup = match backup(config_dir, &bytes) {
+                Ok(path) => Some(path),
+                Err(e) => {
+                    log::error!("could not back up the unusable settings.json: {e}");
+                    None
+                }
+            };
+            log::error!("settings.json can't be used ({reason}); running on defaults and leaving it as it is (backup: {backup:?})");
+            (Settings::default(), Some(Recovery { kind: "invalid", detail: reason, file, backup }))
+        }
+        Read::Unreadable(e) => {
+            log::error!("settings.json can't be read ({e}); running on defaults and leaving it as it is");
+            (Settings::default(), Some(Recovery { kind: "unreadable", detail: e.to_string(), file, backup: None }))
+        }
+    };
+    if recovery.is_none() {
+        if let Err(err) = save(config_dir, &s) {
+            log::warn!("could not write settings.json: {err}");
+        }
+    }
+    (s, recovery)
+}
+
+/// Replaces an unusable settings.json with the defaults, only while its verified backup still matches it byte for byte.
+pub fn reset(config_dir: &Path, recovery: &Recovery) -> Result<Settings, String> {
+    let Some(backup) = &recovery.backup else {
+        return Err("There is no backup of settings.json, so it is not replaced.".into());
+    };
+    let current = std::fs::read(settings_file(config_dir)).map_err(|e| format!("settings.json can't be read: {e}"))?;
+    let saved = std::fs::read(backup).map_err(|e| format!("The backup can't be read: {e}"))?;
+    if saved != current {
+        return Err("settings.json changed since it was backed up. Restart InfoPanel Studio to load it.".into());
+    }
+    let s = Settings::default();
+    save(config_dir, &s).map_err(|e| format!("Could not save the settings: {e}"))?;
+    Ok(s)
+}
+
+/// What a launch does on its own, from the settings it loaded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StartupPlan {
+    /// Set the login item to this; None leaves it as it is.
+    pub sync_autostart: Option<bool>,
+    pub start_server: bool,
+    pub open_studio: bool,
+    /// Open Settings to the recovery bar.
+    pub open_settings: bool,
+}
+
+/// A launch with unusable settings changes nothing on this PC: no login item, no server (its port and address would be
+/// the defaults'), and on a manual launch Settings opens to say why.
+pub fn startup_plan(s: &Settings, recovering: bool, hidden: bool) -> StartupPlan {
+    if recovering {
+        return StartupPlan { sync_autostart: None, start_server: false, open_studio: false, open_settings: !hidden };
+    }
+    StartupPlan {
+        sync_autostart: Some(s.start_at_login),
+        start_server: s.start_server,
+        open_studio: !hidden && s.open_studio_on_launch,
+        open_settings: false,
+    }
 }
 
 pub fn save(config_dir: &Path, s: &Settings) -> std::io::Result<()> {
@@ -727,10 +852,191 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let s = Settings { port: 3942, listen: Listen::Lan, start_at_login: false, zoom: 125, ..Settings::default() };
         save(&dir, &s).unwrap();
-        assert_eq!(load(&dir), s);
+        assert_eq!(load(&dir), (s, None));
+        // F-012 (audit 2026-12-14): an unusable file is no longer renamed and replaced by defaults; it stays as it
+        // is, backed up, and the app runs on defaults in memory until a reset.
         std::fs::write(settings_file(&dir), "not json").unwrap();
-        assert_eq!(load(&dir), Settings::default());
-        assert!(dir.join("settings.invalid.json").exists());
+        let (loaded, recovery) = load(&dir);
+        assert_eq!(loaded, Settings::default());
+        assert_eq!(recovery.map(|r| r.kind), Some("invalid"));
+        assert_eq!(std::fs::read(settings_file(&dir)).unwrap(), b"not json");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_missing_file_gets_the_defaults_written() {
+        let dir = scratch("missing");
+        assert_eq!(load(&dir), (Settings::default(), None));
+        assert!(matches!(read(&dir), Read::Valid(s) if s == Settings::default()));
+        let plan = startup_plan(&Settings::default(), false, false);
+        assert_eq!(plan, StartupPlan { sync_autostart: Some(true), start_server: true, open_studio: true, open_settings: false });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_utf8_bom_parses() {
+        let dir = scratch("bom");
+        std::fs::write(settings_file(&dir), "\u{feff}{\"port\": 3942}").unwrap();
+        assert!(matches!(read(&dir), Read::Valid(s) if s.port == 3942));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The checks every failed read must pass: the original bytes untouched, defaults only in memory and a launch that
+    /// changes nothing.
+    fn assert_recovering(dir: &Path, original: Option<&[u8]>, kind: &str) -> Recovery {
+        let (loaded, recovery) = load(dir);
+        let recovery = recovery.expect("a recovery");
+        assert_eq!(recovery.kind, kind);
+        assert_eq!(loaded, Settings::default());
+        if let Some(original) = original {
+            assert_eq!(std::fs::read(settings_file(dir)).unwrap(), original, "settings.json changed");
+        }
+        assert!(!dir.join("settings.json.tmp").exists(), "a replacement was written");
+        let plan = startup_plan(&loaded, true, false);
+        assert_eq!(plan.sync_autostart, None, "the login item would change");
+        assert!(!plan.start_server && !plan.open_studio && plan.open_settings);
+        assert!(!startup_plan(&loaded, true, true).open_settings, "a hidden launch opens no window");
+        recovery
+    }
+
+    #[test]
+    fn truncated_json_and_utf16_are_backed_up_and_kept() {
+        for (name, original) in [("trunc", br#"{"port": 39"#.to_vec()), ("u16", utf16(r#"{"port": 3942}"#))] {
+            let dir = scratch(name);
+            std::fs::write(settings_file(&dir), &original).unwrap();
+            let recovery = assert_recovering(&dir, Some(&original), "invalid");
+            let backup = recovery.backup.clone().expect("a backup");
+            assert!(backup.starts_with(recovery_dir(&dir)));
+            assert_eq!(std::fs::read(&backup).unwrap(), original);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[test]
+    fn a_folder_in_the_files_place_is_unreadable_and_cannot_be_reset() {
+        let dir = scratch("folder");
+        std::fs::create_dir_all(settings_file(&dir)).unwrap();
+        let recovery = assert_recovering(&dir, None, "unreadable");
+        assert_eq!(recovery.backup, None);
+        assert!(reset(&dir, &recovery).is_err());
+        assert!(settings_file(&dir).is_dir());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Read denial: another process holds the file with no sharing, as an editor or a sync client may.
+    #[cfg(windows)]
+    #[test]
+    fn a_locked_file_is_unreadable_and_kept() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = scratch("locked");
+        let original = br#"{"port": 3942, "startAtLogin": false}"#.to_vec();
+        std::fs::write(settings_file(&dir), &original).unwrap();
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(settings_file(&dir)).unwrap();
+        let recovery = assert_recovering(&dir, None, "unreadable");
+        assert!(reset(&dir, &recovery).is_err());
+        drop(held);
+        assert_eq!(std::fs::read(settings_file(&dir)).unwrap(), original);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_denied_backup_leaves_reset_off() {
+        let dir = scratch("nobackup");
+        let original = br#"{"port": 39"#.to_vec();
+        std::fs::write(settings_file(&dir), &original).unwrap();
+        // A file where the backup folder goes: the copy can't be made.
+        std::fs::write(recovery_dir(&dir), b"in the way").unwrap();
+        let recovery = assert_recovering(&dir, Some(&original), "invalid");
+        assert_eq!(recovery.backup, None);
+        assert!(reset(&dir, &recovery).is_err());
+        assert_eq!(std::fs::read(settings_file(&dir)).unwrap(), original);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reset_needs_the_backup_to_still_match() {
+        let dir = scratch("reset");
+        let original = br#"{"port": 39"#.to_vec();
+        std::fs::write(settings_file(&dir), &original).unwrap();
+        let recovery = assert_recovering(&dir, Some(&original), "invalid");
+        std::fs::write(settings_file(&dir), br#"{"port": 4000}"#).unwrap();
+        assert!(reset(&dir, &recovery).unwrap_err().contains("changed"));
+        assert_eq!(std::fs::read(settings_file(&dir)).unwrap(), br#"{"port": 4000}"#);
+        std::fs::write(settings_file(&dir), &original).unwrap();
+        assert_eq!(reset(&dir, &recovery).unwrap(), Settings::default());
+        assert!(matches!(read(&dir), Read::Valid(s) if s == Settings::default()));
+        assert_eq!(std::fs::read(recovery.backup.unwrap()).unwrap(), original, "the backup is kept");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("ips-settings-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// Every file under `dir` whose bytes are `bytes`.
+    fn copies_of(dir: &Path, bytes: &[u8]) -> Vec<PathBuf> {
+        let mut found = Vec::new();
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                found.extend(copies_of(&path, bytes));
+            } else if std::fs::read(&path).is_ok_and(|b| b == bytes) {
+                found.push(path);
+            }
+        }
+        found
+    }
+
+    /// UTF-16 with its BOM, as Notepad's "Unicode" saves it.
+    fn utf16(text: &str) -> Vec<u8> {
+        let mut bytes = vec![0xFF, 0xFE];
+        bytes.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
+        bytes
+    }
+
+    #[test]
+    fn a_utf16_file_is_kept_byte_for_byte() {
+        let dir = scratch("utf16");
+        let original = utf16(r#"{"port": 3942, "startAtLogin": false}"#);
+        std::fs::write(settings_file(&dir), &original).unwrap();
+        let _ = load(&dir);
+        assert_eq!(std::fs::read(settings_file(&dir)).unwrap(), original, "settings.json was rewritten");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn truncated_json_stays_in_place() {
+        let dir = scratch("truncated");
+        let original = br#"{"port": 39"#.to_vec();
+        std::fs::write(settings_file(&dir), &original).unwrap();
+        let _ = load(&dir);
+        assert_eq!(std::fs::read(settings_file(&dir)).ok(), Some(original), "settings.json was moved or rewritten");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_unreadable_file_is_not_written_over() {
+        let dir = scratch("unreadable");
+        // A folder where the file should be: reading it fails on every platform.
+        std::fs::create_dir_all(settings_file(&dir)).unwrap();
+        let _ = load(&dir);
+        assert!(settings_file(&dir).is_dir());
+        assert!(!dir.join("settings.json.tmp").exists(), "a replacement was written");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_second_corruption_keeps_the_first_copy() {
+        let dir = scratch("twice");
+        let first = br#"{"port": 4000,"#.to_vec();
+        std::fs::write(settings_file(&dir), &first).unwrap();
+        let _ = load(&dir);
+        std::fs::write(settings_file(&dir), br#"{"port": 5000,"#).unwrap();
+        let _ = load(&dir);
+        assert!(!copies_of(&dir, &first).is_empty(), "the first damaged file's bytes are gone");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

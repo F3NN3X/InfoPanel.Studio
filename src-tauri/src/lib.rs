@@ -157,6 +157,8 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             commands::get_settings,
+            commands::settings_recovery,
+            commands::reset_settings,
             commands::set_setting,
             commands::set_zoom,
             commands::server_status,
@@ -233,19 +235,24 @@ pub fn run() {
         .setup(move |app| {
             let handle = app.handle().clone();
             let paths = paths::Paths::from_env(app.path().resource_dir()?);
-            let s = settings::load(&paths.config_dir);
+            let (s, recovery) = settings::load(&paths.config_dir);
             let version = app.package_info().version.to_string();
             log::info!(
                 "InfoPanel Studio {version} starting (hidden={hidden}, debug forced={forced}); settings in {}",
                 paths::display(&paths.config_dir)
             );
-            let open_window = !hidden && s.open_studio_on_launch;
-            let start_at_login = s.start_at_login;
+            // Unusable settings change nothing on this PC: see settings::startup_plan.
+            let plan = settings::startup_plan(&s, recovery.is_some(), hidden);
+            let open_window = plan.open_studio;
             let check_updates = s.check_for_updates;
-            let start_server = s.start_server;
             let experimental_touch = s.experimental_touch;
             app.manage(updater::Updates::new(&version));
             let st = AppState { server_log, ..AppState::new(paths, version, s, forced, hidden) };
+            let recovering = recovery.is_some();
+            if recovering {
+                lock(&st.server).status.state = Phase::Stopped;
+            }
+            *lock(&st.recovery) = recovery;
             apply_log_level(st.debug());
             // A first launch (no dashboard config yet) opens a setup session: the studio's first-run setup may start
             // InfoPanel and set its switches until it ends.
@@ -269,14 +276,22 @@ pub fn run() {
                 handle.state::<touch::Touch>().set_enabled(true);
             }
             touch::watch(handle.clone());
-            commands::sync_autostart(&handle, start_at_login);
+            if let Some(on) = plan.sync_autostart {
+                commands::sync_autostart(&handle, on);
+            }
             tray::create(&handle)?;
             if open_window {
                 // A browser target waits for the server (starting below, or by itself when that's off).
                 studio_target::open(&handle);
             }
-            if start_server {
+            if plan.open_settings {
+                windows::show_settings(&handle, None);
+            }
+            if plan.start_server {
                 control::start(&handle);
+            } else if recovering {
+                log::warn!("the settings can't be used; the server stays stopped until they are reset or fixed");
+                control::show_stopped(&handle);
             } else {
                 log::info!("start the server on launch is off; the server stays stopped");
                 control::show_stopped(&handle);

@@ -159,6 +159,8 @@ pub struct AppState {
     /// A first-run setup session the shell opened (a first launch, or Settings › General › Run setup): only then may
     /// the studio start or restart InfoPanel and set the setup's switches (`control::SETUP_PERMISSIONS`).
     pub setup: AtomicBool,
+    /// settings.json could not be used at launch: the app runs on defaults and writes no settings until it is reset.
+    pub recovery: Mutex<Option<settings::Recovery>>,
 }
 
 /// Locks, recovering the data of a mutex a panicking thread left poisoned.
@@ -206,11 +208,20 @@ impl AppState {
             studio_page: AtomicBool::new(false),
             kiosk: Mutex::new(None),
             setup: AtomicBool::new(false),
+            recovery: Mutex::new(None),
         }
     }
 
     pub fn settings(&self) -> Settings {
         lock(&self.settings).clone()
+    }
+
+    /// Writes settings.json, unless it could not be used at launch: then it is left for the recovery bar to reset.
+    pub fn save_settings(&self, s: &Settings) -> std::io::Result<()> {
+        if lock(&self.recovery).is_some() {
+            return Err(std::io::Error::other("settings.json can't be used; reset it in Settings first"));
+        }
+        settings::save(&self.paths.config_dir, s)
     }
 
     pub fn debug(&self) -> bool {

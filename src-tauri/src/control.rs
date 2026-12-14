@@ -69,6 +69,8 @@ const QA_PERMISSIONS: &[&str] = &["allow-qa-capture"];
 
 const SETTINGS_PERMISSIONS: &[&str] = &[
     "allow-get-settings",
+    "allow-settings-recovery",
+    "allow-reset-settings",
     "allow-set-setting",
     "allow-set-zoom",
     "allow-server-status",
@@ -656,7 +658,7 @@ pub fn refresh_agents(app: &AppHandle) {
     if result.ok {
         let mut current = lock(&st.settings);
         current.agents.installed = Some(agents::install_record(&s, &st.version, &agents::agent_path(&st.paths)));
-        let _ = settings::save(&st.paths.config_dir, &current);
+        let _ = st.save_settings(&current);
     } else {
         log::warn!("agents: refresh failed: {:?}", result.steps);
     }

@@ -5,6 +5,8 @@ fn main() {
     println!("cargo:rustc-env=BUILD_DATE={}", build_date());
     let manifest = tauri_build::AppManifest::new().commands(&[
         "get_settings",
+        "settings_recovery",
+        "reset_settings",
         "set_setting",
         "set_zoom",
         "server_status",

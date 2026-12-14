@@ -11,6 +11,8 @@
   "permissions": [
     "core:default",
     "allow-get-settings",
+    "allow-settings-recovery",
+    "allow-reset-settings",
     "allow-set-setting",
     "allow-set-zoom",
     "allow-server-status",

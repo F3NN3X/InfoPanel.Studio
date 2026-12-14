@@ -2,7 +2,7 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Settings, Status, UpdateState } from "@/settings/types";
+import type { Settings, SettingsRecovery, Status, UpdateState } from "@/settings/types";
 
 const settingsDefaults: Settings = {
   listen: "local",
@@ -49,6 +49,8 @@ const running: Status = {
 };
 const idle: UpdateState = { state: "current", currentVersion: "1.2.0" };
 let updateNow: UpdateState = idle;
+/** What settings_recovery answers: null while settings.json was fine. */
+let recoveryNow: SettingsRecovery | null = null;
 
 /** The saved settings the fake backend holds; set_setting changes them like the real one. */
 let saved: Settings;
@@ -56,6 +58,14 @@ const invoke = vi.fn(async (command: string, args?: Record<string, unknown>): Pr
   switch (command) {
     case "get_settings":
       return saved;
+    case "settings_recovery":
+      return recoveryNow;
+    case "reset_settings":
+      recoveryNow = null;
+      saved = { ...settingsDefaults };
+      return saved;
+    case "reveal_path":
+      return undefined;
     case "server_status":
       return running;
     case "update_state":
@@ -106,6 +116,7 @@ describe("the settings window", () => {
   beforeEach(() => {
     saved = { ...settingsDefaults };
     updateNow = idle;
+    recoveryNow = null;
     invoke.mockClear();
     // The window reads the dashboard config over HTTP; with no server a fetch fails as a TypeError, without a real connection to :3000.
     vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("Failed to fetch"))));
@@ -247,5 +258,47 @@ describe("the settings window", () => {
     const recovery = screen.getByText("Crash recovery").closest("details")!;
     expect(recovery.open).toBe(false);
     expect(recovery.contains(screen.getByRole("switch", { name: "Restart automatically if it crashes" }))).toBe(true);
+  });
+
+  describe("when settings.json couldn't be used (F-012)", () => {
+    const damaged: SettingsRecovery = {
+      kind: "invalid",
+      detail: "EOF while parsing an object at line 1 column 11",
+      file: "C:\\cfg\\settings.json",
+      backup: "C:\\cfg\\settings-recovery\\settings-1.json",
+    };
+
+    it("shows no bar when the file was fine", async () => {
+      render(<SettingsApp />);
+      await screen.findByRole("switch", { name: "Close to tray" });
+      expect(invoke.mock.calls.some(([c]) => c === "settings_recovery")).toBe(true);
+      expect(screen.queryByText(/settings\.json couldn't/)).toBeNull();
+    });
+
+    it("says why, shows the file and its backup, and resets only on request", async () => {
+      recoveryNow = damaged;
+      const user = userEvent.setup({ delay: null });
+      render(<SettingsApp />);
+      const bar = await screen.findByText(/settings\.json couldn't be used \(EOF while parsing/);
+      expect(bar.textContent).toContain("the server stays stopped");
+      await user.click(screen.getByRole("button", { name: "Show file" }));
+      await user.click(screen.getByRole("button", { name: "Show backup" }));
+      const reveals = invoke.mock.calls.filter(([c]) => c === "reveal_path").map(([, a]) => a);
+      expect(reveals).toEqual([{ path: damaged.file }, { path: damaged.backup }]);
+      expect(invoke.mock.calls.some(([c]) => c === "reset_settings")).toBe(false);
+      await user.click(screen.getByRole("button", { name: "Reset to defaults" }));
+      expect(await screen.findByText("Settings reset to the defaults")).toBeTruthy();
+      expect(invoke.mock.calls.filter(([c]) => c === "reset_settings")).toHaveLength(1);
+      expect(screen.queryByText(/settings\.json couldn't/)).toBeNull();
+    });
+
+    it("offers no reset without a backup", async () => {
+      recoveryNow = { ...damaged, kind: "unreadable", detail: "Access is denied. (os error 5)", backup: null };
+      render(<SettingsApp />);
+      const bar = await screen.findByText(/settings\.json couldn't be read/);
+      expect(bar.textContent).toContain("can't be reset here");
+      expect(screen.queryByRole("button", { name: "Show backup" })).toBeNull();
+      expect((screen.getByRole("button", { name: "Reset to defaults" }) as HTMLButtonElement).disabled).toBe(true);
+    });
   });
 });

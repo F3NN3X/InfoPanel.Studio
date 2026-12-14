@@ -14,6 +14,7 @@ import type {
   SetResult,
   SettingKey,
   Settings,
+  SettingsRecovery,
   Status,
   StopResult,
   Touchscreen,
@@ -25,6 +26,10 @@ import type {
 /** The commands of the app windows (src-tauri/src/commands.rs); the settings pages that use them run only in the desktop app. */
 export const ipc = {
   getSettings: () => invoke<Settings>("get_settings"),
+  /** Why settings.json could not be used at launch; null when it was fine. */
+  settingsRecovery: () => invoke<SettingsRecovery | null>("settings_recovery"),
+  /** Replaces an unusable settings.json with the defaults, only while its backup still matches it. */
+  resetSettings: () => invoke<Settings>("reset_settings"),
   setSetting: (key: SettingKey, value: unknown) => invoke<SetResult>("set_setting", { key, value }),
   /** `factor` 1.25 is 125 %. */
   setZoom: (factor: number) => invoke<SetResult>("set_zoom", { factor }),

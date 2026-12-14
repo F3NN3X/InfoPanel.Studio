@@ -33,6 +33,33 @@ pub fn get_settings(app: AppHandle) -> Settings {
     app.state::<AppState>().settings()
 }
 
+/// Why settings.json could not be used at launch, while the app runs on defaults (None: it was fine).
+#[tauri::command]
+pub fn settings_recovery(app: AppHandle) -> Option<settings::Recovery> {
+    log::debug!("ipc: settings_recovery");
+    lock(&app.state::<AppState>().recovery).clone()
+}
+
+/// Replaces the unusable settings.json with the defaults, only while its verified backup still matches it. The login
+/// item follows the defaults; the server is left for the user to start.
+#[tauri::command]
+pub async fn reset_settings(app: AppHandle) -> CmdResult<Settings> {
+    log::debug!("ipc: reset_settings");
+    blocking(move || {
+        let st = app.state::<AppState>();
+        let mut recovery = lock(&st.recovery);
+        let Some(pending) = recovery.as_ref() else { return Err("The settings don't need a reset.".to_string()) };
+        let defaults = settings::reset(&st.paths.config_dir, pending)?;
+        log::warn!("settings.json reset to the defaults (the backup stays at {:?})", pending.backup);
+        *recovery = None;
+        drop(recovery);
+        *lock(&st.settings) = defaults.clone();
+        sync_autostart(&app, defaults.start_at_login);
+        Ok(defaults)
+    })
+    .await?
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SetResult {
@@ -87,7 +114,7 @@ pub fn apply_setting(app: &AppHandle, key: &str, value: Value) -> SetResult {
             Ok(next) => next,
             Err(error) => return SetResult { ok: false, error: Some(error), restart_required: pending(&old), settings: old },
         };
-        if let Err(e) = settings::save(&st.paths.config_dir, &next) {
+        if let Err(e) = st.save_settings(&next) {
             return SetResult {
                 ok: false,
                 error: Some(format!("Could not save the settings: {e}")),
@@ -347,6 +374,10 @@ fn agent_statuses(app: &AppHandle) -> CmdResult<Vec<agents::AgentStatus>> {
 /// Installs or removes the hooks and records the outcome in the settings.
 fn apply_agents(app: &AppHandle, enabled: bool) -> agents::AgentResult {
     let st = app.state::<AppState>();
+    if lock(&st.recovery).is_some() {
+        // The outcome could not be recorded, so nothing is installed or removed.
+        return agents::failed(enabled, "settings.json can't be used; reset it in Settings first".into());
+    }
     let s = st.settings();
     let result = match home_dir(app) {
         Ok(home) => agents::apply(&st.paths, &s, &home, enabled),
@@ -361,7 +392,7 @@ fn apply_agents(app: &AppHandle, enabled: bool) -> agents::AgentResult {
         current.agents.enabled = false;
         current.agents.installed = None;
     }
-    let _ = settings::save(&st.paths.config_dir, &current);
+    let _ = st.save_settings(&current);
     result
 }
 

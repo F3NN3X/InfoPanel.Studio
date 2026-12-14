@@ -25,6 +25,7 @@ The installer is NSIS, per user (no admin) and unsigned, so SmartScreen warns on
 | What | Where |
 |---|---|
 | App settings | `%APPDATA%\dev.f3nn3x.infopanel-studio\settings.json` |
+| Copies of a settings file the app couldn't use | `settings-recovery\` beside `settings.json` |
 | Logs (`app.log`, `server.log`, `metrics.csv`) | `%LOCALAPPDATA%\dev.f3nn3x.infopanel-studio\logs\` |
 | Dashboard config, assets, alerts | `%LOCALAPPDATA%\InfoPanel\Dashboard\` (the same folder the server has always used) |
 | Installed packages, unpacked folders, the marketplace record | `packages\`, `packages-unpacked.json` and `marketplace.json` in the dashboard folder above |
@@ -37,6 +38,12 @@ Open them from the tray or the Settings item at the bottom of the studio's rail 
 
 Every change saves at once; there is no Save button. They have a sidebar (the separate window also has search with Ctrl K) and eight
 sections.
+
+If `settings.json` can't be read or doesn't parse (for example after it was saved as UTF-16 or is locked by another
+program), the app doesn't write over it. It copies the file to `settings-recovery\`, checks the copy, and runs on the
+defaults in memory: the server stays stopped and start at login stays as it was. Settings opens with a red bar that says why,
+with **Show file**, **Show backup** and **Reset to defaults**. Reset only works while the copy still matches the file;
+if no copy could be made, fix or remove the file yourself and restart the app.
 
 - **General:** app zoom (80 to 150 percent; Ctrl +, Ctrl - and Ctrl 0 in the settings window; the studio keeps
   Ctrl + `=` / `-` for canvas zoom), start at login (default on, starts hidden in the tray), open the studio on
