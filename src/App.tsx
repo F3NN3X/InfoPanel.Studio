@@ -50,20 +50,23 @@ import type { AdoptChange } from "@/hooks/use-config-history";
 import { type SettingsPatch, withSettingsPatch } from "@/lib/settings-patch";
 import { onStudioMessage } from "@/lib/studio-channel";
 import { updateFrom } from "@/lib/config-update";
-import { clearDraft, type Draft, drafts, newDraftKey, writeDraft } from "@/lib/config-drafts";
+import { clearDraft, type Draft, drafts, newDraftKey, settleDrafts, writeDraft } from "@/lib/config-drafts";
 import {
+  adoptSettingsRev,
   CONFIG_EVENTS_URL,
   type ConfigBaseline,
   ConfigRejectedError,
   fetchConfig,
   fetchConfigSnapshot,
-  fetchSettingsPatches,
+  hearSettingsRev,
   isRemoteEditRefusal,
   isUnreachable,
   knownSettingsRev,
+  missedSettings,
   NewerConfigError,
   noteSettingsRev,
   pushConfig,
+  settingsBehind,
 } from "@/lib/dashboard-server";
 import {
   hasStoredConfig,
@@ -190,7 +193,7 @@ export default function App({ fixture }: AppProps = {}) {
     ? kioskProfileId({ pin: profilePin, control, config, display: displayName })
     : studio
       ? editedProfileId(config, pinnedId, windowSize.w, windowSize.h)
-      : viewProfile ?? profilePin ?? undefined;
+      : viewProfile ?? (profilePin && config.profiles.some((p) => p.id === profilePin) ? profilePin : undefined);
   // Kiosk: the server's config has been asked for once. Until then the profile is the local copy's (the defaults in
   // a fresh browser), which is neither reported as shown nor rendered.
   const [kioskPulled, setKioskPulled] = useState(false);
@@ -484,7 +487,8 @@ export default function App({ fixture }: AppProps = {}) {
   const [draftKey] = useState(newDraftKey);
   const [recoverable, setRecoverable] = useState<Draft[]>([]);
   const [storageFailed, setStorageFailed] = useState(false);
-  const [conflict, setConflict] = useState(false);
+  // Saving stopped: another editor saved first ("editor"), or this page was edited before the server copy loaded ("early").
+  const [conflict, setConflict] = useState<"" | "editor" | "early">("");
   const [loadFailed, setLoadFailed] = useState(false);
   const restored = useRef<Draft | null>(null);
   const firstConfig = useRef(config);
@@ -507,15 +511,16 @@ export default function App({ fixture }: AppProps = {}) {
       setStorageFailed(true);
     }
     fetchConfigSnapshot()
-      .then(async ({ config: server, base }) => {
+      .then(async ({ config: server, base, rev }) => {
         if (!alive) return;
         if (!base || (!server && base !== "empty")) throw new Error("Missing config baseline");
         if (server) {
           const log: string[] = [];
           const merged = await readConfig(server, log);
           if (!alive) return;
+          // Settings changes wait for this read (applyPatch), so only an edit made on this page changes the copy first.
           if (latestConfig.current !== firstConfig.current) {
-            setConflict(true);
+            setConflict("early");
             return;
           }
           logMigration(log);
@@ -527,6 +532,9 @@ export default function App({ fixture }: AppProps = {}) {
           saveConfig(merged);
           adopted.current = merged;
           setConfig(merged);
+          // A draft the server copy already holds (its save landed after the window closed) has nothing to offer.
+          const kept = new Set(settleDrafts(prior, merged).map((d) => d.key));
+          setRecoverable((items) => items.filter((d) => kept.has(d.key)));
         } else {
           setServerEmpty(true);
           // A previous first save failed. Let the user choose the draft before
@@ -534,6 +542,8 @@ export default function App({ fixture }: AppProps = {}) {
           if (prior.length) adopted.current = firstConfig.current;
         }
         baseline.current = { base };
+        // The copy holds the read's revision; changes heard since are applied once it is in place (settingsCatchUp).
+        adoptSettingsRev(rev);
         setSynced(true);
       })
       .catch(() => {
@@ -567,6 +577,8 @@ export default function App({ fixture }: AppProps = {}) {
   const syncedRef = useRef(synced);
   syncedRef.current = synced;
   const studioAdopt = useRef<AdoptChange | null>(null);
+  // Brings the working copy up to the newest Settings revision heard (the config stream's effect sets it).
+  const settingsCatchUp = useRef<() => void>(() => {});
   const [failures, setFailures] = useState(0);
   const saving = useRef<{ config: DashboardConfig; result: Promise<boolean> } | null>(null);
   const acknowledge = useCallback((saved: DashboardConfig) => {
@@ -594,11 +606,13 @@ export default function App({ fixture }: AppProps = {}) {
     const result = pushConfig(cfg, false, baseline.current)
       .then(() => {
         acknowledge(cfg);
+        // A first save gives the page its revision: a change heard before it is fetched now.
+        settingsCatchUp.current();
         return true;
       })
       .catch((err) => {
         if (err instanceof NewerConfigError) setRefused(true);
-        if (err instanceof ConfigRejectedError && err.status === 412) setConflict(true);
+        if (err instanceof ConfigRejectedError && err.status === 412) setConflict("editor");
         if (isRemoteEditRefusal(err)) setReadOnly(true);
         if (latestConfig.current === cfg) {
           const retry = isUnreachable(err) && pendingRef.current;
@@ -637,6 +651,11 @@ export default function App({ fixture }: AppProps = {}) {
   useEffect(() => {
     if (kiosk) return;
     let alive = true;
+    // Changes heard before the server copy is in place: applied after it, those it does not already hold.
+    const early: { patch: SettingsPatch; rev: number }[] = [];
+    // Reset everything… heard while the server copy loads: the copy is read again once it is in place, not during the
+    // load (which would take that read for an edit made before the load).
+    let replacedEarly = false;
     const adopt = (next: DashboardConfig) => {
       latestConfig.current = next;
       adopted.current = next;
@@ -645,8 +664,20 @@ export default function App({ fixture }: AppProps = {}) {
     // The studio view puts a patch into its working copy and every undo snapshot, so undo never reverts it. One the
     // page already has (from both the channel and the stream, or in the config it read) is skipped.
     const applyPatch = (patch: SettingsPatch, rev: number) => {
+      if (!syncedRef.current) {
+        hearSettingsRev(rev);
+        early.push({ patch, rev });
+        return;
+      }
       const known = knownSettingsRev();
       if (known !== null && rev <= known) return;
+      // A patch ahead of one the copy lacks waits for it: the catch-up fetches both, in order. Applied now, the revision
+      // would claim the missing one, and the next push would write the copy without it over the saved config.
+      if (known !== null && rev > known + 1) {
+        hearSettingsRev(rev);
+        void catchUp();
+        return;
+      }
       noteSettingsRev(rev);
       // A draft shown before this patch cannot be restored over newer Settings.
       setRecoverable((items) => items.length ? items.map((d) => ({ ...d, base: null })) : items);
@@ -657,39 +688,89 @@ export default function App({ fixture }: AppProps = {}) {
         adopted.current = next;
       } else adopt(change(latestConfig.current));
     };
+    // The saved config read again in full: after Reset everything…, or when the patches missed are no longer kept.
+    const readAgain = () => {
+      const before = baseline.current?.base;
+      return fetchConfigSnapshot()
+        .then(async ({ config: server, base, rev }) => {
+          const merged = server && (await readConfig(server));
+          if (!alive || !merged || !base) return;
+          // With an unsaved edit, a saved config that is still the one the edit was built on brings only its revision (a
+          // restart renumbers them). An idle copy takes the read whole even then: a save whose answer the server built by
+          // applying newer patches again has that base while the copy still lacks those patches.
+          if (pendingRef.current && base === baseline.current?.base) return adoptSettingsRev(rev);
+          // An edit made, or saved, while this read ran is newer than the read, which is dropped. The edit's save goes with
+          // the base it was made on, and the server takes it or refuses it as another editor's: neither side is lost.
+          if (pendingRef.current || baseline.current?.base !== before) return;
+          baseline.current = { base };
+          adopt(merged);
+          adoptSettingsRev(rev);
+        })
+        .catch(() => {});
+    };
+    // Up to the newest revision heard: the changes held back while loading, then those the server still keeps. When it
+    // no longer keeps them all (a restart, or more than it keeps), a copy with no unsaved edit is read again; one with
+    // edits leaves it to its next save, which the server takes or refuses as another editor's.
+    const step = async () => {
+      if (!alive || !syncedRef.current) return;
+      if (replacedEarly) {
+        replacedEarly = false;
+        await readAgain();
+      }
+      for (const p of early.splice(0).sort((a, b) => a.rev - b.rev)) applyPatch(p.patch, p.rev);
+      const since = settingsBehind();
+      if (since === null) return;
+      const missed = await missedSettings(since).catch(() => null);
+      if (!alive || !missed) return;
+      if (missed.complete) for (const p of missed.patches) applyPatch(p.patch, p.rev);
+      else if (!pendingRef.current) await readAgain();
+    };
+    // One catch-up at a time; a call while one runs (a gap found by it, a newer revision heard) runs it once more after.
+    let running: Promise<void> | null = null;
+    let again = false;
+    const catchUp = (): Promise<void> => {
+      if (running) {
+        again = true;
+        return running;
+      }
+      running = (async () => {
+        do {
+          again = false;
+          await step();
+        } while (again && alive);
+      })().finally(() => {
+        running = null;
+      });
+      return running;
+    };
+    settingsCatchUp.current = () => void catchUp();
     // The channel reaches only pages in the same browser. A studio opened in another (Open the studio in › Edge or the
     // default browser) learns of a change from the config stream, which names the newest revision, and fetches it.
     const events = trackEventSource(openEvents(CONFIG_EVENTS_URL));
     events.onmessage = (e) => {
       const rev = (JSON.parse(e.data) as { settingsRev?: number }).settingsRev;
-      const known = knownSettingsRev();
-      if (typeof rev !== "number" || known === null || rev <= known) return;
-      void fetchSettingsPatches(known)
-        .then((patches) => {
-          if (alive) for (const p of patches) applyPatch(p.patch, p.rev);
-        })
-        .catch(() => {});
+      if (typeof rev !== "number") return;
+      hearSettingsRev(rev);
+      void catchUp();
     };
     const off = onStudioMessage((message) => {
       if (message.type === "settings") applyPatch(message.patch, message.rev);
       if (message.type === "replaced") {
-        void fetchConfigSnapshot()
-          .then(async ({ config: server, base }) => {
-            const merged = server && (await readConfig(server));
-            if (!alive || !merged || !base) return;
-            if (pendingRef.current) return setConflict(true);
-            baseline.current = { base };
-            adopt(merged);
-          })
-          .catch(() => {});
+        if (syncedRef.current) void readAgain();
+        else replacedEarly = true;
       }
     });
     return () => {
       alive = false;
+      settingsCatchUp.current = () => {};
       events.close();
       off();
     };
   }, [kiosk]);
+  // Once the server copy is in place, the changes heard while it loaded.
+  useEffect(() => {
+    if (synced) settingsCatchUp.current();
+  }, [synced]);
 
   // Kiosk: pull the shared config on load and again whenever the server
   // reports a newer version (a studio edit or Save), so the display updates
@@ -937,7 +1018,7 @@ export default function App({ fixture }: AppProps = {}) {
                 setUpdate({ from: update.from, saved: true });
               }}
               onFailed={(err) => {
-                if (err instanceof ConfigRejectedError && err.status === 412) setConflict(true);
+                if (err instanceof ConfigRejectedError && err.status === 412) setConflict("editor");
                 if (err instanceof NewerConfigError) setRefused(true);
               }}
               onClose={() => setUpdate(undefined)}

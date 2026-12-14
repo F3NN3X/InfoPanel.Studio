@@ -7,7 +7,8 @@ interface Props {
   config: DashboardConfig;
   draft?: Draft;
   base?: string;
-  conflict: boolean;
+  /** Saving stopped: another editor saved first, or this page was edited before the server copy loaded. */
+  conflict: "" | "editor" | "early";
   loadFailed: boolean;
   storageFailed: boolean;
   onDismiss: () => void;
@@ -29,7 +30,8 @@ export default function DraftNotice({ config, draft, base, conflict, loadFailed,
   return (
     <div role="alert" className="fixed inset-x-0 top-0 z-[60] flex flex-wrap items-center justify-center gap-3 border-b border-ui-menu bg-ui-raised p-3 font-ui text-body text-ui-1">
       {storageFailed && <span>Could not store a local draft reliably. Export before leaving.</span>}
-      {conflict && <span>Another editor saved or the config changed while loading. Export your edits before reloading.</span>}
+      {conflict === "editor" && <span>Another editor saved this config. Export your edits before reloading.</span>}
+      {conflict === "early" && <span>You changed something before the server copy finished loading. Export your edits, then reload to keep editing.</span>}
       {loadFailed && <span>Could not load the server copy. Export your edits and reload before saving.</span>}
       {draft && (
         <span>

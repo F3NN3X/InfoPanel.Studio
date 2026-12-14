@@ -327,3 +327,82 @@ describe("server", () => {
     expect(plain.output()).not.toContain("[debug]");
   });
 });
+
+// The config write transaction, each case on a server of its own (the suite's two servers share one data folder).
+describe("the config transaction", () => {
+  const headers = { "Content-Type": "application/json", "X-Dashboard-Config": "1" };
+  const seed = { version: 11, general: { maxFps: 60 }, profiles: [{ id: "desk", pages: [{ id: "one", placements: [] }] }] };
+  let root;
+  const running = [];
+  beforeAll(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "ipd-config-"));
+  });
+  afterAll(async () => {
+    await Promise.all(running.map((s) => s.stop()));
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  const serve = async (name) => {
+    const data = path.join(root, name);
+    const server = await start({ DASHBOARD_DATA_DIR: data });
+    running.push(server);
+    return { ...server, data };
+  };
+  const client = (base) => ({
+    post: (config, extra = {}) => fetch(`${base}/api/config`, { method: "POST", headers: { ...headers, ...extra }, body: JSON.stringify(config) }),
+    patch: (body) => fetch(`${base}/api/config/settings`, { method: "PATCH", headers, body: JSON.stringify(body) }),
+    read: async () => {
+      const res = await fetch(`${base}/api/config`);
+      return { base: res.headers.get("X-Config-Base"), rev: res.headers.get("X-Settings-Rev"), config: await res.json() };
+    },
+    feed: async (since) => (await (await fetch(`${base}/api/config/settings?since=${since}`)).json()).patches,
+  });
+
+  it("a Settings change the server could not save is never replayed or fed", async () => {
+    const s = await serve("failed-patch");
+    const c = client(s.base);
+    expect((await c.post(seed)).status).toBe(200);
+    const before = await c.read();
+    const blocker = path.join(s.data, "config.json.tmp");
+    fs.mkdirSync(blocker);
+    expect((await c.patch({ general: { maxFps: 15 } })).status).toBe(500);
+    expect((await c.read()).rev).toBe(before.rev);
+    expect(await c.feed(before.rev)).toEqual([]);
+    fs.rmdirSync(blocker);
+    expect((await c.post({ ...seed, theme: { mode: "dark" } }, { "X-Settings-Rev": before.rev, "X-Config-Base": before.base })).status).toBe(200);
+    expect((await c.read()).config.general).toEqual({ maxFps: 60 });
+  });
+
+  it("accepts a base reached only through Settings patches with a revision, and refuses it without one", async () => {
+    const s = await serve("lineage");
+    const c = client(s.base);
+    expect((await c.post(seed)).status).toBe(200);
+    const before = await c.read();
+    expect((await c.patch({ general: { maxFps: 15 } })).status).toBe(200);
+    expect((await c.patch({ style: { clock: "12" } })).status).toBe(200);
+    const edit = { ...seed, theme: { mode: "dark" } };
+    expect((await c.post(edit, { "X-Config-Base": before.base })).status).toBe(412);
+    expect((await c.read()).config.theme).toBeUndefined();
+    // Two patches behind: both are applied again.
+    expect((await c.post(edit, { "X-Config-Base": before.base, "X-Settings-Rev": before.rev })).status).toBe(200);
+    expect((await c.read()).config).toEqual({ ...edit, general: { maxFps: 15 }, style: { clock: "12" } });
+  });
+
+  it("after a restart accepts only the stored copy's base", async () => {
+    const s = await serve("restart");
+    const c = client(s.base);
+    expect((await c.post(seed)).status).toBe(200);
+    const before = await c.read();
+    expect((await c.patch({ general: { maxFps: 15 } })).status).toBe(200);
+    const after = await c.read();
+    await s.stop();
+    const again = await serve("restart");
+    const r = client(again.base);
+    const edit = { ...seed, theme: { mode: "dark" } };
+    // The patch log went with the process: a copy only patches behind can no longer be brought up to date.
+    expect((await r.post(edit, { "X-Config-Base": before.base, "X-Settings-Rev": before.rev })).status).toBe(412);
+    const restarted = await r.read();
+    expect(restarted.base).toBe(after.base);
+    expect(Number(restarted.rev)).toBeGreaterThan(Number(after.rev));
+    expect((await r.post({ ...edit, general: { maxFps: 15 } }, { "X-Config-Base": restarted.base, "X-Settings-Rev": restarted.rev })).status).toBe(200);
+  });
+});

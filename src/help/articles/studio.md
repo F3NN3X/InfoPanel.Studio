@@ -39,7 +39,7 @@ Edit's top bar is the window's title bar in the desktop app. Every other view ha
 
 Whether your edits are saved shows in the saved state: **Saved** (green while a display is showing the screen; hover it for how many), **Unsaved changes**, or, when the server can't be reached, **Offline · retrying**. A phone has no saved state in its bar: the line at the bottom says it.
 
-If a save loses its connection, leave Studio open while it retries. Studio also tries to keep a draft in this browser. If storage is full, use **Export draft** before leaving. Open Studio again at the same address in the same browser to recover a draft. **Restore draft** saves it when the server copy still matches. If another editor saved first, export your draft before reloading and review both copies. **Later** keeps the draft for the next visit.
+If a save loses its connection, leave Studio open while it retries. Studio also tries to keep a draft in this browser. If storage is full, use **Export draft** before leaving. Open Studio again at the same address in the same browser to recover a draft. **Restore draft** saves it when the server copy still matches and the draft was made by this version of Studio; otherwise export it. A draft whose changes reached the server anyway (the window closed before the answer came) is removed without asking. If another editor saved first, export your draft before reloading and review both copies. If you edit before the server copy has finished loading, Studio stops saving and says so: export your edits, then reload. **Later** keeps the draft for the next visit.
 
 ## Canvas
 

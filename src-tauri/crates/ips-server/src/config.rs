@@ -37,15 +37,22 @@ pub fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
+/// A committed Settings patch, kept for replay, with the base of the copy it was applied to. That base is `None` once a
+/// whole-config save replaced the copy: a push built on it is no longer only Settings patches behind.
+struct Logged {
+    entry: SettingsEntry,
+    base: Option<String>,
+}
+
 struct State {
     /// Bumped on every save: a ms clock value, the file's mtime at start.
     version: i64,
-    /// The newest Settings patch's revision; starts at the clock so a restart never numbers below what a still-open
-    /// Studio saw.
+    /// The newest committed Settings patch's revision; starts at the clock so a restart never numbers below what a
+    /// still-open Studio saw. One per committed patch, so the revisions in the log follow one another.
     settings_rev: i64,
-    settings_log: Vec<SettingsEntry>,
-    /// Prior copies still reachable exclusively through replayable Settings patches.
-    settings_bases: Vec<String>,
+    /// The newest committed patches, oldest first: what a push built before them gets again, and (by their bases) which
+    /// older copies such a push may be built on. One structure, so an eviction drops both at once.
+    settings_log: Vec<Logged>,
     listeners: BTreeMap<u64, mpsc::UnboundedSender<Bytes>>,
     next_listener: u64,
 }
@@ -66,14 +73,7 @@ impl ConfigStore {
             .ok()
             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
             .map_or(0, |d| d.as_millis() as i64);
-        let state = State {
-            version,
-            settings_rev: now_ms(),
-            settings_log: Vec::new(),
-            settings_bases: Vec::new(),
-            listeners: BTreeMap::new(),
-            next_listener: 0,
-        };
+        let state = State { version, settings_rev: now_ms(), settings_log: Vec::new(), listeners: BTreeMap::new(), next_listener: 0 };
         Arc::new(Self { file: file.to_path_buf(), state: Mutex::new(state), on_saved: Mutex::new(Vec::new()) })
     }
 
@@ -99,9 +99,11 @@ impl ConfigStore {
         sse::event(&json::stringify(&serde_json::json!({ "version": state.version, "settingsRev": state.settings_rev })))
     }
 
-    /// Writes `text` as the config, bumps the version and tells every config stream.
-    fn save(&self, state: &mut State, text: &str) -> std::io::Result<()> {
+    /// Writes `text` as the config, then (only once it is written) applies `commit` to the state, bumps the version and
+    /// tells every config stream and hook. A failed write leaves the state as it was: no revision, log entry or event.
+    fn save(&self, state: &mut State, text: &str, commit: impl FnOnce(&mut State)) -> std::io::Result<()> {
         store::write_atomic(&self.file, text.as_bytes())?;
+        commit(state);
         state.version = now_ms().max(state.version + 1);
         let event = Self::event(state);
         state.listeners.retain(|_, tx| tx.send(event.clone()).is_ok());
@@ -178,7 +180,10 @@ pub async fn handle_config(app: &App, mut req: Req) -> std::io::Result<Response<
         return Ok(http::text(400, "expected a config object"));
     };
     let mut state = config.state.lock().unwrap();
-    let stored_text = if config.file.exists() { Some(store::read_text(&config.file)?) } else { None };
+    // The base is the hash of the bytes as stored, as the GET sends it; the text is for reading the version.
+    let stored = if config.file.exists() { Some(std::fs::read(&config.file)?) } else { None };
+    let stored_base = stored.as_deref().map(config_base);
+    let stored_text = stored.as_deref().map(|bytes| String::from_utf8_lossy(bytes).into_owned());
     // An older build must not overwrite a config a newer one saved.
     if let Some(refusal) = stored_text.as_deref().and_then(|text| version_refusal(text, &parsed)) {
         return Ok(refused(refusal));
@@ -186,16 +191,27 @@ pub async fn handle_config(app: &App, mut req: Req) -> std::io::Result<Response<
     let backup = stored_text.as_deref().and_then(|text| version_backup_name(text, &parsed));
     // A push built before a Settings patch landed gets that patch again.
     let known_rev = req.header("x-settings-rev").map_or(f64::NAN, |v| js::string_to_number(&v));
+    if known_rev.is_finite() && state.settings_log.iter().any(|logged| logged.entry.rev as f64 > known_rev) {
+        let log: Vec<SettingsEntry> = state.settings_log.iter().map(|logged| logged.entry.clone()).collect();
+        body = json::stringify(&reapply_settings(parsed, &log, known_rev));
+    }
     // Compare and replace under the same lock. Legacy clients and explicit
     // Reset everything still write without a precondition.
     if let Some(base) = req.header("x-config-base") {
-        let matches = stored_text.as_ref().map_or_else(|| base == "empty", |text| base == config_base(text.as_bytes()));
-        if !(matches || known_rev.is_finite() && state.settings_bases.contains(&base)) {
+        let current = base == stored_base.as_deref().unwrap_or("empty");
+        // The retry of a save already written (its answer was lost) writes the same bytes again.
+        let same = stored_base.as_deref() == Some(config_base(body.as_bytes()).as_str());
+        // Only Settings patches behind: the base is one a logged patch was applied to, and the revision the push holds
+        // is at least the one that base was read at and no newer than the server's.
+        let lineage = known_rev.is_finite()
+            && known_rev <= state.settings_rev as f64
+            && state
+                .settings_log
+                .iter()
+                .any(|logged| logged.base.as_deref() == Some(base.as_str()) && known_rev >= (logged.entry.rev - 1) as f64);
+        if !(current || same || lineage) {
             return Ok(http::text(412, "another editor saved this config; reload before editing"));
         }
-    }
-    if known_rev.is_finite() && state.settings_log.iter().any(|entry| entry.rev as f64 > known_rev) {
-        body = json::stringify(&reapply_settings(parsed, &state.settings_log, known_rev));
     }
     // Every canvasRef must name a file in the canvas store, or its zone would save blank.
     let canvases = CanvasStore::new(&app.cfg.data_dir.join("canvases"));
@@ -216,8 +232,8 @@ pub async fn handle_config(app: &App, mut req: Req) -> std::io::Result<Response<
             crate::fs_retry::rename(&partial, path)?;
         }
     }
-    config.save(&mut state, &body)?;
-    state.settings_bases.clear();
+    // A whole-config save: no older copy is only Settings patches behind any more.
+    config.save(&mut state, &body, |state| state.settings_log.iter_mut().for_each(|logged| logged.base = None))?;
     // The studio's update message says where the backup is.
     let mut answer = serde_json::json!({ "ok": true, "version": state.version });
     if let Some(path) = backup {
@@ -225,6 +241,9 @@ pub async fn handle_config(app: &App, mut req: Req) -> std::io::Result<Response<
     }
     let mut response = http::json(200, &answer);
     response.headers_mut().insert("X-Config-Base", config_base(body.as_bytes()).parse().unwrap());
+    // The revision whose patches the saved file holds: all of them were applied again when the push named a revision,
+    // and none were wanted when it named none (a first save or Reset everything), so a client may take it as its own then.
+    response.headers_mut().insert("X-Settings-Rev", state.settings_rev.into());
     Ok(response)
 }
 
@@ -240,8 +259,8 @@ pub async fn handle_settings(app: &App, mut req: Req) -> std::io::Result<Respons
         let patches: Vec<Value> = state
             .settings_log
             .iter()
-            .filter(|e| e.rev as f64 > since)
-            .map(|e| serde_json::json!({ "rev": e.rev, "patch": e.patch }))
+            .filter(|logged| logged.entry.rev as f64 > since)
+            .map(|logged| serde_json::json!({ "rev": logged.entry.rev, "patch": logged.entry.patch }))
             .collect();
         return Ok(http::json(200, &serde_json::json!({ "settingsRev": state.settings_rev, "patches": patches })));
     }
@@ -264,23 +283,22 @@ pub async fn handle_settings(app: &App, mut req: Req) -> std::io::Result<Respons
     if !config.file.exists() {
         return Ok(http::text(404, "no config saved yet"));
     }
-    let previous = store::read_text(&config.file)?;
-    let merged = match apply_settings_patch(&json::parse(&previous).unwrap_or(Value::Null), &patch) {
+    let previous = std::fs::read(&config.file)?;
+    let merged = match apply_settings_patch(&json::parse(&String::from_utf8_lossy(&previous)).unwrap_or(Value::Null), &patch) {
         Ok(merged) => merged,
         Err(refusal) => return Ok(refused(refusal)),
     };
-    // Numbered before the save, so its config event names this revision.
-    state.settings_rev += 1;
-    let rev = state.settings_rev;
-    state.settings_log.push(SettingsEntry { rev, patch });
-    if state.settings_log.len() > SETTINGS_LOG_MAX {
-        state.settings_log.remove(0);
-    }
-    config.save(&mut state, &json::stringify(&merged))?;
-    state.settings_bases.push(config_base(previous.as_bytes()));
-    if state.settings_bases.len() > SETTINGS_LOG_MAX {
-        state.settings_bases.remove(0);
-    }
+    // Prepared here, published by `save` only once the file is written: a failed write numbers nothing, logs nothing
+    // and evicts nothing. Published before the event, so it names this revision.
+    let rev = state.settings_rev + 1;
+    let logged = Logged { entry: SettingsEntry { rev, patch }, base: Some(config_base(&previous)) };
+    config.save(&mut state, &json::stringify(&merged), |state| {
+        state.settings_rev = rev;
+        state.settings_log.push(logged);
+        if state.settings_log.len() > SETTINGS_LOG_MAX {
+            state.settings_log.remove(0);
+        }
+    })?;
     Ok(http::json(200, &serde_json::json!({ "ok": true, "version": state.version, "settingsRev": rev })))
 }
 

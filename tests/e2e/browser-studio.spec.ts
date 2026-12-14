@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page, Request } from "@playwright/test";
 import { expect, manifest, test } from "./fixtures";
 import type { Scratch } from "../../tools/perf/scratch.mjs";
 
@@ -8,9 +8,8 @@ import type { Scratch } from "../../tools/perf/scratch.mjs";
 // before it closes, Kiosk view can't resize the tab, and Help is the server's page. The rest of the suite already
 // runs the browser studio at ?studio=1.
 
-async function openStudio(page: Page, scratch: Scratch): Promise<void> {
+async function openStudio(page: Page, scratch: Scratch, local = fs.readFileSync(path.join(scratch.dataDir, "config.json"), "utf8")): Promise<void> {
   // A returning browser (as in studio-basics): its local copy already names the fake Data API.
-  const local = fs.readFileSync(path.join(scratch.dataDir, "config.json"), "utf8");
   await page.addInitScript((value) => {
     if (sessionStorage.getItem("seeded")) return;
     sessionStorage.setItem("seeded", "1");
@@ -159,12 +158,15 @@ test("a clean reader never echoes its GET, and a later stale edit cannot replace
     await route.fulfill({ response });
   });
   await openStudio(page, scratch);
-  await page.clock.install();
-  await page.clock.fastForward(1500);
-  expect.soft(posts).toBe(0);
-  const result = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/config"));
+  // The 400 ms save delay runs on the page's real clock: well past it, a reader that echoed its GET would have posted.
+  await page.waitForTimeout(1500);
+  expect(posts).toBe(0);
+  const result = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().endsWith("/api/config") && (r.request().postData() ?? "").includes("Stale edit")
+  );
   await renameWidget(page, "Stale edit");
   expect((await result).status()).toBe(412);
+  expect(posts).toBe(1);
   expect(await savedText(scratch)).toContain("Other writer");
 });
 
@@ -187,16 +189,29 @@ test("an idle editor retries an offline rename once service returns", async ({ p
   await expect.poll(() => savedText(scratch), { timeout: 8000 }).toContain("Offline rename");
 });
 
+/** The base of this page's draft that holds `text`, or undefined when no draft holds it. */
+const draftBase = (page: Page, text: string) =>
+  page.evaluate((text) => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("infopanel-dashboard:draft:") && localStorage.getItem(k)?.includes(text));
+    return key ? ((JSON.parse(localStorage.getItem(key) ?? "{}") as { base?: string | null }).base ?? null) : undefined;
+  }, text);
+
 test("an older acknowledgement cannot clear the newer draft or make its save stale", async ({ page, scratch }) => {
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => { release = resolve; });
+  // Both saves' answers are held, so what the older one's acknowledgement leaves is visible before the newer one lands.
+  const gates = new Map<string, () => void>();
+  const hold = (label: string) => new Promise<void>((resolve) => gates.set(label, resolve));
+  const held = { "First revision": hold("First revision"), "Second revision": hold("Second revision") };
+  let firstBase: string | undefined;
+  let secondSent = false;
   await page.route("**/api/config", async (route) => {
-    if (route.request().postData()?.includes("First revision")) {
-      const response = await route.fetch();
-      await held;
-      return route.fulfill({ response });
-    }
-    return route.continue();
+    const body = route.request().postData() ?? "";
+    const label = body.includes("Second revision") ? "Second revision" : body.includes("First revision") ? "First revision" : undefined;
+    if (!label) return route.continue();
+    const response = await route.fetch();
+    if (label === "First revision") firstBase = response.headers()["x-config-base"];
+    else secondSent = true;
+    await held[label];
+    return route.fulfill({ response });
   });
   await openStudio(page, scratch);
   try {
@@ -205,10 +220,14 @@ test("an older acknowledgement cannot clear the newer draft or make its save sta
     const name = page.getByLabel("Widget name");
     await name.fill("Second revision");
     await name.press("Enter");
-    await expect.poll(() => page.evaluate(() => Object.keys(localStorage)
-      .some((key) => key.startsWith("infopanel-dashboard:draft:") && localStorage.getItem(key)?.includes("Second revision")))).toBe(true);
+    await expect.poll(() => draftBase(page, "Second revision")).not.toBeUndefined();
+    // The older answer lands while the newer save is still unanswered: its draft stays, rebased on the older save.
+    gates.get("First revision")?.();
+    await expect.poll(() => secondSent).toBe(true);
+    expect(firstBase).toBeTruthy();
+    await expect.poll(() => draftBase(page, "Second revision")).toBe(firstBase);
   } finally {
-    release();
+    for (const open of gates.values()) open();
   }
   await expect.poll(() => savedText(scratch)).toContain("Second revision");
   await page.waitForFunction(() => !Object.keys(localStorage).some((key) => key.startsWith("infopanel-dashboard:draft:")));
@@ -275,6 +294,45 @@ test("a failed initial GET prevents a desktop flush from posting cached data", a
   expect(posts).toBe(0);
 });
 
+test("an edit after a failed initial GET is not flushed over the server copy", async ({ page, scratch }) => {
+  await page.addInitScript(() => {
+    const callbacks = new Map<number, () => void>();
+    const shell = window as unknown as Record<string, unknown>;
+    shell.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: "studio" }, currentWebview: { windowLabel: "studio", label: "studio" } },
+      transformCallback(callback: () => void) {
+        const id = callbacks.size + 1;
+        callbacks.set(id, callback);
+        return id;
+      },
+      async invoke(command: string, args: { event?: string; handler: number }) {
+        if (command === "plugin:event|listen") {
+          if (args.event === "studio://flush") shell.flushStudio = callbacks.get(args.handler);
+          return args.handler;
+        }
+        if (command === "flush_done") shell.flushed = true;
+        return null;
+      },
+    };
+  });
+  let posts = 0;
+  await page.route("**/api/config", (route) => {
+    if (route.request().method() === "GET") return route.abort();
+    posts++;
+    return route.continue();
+  });
+  await openStudio(page, scratch);
+  await expect(page.getByText(/could not load the server copy/i)).toBeVisible();
+  // An edit makes the change pending: only the missing server copy stands between it and a write.
+  await renameWidget(page, "Unsynced edit");
+  await page.waitForFunction(() => "flushStudio" in window);
+  await page.evaluate(() => (window as unknown as { flushStudio(): void }).flushStudio());
+  await page.waitForFunction(() => "flushed" in window);
+  await page.waitForTimeout(1000);
+  expect(posts).toBe(0);
+  expect(await savedText(scratch)).not.toContain("Unsynced edit");
+});
+
 test("first creation saves after a 404 and a second creator cannot overwrite it", async ({ page, scratch }) => {
   fs.unlinkSync(path.join(scratch.dataDir, "config.json"));
   const created = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/config"));
@@ -282,12 +340,15 @@ test("first creation saves after a 404 and a second creator cannot overwrite it"
   const response = await created;
   expect(response.status()).toBe(200);
   expect(response.request().headers()["x-config-base"]).toBe("empty");
+  // A second creator's own copy: the same bytes again would be the first save's retry, which the server takes.
+  const other = { ...JSON.parse(await savedText(scratch)), secondCreator: true };
   const stale = await fetch(`${scratch.base}/api/config`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Dashboard-Config": "1", "X-Config-Base": "empty" },
-    body: await savedText(scratch),
+    body: JSON.stringify(other),
   });
   expect(stale.status).toBe(412);
+  expect(await savedText(scratch)).not.toContain("secondCreator");
 });
 
 test("a retry cannot overwrite a competing save and the draft can be exported", async ({ page, scratch }) => {
@@ -311,4 +372,314 @@ test("an offline editor warns when local draft storage fails", async ({ page, sc
   });
   await interruptSave(page, scratch);
   await expect(page.getByText(/could not store a local draft/i)).toBeVisible();
+});
+
+/** This page's local copy's 12/24 h clock setting (Save writes the working copy there). */
+const localClock = (page: Page) =>
+  page.evaluate(() => (JSON.parse(localStorage.getItem("infopanel-dashboard:config:v1") ?? "{}") as { general?: { clock?: string } }).general?.clock);
+
+const patchElsewhere = async (scratch: Scratch, patch: unknown) => {
+  const res = await fetch(`${scratch.base}/api/config/settings`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", "X-Dashboard-Config": "1" },
+    body: JSON.stringify(patch),
+  });
+  expect(res.status).toBe(200);
+  return ((await res.json()) as { settingsRev: number }).settingsRev;
+};
+
+test("a studio that created the config still takes a Settings change from another browser", async ({ page, scratch }) => {
+  fs.unlinkSync(path.join(scratch.dataDir, "config.json"));
+  const created = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/config"));
+  await page.goto(`${scratch.base}/?studio=1`);
+  expect((await created).status()).toBe(200);
+  await patchElsewhere(scratch, { general: { clock: "12" } });
+  await expect
+    .poll(
+      async () => {
+        await page.keyboard.press("Control+s");
+        return localClock(page);
+      },
+      { timeout: 8000 }
+    )
+    .toBe("12");
+  await expect(page.getByText(/another editor saved/i)).toHaveCount(0);
+  expect((JSON.parse(await savedText(scratch)) as { general?: { clock?: string } }).general?.clock).toBe("12");
+});
+
+/** Holds the studio's first read of the server copy until `release` is called; `read` resolves once it was asked for. */
+async function holdFirstRead(page: Page) {
+  let release!: () => void;
+  let asked!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const read = new Promise<void>((resolve) => (asked = resolve));
+  let first = true;
+  await page.route("**/api/config", async (route) => {
+    if (route.request().method() !== "GET" || !first) return route.continue();
+    first = false;
+    const response = await route.fetch();
+    asked();
+    await held;
+    return route.fulfill({ response });
+  });
+  return { read, release };
+}
+
+test("a Settings change that lands while the studio loads is applied after it, not a conflict", async ({ page, context, scratch }) => {
+  const { read, release } = await holdFirstRead(page);
+  await openStudio(page, scratch);
+  await read;
+  // The read is the copy before the change; the Settings window (another page here) tells the studio of it at once.
+  const rev = await patchElsewhere(scratch, { general: { clock: "12" } });
+  const settings = await context.newPage();
+  await settings.goto(`${scratch.base}/help.html`);
+  await settings.evaluate((rev) => {
+    const channel = new BroadcastChannel("infopanel-studio");
+    channel.postMessage({ type: "settings", patch: { general: { clock: "12" } }, rev });
+    channel.close();
+  }, rev);
+  release();
+  // The change is in the working copy (the local copy follows it) only once the server copy is in place.
+  await expect.poll(() => localClock(page), { timeout: 8000 }).toBe("12");
+  await renameWidget(page, "Edit after the change");
+  await expect.poll(() => savedText(scratch), { timeout: 8000 }).toContain("Edit after the change");
+  expect((JSON.parse(await savedText(scratch)) as { general?: { clock?: string } }).general?.clock).toBe("12");
+  await expect(page.getByText(/another editor saved|changed while loading/i)).toHaveCount(0);
+});
+
+test("an edit made before the server copy loaded is named as such, not as another editor's save", async ({ page, scratch }) => {
+  const { read, release } = await holdFirstRead(page);
+  await openStudio(page, scratch);
+  await read;
+  await renameWidget(page, "Early edit");
+  release();
+  await expect(page.getByText(/before the server copy finished loading/i)).toBeVisible();
+  await expect(page.getByText(/another editor saved/i)).toHaveCount(0);
+  expect(await savedText(scratch)).not.toContain("Early edit");
+});
+
+test("an unknown ?profile on the plain page keeps the screen set to always open", async ({ page, scratch }) => {
+  const file = path.join(scratch.dataDir, "config.json");
+  const config = JSON.parse(fs.readFileSync(file, "utf8")) as { activeProfile?: string };
+  config.activeProfile = manifest.profiles.viz;
+  fs.writeFileSync(file, JSON.stringify(config));
+  await page.goto(`${scratch.base}/?profile=gone`);
+  // The plain page's zones: the grid in its main element (the kiosk's selector, without the kiosk's class).
+  await expect(page.locator("main > .grid > *")).toHaveCount(manifest.zones.viz.length);
+});
+
+test("a draft whose save landed after its window closed is cleared on reopening, not offered for export", async ({ page, scratch }) => {
+  // The server takes each save, but its answer never reaches the page.
+  let committed = 0;
+  await page.route("**/api/config", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    await route.fetch();
+    committed++;
+    return route.abort();
+  });
+  await openStudio(page, scratch);
+  await renameWidget(page, "Landed late");
+  await expect.poll(() => committed).toBeGreaterThan(0);
+  expect(await savedText(scratch)).toContain("Landed late");
+  const context = page.context();
+  await page.evaluate(() => {
+    window.fetch = async () => {
+      throw new TypeError("offline during close");
+    };
+  });
+  await page.close();
+  const reopened = await context.newPage();
+  await reopened.goto(`${scratch.base}/?studio=1`);
+  await reopened.waitForFunction(() => !Object.keys(localStorage).some((key) => key.startsWith("infopanel-dashboard:draft:")));
+  await expect(reopened.getByRole("navigation", { name: "Studio views" })).toBeVisible();
+  await expect(reopened.getByText(/unsaved draft/i)).toHaveCount(0);
+});
+
+/** Tells the studio what the Settings window would, from another page of the same browser. */
+async function tellStudio(context: BrowserContext, scratch: Scratch, message: unknown) {
+  const settings = await context.newPage();
+  await settings.goto(`${scratch.base}/help.html`);
+  await settings.evaluate((message) => {
+    const channel = new BroadcastChannel("infopanel-studio");
+    channel.postMessage(message);
+    channel.close();
+  }, message);
+  await settings.close();
+}
+
+/** Waits until the studio has the server copy in place: from then on Save posts it. */
+async function waitForServerCopy(page: Page) {
+  let saved = false;
+  const onSaved = (r: Request) => {
+    if (r.method() === "POST" && r.url().endsWith("/api/config")) saved = true;
+  };
+  page.on("requestfinished", onSaved);
+  await expect
+    .poll(
+      async () => {
+        await page.keyboard.press("Control+s");
+        return saved;
+      },
+      { timeout: 8000 }
+    )
+    .toBe(true);
+  page.off("requestfinished", onSaved);
+}
+
+const savedGeneral = async (scratch: Scratch) => (JSON.parse(await savedText(scratch)) as { general?: { clock?: string; showSeconds?: boolean } }).general;
+
+test("a Settings change heard before the one ahead of it waits for that one, and neither is lost on disk", async ({ page, context, scratch }) => {
+  // No config stream (on its own connection, cut): this page hears of the changes only on the channel, the newer first.
+  await page.addInitScript(() => ((window as { __directEvents?: boolean }).__directEvents = true));
+  await page.route("**/events/config", (route) => route.abort());
+  const loaded = page.waitForResponse((r) => r.request().method() === "GET" && r.url().endsWith("/api/config"));
+  await openStudio(page, scratch);
+  await loaded;
+  await patchElsewhere(scratch, { general: { clock: "12" } });
+  const newer = await patchElsewhere(scratch, { general: { showSeconds: true } });
+  await tellStudio(context, scratch, { type: "settings", patch: { general: { showSeconds: true } }, rev: newer });
+  await expect
+    .poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem("infopanel-dashboard:config:v1") ?? "{}") as { general?: { showSeconds?: boolean } }).general?.showSeconds), {
+      timeout: 8000,
+    })
+    .toBe(true);
+  await renameWidget(page, "Edit after both changes");
+  await expect.poll(() => savedText(scratch), { timeout: 8000 }).toContain("Edit after both changes");
+  expect(await savedGeneral(scratch)).toMatchObject({ clock: "12", showSeconds: true });
+  expect(await localClock(page)).toBe("12");
+});
+
+/** Holds the studio's next read of the server copy (after `holdFirstRead`'s pattern) until `release` is called. */
+async function holdNextRead(page: Page) {
+  let release!: () => void;
+  let asked!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const read = new Promise<void>((resolve) => (asked = resolve));
+  let first = true;
+  await page.route("**/api/config", async (route) => {
+    if (route.request().method() !== "GET" || !first) return route.fallback();
+    first = false;
+    const response = await route.fetch();
+    asked();
+    await held;
+    return route.fulfill({ response });
+  });
+  return { read, release };
+}
+
+test("an edit still saving when the saved config has been read again is kept, not stopped as another editor's", async ({ page, context, scratch }) => {
+  await openStudio(page, scratch);
+  await waitForServerCopy(page);
+  // The edit's save is held on the wire while the read Reset everything… asks for runs.
+  let letSave!: () => void;
+  const saveHeld = new Promise<void>((resolve) => (letSave = resolve));
+  let saving!: () => void;
+  const saveSent = new Promise<void>((resolve) => (saving = resolve));
+  await page.route("**/api/config", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    saving();
+    await saveHeld;
+    return route.continue();
+  });
+  const { read, release } = await holdNextRead(page);
+  await tellStudio(context, scratch, { type: "replaced" });
+  await read;
+  await renameWidget(page, "Edit during the read");
+  await saveSent;
+  release();
+  // Let the read land while the edit is still unsaved, then the save.
+  await page.waitForTimeout(500);
+  letSave();
+  await expect.poll(() => savedText(scratch), { timeout: 8000 }).toContain("Edit during the read");
+  await expect(page.getByText(/another editor saved|before the server copy finished loading/i)).toHaveCount(0);
+});
+
+test("a read of the saved config that an edit's save overtook is dropped, so the edit stays and the next one saves", async ({ page, context, scratch }) => {
+  await openStudio(page, scratch);
+  await waitForServerCopy(page);
+  const { read, release } = await holdNextRead(page);
+  await tellStudio(context, scratch, { type: "replaced" });
+  await read;
+  const saved = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().endsWith("/api/config") && (r.request().postData() ?? "").includes("Saved during the read")
+  );
+  await renameWidget(page, "Saved during the read");
+  expect((await saved).status()).toBe(200);
+  release();
+  await page.waitForTimeout(500);
+  await renameWidget(page, "Next edit");
+  await expect.poll(() => savedText(scratch), { timeout: 8000 }).toContain("Next edit");
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => localStorage.getItem("infopanel-dashboard:config:v1") ?? "")).toContain("Next edit");
+  await expect(page.getByText(/another editor saved/i)).toHaveCount(0);
+});
+
+test("Reset everything… heard while the studio loads is read after the load, not taken for an early edit", async ({ page, context, scratch }) => {
+  const { read, release } = await holdFirstRead(page);
+  await openStudio(page, scratch);
+  await read;
+  // The first read holds the copy before the reset.
+  await saveElsewhere(scratch);
+  await tellStudio(context, scratch, { type: "replaced" });
+  release();
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("infopanel-dashboard:config:v1") ?? ""), { timeout: 8000 })
+    .toContain("Other writer");
+  await renameWidget(page, "Edit after the reset");
+  await expect.poll(() => savedText(scratch), { timeout: 8000 }).toContain("Edit after the reset");
+  expect(await savedText(scratch)).toContain("Other writer");
+  await expect(page.getByText(/another editor saved|before the server copy finished loading/i)).toHaveCount(0);
+});
+
+test("a save queued behind the creating save keeps a Settings change made between them", async ({ page, scratch }) => {
+  const file = path.join(scratch.dataDir, "config.json");
+  const local = fs.readFileSync(file, "utf8");
+  fs.unlinkSync(file);
+  // The creating save is written, but its answer waits until an edit's save is queued behind it.
+  let answer!: () => void;
+  const answerHeld = new Promise<void>((resolve) => (answer = resolve));
+  let written!: () => void;
+  const created = new Promise<void>((resolve) => (written = resolve));
+  let creating = true;
+  await page.route("**/api/config", async (route) => {
+    if (route.request().method() !== "POST" || !creating) return route.continue();
+    creating = false;
+    const response = await route.fetch();
+    written();
+    await answerHeld;
+    return route.fulfill({ response });
+  });
+  await openStudio(page, scratch, local);
+  await created;
+  await patchElsewhere(scratch, { general: { clock: "12" } });
+  await renameWidget(page, "Queued edit");
+  // Past the save delay: the edit's save waits behind the creating one.
+  await page.waitForTimeout(1500);
+  answer();
+  await expect.poll(() => savedText(scratch), { timeout: 8000 }).toContain("Queued edit");
+  expect((await savedGeneral(scratch))?.clock).toBe("12");
+  await expect(page.getByText(/another editor saved/i)).toHaveCount(0);
+});
+
+test("an idle studio whose base already matches the saved config still takes the copy a re-read brings", async ({ page, context, scratch }) => {
+  // No config stream: the patch the server applies again inside this page's save reaches it only by a full read.
+  await page.addInitScript(() => ((window as { __directEvents?: boolean }).__directEvents = true));
+  await page.route("**/events/config", (route) => route.abort());
+  await openStudio(page, scratch);
+  await waitForServerCopy(page);
+  await patchElsewhere(scratch, { general: { clock: "12" } });
+  // The save names the revision before the patch: the server applies the patch again, and its answer is the base of the
+  // file it wrote, which this page's copy does not yet hold.
+  const saved = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().endsWith("/api/config") && (r.request().postData() ?? "").includes("Replayed into")
+  );
+  await renameWidget(page, "Replayed into");
+  expect((await saved).status()).toBe(200);
+  expect((await savedGeneral(scratch))?.clock).toBe("12");
+  // A read of the saved config (here Reset everything…'s; a restart's catch-up reads the same way) finds the same base.
+  await tellStudio(context, scratch, { type: "replaced" });
+  await expect.poll(() => localClock(page), { timeout: 8000 }).toBe("12");
+  await renameWidget(page, "Edit after the read");
+  await expect.poll(() => savedText(scratch), { timeout: 8000 }).toContain("Edit after the read");
+  expect((await savedGeneral(scratch))?.clock).toBe("12");
 });

@@ -104,7 +104,10 @@ For offline edits or conflicting saves, see [Saving and recovering edits](../cus
 A non-Chromium default browser may render the preview a
 little differently from InfoPanel's WebView2; Settings says so when it can tell. A Dashboard or Studio setting changed
 in the app's Settings window reaches a browser studio through the server's config stream (it fetches the patches it
-missed), and Design preview data is kept on the server (`studio-prefs.json`), so both windows share it.
+missed, also when that studio created the first saved copy). When the server no longer keeps every change it missed
+(after a server restart, or more than 50 changes), a studio with no unsaved edits reads the saved copy again, and one
+with unsaved edits saves only if nothing else changed; otherwise it stops and offers its draft. Design preview data is
+kept on the server (`studio-prefs.json`), so both windows share it.
 
 ## Debug mode (errors and leaks)
 

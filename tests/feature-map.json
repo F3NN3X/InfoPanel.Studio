@@ -151,7 +151,7 @@
         "tests/lib/legacy-zones*.test.*",
         "tests/lib/__snapshots__/legacy-zones*",
         "tests/lib/__fixtures__/**",
-        "tests/lib/settings-patch.test.ts","tests/lib/config-update.test.ts","tests/lib/config-upgrade.test.ts","tests/lib/config-export-fields.test.ts",
+        "tests/lib/settings-patch.test.ts","tests/lib/config-drafts.test.ts","tests/lib/config-update.test.ts","tests/lib/config-upgrade.test.ts","tests/lib/config-export-fields.test.ts",
         "tests/lib/general.test.ts",
         "tests/hooks/**",
         "tests/e2e/config-live-update.spec.ts",

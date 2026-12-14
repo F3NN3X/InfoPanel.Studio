@@ -1,6 +1,13 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { ConfigRejectedError, NewerConfigError, fetchConfig, isUnreachable, noteSettingsRev, patchSettings, pushConfig } from "@/lib/dashboard-server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DashboardConfig } from "@/lib/layout";
+
+// The module keeps its Settings revisions and its push queue as module state: every test gets a fresh copy, so the
+// tests hold in any order.
+let m: typeof import("@/lib/dashboard-server");
+beforeEach(async () => {
+  vi.resetModules();
+  m = await import("@/lib/dashboard-server");
+});
 
 const respond = (status: number, body?: unknown) =>
   vi.stubGlobal(
@@ -8,31 +15,34 @@ const respond = (status: number, body?: unknown) =>
     vi.fn(async () => new Response(body === undefined ? null : JSON.stringify(body), { status }))
   );
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.resetModules();
+});
 
 describe("fetchConfig", () => {
   it("returns the saved config", async () => {
     respond(200, { profiles: [{ id: "a" }] });
-    expect(await fetchConfig()).toEqual({ profiles: [{ id: "a" }] });
+    expect(await m.fetchConfig()).toEqual({ profiles: [{ id: "a" }] });
   });
 
   it("returns null when nothing is saved or the file has no profiles", async () => {
     respond(404);
-    expect(await fetchConfig()).toBeNull();
+    expect(await m.fetchConfig()).toBeNull();
     respond(200, { theme: {} });
-    expect(await fetchConfig()).toBeNull();
+    expect(await m.fetchConfig()).toBeNull();
   });
 
   it("throws when the server answers with an error, so nothing gets pushed over it", async () => {
     respond(502);
-    await expect(fetchConfig()).rejects.toThrow("502");
+    await expect(m.fetchConfig()).rejects.toThrow("502");
   });
 });
 
 describe("pushConfig", () => {
   it("posts JSON with the config header the server requires", async () => {
     respond(200, { ok: true });
-    await pushConfig({ profiles: [] } as unknown as DashboardConfig);
+    await m.pushConfig({ profiles: [] } as unknown as DashboardConfig);
     const [url, init] = vi.mocked(fetch).mock.calls[0];
     expect(url).toBe("/api/config");
     expect(init?.method).toBe("POST");
@@ -41,14 +51,14 @@ describe("pushConfig", () => {
 
   it("throws on a refusal", async () => {
     respond(403);
-    await expect(pushConfig({} as DashboardConfig)).rejects.toThrow("403");
+    await expect(m.pushConfig({} as DashboardConfig)).rejects.toThrow("403");
   });
 });
 
 describe("patchSettings", () => {
   it("sends the patch as a PATCH with the config header the server requires", async () => {
     respond(200, { ok: true });
-    await patchSettings({ general: { hideCursor: true } });
+    await m.patchSettings({ general: { hideCursor: true } });
     const [url, init] = vi.mocked(fetch).mock.calls[0];
     expect(url).toBe("/api/config/settings");
     expect(init?.method).toBe("PATCH");
@@ -56,53 +66,184 @@ describe("patchSettings", () => {
     expect(JSON.parse(String(init?.body))).toEqual({ general: { hideCursor: true } });
   });
 
-  it("throws a refusal as ConfigRejectedError", async () => {
+  it("throws a refusal as m.ConfigRejectedError", async () => {
     respond(400);
-    await expect(patchSettings({ general: { hideCursor: true } })).rejects.toBeInstanceOf(ConfigRejectedError);
+    await expect(m.patchSettings({ general: { hideCursor: true } })).rejects.toBeInstanceOf(m.ConfigRejectedError);
   });
 });
 
 describe("isUnreachable", () => {
   it("is true for a network failure, false for any answer from the server", async () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("Failed to fetch"))));
-    expect(await pushConfig({} as DashboardConfig).catch(isUnreachable)).toBe(true);
+    expect(await m.pushConfig({} as DashboardConfig).catch(m.isUnreachable)).toBe(true);
     respond(422);
-    const refused = await pushConfig({} as DashboardConfig).catch((e: unknown) => e);
-    expect(refused).toBeInstanceOf(ConfigRejectedError);
-    expect(isUnreachable(refused)).toBe(false);
+    const refused = await m.pushConfig({} as DashboardConfig).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(m.ConfigRejectedError);
+    expect(m.isUnreachable(refused)).toBe(false);
     respond(409);
-    const newer = await pushConfig({} as DashboardConfig).catch((e: unknown) => e);
-    expect(newer).toBeInstanceOf(NewerConfigError);
-    expect(isUnreachable(newer)).toBe(false);
+    const newer = await m.pushConfig({} as DashboardConfig).catch((e: unknown) => e);
+    expect(newer).toBeInstanceOf(m.NewerConfigError);
+    expect(m.isUnreachable(newer)).toBe(false);
   });
 });
 
-// Last: the revision is module state, kept for the rest of the file once noted.
 describe("the Settings revision sent with a push", () => {
   const sentHeaders = () => vi.mocked(fetch).mock.calls[0][1]?.headers as Record<string, string>;
 
-  it("is sent once a read of the saved config or a Settings change has noted it, and only the newest counts", async () => {
+  it("is sent once an adopted read or a Settings change has noted it, and only the newest counts", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ profiles: [{ id: "a" }] }), { status: 200, headers: { "X-Settings-Rev": "100" } })));
-    await fetchConfig();
-    noteSettingsRev(90);
+    // A read only reports its revision: the page notes it once it has adopted that copy.
+    m.noteSettingsRev((await m.fetchConfigSnapshot()).rev ?? NaN);
+    m.noteSettingsRev(90);
     respond(200, { ok: true });
-    await pushConfig({} as DashboardConfig);
+    await m.pushConfig({} as DashboardConfig);
     expect(sentHeaders()["X-Settings-Rev"]).toBe("100");
-    noteSettingsRev(105);
+    m.noteSettingsRev(105);
     respond(200, { ok: true });
-    await pushConfig({} as DashboardConfig);
+    await m.pushConfig({} as DashboardConfig);
     expect(sentHeaders()["X-Settings-Rev"]).toBe("105");
   });
 
   it("is left off a push that replaces the saved config whole", async () => {
-    noteSettingsRev(110);
+    m.noteSettingsRev(110);
     respond(200, { ok: true });
-    await pushConfig({} as DashboardConfig, true);
+    await m.pushConfig({} as DashboardConfig, true);
     expect(sentHeaders()).not.toHaveProperty("X-Settings-Rev");
   });
 
   it("is what a Settings patch resolves to", async () => {
     respond(200, { ok: true, settingsRev: 120 });
-    expect(await patchSettings({ general: { hideCursor: true } })).toBe(120);
+    expect(await m.patchSettings({ general: { hideCursor: true } })).toBe(120);
+  });
+});
+
+// The revision contract (F-006), each test on a fresh copy of the module: its revisions are module state.
+describe("the applied and the heard Settings revision", () => {
+  const fresh = async () => {
+    vi.resetModules();
+    return import("@/lib/dashboard-server");
+  };
+  const answer = (status: number, headers: Record<string, string> = {}, body: unknown = { ok: true }) =>
+    new Response(status === 404 ? null : JSON.stringify(body), { status, headers });
+
+  it("a creating push takes the revision the server names, so the page is no longer revision-less", async () => {
+    const m = await fresh();
+    vi.stubGlobal("fetch", vi.fn(async () => answer(404)));
+    expect((await m.fetchConfigSnapshot()).base).toBe("empty");
+    expect(m.knownSettingsRev()).toBeNull();
+    vi.stubGlobal("fetch", vi.fn(async () => answer(200, { "X-Settings-Rev": "500", "X-Config-Base": "b1" })));
+    await m.pushConfig({ profiles: [] } as unknown as DashboardConfig, false, { base: "empty" });
+    expect(m.knownSettingsRev()).toBe(500);
+  });
+
+  it("a push that named a revision does not advance it from the answer: the server may have replayed patches this copy lacks", async () => {
+    const m = await fresh();
+    m.noteSettingsRev(100);
+    vi.stubGlobal("fetch", vi.fn(async () => answer(200, { "X-Settings-Rev": "120" })));
+    await m.pushConfig({ profiles: [] } as unknown as DashboardConfig);
+    expect(m.knownSettingsRev()).toBe(100);
+    expect(m.settingsBehind()).toBeNull();
+  });
+
+  it("a read is heard, not applied, until the page adopts it", async () => {
+    const m = await fresh();
+    vi.stubGlobal("fetch", vi.fn(async () => answer(200, { "X-Settings-Rev": "300", "X-Config-Base": "b" }, { profiles: [{ id: "a" }] })));
+    const snap = await m.fetchConfigSnapshot();
+    expect(snap.rev).toBe(300);
+    expect(m.knownSettingsRev()).toBeNull();
+    m.noteSettingsRev(snap.rev!);
+    expect(m.knownSettingsRev()).toBe(300);
+  });
+
+  it("is behind while a newer revision has been heard than applied", async () => {
+    const m = await fresh();
+    m.hearSettingsRev(205);
+    expect(m.settingsBehind()).toBeNull();
+    m.noteSettingsRev(200);
+    expect(m.settingsBehind()).toBe(200);
+    m.noteSettingsRev(205);
+    expect(m.settingsBehind()).toBeNull();
+  });
+
+  it("says when the patches it was sent leave a gap: evicted or lost with a restart", async () => {
+    const m = await fresh();
+    const feed = (settingsRev: number, revs: number[]) =>
+      vi.stubGlobal("fetch", vi.fn(async () => answer(200, {}, { settingsRev, patches: revs.map((rev) => ({ rev, patch: {} })) })));
+    feed(210, [205, 206, 207, 208, 209, 210]);
+    expect((await m.missedSettings(200)).complete).toBe(false);
+    feed(210, [201, 202, 203, 204, 205, 206, 207, 208, 209, 210]);
+    expect(await m.missedSettings(200)).toMatchObject({ complete: true, settingsRev: 210 });
+    feed(200, []);
+    expect((await m.missedSettings(200)).complete).toBe(true);
+    feed(250, []);
+    expect((await m.missedSettings(200)).complete).toBe(false);
+  });
+
+  it("a queued push keeps the revision of its own snapshot while an earlier one is held", async () => {
+    const m = await fresh();
+    m.noteSettingsRev(100);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const sent: (string | undefined)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        sent.push((init?.headers as Record<string, string> | undefined)?.["X-Settings-Rev"]);
+        if (sent.length === 1) await held;
+        return answer(200);
+      })
+    );
+    const first = m.pushConfig({ profiles: [] } as unknown as DashboardConfig);
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    m.noteSettingsRev(105);
+    const second = m.pushConfig({ profiles: [] } as unknown as DashboardConfig);
+    release();
+    await Promise.all([first, second]);
+    expect(sent).toEqual(["100", "105"]);
+  });
+
+  it("a push queued behind the creating one holds the revision the creation was stored at, and takes none from its answer", async () => {
+    const m = await fresh();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const sent: (string | undefined)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        sent.push((init?.headers as Record<string, string> | undefined)?.["X-Settings-Rev"]);
+        if (sent.length === 1) {
+          await held;
+          return answer(200, { "X-Settings-Rev": "500", "X-Config-Base": "b1" });
+        }
+        // The server applied a patch that landed between the two saves again, and names its revision.
+        return answer(200, { "X-Settings-Rev": "501", "X-Config-Base": "b2" });
+      })
+    );
+    const baseline = { base: "empty" };
+    const creating = m.pushConfig({ profiles: [] } as unknown as DashboardConfig, false, baseline);
+    const queued = m.pushConfig({ profiles: [] } as unknown as DashboardConfig, false, baseline);
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    release();
+    await Promise.all([creating, queued]);
+    expect(sent).toEqual([undefined, "500"]);
+    expect(m.knownSettingsRev()).toBe(500);
+  });
+
+  it("a read of an empty server forgets the revision a creation was stored at", async () => {
+    const m = await fresh();
+    vi.stubGlobal("fetch", vi.fn(async () => answer(200, { "X-Settings-Rev": "500", "X-Config-Base": "b1" })));
+    await m.pushConfig({ profiles: [] } as unknown as DashboardConfig, false, { base: "empty" });
+    m.adoptSettingsRev(null);
+    const sent: (string | undefined)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        sent.push((init?.headers as Record<string, string> | undefined)?.["X-Settings-Rev"]);
+        return answer(200, { "X-Settings-Rev": "600", "X-Config-Base": "b3" });
+      })
+    );
+    await m.pushConfig({ profiles: [] } as unknown as DashboardConfig, false, { base: "empty" });
+    expect(sent).toEqual([undefined]);
+    expect(m.knownSettingsRev()).toBe(600);
   });
 });

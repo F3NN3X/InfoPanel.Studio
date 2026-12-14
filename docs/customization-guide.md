@@ -15,11 +15,19 @@ changes after the server accepts them.
   fails, use **Export draft** before leaving. Clearing site data can erase drafts.
 - Reopen Studio at the same address and port in the same browser profile or
   desktop app. **Restore draft** saves the draft to the server if the saved copy
-  still matches. **Later** keeps it for another visit. **Discard draft** removes
-  that draft after confirmation.
+  still matches and the draft was made by the same version of Studio; a draft
+  from another version can only be exported. **Later** keeps it for another
+  visit. **Discard draft** removes that draft after confirmation. A draft whose
+  changes reached the server anyway (the window closed before the answer came)
+  is removed without asking.
 - If another editor saved first, export your draft and reload. Compare it with
   the latest screens before importing anything. Studio does not merge competing
   layouts. If the server copy never loaded, export before reloading as well.
+  The same applies to an edit made before the server copy finished loading:
+  Studio stops saving and says so.
+- A change in **Settings › Dashboard** reaches an open Studio even while it is
+  still loading or has just created the first saved copy. A Settings change the
+  server could not save shows **Not saved** and is never applied later.
 - When Studio updates an older configuration, the server keeps the previous
   file as `config.backup-before-v<N>.json` on the first upgrade to that version.
   Cleanup preserves canvases referenced by those files while they remain in

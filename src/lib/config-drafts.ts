@@ -52,3 +52,20 @@ export function clearDraft(key: string, snapshot?: Draft): boolean {
     return false;
   }
 }
+
+/** A config's content as text with its keys sorted, so two copies compare equal whatever their key order. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v
+  );
+}
+
+/**
+ * The drafts still holding something `server` (the copy just read) lacks. A draft whose content the server copy already
+ * holds (its save landed, but the window closed before the answer) is removed instead of being offered: there is
+ * nothing in it to restore or export.
+ */
+export function settleDrafts(found: Draft[], server: DashboardConfig): Draft[] {
+  const saved = canonical(server);
+  return found.filter((draft) => !(canonical(draft.config) === saved && clearDraft(draft.key, draft)));
+}

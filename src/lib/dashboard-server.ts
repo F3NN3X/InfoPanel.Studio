@@ -35,27 +35,70 @@ export const DEFAULT_SERVER_PORT = 3922;
 export const DEFAULT_KIOSK_URL = `http://127.0.0.1:${DEFAULT_SERVER_PORT}/?kiosk=1`;
 
 /**
- * The newest Settings patch this window knows the server has taken (X-Settings-Rev), sent with each push so the
- * server can apply again any patch that landed after the config being pushed was built (the server's `settingsRev`).
+ * The Settings revision this window's working copy holds: every patch up to it is in the copy (X-Settings-Rev, the
+ * server's `settingsRev`). Sent with each push, so the server applies again any patch that landed after the config being
+ * pushed was built. Only what the page has applied counts: a revision it has merely heard of never goes here.
  */
-let settingsRev: number | null = null;
+let appliedRev: number | null = null;
+/** The newest revision the server has named to this window (a read, the config stream, a save), applied or not. */
+let heardRev: number | null = null;
+/**
+ * The revision a creating save (one that named none) was stored at. A save queued behind it was built on the same copy,
+ * so it holds that revision too, though the page had none when it was made.
+ */
+let createdRev: number | null = null;
 
-/** The newest Settings revision this page knows (null before the saved config was read). */
-export const knownSettingsRev = (): number | null => settingsRev;
+/** The Settings revision this page's working copy holds (null before it adopted a saved copy or created one). */
+export const knownSettingsRev = (): number | null => appliedRev;
 
 /**
  * The Settings patches after revision `since` (GET /api/config/settings?since=): how a studio the Settings window
  * can't reach directly (one in a browser) catches up when the config stream names a newer revision.
  */
 export async function fetchSettingsPatches(since: number): Promise<{ rev: number; patch: SettingsPatch }[]> {
-  const res = await fetch(`${CONFIG_SETTINGS_URL}?since=${since}`, { cache: "no-store" });
-  if (!res.ok) throw new Error(`settings patches: ${res.status}`);
-  return ((await res.json()) as { patches: { rev: number; patch: SettingsPatch }[] }).patches;
+  return (await missedSettings(since)).patches;
 }
 
-/** Note a revision: from a read of the saved config, or a Settings change this window was told about. */
+/** Note a revision the working copy now holds: an adopted read of the saved config, a save, or a patch it applied. */
 export function noteSettingsRev(rev: number): void {
-  if (Number.isFinite(rev)) settingsRev = Math.max(settingsRev ?? 0, rev);
+  if (!Number.isFinite(rev)) return;
+  appliedRev = Math.max(appliedRev ?? rev, rev);
+  hearSettingsRev(rev);
+}
+
+/** The working copy was replaced by a read of the saved config at `rev` (null: nothing saved): it holds exactly that. */
+export function adoptSettingsRev(rev: number | null): void {
+  appliedRev = rev !== null && Number.isFinite(rev) ? rev : null;
+  createdRev = null;
+  if (appliedRev !== null) hearSettingsRev(appliedRev);
+}
+
+/** Note a revision the server named (the config stream, a read not adopted yet) without claiming the copy holds it. */
+export function hearSettingsRev(rev: number): void {
+  if (Number.isFinite(rev)) heardRev = Math.max(heardRev ?? rev, rev);
+}
+
+/** The applied revision while the server has named a newer one (patches to fetch), else null. */
+export function settingsBehind(): number | null {
+  return appliedRev !== null && heardRev !== null && heardRev > appliedRev ? appliedRev : null;
+}
+
+export interface MissedSettings {
+  patches: { rev: number; patch: SettingsPatch }[];
+  /** The server's newest revision. */
+  settingsRev: number;
+  /** Every patch after `since` is here (they follow one another up to `settingsRev`). False when the server no longer
+   * keeps some (more than its log holds, or it restarted): the working copy then has to be read again. */
+  complete: boolean;
+}
+
+/** The Settings patches after `since`, and whether they are all of them. */
+export async function missedSettings(since: number): Promise<MissedSettings> {
+  const res = await fetch(`${CONFIG_SETTINGS_URL}?since=${since}`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`settings patches: ${res.status}`);
+  const { settingsRev, patches } = (await res.json()) as { settingsRev: number; patches: { rev: number; patch: SettingsPatch }[] };
+  const complete = patches.every((p, k) => p.rev === since + k + 1) && (patches.at(-1)?.rev ?? since) === settingsRev;
+  return { patches, settingsRev, complete };
 }
 
 /**
@@ -72,15 +115,25 @@ export interface ConfigBaseline {
   base: string;
 }
 
-export async function fetchConfigSnapshot() {
+export interface ConfigSnapshot {
+  config: Partial<DashboardConfig> | null;
+  /** The hash of the stored bytes (`"empty"` when nothing is saved), or null from a server that sends none. */
+  base: string | null;
+  /** The Settings revision the stored copy holds (null when nothing is saved). Heard, not applied: the caller notes it
+   * (`noteSettingsRev`) once it has adopted this copy. */
+  rev: number | null;
+}
+
+export async function fetchConfigSnapshot(): Promise<ConfigSnapshot> {
   const res = await fetch(CONFIG_URL, { cache: "no-store" });
-  if (res.status === 404) return { config: null, base: "empty" };
+  if (res.status === 404) return { config: null, base: "empty", rev: null };
   if (!res.ok) throw new Error(`config load failed: ${res.status}`);
-  const rev = res.headers.get("X-Settings-Rev");
-  if (rev !== null) noteSettingsRev(Number(rev));
+  const header = res.headers.get("X-Settings-Rev");
+  const rev = header === null || !Number.isFinite(Number(header)) ? null : Number(header);
+  if (rev !== null) hearSettingsRev(rev);
   const parsed = (await res.json()) as Partial<DashboardConfig> | null;
   const config = parsed && Array.isArray(parsed.profiles) ? await inlineCanvases(parsed) : null;
-  return { config, base: res.headers.get("X-Config-Base") };
+  return { config, base: res.headers.get("X-Config-Base"), rev };
 }
 
 /** The server holds a config saved by a newer dashboard version and refused this one (409). */
@@ -124,8 +177,10 @@ let pushing: Promise<unknown> = Promise.resolve();
  * replace the saved one whole (Reset everything…), so no Settings patch is applied again over it.
  */
 export function pushConfig(config: DashboardConfig, replace = false, baseline?: ConfigBaseline): Promise<SaveResult> {
-  const revision = settingsRev;
+  const revision = appliedRev;
   const run = pushing.then(async () => {
+    // A save made before the page had a revision, queued behind the one that created the config, holds that one's.
+    const holds = revision ?? createdRev;
     const lifted = await liftCanvases(config).catch((err: unknown) => {
       // A refused canvas is a refused save, not an unreachable server.
       throw err instanceof CanvasRejectedError ? new ConfigRejectedError(err.status, err.message) : err;
@@ -136,7 +191,7 @@ export function pushConfig(config: DashboardConfig, replace = false, baseline?: 
       headers: {
         "Content-Type": "application/json",
         "X-Dashboard-Config": "1",
-        ...(!replace && revision !== null && { "X-Settings-Rev": String(revision) }),
+        ...(!replace && holds !== null && { "X-Settings-Rev": String(holds) }),
         // Read inside the queue: a preceding save by this editor may have advanced its base.
         ...(baseline && { "X-Config-Base": baseline.base }),
       },
@@ -146,6 +201,14 @@ export function pushConfig(config: DashboardConfig, replace = false, baseline?: 
     // 422: a canvasRef names no file in the canvas store.
     if (!res.ok) throw new ConfigRejectedError(res.status, (await res.text().catch(() => "")).slice(0, 200));
     if (baseline) baseline.base = res.headers.get("X-Config-Base") ?? baseline.base;
+    // A push that named no revision (a first save, Reset everything) was stored as sent: the copy holds the revision the
+    // server names. One that named a revision may have had newer patches applied again on the server; those reach the
+    // copy through the stream instead.
+    const named = res.headers.get("X-Settings-Rev");
+    if ((holds === null || replace) && named) {
+      noteSettingsRev(Number(named));
+      if (!replace) createdRev = Number(named);
+    }
     const { backup } = (await res.json().catch(() => ({}))) as { backup?: unknown };
     return typeof backup === "string" ? { backup } : {};
   });
