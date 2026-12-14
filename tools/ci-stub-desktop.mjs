@@ -30,10 +30,14 @@ const usable = (file) => {
   }
 };
 
+/** `cargo`, or the node script INFOPANEL_CARGO names (tests only: a fake that records the call). */
+const cargoCommand = (args) => (process.env.INFOPANEL_CARGO ? [process.execPath, [process.env.INFOPANEL_CARGO, ...args]] : ["cargo", args]);
+
 /** cargo's own answer for the target directory (honours `build.target-dir` and CARGO_BUILD_TARGET_DIR); null when it can't say. */
 function cargoTargetDirectory({ cwd }) {
   try {
-    const run = spawnSync("cargo", ["metadata", "--no-deps", "--offline", "--format-version", "1"], { cwd, encoding: "utf8", maxBuffer: 1 << 28 });
+    const [bin, args] = cargoCommand(["metadata", "--no-deps", "--offline", "--format-version", "1"]);
+    const run = spawnSync(bin, args, { cwd, encoding: "utf8", maxBuffer: 1 << 28 });
     return run.status === 0 ? (JSON.parse(run.stdout).target_directory ?? null) : null;
   } catch {
     return null;
@@ -53,7 +57,8 @@ export function resolveTarget({ root = ROOT, env = process.env, metadata = cargo
 
 /** `cargo build -p ips-agent --locked` into `target`: the whole of what the stub may build. */
 function cargoBuild({ cwd, target, args }) {
-  return spawnSync("cargo", args, { cwd, env: { ...process.env, CARGO_TARGET_DIR: target }, stdio: "inherit" });
+  const [bin, full] = cargoCommand(args);
+  return spawnSync(bin, full, { cwd, env: { ...process.env, CARGO_TARGET_DIR: target }, stdio: "inherit" });
 }
 
 /**

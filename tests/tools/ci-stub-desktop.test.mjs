@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -220,5 +221,68 @@ describe("the stub inside the verify lane", () => {
     expect(ran).toEqual(["stub-desktop"]);
     expect(results.map((r) => `${r.id}:${r.status}`)).toEqual(["stub-desktop:failed", "cargo-app:skipped"]);
     expect(exitCodeFor(results)).toBe(EXIT.failed);
+  });
+});
+
+// Fix round 1 (review R4): the command itself (resolveTarget plus the real cargoBuild wiring), run as a process in a scratch root
+// with a fake cargo (a node script named by INFOPANEL_CARGO) that records how it was called and writes the agent where cargo would.
+describe("the stub command", () => {
+  let root;
+  const calls = () => (fs.existsSync(path.join(root, "calls.jsonl")) ? fs.readFileSync(path.join(root, "calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []);
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "stub-desktop-cli-"));
+    fs.mkdirSync(path.join(root, "tools"), { recursive: true });
+    fs.mkdirSync(path.join(root, "src-tauri"), { recursive: true });
+    fs.copyFileSync(path.resolve("tools", "ci-stub-desktop.mjs"), path.join(root, "tools", "ci-stub-desktop.mjs"));
+    fs.writeFileSync(
+      path.join(root, "fake-cargo.mjs"),
+      `import fs from "node:fs";
+import path from "node:path";
+const [, , ...args] = process.argv;
+fs.appendFileSync(path.join(process.env.FAKE_CARGO_ROOT, "calls.jsonl"), JSON.stringify({ args, cwd: process.cwd(), target: process.env.CARGO_TARGET_DIR }) + "\\n");
+if (process.env.FAKE_CARGO_FAIL) process.exit(Number(process.env.FAKE_CARGO_FAIL));
+const dir = path.join(process.env.CARGO_TARGET_DIR, "debug");
+fs.mkdirSync(dir, { recursive: true });
+fs.writeFileSync(path.join(dir, "ips-agent.exe"), "MZ-from-fake-cargo");
+`,
+    );
+  });
+  afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const run = (env = {}) =>
+    spawnSync(process.execPath, [path.join(root, "tools", "ci-stub-desktop.mjs")], {
+      encoding: "utf8",
+      env: { ...process.env, INFOPANEL_CARGO: path.join(root, "fake-cargo.mjs"), FAKE_CARGO_ROOT: root, CARGO_TARGET_DIR: path.join(root, "lane-target"), ...env },
+    });
+  const resource = () => path.join(root, "src-tauri", "resources", "ips-agent.exe");
+
+  it("builds the locked agent in the lane's target from src-tauri, stubs it, and builds nothing the second time", () => {
+    const first = run();
+    expect(first.status).toBe(0);
+    expect(first.stdout).toContain("Stubbed");
+    expect(calls()).toHaveLength(1);
+    expect(calls()[0].args).toEqual(["build", "-p", "ips-agent", "--locked"]);
+    expect(fs.realpathSync(calls()[0].cwd)).toBe(fs.realpathSync(path.join(root, "src-tauri")));
+    expect(calls()[0].target).toBe(path.join(root, "lane-target"));
+    expect(fs.readFileSync(resource(), "utf8")).toBe("MZ-from-fake-cargo");
+    const second = run();
+    expect(second.status).toBe(0);
+    expect(second.stdout).toContain("already in place");
+    expect(calls()).toHaveLength(1);
+  });
+
+  it("fails with the build's reason, creating nothing, when cargo fails", () => {
+    const result = run({ FAKE_CARGO_FAIL: "101" });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/ips-agent.*failed.*101/);
+    expect(fs.existsSync(resource())).toBe(false);
+  });
+
+  it("builds nothing when a warm binary is already in the target", () => {
+    fs.mkdirSync(path.join(root, "lane-target", "debug"), { recursive: true });
+    fs.writeFileSync(path.join(root, "lane-target", "debug", "ips-agent.exe"), "MZ-warm");
+    expect(run().status).toBe(0);
+    expect(calls()).toHaveLength(0);
+    expect(fs.readFileSync(resource(), "utf8")).toBe("MZ-warm");
   });
 });
