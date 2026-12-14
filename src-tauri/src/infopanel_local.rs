@@ -360,8 +360,10 @@ mod tests {
 
     #[test]
     fn close_never_forces_a_process_that_does_not_close() {
-        // A console process has no window to close: taskkill without /F leaves it running, and close says so.
-        let mut child = std::process::Command::new("cmd").args(["/C", "ping -n 6 127.0.0.1 >NUL"]).spawn().expect("spawn");
+        // A console process has no window to close: taskkill without /F leaves it running, and close says so. ping is started itself,
+        // not through `cmd /C`, which finds no command once PATH passes its 8191 characters and exits (a closed process, not a refusal).
+        let mut child =
+            std::process::Command::new("ping").args(["-n", "6", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().expect("spawn");
         let result = close(child.id(), Duration::from_millis(800));
         let alive = probe::process_info(child.id()).is_some();
         let _ = child.kill();
