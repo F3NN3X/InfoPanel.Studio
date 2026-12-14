@@ -4,7 +4,8 @@ import { AGENT_IDS, AGENT_NAMES, bySalience, modelLabel, planView, sessionStatus
 import { extras } from "@/lib/extras";
 import { useNow } from "@/components/widgets/hooks";
 import { PulseDot } from "@/components/pulse-dot";
-import { Empty, Widget, fitRows, shell, useSkin, type ShellProps, type SkinContext } from "../kit";
+import { Empty, Widget, fitRows, lowStrip, shell, useSkin, type ShellProps, type SkinContext } from "../kit";
+import { PriorityRow, type PriorityRowItem } from "../core/PriorityRow";
 import { packMarks } from "../core/t3-tokens";
 import { BarLimits, RingLimits, barDensity, densityH, ringLayout, type Density, type LimitStyle, type Percent, type PlanEntry, type RingLayout } from "./limits";
 import { Breakdown, breakdownH, breakdownOf, tokensToday } from "./breakdown";
@@ -112,9 +113,55 @@ export function fitBreakdown(room: number, withTokens: boolean, withModels = tru
   return null;
 }
 
-/** Whether a cell the shell would give the summary card is big enough for the full body: a tile or column at least 200 px each way, unless the summary is forced on. */
-export function wantsBody(box: { shape: string; w: number; h: number }, compactView: ShellProps["compactView"]): boolean {
-  return compactView !== "on" && (box.shape === "tile" || box.shape === "column") && box.w >= 200 && box.h >= 200;
+/**
+ * Whether a cell the shell would give the summary card draws the widget's own body instead, unless the summary is forced on: a one-line
+ * strip 200 px and wider (the limits and the state on one line, `StripLine`), and any other box from 140×120 (a 1x4, a 1x7, a 3x3 strip),
+ * where the body fits the limits, the sessions and the daily bars; a 1x1 keeps the summary card. The sessions view needs one whole card.
+ */
+export function wantsBody(box: { shape: string; w: number; h: number }, compactView: ShellProps["compactView"], view?: CodingAgentsProps["view"]): boolean {
+  if (compactView === "on" || (view === "sessions" && !cardFits(box.h))) return false;
+  return lowStrip(box.h) ? box.w >= 200 : box.w >= 140 && box.h >= 120;
+}
+
+/** The sessions view's head and the card's padding around its cards, px. */
+const CARDS_CHROME_H = 44;
+
+/** Whether one session card fits a card `outerH` tall. */
+const cardFits = (outerH: number): boolean => Math.floor((outerH - CARDS_CHROME_H) / CARD_H) > 0;
+
+/** One line for a low strip: each agent's 5h and weekly use, and the sessions' state; the state stays, the second agent goes first. */
+function StripLine({ plans, percent, now, headline, waiting, marks }: { plans: PlanEntry[]; percent: Percent; now: number; headline: string; waiting: boolean; marks: Pick<SkinContext, "series"> }) {
+  const pct = (w: PlanEntry[1]["fiveHour"], at: number) => (w ? `${Math.round(percent === "left" ? 100 - planView(w, at, now).used : planView(w, at, now).used)}%` : "");
+  const items: PriorityRowItem[] = [
+    ...plans.map(([id, plan], i) => {
+      const five = pct(plan.fiveHour, plan.at);
+      const week = pct(plan.sevenDay, plan.at);
+      return {
+        key: id,
+        label: `${AGENT_NAMES[id]} ${[five && `5h ${five}`, week && `1w ${week}`].filter(Boolean).join(" ")}`,
+        priority: 2 - i,
+        node: (
+          <span className="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap text-xs">
+            <span className="font-semibold" style={{ color: agentColour(marks, id) }}>{AGENT_NAMES[id]}</span>
+            {five && <span className="tabular-nums text-[color:var(--w-fg)]">{five}</span>}
+            {week && <span className="tabular-nums text-[color:var(--w-muted)]">{week}</span>}
+          </span>
+        ),
+      };
+    }),
+    {
+      key: "state",
+      label: headline,
+      priority: 3,
+      alert: true,
+      node: <span className="truncate text-xs" style={{ color: waiting ? STATE_COLOR.waiting : "var(--w-muted)" }}>{headline}</span>,
+    },
+  ];
+  return (
+    <div className="flex h-full min-w-0 items-center">
+      <PriorityRow className="min-w-0 flex-1" gap={14} items={items} />
+    </div>
+  );
 }
 
 export default function CodingAgents(p: CodingAgentsProps) {
@@ -162,13 +209,14 @@ export function CodingAgentsView({ all, ...p }: CodingAgentsProps & { all: Agent
       title={p.title ?? "Coding agents"}
       icon="smart_toy"
       studio={{ label: "Agents", value: String(active.length), unit: "active", sub: `${shortTokens(today)} tokens today`, rows: sessions.slice(0, 4).map((s) => ({ n: s.project, v: sessionStatus(s, now), dot: true })) }}
-      compact={(box) => (wantsBody(box, p.compactView) ? undefined : { label: "Agents", value: top ? `${shownPct(top.used)}%` : String(active.length), unit: top ? `5h ${percent}` : "active", sub: headline, icon: "smart_toy" })}
+      compact={(box) => (wantsBody(box, p.compactView, p.view) ? undefined : { label: "Agents", value: top ? `${shownPct(top.used)}%` : String(active.length), unit: top ? `5h ${percent}` : "active", sub: headline, icon: "smart_toy" })}
     >
-      {({ w: w0, h: h0 }) => {
+      {({ w: w0, h: h0, cls }) => {
         // An unmeasured box (0, server render) lays out as a roomy one.
         const w = w0 || 400;
         const h = h0 || 300;
         if (ids.length === 0) return <Empty icon="smart_toy" label="No agent connected yet" />;
+        if (cls === "low-strip") return <StripLine plans={plans} percent={percent} now={now} headline={headline} waiting={waiting > 0} marks={marks} />;
         if (p.view === "summary") return <SummaryView plans={plans} ids={ids} usage={all.usage} sessions={sessions} percent={percent} now={now} todayKey={todayKey} h={h} dot={(s) => dotColor(marks, s)} />;
         if (p.view === "sessions")
           return sessions.length ? <SessionCards sessions={sessions} rows={Math.max(1, Math.floor((h - 20) / (CARD_H + CARD_GAP)))} /> : <Empty icon="smart_toy" label="No sessions running" />;
@@ -184,8 +232,9 @@ export function CodingAgentsView({ all, ...p }: CodingAgentsProps & { all: Agent
         }
         const mainW = side ? w - Math.max(side.w, 150) - 2 * GAP : w;
         const wide = mainW >= 220;
-        // A wide, short box lists the sessions beside the limits instead of under them.
-        const split = n > 0 && showSessions && sessions.length > 0 && mainW >= 460 && mainW >= h * 1.8;
+        // A wide, short box lists the sessions beside the limits instead of under them; from 420 px so a 3x3 strip (475×133 on a
+        // 1920x550/12x12 panel) keeps its sessions rather than dropping them for the daily bars.
+        const split = n > 0 && showSessions && sessions.length > 0 && mainW >= 420 && mainW >= h * 1.8;
         const limitsW = split ? Math.round(Math.min(mainW * 0.5, 420)) : mainW;
 
         // Under the rest: the heatmap when it fits in half the height, else the daily bars.

@@ -1,5 +1,5 @@
 import type { ModuleSettings } from "@/modules/types";
-import { Widget, shell, Num, roomy, useIpTag, type ShellProps } from "../kit";
+import { Widget, shell, Num, fitRows, roomy, useIpTag, type ShellProps } from "../kit";
 import { useNow } from "../time-hooks";
 import { CalendarNav } from "./CalendarNav";
 import { todayOf } from "./date";
@@ -22,6 +22,12 @@ const TODAY = { background: "var(--w-accent)", color: "var(--w-accent-on)" };
 
 /** The weekday letters' row at 4x4, px. */
 const HEAD_H = 20;
+
+/** The 2x2 layout's day line and the gap under it, px: the month grid takes the rest. */
+const DAY_LINE_H = 56;
+
+/** Whether the month grid fits the 2x2 layout under its day line: the weekday letters and six weeks (the longest month, so it does not change with the month) at 18 px rows. */
+export const monthFits = (h: number): boolean => fitRows(h - DAY_LINE_H, 18, 2) >= 7;
 
 /** A 2x2 tile (200 to 240px square) draws the day and the week itself; the summary views keep every other tile, however large the Summary card setting makes it. */
 export const drawsOwnTile = (w: number, h: number): boolean => w >= 200 && h >= 200 && w < 240 && h < 240;
@@ -71,16 +77,36 @@ function MonthCalendar(p: CalendarProps) {
               ))}
             </div>
         );
-        // 2x2: the weekday and month over the day, the week's strip under it
+        const monthGrid = (
+          <div className={room ? "grid min-h-0 grid-cols-7 gap-0.5 text-center text-micro" : "grid min-h-0 flex-1 grid-cols-7 gap-0.5 text-center text-micro"} style={room ? { gridTemplateRows: `${HEAD_H}px repeat(${weeks}, ${rowH}px)`, alignContent: "start", containerType: "inline-size" } : { gridAutoRows: "minmax(0,1fr)", maxHeight: "21rem" }}>
+            {Array.from({ length: 7 }, (_, i) => (
+              <span key={`h${i}`} className="text-micro font-medium text-[color:var(--w-faint)]">
+                {W[(i + ws) % 7][0]}
+              </span>
+            ))}
+            {cells.map((c, i) => (
+              <span
+                key={i}
+                className={`flex items-center justify-center rounded-md tabular-nums ${c === day ? "font-semibold text-w-ink" : c ? "text-[color:var(--w-fg)]" : ""}`}
+                style={c === day ? (room ? { ...TODAY, height: `min(${rowH - 4}px, calc(100cqw / 7 - 2px))`, aspectRatio: "1", alignSelf: "center", justifySelf: "center" } : TODAY) : undefined}
+              >
+                {c ?? ""}
+              </span>
+            ))}
+          </div>
+        );
+        // 2x2: the weekday and month with the day right-aligned beside them; under them the month where it fits (a 2x7), else the week
         if (!room && w > 0 && w < 300 && h >= 140)
           return (
-            <div className="flex h-full min-w-0 flex-col justify-between gap-2">
-              <div className="flex flex-col gap-0.5">
-                <span className="text-sm font-medium" style={{ color: "color-mix(in oklab, var(--w-accent) 60%, var(--w-fg))" }}>{W[date.getDay()]}</span>
-                <span className="text-xs text-[color:var(--w-muted)]">{M[mon - 1]} {yr} · W{week}</span>
+            <div className="flex h-full min-w-0 flex-col gap-3">
+              <div className="flex min-w-0 items-start justify-between gap-2">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="truncate text-sm font-medium" style={{ color: "color-mix(in oklab, var(--w-accent) 60%, var(--w-fg))" }}>{W[date.getDay()]}</span>
+                  <span className="truncate text-xs text-[color:var(--w-muted)]">{M[mon - 1]} {yr} · W{week}</span>
+                </div>
+                <Num className="shrink-0 text-[44px] font-semibold leading-none tracking-tight">{day}</Num>
               </div>
-              <Num className="text-[56px] font-semibold leading-none tracking-tight">{day}</Num>
-              {weekStrip}
+              {monthFits(h) ? monthGrid : weekStrip}
             </div>
           );
         return h > 0 && h < 120 ? (
@@ -114,22 +140,7 @@ function MonthCalendar(p: CalendarProps) {
           )}
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <span {...tag("date", { kind: "clock", format: "MMMM" })} className="text-xs font-semibold text-[color:var(--w-fg)]">{M[mon - 1]}</span>
-            <div className={room ? "grid min-h-0 grid-cols-7 gap-0.5 text-center text-micro" : "grid min-h-0 flex-1 grid-cols-7 gap-0.5 text-center text-micro"} style={room ? { gridTemplateRows: `${HEAD_H}px repeat(${weeks}, ${rowH}px)`, alignContent: "start", containerType: "inline-size" } : { gridAutoRows: "minmax(0,1fr)", maxHeight: "21rem" }}>
-              {Array.from({ length: 7 }, (_, i) => (
-                <span key={`h${i}`} className="text-micro font-medium text-[color:var(--w-faint)]">
-                  {W[(i + ws) % 7][0]}
-                </span>
-              ))}
-              {cells.map((c, i) => (
-                <span
-                  key={i}
-                  className={`flex items-center justify-center rounded-md tabular-nums ${c === day ? "font-semibold text-w-ink" : c ? "text-[color:var(--w-fg)]" : ""}`}
-                  style={c === day ? (room ? { ...TODAY, height: `min(${rowH - 4}px, calc(100cqw / 7 - 2px))`, aspectRatio: "1", alignSelf: "center", justifySelf: "center" } : TODAY) : undefined}
-                >
-                  {c ?? ""}
-                </span>
-              ))}
-            </div>
+            {monthGrid}
           </div>
         </div>
         );
