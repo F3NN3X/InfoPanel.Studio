@@ -110,7 +110,7 @@ export const osName = (platform = process.platform) => (platform === "win32" ? "
  * (one-editor, overflow): each runs in the shard the partition gave it. Throws when discovery or the weights cannot be read; the
  * caller then falls back to Playwright's own `--shard`.
  */
-export function planShard({ shard, extraCommands, platform = process.platform, discover = discoverCases, weights = () => loadWeights(osName(platform)), out }) {
+export function planShard({ shard, extraCommands, platform = process.platform, discover = discoverCases, weights = () => loadWeights(osName(platform)), out, listCount = listedCount }) {
   const [index, count] = shard.split("/").map(Number);
   const cases = discover();
   const { shards, stale } = partition({ cases, extras: extraCommands.map((command) => ({ id: command, kind: extraKind(command) })), weights: weights(), n: count });
@@ -122,7 +122,28 @@ export function planShard({ shard, extraCommands, platform = process.platform, d
     fs.writeFileSync(out, testListText(mine.items));
     testList = out;
   }
-  return { testList, extraShard, shards, stale, tests: selectedBy(mine.items, cases).length };
+  const tests = selectedBy(mine.items, cases).length;
+  // Playwright ignores a line it cannot match, without an error: what it lists must be what was planned, an empty list included.
+  if (testList) {
+    const listed = listCount(testList);
+    if (listed !== tests) throw new Error(`Playwright lists ${listed} test(s) for this part, the partition planned ${tests}: the list file and Playwright's matching disagree`);
+  }
+  return { testList, extraShard, shards, stale, tests };
+}
+
+/** How many tests Playwright lists for a `--test-list` file (list only, nothing runs). */
+function listedCount(file) {
+  const run = spawnSync(`npx playwright test --project=${PROJECT} --list --reporter=json --test-list "${file}"`, { cwd: ROOT, shell: true, encoding: "utf8", maxBuffer: 1 << 28 });
+  if (run.status !== 0) throw new Error(`playwright --list --test-list failed (exit ${run.status}): ${run.stderr.slice(0, 300)}`);
+  return casesOf(JSON.parse(run.stdout)).length;
+}
+
+/** Why a run's JSON report (`stats`) does not match the plan, or null. Every planned test counts once: passed, failed, flaky or skipped. */
+export function ranShortfall(report, planned) {
+  const stats = report?.stats;
+  if (!stats) return "no report of the run, so what ran is unknown";
+  const ran = (stats.expected ?? 0) + (stats.unexpected ?? 0) + (stats.flaky ?? 0) + (stats.skipped ?? 0);
+  return ran === planned ? null : `the run ran ${ran} test(s), ${planned} planned`;
 }
 
 /** Weights from a Playwright JSON report of a run: seconds per file, and per test for the `splittable` files. */

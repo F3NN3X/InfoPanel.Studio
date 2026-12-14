@@ -1,9 +1,10 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { extraCommandsOf, partitionFor, shardCommands } from "../../tools/ci/run-commands.mjs";
-import { casesOf, compareUnion, partition, planShard, resolveWeights, selectedBy, testListText, weightsFromReport } from "../../tools/ci/e2e-shards.mjs";
+import { casesOf, compareUnion, partition, planShard, ranShortfall, resolveWeights, selectedBy, testListText, weightsFromReport } from "../../tools/ci/e2e-shards.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const dirs = [];
@@ -115,15 +116,21 @@ describe("the test list Playwright reads", () => {
   });
 });
 
+/** Playwright's reading of a list file (file, then a title prefix), for a plan to check against without running Playwright. */
+const listedByLines = (file) => {
+  const rows = fs.readFileSync(file, "utf8").trim().split("\n").map((line) => line.split(" › ").slice(1));
+  return discovery().filter((c) => rows.some(([f, ...titles]) => f === c.file && titles.every((title, i) => c.titlePath[i] === title))).length;
+};
+
 describe("a shard job's commands", () => {
   const plan = ["npm run test:e2e", "npm run test:one-editor", "node tools/qa/overflow.mjs"];
 
   it("runs the whole-suite e2e command with --test-list and each extra in the part the partition gave it", () => {
     const partitionOf = { testList: ".cache/e2e-shard.txt", extraShard: (command) => (command.includes("overflow") ? 3 : 2) };
-    expect(shardCommands(plan, "1/3", partitionOf)).toEqual(["npm run test:e2e -- --test-list .cache/e2e-shard.txt"]);
-    expect(shardCommands(plan, "2/3", partitionOf)).toEqual(["npm run test:e2e -- --test-list .cache/e2e-shard.txt", "npm run test:one-editor"]);
-    expect(shardCommands(plan, "3/3", partitionOf)).toEqual(["npm run test:e2e -- --test-list .cache/e2e-shard.txt", "node tools/qa/overflow.mjs"]);
-    expect(shardCommands(["npx playwright test --project=e2e"], "1/3", { testList: "f", extraShard: () => 1 })).toEqual(["npx playwright test --project=e2e --test-list f"]);
+    expect(shardCommands(plan, "1/3", partitionOf)).toEqual(["npm run test:e2e -- --test-list .cache/e2e-shard.txt --reporter=list,json"]);
+    expect(shardCommands(plan, "2/3", partitionOf)).toEqual(["npm run test:e2e -- --test-list .cache/e2e-shard.txt --reporter=list,json", "npm run test:one-editor"]);
+    expect(shardCommands(plan, "3/3", partitionOf)).toEqual(["npm run test:e2e -- --test-list .cache/e2e-shard.txt --reporter=list,json", "node tools/qa/overflow.mjs"]);
+    expect(shardCommands(["npx playwright test --project=e2e"], "1/3", { testList: "f", extraShard: () => 1 })).toEqual(["npx playwright test --project=e2e --test-list f --reporter=list,json"]);
   });
 
   it("omits the e2e command for a part that has no test, and keeps --shard for a command with its own arguments", () => {
@@ -140,7 +147,7 @@ describe("a shard job's commands", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "shards-"));
     dirs.push(dir);
     const out = path.join(dir, "list.txt");
-    const run = (i) => planShard({ shard: `${i}/3`, extraCommands: plan.slice(1), discover: discovery, weights, out: path.join(dir, `l${i}.txt`) });
+    const run = (i) => planShard({ shard: `${i}/3`, extraCommands: plan.slice(1), discover: discovery, weights, out: path.join(dir, `l${i}.txt`), listCount: listedByLines });
     const parts = [1, 2, 3].map(run);
     expect(new Set(parts.map((p) => JSON.stringify(p.shards.map((s) => s.items.map((i) => i.id))))).size).toBe(1);
     expect(parts.reduce((n, p) => n + p.tests, 0)).toBe(discovery().length);
@@ -172,4 +179,52 @@ describe("a shard job that cannot compute the partition", () => {
   it("hands back what the planner computed", () => {
     expect(partitionFor(plan, "1/3", (args) => ({ planned: args }))).toMatchObject({ planned: { shard: "1/3", extraCommands: ["npm run test:one-editor"] } });
   });
+});
+
+describe("a shard that runs less than it planned", () => {
+  const fake = () => [...many("a.spec.ts", ["x", "y"]), ...many("b.spec.ts", ["z"])];
+  const plan = (listCount) => planShard({ shard: "1/1", extraCommands: [], discover: fake, weights, out: path.join(fs.mkdtempSync(path.join(os.tmpdir(), "short-")), "l.txt"), listCount });
+
+  it("fails before running when Playwright lists fewer tests than planned", () => {
+    expect(() => plan(() => 2)).toThrow(/lists 2 test\(s\) for this part, the partition planned 3/);
+  });
+  it("fails on an empty list, and passes when the counts agree", () => {
+    expect(() => plan(() => 0)).toThrow(/lists 0 test\(s\)/);
+    expect(plan(() => 3).tests).toBe(3);
+  });
+  it("reads a run's JSON report: any shortfall against the plan is named", () => {
+    const report = (stats) => ({ stats: { expected: 0, skipped: 0, unexpected: 0, flaky: 0, ...stats } });
+    expect(ranShortfall(report({ expected: 8, skipped: 1, unexpected: 1, flaky: 1 }), 11)).toBeNull();
+    expect(ranShortfall(report({ expected: 8 }), 11)).toMatch(/ran 8 test\(s\), 11 planned/);
+    expect(ranShortfall(report({ expected: 12 }), 11)).toMatch(/ran 12 test\(s\), 11 planned/);
+    expect(ranShortfall(null, 11)).toMatch(/no report/);
+    expect(ranShortfall({}, 11)).toMatch(/no report/);
+  });
+});
+
+describe("the --test-list format, against the installed Playwright", () => {
+  // The format is Playwright's own and changes between releases. The partition was proved on 1.66 (F-024-partition.log); package.json
+  // allows ^1.66.0, so a newer minor passes this test only if the format still round-trips below. Re-run `node tools/ci/e2e-shards.mjs prove 3`
+  // after an upgrade.
+  it("selects a whole file, a title path under a describe, and silently nothing for an unknown line", () => {
+    const dir = fs.mkdtempSync(path.join(ROOT, ".cache", "tl-"));
+    fs.writeFileSync(path.join(dir, "playwright.config.js"), 'export default { testDir: ".", projects: [{ name: "e2e" }] };\n');
+    fs.writeFileSync(path.join(dir, "a.spec.js"), 'import { test } from "@playwright/test";\ntest("one > two", () => {});\ntest.describe("d", () => { test("x", () => {}); test("y", () => {}); });\n');
+    fs.writeFileSync(path.join(dir, "b.spec.js"), 'import { test } from "@playwright/test";\ntest("only", () => {});\n');
+    const count = (...lines) => {
+      fs.writeFileSync(path.join(dir, "list.txt"), `${lines.join("\n")}\n`);
+      const run = spawnSync(process.execPath, [path.join(ROOT, "node_modules/playwright/cli.js"), "test", "--list", "--reporter=json", "--test-list", "list.txt"], { cwd: dir, encoding: "utf8" });
+      return run.status === 0 ? casesOf(JSON.parse(run.stdout)).length : `exit ${run.status}`;
+    };
+    try {
+      expect(count("[e2e] › a.spec.js")).toBe(3);
+      expect(count("[e2e] › a.spec.js › d")).toBe(2);
+      expect(count("[e2e] › a.spec.js › d › x", "[e2e] › b.spec.js")).toBe(2);
+      expect(count("[e2e] › a.spec.js › one > two")).toBe(1);
+      expect(count("[e2e] › nosuch.spec.js")).toBe(0); // no error: why a shard checks what it lists and what it ran
+      expect(JSON.parse(fs.readFileSync(path.join(ROOT, "node_modules/playwright/package.json"), "utf8")).version).toMatch(/^1\./);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });

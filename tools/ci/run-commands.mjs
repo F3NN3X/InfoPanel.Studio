@@ -8,7 +8,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { planShard } from "./e2e-shards.mjs";
+import { planShard, ranShortfall } from "./e2e-shards.mjs";
 
 export const DEFAULT_COMMANDS = ["npm run test:e2e", "npm run test:one-editor"];
 
@@ -32,13 +32,15 @@ export const extraCommandsOf = (commands) => commands.filter((command) => !E2E.t
  * command gets `--test-list` (none when this part has no test), the rest run in the part the partition gave them; an e2e command
  * with arguments of its own keeps --shard.
  */
+export const SHARD_REPORT = ".cache/e2e-shard-report.json";
+
 export function shardCommands(commands, shard, partition = null) {
   if (!shard) return commands;
   const m = /^(\d+)\/(\d+)$/.exec(shard);
   if (!m || Number(m[1]) < 1 || Number(m[1]) > Number(m[2])) throw new Error(`SHARD must be i/n, got ${shard}`);
   return commands.flatMap((command) => {
     if (!E2E.test(command)) return (partition ? partition.extraShard(command) === Number(m[1]) : m[1] === "1") ? [command] : [];
-    if (partition && WHOLE_E2E.test(command)) return partition.testList ? [`${command}${command.startsWith("npm run") ? " --" : ""} --test-list ${partition.testList}`] : [];
+    if (partition && WHOLE_E2E.test(command)) return partition.testList ? [`${command}${command.startsWith("npm run") ? " --" : ""} --test-list ${partition.testList} --reporter=list,json`] : [];
     return [command.startsWith("npm run") ? `${command} -- --shard=${shard}` : `${command} --shard=${shard}`];
   });
 }
@@ -66,7 +68,22 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(file
   if (partition) console.log(`e2e partition: ${partition.tests} test(s) in this part, modelled loads ${partition.shards.map((s) => s.load.toFixed(0)).join(" / ")}`);
   for (const command of shardCommands(commands, process.env.SHARD, partition)) {
     console.log(`\n== ${command.length > 160 ? `${command.slice(0, 159)}…` : command}`);
-    if (spawnSync(command, { shell: true, stdio: "inherit" }).status !== 0) failed.push(command);
+    // the partitioned e2e command also writes a JSON report, to compare what ran with what was planned (a list line Playwright cannot match is silent)
+    const planned = partition?.testList && command.includes(`--test-list ${partition.testList}`);
+    if (planned) fs.rmSync(SHARD_REPORT, { force: true });
+    const status = spawnSync(command, { shell: true, stdio: "inherit", env: { ...process.env, ...(planned ? { PLAYWRIGHT_JSON_OUTPUT_NAME: SHARD_REPORT } : {}) } }).status;
+    if (status !== 0) failed.push(command);
+    if (planned) {
+      let report = null;
+      try {
+        report = JSON.parse(fs.readFileSync(SHARD_REPORT, "utf8"));
+      } catch {}
+      const shortfall = ranShortfall(report, partition.tests);
+      if (shortfall) {
+        console.error(`e2e shard ${process.env.SHARD}: ${shortfall}`);
+        if (status === 0) failed.push(`${command} (${shortfall})`);
+      }
+    }
   }
   if (failed.length) console.error(`\n${failed.length} command(s) failed:\n${failed.map((command) => `  ${command.slice(0, 160)}`).join("\n")}`);
   process.exit(failed.length ? 1 : 0);
