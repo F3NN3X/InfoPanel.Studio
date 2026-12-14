@@ -9,7 +9,8 @@ import { afterEach, describe, expect, it } from "vitest";
 // piece of wiring (the lane settling, okHeadAfter, checkedFreshness) is applied to a copy of the tools and must make the
 // scenario's guarantee fail, so these tests cannot pass with the wiring gone.
 
-const REAL_TOOLS = path.resolve("tools");
+// VERIFY_MAIN_TOOLS points the suite at a mutated copy of tools/ (the mutation runs in evidence/mutation-R4.log); unset, the real ones.
+const REAL_TOOLS = path.resolve(process.env.VERIFY_MAIN_TOOLS ?? "tools");
 const dirs = [];
 afterEach(() => {
   for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
@@ -144,5 +145,85 @@ describe("a failed need under --keep-going", () => {
     expect(statusesOf(record(dir))).toEqual({ a: "passed", l1: "failed", l2: "skipped" });
     expect(run.stderr).not.toContain("INCOMPLETE");
     expect(record(dir).problems).toEqual([]);
+  });
+});
+
+// Fix round 2 (R4): one end-to-end case for each piece of verify.mjs's own wiring, so that reverting it fails a test.
+describe("verify.mjs's own wiring, case by case", () => {
+  /** A scratch repo with these checks (name to check) all in one feature, and one change so the feature is selected. */
+  function repoWith(checks) {
+    const { dir, git } = scratchRepo();
+    fs.writeFileSync(path.join(dir, "tests/feature-map.json"), JSON.stringify({ version: 1, checks, features: [{ id: "f", paths: ["src/**"], tests: [], checks: Object.keys(checks) }] }));
+    git("add", "-A");
+    git("commit", "-qm", "map");
+    fs.writeFileSync(path.join(dir, "src/x.txt"), "x");
+    return { dir, git };
+  }
+  const failing = "node -e process.exit(1)";
+
+  it("--check-fresh reads a record with no schema (an exit-0 run from before the contract) as stale, not fresh-pass", () => {
+    const { dir } = repoWith({ a: check() });
+    expect(verify(dir).status).toBe(0);
+    const rec = record(dir);
+    const { schema, expected, problems, ...legacy } = rec;
+    fs.writeFileSync(path.join(dir, ".cache/verify/last.json"), JSON.stringify(legacy));
+    const fresh = verify(dir, "--check-fresh");
+    expect(fresh.status).toBe(4);
+    expect(fresh.stdout).toContain("stale");
+    expect(fresh.stdout).not.toContain("fresh-pass");
+  });
+
+  it("a main-line failure that stops a running lane leaves its steps skipped (stopped), not incomplete", () => {
+    const { dir } = repoWith({ a: check({ cmd: failing }), l1: check({ lane: "cargo", cmd: 'node -e "setTimeout(() => {}, 30000)"' }), l2: check({ lane: "cargo" }) });
+    const run = verify(dir);
+    expect(run.status).toBe(1);
+    const rec = record(dir);
+    expect(statusesOf(rec)).toEqual({ a: "failed", l1: "skipped", l2: "skipped" });
+    expect(rec.problems).toEqual([]);
+    expect(run.stderr).not.toContain("INCOMPLETE");
+  });
+
+  it("when a check the lane waits for fails, the lane never starts and its steps are skipped (stopped), not incomplete", () => {
+    const { dir } = repoWith({ s: check({ cmd: failing }), l1: check({ lane: "cargo", after: ["s"] }), l2: check({ lane: "cargo" }) });
+    const run = verify(dir);
+    expect(run.status).toBe(1);
+    const rec = record(dir);
+    expect(statusesOf(rec)).toEqual({ s: "failed", l1: "skipped", l2: "skipped" });
+    expect(rec.problems).toEqual([]);
+    expect(run.stderr).not.toContain("INCOMPLETE");
+  });
+
+  it("a main-line check that needs a failed check is skipped and not run, even when keeping going", () => {
+    const marker = path.join(os.tmpdir(), `verify-main-ran-${process.pid}-${Date.now()}`);
+    const { dir } = repoWith({ m1: check({ cmd: failing }), m2: check({ needs: ["m1"], cmd: `node -e "require('fs').writeFileSync(process.argv[1], 'ran')" ${JSON.stringify(marker)}` }), m3: check() });
+    try {
+      const run = verify(dir, "--keep-going");
+      expect(run.status).toBe(1);
+      const rec = record(dir);
+      expect(statusesOf(rec)).toEqual({ m1: "failed", m2: "skipped", m3: "passed" });
+      expect(rec.checks.find((c) => c.id === "m2").reason).toContain("needs m1");
+      expect(fs.existsSync(marker)).toBe(false);
+      expect(rec.problems).toEqual([]);
+    } finally {
+      fs.rmSync(marker, { force: true });
+    }
+  });
+
+  it("lists a step with no command as a planned skip, so the record stays valid and the run proves its commit", () => {
+    const { dir } = repoWith({ a: check(), p: { cmd: "node -e 0 {files}", files: ["docs/**"] } });
+    expect(verify(dir).status).toBe(0);
+    const rec = record(dir);
+    expect(rec.checks.find((c) => c.id === "p")).toMatchObject({ status: "skipped", planned: true });
+    expect(rec.expected).toEqual(["a"]);
+    expect(rec.okHead).toBe(rec.head);
+    expect(verify(dir, "--check-fresh").stdout).toContain("fresh-pass");
+  });
+
+  it("does not carry the okHead of a schema-1 record into a run that proves nothing (R1)", () => {
+    const { dir, git } = repoWith({ a: check({ cmd: failing }) });
+    fs.mkdirSync(path.join(dir, ".cache/verify"), { recursive: true });
+    fs.writeFileSync(path.join(dir, ".cache/verify/last.json"), JSON.stringify({ head: "x", tree: "y", exit: 0, mode: "default", base: "origin/main", checks: [], okHead: git("rev-parse", "HEAD") }));
+    expect(verify(dir).status).toBe(1);
+    expect(record(dir)).toMatchObject({ schema: 2, okHead: null });
   });
 });

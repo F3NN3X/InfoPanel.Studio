@@ -74,6 +74,9 @@ export function incrementalBase(record, { full, ci, isAncestor }) {
   return !full && !ci && ok && isAncestor(ok) ? ok : null;
 }
 
+/** The okHead a run that proves nothing leaves in place: the previous record's, only if that record is from the result contract (a schema-1 okHead may have been earned by the old lane bug). */
+const keptOkHead = (previous) => (previous?.schema === RECORD_SCHEMA ? (previous.okHead ?? null) : null);
+
 /**
  * The `okHead` a run leaves behind: its own commit when it passed with nothing left unrun, on everything since the last
  * passing run or more (not `--fast`, which proves less, and not a narrower `--base`). Otherwise the one before it.
@@ -81,11 +84,11 @@ export function incrementalBase(record, { full, ci, isAncestor }) {
 export function nextOkHead(previous, { head, mode, base, exit, checks }) {
   const covers = mode === "full" || base === SINCE_LAST_PASS || BRANCH_BASES.includes(base);
   const proven = exit === EXIT.ok && mode !== "fast" && covers && checks.every((check) => check.status !== "not-run" && check.status !== "incomplete");
-  return proven ? head : (previous?.okHead ?? null);
+  return proven ? head : keptOkHead(previous);
 }
 
 /** `nextOkHead`, but only for a valid record: an incomplete or inconsistent run leaves the base where it was. */
-export const okHeadAfter = (previous, ran) => (validateRecord(ran).ok ? nextOkHead(previous, ran) : (previous?.okHead ?? null));
+export const okHeadAfter = (previous, ran) => (validateRecord(ran).ok ? nextOkHead(previous, ran) : keptOkHead(previous));
 
 /** The exit code of `--check-fresh`: 0, 1 and 4. */
 export const freshnessExit = (state) => ({ "fresh-pass": EXIT.ok, "fresh-fail": EXIT.failed, stale: EXIT.stale })[state];

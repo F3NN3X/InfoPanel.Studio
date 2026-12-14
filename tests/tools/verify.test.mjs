@@ -187,7 +187,7 @@ describe("the base of a run", () => {
   });
 
   const run = (over = {}) => ({ head: "h2", mode: "default", base: SINCE_LAST_PASS, exit: EXIT.ok, checks: [{ status: "passed" }, { status: "skipped" }], ...over });
-  const previous = { okHead: "h1" };
+  const previous = { schema: 2, okHead: "h1" };
 
   it("moves to a run's commit when it passed on everything since the last passing run, the whole branch, or every check", () => {
     expect(nextOkHead(previous, run())).toBe("h2");
@@ -202,6 +202,9 @@ describe("the base of a run", () => {
     expect(nextOkHead(previous, run({ base: "HEAD~1" }))).toBe("h1");
     expect(nextOkHead(previous, run({ checks: [{ status: "not-run" }] }))).toBe("h1");
     expect(nextOkHead(null, run({ exit: EXIT.failed }))).toBeNull();
+    // a record from before the result contract (no schema) gives nothing to stay at: its okHead may be one the old bug earned
+    expect(nextOkHead({ okHead: "h1" }, run({ exit: EXIT.failed }))).toBeNull();
+    expect(nextOkHead({ schema: 1, okHead: "h1" }, run({ mode: "fast" }))).toBeNull();
   });
 });
 

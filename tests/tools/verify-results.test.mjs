@@ -172,7 +172,17 @@ describe("a record of an incomplete run", () => {
   it("is valid when each expected id has one result and skips are planned (control)", () => {
     expect(validateRecord(record())).toEqual({ ok: true });
     expect(checkedFreshness(record(), now)).toBe("fresh-pass");
-    expect(okHeadAfter({ okHead: "h1" }, record())).toBe("h2");
+    expect(okHeadAfter({ schema: 2, okHead: "h1" }, record())).toBe("h2");
+  });
+
+  // Fix round 2 (R1): a schema-1 record's okHead must not be carried into the first schema-2 record by a run that proves nothing.
+  it("does not carry the okHead of a record from before the result contract forward", () => {
+    const legacy = { okHead: "earned-by-the-old-bug" };
+    const unproven = [run({ exit: 1, checks: [{ id: "a", status: "failed", ms: 1 }], expected: ["a"], schema: 2, problems: [] }), run({ mode: "fast", expected: ["lint", "cargo-server"], schema: 2, problems: [] }), run({ schema: undefined })];
+    for (const ran of unproven) expect(okHeadAfter(legacy, ran)).toBeNull();
+    expect(okHeadAfter({ schema: 1, okHead: "x" }, unproven[0])).toBeNull();
+    expect(okHeadAfter({ schema: 2, okHead: "kept" }, unproven[0])).toBe("kept");
+    expect(okHeadAfter(legacy, record())).toBe("h2");
   });
 
   it.each([
@@ -189,6 +199,6 @@ describe("a record of an incomplete run", () => {
     const bad = record(over);
     expect(validateRecord(bad).ok).toBe(false);
     expect(checkedFreshness(bad, now)).not.toBe("fresh-pass");
-    expect(okHeadAfter({ okHead: "h1" }, run({ ...over, expected: bad.expected, problems: bad.problems, schema: bad.schema }))).toBe("h1");
+    expect(okHeadAfter({ schema: 2, okHead: "h1" }, run({ ...over, expected: bad.expected, problems: bad.problems, schema: bad.schema }))).toBe("h1");
   });
 });
