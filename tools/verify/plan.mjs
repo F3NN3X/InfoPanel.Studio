@@ -63,7 +63,7 @@ export function buildPlan({ map, features, changed, mode, tracked, exists, platf
   return { mode: effective, escalated, features: features.map((f) => f.id), changed, steps };
 
   function step(name, check) {
-    const base = { id: name, cwd: check.cwd ?? ".", platform: check.platform ?? null };
+    const base = { id: name, cwd: check.cwd ?? ".", platform: check.platform ?? null, needs: check.needs ?? [] };
     if (check.browser && noBrowser) return { ...base, cmd: null, status: "skipped", reason: "browser check: VERIFY_BROWSER=0 (run on its own, as the nightly's e2e shards do)" };
     if (check.browser && !ci && !browser) return { ...base, cmd: null, status: "skipped", reason: "browser check: runs in CI and ship (VERIFY_BROWSER=1 runs it here)" };
     const notRun =
@@ -106,9 +106,13 @@ export function buildPlan({ map, features, changed, mode, tracked, exists, platf
   }
 }
 
-/** The status of the whole run from its checks' statuses ("passed", "failed", "not-run", "skipped"). */
+/**
+ * The status of the whole run from its checks' statuses ("passed", "failed", "not-run", "skipped", "incomplete").
+ * `incomplete` (no valid result for a check that had a command) is a failure, and `allowIncomplete` never clears it: it
+ * only turns "a check could not run on this platform" (exit 3) into 0.
+ */
 export function exitCodeFor(results, { allowIncomplete = false } = {}) {
-  if (results.some((result) => result.status === "failed")) return EXIT.failed;
+  if (results.some((result) => result.status === "failed" || result.status === "incomplete")) return EXIT.failed;
   if (results.some((result) => result.status === "not-run")) return allowIncomplete ? EXIT.ok : EXIT.incomplete;
   return EXIT.ok;
 }

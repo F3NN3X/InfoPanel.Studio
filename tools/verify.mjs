@@ -12,17 +12,18 @@
 //   verify --check-fresh    does .cache/verify/last.json still describe this tree? (exit 0 fresh-pass, 1 fresh-fail, 4 stale)
 //   --base <ref>  --json  --allow-incomplete  --keep-going
 // Exit: 0 passed, 1 a check failed, 2 usage error or unmapped file, 3 a needed check couldn't run here, 4 stale.
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { changedFiles, fileAt, head, isAncestor, trackedFiles, treeHash } from "./verify/git.mjs";
-import { laneIds, laneWaitsFor } from "./verify/lane.mjs";
+import { laneIds, laneWaitsFor, startLaneWorker } from "./verify/lane.mjs";
 import { loadMap, MAP_FEATURE, MAP_FILE, resolveChanges, splitRoutingOnly, whereIs } from "./verify/map.mjs";
-import { buildPlan, EXIT, exitCodeFor } from "./verify/plan.mjs";
+import { buildPlan, EXIT } from "./verify/plan.mjs";
 import { RELEASE_FEATURE, splitVersionOnly } from "./verify/release.mjs";
-import { freshness, freshnessExit, incrementalBase, nextOkHead, readRecord, SINCE_LAST_PASS, writeRecord } from "./verify/record.mjs";
+import { checkedFreshness, freshnessExit, incrementalBase, okHeadAfter, RECORD_SCHEMA, readRecord, SINCE_LAST_PASS, writeRecord } from "./verify/record.mjs";
+import { reconcile, runExit, settleLane } from "./verify/results.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const FLAGS = new Set(["--full", "--fast", "--plan", "--json", "--check-fresh", "--allow-incomplete", "--keep-going", "--help"]);
@@ -71,7 +72,7 @@ function runStep(step, { json, map }) {
 
 /**
  * Start the cargo lane (tools/verify/lane.mjs) beside the other checks; null when no step goes to it. `done` resolves
- * with its results once it exits, `stop()` ends it early (a failure elsewhere).
+ * with what `settleLane` needs once the worker exits, `stop()` ends it early (a failure elsewhere).
  */
 function startLane(steps, ids, map, keepGoing) {
   if (!ids.size) return null;
@@ -80,41 +81,28 @@ function startLane(steps, ids, map, keepGoing) {
   const spec = {
     steps: steps
       .filter((step) => ids.has(step.id))
-      .map((step) => ({ id: step.id, cmd: step.cmd, cwd: path.join(ROOT, step.cwd), notRunExit: map.checks[step.id]?.notRunExit })),
+      .map((step) => ({ id: step.id, cmd: step.cmd, cwd: path.join(ROOT, step.cwd), notRunExit: map.checks[step.id]?.notRunExit, needs: (step.needs ?? []).filter((id) => ids.has(id)) })),
     log: path.join(dir, "lane.log"),
     out: path.join(dir, "lane.json"),
     keepGoing,
   };
-  fs.rmSync(spec.out, { force: true });
-  const specFile = path.join(dir, "lane-spec.json");
-  fs.writeFileSync(specFile, JSON.stringify(spec));
   const env = {
     ...process.env,
     CARGO_TARGET_DIR: path.join(ROOT, "src-tauri", "target", "verify-lane"),
     CARGO_BUILD_JOBS: process.env.CARGO_BUILD_JOBS ?? String(Math.max(2, Math.floor(os.availableParallelism() / 4))),
   };
-  const child = spawn(process.execPath, [path.join(ROOT, "tools", "verify", "lane.mjs"), specFile], {
-    cwd: ROOT,
-    env,
-    stdio: "ignore",
-    detached: process.platform !== "win32",
-  });
-  const read = () => {
-    try {
-      return JSON.parse(fs.readFileSync(spec.out, "utf8"));
-    } catch {
-      return [];
-    }
-  };
-  const done = new Promise((resolve) => child.on("close", () => resolve(read())));
+  const worker = startLaneWorker({ spec, specFile: path.join(dir, "lane-spec.json"), env, cwd: ROOT });
   console.error(`\n== lane: ${spec.steps.map((step) => step.id).join(", ")} run beside the other checks (output in .cache/verify/lane.log)`);
-  const stop = () => {
-    if (child.exitCode !== null) return;
-    if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
-    else process.kill(-child.pid, "SIGKILL");
-  };
-  return { done, stop, log: spec.log };
+  return { ...worker, log: spec.log };
 }
+
+const tail = (file, n = 80) => {
+  try {
+    return fs.readFileSync(file, "utf8").split(/\r?\n/).slice(-n).join("\n");
+  } catch {
+    return "(unreadable)";
+  }
+};
 
 async function main() {
   const started = Date.now();
@@ -143,7 +131,7 @@ async function main() {
 
   if (flags.has("--check-fresh")) {
     const current = { head: head(ROOT), tree: treeHash(ROOT) };
-    const state = freshness(previous, current);
+    const state = checkedFreshness(previous, current);
     if (json) console.log(JSON.stringify({ state, changes: changes.files.length, ...current }));
     else console.log(`${state} (${changes.files.length} changed file(s))`);
     return freshnessExit(state);
@@ -215,40 +203,54 @@ async function main() {
   let lane = waitsFor.size ? null : startLane(plan.steps, inLane, map, keepGoing);
   const byId = new Map();
   let stopped = false;
+  let firstFailed = null;
+  const failedNeed = (step) => (step.needs ?? []).find((id) => byId.get(id)?.status === "failed" || byId.get(id)?.status === "skipped");
   for (const step of plan.steps) {
-    if (inLane.has(step.id)) continue;
-    if (!step.cmd) byId.set(step.id, { id: step.id, status: "skipped", ms: 0 });
-    else if (step.status === "not-run") {
+    if (inLane.has(step.id) || !step.cmd) continue; // a step with no command is a planned skip (reconcile lists it)
+    if (step.status === "not-run") {
       const owners = features.filter((f) => f.checks.includes(step.id)).map((f) => f.id);
       console.error(`\nNOT RUN: ${step.id} ${step.reason}${owners.length ? ` (${owners.join(", ")})` : ""}`);
       byId.set(step.id, { id: step.id, status: "not-run", ms: 0 });
-    } else if (stopped) byId.set(step.id, { id: step.id, status: "skipped", ms: 0 });
+    } else if (stopped) byId.set(step.id, { id: step.id, status: "skipped", ms: 0, reason: `stopped: ${firstFailed} failed` });
+    else if (failedNeed(step)) byId.set(step.id, { id: step.id, status: "skipped", ms: 0, reason: `needs ${failedNeed(step)}, which did not pass` });
     else {
       const result = runStep(step, { json, map });
       byId.set(step.id, result);
-      if (result.status === "failed" && !keepGoing) stopped = true;
+      if (result.status === "failed") {
+        firstFailed ??= step.id;
+        if (!keepGoing) stopped = true;
+      }
     }
     if (waitsFor.delete(step.id) && !waitsFor.size && !stopped) lane = startLane(plan.steps, inLane, map, keepGoing);
   }
+  const problems = [];
   if (lane) {
     if (stopped) lane.stop();
     else console.error("\n== lane: waiting for it to finish");
-    const laneResults = await lane.done;
-    for (const result of laneResults) byId.set(result.id, result);
-    if (laneResults.some((result) => result.status === "failed")) {
-      const tail = fs.readFileSync(lane.log, "utf8").split(/\r?\n/).slice(-80).join("\n");
-      console.error(`\n== lane failed; the last lines of .cache/verify/lane.log:\n${tail}`);
+    const outcome = await lane.done;
+    const settled = settleLane({ ...outcome, mainFailed: firstFailed !== null, keepGoing });
+    for (const result of settled.results) byId.set(result.id, result);
+    problems.push(...settled.problems);
+    if (problems.length || settled.results.some((result) => result.status === "failed")) {
+      console.error(`\n== lane ${problems.length ? "INCOMPLETE" : "failed"}; the last lines of .cache/verify/lane.log:\n${tail(lane.log)}`);
+      if (problems.length) console.error(`\n== the lane worker's stderr (.cache/verify/lane.log.stderr):\n${tail(`${lane.log}.stderr`, 40)}`);
     }
+  } else if (inLane.size && stopped) {
+    // The lane never started: it was waiting for a check that failed. Those steps did not run because the run failed.
+    for (const id of inLane) byId.set(id, { id, status: "skipped", ms: 0, reason: `stopped: ${firstFailed} failed` });
   }
-  // In the plan's order; a lane step stopped before it ran counts as skipped.
-  const results = plan.steps.map((step) => byId.get(step.id) ?? { id: step.id, status: "skipped", ms: 0 });
+  // In the plan's order. A step with a command and no result is incomplete (never skipped); one without a command is a planned skip.
+  const reconciled = reconcile(plan.steps, byId);
+  const results = reconciled.checks;
+  problems.push(...reconciled.problems);
 
-  const exit = exitCodeFor(results, { allowIncomplete: flags.has("--allow-incomplete") });
+  const exit = runExit({ results, problems }, { allowIncomplete: flags.has("--allow-incomplete") });
   console.error("\nverify summary");
-  for (const r of results) console.error(`  ${r.status.padEnd(8)} ${r.id.padEnd(13)} ${(r.ms / 1000).toFixed(1)} s`);
+  for (const r of results) console.error(`  ${r.status.padEnd(10)} ${r.id.padEnd(13)} ${(r.ms / 1000).toFixed(1)} s${r.status === "incomplete" ? `  INCOMPLETE: ${r.reason}` : ""}`);
+  for (const problem of problems) console.error(`  INCOMPLETE: ${problem}`);
   console.error(`  features: ${[...selected.keys()].join(", ") || "(none)"}\n  exit ${exit}, overhead ${overheadMs} ms, total ${((Date.now() - started) / 1000).toFixed(1)} s`);
-  const ran = { ...current, mode: plan.mode, base: base?.ref ?? null, browser: process.env.VERIFY_BROWSER === "1" || (Boolean(process.env.CI) && process.env.VERIFY_BROWSER !== "0"), features: [...selected.keys()], checks: results, exit, at: new Date().toISOString() };
-  const record = { ...ran, okHead: nextOkHead(previous, ran) };
+  const ran = { schema: RECORD_SCHEMA, ...current, mode: plan.mode, base: base?.ref ?? null, browser: process.env.VERIFY_BROWSER === "1" || (Boolean(process.env.CI) && process.env.VERIFY_BROWSER !== "0"), features: [...selected.keys()], expected: plan.steps.filter((step) => step.cmd).map((step) => step.id), problems, checks: results, exit, at: new Date().toISOString() };
+  const record = { ...ran, okHead: okHeadAfter(previous, ran) };
   if (!options.feature) writeRecord(ROOT, record);
   if (json) console.log(JSON.stringify(record, null, 2));
   return exit;

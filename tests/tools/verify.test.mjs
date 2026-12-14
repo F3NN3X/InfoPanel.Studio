@@ -206,6 +206,12 @@ describe("exit codes", () => {
     expect(exitCodeFor(r("not-run", "failed"))).toBe(EXIT.failed);
     expect(exitCodeFor(r("not-run"), { allowIncomplete: true })).toBe(EXIT.ok);
   });
+
+  it("counts an incomplete check (no valid result) as a failure that --allow-incomplete cannot clear", () => {
+    const r = (...statuses) => statuses.map((status) => ({ status }));
+    expect(exitCodeFor(r("passed", "incomplete"))).toBe(EXIT.failed);
+    expect(exitCodeFor(r("passed", "incomplete"), { allowIncomplete: true })).toBe(EXIT.failed);
+  });
 });
 
 describe("tree hash and freshness", () => {

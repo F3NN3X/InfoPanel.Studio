@@ -9,7 +9,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { head, treeHash } from "./verify/git.mjs";
-import { BRANCH_BASES, freshness, readRecord } from "./verify/record.mjs";
+import { BRANCH_BASES, freshness, readRecord, validateRecord } from "./verify/record.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const CONTEXT = "local-verify";
@@ -25,6 +25,9 @@ export function gateFor(record, current) {
   if (!record.browser) return { ok: false, reason: "the last verify run skipped the browser checks (VERIFY_BROWSER=1)" };
   const notRun = record.checks.filter((check) => check.status === "not-run").map((check) => check.id);
   if (notRun.length) return { ok: false, reason: `not run here: ${notRun.join(", ")}` };
+  // Defence in depth: verify's exit already refuses an incomplete run, but a record is what ships, so it must say the same.
+  const valid = validateRecord(record);
+  if (!valid.ok) return { ok: false, reason: `the last verify run's record is not complete: ${valid.reason}` };
   return { ok: true };
 }
 

@@ -4,6 +4,9 @@ import { gateFor, parseArgs, statusDescription } from "../../tools/ship.mjs";
 const current = { head: "abc123", tree: "t1" };
 const record = (over = {}) => ({
   ...current,
+  schema: 2,
+  expected: ["lint", "unit"],
+  problems: [],
   mode: "default",
   base: "origin/main",
   browser: true,
@@ -11,7 +14,7 @@ const record = (over = {}) => ({
   checks: [
     { id: "lint", status: "passed", ms: 1000 },
     { id: "unit", status: "passed", ms: 24400 },
-    { id: "lab", status: "skipped", ms: 0 },
+    { id: "lab", status: "skipped", ms: 0, planned: true, reason: "no files it covers changed" },
   ],
   ...over,
 });
@@ -36,6 +39,21 @@ describe("ship gate", () => {
     const notRun = record({ checks: [{ id: "cargo-app", status: "not-run", ms: 0 }] });
     expect(gateFor(notRun, current).reason).toBe("not run here: cargo-app");
     expect(gateFor(null, current).ok).toBe(false);
+  });
+
+  // F-010: a run whose result set is not provably complete never ships, whatever its exit says. Each refused record has a
+  // twin differing in one field that ships (the first test), so the gate is not just refusing everything.
+  it.each([
+    ["an incomplete check", { checks: [{ id: "lint", status: "passed", ms: 1 }, { id: "unit", status: "incomplete", ms: 0 }] }, "incomplete"],
+    ["an unplanned skip beside exit 0 (a lane step that never reported)", { checks: [{ id: "lint", status: "passed", ms: 1 }, { id: "unit", status: "skipped", ms: 0 }] }, "skipped"],
+    ["a duplicate result", { checks: [{ id: "lint", status: "passed", ms: 1 }, { id: "unit", status: "passed", ms: 1 }, { id: "unit", status: "passed", ms: 1 }] }, "duplicate"],
+    ["an expected check with no result", { checks: [{ id: "lint", status: "passed", ms: 1 }] }, "unit"],
+    ["recorded problems", { problems: ["lane worker exited 1"] }, "problem"],
+    ["a record from before the result contract", { schema: undefined }, "stale"],
+  ])("refuses a record with %s", (_name, over, word) => {
+    const gate = gateFor(record(over), current);
+    expect(gate.ok).toBe(false);
+    expect(gate.reason).toContain(word);
   });
 });
 
