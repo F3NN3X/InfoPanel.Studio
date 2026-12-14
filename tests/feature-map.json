@@ -1073,6 +1073,13 @@
       "checks": ["build"]
     },
     {
+      "id": "agent-setup",
+      "summary": "The tracked logic behind the local, untracked coding-agent hooks: the PreToolUse guard (.claude/hooks/guard.mjs wraps it).",
+      "paths": ["tools/agent/**"],
+      "tests": ["tests/tools/agent-guard.test.mjs"],
+      "checks": ["unit"]
+    },
+    {
       "id": "tooling",
       "summary": "Dependencies, compiler, bundler, linter, test setup and verify itself: anything here can break everything.",
       "paths": [

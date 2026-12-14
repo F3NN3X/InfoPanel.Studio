@@ -1,14 +1,15 @@
 // What a coding agent's Stop hook does with `verify --check-fresh`: let it finish, or exit 2 so the agent keeps going.
-// All the logic lives here so the hook script outside git stays a three-line wrapper. It never runs the checks; it
-// only reads the record. Node built-ins only.
+// All the logic lives here so the hook script outside git (.claude/hooks/verify-before-stop.mjs) stays a three-line wrapper. It never
+// runs the checks; it only reads the record. It asks for `--fast`, the per-task run (AGENTS.md): any passing run of this
+// tree satisfies it, and `npm run verify` before a commit stays the developer's step. Node built-ins only.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
 export const BLOCKED_FILE = ".cache/verify/stop-blocked.json";
 
-export const STALE_MESSAGE = "Changes since the last verify. Run npm run verify (it checks what changed since the last passing run), then report its summary.";
-export const FAILED_MESSAGE = "npm run verify failed (see summary). Fix it, or tell the user exactly what fails and why you are stopping.";
+export const STALE_MESSAGE = "Changes since the last verify. Run node tools/verify.mjs --fast (the changed features' own tests), then report its summary.";
+export const FAILED_MESSAGE = "The last verify failed (see its summary). Fix it, or tell the user exactly what fails and why you are stopping.";
 
 /**
  * The decision, pure.
