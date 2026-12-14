@@ -24,6 +24,7 @@ import { changedFiles, fileAt, head, isAncestor, trackedFiles, treeHash } from "
 import { laneIds, laneWaitsFor, startLaneWorker } from "./verify/lane.mjs";
 import { loadMap, MAP_FEATURE, MAP_FILE, resolveChanges, splitRoutingOnly, whereIs } from "./verify/map.mjs";
 import { buildPlan, EXIT } from "./verify/plan.mjs";
+import { materializeSelections } from "./verify/selection.mjs";
 import { RELEASE_FEATURE, splitVersionOnly } from "./verify/release.mjs";
 import { checkedFreshness, freshnessExit, incrementalBase, okHeadAfter, RECORD_SCHEMA, readRecord, SINCE_LAST_PASS, writeRecord } from "./verify/record.mjs";
 import { reconcile, runExit, settleLane } from "./verify/results.mjs";
@@ -197,6 +198,7 @@ async function main() {
     }
     return EXIT.ok;
   }
+  plan.steps = materializeSelections(plan.steps, map, ROOT);
   printPlan(plan, selected, notes, base);
 
   const current = { head: head(ROOT), tree: treeHash(ROOT) };

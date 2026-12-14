@@ -15,7 +15,9 @@
       "cmd": "npx vitest related --run --passWithNoTests {tests}",
       "fullCmd": "npx vitest run",
       "fastCmd": "npx vitest run --passWithNoTests {tests}",
-      "tests": ["tests/**/*.test.*"],
+      "manifest": "node tools/verify/run-vitest.mjs {manifest}",
+      "fullSeconds": 37,
+      "tests": ["tests/**/*.test.{ts,tsx,mjs}"],
       "testsExclude": ["tests/server/**"],
       "related": true,
       "when": "the feature's Vitest files plus the tests that import a changed source file"

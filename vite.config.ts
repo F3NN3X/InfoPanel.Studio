@@ -7,6 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import path from "node:path";
 import { quarantinedFiles } from "./tools/ci/quarantine.mjs";
+import { readSelection, SELECTION_ENV } from "./tools/verify/selection.mjs";
 import { qaImages } from "./src/qa/capture/images-dev.ts";
 import { qaShot } from "./src/qa/capture/shot-dev.ts";
 import { qaNotes } from "./src/qa/data/notes-dev.ts";
@@ -15,6 +16,10 @@ import { qaSource } from "./src/qa/data/src-dev.ts";
 // Test files held out of the gating runs (tests/quarantine.json, _docs/TESTING.md); QUARANTINE=only runs just those.
 const quarantined: string[] = quarantinedFiles(__dirname);
 const quarantineOnly = process.env.QUARANTINE === "only";
+// An exact selection by manifest (tools/verify/run-vitest.mjs sets VERIFY_UNIT_MANIFEST; F-023): each project runs only the listed
+// files it already owns. An unreadable manifest throws, so a bad one never turns into the whole suite.
+const selected: Set<string> | null = process.env[SELECTION_ENV] ? new Set<string>(readSelection(path.resolve(__dirname, process.env[SELECTION_ENV])).tests) : null;
+const pick = (files: string[]) => (selected ? files.filter((file) => selected.has(file)) : files);
 
 /** The test files under `dir` whose source `wants` (a docblock comment near the top, a `vi.mock` call). */
 const testFiles = (dir: string, wants: (source: string) => boolean): string[] =>
@@ -117,9 +122,10 @@ const initialChunk =
 const scope = (kind: "node" | "mocking" | "dom") => {
   const all = quarantineOnly ? quarantined.filter((file) => /\.test\.(ts|tsx|mjs)$/.test(file)) : ["tests/**/*.test.{ts,tsx,mjs}"];
   const skip = [...configDefaults.exclude, ".claude/**", "lab/**", ...(process.env.SERVER_SUITE ? [] : ["tests/server/**"]), ...(quarantineOnly ? [] : quarantined)];
-  if (kind === "node") return { include: all, exclude: [...skip, ...dom, ...mocking] };
+  // `all` is a glob in a normal run; a selection lists literal files, found by `testFiles`, so no path is read as a glob.
+  if (kind === "node") return { include: selected ? pick(testFiles("tests", () => true)) : all, exclude: [...skip, ...dom, ...mocking] };
   const only = kind === "dom" ? dom : mocking;
-  return { include: quarantineOnly ? all.filter((file) => only.includes(file)) : only, exclude: skip };
+  return { include: pick(quarantineOnly ? all.filter((file) => only.includes(file)) : only), exclude: skip };
 };
 
 // `vite build --mode stats` (npm run build:stats): an unminified build in .cache/dist-stats with the ticker's debug stats

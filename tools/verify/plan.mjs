@@ -1,6 +1,7 @@
 // Turning the selected features into the ordered list of checks to run, and the exit status of a run. Pure: the caller
 // passes the tracked-file list and a file-exists probe. Node built-ins only.
 import { matchesAny } from "./map.mjs";
+import { makeSelection } from "./selection.mjs";
 
 /** Exit codes of `npm run verify`. */
 export const EXIT = { ok: 0, failed: 1, usage: 2, incomplete: 3, stale: 4 };
@@ -98,12 +99,26 @@ export function buildPlan({ map, features, changed, mode, tracked, exists, platf
       if (check.emptyMeansAll) return { ...base, ...notRun, cmd: check.fullCmd ?? check.cmd, note: "no listed specs: the whole suite" };
       return { ...base, cmd: null, status: "skipped", reason: "no tests listed for these features" };
     }
-    const template = effective === "fast" && check.fastCmd ? check.fastCmd : check.cmd;
+    const mode = effective === "fast" && check.fastCmd ? "exact" : "related";
+    if (check.manifest) {
+      // The selection travels in a manifest file (tools/verify/selection.mjs): the command stays short however many files.
+      const selection = makeSelection({ check: name, mode, tests, related: sources });
+      const cmd = check.manifest.replace("{manifest}", selection.path);
+      return { ...base, ...notRun, cmd, files, selection, note: `${tests.length} test file(s)${sources.length ? ` + ${sources.length} source(s) in related mode` : ""}, by manifest` };
+    }
+    const template = mode === "exact" ? check.fastCmd : check.cmd;
     const cmd = template.replace("{tests}", files.map(quote).join(" "));
     // A command line past what cmd.exe takes: the whole suite is the safe answer.
-    if (cmd.length > MAX_CMD && check.fullCmd) return { ...base, ...notRun, cmd: check.fullCmd, note: "too many files for one command line: the whole suite" };
+    if (cmd.length > MAX_CMD && check.fullCmd) return wholeSuite(base, notRun, check, tracked, "too many files for one command line");
     return { ...base, ...notRun, cmd, files };
   }
+}
+
+/** The whole-suite step for a check, with why and what it should cost (printed in the plan, kept in the plan JSON). */
+export function wholeSuite(base, notRun, check, tracked, reason) {
+  const count = expandGlobs(check.tests ?? [], tracked).filter((file) => !matchesAny(file, check.testsExclude)).length;
+  const cost = check.fullSeconds ? `, about ${check.fullSeconds} s` : "";
+  return { ...base, ...notRun, cmd: check.fullCmd, fallback: { reason, files: count, estimatedSeconds: check.fullSeconds ?? null }, note: `whole suite: ${reason} (${count} file(s)${cost})` };
 }
 
 /**
