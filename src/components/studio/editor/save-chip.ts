@@ -29,7 +29,7 @@ const NOW = "Ctrl+S saves now";
 export function saveChip({ pending, offline, refused, readOnly, displays }: SaveFacts): SaveChip {
   if (refused) return { tone: "danger", text: "Not saved · newer config", tip: "A newer version of the app saved this dashboard, so edits here are not sent. Reload to keep editing." };
   if (readOnly) return { tone: "warn", text: "Read only · edits refused", tip: "This server takes edits from its own computer only. Change it in Settings › Server." };
-  if (offline) return { tone: "warn", text: "Offline · edits kept locally", tip: `The server can't be reached. Edits stay here and go out when it is back. ${NOW}` };
+  if (offline) return { tone: "warn", text: "Offline · retrying", tip: `Studio retries while this page is open. If another editor saves first, export your draft. ${NOW}` };
   if (pending) return { tone: "warn", text: "Unsaved changes", tip: `Saving to the dashboard server. ${NOW}` };
   // The count lives in the status card and the page bar's screen icon: the chip says Saved, green while a display is showing it.
   if (displays > 0) return { tone: "ok", text: "Saved", tip: `All changes saved, live on ${displays} ${displays === 1 ? "display" : "displays"}. ${NOW}` };

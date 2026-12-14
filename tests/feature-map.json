@@ -138,6 +138,7 @@
       "summary": "Config load, save, migrations (every version), settings patches, undo history.",
       "paths": [
         "src/lib/settings-migrate*.ts",
+        "src/lib/config-drafts.ts",
         "src/lib/merged-widget-ids.ts",
         "src/lib/screen-look-migrate.ts","src/lib/look-migrate.ts","src/lib/config-update*.ts","src/lib/config-upgrade.ts",
         "src/lib/legacy-zones*.ts",

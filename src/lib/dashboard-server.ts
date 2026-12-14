@@ -65,13 +65,22 @@ export function noteSettingsRev(rev: number): void {
  * Throws when the server can't be reached or answers with an error.
  */
 export async function fetchConfig(): Promise<Partial<DashboardConfig> | null> {
+  return (await fetchConfigSnapshot()).config;
+}
+
+export interface ConfigBaseline {
+  base: string;
+}
+
+export async function fetchConfigSnapshot() {
   const res = await fetch(CONFIG_URL, { cache: "no-store" });
-  if (res.status === 404) return null;
+  if (res.status === 404) return { config: null, base: "empty" };
   if (!res.ok) throw new Error(`config load failed: ${res.status}`);
   const rev = res.headers.get("X-Settings-Rev");
   if (rev !== null) noteSettingsRev(Number(rev));
   const parsed = (await res.json()) as Partial<DashboardConfig> | null;
-  return parsed && Array.isArray(parsed.profiles) ? inlineCanvases(parsed) : null;
+  const config = parsed && Array.isArray(parsed.profiles) ? await inlineCanvases(parsed) : null;
+  return { config, base: res.headers.get("X-Config-Base") };
 }
 
 /** The server holds a config saved by a newer dashboard version and refused this one (409). */
@@ -114,7 +123,8 @@ let pushing: Promise<unknown> = Promise.resolve();
  * canvases go to the canvas store first, the config then holds their refs. `replace`: the config is meant to
  * replace the saved one whole (Reset everything…), so no Settings patch is applied again over it.
  */
-export function pushConfig(config: DashboardConfig, replace = false): Promise<SaveResult> {
+export function pushConfig(config: DashboardConfig, replace = false, baseline?: ConfigBaseline): Promise<SaveResult> {
+  const revision = settingsRev;
   const run = pushing.then(async () => {
     const lifted = await liftCanvases(config).catch((err: unknown) => {
       // A refused canvas is a refused save, not an unreachable server.
@@ -126,13 +136,16 @@ export function pushConfig(config: DashboardConfig, replace = false): Promise<Sa
       headers: {
         "Content-Type": "application/json",
         "X-Dashboard-Config": "1",
-        ...(!replace && settingsRev !== null && { "X-Settings-Rev": String(settingsRev) }),
+        ...(!replace && revision !== null && { "X-Settings-Rev": String(revision) }),
+        // Read inside the queue: a preceding save by this editor may have advanced its base.
+        ...(baseline && { "X-Config-Base": baseline.base }),
       },
       body: JSON.stringify(lifted),
     });
     if (res.status === 409) throw new NewerConfigError();
     // 422: a canvasRef names no file in the canvas store.
     if (!res.ok) throw new ConfigRejectedError(res.status, (await res.text().catch(() => "")).slice(0, 200));
+    if (baseline) baseline.base = res.headers.get("X-Config-Base") ?? baseline.base;
     const { backup } = (await res.json().catch(() => ({}))) as { backup?: unknown };
     return typeof backup === "string" ? { backup } : {};
   });

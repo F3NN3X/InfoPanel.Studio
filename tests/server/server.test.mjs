@@ -176,7 +176,17 @@ describe("server", () => {
     expect(settingsRev).toBeGreaterThan(known);
 
     // The push was built from the config read before the patch: it names the older revision.
-    await post({ ...saved, general: { maxFps: 60 }, theme: { mode: "dark" } }, known);
+    const base = read.headers.get("X-Config-Base");
+    expect(base).toBeTruthy();
+    const conditional = (config) => fetch(`${plain.base}/api/config`, {
+      method: "POST",
+      headers: { ...headers, "X-Settings-Rev": String(known), "X-Config-Base": base },
+      body: JSON.stringify(config),
+    });
+    const accepted = await conditional({ ...saved, general: { maxFps: 60 }, theme: { mode: "dark" } });
+    expect(accepted.status).toBe(200);
+    expect(accepted.headers.get("X-Config-Base")).toEqual((await fetch(`${plain.base}/api/config`)).headers.get("X-Config-Base"));
+    expect((await conditional(saved)).status).toBe(412);
     expect(await stored()).toEqual({ ...saved, general: { maxFps: 15 }, theme: { mode: "dark" } });
     // One built after it names the new revision and is saved as it is; one that names none replaces the config whole.
     await post({ ...saved, general: { maxFps: 30 } }, settingsRev);

@@ -97,8 +97,11 @@ window at all: the tray, a second launch, Open the studio on launch and Settings
 window's start page shows why). Edge is found from the registry (`App Paths\msedge.exe`); without it the default
 browser opens, with a warning in the log. A browser can't be told to focus a tab, so while a studio is connected to
 the server another open asks first (Open another / Cancel). Help follows the setting; Settings and Kiosk view stay
-app windows (in the browser studio, Kiosk view opens the kiosk in a popup). The browser studio saves when its tab is
-hidden and asks before closing while a change is unsaved. A non-Chromium default browser may render the preview a
+app windows (in the browser studio, Kiosk view opens the kiosk in a popup). Hiding a browser tab or closing
+the desktop window requests a save only after the server copy has been read and edits are pending.
+The browser asks before closing with unsaved changes. A save request can still fail, so wait for **Saved**.
+For offline edits or conflicting saves, see [Saving and recovering edits](../customization-guide.md#saving-and-recovering-edits).
+A non-Chromium default browser may render the preview a
 little differently from InfoPanel's WebView2; Settings says so when it can tell. A Dashboard or Studio setting changed
 in the app's Settings window reaches a browser studio through the server's config stream (it fetches the patches it
 missed), and Design preview data is kept on the server (`studio-prefs.json`), so both windows share it.

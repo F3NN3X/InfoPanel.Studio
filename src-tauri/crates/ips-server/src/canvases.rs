@@ -149,14 +149,15 @@ impl CanvasStore {
     /// saves a canvas, then the config that references it), and the leftovers of writes that never finished. A text
     /// that is not a config deletes nothing. Returns the ids (the names, for a leftover) deleted.
     pub fn sweep(&self, config_text: &str, now: f64, grace_ms: f64) -> Vec<String> {
-        let Some(keep) = referenced_canvas_ids(config_text) else {
+        let Some(keep) = self.retained_ids(config_text) else {
+            log::warn!(target: "server", "canvas sweep deferred: cannot read all config and migration backup references");
             return Vec::new();
         };
         let mut deleted = Vec::new();
         for name in crate::assets::names(&self.dir) {
             let tmp = is_tmp_name(&name);
             let id = name.strip_suffix(".json").unwrap_or("");
-            if !tmp && (!is_canvas_id(id) || keep.iter().any(|k| k == id)) {
+            if !tmp && (!is_canvas_id(id) || keep.contains(id)) {
                 continue;
             }
             let file = self.dir.join(&name);
@@ -171,6 +172,24 @@ impl CanvasStore {
             deleted.push(if tmp { name } else { id.to_string() });
         }
         deleted
+    }
+
+    /// A migration backup retains its canvases for as long as the backup exists.
+    /// Finish enumerating every root before deleting anything, even on a partial directory read.
+    fn retained_ids(&self, live: &str) -> Option<std::collections::HashSet<String>> {
+        let mut ids: std::collections::HashSet<_> = referenced_canvas_ids(live)?.into_iter().collect();
+        for entry in std::fs::read_dir(self.dir.parent()?).ok()? {
+            let entry = entry.ok()?;
+            let name = entry.file_name();
+            let Some(version) = name.to_str()?.strip_prefix("config.backup-before-v").and_then(|v| v.strip_suffix(".json")) else {
+                continue;
+            };
+            if !version.is_empty() && version.bytes().all(|b| b.is_ascii_digit()) {
+                let text = crate::store::read_text(&entry.path()).ok()?;
+                ids.extend(referenced_canvas_ids(&text)?);
+            }
+        }
+        Some(ids)
     }
 
     /// The raw canvas files, for the asset store's unused scan.
@@ -295,6 +314,37 @@ mod tests {
         assert_eq!(store.put("{broken").unwrap(), Err("expected JSON"));
         assert!(store.get("../config").is_none());
         assert!(store.get("cnv_0123456789abcdef0123456789abcdef").is_none());
+    }
+
+    #[test]
+    fn sweep_respects_all_migration_backups_after_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("canvases");
+        let store = CanvasStore::new(&path);
+        let [old, changed, current, orphan] = ["old", "changed", "current", "orphan"].map(|n| store.put(&canvas(n)).unwrap().unwrap());
+        for id in [&old, &changed, &current, &orphan] {
+            age(&path, &format!("{id}.json"), 2.0 * HOUR);
+        }
+        std::fs::write(dir.path().join("config.backup-before-v20.json"), config_of(&[&old])).unwrap();
+        let backup = dir.path().join("config.backup-before-v21.json");
+        std::fs::write(&backup, config_of(&[&changed, &current])).unwrap();
+        let reopened = CanvasStore::new(&path);
+        let live = config_of(&[&current]);
+        assert_eq!(reopened.sweep(&live, now_ms() as f64, SWEEP_GRACE_MS), vec![orphan]);
+        for id in referenced_canvas_ids(&std::fs::read_to_string(backup).unwrap()).unwrap() {
+            assert!(reopened.has(&id));
+        }
+        assert_eq!(reopened.get(&old), Some(canvas("old")));
+    }
+
+    #[test]
+    fn sweep_defers_deletion_if_a_backup_cannot_be_parsed() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = CanvasStore::new(&dir.path().join("canvases"));
+        let id = store.put(&canvas("orphan")).unwrap().unwrap();
+        std::fs::write(dir.path().join("config.backup-before-v21.json"), "{broken").unwrap();
+        assert!(store.sweep(&config_of(&[]), now_ms() as f64 + 2.0 * HOUR, SWEEP_GRACE_MS).is_empty());
+        assert!(store.has(&id));
     }
 
     #[test]

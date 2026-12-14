@@ -3,8 +3,28 @@
 How to make a widget look the way you want, from the studio.
 
 Open the studio with the wrench button on the dashboard (or
-`http://127.0.0.1:3922/?studio=1`). Changes save automatically; **Save now**
-(in the top bar's **...** menu) saves immediately, and open kiosk pages update within about a second.
+`http://127.0.0.1:3922/?studio=1`). Studio saves edits automatically after it
+loads the server copy. Press **Ctrl + S** to save now. Open kiosks pick up
+changes after the server accepts them.
+
+## Saving and recovering edits
+
+- **Offline · retrying** means a save lost its connection. Keep Studio open.
+  Retries slow down to once every 30 seconds. Wait for **Saved** before closing.
+- Studio tries to keep a separate draft for each editing window. If storage
+  fails, use **Export draft** before leaving. Clearing site data can erase drafts.
+- Reopen Studio at the same address and port in the same browser profile or
+  desktop app. **Restore draft** saves the draft to the server if the saved copy
+  still matches. **Later** keeps it for another visit. **Discard draft** removes
+  that draft after confirmation.
+- If another editor saved first, export your draft and reload. Compare it with
+  the latest screens before importing anything. Studio does not merge competing
+  layouts. If the server copy never loaded, export before reloading as well.
+- When Studio updates an older configuration, the server keeps the previous
+  file as `config.backup-before-v<N>.json` on the first upgrade to that version.
+  Cleanup preserves canvases referenced by those files while they remain in
+  the data folder. Keep the **canvases** folder with the JSON when copying the
+  data folder. A migration backup alone may contain references to separate files.
 
 ## The studio layout
 
@@ -32,7 +52,7 @@ The bar along the top of Edit (the window's title bar in the desktop app) holds,
   palette](#undo-shortcuts-and-the-command-palette);
 - **Undo** and **Redo** (see [Undo, shortcuts and the command
   palette](#undo-shortcuts-and-the-command-palette)) and the saved state
-  (**Saved · live on N displays**, **Unsaved changes** or **Offline · edits kept locally**);
+  (**Saved**, **Unsaved changes** or **Offline · retrying**);
 - **Preview** (the kiosk view) and **File**: **Import** brings a config, a screen, a
   `.infopanel` profile or an asset in; **Export & back up** writes the whole config
   (or one screen) out.

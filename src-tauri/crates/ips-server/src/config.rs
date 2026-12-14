@@ -12,6 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use axum::body::{Body, Bytes};
 use axum::http::{Method, Response};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use tokio::sync::mpsc;
 
 use crate::canvases::{referenced_canvas_ids, CanvasStore};
@@ -26,6 +27,12 @@ pub const MAX_CONFIG_BYTES: usize = 5 * 1024 * 1024;
 pub const MAX_SETTINGS_BYTES: usize = 16 * 1024;
 const SETTINGS_LOG_MAX: usize = 50;
 
+// Stable across restarts. The stream version also changes on Settings patches and
+// is reconstructed from the file timestamp, so it cannot identify a draft's base.
+fn config_base(bytes: &[u8]) -> String {
+    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
 pub fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
@@ -37,6 +44,8 @@ struct State {
     /// Studio saw.
     settings_rev: i64,
     settings_log: Vec<SettingsEntry>,
+    /// Prior copies still reachable exclusively through replayable Settings patches.
+    settings_bases: Vec<String>,
     listeners: BTreeMap<u64, mpsc::UnboundedSender<Bytes>>,
     next_listener: u64,
 }
@@ -57,7 +66,14 @@ impl ConfigStore {
             .ok()
             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
             .map_or(0, |d| d.as_millis() as i64);
-        let state = State { version, settings_rev: now_ms(), settings_log: Vec::new(), listeners: BTreeMap::new(), next_listener: 0 };
+        let state = State {
+            version,
+            settings_rev: now_ms(),
+            settings_log: Vec::new(),
+            settings_bases: Vec::new(),
+            listeners: BTreeMap::new(),
+            next_listener: 0,
+        };
         Arc::new(Self { file: file.to_path_buf(), state: Mutex::new(state), on_saved: Mutex::new(Vec::new()) })
     }
 
@@ -127,15 +143,18 @@ fn refused(refusal: Refusal) -> Response<Body> {
 pub async fn handle_config(app: &App, mut req: Req) -> std::io::Result<Response<Body>> {
     let config = &app.config;
     if req.method == Method::GET {
+        let state = config.state.lock().unwrap();
         if !config.file.exists() {
             return Ok(http::empty(404));
         }
-        let rev = config.state.lock().unwrap().settings_rev;
         let bytes = std::fs::read(&config.file)?;
+        let rev = state.settings_rev;
+        drop(state);
         // X-Settings-Rev goes first, as Node sets it before the others.
         let response = Response::builder()
             .status(200)
             .header("X-Settings-Rev", rev)
+            .header("X-Config-Base", config_base(&bytes))
             .header("Content-Type", http::JSON_TYPE)
             .header("Cache-Control", "no-store")
             .body(http::chunked(bytes))
@@ -167,6 +186,14 @@ pub async fn handle_config(app: &App, mut req: Req) -> std::io::Result<Response<
     let backup = stored_text.as_deref().and_then(|text| version_backup_name(text, &parsed));
     // A push built before a Settings patch landed gets that patch again.
     let known_rev = req.header("x-settings-rev").map_or(f64::NAN, |v| js::string_to_number(&v));
+    // Compare and replace under the same lock. Legacy clients and explicit
+    // Reset everything still write without a precondition.
+    if let Some(base) = req.header("x-config-base") {
+        let matches = stored_text.as_ref().map_or_else(|| base == "empty", |text| base == config_base(text.as_bytes()));
+        if !(matches || known_rev.is_finite() && state.settings_bases.contains(&base)) {
+            return Ok(http::text(412, "another editor saved this config; reload before editing"));
+        }
+    }
     if known_rev.is_finite() && state.settings_log.iter().any(|entry| entry.rev as f64 > known_rev) {
         body = json::stringify(&reapply_settings(parsed, &state.settings_log, known_rev));
     }
@@ -190,12 +217,15 @@ pub async fn handle_config(app: &App, mut req: Req) -> std::io::Result<Response<
         }
     }
     config.save(&mut state, &body)?;
+    state.settings_bases.clear();
     // The studio's update message says where the backup is.
     let mut answer = serde_json::json!({ "ok": true, "version": state.version });
     if let Some(path) = backup {
         answer["backup"] = Value::String(path.display().to_string());
     }
-    Ok(http::json(200, &answer))
+    let mut response = http::json(200, &answer);
+    response.headers_mut().insert("X-Config-Base", config_base(body.as_bytes()).parse().unwrap());
+    Ok(response)
 }
 
 /// GET `?since=<rev>` → the Settings patches after that revision; PATCH → a patch merged into the saved config.
@@ -234,7 +264,8 @@ pub async fn handle_settings(app: &App, mut req: Req) -> std::io::Result<Respons
     if !config.file.exists() {
         return Ok(http::text(404, "no config saved yet"));
     }
-    let merged = match apply_settings_patch(&config.read().unwrap_or(Value::Null), &patch) {
+    let previous = store::read_text(&config.file)?;
+    let merged = match apply_settings_patch(&json::parse(&previous).unwrap_or(Value::Null), &patch) {
         Ok(merged) => merged,
         Err(refusal) => return Ok(refused(refusal)),
     };
@@ -246,6 +277,10 @@ pub async fn handle_settings(app: &App, mut req: Req) -> std::io::Result<Respons
         state.settings_log.remove(0);
     }
     config.save(&mut state, &json::stringify(&merged))?;
+    state.settings_bases.push(config_base(previous.as_bytes()));
+    if state.settings_bases.len() > SETTINGS_LOG_MAX {
+        state.settings_bases.remove(0);
+    }
     Ok(http::json(200, &serde_json::json!({ "ok": true, "version": state.version, "settingsRev": rev })))
 }
 

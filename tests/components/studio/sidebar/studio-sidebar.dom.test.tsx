@@ -186,7 +186,7 @@ describe("the attention rows", () => {
     fireEvent.click(screen.getByRole("button", { name: "Restart server to apply" }));
     expect(onNavigate).toHaveBeenLastCalledWith({ view: "settings", tab: "app", section: "server" });
     expect(screen.getByRole("button", { name: "Server · restarting" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Offline · edits kept locally" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Offline · retrying" })).toBeTruthy();
   });
 });
 

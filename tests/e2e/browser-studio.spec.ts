@@ -128,3 +128,187 @@ test("the preview setting saved from the app reaches a studio in a fresh browser
   await expect(page.getByText(/^Frozen · /)).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("studio.previewData"))).toBe("frozen");
 });
+
+async function renameWidget(page: Page, label: string) {
+  await page.locator(`[data-zone-id="${manifest.zones.light[1]}"]`).click();
+  const name = page.getByLabel("Widget name");
+  await name.fill(label);
+  await name.press("Enter");
+}
+
+async function saveElsewhere(scratch: Scratch) {
+  const copy = JSON.parse(await savedText(scratch));
+  copy.profiles[0].name = "Other writer";
+  const res = await fetch(`${scratch.base}/api/config`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Dashboard-Config": "1" },
+    body: JSON.stringify(copy),
+  });
+  expect(res.status).toBe(200);
+}
+
+test("a clean reader never echoes its GET, and a later stale edit cannot replace another writer", async ({ page, scratch }) => {
+  let posts = 0;
+  await page.route("**/api/config", async (route) => {
+    if (route.request().method() === "POST") {
+      posts++;
+      return route.continue();
+    }
+    const response = await route.fetch();
+    await saveElsewhere(scratch);
+    await route.fulfill({ response });
+  });
+  await openStudio(page, scratch);
+  await page.clock.install();
+  await page.clock.fastForward(1500);
+  expect.soft(posts).toBe(0);
+  const result = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/config"));
+  await renameWidget(page, "Stale edit");
+  expect((await result).status()).toBe(412);
+  expect(await savedText(scratch)).toContain("Other writer");
+});
+
+async function interruptSave(page: Page, scratch: Scratch) {
+  let failures = 0;
+  await page.route("**/api/config", (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    if (route.request().postData()?.includes("Offline rename")) failures++;
+    return route.abort();
+  });
+  await openStudio(page, scratch);
+  await renameWidget(page, "Offline rename");
+  await expect.poll(() => failures).toBeGreaterThan(0);
+  expect(await savedText(scratch)).not.toContain("Offline rename");
+}
+
+test("an idle editor retries an offline rename once service returns", async ({ page, scratch }) => {
+  await interruptSave(page, scratch);
+  await page.unroute("**/api/config");
+  await expect.poll(() => savedText(scratch), { timeout: 8000 }).toContain("Offline rename");
+});
+
+test("an older acknowledgement cannot clear the newer draft or make its save stale", async ({ page, scratch }) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/config", async (route) => {
+    if (route.request().postData()?.includes("First revision")) {
+      const response = await route.fetch();
+      await held;
+      return route.fulfill({ response });
+    }
+    return route.continue();
+  });
+  await openStudio(page, scratch);
+  try {
+    await renameWidget(page, "First revision");
+    await expect.poll(() => savedText(scratch)).toContain("First revision");
+    const name = page.getByLabel("Widget name");
+    await name.fill("Second revision");
+    await name.press("Enter");
+    await expect.poll(() => page.evaluate(() => Object.keys(localStorage)
+      .some((key) => key.startsWith("infopanel-dashboard:draft:") && localStorage.getItem(key)?.includes("Second revision")))).toBe(true);
+  } finally {
+    release();
+  }
+  await expect.poll(() => savedText(scratch)).toContain("Second revision");
+  await page.waitForFunction(() => !Object.keys(localStorage).some((key) => key.startsWith("infopanel-dashboard:draft:")));
+});
+
+test("a draft survives reopening and can be restored explicitly", async ({ page, scratch }) => {
+  await interruptSave(page, scratch);
+  const context = page.context();
+  // Chromium may deliver a visibility flush after Playwright detaches routes.
+  // Keep the closing document offline through that last attempt.
+  await page.evaluate(() => {
+    window.fetch = async () => { throw new TypeError("offline during close"); };
+  });
+  await page.close();
+  expect(await savedText(scratch)).not.toContain("Offline rename");
+  const kiosk = await context.newPage();
+  await kiosk.goto(`${scratch.base}/?kiosk=1&profile=${manifest.profiles.light}`);
+  await expect(kiosk.locator(manifest.kioskZoneSelector).first()).toBeVisible();
+  await expect(kiosk.getByRole("button", { name: "Restore draft" })).toHaveCount(0);
+  await kiosk.close();
+  const reopened = await context.newPage();
+  await reopened.goto(`${scratch.base}/?studio=1`);
+  await reopened.getByRole("button", { name: "Restore draft" }).click({ timeout: 5000 });
+  await expect.poll(() => savedText(scratch)).toContain("Offline rename");
+  await expect(reopened.getByLabel("Unsaved changes")).toHaveCount(0);
+  await reopened.reload();
+  await reopened.waitForFunction(() => !Object.keys(localStorage).some((key) => key.startsWith("infopanel-dashboard:draft:")));
+  await expect(reopened.getByRole("navigation", { name: "Studio views" })).toBeVisible();
+  await expect(reopened.getByRole("button", { name: "Restore draft" })).toHaveCount(0);
+});
+
+test("a failed initial GET prevents a desktop flush from posting cached data", async ({ page, scratch }) => {
+  await page.addInitScript(() => {
+    const callbacks = new Map<number, () => void>();
+    const shell = window as unknown as Record<string, unknown>;
+    shell.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: "studio" }, currentWebview: { windowLabel: "studio", label: "studio" } },
+      transformCallback(callback: () => void) {
+        const id = callbacks.size + 1;
+        callbacks.set(id, callback);
+        return id;
+      },
+      async invoke(command: string, args: { event?: string; handler: number }) {
+        if (command === "plugin:event|listen") {
+          if (args.event === "studio://flush") shell.flushStudio = callbacks.get(args.handler);
+          return args.handler;
+        }
+        if (command === "flush_done") shell.flushed = true;
+        return null;
+      },
+    };
+  });
+  let posts = 0;
+  await page.route("**/api/config", (route) => {
+    if (route.request().method() === "GET") return route.abort();
+    posts++;
+    return route.continue();
+  });
+  await openStudio(page, scratch);
+  await expect(page.getByText(/could not load the server copy/i)).toBeVisible();
+  await page.waitForFunction(() => "flushStudio" in window);
+  await page.evaluate(() => (window as unknown as { flushStudio(): void }).flushStudio());
+  await page.waitForFunction(() => "flushed" in window);
+  expect(posts).toBe(0);
+});
+
+test("first creation saves after a 404 and a second creator cannot overwrite it", async ({ page, scratch }) => {
+  fs.unlinkSync(path.join(scratch.dataDir, "config.json"));
+  const created = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/config"));
+  await page.goto(`${scratch.base}/?studio=1`);
+  const response = await created;
+  expect(response.status()).toBe(200);
+  expect(response.request().headers()["x-config-base"]).toBe("empty");
+  const stale = await fetch(`${scratch.base}/api/config`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Dashboard-Config": "1", "X-Config-Base": "empty" },
+    body: await savedText(scratch),
+  });
+  expect(stale.status).toBe(412);
+});
+
+test("a retry cannot overwrite a competing save and the draft can be exported", async ({ page, scratch }) => {
+  await interruptSave(page, scratch);
+  await saveElsewhere(scratch);
+  await page.unroute("**/api/config");
+  await expect(page.getByText(/another editor saved/i)).toBeVisible({ timeout: 8000 });
+  expect(await savedText(scratch)).toContain("Other writer");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export draft" }).click();
+  expect(fs.readFileSync(await (await download).path(), "utf8")).toContain("Offline rename");
+});
+
+test("an offline editor warns when local draft storage fails", async ({ page, scratch }) => {
+  await page.addInitScript(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith("infopanel-dashboard:draft:")) throw new DOMException("Full", "QuotaExceededError");
+      write.call(this, key, value);
+    };
+  });
+  await interruptSave(page, scratch);
+  await expect(page.getByText(/could not store a local draft/i)).toBeVisible();
+});

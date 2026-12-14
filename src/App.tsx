@@ -50,9 +50,13 @@ import type { AdoptChange } from "@/hooks/use-config-history";
 import { type SettingsPatch, withSettingsPatch } from "@/lib/settings-patch";
 import { onStudioMessage } from "@/lib/studio-channel";
 import { updateFrom } from "@/lib/config-update";
+import { clearDraft, type Draft, drafts, newDraftKey, writeDraft } from "@/lib/config-drafts";
 import {
   CONFIG_EVENTS_URL,
+  type ConfigBaseline,
+  ConfigRejectedError,
   fetchConfig,
+  fetchConfigSnapshot,
   fetchSettingsPatches,
   isRemoteEditRefusal,
   isUnreachable,
@@ -87,14 +91,6 @@ import { DRAG_SETTLE_MS, dragAxis, dragSettle, startsOnPinned, swipeDirection } 
 import { cn } from "@/lib/utils";
 import { openEvents } from "@/lib/event-mux";
 
-/** ?profile=<id> pins a profile (kiosk shortcuts, testing). */
-function withPinnedProfile(config: DashboardConfig): DashboardConfig {
-  const pinned = new URLSearchParams(window.location.search).get("profile");
-  return pinned && config.profiles.some((p) => p.id === pinned)
-    ? { ...config, activeProfile: pinned }
-    : config;
-}
-
 /** ?page=<id> pins a page of the shown profile (the first page without it). */
 const pagePin = new URLSearchParams(window.location.search).get("page") ?? undefined;
 
@@ -123,6 +119,7 @@ const StudioView = lazy(() =>
 );
 /** Widgets pinned in place (config v21): loaded by a screen that has one. */
 const PinnedGrid = lazy(() => import("@/components/pinned-grid"));
+const DraftNotice = lazy(() => import("@/components/studio/draft-notice"));
 const ConfigUpdateDialog = lazy(() => import("@/components/studio/config-update-dialog").then((m) => ({ default: m.ConfigUpdateDialog })));
 // Experimental touch: only a kiosk with ?touch= loads it.
 const TouchLayer = lazy(() => import("@/components/touch-layer").then((m) => ({ default: m.TouchLayer })));
@@ -149,7 +146,7 @@ export default function App({ fixture }: AppProps = {}) {
     setApiBase(loaded.dataApiUrl); // before the first sensor connection
     // A studio reads its Data API address from the server's config: requests wait for it (released below, read or not).
     if (!fixture && !kiosk) holdApiBase();
-    return withPinnedProfile(loaded);
+    return loaded;
   });
   // An animation that settled under the old settings moves again (src/lib/ticker.ts).
   useEffect(() => wakeTicker(), [config]);
@@ -181,7 +178,7 @@ export default function App({ fixture }: AppProps = {}) {
   useEffect(() => setOptimistic(null), [control]);
   // Studio only: the profile selected in the Profiles panel, which the studio edits (view state, never in the
   // config; stored as the old "pin"). Displays follow `config.activeProfile`; an unknown selection is ignored.
-  const [pin, setPin] = useState(() => fixture?.route.profileId ?? readPin());
+  const [pin, setPin] = useState(() => fixture?.route.profileId ?? profilePin ?? readPin());
   const pinnedId = pin && config.profiles.some((p) => p.id === pin) ? pin : undefined;
   const pinProfile = useCallback((id: string | undefined) => {
     setPin(id);
@@ -193,7 +190,7 @@ export default function App({ fixture }: AppProps = {}) {
     ? kioskProfileId({ pin: profilePin, control, config, display: displayName })
     : studio
       ? editedProfileId(config, pinnedId, windowSize.w, windowSize.h)
-      : viewProfile;
+      : viewProfile ?? profilePin ?? undefined;
   // Kiosk: the server's config has been asked for once. Until then the profile is the local copy's (the defaults in
   // a fresh browser), which is neither reported as shown nor rendered.
   const [kioskPulled, setKioskPulled] = useState(false);
@@ -481,8 +478,19 @@ export default function App({ fixture }: AppProps = {}) {
 
   // Editing pages start from the server's copy: until it has been read, this
   // page's own storage (or the defaults, in a fresh browser) must not be
-  // pushed over it. If the server can't be read, only Save pushes.
+  // pushed over it. Even Save needs a known baseline.
   const [synced, setSynced] = useState(false);
+  const baseline = useRef<ConfigBaseline | null>(null);
+  const [draftKey] = useState(newDraftKey);
+  const [recoverable, setRecoverable] = useState<Draft[]>([]);
+  const [storageFailed, setStorageFailed] = useState(false);
+  const [conflict, setConflict] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const restored = useRef<Draft | null>(null);
+  const firstConfig = useRef(config);
+  const adopted = useRef<DashboardConfig | null>(null);
+  const latestConfig = useRef(config);
+  latestConfig.current = config;
   // The one-time update of a config an older version saved (the studio's message): nothing is pushed until it is saved.
   const [update, setUpdate] = useState<{ from: number; saved: boolean }>();
   const updating = update !== undefined && !update.saved;
@@ -491,13 +499,25 @@ export default function App({ fixture }: AppProps = {}) {
   useEffect(() => {
     if (kiosk || fixture) return;
     let alive = true;
-    fetchConfig()
-      .then(async (server) => {
+    let prior: Draft[] = [];
+    try {
+      prior = drafts();
+      setRecoverable(prior);
+    } catch {
+      setStorageFailed(true);
+    }
+    fetchConfigSnapshot()
+      .then(async ({ config: server, base }) => {
         if (!alive) return;
+        if (!base || (!server && base !== "empty")) throw new Error("Missing config baseline");
         if (server) {
           const log: string[] = [];
-          const merged = withPinnedProfile(await readConfig(server, log));
+          const merged = await readConfig(server, log);
           if (!alive) return;
+          if (latestConfig.current !== firstConfig.current) {
+            setConflict(true);
+            return;
+          }
           logMigration(log);
           // A config an older version saved is updated on disk once the user says so (the studio's message).
           const from = updateFrom(server);
@@ -505,14 +525,19 @@ export default function App({ fixture }: AppProps = {}) {
           // Before the render that mounts its widgets: their effects run before ours.
           setApiBase(merged.dataApiUrl);
           saveConfig(merged);
+          adopted.current = merged;
           setConfig(merged);
         } else {
           setServerEmpty(true);
+          // A previous first save failed. Let the user choose the draft before
+          // seeding an empty server from a possibly unrelated browser cache.
+          if (prior.length) adopted.current = firstConfig.current;
         }
+        baseline.current = { base };
         setSynced(true);
       })
       .catch(() => {
-        // Server offline — keep the local copy and don't auto-push.
+        if (alive) setLoadFailed(true);
       })
       // (a cleaned-up run leaves it to the run that replaced it)
       .finally(() => alive && releaseApiBase());
@@ -533,50 +558,78 @@ export default function App({ fixture }: AppProps = {}) {
   const [pushPending, setPushPending] = useState(false);
   // The last push failed because the server couldn't be reached; cleared by the next one that lands.
   const [offline, setOffline] = useState(false);
-  // The newest config, to tell whether a finished push is still the latest state.
   // A newer dashboard version saved the server copy: stop pushing until a reload.
   const [refused, setRefused] = useState(false);
   // The server takes edits from its own computer only (Settings › Server): a notice shows until a push lands.
   const [readOnly, setReadOnly] = useState(false);
-  const latestConfig = useRef(config);
-  latestConfig.current = config;
   const pendingRef = useRef(pushPending);
   pendingRef.current = pushPending;
   const syncedRef = useRef(synced);
   syncedRef.current = synced;
-  // The last config taken from the Settings window: the server holds it already.
-  const adopted = useRef<DashboardConfig | null>(null);
   const studioAdopt = useRef<AdoptChange | null>(null);
-  // Before the server copy is read nothing is pushed, but an edit is still unpushed.
-  const firstConfig = useRef(config);
+  const [failures, setFailures] = useState(0);
+  const saving = useRef<{ config: DashboardConfig; result: Promise<boolean> } | null>(null);
+  const acknowledge = useCallback((saved: DashboardConfig) => {
+    setFailures(0);
+    setOffline(false);
+    setReadOnly(false);
+    if (latestConfig.current !== saved) {
+      // The next snapshot now depends on this successful save.
+      setStorageFailed(!writeDraft(draftKey, baseline.current?.base ?? null, latestConfig.current));
+      return;
+    }
+    adopted.current = saved;
+    pendingRef.current = false;
+    setPushPending(false);
+    const prior = restored.current;
+    restored.current = null;
+    setStorageFailed(!clearDraft(draftKey) || (!!prior && !clearDraft(prior.key, prior)));
+  }, [draftKey]);
+
+  // Debounce, manual Save, tab hide and shell flush share the same acknowledgement.
+  const handleStudioSave = useCallback((cfg: DashboardConfig) => {
+    if (fixture || updatingRef.current || refused || conflict || !baseline.current || latestConfig.current !== cfg) return Promise.resolve(false);
+    if (saving.current?.config === cfg) return saving.current.result;
+    saveConfig(cfg);
+    const result = pushConfig(cfg, false, baseline.current)
+      .then(() => {
+        acknowledge(cfg);
+        return true;
+      })
+      .catch((err) => {
+        if (err instanceof NewerConfigError) setRefused(true);
+        if (err instanceof ConfigRejectedError && err.status === 412) setConflict(true);
+        if (isRemoteEditRefusal(err)) setReadOnly(true);
+        if (latestConfig.current === cfg) {
+          const retry = isUnreachable(err) && pendingRef.current;
+          setOffline(retry);
+          setFailures((n) => retry ? n + 1 : 0);
+        }
+        return false;
+      })
+      .finally(() => {
+        if (saving.current?.config === cfg) saving.current = null;
+      });
+    saving.current = { config: cfg, result };
+    return result;
+  }, [fixture, refused, conflict, acknowledge]);
+
   useEffect(() => {
-    if (!kiosk && !synced && config !== firstConfig.current) setPushPending(true);
-  }, [config, kiosk, synced]);
-  useEffect(() => {
-    if (kiosk || !synced || refused || updating) return; // kiosk pages only read; don't push from them
-    // A Settings change needs no push, unless an edit of the studio's own still waits for one (it then carries both).
+    if (fixture || kiosk || (!synced && config === firstConfig.current)) return;
     if (config === adopted.current && !pendingRef.current) return;
-    let superseded = false;
+    pendingRef.current = true;
     setPushPending(true);
+    setStorageFailed(!writeDraft(draftKey, baseline.current?.base ?? null, config));
+    setFailures(0);
+  }, [config, draftKey, fixture, kiosk, synced]);
+
+  useEffect(() => {
+    if (fixture || kiosk || !synced || refused || updating || conflict || !pushPending) return;
     const t = window.setTimeout(() => {
-      pushConfig(config)
-        .then(() => {
-          setOffline(false);
-          setReadOnly(false);
-          if (!superseded) setPushPending(false);
-        })
-        .catch((err) => {
-          setOffline(isUnreachable(err));
-          if (err instanceof NewerConfigError) setRefused(true);
-          if (isRemoteEditRefusal(err)) setReadOnly(true);
-          // Otherwise the server is offline — kiosk pages keep their last copy.
-        });
-    }, 400);
-    return () => {
-      superseded = true;
-      window.clearTimeout(t);
-    };
-  }, [config, kiosk, synced, refused, updating]);
+      if (pendingRef.current) void handleStudioSave(config);
+    }, failures ? Math.min(30_000, 1000 * 2 ** (failures - 1)) : 400);
+    return () => window.clearTimeout(t);
+  }, [config, fixture, kiosk, synced, refused, updating, conflict, pushPending, failures, handleStudioSave]);
 
   // The Settings window's changes (PLAN decision 22): the server took them, so the studio applies the same patch to
   // its working copy, unsaved edits and all, and its next push carries them; Reset everything… replaced the saved
@@ -595,6 +648,8 @@ export default function App({ fixture }: AppProps = {}) {
       const known = knownSettingsRev();
       if (known !== null && rev <= known) return;
       noteSettingsRev(rev);
+      // A draft shown before this patch cannot be restored over newer Settings.
+      setRecoverable((items) => items.length ? items.map((d) => ({ ...d, base: null })) : items);
       const change = (c: DashboardConfig) => withSettingsPatch(c, patch);
       if (studioAdopt.current) {
         const next = studioAdopt.current(change);
@@ -618,10 +673,13 @@ export default function App({ fixture }: AppProps = {}) {
     const off = onStudioMessage((message) => {
       if (message.type === "settings") applyPatch(message.patch, message.rev);
       if (message.type === "replaced") {
-        void fetchConfig()
-          .then(async (server) => {
+        void fetchConfigSnapshot()
+          .then(async ({ config: server, base }) => {
             const merged = server && (await readConfig(server));
-            if (alive && merged) adopt(withPinnedProfile(merged));
+            if (!alive || !merged || !base) return;
+            if (pendingRef.current) return setConflict(true);
+            baseline.current = { base };
+            adopt(merged);
           })
           .catch(() => {});
       }
@@ -640,7 +698,7 @@ export default function App({ fixture }: AppProps = {}) {
     if (!kiosk) return;
     const pull = startKioskPull({
       fetchConfig,
-      resolve: async (parsed) => withPinnedProfile(await readConfig(parsed as Parameters<typeof readConfig>[0])),
+      resolve: (parsed) => readConfig(parsed as Parameters<typeof readConfig>[0]),
       apply: (merged) => {
         // Before the render that mounts its widgets: their effects run before ours.
         setApiBase(merged.dataApiUrl);
@@ -723,35 +781,16 @@ export default function App({ fixture }: AppProps = {}) {
     void closeWindow().catch(() => {});
   };
 
-  // Studio "Save" button: flush the config to the server immediately (the
-  // normal sync is debounced 400ms); open kiosk pages pick it up from the
-  // config event stream.
-  // Resolves to whether the server took it, so the button only says "Saved" when it did.
-  const handleStudioSave = useCallback((cfg: DashboardConfig) => {
-    if (fixture || updatingRef.current) return Promise.resolve(false); // a fixture never reaches the saved config
-    saveConfig(cfg); // local copy first (offline fallback)
-    return pushConfig(cfg)
-      .then(() => {
-        setOffline(false);
-        setReadOnly(false);
-        // An edit made since the click is still unpushed (its debounced push clears the dot).
-        if (latestConfig.current === cfg) setPushPending(false);
-        return true;
-      })
-      .catch((err) => {
-        setOffline(isUnreachable(err));
-        if (err instanceof NewerConfigError) setRefused(true);
-        if (isRemoteEditRefusal(err)) setReadOnly(true);
-        return false;
-      }); // Server offline — kiosk pages keep their last copy; the dot stays.
-  }, [fixture]);
-
   // Desktop shell: before it hides or quits it asks for the same flush as Save, and waits for flush_done.
   useEffect(() => {
     if (kiosk) return;
     let off: (() => void) | undefined;
     let gone = false;
     void onStudioFlush(() => {
+      if (!syncedRef.current || !pendingRef.current) {
+        void flushDone().catch(() => {});
+        return;
+      }
       const timeout = new Promise<void>((resolve) => window.setTimeout(resolve, 1200));
       void Promise.race([handleStudioSave(latestConfig.current), timeout])
         .catch(() => {})
@@ -811,9 +850,28 @@ export default function App({ fixture }: AppProps = {}) {
 
   // The dedicated studio replaces the whole view.
   if (studio) {
+    const draft = (synced || loadFailed) && !pushPending && !updating && !conflict ? recoverable[0] : undefined;
     return (
       <GeneralProvider value={general}>
       <PerformanceProvider value={perfOverride}>
+        {(conflict || draft || loadFailed || storageFailed) && (
+          <Suspense fallback={null}>
+            <DraftNotice
+              key={draft?.key}
+              config={config}
+              draft={draft}
+              base={baseline.current?.base}
+              conflict={conflict}
+              loadFailed={loadFailed}
+              storageFailed={storageFailed}
+              onDismiss={() => setRecoverable((items) => items.slice(1))}
+              onRestore={(saved) => {
+                restored.current = saved;
+                setConfig(saved.config);
+              }}
+            />
+          </Suspense>
+        )}
         {refused && (
           <div
             role="alert"
@@ -873,13 +931,13 @@ export default function App({ fixture }: AppProps = {}) {
             <ConfigUpdateDialog
               from={update.from}
               config={config}
+              baseline={baseline.current ?? undefined}
               onSaved={(saved) => {
-                setOffline(false);
+                acknowledge(saved);
                 setUpdate({ from: update.from, saved: true });
-                if (latestConfig.current === saved) setPushPending(false);
               }}
               onFailed={(err) => {
-                setOffline(isUnreachable(err));
+                if (err instanceof ConfigRejectedError && err.status === 412) setConflict(true);
                 if (err instanceof NewerConfigError) setRefused(true);
               }}
               onClose={() => setUpdate(undefined)}
