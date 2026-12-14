@@ -5,12 +5,12 @@
 // exact: vite.config.ts runs only the listed files (VERIFY_UNIT_MANIFEST). related: Vitest's `related` with tests + sources.
 // Afterwards the files Vitest ran are compared with the manifest's: an omission, an unexpected file or a duplicate fails the run.
 // --list collects nothing and runs nothing: it prints the files the projects would run. --report writes what ran, as JSON; --json swaps the reporter for Vitest's JSON one, written to a file (the timing script's).
-// Exit: 0 passed, 1 failed (tests, or the identity check), 2 an unusable manifest. Node built-ins and vitest only.
+// Exit: 0 passed, 1 failed (tests, or the identity check), 2 an unusable manifest, 3 an exact selection with nothing left to run. Node built-ins and vitest only.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { quarantinedFiles } from "../ci/quarantine.mjs";
-import { compareSelection, expectedFiles, isIdentical, readSelection, SELECTION_ENV } from "./selection.mjs";
+import { compareSelection, expectedFiles, isIdentical, readSelection, SELECTION_ENV, SELECTION_RUN_ENV } from "./selection.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const posix = (file) => path.relative(ROOT, file).split(path.sep).join("/");
@@ -30,8 +30,13 @@ try {
 }
 
 process.chdir(ROOT);
-if (sel.mode === "exact") process.env[SELECTION_ENV] = path.resolve(ROOT, manifestArg);
-else delete process.env[SELECTION_ENV];
+if (sel.mode === "exact") {
+  process.env[SELECTION_ENV] = path.resolve(ROOT, manifestArg);
+  process.env[SELECTION_RUN_ENV] = String(process.pid); // vite.config.ts applies the manifest only with this (a hand-exported one is ignored)
+} else {
+  delete process.env[SELECTION_ENV];
+  delete process.env[SELECTION_RUN_ENV];
+}
 if (process.env.QUARANTINE === "only") {
   console.error("run-vitest: a selection manifest does not combine with QUARANTINE=only");
   process.exit(2);
@@ -39,6 +44,10 @@ if (process.env.QUARANTINE === "only") {
 const held = quarantinedFiles(ROOT);
 const expected = expectedFiles(sel, { exists: (file) => fs.existsSync(path.join(ROOT, file)), quarantined: held });
 const jsonOut = value("--json");
+if (sel.mode === "exact" && expected.length === 0 && !flag("--list")) {
+  console.error("run-vitest: nothing to run: every test in the selection is quarantined or gone (exit 3, not a pass)");
+  process.exit(3);
+}
 const options = { run: true, ...(jsonOut ? { reporters: ["json"], outputFile: path.resolve(ROOT, jsonOut) } : {}), passWithNoTests: sel.mode === "related" || expected.length === 0, ...(sel.mode === "related" ? { related: [...sel.tests, ...sel.related] } : {}) };
 
 const { createVitest, startVitest } = await import("vitest/node");

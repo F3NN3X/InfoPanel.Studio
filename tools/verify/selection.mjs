@@ -6,6 +6,9 @@ import fs from "node:fs";
 import path from "node:path";
 
 export const SELECTION_ENV = "VERIFY_UNIT_MANIFEST";
+/** Set by run-vitest.mjs to its own pid: a manifest in the environment counts only with it (a hand-exported one is ignored). */
+export const SELECTION_RUN_ENV = "VERIFY_UNIT_RUN";
+const KEEP_MS = 24 * 60 * 60 * 1000;
 export const SELECTION_DIR = ".cache/verify";
 const VERSION = 1;
 
@@ -56,12 +59,63 @@ export function readSelection(file) {
   return sel;
 }
 
-/** Write a manifest under `root`; throws when it cannot be written. */
-export function writeSelection(root, sel) {
+/**
+ * The selection a Vitest config load should apply: the manifest named by the environment, only when run-vitest.mjs set it
+ * (its pid in VERIFY_UNIT_RUN). A hand-exported VERIFY_UNIT_MANIFEST is ignored with a loud warning, so a plain `npm test`
+ * never silently runs a subset. An unreadable manifest from run-vitest throws.
+ */
+export function activeSelection(root, env = process.env, pid = process.pid, warn = (text) => console.error(text)) {
+  const named = env[SELECTION_ENV];
+  if (!named) return null;
+  if (env[SELECTION_RUN_ENV] !== String(pid)) {
+    warn(`\n!! ${SELECTION_ENV} is set (${named}) but not by tools/verify/run-vitest.mjs: IGNORED, the whole suite is configured. Unset it.\n`);
+    return null;
+  }
+  return readSelection(path.resolve(root, named));
+}
+
+/**
+ * Write a manifest under `root`; throws when it cannot be written. The file is named by its content, so a second writer of the
+ * same selection writes the same bytes: this one writes to a name of its own and renames, never leaving a half-written manifest, and
+ * takes an identical file already in place as done. Manifests older than a day are removed.
+ */
+export function writeSelection(root, sel, now = Date.now()) {
   const file = path.join(root, sel.path);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `${JSON.stringify(sel, null, 1)}\n`);
+  const dir = path.dirname(file);
+  fs.mkdirSync(dir, { recursive: true });
+  const text = `${JSON.stringify(sel, null, 1)}\n`;
+  const same = () => {
+    try {
+      return fs.readFileSync(file, "utf8") === text;
+    } catch {
+      return false;
+    }
+  };
+  if (!same()) {
+    const temp = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+    fs.writeFileSync(temp, text);
+    try {
+      fs.renameSync(temp, file);
+    } catch (error) {
+      fs.rmSync(temp, { force: true });
+      if (!same()) throw error; // a concurrent run put the same bytes there (Windows refuses to replace a file that is open)
+    }
+  }
+  pruneSelections(dir, now);
   return file;
+}
+
+/** Removes selection manifests (and stray temp files) not touched for a day; never throws. */
+export function pruneSelections(dir, now = Date.now()) {
+  try {
+    for (const name of fs.readdirSync(dir)) {
+      if (!/^selection-.*\.json(\.[^.]+\.[0-9a-f]+\.tmp)?$/.test(name)) continue;
+      const file = path.join(dir, name);
+      try {
+        if (now - fs.statSync(file).mtimeMs > KEEP_MS) fs.rmSync(file, { force: true });
+      } catch {}
+    }
+  } catch {}
 }
 
 /** The planned files that must be collected: the manifest's tests that exist and are not quarantined. */
@@ -88,12 +142,17 @@ export function compareSelection(expected, collected) {
 export const isIdentical = (verdict) => !verdict.omitted.length && !verdict.unexpected.length && !verdict.duplicated.length;
 
 /**
- * Writes the manifest of every planned step that carries a selection. A manifest that cannot be written turns that step into
+ * Writes the manifest of every planned step that carries a selection (an exact one with nothing left to run becomes a planned skip, with the reason). A manifest that cannot be written turns that step into
  * the whole suite, with the reason (never into a command that would find no manifest). Returns the steps.
  */
-export function materializeSelections(steps, map, root, write = writeSelection) {
+export function materializeSelections(steps, map, root, write = writeSelection, { exists = (file) => fs.existsSync(path.join(root, file)), quarantined = [] } = {}) {
   return steps.map((step) => {
     if (!step.selection || !step.cmd) return step;
+    // every exact test quarantined (or gone since planning): nothing would run, and a run that ran nothing must not read as passed
+    if (step.selection.mode === "exact" && expectedFiles(step.selection, { exists, quarantined }).length === 0) {
+      const { selection: _s, ...rest } = step;
+      return { ...rest, cmd: null, status: "skipped", reason: "nothing to run: every selected test is quarantined or gone" };
+    }
     try {
       write(root, step.selection);
       return step;

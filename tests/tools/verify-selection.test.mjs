@@ -119,11 +119,11 @@ describe("the manifest file", () => {
     const step = unit(plan(["src/a/x.ts"], ["tests/a/x.test.ts"], { mode: "fast" }));
     const [out] = materializeSelections([step], map, "/nowhere", () => {
       throw Object.assign(new Error("denied"), { code: "EACCES" });
-    });
+    }, { exists: () => true });
     expect(out).toMatchObject({ cmd: "vt all", fallback: { reason: "the selection manifest could not be written (EACCES)" } });
     expect(out.selection).toBeUndefined();
     const written = [];
-    expect(materializeSelections([step], map, "/x", (_root, sel) => written.push(sel.path))[0].cmd).toBe(step.cmd);
+    expect(materializeSelections([step], map, "/x", (_root, sel) => written.push(sel.path), { exists: () => true })[0].cmd).toBe(step.cmd);
     expect(written).toEqual([step.selection.path]);
   });
 });
