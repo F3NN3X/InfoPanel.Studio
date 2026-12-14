@@ -25,7 +25,12 @@ runs:
     - shell: bash
       run: cargo build -p ips-server
       working-directory: src-tauri
-    - uses: ./.github/actions/playwright-install
+    # Linux: Chromium with its system libraries, cached. Windows (the nightly's shards): a bare install is enough.
+    - if: runner.os == 'Linux'
+      uses: ./.github/actions/playwright-install
+    - if: runner.os == 'Windows'
+      shell: bash
+      run: npx playwright install chromium
     # The app's own pages (settings, the agent prompt window) in src-tauri/pages/app, which agent-prompt.spec.ts loads: dist/
     # (the caller's) doesn't hold them. About 5 s.
     - shell: bash
