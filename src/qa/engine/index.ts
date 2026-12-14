@@ -26,7 +26,7 @@ export { adoptionCheck, bleedCheck, DEFAULT_CHECKS, elementOf, emptyCheck, prepa
 
 /** The runner: settle, batch, check, cache and tell; Check all as a cancellable background job. */
 export { CHECK_ALL_AT_ONCE, createRunner, type Job, type Mounted, type Queued, type Runner, type RunnerEvent, type RunnerOptions } from "./runner";
-export { BATCH_MS, createBatcher, FONTS_MS, MOTION_MS, pageSettled, SETTLE_MS, type Batcher, type Prepare } from "./settle";
+export { BATCH_MS, createBatcher, FONTS_MS, MOTION_MS, motionQuiet, pageSettled, SETTLE_MS, type Batcher, type Prepare } from "./settle";
 
 /** The cache: results by frame, cell px, Look, data and build, in a bounded LRU. */
 export { CACHE_MAX, cacheKey, createCache, type Cache, type CacheScope } from "./cache";

@@ -98,6 +98,23 @@ describe("qa engine runner", () => {
     expect(seen).toEqual(["A@2x1"]);
   });
 
+  it("waits for a card's arrival to finish, read off its animations as its attribute stays, and not for a pack's endless pulse in it", async () => {
+    const { runner, seen } = setup();
+    const body = boxOf().appendChild(document.createElement("div"));
+    body.setAttribute("data-mo-arrive", "clip");
+    const lamp = body.appendChild(document.createElement("span"));
+    const pulse = { animationName: "pack-lamp", effect: { target: lamp } };
+    let arriving = true;
+    // happy-dom runs no CSS animations: the ones the browser would list
+    Object.assign(body, { getAnimations: () => [...(arriving ? [{ animationName: "app-mo-clip", effect: { target: body } }] : []), pulse] });
+    runner.enqueue(frameOf("A@2x1"), body.parentElement as HTMLElement);
+    await vi.advanceTimersByTimeAsync(SETTLE_MS * 2);
+    expect(seen).toEqual([]);
+    arriving = false;
+    await vi.advanceTimersByTimeAsync(50 + BATCH_MS);
+    expect(seen).toEqual(["A@2x1"]);
+  });
+
   it("reads a frame whose fonts never load after the cap, with a finding that says so, so the job is never held up", async () => {
     Object.defineProperty(document, "fonts", { value: { ready: new Promise<void>(() => {}) }, configurable: true });
     try {
