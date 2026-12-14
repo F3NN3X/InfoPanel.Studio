@@ -57,6 +57,29 @@ test.describe("a pack with its own stylesheet", () => {
   });
   test.afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
+  // F-004: the new version is staged, so a failure on its way leaves the stored one as it was.
+  test("a new version whose signing fails leaves the stored pack served, listed and offered", async ({ page, scratch }) => {
+    const section = await openPacks(page, scratch.base);
+    await section.locator("[data-pack-folder]").setInputFiles(makePack(tmp, "mine", (dir) => fs.writeFileSync(path.join(dir, "pack.css"), GOOD)));
+    await expect(section.locator("[data-pack-report]")).toContainText("Imported Mine", { timeout: 120_000 });
+    await page.route("**/api/packs/mine/sign", (route) => route.fulfill({ status: 409, body: "refused here on purpose" }));
+    const next = fs.mkdtempSync(path.join(os.tmpdir(), "ips-user-css-next-"));
+    try {
+      const other = GOOD.replace("#6b1d00", "#1d006b");
+      await section.locator("[data-pack-folder]").setInputFiles(makePack(next, "mine", (dir) => fs.writeFileSync(path.join(dir, "pack.css"), other)));
+      await expect(section.locator("[data-pack-report]")).toContainText("refused here on purpose", { timeout: 120_000 });
+    } finally {
+      fs.rmSync(next, { recursive: true, force: true });
+    }
+    expect((await packsOf(scratch.base)).map((p) => p.id)).toEqual(["mine"]);
+    const css = await fetch(`${scratch.base}/api/packs/mine/pack.css`);
+    expect(await css.text()).toBe(GOOD);
+    expect(css.headers.get("x-pack-signature")).toBe("valid");
+    expect(fs.readdirSync(path.join(scratch.dataDir, "packs")).filter((n) => n.startsWith(".import-"))).toEqual([]);
+    await expect(section.locator("[data-pack-report]")).toContainText("The pack you had is unchanged.");
+    await expect(page.locator('[data-look-card="mine"]')).toBeAttached();
+  });
+
   test("is checked, signed, drawn from the route, and stops being served when a stored file changes", async ({ page, scratch }) => {
     const section = await openPacks(page, scratch.base);
     await section.locator("[data-pack-folder]").setInputFiles(makePack(tmp, "mine", (dir) => fs.writeFileSync(path.join(dir, "pack.css"), GOOD)));

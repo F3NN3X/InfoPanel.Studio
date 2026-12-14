@@ -74,6 +74,9 @@ async fn off_the_folder_is_not_read_and_nothing_is_written() {
     let write = "Content-Type: application/json\r\nX-Dashboard-Pack: 1\r\n";
     assert_eq!(status_and_body(port, "POST", "/api/packs", write, r#"{"id":"mine","files":[]}"#).await.0, 403);
     assert_eq!(status_and_body(port, "DELETE", "/api/packs/mine", write, "").await.0, 403);
+    for step in ["stage", "commit", "abort"] {
+        assert_eq!(status_and_body(port, "POST", &format!("/api/packs/mine/{step}"), write, r#"{"op":"x"}"#).await.0, 403, "{step}");
+    }
     // the signing route and the render check's page go with it, and a stored CSS is not read
     std::fs::write(packs.join("pack.css"), "a{}").unwrap();
     assert_eq!(status_and_body(port, "POST", "/api/packs/mine/sign", write, r#"{"css":"YQ==","hash":"x"}"#).await.0, 403);

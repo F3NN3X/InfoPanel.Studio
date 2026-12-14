@@ -470,3 +470,47 @@ async fn a_signed_packs_css_arrives_by_the_signing_route_under_its_manifest() {
     assert_eq!(get(s.port, "/api/packs/mine/pack.css").await.status, 200);
     s.stop().await;
 }
+
+// ---- a staged import's commit checks the rules again, against what is true when it commits (F-004) -----------------------
+
+/// Stages `files` as pack `id`; returns the import's op.
+async fn stage(s: &Server, id: &str, files: &Files) -> String {
+    let reply = send(s.port, "POST", &format!("/api/packs/{id}/stage"), &WRITE, &import_body(id, files)).await;
+    assert_eq!(reply.status, 200, "{}", reply.text());
+    reply.json()["op"].as_str().expect("a staged import names its op").to_string()
+}
+
+async fn commit(s: &Server, id: &str, op: &str) -> Reply {
+    send(s.port, "POST", &format!("/api/packs/{id}/commit"), &WRITE, &json!({ "op": op }).to_string()).await
+}
+
+#[tokio::test]
+async fn a_commit_checks_the_update_rule_against_the_pack_stored_when_it_commits() {
+    let s = start().await;
+    trust_key(&s, &publisher(), "Acme", false);
+    assert_eq!(import(&s, "mine", &pack("mine", "1.0.0")).await.status, 200);
+    // staged while the stored pack was unsigned: an unsigned update was allowed then
+    let op = stage(&s, "mine", &pack("mine", "9.0.0")).await;
+    assert_eq!(import(&s, "mine", &signed("mine", pack("mine", "1.1.0"), &publisher())).await.status, 200);
+    let late = commit(&s, "mine", &op).await;
+    assert_eq!(late.status, 409, "an unsigned pack over the signed one stored since: {}", late.text());
+    assert_eq!(trust(&s, "mine").await["state"], "signed");
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn a_commit_refuses_a_pack_withdrawn_since_it_was_staged() {
+    let s = start().await;
+    trust_key(&s, &publisher(), "Acme", false);
+    let op = stage(&s, "mine", &signed("mine", pack("mine", "1.0.0"), &publisher())).await;
+    std::fs::write(
+        s.data().join("pack-revocation.json"),
+        revocation_file(json!([{ "key": publisher().line(), "reason": "stolen key" }]), json!([])),
+    )
+    .unwrap();
+    let late = commit(&s, "mine", &op).await;
+    assert_eq!(late.status, 403, "{}", late.text());
+    assert!(late.text().contains("stolen key"), "{}", late.text());
+    assert_eq!(get(s.port, "/api/packs/mine/pack.json").await.status, 404, "nothing stored");
+    s.stop().await;
+}

@@ -426,6 +426,18 @@ never shown as verified.
   higher version (the same version only with the same files). The server remembers the last signed version of each id
   (`packs/.installed.json`) after the pack is removed, so an older signed version cannot come back. A signed pack stored is
   never replaced by an unsigned one.
+- **Staged import.** An import never writes over the stored pack until the new copy has passed. Studio stages it
+  (`POST /api/packs/<id>/stage`, answering an `op`) into `packs/.import-<op>`, has the server sign its style sheet there
+  (`sign` with the `op`), reads it back from there (`GET /api/packs/<id>/<file>?op=<op>`, served only with its own `op`) and
+  only then commits (`POST .../commit`), which checks the staged folder again (contents, trust, update rules) and swaps it
+  in, putting the previous pack back if the swap fails. Any failure aborts that `op` only (`POST .../abort`), so one import's
+  cleanup cannot remove another's, and a first import that fails leaves no entry. The commit writes the version record
+  (`.installed.json`) with the swap: a record that cannot be written takes the new pack out again, and a pack that cannot
+  be put back is an error (it returns at the next start). With no answer or a server error from the commit, Studio reads
+  the stored pack again and says which version is stored. A swap a crash interrupts is undone at startup (the last
+  committed pack wins) and staged folders are swept. At most 4 imports are staged at once (429 beyond), their bytes count
+  toward the packs' total, and one left unfinished for an hour is removed by the next stage or at startup. A server
+  without these routes answers 405, and Studio then stores nothing.
 - **Revocation.** The update-shipped list (`widget-keys-revoked.json`) now also holds withdrawn packs, by id (and version)
   for a signed pack or by manifest hash for any; a key on it refuses the packs it signed. Themely's `revoked.json` adds to it:
   signed by one of Themely's signing keys, with a `version` that only rises (an older list is refused as a rollback) and an
