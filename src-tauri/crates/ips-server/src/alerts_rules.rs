@@ -415,4 +415,31 @@ mod tests {
         let vars = Vars { name: "N".into(), value: "1".into(), ..Vars::default() };
         assert_eq!(fill("{name}={value}{unit} {x} {{name}", &vars), "N=1 {x} {N");
     }
+
+    /// The engine never sees a unit: a preset's °F numbers must behave exactly like its °C ones on the same temperatures.
+    #[test]
+    fn fahrenheit_thresholds_behave_like_the_celsius_ones_on_the_same_trace() {
+        let f = |c: f64| c * 9.0 / 5.0 + 32.0;
+        // (trigger, clear) in °C for the GPU, CPU and hotspot presets.
+        for (trigger, clear) in [(80.0, 75.0), (90.0, 85.0), (95.0, 90.0)] {
+            let c_rule = json!({ "op": ">", "value": trigger, "clearBelow": clear });
+            let f_rule = json!({ "op": ">", "value": f(trigger), "clearBelow": f(clear) });
+            // Below, at the trigger (equal does not fire), above, falling inside the band, at the clear level, re-arm.
+            let trace =
+                [trigger - 10.0, trigger - 0.5, trigger, trigger + 0.5, trigger - 2.0, clear + 0.5, clear, clear - 1.0, trigger + 1.0];
+            let (mut c_on, mut f_on) = (false, false);
+            let mut seen = Vec::new();
+            for c in trace {
+                let (c_reading, f_reading) = (json!({ "value": c }), json!({ "value": f(c) }));
+                let c_cond = holds(&c_rule, Some(&c_reading)).unwrap();
+                let f_cond = holds(&f_rule, Some(&f_reading)).unwrap();
+                c_on = if c_on { !clears(&c_rule, Some(&c_reading), c_cond) } else { c_cond };
+                f_on = if f_on { !clears(&f_rule, Some(&f_reading), f_cond) } else { f_cond };
+                assert_eq!(c_cond, f_cond, "holds at {c} C");
+                assert_eq!(c_on, f_on, "on at {c} C");
+                seen.push(c_on);
+            }
+            assert_eq!(seen, [false, false, false, true, true, true, false, false, true]);
+        }
+    }
 }
