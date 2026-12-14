@@ -501,6 +501,9 @@ export function measurePack({ look, alphaMax, minOpacity, maskImages = {} }: Mea
         if (el.closest("[data-pack-decor]")) continue;
         const cs = getComputedStyle(el);
         if (cs.visibility === "hidden" || cs.display === "none") continue;
+        // a screen-reader word (`sr-only`: a 1 px box that hides what overflows it) is not seen with or without the pack
+        const own = el.getBoundingClientRect();
+        if (own.width <= 1 && own.height <= 1 && cs.overflow === "hidden") continue;
         const words = t.textContent.trim().slice(0, 20);
         const range = document.createRange();
         range.selectNodeContents(t);
@@ -602,6 +605,9 @@ export function measurePack({ look, alphaMax, minOpacity, maskImages = {} }: Mea
         if (el.closest("[data-pack-decor]")) continue;
         const cs = getComputedStyle(el);
         if (cs.visibility === "hidden" || cs.display === "none") continue;
+        // a screen-reader word (`sr-only`: a 1 px box that hides what overflows it) is not seen with or without the pack
+        const own = el.getBoundingClientRect();
+        if (own.width <= 1 && own.height <= 1 && cs.overflow === "hidden") continue;
         const words = t.textContent.trim().slice(0, 20);
         const where = `[${place} #${k}]`;
         const gradientText = cs.webkitTextFillColor === "rgba(0, 0, 0, 0)" && cs.backgroundClip === "text" && cs.backgroundImage !== "none";

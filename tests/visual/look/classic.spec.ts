@@ -33,7 +33,7 @@ for (const material of MATERIALS) {
     // baselines have them (the page's own spacing is not the widgets').
     const hideCaptions = async (on: Page) =>
       void (await on.addStyleTag({
-        content: "figcaption, [data-qa-below] > span, [data-qa2-canvas] figure > div > [aria-hidden] { display: none !important; } [data-qa2-canvas] div:has(> figure[data-qa2-frame]) { gap: 24px !important; }",
+        content: "figcaption, [data-qa2-canvas] figure > div:has(> figcaption), [data-qa-below] > span, [data-qa2-canvas] figure > div > [aria-hidden] { display: none !important; } [data-qa2-canvas] div:has(> figure[data-qa2-frame]) { gap: 24px !important; } [data-qa2-canvas] { background-image: none !important; }",
       }));
     // The row of span frames (and placeholders) as drawn: the box around them, as tight as the old page's row.
     const rowShot = async (on: Page, id: string) => {
