@@ -147,6 +147,21 @@ describe("writing a manifest", () => {
     }
   });
 
+  it("keeps the manifest it reuses when that file is three days old (the next day's rerun of the same change)", () => {
+    const d = dir();
+    try {
+      const file = path.join(d, sel.path);
+      writeSelection(d, sel);
+      const threeDays = new Date(Date.now() - 3 * 24 * 3600 * 1000);
+      fs.utimesSync(file, threeDays, threeDays);
+      writeSelection(d, sel);
+      expect(fs.existsSync(file)).toBe(true);
+      expect(Date.now() - fs.statSync(file).mtimeMs).toBeLessThan(60_000);
+    } finally {
+      fs.rmSync(d, { recursive: true, force: true });
+    }
+  });
+
   it("removes manifests older than a day and keeps newer ones", () => {
     const d = dir();
     try {

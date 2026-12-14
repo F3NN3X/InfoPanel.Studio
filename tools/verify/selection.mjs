@@ -101,6 +101,9 @@ export function writeSelection(root, sel, now = Date.now()) {
       if (!same()) throw error; // a concurrent run put the same bytes there (Windows refuses to replace a file that is open)
     }
   }
+  // used now, whether written or already there: pruning (by age) must never take the file this run is about to read
+  const used = new Date(now);
+  fs.utimesSync(file, used, used);
   pruneSelections(dir, now);
   return file;
 }
