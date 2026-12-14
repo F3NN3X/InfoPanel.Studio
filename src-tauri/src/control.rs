@@ -221,7 +221,7 @@ pub fn stop_owned(app: &AppHandle) {
     };
     if let Some(server) = native {
         log::info!("stopping the in-app server");
-        server.stop();
+        let _ = server.stop();
     }
 }
 
@@ -401,7 +401,7 @@ fn start_native(app: &AppHandle, generation: u64, s: &Settings, debug: bool) -> 
     let mut guard = lock(&st.server);
     if guard.generation != generation {
         drop(guard);
-        server.stop();
+        let _ = server.stop();
         return false;
     }
     crate::agent_prompt::watch(app, &server.approvals);
@@ -460,7 +460,7 @@ fn spawn_and_wait(app: &AppHandle, generation: u64) {
         server.native.take()
     };
     if let Some(server) = native {
-        server.stop();
+        let _ = server.stop();
     }
     fail(app, generation, ErrorCode::Other, format!("The server did not answer within {} seconds.", HEALTH_DEADLINE.as_secs()));
 }

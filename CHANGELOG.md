@@ -68,6 +68,9 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ### Fixed
 
+- **A stop keeps the alerts from its last second.** An alert that fired, or one you dismissed, in the second before the server
+  stopped or restarted could be missing from the alert history afterwards. The stop now takes no more alert events, writes
+  the history first (for up to 2 seconds) and logs it if that write fails, keeping the previous history file.
 - **A damaged settings file is kept, not replaced.** When the app's `settings.json` couldn't be read (UTF-16 from Notepad,
   locked, access denied) or didn't parse, the app wrote its defaults over it, which turned start at login back on and moved
   the server to the default port. It now leaves the file as it is, keeps a checked copy in `settings-recovery\`, runs on

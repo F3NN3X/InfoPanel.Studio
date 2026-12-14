@@ -109,9 +109,15 @@ impl Server {
         self.dir.path().join("data")
     }
 
-    async fn stop(mut self) {
+    async fn stop(self) {
+        self.stop_keeping().await;
+    }
+
+    /// Stops, keeping the scratch folder for a next server.
+    async fn stop_keeping(mut self) -> tempfile::TempDir {
         let _ = self.stop.take().unwrap().send(());
         tokio::time::timeout(Duration::from_secs(5), &mut self.done).await.expect("graceful stop").unwrap();
+        self.dir
     }
 }
 
@@ -136,7 +142,11 @@ fn config(dir: &Path) -> ServerConfig {
 
 /// A server whose saved config is `saved` (when given) before it starts.
 async fn start(saved: Option<&Value>) -> Server {
-    let dir = tempfile::tempdir().unwrap();
+    start_in(tempfile::tempdir().unwrap(), saved).await
+}
+
+/// A server on `dir`'s data folder (a previous server's, to reopen what it saved).
+async fn start_in(dir: tempfile::TempDir, saved: Option<&Value>) -> Server {
     std::fs::create_dir_all(dir.path().join("data")).unwrap();
     if let Some(saved) = saved {
         std::fs::write(dir.path().join("data/config.json"), saved.to_string()).unwrap();
@@ -350,6 +360,38 @@ async fn a_test_alert_fires_without_a_reading_and_dismiss_removes_it() {
     let history = send(p, "GET", "/api/alerts/history", &[], "").await.json();
     assert_eq!((history[0]["test"].clone(), history[0]["dismissed"].clone()), (json!(true), json!(true)));
     server.stop().await;
+}
+
+/// F-013 (audit 2026-12-14): a test alert and a dismissal right before a stop, inside the history writer's debounce, are in
+/// alerts.json once the stop returns, and a server reopened on the same folder has them in the same order.
+#[tokio::test]
+async fn a_stop_right_after_a_fire_and_a_dismiss_keeps_both_in_the_history() {
+    let r2 = json!({ "id": "r2", "name": "CPU", "enabled": true, "severity": "warning", "cooldownSeconds": 0,
+        "source": { "kind": "sensor", "key": "cpu.load", "op": ">", "value": 90, "forSeconds": 0 }, "outputs": {} });
+    let saved = saved_config("http://127.0.0.1:9", json!([gpu_rule(), r2]));
+    let server = start(Some(&saved)).await;
+    let p = server.port;
+    assert_eq!(post_alert(p, r#"{"action":"test","ruleId":"r1"}"#).await.status, 200);
+    let fired = post_alert(p, r#"{"action":"test","ruleId":"r2"}"#).await.json();
+    let id = fired["alerts"].as_array().unwrap().iter().find(|a| a["ruleId"] == "r2").unwrap()["id"].clone();
+    assert_eq!(post_alert(p, &json!({ "action": "dismiss", "id": id }).to_string()).await.status, 200);
+    let before = send(p, "GET", "/api/alerts/history", &[], "").await.json();
+    let summary = |h: &Value| -> Vec<(Value, Value, Value)> {
+        h.as_array().unwrap().iter().map(|e| (e["id"].clone(), e["ruleId"].clone(), e["dismissed"].clone())).collect()
+    };
+    assert_eq!(summary(&before).len(), 2);
+    assert_eq!(before[0]["ruleId"], "r2");
+    assert_eq!(before[0]["dismissed"], true);
+
+    let dir = server.stop_keeping().await;
+    let file = std::fs::read_to_string(dir.path().join("data/alerts.json")).expect("alerts.json written by the stop");
+    let stored: Value = serde_json::from_str(&file).unwrap();
+    assert_eq!(summary(&stored["history"]), summary(&before));
+
+    let reopened = start_in(dir, Some(&saved)).await;
+    let after = send(reopened.port, "GET", "/api/alerts/history", &[], "").await.json();
+    assert_eq!(summary(&after), summary(&before));
+    reopened.stop().await;
 }
 
 /// Gate 5's acceptance on the server side: a rule fires as a toast, is switched to the island and tested. The active list

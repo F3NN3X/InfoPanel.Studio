@@ -218,7 +218,7 @@ fn run_live(input: &Value) -> Value {
         result.insert("muted".into(), json!(!state["mutedUntil"].is_null()));
         steps.push(Value::Object(result));
     }
-    alerts.stop();
+    alerts.stop().unwrap();
     let mut urls = urls.lock().unwrap().clone();
     urls.sort();
     json!({ "urls": urls, "steps": steps, "alerts": control.get()["alerts"], "history": alerts.history(), "file": std::fs::read_to_string(&file).unwrap() })

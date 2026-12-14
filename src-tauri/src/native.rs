@@ -60,8 +60,8 @@ pub struct Native {
     /// The agents' permission requests, read and answered by the prompt window (agent_prompt.rs).
     pub approvals: ips_server::approvals::Approvals,
     stop: Option<oneshot::Sender<()>>,
-    /// Sent when `serve` returns; dropped unsent when the task panicked.
-    done: mpsc::Receiver<()>,
+    /// Sent when `serve` returns, with what it could not save; dropped unsent when the task panicked.
+    done: mpsc::Receiver<Result<(), String>>,
     task: tauri::async_runtime::JoinHandle<()>,
 }
 
@@ -88,12 +88,12 @@ pub fn start(cfg: ServerConfig, home: Option<PathBuf>, qa_host: Option<Arc<dyn Q
             bound.qa_channel().set_host(host);
         }
         let _ = bound_tx.send(Ok((bound.port(), bound.approvals())));
-        bound
-            .serve(async move {
+        let saved = bound
+            .serve_until_stopped(async move {
                 let _ = stopped.await;
             })
             .await;
-        let _ = done_tx.send(());
+        let _ = done_tx.send(saved);
     });
     let (port, approvals) = bound_rx.recv().map_err(|_| StartError::Other("the server task ended while starting".into()))??;
     Ok(Native { port, approvals, stop: Some(stop), done, task })
@@ -105,16 +105,25 @@ impl Native {
         !matches!(self.done.try_recv(), Err(TryRecvError::Empty))
     }
 
-    /// Stops gracefully: the event streams end and open requests finish, for up to `STOP_TIMEOUT`; after that the
-    /// server is dropped. Either way the port is free when this returns. Blocks.
-    pub fn stop(mut self) {
+    /// Stops gracefully: the event streams end, open requests finish and the alert history is written, for up to
+    /// `STOP_TIMEOUT`; after that the server is dropped. Either way the port is free when this returns. Blocks. An error
+    /// says what was not saved (it is logged too).
+    pub fn stop(mut self) -> Result<(), String> {
         if let Some(stop) = self.stop.take() {
             let _ = stop.send(());
         }
-        if self.done.recv_timeout(STOP_TIMEOUT) == Err(RecvTimeoutError::Timeout) {
-            log::warn!("the server did not stop within {} s; dropping it", STOP_TIMEOUT.as_secs());
-            self.task.abort();
+        let outcome = match self.done.recv_timeout(STOP_TIMEOUT) {
+            Ok(saved) => saved,
+            Err(RecvTimeoutError::Timeout) => {
+                self.task.abort();
+                Err(format!("the server did not stop within {} s; dropping it", STOP_TIMEOUT.as_secs()))
+            }
+            Err(RecvTimeoutError::Disconnected) => Err("the server task ended without stopping cleanly".into()),
+        };
+        if let Err(e) = &outcome {
+            log::warn!("server stop: {e}");
         }
+        outcome
     }
 }
 
@@ -211,13 +220,13 @@ mod tests {
         assert!(!server.ended());
 
         // A restart with a new port, as a saved port change does.
-        server.stop();
+        server.stop().expect("stops with everything saved");
         assert!(crate::probe::is_port_free("127.0.0.1", first), "port {first} still held");
         let second = crate::control::find_free_port("127.0.0.1", first + 1).unwrap();
         let cfg = server_config(&Settings { port: second, ..s }, &paths(&root), false, "9.9.9");
         let server = start(cfg, Some(home), None).expect("restarts");
         assert_eq!(health(second)["app"], crate::probe::DASHBOARD_APP);
-        server.stop();
+        server.stop().expect("stops with everything saved");
         assert!(crate::probe::is_port_free("127.0.0.1", second));
         let _ = std::fs::remove_dir_all(&root);
     }

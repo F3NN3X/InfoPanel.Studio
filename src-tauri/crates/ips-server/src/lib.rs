@@ -295,6 +295,9 @@ impl App {
     }
 }
 
+/// How long a stop waits for alerts.json's last write (inside the desktop app's 5 s stop).
+const ALERTS_STOP_LIMIT: std::time::Duration = std::time::Duration::from_secs(2);
+
 /// A server with its port taken, not yet answering.
 pub struct Bound {
     listener: tokio::net::TcpListener,
@@ -659,6 +662,13 @@ impl Bound {
 
     /// Answers until `shutdown` resolves, then ends the event streams and lets open requests finish.
     pub async fn serve(self, shutdown: impl Future<Output = ()> + Send + 'static) {
+        let _ = self.serve_until_stopped(shutdown).await;
+    }
+
+    /// `serve`, saying whether everything was saved on the way out: after the last request the alert engine takes no more
+    /// events and writes the history its debounce still held (for at most `ALERTS_STOP_LIMIT`), then the sensor history
+    /// closes studio.db. An error names what was not saved.
+    pub async fn serve_until_stopped(self, shutdown: impl Future<Output = ()> + Send + 'static) -> Result<(), String> {
         let router = axum::Router::new()
             .fallback(dispatch)
             .layer(CatchPanicLayer::custom(|_| {
@@ -675,8 +685,10 @@ impl Bound {
         if let Err(e) = axum::serve(self.listener, service).with_graceful_shutdown(signal).await {
             log::error!(target: "server", "server failed: {e}");
         }
+        let alerts = self.app.alerts.shutdown(ALERTS_STOP_LIMIT).await;
         // The last readings written, the WAL checkpointed and studio.db closed.
         self.app.history.stop().await;
+        alerts
     }
 }
 

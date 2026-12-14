@@ -102,6 +102,8 @@ struct Inner {
     /// The history revision alerts.json holds; `None` until the first write.
     saved_rev: Option<u64>,
     save_pending: bool,
+    /// The server is stopping: no tick, stream message, config change or action changes anything any more.
+    closing: bool,
     streams: Vec<(String, StreamHandle)>,
     returns: HashMap<String, Return>,
 }
@@ -115,6 +117,8 @@ pub struct Alerts {
     connect: Connector,
     save_after: Duration,
     wake_saver: Notify,
+    /// Held across a write of alerts.json, so writes go one at a time and each writes the newest history.
+    write: Mutex<()>,
     me: Weak<Alerts>,
     inner: Mutex<Inner>,
 }
@@ -189,6 +193,7 @@ impl Alerts {
             published: "[]".into(),
             saved_rev: None,
             save_pending: false,
+            closing: false,
             streams: vec![],
             returns: HashMap::new(),
         };
@@ -201,6 +206,7 @@ impl Alerts {
             connect,
             save_after,
             wake_saver: Notify::new(),
+            write: Mutex::new(()),
             me: me.clone(),
             inner: Mutex::new(inner),
         });
@@ -230,7 +236,11 @@ impl Alerts {
                 loop {
                     alerts.wake_saver.notified().await;
                     tokio::time::sleep(alerts.save_after).await;
-                    alerts.save();
+                    // A stopping server writes the history itself (`shutdown`).
+                    if lock(&alerts.inner).closing {
+                        return;
+                    }
+                    let _ = alerts.save();
                 }
             }
         });
@@ -245,6 +255,9 @@ impl Alerts {
     /// One evaluation pass at the current time (the once-a-second tick).
     pub fn tick(&self) {
         let mut inner = lock(&self.inner);
+        if inner.closing {
+            return;
+        }
         self.run(&mut inner);
     }
 
@@ -315,14 +328,24 @@ impl Alerts {
         }
     }
 
-    /// Writes alerts.json (compact, through the tmp file).
-    pub fn save(&self) {
-        let mut inner = lock(&self.inner);
-        inner.save_pending = false;
-        let text = stringify(&json!({ "history": inner.state.history }));
+    /// Writes alerts.json (compact, through the tmp file): the history as it is now, written without holding the state
+    /// lock. A failed write leaves the last complete file.
+    pub fn save(&self) -> std::io::Result<()> {
+        let _writing = lock(&self.write);
+        let (text, rev) = {
+            let mut inner = lock(&self.inner);
+            inner.save_pending = false;
+            (stringify(&json!({ "history": inner.state.history })), inner.state.history_rev)
+        };
         match store::write_atomic(&self.file, text.as_bytes()) {
-            Ok(()) => inner.saved_rev = Some(inner.state.history_rev),
-            Err(e) => log::error!(target: "server", "alerts.json save failed: {e}"),
+            Ok(()) => {
+                lock(&self.inner).saved_rev = Some(rev);
+                Ok(())
+            }
+            Err(e) => {
+                log::error!(target: "server", "alerts.json save failed: {e}");
+                Err(e)
+            }
         }
     }
 
@@ -332,6 +355,9 @@ impl Alerts {
             return;
         }
         let mut inner = lock(&self.inner);
+        if inner.closing {
+            return;
+        }
         if let Some(sensors) = get(message, "sensors").and_then(Value::as_object) {
             for (key, reading) in sensors {
                 inner.readings.insert(key.clone(), reading.clone());
@@ -367,6 +393,9 @@ impl Alerts {
     /// The config was saved: re-read the rules, resubscribe if the keys changed, evaluate.
     pub fn config_changed(&self) {
         let mut inner = lock(&self.inner);
+        if inner.closing {
+            return;
+        }
         inner.config = (self.read_config)().unwrap_or(Value::Null);
         self.subscribe(&mut inner);
         if inner.state.live {
@@ -381,6 +410,9 @@ impl Alerts {
     pub fn act(&self, action: &Value) -> Result<Value, &'static str> {
         let mut guard = lock(&self.inner);
         let inner = &mut *guard;
+        if inner.closing {
+            return Err("the server is stopping");
+        }
         if get(action, "action").and_then(Value::as_str) == Some("mute") {
             let mut mute = json!({ "type": "mute" });
             if let Some(minutes) = get(action, "minutes") {
@@ -409,16 +441,41 @@ impl Alerts {
         Value::Array(lock(&self.inner).state.active_alerts())
     }
 
-    /// Closes the streams and writes a pending history.
-    pub fn stop(&self) {
-        let pending = {
+    /// Stops taking events and closes the streams; true when the history has changes alerts.json lacks.
+    fn close(&self) -> bool {
+        let (streams, dirty) = {
             let mut inner = lock(&self.inner);
-            inner.streams.clear();
-            inner.save_pending
+            inner.closing = true;
+            (std::mem::take(&mut inner.streams), inner.saved_rev != Some(inner.state.history_rev))
         };
-        if pending {
-            self.save();
+        drop(streams);
+        dirty
+    }
+
+    /// Closes the streams and writes a pending history, on this thread.
+    pub fn stop(&self) -> std::io::Result<()> {
+        if self.close() {
+            self.save()?;
         }
+        Ok(())
+    }
+
+    /// The server's stop: no more events, then the history alerts.json lacks written off the runtime's threads, for at
+    /// most `limit`. An error says the last changes are not on disk (the previous file is kept).
+    pub async fn shutdown(self: &Arc<Self>, limit: Duration) -> Result<(), String> {
+        if !self.close() {
+            return Ok(());
+        }
+        let alerts = Arc::clone(self);
+        let written = tokio::time::timeout(limit, tokio::task::spawn_blocking(move || alerts.save())).await;
+        let error = match written {
+            Ok(Ok(Ok(()))) => return Ok(()),
+            Ok(Ok(Err(e))) => format!("alerts.json was not written: {e}"),
+            Ok(Err(e)) => format!("alerts.json was not written: {e}"),
+            Err(_) => format!("alerts.json was not written within {} ms", limit.as_millis()),
+        };
+        log::error!(target: "server", "{error}; the alert history's last changes are lost");
+        Err(error)
     }
 }
 
@@ -659,6 +716,114 @@ mod tests {
         clock.store(1_003_000, Ordering::SeqCst);
         alerts.tick();
         assert_eq!(control.get()["alerts"].as_array().unwrap().len(), 1);
-        alerts.stop();
+        alerts.stop().unwrap();
+    }
+
+    fn rules_config() -> Value {
+        let rule = |id: &str, key: &str| {
+            json!({
+                "id": id, "name": id, "enabled": true, "severity": "critical", "cooldownSeconds": 0,
+                "source": { "kind": "sensor", "key": key, "op": ">", "value": 80, "forSeconds": 0 }, "outputs": {},
+            })
+        };
+        json!({
+            "activeProfile": "auto",
+            "profiles": [{ "id": "desk", "pages": [{ "id": "main", "name": "main", "placements": [] }] }],
+            "alerts": { "enabled": true, "rules": [rule("r1", "gpu.temp"), rule("r2", "cpu.temp")] },
+        })
+    }
+
+    /// An engine over `file` with the wall clock, no streams and `save_after` as its debounce.
+    fn engine(dir: &std::path::Path, save_after: Duration) -> Arc<Alerts> {
+        let config = rules_config();
+        let read = move || Some(config.clone());
+        let control = Control::new(dir.join("control.json"), now_ms(), read.clone());
+        Alerts::new(Options {
+            file: dir.join("alerts.json"),
+            control,
+            read_config: Box::new(read),
+            now: Box::new(|| now_ms() as f64),
+            zone: LocalZone::System,
+            connect: Arc::new(|_, _| StreamHandle::none()),
+            save_after,
+        })
+    }
+
+    /// F-013: once stopped, a late tick, stream message or action changes neither the history nor alerts.json.
+    #[test]
+    fn a_stopped_engine_takes_no_late_events() {
+        let dir = tempfile::tempdir().unwrap();
+        let alerts = engine(dir.path(), Duration::ZERO);
+        alerts.act(&json!({ "action": "test", "ruleId": "r1" })).unwrap();
+        alerts.stop().unwrap();
+        let (history, file) = (alerts.history(), std::fs::read(dir.path().join("alerts.json")).unwrap());
+        alerts.feed(&json!({ "sensors": { "cpu.temp": { "value": 95 } } }));
+        alerts.tick();
+        assert!(alerts.act(&json!({ "action": "test", "ruleId": "r2" })).is_err(), "an action after the stop was taken");
+        assert_eq!(alerts.history(), history);
+        assert_eq!(std::fs::read(dir.path().join("alerts.json")).unwrap(), file);
+    }
+
+    fn summary(history: &Value) -> Vec<(Value, Value, Value)> {
+        history.as_array().unwrap().iter().map(|h| (h["id"].clone(), h["ruleId"].clone(), h["dismissed"].clone())).collect()
+    }
+
+    /// F-013: with an hour's debounce, a fire and a dismissal right before the stop are written by the stop itself, and an
+    /// engine reopened on the file has them in the same order; a late tick after it changes nothing.
+    #[tokio::test]
+    async fn a_shutdown_writes_what_the_debounce_still_held() {
+        let dir = tempfile::tempdir().unwrap();
+        let (stop, shutdown) = watch::channel(false);
+        let alerts = engine(dir.path(), Duration::from_secs(3600));
+        alerts.start(&shutdown);
+        alerts.act(&json!({ "action": "test", "ruleId": "r1" })).unwrap();
+        let fired = alerts.act(&json!({ "action": "test", "ruleId": "r2" })).unwrap();
+        let id = fired["alerts"].as_array().unwrap().iter().find(|a| a["ruleId"] == "r2").unwrap()["id"].clone();
+        alerts.act(&json!({ "action": "dismiss", "id": id })).unwrap();
+        let before = alerts.history();
+        assert_eq!(summary(&before).len(), 2);
+        tokio::task::yield_now().await;
+        assert!(!dir.path().join("alerts.json").exists(), "the debounce should still hold the write");
+
+        stop.send(true).unwrap();
+        alerts.shutdown(Duration::from_secs(5)).await.unwrap();
+        let written = std::fs::read(dir.path().join("alerts.json")).unwrap();
+        alerts.tick();
+        alerts.feed(&json!({ "sensors": { "gpu.temp": { "value": 99 } } }));
+        assert_eq!(alerts.history(), before, "a late event changed the history");
+        assert_eq!(std::fs::read(dir.path().join("alerts.json")).unwrap(), written);
+
+        let reopened = engine(dir.path(), Duration::ZERO);
+        assert_eq!(summary(&reopened.history()), summary(&before));
+        assert_eq!(reopened.history()[0]["dismissed"], true);
+    }
+
+    /// F-013: a final write that fails is reported (bounded, not detached) and the last complete alerts.json stays.
+    #[tokio::test]
+    async fn a_failed_final_write_is_reported_and_keeps_the_last_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let alerts = engine(dir.path(), Duration::from_secs(3600));
+        alerts.act(&json!({ "action": "test", "ruleId": "r1" })).unwrap();
+        alerts.save().unwrap();
+        let first = std::fs::read(dir.path().join("alerts.json")).unwrap();
+        alerts.act(&json!({ "action": "test", "ruleId": "r2" })).unwrap();
+        // A folder where the tmp file goes: the write fails.
+        std::fs::create_dir(dir.path().join("alerts.json.tmp")).unwrap();
+        let started = std::time::Instant::now();
+        let error = alerts.shutdown(Duration::from_secs(2)).await.unwrap_err();
+        assert!(started.elapsed() < Duration::from_secs(3));
+        assert!(error.contains("alerts.json was not written"), "{error}");
+        assert_eq!(std::fs::read(dir.path().join("alerts.json")).unwrap(), first);
+    }
+
+    /// The state lock is free while alerts.json is written: a read during a slow write does not wait for it.
+    #[test]
+    fn a_write_holds_no_state_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let alerts = engine(dir.path(), Duration::ZERO);
+        let writing = lock(&alerts.write);
+        assert_eq!(alerts.history(), json!([]));
+        alerts.act(&json!({ "action": "test", "ruleId": "r1" })).unwrap();
+        drop(writing);
     }
 }
