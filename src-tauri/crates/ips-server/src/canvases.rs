@@ -178,17 +178,23 @@ impl CanvasStore {
     /// Finish enumerating every root before deleting anything, even on a partial directory read.
     fn retained_ids(&self, live: &str) -> Option<std::collections::HashSet<String>> {
         let mut ids: std::collections::HashSet<_> = referenced_canvas_ids(live)?.into_iter().collect();
+        let mut found = Vec::new();
         for entry in std::fs::read_dir(self.dir.parent()?).ok()? {
             let entry = entry.ok()?;
             let name = entry.file_name();
-            let Some(version) = name.to_str()?.strip_prefix("config.backup-before-v").and_then(|v| v.strip_suffix(".json")) else {
+            // A name that is not Unicode is never a backup's.
+            let Some(version) = name.to_str().and_then(|n| n.strip_prefix("config.backup-before-v")).and_then(|v| v.strip_suffix(".json"))
+            else {
                 continue;
             };
             if !version.is_empty() && version.bytes().all(|b| b.is_ascii_digit()) {
                 let text = crate::store::read_text(&entry.path()).ok()?;
-                ids.extend(referenced_canvas_ids(&text)?);
+                // Every `canvasRef` anywhere in a backup that parses counts, whatever its shape (a damaged or half-migrated
+                // one included: a deleted canvas cannot come back); one that does not parse defers.
+                walk(&json::parse(&text)?, &mut found);
             }
         }
+        ids.extend(found);
         Some(ids)
     }
 
@@ -345,6 +351,47 @@ mod tests {
         std::fs::write(dir.path().join("config.backup-before-v21.json"), "{broken").unwrap();
         assert!(store.sweep(&config_of(&[]), now_ms() as f64 + 2.0 * HOUR, SWEEP_GRACE_MS).is_empty());
         assert!(store.has(&id));
+    }
+
+    #[test]
+    fn a_backup_that_names_no_canvas_is_an_empty_root_not_a_reason_to_defer() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("canvases");
+        let store = CanvasStore::new(&path);
+        let [kept, orphan] = ["kept", "orphan"].map(|n| store.put(&canvas(n)).unwrap().unwrap());
+        std::fs::write(dir.path().join("config.backup-before-v12.json"), r#"{"version":11}"#).unwrap();
+        std::fs::write(dir.path().join("config.backup-before-v21.json"), config_of(&[&kept])).unwrap();
+        let later = now_ms() as f64 + 2.0 * HOUR;
+        assert_eq!(store.sweep(&config_of(&[]), later, SWEEP_GRACE_MS), vec![orphan]);
+        assert!(store.has(&kept));
+    }
+
+    #[test]
+    fn a_backup_with_no_profiles_array_still_keeps_every_canvas_it_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = CanvasStore::new(&dir.path().join("canvases"));
+        let [kept, nested, orphan] = ["kept", "nested", "orphan"].map(|n| store.put(&canvas(n)).unwrap().unwrap());
+        // a damaged or half-migrated backup: its screens are not an array, or sit under another key
+        let damaged = format!(r#"{{"profiles":{{"desk":{{"canvasRef":"{kept}"}}}},"old":[{{"pages":[{{"canvasRef":"{nested}"}}]}}]}}"#);
+        std::fs::write(dir.path().join("config.backup-before-v12.json"), damaged).unwrap();
+        let later = now_ms() as f64 + 2.0 * HOUR;
+        assert_eq!(store.sweep(&config_of(&[]), later, SWEEP_GRACE_MS), vec![orphan]);
+        assert!(store.has(&kept) && store.has(&nested));
+    }
+
+    #[test]
+    fn a_file_name_that_is_not_unicode_is_skipped_not_a_reason_to_defer() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = CanvasStore::new(&dir.path().join("canvases"));
+        let orphan = store.put(&canvas("orphan")).unwrap().unwrap();
+        #[cfg(windows)]
+        let name: std::ffi::OsString = std::os::windows::ffi::OsStringExt::from_wide(&[0xD800, 'x' as u16]);
+        #[cfg(unix)]
+        let name: std::ffi::OsString = std::os::unix::ffi::OsStringExt::from_vec(vec![0xff, b'x']);
+        std::fs::write(dir.path().join(&name), "x").unwrap();
+        assert!(dir.path().join(&name).to_str().is_none());
+        let later = now_ms() as f64 + 2.0 * HOUR;
+        assert_eq!(store.sweep(&config_of(&[]), later, SWEEP_GRACE_MS), vec![orphan]);
     }
 
     #[test]
