@@ -39,8 +39,8 @@ jobs:
             echo "::error::CHANGELOG.md has no section for $version"
             exit 1
           fi
-      # A release comes from a commit CI vouches for: a green ci-ok on it or on the pull request that merged it, or the
-      # last green nightly's commit (tools/ci/release-gate.mjs).
+      # A release comes from a commit CI vouches for: the merged pull request's newest pull-request ci-ok, or a complete
+      # nightly on exactly this commit; a push-to-main warm run or a nightly for named specs never counts (tools/ci/evidence.mjs).
       - name: Check CI passed for this commit
         env:
           GH_TOKEN: ${{ github.token }}

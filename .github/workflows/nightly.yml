@@ -25,8 +25,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # A scheduled night with main where the last green nightly left it has nothing new to check, so the other jobs skip
-  # (the skipped run stays green on that commit, which release-gate.mjs accepts). A manual run always runs.
+  # A scheduled night with main where the last COMPLETE night left it has nothing new to check, so the other jobs skip.
+  # "Complete" is tools/ci/evidence.mjs: every required job green on that exact commit. A run for named specs, a night that
+  # skipped, and any run whose jobs cannot be read are not evidence, and a newer one of those never hides the last complete
+  # night, so uncertain means the night runs. A manual run always runs.
   changes:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
@@ -38,6 +40,9 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: tools/ci
       - id: last
         env:
           EVENT: ${{ github.event_name }}
@@ -48,14 +53,10 @@ jobs:
             echo "run=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # An API error is tried again; if it persists, run the night (an empty $last never matches the commit).
-          retry() { for delay in 2 5; do "$@" && return 0; sleep "$delay"; done; "$@"; }
-          last=$(retry gh run list --workflow nightly.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // empty') || {
-            echo "::warning::could not read the last green nightly: running"
-            last=
-          }
-          if [ "$EVENT" = "schedule" ] && [ "$last" = "$GITHUB_SHA" ]; then
-            echo "main is still ${GITHUB_SHA::7}, where the last green nightly ran: nothing to do." >> "$GITHUB_STEP_SUMMARY"
+          # Only a scheduled night may skip, and only when the newest complete night ran this very commit. Anything else, an
+          # API error included (evidence.mjs retries, then says "not covered"), runs the night.
+          if [ "$EVENT" = "schedule" ] && node tools/ci/evidence.mjs nightly-covers --sha "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY"; then
+            echo "main is still ${GITHUB_SHA::7}, where the last complete night ran: nothing to do." >> "$GITHUB_STEP_SUMMARY"
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
