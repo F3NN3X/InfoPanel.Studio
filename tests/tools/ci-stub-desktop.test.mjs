@@ -2,7 +2,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { stubDesktop } from "../../tools/ci-stub-desktop.mjs";
+import { resolveTarget, stubDesktop } from "../../tools/ci-stub-desktop.mjs";
+import { runLane } from "../../tools/verify/lane.mjs";
+import { EXIT, exitCodeFor } from "../../tools/verify/plan.mjs";
 
 // Always a scratch copy: the stub must never touch this checkout's src-tauri/resources or target/.
 describe("the CI desktop stub", () => {
@@ -59,5 +61,164 @@ describe("the CI desktop stub", () => {
     fs.writeFileSync(path.join(resources(), "ips-agent.exe"), "real");
     expect(stubDesktop(root)).toEqual([]);
     expect(fs.readFileSync(path.join(resources(), "ips-agent.exe"), "utf8")).toBe("real");
+  });
+});
+
+// F-011: a desktop-only selection stubs before anything built the agent, in a cargo target that may be cold (the verify
+// lane's own). The stub builds only the locked agent when no usable resource or binary exists, in the target it resolved.
+describe("the desktop stub's agent prerequisite", () => {
+  let root;
+  const agentPath = () => path.join(root, "src-tauri", "resources", "ips-agent.exe");
+  const builtPath = (target) => path.join(target, "debug", "ips-agent.exe");
+  const coldTarget = () => path.join(root, "lane-target");
+  /** A fake `cargo build -p ips-agent`: records the call and writes the binary into the target it was given. */
+  const fakeBuild = (bytes = "MZ-built", status = 0) => {
+    const calls = [];
+    const build = (call) => {
+      calls.push(call);
+      if (bytes !== null) {
+        fs.mkdirSync(path.join(call.target, "debug"), { recursive: true });
+        fs.writeFileSync(builtPath(call.target), bytes);
+      }
+      return { status };
+    };
+    return { build, calls };
+  };
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "stub-desktop-f011-"));
+  });
+  afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  it("builds only the locked agent in the target it was given when neither a resource nor a binary exists", () => {
+    const target = coldTarget();
+    const { build, calls } = fakeBuild();
+    expect(stubDesktop(root, target, { build })).toEqual([path.join("src-tauri", "resources", "ips-agent.exe")]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ args: ["build", "-p", "ips-agent", "--locked"], cwd: path.join(root, "src-tauri"), target });
+    expect(fs.readFileSync(agentPath(), "utf8")).toBe("MZ-built");
+    expect(fs.existsSync(path.join(root, "src-tauri", "target"))).toBe(false);
+  });
+
+  it("builds nothing when a real resource is already there, and leaves its bytes and time alone", () => {
+    fs.mkdirSync(path.dirname(agentPath()), { recursive: true });
+    fs.writeFileSync(agentPath(), "real-release-agent");
+    const before = fs.statSync(agentPath());
+    const { build, calls } = fakeBuild();
+    expect(stubDesktop(root, coldTarget(), { build })).toEqual([]);
+    expect(calls).toHaveLength(0);
+    expect(fs.readFileSync(agentPath(), "utf8")).toBe("real-release-agent");
+    expect(fs.statSync(agentPath()).mtimeMs).toBe(before.mtimeMs);
+    expect(fs.existsSync(path.join(coldTarget(), "debug"))).toBe(false);
+  });
+
+  it("copies a warm binary without building", () => {
+    const target = coldTarget();
+    fs.mkdirSync(path.join(target, "debug"), { recursive: true });
+    fs.writeFileSync(builtPath(target), "MZ-warm");
+    const { build, calls } = fakeBuild();
+    stubDesktop(root, target, { build });
+    expect(calls).toHaveLength(0);
+    expect(fs.readFileSync(agentPath(), "utf8")).toBe("MZ-warm");
+  });
+
+  it("treats a zero-byte resource as missing and replaces only that", () => {
+    fs.mkdirSync(path.dirname(agentPath()), { recursive: true });
+    fs.writeFileSync(agentPath(), "");
+    const { build } = fakeBuild("MZ-fresh");
+    expect(stubDesktop(root, coldTarget(), { build })).toEqual([path.join("src-tauri", "resources", "ips-agent.exe")]);
+    expect(fs.readFileSync(agentPath(), "utf8")).toBe("MZ-fresh");
+  });
+
+  it("keeps the refusal when the build leaves a missing or empty binary, and creates nothing", () => {
+    for (const bytes of [null, ""]) {
+      const { build, calls } = fakeBuild(bytes);
+      expect(() => stubDesktop(root, coldTarget(), { build })).toThrow(/cargo build -p ips-agent/);
+      expect(calls).toHaveLength(1);
+      expect(fs.existsSync(agentPath())).toBe(false);
+    }
+  });
+
+  it("fails with the build's own status when the build fails, and creates nothing", () => {
+    const { build } = fakeBuild(null, 101);
+    expect(() => stubDesktop(root, coldTarget(), { build })).toThrow(/ips-agent.*failed.*101/);
+    expect(fs.existsSync(agentPath())).toBe(false);
+  });
+
+  it("without a build it still refuses a missing or empty binary (the library default)", () => {
+    expect(() => stubDesktop(root, coldTarget())).toThrow(/cargo build -p ips-agent/);
+  });
+
+  it("negative control: a stub that never builds fails the cold case the real one passes", () => {
+    const never = (rootDir, target) => stubDesktop(rootDir, target);
+    expect(() => never(root, coldTarget())).toThrow();
+    expect(() => stubDesktop(root, coldTarget(), { build: fakeBuild().build })).not.toThrow();
+  });
+});
+
+describe("the cargo target the stub resolves", () => {
+  const root = path.join(path.sep, "repo");
+  const none = () => null;
+
+  it("is the environment's CARGO_TARGET_DIR, absolute as given and relative to src-tauri where cargo runs", () => {
+    const abs = path.join(path.sep, "elsewhere", "verify-lane");
+    expect(resolveTarget({ root, env: { CARGO_TARGET_DIR: abs }, metadata: none })).toBe(path.resolve(abs));
+    expect(resolveTarget({ root, env: { CARGO_TARGET_DIR: "../scratch" }, metadata: none })).toBe(path.resolve(root, "src-tauri", "../scratch"));
+  });
+
+  it("falls back to what cargo says (build.target-dir, CARGO_BUILD_TARGET_DIR), then to src-tauri/target", () => {
+    const configured = path.join(path.sep, "cfg", "target");
+    expect(resolveTarget({ root, env: {}, metadata: () => configured })).toBe(path.resolve(configured));
+    expect(resolveTarget({ root, env: {}, metadata: none })).toBe(path.join(root, "src-tauri", "target"));
+  });
+
+  it("does not ask cargo when the environment already names the target", () => {
+    let asked = 0;
+    resolveTarget({ root, env: { CARGO_TARGET_DIR: "t" }, metadata: () => ++asked });
+    expect(asked).toBe(0);
+  });
+});
+
+describe("the stub inside the verify lane", () => {
+  let root;
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "stub-desktop-lane-"));
+  });
+  afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const laneSpec = (steps) => ({ steps, log: path.join(root, "lane.log"), out: path.join(root, "lane.json"), keepGoing: true });
+  const target = () => path.join(root, "verify-lane");
+
+  it("builds the agent before the stub and the stub before the app, in the lane's own target (desktop-only plan)", () => {
+    const order = [];
+    const spawn = (cmd) => {
+      order.push(cmd);
+      if (cmd === "stub-desktop") {
+        const { build } = { build: (call) => (order.push("cargo build -p ips-agent"), fs.mkdirSync(path.join(call.target, "debug"), { recursive: true }), fs.writeFileSync(path.join(call.target, "debug", "ips-agent.exe"), "MZ"), { status: 0 }) };
+        stubDesktop(root, target(), { build });
+      }
+      return { status: 0 };
+    };
+    const results = runLane(laneSpec([{ id: "stub-desktop", cmd: "stub-desktop", cwd: root }, { id: "cargo-app", cmd: "cargo-app", cwd: root, needs: ["stub-desktop"] }]), spawn);
+    expect(order).toEqual(["stub-desktop", "cargo build -p ips-agent", "cargo-app"]);
+    expect(results.map((r) => r.status)).toEqual(["passed", "passed"]);
+    expect(fs.existsSync(path.join(target(), "debug", "ips-agent.exe"))).toBe(true);
+  });
+
+  it("does not run the app when the agent build fails, even when keeping going, and the run still fails", () => {
+    const ran = [];
+    const spawn = (cmd) => {
+      ran.push(cmd);
+      if (cmd !== "stub-desktop") return { status: 0 };
+      try {
+        stubDesktop(root, target(), { build: () => ({ status: 101 }) });
+        return { status: 0 };
+      } catch {
+        return { status: 1 };
+      }
+    };
+    const results = runLane(laneSpec([{ id: "stub-desktop", cmd: "stub-desktop", cwd: root }, { id: "cargo-app", cmd: "cargo-app", cwd: root, needs: ["stub-desktop"] }]), spawn);
+    expect(ran).toEqual(["stub-desktop"]);
+    expect(results.map((r) => `${r.id}:${r.status}`)).toEqual(["stub-desktop:failed", "cargo-app:skipped"]);
+    expect(exitCodeFor(results)).toBe(EXIT.failed);
   });
 });
