@@ -11,7 +11,7 @@ import { WIDGET_FILES } from "@/qa/data/files.generated";
 import { notesStore } from "@/qa/data/notes-store";
 import { namedUserModules, useUserWidgets } from "@/qa/data/packages";
 import { sensorsOf } from "@/qa/data/sensors";
-import { CHECK_ALL_AT_ONCE, cellPx, DEFAULT_PANEL, formatPanel, freeNoteKey, lookFindings, noteAt, noteStatus, noteText, parseQaUrl, plainFinding, planFree, readLooks, planScreen, planSizesBy, planSurfaces, SCREEN_LAYOUTS, SURFACES_ID, summarize, type Finding, type Frame, type LookKind, type Mounted, type Plan, type QaUrl, withAccepted, writtenNote, acceptEdit, reopenEdit } from "@/qa/engine";
+import { CHECK_ALL_AT_ONCE, cellPx, DEFAULT_PANEL, formatPanel, freeNoteKey, lookFindings, motionQuiet, noteAt, noteStatus, noteText, parseQaUrl, plainFinding, planFree, readLooks, planScreen, planSizesBy, planSurfaces, SCREEN_LAYOUTS, SURFACES_ID, summarize, type Finding, type Frame, type LookKind, type Mounted, type Plan, type QaUrl, withAccepted, writtenNote, acceptEdit, reopenEdit } from "@/qa/engine";
 import { noteExtras } from "@/qa/engine/notes-file";
 import { NOTES_SCREEN_CARD } from "./notes-view";
 import { adoptionOptions } from "@/qa/look/adoption";
@@ -525,8 +525,9 @@ export function useQaPage() {
   /** The looks reads of the frames drawn now, for `__qa2.findings({ looks })` and `qa_findings` alike. */
   const looksNow = () => now.current.frames.flatMap((f) => lookFindings(f, readLooksOf(f)));
   /**
-   * Waits for the Panel and the Look, then for every frame drawn to be checked, `ms` in all: whether they were. A change not drawn yet (its
-   * URL set, the render that draws it to come) is not read as done on the frames before it.
+   * Waits for the Panel and the Look, then for every frame drawn to be checked and still, `ms` in all: whether they were. A change not drawn
+   * yet (its URL set, the render that draws it to come) is not read as done on the frames before it. A frame drawn again over a check
+   * already cached (a widget the stage showed before) is checked at once, while its arrival still runs: what reads it next waits for that.
    */
   const visibleChecked = async (ms: number): Promise<boolean> => {
     const until = performance.now() + ms;
@@ -535,10 +536,11 @@ export function useQaPage() {
     } catch {
       return false;
     }
-    return waitFor(() => {
+    const checked = await waitFor(() => {
       const n = now.current;
       return n.url === urlNow.current && !!n.plan && n.frames.filter(isDrawn).every((f) => n.checks.store.get().has(storeKey(f)));
     }, Math.max(0, until - performance.now()));
+    return checked && motionQuiet(() => document.querySelector<HTMLElement>("[data-qa2-canvas]"), { ms: Math.max(0, until - performance.now()) });
   };
   /** Check all as it is now: running or not, how far, and the counts of everything the page holds. */
   const checkAllNow = (): CheckAllState => {

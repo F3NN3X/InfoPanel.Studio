@@ -27,7 +27,11 @@ export function lazyWidget<C extends ComponentType<any>>(load: () => Promise<{ d
     const [, setReady] = useState(Loaded !== undefined);
     const [failed, setFailed] = useState<{ error: unknown }>();
     useEffect(() => {
-      if (Loaded) return;
+      // The chunk may have landed between this draw and its effect (another zone loaded it): draw it now, not at the next render.
+      if (Loaded) {
+        setReady(true);
+        return;
+      }
       let live = true;
       preload().then(
         () => live && setReady(true),

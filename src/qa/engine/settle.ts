@@ -78,6 +78,15 @@ export function fontsReady(ms = FONTS_MS): Promise<boolean> {
  */
 export const MOTION_RUNNING = "[data-mo-boot], [data-mo-boot-line], [data-mo-glitch], [data-mo-on], [data-mo-mark], [data-mo-flicker], [data-mo-sweep], [data-mo-torn], [data-mo-row-in], [data-mo-row-move], [data-mo-row-hi]";
 
+/** A card's arrival (index.css `data-mo-arrive`): the attribute stays on the card's body, so whether it runs is read off its animations. */
+const ARRIVALS = new Set(["app-mo-fade", "app-mo-clip", "app-mo-line"]);
+
+/** Whether a pack's motion runs in `box`: one of `MOTION_RUNNING`, or a card arriving (drawn again, as a stage that shows a widget again draws it). */
+export function moving(box: HTMLElement): boolean {
+  if (box.querySelector(MOTION_RUNNING)) return true;
+  return [...box.querySelectorAll("[data-mo-arrive]")].some((el) => el.getAnimations?.({ subtree: true }).some((a) => ARRIVALS.has((a as CSSAnimation).animationName) && (a.effect as KeyframeEffect | null)?.target === el));
+}
+
 /** How long a settled frame waits for a pack's motion in it to stop before it is read anyway (and told: `unsettledFindings`). */
 export const MOTION_MS = 10_000;
 
@@ -87,11 +96,15 @@ export const MOTION_MS = 10_000;
  * would never reach.
  */
 export async function motionQuiet(box: () => HTMLElement | null, { ms = MOTION_MS, stop = () => false }: { ms?: number; stop?: () => boolean } = {}): Promise<boolean> {
+  const quiet = () => {
+    const el = box();
+    return stop() || !el || !moving(el);
+  };
   for (let polls = Math.ceil(ms / 50); polls > 0; polls--) {
-    if (stop() || !box()?.querySelector(MOTION_RUNNING)) return true;
+    if (quiet()) return true;
     await new Promise((r) => setTimeout(r, 50));
   }
-  return stop() || !box()?.querySelector(MOTION_RUNNING);
+  return quiet();
 }
 
 /** How many 250 ms samples `pageSettled` takes at most: 30 s. */
