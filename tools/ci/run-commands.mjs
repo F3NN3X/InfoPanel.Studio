@@ -2,8 +2,8 @@
 // CI: runs the browser commands an e2e job was given (a JSON array in $COMMANDS), each one even when an
 // earlier one failed, and exits 1 if any did. Without $COMMANDS (the release): the whole e2e and one-editor suites.
 // $SHARD ("i/n", a matrix job's part): the e2e specs split n ways, this job's i-th: a duration-weighted partition
-// (tools/ci/e2e-shards.mjs, tools/ci/e2e-weights.json) passed as `--test-list`, or Playwright's own `--shard` when that cannot be
-// computed or the command names specs of its own. The other commands (one-editor, overflow) run in the part the partition gave them.
+// (tools/ci/e2e-shards.mjs, tools/ci/e2e-weights.json) passed as `--test-list` (Playwright's own `--shard` only for a command that names specs of its own; a partition that cannot be
+// computed fails the job, since one job on `--shard` beside the others on the partition would duplicate and drop tests). The other commands (one-editor, overflow) run in the part the partition gave them.
 // Node built-ins only.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -43,18 +43,27 @@ export function shardCommands(commands, shard, partition = null) {
   });
 }
 
+/**
+ * The partition for part `shard`, or null when the job has no partition to compute (no shard, no whole-suite e2e command). Throws
+ * when it cannot be computed: the jobs of a matrix must all use the same partition, and one job on Playwright's --shard beside
+ * the others on `--test-list` would duplicate some tests and drop others, so a failure fails the job.
+ */
+export function partitionFor(commands, shard, plan = planShard) {
+  if (!shard || !commands.some((command) => WHOLE_E2E.test(command))) return null;
+  return plan({ shard, extraCommands: extraCommandsOf(commands), out: ".cache/e2e-shard.txt" });
+}
+
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
   const failed = [];
   const commands = parseCommands(process.env.COMMANDS);
   let partition = null;
-  if (process.env.SHARD && commands.some((command) => WHOLE_E2E.test(command))) {
-    try {
-      partition = planShard({ shard: process.env.SHARD, extraCommands: extraCommandsOf(commands), out: ".cache/e2e-shard.txt" });
-      console.log(`e2e partition: ${partition.tests} test(s) in this part, modelled loads ${partition.shards.map((s) => s.load.toFixed(0)).join(" / ")}`);
-    } catch (error) {
-      console.log(`e2e partition unavailable (${error.message.split("\n")[0]}): Playwright's --shard`);
-    }
+  try {
+    partition = partitionFor(commands, process.env.SHARD);
+  } catch (error) {
+    console.error(`e2e partition cannot be computed, and the other parts would not match a fallback: failing this job\n${error.message}`);
+    process.exit(1);
   }
+  if (partition) console.log(`e2e partition: ${partition.tests} test(s) in this part, modelled loads ${partition.shards.map((s) => s.load.toFixed(0)).join(" / ")}`);
   for (const command of shardCommands(commands, process.env.SHARD, partition)) {
     console.log(`\n== ${command.length > 160 ? `${command.slice(0, 159)}…` : command}`);
     if (spawnSync(command, { shell: true, stdio: "inherit" }).status !== 0) failed.push(command);

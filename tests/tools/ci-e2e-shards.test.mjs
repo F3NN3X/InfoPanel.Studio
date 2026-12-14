@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { extraCommandsOf, shardCommands } from "../../tools/ci/run-commands.mjs";
+import { extraCommandsOf, partitionFor, shardCommands } from "../../tools/ci/run-commands.mjs";
 import { casesOf, compareUnion, partition, planShard, resolveWeights, selectedBy, testListText, weightsFromReport } from "../../tools/ci/e2e-shards.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
@@ -151,5 +151,25 @@ describe("a shard job's commands", () => {
 
   it("planShard throws when discovery fails, so the caller can fall back to --shard", () => {
     expect(() => planShard({ shard: "1/3", extraCommands: [], discover: () => { throw new Error("playwright --list failed"); }, weights, out: "x" })).toThrow(/list failed/);
+  });
+});
+
+describe("a shard job that cannot compute the partition", () => {
+  const plan = ["npm run test:e2e", "npm run test:one-editor"];
+  it("fails instead of falling back to --shard, which would break the union across jobs", () => {
+    const broken = () => {
+      throw new Error("playwright --list failed (exit 1)");
+    };
+    expect(() => partitionFor(plan, "2/3", broken)).toThrow(/list failed/);
+  });
+  it("asks for no partition without a shard or without a whole-suite e2e command", () => {
+    const never = () => {
+      throw new Error("not called");
+    };
+    expect(partitionFor(plan, "", never)).toBeNull();
+    expect(partitionFor(["npx playwright test --project=e2e tests/e2e/a.spec.ts", "npm run test:one-editor"], "2/3", never)).toBeNull();
+  });
+  it("hands back what the planner computed", () => {
+    expect(partitionFor(plan, "1/3", (args) => ({ planned: args }))).toMatchObject({ planned: { shard: "1/3", extraCommands: ["npm run test:one-editor"] } });
   });
 });
