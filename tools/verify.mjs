@@ -9,9 +9,12 @@
 //   verify --plan           print the plan and run nothing
 //   verify --feature a,b    those features' checks, whatever changed
 //   verify --where <path>   the feature(s) a file belongs to and their test globs
-//   verify --check-fresh    does .cache/verify/last.json still describe this tree? (exit 0 fresh-pass, 1 fresh-fail, 4 stale)
-//   --base <ref>  --json  --allow-incomplete  --keep-going
-// Exit: 0 passed, 1 a check failed, 2 usage error or unmapped file, 3 a needed check couldn't run here, 4 stale.
+//   verify --check-fresh    does .cache/verify/last.json still describe this tree? (exit 0 fresh-pass, 1 fresh-fail, 4 stale; a
+//                           record that is not a valid, complete account of its run, or predates schema 2, is stale, never fresh-pass)
+//   --base <ref>  --json  --allow-incomplete (turns exit 3 into 0, never an incomplete result)  --keep-going
+// Statuses: passed, failed, skipped (planned, or stopped after a failure), not-run (platform), incomplete (a check with a
+// command and no single valid result, e.g. the cargo lane crashed: exit 1, never moves okHead, never fresh-pass).
+// Exit: 0 passed, 1 a check failed or is incomplete, 2 usage error or unmapped file, 3 a needed check couldn't run here, 4 stale.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";

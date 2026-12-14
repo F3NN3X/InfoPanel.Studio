@@ -68,7 +68,9 @@ export const BRANCH_BASES = ["origin/main", "main"];
  * origin/main) for `--full`, in CI, without such a record, or after a rebase.
  */
 export function incrementalBase(record, { full, ci, isAncestor }) {
-  const ok = record?.okHead;
+  // A record from before the result contract is not trusted for its okHead either: the run that earned it may have read
+  // missing lane results as skipped. It falls back to the merge base, as with no record.
+  const ok = record?.schema === RECORD_SCHEMA ? record.okHead : null;
   return !full && !ci && ok && isAncestor(ok) ? ok : null;
 }
 

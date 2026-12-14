@@ -110,6 +110,18 @@ describe("settling the cargo lane's results", () => {
     expect(statuses(settle({ raw: bare }))).toEqual(["cargo-server:passed", "cargo-app:incomplete"]);
   });
 
+  it("accepts a planned `needs` skip under --keep-going (a failed stub-desktop skips cargo-app), and nothing else it skips", () => {
+    const needs = envelope([{ id: "cargo-server", status: "failed", ms: 1 }, { id: "cargo-app", status: "skipped", ms: 0, reason: "needs cargo-server" }]);
+    const settled = settle({ raw: needs, keepGoing: true });
+    expect(statuses(settled)).toEqual(["cargo-server:failed", "cargo-app:skipped"]);
+    expect(settled.problems).toEqual([]);
+    // the same skip with no failure before it, or with a reason that is not a need, is not accepted
+    const noFailure = envelope([ok("cargo-server"), { id: "cargo-app", status: "skipped", ms: 0, reason: "needs cargo-server" }]);
+    expect(statuses(settle({ raw: noFailure, keepGoing: true }))).toEqual(["cargo-server:passed", "cargo-app:incomplete"]);
+    const notANeed = envelope([{ id: "cargo-server", status: "failed", ms: 1 }, { id: "cargo-app", status: "skipped", ms: 0, reason: "tired" }]);
+    expect(statuses(settle({ raw: notANeed, keepGoing: true }))).toEqual(["cargo-server:failed", "cargo-app:incomplete"]);
+  });
+
   it("negative control: the old reading turned the same broken outputs into a passing run", () => {
     for (const raw of ["", null, envelope(expected.map(ok)).slice(0, 40), bareArray([ok("cargo-server")])]) {
       expect(exitCodeFor(legacySettle(raw))).toBe(EXIT.ok);
