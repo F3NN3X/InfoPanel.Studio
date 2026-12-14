@@ -13,7 +13,7 @@
 // Exit 0 pass, 1 fail. Node built-ins only.
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { decideRelease, readJobs } from "./evidence.mjs";
+import { decideRelease, findNightlyEvidence, readJobs } from "./evidence.mjs";
 import { gh, retried } from "./gh.mjs";
 
 export { decideRelease, retried };
@@ -34,13 +34,18 @@ function gather({ repo, sha }) {
     head_ref: p.head.ref,
     headRuns: withJobs(gh(`repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${p.head.sha}&event=pull_request&per_page=30`).workflow_runs),
   }));
-  // Every nightly run on this exact commit, not just the newest success of the workflow.
-  const nightlyRuns = withJobs(gh(`repos/${repo}/actions/workflows/nightly.yml/runs?head_sha=${sha}&per_page=30`).workflow_runs);
+  // The complete night among every nightly run of this exact commit: idle carry nights pile up on top of it, so page and read jobs
+  // newest first until one qualifies (bounded; a refusal says when the bound was hit).
+  const found = findNightlyEvidence({
+    sha,
+    listPage: (page) => gh(`repos/${repo}/actions/workflows/nightly.yml/runs?head_sha=${sha}&per_page=100&page=${page}`).workflow_runs,
+    jobsFor: (run) => gh(`repos/${repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`).jobs,
+  });
   // A tag can point at any commit: only one main holds may be released. The branch is resolved to its commit first, so
   // a tag (or any other ref) named "main" can't stand in for it in the compare.
   const mainSha = gh(`repos/${repo}/git/ref/heads/main`).object.sha;
   const onMain = reachableFromMain(gh(`repos/${repo}/compare/${sha}...${mainSha}`).status);
-  return { onMain, pulls, nightlyRuns };
+  return { onMain, pulls, nightlyRuns: found.entry ? [found.entry] : [], nightlyNote: found.note };
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {

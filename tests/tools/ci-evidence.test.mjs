@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
-import { classifyCiRun, classifyNightlyRun, decideRelease, E2E_JOBS, nightlyCovers, NIGHTLY_REQUIRED } from "../../tools/ci/evidence.mjs";
+import { classifyCiRun, classifyNightlyRun, decideRelease, E2E_JOBS, findNightlyEvidence, nightlyCovers, NIGHTLY_REQUIRED } from "../../tools/ci/evidence.mjs";
 
 // F-009: what a CI or nightly run was decides whether it is evidence. A named-spec dispatch, a cache-warming push and a
 // skip-only night never qualify, a newer non-qualifying run never hides an older qualifying one, and anything unreadable
@@ -206,5 +206,104 @@ describe("the release decision", () => {
     expect(oldGate({ commitChecks: [], nightlyShas: [S] })).toBe(true);
     const warmJobs = [job("plan"), job("server"), job("rust"), job("ci-ok"), ...["lint", "typecheck-build", "unit", "audit"].map((n) => job(n, "skipped"))];
     expect(ok({ pulls: [pull({ merge_commit_sha: S, headRuns: [{ run: run({ event: "push" }), jobs: warmJobs }] })] }).ok).toBe(false);
+  });
+});
+
+// Fix round 1 (review D1, R2, R3).
+describe("finding a commit's complete night among its runs (D1)", () => {
+  /** Newest first, as the API lists them: `idle` carry nights, then the one complete night. */
+  const history = (idle, { sha = S } = {}) => [
+    ...Array.from({ length: idle }, (_, i) => ({ run: run({ id: 1000 - i, head_sha: sha }), jobs: skippedExcept("changes", "audit") })),
+    { run: run({ id: 1, head_sha: sha }), jobs: fullNight() },
+  ];
+  const pagesOf = (entries, perPage = 30) => (page) => entries.slice((page - 1) * perPage, page * perPage).map((e) => e.run);
+  const jobsFrom = (entries) => (r) => entries.find((e) => e.run.id === r.id).jobs;
+  const find = (entries, over = {}) => findNightlyEvidence({ sha: S, perPage: 30, listPage: pagesOf(entries), jobsFor: jobsFrom(entries), ...over });
+
+  it("finds the complete night behind more than ten idle carry nights, where cutting the list at ten lost it", () => {
+    const entries = history(14);
+    const found = find(entries);
+    expect(found.entry.run.id).toBe(1);
+    expect(decideRelease({ sha: S, onMain: true, nightlyRuns: [found.entry] })).toMatchObject({ ok: true, evidence: "nightly" });
+    const cutAtTen = entries.slice(0, 10); // what gather did: slice(0, RUNS)
+    expect(decideRelease({ sha: S, onMain: true, nightlyRuns: cutAtTen }).ok).toBe(false);
+  });
+
+  it("reads the next page when the first is all carry nights", () => {
+    const entries = history(45);
+    const pages = [];
+    const found = find(entries, { listPage: (page) => (pages.push(page), pagesOf(entries)(page)) });
+    expect(found.entry.run.id).toBe(1);
+    expect(pages).toEqual([1, 2]);
+  });
+
+  it("stops when the listing ends and says nothing about a limit: the commit simply has no complete night", () => {
+    const entries = history(3).slice(0, 3);
+    expect(find(entries)).toEqual({ entry: null, note: null });
+    expect(find([])).toEqual({ entry: null, note: null });
+  });
+
+  it("refuses with a clear reason when the page bound is hit, and the release decision carries it", () => {
+    const entries = history(200);
+    const found = find(entries, { maxPages: 3, maxJobFetches: 1000 });
+    expect(found.entry).toBeNull();
+    expect(found.note).toMatch(/search limit.*3 pages/);
+    const verdict = decideRelease({ sha: S, onMain: true, nightlyRuns: [], nightlyNote: found.note });
+    expect(verdict.ok).toBe(false);
+    expect(verdict.reason).toContain("search limit");
+  });
+
+  it("refuses with a clear reason when the job-read bound is hit before the complete night", () => {
+    const entries = history(60);
+    const found = find(entries, { maxJobFetches: 20 });
+    expect(found.entry).toBeNull();
+    expect(found.note).toMatch(/search limit.*20/);
+  });
+
+  it("reads jobs only for successful runs of this commit, and treats a failed read as not evidence", () => {
+    const entries = [
+      { run: run({ id: 9, head_sha: S0 }), jobs: fullNight() },
+      { run: run({ id: 8, conclusion: "failure" }), jobs: fullNight() },
+      { run: run({ id: 7 }), jobs: "boom" },
+      { run: run({ id: 6 }), jobs: fullNight() },
+    ];
+    const read = [];
+    const found = find(entries, { jobsFor: (r) => { read.push(r.id); if (r.id === 7) throw new Error("API 502"); return jobsFrom(entries)(r); } });
+    expect(read).toEqual([7, 6]);
+    expect(found.entry.run.id).toBe(6);
+  });
+
+  it("lets a failing listing propagate, so the gate fails closed", () => {
+    expect(() => find([], { listPage: () => { throw new Error("API 500"); } })).toThrow("API 500");
+  });
+});
+
+describe("a slow lookup cannot hold the night (R3)", () => {
+  it("stops reading once the deadline has passed and answers 'not covered', so the night runs", () => {
+    let clock = 0;
+    const read = [];
+    const runs = [1, 2, 3, 4].map((id) => ({ run: run({ id }) }));
+    const covered = nightlyCovers({ runs, sha: S, now: () => clock, deadline: 100, jobsFor: (e) => { read.push(e.run.id); clock += 60; return skippedExcept("changes", "audit"); } });
+    expect(covered).toBe(false);
+    expect(read).toEqual([1, 2]);
+  });
+
+  it("still answers 'covered' when the complete night is found inside the deadline (control)", () => {
+    expect(nightlyCovers({ runs: [{ run: run() }], sha: S, now: () => 0, deadline: 100, jobsFor: () => fullNight() })).toBe(true);
+  });
+});
+
+describe("nightly.yml's change check (R2, R3)", () => {
+  const yml = fs.readFileSync(new URL("../../.github/workflows/nightly.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const changes = yml.slice(yml.indexOf("\n  changes:"), yml.indexOf("\n  linux:"));
+
+  it("declares contents: read beside actions: read (a job-level block replaces the workflow's) and keeps no token in the checkout", () => {
+    expect(changes).toMatch(/permissions:\n\s+actions: read\n\s+contents: read/);
+    expect(changes).toContain("persist-credentials: false");
+  });
+
+  it("bounds the lookup with its own timeout and runs the night when it fails or times out", () => {
+    expect(changes).toMatch(/timeout \d+ node tools\/ci\/evidence\.mjs nightly-covers/);
+    expect(changes).toMatch(/else\n\s+echo "run=true"/);
   });
 });

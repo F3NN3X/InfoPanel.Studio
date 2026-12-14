@@ -1,4 +1,5 @@
 // The GitHub API through `gh`, shared by the evidence gates (release-gate.mjs, evidence.mjs). Node built-ins only.
+// EVIDENCE_GH / EVIDENCE_GH_ARGS (a JSON array of leading arguments) replace the `gh` binary: tests point them at a fake.
 import { execFileSync } from "node:child_process";
 
 const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -15,5 +16,15 @@ export function retried(fn, delays = [2000, 5000], sleep = sleepSync) {
   return fn();
 }
 
-/** `gh api <args>` parsed as JSON, retried. */
-export const gh = (...args) => retried(() => JSON.parse(execFileSync("gh", ["api", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })));
+/** `gh api <args>` parsed as JSON; each call is cut off after `timeoutMs` and retried after each of `delays`. */
+export const makeGh = ({ delays = [2000, 5000], timeoutMs = 30000 } = {}) => (...args) =>
+  retried(
+    () => {
+      const bin = process.env.EVIDENCE_GH || "gh";
+      const lead = process.env.EVIDENCE_GH_ARGS ? JSON.parse(process.env.EVIDENCE_GH_ARGS) : [];
+      return JSON.parse(execFileSync(bin, [...lead, "api", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: timeoutMs, maxBuffer: 1 << 26 }));
+    },
+    delays,
+  );
+
+export const gh = makeGh();

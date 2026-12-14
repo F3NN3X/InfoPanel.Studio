@@ -34,6 +34,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: read
+      contents: read
     outputs:
       run: ${{ steps.last.outputs.run }}
     env:
@@ -43,6 +44,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: tools/ci
+          persist-credentials: false
       - id: last
         env:
           EVENT: ${{ github.event_name }}
@@ -53,9 +55,9 @@ jobs:
             echo "run=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # Only a scheduled night may skip, and only when the newest complete night ran this very commit. Anything else, an
-          # API error included (evidence.mjs retries, then says "not covered"), runs the night.
-          if [ "$EVENT" = "schedule" ] && node tools/ci/evidence.mjs nightly-covers --sha "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY"; then
+          # Only a scheduled night may skip, and only when the newest complete night ran this very commit. Anything else (an API
+          # error, a lookup past its deadline or past `timeout`: exit 1 or 124) runs the night; the lookup never fails this job.
+          if [ "$EVENT" = "schedule" ] && timeout 150 node tools/ci/evidence.mjs nightly-covers --sha "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY"; then
             echo "main is still ${GITHUB_SHA::7}, where the last complete night ran: nothing to do." >> "$GITHUB_STEP_SUMMARY"
             echo "run=false" >> "$GITHUB_OUTPUT"
           else

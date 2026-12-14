@@ -12,7 +12,7 @@
 // Node built-ins only.
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { gh } from "./gh.mjs";
+import { gh, makeGh } from "./gh.mjs";
 
 /** The jobs a complete night has (kept in step with .github/workflows/nightly.yml by tests/tools/ci-evidence.test.mjs). */
 export const NIGHTLY_REQUIRED = { single: ["changes", "linux", "windows", "audit"], e2e: { os: ["ubuntu-26.04", "windows-latest"], shard: ["1", "2", "3"] } };
@@ -58,8 +58,9 @@ const newestFirst = (a, b) => (a.run.created_at === b.run.created_at ? b.run.id 
  * Whether the nightly may skip: the newest complete night (looking past diagnostic, skip-only, failed and unreadable runs, newest
  * first) ran this commit. `runs`: [{ run }], newest first; `jobsFor(entry)` returns its jobs (a throw counts as unreadable).
  */
-export function nightlyCovers({ runs, sha, jobsFor }) {
+export function nightlyCovers({ runs, sha, jobsFor, now = Date.now, deadline = Number.POSITIVE_INFINITY }) {
   for (const entry of runs) {
+    if (now() > deadline) return false; // too slow to know: the night runs
     let jobs;
     try {
       jobs = jobsFor(entry);
@@ -76,6 +77,34 @@ export function nightlyCovers({ runs, sha, jobsFor }) {
  * `pull_requests` once the PR's branch is deleted (ship deletes it on merge), so an empty list is tied by the head branch instead.
  */
 const belongsTo = (run, pull) => run.head_sha === pull.head_sha && ((run.pull_requests ?? []).length ? run.pull_requests.some((p) => p.number === pull.number) : Boolean(pull.head_ref) && run.head_branch === pull.head_ref);
+
+/**
+ * A commit's complete night among its nightly runs, which `listPage(page)` returns newest first (carry nights pile up on an
+ * unchanged main, so the complete one can be far down). Reads jobs only for this commit's successful runs, stops at the first
+ * complete night, and gives up with a note after `maxPages` pages or `maxJobFetches` job reads, so a refusal says that it
+ * stopped looking. A listing that simply ends returns no note. A failing `listPage` throws (the gate then fails closed).
+ */
+export function findNightlyEvidence({ sha, listPage, jobsFor, perPage = 100, maxPages = 5, maxJobFetches = 120 }) {
+  const short = sha.slice(0, 7);
+  let fetched = 0;
+  for (let page = 1; page <= maxPages; page++) {
+    const runs = listPage(page);
+    for (const run of runs) {
+      if (run.head_sha !== sha || run.conclusion !== "success") continue;
+      if (fetched >= maxJobFetches) return { entry: null, note: `search limit reached: the jobs of ${fetched} runs of ${short} were read without finding a complete night` };
+      fetched++;
+      let jobs;
+      try {
+        jobs = jobsFor(run);
+      } catch {
+        jobs = null;
+      }
+      if (classifyNightlyRun(run, jobs).qualifies) return { entry: { run, jobs }, note: null };
+    }
+    if (runs.length < perPage) return { entry: null, note: null };
+  }
+  return { entry: null, note: `search limit reached: ${maxPages} pages of ${perPage} runs for ${short} were read without finding a complete night` };
+}
 
 /** The verdict on one pull request's CI evidence: the newest non-cancelled pull-request run of this pull request decides. */
 function pullEvidence(pull) {
@@ -94,7 +123,7 @@ function pullEvidence(pull) {
  * on this commit. Passes on the merge commit of a PR whose newest pull-request ci-ok succeeded, or on a complete night on exactly
  * this commit. Returns { ok, reason, evidence }.
  */
-export function decideRelease({ sha, onMain, pulls = [], nightlyRuns = [] }) {
+export function decideRelease({ sha, onMain, pulls = [], nightlyRuns = [], nightlyNote = null }) {
   const short = sha.slice(0, 7);
   if (onMain !== true) return { ok: false, reason: `${short} is not on main: only a merged commit is released`, evidence: null };
   const why = [];
@@ -112,6 +141,7 @@ export function decideRelease({ sha, onMain, pulls = [], nightlyRuns = [] }) {
     if (result.qualifies) return { ok: true, reason: `a complete nightly (run ${entry.run.id}) ran ${short}`, evidence: "nightly" };
     why.push(`nightly run ${entry.run.id}: ${result.kind}, ${result.reason}`);
   }
+  if (nightlyNote) why.push(nightlyNote);
   return { ok: false, reason: `${short} has no qualifying evidence: no merged pull request with a green pull-request ci-ok, and no complete nightly on this commit (${why.join("; ") || "nothing found"})`, evidence: null };
 }
 
@@ -134,10 +164,13 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(file
     console.error("usage: evidence.mjs nightly-covers --sha <commit> [--repo owner/name]");
     process.exit(2);
   }
+  // A lookup that errors or runs out of time answers "not covered": the night runs. Its retries stay well inside the job's timeout.
+  const quick = makeGh({ delays: [500, 1500], timeoutMs: 20000 });
+  const deadline = Date.now() + Number(process.env.EVIDENCE_DEADLINE_MS ?? 100000);
   let covered = false;
   try {
-    const runs = gh(`repos/${repo}/actions/workflows/nightly.yml/runs?branch=main&status=success&per_page=30`).workflow_runs.map((run) => ({ run }));
-    covered = nightlyCovers({ runs, sha, jobsFor: (entry) => jobsOf(repo, entry.run) });
+    const runs = quick(`repos/${repo}/actions/workflows/nightly.yml/runs?branch=main&status=success&per_page=30`).workflow_runs.map((run) => ({ run }));
+    covered = nightlyCovers({ runs, sha, deadline, jobsFor: (entry) => quick(`repos/${repo}/actions/runs/${entry.run.id}/jobs?filter=latest&per_page=100`).jobs });
   } catch (error) {
     console.error(`evidence: could not read the nightly's runs, so the night runs: ${error.stderr || error.message}`);
   }
