@@ -10,8 +10,9 @@ dist/
 .DS_Store
 Thumbs.db
 
-# Claude Code agent worktrees
+# Claude Code agent worktrees, and this machine's own Claude settings
 .claude/worktrees/
+.claude/settings.local.json
 
 # Playwright MCP screenshots and snapshots
 .playwright-mcp/

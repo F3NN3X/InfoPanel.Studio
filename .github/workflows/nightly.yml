@@ -1,8 +1,8 @@
 name: Nightly
 
 # The slow, complete run CI's selective plan leaves out: every check on Linux and on Windows (with the real desktop
-# resources and an unsigned installer build), the perf suites in report-only mode, and one "Nightly failing" issue that
-# follows the result. 23:30 UTC is 01:30 in Oslo in summer (CEST) and 00:30 in winter (CET), outside 07:00 to 18:00.
+# resources and an unsigned installer build), the browser checks split three ways per OS in `e2e`, the perf suites in
+# report-only mode, and one "Nightly failing" issue that follows the result. 23:30 UTC is 01:30 in Oslo in summer (CEST) and 00:30 in winter (CET), outside 07:00 to 18:00.
 on:
   schedule:
     - cron: "30 23 * * *"
@@ -61,8 +61,8 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
 
-  # Every check in tests/feature-map.json on Linux. cargo-app needs Windows, so exit 3 (incomplete) is expected here
-  # and the Windows job covers it.
+  # Every check in tests/feature-map.json on Linux but the browser ones (VERIFY_BROWSER=0: the `e2e` job's shards run
+  # them). cargo-app needs Windows, so exit 3 (incomplete) is expected here and the Windows job covers it.
   linux:
     needs: changes
     if: needs.changes.outputs.run == 'true'
@@ -79,7 +79,6 @@ jobs:
           workspaces: src-tauri
           shared-key: native
           cache-on-failure: true
-      - uses: ./.github/actions/playwright-install
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/actionlint
@@ -89,24 +88,16 @@ jobs:
       - run: node tools/verify.mjs --full --allow-incomplete --keep-going
         env:
           GITHUB_TOKEN: ${{ github.token }}
-      # What a failed spec saw (its error context, trace and screenshot): a night that fails can be read, not guessed at.
-      - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: playwright-linux
-          path: .cache/playwright
-          # .cache is a hidden folder, which upload-artifact leaves out by default
-          include-hidden-files: true
-          if-no-files-found: ignore
-          retention-days: 14
+          VERIFY_BROWSER: "0"
 
   # Windows: the unsigned installer build (what release.yml does without the updater key, so packaging breaks show here
-  # first), then every check with cargo-app running against the real resources it just prepared.
+  # first), then every check but the browser ones (the `e2e` job's) with cargo-app running against the real resources it
+  # just prepared.
   windows:
     needs: changes
     if: needs.changes.outputs.run == 'true'
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-node-deps
@@ -124,7 +115,6 @@ jobs:
           # the Rust tree cold (about 20 of its 55 minutes).
           cache-on-failure: true
       - run: npm run desktop:build
-      - run: npx playwright install chromium
       # A check that needs something the runner doesn't have, or is local only (look-visual: this PC's text rendering,
       # _docs/TESTING.md), reports "not run" (exit 3), so incomplete is not a failure.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -134,11 +124,41 @@ jobs:
       - run: node tools/verify.mjs --full --allow-incomplete --keep-going
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          VERIFY_BROWSER: "0"
+
+  # The browser checks of `verify --full` (every e2e spec, the one-editor fixtures, the overflow probe) on both OSes,
+  # split three ways each as e2e.yml splits them (tools/ci/run-commands.mjs; one-editor and overflow in part 1). In one
+  # job per OS they took 21 (Linux) and 29 (Windows) of the night's minutes on two workers; three runners each cut the
+  # night's critical path to about a third of that. The spec gate has nothing to repeat on main, so it is left out.
+  e2e:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, windows-latest]
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-node-deps
+      - run: npm run build
+      - id: commands
+        shell: bash
+        run: echo "list=$(node -p 'JSON.stringify(["npm run test:e2e", "npm run test:one-editor", require("./tests/feature-map.json").checks.overflow.cmd])')" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/e2e
+        with:
+          commands: ${{ steps.commands.outputs.list }}
+          shard: ${{ matrix.shard }}/3
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
+      # What a failed spec saw (its error context, trace and screenshot): a night that fails can be read, not guessed at.
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-windows
+          name: playwright-${{ runner.os }}-${{ matrix.shard }}
           path: .cache/playwright
+          # .cache is a hidden folder, which upload-artifact leaves out by default
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 14
@@ -242,7 +262,7 @@ jobs:
   # One issue, "Nightly failing": opened (or commented on) when a run fails, commented on and closed when one passes.
   # Only the schedule or an explicit `issues` input touches issues; the job holds no other permission.
   report:
-    needs: [linux, windows, perf, audit]
+    needs: [linux, windows, e2e, perf, audit]
     if: always() && (github.event_name == 'schedule' || inputs.issues)
     runs-on: ubuntu-26.04
     timeout-minutes: 5
@@ -252,7 +272,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-      RESULTS: ${{ needs.linux.result }} ${{ needs.windows.result }} ${{ needs.audit.result }}
+      RESULTS: ${{ needs.linux.result }} ${{ needs.windows.result }} ${{ needs.e2e.result }} ${{ needs.audit.result }}
     steps:
       - run: |
           # A failed night is the one that must reach the issue: an API error is tried again.

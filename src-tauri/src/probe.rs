@@ -191,8 +191,10 @@ Active Connections
 
     #[test]
     fn reads_the_owner_of_a_real_process() {
-        // A child this test starts is, by definition, the current user's.
-        let mut child = std::process::Command::new("cmd").args(["/C", "ping -n 3 127.0.0.1 >NUL"]).spawn().expect("spawn");
+        // A child this test starts is, by definition, the current user's. ping is started itself, not through `cmd /C`: cmd finds no
+        // command once PATH passes its 8191 characters (cargo and a nested npm or verify run grow it), and exits before it is read.
+        let mut child =
+            std::process::Command::new("ping").args(["-n", "3", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().expect("spawn");
         let info = process_info(child.id());
         let own = process_info(std::process::id());
         let _ = child.kill();

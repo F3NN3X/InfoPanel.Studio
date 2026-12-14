@@ -117,6 +117,14 @@ describe("the plan", () => {
     expect(run({ ci: true }).cmd).toBe("pw tests/e2e/a.spec.ts");
   });
 
+  it("skips a browser check in CI too with noBrowser (VERIFY_BROWSER=0), so the nightly can shard them", () => {
+    const pw = { ...map, checks: { ...map.checks, e2e: { ...map.checks.e2e, browser: true } } };
+    const run = (extra) => plan(["src/a/x.ts"], { map: pw, ...extra }).steps.find((s) => s.id === "e2e");
+    for (const mode of ["default", "full"]) expect(run({ mode, ci: true, noBrowser: true })).toMatchObject({ cmd: null, status: "skipped" });
+    expect(run({ browser: true, noBrowser: true }).cmd).toBeNull();
+    expect(plan(["src/a/x.ts"], { map: pw, ci: true, noBrowser: true }).steps.find((s) => s.id === "unit").cmd).not.toBeNull();
+  });
+
   it("falls back to the whole suite when the file list outgrows a command line", () => {
     const many = Array.from({ length: 400 }, (_, i) => `tests/a/long-name-number-${i}.test.ts`);
     expect(unitCmd(plan(["src/a/x.ts"], { tracked: many }))).toBe("vt all");

@@ -124,13 +124,15 @@ export default function NowPlaying(p: NowPlayingProps) {
   const onArt = p.artBackground === true && !!cover;
   const tinted: CSSProperties | undefined = palette ? { ...sh.style, ...tintedCardVars(surfaceName, p.look, palette) } : sh.style;
   const style: CSSProperties | undefined = onArt ? { ...tinted, ...ON_ART } : tinted;
+  // the art is scaled past its box to hide the blur's soft edge; its own clip keeps that bleed out of the card's scroll area
   const backdrop =
     p.artBackground && cover ? (
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0"
-        style={{ backgroundImage: `url(${cover})`, backgroundSize: "cover", backgroundPosition: "center", filter: "blur(var(--wp-art-blur, 28px)) brightness(0.4) saturate(1.25)", transform: "scale(1.15)" }}
-      />
+      <div aria-hidden data-qa-bleed className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div
+          className="absolute inset-0"
+          style={{ backgroundImage: `url(${cover})`, backgroundSize: "cover", backgroundPosition: "center", filter: "blur(var(--wp-art-blur, 28px)) brightness(0.4) saturate(1.25)", transform: "scale(1.15)" }}
+        />
+      </div>
     ) : undefined;
   const showTimes = p.showTimes !== false;
   // called as functions (not components) so the canvas keeps its state between renders

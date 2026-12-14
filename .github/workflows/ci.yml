@@ -4,7 +4,8 @@ name: CI
 # files call for and the jobs below run or skip accordingly; `ci-ok` sums them up (advisory: the merge gate is the
 # local-verify status `npm run ship` posts after a local verify of the whole branch). The browser checks (e2e specs, one-editor,
 # overflow, the spec gate, quarantine) are not here: ship runs them locally, e2e.yml runs them when started by hand, the
-# release before it publishes a stable tag (release.yml) and the nightly every night. A
+# release before it publishes a stable tag (release.yml) and the nightly every night. The Windows `rust` job skips an
+# ordinary PR for the same reason (ship's cargo lane runs it on Windows); Dependabot and ci:full still get it. A
 # push to main runs only when the dependencies or the Rust code change, and then only the jobs that save the Rust and npm caches (GitHub shares caches saved on main with
 # every PR): every change already passed this check in its PR.
 on:
@@ -172,11 +173,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           components: clippy
-      # Its own key: the tauri cache belongs to the rust job and the release.
+      # Its own key: the tauri cache belongs to the rust job and the release. Saved on main only: a PR's save is a
+      # branch-scoped copy no other PR can read, and it pushes main's out of the 10 GB cache.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
           shared-key: native
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm run test:server
       - name: cargo test
         run: cargo test -p ips-server -p ips-agent -p ips-package
@@ -188,9 +191,15 @@ jobs:
   # Windows: the Rust tests and clippy of ips-server and ips-agent (the server leg that used to be a matrix entry), and
   # when the app crate is in play, the Tauri app's. tools/ci-stub-desktop.mjs stands in for the web build, the Node
   # download and the release agent build of `npm run desktop:prepare`: only tauri-build's resource checks need them.
+  # Not on an ordinary PR: `npm run ship` runs these same cargo checks on Windows (the cargo lane) before the merge gate
+  # passes, so here they cost 10 to 20 minutes for no new signal. A Dependabot PR (never shipped locally) and a ci:full
+  # label still run it, and the push to main runs it to save the cache the release and Dependabot PRs restore.
   rust:
     needs: plan
-    if: needs.plan.outputs.windows == 'true'
+    if: >-
+      needs.plan.outputs.windows == 'true' && (github.event_name != 'pull_request'
+      || github.event.pull_request.user.login == 'dependabot[bot]'
+      || contains(github.event.pull_request.labels.*.name, 'ci:full'))
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -202,11 +211,13 @@ jobs:
       - name: cargo fmt --check
         run: cargo fmt --all --check
         working-directory: src-tauri
-      # shared-key: the release job reuses this cache (its key would otherwise include the job name).
+      # shared-key: the release job reuses this cache (its key would otherwise include the job name). Saved on main only:
+      # the save took 6 of a main run's 19 minutes, and a PR's copy is one no other branch can read.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
           shared-key: tauri
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: cargo test (server, agent)
         run: cargo test -p ips-server -p ips-agent -p ips-package
         working-directory: src-tauri

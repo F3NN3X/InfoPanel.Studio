@@ -13,8 +13,9 @@ import { expandGroups } from "./qa-list";
 const MY_DEFAULT = "1920x550/12x12/4,4";
 // the spans the first Sizes list was pinned on; the page now picks sizes from the panel (the planner's tests cover that rule)
 const CLASSIC = "1x1,2x1,3x1,1x2,2x2,4x2";
-// a known finding on MyDefault page 1 (tests/e2e/qa-screen.spec.ts allowlists it): the track row is cut at 475x87
-const NOW_PLAYING = "NowPlaying@zone:NowPlaying-mv6n6z2q-368";
+// a known finding on the cores screen template, page 1, at MyDefault's Panel: SensorValue's card is cut 40 px at the bottom in its 3x2 zone
+// (and its three 1x2 ones), one cause. MyDefault's own pages draw clean since NowPlaying's clip was fixed.
+const SCREEN_CLIP = "SensorValue@zone:SensorValue-1-1";
 
 let qa: Scratch;
 test.beforeAll(async () => {
@@ -175,21 +176,21 @@ test("a Look that is not there draws Classic, says so, and Check all still runs"
   await expect(page.locator('[data-qa2-frame="CpuMonitor@1x1"]')).toHaveAttribute("data-qa2-checked", "", { timeout: 15_000 });
 });
 
-test("Screen: MyDefault page 1 shows the NowPlaying clip as one cause, and its size selects the zone", async ({ page }) => {
+test("Screen: the cores screen's page 1 shows the SensorValue clip as one cause, and its size selects the zone", async ({ page }) => {
   test.setTimeout(60_000);
-  await open(page, `canvas=screen&layout=my-default&page=1&panel=${MY_DEFAULT}`);
+  await open(page, `canvas=screen&layout=cores&page=1&panel=${MY_DEFAULT}`);
   // the page is drawn at its own px inside the stage's zoom (Screen opens fitted)
   const grid = await page.locator("[data-qa-screen-grid]").evaluate((el) => [(el as HTMLElement).offsetWidth, (el as HTMLElement).offsetHeight]);
   expect(grid).toEqual([1920, 550]);
-  const card = page.locator("[data-qa2-group]", { hasText: "NowPlaying · 3x2" }).filter({ hasText: "cut off" });
+  const card = page.locator("[data-qa2-group]", { hasText: "SensorValue · 3x2" }).filter({ hasText: "cut off" });
   await expect(card.first()).toBeVisible({ timeout: 20_000 });
   await expect(page.locator("[data-qa2-group]", { hasText: "zone:" })).toHaveCount(0);
-  await card.first().locator(`[data-qa2-group-size="${NOW_PLAYING}"]`).click();
+  await card.first().locator(`[data-qa2-group-size="${SCREEN_CLIP}"]`).click();
   // the frame's facts are the Inspect tab's
   await page.getByRole("tab", { name: "Inspect" }).click();
-  await expect(page.locator("[data-qa2-inspector]")).toHaveAttribute("data-qa2-inspector", NOW_PLAYING);
-  expect((await state(page)).sel).toBe(NOW_PLAYING);
-  await expect(page.locator(`[data-qa2-frame="${NOW_PLAYING}"] > [data-qa2-mark]`)).toHaveCSS("outline-style", "solid");
+  await expect(page.locator("[data-qa2-inspector]")).toHaveAttribute("data-qa2-inspector", SCREEN_CLIP);
+  expect((await state(page)).sel).toBe(SCREEN_CLIP);
+  await expect(page.locator(`[data-qa2-frame="${SCREEN_CLIP}"] > [data-qa2-mark]`)).toHaveCSS("outline-style", "solid");
 });
 
 test("Screen: a grid too small for the layout is refused, with the reason", async ({ page }) => {
@@ -268,20 +269,20 @@ test("the URL round-trips on reload: widget, canvas, Panel, Look, free size and 
 
 test("the URL round-trips on reload on a Screen: a zone selected, then a finding selected", async ({ page }) => {
   test.setTimeout(60_000);
-  await open(page, `canvas=screen&layout=my-default&panel=${MY_DEFAULT}`);
-  await page.locator(`[data-qa2-frame="${NOW_PLAYING}"] [data-zone-id]`).click();
-  expect(await reloaded(page)).toMatchObject({ canvas: "screen", layout: "my-default", sel: NOW_PLAYING });
+  await open(page, `canvas=screen&layout=cores&panel=${MY_DEFAULT}`);
+  await page.locator(`[data-qa2-frame="${SCREEN_CLIP}"] [data-zone-id]`).click();
+  expect(await reloaded(page)).toMatchObject({ canvas: "screen", layout: "cores", sel: SCREEN_CLIP });
   await page.getByRole("tab", { name: "Inspect" }).click();
-  await expect(page.locator("[data-qa2-inspector]")).toHaveAttribute("data-qa2-inspector", NOW_PLAYING);
+  await expect(page.locator("[data-qa2-inspector]")).toHaveAttribute("data-qa2-inspector", SCREEN_CLIP);
 
   await page.getByRole("tab", { name: /^Findings/ }).click();
-  const size = page.locator("[data-qa2-group]", { hasText: "NowPlaying · 3x2" }).locator(`[data-qa2-group-size="${NOW_PLAYING}"]`).first();
+  const size = page.locator("[data-qa2-group]", { hasText: "SensorValue · 3x2" }).locator(`[data-qa2-group-size="${SCREEN_CLIP}"]`).first();
   await expect(size).toBeVisible({ timeout: 20_000 });
   await size.click();
-  expect(await reloaded(page)).toMatchObject({ sel: NOW_PLAYING });
+  expect(await reloaded(page)).toMatchObject({ sel: SCREEN_CLIP });
   await expect(size).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
   await page.getByRole("tab", { name: "Inspect" }).click();
-  await expect(page.locator("[data-qa2-inspector]")).toHaveAttribute("data-qa2-inspector", NOW_PLAYING);
+  await expect(page.locator("[data-qa2-inspector]")).toHaveAttribute("data-qa2-inspector", SCREEN_CLIP);
 });
 
 test("the studio's Widget QA entry opens the page", async ({ page }) => {
@@ -305,25 +306,25 @@ test("out of debug mode the studio has no Widget QA entry, and the server refuse
 
 test("__qa2's tools: ready, the frames drawn, the findings with their elements, and the theme check", async ({ page }) => {
   test.setTimeout(60_000);
-  await open(page, `canvas=screen&layout=my-default&page=1&panel=${MY_DEFAULT}`);
+  await open(page, `canvas=screen&layout=cores&page=1&panel=${MY_DEFAULT}`);
   expect(await page.evaluate(() => window.__qa2!.ready())).toBe(true);
   await expect(page.locator("[data-qa2-frame][data-qa-zone]:not([data-qa2-checked])")).toHaveCount(0);
   const frames = await page.evaluate(() => window.__qa2!.frames());
-  expect(frames.find((f) => f.key === NOW_PLAYING)).toMatchObject({ widget: "NowPlaying", span: "3x2", px: { w: expect.any(Number), h: expect.any(Number) }, checked: true });
+  expect(frames.find((f) => f.key === SCREEN_CLIP)).toMatchObject({ widget: "SensorValue", span: "3x2", px: { w: expect.any(Number), h: expect.any(Number) }, checked: true });
   // the four looks reads are off in the findings unless asked for
   const LOOKS = ["truncated", "tiny", "wasted", "stacked"];
   expect((await page.evaluate(() => window.__qa2!.findings())).filter((f) => LOOKS.includes(f.kind))).toEqual([]);
   expect((await page.evaluate(() => window.__qa2!.findings({ looks: true }))).every((f) => !LOOKS.includes(f.kind) || f.severity === "warn")).toBe(true);
   const detailed = await page.evaluate(() => window.__qa2!.findings({ detail: true }));
-  const clip = detailed.find((f) => f.frameKey === NOW_PLAYING && f.kind === "overflow");
+  const clip = detailed.find((f) => f.frameKey === SCREEN_CLIP && f.kind === "overflow");
   expect(clip?.element?.rects[0]).toHaveLength(4);
   expect(typeof clip?.element?.text).toBe("string");
   // without detail, as the agent's channel and the page carry them
   const plain = await page.evaluate(() => window.__qa2!.findings());
   expect(plain.map((f) => f.id)).toEqual(detailed.map((f) => f.id));
   expect(plain.some((f) => "element" in f)).toBe(false);
-  const adoption = await page.evaluate(() => window.__qa2!.adoption("NowPlaying"));
-  expect(adoption.report.map((r) => r.frame)).toContain(NOW_PLAYING.replace("@", " "));
+  const adoption = await page.evaluate(() => window.__qa2!.adoption("SensorValue"));
+  expect(adoption.report.map((r) => r.frame)).toContain(SCREEN_CLIP.replace("@", " "));
   expect(adoption.text).toMatch(new RegExp(`^\\d+ of ${adoption.report.length} frames flagged`));
 });
 
