@@ -399,11 +399,31 @@ pub enum Read {
     Unreadable(std::io::Error),
 }
 
+/// How long a launch keeps trying a settings.json another program holds open (a sharing or lock violation), as
+/// antivirus or a sync client may for a moment at boot, before it gives up and enters recovery.
+pub const LOCKED_RETRY: std::time::Duration = std::time::Duration::from_secs(2);
+const LOCKED_STEP: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// Windows' sharing (32) and lock (33) violations: another program has the file open.
+fn is_locked(e: &std::io::Error) -> bool {
+    cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33))
+}
+
+/// settings.json as it is now, with no retry.
 pub fn read(config_dir: &Path) -> Read {
-    let bytes = match std::fs::read(settings_file(config_dir)) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Read::Missing,
-        Err(e) => return Read::Unreadable(e),
+    read_within(config_dir, std::time::Duration::ZERO)
+}
+
+/// `read`, trying a file held open by another program again for up to `retry`.
+pub fn read_within(config_dir: &Path, retry: std::time::Duration) -> Read {
+    let started = std::time::Instant::now();
+    let bytes = loop {
+        match std::fs::read(settings_file(config_dir)) {
+            Ok(bytes) => break bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Read::Missing,
+            Err(e) if is_locked(&e) && started.elapsed() + LOCKED_STEP <= retry => std::thread::sleep(LOCKED_STEP),
+            Err(e) => return Read::Unreadable(e),
+        }
     };
     let parsed = match std::str::from_utf8(&bytes) {
         // Notepad may save a UTF-8 BOM, which JSON does not allow.
@@ -434,11 +454,16 @@ pub fn recovery_dir(config_dir: &Path) -> PathBuf {
     config_dir.join("settings-recovery")
 }
 
-/// Copies `bytes` to a new file in `settings-recovery`, never replacing one, and reads it back to check it.
+/// Copies `bytes` to a new file in `settings-recovery`, never replacing one, and reads it back to check it. A copy
+/// already there with the same bytes (from an earlier launch) is used instead of another.
 pub fn backup(config_dir: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
     use std::io::Write;
     let dir = recovery_dir(config_dir);
     std::fs::create_dir_all(&dir)?;
+    let same = std::fs::read_dir(&dir)?.flatten().map(|e| e.path()).find(|p| p.is_file() && std::fs::read(p).is_ok_and(|b| b == bytes));
+    if let Some(path) = same {
+        return Ok(path);
+    }
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
     for n in 0..100u32 {
         let name = if n == 0 { format!("settings-{stamp}.json") } else { format!("settings-{stamp}-{n}.json") };
@@ -448,11 +473,19 @@ pub fn backup(config_dir: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(e),
         };
-        file.write_all(bytes)?;
-        file.sync_all()?;
+        let written = file.write_all(bytes).and_then(|()| file.sync_all());
         drop(file);
-        if std::fs::read(&path)? != bytes {
-            return Err(std::io::Error::other("the backup does not match the original"));
+        let checked = written.and_then(|()| std::fs::read(&path)).and_then(|copy| {
+            if copy == bytes {
+                Ok(())
+            } else {
+                Err(std::io::Error::other("the backup does not match the original"))
+            }
+        });
+        if let Err(e) = checked {
+            // A copy cut short never stands in for the backup.
+            let _ = std::fs::remove_file(&path);
+            return Err(e);
         }
         return Ok(path);
     }
@@ -461,10 +494,16 @@ pub fn backup(config_dir: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
 
 /// Reads settings.json, creating it with defaults on a first run (and rewriting a valid one in the current layout).
 /// A file that is there but can't be used is never written: the defaults are returned with a `Recovery` saying why,
-/// and an invalid file's bytes are first copied to `settings-recovery`.
+/// and an invalid file's bytes are first copied to `settings-recovery`. A file another program holds is tried again for
+/// `LOCKED_RETRY`.
 pub fn load(config_dir: &Path) -> (Settings, Option<Recovery>) {
+    load_within(config_dir, LOCKED_RETRY)
+}
+
+/// `load` with its retry for a held file given.
+pub fn load_within(config_dir: &Path, retry: std::time::Duration) -> (Settings, Option<Recovery>) {
     let file = settings_file(config_dir);
-    let (s, recovery) = match read(config_dir) {
+    let (s, recovery) = match read_within(config_dir, retry) {
         Read::Missing => (Settings::default(), None),
         Read::Valid(s) => (s, None),
         Read::Invalid { bytes, reason } => {
@@ -492,7 +531,8 @@ pub fn load(config_dir: &Path) -> (Settings, Option<Recovery>) {
 }
 
 /// Replaces an unusable settings.json with the defaults, only while its verified backup still matches it byte for byte.
-pub fn reset(config_dir: &Path, recovery: &Recovery) -> Result<Settings, String> {
+/// `start_at_login` is what the login item is now: the reset records it rather than change it.
+pub fn reset(config_dir: &Path, recovery: &Recovery, start_at_login: bool) -> Result<Settings, String> {
     let Some(backup) = &recovery.backup else {
         return Err("There is no backup of settings.json, so it is not replaced.".into());
     };
@@ -501,7 +541,7 @@ pub fn reset(config_dir: &Path, recovery: &Recovery) -> Result<Settings, String>
     if saved != current {
         return Err("settings.json changed since it was backed up. Restart InfoPanel Studio to load it.".into());
     }
-    let s = Settings::default();
+    let s = Settings { start_at_login, ..Settings::default() };
     save(config_dir, &s).map_err(|e| format!("Could not save the settings: {e}"))?;
     Ok(s)
 }
@@ -518,10 +558,11 @@ pub struct StartupPlan {
 }
 
 /// A launch with unusable settings changes nothing on this PC: no login item, no server (its port and address would be
-/// the defaults'), and on a manual launch Settings opens to say why.
+/// the defaults'), and Settings opens to say why, on a hidden (login) launch too: a kiosk PC must not sit with its
+/// server stopped and no sign of it.
 pub fn startup_plan(s: &Settings, recovering: bool, hidden: bool) -> StartupPlan {
     if recovering {
-        return StartupPlan { sync_autostart: None, start_server: false, open_studio: false, open_settings: !hidden };
+        return StartupPlan { sync_autostart: None, start_server: false, open_studio: false, open_settings: true };
     }
     StartupPlan {
         sync_autostart: Some(s.start_at_login),
@@ -884,7 +925,7 @@ mod tests {
     /// The checks every failed read must pass: the original bytes untouched, defaults only in memory and a launch that
     /// changes nothing.
     fn assert_recovering(dir: &Path, original: Option<&[u8]>, kind: &str) -> Recovery {
-        let (loaded, recovery) = load(dir);
+        let (loaded, recovery) = load_within(dir, std::time::Duration::from_millis(200));
         let recovery = recovery.expect("a recovery");
         assert_eq!(recovery.kind, kind);
         assert_eq!(loaded, Settings::default());
@@ -895,7 +936,7 @@ mod tests {
         let plan = startup_plan(&loaded, true, false);
         assert_eq!(plan.sync_autostart, None, "the login item would change");
         assert!(!plan.start_server && !plan.open_studio && plan.open_settings);
-        assert!(!startup_plan(&loaded, true, true).open_settings, "a hidden launch opens no window");
+        assert!(startup_plan(&loaded, true, true).open_settings, "a hidden (login) launch must show why too");
         recovery
     }
 
@@ -918,7 +959,7 @@ mod tests {
         std::fs::create_dir_all(settings_file(&dir)).unwrap();
         let recovery = assert_recovering(&dir, None, "unreadable");
         assert_eq!(recovery.backup, None);
-        assert!(reset(&dir, &recovery).is_err());
+        assert!(reset(&dir, &recovery, false).is_err());
         assert!(settings_file(&dir).is_dir());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -933,7 +974,7 @@ mod tests {
         std::fs::write(settings_file(&dir), &original).unwrap();
         let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(settings_file(&dir)).unwrap();
         let recovery = assert_recovering(&dir, None, "unreadable");
-        assert!(reset(&dir, &recovery).is_err());
+        assert!(reset(&dir, &recovery, false).is_err());
         drop(held);
         assert_eq!(std::fs::read(settings_file(&dir)).unwrap(), original);
         let _ = std::fs::remove_dir_all(&dir);
@@ -948,7 +989,7 @@ mod tests {
         std::fs::write(recovery_dir(&dir), b"in the way").unwrap();
         let recovery = assert_recovering(&dir, Some(&original), "invalid");
         assert_eq!(recovery.backup, None);
-        assert!(reset(&dir, &recovery).is_err());
+        assert!(reset(&dir, &recovery, false).is_err());
         assert_eq!(std::fs::read(settings_file(&dir)).unwrap(), original);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -960,11 +1001,13 @@ mod tests {
         std::fs::write(settings_file(&dir), &original).unwrap();
         let recovery = assert_recovering(&dir, Some(&original), "invalid");
         std::fs::write(settings_file(&dir), br#"{"port": 4000}"#).unwrap();
-        assert!(reset(&dir, &recovery).unwrap_err().contains("changed"));
+        assert!(reset(&dir, &recovery, false).unwrap_err().contains("changed"));
         assert_eq!(std::fs::read(settings_file(&dir)).unwrap(), br#"{"port": 4000}"#);
         std::fs::write(settings_file(&dir), &original).unwrap();
-        assert_eq!(reset(&dir, &recovery).unwrap(), Settings::default());
-        assert!(matches!(read(&dir), Read::Valid(s) if s == Settings::default()));
+        // The reset records the login item as it is (here off) instead of turning it on with the defaults.
+        let reset_to = reset(&dir, &recovery, false).unwrap();
+        assert_eq!(reset_to, Settings { start_at_login: false, ..Settings::default() });
+        assert!(matches!(read(&dir), Read::Valid(s) if !s.start_at_login));
         assert_eq!(std::fs::read(recovery.backup.unwrap()).unwrap(), original, "the backup is kept");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1037,6 +1080,38 @@ mod tests {
         std::fs::write(settings_file(&dir), br#"{"port": 5000,"#).unwrap();
         let _ = load(&dir);
         assert!(!copies_of(&dir, &first).is_empty(), "the first damaged file's bytes are gone");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Review R1: a file another program holds for a moment at boot (antivirus, a sync client) is read once it lets go,
+    /// instead of starting a whole session in recovery.
+    #[cfg(windows)]
+    #[test]
+    fn a_briefly_locked_file_is_read_once_the_lock_goes() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = scratch("brieflock");
+        std::fs::write(settings_file(&dir), br#"{"port": 3942}"#).unwrap();
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(settings_file(&dir)).unwrap();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            drop(held);
+        });
+        let (loaded, recovery) = load(&dir);
+        release.join().unwrap();
+        assert_eq!(recovery, None);
+        assert_eq!(loaded.port, 3942);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Review N1: launching again and again on the same damaged file keeps one copy of it, not one per launch.
+    #[test]
+    fn the_same_damage_is_backed_up_once() {
+        let dir = scratch("onecopy");
+        std::fs::write(settings_file(&dir), br#"{"port": 39"#).unwrap();
+        let first = load(&dir).1.unwrap().backup.unwrap();
+        let second = load(&dir).1.unwrap().backup.unwrap();
+        assert_eq!(first, second);
+        assert_eq!(std::fs::read_dir(recovery_dir(&dir)).unwrap().count(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -41,21 +41,14 @@ pub fn settings_recovery(app: AppHandle) -> Option<settings::Recovery> {
 }
 
 /// Replaces the unusable settings.json with the defaults, only while its verified backup still matches it. The login
-/// item follows the defaults; the server is left for the user to start.
+/// item is left as it is (and recorded so); the server is left for the user to start.
 #[tauri::command]
 pub async fn reset_settings(app: AppHandle) -> CmdResult<Settings> {
     log::debug!("ipc: reset_settings");
     blocking(move || {
-        let st = app.state::<AppState>();
-        let mut recovery = lock(&st.recovery);
-        let Some(pending) = recovery.as_ref() else { return Err("The settings don't need a reset.".to_string()) };
-        let defaults = settings::reset(&st.paths.config_dir, pending)?;
-        log::warn!("settings.json reset to the defaults (the backup stays at {:?})", pending.backup);
-        *recovery = None;
-        drop(recovery);
-        *lock(&st.settings) = defaults.clone();
-        sync_autostart(&app, defaults.start_at_login);
-        Ok(defaults)
+        // The login item is left as it is and recorded so: the bar says a reset doesn't change it.
+        let login_item = app.autolaunch().is_enabled().unwrap_or(false);
+        app.state::<AppState>().reset_settings(login_item)
     })
     .await?
 }

@@ -192,7 +192,9 @@ export function RestartBar() {
 /** The text the recovery bar shows for `r`. */
 export function recoveryText(r: SettingsRecovery): string {
   const what = r.kind === "unreadable" ? "couldn't be read" : "couldn't be used";
-  const reset = r.backup ? "Reset it to the defaults (a copy is kept), or fix the file and restart InfoPanel Studio." : "No copy of it could be made, so it can't be reset here: fix or remove the file, then restart InfoPanel Studio.";
+  const reset = r.backup
+    ? "Reset it to the defaults (a copy is kept and start at login still stays as it is), or fix the file and restart InfoPanel Studio."
+    : "No copy of it could be made, so it can't be reset here: fix or remove the file, then restart InfoPanel Studio.";
   return `settings.json ${what} (${r.detail}). The app is running on its defaults and won't change the file; the server stays stopped and start at login is left as it was. ${reset}`;
 }
 

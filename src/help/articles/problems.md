@@ -22,10 +22,10 @@ If the message says another InfoPanel Studio server is already running on that p
 
 ## Settings says settings.json couldn't be used
 
-The app's own settings file couldn't be read or doesn't parse, often because it was edited and saved as UTF-16, or another program has it open. The app leaves the file alone, keeps a copy in `settings-recovery`, and runs on its defaults without starting the server or changing start at login.
+The app's own settings file couldn't be read or doesn't parse, often because it was edited and saved as UTF-16, or another program has it open. The app leaves the file alone, keeps a copy in `settings-recovery`, and runs on its defaults without starting the server or changing start at login. Settings opens to say so, even when the app started at login.
 
 - **Show file** and **Show backup** open the folder in Explorer.
-- **Reset to defaults** writes fresh settings. It's off when no copy could be made, or when the file changed since.
+- **Reset to defaults** writes fresh settings and leaves start at login as it is. It's off when no copy could be made, or when the file changed since.
 - To keep your settings, fix the file (save it as UTF-8) or close the program holding it, then restart InfoPanel Studio.
 
 ## The studio opens in the app window, not the browser

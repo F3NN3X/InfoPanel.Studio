@@ -78,8 +78,9 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 - **A damaged settings file is kept, not replaced.** When the app's `settings.json` couldn't be read (UTF-16 from Notepad,
   locked, access denied) or didn't parse, the app wrote its defaults over it, which turned start at login back on and moved
   the server to the default port. It now leaves the file as it is, keeps a checked copy in `settings-recovery\`, runs on
-  defaults in memory and keeps the server stopped. Settings shows why, with **Show file**, **Show backup** and **Reset to
-  defaults**, which only works while that copy still matches the file.
+  defaults in memory and keeps the server stopped. Settings opens to show why, at login too, with **Show file**,
+  **Show backup** and **Reset to defaults**, which only works while that copy still matches the file and leaves start at
+  login as it is. A file another program holds for a moment is tried again for about 2 seconds first.
 - **Every widget has a one-line form, or says why not.** Game Spotlight names the game at every one-row size; Menu Bar, Status Bar,
   Timer (running too), Keys, Meter Bridge, OSD Strip, Custom Gauge and the forecast drop by priority in a one-row card; the rail's
   Batteries slot and a tui title on a narrow card draw clean; summary cards drop a label with no room instead of cutting it. Stream

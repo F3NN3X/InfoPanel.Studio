@@ -99,10 +99,10 @@ pub fn run() {
         Arc::new(Mutex::new(server_log::RotatingLog::new(&log_dir, "server", server_log::SERVER_LOG_MAX, server_log::SERVER_LOG_FILES)));
     let server_lines = server_log.clone();
     // Only a peek: `setup` loads (and logs about) the file once the log is up.
-    let remember_bounds = std::fs::read_to_string(settings::settings_file(&early.config_dir))
-        .ok()
-        .and_then(|text| settings::load_from_str(&text).ok())
-        .is_none_or(|s| s.remember_bounds);
+    let remember_bounds = match settings::read(&early.config_dir) {
+        settings::Read::Valid(s) => s.remember_bounds,
+        _ => true,
+    };
 
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
@@ -247,12 +247,8 @@ pub fn run() {
             let check_updates = s.check_for_updates;
             let experimental_touch = s.experimental_touch;
             app.manage(updater::Updates::new(&version));
-            let st = AppState { server_log, ..AppState::new(paths, version, s, forced, hidden) };
             let recovering = recovery.is_some();
-            if recovering {
-                lock(&st.server).status.state = Phase::Stopped;
-            }
-            *lock(&st.recovery) = recovery;
+            let st = AppState { server_log, ..AppState::launch(paths, version, (s, recovery), forced, hidden) };
             apply_log_level(st.debug());
             // A first launch (no dashboard config yet) opens a setup session: the studio's first-run setup may start
             // InfoPanel and set its switches until it ends.

@@ -41,9 +41,10 @@ sections.
 
 If `settings.json` can't be read or doesn't parse (for example after it was saved as UTF-16 or is locked by another
 program), the app doesn't write over it. It copies the file to `settings-recovery\`, checks the copy, and runs on the
-defaults in memory: the server stays stopped and start at login stays as it was. Settings opens with a red bar that says why,
-with **Show file**, **Show backup** and **Reset to defaults**. Reset only works while the copy still matches the file;
-if no copy could be made, fix or remove the file yourself and restart the app.
+defaults in memory: the server stays stopped and start at login stays as it was. A file another program holds open is
+tried again for about 2 seconds first. Settings opens, on a launch at login too, with a red bar that says why, with
+**Show file**, **Show backup** and **Reset to defaults**. Reset only works while the copy still matches the file, and
+leaves start at login as it is; if no copy could be made, fix or remove the file yourself and restart the app.
 
 - **General:** app zoom (80 to 150 percent; Ctrl +, Ctrl - and Ctrl 0 in the settings window; the studio keeps
   Ctrl + `=` / `-` for canvas zoom), start at login (default on, starts hidden in the tray), open the studio on
