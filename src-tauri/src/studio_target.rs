@@ -77,6 +77,15 @@ pub enum SetupFailure {
 pub const OLDER_SERVER: &str =
     "This studio server is older than the app and can't take the request. Open Studio, then choose Run setup again in its Help.";
 
+/// The event an older studio (served by an older server) listens for on the main window: the pre-request way to ask for the
+/// setup. Only an older server's studio has that listener, so it is sent only on `SetupFailure::OlderServer`.
+pub const LEGACY_SETUP_EVENT: &str = "run-setup";
+
+/// The legacy event to send to the main window after `failure`, if any.
+pub fn legacy_setup_event(failure: &SetupFailure) -> Option<&'static str> {
+    (*failure == SetupFailure::OlderServer).then_some(LEGACY_SETUP_EVENT)
+}
+
 impl SetupFailure {
     pub fn message(&self) -> String {
         match self {
@@ -411,6 +420,12 @@ mod tests {
         assert_eq!(setup_ticket(500, ""), Err(SetupFailure::Failed("The studio server answered 500.".into())));
         assert!(matches!(setup_ticket(403, ""), Err(SetupFailure::Failed(m)) if m.contains("this computer")));
         assert!(matches!(setup_ticket(200, "not json"), Err(SetupFailure::Failed(_))));
+    }
+
+    #[test]
+    fn only_an_older_server_gets_the_legacy_run_setup_event() {
+        assert_eq!(legacy_setup_event(&SetupFailure::OlderServer), Some("run-setup"));
+        assert_eq!(legacy_setup_event(&SetupFailure::Failed("x".into())), None);
     }
 
     #[test]

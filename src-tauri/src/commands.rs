@@ -13,7 +13,7 @@ use crate::{agents, control, debug, http, infopanel_local, kiosk, rust_panel_loc
 use serde::Serialize;
 use serde_json::Value;
 use std::time::Duration;
-use tauri::{AppHandle, Manager, Url};
+use tauri::{AppHandle, Emitter, Manager, Url};
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -683,6 +683,9 @@ pub async fn run_setup(app: AppHandle) -> CmdResult<Value> {
                 // An older server has no request to file, but its own studio still opens, and its Help asks the way it
                 // always did: the session stays open for that setup.
                 studio_target::open(&app);
+                if let Some(event) = studio_target::legacy_setup_event(&e) {
+                    let _ = app.emit_to(windows::MAIN, event, ());
+                }
             } else {
                 app.state::<AppState>().setup.store(was_open, std::sync::atomic::Ordering::SeqCst);
             }
