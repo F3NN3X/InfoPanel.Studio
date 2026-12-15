@@ -3,7 +3,7 @@ name: E2E
 # The browser checks, started by hand only (Actions › E2E › Run workflow, or `gh workflow run e2e.yml --ref <branch>`):
 # regular CI leaves them out, since ship runs them locally before every merge. The release runs them again for a stable
 # tag (release.yml) and the nightly every night. The specs are split three ways (tools/ci/run-commands.mjs, $SHARD);
-# one-editor and the overflow probe run in part 1. `gate` repeats the specs the branch adds or changes (flake-gate.mjs).
+# one-editor and the overflow probe go to the lightest part of the weighted split (tools/ci/e2e-shards.mjs). `gate` repeats the specs the branch adds or changes (flake-gate.mjs).
 on:
   workflow_dispatch:
     inputs:
@@ -21,7 +21,7 @@ concurrency:
 jobs:
   e2e:
     runs-on: ubuntu-26.04
-    # About 12.8 min of specs on one runner (run 42460790140) split three ways, one-editor and overflow in part 1: about
+    # About 12.8 min of specs on one runner (run 42460790140) split three ways, one-editor and overflow on the lightest part: about
     # 9 min for that part (run 44201752898). 40 is for a slow runner.
     timeout-minutes: 40
     strategy:

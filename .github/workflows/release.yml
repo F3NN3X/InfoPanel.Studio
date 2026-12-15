@@ -118,7 +118,7 @@ jobs:
     if: ${{ !contains(github.ref_name, '-beta.') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 25
-    # the specs split three ways, one-editor in part 1 (tools/ci/run-commands.mjs); publish needs every part
+    # the specs split three ways, one-editor on the lightest part (tools/ci/run-commands.mjs, e2e-shards.mjs); publish needs every part
     strategy:
       fail-fast: false
       matrix:

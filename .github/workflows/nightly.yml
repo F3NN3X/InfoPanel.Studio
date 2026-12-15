@@ -130,7 +130,7 @@ jobs:
           VERIFY_BROWSER: "0"
 
   # The browser checks of `verify --full` (every e2e spec, the one-editor fixtures, the overflow probe) on both OSes,
-  # split three ways each as e2e.yml splits them (tools/ci/run-commands.mjs; one-editor and overflow in part 1). In one
+  # split three ways each as e2e.yml splits them (tools/ci/run-commands.mjs; one-editor and overflow on the lightest part). In one
   # job per OS they took 21 (Linux) and 29 (Windows) of the night's minutes on two workers; three runners each cut the
   # night's critical path to about a third of that. The spec gate has nothing to repeat on main, so it is left out.
   e2e:
