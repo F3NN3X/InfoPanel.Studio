@@ -4,6 +4,7 @@
 //
 // One test on purpose: the start that fails after the port uses the debug-only WEATHER_BASE_URL, which is process-wide.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
@@ -77,6 +78,27 @@ async fn save_profile(port: u16, profile: &str) {
     assert_eq!(saved.status, 200, "{}", String::from_utf8_lossy(&saved.body));
 }
 
+/// Saves the integrations (an OBS port, no host: nothing connects).
+async fn save_integrations(port: u16, obs_port: u16) {
+    let body = json!({ "obs": { "port": obs_port } }).to_string();
+    let saved = send(port, "PUT", "/api/integrations", &CONFIG, &body).await;
+    assert_eq!(saved.status, 200, "{}", String::from_utf8_lossy(&saved.body));
+}
+
+/// The config store's hooks, each of which must run once per save while the server is live.
+const CONFIG_HOOKS: [&str; 7] = ["control", "alerts", "sweeper", "weather", "ping", "steam", "history"];
+/// The integrations store's listeners lib.rs registers, each once per integrations save.
+const INTEGRATIONS_HOOKS: [&str; 2] = ["devices (integrations)", "steam (integrations)"];
+
+/// How many more times each of `names` ran in `after` than in `before`.
+fn ran(before: &BTreeMap<&'static str, usize>, after: &BTreeMap<&'static str, usize>, names: &[&str]) -> Vec<(String, usize)> {
+    names.iter().map(|name| (name.to_string(), after.get(name).copied().unwrap_or(0) - before.get(name).copied().unwrap_or(0))).collect()
+}
+
+fn once(names: &[&str]) -> Vec<(String, usize)> {
+    names.iter().map(|name| (name.to_string(), 1)).collect()
+}
+
 async fn control_profiles(port: u16) -> Value {
     let reply = send(port, "GET", "/api/control", &[], "").await;
     serde_json::from_slice::<Value>(&reply.body).unwrap()["profiles"].clone()
@@ -92,12 +114,18 @@ async fn run_generation(dir: &Path, port: u16, n: usize) -> (u16, Probe) {
         let _ = stopped.await;
     }));
     for profile in [format!("gen{n}a"), format!("gen{n}b")] {
-        let before = probe.saves();
+        let (before, hooks) = (probe.saves(), probe.hook_calls());
         save_profile(port, &profile).await;
-        // Each save runs the generation's hooks once, and Control (notified through a weak hook) has the new profile.
+        // Each save runs the generation's hooks once, every one reaches its target, and Control has the new profile.
         assert_eq!(probe.saves(), before + 1, "generation {n}: one save, one round of hooks");
+        assert_eq!(ran(&hooks, &probe.hook_calls(), &CONFIG_HOOKS), once(&CONFIG_HOOKS), "generation {n}: config hooks");
         assert!(control_profiles(port).await.get(&profile).is_some(), "generation {n}: Control missed the save of {profile}");
     }
+    let hooks = probe.hook_calls();
+    save_integrations(port, 4456 + n as u16).await;
+    assert_eq!(ran(&hooks, &probe.hook_calls(), &INTEGRATIONS_HOOKS), once(&INTEGRATIONS_HOOKS), "generation {n}: integrations");
+    // While it runs, every part it made is owned: a weak hook never notifies a target nothing keeps (review D1).
+    assert_eq!(probe.alive(), probe.names(), "generation {n}: a part was freed while the server is live");
     let _ = stop.send(());
     let saved = tokio::time::timeout(Duration::from_secs(10), done).await.expect("stops").unwrap();
     assert_eq!(saved, Ok(()));
@@ -136,16 +164,26 @@ async fn five_generations_leave_nothing_owned() {
     assert_released(&failed, "generation 3 (failed bind)");
     generations.push(failed);
 
-    // 4: the port is taken, then the start fails part way (an invalid weather endpoint, a debug build's override).
+    // 4: the port is taken, then the start fails part way (an invalid weather endpoint, a debug build's override: a release
+    // build never reads it, so there this step is a normal start and stop).
     let partial = Probe::default();
     std::env::set_var("WEATHER_BASE_URL", "not a url");
     let result = bind_probed(config(dir, 0), dir.join("home"), &partial).await;
     std::env::remove_var("WEATHER_BASE_URL");
-    assert!(result.is_err(), "the start should fail at the weather endpoints");
-    for part in ["config", "control", "alerts", "agents", "extras", "integrations", "obs", "calendar", "twitch", "youtube"] {
-        assert!(partial.names().contains(&part), "generation 4 never made {part}");
+    if cfg!(debug_assertions) {
+        assert!(result.is_err(), "the start should fail at the weather endpoints");
+        for part in ["config", "control", "alerts", "agents", "extras", "integrations", "obs", "calendar", "twitch", "youtube"] {
+            assert!(partial.names().contains(&part), "generation 4 never made {part}");
+        }
+    } else {
+        let (stop, stopped) = oneshot::channel::<()>();
+        let done = tokio::spawn(result.expect("a release build ignores WEATHER_BASE_URL").serve_until_stopped(async {
+            let _ = stopped.await;
+        }));
+        let _ = stop.send(());
+        assert_eq!(tokio::time::timeout(Duration::from_secs(10), done).await.expect("stops").unwrap(), Ok(()));
     }
-    assert_released(&partial, "generation 4 (failed after the port)");
+    assert_released(&partial, "generation 4 (failed after the port; a plain start in release)");
     generations.push(partial);
 
     // 5: a normal start after the failures still notifies.

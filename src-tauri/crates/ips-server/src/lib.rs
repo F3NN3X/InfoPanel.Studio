@@ -339,6 +339,8 @@ pub async fn bind_with_home(cfg: ServerConfig, home: PathBuf) -> Result<Bound, S
 pub struct Probe {
     parts: std::sync::Mutex<Vec<(&'static str, std::sync::Weak<dyn std::any::Any + Send + Sync>)>>,
     saves: Arc<std::sync::atomic::AtomicUsize>,
+    /// How many times each named hook reached its target.
+    hooks: std::sync::Mutex<std::collections::BTreeMap<&'static str, Arc<std::sync::atomic::AtomicUsize>>>,
 }
 
 impl Probe {
@@ -359,6 +361,17 @@ impl Probe {
         parts.iter().filter(|(_, weak)| weak.strong_count() > 0).map(|(name, _)| *name).collect()
     }
 
+    /// How many times each hook reached its target, by name.
+    pub fn hook_calls(&self) -> std::collections::BTreeMap<&'static str, usize> {
+        let hooks = self.hooks.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        hooks.iter().map(|(name, n)| (*name, n.load(std::sync::atomic::Ordering::SeqCst))).collect()
+    }
+
+    fn counter(&self, name: &'static str) -> Arc<std::sync::atomic::AtomicUsize> {
+        let mut hooks = self.hooks.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        Arc::clone(hooks.entry(name).or_default())
+    }
+
     /// How many times this generation's config store ran its after-save hooks.
     pub fn saves(&self) -> usize {
         self.saves.load(std::sync::atomic::Ordering::SeqCst)
@@ -371,12 +384,32 @@ pub async fn bind_probed(cfg: ServerConfig, home: PathBuf, probe: &Probe) -> Res
     bind_inner(cfg, home, false, Some(probe)).await
 }
 
-/// A hook that calls `f` on `target` while something else still owns it: a store's hooks never keep what they notify
-/// alive, so a stopped server generation is freed (F-017).
-fn weak_hook<T: Send + Sync + 'static>(target: &Arc<T>, f: impl Fn(&T) + Send + Sync + 'static) -> impl Fn() + Send + Sync + 'static {
-    let target = Arc::downgrade(target);
+/// A probe's count of the calls of hook `name` (None without a probe).
+type Calls = Option<Arc<std::sync::atomic::AtomicUsize>>;
+
+fn calls(probe: Option<&Probe>, name: &'static str) -> Calls {
+    probe.map(|probe| probe.counter(name))
+}
+
+fn count(calls: &Calls) {
+    if let Some(n) = calls {
+        n.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// A hook that calls `f` on `target` while something else still owns it, for a target that owns the store the hook is
+/// registered on: a strong hook there is a cycle that keeps a stopped server generation alive (F-017). The target
+/// must have a strong owner for the server's life (an `App` field), or the hook stops reaching it.
+fn weak_hook<T: Send + Sync + 'static>(
+    probe: Option<&Probe>,
+    name: &'static str,
+    target: &Arc<T>,
+    f: impl Fn(&T) + Send + Sync + 'static,
+) -> impl Fn() + Send + Sync + 'static {
+    let (target, calls) = (Arc::downgrade(target), calls(probe, name));
     move || {
         if let Some(target) = target.upgrade() {
+            count(&calls);
             f(&target);
         }
     }
@@ -467,7 +500,7 @@ async fn build(
     });
     // After every config save, as the Node server's saveConfig did.
     note(probe, "control", &control);
-    config.on_saved(weak_hook(&control, Control::config_changed));
+    config.on_saved(weak_hook(probe, "control", &control, Control::config_changed));
     control_store::start_tick(Arc::clone(&control), shutdown.clone());
     foreground::start(Arc::clone(&control), shutdown.clone());
     // The alert engine reads the Data API for the rules' sensors; re-reads the rules after control has on a save.
@@ -477,7 +510,7 @@ async fn build(
     }));
     note(probe, "alerts", &alerts);
     alerts.start(&shutdown);
-    config.on_saved(weak_hook(&alerts, Alerts::config_changed));
+    config.on_saved(weak_hook(probe, "alerts", &alerts, Alerts::config_changed));
     // The coding agents: hook posts, Claude Code's session files and the transcripts' token use.
     let agents = Agents::new(
         Sources {
@@ -506,7 +539,7 @@ async fn build(
     note(probe, "calendar", extras.calendar());
     note(probe, "twitch", extras.twitch());
     note(probe, "youtube", extras.youtube());
-    agents.set_on_change(weak_hook(&extras, Extras::publish));
+    agents.set_on_change(weak_hook(probe, "extras (agents)", &extras, Extras::publish));
     extras.start(&shutdown);
     agents.start(&shutdown);
     // Windows' audio and Wave Link, for the mixer.
@@ -523,7 +556,14 @@ async fn build(
     // Canvas files the config no longer references: at start and after saves, off the request that triggered it.
     let sweeper = Sweeper::new(Arc::clone(&canvases), cfg.config_file());
     note(probe, "sweeper", &sweeper);
-    config.on_saved(weak_hook(&sweeper, Sweeper::trigger));
+    // Strong: the hook is the Sweeper's only owner, and it holds the canvas store and a path, not the config store.
+    config.on_saved({
+        let (sweeper, calls) = (Arc::clone(&sweeper), calls(probe, "sweeper"));
+        move || {
+            count(&calls);
+            sweeper.trigger();
+        }
+    });
     sweeper.trigger();
     let assets = Assets::new(cfg.data_dir.join("assets"), cfg.allow_remote_upload);
     // Themely's signing keys, from its root-signed key list (themely_keys.rs): the catalog, the revoke list and package statements.
@@ -554,7 +594,7 @@ async fn build(
         }
     });
     note(probe, "weather", &weather);
-    config.on_saved(weak_hook(&weather, Weather::reconfigure));
+    config.on_saved(weak_hook(probe, "weather", &weather, Weather::reconfigure));
     weather.start(&shutdown);
     // Ping: the hosts the stored Ping placements name, read again after every save (and probed only while one does).
     let ping = Ping::new(Ping::enabled_from_env(), {
@@ -562,7 +602,7 @@ async fn build(
         move || config.read().map(|c| ping::referenced_targets(&c, ping::TARGETS_MAX)).unwrap_or_default()
     });
     note(probe, "ping", &ping);
-    config.on_saved(weak_hook(&ping, Ping::reconfigure));
+    config.on_saved(weak_hook(probe, "ping", &ping, Ping::reconfigure));
     ping.start(&shutdown);
     // Now playing from Windows' media controls; a server bound with `bind_with_home` (a test) never reads this PC's session.
     let media_session = media_session::MediaSession::new(media_session::MediaSession::enabled_from_env());
@@ -579,9 +619,11 @@ async fn build(
     // A saved peripherals section (the master switch included) is polled with at once.
     note(probe, "devices", &devices);
     extras.integrations.subscribe({
-        let devices = Arc::downgrade(&devices);
+        let (devices, calls) = (Arc::downgrade(&devices), calls(probe, "devices (integrations)"));
         move |next, prev| {
-            if let Some(devices) = devices.upgrade().filter(|_| next.peripherals != prev.peripherals) {
+            let Some(devices) = devices.upgrade() else { return };
+            count(&calls);
+            if next.peripherals != prev.peripherals {
                 devices.reconfigure();
             }
         }
@@ -608,11 +650,13 @@ async fn build(
         db: db.clone(),
     });
     note(probe, "steam", &steam);
-    config.on_saved(weak_hook(&steam, |steam: &steam::Steam| steam.reconfigure()));
+    config.on_saved(weak_hook(probe, "steam", &steam, |steam: &steam::Steam| steam.reconfigure()));
     extras.integrations.subscribe({
-        let steam = Arc::downgrade(&steam);
+        let (steam, calls) = (Arc::downgrade(&steam), calls(probe, "steam (integrations)"));
         move |next, prev| {
-            if let Some(steam) = steam.upgrade().filter(|_| next.steam != prev.steam) {
+            let Some(steam) = steam.upgrade() else { return };
+            count(&calls);
+            if next.steam != prev.steam {
                 steam.reconfigure();
             }
         }
@@ -671,7 +715,7 @@ async fn build(
         },
     );
     note(probe, "history", &history);
-    config.on_saved(weak_hook(&history, History::reconfigure));
+    config.on_saved(weak_hook(probe, "history", &history, History::reconfigure));
     history.start(&shutdown);
     let library = LibraryStore::new(cfg.data_dir.join("library"));
     let actions = actions::Actions::new(cfg.data_dir.clone());
