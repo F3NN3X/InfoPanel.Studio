@@ -138,9 +138,11 @@ describe("StreamChat", () => {
       type("A");
       fireEvent.submit(form);
       type("B");
+      expect(form.getAttribute("aria-busy")).toBe("true");
       expect(input.disabled).toBe(false);
       await act(async () => d.resolve({ ok: true }));
       expect(input.value).toBe("B");
+      expect(form.getAttribute("aria-busy")).toBe("false");
       expect(mocks.send).toHaveBeenCalledTimes(1);
       expect(mocks.send).toHaveBeenCalledWith("twitch", "A");
     });

@@ -128,7 +128,7 @@ export default function StreamChat(p: StreamChatProps) {
               </div>
             )}
             {sending && (
-              <form onSubmit={(e) => void send(e)} className="flex h-11 shrink-0 items-center gap-2 rounded-lg bg-w-wash pl-3 pr-1">
+              <form onSubmit={(e) => void send(e)} aria-busy={pending} className="flex h-11 shrink-0 items-center gap-2 rounded-lg bg-w-wash pl-3 pr-1">
                 <input
                   value={draft}
                   maxLength={target === "youtube" ? 200 : 500}
