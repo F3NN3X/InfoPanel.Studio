@@ -119,7 +119,7 @@ export function callout(status: Status): Callout {
 
 /** The hint under "Download in the background": the download is kept for this session and installs only on the explicit action. */
 export const AUTO_DOWNLOAD_HINT =
-  "Downloads while the app runs. It installs only when you choose Restart and update; closing the app discards the download and the next launch checks again.";
+  "Downloads while the app runs. It installs only when you choose Restart and update; closing the app discards the download, and the next launch looks again when Check for updates at startup is on.";
 
 export type UpdateIcon = "verified" | "checking" | "available" | "downloading" | "ready" | "error";
 export type UpdateAction = "check" | "download" | "cancel" | "install";

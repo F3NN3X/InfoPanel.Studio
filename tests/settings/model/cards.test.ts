@@ -115,6 +115,8 @@ describe("updateCard", () => {
     expect(updateCard(update({ state: "ready", version: "1.3.0" }), now).detail).toMatch(/Restart and update.*closing the app discards the download/i);
     expect(AUTO_DOWNLOAD_HINT).toMatch(/only when you choose Restart and update/);
     expect(AUTO_DOWNLOAD_HINT).not.toMatch(/next restart/i);
+    // The next launch looks again only while the startup check is on.
+    expect(AUTO_DOWNLOAD_HINT).toMatch(/when Check for updates at startup is on/);
   });
 
   it("an error shows the reason and offers Try again", () => {

@@ -14,7 +14,7 @@ Settings › Updates checks for a new version, downloads it, and installs it whe
 |---|---|
 | **Release channel** | **Stable**, or **Beta** to get features a few weeks early |
 | **Check for updates at startup** | Look for updates each time the app starts |
-| **Download in the background** | Download automatically while the app runs; installing still needs **Restart and update**. Quitting the app discards the download and the next launch checks again |
+| **Download in the background** | Download automatically while the app runs; installing still needs **Restart and update**. Quitting the app discards the download; the next launch looks again when **Check for updates at startup** is on |
 
 On Stable, a note appears under the update card when a beta newer than your version exists. It names the version and has **Switch to Beta and check**. Stable itself never downloads a beta. If the beta list can't be read, the note doesn't show.
 

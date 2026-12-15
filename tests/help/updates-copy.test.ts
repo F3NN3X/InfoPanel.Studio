@@ -8,5 +8,6 @@ describe("the Updates help article", () => {
     expect(article).not.toMatch(/on (the next )?restart/i);
     expect(article).toMatch(/\*\*Restart and update\*\*/);
     expect(article).toMatch(/discards the download/i);
+    expect(article).toMatch(/when \*\*Check for updates at startup\*\* is on/);
   });
 });
