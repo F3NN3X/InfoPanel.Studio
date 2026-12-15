@@ -29,6 +29,7 @@ export default defineConfig({ test: { projects: modes[process.env.SCRATCH_MODE ?
 
 let scratch;
 beforeAll(() => {
+  fs.mkdirSync(path.join(ROOT, ".cache"), { recursive: true }); // a fresh CI checkout has no .cache yet
   scratch = fs.mkdtempSync(path.join(ROOT, ".cache", "rv-"));
   for (const file of ["tools/verify/run-vitest.mjs", "tools/verify/selection.mjs", "tools/ci/quarantine.mjs"]) {
     fs.mkdirSync(path.dirname(path.join(scratch, file)), { recursive: true });

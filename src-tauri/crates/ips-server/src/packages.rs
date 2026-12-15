@@ -763,6 +763,9 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/fixtures/packages").join(name);
         let mut out = Vec::new();
         walk(&root, &root, &mut out);
+        // `Files` is sorted by path, byte for byte (archive::from_entries, archive::read_dir): the manifest hash depends on it, and
+        // read_dir's order is the OS's (Windows: alphabetical, Linux: arbitrary).
+        out.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
         out
     }
 
@@ -794,7 +797,8 @@ mod tests {
         assert!(message.contains("changed"), "{message}");
         // the very bytes it was judged on: it goes ahead
         let (_, ok) = install_fixture(&p, "unsigned", Some(&first.manifest_sha256));
-        assert!(ok.unwrap().is_ok());
+        let ok = ok.unwrap();
+        assert!(ok.is_ok(), "{ok:?}");
         // a folder that is gone is a change too
         std::fs::remove_dir_all(dir.path().join("packages").join(&first.manifest.id)).unwrap();
         let (_, gone) = install_fixture(&p, "unsigned", Some(&first.manifest_sha256));

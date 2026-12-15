@@ -207,6 +207,7 @@ describe("the --test-list format, against the installed Playwright", () => {
   // allows ^1.66.0, so a newer minor passes this test only if the format still round-trips below. Re-run `node tools/ci/e2e-shards.mjs prove 3`
   // after an upgrade.
   it("selects a whole file, a title path under a describe, and silently nothing for an unknown line", () => {
+    fs.mkdirSync(path.join(ROOT, ".cache"), { recursive: true }); // a fresh CI checkout has no .cache yet
     const dir = fs.mkdtempSync(path.join(ROOT, ".cache", "tl-"));
     fs.writeFileSync(path.join(dir, "playwright.config.js"), 'export default { testDir: ".", projects: [{ name: "e2e" }] };\n');
     fs.writeFileSync(path.join(dir, "a.spec.js"), 'import { test } from "@playwright/test";\ntest("one > two", () => {});\ntest.describe("d", () => { test("x", () => {}); test("y", () => {}); });\n');
