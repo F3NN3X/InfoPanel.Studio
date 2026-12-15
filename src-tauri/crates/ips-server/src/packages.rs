@@ -98,6 +98,20 @@ pub struct Installed {
     pub state: Option<State>,
 }
 
+/// An installed package's folder as it reads now, whether or not an unpacked folder shadows it (`Packages::installed_on_disk`):
+/// what the marketplace compares its record with, since the effective package (`Installed`) hides a shadowed install.
+#[derive(Debug, Clone)]
+pub struct DiskInstall {
+    pub id: String,
+    pub version: Option<String>,
+    pub grants: Vec<String>,
+    /// The signed manifest's hash: the identity of the committed bytes (every file's hash, the id and the version).
+    pub manifest_sha256: Option<String>,
+    pub state: Option<State>,
+    /// A folder under test is loaded under this id, so this copy is not the one that runs.
+    pub shadowed: bool,
+}
+
 pub struct Packages {
     dir: PathBuf,
     unpacked_file: PathBuf,
@@ -271,13 +285,28 @@ impl Packages {
     }
 
     /// Installs checked files under the write lock: written beside its place, then moved in; a replaced package is set aside
-    /// until the new one is in place.
+    /// until the new one is in place. `replaces` is the manifest hash the installed folder must still have (None: any).
     /// Installs a package that passed its checks (a file the user brought, or a marketplace download), under `ring`'s trust.
-    pub fn install(&self, files: &Files, report: &Report, trust: &Trust, ring: &Ring) -> std::io::Result<Result<(), (u16, String)>> {
+    pub fn install(
+        &self,
+        files: &Files,
+        report: &Report,
+        trust: &Trust,
+        ring: &Ring,
+        replaces: Option<&str>,
+    ) -> std::io::Result<Result<(), (u16, String)>> {
         let _held = self.write.lock().unwrap_or_else(|e| e.into_inner());
         let id = &report.manifest.id;
         if let Some(refused) = self.replace_refusal(report, trust, ring) {
             return Ok(Err(refused));
+        }
+        // An update judged on the bytes that were installed then (the marketplace's automatic one): it goes ahead only if the
+        // folder still has them, whatever happened while the download ran.
+        if let Some(expected) = replaces {
+            let now = self.package_dir(id).and_then(|root| self.read(id, &root, ring).ok()).map(|(_, r, _)| r.manifest_sha256);
+            if now.as_deref() != Some(expected) {
+                return Ok(Err((409, format!("{id} changed while its update was downloading: nothing was replaced"))));
+            }
         }
         if self.unpacked().iter().any(|(u, _)| u == id) {
             return Ok(Err((409, format!("{id} is loaded unpacked: forget the folder first"))));
@@ -347,6 +376,45 @@ impl Packages {
                 Err(_) => Installed { id: e.id, origin: e.origin, version: None, grants: vec![], state: None },
             })
             .collect()
+    }
+
+    /// Every installed package folder as it reads now, shadowed by an unpacked folder or not (the marketplace's record is checked
+    /// against these bytes, never against what a test folder shows in their place).
+    ///
+    /// None when the folders can't be known (packages are off, or the packages folder can't be listed): that is not an empty
+    /// list, and nothing may be concluded from it. No packages folder yet is an empty list.
+    pub fn installed_on_disk(&self, ring: &Ring) -> Option<Vec<DiskInstall>> {
+        if !self.enabled {
+            return None;
+        }
+        let _held = self.write.lock().unwrap_or_else(|e| e.into_inner());
+        let unpacked = self.unpacked();
+        let mut out = Vec::new();
+        let listed = match std::fs::read_dir(&self.dir) {
+            Ok(dir) => Some(dir),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(_) => return None,
+        };
+        if let Some(dir) = listed {
+            for entry in dir.filter_map(Result::ok) {
+                let id = entry.file_name().to_string_lossy().into_owned();
+                let Some(root) = is_package_id(&id).then(|| self.package_dir(&id)).flatten() else { continue };
+                let shadowed = unpacked.iter().any(|(u, _)| *u == id);
+                out.push(match self.read(&id, &root, ring) {
+                    Ok((_, report, trust)) => DiskInstall {
+                        id,
+                        version: Some(report.manifest.version),
+                        grants: report.grants,
+                        manifest_sha256: Some(report.manifest_sha256),
+                        state: Some(trust.state),
+                        shadowed,
+                    },
+                    Err(_) => DiskInstall { id, version: None, grants: vec![], manifest_sha256: None, state: None, shadowed },
+                });
+            }
+        }
+        out.sort_by(|a, b| a.id.cmp(&b.id));
+        Some(out)
     }
 
     /// The manifest of package `id` as it reads now, when it passes and its trust lets it run (connections.rs reads its `sources`,
@@ -499,9 +567,11 @@ async fn handle_install(app: &App, mut req: Req) -> std::io::Result<Response<Bod
             now.map_or(Value::Null, |(origin, r)| json!({ "origin": origin, "version": r.manifest.version, "grants": r.grants }));
         return Ok(http::json(200, &view));
     }
-    if let Err((status, message)) = p.install(&files, &report, &trust, &ring)? {
+    if let Err((status, message)) = p.install(&files, &report, &trust, &ring, None)? {
         return Ok(refused(status, &[message]));
     }
+    // a file the user brought: the marketplace keeps its claim only when these are the very bytes it installed
+    app.marketplace.disown_unless(&report.manifest.id, &report.manifest_sha256)?;
     Ok(http::json(200, &view(&report.manifest.id.clone(), "import", &Ok((files, report, trust)))))
 }
 
@@ -563,6 +633,8 @@ fn handle_delete(app: &App, req: &Req, id: &str) -> std::io::Result<Response<Bod
         return Ok(http::empty(404));
     };
     std::fs::remove_dir_all(root)?;
+    // removed for real (a forgotten test folder returned above): the marketplace has nothing left to update
+    app.marketplace.disown(id)?;
     Ok(http::empty(204))
 }
 
@@ -674,5 +746,70 @@ mod tests {
         for bad in ["f3nn3x.themely.fps", "plugins.themely.fps", "themes.alice.neon"] {
             assert!(!is_package_id(bad), "{bad}");
         }
+    }
+
+    /// A fixture folder's files.
+    fn fixture_files(name: &str) -> Files {
+        fn walk(root: &Path, dir: &Path, out: &mut Files) {
+            for e in std::fs::read_dir(dir).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    walk(root, &p, out);
+                } else {
+                    out.push((p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/"), std::fs::read(&p).unwrap()));
+                }
+            }
+        }
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/fixtures/packages").join(name);
+        let mut out = Vec::new();
+        walk(&root, &root, &mut out);
+        out
+    }
+
+    fn store(dir: &Path) -> Packages {
+        Packages::new(dir, KeyStore::new(dir), false)
+    }
+
+    type InstallDone = std::io::Result<Result<(), (u16, String)>>;
+
+    fn install_fixture(p: &Packages, name: &str, expect: Option<&str>) -> (Report, InstallDone) {
+        let files = fixture_files(name);
+        let report = check(&files, &Options::default()).unwrap();
+        let ring = p.base_ring();
+        let trust = evaluate(&files, &report, &ring);
+        let done = p.install(&files, &report, &trust, &ring, expect);
+        (report, done)
+    }
+
+    #[test]
+    fn an_install_that_expects_other_bytes_than_the_folder_has_replaces_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = store(dir.path());
+        let (first, done) = install_fixture(&p, "unsigned", None);
+        assert!(done.unwrap().is_ok());
+        // the folder changed while the replacement downloaded: the hash it was judged on is no longer the folder's
+        let (_, refused) = install_fixture(&p, "unsigned", Some("not-these-bytes"));
+        let (status, message) = refused.unwrap().unwrap_err();
+        assert_eq!(status, 409, "{message}");
+        assert!(message.contains("changed"), "{message}");
+        // the very bytes it was judged on: it goes ahead
+        let (_, ok) = install_fixture(&p, "unsigned", Some(&first.manifest_sha256));
+        assert!(ok.unwrap().is_ok());
+        // a folder that is gone is a change too
+        std::fs::remove_dir_all(dir.path().join("packages").join(&first.manifest.id)).unwrap();
+        let (_, gone) = install_fixture(&p, "unsigned", Some(&first.manifest_sha256));
+        assert_eq!(gone.unwrap().unwrap_err().0, 409);
+    }
+
+    #[test]
+    fn the_installed_folders_are_unknown_when_they_cannot_be_listed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut p = store(dir.path());
+        let ring = p.base_ring();
+        assert_eq!(p.installed_on_disk(&ring).map(|l| l.len()), Some(0), "no packages folder yet is an empty list");
+        std::fs::write(dir.path().join("packages"), b"a file where the folder should be").unwrap();
+        assert!(p.installed_on_disk(&ring).is_none(), "a folder that can't be listed is not an empty one");
+        p.enabled = false;
+        assert!(p.installed_on_disk(&ring).is_none(), "packages off is not an empty list either");
     }
 }

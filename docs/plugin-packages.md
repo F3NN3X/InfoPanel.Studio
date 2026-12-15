@@ -153,7 +153,22 @@ The 4a harness has no canvas node or theme switch yet; both come with Phase 4.
   statement (stored beside the package as `themely.json`), which must make it Verified or Checked.
 - **Automatic updates:** on unless turned off (`POST /api/marketplace/settings`), a couple of minutes after start and every six
   hours, for packages installed from the marketplace. An update that adds no grant installs; one that adds a grant waits for the
-  user (`newGrants`). `POST /api/marketplace/updates` checks now; the last check is kept in `marketplace.json` (`lastCheck`).
+  user (`newGrants`). `POST /api/marketplace/updates` checks now. Every package installed from the marketplace gets a result in
+  `results` (`status`: `current`, `available`, `needs_approval`, `updated`, `failed` with `error`, or `skipped` with a `code`
+  and `reason`: `held`, `unverified`, `not_listed`, `unreadable`, `needs_newer_app`) and `summary` totals them
+  (`checked`, `current`, `available`, `needsApproval`, `updated`, `failed`, `skipped`, `complete`). `complete` is false when the
+  catalog couldn't be read or isn't current, or anything failed; an answer without `summary` says nothing about what is current.
+  The last attempt is kept in `marketplace.json` as `lastCheck` and the last complete check as `lastGoodCheck`, which a failed
+  attempt leaves alone.
+- **Ownership follows the installed bytes:** `marketplace.json` records `installed.<id> = { version, manifestSha256 }`, the hash
+  of the signed manifest of what the marketplace installed (it covers every file). A package is the marketplace's to update only
+  while the installed folder still has that hash. Removing it, or installing a file with other bytes under the same id, ends
+  the claim at once; installing the identical bytes keeps it. A package that can't be read right now (a file locked, say) keeps its record and is skipped as `unreadable` until it reads again; only a confirmed absence or other bytes end the claim, and a packages folder that can't be listed ends nothing. An install and a check never run at once, and an automatic update replaces the folder only if it still has the bytes it was judged on. A folder under test with the same id holds the claim (`held`:
+  nothing updates meanwhile) and forgetting the folder restores it. An install writes `pending` first and records the hash
+  when it is in place; at launch and at each check a pending install whose bytes are installed is recorded, so a stop
+  in between loses nothing. A record from an older build (a bare version) is adopted when the installed package carries Themely's
+  countersignature at that version; otherwise it is `unverified`: shown, kept working, never replaced by a check, and updatable
+  by hand from its listing.
 - **Pulled versions:** recorded and turned off (Revoked), and they stay off with no network.
 - **Sign-in for paid packages:** RFC 8628's device flow (`/api/marketplace/account`, `…/signin`, `…/poll`), `client_id`
   `infopanel-studio`, `download` scope only. The token is kept in an owner-only file in the user's folder
