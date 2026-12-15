@@ -665,6 +665,8 @@ fn setup_gate(app: &AppHandle) -> CmdResult<()> {
 #[tauri::command]
 pub async fn run_setup(app: AppHandle) -> CmdResult<Value> {
     log::info!("ipc: run_setup");
+    // A failed ask must leave a setup session that is already open as it was.
+    let was_open = setup_open(&app);
     control::open_setup(&app);
     let filed = {
         let app = app.clone();
@@ -676,14 +678,20 @@ pub async fn run_setup(app: AppHandle) -> CmdResult<Value> {
             Ok(ticket)
         }
         Err(e) => {
-            log::warn!("run_setup: {e}");
-            app.state::<AppState>().setup.store(false, std::sync::atomic::Ordering::SeqCst);
-            Err(e)
+            log::warn!("run_setup: {}", e.message());
+            if e == studio_target::SetupFailure::OlderServer {
+                // An older server has no request to file, but its own studio still opens, and its Help asks the way it
+                // always did: the session stays open for that setup.
+                studio_target::open(&app);
+            } else {
+                app.state::<AppState>().setup.store(was_open, std::sync::atomic::Ordering::SeqCst);
+            }
+            Err(e.message())
         }
     }
 }
 
-/// Whether a studio took the setup request `id`: `pending`, `consumed`, `expired` or `unknown`.
+/// Whether a studio took the setup request `id`: `pending`, `consumed`, `expired`, `replaced` or `unknown`.
 #[tauri::command]
 pub async fn setup_state(app: AppHandle, id: String) -> CmdResult<String> {
     blocking(move || studio_target::setup_state(&app, &id)).await?

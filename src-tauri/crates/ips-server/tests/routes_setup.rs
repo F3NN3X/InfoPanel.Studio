@@ -192,7 +192,7 @@ async fn a_newer_request_replaces_the_pending_one() {
     let b = setup(s.port, &json!({ "action": "request", "kind": "browser" })).await.json()["id"].as_str().unwrap().to_string();
     assert_ne!(a, b);
     assert_eq!(setup(s.port, &json!({ "action": "ack", "id": a, "kind": "browser" })).await.json()["consumed"], json!(false));
-    assert_eq!(get(s.port, &format!("/api/control/setup?id={a}")).await.json()["state"], "expired");
+    assert_eq!(get(s.port, &format!("/api/control/setup?id={a}")).await.json()["state"], "replaced");
     assert_eq!(setup(s.port, &json!({ "action": "ack", "id": b, "kind": "browser" })).await.json()["consumed"], json!(true));
     assert_eq!(get(s.port, "/api/control/setup?id=nope").await.json()["state"], "unknown");
     s.stop().await;

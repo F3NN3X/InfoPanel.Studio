@@ -12,6 +12,7 @@ const ticket: SetupTicket = { id: "a".repeat(32), kind: "browser", expiresAt: 13
 const idle: SetupRequest = { phase: "idle" };
 const pending: SetupRequest = { phase: "pending", ticket };
 
+const noWait = async () => {};
 afterEach(() => vi.unstubAllGlobals());
 
 describe("the setup request lifecycle", () => {
@@ -24,11 +25,21 @@ describe("the setup request lifecycle", () => {
     expect(s).toEqual({ phase: "delivered" });
   });
 
-  it("expires at the ticket's time, and when the server says expired or has forgotten it", () => {
-    expect(setupRequestReducer(pending, { type: "tick", now: 129_999 })).toEqual(pending);
-    expect(setupRequestReducer(pending, { type: "tick", now: 130_000 })).toEqual({ phase: "expired" });
-    expect(setupRequestReducer(pending, { type: "state", id: ticket.id, state: "expired", now: 1 })).toEqual({ phase: "expired" });
-    expect(setupRequestReducer(pending, { type: "state", id: ticket.id, state: "unknown", now: 1 })).toEqual({ phase: "expired" });
+  it("is expired only when the server says so; a request past its time stays open to the server's answer", () => {
+    expect(setupRequestReducer(pending, { type: "tick", now: 130_000 })).toEqual(pending);
+    expect(setupRequestReducer(pending, { type: "state", id: ticket.id, state: "expired", now: 130_001 })).toEqual({ phase: "expired" });
+    // A late "consumed" still wins: a delivered request is never shown as a failure.
+    expect(setupRequestReducer(pending, { type: "state", id: ticket.id, state: "consumed", now: 131_000 })).toEqual({ phase: "delivered" });
+  });
+
+  it("says unknown, not failed, when the server cannot say what became of it", () => {
+    expect(setupRequestReducer(pending, { type: "state", id: ticket.id, state: "unknown", now: 1 })).toEqual({ phase: "unknown" });
+    expect(setupRequestReducer(pending, { type: "tick", now: 130_000 + 14_999 })).toEqual(pending);
+    expect(setupRequestReducer(pending, { type: "tick", now: 130_000 + 15_000 })).toEqual({ phase: "unknown" });
+  });
+
+  it("a request a newer one replaced is neither delivered nor failed", () => {
+    expect(setupRequestReducer(pending, { type: "state", id: ticket.id, state: "replaced", now: 1 })).toEqual({ phase: "replaced" });
   });
 
   it("an answer for an earlier request does not settle a newer one", () => {
@@ -53,9 +64,13 @@ describe("the setup request lifecycle", () => {
   it("words each phase, and only a lapsed or failed one asks for a retry", () => {
     expect(setupStatusText(idle)).toBeNull();
     expect(setupStatusText(pending)).toMatchObject({ retry: false });
-    expect(setupStatusText({ phase: "delivered" })).toEqual({ text: "The setup opened in Studio.", retry: false });
-    expect(setupStatusText({ phase: "expired" })).toMatchObject({ text: expect.stringMatching(/didn't open/), retry: true });
-    expect(setupStatusText({ phase: "failed", error: "Nope." })).toEqual({ text: "The setup could not be started: Nope.", retry: true });
+    expect(setupStatusText({ phase: "delivered" })).toEqual({ text: "The setup opened in Studio.", retry: false, label: "" });
+    expect(setupStatusText({ phase: "expired" })).toMatchObject({ text: expect.stringMatching(/No Studio picked the setup up/), retry: true, label: "Try again" });
+    expect(setupStatusText({ phase: "expired" }, { openStudio: true })).toMatchObject({ retry: true, label: "Open Studio and try again" });
+    expect(setupStatusText({ phase: "unknown" })).toMatchObject({ text: expect.stringMatching(/didn't say whether/), retry: true });
+    expect(setupStatusText({ phase: "unknown" })?.text).not.toMatch(/could not|didn't open|failed/i);
+    expect(setupStatusText({ phase: "replaced" })).toMatchObject({ text: expect.stringMatching(/newer setup request/), retry: false });
+    expect(setupStatusText({ phase: "failed", error: "Nope." })).toEqual({ text: "The setup could not be started: Nope.", retry: true, label: "Try again" });
   });
 });
 
@@ -71,9 +86,13 @@ describe("the browser client", () => {
     expect(JSON.parse(init.body as string)).toEqual({ action: "request", kind: "browser" });
   });
 
-  it("rejects when the server refuses, so the lifecycle fails visibly", async () => {
+  it("says in words that another device cannot ask, and that an older server cannot take it", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("no", { status: 403 })));
-    await expect(browserSetupClient.request()).rejects.toThrow(/403/);
+    await expect(browserSetupClient.request()).rejects.toThrow(/only for the computer the app runs on/);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 404 })));
+    await expect(browserSetupClient.request()).rejects.toThrow(/older than the app.*Open Studio.*Run setup again/);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 500 })));
+    await expect(browserSetupClient.request()).rejects.toThrow(/500/);
   });
 
   it("reads a request's state", async () => {
@@ -87,12 +106,26 @@ describe("the browser client", () => {
 describe("a studio taking a request", () => {
   it("opens the setup only when the server says this studio consumed it", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ consumed: true }), { status: 200 })));
-    expect(await ackSetup("abc", "browser")).toBe(true);
+    expect(await ackSetup("abc", "browser", noWait)).toBe(true);
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ consumed: false }), { status: 200 })));
-    expect(await ackSetup("abc", "browser")).toBe(false);
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 500 })));
-    expect(await ackSetup("abc", "browser")).toBe(false);
-    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("offline"))));
-    expect(await ackSetup("abc", "browser")).toBe(false);
+    expect(await ackSetup("abc", "browser", noWait)).toBe(false);
+  });
+
+  it("asks again after a network error or a server error, a bounded number of times, and takes no answer for another", async () => {
+    const answers = [() => Promise.reject(new TypeError("offline")), () => new Response("", { status: 503 }), () => new Response(JSON.stringify({ consumed: true }), { status: 200 })];
+    const fetch = vi.fn(async () => answers.shift()!());
+    vi.stubGlobal("fetch", fetch);
+    expect(await ackSetup("abc", "browser", noWait)).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    // Three failures in a row is where it stops.
+    const down = vi.fn(async () => Promise.reject(new TypeError("offline")));
+    vi.stubGlobal("fetch", down);
+    expect(await ackSetup("abc", "browser", noWait)).toBe(false);
+    expect(down).toHaveBeenCalledTimes(3);
+    // A refusal is an answer: no retry.
+    const refused = vi.fn(async () => new Response("", { status: 403 }));
+    vi.stubGlobal("fetch", refused);
+    expect(await ackSetup("abc", "browser", noWait)).toBe(false);
+    expect(refused).toHaveBeenCalledTimes(1);
   });
 });

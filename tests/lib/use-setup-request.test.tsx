@@ -46,7 +46,7 @@ describe("useSetupRequest", () => {
   });
 
   it("times out visibly when nothing takes it, and Try again files a fresh request", async () => {
-    const { client } = fake([ticket("a", 3000), ticket("b")]);
+    const { client } = fake([ticket("a", 3000), ticket("b")], { a: "expired" });
     const { result } = renderHook(() => useSetupRequest(client));
     await act(async () => result.current.start());
     await tick(4000);
@@ -56,6 +56,25 @@ describe("useSetupRequest", () => {
     expect(client.request).toHaveBeenCalledTimes(2);
   });
 
+  it("two requests in a row: the page follows the latest one, even when the first answers last", async () => {
+    let releaseFirst: (t: SetupTicket) => void = () => {};
+    const client: SetupClient = {
+      request: vi
+        .fn<() => Promise<SetupTicket>>()
+        .mockImplementationOnce(() => new Promise((resolve) => (releaseFirst = resolve)))
+        .mockImplementationOnce(async () => ticket("second")),
+      state: vi.fn(async (id) => (id === "second" ? "consumed" : "replaced")),
+    };
+    const { result } = renderHook(() => useSetupRequest(client));
+    await act(async () => result.current.start());
+    await act(async () => result.current.start());
+    expect(result.current.request).toMatchObject({ phase: "pending", ticket: { id: "second" } });
+    await act(async () => releaseFirst(ticket("first")));
+    expect(result.current.request).toMatchObject({ phase: "pending", ticket: { id: "second" } });
+    await tick(1000);
+    expect(result.current.request).toEqual({ phase: "delivered" });
+  });
+
   it("a request that cannot be filed fails with the reason", async () => {
     const { client } = fake([]);
     const { result } = renderHook(() => useSetupRequest(client));
@@ -63,11 +82,11 @@ describe("useSetupRequest", () => {
     expect(result.current.request).toEqual({ phase: "failed", error: "the server is not running" });
   });
 
-  it("a server that forgot the request (a restart) counts as expired", async () => {
+  it("a server that forgot the request (a restart) is neither delivered nor failed", async () => {
     const { client } = fake([ticket("a")], { a: "unknown" });
     const { result } = renderHook(() => useSetupRequest(client));
     await act(async () => result.current.start());
     await tick(1000);
-    expect(result.current.request.phase).toBe("expired");
+    expect(result.current.request.phase).toBe("unknown");
   });
 });

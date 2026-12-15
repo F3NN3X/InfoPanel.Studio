@@ -29,7 +29,12 @@ const ITEM = "flex w-full flex-none cursor-pointer items-center gap-2.5 whitespa
 export function Sidebar({ content, inputRef, current, query, version, onQuery, onSubmit, onHome, onOpen }: SidebarProps) {
   const env = useEnv();
   const { request: setupRequest, start: startSetup } = useSetupRequest(env.desktop ? desktopSetupClient : browserSetupClient);
-  const setupStatus = setupStatusText(setupRequest);
+  const setupStatus = setupStatusText(setupRequest, { openStudio: !env.desktop });
+  // Help in a browser tab cannot open Studio for the app, so its retry opens the tab itself: the new request waits for it.
+  const retrySetup = () => {
+    if (!env.desktop) window.open("/?studio=1", "_blank", "noopener");
+    startSetup();
+  };
   useSearchShortcut(inputRef);
   const searching = query.trim() !== "";
   const home = current === null && !searching;
@@ -83,7 +88,7 @@ export function Sidebar({ content, inputRef, current, query, version, onQuery, o
             {setupStatus.retry && (
               <>
                 {" "}
-                <button type="button" onClick={startSetup} className="cursor-pointer border-0 bg-transparent p-0 text-micro text-s-accent-text underline">Try again</button>
+                <button type="button" onClick={retrySetup} className="cursor-pointer border-0 bg-transparent p-0 text-micro text-s-accent-text underline">{setupStatus.label}</button>
               </>
             )}
           </span>

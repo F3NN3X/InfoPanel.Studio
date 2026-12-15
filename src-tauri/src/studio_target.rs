@@ -55,20 +55,48 @@ pub fn setup_kind(target: &StudioTarget) -> &'static str {
 
 /// Files a one-use request for the selected studio to open its setup (starting the server first) and returns the
 /// server's ticket `{ id, kind, expiresAt }`. The studio that opens, or is open, takes it from the server.
-pub fn request_setup(app: &AppHandle) -> Result<serde_json::Value, String> {
-    let status = running_server(app).ok_or("The studio server isn't running.")?;
+pub fn request_setup(app: &AppHandle) -> Result<serde_json::Value, SetupFailure> {
+    let status = running_server(app).ok_or_else(|| SetupFailure::Failed("The studio server isn't running.".into()))?;
     let target = studio_target(&app.state::<AppState>().settings(), status.port);
     let body = serde_json::json!({ "action": "request", "kind": setup_kind(&target) }).to_string();
     let host = settings::connect_host(&status.host);
-    let reply =
-        http::post_control(&host, status.port, "/api/control/setup", &body, Duration::from_secs(3)).map_err(|e| format!("{e:?}"))?;
-    if reply.status != 200 {
-        return Err(format!("The studio server answered {}.", reply.status));
-    }
-    serde_json::from_str(&reply.body).map_err(|e| e.to_string())
+    let reply = http::post_control(&host, status.port, "/api/control/setup", &body, Duration::from_secs(3))
+        .map_err(|e| SetupFailure::Failed(format!("{e:?}")))?;
+    setup_ticket(reply.status, &reply.body)
 }
 
-/// `pending`, `consumed`, `expired` or `unknown` for the request `id`.
+/// Why a setup request could not be filed.
+#[derive(Debug, PartialEq, Eq)]
+pub enum SetupFailure {
+    /// The server answered 404: an older server (an adopted one) that has no such route. The studio can still open.
+    OlderServer,
+    Failed(String),
+}
+
+/// What Settings and Help show when the server is older than the app.
+pub const OLDER_SERVER: &str =
+    "This studio server is older than the app and can't take the request. Open Studio, then choose Run setup again in its Help.";
+
+impl SetupFailure {
+    pub fn message(&self) -> String {
+        match self {
+            Self::OlderServer => OLDER_SERVER.into(),
+            Self::Failed(m) => m.clone(),
+        }
+    }
+}
+
+/// The server's answer to a setup request: the ticket, or why there is none.
+pub fn setup_ticket(status: u16, body: &str) -> Result<serde_json::Value, SetupFailure> {
+    match status {
+        200 => serde_json::from_str(body).map_err(|e| SetupFailure::Failed(e.to_string())),
+        404 => Err(SetupFailure::OlderServer),
+        403 => Err(SetupFailure::Failed("Run setup is only for this computer.".into())),
+        other => Err(SetupFailure::Failed(format!("The studio server answered {other}."))),
+    }
+}
+
+/// `pending`, `consumed`, `expired`, `replaced` or `unknown` for the request `id`.
 pub fn setup_state(app: &AppHandle, id: &str) -> Result<String, String> {
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err("not a setup request id".into());
@@ -373,6 +401,16 @@ mod tests {
         assert_eq!(setup_kind(&studio_target(&with(OpenStudioIn::AppWindow), 3922)), "native");
         assert_eq!(setup_kind(&studio_target(&with(OpenStudioIn::EdgeApp), 3922)), "browser");
         assert_eq!(setup_kind(&studio_target(&with(OpenStudioIn::DefaultBrowser), 3922)), "browser");
+    }
+
+    #[test]
+    fn a_setup_reply_is_a_ticket_or_a_reason() {
+        assert_eq!(setup_ticket(200, r#"{"id":"ab"}"#).unwrap()["id"], "ab");
+        assert_eq!(setup_ticket(404, ""), Err(SetupFailure::OlderServer));
+        assert!(OLDER_SERVER.contains("Open Studio") && OLDER_SERVER.contains("Run setup again"));
+        assert_eq!(setup_ticket(500, ""), Err(SetupFailure::Failed("The studio server answered 500.".into())));
+        assert!(matches!(setup_ticket(403, ""), Err(SetupFailure::Failed(m)) if m.contains("this computer")));
+        assert!(matches!(setup_ticket(200, "not json"), Err(SetupFailure::Failed(_))));
     }
 
     #[test]

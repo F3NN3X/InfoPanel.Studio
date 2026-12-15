@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer } from "react";
+import { useCallback, useEffect, useReducer, useRef } from "react";
 import { setupRequestReducer, type SetupClient, type SetupRequest } from "./setup-request";
 
 const POLL_MS = 1000;
@@ -9,10 +9,13 @@ const POLL_MS = 1000;
  */
 export function useSetupRequest(client: SetupClient): { request: SetupRequest; start: () => void } {
   const [request, dispatch] = useReducer(setupRequestReducer, { phase: "idle" } as SetupRequest);
+  // Each ask is numbered: when two are in flight the page follows the latest, whichever answers last.
+  const latest = useRef(0);
   const start = useCallback(() => {
+    const mine = ++latest.current;
     client.request().then(
-      (ticket) => dispatch({ type: "requested", ticket }),
-      (e) => dispatch({ type: "failed", error: e instanceof Error ? e.message : String(e) }),
+      (ticket) => mine === latest.current && dispatch({ type: "requested", ticket }),
+      (e) => mine === latest.current && dispatch({ type: "failed", error: e instanceof Error ? e.message : String(e) }),
     );
   }, [client]);
   const ticket = request.phase === "pending" ? request.ticket : null;

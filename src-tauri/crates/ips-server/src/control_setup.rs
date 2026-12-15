@@ -9,6 +9,8 @@
 pub const SETUP_TTL_MS: f64 = 120_000.0;
 /// How long the outcome of a request is remembered for a poller (epoch ms).
 pub const SETTLED_KEEP_MS: f64 = 60_000.0;
+/// How many outcomes are remembered at once: a few requests in a row each keep theirs.
+const SETTLED_MAX: usize = 8;
 
 /// Which kind of studio may take a request: the app's own window, or a page in a browser (an Edge app is one).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,19 +47,21 @@ pub struct Intent {
 enum Outcome {
     Consumed,
     Expired,
+    /// A newer request took its place before a studio took it.
+    Replaced,
 }
 
-/// The pending request (at most one: the latest wins) and the outcome of the last one that ended.
+/// The pending request (at most one: the latest wins) and the outcomes of the last few that ended, each by its id.
 #[derive(Default)]
 pub struct Setup {
     pending: Option<Intent>,
-    settled: Option<(String, Outcome, f64)>,
+    settled: Vec<(String, Outcome, f64)>,
 }
 
 impl Setup {
-    /// A new request with `id`, replacing a pending one (which is then reported as expired).
+    /// A new request with `id`, replacing a pending one (which is then reported as replaced).
     pub fn request(&mut self, id: String, kind: Kind, now: f64) -> Intent {
-        self.end_pending(Outcome::Expired, now);
+        self.end_pending(Outcome::Replaced, now);
         let intent = Intent { id, kind, expires_at: now + SETUP_TTL_MS };
         self.pending = Some(intent.clone());
         intent
@@ -82,23 +86,21 @@ impl Setup {
         if due {
             self.end_pending(Outcome::Expired, now);
         }
-        let stale = self.settled.as_ref().is_some_and(|(_, _, until)| *until <= now);
-        if stale {
-            self.settled = None;
-        }
+        self.settled.retain(|(_, _, until)| *until > now);
         due
     }
 
-    /// `pending`, `consumed`, `expired` or `unknown` for the request `id`.
+    /// `pending`, `consumed`, `expired`, `replaced` or `unknown` for the request `id`.
     pub fn state(&mut self, id: &str, now: f64) -> &'static str {
         self.expire(now);
         if self.pending.as_ref().is_some_and(|p| p.id == id) {
             return "pending";
         }
-        match &self.settled {
-            Some((settled, Outcome::Consumed, _)) if settled == id => "consumed",
-            Some((settled, Outcome::Expired, _)) if settled == id => "expired",
-            _ => "unknown",
+        match self.settled.iter().find(|(settled, _, _)| settled == id) {
+            Some((_, Outcome::Consumed, _)) => "consumed",
+            Some((_, Outcome::Expired, _)) => "expired",
+            Some((_, Outcome::Replaced, _)) => "replaced",
+            None => "unknown",
         }
     }
 
@@ -109,7 +111,10 @@ impl Setup {
 
     fn end_pending(&mut self, outcome: Outcome, now: f64) {
         if let Some(p) = self.pending.take() {
-            self.settled = Some((p.id, outcome, now + SETTLED_KEEP_MS));
+            self.settled.push((p.id, outcome, now + SETTLED_KEEP_MS));
+            if self.settled.len() > SETTLED_MAX {
+                self.settled.remove(0);
+            }
         }
     }
 }
@@ -171,9 +176,32 @@ mod tests {
         let mut s = Setup::default();
         s.request(id("a"), Kind::Browser, 0.0);
         s.request(id("b"), Kind::Native, 10.0);
-        assert_eq!(s.state("a", 11.0), "expired");
+        assert_eq!(s.state("a", 11.0), "replaced");
         assert!(!s.ack("a", Kind::Browser, 11.0));
         assert!(s.ack("b", Kind::Native, 11.0));
+    }
+
+    #[test]
+    fn each_request_keeps_its_own_outcome_when_they_follow_each_other() {
+        let mut s = Setup::default();
+        s.request(id("a"), Kind::Browser, 0.0);
+        assert!(s.ack("a", Kind::Browser, 1.0));
+        s.request(id("b"), Kind::Browser, 2.0);
+        assert!(s.ack("b", Kind::Browser, 3.0));
+        // The first request's page, polling late, still hears that its request was taken.
+        assert_eq!(s.state("a", 4.0), "consumed");
+        assert_eq!(s.state("b", 4.0), "consumed");
+    }
+
+    #[test]
+    fn only_the_last_few_outcomes_are_kept() {
+        let mut s = Setup::default();
+        for n in 0..(SETTLED_MAX + 2) {
+            s.request(id(&format!("r{n}")), Kind::Browser, n as f64);
+            s.ack(&format!("r{n}"), Kind::Browser, n as f64);
+        }
+        assert_eq!(s.state("r0", 20.0), "unknown");
+        assert_eq!(s.state(&format!("r{}", SETTLED_MAX + 1), 20.0), "consumed");
     }
 
     #[test]

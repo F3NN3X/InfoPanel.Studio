@@ -34,7 +34,7 @@ export function GeneralSection() {
       <Group title="Startup">
         <Card>
           <Row id="run-setup" label="Run setup" hint={setupStatus?.text ?? RUN_SETUP_HINT}>
-            <Button onClick={startSetup}>{setupStatus?.retry ? "Try again" : "Run setup"}</Button>
+            <Button onClick={startSetup}>{setupStatus?.retry ? setupStatus.label : "Run setup"}</Button>
           </Row>
           <SwitchRow id="start-at-login" label="Start at login" hint="Starts in the tray so the kiosk has a server after a reboot" checked={settings.startAtLogin} onChange={(v) => void save("startAtLogin", v)} />
           <SwitchRow
