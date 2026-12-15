@@ -95,13 +95,13 @@ Scripted widgets render in the same document as the card (the worker only builds
 ## The checks
 
 - **Static** (`tools/looks/scan.mjs`, `tests/looks/scan.test.ts`): hex and `rgb()`/`hsl()`/`oklch()` literals outside `src/looks/` and Tailwind palette classes in widget code, held to a baseline that only goes down. A line with `theme-ok` on it (a `data-theme-ok` attribute, a comment) passes.
-- **Unit** (`tests/lib/theme-foundation.test.ts`, `tests/widgets/core/Widget.test.ts`): the order of precedence, the owner's screen as a fixture (`tests/fixtures/theming/my-default.json`), the whole contract on every material, and the readability floor.
+- **Unit** (`tests/lib/theme-foundation.test.ts`, `tests/widgets/core/Widget.test.ts`): the order of precedence, the owner's screen as a fixture (`src/widgets/__fixtures__/screens/my-default.json`), the whole contract on every material, and the readability floor.
 - **Rendered** (`tests/e2e/theme-contract.spec.ts`): every built-in widget, and the scripted widgets the fixture screen uses, drawn under a light pack (Anime) and a dark pack (Cyberspec); from computed styles, each card follows the Look's tone and its text keeps 4.5:1 (secondary 3:1) against `--w-card`.
 - **Audit** (`tools/qa/theme-audit.mjs`): the Widget QA page's own checks (overflow, and the adoption check: colours that are not the
   Look's, text outside a pack's fonts, text under 4.5:1 / 3:1 on the ground it is painted on) for every widget under every Look the app
   can wear: the built-in ones, every theme package of a themes checkout and each of its variants, and each page palette. `--resume`
   goes on from the reports a run already wrote. It takes about two hours at `--jobs 8`; run it before a theme or kit change ships.
-- **Speed** (`tests/perf/theme-switch.perf.ts`): the cost of switching the screen's Look on a kiosk-sized page.
+- **Speed** (`tests/perf/kiosk-theme-switch.perf.ts`): the cost of switching the screen's Look on a kiosk-sized page.
 - **Screenshots** (`tools/theming/screen-shots.mjs`): every page of a stored screen under each theme, with the cards each page drew, for a before and after.
 
 ## Why this changed (December 2026)

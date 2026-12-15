@@ -44,6 +44,7 @@ The app's own settings file couldn't be read or doesn't parse, often because it 
 ## Edits don't show on the display
 
 - Read the saved state in the top bar. **Unsaved changes** or **Offline** means edits haven't reached the server yet: press it, or `Ctrl+S`.
+- A display that could not read the saved layout keeps showing the last one it had and asks again after 1, 2, 4, 8 and 16 seconds, then every 30 seconds, so it catches up on its own once the server answers.
 - Check the kiosk shows the screen you are editing. With **Best fit for the window** it opens the closest size, and the card tagged **Default · best fit** in Screens shows which one. With **Always ‹screen name›** it opens the card tagged **Default**.
 
 ## The display's GPU stays busy

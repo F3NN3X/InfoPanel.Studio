@@ -1129,10 +1129,10 @@
     {
       "id": "docs",
       "fallback": true,
-      "summary": "Prose docs and third-party licence notices, with no test reading them.",
+      "summary": "Prose docs and third-party licence notices. One light test (tests/docs/drift.test.ts) keeps the README's counts and the docs' local links and script targets true; nothing reads the prose.",
       "paths": ["docs/**", "README.md", "licences/**"],
-      "tests": [],
-      "checks": [],
+      "tests": ["tests/docs/**"],
+      "checks": ["unit"],
       "note": "Lowest priority: a path matched by another feature takes that feature's checks instead."
     }
   ]

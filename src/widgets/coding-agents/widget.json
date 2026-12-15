@@ -3,7 +3,7 @@
   "id": "CodingAgents",
   "title": "Coding Agents",
   "version": "1.0.0",
-  "description": "Claude Code and Codex: each session working, waiting for you or done (with its model and cost), the plan's 5-hour and weekly use, tokens per day, and this week's split by model and project. Connect them once with node tools/agent-install.mjs.",
+  "description": "Claude Code and Codex: each session working, waiting for you or done (with its model and cost), the plan's 5-hour and weekly use, tokens per day, and this week's split by model and project. Connect them once by turning on Settings › Coding agents.",
   "category": "System",
   "tags": [
     "claude",

@@ -6,7 +6,7 @@ studio in its own window. The kiosk page InfoPanel shows keeps working while the
 ## Build
 
 Prerequisites: Rust stable (MSVC), Visual Studio 2022 Build Tools with "Desktop development with C++"
-and the Windows SDK, Node 20+. WebView2 ships with Windows 11.
+and the Windows SDK, Node 24 (22.12 is the lowest the test tools accept). WebView2 ships with Windows 11.
 
 | Command | What it does |
 |---|---|
@@ -36,8 +36,9 @@ The installer is NSIS, per user (no admin) and unsigned, so SmartScreen warns on
 
 Open them from the tray or the Settings item at the bottom of the studio's rail (**Settings › App**). The start screen opens them in their own window when the server is stopped or in trouble.
 
-Every change saves at once; there is no Save button. They have a sidebar (the separate window also has search with Ctrl K) and eight
-sections.
+Every change saves at once; there is no Save button. They have a sidebar (the separate window also has search with Ctrl K) with these pages, in five groups: App
+(General, Server, Connections, Coding agents, Updates), Studio and dashboard (Dashboard, Studio), Troubleshoot
+(Diagnostics, Logs), InfoPanel Studio (About, Changelog) and Advanced (Actions, Touch, Widget publishers).
 
 If `settings.json` can't be read or doesn't parse (for example after it was saved as UTF-16 or is locked by another
 program), the app doesn't write over it. It copies the file to `settings-recovery\`, checks the copy, and runs on the
@@ -52,7 +53,9 @@ leaves start at login as it is; if no copy could be made, fix or remove the file
   (reload it now and then while unfocused), release the hidden studio (close its page after 1 minute, 10 minutes
   (default), an hour or never in the tray), reduce studio animation when unfocused (default on: after a minute
   unfocused the canvas runs at 5 fps and ambient effects pause), open the studio in (the app window, Microsoft Edge
-  in app mode, or the default browser) and Design preview data (live, frozen, or frozen when unfocused).
+  in app mode, or the default browser) and Design preview data (live, frozen, or frozen when unfocused). **Run setup** opens the studio the
+  setting selects and files a one-use request for it to open the first-run setup; the row says it is waiting, that
+  the setup opened, or, after two minutes or a failure, that it did not and offers **Try again**.
 - **Server:** start, stop and restart; who can connect (this computer only on 127.0.0.1, or the local network on
   0.0.0.0 with the LAN IP shown); the port (default 3922); on the network, extra allowed host names and Allow editing
   from other devices (default off: other devices view, only this computer changes data); restart automatically
@@ -66,12 +69,18 @@ leaves start at login as it is; if no copy could be made, fix or remove the file
   `~/.claude/settings.json` and `~/.codex/hooks.json`), pointing at the app's `ips-agent.exe` and the current
   port. They are rewritten after a port change or an app update, and removed when you turn it off or
   uninstall the app.
+- **Connections, Dashboard, Studio, Actions, Touch and Widget publishers:** where the data sources and integrations are
+  set up, the defaults for the app and every kiosk, the editor preferences of this device, the action runner, the touch panels (experimental) and the keys code widgets
+  must be signed by; each is described in the Help article of the same name.
 - **Diagnostics, Logs, About and Changelog:** debug mode (see below), the live logs of the server, app and studio, versions and file locations, and the bundled changelog.
 
 ## Releases and updates
 
 Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`, which builds the installer and publishes it with its
-`.sig` and `latest.json` (the manifest the app reads from `releases/latest/download/latest.json`). Update packages
+`.sig` and `latest.json` (the manifest the app reads from `releases/latest/download/latest.json`). The beta channel
+reads the same file from the fixed `updater-beta` release; its job (`tools/ci/feed-sync.mjs`) replaces it only when
+it can read the current one and it is not newer, stops without writing when it cannot, and keeps the replaced copy as
+the `known-good-feed` workflow artifact (restore with `gh release upload updater-beta <saved latest.json> --clobber`). Update packages
 are signed with Tauri's updater key, not a Windows code-signing certificate: the public half is in
 `tauri.conf.json` (`plugins.updater.pubkey`), the private half is the repository secret
 `TAURI_SIGNING_PRIVATE_KEY` (the workflow fails early without it). Never commit the private key. Losing it means

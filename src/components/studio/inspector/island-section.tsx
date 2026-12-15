@@ -83,7 +83,7 @@ const NOTICE_ROWS: { key: keyof IslandNotices; label: string; hint: string }[] =
   {
     key: "agents",
     label: "Coding agents",
-    hint: "Claude Code and Codex: the session working or waiting for you beside the time, a badge while one needs you, a notice when a long turn finishes and when a plan passes 80 % or 95 %. Run node tools/agent-install.mjs once to connect them.",
+    hint: "Claude Code and Codex: the session working or waiting for you beside the time, a badge while one needs you, a notice when a long turn finishes and when a plan passes 80 % or 95 %. Turn on Settings › Coding agents once to connect them.",
   },
 ];
 
