@@ -214,6 +214,35 @@ export class ConfigRejectedError extends Error {
   }
 }
 
+/**
+ * The save would bring in files the server deleted since (a clean up, here or in another window): nothing was written.
+ * `missing`: their hashes; `accept`: what a save that goes ahead without exactly those files sends back.
+ */
+export class MissingFilesError extends ConfigRejectedError {
+  readonly missing: string[];
+  readonly accept: string;
+
+  constructor(reason: string, missing: string[], accept: string) {
+    super(422, reason);
+    this.missing = missing;
+    this.accept = accept;
+  }
+}
+
+/** The error of a save the server answered with a refusal. */
+async function rejected(res: Response): Promise<ConfigRejectedError> {
+  const text = await res.text().catch(() => "");
+  if (res.status === 422) {
+    try {
+      const { error, missing, accept } = JSON.parse(text) as { error: string; missing: string[]; accept: string };
+      if (Array.isArray(missing) && typeof accept === "string") return new MissingFilesError(error, missing, accept);
+    } catch {
+      // A canvasRef that names no file in the canvas store is told in plain text.
+    }
+  }
+  return new ConfigRejectedError(res.status, text.slice(0, 200));
+}
+
 /** The server refused a save because it takes edits from its own computer only (ALLOW_REMOTE_EDIT, ips-server's request_guard.rs). */
 export function isRemoteEditRefusal(err: unknown): boolean {
   return err instanceof ConfigRejectedError && err.status === 403 && err.message.includes("other devices");
@@ -242,9 +271,10 @@ let pushing: Promise<unknown> = Promise.resolve();
 /**
  * Save the config on the server, where every kiosk page reads it: its
  * canvases go to the canvas store first, the config then holds their refs. `replace`: the config is meant to
- * replace the saved one whole (Reset everything…), so no Settings patch is applied again over it.
+ * replace the saved one whole (Reset everything…), so no Settings patch is applied again over it. `accept`: the
+ * `MissingFilesError` the user chose to save in spite of.
  */
-export function pushConfig(config: DashboardConfig, replace = false, baseline?: ConfigBaseline): Promise<SaveResult> {
+export function pushConfig(config: DashboardConfig, replace = false, baseline?: ConfigBaseline, accept?: string): Promise<SaveResult> {
   const revision = appliedRev;
   const run = pushing.then(async () => {
     // A save made before the page had a revision, queued behind the one that created the config, holds that one's.
@@ -267,14 +297,14 @@ export function pushConfig(config: DashboardConfig, replace = false, baseline?: 
         "X-Dashboard-Config": "1",
         ...(!replace && holds !== null && { "X-Settings-Rev": String(holds) }),
         ...(against && { "X-Config-Base": against.base }),
+        ...(accept && { "X-Accept-Missing": accept }),
         // Which revision that base is at: when the copy sent holds another, its hash alone does not say it is current.
         ...(!replace && holds !== null && typeof against?.rev === "number" && { "X-Config-Base-Rev": String(against.rev) }),
       },
       body: JSON.stringify(lifted),
     });
     if (res.status === 409) throw new NewerConfigError();
-    // 422: a canvasRef names no file in the canvas store.
-    if (!res.ok) throw new ConfigRejectedError(res.status, (await res.text().catch(() => "")).slice(0, 200));
+    if (!res.ok) throw await rejected(res);
     const { backup, replayed } = (await res.json().catch(() => ({}))) as { backup?: unknown; replayed?: SaveResult["replayed"] };
     const header = res.headers.get("X-Settings-Rev");
     const rev = header === null || !Number.isFinite(Number(header)) ? null : Number(header);

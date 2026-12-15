@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +13,8 @@ import { tableOf } from "@/lib/infopanel/assets/assets";
 import { toStored } from "@/lib/infopanel/import/stored";
 import { parseProfileXml } from "@/lib/infopanel/parse";
 import GaugesPage from "@/components/gauges/gauges-page";
+import { ToastProvider } from "@/components/ui/toast-provider";
+import { DeletedFilesError } from "@/lib/library";
 
 // Only the network edge is replaced: the library list and the item write behind "Save to library".
 const saved = vi.hoisted(() => ({
@@ -137,6 +139,26 @@ describe("Gauges page", () => {
       await waitFor(() => expect(screen.queryByRole("textbox", { name: "Gauge name" })).toBeNull());
     });
 
+    it("offers Save anyway when Save to library is refused for a file deleted since, and sends it only then", async () => {
+      const refused = () => Promise.reject(new DeletedFilesError(1, "token"));
+      library.createLibraryItem.mockImplementationOnce(refused).mockImplementationOnce(refused);
+      const user = userEvent.setup({ delay: null });
+      render(<ToastProvider>{pageOf(bridge, null)}</ToastProvider>);
+      await openNewGauge(user);
+      await user.click(flippable()[0]);
+      // The draft written by itself asks nothing.
+      expect(await screen.findByText(/^Draft not saved: a file it uses was deleted/, undefined, { timeout: 3000 })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Save anyway" })).toBeNull();
+      await user.click(screen.getByRole("button", { name: "Save to library" }));
+      const anyway = await screen.findByRole("button", { name: "Save anyway" });
+      expect(screen.getByText(/^Not saved: a file it uses was deleted/)).toBeTruthy();
+      expect(library.createLibraryItem.mock.calls.map((c: unknown[]) => c[1])).toEqual([undefined, undefined]);
+      await user.click(anyway);
+      expect(await screen.findByText("Saved New gauge to your library")).toBeTruthy();
+      expect(library.createLibraryItem).toHaveBeenCalledTimes(3);
+      expect(library.createLibraryItem).toHaveBeenLastCalledWith(expect.objectContaining({ name: "New gauge" }), "token");
+    });
+
     it("leaving the page mid-write and coming back updates the one draft instead of making another", async () => {
       // The create is still in flight when the page is left and opened again.
       library.createLibraryItem.mockImplementationOnce(async (body: { name: string }) => {
@@ -227,6 +249,69 @@ describe("Gauges page", () => {
       expect(withGaugeName(config, { kind: "preset", index: 0 }, "x")).toBeNull();
     });
 
+  });
+
+  describe("Save anyway, for a library gauge whose files were deleted since", () => {
+    const refuse = () => library.updateLibraryItem.mockImplementationOnce(() => Promise.reject(new DeletedFilesError(1, "token")));
+    const page = (on: boolean) => <ToastProvider>{on && pageOf(bridge, { kind: "library", itemId: "g1" })}</ToastProvider>;
+    const open = async () => {
+      const user = userEvent.setup({ delay: null });
+      const view = render(page(true));
+      await screen.findByRole("textbox", { name: "Gauge name" });
+      await user.click(flippable()[0]);
+      return { user, view };
+    };
+    const saveButton = () => screen.getByRole("button", { name: "Save to library" });
+
+    it("goes with its editor, whose state it would save", async () => {
+      refuse();
+      const { user, view } = await open();
+      await user.click(saveButton());
+      await screen.findByRole("button", { name: "Save anyway" });
+      view.rerender(page(false));
+      await waitFor(() => expect(screen.queryByText(/^Not saved/)).toBeNull());
+    });
+
+    it("isn't offered when the refusal comes after the editor was left", async () => {
+      let late = () => {};
+      library.updateLibraryItem.mockImplementationOnce(() => new Promise((_, reject) => (late = () => reject(new DeletedFilesError(1, "token")))));
+      const { user, view } = await open();
+      await user.click(saveButton());
+      await waitFor(() => expect(library.updateLibraryItem).toHaveBeenCalledTimes(1));
+      view.rerender(page(false));
+      await act(async () => late());
+      expect(await screen.findByText(/^Not saved: a file it uses was deleted/)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Save anyway" })).toBeNull();
+    });
+
+    it("finishes what the Unsaved dialog was asked for", async () => {
+      refuse();
+      const { user } = await open();
+      await user.click(screen.getByRole("button", { name: "Back to Gauges" }));
+      await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Save to library" }));
+      fireEvent.click(await screen.findByText("Save anyway"));
+      await waitFor(() => expect(screen.queryByRole("textbox", { name: "Gauge name" })).toBeNull());
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(library.updateLibraryItem.mock.calls.map((c: unknown[]) => c[2])).toEqual([undefined, "token"]);
+    });
+
+    it("doesn't leave on a question asked after it was pressed, about a newer edit", async () => {
+      refuse();
+      const { user } = await open();
+      await user.click(saveButton());
+      const anyway = await screen.findByRole("button", { name: "Save anyway" });
+      let land = () => {};
+      library.updateLibraryItem.mockImplementationOnce((id, patch) => new Promise((done) => (land = () => done({ id, kind: "gauge", name: patch.name ?? "x", files: [], copies: [] }))));
+      await user.click(anyway);
+      await waitFor(() => expect(library.updateLibraryItem).toHaveBeenCalledTimes(2));
+      await user.click(flippable()[1]);
+      await user.click(screen.getByRole("button", { name: "Back to Gauges" }));
+      await screen.findByRole("dialog");
+      await act(async () => land());
+      expect(await screen.findByText(/^Saved Saved ring/)).toBeTruthy();
+      expect(screen.getByRole("dialog")).toBeTruthy();
+      expect(document.querySelector('input[aria-label="Gauge name"]')).not.toBeNull();
+    });
   });
 
   describe("Edit gauge… over a working copy", () => {

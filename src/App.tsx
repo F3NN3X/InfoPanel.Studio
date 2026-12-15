@@ -63,6 +63,7 @@ import {
   isRemoteEditRefusal,
   isUnreachable,
   knownSettingsRev,
+  MissingFilesError,
   missedSettings,
   NewerConfigError,
   noteSettingsRev,
@@ -584,6 +585,8 @@ export default function App({ fixture }: AppProps = {}) {
   const [refused, setRefused] = useState(false);
   // The server takes edits from its own computer only (Settings › Server): a notice shows until a push lands.
   const [readOnly, setReadOnly] = useState(false);
+  // The edits use files deleted from the server since: not saved until they are back, replaced, or given up (DraftNotice).
+  const [missing, setMissing] = useState<MissingFilesError | null>(null);
   const pendingRef = useRef(pushPending);
   pendingRef.current = pushPending;
   const syncedRef = useRef(synced);
@@ -603,6 +606,7 @@ export default function App({ fixture }: AppProps = {}) {
     setFailures(0);
     setOffline(false);
     setReadOnly(false);
+    setMissing(null);
     // A newer edit, or a newer save still on its way that an undo has gone back from: the server ends up with that one.
     if (latestConfig.current !== saved || (saving.current && saving.current.config !== saved)) {
       // The next snapshot now depends on this successful save, the Settings changes the server added to it included.
@@ -620,11 +624,12 @@ export default function App({ fixture }: AppProps = {}) {
   }, [draftKey, keepDraft]);
 
   // Debounce, manual Save, tab hide and shell flush share the same acknowledgement.
-  const handleStudioSave = useCallback((cfg: DashboardConfig) => {
+  const handleStudioSave = useCallback((cfg: DashboardConfig, accept?: string) => {
     if (fixture || updatingRef.current || refused || conflict || !baseline.current || latestConfig.current !== cfg) return Promise.resolve(false);
-    if (saving.current?.config === cfg) return saving.current.result;
+    // (one that accepts missing files says more than the save of the same copy already on its way)
+    if (!accept && saving.current?.config === cfg) return saving.current.result;
     saveConfig(cfg);
-    const result = pushConfig(cfg, false, baseline.current)
+    const result = pushConfig(cfg, false, baseline.current, accept)
       .then((result) => {
         acknowledge(cfg, result);
         // A first save gives the page its revision: a change heard before it is fetched now.
@@ -638,12 +643,16 @@ export default function App({ fixture }: AppProps = {}) {
         if (latestConfig.current === cfg) {
           const retry = isUnreachable(err) && pendingRef.current;
           setOffline(retry);
+          setMissing(err instanceof MissingFilesError ? err : null);
+          // Refused for its files, so edits from here are taken.
+          if (err instanceof MissingFilesError) setReadOnly(false);
           setFailures((n) => retry ? n + 1 : 0);
         }
         return false;
       })
       .finally(() => {
-        if (saving.current?.config === cfg) saving.current = null;
+        // (a newer save of the same copy, one that accepts missing files, has its own record)
+        if (saving.current?.result === result) saving.current = null;
       });
     saving.current = { config: cfg, result };
     return result;
@@ -976,7 +985,7 @@ export default function App({ fixture }: AppProps = {}) {
     return (
       <GeneralProvider value={general}>
       <PerformanceProvider value={perfOverride}>
-        {(conflict || draft || loadFailed || storageFailed) && (
+        {(conflict || draft || loadFailed || storageFailed || missing) && (
           <Suspense fallback={null}>
             <DraftNotice
               key={draft?.key}
@@ -986,6 +995,8 @@ export default function App({ fixture }: AppProps = {}) {
               conflict={conflict}
               loadFailed={loadFailed}
               storageFailed={storageFailed}
+              missing={conflict ? undefined : missing?.missing}
+              onSaveAgain={(anyway) => void handleStudioSave(latestConfig.current, anyway ? missing?.accept : undefined)}
               onDismiss={() => setRecoverable((items) => items.slice(1))}
               onRestore={(saved) => {
                 restored.current = saved;
@@ -1050,6 +1061,7 @@ export default function App({ fixture }: AppProps = {}) {
             offline={offline}
             refused={refused}
             readOnly={readOnly}
+            missing={!!missing}
             firstRun={freshBrowser && serverEmpty}
             adoptRef={studioAdopt}
             fixture={fixture}

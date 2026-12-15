@@ -39,6 +39,31 @@ describe("fetchConfig", () => {
   });
 });
 
+describe("a save refused for files deleted from the server", () => {
+  const config = { profiles: [] } as unknown as DashboardConfig;
+
+  it("names the files, and goes ahead without them only when told to, with what the refusal gave", async () => {
+    respond(422, { error: "a file it uses was deleted from the server", missing: ["a"], accept: "t1" });
+    const err = await m.pushConfig(config).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(m.MissingFilesError);
+    expect(err).toMatchObject({ status: 422, missing: ["a"], accept: "t1" });
+    // reached, and refused: not retried as an unreachable server is
+    expect(m.isUnreachable(err)).toBe(false);
+    const headers = () => (vi.mocked(fetch).mock.lastCall![1] as RequestInit).headers as Record<string, string>;
+    expect(headers()).not.toHaveProperty("X-Accept-Missing");
+    respond(200, { ok: true });
+    await m.pushConfig(config, false, undefined, "t1");
+    expect(headers()["X-Accept-Missing"]).toBe("t1");
+  });
+
+  it("keeps the plain refusal of a canvas that is not in the store", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("canvas files missing from the store: cnv_1", { status: 422 })));
+    const err = await m.pushConfig(config).catch((e: unknown) => e);
+    expect(err).not.toBeInstanceOf(m.MissingFilesError);
+    expect((err as Error).message).toContain("cnv_1");
+  });
+});
+
 describe("pushConfig", () => {
   it("posts JSON with the config header the server requires", async () => {
     respond(200, { ok: true });

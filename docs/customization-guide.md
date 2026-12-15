@@ -1293,6 +1293,15 @@ so one that came into use after you opened the list stays and is marked
 *in use*. The bin on a file doesn't check: it deletes the file you picked, used
 or not.
 
+If a file is deleted while an edit that uses it is still unsaved, the edit is
+not saved without it: a notice says which screen and widget use the file, and
+your edits stay in the browser. Upload the same file again and choose **Try
+again**, use something else there, or choose **Save anyway** to go on without
+it. An item you save to My library is refused the same way: add the file again
+and save again, or, for a gauge, choose **Save anyway** on the message. Screens
+and library items whose files were already missing save as before. Bringing such a file back onto
+a screen, with undo or from My library, asks once.
+
 ## Skins and saved themes
 
 **Theme** in the sidebar edits the live look of one screen, or of one of its pages; a change shows on the screen at once.

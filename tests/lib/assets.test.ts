@@ -16,6 +16,7 @@ import {
   uploadBytes,
   SVG_LIMIT,
 } from "@/lib/assets";
+import { createLibraryItem, DeletedFilesError, updateLibraryItem } from "@/lib/library";
 import { clearDraft, newDraftKey, writeDraft } from "@/lib/config-drafts";
 
 const ID = `${"a".repeat(64)}.png`;
@@ -154,6 +155,40 @@ describe("library requests", () => {
     expect(fetch).toHaveBeenCalledWith(`/api/assets/${ID}`, { method: "DELETE", headers: { "X-Dashboard-Asset": "1" } });
     respond(404);
     await expect(deleteAsset(ID)).rejects.toThrow(/no longer/);
+  });
+});
+
+describe("a library save refused for files deleted since", () => {
+  const item = { kind: "image", name: "a" } as const;
+
+  it("says what to do, and passes any other refusal on", async () => {
+    respond(422, { error: "x", missing: ["a"], accept: "t" });
+    await expect(createLibraryItem(item)).rejects.toThrow("a file it uses was deleted from the server. Add it again, then save again.");
+    respond(422, { error: "x", missing: ["a", "b"], accept: "t" });
+    await expect(createLibraryItem(item)).rejects.toThrow("2 files it uses were deleted from the server. Add them again, then save again.");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("name is required", { status: 400 })));
+    await expect(createLibraryItem({ kind: "image", name: "" })).rejects.toThrow("name is required");
+  });
+
+  it("never sends it again by itself, also in the desktop app, whose confirm answers later", async () => {
+    vi.stubGlobal("window", { confirm: vi.fn(async () => false) });
+    // A second request would be taken.
+    const answers = [Response.json({ error: "x", missing: ["a"], accept: "t" }, { status: 422 }), Response.json({ id: "lib_1" }, { status: 201 })];
+    const fetch = vi.fn(async () => answers.shift()!);
+    vi.stubGlobal("fetch", fetch);
+    const refused = await createLibraryItem(item).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(DeletedFilesError);
+    expect((refused as DeletedFilesError).accept).toBe("t");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes without the files only when told to, for those files", async () => {
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ id: "lib_1" }));
+    vi.stubGlobal("fetch", fetch);
+    await createLibraryItem(item, "t");
+    await updateLibraryItem("lib_1", { name: "b" }, "u");
+    await updateLibraryItem("lib_1", { name: "c" });
+    expect(fetch.mock.calls.map(([, init]) => (init!.headers as Record<string, string>)["X-Accept-Missing"])).toEqual(["t", "u", undefined]);
   });
 });
 

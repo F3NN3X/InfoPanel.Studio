@@ -15,6 +15,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tokio::sync::mpsc;
 
+use crate::assets::newly_gone_in_config;
 use crate::canvases::{referenced_canvas_ids, CanvasStore};
 use crate::config_guard::{version_backup_name, version_refusal};
 use crate::config_settings::{apply_settings_patch, reapply_settings, SettingsEntry};
@@ -238,6 +239,12 @@ pub async fn handle_config(app: &App, mut req: Req) -> std::io::Result<Response<
     if !missing.is_empty() {
         let first: Vec<&str> = missing.iter().take(5).map(String::as_str).collect();
         return Ok(http::text(422, format!("canvas files missing from the store: {}", first.join(", "))));
+    }
+    // An image a clean up (or someone) deleted while this save was on its way, or while its edit waited: told, not written.
+    if let Some(gone) = newly_gone_in_config(app, &body, stored_text.as_deref()) {
+        if req.header("x-accept-missing") != Some(gone.token()) {
+            return Ok(gone.answer());
+        }
     }
     // A save that raises the version keeps the file it replaces, once: an older build can't save over it any more.
     // First wins: an existing backup is never overwritten, so after a restore of the older file and a second raise

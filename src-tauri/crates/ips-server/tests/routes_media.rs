@@ -657,8 +657,8 @@ async fn a_clean_up_of_what_is_not_current_keeps_what_a_screen_shows() {
     s.stop().await;
 }
 
-/// A library item or a canvas saved while a clean up looks for what is used waits for it, so one that was stored while the
-/// file was there never loses it. The big canvases make that look long enough to save in the middle of it.
+/// A library item or a canvas saved while a clean up looks for what is used waits for it: it is stored and keeps its file, or
+/// the file went first and the item is refused (a canvas is when a screen first shows it). The big canvases make that look long enough to save in the middle of it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_save_during_a_clean_up_never_loses_its_file() {
     let s = start().await;
@@ -688,8 +688,10 @@ async fn a_save_during_a_clean_up_never_loses_its_file() {
             ("POST", "/api/canvases", [("Content-Type", "application/json"), ("X-Dashboard-Canvas", "1")], canvas)
         };
         let saved = send(port, method, path, &headers, body.to_string().as_bytes()).await;
-        assert!(saved.status < 300, "{path}: {}", saved.status);
         let there = get(port, &format!("/api/assets/{id}")).await.status == 200;
+        let stored = there || path == "/api/canvases";
+        assert_eq!(saved.status < 300, stored, "round {n}: {method} {path} answered {} and the file is there: {there}", saved.status);
+        assert!(stored || saved.status == 422, "{}", saved.status);
         let done = cleaning.await.unwrap();
         assert_eq!(done.status, 200);
         assert_eq!(
@@ -698,5 +700,211 @@ async fn a_save_during_a_clean_up_never_loses_its_file() {
             "round {n}: deleted after {method} {path} had stored its use"
         );
     }
+    s.stop().await;
+}
+
+const CONFIG_WRITE: [(&str, &str); 2] = [("Content-Type", "application/json"), ("X-Dashboard-Config", "1")];
+
+async fn save_config(port: u16, config: &Value) -> Reply {
+    send(port, "POST", "/api/config", &CONFIG_WRITE, config.to_string().as_bytes()).await
+}
+
+async fn save_item(port: u16, method: &str, path: &str, item: &Value) -> Reply {
+    send(port, method, path, &LIBRARY_WRITE, item.to_string().as_bytes()).await
+}
+
+/// A PNG of its own per `mark`: its id.
+async fn png(port: u16, mark: u8) -> String {
+    let mut bytes = PNG.to_vec();
+    bytes.push(mark);
+    upload(port, &UPLOAD, &bytes).await.json()["id"].as_str().unwrap().to_string()
+}
+
+fn screen(id: &str) -> Value {
+    json!({ "version": 1, "profiles": [{ "id": "p", "background": { "src": format!("/api/assets/{id}") } }] })
+}
+
+/// The other order of the same race: the clean up goes first, and the edit that picked the file before is saved after. Saving
+/// it as it is would leave a screen, a library item or a canvas without its file, so nothing is written and the answer names it.
+#[tokio::test]
+async fn a_save_that_brings_in_a_file_deleted_since_is_refused() {
+    let s = start().await;
+    let p = s.port;
+    let id = png(p, 1).await;
+    let hash = &id[..64];
+    let empty = json!({ "version": 1, "profiles": [] });
+    assert_eq!(save_config(p, &empty).await.status, 200);
+    // Stored while the image was there, and not on a screen yet.
+    let canvas = json!({ "format": "infopanel-canvas", "version": 1, "items": [], "assets": [{ "hash": hash, "type": "png" }] });
+    let item = save_item(p, "POST", "/api/library", &json!({ "kind": "gauge", "name": "g" })).await.json();
+    assert_eq!(clean_up(p, &[&id]).await.json()["deleted"], json!([id]));
+
+    let refused = save_config(p, &screen(&id)).await;
+    assert_eq!((refused.status, &refused.json()["missing"]), (422, &json!([hash])));
+    assert_eq!(get(p, "/api/config").await.json(), empty, "nothing was written");
+
+    let stored = send(p, "POST", "/api/canvases", &CANVAS_WRITE, canvas.to_string().as_bytes()).await.json();
+    let placed = json!({ "version": 1, "profiles": [{ "id": "p", "canvasRef": stored["id"] }] });
+    let refused = save_config(p, &placed).await;
+    assert_eq!((refused.status, &refused.json()["missing"]), (422, &json!([hash])), "the config names only the canvas");
+
+    let refused = save_item(p, "POST", "/api/library", &json!({ "kind": "image", "name": "a", "files": [id] })).await;
+    assert_eq!(refused.status, 422);
+    let path = format!("/api/library/{}", item["id"].as_str().unwrap());
+    assert_eq!(save_item(p, "PUT", &path, &json!({ "files": [id] })).await.status, 422);
+    assert_eq!(get(p, &path).await.json(), item, "nor is the item changed");
+
+    // Sending the same file again brings it back, for all of them.
+    assert_eq!(png(p, 1).await, id);
+    assert_eq!(save_config(p, &screen(&id)).await.status, 200);
+    assert_eq!(save_item(p, "PUT", &path, &json!({ "files": [id] })).await.status, 200);
+    assert_eq!(clean_up(p, &[&id]).await.json()["used"], json!([id]), "and then the clean up keeps it");
+    s.stop().await;
+}
+
+/// "Delete anyway" goes past a canvas no screen shows, so a screen that shows that canvas afterwards lacks the image too.
+#[tokio::test]
+async fn a_canvas_stored_before_its_image_was_deleted_is_checked_when_a_screen_shows_it() {
+    let s = start().await;
+    let p = s.port;
+    let id = png(p, 1).await;
+    assert_eq!(save_config(p, &json!({ "version": 1, "profiles": [] })).await.status, 200);
+    let canvas = json!({ "format": "infopanel-canvas", "version": 1, "items": [], "assets": [{ "hash": id[..64], "type": "png" }] });
+    let stored = send(p, "POST", "/api/canvases", &CANVAS_WRITE, canvas.to_string().as_bytes()).await.json();
+    let gone = send(p, "POST", CLEAN_UP, &ASSET_ONLY, json!({ "ids": [id], "current": true }).to_string().as_bytes()).await;
+    assert_eq!(gone.json()["deleted"], json!([id]));
+    let placed = json!({ "version": 1, "profiles": [{ "id": "p", "canvasRef": stored["id"] }] });
+    assert_eq!(save_config(p, &placed).await.status, 422);
+    s.stop().await;
+}
+
+/// Only a file this server deleted, and only where the saved copy does not name it yet: what was broken before stays editable.
+#[tokio::test]
+async fn files_missing_from_before_never_stop_a_save() {
+    let s = start().await;
+    let p = s.port;
+    let id = png(p, 1).await;
+    let hash = &id[..64];
+    let canvas = |name: &str| json!({ "format": "infopanel-canvas", "version": 1, "name": name, "items": [], "assets": [{ "hash": hash, "type": "png" }] });
+    let store = async |name: &str| {
+        let saved = send(p, "POST", "/api/canvases", &CANVAS_WRITE, canvas(name).to_string().as_bytes()).await;
+        saved.json()["id"].as_str().unwrap().to_string()
+    };
+    let one = store("one").await;
+    let mut config = screen(&id);
+    config["profiles"][0]["canvasRef"] = json!(one);
+    assert_eq!(save_config(p, &config).await.status, 200);
+    let item = save_item(p, "POST", "/api/library", &json!({ "kind": "image", "name": "a", "files": [id] })).await.json();
+    // Deleted on purpose, used as it is.
+    assert_eq!(send(p, "DELETE", &format!("/api/assets/{id}"), &ASSET_ONLY, b"").await.status, 204);
+
+    // A screen that shows it can be edited and copied, and its canvas too (each edit of one is a new file).
+    config["profiles"][0]["name"] = json!("Renamed");
+    assert_eq!(save_config(p, &config).await.status, 200);
+    let mut copy = config["profiles"][0].clone();
+    copy["id"] = json!("p2");
+    copy["canvasRef"] = json!(store("two").await);
+    config["profiles"].as_array_mut().unwrap().push(copy);
+    assert_eq!(save_config(p, &config).await.status, 200);
+    // So can the library item: renamed, duplicated, kept as a backup before a format update.
+    let path = format!("/api/library/{}", item["id"].as_str().unwrap());
+    assert_eq!(save_item(p, "PUT", &path, &json!({ "name": "b" })).await.status, 200);
+    assert_eq!(save_item(p, "POST", "/api/library", &json!({ "kind": "image", "name": "b copy", "files": [id] })).await.status, 201);
+    // A file this server never had (an import whose upload failed, a config from another computer).
+    let never = format!("{}.png", "e".repeat(64));
+    config["profiles"][0]["background"] = json!({ "src": format!("/api/assets/{never}") });
+    assert_eq!(save_config(p, &config).await.status, 200);
+    assert_eq!(save_item(p, "POST", "/api/library", &json!({ "kind": "image", "name": "n", "files": [never] })).await.status, 201);
+    s.stop().await;
+}
+
+/// The way on without the file: the save names the refusal it read. It stands for those files alone, also after a restart.
+#[tokio::test]
+async fn a_refused_save_goes_through_when_it_accepts_exactly_the_files_it_was_told_of() {
+    let s = start().await;
+    let p = s.port;
+    let (one, two) = (png(p, 1).await, png(p, 2).await);
+    assert_eq!(save_config(p, &json!({ "version": 1, "profiles": [] })).await.status, 200);
+    clean_up(p, &[&one]).await;
+    let accepting = async |port: u16, config: &Value, token: &str| {
+        let headers = [CONFIG_WRITE[0], CONFIG_WRITE[1], ("X-Accept-Missing", token)];
+        send(port, "POST", "/api/config", &headers, config.to_string().as_bytes()).await
+    };
+    let token = save_config(p, &screen(&one)).await.json()["accept"].as_str().unwrap().to_string();
+    // Another file goes before the answer is used: the save is asked about again.
+    clean_up(p, &[&two]).await;
+    let mut both = screen(&one);
+    both["profiles"].as_array_mut().unwrap().push(json!({ "id": "q", "background": { "src": format!("/api/assets/{two}") } }));
+    let again = accepting(p, &both, &token).await;
+    assert_eq!(again.status, 422);
+    assert_eq!(again.json()["missing"].as_array().unwrap().len(), 2);
+
+    let Server { port: _, dir, stop, done } = s;
+    stop.unwrap().send(()).unwrap();
+    done.await.unwrap();
+    let s = start_in(dir).await;
+    assert_eq!(save_config(s.port, &screen(&one)).await.status, 422, "known to be deleted after a restart");
+    assert_eq!(accepting(s.port, &screen(&one), &token).await.status, 200);
+    assert_eq!(save_config(s.port, &screen(&one)).await.status, 200, "and from then on it was missing before");
+    s.stop().await;
+}
+
+/// A library item has the same way on: work that is on no screen (a gauge open in the editor) can be saved without the file.
+#[tokio::test]
+async fn a_refused_library_save_goes_through_when_it_accepts_the_files_it_was_told_of() {
+    let s = start().await;
+    let p = s.port;
+    let id = png(p, 1).await;
+    clean_up(p, &[&id]).await;
+    let item = json!({ "kind": "image", "name": "a", "files": [id] });
+    let token = save_item(p, "POST", "/api/library", &item).await.json()["accept"].as_str().unwrap().to_string();
+    let with = [LIBRARY_WRITE[0], LIBRARY_WRITE[1], ("X-Accept-Missing", token.as_str())];
+    assert_eq!(send(p, "POST", "/api/library", &with, item.to_string().as_bytes()).await.status, 201);
+    assert_eq!(save_item(p, "PUT", "/api/library/lib_missing0000", &json!({ "files": [id] })).await.status, 404);
+    s.stop().await;
+}
+
+/// Undo can bring back a widget whose file went after it was taken off, and a broken library item can be placed: the saved
+/// screens do not name the file then, so it is asked about, and the answer is taken.
+#[tokio::test]
+async fn bringing_back_a_file_the_saved_screens_no_longer_name_is_asked_about() {
+    let s = start().await;
+    let p = s.port;
+    let id = png(p, 1).await;
+    assert_eq!(save_config(p, &screen(&id)).await.status, 200);
+    assert_eq!(save_item(p, "POST", "/api/library", &json!({ "kind": "image", "name": "a", "files": [id] })).await.status, 201);
+    assert_eq!(send(p, "DELETE", &format!("/api/assets/{id}"), &ASSET_ONLY, b"").await.status, 204);
+    assert_eq!(save_config(p, &json!({ "version": 1, "profiles": [] })).await.status, 200);
+    let asked = save_config(p, &screen(&id)).await;
+    assert_eq!(asked.status, 422);
+    let token = asked.json()["accept"].as_str().unwrap().to_string();
+    let with = [CONFIG_WRITE[0], CONFIG_WRITE[1], ("X-Accept-Missing", token.as_str())];
+    assert_eq!(send(p, "POST", "/api/config", &with, screen(&id).to_string().as_bytes()).await.status, 200);
+    s.stop().await;
+}
+
+/// Not knowing what was deleted stops no save.
+#[tokio::test]
+async fn deleted_files_that_cannot_be_listed_stop_no_save() {
+    let s = start().await;
+    let id = png(s.port, 1).await;
+    assert_eq!(send(s.port, "DELETE", &format!("/api/assets/{id}"), &ASSET_ONLY, b"").await.status, 204);
+    let notes = s.data().join("deleted-assets");
+    std::fs::remove_dir_all(&notes).unwrap();
+    std::fs::write(&notes, "").unwrap();
+    let item = json!({ "kind": "image", "name": "a", "files": [id] }).to_string();
+    assert_eq!(send(s.port, "POST", "/api/library", &LIBRARY_WRITE, item.as_bytes()).await.status, 201);
+    s.stop().await;
+}
+
+/// A delete that cannot be noted is not made: a save could not be told of it later.
+#[tokio::test]
+async fn a_file_whose_delete_cannot_be_noted_stays() {
+    let s = start().await;
+    let id = png(s.port, 1).await;
+    std::fs::write(s.data().join("deleted-assets"), "").unwrap();
+    assert_eq!(clean_up(s.port, &[&id]).await.json(), json!({ "deleted": [], "used": [], "failed": [id] }));
+    assert_eq!(send(s.port, "DELETE", &format!("/api/assets/{id}"), &ASSET_ONLY, b"").await.status, 500);
+    assert_eq!(get(s.port, &format!("/api/assets/{id}")).await.status, 200);
     s.stop().await;
 }

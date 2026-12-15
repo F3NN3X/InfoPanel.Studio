@@ -23,6 +23,8 @@ export interface SaveGauge {
   link?: GaugeLink;
   /** Save as new: always a new item, and a profile gauge's link moves to it from the item it had. */
   asNew?: boolean;
+  /** Stored without the files a `DeletedFilesError` with this `accept` told of. */
+  accept?: string;
 }
 
 /** What was written, and whether an existing item was updated (else a new one was created). */
@@ -30,13 +32,14 @@ export type SavedGauge = LibraryItem<GaugeLibraryData> & { updated: boolean };
 
 /** `gauge` (and its frames) as the library item `itemId`, or, without an item, as a new one. */
 export async function saveGauge(p: SaveGauge): Promise<SavedGauge> {
+  const accept = p.accept ? ([p.accept] as const) : [];
   const old = p.asNew && p.link ? linkedItem(await listLibrary(), p.link) : undefined;
   const itemId = p.asNew ? undefined : (p.itemId ?? (p.link ? linkedItem(await listLibrary(), p.link)?.id : undefined));
   if (itemId) {
     const saved = await getLibraryItem(itemId);
     const prev = gaugeDataOf(saved.data) ?? undefined;
     const data = gaugeDataFor({ gauge: p.gauge, frames: p.frames, animationSpeed: p.animationSpeed, prev });
-    const item = await updateLibraryItem<GaugeLibraryData>(itemId, { name: p.name, data, meta: stampFormat(saved.meta), ...(data.frames ? { files: frameFiles(data.frames) } : {}) });
+    const item = await updateLibraryItem<GaugeLibraryData>(itemId, { name: p.name, data, meta: stampFormat(saved.meta), ...(data.frames ? { files: frameFiles(data.frames) } : {}) }, ...accept);
     return { ...item, updated: true };
   }
   // Save as new keeps what the item it forks from has beyond the editor's pieces (source, frame rate, frames).
@@ -53,7 +56,7 @@ export async function saveGauge(p: SaveGauge): Promise<SavedGauge> {
     ...(from && inProfile ? { source: from.where } : {}),
     prev,
   });
-  const item = await createLibraryItem<GaugeLibraryData>({ kind: "gauge", name: p.name, data, meta: stampFormat(), ...(data.frames ? { files: frameFiles(data.frames) } : {}) });
+  const item = await createLibraryItem<GaugeLibraryData>({ kind: "gauge", name: p.name, data, meta: stampFormat(), ...(data.frames ? { files: frameFiles(data.frames) } : {}) }, ...accept);
   if (p.link) {
     const link = p.link;
     // The old link goes only once the new one is recorded: a failed record keeps the gauge linked to its old item

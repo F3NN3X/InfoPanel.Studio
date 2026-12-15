@@ -177,6 +177,8 @@ interface StudioViewProps {
   refused: boolean;
   /** The server takes edits from its own computer only. */
   readOnly: boolean;
+  /** The last save was refused for files deleted from the server. */
+  missing?: boolean;
   /** No config anywhere (a fresh install): the first-run setup opens. */
   firstRun: boolean;
   /** Filled with the history's `adopt` while the view is open: how a Settings change gets in without ending the undo history. */
@@ -218,6 +220,7 @@ function StudioViewBody({
   offline,
   refused,
   readOnly,
+  missing,
   firstRun,
   adoptRef,
   fixture,
@@ -1441,7 +1444,7 @@ function StudioViewBody({
         kiosks={kiosksOf(control)}
         control={control}
         onExitStudio={onExitStudio}
-        saved={saveChip({ pending: pushPending, offline, refused, readOnly, displays: kiosksOf(control).filter((k) => k.profile === storedProfile.id).length })}
+        saved={saveChip({ pending: pushPending, offline, refused, missing, readOnly, displays: kiosksOf(control).filter((k) => k.profile === storedProfile.id).length })}
         onSave={ui.handleSave}
         onExport={() => openExportSheet()}
         onImport={() => openImportDoor()}

@@ -21,6 +21,11 @@ describe("saveChip", () => {
     expect(saveChip({ ...base, pending: true, displays: 3 }).tone).toBe("warn");
   });
 
+  it("says a file is missing before it says offline or unsaved", () => {
+    const chip = saveChip({ ...base, pending: true, offline: true, missing: true });
+    expect(chip).toMatchObject({ tone: "danger", text: "Not saved · file missing" });
+  });
+
   it("puts a refusal before read only, offline and pending", () => {
     const all = { ...base, pending: true, offline: true, readOnly: true, refused: true };
     const states = [all, { ...all, refused: false }, { ...all, refused: false, readOnly: false }, { ...all, refused: false, readOnly: false, offline: false }].map(saveChip);
