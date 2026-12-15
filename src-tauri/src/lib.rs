@@ -212,6 +212,7 @@ pub fn run() {
             commands::setup_options,
             commands::setup_end,
             commands::run_setup,
+            commands::setup_state,
             commands::widget_keys,
             commands::trust_widget_key,
             commands::remove_widget_key,

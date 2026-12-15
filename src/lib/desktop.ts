@@ -5,6 +5,7 @@
  */
 
 import { helpPageUrl, type HelpTarget } from "@/help/links";
+import type { SetupClient, SetupState, SetupTicket } from "@/lib/setup-request";
 import type { AppInfo, Settings, Status, Touchscreen, TouchView, UpdateState } from "@/settings/types";
 
 /** True inside the desktop app's webview. */
@@ -130,12 +131,20 @@ export async function onShellEvent<T>(event: "server-status" | "update-state" | 
   return listen<T>(event, (e) => handler(e.payload));
 }
 
-/** Calls `handler` when Settings › General › Run setup asks for the setup; resolves to the unsubscribe. */
-export async function onRunSetup(handler: () => void): Promise<() => void> {
-  if (!isTauri()) return () => {};
-  const { listen } = await import("@tauri-apps/api/event");
-  return listen("run-setup", handler);
-}
+/**
+ * Native Help's way to ask for the setup: the shell opens the studio the setting selects and files a one-use request
+ * for it (see setup-request.ts); `setup_state` says whether a studio took it.
+ */
+export const desktopSetupClient: SetupClient = {
+  async request() {
+    const ticket = await call<SetupTicket>("run_setup");
+    if (!ticket) throw new Error("the desktop app is not available");
+    return ticket;
+  },
+  async state(id) {
+    return (await call<SetupState>("setup_state", { id })) ?? "unknown";
+  },
+};
 
 /** Native save dialog; resolves to whether a file was written. */
 export const saveTextFile = async (defaultName: string, contents: string): Promise<boolean> =>

@@ -107,6 +107,7 @@ const SETTINGS_PERMISSIONS: &[&str] = &[
     "allow-show-studio",
     // General › Run setup opens a setup session in the studio.
     "allow-run-setup",
+    "allow-setup-state",
     // Touch (experimental).
     "allow-touch-view",
     "allow-touch-set",
@@ -748,7 +749,7 @@ mod tests {
         }
         // Starting or restarting InfoPanel and writing settings come only with a setup session the shell opens.
         assert_unique(SETUP_PERMISSIONS);
-        for command in ["allow-infopanel-start", "allow-infopanel-restart", "allow-setup-options", "allow-run-setup"] {
+        for command in ["allow-infopanel-start", "allow-infopanel-restart", "allow-setup-options", "allow-run-setup", "allow-setup-state"] {
             assert!(!STUDIO_PERMISSIONS.contains(&command), "{command} is granted to the studio for the whole session");
         }
     }

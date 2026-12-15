@@ -31,7 +31,7 @@ import { PageLoading } from "./page-bar";
 import { PhoneTabBar } from "./phone-tab-bar";
 import { applyFirstRun } from "./first-run-model";
 import type { SetupOutcome } from "./first-run/first-run-page";
-import { onSetupRequest, takeSetupRequest } from "@/lib/setup-request";
+import { useSetupIntent } from "@/lib/use-setup-intent";
 import { DesignLeftPanel, LeftPanelStrip } from "./design-left-panel";
 import { AddToast } from "./add-toast";
 import { useAddListDensity, useAddPreviewOnHover } from "./add-prefs";
@@ -72,7 +72,7 @@ import type { ArrangeOp } from "./zone-arrange";
 import { widgetName } from "./widget-kinds";
 import { WidgetPickerDialog } from "./widget-picker-dialog";
 import { kiosksOf, postControl, useControl, type ControlDisplay } from "@/lib/control";
-import { onRunSetup, openHelp } from "@/lib/desktop";
+import { openHelp } from "@/lib/desktop";
 import { DEFAULT_API_BASE } from "@/lib/data-api";
 import { dialogArticle, focusedSection, studioHelpTarget } from "@/help/context";
 import { useHelpKey } from "@/help/use-help-key";
@@ -230,23 +230,16 @@ function StudioViewBody({
     };
   }, [adoptRef, history.adopt]);
   const toast = useToast();
-  // First-run setup: a fresh install, or run again (Help › Run setup again, Settings › General › Run setup).
+  // First-run setup: a fresh install, or run again (Help › Run setup again, Settings › General › Run setup: the server holds the request, see setup-request.ts).
   const [setup, setSetup] = useState<{ rerun: boolean } | null>(null);
   useEffect(() => {
     if (firstRun) setSetup({ rerun: false });
   }, [firstRun]);
-  useEffect(() => {
-    if (takeSetupRequest()) setSetup({ rerun: true });
-    const offRequest = onSetupRequest(() => setSetup({ rerun: true }));
-    const offShell = onRunSetup(() => setSetup({ rerun: true }));
-    return () => {
-      offRequest();
-      void offShell.then((off) => off());
-    };
-  }, []);
   // Runtime state of the kiosks (page shown, rotating): not config, never in the undo history. The stream marks this
   // page as a studio (the app's "already open" check for a browser studio).
   const control = useControl(undefined, true, undefined, true);
+  // A request for the setup, filed by Help or Settings and held by the server until a studio takes it.
+  useSetupIntent(control, () => setSetup({ rerun: true }));
   // The canvas island plays only test alerts (Test in the rule editor); live ones show on kiosks.
   const islandTestAlerts = useMemo(
     () => visibleAlerts(control?.alerts ?? [], profile.id).filter((a) => a.test && isIslandAlert(a)),

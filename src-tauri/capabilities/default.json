@@ -47,6 +47,7 @@
     "allow-open-external",
     "allow-default-browser-kind",
     "allow-run-setup",
+    "allow-setup-state",
     "allow-touch-view",
     "allow-touch-set",
     "allow-touch-screens",

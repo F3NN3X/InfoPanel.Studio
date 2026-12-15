@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { OBSERVED_SIZE } from "@tests/setup/dom-setup";
 import { HelpApp } from "@/help/app";
 import { buildHelp } from "@/help/build";
@@ -32,6 +32,33 @@ Object.defineProperty(HTMLElement.prototype, "offsetTop", {
 afterEach(() => {
   window.history.replaceState(null, "", "/");
   OBSERVED_SIZE.width = 800;
+});
+
+describe("Run setup again", () => {
+  const ticket = { id: "a".repeat(32), kind: "browser", expiresAt: Date.now() + 120_000 };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("asks the server, says it is waiting, and says so when the request could not be filed, with a way to try again", async () => {
+    const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
+      void init;
+      return fetch.mock.calls.length === 1 ? new Response("no", { status: 500 }) : new Response(JSON.stringify(ticket), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const user = userEvent.setup({ delay: null });
+    render(
+      <EnvProvider value={browserEnv}>
+        <HelpApp content={content} />
+      </EnvProvider>
+    );
+    expect(screen.queryByText(/Waiting for Studio|could not be started/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Run setup again" }));
+    const failed = (await screen.findByText(/could not be started/)).closest("span") as HTMLElement;
+    // The old unconditional promise is gone.
+    expect(screen.queryByText("The setup opens in Studio.")).toBeNull();
+    await user.click(within(failed).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(/Waiting for Studio/)).toBeTruthy();
+    expect(JSON.parse((fetch.mock.calls[1][1] as RequestInit).body as string)).toEqual({ action: "request", kind: "browser" });
+  });
 });
 
 describe("the help window", () => {

@@ -13,7 +13,7 @@ use crate::{agents, control, debug, http, infopanel_local, kiosk, rust_panel_loc
 use serde::Serialize;
 use serde_json::Value;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, Url};
+use tauri::{AppHandle, Manager, Url};
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -659,13 +659,34 @@ fn setup_gate(app: &AppHandle) -> CmdResult<()> {
     }
 }
 
-/// Settings › General › Run setup: opens a setup session and the setup in the studio.
+/// Settings › General › Run setup and Help › Run setup again: opens a setup session, files a one-use request for the
+/// studio the setting selects (the server holds it until a studio takes it or it expires) and opens that studio.
+/// Returns the ticket `{ id, kind, expiresAt }`; `setup_state` says what became of it.
 #[tauri::command]
-pub fn run_setup(app: AppHandle) {
+pub async fn run_setup(app: AppHandle) -> CmdResult<Value> {
     log::info!("ipc: run_setup");
     control::open_setup(&app);
-    studio_target::open(&app);
-    let _ = app.emit_to(windows::MAIN, "run-setup", ());
+    let filed = {
+        let app = app.clone();
+        blocking(move || studio_target::request_setup(&app)).await?
+    };
+    match filed {
+        Ok(ticket) => {
+            studio_target::open(&app);
+            Ok(ticket)
+        }
+        Err(e) => {
+            log::warn!("run_setup: {e}");
+            app.state::<AppState>().setup.store(false, std::sync::atomic::Ordering::SeqCst);
+            Err(e)
+        }
+    }
+}
+
+/// Whether a studio took the setup request `id`: `pending`, `consumed`, `expired` or `unknown`.
+#[tauri::command]
+pub async fn setup_state(app: AppHandle, id: String) -> CmdResult<String> {
+    blocking(move || studio_target::setup_state(&app, &id)).await?
 }
 
 /// The setup closed: the session's rights end.

@@ -51,6 +51,8 @@ const idle: UpdateState = { state: "current", currentVersion: "1.2.0" };
 let updateNow: UpdateState = idle;
 /** What settings_recovery answers: null while settings.json was fine. */
 let recoveryNow: SettingsRecovery | null = null;
+let setupFails = false;
+let setupAnswer = "pending";
 
 /** The saved settings the fake backend holds; set_setting changes them like the real one. */
 let saved: Settings;
@@ -76,6 +78,11 @@ const invoke = vi.fn(async (command: string, args?: Record<string, unknown>): Pr
       return updateNow;
     case "install_update":
       return undefined;
+    case "run_setup":
+      if (setupFails) throw new Error("The studio server isn't running.");
+      return { id: "f".repeat(32), kind: "native", expiresAt: Date.now() + 120_000 };
+    case "setup_state":
+      return setupAnswer;
     case "list_local_addresses":
       return ["192.168.1.20"];
     case "get_diagnostics":
@@ -124,6 +131,8 @@ describe("the settings window", () => {
     saved = { ...settingsDefaults };
     updateNow = idle;
     recoveryNow = null;
+    setupFails = false;
+    setupAnswer = "pending";
     invoke.mockClear();
     // The window reads the dashboard config over HTTP; with no server a fetch fails as a TypeError, without a real connection to :3000.
     vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("Failed to fetch"))));
@@ -220,6 +229,21 @@ describe("the settings window", () => {
     expect(installs()).toBe(0);
     await user.click(await screen.findByRole("button", { name: "Restart and update" }));
     expect(installs()).toBe(1);
+  });
+
+  it("Run setup says it is waiting for Studio, and offers Try again when the request cannot be filed", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<SettingsApp />);
+    await user.click(await screen.findByRole("button", { name: "Run setup" }));
+    expect(await screen.findByText("Waiting for Studio to open the setup.")).toBeTruthy();
+    expect(invoke.mock.calls.filter(([c]) => c === "run_setup")).toHaveLength(1);
+    setupFails = true;
+    // A second ask while it waits files a new request, and a failure to file shows its reason.
+    await user.click(screen.getByRole("button", { name: "Run setup" }));
+    expect(await screen.findByText(/The setup could not be started: .*server isn't running/)).toBeTruthy();
+    setupFails = false;
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Waiting for Studio to open the setup.")).toBeTruthy();
   });
 
   it("links the debug tools from Diagnostics only while the server runs with debug mode", async () => {

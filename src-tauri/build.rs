@@ -61,6 +61,7 @@ fn main() {
         "setup_options",
         "setup_end",
         "run_setup",
+        "setup_state",
         "touch_view",
         "touch_set",
         "touch_screens",

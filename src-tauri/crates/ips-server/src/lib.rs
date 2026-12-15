@@ -25,6 +25,7 @@ pub mod connections;
 pub mod connector;
 pub mod control;
 pub mod control_auto;
+pub mod control_setup;
 pub mod control_store;
 pub mod db;
 pub mod debug;

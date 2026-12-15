@@ -1,14 +1,21 @@
 import { useEffect, useState } from "react";
 import { ZOOMS } from "@/app-window/zoom";
-import { errorText, ipc } from "../ipc";
+import { setupStatusText, type SetupClient } from "@/lib/setup-request";
+import { useSetupRequest } from "@/lib/use-setup-request";
+import { ipc } from "../ipc";
 import { useStore } from "../store";
 import type { BrowserKind } from "../types";
 import { Button } from "@/components/ui/button";
 import { Card, Fold, Group, Row, Segmented, SwitchRow } from "../ui";
 
+const RUN_SETUP_HINT = "Checks the link to your data source (InfoPanel or Rust Panel) and its Data API again. Your screens are kept.";
+const setupClient: SetupClient = { request: ipc.runSetup, state: ipc.setupState };
+
 export function GeneralSection() {
-  const { settings, save, setZoom, toast } = useStore();
+  const { settings, save, setZoom } = useStore();
   const inBrowser = settings.openStudioIn !== "appWindow";
+  const { request: setupRequest, start: startSetup } = useSetupRequest(setupClient);
+  const setupStatus = setupStatusText(setupRequest);
   // Read only when it matters; a failed read shows no hint rather than a wrong one.
   const [browserKind, setBrowserKind] = useState<BrowserKind>("unknown");
   useEffect(() => {
@@ -26,8 +33,8 @@ export function GeneralSection() {
     <>
       <Group title="Startup">
         <Card>
-          <Row id="run-setup" label="Run setup" hint="Checks the link to your data source (InfoPanel or Rust Panel) and its Data API again. Your screens are kept.">
-            <Button onClick={() => void ipc.runSetup().catch((e) => toast(errorText(e), true))}>Run setup</Button>
+          <Row id="run-setup" label="Run setup" hint={setupStatus?.text ?? RUN_SETUP_HINT}>
+            <Button onClick={startSetup}>{setupStatus?.retry ? "Try again" : "Run setup"}</Button>
           </Row>
           <SwitchRow id="start-at-login" label="Start at login" hint="Starts in the tray so the kiosk has a server after a reboot" checked={settings.startAtLogin} onChange={(v) => void save("startAtLogin", v)} />
           <SwitchRow

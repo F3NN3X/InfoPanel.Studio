@@ -29,6 +29,26 @@ const CONNECT_GRACE: Duration = Duration::from_secs(3);
 
 /// GET `path` from `host:port` (`host` as in a URL, IPv6 in brackets); `timeout` bounds the answer.
 pub fn get(host: &str, port: u16, path: &str, timeout: Duration) -> Result<Response, HttpError> {
+    request("GET", host, port, path, None, timeout)
+}
+
+/// POST a JSON `body` to `path` with the server's control-write header (`X-Dashboard-Control`).
+pub fn post_control(host: &str, port: u16, path: &str, body: &str, timeout: Duration) -> Result<Response, HttpError> {
+    request("POST", host, port, path, Some(body), timeout)
+}
+
+/// The request text for `method`: a body brings its JSON headers.
+pub fn request_text(method: &str, authority: &str, path: &str, body: Option<&str>) -> String {
+    let mut text = format!("{method} {path} HTTP/1.1\r\nHost: {authority}\r\nAccept: application/json\r\nConnection: close\r\n");
+    match body {
+        Some(body) => text
+            .push_str(&format!("Content-Type: application/json\r\nX-Dashboard-Control: 1\r\nContent-Length: {}\r\n\r\n{body}", body.len())),
+        None => text.push_str("\r\n"),
+    }
+    text
+}
+
+fn request(method: &str, host: &str, port: u16, path: &str, body: Option<&str>, timeout: Duration) -> Result<Response, HttpError> {
     let authority = format!("{host}:{port}");
     let addr = authority
         .to_socket_addrs()
@@ -46,8 +66,7 @@ pub fn get(host: &str, port: u16, path: &str, timeout: Duration) -> Result<Respo
     };
     stream.set_read_timeout(Some(timeout)).map_err(io)?;
     stream.set_write_timeout(Some(timeout)).map_err(io)?;
-    let request = format!("GET {path} HTTP/1.1\r\nHost: {authority}\r\nAccept: application/json\r\nConnection: close\r\n\r\n");
-    stream.write_all(request.as_bytes()).map_err(io)?;
+    stream.write_all(request_text(method, &authority, path, body).as_bytes()).map_err(io)?;
     // A health answer is tiny; never buffer an endless body from whatever holds the port.
     let mut raw = Vec::new();
     stream.take(MAX_RESPONSE).read_to_end(&mut raw).map_err(io)?;
@@ -100,6 +119,37 @@ mod tests {
         let r = parse_response(raw).unwrap();
         assert_eq!(r.status, 404);
         assert_eq!(r.body, "abcde");
+    }
+
+    #[test]
+    fn a_get_has_no_body_and_a_post_carries_the_control_headers() {
+        assert_eq!(
+            request_text("GET", "127.0.0.1:3922", "/api/x", None),
+            "GET /api/x HTTP/1.1\r\nHost: 127.0.0.1:3922\r\nAccept: application/json\r\nConnection: close\r\n\r\n"
+        );
+        let post = request_text("POST", "127.0.0.1:3922", "/api/control/setup", Some("{}"));
+        assert!(post.starts_with("POST /api/control/setup HTTP/1.1\r\n"));
+        assert!(post.contains("Content-Type: application/json\r\n") && post.contains("X-Dashboard-Control: 1\r\n"));
+        assert!(post.ends_with("Content-Length: 2\r\n\r\n{}"));
+    }
+
+    #[test]
+    fn post_control_sends_the_body_and_reads_the_answer() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut conn, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 2048];
+            let n = conn.read(&mut buf).unwrap();
+            conn.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 15\r\n\r\n{\"state\":\"ok\"}\n").unwrap();
+            String::from_utf8_lossy(&buf[..n]).into_owned()
+        });
+        let r = post_control("127.0.0.1", port, "/api/control/setup", r#"{"action":"request"}"#, Duration::from_secs(2)).unwrap();
+        assert_eq!(r.status, 200);
+        assert!(r.body.contains("ok"));
+        let seen = server.join().unwrap();
+        assert!(seen.starts_with("POST /api/control/setup HTTP/1.1"));
+        assert!(seen.contains("X-Dashboard-Control: 1") && seen.ends_with(r#"{"action":"request"}"#));
     }
 
     #[test]

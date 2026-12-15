@@ -44,6 +44,43 @@ pub fn studio_target(s: &Settings, port: u16) -> StudioTarget {
     }
 }
 
+/// The kind of studio that takes a setup request for `target`: the app's own window, or a page in a browser (an Edge
+/// app is one). The server hands the request only to a studio of this kind (ips-server control_setup.rs).
+pub fn setup_kind(target: &StudioTarget) -> &'static str {
+    match target {
+        StudioTarget::Window => "native",
+        StudioTarget::EdgeApp(_) | StudioTarget::Browser(_) => "browser",
+    }
+}
+
+/// Files a one-use request for the selected studio to open its setup (starting the server first) and returns the
+/// server's ticket `{ id, kind, expiresAt }`. The studio that opens, or is open, takes it from the server.
+pub fn request_setup(app: &AppHandle) -> Result<serde_json::Value, String> {
+    let status = running_server(app).ok_or("The studio server isn't running.")?;
+    let target = studio_target(&app.state::<AppState>().settings(), status.port);
+    let body = serde_json::json!({ "action": "request", "kind": setup_kind(&target) }).to_string();
+    let host = settings::connect_host(&status.host);
+    let reply =
+        http::post_control(&host, status.port, "/api/control/setup", &body, Duration::from_secs(3)).map_err(|e| format!("{e:?}"))?;
+    if reply.status != 200 {
+        return Err(format!("The studio server answered {}.", reply.status));
+    }
+    serde_json::from_str(&reply.body).map_err(|e| e.to_string())
+}
+
+/// `pending`, `consumed`, `expired` or `unknown` for the request `id`.
+pub fn setup_state(app: &AppHandle, id: &str) -> Result<String, String> {
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err("not a setup request id".into());
+    }
+    let status = app.state::<AppState>().status();
+    let host = settings::connect_host(&status.host);
+    let reply =
+        http::get(&host, status.port, &format!("/api/control/setup?id={id}"), Duration::from_secs(2)).map_err(|e| format!("{e:?}"))?;
+    let state = serde_json::from_str::<serde_json::Value>(&reply.body).ok().and_then(|v| v["state"].as_str().map(str::to_owned));
+    state.filter(|_| reply.status == 200).ok_or_else(|| format!("The studio server answered {}.", reply.status))
+}
+
 /// What an Open studio does when a browser studio may already be open: browsers can't be told from outside to
 /// focus an existing tab, so a second open asks first (a tray notice with an "Open another" action).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -329,6 +366,13 @@ mod tests {
             studio_target(&with(OpenStudioIn::DefaultBrowser), 4000),
             StudioTarget::Browser("http://127.0.0.1:4000/?studio=1".into())
         );
+    }
+
+    #[test]
+    fn a_setup_request_is_for_the_studio_the_setting_selects() {
+        assert_eq!(setup_kind(&studio_target(&with(OpenStudioIn::AppWindow), 3922)), "native");
+        assert_eq!(setup_kind(&studio_target(&with(OpenStudioIn::EdgeApp), 3922)), "browser");
+        assert_eq!(setup_kind(&studio_target(&with(OpenStudioIn::DefaultBrowser), 3922)), "browser");
     }
 
     #[test]
