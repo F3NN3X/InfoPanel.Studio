@@ -546,8 +546,9 @@ fn condition_pass<'a>(conds: &[&'a Value], rs: &RuleState, readings: &'a Reading
         let Some(holds_now) = holds_now else {
             pass.unknown = true;
             // a key that is gone (removed, or never there) is no evidence of holding: a reading that returns starts its hold
-            // again. A reading that is there but cannot be read (text, null, NaN) only suspends it: it never counts toward the hold
-            // and a single glitch does not restart a long one. An open alert stays either way (`on` is kept).
+            // again. A reading that is there but cannot be read (text, null, NaN) bridges it: that sample never counts as
+            // holding, but the hold is not paused (`since` keeps its value, so a long gap still counts), and one glitch does not
+            // restart a long hold. An open alert stays either way (`on` is kept).
             if reading.is_none() {
                 st.since = None;
             }
@@ -841,6 +842,16 @@ mod tests {
             let steps = vec![(0, reading(90)), (1, glitch(bad.clone())), (2, reading(90)), (3, reading(90))];
             assert_eq!(firing_at(&steps), vec![3], "{bad}");
         }
+    }
+
+    #[test]
+    fn current_contract_pending_a_product_decision_a_long_unreadable_gap_still_counts_toward_the_hold() {
+        // Characterization, not an endorsement: an unreadable sample bridges the hold (it never counts as holding, but `since`
+        // is not shifted), so a good reading after a long gap fires at once. Whether the hold should pause is the owner's.
+        let mut steps = vec![(0, reading(90))];
+        steps.extend((1..=100).map(|t| (t, glitch(json!("N/A")))));
+        steps.push((101, reading(90)));
+        assert_eq!(firing_at(&steps), vec![101]);
     }
 
     #[test]
