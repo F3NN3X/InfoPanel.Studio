@@ -70,6 +70,12 @@ const invoke = vi.fn(async (command: string, args?: Record<string, unknown>): Pr
       return running;
     case "update_state":
       return updateNow;
+    case "check_for_update":
+    case "download_update":
+    case "cancel_update":
+      return updateNow;
+    case "install_update":
+      return undefined;
     case "list_local_addresses":
       return ["192.168.1.20"];
     case "get_diagnostics":
@@ -102,6 +108,7 @@ vi.mock("@tauri-apps/api/window", () => ({
 }));
 
 const { SettingsApp } = await import("@/settings/app");
+const { AUTO_DOWNLOAD_HINT } = await import("@/settings/model/cards");
 
 const setCalls = () => invoke.mock.calls.filter(([c]) => c === "set_setting").map(([, a]) => a);
 
@@ -197,6 +204,22 @@ describe("the settings window", () => {
     expect(await screen.findByText(/Version 1\.3\.0-beta\.35 is on the Beta channel/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Switch to Beta and check" }));
     expect(setCalls()).toEqual([{ key: "updateChannel", value: "beta" }]);
+  });
+
+  it("installs a downloaded update only from Restart and update, never from the download switch or a check", async () => {
+    updateNow = { state: "ready", currentVersion: "1.2.0", version: "1.3.0" };
+    const user = userEvent.setup({ delay: null });
+    render(<SettingsApp />);
+    await user.click(await screen.findByRole("button", { name: "Updates" }));
+    const installs = () => invoke.mock.calls.filter(([c]) => c === "install_update").length;
+    // The auto-download switch and its hint say nothing about installing on a restart.
+    expect(screen.queryByText(/next restart/i)).toBeNull();
+    expect(screen.getByText(AUTO_DOWNLOAD_HINT)).toBeTruthy();
+    await user.click(screen.getByRole("switch", { name: "Download in the background" }));
+    await user.click(screen.getByRole("switch", { name: "Check for updates at startup" }));
+    expect(installs()).toBe(0);
+    await user.click(await screen.findByRole("button", { name: "Restart and update" }));
+    expect(installs()).toBe(1);
   });
 
   it("links the debug tools from Diagnostics only while the server runs with debug mode", async () => {

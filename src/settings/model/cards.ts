@@ -117,6 +117,10 @@ export function callout(status: Status): Callout {
   return { message: status.message ?? "The server stopped unexpectedly.", actions: [{ kind: "logs" }] };
 }
 
+/** The hint under "Download in the background": the download is kept for this session and installs only on the explicit action. */
+export const AUTO_DOWNLOAD_HINT =
+  "Downloads while the app runs. It installs only when you choose Restart and update; closing the app discards the download and the next launch checks again.";
+
 export type UpdateIcon = "verified" | "checking" | "available" | "downloading" | "ready" | "error";
 export type UpdateAction = "check" | "download" | "cancel" | "install";
 
@@ -183,7 +187,7 @@ export function updateCard(u: UpdateState, now: number): UpdateCard {
         tone: "green",
         icon: "ready",
         title: `${u.version} is ready to install`,
-        detail: "The app and kiosk server restart; takes about 10 s.",
+        detail: "Installs only when you choose Restart and update: the app and kiosk server restart, about 10 s. Closing the app discards the download.",
         progress: null,
         primary: { action: "install", label: "Restart and update", kind: "green", disabled: false },
       };

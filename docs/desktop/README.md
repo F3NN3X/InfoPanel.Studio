@@ -60,7 +60,7 @@ leaves start at login as it is; if no copy could be made, fix or remove the file
   mode are read when the server starts, so changing one shows a restart bar (Undo or Restart server).
 - **Updates:** the installed version, the Stable or Beta channel, "Check for updates at startup" (default on; one
   check about 15 seconds after launch, in the background), "Download in the background" (default off), and Check now / Download /
-  Restart and update. A found update also shows in the tray as `Update to vX.Y.Z…`. Installing stops the app's
+  Restart and update. A found update also shows in the tray as `Update to vX.Y.Z…`. Installing happens only on Restart and update (the download is kept in memory for the session). It stops the app's
   server, runs the installer and relaunches the app.
 - **Coding agents:** off by default. Connect coding agents writes the Claude Code and Codex hooks (backing up
   `~/.claude/settings.json` and `~/.codex/hooks.json`), pointing at the app's `ips-agent.exe` and the current

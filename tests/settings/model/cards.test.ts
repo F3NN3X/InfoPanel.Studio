@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Status, UpdateState } from "@/settings/types";
-import { betaNotice, callout, serverCard, updateCard } from "@/settings/model/cards";
+import { AUTO_DOWNLOAD_HINT, betaNotice, callout, serverCard, updateCard } from "@/settings/model/cards";
 
 const base: Status = {
   state: "running",
@@ -102,6 +102,19 @@ describe("updateCard", () => {
   it("ready offers Restart and update; installing is disabled", () => {
     expect(updateCard(update({ state: "ready", version: "1.3.0" }), now).primary).toMatchObject({ action: "install", label: "Restart and update", kind: "green", disabled: false });
     expect(updateCard(update({ state: "installing", version: "1.3.0" }), now).primary.disabled).toBe(true);
+  });
+
+  it("names the explicit action and the session, and never promises an install on the next restart", () => {
+    const states = [
+      update({ state: "ready", version: "1.3.0" }),
+      update({ state: "installing", version: "1.3.0" }),
+      update({ state: "available", version: "1.3.0" }),
+      update({ state: "downloading", version: "1.3.0", downloaded: 1 }),
+    ];
+    for (const u of states) expect(JSON.stringify(updateCard(u, now))).not.toMatch(/next restart|on restart/i);
+    expect(updateCard(update({ state: "ready", version: "1.3.0" }), now).detail).toMatch(/Restart and update.*closing the app discards the download/i);
+    expect(AUTO_DOWNLOAD_HINT).toMatch(/only when you choose Restart and update/);
+    expect(AUTO_DOWNLOAD_HINT).not.toMatch(/next restart/i);
   });
 
   it("an error shows the reason and offers Try again", () => {
