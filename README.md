@@ -38,7 +38,7 @@ Your dashboards are stored in `%LOCALAPPDATA%\InfoPanel\Dashboard`.
 
 - Windows 10 or 11, 64 bit.
 - A data source with the Data API, installed and running: **InfoPanel** (with the Data API turned on in its Settings, at `http://127.0.0.1:3921` by default) or **Rust Panel** (with `enabled = true` under `[api]` in `%LOCALAPPDATA%\RustPanel\config.toml`, at `http://127.0.0.1:39210` by default). That is where every sensor value comes from. Both serve the same Data API, so a layout works with either. The setup finds whichever is running, and you can pick a preset or set the address and port in Data › Connection.
-- Wave Link needs no plugin: Studio connects to Wave Link itself. A Weather widget with a place chosen fetches its own weather (no plugin); one with no place still reads the `yr-weather-plugin`. Alerts from Windows notifications need `InfoPanel.Notifications` 2.0 or newer.
+- Wave Link needs no plugin: Studio connects to Wave Link itself. A Weather widget with a place chosen fetches its own weather (no plugin); one with no place still reads the `yr-weather-plugin` (or the OpenWeatherMap `weather-plugin`). Alerts from Windows notifications need `InfoPanel.Notifications` 2.0 or newer.
 
 ## Quick start
 
@@ -76,7 +76,7 @@ Known problems and fixes are in the Help article Common problems. Report bugs an
 
 ## For developers
 
-You need Node.js 24 (what CI runs; 22.12 is the lowest the test tools accept, Node 20 is too old) and a stable Rust toolchain.
+You need Node.js 24 (what CI runs) and a stable Rust toolchain. The test tools accept Node 22 from 22.12, Node 24, and Node 26 or newer; Node 20, 23 and 25 are refused.
 
 ```bash
 npm install

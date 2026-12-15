@@ -6,7 +6,7 @@ studio in its own window. The kiosk page InfoPanel shows keeps working while the
 ## Build
 
 Prerequisites: Rust stable (MSVC), Visual Studio 2022 Build Tools with "Desktop development with C++"
-and the Windows SDK, Node 24 (22.12 is the lowest the test tools accept). WebView2 ships with Windows 11.
+and the Windows SDK, Node 24 (the test tools accept 22 from 22.12, 24, and 26 or newer). WebView2 ships with Windows 11.
 
 | Command | What it does |
 |---|---|
@@ -36,7 +36,7 @@ The installer is NSIS, per user (no admin) and unsigned, so SmartScreen warns on
 
 Open them from the tray or the Settings item at the bottom of the studio's rail (**Settings › App**). The start screen opens them in their own window when the server is stopped or in trouble.
 
-Every change saves at once; there is no Save button. They have a sidebar (the separate window also has search with Ctrl K) with these pages, in five groups: App
+Every change saves at once; there is no Save button. They have a sidebar (the separate window also has search with Ctrl K) with these pages, in five groups (the start screen's own Settings window has 11 of the 14: no Connections, Dashboard or Studio): App
 (General, Server, Connections, Coding agents, Updates), Studio and dashboard (Dashboard, Studio), Troubleshoot
 (Diagnostics, Logs), InfoPanel Studio (About, Changelog) and Advanced (Actions, Touch, Widget publishers).
 
@@ -80,7 +80,7 @@ Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`, which builds the in
 `.sig` and `latest.json` (the manifest the app reads from `releases/latest/download/latest.json`). The beta channel
 reads the same file from the fixed `updater-beta` release; its job (`tools/ci/feed-sync.mjs`) replaces it only when
 it can read the current one and it is not newer, stops without writing when it cannot, and keeps the replaced copy as
-the `known-good-feed` workflow artifact (restore with `gh release upload updater-beta <saved latest.json> --clobber`). Update packages
+the `known-good-feed-<attempt>` workflow artifact (restore with `gh release upload updater-beta <saved latest.json> --clobber`). Update packages
 are signed with Tauri's updater key, not a Windows code-signing certificate: the public half is in
 `tauri.conf.json` (`plugins.updater.pubkey`), the private half is the repository secret
 `TAURI_SIGNING_PRIVATE_KEY` (the workflow fails early without it). Never commit the private key. Losing it means
