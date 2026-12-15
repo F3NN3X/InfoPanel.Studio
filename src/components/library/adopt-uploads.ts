@@ -79,7 +79,7 @@ export interface AdoptUploadsOptions {
 
 /**
  * Bring the loose uploads into My library once the list has loaded. Each file is tried once per mount
- * (a failed one isn't retried in a loop); the gauges whose data the list left out are read first, so
+ * (a failed one isn't retried in a loop), and one an item held never is; the gauges whose data the list left out are read first, so
  * their frames are never taken for loose files.
  */
 export function useAdoptUploads({ items, config, ready, adopt, onAdopted }: AdoptUploadsOptions): void {
@@ -113,6 +113,10 @@ export function useAdoptUploads({ items, config, ready, adopt, onAdopted }: Adop
   // A gauge whose data won't load leaves its frames unknown: nothing is adopted until it does.
   const failed = items.some((i) => datas.get(versionOf(i)) === FAILED);
   const judged = ready && assets && pending.length === 0 && !failed ? items.map((i) => (datas.has(versionOf(i)) ? { ...i, data: datas.get(versionOf(i)) } : i)) : null;
+  // An item removed while the page is open takes its file with it, or keeps it for what uses it: not a loose upload.
+  useEffect(() => {
+    for (const i of judged ?? items) for (const id of heldIds(i)) tried.current.add(id);
+  }, [items, datas, assets]);
   const loose = judged && assets ? looseAssets(assets, judged, canvasHashes(config)).filter((a) => !tried.current.has(a.id)) : [];
   const looseKey = loose.map((a) => a.id).join();
   useEffect(() => {

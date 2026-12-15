@@ -67,6 +67,16 @@ describe("useAdoptUploads", () => {
     renderHook((p: AdoptUploadsOptions) => useAdoptUploads(p), { initialProps: { items: [item], config: noCanvas, ready: true, ...props } });
   const settle = () => new Promise((r) => setTimeout(r, 20));
 
+  it("never brings back the file of an item removed while the page is open", async () => {
+    api.listAssets.mockResolvedValue([asset("a")]);
+    const adopt = adopted({ added: 1 });
+    const { rerender } = mount({ adopt });
+    await settle();
+    rerender({ items: [], config: noCanvas, ready: true, adopt });
+    await settle();
+    expect(adopt).not.toHaveBeenCalled();
+  });
+
   it("brings the uploads no item holds into My library, once, and says how many", async () => {
     api.listAssets.mockResolvedValue([asset("a"), asset("b"), asset("c")]);
     const adopt = adopted({ added: 2 });
