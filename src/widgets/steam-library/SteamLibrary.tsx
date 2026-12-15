@@ -1,5 +1,6 @@
 import { Widget, shell, num, fmt, rows, Metric, Bar, Icon, type ShellProps } from "../kit";
 import { steamOf } from "../shared/steam-data";
+import { allocate } from "./layout";
 import { meta } from "./meta";
 
 export { meta };
@@ -31,8 +32,7 @@ export default function SteamLibrary(p: SteamLibraryProps) {
             />
           );
         // The recent-games rows and then the news rows take what the metrics leave of the height.
-        const recentN = size === "sm" ? 0 : Math.max(1, Math.floor((h - 110) / 34));
-        const newsN = (p.showNews ?? size === "lg") ? Math.max(0, Math.floor((h - 110 - recentN * 34 - 50) / 32)) : 0;
+        const { recent: recentN, news: newsN } = allocate(size, h, p.showNews, recent.length, news.length);
         return (
           <div data-part="body" className="flex h-full flex-col gap-4">
             <div className="grid grid-cols-3 gap-3">
@@ -40,7 +40,7 @@ export default function SteamLibrary(p: SteamLibraryProps) {
               <Metric label="Total hrs" value={num(libOf("total-playtime"))} scale={size === "sm" ? "md" : "lg"} hero={false} />
               <Metric label="2 weeks" value={num(libOf("recent-playtime"))} unit="h" scale={size === "sm" ? "md" : "lg"} hero={false} />
             </div>
-            {size !== "sm" && (
+            {size !== "sm" && recentN > 0 && (
               <div className="flex flex-col gap-2.5">
                 <div className="flex justify-between text-micro text-[color:var(--w-faint)]">
                   <span>Recently played · {libOf("recent-sessions")}</span>
@@ -59,7 +59,7 @@ export default function SteamLibrary(p: SteamLibraryProps) {
                 ))}
               </div>
             )}
-            {newsN > 0 && news.length > 0 && (
+            {newsN > 0 && (
               <div className="flex min-h-0 flex-col gap-2 overflow-hidden border-t border-[color:var(--w-track)] pt-3">
                 <span className="flex items-center gap-1 text-micro text-[color:var(--w-faint)]">
                   <Icon name="newspaper" className="text-sm" />

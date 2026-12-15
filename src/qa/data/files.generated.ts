@@ -50,7 +50,7 @@ export const WIDGET_FILES: Readonly<Record<string, { folder: string; files: read
   StatusTracker: { folder: "status-tracker", files: ["widget.ts", "meta.ts", "StatusTracker.tsx", "widget.json", "README.md"] },
   SteamFriends: { folder: "steam-friends", files: ["widget.ts", "meta.ts", "FriendsCrew.tsx", "SteamFriends.tsx", "presets.ts", "widget.json", "README.md"] },
   SteamGame: { folder: "steam-game", files: ["widget.ts", "meta.ts", "SteamGame.tsx", "widget.json", "README.md"] },
-  SteamLibrary: { folder: "steam-library", files: ["widget.ts", "meta.ts", "SteamLibrary.tsx", "widget.json", "README.md"] },
+  SteamLibrary: { folder: "steam-library", files: ["widget.ts", "meta.ts", "SteamLibrary.tsx", "layout.ts", "widget.json", "README.md"] },
   SteamNews: { folder: "steam-news", files: ["widget.ts", "meta.ts", "SteamNews.tsx", "widget.json", "README.md"] },
   SteamProfile: { folder: "steam-profile", files: ["widget.ts", "meta.ts", "SteamProfile.tsx", "widget.json", "README.md"] },
   StorageHealth: { folder: "storage-health", files: ["widget.ts", "meta.ts", "StorageHealth.tsx", "widget.json", "README.md"] },
