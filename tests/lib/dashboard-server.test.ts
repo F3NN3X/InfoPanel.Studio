@@ -113,7 +113,9 @@ describe("the Settings revision sent with a push", () => {
 
   it("is what a Settings patch resolves to", async () => {
     respond(200, { ok: true, settingsRev: 120 });
-    expect(await m.patchSettings({ general: { hideCursor: true } })).toBe(120);
+    expect(await m.patchSettings({ general: { hideCursor: true } })).toEqual({ rev: 120, patch: { general: { hideCursor: true } } });
+    respond(200, { ok: true, settingsRev: 121, from: "b1", to: "b2" });
+    expect(await m.patchSettings({ general: { hideCursor: true } })).toMatchObject({ rev: 121, from: "b1", to: "b2" });
   });
 });
 
@@ -245,5 +247,104 @@ describe("the applied and the heard Settings revision", () => {
     await m.pushConfig({ profiles: [] } as unknown as DashboardConfig, false, { base: "empty" });
     expect(sent).toEqual([undefined]);
     expect(m.knownSettingsRev()).toBe(600);
+  });
+
+  it("a save the server applied changes to again says which, and what revision its new base holds", async () => {
+    const m = await fresh();
+    m.noteSettingsRev(100);
+    const replayed = [{ rev: 101, patch: { general: { clock: "12" } } }];
+    vi.stubGlobal("fetch", vi.fn(async () => answer(200, { "X-Settings-Rev": "101", "X-Config-Base": "b2" }, { ok: true, replayed })));
+    const baseline: import("@/lib/dashboard-server").ConfigBaseline = { base: "b1", rev: 100 };
+    expect(await m.pushConfig({ profiles: [] } as unknown as DashboardConfig, false, baseline)).toEqual({ replayed, rev: 101 });
+    expect(baseline).toEqual({ base: "b2", rev: 101 });
+    // the page has not taken them yet
+    expect(m.knownSettingsRev()).toBe(100);
+  });
+
+  it("a save queued behind it carries those changes itself, with the revision they bring it to", async () => {
+    const m = await fresh();
+    m.noteSettingsRev(100);
+    const sent: { rev?: string; clock?: string }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { general?: { clock?: string } };
+        sent.push({ rev: (init?.headers as Record<string, string> | undefined)?.["X-Settings-Rev"], clock: body.general?.clock });
+        return answer(200, { "X-Settings-Rev": "101", "X-Config-Base": "b2" }, sent.length === 1 ? { ok: true, replayed: [{ rev: 101, patch: { general: { clock: "12" } } }] } : { ok: true });
+      })
+    );
+    const baseline = { base: "b1", rev: 100 };
+    const copy = { profiles: [], general: { clock: "24" } } as unknown as DashboardConfig;
+    await Promise.all([m.pushConfig(copy, false, baseline), m.pushConfig(copy, false, baseline)]);
+    expect(sent).toEqual([{ rev: "100", clock: "24" }, { rev: "101", clock: "12" }]);
+  });
+
+  /** Answers each save in turn, and records what it was sent. */
+  const saves = (answers: { rev: number; base: string; replayed?: unknown[] }[], before: (k: number) => void = () => {}) => {
+    const sent: { rev?: string; base?: string; baseRev?: string; general?: unknown }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const headers = init?.headers as Record<string, string>;
+        sent.push({ rev: headers["X-Settings-Rev"], base: headers["X-Config-Base"], baseRev: headers["X-Config-Base-Rev"], general: (JSON.parse(String(init?.body)) as { general?: unknown }).general });
+        const { rev, base, replayed } = answers[sent.length - 1];
+        before(sent.length - 1);
+        return answer(200, { "X-Settings-Rev": String(rev), "X-Config-Base": base }, { ok: true, ...(replayed && { replayed }) });
+      })
+    );
+    return sent;
+  };
+  const clock = (value: string) => ({ general: { clock: value } }) as import("@/lib/settings-patch").SettingsPatch;
+  const seconds = { general: { showSeconds: true } };
+
+  it("a third queued save carries the changes of every save before it, not only the last one's", async () => {
+    const m = await fresh();
+    m.noteSettingsRev(100);
+    const sent = saves([
+      { rev: 101, base: "b2", replayed: [{ rev: 101, patch: clock("12") }] },
+      { rev: 102, base: "b3", replayed: [{ rev: 102, patch: seconds }] },
+      { rev: 102, base: "b4" },
+    ]);
+    const baseline = { base: "b1", rev: 100 };
+    const copy = { profiles: [], general: { clock: "24" } } as unknown as DashboardConfig;
+    await Promise.all([1, 2, 3].map(() => m.pushConfig(copy, false, baseline)));
+    expect(sent.map((s) => [s.rev, s.base, s.baseRev])).toEqual([["100", "b1", "100"], ["101", "b2", "101"], ["102", "b3", "102"]]);
+    expect(sent[2].general).toEqual({ clock: "12", showSeconds: true });
+  });
+
+  it("the base follows each change the copy takes, and stays when a change was applied to another copy", async () => {
+    const m = await fresh();
+    m.noteSettingsRev(100);
+    const baseline = { base: "b1", rev: 100 };
+    m.takeSettingsChange({ rev: 101, patch: clock("12"), from: "b1", to: "b2" }, baseline);
+    m.takeSettingsChange({ rev: 102, patch: clock("24"), from: "b2", to: "b1" }, baseline);
+    expect(baseline).toEqual({ base: "b1", rev: 102 });
+    // another editor saved in between: the next save has to be refused, so it keeps naming the copy it was built on
+    m.takeSettingsChange({ rev: 103, patch: clock("12"), from: "theirs", to: "b9" }, baseline);
+    expect(baseline).toEqual({ base: "b1", rev: 102 });
+    expect(m.knownSettingsRev()).toBe(103);
+  });
+
+  it("a change heard before a save's answer moves the base that answer names", async () => {
+    const m = await fresh();
+    m.noteSettingsRev(100);
+    const baseline = { base: "b1", rev: 100 };
+    saves([{ rev: 100, base: "b2" }], () => m.takeSettingsChange({ rev: 101, patch: clock("12"), from: "b2", to: "b3" }, baseline));
+    await m.pushConfig({ profiles: [] } as unknown as DashboardConfig, false, baseline);
+    expect(baseline).toEqual({ base: "b3", rev: 101 });
+  });
+
+  it("a restart's new number is taken only by a copy that holds exactly its base, and by the saves queued before it", async () => {
+    const m = await fresh();
+    m.noteSettingsRev(100);
+    const past = { base: "b1", rev: 99 };
+    m.renumberSettings(past, 900);
+    expect([past.rev, m.knownSettingsRev()]).toEqual([99, 100]);
+    const baseline = { base: "b1", rev: 100 };
+    const sent = saves([{ rev: 900, base: "b2" }, { rev: 900, base: "b3" }]);
+    const copy = { profiles: [] } as unknown as DashboardConfig;
+    await Promise.all([m.pushConfig(copy, false, baseline), m.pushConfig(copy, false, baseline)]);
+    // the first was answered by the restarted server, so the second holds its number too
+    expect(sent.map((s) => [s.rev, s.baseRev])).toEqual([["100", "100"], ["900", "900"]]);
   });
 });

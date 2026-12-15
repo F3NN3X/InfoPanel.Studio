@@ -197,7 +197,7 @@ describe("server", () => {
 
   it("feeds a studio the Settings patches it missed, and names the newest on the config stream", async () => {
     const headers = { "Content-Type": "application/json", "X-Dashboard-Config": "1" };
-    await fetch(`${plain.base}/api/config`, { method: "POST", headers, body: JSON.stringify({ version: 11, profiles: [{ id: "desk", pages: [{ id: "one", placements: [] }] }] }) });
+    const created = await fetch(`${plain.base}/api/config`, { method: "POST", headers, body: JSON.stringify({ version: 11, profiles: [{ id: "desk", pages: [{ id: "one", placements: [] }] }] }) });
     const known = Number((await fetch(`${plain.base}/api/config`)).headers.get("X-Settings-Rev"));
     const sse = await fetch(`${plain.base}/events/config`);
     const reader = sse.body.getReader();
@@ -211,7 +211,9 @@ describe("server", () => {
     await reader.cancel();
 
     const feed = await (await fetch(`${plain.base}/api/config/settings?since=${known}`)).json();
-    expect(feed).toEqual({ settingsRev: known + 1, patches: [{ rev: known + 1, patch: { general: { maxFps: 15 } } }] });
+    // Each names the saved copy it was applied to and the one it made.
+    const to = (await fetch(`${plain.base}/api/config`)).headers.get("X-Config-Base");
+    expect(feed).toEqual({ settingsRev: known + 1, patches: [{ rev: known + 1, patch: { general: { maxFps: 15 } }, from: created.headers.get("X-Config-Base"), to }] });
     expect((await (await fetch(`${plain.base}/api/config/settings?since=${known + 1}`)).json()).patches).toEqual([]);
     expect((await fetch(`${plain.base}/api/config/settings`)).status).toBe(400);
   });

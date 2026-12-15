@@ -257,6 +257,11 @@ async fn a_creating_save_names_the_settings_revision_the_file_is_at() {
     .await;
     assert_eq!(edit.status, 200, "{}", edit.text());
     assert_eq!(edit.rev(), Some(rev + 1));
+    // The answer says what was applied again, so the client can take it with the new base.
+    assert_eq!(edit.json()["replayed"], json!([{ "rev": rev + 1, "patch": { "general": { "maxFps": 15 } } }]));
+    let level =
+        post(s.port, &stored(s.port).await.to_string(), &baseline(edit.header("x-config-base").unwrap(), &(rev + 1).to_string())).await;
+    assert_eq!((level.status, level.json().get("replayed").cloned()), (200, None), "nothing was applied again");
     let saved = stored(s.port).await;
     assert_eq!((saved["general"]["maxFps"].clone(), saved["profiles"][0]["name"].clone()), (json!(15), json!("Edited")));
     s.stop().await;
@@ -352,5 +357,42 @@ async fn a_lineage_that_claims_a_revision_older_than_its_base_is_refused() {
     assert_eq!(held.status, 200, "{}", held.text());
     let saved = stored(s.port).await;
     assert_eq!((saved["general"]["maxFps"].clone(), saved["profiles"][0]["name"].clone()), (json!(30), json!("Edited")));
+    s.stop().await;
+}
+
+// A setting changed and changed back gives the base's bytes again: the hash then says nothing of a push that does not hold
+// the revision its base was at, and such a push is only taken while every change since is applied to it again.
+#[tokio::test]
+async fn a_base_whose_bytes_came_back_is_not_taken_for_a_push_that_holds_another_revision() {
+    let s = start().await;
+    assert_eq!(post(s.port, SEED, &[]).await.status, 200);
+    assert_eq!(patch(s.port, r#"{"general":{"maxFps":60}}"#).await.status, 200);
+    let read = get(s.port, "/api/config").await;
+    let (base, at) = (read.header("x-config-base").unwrap().to_string(), read.rev().unwrap());
+    // The push took the change to 15 over this base, and misses the one back to 60.
+    let edit = r#"{"version":11,"general":{"maxFps":15},"profiles":[{"id":"desk","name":"Edited"}]}"#;
+    let (held, based) = ((at + 1).to_string(), at.to_string());
+    let claim = [("X-Config-Base", base.as_str()), ("X-Settings-Rev", held.as_str()), ("X-Config-Base-Rev", based.as_str())];
+    let change = patch(s.port, r#"{"general":{"maxFps":15}}"#).await.json();
+    assert_eq!(change["from"], base.as_str(), "a change names the copy it was applied to");
+    let back = patch(s.port, r#"{"general":{"maxFps":60}}"#).await.json();
+    assert_eq!((back["from"].clone(), back["to"].clone()), (change["to"].clone(), json!(base)), "the bytes came back");
+    let feed = get(s.port, &format!("/api/config/settings?since={at}")).await.json();
+    assert_eq!((feed["patches"][0]["to"].clone(), feed["patches"][1]["to"].clone()), (change["to"].clone(), json!(base)));
+    // While the log keeps the change back, it is applied again.
+    let taken = post(s.port, edit, &claim).await;
+    assert_eq!(taken.status, 200, "{}", taken.text());
+    assert_eq!(stored(s.port).await["general"]["maxFps"], 60);
+    // Past the log (as after a restart) nothing can say what the push lacks: refused, and nothing is written.
+    assert_eq!(post(s.port, SEED, &[]).await.status, 200);
+    for fps in [60, 15].into_iter().cycle().take(51) {
+        assert_eq!(patch(s.port, &format!(r#"{{"general":{{"maxFps":{fps}}}}}"#)).await.status, 200);
+    }
+    assert_eq!(get(s.port, "/api/config").await.header("x-config-base"), Some(base.as_str()), "the same bytes once more");
+    assert_eq!(post(s.port, edit, &claim).await.status, 412);
+    assert_eq!(stored(s.port).await["general"]["maxFps"], 60);
+    // A push that holds its base exactly is taken whatever the revisions are now: a restart renumbers them.
+    let level = [("X-Config-Base", base.as_str()), ("X-Settings-Rev", based.as_str()), ("X-Config-Base-Rev", based.as_str())];
+    assert_eq!(post(s.port, &edit.replace("15", "60"), &level).await.status, 200);
     s.stop().await;
 }

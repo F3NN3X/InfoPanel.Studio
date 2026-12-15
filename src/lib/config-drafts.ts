@@ -16,6 +16,8 @@ export interface Draft {
    * draft an older Studio wrote, or one written before the window had a revision.
    */
   rev?: number | null;
+  /** The Settings revision the copy `base` names was at. Other than `rev`, the draft took changes past it, or lacks some. */
+  baseRev?: number | null;
   /** Found when the drafts are read, never stored: the server still keeps every Settings change since `rev` (`lineageOf`). */
   lineage?: boolean;
 }
@@ -24,9 +26,9 @@ export function newDraftKey() {
   return prefix + crypto.getRandomValues(new Uint32Array(4)).join("-");
 }
 
-export function writeDraft(key: string, base: string | null, config: DashboardConfig, rev: number | null = null): boolean {
+export function writeDraft(key: string, base: string | null, config: DashboardConfig, rev: number | null = null, baseRev: number | null = null): boolean {
   try {
-    localStorage.setItem(key, JSON.stringify({ base, config, time: Date.now(), rev }));
+    localStorage.setItem(key, JSON.stringify({ base, config, time: Date.now(), rev, baseRev }));
     return true;
   } catch {
     return false;
@@ -45,6 +47,18 @@ export function drafts(): Draft[] {
     }
   }
   return found.sort((a, b) => b.time - a.time);
+}
+
+/** The stored text of every draft in this browser, damaged ones included: what it names (an uploaded file) is in use. */
+export function draftTexts(): string {
+  try {
+    return Object.keys(localStorage)
+      .filter((key) => key.startsWith(prefix))
+      .map((key) => localStorage.getItem(key))
+      .join("\n");
+  } catch {
+    return "";
+  }
 }
 
 // Only the editor that owns a key can unconditionally clear it. When
@@ -80,14 +94,31 @@ export function settleDrafts(found: Draft[], server: DashboardConfig): Draft[] {
 }
 
 /**
- * Whether `draft`, built on another server copy than the one whose hash is `base`, may be offered for restore through the
- * Settings changes made since it: it names its base and revision, and the server still keeps every change after that
+ * Whether the draft holds exactly the Settings its own base does, so that a server copy with that hash has nothing the
+ * draft lacks, whatever its revisions are now (a restart renumbers them). The hash alone does not say so: a save can be
+ * stored with Settings changes the editor did not have, and a setting changed and changed back gives the same bytes over
+ * a draft that took only the first change. A draft that names no revisions is only known to when it was built on an empty
+ * server.
+ */
+export function holdsItsBase(draft: Pick<Draft, "base" | "rev" | "baseRev">): boolean {
+  if (draft.base === "empty") return true;
+  return typeof draft.rev === "number" && draft.rev === draft.baseRev;
+}
+
+/** Whether `draft` can be restored over the server copy whose hash is `base`: as it is, or through its lineage. */
+export function restorable(draft: Draft, base: string | undefined): boolean {
+  return !!base && !!draft.base && ((draft.base === base && holdsItsBase(draft)) || draft.lineage === true);
+}
+
+/**
+ * Whether `draft`, which the server copy whose hash is `base` may hold Settings changes beyond, may be offered for restore
+ * through the changes made since it: it names its base and revision, and the server still keeps every change after that
  * revision (`settingsSince`: the server's feed, whose `complete` says so; after a restart or past what it keeps, it does
  * not). The save itself is still the server's to accept: it applies those changes again, or refuses the draft (412) when
  * its base is not where they started, as after another editor's save.
  */
 export async function lineageOf(draft: Draft, base: string, settingsSince: (rev: number) => Promise<{ complete: boolean }>): Promise<boolean> {
-  if (!draft.base || draft.base === base || typeof draft.rev !== "number" || !Number.isFinite(draft.rev)) return false;
+  if (!draft.base || (draft.base === base && holdsItsBase(draft)) || typeof draft.rev !== "number" || !Number.isFinite(draft.rev)) return false;
   return settingsSince(draft.rev).then(
     (feed) => feed.complete,
     () => false

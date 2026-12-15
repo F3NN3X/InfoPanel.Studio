@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { exportConfigFile } from "@/components/studio/config-file";
-import { CONFIG_EVENTS_URL, CONFIG_URL, fetchConfig, patchSettings, pushConfig } from "@/lib/dashboard-server";
+import { CONFIG_EVENTS_URL, CONFIG_URL, fetchConfig, patchSettings, pushConfig, type SettingsChange } from "@/lib/dashboard-server";
 import { defaultConfig, readConfig, type DashboardConfig, type StoredConfig } from "@/lib/layout";
 import { withSettingsPatch, type SettingsPatch } from "@/lib/settings-patch";
 import { onStudioMessage, postStudioMessage } from "@/lib/studio-channel";
@@ -79,12 +79,12 @@ export function useDashboardSettings() {
   const patch = useCallback(
     (p: SettingsPatch) => {
       setConfig((c) => c && withSettingsPatch(c, p));
-      let rev = 0;
+      let change: SettingsChange = { patch: p, rev: 0 };
       settle(
         async () => {
-          rev = await patchSettings(p);
+          change = await patchSettings(p);
         },
-        () => postStudioMessage({ type: "settings", patch: p, rev })
+        () => postStudioMessage({ type: "settings", ...change })
       );
     },
     [settle]

@@ -1,8 +1,9 @@
+import { type ChildProcess, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { BrowserContext, Page, Request } from "@playwright/test";
 import { expect, manifest, test } from "./fixtures";
-import type { Scratch } from "../../tools/perf/scratch.mjs";
+import { type Scratch, serverCommand } from "../../tools/perf/scratch.mjs";
 
 // The studio in a normal browser tab (Open the studio in › Edge app or Default browser): no shell asks it to save
 // before it closes, Kiosk view can't resize the tab, and Help is the server's page. The rest of the suite already
@@ -592,6 +593,10 @@ test("an edit still saving when the saved config has been read again is kept, no
   letSave();
   await expect.poll(() => savedText(scratch), { timeout: 8000 }).toContain("Edit during the read");
   await expect(page.getByText(/another editor saved|before the server copy finished loading/i)).toHaveCount(0);
+  // The save's answer reached the base the next edit is saved on.
+  await expect(page.getByLabel("Unsaved changes")).toHaveCount(0);
+  await renameWidget(page, "Edit after that read");
+  await expect.poll(() => savedText(scratch), { timeout: 8000 }).toContain("Edit after that read");
 });
 
 test("a read of the saved config that an edit's save overtook is dropped, so the edit stays and the next one saves", async ({ page, context, scratch }) => {
@@ -694,24 +699,18 @@ const ownDraft = (page: Page) =>
   });
 
 /** Edits offline, takes a Settings change from another browser into the draft, and closes before anything saved. */
-async function draftThroughAChange(page: Page, scratch: Scratch, label: string) {
+async function draftThroughAChange(page: Page, scratch: Scratch, label: string, beforeEdit = async () => {}) {
   let offline = false;
   await page.route("**/api/config", (route) => (route.request().method() === "POST" && offline ? route.abort() : route.fallback()));
   await openStudio(page, scratch);
   await waitForServerCopy(page);
+  await beforeEdit();
   offline = true;
   await renameWidget(page, label);
   await patchElsewhere(scratch, { general: { clock: "12" } });
   await expect.poll(async () => (await ownDraft(page))?.config.general?.clock, { timeout: 8000 }).toBe("12");
   expect(JSON.stringify(await ownDraft(page))).toContain(label);
-  await page.evaluate(() => {
-    window.fetch = async () => {
-      throw new TypeError("offline during close");
-    };
-  });
-  const context = page.context();
-  await page.close();
-  return context;
+  return closeOffline(page);
 }
 
 test("a draft that took a Settings change before its window closed is restored through that change", async ({ page, scratch }) => {
@@ -750,4 +749,260 @@ test("a draft offered through its Settings changes is refused, not written, when
   const saved = await savedText(scratch);
   expect(saved).toContain("Other writer");
   expect(saved).not.toContain("Edit under another save");
+});
+
+// A save the server applies a Settings change to again: its answer names the file it wrote, so the page has to take that
+// change too before anything is built on the new base. A draft that names the base without holding the change would pass
+// for current after a reopen, and restoring it would put the old setting back.
+
+/** A studio that never hears the config stream, with the server copy in place and the clock changed behind its back. */
+async function openBehindAChange(page: Page, scratch: Scratch) {
+  await page.addInitScript(() => ((window as { __directEvents?: boolean }).__directEvents = true));
+  await page.route("**/events/config", (route) => route.abort());
+  await openStudio(page, scratch);
+  await waitForServerCopy(page);
+  await patchElsewhere(scratch, { general: { clock: "12" } });
+}
+
+/**
+ * Closes the page with its saves failing, so what it leaves is its draft. A save still held by a route when its page
+ * closes goes on to the server, so the routes answer what they have first.
+ */
+async function closeOffline(page: Page) {
+  await page.evaluate(() => {
+    window.fetch = async () => {
+      throw new TypeError("offline during close");
+    };
+  });
+  await page.unrouteAll({ behavior: "wait" });
+  const context = page.context();
+  await page.close();
+  return context;
+}
+
+const clockOf = (text: string | null) => (JSON.parse(text ?? "{}") as { general?: { clock?: string } }).general?.clock;
+
+/** Ends the scratch server and starts another on its port and data: the revisions start anew and no change is kept. */
+async function restartServer(scratch: Scratch) {
+  process.kill(scratch.pid);
+  await expect.poll(() => fetch(scratch.base).then(() => true, () => false)).toBe(false);
+  const home = path.dirname(scratch.configDir);
+  const { cmd, args } = serverCommand(process.env);
+  const child = spawn(cmd, args, {
+    stdio: "ignore",
+    windowsHide: true,
+    env: {
+      ...process.env,
+      HOME: home,
+      USERPROFILE: home,
+      INFOPANEL_DATA_DIR: path.join(path.dirname(home), "infopanel"),
+      INFOPANEL_STUDIO_CONFIG_DIR: scratch.configDir,
+      DASHBOARD_DATA_DIR: scratch.dataDir,
+      WEATHER_BASE_URL: scratch.dataApi,
+      HOST: "127.0.0.1",
+      PORT: new URL(scratch.base).port,
+    },
+  });
+  restarted.push(child);
+  await expect.poll(() => fetch(`${scratch.base}/api/config`).then((r) => r.status, () => 0), { timeout: 15_000 }).toBe(200);
+}
+const restarted: ChildProcess[] = [];
+test.afterEach(() => {
+  for (const child of restarted.splice(0)) child.kill();
+});
+
+/** Saves "First edit", which the server applies the missed change to; every later save fails. */
+async function saveThenEditOffline(page: Page, scratch: Scratch) {
+  await openBehindAChange(page, scratch);
+  await page.route("**/api/config", (route) =>
+    route.request().method() === "POST" && route.request().postData()?.includes("Second edit") ? route.abort() : route.fallback()
+  );
+  const saved = page.waitForResponse((r) => r.request().method() === "POST" && (r.request().postData() ?? "").includes("First edit"));
+  await renameWidget(page, "First edit");
+  expect((await saved).status()).toBe(200);
+  expect((await savedGeneral(scratch))?.clock).toBe("12");
+  await expect(page.getByLabel("Unsaved changes")).toHaveCount(0);
+  await renameWidget(page, "Second edit");
+  await expect.poll(async () => JSON.stringify(await ownDraft(page)), { timeout: 8000 }).toContain("Second edit");
+}
+
+test("a draft edited after a save the server merged a Settings change into keeps that change when restored", async ({ page, scratch }) => {
+  await saveThenEditOffline(page, scratch);
+  const context = await closeOffline(page);
+  expect(await savedText(scratch)).not.toContain("Second edit");
+  const reopened = await context.newPage();
+  await reopened.goto(`${scratch.base}/?studio=1`);
+  const restored = reopened.waitForRequest((r) => r.method() === "POST" && (r.postData() ?? "").includes("Second edit"));
+  await reopened.getByRole("button", { name: "Restore draft" }).click();
+  // The editor holds the change itself: the server does not have to put it back.
+  expect(clockOf((await restored).postData())).toBe("12");
+  await expect.poll(() => savedText(scratch), { timeout: 8000 }).toContain("Second edit");
+  expect((await savedGeneral(scratch))?.clock).toBe("12");
+  await expect(reopened.getByLabel("Unsaved changes")).toHaveCount(0);
+  await reopened.keyboard.press("Control+s");
+  await expect.poll(() => localClock(reopened), { timeout: 8000 }).toBe("12");
+});
+
+test("an edit made while that save's answer is on its way keeps the Settings change too", async ({ page, scratch }) => {
+  await openBehindAChange(page, scratch);
+  let answer!: () => void;
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  let written!: () => void;
+  const stored = new Promise<void>((resolve) => (written = resolve));
+  await page.route("**/api/config", async (route) => {
+    const body = route.request().method() === "POST" ? (route.request().postData() ?? "") : "";
+    if (body.includes("Second edit")) return route.abort();
+    if (!body.includes("First edit")) return route.fallback();
+    const response = await route.fetch();
+    written();
+    await held;
+    return route.fulfill({ response });
+  });
+  await renameWidget(page, "First edit");
+  await stored;
+  await renameWidget(page, "Second edit");
+  const before = await draftBase(page, "Second edit");
+  answer();
+  await expect.poll(() => draftBase(page, "Second edit"), { timeout: 8000 }).not.toBe(before);
+  const context = await closeOffline(page);
+  expect(await savedText(scratch)).not.toContain("Second edit");
+  const reopened = await context.newPage();
+  await reopened.goto(`${scratch.base}/?studio=1`);
+  await reopened.getByRole("button", { name: "Restore draft" }).click();
+  await expect.poll(() => savedText(scratch), { timeout: 8000 }).toContain("Second edit");
+  expect((await savedGeneral(scratch))?.clock).toBe("12");
+});
+
+test("that draft is still restored with the change after a server restart, when no history is left", async ({ page, scratch }) => {
+  await saveThenEditOffline(page, scratch);
+  const context = await closeOffline(page);
+  expect(await savedText(scratch)).not.toContain("Second edit");
+  await restartServer(scratch);
+  const reopened = await context.newPage();
+  await reopened.goto(`${scratch.base}/?studio=1`);
+  await reopened.getByRole("button", { name: "Restore draft" }).click();
+  await expect.poll(() => savedText(scratch), { timeout: 8000 }).toContain("Second edit");
+  expect((await savedGeneral(scratch))?.clock).toBe("12");
+});
+
+test("a Settings change that lands while a draft's history is checked leaves the draft export-only", async ({ page, scratch }) => {
+  const context = await draftThroughAChange(page, scratch, "Edit under a late change");
+  await patchElsewhere(scratch, { general: { showSeconds: true } });
+  const reopened = await context.newPage();
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let first = true;
+  let caughtUp = false;
+  // The first read of the history is the draft's check; the next one is the studio fetching the late change.
+  await reopened.route("**/api/config/settings?*", async (route) => {
+    const response = await route.fetch();
+    if (first) {
+      first = false;
+      await held;
+    } else caughtUp = true;
+    return route.fulfill({ response });
+  });
+  await reopened.goto(`${scratch.base}/?studio=1`);
+  await expect(reopened.getByText(/could not be matched/i)).toBeVisible();
+  await patchElsewhere(scratch, { general: { clock: "24" } });
+  await expect.poll(() => caughtUp, { timeout: 8000 }).toBe(true);
+  const checked = reopened.waitForResponse((r) => r.url().includes("/api/config/settings?"));
+  release();
+  await checked;
+  // Long enough for an offer made from that answer to show.
+  await reopened.waitForTimeout(500);
+  await expect(reopened.getByRole("button", { name: "Export draft" })).toBeVisible();
+  await expect(reopened.getByRole("button", { name: "Restore draft" })).toHaveCount(0);
+});
+
+/** The hash of the saved file, as a save has to name it. */
+const savedBase = async (scratch: Scratch) => (await fetch(`${scratch.base}/api/config`)).headers.get("x-config-base");
+
+test("a draft that took a setting which was then changed back is not restored with the old value", async ({ page, scratch }) => {
+  // Set once before, so changing it and changing it back gives the same bytes again.
+  let before: string | null = null;
+  const context = await draftThroughAChange(page, scratch, "Edit before the change back", async () => {
+    await patchElsewhere(scratch, { general: { clock: "24" } });
+    before = await savedBase(scratch);
+    await expect
+      .poll(
+        async () => {
+          await page.keyboard.press("Control+s");
+          return localClock(page);
+        },
+        { timeout: 8000 }
+      )
+      .toBe("24");
+    expect(await savedBase(scratch)).toBe(before);
+  });
+  await patchElsewhere(scratch, { general: { clock: "24" } });
+  expect(await savedBase(scratch)).toBe(before);
+  const reopened = await context.newPage();
+  await reopened.goto(`${scratch.base}/?studio=1`);
+  await reopened.getByRole("button", { name: "Restore draft" }).click();
+  await expect.poll(() => savedText(scratch), { timeout: 8000 }).toContain("Edit before the change back");
+  expect((await savedGeneral(scratch))?.clock).toBe("24");
+});
+
+test("an idle studio that took more Settings changes than the server keeps still saves its next edit", async ({ page, scratch }) => {
+  test.slow();
+  await openStudio(page, scratch);
+  await waitForServerCopy(page);
+  // Each change is heard on the stream and fetched from the feed; no save of this page's own comes between.
+  let heard = 0;
+  page.on("response", async (r) => {
+    if (r.url().includes("/api/config/settings?")) heard = Math.max(heard, ((await r.json()) as { settingsRev: number }).settingsRev);
+  });
+  let last = 0;
+  for (let k = 0; k < 51; k++) {
+    last = await patchElsewhere(scratch, { general: { showSeconds: k % 2 === 0 } });
+    await expect.poll(() => heard, { timeout: 8000 }).toBe(last);
+  }
+  await renameWidget(page, "Edit after many changes");
+  await expect.poll(() => savedText(scratch), { timeout: 8000 }).toContain("Edit after many changes");
+  await expect(page.getByText(/another editor saved/i)).toHaveCount(0);
+});
+
+/** Opens the studio and leaves an edit that cannot be saved until `online` is called. */
+async function editOffline(page: Page, scratch: Scratch, label: string) {
+  let offline = false;
+  await page.route("**/api/config", (route) => (route.request().method() === "POST" && offline ? route.abort() : route.fallback()));
+  await openStudio(page, scratch);
+  await waitForServerCopy(page);
+  offline = true;
+  await renameWidget(page, label);
+  await expect.poll(async () => JSON.stringify(await ownDraft(page)), { timeout: 8000 }).toContain(label);
+  return () => (offline = false);
+}
+
+test("an unsaved edit outlives a server restart and a Settings change after it", async ({ page, scratch }) => {
+  test.slow();
+  const online = await editOffline(page, scratch, "Edit across a restart");
+  // The stream, once back, names the new numbering; the studio reads the config again to learn it.
+  const readAgain = page.waitForResponse((r) => r.request().method() === "GET" && r.url().endsWith("/api/config") && r.ok(), { timeout: 30_000 });
+  await restartServer(scratch);
+  await readAgain;
+  await patchElsewhere(scratch, { general: { clock: "12" } });
+  await expect.poll(async () => (await ownDraft(page))?.config.general?.clock, { timeout: 15_000 }).toBe("12");
+  online();
+  await expect.poll(() => savedText(scratch), { timeout: 35_000 }).toContain("Edit across a restart");
+  expect((await savedGeneral(scratch))?.clock).toBe("12");
+  await expect(page.getByText(/another editor saved/i)).toHaveCount(0);
+});
+
+test("a setting changed back while the studio was cut off, before a restart, is not overwritten by its edit", async ({ page, scratch }) => {
+  test.slow();
+  const online = await editOffline(page, scratch, "Edit that missed a change");
+  await patchElsewhere(scratch, { general: { clock: "12" } });
+  await expect.poll(async () => (await ownDraft(page))?.config.general?.clock, { timeout: 8000 }).toBe("12");
+  // From here the feed is out of reach, so the change back is missed.
+  await page.route("**/api/config/settings?*", (route) => route.abort());
+  await patchElsewhere(scratch, { general: { clock: "24" } });
+  await restartServer(scratch);
+  await page.unroute("**/api/config/settings?*");
+  const refused = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/config") && r.status() === 412, { timeout: 35_000 });
+  online();
+  await refused;
+  expect((await savedGeneral(scratch))?.clock).toBe("24");
+  await expect(page.getByRole("button", { name: "Export draft" })).toBeVisible();
 });

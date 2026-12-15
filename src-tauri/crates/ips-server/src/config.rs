@@ -37,11 +37,14 @@ pub fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
-/// A committed Settings patch, kept for replay, with the base of the copy it was applied to. That base is `None` once a
-/// whole-config save replaced the copy: a push built on it is no longer only Settings patches behind.
+/// A committed Settings patch, kept for replay, with the base of the copy it was applied to and of the one it made: a
+/// Studio that holds the first and takes the patch holds the second.
 struct Logged {
     entry: SettingsEntry,
-    base: Option<String>,
+    from: String,
+    to: String,
+    /// A whole-config save replaced the copy since: a push built on `from` is no longer only Settings patches behind.
+    replaced: bool,
 }
 
 struct State {
@@ -191,14 +194,22 @@ pub async fn handle_config(app: &App, mut req: Req) -> std::io::Result<Response<
     let backup = stored_text.as_deref().and_then(|text| version_backup_name(text, &parsed));
     // A push built before a Settings patch landed gets that patch again.
     let known_rev = req.header("x-settings-rev").map_or(f64::NAN, |v| js::string_to_number(&v));
-    if known_rev.is_finite() && state.settings_log.iter().any(|logged| logged.entry.rev as f64 > known_rev) {
-        let log: Vec<SettingsEntry> = state.settings_log.iter().map(|logged| logged.entry.clone()).collect();
-        body = json::stringify(&reapply_settings(parsed, &log, known_rev));
+    let replayed: Vec<SettingsEntry> =
+        state.settings_log.iter().map(|logged| &logged.entry).filter(|entry| entry.rev as f64 > known_rev).cloned().collect();
+    if !replayed.is_empty() {
+        body = json::stringify(&reapply_settings(parsed, &replayed, known_rev));
     }
     // Compare and replace under the same lock. Legacy clients and explicit
     // Reset everything still write without a precondition.
     if let Some(base) = req.header("x-config-base") {
-        let current = base == stored_base.as_deref().unwrap_or("empty");
+        // A base names bytes, and a setting changed and changed back gives the same bytes again. So it stands for the
+        // push's own copy only when the push holds the revision its base was at. One that holds another (it took changes
+        // past its base, or lacks some its base has) also needs every change since that revision to still be in the log,
+        // where it was just applied again; after a restart it is not, and the push may hold an older setting.
+        let base_rev = req.header("x-config-base-rev").map_or(known_rev, |v| js::string_to_number(&v));
+        let level = known_rev.is_nan() || base_rev == known_rev;
+        let kept = known_rev <= state.settings_rev as f64 && known_rev >= state.settings_rev as f64 - state.settings_log.len() as f64;
+        let current = base == stored_base.as_deref().unwrap_or("empty") && (level || kept);
         // The retry of a save already written (its answer was lost) writes the same bytes again.
         let same = stored_base.as_deref() == Some(config_base(body.as_bytes()).as_str());
         // Only Settings patches behind: the base is one a logged patch was applied to, and the revision the push holds
@@ -208,7 +219,7 @@ pub async fn handle_config(app: &App, mut req: Req) -> std::io::Result<Response<
             && state
                 .settings_log
                 .iter()
-                .any(|logged| logged.base.as_deref() == Some(base.as_str()) && known_rev >= (logged.entry.rev - 1) as f64);
+                .any(|logged| !logged.replaced && logged.from == base && known_rev >= (logged.entry.rev - 1) as f64);
         if !(current || same || lineage) {
             return Ok(http::text(412, "another editor saved this config; reload before editing"));
         }
@@ -233,11 +244,16 @@ pub async fn handle_config(app: &App, mut req: Req) -> std::io::Result<Response<
         }
     }
     // A whole-config save: no older copy is only Settings patches behind any more.
-    config.save(&mut state, &body, |state| state.settings_log.iter_mut().for_each(|logged| logged.base = None))?;
+    config.save(&mut state, &body, |state| state.settings_log.iter_mut().for_each(|logged| logged.replaced = true))?;
     // The studio's update message says where the backup is.
     let mut answer = serde_json::json!({ "ok": true, "version": state.version });
     if let Some(path) = backup {
         answer["backup"] = Value::String(path.display().to_string());
+    }
+    // What was applied again: the file now holds it and the client's copy does not, so the client takes it with the new
+    // base. Without it, a copy or a draft under that base would pass for the file and put the old settings back.
+    if !replayed.is_empty() {
+        answer["replayed"] = replayed.iter().map(|entry| serde_json::json!({ "rev": entry.rev, "patch": entry.patch })).collect();
     }
     let mut response = http::json(200, &answer);
     response.headers_mut().insert("X-Config-Base", config_base(body.as_bytes()).parse().unwrap());
@@ -260,7 +276,7 @@ pub async fn handle_settings(app: &App, mut req: Req) -> std::io::Result<Respons
             .settings_log
             .iter()
             .filter(|logged| logged.entry.rev as f64 > since)
-            .map(|logged| serde_json::json!({ "rev": logged.entry.rev, "patch": logged.entry.patch }))
+            .map(|Logged { entry, from, to, .. }| serde_json::json!({ "rev": entry.rev, "patch": entry.patch, "from": from, "to": to }))
             .collect();
         return Ok(http::json(200, &serde_json::json!({ "settingsRev": state.settings_rev, "patches": patches })));
     }
@@ -291,15 +307,17 @@ pub async fn handle_settings(app: &App, mut req: Req) -> std::io::Result<Respons
     // Prepared here, published by `save` only once the file is written: a failed write numbers nothing, logs nothing
     // and evicts nothing. Published before the event, so it names this revision.
     let rev = state.settings_rev + 1;
-    let logged = Logged { entry: SettingsEntry { rev, patch }, base: Some(config_base(&previous)) };
-    config.save(&mut state, &json::stringify(&merged), |state| {
+    let text = json::stringify(&merged);
+    let (from, to) = (config_base(&previous), config_base(text.as_bytes()));
+    let logged = Logged { entry: SettingsEntry { rev, patch }, from: from.clone(), to: to.clone(), replaced: false };
+    config.save(&mut state, &text, |state| {
         state.settings_rev = rev;
         state.settings_log.push(logged);
         if state.settings_log.len() > SETTINGS_LOG_MAX {
             state.settings_log.remove(0);
         }
     })?;
-    Ok(http::json(200, &serde_json::json!({ "ok": true, "version": state.version, "settingsRev": rev })))
+    Ok(http::json(200, &serde_json::json!({ "ok": true, "version": state.version, "settingsRev": rev, "from": from, "to": to })))
 }
 
 /// The config stream: the version and the newest Settings revision now, then after each save.

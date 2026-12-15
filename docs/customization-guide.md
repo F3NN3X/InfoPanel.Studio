@@ -18,9 +18,10 @@ changes after the server accepts them.
   the draft was built on, or when only changes from **Settings** were saved since
   and the server still keeps them all; restoring then saves the draft with those
   changes applied again. If another editor saved in the meantime, the server
-  refuses the restore and nothing is written: export the draft instead. After a
-  server restart, or more than 50 Settings changes, a draft built on an older
-  copy can only be exported. So can a draft whose configuration format differs
+  refuses the restore and nothing is written: export the draft instead. A draft
+  that lacks Settings changes the server no longer keeps (it keeps the last 50,
+  and none after a restart) can only be exported, so restoring it never puts old
+  settings back. So can a draft whose configuration format differs
   from this Studio's. **Later** keeps it for another visit. **Discard draft**
   removes that draft after confirmation. A draft whose content the server copy
   already holds (its save landed after the window closed) is removed without

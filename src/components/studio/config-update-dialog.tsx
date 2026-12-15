@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AlertDialogParts } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { updateText, type ConfigUpdate } from "@/lib/config-update-text";
-import { type ConfigBaseline, isRemoteEditRefusal, isUnreachable, pushConfig } from "@/lib/dashboard-server";
+import { type ConfigBaseline, isRemoteEditRefusal, isUnreachable, pushConfig, type SaveResult } from "@/lib/dashboard-server";
 import type { DashboardConfig } from "@/lib/layout";
 import { logFrontend } from "@/lib/desktop";
 
@@ -17,7 +17,7 @@ interface ConfigUpdateDialogProps {
   config: DashboardConfig;
   baseline?: ConfigBaseline;
   /** The server took it: the studio may push again. */
-  onSaved: (config: DashboardConfig) => void;
+  onSaved: (config: DashboardConfig, result: SaveResult) => void;
   /** A save the server refused: a newer version saved the config meanwhile. */
   onFailed: (err: unknown) => void;
   onClose: () => void;
@@ -37,8 +37,9 @@ export function ConfigUpdateDialog({ from, config, baseline, onSaved, onFailed, 
   const save = () => {
     setUpdate({ state: "saving", from });
     pushConfig(config, false, baseline)
-      .then(({ backup }) => {
-        onSaved(config);
+      .then((result) => {
+        const { backup } = result;
+        onSaved(config, result);
         setUpdate({ state: "done", from, ...(backup ? { backup } : {}) });
         void logFrontend("warn", `Config updated from version ${from}${backup ? `; backup at ${backup}` : ""}`).catch(() => {});
       })

@@ -1,6 +1,6 @@
 import { CanvasRejectedError, inlineCanvases, liftCanvases } from "@/lib/canvas-store";
 import type { DashboardConfig } from "@/lib/layout";
-import type { SettingsPatch } from "@/lib/settings-patch";
+import { type SettingsPatch, withSettingsPatch } from "@/lib/settings-patch";
 
 /**
  * Endpoints of the dashboard's own server (ips-server), which serves this
@@ -48,6 +48,64 @@ let heardRev: number | null = null;
  */
 let createdRev: number | null = null;
 
+/** A Settings change the server took: its revision, and the bases of the saved copy it was applied to and the one it made. */
+export interface SettingsChange {
+  rev: number;
+  patch: SettingsPatch;
+  from?: string;
+  to?: string;
+}
+
+/**
+ * The changes this window has, oldest first: those its copy took and those a save was answered with. A save waiting in
+ * the queue was built before some of them, and the base it goes with is followed through them.
+ */
+let changes: SettingsChange[] = [];
+const CHANGES_KEPT = 200;
+
+function keepChanges(added: readonly SettingsChange[]): void {
+  const byRev = new Map(changes.map((c) => [c.rev, c]));
+  for (const c of added) byRev.set(c.rev, { ...byRev.get(c.rev), ...c });
+  changes = [...byRev.values()].sort((a, b) => a.rev - b.rev).slice(-CHANGES_KEPT);
+}
+
+/**
+ * The base moves with the copy: a change the copy holds, applied to the very bytes the base names, makes the base the
+ * bytes it left. One applied to other bytes (another editor's save came first) leaves the base, and the next save is
+ * the server's to refuse.
+ */
+function followChanges(baseline: ConfigBaseline): void {
+  for (const c of changes) {
+    if (c.to && c.from === baseline.base && typeof baseline.rev === "number" && c.rev > baseline.rev && c.rev <= (appliedRev ?? -Infinity)) {
+      baseline.base = c.to;
+      baseline.rev = c.rev;
+    }
+  }
+}
+
+/** The working copy takes `change`: it holds its revision now, and its base follows. */
+export function takeSettingsChange(change: SettingsChange, baseline: ConfigBaseline | null): void {
+  noteSettingsRev(change.rev);
+  keepChanges([change]);
+  if (baseline) followChanges(baseline);
+}
+
+/** A restarted server numbers the same copy anew: what held revision `from` holds `to`. For saves waiting in the queue. */
+let renumbered: { from: number; to: number } | null = null;
+
+/**
+ * The saved config is still the copy `baseline` names, now at revision `rev` (a restart numbers it anew). Taken only when
+ * the working copy holds exactly that copy's settings: one that took changes past it may hold a setting changed back since.
+ */
+export function renumberSettings(baseline: ConfigBaseline, rev: number | null): void {
+  if (rev === null || appliedRev === null || baseline.rev !== appliedRev || rev === appliedRev) return;
+  renumbered = { from: appliedRev, to: rev };
+  changes = changes.filter((c) => c.rev <= rev);
+  appliedRev = rev;
+  baseline.rev = rev;
+  hearSettingsRev(rev);
+}
+
 /** The Settings revision this page's working copy holds (null before it adopted a saved copy or created one). */
 export const knownSettingsRev = (): number | null => appliedRev;
 
@@ -55,7 +113,7 @@ export const knownSettingsRev = (): number | null => appliedRev;
  * The Settings patches after revision `since` (GET /api/config/settings?since=): how a studio the Settings window
  * can't reach directly (one in a browser) catches up when the config stream names a newer revision.
  */
-export async function fetchSettingsPatches(since: number): Promise<{ rev: number; patch: SettingsPatch }[]> {
+export async function fetchSettingsPatches(since: number): Promise<SettingsChange[]> {
   return (await missedSettings(since)).patches;
 }
 
@@ -70,6 +128,7 @@ export function noteSettingsRev(rev: number): void {
 export function adoptSettingsRev(rev: number | null): void {
   appliedRev = rev !== null && Number.isFinite(rev) ? rev : null;
   createdRev = null;
+  changes = [];
   if (appliedRev !== null) hearSettingsRev(appliedRev);
 }
 
@@ -84,7 +143,7 @@ export function settingsBehind(): number | null {
 }
 
 export interface MissedSettings {
-  patches: { rev: number; patch: SettingsPatch }[];
+  patches: SettingsChange[];
   /** The server's newest revision. */
   settingsRev: number;
   /** Every patch after `since` is here (they follow one another up to `settingsRev`). False when the server no longer
@@ -96,7 +155,7 @@ export interface MissedSettings {
 export async function missedSettings(since: number): Promise<MissedSettings> {
   const res = await fetch(`${CONFIG_SETTINGS_URL}?since=${since}`, { cache: "no-store" });
   if (!res.ok) throw new Error(`settings patches: ${res.status}`);
-  const { settingsRev, patches } = (await res.json()) as { settingsRev: number; patches: { rev: number; patch: SettingsPatch }[] };
+  const { settingsRev, patches } = (await res.json()) as { settingsRev: number; patches: SettingsChange[] };
   const complete = patches.every((p, k) => p.rev === since + k + 1) && (patches.at(-1)?.rev ?? since) === settingsRev;
   return { patches, settingsRev, complete };
 }
@@ -113,6 +172,8 @@ export async function fetchConfig(): Promise<Partial<DashboardConfig> | null> {
 
 export interface ConfigBaseline {
   base: string;
+  /** The Settings revision the bytes `base` names hold (absent when the server named none). */
+  rev?: number | null;
 }
 
 export interface ConfigSnapshot {
@@ -166,6 +227,13 @@ export function isUnreachable(err: unknown): boolean {
 /** What the server said of a save it took: the backup it kept of the file it replaced, when the save raised the version. */
 export interface SaveResult {
   backup?: string;
+  /**
+   * The Settings changes the server applied again inside this save: the saved file holds them and the copy that was sent
+   * does not. The working copy takes them as soon as the save is acknowledged, before anything is built on the new base.
+   */
+  replayed?: SettingsChange[];
+  /** The Settings revision the saved file holds: the working copy's too, once it has taken `replayed`. */
+  rev?: number;
 }
 
 /** The push in flight: pushes run one after another, so a slow canvas save can't land an older config last. */
@@ -180,8 +248,14 @@ export function pushConfig(config: DashboardConfig, replace = false, baseline?: 
   const revision = appliedRev;
   const run = pushing.then(async () => {
     // A save made before the page had a revision, queued behind the one that created the config, holds that one's.
-    const holds = revision ?? createdRev;
-    const lifted = await liftCanvases(config).catch((err: unknown) => {
+    const named = revision ?? createdRev;
+    // Given the changes this window got while it waited: the base it goes with, read here because a save before it may have
+    // moved it, holds them, and a server restarted since could not apply them again.
+    const behind = replace || named === null ? [] : changes.filter((c) => c.rev > named);
+    let holds = behind.at(-1)?.rev ?? named;
+    if (renumbered && holds === renumbered.from) holds = renumbered.to;
+    const against = baseline && { ...baseline };
+    const lifted = await liftCanvases(behind.reduce((c, p) => withSettingsPatch(c, p.patch), config)).catch((err: unknown) => {
       // A refused canvas is a refused save, not an unreachable server.
       throw err instanceof CanvasRejectedError ? new ConfigRejectedError(err.status, err.message) : err;
     });
@@ -192,25 +266,35 @@ export function pushConfig(config: DashboardConfig, replace = false, baseline?: 
         "Content-Type": "application/json",
         "X-Dashboard-Config": "1",
         ...(!replace && holds !== null && { "X-Settings-Rev": String(holds) }),
-        // Read inside the queue: a preceding save by this editor may have advanced its base.
-        ...(baseline && { "X-Config-Base": baseline.base }),
+        ...(against && { "X-Config-Base": against.base }),
+        // Which revision that base is at: when the copy sent holds another, its hash alone does not say it is current.
+        ...(!replace && holds !== null && typeof against?.rev === "number" && { "X-Config-Base-Rev": String(against.rev) }),
       },
       body: JSON.stringify(lifted),
     });
     if (res.status === 409) throw new NewerConfigError();
     // 422: a canvasRef names no file in the canvas store.
     if (!res.ok) throw new ConfigRejectedError(res.status, (await res.text().catch(() => "")).slice(0, 200));
-    if (baseline) baseline.base = res.headers.get("X-Config-Base") ?? baseline.base;
-    // A push that named no revision (a first save, Reset everything) was stored as sent: the copy holds the revision the
-    // server names. One that named a revision may have had newer patches applied again on the server; those reach the
-    // copy through the stream instead.
-    const named = res.headers.get("X-Settings-Rev");
-    if ((holds === null || replace) && named) {
-      noteSettingsRev(Number(named));
-      if (!replace) createdRev = Number(named);
+    const { backup, replayed } = (await res.json().catch(() => ({}))) as { backup?: unknown; replayed?: SaveResult["replayed"] };
+    const header = res.headers.get("X-Settings-Rev");
+    const rev = header === null || !Number.isFinite(Number(header)) ? null : Number(header);
+    if (Array.isArray(replayed)) keepChanges(replayed);
+    // Nothing was applied again, so what was sent is the whole file, at the revision a restarted server gives it.
+    else if (!replace && holds !== null && rev !== null && rev !== holds) renumbered = { from: holds, to: rev };
+    if (baseline) {
+      baseline.base = res.headers.get("X-Config-Base") ?? baseline.base;
+      baseline.rev = rev;
+      // A change that reached the copy before this answer was applied to the file this save wrote.
+      followChanges(baseline);
     }
-    const { backup } = (await res.json().catch(() => ({}))) as { backup?: unknown };
-    return typeof backup === "string" ? { backup } : {};
+    // A push that named no revision (a first save, Reset everything) was stored as sent: the copy holds the revision the
+    // server names. One that named a revision may have had newer patches applied again on the server: the caller gives the
+    // working copy those (`replayed`), and only then does it hold that revision.
+    if ((holds === null || replace) && rev !== null) {
+      noteSettingsRev(rev);
+      if (!replace) createdRev = rev;
+    }
+    return { ...(typeof backup === "string" && { backup }), ...(Array.isArray(replayed) && { replayed }), ...(rev !== null && { rev }) };
   });
   pushing = run.catch(() => {});
   return run;
@@ -218,16 +302,16 @@ export function pushConfig(config: DashboardConfig, replace = false, baseline?: 
 
 /**
  * Merge a Settings change into the config saved on the server (PLAN decision 22): kiosks pull it at once, and the
- * rest of the saved config stays as it is. Resolves to the patch's revision. Throws `ConfigRejectedError` on a
+ * rest of the saved config stays as it is. Resolves to the change as the server took it. Throws `ConfigRejectedError` on a
  * refusal, anything else when unreachable.
  */
-export async function patchSettings(patch: SettingsPatch): Promise<number> {
+export async function patchSettings(patch: SettingsPatch): Promise<SettingsChange> {
   const res = await fetch(CONFIG_SETTINGS_URL, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", "X-Dashboard-Config": "1" },
     body: JSON.stringify(patch),
   });
   if (!res.ok) throw new ConfigRejectedError(res.status, (await res.text().catch(() => "")).slice(0, 200));
-  const { settingsRev: rev } = (await res.json().catch(() => ({}))) as { settingsRev?: number };
-  return typeof rev === "number" ? rev : 0;
+  const { settingsRev: rev, from, to } = (await res.json().catch(() => ({}))) as { settingsRev?: number; from?: string; to?: string };
+  return { patch, rev: typeof rev === "number" ? rev : 0, ...(from && to && { from, to }) };
 }

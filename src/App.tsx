@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Wrench } from "lucide-react";
 import { useSensorsConnected, useSensorsTimestamp } from "@/hooks/useSensors";
 import { Badge } from "@/components/ui/badge";
@@ -47,7 +48,7 @@ import type { Fixture } from "@/dev/fixtures/types";
 import { editedProfileId, readPin, writePin } from "@/components/studio/pinned-profile";
 import { trackEventSource } from "@/lib/sensor-store";
 import type { AdoptChange } from "@/hooks/use-config-history";
-import { type SettingsPatch, withSettingsPatch } from "@/lib/settings-patch";
+import { withSettingsPatch } from "@/lib/settings-patch";
 import { onStudioMessage } from "@/lib/studio-channel";
 import { updateFrom } from "@/lib/config-update";
 import { clearDraft, type Draft, drafts, lineageOf, newDraftKey, settleDrafts, writeDraft } from "@/lib/config-drafts";
@@ -66,7 +67,11 @@ import {
   NewerConfigError,
   noteSettingsRev,
   pushConfig,
+  renumberSettings,
+  type SaveResult,
+  type SettingsChange,
   settingsBehind,
+  takeSettingsChange,
 } from "@/lib/dashboard-server";
 import {
   hasStoredConfig,
@@ -539,7 +544,8 @@ export default function App({ fixture }: AppProps = {}) {
           // One built on an older copy is offered for restore while the server keeps every Settings change since it.
           void Promise.all(settled.map((d) => lineageOf(d, base, missedSettings).then((ok) => (ok ? d.key : "")))).then((found) => {
             const through = new Set(found.filter(Boolean));
-            if (alive && through.size) setRecoverable((items) => items.map((d) => (through.has(d.key) ? { ...d, lineage: true } : d)));
+            // (not one a Settings change was applied over meanwhile: applyPatch took its base)
+            if (alive && through.size) setRecoverable((items) => items.map((d) => (d.base && through.has(d.key) ? { ...d, lineage: true } : d)));
           });
         } else {
           setServerEmpty(true);
@@ -547,7 +553,7 @@ export default function App({ fixture }: AppProps = {}) {
           // seeding an empty server from a possibly unrelated browser cache.
           if (prior.length) adopted.current = firstConfig.current;
         }
-        baseline.current = { base };
+        baseline.current = { base, rev };
         // The copy holds the read's revision; changes heard since are applied once it is in place (settingsCatchUp).
         adoptSettingsRev(rev);
         setSynced(true);
@@ -585,15 +591,23 @@ export default function App({ fixture }: AppProps = {}) {
   const studioAdopt = useRef<AdoptChange | null>(null);
   // Brings the working copy up to the newest Settings revision heard (the config stream's effect sets it).
   const settingsCatchUp = useRef<() => void>(() => {});
+  // Gives the working copy the Settings changes the server applied again inside a save (the same effect sets it).
+  const takeReplayed = useRef<(result: SaveResult) => void>(() => {});
   const [failures, setFailures] = useState(0);
   const saving = useRef<{ config: DashboardConfig; result: Promise<boolean> } | null>(null);
-  const acknowledge = useCallback((saved: DashboardConfig) => {
+  const keepDraft = useCallback((draft: DashboardConfig) => {
+    const { base = null, rev = null } = baseline.current ?? {};
+    setStorageFailed(!writeDraft(draftKey, base, draft, knownSettingsRev(), rev));
+  }, [draftKey]);
+  const acknowledge = useCallback((saved: DashboardConfig, result: SaveResult) => {
     setFailures(0);
     setOffline(false);
     setReadOnly(false);
-    if (latestConfig.current !== saved) {
-      // The next snapshot now depends on this successful save.
-      setStorageFailed(!writeDraft(draftKey, baseline.current?.base ?? null, latestConfig.current, knownSettingsRev()));
+    // A newer edit, or a newer save still on its way that an undo has gone back from: the server ends up with that one.
+    if (latestConfig.current !== saved || (saving.current && saving.current.config !== saved)) {
+      // The next snapshot now depends on this successful save, the Settings changes the server added to it included.
+      takeReplayed.current(result);
+      keepDraft(latestConfig.current);
       return;
     }
     adopted.current = saved;
@@ -602,7 +616,8 @@ export default function App({ fixture }: AppProps = {}) {
     const prior = restored.current;
     restored.current = null;
     setStorageFailed(!clearDraft(draftKey) || (!!prior && !clearDraft(prior.key, prior)));
-  }, [draftKey]);
+    takeReplayed.current(result);
+  }, [draftKey, keepDraft]);
 
   // Debounce, manual Save, tab hide and shell flush share the same acknowledgement.
   const handleStudioSave = useCallback((cfg: DashboardConfig) => {
@@ -610,8 +625,8 @@ export default function App({ fixture }: AppProps = {}) {
     if (saving.current?.config === cfg) return saving.current.result;
     saveConfig(cfg);
     const result = pushConfig(cfg, false, baseline.current)
-      .then(() => {
-        acknowledge(cfg);
+      .then((result) => {
+        acknowledge(cfg, result);
         // A first save gives the page its revision: a change heard before it is fetched now.
         settingsCatchUp.current();
         return true;
@@ -639,11 +654,11 @@ export default function App({ fixture }: AppProps = {}) {
     if (config === adopted.current && !pendingRef.current) return;
     pendingRef.current = true;
     setPushPending(true);
-    // With the Settings revision the copy holds: a Settings change applied over an unsaved edit rewrites the draft, which
-    // keeps its base, so a restore can be saved through that change (the server applies it again, or refuses the draft).
-    setStorageFailed(!writeDraft(draftKey, baseline.current?.base ?? null, config, knownSettingsRev()));
+    // With the Settings revisions the copy and its base hold: a Settings change applied over an unsaved edit rewrites the
+    // draft with the base that change made, so a restore is matched against the copy the edit really goes on top of.
+    keepDraft(config);
     setFailures(0);
-  }, [config, draftKey, fixture, kiosk, synced]);
+  }, [config, keepDraft, fixture, kiosk, synced]);
 
   useEffect(() => {
     if (fixture || kiosk || !synced || refused || updating || conflict || !pushPending) return;
@@ -660,21 +675,24 @@ export default function App({ fixture }: AppProps = {}) {
     if (kiosk) return;
     let alive = true;
     // Changes heard before the server copy is in place: applied after it, those it does not already hold.
-    const early: { patch: SettingsPatch; rev: number }[] = [];
+    const early: SettingsChange[] = [];
     // Reset everything… heard while the server copy loads: the copy is read again once it is in place, not during the
     // load (which would take that read for an edit made before the load).
     let replacedEarly = false;
     const adopt = (next: DashboardConfig) => {
       latestConfig.current = next;
       adopted.current = next;
-      setConfig(next);
+      // Rendered at once: until then the undo history holds the copy this one replaces, and a Settings change arriving in
+      // between would be applied to that one and saved over the copy just read.
+      flushSync(() => setConfig(next));
     };
     // The studio view puts a patch into its working copy and every undo snapshot, so undo never reverts it. One the
     // page already has (from both the channel and the stream, or in the config it read) is skipped.
-    const applyPatch = (patch: SettingsPatch, rev: number) => {
+    const applyPatch = (heard: SettingsChange) => {
+      const { rev } = heard;
       if (!syncedRef.current) {
         hearSettingsRev(rev);
-        early.push({ patch, rev });
+        early.push(heard);
         return;
       }
       const known = knownSettingsRev();
@@ -686,15 +704,29 @@ export default function App({ fixture }: AppProps = {}) {
         void catchUp();
         return;
       }
-      noteSettingsRev(rev);
+      take(heard);
+    };
+    const take = (taken: SettingsChange) => {
+      takeSettingsChange(taken, baseline.current);
       // A draft shown before this patch cannot be restored over newer Settings.
       setRecoverable((items) => items.length ? items.map((d) => ({ ...d, base: null, lineage: false })) : items);
-      const change = (c: DashboardConfig) => withSettingsPatch(c, patch);
-      if (studioAdopt.current) {
-        const next = studioAdopt.current(change);
-        latestConfig.current = next;
-        adopted.current = next;
-      } else adopt(change(latestConfig.current));
+      // The studio's newest copy, which may hold an edit not rendered yet.
+      let held: DashboardConfig | undefined;
+      const change = (c: DashboardConfig) => {
+        held ??= c;
+        return withSettingsPatch(c, taken.patch);
+      };
+      const next = studioAdopt.current ? studioAdopt.current(change) : change(latestConfig.current);
+      if (!studioAdopt.current) setConfig(next);
+      latestConfig.current = next;
+      // Only the saved copy stays the saved copy with the change: one with an edit still has to be pushed.
+      if (held === adopted.current) adopted.current = next;
+    };
+    // In one go, with no await between the save's answer and the copy holding what the new base holds. Nothing is missing
+    // between them: the server applies every change after the revision the save named, so the copy then holds `rev`.
+    takeReplayed.current = ({ replayed = [], rev }) => {
+      for (const p of replayed) if (p.rev > (knownSettingsRev() ?? -Infinity)) take(p);
+      if (rev !== undefined) noteSettingsRev(rev);
     };
     // The saved config read again in full: after Reset everything…, or when the patches missed are no longer kept.
     const readAgain = () => {
@@ -704,34 +736,34 @@ export default function App({ fixture }: AppProps = {}) {
           const merged = server && (await readConfig(server));
           if (!alive || !merged || !base) return;
           // With an unsaved edit, a saved config that is still the one the edit was built on brings only its revision (a
-          // restart renumbers them). An idle copy takes the read whole even then: a save whose answer the server built by
-          // applying newer patches again has that base while the copy still lacks those patches.
-          if (pendingRef.current && base === baseline.current?.base) return adoptSettingsRev(rev);
+          // restart renumbers them). An idle copy takes it whole.
+          if (pendingRef.current && base === baseline.current?.base) return renumberSettings(baseline.current, rev);
           // An edit made, or saved, while this read ran is newer than the read, which is dropped. The edit's save goes with
           // the base it was made on, and the server takes it or refuses it as another editor's: neither side is lost.
           if (pendingRef.current || baseline.current?.base !== before) return;
-          baseline.current = { base };
-          adopt(merged);
+          baseline.current = { base, rev };
           adoptSettingsRev(rev);
+          adopt(merged);
         })
         .catch(() => {});
     };
     // Up to the newest revision heard: the changes held back while loading, then those the server still keeps. When it
-    // no longer keeps them all (a restart, or more than it keeps), a copy with no unsaved edit is read again; one with
-    // edits leaves it to its next save, which the server takes or refuses as another editor's.
+    // no longer keeps them all (a restart, or more than it keeps), the saved config is read again: a copy with no unsaved
+    // edit takes it, and one with edits only its new number when it is still the copy they were made on. Otherwise they
+    // are left to the next save, which the server takes or refuses as another editor's.
     const step = async () => {
       if (!alive || !syncedRef.current) return;
       if (replacedEarly) {
         replacedEarly = false;
         await readAgain();
       }
-      for (const p of early.splice(0).sort((a, b) => a.rev - b.rev)) applyPatch(p.patch, p.rev);
+      for (const p of early.splice(0).sort((a, b) => a.rev - b.rev)) applyPatch(p);
       const since = settingsBehind();
       if (since === null) return;
       const missed = await missedSettings(since).catch(() => null);
       if (!alive || !missed) return;
-      if (missed.complete) for (const p of missed.patches) applyPatch(p.patch, p.rev);
-      else if (!pendingRef.current) await readAgain();
+      if (missed.complete) for (const p of missed.patches) applyPatch(p);
+      else await readAgain();
     };
     // One catch-up at a time; a call while one runs (a gap found by it, a newer revision heard) runs it once more after.
     let running: Promise<void> | null = null;
@@ -762,7 +794,7 @@ export default function App({ fixture }: AppProps = {}) {
       void catchUp();
     };
     const off = onStudioMessage((message) => {
-      if (message.type === "settings") applyPatch(message.patch, message.rev);
+      if (message.type === "settings") applyPatch(message);
       if (message.type === "replaced") {
         if (syncedRef.current) void readAgain();
         else replacedEarly = true;
@@ -771,6 +803,7 @@ export default function App({ fixture }: AppProps = {}) {
     return () => {
       alive = false;
       settingsCatchUp.current = () => {};
+      takeReplayed.current = () => {};
       events.close();
       off();
     };
@@ -959,7 +992,8 @@ export default function App({ fixture }: AppProps = {}) {
                 // A draft offered through the Settings changes since it is saved against the base and revision it holds:
                 // the server applies those changes again, or refuses it (another editor saved) and nothing is written.
                 if (saved.lineage && saved.base && typeof saved.rev === "number") {
-                  baseline.current = { base: saved.base };
+                  // (a base whose revision the draft does not name is never taken as level with it)
+                  baseline.current = { base: saved.base, rev: saved.baseRev ?? -1 };
                   adoptSettingsRev(saved.rev);
                 }
                 setConfig(saved.config);
@@ -1027,8 +1061,8 @@ export default function App({ fixture }: AppProps = {}) {
               from={update.from}
               config={config}
               baseline={baseline.current ?? undefined}
-              onSaved={(saved) => {
-                acknowledge(saved);
+              onSaved={(saved, result) => {
+                acknowledge(saved, result);
                 setUpdate({ from: update.from, saved: true });
               }}
               onFailed={(err) => {
