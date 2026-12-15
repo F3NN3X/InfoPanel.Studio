@@ -236,13 +236,24 @@ test("an older acknowledgement cannot clear the newer draft or make its save sta
 
 test("a draft survives reopening and can be restored explicitly", async ({ page, scratch }) => {
   await interruptSave(page, scratch);
-  const context = page.context();
-  // Chromium may deliver a visibility flush after Playwright detaches routes.
-  // Keep the closing document offline through that last attempt.
-  await page.evaluate(() => {
-    window.fetch = async () => { throw new TypeError("offline during close"); };
+  // A retry is on its way as the window closes: a close that did not wait for its route would let it reach the server.
+  // (The newest route answers first, so no retry ever finds none.)
+  let drop = () => {};
+  const dropped = new Promise<void>((resolve) => (drop = resolve));
+  let retried = false;
+  await page.route("**/api/config", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    retried = true;
+    await dropped;
+    return route.abort();
   });
-  await page.close();
+  await expect.poll(() => retried).toBe(true);
+  const closing = closeOffline(page);
+  // Still held once the page is offline, when the close waits for it.
+  await expect.poll(() => page.evaluate(() => String(window.fetch).includes("offline during close"))).toBe(true);
+  expect(page.isClosed()).toBe(false);
+  drop();
+  const context = await closing;
   expect(await savedText(scratch)).not.toContain("Offline rename");
   const kiosk = await context.newPage();
   await kiosk.goto(`${scratch.base}/?kiosk=1&profile=${manifest.profiles.light}`);

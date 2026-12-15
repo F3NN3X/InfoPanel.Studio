@@ -466,7 +466,8 @@ async fn a_refused_connection_is_retried_after_a_second() {
 
 /// Review R-5: a slow last alerts write doesn't hold up studio.db's close. alerts.json is held open without delete sharing,
 /// so the stop's write keeps retrying its rename (its own tmp file is there while it does); studio.db must be closed (it
-/// opens exclusively) while that write is still in flight, not after it.
+/// opens exclusively) while that write is still in flight, not after it. Either may come first: the close may be done before
+/// the write has begun.
 #[cfg(windows)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_slow_last_alerts_write_does_not_hold_up_the_database_close() {
@@ -488,15 +489,18 @@ async fn a_slow_last_alerts_write_does_not_hold_up_the_database_close() {
     let Server { stop, done, dir, .. } = server;
     let _ = stop.unwrap().send(());
     let started = Instant::now();
-    let mut write_in_flight_when_closed = None;
-    while started.elapsed() < Duration::from_secs(5) {
-        if db_closed() {
-            write_in_flight_when_closed = Some(alerts_tmp());
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(2)).await;
+    let (mut closed, mut write_started, mut closed_during_write) = (false, false, false);
+    while !closed_during_write && started.elapsed() < Duration::from_secs(5) {
+        // In this order: a write seen after the close was seen was still in flight then, or had yet to start.
+        closed = closed || db_closed();
+        let in_flight = alerts_tmp();
+        write_started |= in_flight;
+        closed_during_write = closed && in_flight;
+        tokio::time::sleep(Duration::from_millis(1)).await;
     }
-    assert_eq!(write_in_flight_when_closed, Some(true), "studio.db closed only after the alerts write gave up (or never)");
+    assert!(write_started, "the last alerts write never started");
+    assert!(closed, "studio.db never closed");
+    assert!(closed_during_write, "studio.db closed only after the alerts write gave up");
     drop(held);
     tokio::time::timeout(Duration::from_secs(10), done).await.expect("stops").unwrap();
     drop(dir);
