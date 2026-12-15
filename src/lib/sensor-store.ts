@@ -103,6 +103,8 @@ const CLOSED = 2;
 export interface StreamLike {
   readyState: number;
   onopen: ((ev: Event) => unknown) | null;
+  /** A shared stream restarted without closing: the next message is the full set again. */
+  onresync?: (() => void) | null;
   onmessage: ((ev: MessageEvent<string>) => unknown) | null;
   onerror: ((ev: Event) => unknown) | null;
   close(): void;
@@ -330,6 +332,9 @@ export class SensorStore {
       stream.fresh = true;
       this.updateStatus();
     };
+    source.onresync = () => {
+      stream.fresh = true;
+    };
     source.onmessage = (event) => {
       let parsed: StreamEvent;
       try {
@@ -367,6 +372,7 @@ export class SensorStore {
   private dispose(stream: Stream): void {
     if (stream.retry !== undefined) clearTimeout(stream.retry);
     stream.source.onopen = null;
+    stream.source.onresync = null;
     stream.source.onmessage = null;
     stream.source.onerror = null;
     stream.source.close();

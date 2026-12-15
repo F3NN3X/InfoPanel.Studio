@@ -19,6 +19,8 @@ export interface EventStream {
   onmessage: ((event: MessageEvent<string>) => void) | null;
   onerror: ((event: Event) => void) | null;
   onopen: ((event: Event) => void) | null;
+  /** The mux restarted under this still-open stream: its next message is a full snapshot again. */
+  onresync?: (() => void) | null;
   addEventListener(type: string, listener: Listener): void;
   removeEventListener(type: string, listener: Listener): void;
   close(): void;
@@ -35,6 +37,7 @@ class MuxStream implements EventStream {
   onmessage: ((event: MessageEvent<string>) => void) | null = null;
   onerror: ((event: Event) => void) | null = null;
   onopen: ((event: Event) => void) | null = null;
+  onresync: (() => void) | null = null;
   private readonly listeners = new Map<string, Set<Listener>>();
 
   constructor(
@@ -69,6 +72,12 @@ class MuxStream implements EventStream {
   /** The mux opened with this stream on it: an open event, unless it was open already (the set changed under it, the stream
    * didn't stop), so a reader that refetches on open doesn't do it twice. */
   opened() {
+    if (this.readyState === OPEN) {
+      // not an open event (readers that refetch on open must not do it twice), but the producer starts this stream over
+      // with a snapshot that carries no removals
+      this.onresync?.();
+      return;
+    }
     if (this.readyState !== CONNECTING) return;
     this.readyState = OPEN;
     this.onopen?.(new Event("open"));

@@ -2,6 +2,7 @@
 // open at once, each stream getting its own events by name, reopened when the set changes or a stream ends.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GATHER_MS, openEvents, setEventMux } from "@/lib/event-mux";
+import { SensorStore } from "@/lib/sensor-store";
 
 class FakeSource {
   static all: FakeSource[] = [];
@@ -86,5 +87,79 @@ describe("the event mux", () => {
     openEvents("http://127.0.0.1:3921/events?prefix=libre.");
     await tick();
     expect(live().map((s) => s.url)).toEqual(["http://127.0.0.1:3921/events?prefix=libre."]);
+  });
+
+  describe("the sensor store over the mux (F-018)", () => {
+    const BATT = "/events/devices?prefix=battery.";
+    const snap = (sensors: Record<string, object>) => JSON.stringify({ timestamp: 1, sensors });
+    const reading = (value: number) => ({ value, unit: "%" });
+    const setup = async () => {
+      const store = new SensorStore("http://api", (url) => openEvents(url) as never, (() => {}) as never);
+      store.retain(["battery."]);
+      await tick();
+      const first = live()[0];
+      first.onopen?.();
+      first.send(0, "message", snap({ "battery.1.m1.percent": reading(70), "battery.2.kb.percent": reading(50) }));
+      return { store, first };
+    };
+    const rebuild = async () => {
+      openEvents("/events/config");
+      await tick();
+      const next = live()[0];
+      next.onopen?.();
+      return next;
+    };
+
+    it("drops a key removed in the gap of a mux rebuild when the replacement snapshot lacks it", async () => {
+      const { store, first } = await setup();
+      const next = await rebuild();
+      expect(first.closed).toBe(true);
+      expect(next.url).toContain(encodeURIComponent(BATT));
+      next.send(0, "message", snap({ "battery.1.m1.percent": reading(70) }));
+      expect(Object.keys(store.getValues())).toEqual(["battery.1.m1.percent"]);
+    });
+
+    it("drops everything under the prefix when the replacement snapshot is empty, and leaves other prefixes", async () => {
+      const { store, first } = await setup();
+      first.send(0, "message", snap({ "weather.x.temp": reading(3) }));
+      const next = await rebuild();
+      next.send(0, "message", snap({}));
+      expect(Object.keys(store.getValues())).toEqual(["weather.x.temp"]);
+    });
+
+    it("keeps the retained reader's open count at one across a rebuild", async () => {
+      const store = new SensorStore("http://api", (url) => openEvents(url) as never, (() => {}) as never);
+      let opens = 0;
+      const mine = openEvents("/events/extras");
+      mine.onopen = () => opens++;
+      store.retain(["battery."]);
+      await tick();
+      live()[0].onopen?.();
+      await rebuild();
+      expect(opens).toBe(1);
+    });
+
+    it("control: a real reconnect resets the prefix", async () => {
+      const { store, first } = await setup();
+      first.onerror?.();
+      first.onopen?.();
+      first.send(0, "message", snap({ "battery.1.m1.percent": reading(70) }));
+      expect(Object.keys(store.getValues())).toEqual(["battery.1.m1.percent"]);
+    });
+
+    it("control: an ordinary delta and an explicit removal", async () => {
+      const { store, first } = await setup();
+      first.send(0, "message", snap({ "battery.1.m1.percent": reading(60) }));
+      expect(store.getValues()["battery.2.kb.percent"]).toEqual(reading(50));
+      first.send(0, "message", JSON.stringify({ timestamp: 2, removed: ["battery.2.kb.percent"] }));
+      expect(Object.keys(store.getValues())).toEqual(["battery.1.m1.percent"]);
+    });
+
+    it("control: an unchanged sensor keeps its object across a rebuild", async () => {
+      const { store, first } = await setup();
+      const before = store.getValues()["battery.1.m1.percent"];
+      first.send(0, "message", snap({ "battery.1.m1.percent": reading(70), "battery.2.kb.percent": reading(50) }));
+      expect(store.getValues()["battery.1.m1.percent"]).toBe(before);
+    });
   });
 });
