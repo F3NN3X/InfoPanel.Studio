@@ -88,6 +88,14 @@ impl ConfigStore {
         self.state.lock().unwrap().version
     }
 
+    /// Runs `work` with no config save (nor the migration backup it makes) meanwhile. A clean up runs in it, and so does
+    /// every other write that can name an asset (My library's, a canvas's): none can land between the clean up's look at what
+    /// is used and its deletes. `work` must not save the config.
+    pub fn between_saves<T>(&self, work: impl FnOnce() -> T) -> T {
+        let _state = self.state.lock().unwrap();
+        work()
+    }
+
     /// Runs `hook` after every save, once the config event is out.
     pub fn on_saved(&self, hook: impl Fn() + Send + Sync + 'static) {
         self.on_saved.lock().unwrap().push(Box::new(hook));

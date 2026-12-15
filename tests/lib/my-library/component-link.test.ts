@@ -52,9 +52,8 @@ describe("a component in the Library", () => {
   });
 
   it("keeps its files while a canvas that placed it names them, and frees them once none does", () => {
-    const unused = [{ id: `${HASH}.png` }];
     const placedCanvas = JSON.stringify({ zones: [{ canvas: { assets: [{ name: "icon (2).png", hash: HASH }] } }] });
-    expect(filesToDrop(comp.files, unused, placedCanvas)).toEqual([]);
-    expect(filesToDrop(comp.files, unused, "{}")).toEqual([`${HASH}.png`]);
+    expect(filesToDrop(comp.files, placedCanvas)).toEqual([]);
+    expect(filesToDrop(comp.files, "{}")).toEqual([`${HASH}.png`]);
   });
 });

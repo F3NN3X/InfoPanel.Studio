@@ -58,6 +58,9 @@ export function sessionDraft(id: number): DraftState {
 /** The working copy of editor `id`, as it was last kept. */
 export const sessionCopy = <T,>(id: number): T | undefined => (copy?.id === id ? (copy.value as T) : undefined);
 
+/** The text of the working copy, its undo history included, or "": the uploads it names (new frames) are in use though nothing saved says so. */
+export const openCopyText = (): string => (copy ? JSON.stringify(copy.value) : "");
+
 /** Keeps the working copy of editor `id` (ignored once that editor is closed). */
 export function keepCopy(id: number, value: unknown): void {
   if (slot?.id === id) copy = { id, value };

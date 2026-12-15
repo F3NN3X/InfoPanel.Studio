@@ -4,7 +4,8 @@
  * every view of the dashboard — the kiosk's WebView2 included — loads
  * them from the server rather than from browser storage.
  */
-import { draftTexts } from "@/lib/config-drafts";
+import { draftTexts, ownDraftTexts } from "@/lib/config-drafts";
+import { openCopyText } from "@/lib/gauge-studio/session";
 
 export const ASSETS_URL = "/api/assets";
 
@@ -251,15 +252,64 @@ export async function listAssets(): Promise<Asset[]> {
 }
 
 /**
- * The assets nothing refers to: not the saved config, a migration backup, My library or a canvas (the server's scan),
- * nor an unsaved draft in this browser, which the server can't see.
+ * What counts as a use: anything that names the file, or only what is in use today (the screens as they are saved, My
+ * library, and what this window has open), not a backup, an older version of a canvas or a draft left in another window.
  */
-export async function unusedAssets(): Promise<Asset[]> {
-  const res = await request(`${ASSETS_URL}?unused=1`, { cache: "no-store" });
-  const held = draftTexts();
-  return ((await res.json()) as Asset[]).filter((a) => !held.includes(a.id.slice(0, 64)));
+export type AssetUse = "any" | "current";
+
+/** Whether unsaved work in this browser names the asset. Throws when that can't be read: it may, so the asset stays. */
+function inUnsavedWork(use: AssetUse): (id: string) => boolean {
+  let held: string;
+  try {
+    held = `${use === "any" ? draftTexts() : ownDraftTexts()}\n${openCopyText()}`;
+  } catch {
+    throw new AssetError("This browser's unsaved drafts can't be read, so nothing is taken as unused.");
+  }
+  return (id) => held.includes(id.slice(0, 64));
 }
 
+const UNKNOWN_USE = { 503: "The server can't read everything that may use a file, so nothing is taken as unused." };
+
+/**
+ * The assets nothing refers to: not the saved config, a migration backup, My library or a canvas (the server's scan),
+ * nor unsaved work in this browser, which the server can't see. `item`: those unused once that library item is gone.
+ * Rejects, with the reason, when any of it can't be read.
+ */
+export async function unusedAssets(item?: string, use: AssetUse = "any"): Promise<Asset[]> {
+  const query = `${item ? `&item=${encodeURIComponent(item)}` : ""}${use === "current" ? "&current=1" : ""}`;
+  const res = await request(`${ASSETS_URL}?unused=1${query}`, { cache: "no-store" }, UNKNOWN_USE);
+  const found = (await res.json()) as Asset[];
+  const held = inUnsavedWork(use);
+  return found.filter((a) => !held(a.id));
+}
+
+/** What a clean up did with each file, by id; one that was already gone is in no list. */
+export interface CleanUp {
+  deleted: string[];
+  /** In use by now, so they stayed. */
+  used: string[];
+  failed: string[];
+}
+
+/**
+ * Delete those of `ids` that nothing uses now. For a clean up, whose list may be old: unsaved work here and everything
+ * saved on the server are checked again at this moment. Rejects with nothing deleted when that can't be done.
+ */
+export async function deleteUnused(ids: readonly string[], use: AssetUse = "any"): Promise<CleanUp> {
+  const held = inUnsavedWork(use);
+  const used = ids.filter(held);
+  const free = ids.filter((id) => !held(id));
+  if (free.length === 0) return { deleted: [], used, failed: [] };
+  const res = await request(
+    `${ASSETS_URL}/clean-up`,
+    { method: "POST", headers: { ...WRITE_HEADERS, "Content-Type": "application/json" }, body: JSON.stringify({ ids: free, ...(use === "current" && { current: true }) }) },
+    { ...UNKNOWN_USE, 404: "The dashboard server is an older version that can't check what is in use, so nothing was deleted." }
+  );
+  const done = (await res.json()) as CleanUp;
+  return { ...done, used: [...used, ...done.used] };
+}
+
+/** Delete the asset, used or not: what someone asks for by picking that file. */
 export async function deleteAsset(id: string): Promise<void> {
   await request(`${ASSETS_URL}/${encodeURIComponent(id)}`, { method: "DELETE", headers: WRITE_HEADERS });
 }

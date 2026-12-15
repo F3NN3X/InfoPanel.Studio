@@ -189,8 +189,11 @@ impl CanvasStore {
         Some(ids)
     }
 
-    /// The raw canvas files, for the asset store's unused scan.
-    pub fn texts(&self) -> std::io::Result<Vec<String>> {
+    /// The raw canvas files (with `only`, those), for the asset store's unused scan.
+    pub fn texts(&self, only: Option<&[String]>) -> std::io::Result<Vec<String>> {
+        if let Some(ids) = only {
+            return crate::assets::texts(ids.iter().filter_map(|id| self.file_of(id)));
+        }
         let names = crate::assets::all_names(&self.dir)?.into_iter();
         crate::assets::texts(names.filter(|n| n.strip_suffix(".json").is_some_and(is_canvas_id)).map(|n| self.dir.join(n)))
     }
@@ -268,7 +271,7 @@ pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> 
         let Ok(text) = req.read_body(MAX_CANVAS_BYTES).await else {
             return Ok(http::closing(http::empty(413)));
         };
-        return Ok(match app.canvases.put(&text)? {
+        return Ok(match app.config.between_saves(|| app.canvases.put(&text))? {
             Ok(id) => {
                 // A canvas saved after the config that references it: the history reads its graph keys again.
                 app.history.reconfigure();
@@ -318,7 +321,7 @@ mod tests {
         assert!(is_canvas_id(&id));
         assert_eq!(store.get(&id).as_deref(), Some(text.as_str()));
         assert_eq!(store.put(&text).unwrap().unwrap(), id);
-        assert_eq!(store.texts().unwrap(), vec![text]);
+        assert_eq!(store.texts(None).unwrap(), vec![text]);
         assert_eq!(store.put("{}").unwrap(), Err("expected a canvas (format \"infopanel-canvas\")"));
         assert_eq!(store.put("[]").unwrap(), Err("expected a canvas (format \"infopanel-canvas\")"));
         assert_eq!(store.put("{broken").unwrap(), Err("expected JSON"));

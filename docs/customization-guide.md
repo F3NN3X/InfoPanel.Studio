@@ -1282,10 +1282,16 @@ confirm). **Clean up unused…** deletes every unused file, images and
 videos, after a confirm. Undo can't bring a deleted file back. The check
 looks at the config saved on the server (the studio saves a moment after
 each change), the copies a version update keeps
-(`config.backup-before-v<N>.json`), My library, imported canvases and the
-unsaved drafts in this browser. A file that only the undo history, a draft in
-another browser or an exported file still refers to counts as unused. While one
-of the server's own files can't be read, nothing is listed as unused.
+(`config.backup-before-v<N>.json`), My library, imported canvases, the
+unsaved drafts in this browser and a gauge left open in this window's editor.
+A file that only the undo history, a draft in another browser, a gauge or an
+import still open in another window or an exported file refers to counts as
+unused. While
+one of the server's own files or this browser's drafts can't be read, nothing
+is deleted and the list says why. Each file is checked again as it is deleted,
+so one that came into use after you opened the list stays and is marked
+*in use*. The bin on a file doesn't check: it deletes the file you picked, used
+or not.
 
 ## Skins and saved themes
 

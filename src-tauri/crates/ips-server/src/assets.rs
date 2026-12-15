@@ -8,9 +8,9 @@
 // upload does. It reads this computer's programs, so it is answered for this computer only, whatever ALLOW_REMOTE_UPLOAD
 // says; it needs `X-Dashboard-Asset: 1` and JSON. A program's icon is read once per run, then answered from the cache.
 //
-// GET/POST /api/assets, GET/HEAD/DELETE /api/assets/<id>, POST /api/assets/app-icon.
+// GET/POST /api/assets, GET/HEAD/DELETE /api/assets/<id>, POST /api/assets/app-icon, POST /api/assets/clean-up.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 use std::io::SeekFrom;
 use std::path::{Path, PathBuf};
@@ -35,6 +35,9 @@ use crate::{app_icon, js, App};
 
 const TEMP_PREFIX: &str = ".upload-";
 const CHUNK: usize = 64 * 1024;
+/// The most a clean up's list of ids may be: about a hundred thousand files.
+const MAX_CLEAN_UP_BYTES: usize = 8 * 1024 * 1024;
+const UNKNOWN_USE: &str = "cannot read everything that may use a file";
 const UNSUPPORTED: &str = "unsupported type: png, jpeg, gif, webp, avif, bmp, ico, svg, mp4, webm, mkv, ttf, otf, ttc, woff or woff2";
 
 /// The asset store: its folder, the quota and the uploads running.
@@ -136,13 +139,33 @@ pub fn all_names(dir: &Path) -> std::io::Result<Vec<String>> {
     }
 }
 
-/// Everything that can name an asset: the saved config, the backups its migrations kept, My library and the canvases.
-fn referencing_texts(app: &App) -> std::io::Result<Vec<String>> {
+/// What counts as a use of an asset.
+#[derive(Clone, Copy, PartialEq)]
+enum Use {
+    /// Anything saved that names it.
+    Any,
+    /// What is in use today: the config with the canvases it references, and My library. Not a migration backup, nor an
+    /// older version of a canvas.
+    Current,
+}
+
+/// The hashes of the assets something saved names: the config, the backups its migrations kept, My library (but for the item
+/// `without`, when one is about to go) and the canvases.
+fn used_hashes(app: &App, kind: Use, without: Option<&str>) -> std::io::Result<HashSet<String>> {
     let mut found = texts(std::iter::once(app.cfg.config_file()))?;
-    found.extend(texts(crate::canvases::backups(&app.cfg.data_dir)?.into_iter())?);
-    found.extend(app.library.texts()?);
-    found.extend(app.canvases.texts()?);
-    Ok(found)
+    let current = match found.first() {
+        Some(config) if kind == Use::Current => {
+            let unknown = || std::io::Error::new(std::io::ErrorKind::InvalidData, "the saved config names no screens");
+            Some(crate::canvases::referenced_canvas_ids(config).ok_or_else(unknown)?)
+        }
+        _ => (kind == Use::Current).then(Vec::new),
+    };
+    if current.is_none() {
+        found.extend(texts(crate::canvases::backups(&app.cfg.data_dir)?.into_iter())?);
+    }
+    found.extend(app.library.texts(without)?);
+    found.extend(app.canvases.texts(current.as_deref())?);
+    Ok(referenced_hashes(&found.join("\n")).into_iter().collect())
 }
 
 /// The entries of `dir` by name, in the order a directory listing gives on NTFS; empty when it is missing.
@@ -180,16 +203,17 @@ fn list(assets: &Assets) -> std::io::Result<Vec<Value>> {
 fn handle_list(app: &App, req: &Req) -> std::io::Result<Response<Body>> {
     let mut assets = list(&app.assets)?;
     if req.query("unused").as_deref() == Some("1") {
-        // The list is what a clean up deletes: nothing is unused while something that could name it cannot be read.
-        let texts = match referencing_texts(app) {
-            Ok(texts) => texts,
+        // Nothing is known to be unused while something that could name it cannot be read. `item`: unused once that library
+        // item is gone. `current=1`: whatever a backup or an older canvas names.
+        let kind = if req.query("current").as_deref() == Some("1") { Use::Current } else { Use::Any };
+        let used = match used_hashes(app, kind, req.query("item").as_deref()) {
+            Ok(used) => used,
             Err(e) => {
                 log::warn!(target: "server", "no asset listed as unused: cannot read everything that may use one: {e}");
-                return Ok(http::json(200, &serde_json::json!([])));
+                return Ok(http::text(503, UNKNOWN_USE));
             }
         };
-        let used = referenced_hashes(&texts.join("\n"));
-        assets.retain(|a| !used.iter().any(|h| h == hash_of(a["id"].as_str().unwrap_or(""))));
+        assets.retain(|a| !used.contains(hash_of(a["id"].as_str().unwrap_or(""))));
     }
     Ok(http::json(200, &Value::Array(assets)))
 }
@@ -351,6 +375,7 @@ async fn handle_app_icon(app: &App, mut req: Req) -> std::io::Result<Response<Bo
     Ok(http::json(200, &json_of(&id, png_type, png.len() as u64, None)))
 }
 
+/// Deletes the file, used or not: the one someone picked. A clean up asks `handle_clean_up` instead.
 fn handle_delete(app: &App, req: &Req, file: &Path) -> std::io::Result<Response<Body>> {
     if let Some(refusal) = app.assets.write_refusal(req) {
         return Ok(http::text(403, refusal));
@@ -360,6 +385,53 @@ fn handle_delete(app: &App, req: &Req, file: &Path) -> std::io::Result<Response<
     }
     std::fs::remove_file(file)?;
     Ok(http::empty(204))
+}
+
+/// POST /api/assets/clean-up `{ "ids": [...] }`: deletes those of the files nothing saved names at this moment, whatever the
+/// list they were picked from said. Answers `{ deleted, used, failed }`, each a list of ids (a file already gone is in none),
+/// or 503 with nothing deleted when what is saved cannot all be read. With `"current": true` (someone was told a backup or an
+/// older canvas names the file, and wants it gone) only a use of today keeps one.
+async fn handle_clean_up(app: &App, mut req: Req) -> std::io::Result<Response<Body>> {
+    if req.method != Method::POST {
+        return Ok(http::empty(405));
+    }
+    if let Some(refusal) = app.assets.write_refusal(&req) {
+        return Ok(http::text(403, refusal));
+    }
+    let Ok(text) = req.read_body(MAX_CLEAN_UP_BYTES).await else {
+        return Ok(http::closing(http::text(413, "the request is too large")));
+    };
+    let body = serde_json::from_str::<Value>(&text).unwrap_or_default();
+    let kind = if body["current"] == json!(true) { Use::Current } else { Use::Any };
+    let ids = serde_json::from_value::<Vec<String>>(body["ids"].clone()).ok();
+    let Some(ids) = ids.filter(|ids| ids.iter().all(|id| is_asset_id(id))) else {
+        return Ok(http::text(400, "expected { ids: [asset ids] }"));
+    };
+    app.config.between_saves(|| {
+        let used = match used_hashes(app, kind, None) {
+            Ok(used) => used,
+            Err(e) => {
+                log::warn!(target: "server", "nothing cleaned up: cannot read everything that may use a file: {e}");
+                return Ok(http::text(503, UNKNOWN_USE));
+            }
+        };
+        let (mut deleted, mut kept, mut failed) = (Vec::new(), Vec::new(), Vec::new());
+        for id in ids {
+            let file = app.assets.dir.join(&id);
+            if !file.exists() {
+                continue;
+            }
+            if used.contains(hash_of(&id)) {
+                kept.push(id);
+            } else if let Err(e) = std::fs::remove_file(&file) {
+                log::warn!(target: "server", "could not delete the unused {id}: {e}");
+                failed.push(id);
+            } else {
+                deleted.push(id);
+            }
+        }
+        Ok(http::json(200, &json!({ "deleted": deleted, "used": kept, "failed": failed })))
+    })
 }
 
 /// The bytes `start..start + len` of `file`; a read error ends the response mid-way, as Node destroys it.
@@ -445,6 +517,9 @@ pub async fn handle(app: &App, req: Req) -> std::io::Result<Response<Body>> {
     }
     if req.path == "/api/assets/app-icon" {
         return handle_app_icon(app, req).await;
+    }
+    if req.path == "/api/assets/clean-up" {
+        return handle_clean_up(app, req).await;
     }
     let Some(file) = app.assets.path_of(&req.path["/api/assets/".len()..]) else {
         return Ok(http::empty(404));

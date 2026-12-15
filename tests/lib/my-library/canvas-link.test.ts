@@ -82,10 +82,9 @@ describe("InfoPanel profiles in the Library", () => {
     const placed = profile("Desk");
     const item = asItem("lib1", canvasItem(placed, "Desk"));
     const config = configWith({ zone: "z1", canvas: placed });
-    const unused = [{ id: PHOTO }];
     // The asset store's own scan calls the file unused (the zone is not saved yet); the live config still names it.
-    expect(filesToDrop(item.files, unused, JSON.stringify(config))).toEqual([]);
+    expect(filesToDrop(item.files, JSON.stringify(config))).toEqual([]);
     // Once no placed profile uses it, it goes with the item.
-    expect(filesToDrop(item.files, unused, JSON.stringify(configWith()))).toEqual([PHOTO]);
+    expect(filesToDrop(item.files, JSON.stringify(configWith()))).toEqual([PHOTO]);
   });
 });

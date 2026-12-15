@@ -516,8 +516,8 @@ async fn serves_the_installed_infopanel_profiles_read_only() {
     s.stop().await;
 }
 
-/// A clean up deletes what `?unused=1` lists, so an image only a migration backup shows is not on it, and nothing is
-/// while a file that could name one cannot be read.
+/// The unused list is what a clean up offers to delete, so an image only a migration backup shows is not on it, and there is
+/// no list while a file that could name one cannot be read.
 #[tokio::test]
 async fn an_asset_only_a_migration_backup_names_is_not_unused() {
     let s = start().await;
@@ -543,14 +543,160 @@ async fn an_asset_only_a_migration_backup_names_is_not_unused() {
     std::fs::create_dir_all(&folder).unwrap();
     for unreadable in [backup, folder.join("x.json")] {
         std::fs::create_dir(&unreadable).unwrap();
-        assert_eq!(unused().await, 0, "{} cannot be read", unreadable.display());
+        assert_eq!(get(s.port, "/api/assets?unused=1").await.status, 503, "{} cannot be read", unreadable.display());
         std::fs::remove_dir(&unreadable).unwrap();
     }
     // A folder that cannot be listed (here a file in its place) is not an empty one.
     std::fs::remove_dir(&folder).unwrap();
     std::fs::write(&folder, "").unwrap();
-    assert_eq!(unused().await, 0, "the library folder cannot be read");
+    assert_eq!(get(s.port, "/api/assets?unused=1").await.status, 503, "the library folder cannot be read");
     std::fs::remove_file(&folder).unwrap();
     assert_eq!(unused().await, 1);
+    s.stop().await;
+}
+
+const CLEAN_UP: &str = "/api/assets/clean-up";
+
+async fn clean_up(port: u16, ids: &[&str]) -> Reply {
+    send(port, "POST", CLEAN_UP, &ASSET_ONLY, json!({ "ids": ids }).to_string().as_bytes()).await
+}
+
+/// A clean up deletes a file only if nothing names it at that moment, whatever its list said when it was read. A delete
+/// is meant for the file it names.
+#[tokio::test]
+async fn a_clean_up_keeps_a_file_that_came_into_use() {
+    let s = start().await;
+    let store = async |name: &str| {
+        let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" id="{name}"/>"#);
+        let saved = upload(s.port, &[("Content-Type", "image/svg+xml"), ("X-Dashboard-Asset", "1")], svg.as_bytes()).await;
+        saved.json()["id"].as_str().unwrap().to_string()
+    };
+    let id = store("kept").await;
+    let url = format!("/api/assets/{id}");
+    assert_eq!(get(s.port, "/api/assets?unused=1").await.json().as_array().unwrap().len(), 1, "the list says unused");
+    let naming = format!("{{\"bg\":\"{url}\"}}");
+    std::fs::create_dir_all(s.data().join("library")).unwrap();
+    for (n, file) in ["config.json", "config.backup-before-v21.json", "library/x.json"].iter().enumerate() {
+        let file = s.data().join(file);
+        std::fs::write(&file, &naming).unwrap();
+        let orphan = store(&format!("orphan{n}")).await;
+        let done = clean_up(s.port, &[&id, &orphan]).await;
+        assert_eq!((done.status, done.json()), (200, json!({ "deleted": [orphan], "used": [id], "failed": [] })), "{}", file.display());
+        assert_eq!(get(s.port, &url).await.status, 200);
+        std::fs::remove_file(&file).unwrap();
+    }
+    // What names it cannot be known: kept, and said.
+    let unreadable = s.data().join("config.backup-before-v21.json");
+    std::fs::create_dir(&unreadable).unwrap();
+    assert_eq!(clean_up(s.port, &[&id]).await.status, 503);
+    assert_eq!(get(s.port, &url).await.status, 200);
+    std::fs::remove_dir(&unreadable).unwrap();
+    // Guarded like any delete, and only for ids.
+    let body = json!({ "ids": [id] }).to_string();
+    assert_eq!(send(s.port, "POST", CLEAN_UP, &[], body.as_bytes()).await.status, 403);
+    assert_eq!(send(s.port, "GET", CLEAN_UP, &[], b"").await.status, 405);
+    for bad in ["", "{}", r#"{"ids":[1]}"#, r#"{"ids":["../config.json"]}"#] {
+        assert_eq!(send(s.port, "POST", CLEAN_UP, &ASSET_ONLY, bad.as_bytes()).await.status, 400, "{bad}");
+    }
+    assert_eq!(clean_up(s.port, &[&id]).await.json()["deleted"], json!([id]));
+    assert_eq!(clean_up(s.port, &[&id]).await.json(), json!({ "deleted": [], "used": [], "failed": [] }), "already gone");
+    s.stop().await;
+}
+
+/// `item`: what would be unused without that library item, so a file something else uses is known before the item goes.
+#[tokio::test]
+async fn the_unused_list_can_leave_one_library_item_out() {
+    let s = start().await;
+    let id = upload(s.port, &UPLOAD, &PNG).await.json()["id"].as_str().unwrap().to_string();
+    let item = json!({ "kind": "image", "name": "a", "files": [id] }).to_string();
+    let made = async || {
+        let made = send(s.port, "POST", "/api/library", &LIBRARY_WRITE, item.as_bytes()).await.json();
+        made["id"].as_str().unwrap().to_string()
+    };
+    let first = made().await;
+    let unused = async |query: String| get(s.port, &format!("/api/assets?unused=1{query}")).await.json().as_array().unwrap().len();
+    assert_eq!(unused(String::new()).await, 0);
+    assert_eq!(unused(format!("&item={first}")).await, 1);
+    made().await;
+    assert_eq!(unused(format!("&item={first}")).await, 0, "a second item holds it");
+    s.stop().await;
+}
+
+/// `current`: a file only a backup or an older version of a canvas names can go when someone asks for that; one a screen, a
+/// canvas on it or a library item names by now never does.
+#[tokio::test]
+async fn a_clean_up_of_what_is_not_current_keeps_what_a_screen_shows() {
+    let s = start().await;
+    let id = upload(s.port, &UPLOAD, &PNG).await.json()["id"].as_str().unwrap().to_string();
+    let current =
+        async || send(s.port, "POST", CLEAN_UP, &ASSET_ONLY, json!({ "ids": [id], "current": true }).to_string().as_bytes()).await;
+    let listed = async |query: &str| get(s.port, &format!("/api/assets?unused=1{query}")).await.json().as_array().unwrap().len();
+    let canvas = format!("cnv_{}", "a".repeat(32));
+    std::fs::create_dir_all(s.data().join("canvases")).unwrap();
+    std::fs::create_dir_all(s.data().join("library")).unwrap();
+    std::fs::write(s.data().join(format!("canvases/{canvas}.json")), &id).unwrap();
+    std::fs::write(s.data().join("config.backup-before-v21.json"), &id).unwrap();
+    let (config, item) = (s.data().join("config.json"), s.data().join("library/x.json"));
+    for (file, text) in [
+        (&config, format!("{{\"profiles\":[{{\"bg\":\"/api/assets/{id}\"}}]}}")),
+        (&config, format!("{{\"profiles\":[{{\"canvasRef\":\"{canvas}\"}}]}}")),
+        (&item, id.clone()),
+    ] {
+        std::fs::write(file, text).unwrap();
+        assert_eq!(listed("&current=1").await, 0, "{}", file.display());
+        assert_eq!(current().await.json()["used"], json!([id]), "{}", file.display());
+        std::fs::remove_file(file).unwrap();
+    }
+    // A config that is not one: what its screens show is unknown.
+    std::fs::write(&config, "{").unwrap();
+    assert_eq!(current().await.status, 503);
+    std::fs::write(&config, "{\"profiles\":[]}").unwrap();
+    assert_eq!((listed("").await, listed("&current=1").await), (0, 1));
+    assert_eq!(clean_up(s.port, &[&id]).await.json()["used"], json!([id]), "not asked for: kept");
+    assert_eq!(current().await.json()["deleted"], json!([id]));
+    s.stop().await;
+}
+
+/// A library item or a canvas saved while a clean up looks for what is used waits for it, so one that was stored while the
+/// file was there never loses it. The big canvases make that look long enough to save in the middle of it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_save_during_a_clean_up_never_loses_its_file() {
+    let s = start().await;
+    let canvases = s.data().join("canvases");
+    std::fs::create_dir_all(&canvases).unwrap();
+    for n in 0..24 {
+        std::fs::write(canvases.join(format!("cnv_{n:032x}.json")), "x".repeat(1024 * 1024)).unwrap();
+    }
+    let port = s.port;
+    let held = send(port, "POST", "/api/library", &LIBRARY_WRITE, br#"{"kind":"gauge","name":"g"}"#).await.json();
+    let item = format!("/api/library/{}", held["id"].as_str().unwrap());
+    for n in 0..12u8 {
+        let mut png = PNG.to_vec();
+        png.push(n);
+        let id = upload(port, &UPLOAD, &png).await.json()["id"].as_str().unwrap().to_string();
+        let cleaning = tokio::spawn({
+            let id = id.clone();
+            async move { clean_up(port, &[&id]).await }
+        });
+        tokio::time::sleep(Duration::from_millis(5 + 10 * u64::from(n / 3))).await;
+        let (method, path, headers, body) = if n % 3 == 0 {
+            ("POST", "/api/library", LIBRARY_WRITE, json!({ "kind": "image", "name": "a", "files": [id] }))
+        } else if n % 3 == 1 {
+            ("PUT", item.as_str(), LIBRARY_WRITE, json!({ "files": [id] }))
+        } else {
+            let canvas = json!({ "format": "infopanel-canvas", "version": 1, "items": [], "assets": [{ "hash": id[..64] }] });
+            ("POST", "/api/canvases", [("Content-Type", "application/json"), ("X-Dashboard-Canvas", "1")], canvas)
+        };
+        let saved = send(port, method, path, &headers, body.to_string().as_bytes()).await;
+        assert!(saved.status < 300, "{path}: {}", saved.status);
+        let there = get(port, &format!("/api/assets/{id}")).await.status == 200;
+        let done = cleaning.await.unwrap();
+        assert_eq!(done.status, 200);
+        assert_eq!(
+            get(port, &format!("/api/assets/{id}")).await.status == 200,
+            there,
+            "round {n}: deleted after {method} {path} had stored its use"
+        );
+    }
     s.stop().await;
 }

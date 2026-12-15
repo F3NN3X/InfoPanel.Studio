@@ -68,7 +68,7 @@ Select a card and its details open on the right: a preview, the name (change it 
 
 ## Removing an item
 
-**Remove from library…** asks for confirmation. The item leaves My library, and copies already placed stay where they are. Its file is deleted too, unless a screen, a canvas or another item still uses it. Confirm with **Remove**.
+**Remove from library…** asks for confirmation. The item leaves My library, and copies already placed stay where they are. Its file is deleted too, unless a screen, a canvas or another item still uses it. Confirm with **Remove**. An image, video or SVG stays in the library while a screen uses its file. When only an unsaved draft, a backup an update kept or an earlier version of an imported canvas still names the file, the message has **Delete anyway**: the file goes, and that draft or backup no longer shows it.
 
 An image, video or SVG that a screen still uses can't be removed: a message says so and the item stays. Take it off the screen first, for example by clearing the background or the image widget.
 

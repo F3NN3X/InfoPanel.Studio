@@ -10,11 +10,13 @@ import {
   deleteAsset,
   formatBytes,
   listAssets,
+  deleteUnused,
   unusedAssets,
   uploadAsset,
   uploadBytes,
   SVG_LIMIT,
 } from "@/lib/assets";
+import { clearDraft, newDraftKey, writeDraft } from "@/lib/config-drafts";
 
 const ID = `${"a".repeat(64)}.png`;
 
@@ -109,6 +111,41 @@ describe("library requests", () => {
     vi.stubGlobal("localStorage", Object.defineProperty({ ...stored }, "getItem", { value: (key: string) => stored[key] ?? null }));
     respond(200, [{ id: ID }, { id: other }]);
     expect(await unusedAssets()).toEqual([{ id: other }]);
+  });
+
+  it("cleans up with one request, leaving out what unsaved work here names", async () => {
+    const drafted = `${"b".repeat(64)}.png`;
+    const stored: Record<string, string> = { "infopanel-dashboard:draft:v1:1": drafted };
+    vi.stubGlobal("localStorage", Object.defineProperty({ ...stored }, "getItem", { value: (key: string) => stored[key] ?? null }));
+    const fetch = respond(200, { deleted: [ID], used: [], failed: [] });
+    expect(await deleteUnused([ID, drafted])).toEqual({ deleted: [ID], used: [drafted], failed: [] });
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect([url, init.method, init.body]).toEqual(["/api/assets/clean-up", "POST", JSON.stringify({ ids: [ID] })]);
+    expect(init.headers).toMatchObject({ "X-Dashboard-Asset": "1" });
+    expect(await deleteUnused([drafted])).toEqual({ deleted: [], used: [drafted], failed: [] });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("asked for today's uses only, leaves other windows' drafts out but not this window's", async () => {
+    const own = `${"c".repeat(64)}.png`;
+    const stored: Record<string, string> = { "infopanel-dashboard:draft:v1:other": ID };
+    vi.stubGlobal("localStorage", Object.defineProperty({ ...stored, setItem: () => {} }, "getItem", { value: (key: string) => stored[key] ?? null }));
+    const key = newDraftKey();
+    writeDraft(key, null, { src: own } as never);
+    const fetch = respond(200, { deleted: [ID], used: [], failed: [] });
+    expect(await deleteUnused([ID, own], "current")).toEqual({ deleted: [ID], used: [own], failed: [] });
+    expect((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body).toBe(JSON.stringify({ ids: [ID], current: true }));
+    vi.unstubAllGlobals();
+    clearDraft(key);
+  });
+
+  it("says why a clean up deleted nothing", async () => {
+    respond(503);
+    await expect(deleteUnused([ID])).rejects.toThrow(/can't read everything/);
+    await expect(unusedAssets()).rejects.toThrow(/can't read everything/);
+    // a server from before the clean up route
+    respond(404);
+    await expect(deleteUnused([ID])).rejects.toThrow(/older version/);
   });
 
   it("deletes with the asset header", async () => {

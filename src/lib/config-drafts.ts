@@ -26,7 +26,11 @@ export function newDraftKey() {
   return prefix + crypto.getRandomValues(new Uint32Array(4)).join("-");
 }
 
+/** This window's unsaved copies by draft key, also when storage refused the draft: what they name is in use. */
+const unsaved = new Map<string, DashboardConfig>();
+
 export function writeDraft(key: string, base: string | null, config: DashboardConfig, rev: number | null = null, baseRev: number | null = null): boolean {
+  unsaved.set(key, config);
   try {
     localStorage.setItem(key, JSON.stringify({ base, config, time: Date.now(), rev, baseRev }));
     return true;
@@ -49,21 +53,22 @@ export function drafts(): Draft[] {
   return found.sort((a, b) => b.time - a.time);
 }
 
-/** The stored text of every draft in this browser, damaged ones included: what it names (an uploaded file) is in use. */
+/** The text of this window's unsaved copies alone. */
+export const ownDraftTexts = (): string => [...unsaved.values()].map((config) => JSON.stringify(config)).join("\n");
+
+/**
+ * The text of every unsaved copy this browser has: this window's, and every stored draft, damaged ones included. What it
+ * names (an uploaded file) is in use. Throws when the drafts can't be read: what they name is unknown then.
+ */
 export function draftTexts(): string {
-  try {
-    return Object.keys(localStorage)
-      .filter((key) => key.startsWith(prefix))
-      .map((key) => localStorage.getItem(key))
-      .join("\n");
-  } catch {
-    return "";
-  }
+  const stored = typeof localStorage === "undefined" ? [] : Object.keys(localStorage).filter((key) => key.startsWith(prefix));
+  return [ownDraftTexts(), ...stored.map((key) => localStorage.getItem(key))].join("\n");
 }
 
 // Only the editor that owns a key can unconditionally clear it. When
 // recovering another window's draft, leave subsequent edits untouched.
 export function clearDraft(key: string, snapshot?: Draft): boolean {
+  if (!snapshot) unsaved.delete(key);
   try {
     if (snapshot) {
       const current = JSON.parse(localStorage.getItem(key) ?? "null");

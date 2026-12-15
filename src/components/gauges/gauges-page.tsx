@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { addGaugeZone, type StudioBridge } from "@/components/library/library-actions";
 import { dropLibraryItem } from "@/components/library/library-drop";
+import { removedText } from "@/components/library/remove-item";
 import { useMyLibrary } from "@/components/library/use-my-library";
 import { RemoveItemDialog } from "@/components/library/remove-item-dialog";
 import { ContextMenu } from "@/components/ui/context-menu";
@@ -200,12 +201,7 @@ export default function GaugesPage({ bridge: studio, theme, initial, onOpened, o
     if (selectedKey === `library:${item.id}`) setSelectedKey(null);
     // The live config: it may hold a file the saved config doesn't yet.
     lib.remove(item, () => JSON.stringify(configRef.current)).then(
-      ({ deleted, kept }) =>
-        toast(
-          kept > 0
-            ? `Removed ${item.name}; ${kept} of its files could not be deleted`
-            : `Removed ${item.name}${deleted === 0 ? "" : deleted === 1 ? " and its file" : ` and its ${deleted} files`}`,
-        ),
+      (r) => toast(removedText(item.name, r)),
       (e: Error) => toast(`Not removed: ${e.message}`),
     );
   };

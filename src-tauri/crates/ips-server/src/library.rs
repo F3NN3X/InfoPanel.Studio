@@ -261,10 +261,11 @@ impl LibraryStore {
         }
     }
 
-    /// The raw item files, for the asset store's unused scan.
-    pub fn texts(&self) -> std::io::Result<Vec<String>> {
+    /// The raw item files, but for the item `without`, for the asset store's unused scan.
+    pub fn texts(&self, without: Option<&str>) -> std::io::Result<Vec<String>> {
         let names = crate::assets::all_names(&self.dir)?.into_iter();
-        crate::assets::texts(names.filter(|n| n.ends_with(".json")).map(|n| self.dir.join(n)))
+        let wanted = |n: &String| n.strip_suffix(".json").is_some_and(|id| Some(id) != without);
+        crate::assets::texts(names.filter(wanted).map(|n| self.dir.join(n)))
     }
 }
 
@@ -300,7 +301,7 @@ pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> 
         return Ok(match req.method {
             Method::GET => http::json(200, &Value::Array(app.library.list().iter().map(summary_of).collect())),
             Method::POST => match body(app, &mut req).await {
-                Ok(raw) => answer(201, app.library.create(&raw, now)?),
+                Ok(raw) => answer(201, app.config.between_saves(|| app.library.create(&raw, now))?),
                 Err(refusal) => *refusal,
             },
             _ => http::empty(405),
@@ -313,7 +314,9 @@ pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> 
     Ok(match req.method {
         Method::GET => app.library.get(&id).map_or_else(|| http::empty(404), |item| http::json(200, &item)),
         Method::PUT => match body(app, &mut req).await {
-            Ok(raw) => app.library.update(&id, &raw, now)?.map_or_else(|| http::empty(404), |made| answer(200, made)),
+            Ok(raw) => {
+                app.config.between_saves(|| app.library.update(&id, &raw, now))?.map_or_else(|| http::empty(404), |made| answer(200, made))
+            }
             Err(refusal) => *refusal,
         },
         Method::DELETE => {
@@ -410,7 +413,7 @@ mod tests {
         );
         assert!(store.remove(a["id"].as_str().unwrap()).unwrap());
         assert!(!store.remove(a["id"].as_str().unwrap()).unwrap());
-        assert_eq!(store.texts().unwrap().len(), 2);
+        assert_eq!(store.texts(None).unwrap().len(), 2);
     }
 
     #[test]

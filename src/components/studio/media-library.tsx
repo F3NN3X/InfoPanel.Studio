@@ -5,18 +5,20 @@ import {
   AssetError,
   assetIdOf,
   deleteAsset,
+  deleteUnused,
   formatBytes,
   listAssets,
   unusedAssets,
   type Asset,
   type AssetKind,
+  type CleanUp,
 } from "@/lib/assets";
 import { cn } from "@/lib/utils";
 import { ICON_BUTTON } from "./menu-styles";
 
 interface LibraryState {
   assets: Asset[];
-  /** Ids the saved config does not refer to. */
+  /** Ids nothing refers to, as `unusedAssets` found when the popover opened. */
   unused: Set<string>;
 }
 
@@ -31,20 +33,30 @@ const message = (err: unknown) => (err instanceof AssetError ? err.message : "So
 
 /**
  * The uploaded files of one kind in a popover: pick one, delete one, or
- * clean up every file the saved config no longer uses (after a confirm).
+ * clean up every file nothing uses any more (after a confirm).
  */
 export function MediaLibrary({ kind, value, onPick }: MediaLibraryProps) {
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<LibraryState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmCleanup, setConfirmCleanup] = useState(false);
+  const [cleaned, setCleaned] = useState<CleanUp | null>(null);
+  /** A delete is running: nothing can be picked, as it may be the file that goes. */
+  const [busy, setBusy] = useState(false);
   const current = assetIdOf(value);
 
   const load = async () => {
     try {
-      const [assets, unused] = await Promise.all([listAssets(), unusedAssets()]);
-      setState({ assets, unused: new Set(unused.map((a) => a.id).filter((id) => id !== current)) });
       setError(null);
+      const [assets, unused] = await Promise.all([
+        listAssets(),
+        // The files still show when it isn't known which are unused; none is offered to the clean up then.
+        unusedAssets().catch((err: unknown) => {
+          setError(message(err));
+          return [];
+        }),
+      ]);
+      setState({ assets, unused: new Set(unused.map((a) => a.id).filter((id) => id !== current)) });
     } catch (err) {
       setError(message(err));
     }
@@ -53,17 +65,26 @@ export function MediaLibrary({ kind, value, onPick }: MediaLibraryProps) {
   // Reload on every open: uploads elsewhere and config saves change it.
   useEffect(() => {
     if (open) void load();
-    else setConfirmCleanup(false);
+    else {
+      setConfirmCleanup(false);
+      setCleaned(null);
+    }
   }, [open]);
 
-  const remove = async (ids: string[]) => {
+  /** Runs `deletes`, then reads the list again; a failure stays on show over the fresh list. */
+  const change = async (deletes: () => Promise<void>) => {
+    let failed: string | null = null;
+    setBusy(true);
+    setCleaned(null);
     try {
-      for (const id of ids) await deleteAsset(id);
+      await deletes();
     } catch (err) {
-      setError(message(err));
+      failed = message(err);
     }
     setConfirmCleanup(false);
     await load();
+    if (failed) setError(failed);
+    setBusy(false);
   };
 
   const shown = state?.assets.filter((a) => a.kind === kind) ?? [];
@@ -84,6 +105,13 @@ export function MediaLibrary({ kind, value, onPick }: MediaLibraryProps) {
             {error}
           </div>
         )}
+        {cleaned && (
+          <div role="status" className="text-micro text-ui-4">
+            {`Deleted ${cleaned.deleted.length} file${cleaned.deleted.length === 1 ? "" : "s"}.`}
+            {cleaned.used.length > 0 && ` Kept ${cleaned.used.length} that ${cleaned.used.length === 1 ? "is" : "are"} in use now.`}
+            {cleaned.failed.length > 0 && ` ${cleaned.failed.length} could not be deleted; try again.`}
+          </div>
+        )}
         {state && shown.length === 0 && (
           <p className="py-4 text-center text-micro text-ui-4">
             Nothing uploaded yet. Use Upload… or drop a file on the field.
@@ -96,12 +124,13 @@ export function MediaLibrary({ kind, value, onPick }: MediaLibraryProps) {
                 key={a.id}
                 asset={a}
                 selected={a.id === current}
-                unused={state?.unused.has(a.id) ?? false}
+                disabled={busy}
+                badge={state?.unused.has(a.id) ? "unused" : cleaned?.used.includes(a.id) ? "in use" : undefined}
                 onPick={() => {
                   onPick(a.url);
                   setOpen(false);
                 }}
-                onDelete={() => void remove([a.id])}
+                onDelete={() => void change(() => deleteAsset(a.id))}
               />
             ))}
           </div>
@@ -109,9 +138,11 @@ export function MediaLibrary({ kind, value, onPick }: MediaLibraryProps) {
         <CleanupRow
           count={unusedIds.length}
           confirming={confirmCleanup}
+          disabled={busy}
           onAsk={() => setConfirmCleanup(true)}
           onCancel={() => setConfirmCleanup(false)}
-          onConfirm={() => void remove(unusedIds)}
+          // The list was read when the popover opened: each file is checked again now, and one in use by then stays.
+          onConfirm={() => void change(async () => setCleaned(await deleteUnused(unusedIds)))}
         />
       </PopoverParts.Content>
     </PopoverParts.Root>
@@ -122,12 +153,14 @@ export function MediaLibrary({ kind, value, onPick }: MediaLibraryProps) {
 function CleanupRow({
   count,
   confirming,
+  disabled,
   onAsk,
   onCancel,
   onConfirm,
 }: {
   count: number;
   confirming: boolean;
+  disabled: boolean;
   onAsk: () => void;
   onCancel: () => void;
   onConfirm: () => void;
@@ -136,16 +169,17 @@ function CleanupRow({
     return (
       <div className="space-y-1.5 border-t border-ui-default pt-2">
         <p className="text-micro text-ui-4">
-          Delete {count} file{count === 1 ? "" : "s"} the saved config doesn&apos;t use (images and videos)? Undo can&apos;t bring them back.
+          Delete {count} file{count === 1 ? "" : "s"} nothing uses (images and videos)? Undo can&apos;t bring them back.
         </p>
         <div className="flex justify-end gap-1.5">
-          <button type="button" onClick={onCancel} className="rounded-md border border-ui-default px-2 py-1 hover:bg-ui-hover">
+          <button type="button" disabled={disabled} onClick={onCancel} className="rounded-md border border-ui-default px-2 py-1 hover:bg-ui-hover disabled:pointer-events-none disabled:opacity-40">
             Cancel
           </button>
           <button
             type="button"
+            disabled={disabled}
             onClick={onConfirm}
-            className="rounded-md bg-ui-danger px-2 py-1 text-white hover:opacity-90"
+            className="rounded-md bg-ui-danger px-2 py-1 text-white hover:opacity-90 disabled:pointer-events-none disabled:opacity-40"
           >
             Delete {count}
           </button>
@@ -158,7 +192,7 @@ function CleanupRow({
       <span className="text-micro text-ui-4">{count} unused (images and videos)</span>
       <button
         type="button"
-        disabled={count === 0}
+        disabled={disabled || count === 0}
         onClick={onAsk}
         className="rounded-md border border-ui-default px-2 py-1 hover:bg-ui-hover disabled:pointer-events-none disabled:opacity-40"
       >
@@ -171,13 +205,15 @@ function CleanupRow({
 function AssetTile({
   asset,
   selected,
-  unused,
+  badge,
+  disabled,
   onPick,
   onDelete,
 }: {
   asset: Asset;
   selected: boolean;
-  unused: boolean;
+  badge?: string;
+  disabled: boolean;
   onPick: () => void;
   onDelete: () => void;
 }) {
@@ -189,7 +225,7 @@ function AssetTile({
         selected ? "border-ui-accent" : "border-ui-default"
       )}
     >
-      <button type="button" onClick={onPick} title={`Use this ${asset.kind}`} className="block aspect-video w-full">
+      <button type="button" disabled={disabled} onClick={onPick} title={`Use this ${asset.kind}`} className="block aspect-video w-full disabled:opacity-40">
         {asset.kind === "image" ? (
           <img src={asset.url} alt="" loading="lazy" className="h-full w-full object-cover" />
         ) : (
@@ -202,10 +238,11 @@ function AssetTile({
       </button>
       <div className="flex items-center justify-between gap-1 px-1 py-0.5 text-nano text-ui-4">
         <span className="tabular-nums">{formatBytes(asset.size)}</span>
-        {unused && <span className="rounded-full bg-ui-hover px-1 text-nano leading-tight">unused</span>}
+        {badge && <span className="rounded-full bg-ui-hover px-1 text-nano leading-tight">{badge}</span>}
       </div>
       <button
         type="button"
+        disabled={disabled}
         onClick={() => (confirming ? onDelete() : setConfirming(true))}
         onBlur={() => setConfirming(false)}
         title={confirming ? "Click again to delete" : "Delete from the server"}
