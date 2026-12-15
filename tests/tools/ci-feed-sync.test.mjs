@@ -117,3 +117,14 @@ describe("syncFeed", () => {
     expect(calls).toEqual([]);
   });
 });
+
+describe("the release workflow's feed job", () => {
+  const workflow = fs.readFileSync(path.join(import.meta.dirname, "../../.github/workflows/release.yml"), "utf8");
+  const step = workflow.slice(workflow.indexOf("- name: Keep the replaced feed"));
+
+  it("keeps the replaced feed even when the job is cancelled or times out, under a name per attempt", () => {
+    expect(step).toMatch(/if: \$\{\{ always\(\) && hashFiles\('known-good\/latest.json'\) != '' \}\}/);
+    expect(step).toContain("known-good-feed-${{ github.run_attempt }}");
+    expect(step).not.toContain("!cancelled()");
+  });
+});

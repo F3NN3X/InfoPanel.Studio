@@ -210,9 +210,11 @@ jobs:
         run: node tools/ci/feed-sync.mjs --version "$(node -p "require('./package.json').version")" --file release/latest.json --keep known-good/latest.json
 
       - name: Keep the replaced feed
-        if: ${{ !cancelled() && hashFiles('known-good/latest.json') != '' }}
+        # always(): a cancelled or timed-out job may already have deleted the asset, and this copy is what restores it
+        if: ${{ always() && hashFiles('known-good/latest.json') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: known-good-feed
+          # one name per attempt: a re-run of the job must not meet the artifact the first attempt made (409)
+          name: known-good-feed-${{ github.run_attempt }}
           path: known-good/latest.json
           retention-days: 90
