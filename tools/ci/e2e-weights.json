@@ -1,7 +1,7 @@
 {
  "version": 1,
  "$comment": "Weights for tools/ci/e2e-shards.mjs, in seconds of test time (cases summed, so overlapping across workers). `files`: per spec file. `cases`: per test, only for `splittable` files (independent read-only tests). `extras`: the non-spec commands of a shard job by kind. `os.linux` and `os.windows` override any of these with a CI-measured set (node tools/ci/e2e-shards.mjs weights <report.json>); until then both OSes use the shared numbers. A file, test or extra missing here gets defaultCaseSeconds per test (extras: `other`) and is still scheduled; an entry for a file that is gone is ignored.",
- "source": "audit e2e.json (C25): one local Windows run, 8 workers, 2026-12-14. Not CI, not per OS.",
+ "source": "audit e2e.json (C25): one local Windows run, 8 workers, 2026-12-14. Not CI, not per OS: Linux uses these Windows-measured weights until os.linux has its own.",
  "defaultCaseSeconds": 3,
  "extras": {
   "one-editor": 15,

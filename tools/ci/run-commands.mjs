@@ -65,7 +65,7 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(file
     console.error(`e2e partition cannot be computed, and the other parts would not match a fallback: failing this job\n${error.message}`);
     process.exit(1);
   }
-  if (partition) console.log(`e2e partition: ${partition.tests} test(s) in this part, modelled loads ${partition.shards.map((s) => s.load.toFixed(0)).join(" / ")}`);
+  if (partition) console.log(`e2e partition: ${partition.tests} test(s) in this part, modelled loads ${partition.shards.map((s) => s.load.toFixed(0)).join(" / ")}; ${partition.weightsNote}`);
   for (const command of shardCommands(commands, process.env.SHARD, partition)) {
     console.log(`\n== ${command.length > 160 ? `${command.slice(0, 159)}…` : command}`);
     // the partitioned e2e command also writes a JSON report, to compare what ran with what was planned (a list line Playwright cannot match is silent)

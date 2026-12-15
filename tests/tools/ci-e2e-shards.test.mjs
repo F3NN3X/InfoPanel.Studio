@@ -228,3 +228,16 @@ describe("the --test-list format, against the installed Playwright", () => {
     }
   }, 60_000);
 });
+
+describe("small guarantees of the partition", () => {
+  it("orders by code unit, not by the locale's collation", () => {
+    const cases = [test("a.spec.ts", "t"), test("B.spec.ts", "t")];
+    const { shards } = partition({ cases, weights: weights({ files: { "tests/e2e/a.spec.ts": 5, "tests/e2e/B.spec.ts": 5 } }), n: 1 });
+    expect(shards[0].items.map((item) => item.file)).toEqual(["tests/e2e/B.spec.ts", "tests/e2e/a.spec.ts"]);
+  });
+  it("says whose numbers it uses: the shared ones (measured on Windows) until an OS has its own", () => {
+    const shared = { files: { f: 1 }, source: "a local Windows run", os: { linux: {}, windows: { files: { f: 2 } } } };
+    expect(resolveWeights(shared, "linux")).toMatchObject({ osSpecific: false, source: "a local Windows run" });
+    expect(resolveWeights(shared, "windows").osSpecific).toBe(true);
+  });
+});

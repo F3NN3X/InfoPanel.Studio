@@ -14,6 +14,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** Code-unit order, the same on every runner image (localeCompare depends on the ICU data). */
+const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const WEIGHTS_FILE = "tools/ci/e2e-weights.json";
 const DELIMITER = "›";
@@ -43,6 +45,9 @@ export function resolveWeights(weights, os) {
     splittable: over.splittable ?? weights.splittable ?? [],
     files: { ...weights.files, ...over.files },
     cases: { ...weights.cases, ...over.cases },
+    // false: this OS has no weights of its own yet and uses the shared ones (a local Windows run, see `source`)
+    osSpecific: Object.keys(over).length > 0,
+    source: weights.source ?? null,
   };
 }
 
@@ -59,7 +64,7 @@ export function partition({ cases, extras = [], weights, n }) {
   const byFile = new Map();
   for (const test of cases) byFile.set(test.file, [...(byFile.get(test.file) ?? []), test]);
   const items = [];
-  for (const [file, tests] of [...byFile].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [file, tests] of [...byFile].sort(([a], [b]) => compare(a, b))) {
     const known = weights.files[file];
     const fileWeight = known ?? weights.defaultCaseSeconds * tests.length;
     if (weights.splittable.includes(file)) {
@@ -77,7 +82,7 @@ export function partition({ cases, extras = [], weights, n }) {
     shards[lightest].items.push(item);
     shards[lightest].load += item.weight;
   };
-  const heaviest = (a, b) => b.weight - a.weight || a.id.localeCompare(b.id);
+  const heaviest = (a, b) => b.weight - a.weight || compare(a.id, b.id);
   for (const item of items.sort(heaviest)) place(item);
   // the extras after the specs, each on the then lightest shard
   for (const item of extras.map((extra) => ({ id: `extra:${extra.id}`, extra: extra.id, weight: weights.extras[extra.kind] ?? weights.extras.other ?? 60 })).sort(heaviest)) place(item);
@@ -113,7 +118,8 @@ export const osName = (platform = process.platform) => (platform === "win32" ? "
 export function planShard({ shard, extraCommands, platform = process.platform, discover = discoverCases, weights = () => loadWeights(osName(platform)), out, listCount = listedCount }) {
   const [index, count] = shard.split("/").map(Number);
   const cases = discover();
-  const { shards, stale } = partition({ cases, extras: extraCommands.map((command) => ({ id: command, kind: extraKind(command) })), weights: weights(), n: count });
+  const used = weights();
+  const { shards, stale } = partition({ cases, extras: extraCommands.map((command) => ({ id: command, kind: extraKind(command) })), weights: used, n: count });
   const mine = shards[index - 1];
   const extraShard = (command) => shards.findIndex((s) => s.items.some((item) => item.extra === command)) + 1;
   let testList = null;
@@ -128,7 +134,7 @@ export function planShard({ shard, extraCommands, platform = process.platform, d
     const listed = listCount(testList);
     if (listed !== tests) throw new Error(`Playwright lists ${listed} test(s) for this part, the partition planned ${tests}: the list file and Playwright's matching disagree`);
   }
-  return { testList, extraShard, shards, stale, tests };
+  return { testList, extraShard, shards, stale, tests, weightsNote: used.osSpecific ? "weights of this OS" : `shared weights (${used.source ?? "unknown source"}); this OS has none of its own yet` };
 }
 
 /** How many tests Playwright lists for a `--test-list` file (list only, nothing runs). */
