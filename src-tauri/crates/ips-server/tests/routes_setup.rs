@@ -89,7 +89,10 @@ fn dechunk(mut raw: &[u8]) -> Vec<u8> {
 
 async fn send(port: u16, method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> Reply {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-    let mut request = format!("{method} {path} HTTP/1.1\r\nConnection: close\r\nHost: 127.0.0.1:{port}\r\n");
+    let mut request = format!("{method} {path} HTTP/1.1\r\nConnection: close\r\n");
+    if !headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("host")) {
+        request.push_str(&format!("Host: 127.0.0.1:{port}\r\n"));
+    }
     for (k, v) in headers {
         request.push_str(&format!("{k}: {v}\r\n"));
     }
@@ -218,6 +221,31 @@ async fn the_writes_need_the_control_headers_and_a_well_formed_body() {
     assert_eq!(get(s.port, "/api/control/setup").await.status, 400);
     assert_eq!(send(s.port, "DELETE", "/api/control/setup", &WRITE, "").await.status, 405);
     // Nothing was requested by any of that.
+    assert!(get(s.port, "/api/control").await.json().get("setup").is_none());
+    s.stop().await;
+}
+
+// The setup routes sit behind the same request guard as every control write: a rebound host, another origin and a cross-site
+// fetch are refused, for the write and for reading a request's state. (A peer that is not this computer cannot be made over
+// a loopback socket: that refusal is the route's `is_loopback` check, read in control_store.rs `handle_setup`.)
+#[tokio::test]
+async fn the_setup_routes_refuse_a_rebound_host_another_origin_and_a_cross_site_write() {
+    let s = start().await;
+    let body = json!({ "action": "request", "kind": "browser" }).to_string();
+    let with = |extra: (&'static str, &'static str)| [WRITE[0], WRITE[1], extra];
+    for (what, extra, status) in [
+        ("a rebound host", ("Host", "evil.example"), 421),
+        ("another origin", ("Origin", "http://evil.example"), 403),
+        ("a cross-site fetch", ("Sec-Fetch-Site", "cross-site"), 403),
+    ] {
+        let headers = with(extra);
+        assert_eq!(send(s.port, "POST", "/api/control/setup", &headers, &body).await.status, status, "write: {what}");
+        // A read from another origin is answered but never readable there (no CORS headers); a rebound host is refused.
+        if extra.0 == "Host" {
+            assert_eq!(send(s.port, "GET", "/api/control/setup?id=abc", &[extra], "").await.status, status, "read: {what}");
+        }
+    }
+    // None of them filed a request.
     assert!(get(s.port, "/api/control").await.json().get("setup").is_none());
     s.stop().await;
 }
