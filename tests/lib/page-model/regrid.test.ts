@@ -6,7 +6,7 @@ import { importAsProfile } from "@/components/studio/import-actions";
 import { encodeItem, newStored, type StoredCanvas, type StoredItem } from "@/lib/infopanel/import/stored";
 import { newWidgetItem } from "@/lib/infopanel/native/widget-item";
 import { defaultItem, type DisplayItem } from "@/lib/infopanel/schema";
-import { defaultConfig, ITEM_ID, type MonitorProfile, type Placement } from "@/lib/layout";
+import { CANVAS_ID, defaultConfig, ITEM_ID, type MonitorProfile, type Placement } from "@/lib/layout";
 import { canvasGrid } from "@/lib/page-model/canvas-adapter";
 import { cellRect } from "@/lib/page-model/model";
 import { nameList, refusal, regrid } from "@/lib/page-model/regrid";
@@ -60,6 +60,13 @@ describe("regrid on a screen", () => {
     expect(regrid(screen, 4, 3, nameOf)).toEqual({ profile: screen });
     const r = regrid(screen, 40, 3, nameOf);
     expect("profile" in r && r.profile.cols).toBe(24);
+  });
+
+  it("refuses to change the grid while a page's imported canvas isn't loaded, saying why", () => {
+    const whole: Placement = { id: "c", module: CANVAS_ID, colStart: 1, rowStart: 1, colSpan: 4, rowSpan: 3, visible: true };
+    const notLoaded: MonitorProfile = { ...screen, pages: [{ id: "imp", name: "Imported", placements: [whole] }] };
+    expect(regrid(notLoaded, 3, 3, nameOf)).toEqual({ refused: "Imported isn't loaded yet, so the grid can't change. Try again in a moment." });
+    expect(regrid(notLoaded, 4, 3, nameOf)).toEqual({ profile: notLoaded });
   });
 
   it("lists names as a sentence", () => {
