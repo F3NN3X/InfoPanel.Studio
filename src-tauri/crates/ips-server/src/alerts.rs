@@ -732,6 +732,42 @@ mod tests {
         alerts.stop().unwrap();
     }
 
+    #[test]
+    fn a_snapshot_that_lacks_a_key_does_not_prune_it() {
+        // Characterization (F-022): `feed` merges; only a `removed` list deletes. A reconnect's full set cannot be told from a delta
+        // without a transport signal, so a key that left during an outage stays cached. Pruning needs that signal: a product decision.
+        let dir = tempfile::tempdir().unwrap();
+        let config = json!({
+            "activeProfile": "auto",
+            "profiles": [{ "id": "desk", "pages": [{ "id": "main", "name": "main", "placements": [] }] }],
+            "alerts": { "enabled": true, "rules": [{
+                "id": "r1", "name": "GPU temp", "enabled": true, "severity": "critical",
+                "source": { "kind": "sensor", "key": "gpu.temp", "op": ">", "value": 80, "forSeconds": 0 },
+                "cooldownSeconds": 0, "outputs": {},
+            }] },
+        });
+        let read = {
+            let config = config.clone();
+            move || Some(config.clone())
+        };
+        let control = Control::new(dir.path().join("control.json"), 1_000_000, read.clone());
+        let alerts = Alerts::new(Options {
+            file: dir.path().join("alerts.json"),
+            control: Arc::clone(&control),
+            read_config: Box::new(read),
+            now: Box::new(|| 1_000_000.0),
+            zone: LocalZone::System,
+            connect: Arc::new(|_, _| StreamHandle::none()),
+            save_after: Duration::ZERO,
+        });
+        alerts.feed(&json!({ "sensors": { "gpu.temp": { "value": 90 } } }));
+        alerts.feed(&json!({ "sensors": { "cpu.temp": { "value": 40 } } }));
+        assert!(alerts.inner.lock().unwrap().readings.contains_key("gpu.temp"));
+        alerts.feed(&json!({ "sensors": {}, "removed": ["gpu.temp"] }));
+        assert!(!alerts.inner.lock().unwrap().readings.contains_key("gpu.temp"));
+        alerts.stop().unwrap();
+    }
+
     fn rules_config() -> Value {
         let rule = |id: &str, key: &str| {
             json!({
