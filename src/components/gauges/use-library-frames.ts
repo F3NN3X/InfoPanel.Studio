@@ -37,6 +37,8 @@ export function useLibraryFrames(open: FramesOpen, editorId: number): LibraryFra
   const [note, setNote] = useState<string | null>(null);
   const latest = useRef(fc);
   latest.current = fc;
+  // What the last save sent. Saves run one at a time, so it is what `saved` is told of.
+  const sent = useRef(fc.saved);
   useEffect(() => keepCopy(editorId, fc), [editorId, fc]);
 
   const change = (state: (s: FramesCopy["state"]) => FramesCopy["state"], key?: string) => setFc((c) => editFrames(c, state(c.state), key));
@@ -118,12 +120,17 @@ export function useLibraryFrames(open: FramesOpen, editorId: number): LibraryFra
     },
     commit: (next, key) => change((s) => withVectorSpec(s, next), key),
     rename: (name) => setFc((c) => renameFrames(c, name)),
-    saved: (origin) => setFc((c) => markFramesSaved(c, origin)),
+    saved: (origin) => {
+      const written = sent.current;
+      setFc((c) => markFramesSaved(c, origin, written));
+    },
     drafted: () => {},
   };
 
-  const save = (o?: WriteOptions) =>
-    saveGauge({ name: fc.name, gauge: state.vector, frames: state.frames, animationSpeed: state.animationSpeed, itemId: fc.origin.itemId, ...o });
+  const save = (o?: WriteOptions) => {
+    sent.current = { name: o && "name" in o ? o.name : fc.name, state };
+    return saveGauge({ name: fc.name, gauge: state.vector, frames: state.frames, animationSpeed: state.animationSpeed, itemId: fc.origin.itemId, ...o });
+  };
 
   return { edit, tools, save };
 }

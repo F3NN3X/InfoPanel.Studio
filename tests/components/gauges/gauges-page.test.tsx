@@ -314,6 +314,68 @@ describe("Gauges page", () => {
     });
   });
 
+  describe("an image sequence edited while it is being saved", () => {
+    const setRate = (fps: number) => fireEvent.change(screen.getByRole("slider", { name: "Frames per second" }), { target: { value: String(fps) } });
+    const back = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole("button", { name: "Back to Gauges" }));
+    /** Opens the sequence, sets 10 fps and starts a save that lands when `land` is called. */
+    const saving = async () => {
+      saved.data.vector = undefined;
+      saved.data.frames = [{ id: `${"a".repeat(64)}.png`, name: "1.png" }];
+      let land = () => {};
+      library.updateLibraryItem.mockImplementationOnce((id, patch) => new Promise((done) => (land = () => done({ id, kind: "gauge", name: patch.name ?? "x", files: [], copies: [] }))));
+      const user = userEvent.setup({ delay: null });
+      render(<ToastProvider>{pageOf(bridge, { kind: "library", itemId: "g1" })}</ToastProvider>);
+      await screen.findByRole("textbox", { name: "Gauge name" });
+      setRate(10);
+      await user.click(screen.getByRole("button", { name: "Save to library" }));
+      await waitFor(() => expect(library.updateLibraryItem).toHaveBeenCalledTimes(1));
+      const landed = async () => {
+        await act(async () => land());
+        await screen.findByText(/^Saved Saved ring/);
+      };
+      return { user, landed };
+    };
+
+    it("is still unsaved, asks before closing, and saves the edit", async () => {
+      const { user, landed } = await saving();
+      setRate(25);
+      await landed();
+      await back(user);
+      await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Save to library" }));
+      await waitFor(() => expect(screen.queryByRole("textbox", { name: "Gauge name" })).toBeNull());
+      const rates = library.updateLibraryItem.mock.calls.map((c: unknown[]) => (c[1] as { data: { animationSpeed: number } }).data.animationSpeed);
+      expect(rates).toEqual([10, 25]);
+    });
+
+    it("keeps a rename made meanwhile unsaved", async () => {
+      const { user, landed } = await saving();
+      await user.type(screen.getByRole("textbox", { name: "Gauge name" }), "!");
+      await landed();
+      await back(user);
+      expect(await screen.findByRole("dialog")).toBeTruthy();
+    });
+
+    it("is all saved after Save as new, under the new name", async () => {
+      const { user, landed } = await saving();
+      await landed();
+      setRate(25);
+      await user.click(screen.getByRole("button", { name: "More gauge actions" }));
+      await user.click(await screen.findByRole("menuitem", { name: /^Save as new/ }));
+      expect(await screen.findByText(/^Saved Saved ring copy/)).toBeTruthy();
+      await back(user);
+      await waitFor(() => expect(screen.queryByRole("textbox", { name: "Gauge name" })).toBeNull());
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("closes without asking when nothing changed meanwhile", async () => {
+      const { user, landed } = await saving();
+      await landed();
+      await back(user);
+      await waitFor(() => expect(screen.queryByRole("textbox", { name: "Gauge name" })).toBeNull());
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+
   describe("Edit gauge… over a working copy", () => {
     it("saves the draft, then opens the requested gauge without asking", async () => {
       const user = userEvent.setup({ delay: null });
