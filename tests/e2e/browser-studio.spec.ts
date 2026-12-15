@@ -1006,3 +1006,83 @@ test("a setting changed back while the studio was cut off, before a restart, is 
   expect((await savedGeneral(scratch))?.clock).toBe("24");
   await expect(page.getByRole("button", { name: "Export draft" })).toBeVisible();
 });
+
+test("a Settings change that arrives right after a re-read, before it is drawn, goes onto the copy just read", async ({ page, context, scratch }) => {
+  // React draws a state change from a task it posts to a message port. Once armed, the page hears the Settings change the
+  // moment such a task is posted: after the re-read has been taken, before anything is drawn from it.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __directEvents?: boolean; armed?: unknown; heard?: number };
+    w.__directEvents = true;
+    const channels: BroadcastChannel[] = [];
+    const Channel = window.BroadcastChannel;
+    window.BroadcastChannel = class extends Channel {
+      constructor(name: string) {
+        super(name);
+        channels.push(this);
+      }
+    };
+    const post = MessagePort.prototype.postMessage;
+    MessagePort.prototype.postMessage = function (this: MessagePort, ...args: unknown[]) {
+      post.apply(this, args as [unknown]);
+      if (!w.armed) return;
+      const data = w.armed;
+      w.armed = undefined;
+      queueMicrotask(() => {
+        const heard = channels.filter((c) => c.name === "infopanel-studio" && c.onmessage);
+        for (const c of heard) c.onmessage!(new MessageEvent("message", { data }));
+        w.heard = heard.length;
+      });
+    };
+  });
+  // Only the channel brings the change: the stream would bring it again.
+  await page.route("**/events/config", (route) => route.abort());
+  await openStudio(page, scratch);
+  await waitForServerCopy(page);
+  await expect(page.getByLabel("Unsaved changes")).toHaveCount(0);
+  await saveElsewhere(scratch);
+  let posts = 0;
+  let read = false;
+  await page.route("**/api/config", async (route) => {
+    if (route.request().method() === "POST") posts++;
+    if (route.request().method() !== "GET" || read) return route.fallback();
+    read = true;
+    const response = await route.fetch();
+    // Made after the read was answered, so the read does not hold it.
+    const res = await fetch(`${scratch.base}/api/config/settings`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "X-Dashboard-Config": "1" },
+      body: JSON.stringify({ general: { clock: "12" } }),
+    });
+    const { settingsRev, from, to } = (await res.json()) as { settingsRev: number; from: string; to: string };
+    // Armed as the page reads the answer's body, the last wait before the copy is taken.
+    await page.evaluate((change) => {
+      const json = Response.prototype.json;
+      Response.prototype.json = async function (this: Response) {
+        const body = (await json.call(this)) as unknown;
+        if (this.url.endsWith("/api/config")) {
+          Response.prototype.json = json;
+          (window as unknown as { armed?: unknown }).armed = change;
+        }
+        return body;
+      };
+    }, { type: "settings", patch: { general: { clock: "12" } }, rev: settingsRev, from, to });
+    return route.fulfill({ response });
+  });
+  await tellStudio(context, scratch, { type: "replaced" });
+  await page.waitForFunction(() => (window as unknown as { heard?: number }).heard);
+  // Well past the save delay: a copy taken for an edit would have been posted.
+  await page.waitForTimeout(1500);
+  expect(posts).toBe(0);
+  // The page itself holds the copy just read, not only the disk.
+  const views = page.getByRole("navigation", { name: "Studio views" });
+  await views.getByRole("button", { name: "Screens" }).click();
+  await expect(page.getByText("Other writer").first()).toBeVisible();
+  await views.getByRole("button", { name: /^Edit / }).click();
+  expect(await savedText(scratch)).toContain("Other writer");
+  expect((await savedGeneral(scratch))?.clock).toBe("12");
+  // And the next edit goes on top of both.
+  await renameWidget(page, "Edit on the copy just read");
+  await expect.poll(() => savedText(scratch), { timeout: 8000 }).toContain("Edit on the copy just read");
+  expect(await savedText(scratch)).toContain("Other writer");
+  expect((await savedGeneral(scratch))?.clock).toBe("12");
+});
