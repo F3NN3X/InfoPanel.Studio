@@ -26,7 +26,7 @@ The tree has three groups, and each folds shut (the Library remembers which). A 
 
 ## Clean up
 
-**Clean up · N** counts what could go: items no screen uses, large files and duplicates. It opens a list with **Not used**, **Large files** and **Duplicates**, each opening its collection, **Older versions** with **Update all** (items saved by an older version; each is rewritten in today's format after a copy of it as it was is kept), and **Remove these files…**, which removes every unused image, video and SVG after you confirm. All of these are in Ctrl K too.
+**Clean up · N** counts what could go: items no screen uses, large files and duplicates. It opens a list with **Not used**, **Large files** and **Duplicates**, each opening its collection, **Older versions** with **Update all** (items saved by an older version; each is rewritten in today's format after a copy of it as it was is kept), and **Remove these files…**, which removes every unused image, video and SVG after you confirm. A file that only a version update's backup or an unsaved draft in this browser uses stays. All of these are in Ctrl K too.
 
 ## Every upload is in My library
 

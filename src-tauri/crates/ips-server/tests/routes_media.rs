@@ -515,3 +515,42 @@ async fn serves_the_installed_infopanel_profiles_read_only() {
     assert_eq!(get(s.port, "/api/infopanel/installed").await.json(), json!([]));
     s.stop().await;
 }
+
+/// A clean up deletes what `?unused=1` lists, so an image only a migration backup shows is not on it, and nothing is
+/// while a file that could name one cannot be read.
+#[tokio::test]
+async fn an_asset_only_a_migration_backup_names_is_not_unused() {
+    let s = start().await;
+    let saved =
+        upload(s.port, &[("Content-Type", "image/svg+xml"), ("X-Dashboard-Asset", "1")], br#"<svg xmlns="http://www.w3.org/2000/svg"/>"#)
+            .await;
+    let id = saved.json()["id"].as_str().unwrap().to_string();
+    let unused = async || get(s.port, "/api/assets?unused=1").await.json().as_array().unwrap().len();
+    let (live, backup) = (s.data().join("config.json"), s.data().join("config.backup-before-v21.json"));
+    let naming = format!("{{\"bg\":\"/api/assets/{id}\"}}");
+    std::fs::write(&live, &naming).unwrap();
+    assert_eq!(unused().await, 0, "the saved config names it");
+    std::fs::write(&live, "{}").unwrap();
+    std::fs::write(&backup, &naming).unwrap();
+    assert_eq!(unused().await, 0, "only the backup names it");
+    std::fs::write(&live, &naming).unwrap();
+    assert_eq!(unused().await, 0, "the backup was restored");
+    std::fs::write(&live, "{}").unwrap();
+    std::fs::remove_file(&backup).unwrap();
+    assert_eq!(unused().await, 1, "nothing names it");
+    // Each kind of file that can name an asset, in a state that cannot be read.
+    let folder = s.data().join("library");
+    std::fs::create_dir_all(&folder).unwrap();
+    for unreadable in [backup, folder.join("x.json")] {
+        std::fs::create_dir(&unreadable).unwrap();
+        assert_eq!(unused().await, 0, "{} cannot be read", unreadable.display());
+        std::fs::remove_dir(&unreadable).unwrap();
+    }
+    // A folder that cannot be listed (here a file in its place) is not an empty one.
+    std::fs::remove_dir(&folder).unwrap();
+    std::fs::write(&folder, "").unwrap();
+    assert_eq!(unused().await, 0, "the library folder cannot be read");
+    std::fs::remove_file(&folder).unwrap();
+    assert_eq!(unused().await, 1);
+    s.stop().await;
+}

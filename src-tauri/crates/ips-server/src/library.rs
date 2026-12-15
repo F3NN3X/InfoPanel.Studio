@@ -262,12 +262,9 @@ impl LibraryStore {
     }
 
     /// The raw item files, for the asset store's unused scan.
-    pub fn texts(&self) -> Vec<String> {
-        crate::assets::names(&self.dir)
-            .into_iter()
-            .filter(|n| n.ends_with(".json"))
-            .map(|n| crate::store::read_text(&self.dir.join(n)).unwrap_or_default())
-            .collect()
+    pub fn texts(&self) -> std::io::Result<Vec<String>> {
+        let names = crate::assets::all_names(&self.dir)?.into_iter();
+        crate::assets::texts(names.filter(|n| n.ends_with(".json")).map(|n| self.dir.join(n)))
     }
 }
 
@@ -413,7 +410,7 @@ mod tests {
         );
         assert!(store.remove(a["id"].as_str().unwrap()).unwrap());
         assert!(!store.remove(a["id"].as_str().unwrap()).unwrap());
-        assert_eq!(store.texts().len(), 2);
+        assert_eq!(store.texts().unwrap().len(), 2);
     }
 
     #[test]

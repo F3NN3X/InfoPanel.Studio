@@ -103,6 +103,14 @@ describe("library requests", () => {
     expect(fetch.mock.calls.map((c) => c[0])).toEqual(["/api/assets", "/api/assets?unused=1"]);
   });
 
+  it("an asset an unsaved draft in this browser names is not unused, even when the draft is damaged", async () => {
+    const other = `${"b".repeat(64)}.png`;
+    const stored: Record<string, string> = { "infopanel-dashboard:draft:v1:1": `{"config": "/api/assets/${ID}` };
+    vi.stubGlobal("localStorage", Object.defineProperty({ ...stored }, "getItem", { value: (key: string) => stored[key] ?? null }));
+    respond(200, [{ id: ID }, { id: other }]);
+    expect(await unusedAssets()).toEqual([{ id: other }]);
+  });
+
   it("deletes with the asset header", async () => {
     const fetch = respond(204);
     await deleteAsset(ID);

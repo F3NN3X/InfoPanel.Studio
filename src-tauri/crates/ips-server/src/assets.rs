@@ -116,6 +116,35 @@ impl Assets {
     }
 }
 
+/// The text of each of `files`, for the unused scan. One deleted meanwhile names nothing; any other that cannot be read
+/// fails the scan, since what it names is unknown.
+pub fn texts(files: impl Iterator<Item = PathBuf>) -> std::io::Result<Vec<String>> {
+    files
+        .filter_map(|file| match crate::store::read_text(&file) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            read => Some(read),
+        })
+        .collect()
+}
+
+/// The entries of `dir` as `names` gives them, for the unused scan: none when it is missing, an error when it cannot be
+/// read to its end.
+pub fn all_names(dir: &Path) -> std::io::Result<Vec<String>> {
+    match std::fs::read_dir(dir) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        entries => entries?.map(|entry| Ok(entry?.file_name().to_string_lossy().into_owned())).collect(),
+    }
+}
+
+/// Everything that can name an asset: the saved config, the backups its migrations kept, My library and the canvases.
+fn referencing_texts(app: &App) -> std::io::Result<Vec<String>> {
+    let mut found = texts(std::iter::once(app.cfg.config_file()))?;
+    found.extend(texts(crate::canvases::backups(&app.cfg.data_dir)?.into_iter())?);
+    found.extend(app.library.texts()?);
+    found.extend(app.canvases.texts()?);
+    Ok(found)
+}
+
 /// The entries of `dir` by name, in the order a directory listing gives on NTFS; empty when it is missing.
 pub fn names(dir: &Path) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -151,10 +180,14 @@ fn list(assets: &Assets) -> std::io::Result<Vec<Value>> {
 fn handle_list(app: &App, req: &Req) -> std::io::Result<Response<Body>> {
     let mut assets = list(&app.assets)?;
     if req.query("unused").as_deref() == Some("1") {
-        let config = &app.cfg.config_file();
-        let mut texts = vec![if config.exists() { crate::store::read_text(config)? } else { String::new() }];
-        texts.extend(app.library.texts());
-        texts.extend(app.canvases.texts());
+        // The list is what a clean up deletes: nothing is unused while something that could name it cannot be read.
+        let texts = match referencing_texts(app) {
+            Ok(texts) => texts,
+            Err(e) => {
+                log::warn!(target: "server", "no asset listed as unused: cannot read everything that may use one: {e}");
+                return Ok(http::json(200, &serde_json::json!([])));
+            }
+        };
         let used = referenced_hashes(&texts.join("\n"));
         assets.retain(|a| !used.iter().any(|h| h == hash_of(a["id"].as_str().unwrap_or(""))));
     }

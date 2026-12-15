@@ -4,6 +4,7 @@
  * every view of the dashboard — the kiosk's WebView2 included — loads
  * them from the server rather than from browser storage.
  */
+import { draftTexts } from "@/lib/config-drafts";
 
 export const ASSETS_URL = "/api/assets";
 
@@ -249,10 +250,14 @@ export async function listAssets(): Promise<Asset[]> {
   return (await res.json()) as Asset[];
 }
 
-/** The assets the saved config does not refer to. */
+/**
+ * The assets nothing refers to: not the saved config, a migration backup, My library or a canvas (the server's scan),
+ * nor an unsaved draft in this browser, which the server can't see.
+ */
 export async function unusedAssets(): Promise<Asset[]> {
   const res = await request(`${ASSETS_URL}?unused=1`, { cache: "no-store" });
-  return (await res.json()) as Asset[];
+  const held = draftTexts();
+  return ((await res.json()) as Asset[]).filter((a) => !held.includes(a.id.slice(0, 64)));
 }
 
 export async function deleteAsset(id: string): Promise<void> {

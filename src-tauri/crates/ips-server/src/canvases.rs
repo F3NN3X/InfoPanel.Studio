@@ -179,33 +179,37 @@ impl CanvasStore {
     fn retained_ids(&self, live: &str) -> Option<std::collections::HashSet<String>> {
         let mut ids: std::collections::HashSet<_> = referenced_canvas_ids(live)?.into_iter().collect();
         let mut found = Vec::new();
-        for entry in std::fs::read_dir(self.dir.parent()?).ok()? {
-            let entry = entry.ok()?;
-            let name = entry.file_name();
-            // A name that is not Unicode is never a backup's.
-            let Some(version) = name.to_str().and_then(|n| n.strip_prefix("config.backup-before-v")).and_then(|v| v.strip_suffix(".json"))
-            else {
-                continue;
-            };
-            if !version.is_empty() && version.bytes().all(|b| b.is_ascii_digit()) {
-                let text = crate::store::read_text(&entry.path()).ok()?;
-                // Every `canvasRef` anywhere in a backup that parses counts, whatever its shape (a damaged or half-migrated
-                // one included: a deleted canvas cannot come back); one that does not parse defers.
-                walk(&json::parse(&text)?, &mut found);
-            }
+        for backup in backups(self.dir.parent()?).ok()? {
+            let text = crate::store::read_text(&backup).ok()?;
+            // Every `canvasRef` anywhere in a backup that parses counts, whatever its shape (a damaged or half-migrated
+            // one included: a deleted canvas cannot come back); one that does not parse defers.
+            walk(&json::parse(&text)?, &mut found);
         }
         ids.extend(found);
         Some(ids)
     }
 
     /// The raw canvas files, for the asset store's unused scan.
-    pub fn texts(&self) -> Vec<String> {
-        crate::assets::names(&self.dir)
-            .into_iter()
-            .filter(|n| n.strip_suffix(".json").is_some_and(is_canvas_id))
-            .map(|n| crate::store::read_text(&self.dir.join(n)).unwrap_or_default())
-            .collect()
+    pub fn texts(&self) -> std::io::Result<Vec<String>> {
+        let names = crate::assets::all_names(&self.dir)?.into_iter();
+        crate::assets::texts(names.filter(|n| n.strip_suffix(".json").is_some_and(is_canvas_id)).map(|n| self.dir.join(n)))
     }
+}
+
+/// The config files migrations kept in `data_dir` (`config.backup-before-v<N>.json`). An error when the folder cannot be
+/// read to its end: a backup may be missing from the list then.
+pub fn backups(data_dir: &std::path::Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(data_dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        // A name that is not Unicode is never a backup's.
+        let version = name.to_str().and_then(|n| n.strip_prefix("config.backup-before-v")).and_then(|v| v.strip_suffix(".json"));
+        if version.is_some_and(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit())) {
+            found.push(entry.path());
+        }
+    }
+    Ok(found)
 }
 
 /// The sweep's schedule: at start and after config saves, at most every `SWEEP_EVERY_MS`, off the request that
@@ -314,7 +318,7 @@ mod tests {
         assert!(is_canvas_id(&id));
         assert_eq!(store.get(&id).as_deref(), Some(text.as_str()));
         assert_eq!(store.put(&text).unwrap().unwrap(), id);
-        assert_eq!(store.texts(), vec![text]);
+        assert_eq!(store.texts().unwrap(), vec![text]);
         assert_eq!(store.put("{}").unwrap(), Err("expected a canvas (format \"infopanel-canvas\")"));
         assert_eq!(store.put("[]").unwrap(), Err("expected a canvas (format \"infopanel-canvas\")"));
         assert_eq!(store.put("{broken").unwrap(), Err("expected JSON"));
