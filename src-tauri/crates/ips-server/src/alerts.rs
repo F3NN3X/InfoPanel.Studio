@@ -869,6 +869,7 @@ mod tests {
         assert_eq!(tmp_files(dir.path()), Vec::<String>::new(), "a failed write left its tmp file");
     }
 
+    #[cfg(windows)]
     fn tmp_files(dir: &std::path::Path) -> Vec<String> {
         std::fs::read_dir(dir)
             .unwrap()
