@@ -545,8 +545,12 @@ fn condition_pass<'a>(conds: &[&'a Value], rs: &RuleState, readings: &'a Reading
         };
         let Some(holds_now) = holds_now else {
             pass.unknown = true;
-            // no reading is no evidence of holding: a reading that returns starts its hold again (an open alert stays: `on` is kept)
-            st.since = None;
+            // a key that is gone (removed, or never there) is no evidence of holding: a reading that returns starts its hold
+            // again. A reading that is there but cannot be read (text, null, NaN) only suspends it: it never counts toward the hold
+            // and a single glitch does not restart a long one. An open alert stays either way (`on` is kept).
+            if reading.is_none() {
+                st.since = None;
+            }
             continue;
         };
         st.on = if st.on { !clears(cond, reading, holds_now) } else { holds_now };
@@ -825,6 +829,26 @@ mod tests {
         // gone at 1 s, back at 2 s: the hold restarts at 2 s, so it is met at 5 s, not at once
         let steps = vec![(0, reading(90)), (1, Readings::new()), (2, reading(90)), (3, reading(90)), (4, reading(90)), (5, reading(90))];
         assert_eq!(firing_at(&steps), vec![5]);
+    }
+
+    fn glitch(value: Value) -> Readings {
+        json!({ "gpu.temp": { "value": value, "unit": "°C" } }).as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn one_unreadable_sample_between_two_good_ones_does_not_restart_the_hold() {
+        for bad in [json!("N/A"), json!(null), json!("NaN")] {
+            let steps = vec![(0, reading(90)), (1, glitch(bad.clone())), (2, reading(90)), (3, reading(90))];
+            assert_eq!(firing_at(&steps), vec![3], "{bad}");
+        }
+    }
+
+    #[test]
+    fn an_unreadable_sample_never_satisfies_the_condition() {
+        for bad in [json!("N/A"), json!("NaN"), json!(null)] {
+            let steps: Vec<_> = (0..=6).map(|t| (t, glitch(bad.clone()))).collect();
+            assert!(firing_at(&steps).is_empty(), "{bad}");
+        }
     }
 
     #[test]
