@@ -117,14 +117,23 @@ pub struct Alerts {
     connect: Connector,
     save_after: Duration,
     wake_saver: Notify,
-    /// Held across a write of alerts.json, so writes go one at a time and each writes the newest history.
-    write: Mutex<()>,
+    /// Held across a write of alerts.json, so writes go one at a time and each writes the newest history. One per file
+    /// for the whole process (`file_lock`): a new server's engine waits for a stopped one's late write.
+    write: Arc<Mutex<()>>,
     me: Weak<Alerts>,
     inner: Mutex<Inner>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The write lock of `file`, shared by every engine in the process. A stop's last write that outlived its time limit
+/// still runs; the next server's engine reads the file, and writes it, only after that write (review R2).
+fn file_lock(file: &std::path::Path) -> Arc<Mutex<()>> {
+    static LOCKS: OnceLock<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
+    let mut locks = lock(LOCKS.get_or_init(Default::default));
+    Arc::clone(locks.entry(file.to_path_buf()).or_default())
 }
 
 /// alerts.json's history: entries with a string id, the ones still open when the server stopped closed now.
@@ -184,7 +193,11 @@ pub fn stream_urls(config: &Value) -> Vec<String> {
 impl Alerts {
     pub fn new(options: Options) -> Arc<Self> {
         let Options { file, control, read_config, now, zone, connect, save_after } = options;
-        let history = load_history(&file, now());
+        let write = file_lock(&file);
+        let history = {
+            let _written = lock(&write);
+            load_history(&file, now())
+        };
         let config = read_config().unwrap_or(Value::Null);
         let inner = Inner {
             state: AlertsState::with_history(history),
@@ -206,7 +219,7 @@ impl Alerts {
             connect,
             save_after,
             wake_saver: Notify::new(),
-            write: Mutex::new(()),
+            write,
             me: me.clone(),
             inner: Mutex::new(inner),
         });
@@ -328,8 +341,8 @@ impl Alerts {
         }
     }
 
-    /// Writes alerts.json (compact, through the tmp file): the history as it is now, written without holding the state
-    /// lock. A failed write leaves the last complete file.
+    /// Writes alerts.json (compact, through a tmp file of its own): the history as it is now, written without holding the
+    /// state lock. A failed write leaves the last complete file.
     pub fn save(&self) -> std::io::Result<()> {
         let _writing = lock(&self.write);
         let (text, rev) = {
@@ -337,7 +350,7 @@ impl Alerts {
             inner.save_pending = false;
             (stringify(&json!({ "history": inner.state.history })), inner.state.history_rev)
         };
-        match store::write_atomic(&self.file, text.as_bytes()) {
+        match store::write_atomic_unique(&self.file, text.as_bytes()) {
             Ok(()) => {
                 lock(&self.inner).saved_rev = Some(rev);
                 Ok(())
@@ -798,32 +811,95 @@ mod tests {
         assert_eq!(reopened.history()[0]["dismissed"], true);
     }
 
-    /// F-013: a final write that fails is reported (bounded, not detached) and the last complete alerts.json stays.
+    /// F-013: a final write that fails is reported (bounded, not detached) and the last complete alerts.json stays. The
+    /// write fails because alerts.json is held open without delete sharing, so the rename over it is refused.
+    #[cfg(windows)]
     #[tokio::test]
     async fn a_failed_final_write_is_reported_and_keeps_the_last_file() {
+        use std::os::windows::fs::OpenOptionsExt;
         let dir = tempfile::tempdir().unwrap();
         let alerts = engine(dir.path(), Duration::from_secs(3600));
         alerts.act(&json!({ "action": "test", "ruleId": "r1" })).unwrap();
         alerts.save().unwrap();
         let first = std::fs::read(dir.path().join("alerts.json")).unwrap();
         alerts.act(&json!({ "action": "test", "ruleId": "r2" })).unwrap();
-        // A folder where the tmp file goes: the write fails.
-        std::fs::create_dir(dir.path().join("alerts.json.tmp")).unwrap();
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(dir.path().join("alerts.json")).unwrap();
         let started = std::time::Instant::now();
         let error = alerts.shutdown(Duration::from_secs(2)).await.unwrap_err();
         assert!(started.elapsed() < Duration::from_secs(3));
         assert!(error.contains("alerts.json was not written"), "{error}");
+        drop(held);
         assert_eq!(std::fs::read(dir.path().join("alerts.json")).unwrap(), first);
+        assert_eq!(tmp_files(dir.path()), Vec::<String>::new(), "a failed write left its tmp file");
     }
 
-    /// The state lock is free while alerts.json is written: a read during a slow write does not wait for it.
+    fn tmp_files(dir: &std::path::Path) -> Vec<String> {
+        std::fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|name| name.ends_with(".tmp"))
+            .collect()
+    }
+
+    /// Review R2: each write has a tmp file of its own, so one left behind (or another writer's) is never in the way and
+    /// never published.
+    #[test]
+    fn a_leftover_tmp_file_is_not_in_the_way() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("alerts.json.tmp")).unwrap();
+        let alerts = engine(dir.path(), Duration::ZERO);
+        alerts.act(&json!({ "action": "test", "ruleId": "r1" })).unwrap();
+        alerts.save().unwrap();
+        assert_eq!(summary(&engine(dir.path(), Duration::ZERO).history()).len(), 1);
+    }
+
+    /// Review R2: a stop's last write that outlives its time limit still finishes before a new server's engine reads the
+    /// file, so the new engine starts from it and nothing writes alerts.json at the same time.
+    #[cfg(windows)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_new_engine_reads_the_file_after_an_older_ones_late_write() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let old = engine(dir.path(), Duration::from_secs(3600));
+        old.act(&json!({ "action": "test", "ruleId": "r1" })).unwrap();
+        std::fs::write(dir.path().join("alerts.json"), r#"{"history":[]}"#).unwrap();
+        // The rename is refused for 150 ms: longer than the stop waits, shorter than fs_retry keeps trying.
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(dir.path().join("alerts.json")).unwrap();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(150));
+            drop(held);
+        });
+        assert!(old.shutdown(Duration::from_millis(20)).await.unwrap_err().contains("within"));
+        let path = dir.path().to_path_buf();
+        let new = tokio::task::spawn_blocking(move || engine(&path, Duration::ZERO)).await.unwrap();
+        release.join().unwrap();
+        assert_eq!(summary(&new.history()), summary(&old.history()), "the new engine read alerts.json before the old write");
+    }
+
+    /// The state lock is free while alerts.json is written: a read during a slow write does not wait for it. The write is
+    /// held up by a handle on alerts.json that refuses deletion, so the rename over it is retried (fs_retry, ~0.3 s).
+    #[cfg(windows)]
     #[test]
     fn a_write_holds_no_state_lock() {
+        use std::os::windows::fs::OpenOptionsExt;
         let dir = tempfile::tempdir().unwrap();
         let alerts = engine(dir.path(), Duration::ZERO);
-        let writing = lock(&alerts.write);
-        assert_eq!(alerts.history(), json!([]));
         alerts.act(&json!({ "action": "test", "ruleId": "r1" })).unwrap();
-        drop(writing);
+        std::fs::write(dir.path().join("alerts.json"), r#"{"history":[]}"#).unwrap();
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(dir.path().join("alerts.json")).unwrap();
+        let writer = {
+            let alerts = Arc::clone(&alerts);
+            std::thread::spawn(move || alerts.save())
+        };
+        std::thread::sleep(Duration::from_millis(30));
+        let started = std::time::Instant::now();
+        let history = alerts.history();
+        let waited = started.elapsed();
+        assert!(!writer.is_finished(), "the write should still be retrying its rename");
+        assert!(waited < Duration::from_millis(25), "a read waited {waited:?} for the write");
+        assert_eq!(history.as_array().unwrap().len(), 1);
+        drop(held);
+        let _ = writer.join().unwrap();
     }
 }
