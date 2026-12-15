@@ -463,3 +463,41 @@ async fn a_refused_connection_is_retried_after_a_second() {
     assert!(started.elapsed() >= Duration::from_millis(900), "retried after {:?}", started.elapsed());
     server.stop().await;
 }
+
+/// Review R-5: a slow last alerts write doesn't hold up studio.db's close. alerts.json is held open without delete sharing,
+/// so the stop's write keeps retrying its rename (its own tmp file is there while it does); studio.db must be closed (it
+/// opens exclusively) while that write is still in flight, not after it.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_slow_last_alerts_write_does_not_hold_up_the_database_close() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let server = start(Some(&saved_config("http://127.0.0.1:9", json!([gpu_rule()])))).await;
+    assert_eq!(post_alert(server.port, r#"{"action":"test","ruleId":"r1"}"#).await.status, 200);
+    let data = server.data();
+    std::fs::write(data.join("alerts.json"), r#"{"history":[]}"#).unwrap();
+    let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(data.join("alerts.json")).unwrap();
+    let alerts_tmp = || {
+        std::fs::read_dir(&data).unwrap().flatten().any(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            name.starts_with("alerts.json.") && name.ends_with(".tmp")
+        })
+    };
+    let db_closed = || std::fs::OpenOptions::new().read(true).write(true).share_mode(0).open(data.join("studio.db")).is_ok();
+    assert!(!db_closed(), "studio.db should be open while the server runs");
+
+    let Server { stop, done, dir, .. } = server;
+    let _ = stop.unwrap().send(());
+    let started = Instant::now();
+    let mut write_in_flight_when_closed = None;
+    while started.elapsed() < Duration::from_secs(5) {
+        if db_closed() {
+            write_in_flight_when_closed = Some(alerts_tmp());
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    assert_eq!(write_in_flight_when_closed, Some(true), "studio.db closed only after the alerts write gave up (or never)");
+    drop(held);
+    tokio::time::timeout(Duration::from_secs(10), done).await.expect("stops").unwrap();
+    drop(dir);
+}

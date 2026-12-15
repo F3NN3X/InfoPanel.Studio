@@ -804,7 +804,7 @@ impl Bound {
     }
 
     /// `serve`, saying whether everything was saved on the way out: after the last request the alert engine takes no more
-    /// events and writes the history its debounce still held (for at most `ALERTS_STOP_LIMIT`), then the sensor history
+    /// events and writes the history its debounce still held (for at most `ALERTS_STOP_LIMIT`) while the sensor history
     /// closes studio.db, and the return waits (for at most `QUIESCE_LIMIT`) until every task of the server has ended and
     /// its parts are freed. An error names what was not saved.
     pub async fn serve_until_stopped(self, shutdown: impl Future<Output = ()> + Send + 'static) -> Result<(), String> {
@@ -827,9 +827,10 @@ impl Bound {
         if let Err(e) = axum::serve(self.listener, service).with_graceful_shutdown(signal).await {
             log::error!(target: "server", "server failed: {e}");
         }
-        let alerts = self.app.alerts.shutdown(ALERTS_STOP_LIMIT).await;
-        // The last readings written, the WAL checkpointed and studio.db closed.
-        self.app.history.stop().await;
+        // At once and side by side: the alert history's last write (at most ALERTS_STOP_LIMIT), and the last readings
+        // written, the WAL checkpointed and studio.db closed. A slow alerts write never eats into the close's share of a
+        // desktop stop's 5 s (native.rs STOP_TIMEOUT), after which the server is dropped.
+        let (alerts, ()) = tokio::join!(self.app.alerts.shutdown(ALERTS_STOP_LIMIT), self.app.history.stop());
         // Last, once nothing produces any more: the generation is let go of, and freed once its tasks have ended.
         drop(self.app);
         quiesce(&stop).await;

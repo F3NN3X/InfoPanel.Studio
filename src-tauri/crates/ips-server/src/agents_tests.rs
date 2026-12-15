@@ -355,3 +355,44 @@ fn stamps_codexs_plan_with_when_codex_reported_it() {
     );
     assert_eq!(stringify(&agents.state()["plan"]["codex"]), r#"{"fiveHour":{"used":9},"at":1792058400000}"#);
 }
+
+/// The lifecycle flake (lifecycle-flake.md): the usage scan's refresh runs on a blocking thread, which a stop can't
+/// abort. Until it ends it holds the agents, so a stop must wait for it: here the refresh is held up until after the
+/// stop, and the shutdown channel may only close (what the server's stop waits for) once the agents are let go.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stop_waits_for_a_refresh_still_on_its_blocking_thread() {
+    use std::sync::mpsc;
+    let (entered_tx, entered) = mpsc::channel::<()>();
+    let (release, released) = mpsc::channel::<()>();
+    let (entered_tx, released) = (Mutex::new(entered_tx), Mutex::new(released));
+    let calls = AtomicUsize::new(0);
+    // The first read (Agents::new's own refresh) answers at once; the scan's refresh waits for `release`.
+    let claude_sessions = move || {
+        if calls.fetch_add(1, Ordering::SeqCst) > 0 {
+            let _ = entered_tx.lock().unwrap().send(());
+            let _ = released.lock().unwrap().recv();
+        }
+        Vec::new()
+    };
+    let usage = Arc::new(AgentUsage::new(&std::env::temp_dir().join("ips-agents-no-such-home")));
+    let agents =
+        Agents::new(Sources { usage, claude_sessions: Box::new(claude_sessions), now: Box::new(|| 0.0) }, Duration::from_millis(1));
+    let weak = Arc::downgrade(&agents.probe());
+    let (stop, shutdown) = watch::channel(false);
+    let tasks = agents.start(&shutdown);
+    drop(shutdown);
+    drop(agents);
+    tokio::task::spawn_blocking(move || entered.recv().unwrap()).await.unwrap();
+    // Stopped while the refresh is on its blocking thread; it ends 200 ms later.
+    stop.send(true).unwrap();
+    for task in tasks {
+        task.await.unwrap();
+    }
+    let releaser = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        let _ = release.send(());
+    });
+    tokio::time::timeout(Duration::from_secs(5), stop.closed()).await.expect("the shutdown channel closes");
+    assert_eq!(weak.strong_count(), 0, "the stop finished while a blocking refresh still held the agents");
+    releaser.join().unwrap();
+}
