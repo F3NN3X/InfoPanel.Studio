@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearDraft, drafts, newDraftKey, settleDrafts, writeDraft } from "@/lib/config-drafts";
+import { clearDraft, drafts, lineageOf, newDraftKey, settleDrafts, writeDraft } from "@/lib/config-drafts";
 import type { DashboardConfig } from "@/lib/layout";
 
 const config = (name: string) => ({ version: 21, profiles: [{ id: "desk", name, pages: [] }] }) as unknown as DashboardConfig;
@@ -85,5 +85,30 @@ describe("the drafts of the editing windows", () => {
     const left = settleDrafts(drafts(), config("Saved"));
     expect(left.map((d) => d.key)).toEqual([unsaved]);
     expect(drafts().map((d) => d.key)).toEqual([unsaved]);
+  });
+
+  it("keeps the Settings revision a draft holds, and never stores whether it was found restorable", () => {
+    const [key, older] = [newDraftKey(), newDraftKey()];
+    writeDraft(key, "base-a", config("With rev"), 812);
+    localStorage.setItem(older, JSON.stringify({ base: "base-a", config: config("Older studio"), time: 1, lineage: true }));
+    const found = Object.fromEntries(drafts().map((d) => [d.key, d]));
+    expect([found[key].rev, found[key].lineage]).toEqual([812, false]);
+    expect([found[older].rev, found[older].lineage]).toEqual([undefined, false]);
+  });
+
+  it("offers a draft built on another base only while the server keeps every Settings change since its revision", async () => {
+    const key = newDraftKey();
+    writeDraft(key, "base-a", config("Edited"), 812);
+    const [draft] = drafts();
+    const asked: number[] = [];
+    const feed = (complete: boolean) => async (rev: number) => (asked.push(rev), { complete });
+    expect(await lineageOf(draft, "base-b", feed(true))).toBe(true);
+    expect(asked).toEqual([812]);
+    expect(await lineageOf(draft, "base-b", feed(false))).toBe(false);
+    expect(await lineageOf(draft, "base-b", () => Promise.reject(new Error("offline")))).toBe(false);
+    // the same base needs no lineage; no base or no revision has none
+    expect(await lineageOf(draft, "base-a", feed(true))).toBe(false);
+    expect(await lineageOf({ ...draft, rev: undefined }, "base-b", feed(true))).toBe(false);
+    expect(await lineageOf({ ...draft, base: null }, "base-b", feed(true))).toBe(false);
   });
 });

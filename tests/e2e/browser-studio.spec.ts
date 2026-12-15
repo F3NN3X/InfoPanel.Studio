@@ -683,3 +683,71 @@ test("an idle studio whose base already matches the saved config still takes the
   await expect.poll(() => savedText(scratch), { timeout: 8000 }).toContain("Edit after the read");
   expect((await savedGeneral(scratch))?.clock).toBe("12");
 });
+
+// R-1: a window with an unsaved edit takes a Settings change, then closes before any save lands. Its draft names the base
+// and the Settings revision it holds, so the server can tell whether the changes since are all it lacks.
+/** This page's own draft (the only one in a fresh profile), as stored. */
+const ownDraft = (page: Page) =>
+  page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("infopanel-dashboard:draft:"));
+    return key ? (JSON.parse(localStorage.getItem(key) ?? "null") as { config: { general?: { clock?: string } } } | null) : null;
+  });
+
+/** Edits offline, takes a Settings change from another browser into the draft, and closes before anything saved. */
+async function draftThroughAChange(page: Page, scratch: Scratch, label: string) {
+  let offline = false;
+  await page.route("**/api/config", (route) => (route.request().method() === "POST" && offline ? route.abort() : route.fallback()));
+  await openStudio(page, scratch);
+  await waitForServerCopy(page);
+  offline = true;
+  await renameWidget(page, label);
+  await patchElsewhere(scratch, { general: { clock: "12" } });
+  await expect.poll(async () => (await ownDraft(page))?.config.general?.clock, { timeout: 8000 }).toBe("12");
+  expect(JSON.stringify(await ownDraft(page))).toContain(label);
+  await page.evaluate(() => {
+    window.fetch = async () => {
+      throw new TypeError("offline during close");
+    };
+  });
+  const context = page.context();
+  await page.close();
+  return context;
+}
+
+test("a draft that took a Settings change before its window closed is restored through that change", async ({ page, scratch }) => {
+  const context = await draftThroughAChange(page, scratch, "Edit through a change");
+  expect(await savedText(scratch)).not.toContain("Edit through a change");
+  const reopened = await context.newPage();
+  await reopened.goto(`${scratch.base}/?studio=1`);
+  await reopened.getByRole("button", { name: "Restore draft" }).click();
+  await expect.poll(() => savedText(scratch), { timeout: 8000 }).toContain("Edit through a change");
+  expect((await savedGeneral(scratch))?.clock).toBe("12");
+  await expect(reopened.getByText(/another editor saved/i)).toHaveCount(0);
+});
+
+test("a draft whose Settings changes since are no longer all kept stays export-only", async ({ page, scratch }) => {
+  // 51 Settings saves, each written to disk: well past the default budget on a slow disk.
+  test.slow();
+  const context = await draftThroughAChange(page, scratch, "Edit past the log");
+  // More changes than the server keeps: the ones after the draft cannot all be applied again.
+  for (let k = 0; k < 51; k++) await patchElsewhere(scratch, { general: { showSeconds: k % 2 === 0 } });
+  const reopened = await context.newPage();
+  await reopened.goto(`${scratch.base}/?studio=1`);
+  await expect(reopened.getByText(/could not be matched/i)).toBeVisible();
+  await expect(reopened.getByRole("button", { name: "Restore draft" })).toHaveCount(0);
+  await expect(reopened.getByRole("button", { name: "Export draft" })).toBeVisible();
+});
+
+test("a draft offered through its Settings changes is refused, not written, when another editor saved since", async ({ page, scratch }) => {
+  const context = await draftThroughAChange(page, scratch, "Edit under another save");
+  await saveElsewhere(scratch);
+  const reopened = await context.newPage();
+  await reopened.goto(`${scratch.base}/?studio=1`);
+  const refused = reopened.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/config"));
+  await reopened.getByRole("button", { name: "Restore draft" }).click();
+  expect((await refused).status()).toBe(412);
+  await expect(reopened.getByText(/another editor saved/i)).toBeVisible();
+  const saved = await savedText(scratch);
+  expect(saved).toContain("Other writer");
+  expect(saved).not.toContain("Edit under another save");
+});

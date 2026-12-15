@@ -50,7 +50,7 @@ import type { AdoptChange } from "@/hooks/use-config-history";
 import { type SettingsPatch, withSettingsPatch } from "@/lib/settings-patch";
 import { onStudioMessage } from "@/lib/studio-channel";
 import { updateFrom } from "@/lib/config-update";
-import { clearDraft, type Draft, drafts, newDraftKey, settleDrafts, writeDraft } from "@/lib/config-drafts";
+import { clearDraft, type Draft, drafts, lineageOf, newDraftKey, settleDrafts, writeDraft } from "@/lib/config-drafts";
 import {
   adoptSettingsRev,
   CONFIG_EVENTS_URL,
@@ -533,8 +533,14 @@ export default function App({ fixture }: AppProps = {}) {
           adopted.current = merged;
           setConfig(merged);
           // A draft the server copy already holds (its save landed after the window closed) has nothing to offer.
-          const kept = new Set(settleDrafts(prior, merged).map((d) => d.key));
+          const settled = settleDrafts(prior, merged);
+          const kept = new Set(settled.map((d) => d.key));
           setRecoverable((items) => items.filter((d) => kept.has(d.key)));
+          // One built on an older copy is offered for restore while the server keeps every Settings change since it.
+          void Promise.all(settled.map((d) => lineageOf(d, base, missedSettings).then((ok) => (ok ? d.key : "")))).then((found) => {
+            const through = new Set(found.filter(Boolean));
+            if (alive && through.size) setRecoverable((items) => items.map((d) => (through.has(d.key) ? { ...d, lineage: true } : d)));
+          });
         } else {
           setServerEmpty(true);
           // A previous first save failed. Let the user choose the draft before
@@ -587,7 +593,7 @@ export default function App({ fixture }: AppProps = {}) {
     setReadOnly(false);
     if (latestConfig.current !== saved) {
       // The next snapshot now depends on this successful save.
-      setStorageFailed(!writeDraft(draftKey, baseline.current?.base ?? null, latestConfig.current));
+      setStorageFailed(!writeDraft(draftKey, baseline.current?.base ?? null, latestConfig.current, knownSettingsRev()));
       return;
     }
     adopted.current = saved;
@@ -633,7 +639,9 @@ export default function App({ fixture }: AppProps = {}) {
     if (config === adopted.current && !pendingRef.current) return;
     pendingRef.current = true;
     setPushPending(true);
-    setStorageFailed(!writeDraft(draftKey, baseline.current?.base ?? null, config));
+    // With the Settings revision the copy holds: a Settings change applied over an unsaved edit rewrites the draft, which
+    // keeps its base, so a restore can be saved through that change (the server applies it again, or refuses the draft).
+    setStorageFailed(!writeDraft(draftKey, baseline.current?.base ?? null, config, knownSettingsRev()));
     setFailures(0);
   }, [config, draftKey, fixture, kiosk, synced]);
 
@@ -680,7 +688,7 @@ export default function App({ fixture }: AppProps = {}) {
       }
       noteSettingsRev(rev);
       // A draft shown before this patch cannot be restored over newer Settings.
-      setRecoverable((items) => items.length ? items.map((d) => ({ ...d, base: null })) : items);
+      setRecoverable((items) => items.length ? items.map((d) => ({ ...d, base: null, lineage: false })) : items);
       const change = (c: DashboardConfig) => withSettingsPatch(c, patch);
       if (studioAdopt.current) {
         const next = studioAdopt.current(change);
@@ -948,6 +956,12 @@ export default function App({ fixture }: AppProps = {}) {
               onDismiss={() => setRecoverable((items) => items.slice(1))}
               onRestore={(saved) => {
                 restored.current = saved;
+                // A draft offered through the Settings changes since it is saved against the base and revision it holds:
+                // the server applies those changes again, or refuses it (another editor saved) and nothing is written.
+                if (saved.lineage && saved.base && typeof saved.rev === "number") {
+                  baseline.current = { base: saved.base };
+                  adoptSettingsRev(saved.rev);
+                }
                 setConfig(saved.config);
               }}
             />

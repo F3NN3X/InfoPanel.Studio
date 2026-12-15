@@ -14,12 +14,18 @@ changes after the server accepts them.
 - Studio tries to keep a separate draft for each editing window. If storage
   fails, use **Export draft** before leaving. Clearing site data can erase drafts.
 - Reopen Studio at the same address and port in the same browser profile or
-  desktop app. **Restore draft** saves the draft to the server if the saved copy
-  still matches and the draft was made by the same version of Studio; a draft
-  from another version can only be exported. **Later** keeps it for another
-  visit. **Discard draft** removes that draft after confirmation. A draft whose
-  changes reached the server anyway (the window closed before the answer came)
-  is removed without asking.
+  desktop app. **Restore draft** is offered when the saved copy is still the one
+  the draft was built on, or when only changes from **Settings** were saved since
+  and the server still keeps them all; restoring then saves the draft with those
+  changes applied again. If another editor saved in the meantime, the server
+  refuses the restore and nothing is written: export the draft instead. After a
+  server restart, or more than 50 Settings changes, a draft built on an older
+  copy can only be exported. So can a draft whose configuration format differs
+  from this Studio's. **Later** keeps it for another visit. **Discard draft**
+  removes that draft after confirmation. A draft whose content the server copy
+  already holds (its save landed after the window closed) is removed without
+  asking; any other draft is offered again on every visit until you restore or
+  discard it.
 - If another editor saved first, export your draft and reload. Compare it with
   the latest screens before importing anything. Studio does not merge competing
   layouts. If the server copy never loaded, export before reloading as well.

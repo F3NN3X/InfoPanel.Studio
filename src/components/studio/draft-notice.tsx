@@ -19,7 +19,8 @@ const button = "rounded-md border border-ui-default px-2 py-1 hover:bg-ui-hover"
 
 export default function DraftNotice({ config, draft, base, conflict, loadFailed, storageFailed, onDismiss, onRestore }: Props) {
   const [error, setError] = useState("");
-  const canRestore = draft && base && draft.base === base && draft.config.version === CONFIG_VERSION;
+  // The copy it was built on, or one only Settings changes the server still keeps lead to (the save applies them again).
+  const canRestore = draft && base && (draft.base === base || draft.lineage) && draft.config.version === CONFIG_VERSION;
 
   const discard = () => {
     if (!draft || !window.confirm("Discard this unsaved draft?")) return;
