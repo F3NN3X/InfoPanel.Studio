@@ -68,6 +68,10 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ### Fixed
 
+- **A restarted server lets go of the one before it.** Each in-app server restart (a port or address change, a restart from
+  Settings) kept the previous server's config, control, alert, integration and history state in memory, because their change
+  notifications held on to each other. They now hold each other weakly and a stop waits until the old server's tasks have
+  ended, so a restart, or a start that fails part way, leaves nothing behind.
 - **A stop keeps the alerts from its last second.** An alert that fired, or one you dismissed, in the second before the server
   stopped or restarted could be missing from the alert history afterwards. The stop now takes no more alert events, writes
   the history first (for up to 2 seconds) and logs it if that write fails, keeping the previous history file.

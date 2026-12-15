@@ -322,18 +322,93 @@ fn listen_socket(addr: SocketAddr) -> std::io::Result<std::net::TcpListener> {
 
 /// Takes the port, loads the data folder and prints the start line (stdout), as the Node server did on listen.
 pub async fn bind(cfg: ServerConfig) -> Result<Bound, StartError> {
-    bind_inner(cfg, std::env::home_dir().unwrap_or_else(|| PathBuf::from(".")), true).await
+    bind_inner(cfg, std::env::home_dir().unwrap_or_else(|| PathBuf::from(".")), true, None).await
 }
 
 /// `bind` with the user's home (where `.claude` and `.codex` are read) given, so a test never reads the real one. It does
 /// not start the audio backends either: a test never reads or writes this PC's audio devices or Wave Link.
 pub async fn bind_with_home(cfg: ServerConfig, home: PathBuf) -> Result<Bound, StartError> {
-    bind_inner(cfg, home, false).await
+    bind_inner(cfg, home, false, None).await
 }
 
-async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Result<Bound, StartError> {
+/// Weak handles on the parts of one server generation, so a test can check that a stopped server, or one whose start
+/// failed, has let go of all of them. It only records: the server runs the same with or without one, and the app never
+/// passes one.
+#[doc(hidden)]
+#[derive(Default)]
+pub struct Probe {
+    parts: std::sync::Mutex<Vec<(&'static str, std::sync::Weak<dyn std::any::Any + Send + Sync>)>>,
+    saves: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl Probe {
+    fn add<T: Send + Sync + 'static>(&self, name: &'static str, part: &Arc<T>) {
+        let weak = Arc::downgrade(part);
+        let weak: std::sync::Weak<dyn std::any::Any + Send + Sync> = weak;
+        self.parts.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push((name, weak));
+    }
+
+    /// The parts recorded so far.
+    pub fn names(&self) -> Vec<&'static str> {
+        self.parts.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter().map(|(name, _)| *name).collect()
+    }
+
+    /// The recorded parts something still owns.
+    pub fn alive(&self) -> Vec<&'static str> {
+        let parts = self.parts.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        parts.iter().filter(|(_, weak)| weak.strong_count() > 0).map(|(name, _)| *name).collect()
+    }
+
+    /// How many times this generation's config store ran its after-save hooks.
+    pub fn saves(&self) -> usize {
+        self.saves.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+/// `bind_with_home`, recording the generation's parts in `probe` (tests only).
+#[doc(hidden)]
+pub async fn bind_probed(cfg: ServerConfig, home: PathBuf, probe: &Probe) -> Result<Bound, StartError> {
+    bind_inner(cfg, home, false, Some(probe)).await
+}
+
+/// A hook that calls `f` on `target` while something else still owns it: a store's hooks never keep what they notify
+/// alive, so a stopped server generation is freed (F-017).
+fn weak_hook<T: Send + Sync + 'static>(target: &Arc<T>, f: impl Fn(&T) + Send + Sync + 'static) -> impl Fn() + Send + Sync + 'static {
+    let target = Arc::downgrade(target);
+    move || {
+        if let Some(target) = target.upgrade() {
+            f(&target);
+        }
+    }
+}
+
+/// Records `part` in `probe`, when there is one.
+fn note<T: Send + Sync + 'static>(probe: Option<&Probe>, name: &'static str, part: &Arc<T>) {
+    if let Some(probe) = probe {
+        probe.add(name, part);
+    }
+}
+
+/// How long a stop or a failed start waits for every task of the generation to let go of it.
+const QUIESCE_LIMIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Waits until nothing holds the generation's shutdown receiver any more (its tasks, streams and parts are gone).
+async fn quiesce(stop: &watch::Sender<bool>) {
+    if tokio::time::timeout(QUIESCE_LIMIT, stop.closed()).await.is_err() {
+        log::warn!(target: "server", "a stopped server is still referenced {} ms after its stop", QUIESCE_LIMIT.as_millis());
+    }
+}
+
+async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool, probe: Option<&Probe>) -> Result<Bound, StartError> {
     std::fs::create_dir_all(&cfg.data_dir).map_err(|e| StartError::Other(format!("{}: {e}", cfg.data_dir.display())))?;
     let config = ConfigStore::load(&cfg.config_file());
+    note(probe, "config", &config);
+    if let Some(probe) = probe {
+        let saves = Arc::clone(&probe.saves);
+        config.on_saved(move || {
+            saves.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        });
+    }
     let prefs = StudioPrefs::load(&cfg.data_dir.join("studio-prefs.json"));
 
     let at = format!("{}:{}", cfg.host, cfg.port);
@@ -349,9 +424,41 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
     })?;
     let port = listener.local_addr().map_err(|e| StartError::Other(e.to_string()))?.port();
 
+    let (stop, shutdown) = watch::channel(false);
+    // Everything after the port: a failure there stops what already started and waits for it before returning.
+    let built = build(cfg, home, live_audio, probe, config, prefs, port, shutdown).await;
+    let app = match built {
+        Ok(app) => Arc::new(app),
+        Err(e) => {
+            // What started already stops with the generation's signal; nothing is left behind (F-017).
+            let _ = stop.send(true);
+            quiesce(&stop).await;
+            return Err(e);
+        }
+    };
+    note(probe, "app", &app);
+    let _ = app.me.set(Arc::downgrade(&app));
+    // Themely updates for what was installed from the marketplace (marketplace.rs), in a server that runs its backends.
+    if live_audio {
+        marketplace::start_updates(Arc::clone(&app));
+    }
+    Ok(Bound { listener, app, stop })
+}
+
+/// The server's parts once the port is taken: the stores, the engines and their tasks (stopped by `shutdown`).
+#[allow(clippy::too_many_arguments)]
+async fn build(
+    cfg: ServerConfig,
+    home: PathBuf,
+    live_audio: bool,
+    probe: Option<&Probe>,
+    config: Arc<ConfigStore>,
+    prefs: StudioPrefs,
+    port: u16,
+    shutdown: watch::Receiver<bool>,
+) -> Result<App, StartError> {
     let machine_name = sysinfo::System::host_name().unwrap_or_default();
     let guard = RequestGuard::new(&cfg.host, &cfg.allowed_hosts, &machine_name);
-    let (stop, shutdown) = watch::channel(false);
     let debug = Debug::new(cfg.debug);
     debug.start_sampler(shutdown.clone());
     let control = Control::new(cfg.data_dir.join("control.json"), config::now_ms(), {
@@ -359,10 +466,8 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
         move || config.read()
     });
     // After every config save, as the Node server's saveConfig did.
-    config.on_saved({
-        let control = Arc::clone(&control);
-        move || control.config_changed()
-    });
+    note(probe, "control", &control);
+    config.on_saved(weak_hook(&control, Control::config_changed));
     control_store::start_tick(Arc::clone(&control), shutdown.clone());
     foreground::start(Arc::clone(&control), shutdown.clone());
     // The alert engine reads the Data API for the rules' sensors; re-reads the rules after control has on a save.
@@ -370,11 +475,9 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
         let config = Arc::clone(&config);
         move || config.read()
     }));
+    note(probe, "alerts", &alerts);
     alerts.start(&shutdown);
-    config.on_saved({
-        let alerts = Arc::clone(&alerts);
-        move || alerts.config_changed()
-    });
+    config.on_saved(weak_hook(&alerts, Alerts::config_changed));
     // The coding agents: hook posts, Claude Code's session files and the transcripts' token use.
     let agents = Agents::new(
         Sources {
@@ -396,10 +499,14 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
         move || agents.state()
     })
     .map_err(StartError::Other)?;
-    agents.set_on_change({
-        let extras = Arc::clone(&extras);
-        move || extras.publish()
-    });
+    note(probe, "agents", &agents.probe());
+    note(probe, "extras", &extras);
+    note(probe, "integrations", &extras.integrations);
+    note(probe, "obs", extras.obs());
+    note(probe, "calendar", extras.calendar());
+    note(probe, "twitch", extras.twitch());
+    note(probe, "youtube", extras.youtube());
+    agents.set_on_change(weak_hook(&extras, Extras::publish));
     extras.start(&shutdown);
     agents.start(&shutdown);
     // Windows' audio and Wave Link, for the mixer.
@@ -410,14 +517,13 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
     // The Stream Deck app's virtual decks; a server that does not run its backends (a test) never reaches the real app.
     let endpoint = if live_audio { streamdeck::Endpoint::Local } else { streamdeck::Endpoint::Offline };
     let streamdeck = StreamDeck::new(Arc::clone(&extras.integrations), endpoint);
+    note(probe, "streamdeck", &streamdeck);
     streamdeck.start(&shutdown);
     let canvases = Arc::new(CanvasStore::new(&cfg.data_dir.join("canvases")));
     // Canvas files the config no longer references: at start and after saves, off the request that triggered it.
     let sweeper = Sweeper::new(Arc::clone(&canvases), cfg.config_file());
-    config.on_saved({
-        let sweeper = Arc::clone(&sweeper);
-        move || sweeper.trigger()
-    });
+    note(probe, "sweeper", &sweeper);
+    config.on_saved(weak_hook(&sweeper, Sweeper::trigger));
     sweeper.trigger();
     let assets = Assets::new(cfg.data_dir.join("assets"), cfg.allow_remote_upload);
     // Themely's signing keys, from its root-signed key list (themely_keys.rs): the catalog, the revoke list and package statements.
@@ -447,20 +553,16 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
                 .unwrap_or_default()
         }
     });
-    config.on_saved({
-        let weather = Arc::clone(&weather);
-        move || weather.reconfigure()
-    });
+    note(probe, "weather", &weather);
+    config.on_saved(weak_hook(&weather, Weather::reconfigure));
     weather.start(&shutdown);
     // Ping: the hosts the stored Ping placements name, read again after every save (and probed only while one does).
     let ping = Ping::new(Ping::enabled_from_env(), {
         let config = Arc::clone(&config);
         move || config.read().map(|c| ping::referenced_targets(&c, ping::TARGETS_MAX)).unwrap_or_default()
     });
-    config.on_saved({
-        let ping = Arc::clone(&ping);
-        move || ping.reconfigure()
-    });
+    note(probe, "ping", &ping);
+    config.on_saved(weak_hook(&ping, Ping::reconfigure));
     ping.start(&shutdown);
     // Now playing from Windows' media controls; a server bound with `bind_with_home` (a test) never reads this PC's session.
     let media_session = media_session::MediaSession::new(media_session::MediaSession::enabled_from_env());
@@ -475,10 +577,11 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
     });
     devices.start(&shutdown);
     // A saved peripherals section (the master switch included) is polled with at once.
+    note(probe, "devices", &devices);
     extras.integrations.subscribe({
-        let devices = Arc::clone(&devices);
+        let devices = Arc::downgrade(&devices);
         move |next, prev| {
-            if next.peripherals != prev.peripherals {
+            if let Some(devices) = devices.upgrade().filter(|_| next.peripherals != prev.peripherals) {
                 devices.reconfigure();
             }
         }
@@ -504,14 +607,12 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
         detect: Box::new(if live_audio { steam::steamid::detect } else { steam::steamid::Detected::default }),
         db: db.clone(),
     });
-    config.on_saved({
-        let steam = Arc::clone(&steam);
-        move || steam.reconfigure()
-    });
+    note(probe, "steam", &steam);
+    config.on_saved(weak_hook(&steam, |steam: &steam::Steam| steam.reconfigure()));
     extras.integrations.subscribe({
-        let steam = Arc::clone(&steam);
+        let steam = Arc::downgrade(&steam);
         move |next, prev| {
-            if next.steam != prev.steam {
+            if let Some(steam) = steam.upgrade().filter(|_| next.steam != prev.steam) {
                 steam.reconfigure();
             }
         }
@@ -569,10 +670,8 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
             now: Box::new(config::now_ms),
         },
     );
-    config.on_saved({
-        let history = Arc::clone(&history);
-        move || history.reconfigure()
-    });
+    note(probe, "history", &history);
+    config.on_saved(weak_hook(&history, History::reconfigure));
     history.start(&shutdown);
     let library = LibraryStore::new(cfg.data_dir.join("library"));
     let actions = actions::Actions::new(cfg.data_dir.clone());
@@ -635,13 +734,7 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool) -> Resul
         prefs,
         shutdown,
     };
-    let app = Arc::new(app);
-    let _ = app.me.set(Arc::downgrade(&app));
-    // Themely updates for what was installed from the marketplace (marketplace.rs), in a server that runs its backends.
-    if live_audio {
-        marketplace::start_updates(Arc::clone(&app));
-    }
-    Ok(Bound { listener, app, stop })
+    Ok(app)
 }
 
 impl Bound {
@@ -667,7 +760,8 @@ impl Bound {
 
     /// `serve`, saying whether everything was saved on the way out: after the last request the alert engine takes no more
     /// events and writes the history its debounce still held (for at most `ALERTS_STOP_LIMIT`), then the sensor history
-    /// closes studio.db. An error names what was not saved.
+    /// closes studio.db, and the return waits (for at most `QUIESCE_LIMIT`) until every task of the server has ended and
+    /// its parts are freed. An error names what was not saved.
     pub async fn serve_until_stopped(self, shutdown: impl Future<Output = ()> + Send + 'static) -> Result<(), String> {
         let router = axum::Router::new()
             .fallback(dispatch)
@@ -676,10 +770,13 @@ impl Bound {
                 http::text(500, "internal error")
             }))
             .with_state(Arc::clone(&self.app));
-        let stop = self.stop;
-        let signal = async move {
-            shutdown.await;
-            let _ = stop.send(true);
+        let stop = Arc::new(self.stop);
+        let signal = {
+            let stop = Arc::clone(&stop);
+            async move {
+                shutdown.await;
+                let _ = stop.send(true);
+            }
         };
         let service = router.into_make_service_with_connect_info::<SocketAddr>();
         if let Err(e) = axum::serve(self.listener, service).with_graceful_shutdown(signal).await {
@@ -688,6 +785,9 @@ impl Bound {
         let alerts = self.app.alerts.shutdown(ALERTS_STOP_LIMIT).await;
         // The last readings written, the WAL checkpointed and studio.db closed.
         self.app.history.stop().await;
+        // Last, once nothing produces any more: the generation is let go of, and freed once its tasks have ended.
+        drop(self.app);
+        quiesce(&stop).await;
         alerts
     }
 }

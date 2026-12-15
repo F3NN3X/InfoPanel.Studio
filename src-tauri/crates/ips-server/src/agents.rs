@@ -612,12 +612,20 @@ impl Agents {
         let _ = self.0.on_change.set(Box::new(f));
     }
 
+    /// The shared state, for a test's check that a stopped server let go of it (lib.rs `Probe`).
+    #[doc(hidden)]
+    pub fn probe(&self) -> Arc<impl Send + Sync + 'static> {
+        Arc::clone(&self.0)
+    }
+
     fn changed(&self) {
         if self.0.pending.swap(true, Ordering::SeqCst) {
             return;
         }
-        let inner = Arc::clone(&self.0);
+        // Weak: a publish waiting out the throttle doesn't keep a stopped server's agents alive.
+        let inner = Arc::downgrade(&self.0);
         let publish = move || {
+            let Some(inner) = inner.upgrade() else { return };
             inner.pending.store(false, Ordering::SeqCst);
             if let Some(f) = inner.on_change.get() {
                 f();
