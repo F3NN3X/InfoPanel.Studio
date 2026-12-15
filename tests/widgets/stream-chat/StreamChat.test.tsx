@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatRefusal, type ChatMessage, type ChatState } from "@/lib/chat";
 import { EMPTY_EXTRAS, EMPTY_TWITCH, EMPTY_YOUTUBE, type Extras } from "@/lib/extras";
@@ -109,11 +109,92 @@ describe("StreamChat", () => {
     const input = screen.getByLabelText("Chat message") as HTMLInputElement;
     fireEvent.change(input, { target: { value: " hi there " } });
     fireEvent.submit(input.closest("form") as HTMLFormElement);
-    await waitFor(() => expect(input.placeholder).toBe("Slow down, Twitch limits chat."));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Slow down, Twitch limits chat."));
     expect(mocks.send).toHaveBeenCalledWith("twitch", "hi there");
     expect(input.value).toBe(" hi there ");
     fireEvent.submit(input.closest("form") as HTMLFormElement);
     await waitFor(() => expect(input.value).toBe(""));
     expect(input.placeholder).toBe("Send a message");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  describe("overlapping sends (a deferred sender, never a real message)", () => {
+    const deferred = () => {
+      let resolve!: (r: unknown) => void;
+      const promise = new Promise((r) => (resolve = r));
+      return { promise, resolve };
+    };
+    const setup = () => {
+      render(<StreamChat data={{}} />);
+      const input = screen.getByLabelText("Chat message") as HTMLInputElement;
+      const form = input.closest("form") as HTMLFormElement;
+      return { input, form, type: (v: string) => fireEvent.change(input, { target: { value: v } }) };
+    };
+
+    it("keeps a newer draft when the earlier send succeeds", async () => {
+      const d = deferred();
+      mocks.send.mockReturnValueOnce(d.promise);
+      const { input, form, type } = setup();
+      type("A");
+      fireEvent.submit(form);
+      type("B");
+      expect(input.disabled).toBe(false);
+      await act(async () => d.resolve({ ok: true }));
+      expect(input.value).toBe("B");
+      expect(mocks.send).toHaveBeenCalledTimes(1);
+      expect(mocks.send).toHaveBeenCalledWith("twitch", "A");
+    });
+
+    it("keeps a newer draft and shows the error when the earlier send fails", async () => {
+      const d = deferred();
+      mocks.send.mockReturnValueOnce(d.promise);
+      const { input, form, type } = setup();
+      type("A");
+      fireEvent.submit(form);
+      type("B");
+      await act(async () => d.resolve({ ok: false, reason: "failed", message: "The message wasn't sent." }));
+      expect(input.value).toBe("B");
+      expect(screen.getByRole("alert").textContent).toBe("The message wasn't sent.");
+    });
+
+    it("sends once on a rapid second Enter, then allows the next message", async () => {
+      const d = deferred();
+      mocks.send.mockReturnValueOnce(d.promise).mockResolvedValueOnce({ ok: true });
+      const { input, form, type } = setup();
+      type("A");
+      fireEvent.submit(form);
+      fireEvent.submit(form);
+      expect(mocks.send).toHaveBeenCalledTimes(1);
+      await act(async () => d.resolve({ ok: true }));
+      expect(input.value).toBe("");
+      type("C");
+      fireEvent.submit(form);
+      await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(2));
+    });
+
+    it("does not clear text edited away and back to the sent value", async () => {
+      const d = deferred();
+      mocks.send.mockReturnValueOnce(d.promise);
+      const { input, form, type } = setup();
+      type("A");
+      fireEvent.submit(form);
+      type("AB");
+      type("A");
+      await act(async () => d.resolve({ ok: true }));
+      expect(input.value).toBe("A");
+    });
+
+    it("keeps the draft after a failure and a retry clears it", async () => {
+      mocks.send.mockResolvedValueOnce({ ok: false, reason: "failed", message: "The message wasn't sent." }).mockResolvedValueOnce({ ok: true });
+      const { input, form, type } = setup();
+      type("A");
+      fireEvent.submit(form);
+      await waitFor(() => screen.getByRole("alert"));
+      expect(input.value).toBe("A");
+      fireEvent.submit(form);
+      await waitFor(() => expect(input.value).toBe(""));
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(mocks.send).toHaveBeenCalledTimes(2);
+    });
   });
 });
