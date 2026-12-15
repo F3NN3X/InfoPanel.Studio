@@ -33,6 +33,26 @@ pub fn get_settings(app: AppHandle) -> Settings {
     app.state::<AppState>().settings()
 }
 
+/// Why settings.json could not be used at launch, while the app runs on defaults (None: it was fine).
+#[tauri::command]
+pub fn settings_recovery(app: AppHandle) -> Option<settings::Recovery> {
+    log::debug!("ipc: settings_recovery");
+    lock(&app.state::<AppState>().recovery).clone()
+}
+
+/// Replaces the unusable settings.json with the defaults, only while its verified backup still matches it. The login
+/// item is left as it is (and recorded so); the server is left for the user to start.
+#[tauri::command]
+pub async fn reset_settings(app: AppHandle) -> CmdResult<Settings> {
+    log::debug!("ipc: reset_settings");
+    blocking(move || {
+        // The login item is left as it is and recorded so: the bar says a reset doesn't change it.
+        let login_item = app.autolaunch().is_enabled().unwrap_or(false);
+        app.state::<AppState>().reset_settings(login_item)
+    })
+    .await?
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SetResult {
@@ -87,7 +107,7 @@ pub fn apply_setting(app: &AppHandle, key: &str, value: Value) -> SetResult {
             Ok(next) => next,
             Err(error) => return SetResult { ok: false, error: Some(error), restart_required: pending(&old), settings: old },
         };
-        if let Err(e) = settings::save(&st.paths.config_dir, &next) {
+        if let Err(e) = st.save_settings(&next) {
             return SetResult {
                 ok: false,
                 error: Some(format!("Could not save the settings: {e}")),
@@ -347,6 +367,10 @@ fn agent_statuses(app: &AppHandle) -> CmdResult<Vec<agents::AgentStatus>> {
 /// Installs or removes the hooks and records the outcome in the settings.
 fn apply_agents(app: &AppHandle, enabled: bool) -> agents::AgentResult {
     let st = app.state::<AppState>();
+    if lock(&st.recovery).is_some() {
+        // The outcome could not be recorded, so nothing is installed or removed.
+        return agents::failed(enabled, "settings.json can't be used; reset it in Settings first".into());
+    }
     let s = st.settings();
     let result = match home_dir(app) {
         Ok(home) => agents::apply(&st.paths, &s, &home, enabled),
@@ -361,7 +385,7 @@ fn apply_agents(app: &AppHandle, enabled: bool) -> agents::AgentResult {
         current.agents.enabled = false;
         current.agents.installed = None;
     }
-    let _ = settings::save(&st.paths.config_dir, &current);
+    let _ = st.save_settings(&current);
     result
 }
 
@@ -635,13 +659,45 @@ fn setup_gate(app: &AppHandle) -> CmdResult<()> {
     }
 }
 
-/// Settings › General › Run setup: opens a setup session and the setup in the studio.
+/// Settings › General › Run setup and Help › Run setup again: opens a setup session, files a one-use request for the
+/// studio the setting selects (the server holds it until a studio takes it or it expires) and opens that studio.
+/// Returns the ticket `{ id, kind, expiresAt }`; `setup_state` says what became of it.
 #[tauri::command]
-pub fn run_setup(app: AppHandle) {
+pub async fn run_setup(app: AppHandle) -> CmdResult<Value> {
     log::info!("ipc: run_setup");
+    // A failed ask must leave a setup session that is already open as it was.
+    let was_open = setup_open(&app);
     control::open_setup(&app);
-    studio_target::open(&app);
-    let _ = app.emit_to(windows::MAIN, "run-setup", ());
+    let filed = {
+        let app = app.clone();
+        blocking(move || studio_target::request_setup(&app)).await?
+    };
+    match filed {
+        Ok(ticket) => {
+            studio_target::open(&app);
+            Ok(ticket)
+        }
+        Err(e) => {
+            log::warn!("run_setup: {}", e.message());
+            if e == studio_target::SetupFailure::OlderServer {
+                // An older server has no request to file, but its own studio still opens, and its Help asks the way it
+                // always did: the session stays open for that setup.
+                studio_target::open(&app);
+                if let Some(event) = studio_target::legacy_setup_event(&e) {
+                    let _ = app.emit_to(windows::MAIN, event, ());
+                }
+            } else {
+                app.state::<AppState>().setup.store(was_open, std::sync::atomic::Ordering::SeqCst);
+            }
+            Err(e.message())
+        }
+    }
+}
+
+/// Whether a studio took the setup request `id`: `pending`, `consumed`, `expired`, `replaced` or `unknown`.
+#[tauri::command]
+pub async fn setup_state(app: AppHandle, id: String) -> CmdResult<String> {
+    blocking(move || studio_target::setup_state(&app, &id)).await?
 }
 
 /// The setup closed: the session's rights end.

@@ -171,16 +171,23 @@ describe("the base of a run", () => {
   const known = { isAncestor: (sha) => sha === "ok1" };
 
   it("is the last passing run's commit while HEAD descends from it, and main's for --full, CI, a rebase or no record", () => {
-    expect(incrementalBase({ okHead: "ok1" }, { full: false, ci: false, ...known })).toBe("ok1");
-    expect(incrementalBase({ okHead: "ok1" }, { full: true, ci: false, ...known })).toBeNull();
-    expect(incrementalBase({ okHead: "ok1" }, { full: false, ci: true, ...known })).toBeNull();
-    expect(incrementalBase({ okHead: "rebased-away" }, { full: false, ci: false, ...known })).toBeNull();
-    expect(incrementalBase({}, { full: false, ci: false, ...known })).toBeNull();
+    expect(incrementalBase({ schema: 2, okHead: "ok1" }, { full: false, ci: false, ...known })).toBe("ok1");
+    expect(incrementalBase({ schema: 2, okHead: "ok1" }, { full: true, ci: false, ...known })).toBeNull();
+    expect(incrementalBase({ schema: 2, okHead: "ok1" }, { full: false, ci: true, ...known })).toBeNull();
+    expect(incrementalBase({ schema: 2, okHead: "rebased-away" }, { full: false, ci: false, ...known })).toBeNull();
+    expect(incrementalBase({ schema: 2 }, { full: false, ci: false, ...known })).toBeNull();
     expect(incrementalBase(null, { full: false, ci: false, ...known })).toBeNull();
   });
 
+  // F-010 fix round 1 (R1): an okHead earned before the result contract (schema 1) may come from a run that read missing lane
+  // results as skipped, so it is not a base: the run diffs against the merge base, as with no record.
+  it("does not trust the okHead of a record from before the result contract", () => {
+    expect(incrementalBase({ okHead: "ok1" }, { full: false, ci: false, ...known })).toBeNull();
+    expect(incrementalBase({ schema: 1, okHead: "ok1" }, { full: false, ci: false, ...known })).toBeNull();
+  });
+
   const run = (over = {}) => ({ head: "h2", mode: "default", base: SINCE_LAST_PASS, exit: EXIT.ok, checks: [{ status: "passed" }, { status: "skipped" }], ...over });
-  const previous = { okHead: "h1" };
+  const previous = { schema: 2, okHead: "h1" };
 
   it("moves to a run's commit when it passed on everything since the last passing run, the whole branch, or every check", () => {
     expect(nextOkHead(previous, run())).toBe("h2");
@@ -195,6 +202,9 @@ describe("the base of a run", () => {
     expect(nextOkHead(previous, run({ base: "HEAD~1" }))).toBe("h1");
     expect(nextOkHead(previous, run({ checks: [{ status: "not-run" }] }))).toBe("h1");
     expect(nextOkHead(null, run({ exit: EXIT.failed }))).toBeNull();
+    // a record from before the result contract (no schema) gives nothing to stay at: its okHead may be one the old bug earned
+    expect(nextOkHead({ okHead: "h1" }, run({ exit: EXIT.failed }))).toBeNull();
+    expect(nextOkHead({ schema: 1, okHead: "h1" }, run({ mode: "fast" }))).toBeNull();
   });
 });
 
@@ -205,6 +215,12 @@ describe("exit codes", () => {
     expect(exitCodeFor(r("passed", "not-run"))).toBe(EXIT.incomplete);
     expect(exitCodeFor(r("not-run", "failed"))).toBe(EXIT.failed);
     expect(exitCodeFor(r("not-run"), { allowIncomplete: true })).toBe(EXIT.ok);
+  });
+
+  it("counts an incomplete check (no valid result) as a failure that --allow-incomplete cannot clear", () => {
+    const r = (...statuses) => statuses.map((status) => ({ status }));
+    expect(exitCodeFor(r("passed", "incomplete"))).toBe(EXIT.failed);
+    expect(exitCodeFor(r("passed", "incomplete"), { allowIncomplete: true })).toBe(EXIT.failed);
   });
 });
 

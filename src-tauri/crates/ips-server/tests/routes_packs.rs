@@ -29,6 +29,14 @@ impl Server {
         let _ = self.stop.take().unwrap().send(());
         tokio::time::timeout(Duration::from_secs(5), &mut self.done).await.expect("graceful stop").unwrap();
     }
+
+    /// Stops the server and keeps its folder, for a server started again on it (a restart).
+    async fn halt(self) -> tempfile::TempDir {
+        let Server { dir, stop, mut done, .. } = self;
+        let _ = stop.unwrap().send(());
+        tokio::time::timeout(Duration::from_secs(5), &mut done).await.expect("graceful stop").unwrap();
+        dir
+    }
 }
 
 fn config(dir: &Path) -> ServerConfig {
@@ -51,7 +59,11 @@ fn config(dir: &Path) -> ServerConfig {
 }
 
 async fn start() -> Server {
-    let dir = tempfile::tempdir().unwrap();
+    start_in(tempfile::tempdir().unwrap()).await
+}
+
+/// A server on `dir`, which may hold the data of an earlier one.
+async fn start_in(dir: tempfile::TempDir) -> Server {
     std::fs::create_dir_all(dir.path().join("dist")).unwrap();
     std::fs::write(dir.path().join("dist/index.html"), "<p>index</p>").unwrap();
     let cfg = config(dir.path());
@@ -911,4 +923,233 @@ async fn the_writers_own_temp_files_do_not_strand_a_pack() {
     std::fs::write(root.join("pack.sig.tmp2"), "x").unwrap();
     assert_refused(&s, "mine", "a stray name").await;
     s.stop().await;
+}
+
+// ---- a staged import (F-004): the pack stored stays the pack until the new one passed every check -------------------------
+
+/// A pack's files as an import sends them, its name and its one asset telling one version from another.
+fn version(id: &str, name: &str) -> Vec<(&'static str, String)> {
+    vec![
+        ("pack.json", json!({ "id": id, "name": name }).to_string()),
+        ("look.json", json!({ "id": id }).to_string()),
+        ("assets/hex.svg", format!("<svg id=\"{name}\"/>")),
+    ]
+}
+
+fn staged_body(id: &str, files: &[(&str, String)], css: Option<&str>) -> String {
+    let mut body: Value = serde_json::from_str(&import_body(id, &pairs(files))).unwrap();
+    if let Some(css) = css {
+        let sha256: String = <sha2::Sha256 as sha2::Digest>::digest(css.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+        body["css"] = json!({ "size": css.len(), "sha256": sha256 });
+    }
+    body.to_string()
+}
+
+/// Stages `files` as pack `id`; returns the import's op.
+async fn stage(s: &Server, id: &str, files: &[(&str, String)], css: Option<&str>) -> String {
+    let reply = send(s.port, "POST", &format!("/api/packs/{id}/stage"), &WRITE, &staged_body(id, files, css)).await;
+    assert_eq!(reply.status, 200, "{}", reply.text());
+    serde_json::from_slice::<Value>(&reply.body).unwrap()["op"].as_str().expect("a staged import names its op").to_string()
+}
+
+async fn finish(s: &Server, id: &str, step: &str, op: &str) -> Reply {
+    send(s.port, "POST", &format!("/api/packs/{id}/{step}"), &WRITE, &json!({ "op": op }).to_string()).await
+}
+
+/// The ids and names the list gives.
+async fn listed(s: &Server) -> Vec<(String, String)> {
+    let list: Value = serde_json::from_slice(&get(s.port, "/api/packs").await.body).unwrap();
+    list.as_array().unwrap().iter().map(|p| (p["id"].as_str().unwrap().to_string(), p["name"].as_str().unwrap().to_string())).collect()
+}
+
+fn leftovers(s: &Server) -> Vec<String> {
+    s.packs()
+        .read_dir()
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with(".import-"))
+        .collect()
+}
+
+async fn seed_a(s: &Server) {
+    assert_eq!(send(s.port, "POST", "/api/packs", &WRITE, &import_body("mine", &pairs(&version("mine", "A")))).await.status, 200);
+}
+
+async fn wears_a(s: &Server) {
+    assert_eq!(get(s.port, "/api/packs/mine/assets/hex.svg").await.text(), "<svg id=\"A\"/>");
+    assert_eq!(listed(s).await, [("mine".to_string(), "A".to_string())]);
+}
+
+#[tokio::test]
+async fn a_staged_import_is_not_the_pack_until_it_is_committed_and_then_replaces_it_once() {
+    let s = start().await;
+    seed_a(&s).await;
+    let op = stage(&s, "mine", &version("mine", "B"), None).await;
+    wears_a(&s).await;
+    assert_eq!(get(s.port, &format!("/api/packs/mine/assets/hex.svg?op={op}")).await.text(), "<svg id=\"B\"/>");
+    let done = finish(&s, "mine", "commit", &op).await;
+    assert_eq!(done.status, 200, "{}", done.text());
+    assert_eq!(serde_json::from_slice::<Value>(&done.body).unwrap()["name"], "B");
+    assert_eq!(get(s.port, "/api/packs/mine/assets/hex.svg").await.text(), "<svg id=\"B\"/>");
+    assert_eq!(listed(&s).await, [("mine".to_string(), "B".to_string())]);
+    assert!(leftovers(&s).is_empty(), "{:?}", leftovers(&s));
+    assert_eq!(finish(&s, "mine", "commit", &op).await.status, 404, "committed once");
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn a_refused_signing_keeps_the_signed_pack_that_was_there_and_a_good_one_is_signed_where_it_is_staged() {
+    let s = start().await;
+    signed_pack(&s, "mine").await;
+    let b = version("mine", "B");
+    let css_b = "[data-part=\"num\"] { color: #000; }";
+    let op = stage(&s, "mine", &b, Some(css_b)).await;
+    let signing = |hash: String| json!({ "css": STANDARD.encode(css_b), "hash": hash, "op": op }).to_string();
+    let refused = send(s.port, "POST", "/api/packs/mine/sign", &WRITE, &signing("0".repeat(64))).await;
+    assert_eq!(refused.status, 409, "{}", refused.text());
+    let live = get(s.port, "/api/packs/mine/pack.css").await;
+    assert_eq!((live.status, live.header("x-pack-signature"), live.text()), (200, Some("valid"), CSS.to_string()));
+    // the staged copy signs where it is: the stored pack keeps its own CSS until the commit
+    let staged = s.packs().join(format!(".import-{op}"));
+    let signed = send(s.port, "POST", "/api/packs/mine/sign", &WRITE, &signing(hash_with(&staged, css_b))).await;
+    assert_eq!(signed.status, 200, "{}", signed.text());
+    assert_eq!(get(s.port, "/api/packs/mine/pack.css").await.text(), CSS);
+    let read = get(s.port, &format!("/api/packs/mine/pack.css?op={op}")).await;
+    assert_eq!((read.status, read.header("x-pack-signature")), (200, Some("valid")));
+    assert_eq!(finish(&s, "mine", "abort", &op).await.status, 204);
+    assert_eq!(finish(&s, "mine", "commit", &op).await.status, 404);
+    assert_eq!(get(s.port, "/api/packs/mine/pack.css").await.text(), CSS);
+    assert_eq!(listed(&s).await, [("mine".to_string(), "Mine".to_string())]);
+    assert!(leftovers(&s).is_empty());
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn a_commit_checks_the_staged_folder_again_and_a_refusal_keeps_the_pack() {
+    let s = start().await;
+    seed_a(&s).await;
+    let op = stage(&s, "mine", &version("mine", "B"), None).await;
+    std::fs::write(s.packs().join(format!(".import-{op}")).join("stray.txt"), "x").unwrap();
+    let refused = finish(&s, "mine", "commit", &op).await;
+    assert_eq!(refused.status, 409, "{}", refused.text());
+    wears_a(&s).await;
+    assert_eq!(finish(&s, "mine", "abort", &op).await.status, 204);
+    assert!(leftovers(&s).is_empty());
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn cleanup_for_one_import_cannot_remove_another() {
+    let s = start().await;
+    seed_a(&s).await;
+    let b = stage(&s, "mine", &version("mine", "B"), None).await;
+    let c = stage(&s, "mine", &version("mine", "C"), None).await;
+    assert_eq!(finish(&s, "mine", "commit", &c).await.status, 200);
+    assert_eq!(finish(&s, "mine", "abort", &b).await.status, 204);
+    assert_eq!(finish(&s, "mine", "abort", &c).await.status, 404, "a committed import has nothing to abort");
+    assert_eq!(get(s.port, "/api/packs/mine/assets/hex.svg").await.text(), "<svg id=\"C\"/>");
+    assert_eq!(listed(&s).await, [("mine".to_string(), "C".to_string())]);
+    assert!(leftovers(&s).is_empty());
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn a_first_import_that_fails_leaves_no_entry() {
+    let s = start().await;
+    let op = stage(&s, "fresh", &version("fresh", "B"), Some(CSS)).await;
+    let refused = send(
+        s.port,
+        "POST",
+        "/api/packs/fresh/sign",
+        &WRITE,
+        &json!({ "css": STANDARD.encode(CSS), "hash": "0".repeat(64), "op": op }).to_string(),
+    )
+    .await;
+    assert_eq!(refused.status, 409);
+    assert_eq!(get(s.port, "/api/packs/fresh/pack.json").await.status, 404);
+    assert_eq!(finish(&s, "fresh", "abort", &op).await.status, 204);
+    assert!(listed(&s).await.is_empty());
+    assert!(!s.packs().join("fresh").exists());
+    assert!(leftovers(&s).is_empty());
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn a_restart_keeps_the_pack_that_was_there_whatever_an_import_left_half_done() {
+    let s = start().await;
+    seed_a(&s).await;
+    stage(&s, "mine", &version("mine", "B"), None).await;
+    let dir = s.halt().await;
+    let s = start_in(dir).await;
+    wears_a(&s).await;
+    assert!(leftovers(&s).is_empty(), "the staged import is swept");
+    // a swap cut off between its renames: the stored pack is set aside and the staged one not yet in place
+    let staged = stage(&s, "mine", &version("mine", "B"), None).await;
+    std::fs::rename(s.packs().join("mine"), s.packs().join(".import-old-mine-11111111-2222-3333-4444-555555555555")).unwrap();
+    assert!(s.packs().join(format!(".import-{staged}")).is_dir());
+    let dir = s.halt().await;
+    let s = start_in(dir).await;
+    wears_a(&s).await;
+    assert!(leftovers(&s).is_empty());
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn a_staged_file_is_read_only_with_its_own_op() {
+    let s = start().await;
+    seed_a(&s).await;
+    let op = stage(&s, "mine", &version("mine", "B"), None).await;
+    let other = stage(&s, "other", &version("other", "O"), None).await;
+    for path in [
+        "/api/packs/mine/assets/hex.svg?op=nope".to_string(),
+        format!("/api/packs/mine/assets/hex.svg?op={other}"),
+        "/api/packs/other/assets/hex.svg".to_string(),
+        format!("/api/packs/mine/assets/hex.svg?op={}", op.to_uppercase().replace('-', "")),
+    ] {
+        assert_eq!(get(s.port, &path).await.status, 404, "{path}");
+    }
+    assert_eq!(finish(&s, "other", "commit", &op).await.status, 404, "an op is its own pack's");
+    assert_eq!(finish(&s, "mine", "abort", "../mine").await.status, 404);
+    wears_a(&s).await;
+    // the stage route keeps the import's guards
+    let body = staged_body("mine", &version("mine", "B"), None);
+    assert_eq!(send(s.port, "POST", "/api/packs/mine/stage", &[("Content-Type", "application/json")], &body).await.status, 403);
+    assert_eq!(send(s.port, "POST", "/api/packs/else/stage", &WRITE, &body).await.status, 400, "the path names the pack");
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn a_commit_checks_the_caps_against_the_packs_stored_when_it_commits() {
+    let s = start().await;
+    let op = stage(&s, "fresh", &version("fresh", "B"), None).await;
+    for k in 0..32 {
+        write_pack(&s, &format!("p{k}"));
+    }
+    let late = finish(&s, "fresh", "commit", &op).await;
+    assert_eq!(late.status, 413, "{}", late.text());
+    assert_eq!(get(s.port, "/api/packs/fresh/pack.json").await.status, 404);
+    assert_eq!(finish(&s, "fresh", "abort", &op).await.status, 204, "the staged copy was kept for the studio to drop");
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn staged_imports_are_capped_and_a_finished_one_frees_its_place() {
+    let s = start().await;
+    seed_a(&s).await;
+    let ops: Vec<String> = leave_four_staged(&s).await;
+    let refused = send(s.port, "POST", "/api/packs/mine/stage", &WRITE, &staged_body("mine", &version("mine", "E"), None)).await;
+    assert_eq!(refused.status, 429, "{}", refused.text());
+    wears_a(&s).await;
+    assert_eq!(finish(&s, "mine", "abort", &ops[0]).await.status, 204);
+    stage(&s, "mine", &version("mine", "F"), None).await;
+    s.stop().await;
+}
+
+/// Four staged imports of pack `mine`, as a client that never finishes them leaves.
+async fn leave_four_staged(s: &Server) -> Vec<String> {
+    let mut ops = Vec::new();
+    for name in ["A1", "B1", "C1", "D1"] {
+        ops.push(stage(s, "mine", &version("mine", name), None).await);
+    }
+    ops
 }

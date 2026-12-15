@@ -7,7 +7,7 @@ import { isSectionId, SECTION_NAMES } from "./model/search";
 import { PageColumn } from "./parts";
 import { PAGES } from "./pages";
 import { errorText, ipc } from "./ipc";
-import { RestartBar, Sidebar, TitleBar } from "./shell";
+import { RecoveryBar, RestartBar, Sidebar, TitleBar } from "./shell";
 import { StoreProvider, useStore } from "./store";
 
 function Content() {
@@ -25,6 +25,7 @@ function Content() {
   }, [section]);
   return (
     <main ref={main} data-scroll-root className="relative min-w-0 flex-1 scroll-pt-16 overflow-auto">
+      <RecoveryBar />
       <RestartBar />
       <PageColumn title={SECTION_NAMES[section]} subtitle={subtitle} wide={wide}>
         <Section />

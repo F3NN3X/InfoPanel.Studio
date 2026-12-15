@@ -1,8 +1,9 @@
 import type { KeyboardEvent, RefObject } from "react";
-import { useState } from "react";
 import { House, Rocket, Settings } from "lucide-react";
 import { SearchBox, useSearchShortcut } from "@/app-window/search-box";
-import { requestSetup } from "@/lib/setup-request";
+import { desktopSetupClient } from "@/lib/desktop";
+import { browserSetupClient, setupStatusText } from "@/lib/setup-request";
+import { useSetupRequest } from "@/lib/use-setup-request";
 import { cn } from "@/lib/utils";
 import { useEnv } from "../env";
 import { iconFor } from "../icons";
@@ -27,7 +28,13 @@ const ITEM = "flex w-full flex-none cursor-pointer items-center gap-2.5 whitespa
 /** The 248px sidebar: search, Help home, the nav groups, and the footer with Run setup again, Open Settings and the version. */
 export function Sidebar({ content, inputRef, current, query, version, onQuery, onSubmit, onHome, onOpen }: SidebarProps) {
   const env = useEnv();
-  const [asked, setAsked] = useState(false);
+  const { request: setupRequest, start: startSetup } = useSetupRequest(env.desktop ? desktopSetupClient : browserSetupClient);
+  const setupStatus = setupStatusText(setupRequest, { openStudio: !env.desktop });
+  // Help in a browser tab cannot open Studio for the app, so its retry opens the tab itself: the new request waits for it.
+  const retrySetup = () => {
+    if (!env.desktop) window.open("/?studio=1", "_blank", "noopener");
+    startSetup();
+  };
   useSearchShortcut(inputRef);
   const searching = query.trim() !== "";
   const home = current === null && !searching;
@@ -69,16 +76,23 @@ export function Sidebar({ content, inputRef, current, query, version, onQuery, o
       <div className="flex flex-col gap-2 border-t border-s-side-line px-3.5 py-3 rail:items-center rail:px-0">
         <button
           type="button"
-          onClick={() => {
-            requestSetup();
-            setAsked(true);
-          }}
+          onClick={startSetup}
           title="Run setup again" className="flex cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left text-body text-s-t2 hover:text-s-t1"
         >
           <Rocket className="h-4.25 w-4.25 text-s-dim" />
           <span className="rail:sr-only">Run setup again</span>
         </button>
-        {asked && <span role="status" className="text-micro text-s-dim rail:sr-only">The setup opens in Studio.</span>}
+        {setupStatus && (
+          <span role="status" className="text-micro text-s-dim rail:sr-only">
+            {setupStatus.text}
+            {setupStatus.retry && (
+              <>
+                {" "}
+                <button type="button" onClick={retrySetup} className="cursor-pointer border-0 bg-transparent p-0 text-micro text-s-accent-text underline">{setupStatus.label}</button>
+              </>
+            )}
+          </span>
+        )}
         {env.desktop && (
           <div className="flex items-center gap-2.5">
             <button type="button" onClick={() => env.openSettings("general")} title={version ? `Open Settings (v${version})` : "Open Settings"} className="flex flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left text-body text-s-t2 hover:text-s-t1">

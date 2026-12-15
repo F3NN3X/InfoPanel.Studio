@@ -6,7 +6,7 @@ import { errorText, ipc } from "./ipc";
 import { isSectionId, PAGE_NAMES, PREFERENCES_INDEX, SEARCH_INDEX } from "./model/search";
 import type { NavGroup } from "./nav";
 import { PAGES } from "./pages";
-import { RestartBar, Sidebar, TitleBar } from "./shell";
+import { RecoveryBar, RestartBar, Sidebar, TitleBar } from "./shell";
 import { StoreProvider, useStore } from "./store";
 import { PREFERENCE_PAGES, WindowMain } from "./window-pages";
 
@@ -29,7 +29,12 @@ function Content() {
   const app = isSectionId(section);
   const { subtitle, wide, Section } = app ? PAGES[section] : PREFERENCE_PAGES[section];
   return (
-    <WindowMain title={PAGE_NAMES[section]} subtitle={subtitle} wide={wide} focus={app ? null : found} top={<RestartBar />}>
+    <WindowMain title={PAGE_NAMES[section]} subtitle={subtitle} wide={wide} focus={app ? null : found} top={
+        <>
+          <RecoveryBar />
+          <RestartBar />
+        </>
+      }>
       <Section />
     </WindowMain>
   );

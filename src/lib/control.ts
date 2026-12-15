@@ -41,6 +41,8 @@ export interface ControlState {
    * server, dropped when the studio takes it back, its time is up, or the studio's stream closes.
    */
   themePreview?: { until: number } & Record<string, unknown>;
+  /** A request for the studio to open its first-run setup, until a studio takes it or `expiresAt` (see setup-request.ts). */
+  setup?: { id: string; kind: "native" | "browser"; expiresAt: number };
   /** Client only: which connection delivered this state (changes on every reconnect). */
   link?: number;
 }

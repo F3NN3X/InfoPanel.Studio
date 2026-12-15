@@ -8,9 +8,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
 use ips_server::widget_keys::KeyStore;
 use ips_server::{bind_with_home, ServerConfig};
-use serde_json::Value;
+use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
@@ -141,6 +143,8 @@ enum Mode {
     Paid,
     Race,
     Pulled,
+    /// The catalog takes a while: a check is still running when something else happens.
+    Slow,
 }
 
 async fn registry(mode: Arc<Mutex<Mode>>) -> u16 {
@@ -159,6 +163,9 @@ async fn registry(mode: Arc<Mutex<Mode>>) -> u16 {
                 let path = head.split(' ').nth(1).unwrap_or("").to_string();
                 let bearer = head.lines().any(|l| l.eq_ignore_ascii_case(&format!("authorization: Bearer {TOKEN}")));
                 let m = *mode.lock().unwrap();
+                if m == Mode::Slow && path == "/api/v1/catalog.json" {
+                    tokio::time::sleep(Duration::from_millis(900)).await;
+                }
                 let json = |v: Value| Some(v.to_string().into_bytes());
                 let pulled = m == Mode::Pulled;
                 let file = |name: &str| std::fs::read(fixture(name)).ok();
@@ -227,6 +234,36 @@ async fn registry(mode: Arc<Mutex<Mode>>) -> u16 {
         }
     });
     port
+}
+
+/// A fixture folder's files, as the studio sends a folder it read.
+fn files_of(dir: &Path) -> Vec<(String, Vec<u8>)> {
+    fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(root, &p, out);
+            } else {
+                out.push((p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/"), std::fs::read(&p).unwrap()));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(dir, dir, &mut out);
+    out
+}
+
+fn body_of(files: &[(String, Vec<u8>)]) -> String {
+    json!({ "files": files.iter().map(|(p, b)| json!({ "path": p, "data": STANDARD.encode(b) })).collect::<Vec<_>>() }).to_string()
+}
+
+async fn remove(port: u16) -> Reply {
+    send(port, "DELETE", &format!("/api/packages/{ID}"), &WRITE, "").await
+}
+
+/// Imports a fixture folder as a file install (what the studio's Import does).
+async fn import(port: u16, name: &str) -> Reply {
+    send(port, "POST", "/api/packages", &WRITE, &body_of(&files_of(&fixture(name)))).await
 }
 
 async fn view(s: &Server, refresh: bool) -> Value {
@@ -321,10 +358,131 @@ async fn the_marketplace_installs_verified_packages_and_turns_off_pulled_ones() 
     // updates: nothing newer than what is installed; the check is kept, and the setting holds
     let checked: Value =
         serde_json::from_slice(&send(s.port, "POST", "/api/marketplace/updates", &WRITE, r#"{"apply":true}"#).await.body).unwrap();
-    assert_eq!(checked["results"], serde_json::json!([]), "{checked}");
+    assert_eq!(
+        checked["results"].as_array().map(Vec::len),
+        Some(1),
+        "every package from Themely gets a result, current ones too: {checked}"
+    );
+    assert_eq!((checked["results"][0]["id"].as_str(), checked["results"][0]["status"].as_str()), (Some(ID), Some("current")), "{checked}");
+    let sum = &checked["summary"];
+    assert_eq!(
+        (sum["checked"].as_u64(), sum["current"].as_u64(), sum["failed"].as_u64(), sum["complete"].as_bool()),
+        (Some(1), Some(1), Some(0), Some(true)),
+        "{checked}"
+    );
     let seen = view(&s, false).await;
     assert_eq!((seen["autoUpdate"].as_bool(), seen["lastCheck"]["at"].is_string()), (Some(true), true), "{seen}");
+    assert_eq!(seen["lastGoodCheck"]["at"], seen["lastCheck"]["at"], "a complete check is the last good one: {seen}");
     assert_eq!((seen["packages"][0]["fromMarketplace"].as_bool(), seen["packages"][0]["update"].as_bool()), (Some(true), Some(false)));
+
+    // Ownership follows the installed bytes (F-015). `own` is the listing's ownership as the view reports it.
+    let own = |v: &Value| (v["packages"][0]["fromMarketplace"].as_bool(), v["packages"][0]["ownership"].as_str().map(str::to_string));
+    let record_path = s.dir.path().join("data/marketplace-dev.json");
+    let edit_record = |f: &dyn Fn(&mut Value)| {
+        let mut record: Value = serde_json::from_slice(&std::fs::read(&record_path).unwrap()).unwrap();
+        f(&mut record);
+        std::fs::write(&record_path, record.to_string()).unwrap();
+    };
+
+    // remove, then import other bytes under the same id: nothing is owned, before any check runs
+    assert_eq!(remove(s.port).await.status, 204);
+    assert_eq!(own(&view(&s, false).await), (Some(false), Some("none".into())), "removing it ends the marketplace's claim");
+    assert_eq!(import(s.port, "unsigned").await.status, 200);
+    let after_import = view(&s, false).await;
+    assert_eq!(after_import["packages"][0]["installed"], "1.0.0", "{after_import}");
+    assert_eq!(
+        own(&after_import),
+        (Some(false), Some("none".into())),
+        "other bytes under the same id aren't the marketplace's: {after_import}"
+    );
+    let swept: Value =
+        serde_json::from_slice(&send(s.port, "POST", "/api/marketplace/updates", &WRITE, r#"{"apply":true}"#).await.body).unwrap();
+    assert_eq!(swept["results"], serde_json::json!([]), "a check never touches what the user imported: {swept}");
+
+    // the marketplace again, then the very same bytes as a file: still its own
+    assert_eq!(remove(s.port).await.status, 204);
+    assert_eq!(send(s.port, "POST", "/api/marketplace/install", &WRITE, &body).await.status, 200);
+    assert_eq!(own(&view(&s, false).await), (Some(true), Some("verified".into())));
+    assert_eq!(import(s.port, "verified").await.status, 200);
+    assert_eq!(own(&view(&s, false).await), (Some(true), Some("verified".into())), "identical bytes keep it");
+
+    // a folder under test shadows it: held, not lost, and a check changes nothing
+    let folder = tempfile::tempdir().unwrap();
+    for (p, b) in files_of(&fixture("verified")) {
+        let target = folder.path().join(&p);
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::write(target, b).unwrap();
+    }
+    let loaded = json!({ "path": folder.path().to_string_lossy() }).to_string();
+    assert_eq!(send(s.port, "POST", "/api/packages/unpacked", &WRITE, &loaded).await.status, 200);
+    assert_eq!(own(&view(&s, false).await), (Some(true), Some("held".into())));
+    let held: Value =
+        serde_json::from_slice(&send(s.port, "POST", "/api/marketplace/updates", &WRITE, r#"{"apply":true}"#).await.body).unwrap();
+    assert_eq!((held["results"][0]["status"].as_str(), held["results"][0]["code"].as_str()), (Some("skipped"), Some("held")), "{held}");
+    assert_eq!(remove(s.port).await.status, 204, "forgetting the folder");
+    assert_eq!(
+        own(&view(&s, false).await),
+        (Some(true), Some("verified".into())),
+        "unshadowed, the installed package is still the marketplace's"
+    );
+
+    // a record from an older build names no bytes: unverified, unless the package carries Themely's countersignature at that version
+    assert_eq!(remove(s.port).await.status, 204);
+    assert_eq!(import(s.port, "unsigned").await.status, 200);
+    edit_record(&|r| r["installed"] = json!({ ID: "1.0.0" }));
+    assert_eq!(own(&view(&s, false).await), (Some(false), Some("unverified".into())));
+    let legacy: Value =
+        serde_json::from_slice(&send(s.port, "POST", "/api/marketplace/updates", &WRITE, r#"{"apply":true}"#).await.body).unwrap();
+    assert_eq!(
+        (legacy["results"][0]["status"].as_str(), legacy["results"][0]["code"].as_str()),
+        (Some("skipped"), Some("unverified")),
+        "{legacy}"
+    );
+    assert_eq!(remove(s.port).await.status, 204);
+    assert_eq!(import(s.port, "verified").await.status, 200);
+    edit_record(&|r| r["installed"] = json!({ ID: "1.0.0" }));
+    let adopted: Value =
+        serde_json::from_slice(&send(s.port, "POST", "/api/marketplace/updates", &WRITE, r#"{"apply":true}"#).await.body).unwrap();
+    assert_eq!(adopted["results"][0]["status"], "current", "{adopted}");
+    assert_eq!(
+        own(&view(&s, false).await),
+        (Some(true), Some("verified".into())),
+        "the countersigned package at the recorded version is adopted"
+    );
+    assert!(std::fs::read_to_string(&record_path).unwrap().contains("manifestSha256"), "and its bytes are recorded");
+
+    // a package that can't be read right now keeps its record: only a confirmed absence or other bytes end it
+    let widget_json = s.dir.path().join("data/packages").join(ID).join("widget.json");
+    let good = std::fs::read(&widget_json).unwrap();
+    std::fs::write(&widget_json, b"{ not json").unwrap();
+    let unreadable: Value =
+        serde_json::from_slice(&send(s.port, "POST", "/api/marketplace/updates", &WRITE, r#"{"apply":true}"#).await.body).unwrap();
+    assert_eq!(
+        (unreadable["results"][0]["status"].as_str(), unreadable["results"][0]["code"].as_str()),
+        (Some("skipped"), Some("unreadable")),
+        "{unreadable}"
+    );
+    std::fs::write(&widget_json, &good).unwrap();
+    assert_eq!(own(&view(&s, false).await), (Some(true), Some("verified".into())), "it reads again, and is still the marketplace's");
+
+    // an install and a check never run at once: the install waits, and its record isn't undone by the check's older view
+    *mode.lock().unwrap() = Mode::Slow;
+    let port = s.port;
+    let started = std::time::Instant::now();
+    let check = tokio::spawn(async move {
+        let r = send(port, "POST", "/api/marketplace/updates", &WRITE, r#"{"apply":true}"#).await;
+        (r.status, started.elapsed())
+    });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let reinstall = send(s.port, "POST", "/api/marketplace/install", &WRITE, &body).await;
+    let install_done = started.elapsed();
+    assert_eq!(reinstall.status, 200, "{}", reinstall.text());
+    let (check_status, check_done) = check.await.unwrap();
+    assert_eq!(check_status, 200);
+    assert!(install_done >= check_done, "the install waited for the running check: install {install_done:?}, check {check_done:?}");
+    *mode.lock().unwrap() = Mode::Normal;
+    assert_eq!(own(&view(&s, false).await), (Some(true), Some("verified".into())), "the install's record survives the check");
+
     let off = send(s.port, "POST", "/api/marketplace/settings", &WRITE, r#"{"autoUpdate":false}"#).await;
     assert_eq!(off.status, 200, "{}", off.text());
     assert_eq!(view(&s, false).await["autoUpdate"], false);

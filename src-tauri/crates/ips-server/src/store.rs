@@ -25,6 +25,22 @@ fn tmp_of(file: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
+/// `write_atomic` through a tmp file of its own (`<file>.<pid>-<n>.tmp`), removed if the write fails: two writers of one
+/// file (a stopped server's late write and the next server's) never share a tmp, so a rename only ever publishes a file
+/// its own writer finished.
+pub fn write_atomic_unique(file: &Path, bytes: &[u8]) -> io::Result<()> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let mut name = file.as_os_str().to_owned();
+    name.push(format!(".{}-{n}.tmp", std::process::id()));
+    let tmp = PathBuf::from(name);
+    let written = fs::write(&tmp, bytes).and_then(|()| crate::fs_retry::rename(&tmp, file));
+    if written.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    written
+}
+
 /// Writes `bytes` to `<file>.tmp`, then renames it over `file`.
 pub fn write_atomic(file: &Path, bytes: &[u8]) -> io::Result<()> {
     let tmp = tmp_of(file);

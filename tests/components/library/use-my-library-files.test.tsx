@@ -13,13 +13,19 @@ const stored = { id: "lib_1", kind: "image", name: "wall.png", createdAt: "", up
 const api = vi.hoisted(() => ({
   uploadBytes: vi.fn(),
   unusedAssets: vi.fn(),
-  deleteAsset: vi.fn(async () => {}),
+  deleteAsset: vi.fn(async (_id: string) => {}),
+  listAssets: vi.fn(),
+  uses: [] as string[],
   listLibrary: vi.fn(),
   createLibraryItem: vi.fn(),
   deleteLibraryItem: vi.fn(async () => {}),
   readMeta: vi.fn(async () => ({ type: "png", width: 64, height: 64 })),
 }));
-vi.mock("@/lib/assets", async (importOriginal) => ({ ...(await importOriginal<object>()), uploadBytes: api.uploadBytes, unusedAssets: api.unusedAssets, deleteAsset: api.deleteAsset }));
+vi.mock("@/lib/assets", async (importOriginal) => ({ ...(await importOriginal<object>()), uploadBytes: api.uploadBytes, unusedAssets: api.unusedAssets, listAssets: api.listAssets, deleteUnused: async (ids: string[], use: string) => {
+  api.uses.push(use);
+  for (const id of ids) await api.deleteAsset(id);
+  return { deleted: ids, used: [], failed: [] };
+} }));
 vi.mock("@/lib/library", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   listLibrary: api.listLibrary,
@@ -37,6 +43,7 @@ const mount = async (server: LibraryItem[]) => {
 };
 
 beforeEach(() => {
+  api.uses.length = 0;
   vi.stubGlobal("fetch", vi.fn(async () => new Response(new Blob([PNG], { type: "image/png" }))));
   api.createLibraryItem.mockImplementation(async (i: Partial<LibraryItem>) => ({ ...i, id: "new", createdAt: "", updatedAt: "", copies: [] }));
 });
@@ -81,6 +88,38 @@ describe("useMyLibrary.remove (a used file stays)", () => {
     expect(await result.current.remove(stored, () => `{"src":"/api/assets/${ID}"}`)).toEqual({ deleted: 0, kept: 0, refused: "used" });
     expect(api.deleteLibraryItem).not.toHaveBeenCalled();
     expect(api.deleteAsset).not.toHaveBeenCalled();
+    expect(result.current.items.some((i) => i.id === "lib_1")).toBe(true);
+  });
+
+  /** The server's answer while a backup names the file, and once a saved screen does too. */
+  const backedUp = async (_item?: string, use?: string) => (use === "current" ? [{ id: ID }] : []);
+  const onScreen = async () => [];
+
+  it("keeps an image only a backup names, then deletes it when asked to anyway", async () => {
+    api.unusedAssets.mockImplementation(backedUp);
+    api.listAssets.mockResolvedValue([{ id: ID }]);
+    const { result } = await mount([stored]);
+    expect(await result.current.remove(stored, () => "")).toEqual({ deleted: 0, kept: 0, refused: "elsewhere" });
+    expect(api.deleteLibraryItem).not.toHaveBeenCalled();
+    expect(result.current.items.some((i) => i.id === "lib_1")).toBe(true);
+    expect(await result.current.remove(stored, () => "", true)).toEqual({ deleted: 1, kept: 0 });
+    expect(api.uses).toEqual(["current"]);
+  });
+
+  it("refuses even then once a saved screen shows it, though this page's config doesn't say so", async () => {
+    api.unusedAssets.mockImplementation(onScreen);
+    api.listAssets.mockResolvedValue([{ id: ID }]);
+    const { result } = await mount([stored]);
+    for (const anyway of [false, true]) expect(await result.current.remove(stored, () => "", anyway)).toEqual({ deleted: 0, kept: 0, refused: "used" });
+    expect(api.deleteLibraryItem).not.toHaveBeenCalled();
+    expect(api.deleteAsset).not.toHaveBeenCalled();
+  });
+
+  it("keeps an image while what uses it can't be known, and says why", async () => {
+    api.unusedAssets.mockRejectedValue(new Error("can't be read"));
+    const { result } = await mount([stored]);
+    await expect(result.current.remove(stored, () => "")).rejects.toThrow("can't be read");
+    expect(api.deleteLibraryItem).not.toHaveBeenCalled();
     expect(result.current.items.some((i) => i.id === "lib_1")).toBe(true);
   });
 

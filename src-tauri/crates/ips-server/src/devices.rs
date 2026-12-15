@@ -611,6 +611,12 @@ fn message(sensors: &Readings, removed: &[String]) -> Bytes {
     sse::event(&jsonc::stringify(&Value::Object(m)))
 }
 
+/// The first message of a stream: every current reading under its prefix and no removals. A page that keeps its reader across a
+/// mux rebuild (src/lib/event-mux.ts) takes this as the full set and drops the keys it lacks, so it must never be partial.
+fn snapshot(now: &Readings) -> Bytes {
+    message(now, &[])
+}
+
 /// What changed from `last` to `now`: the new or changed readings and the keys gone.
 pub fn diff(last: &Readings, now: &Readings) -> (Readings, Vec<String>) {
     let changed = now.iter().filter(|(k, v)| last.get(*k) != Some(*v)).map(|(k, v)| (k.clone(), v.clone())).collect();
@@ -649,7 +655,7 @@ pub fn handle_events(app: &App, req: &Req) -> Response<Body> {
         loop {
             if f.last.is_none() {
                 let now = under(&f.rx.borrow_and_update(), &f.prefix);
-                let bytes = message(&now, &[]);
+                let bytes = snapshot(&now);
                 f.last = Some(now);
                 return Some((Ok::<_, Infallible>(bytes), f));
             }
@@ -705,3 +711,33 @@ pub async fn handle(app: &App, req: Req) -> std::io::Result<Response<Body>> {
 #[cfg(test)]
 #[path = "devices_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod snapshot_tests {
+    use super::*;
+
+    fn readings(keys: &[&str]) -> Readings {
+        keys.iter().map(|k| (k.to_string(), json!({ "value": 1 }))).collect()
+    }
+
+    fn keys_of(bytes: &Bytes) -> (Vec<String>, bool) {
+        let text = String::from_utf8(bytes.to_vec()).unwrap();
+        let v: Value = serde_json::from_str(text.trim_start_matches("data: ").trim()).unwrap();
+        let mut keys: Vec<String> = v["sensors"].as_object().unwrap().keys().cloned().collect();
+        keys.sort();
+        (keys, v.get("removed").is_some())
+    }
+
+    #[test]
+    fn a_new_streams_first_message_carries_every_current_key_of_its_prefix_and_no_removals() {
+        let mut map = readings(&["battery.1.m.percent", "battery.1.m.name", "battery.2.k.percent", "weather.x"]);
+        let first = keys_of(&snapshot(&under(&map, "battery.")));
+        assert_eq!((first.0.len(), first.1), (3, false));
+        // a key leaves; the replacement stream's first message (a new Feed, `last` empty) has the rest in full and names no removal
+        map.remove("battery.2.k.percent");
+        let replacement = keys_of(&snapshot(&under(&map, "battery.")));
+        assert_eq!(replacement, (vec!["battery.1.m.name".to_string(), "battery.1.m.percent".to_string()], false));
+        // an empty set is still a message, so the page can drop everything under the prefix
+        assert_eq!(keys_of(&snapshot(&under(&readings(&[]), "battery."))), (vec![], false));
+    }
+}

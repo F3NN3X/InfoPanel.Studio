@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { AnswerLogEntry } from "@/lib/agent-requests";
+import type { SetupState, SetupTicket } from "@/lib/setup-request";
 import type {
   AgentStatus,
   AppInfo,
@@ -14,6 +15,7 @@ import type {
   SetResult,
   SettingKey,
   Settings,
+  SettingsRecovery,
   Status,
   StopResult,
   Touchscreen,
@@ -25,6 +27,10 @@ import type {
 /** The commands of the app windows (src-tauri/src/commands.rs); the settings pages that use them run only in the desktop app. */
 export const ipc = {
   getSettings: () => invoke<Settings>("get_settings"),
+  /** Why settings.json could not be used at launch; null when it was fine. */
+  settingsRecovery: () => invoke<SettingsRecovery | null>("settings_recovery"),
+  /** Replaces an unusable settings.json with the defaults, only while its backup still matches it. */
+  resetSettings: () => invoke<Settings>("reset_settings"),
   setSetting: (key: SettingKey, value: unknown) => invoke<SetResult>("set_setting", { key, value }),
   /** `factor` 1.25 is 125 %. */
   setZoom: (factor: number) => invoke<SetResult>("set_zoom", { factor }),
@@ -37,8 +43,12 @@ export const ipc = {
   foreignServerInfo: () => invoke<ForeignInfo | null>("foreign_server_info"),
   useForeignServer: () => invoke<StopResult>("use_foreign_server"),
   listLocalAddresses: () => invoke<string[]>("list_local_addresses"),
-  /** Opens the first-run setup in the studio, with the rights to start InfoPanel and set the setup's switches. */
-  runSetup: () => invoke<void>("run_setup"),
+  /**
+   * Opens the studio the setting selects and files a one-use request for it to open the first-run setup, with the rights to
+   * start InfoPanel and set the setup's switches. The ticket is what `setupState` asks about.
+   */
+  runSetup: () => invoke<SetupTicket>("run_setup"),
+  setupState: (id: string) => invoke<SetupState>("setup_state", { id }),
   setAgents: (enabled: boolean) => invoke<SetAgentsResult>("set_agents", { enabled }),
   agentsStatus: () => invoke<AgentStatus[]>("agents_status"),
   repairAgents: () => invoke<AgentStatus[]>("repair_agents"),

@@ -1,11 +1,13 @@
 // Importing and removing a user pack (P12b), in the studio's lazy chunk. A folder or a zip becomes the files a pack has; the
-// validator runs on them in `user` mode, and only a pack with no error is sent to `POST /api/packs`, where the server checks
-// its structure and size again (it does not take the client's word). A pack with a `pack.css` passes the render check first, and
-// its CSS goes in by `POST /api/packs/<id>/sign`, which refuses unless the hash of what the server holds is the hash of what was
-// checked (L94). Removing a pack takes it off every level that wears it (Classic is drawn there) once the folder has gone: a
-// failed removal changes no config.
+// validator runs on them in `user` mode, and only a pack with no error is staged by `POST /api/packs/<id>/stage`, where the server
+// checks its structure and size again (it does not take the client's word) and writes it beside the stored pack, under an op. A
+// pack with a `pack.css` passes the render check first, and its CSS goes in by `POST /api/packs/<id>/sign` (with the op), which
+// refuses unless the hash of what the server holds is the hash of what was checked (L94). The staged copy is read back by its op
+// and validated again, and only then committed in place of the stored pack: a failure on the way abandons the staged copy and
+// leaves the stored pack (and the Look the studio wears) as it was. Removing a pack takes it off every level that wears it
+// (Classic is drawn there) once the folder has gone: a failed removal changes no config.
 import { listEntries, readEntry } from "@/lib/infopanel/zip";
-import { cssText, forgetUserPack, registerUserPacks, USER_PACK_ID, userPackIssues } from "./user-packs";
+import { cssText, forgetUserPack, readUserPack, registerReadPack, USER_PACK_ID, userPackIssues } from "./user-packs";
 import { FILE_COUNT_MAX, FILE_MAX_BYTES, PACK_CEILING_BYTES, type PackFile, type PackIssue, type PackSource } from "./pack-validate";
 
 /** A file the user picked: its path from the pack folder (`/` separated) and its bytes. */
@@ -159,36 +161,92 @@ async function renderRefusal(src: PackSource): Promise<string | undefined> {
   return refusals.length ? `The render check refused this pack: ${refusals.join("; ")}` : undefined;
 }
 
-/** Stores the pack's CSS and has the server sign the pack; undefined when it did. */
-async function signPack(id: string, src: PackSource): Promise<string | undefined> {
+/** Stores the pack's CSS in its staged import `op` and has the server sign it there; undefined when it did. */
+async function signPack(id: string, src: PackSource, op: string): Promise<string | undefined> {
   const css = src.files.find((f) => f.path === "pack.css")?.bytes ?? new Uint8Array();
-  const res = await fetch(`/api/packs/${id}/sign`, { method: "POST", headers: WRITE, body: JSON.stringify({ css: base64(css), hash: await packContentHash(src.files) }) });
+  const res = await fetch(`/api/packs/${id}/sign`, { method: "POST", headers: WRITE, body: JSON.stringify({ css: base64(css), hash: await packContentHash(src.files), op }) });
   return res.ok ? undefined : (await res.text()) || `the server would not sign the pack (${res.status})`;
 }
 
-/** Stores a pack the importer passed, then reads it back through the route the way the kiosk will (the validator runs again on those bytes). Returns the issues of that second read, empty when the pack is worn-ready. */
+/** What an import that failed before its commit says, or one the server refused at its commit: the stored pack was never touched. */
+const UNCHANGED = "The pack you had is unchanged.";
+
+/** Drops a staged import (best effort: the server also sweeps one left behind). Never touches the stored pack. */
+const drop = (id: string, op: string): Promise<unknown> =>
+  fetch(`/api/packs/${id}/abort`, { method: "POST", headers: WRITE, body: JSON.stringify({ op }) }).catch(() => undefined);
+
+/** `drop`, for a failure that never reached the stored pack. */
+async function abandon(id: string, op: string, why: string): Promise<string> {
+  await drop(id, op);
+  return `${why} ${UNCHANGED}`;
+}
+
+/** Whether two reads of a pack hold the same files, byte for byte. */
+function samePack(a: PackSource, b: PackSource): boolean {
+  const bytes = (src: PackSource) => new Map(src.files.map((f) => [f.path, f.bytes ?? new Uint8Array()]));
+  const [x, y] = [bytes(a), bytes(b)];
+  return x.size > 0 && x.size === y.size && [...x].every(([path, v]) => {
+    const w = y.get(path);
+    return w !== undefined && w.length === v.length && w.every((byte, k) => byte === v[k]);
+  });
+}
+
+/**
+ * A commit with no answer, or a server error, may have put the new version in place or not: the staged copy is dropped if it
+ * is still there, and the pack stored now is read and compared with the one staged. Undefined when the new version is stored
+ * (it is worn); otherwise what is stored, as read, never assumed.
+ */
+async function settle(id: string, op: string, staged: PackSource, why: string): Promise<string | undefined> {
+  await drop(id, op);
+  const stored = await readUserPack(id);
+  if (samePack(stored, staged)) {
+    forgetUserPack(id);
+    return registerReadPack(id, stored) ? undefined : "The pack was stored, but this window could not load it. Reload Studio to wear it.";
+  }
+  if (stored.pack !== undefined) return `${why} The version stored is still the one you had.`;
+  return `${why} No version of this pack could be read from the server just now. Reload Studio to see what is stored.`;
+}
+
+/**
+ * Stores a pack the importer passed: staged beside the stored pack, signed there when it has CSS, read back by its op the way the
+ * kiosk will read it (the validator runs again on those bytes), and only then committed in its place. Returns why it was not
+ * stored, undefined when it is worn-ready. A failure after the stage abandons the staged copy and never deletes the pack stored
+ * under that id, nor the Look the studio wears.
+ */
 export async function storePack(report: ImportReport & { src: PackSource }): Promise<string | undefined> {
   if (!report.ok || !report.id) return "the pack has errors";
+  const id = report.id;
   const styled = report.src.css !== undefined;
   const refused = styled ? await renderRefusal(report.src) : undefined;
   if (refused) return refused;
   const files = report.src.files.filter((f) => f.path !== "pack.css").map((f) => ({ path: f.path, data: base64(f.bytes ?? new Uint8Array()) }));
   // the CSS comes next by the signing route; its size and hash let the server check now a publisher's signature, which covers it
   const sheet = report.src.files.find((f) => f.path === "pack.css")?.bytes;
-  // with no hash (no secure context) the signing route refuses below, which takes the pack off again
+  // with no hash (no secure context) the signing route refuses below, which abandons the staged copy
   const css = sheet ? await sha256Hex(sheet).then((sha256) => ({ size: sheet.length, sha256 }), () => undefined) : undefined;
-  const res = await fetch("/api/packs", { method: "POST", headers: WRITE, body: JSON.stringify({ id: report.id, files, ...(css ? { css } : null) }) });
+  const res = await fetch(`/api/packs/${id}/stage`, { method: "POST", headers: WRITE, body: JSON.stringify({ id, files, ...(css ? { css } : null) }) });
+  // a server older than this studio has no staged import: nothing was stored, and the one-step import is not used instead
+  if (res.status === 404 || res.status === 405) return "This server is older than Studio and cannot import a pack safely. Update InfoPanel Studio, then import it again.";
   if (!res.ok) return (await res.text()) || `the server refused the pack (${res.status})`;
-  const unsigned = styled ? await signPack(report.id, report.src).catch((e: Error) => e.message) : undefined;
-  if (unsigned) {
-    await removePack(report.id);
-    return unsigned;
+  const { op } = (await res.json().catch(() => ({}))) as { op?: unknown };
+  if (typeof op !== "string") return "the server did not stage the pack";
+  const unsigned = styled ? await signPack(id, report.src, op).catch((e: Error) => e.message) : undefined;
+  if (unsigned) return abandon(id, op, unsigned);
+  const staged = await readUserPack(id, op);
+  if (userPackIssues(staged, "route").some((i) => i.severity === "error")) {
+    return abandon(id, op, "The pack did not pass the check when it was read back from the server, so it was not stored.");
   }
-  forgetUserPack(report.id);
-  const [registered] = await registerUserPacks([report.id]);
-  if (registered === report.id) return undefined;
-  await removePack(report.id);
-  return "the pack was stored but did not pass the check when it was read back, so it was taken off again";
+  const committed = await fetch(`/api/packs/${id}/commit`, { method: "POST", headers: WRITE, body: JSON.stringify({ op }) }).catch(() => undefined);
+  // no answer, or a server error: the commit may have happened; what is stored now is read again
+  if (!committed) return settle(id, op, staged, "The server did not confirm the import.");
+  if (committed.status >= 500) {
+    const said = (await committed.text().catch(() => "")) || `error ${committed.status}`;
+    return settle(id, op, staged, `The server failed while putting the pack in place (${said}).`);
+  }
+  // a refusal is answered before anything is moved
+  if (!committed.ok) return abandon(id, op, (await committed.text()) || `the server would not put the pack in place (${committed.status})`);
+  forgetUserPack(id);
+  return registerReadPack(id, staged) ? undefined : "The pack was stored, but this window could not load it. Reload Studio to wear it.";
 }
 
 /** Takes a pack off the server and out of the app. */

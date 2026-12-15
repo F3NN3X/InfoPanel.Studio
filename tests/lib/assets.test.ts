@@ -10,11 +10,14 @@ import {
   deleteAsset,
   formatBytes,
   listAssets,
+  deleteUnused,
   unusedAssets,
   uploadAsset,
   uploadBytes,
   SVG_LIMIT,
 } from "@/lib/assets";
+import { createLibraryItem, DeletedFilesError, updateLibraryItem } from "@/lib/library";
+import { clearDraft, newDraftKey, writeDraft } from "@/lib/config-drafts";
 
 const ID = `${"a".repeat(64)}.png`;
 
@@ -103,12 +106,89 @@ describe("library requests", () => {
     expect(fetch.mock.calls.map((c) => c[0])).toEqual(["/api/assets", "/api/assets?unused=1"]);
   });
 
+  it("an asset an unsaved draft in this browser names is not unused, even when the draft is damaged", async () => {
+    const other = `${"b".repeat(64)}.png`;
+    const stored: Record<string, string> = { "infopanel-dashboard:draft:v1:1": `{"config": "/api/assets/${ID}` };
+    vi.stubGlobal("localStorage", Object.defineProperty({ ...stored }, "getItem", { value: (key: string) => stored[key] ?? null }));
+    respond(200, [{ id: ID }, { id: other }]);
+    expect(await unusedAssets()).toEqual([{ id: other }]);
+  });
+
+  it("cleans up with one request, leaving out what unsaved work here names", async () => {
+    const drafted = `${"b".repeat(64)}.png`;
+    const stored: Record<string, string> = { "infopanel-dashboard:draft:v1:1": drafted };
+    vi.stubGlobal("localStorage", Object.defineProperty({ ...stored }, "getItem", { value: (key: string) => stored[key] ?? null }));
+    const fetch = respond(200, { deleted: [ID], used: [], failed: [] });
+    expect(await deleteUnused([ID, drafted])).toEqual({ deleted: [ID], used: [drafted], failed: [] });
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect([url, init.method, init.body]).toEqual(["/api/assets/clean-up", "POST", JSON.stringify({ ids: [ID] })]);
+    expect(init.headers).toMatchObject({ "X-Dashboard-Asset": "1" });
+    expect(await deleteUnused([drafted])).toEqual({ deleted: [], used: [drafted], failed: [] });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("asked for today's uses only, leaves other windows' drafts out but not this window's", async () => {
+    const own = `${"c".repeat(64)}.png`;
+    const stored: Record<string, string> = { "infopanel-dashboard:draft:v1:other": ID };
+    vi.stubGlobal("localStorage", Object.defineProperty({ ...stored, setItem: () => {} }, "getItem", { value: (key: string) => stored[key] ?? null }));
+    const key = newDraftKey();
+    writeDraft(key, null, { src: own } as never);
+    const fetch = respond(200, { deleted: [ID], used: [], failed: [] });
+    expect(await deleteUnused([ID, own], "current")).toEqual({ deleted: [ID], used: [own], failed: [] });
+    expect((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body).toBe(JSON.stringify({ ids: [ID], current: true }));
+    vi.unstubAllGlobals();
+    clearDraft(key);
+  });
+
+  it("says why a clean up deleted nothing", async () => {
+    respond(503);
+    await expect(deleteUnused([ID])).rejects.toThrow(/can't read everything/);
+    await expect(unusedAssets()).rejects.toThrow(/can't read everything/);
+    // a server from before the clean up route
+    respond(404);
+    await expect(deleteUnused([ID])).rejects.toThrow(/older version/);
+  });
+
   it("deletes with the asset header", async () => {
     const fetch = respond(204);
     await deleteAsset(ID);
     expect(fetch).toHaveBeenCalledWith(`/api/assets/${ID}`, { method: "DELETE", headers: { "X-Dashboard-Asset": "1" } });
     respond(404);
     await expect(deleteAsset(ID)).rejects.toThrow(/no longer/);
+  });
+});
+
+describe("a library save refused for files deleted since", () => {
+  const item = { kind: "image", name: "a" } as const;
+
+  it("says what to do, and passes any other refusal on", async () => {
+    respond(422, { error: "x", missing: ["a"], accept: "t" });
+    await expect(createLibraryItem(item)).rejects.toThrow("a file it uses was deleted from the server. Add it again, then save again.");
+    respond(422, { error: "x", missing: ["a", "b"], accept: "t" });
+    await expect(createLibraryItem(item)).rejects.toThrow("2 files it uses were deleted from the server. Add them again, then save again.");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("name is required", { status: 400 })));
+    await expect(createLibraryItem({ kind: "image", name: "" })).rejects.toThrow("name is required");
+  });
+
+  it("never sends it again by itself, also in the desktop app, whose confirm answers later", async () => {
+    vi.stubGlobal("window", { confirm: vi.fn(async () => false) });
+    // A second request would be taken.
+    const answers = [Response.json({ error: "x", missing: ["a"], accept: "t" }, { status: 422 }), Response.json({ id: "lib_1" }, { status: 201 })];
+    const fetch = vi.fn(async () => answers.shift()!);
+    vi.stubGlobal("fetch", fetch);
+    const refused = await createLibraryItem(item).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(DeletedFilesError);
+    expect((refused as DeletedFilesError).accept).toBe("t");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes without the files only when told to, for those files", async () => {
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ id: "lib_1" }));
+    vi.stubGlobal("fetch", fetch);
+    await createLibraryItem(item, "t");
+    await updateLibraryItem("lib_1", { name: "b" }, "u");
+    await updateLibraryItem("lib_1", { name: "c" });
+    expect(fetch.mock.calls.map(([, init]) => (init!.headers as Record<string, string>)["X-Accept-Missing"])).toEqual(["t", "u", undefined]);
   });
 });
 

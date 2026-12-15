@@ -426,6 +426,18 @@ never shown as verified.
   higher version (the same version only with the same files). The server remembers the last signed version of each id
   (`packs/.installed.json`) after the pack is removed, so an older signed version cannot come back. A signed pack stored is
   never replaced by an unsigned one.
+- **Staged import.** An import never writes over the stored pack until the new copy has passed. Studio stages it
+  (`POST /api/packs/<id>/stage`, answering an `op`) into `packs/.import-<op>`, has the server sign its style sheet there
+  (`sign` with the `op`), reads it back from there (`GET /api/packs/<id>/<file>?op=<op>`, served only with its own `op`) and
+  only then commits (`POST .../commit`), which checks the staged folder again (contents, trust, update rules) and swaps it
+  in, putting the previous pack back if the swap fails. Any failure aborts that `op` only (`POST .../abort`), so one import's
+  cleanup cannot remove another's, and a first import that fails leaves no entry. The commit writes the version record
+  (`.installed.json`) with the swap: a record that cannot be written takes the new pack out again, and a pack that cannot
+  be put back is an error (it returns at the next start). With no answer or a server error from the commit, Studio reads
+  the stored pack again and says which version is stored. A swap a crash interrupts is undone at startup (the last
+  committed pack wins) and staged folders are swept. At most 4 imports are staged at once (429 beyond), their bytes count
+  toward the packs' total, and one left unfinished for an hour is removed by the next stage or at startup. A server
+  without these routes answers 405, and Studio then stores nothing.
 - **Revocation.** The update-shipped list (`widget-keys-revoked.json`) now also holds withdrawn packs, by id (and version)
   for a signed pack or by manifest hash for any; a key on it refuses the packs it signed. Themely's `revoked.json` adds to it:
   signed by one of Themely's signing keys, with a `version` that only rises (an older list is refused as a rollback) and an
@@ -507,8 +519,11 @@ Widget and theme packages from Themely (`crates/ips-server/src/marketplace.rs`, 
   is a package file or a `source:` picture through the image route. `widget.css` (`css-scope.ts`) is scoped to the widget's box;
   its one `url()` is a `@font-face` `src` naming a font file under the package's `assets/`, and font and keyframe names are
   prefixed per widget, so a package can't replace a theme's font.
-- **Install from a file:** `POST /api/packages?check=1` runs the same checks as an install and answers with the package's grants and
-  trust, writing nothing, so the install sheet shows what a file may do before it is stored.
+- **Install from a file:** `POST /api/packages?check=1` runs the package checks and the trust evaluation an install starts with and
+  answers with the package's grants, trust and what is installed now, writing nothing, so the install sheet shows what a file may do
+  before it is stored. The install itself can still refuse what only it checks: a package of another signer or of the same version
+  with other files replacing an installed one, a folder loaded unpacked under the same id, a changed package during an automatic
+  update, and the count and size limits.
 - **Writes:** install, updates, settings and the sign-in need `X-Dashboard-Package: 1` and come from this computer (unless
   `ALLOW_REMOTE_UPLOAD=1`); loading an unpacked folder is from this computer only, whatever that says.
 - **Theme packages:** checked with the pack rules (CSS scope, contrast, font licences, SVG safety) on every read, as an imported
@@ -542,8 +557,10 @@ Widget and theme packages from Themely (`crates/ips-server/src/marketplace.rs`, 
 - The desktop app's IPC under the new server CSP, and a Web Page widget under it (both reasoned from the policy).
 - A real write from another LAN device (unit tests cover `remoteEditRefusal`; route tests bind 127.0.0.1).
 - The proxy's connect-time pinning against a real public host.
-- The pack revoke list fetch against themely.dev: its URL is Themely's API (`/api/v1/revoked.json`), but Themely's pack key is
-  not set up, so the fetch stays off and has run only against signed lists in tests, never over the network.
+- The pack revoke list fetch against themely.dev: a release build fetches `/api/v1/revoked.json` at start and daily
+  (`pack_revocation.rs`; `PACK_REVOCATION=off` stops it), but the tests run it only against signed lists, never over the
+  network. (docs/themely-contract.md is a dated mirror: its "Changes needed" list predates the key-list following, the
+  revoke-list fetch and the skipping of unknown listing kinds that this app now does.)
 - Pack scripts: that Tauri IPC is refused from the pack-script worker in WebView2 (the guest has no host function at all, so
   this is the worker's own reach), and that every kiosk browser gives a URL worker its own response's policy rather than the
   page's. The worker's script is served with a policy of its own (`default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'`, `nosniff`) and the runtime's `.wasm` as `application/wasm`; that a browser applies that policy to the worker is tested in Chromium only.

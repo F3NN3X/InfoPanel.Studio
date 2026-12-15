@@ -64,7 +64,7 @@ export interface IslandNotices {
   onAir: boolean;
   /** The next calendar event counting down (the server's calendar links). */
   calendar: boolean;
-  /** Claude Code and Codex sessions: working, needs you, finished, plan use (tools/agent-install.mjs). */
+  /** Claude Code and Codex sessions: working, needs you, finished, plan use (connected in Settings › Coding agents). */
   agents: boolean;
 }
 export const ISLAND_NOTICE_KEYS: readonly (keyof IslandNotices)[] = ["page", "layout", "plugins", "onAir", "calendar", "agents"];

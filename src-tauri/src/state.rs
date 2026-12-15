@@ -159,6 +159,8 @@ pub struct AppState {
     /// A first-run setup session the shell opened (a first launch, or Settings › General › Run setup): only then may
     /// the studio start or restart InfoPanel and set the setup's switches (`control::SETUP_PERMISSIONS`).
     pub setup: AtomicBool,
+    /// settings.json could not be used at launch: the app runs on defaults and writes no settings until it is reset.
+    pub recovery: Mutex<Option<settings::Recovery>>,
 }
 
 /// Locks, recovering the data of a mutex a panicking thread left poisoned.
@@ -206,11 +208,45 @@ impl AppState {
             studio_page: AtomicBool::new(false),
             kiosk: Mutex::new(None),
             setup: AtomicBool::new(false),
+            recovery: Mutex::new(None),
         }
     }
 
     pub fn settings(&self) -> Settings {
         lock(&self.settings).clone()
+    }
+
+    /// The state a launch starts with: with unusable settings (`recovery`) the server shows stopped from the first moment,
+    /// since the launch won't start it (settings::startup_plan), and every settings write is refused until a reset.
+    pub fn launch(paths: Paths, version: String, loaded: (Settings, Option<settings::Recovery>), debug_forced: bool, hidden: bool) -> Self {
+        let (settings, recovery) = loaded;
+        let st = Self::new(paths, version, settings, debug_forced, hidden);
+        if recovery.is_some() {
+            lock(&st.server).status.state = Phase::Stopped;
+        }
+        *lock(&st.recovery) = recovery;
+        st
+    }
+
+    /// The recovery bar's reset: settings.json replaced by the defaults while its backup still matches it, recording the
+    /// login item as `login_item` says it is now (left as it was, as the bar says). Then settings save again.
+    pub fn reset_settings(&self, login_item: bool) -> Result<Settings, String> {
+        let mut recovery = lock(&self.recovery);
+        let Some(pending) = recovery.as_ref() else { return Err("The settings don't need a reset.".to_string()) };
+        let reset = settings::reset(&self.paths.config_dir, pending, login_item)?;
+        log::warn!("settings.json reset to the defaults (the backup stays at {:?})", pending.backup);
+        *recovery = None;
+        drop(recovery);
+        *lock(&self.settings) = reset.clone();
+        Ok(reset)
+    }
+
+    /// Writes settings.json, unless it could not be used at launch: then it is left for the recovery bar to reset.
+    pub fn save_settings(&self, s: &Settings) -> std::io::Result<()> {
+        if lock(&self.recovery).is_some() {
+            return Err(std::io::Error::other("settings.json can't be used; reset it in Settings first"));
+        }
+        settings::save(&self.paths.config_dir, s)
     }
 
     pub fn debug(&self) -> bool {
@@ -233,6 +269,78 @@ impl AppState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn scratch_paths(name: &str) -> Paths {
+        let root = std::env::temp_dir().join(format!("ips-state-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        Paths {
+            config_dir: root.join("config"),
+            log_dir: root.join("logs"),
+            resource_dir: root.join("resources"),
+            data_dir: Some(root.join("data")),
+        }
+    }
+
+    fn damaged(paths: &Paths) -> settings::Recovery {
+        std::fs::create_dir_all(&paths.config_dir).unwrap();
+        std::fs::write(settings::settings_file(&paths.config_dir), br#"{"port": 39"#).unwrap();
+        settings::load(&paths.config_dir).1.expect("a recovery")
+    }
+
+    /// F-012 (review T2): a launch with unusable settings shows the server stopped from the start (the defaults would
+    /// start it) and holds the recovery; a launch with good settings does neither.
+    #[test]
+    fn a_launch_in_recovery_keeps_the_server_stopped() {
+        let paths = scratch_paths("launch");
+        let recovery = damaged(&paths);
+        let starts = Settings { start_server: true, ..Settings::default() };
+        let st = AppState::launch(paths.clone(), "9.9.9".into(), (starts.clone(), Some(recovery)), false, true);
+        assert_eq!(st.status().state, Phase::Stopped);
+        assert!(lock(&st.recovery).is_some());
+        let plan = settings::startup_plan(&st.settings(), true, true);
+        assert!(!plan.start_server && plan.sync_autostart.is_none() && plan.open_settings);
+        let fine = AppState::launch(paths, "9.9.9".into(), (starts, None), false, true);
+        assert_eq!(fine.status().state, Phase::Starting);
+        assert!(lock(&fine.recovery).is_none());
+    }
+
+    /// F-012 (review T2): the reset refuses a backup that no longer matches the file, then (once it does) writes the
+    /// defaults with the login item as it is, ends the recovery and lets settings save again.
+    #[test]
+    fn reset_settings_needs_a_matching_backup_and_leaves_the_login_item() {
+        let paths = scratch_paths("reset");
+        let recovery = damaged(&paths);
+        let file = settings::settings_file(&paths.config_dir);
+        let st = AppState::launch(paths.clone(), "9.9.9".into(), (Settings::default(), Some(recovery)), false, false);
+        std::fs::write(&file, br#"{"port": 40"#).unwrap();
+        assert!(st.reset_settings(false).unwrap_err().contains("changed"));
+        assert!(lock(&st.recovery).is_some(), "a refused reset must keep the recovery");
+        assert_eq!(std::fs::read(&file).unwrap(), br#"{"port": 40"#);
+        std::fs::write(&file, br#"{"port": 39"#).unwrap();
+        let reset = st.reset_settings(false).unwrap();
+        assert!(!reset.start_at_login, "the reset turned start at login on");
+        assert!(matches!(settings::read(&paths.config_dir), settings::Read::Valid(s) if s == reset));
+        assert!(lock(&st.recovery).is_none());
+        assert_eq!(st.settings(), reset);
+        st.save_settings(&Settings { port: 4100, ..reset }).unwrap();
+        assert!(st.reset_settings(false).is_err(), "a second reset with nothing to recover");
+    }
+
+    /// F-012 (review T2): while settings.json is in recovery no writer replaces it; once it is fine they do.
+    #[test]
+    fn saves_are_refused_while_recovery_is_pending() {
+        let paths = scratch_paths("guard");
+        let recovery = damaged(&paths);
+        let st = AppState::new(paths.clone(), "9.9.9".into(), Settings::default(), false, false);
+        *lock(&st.recovery) = Some(recovery);
+        let next = Settings { port: 4000, ..Settings::default() };
+        assert!(st.save_settings(&next).is_err());
+        assert_eq!(std::fs::read(settings::settings_file(&paths.config_dir)).unwrap(), br#"{"port": 39"#);
+        *lock(&st.recovery) = None;
+        st.save_settings(&next).unwrap();
+        assert!(matches!(settings::read(&paths.config_dir), settings::Read::Valid(s) if s.port == 4000));
+    }
 
     #[test]
     fn flush_gate_times_out_or_releases() {

@@ -3,8 +3,43 @@
 How to make a widget look the way you want, from the studio.
 
 Open the studio with the wrench button on the dashboard (or
-`http://127.0.0.1:3922/?studio=1`). Changes save automatically; **Save now**
-(in the top bar's **...** menu) saves immediately, and open kiosk pages update within about a second.
+`http://127.0.0.1:3922/?studio=1`). Studio saves edits automatically after it
+loads the server copy. Press **Ctrl + S** to save now. Open kiosks pick up
+changes after the server accepts them.
+
+## Saving and recovering edits
+
+- **Offline · retrying** means a save lost its connection. Keep Studio open.
+  Retries slow down to once every 30 seconds. Wait for **Saved** before closing.
+- Studio tries to keep a separate draft for each editing window. If storage
+  fails, use **Export draft** before leaving. Clearing site data can erase drafts.
+- Reopen Studio at the same address and port in the same browser profile or
+  desktop app. **Restore draft** is offered when the saved copy is still the one
+  the draft was built on, or when only changes from **Settings** were saved since
+  and the server still keeps them all; restoring then saves the draft with those
+  changes applied again. If another editor saved in the meantime, the server
+  refuses the restore and nothing is written: export the draft instead. A draft
+  that lacks Settings changes the server no longer keeps (it keeps the last 50,
+  and none after a restart) can only be exported, so restoring it never puts old
+  settings back. So can a draft whose configuration format differs
+  from this Studio's. **Later** keeps it for another visit. **Discard draft**
+  removes that draft after confirmation. A draft whose content the server copy
+  already holds (its save landed after the window closed) is removed without
+  asking; any other draft is offered again on every visit until you restore or
+  discard it.
+- If another editor saved first, export your draft and reload. Compare it with
+  the latest screens before importing anything. Studio does not merge competing
+  layouts. If the server copy never loaded, export before reloading as well.
+  The same applies to an edit made before the server copy finished loading:
+  Studio stops saving and says so.
+- A change in **Settings › Dashboard** reaches an open Studio even while it is
+  still loading or has just created the first saved copy. A Settings change the
+  server could not save shows **Not saved** and is never applied later.
+- When Studio updates an older configuration, the server keeps the previous
+  file as `config.backup-before-v<N>.json` on the first upgrade to that version.
+  Cleanup preserves canvases referenced by those files while they remain in
+  the data folder. Keep the **canvases** folder with the JSON when copying the
+  data folder. A migration backup alone may contain references to separate files.
 
 ## The studio layout
 
@@ -32,7 +67,7 @@ The bar along the top of Edit (the window's title bar in the desktop app) holds,
   palette](#undo-shortcuts-and-the-command-palette);
 - **Undo** and **Redo** (see [Undo, shortcuts and the command
   palette](#undo-shortcuts-and-the-command-palette)) and the saved state
-  (**Saved · live on N displays**, **Unsaved changes** or **Offline · edits kept locally**);
+  (**Saved**, **Unsaved changes** or **Offline · retrying**);
 - **Preview** (the kiosk view) and **File**: **Import** brings a config, a screen, a
   `.infopanel` profile or an asset in; **Export & back up** writes the whole config
   (or one screen) out.
@@ -1246,8 +1281,26 @@ Click one to use it. Files the saved config does not use are marked
 confirm). **Clean up unused…** deletes every unused file, images and
 videos, after a confirm. Undo can't bring a deleted file back. The check
 looks at the config saved on the server (the studio saves a moment after
-each change), so a file that only the undo history still refers to counts as
-unused.
+each change), the copies a version update keeps
+(`config.backup-before-v<N>.json`), My library, imported canvases, the
+unsaved drafts in this browser and a gauge left open in this window's editor.
+A file that only the undo history, a draft in another browser, a gauge or an
+import still open in another window or an exported file refers to counts as
+unused. While
+one of the server's own files or this browser's drafts can't be read, nothing
+is deleted and the list says why. Each file is checked again as it is deleted,
+so one that came into use after you opened the list stays and is marked
+*in use*. The bin on a file doesn't check: it deletes the file you picked, used
+or not.
+
+If a file is deleted while an edit that uses it is still unsaved, the edit is
+not saved without it: a notice says which screen and widget use the file, and
+your edits stay in the browser. Upload the same file again and choose **Try
+again**, use something else there, or choose **Save anyway** to go on without
+it. An item you save to My library is refused the same way: add the file again
+and save again, or, for a gauge, choose **Save anyway** on the message. Screens
+and library items whose files were already missing save as before. Bringing such a file back onto
+a screen, with undo or from My library, asks once.
 
 ## Skins and saved themes
 

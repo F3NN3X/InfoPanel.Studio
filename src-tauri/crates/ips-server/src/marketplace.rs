@@ -56,6 +56,7 @@ use serde_json::{json, Value};
 
 use crate::guarded_net::{self, GuardedClient};
 use crate::http::{self, Req};
+use crate::packages::DiskInstall;
 use crate::themely_keys::ThemelyKeys;
 use crate::App;
 
@@ -378,13 +379,47 @@ impl Marketplace {
         self.stats.lock().unwrap_or_else(|e| e.into_inner()).get(id).map(|(_, v)| v.clone()).unwrap_or(Value::Null)
     }
 
-    fn note_installed(&self, id: &str, version: &str) -> std::io::Result<()> {
+    /// Records that `id` at `version` was installed from the marketplace with these committed bytes (`manifest_sha256`), and that
+    /// no install is pending any more.
+    fn note_installed(&self, id: &str, version: &str, manifest_sha256: &str) -> std::io::Result<()> {
         self.update_record(|record| {
             if !record.get("installed").is_some_and(Value::is_object) {
                 record["installed"] = json!({});
             }
-            record["installed"][id] = json!(version);
+            record["installed"][id] = json!({ "version": version, "manifestSha256": manifest_sha256 });
+            if let Some(o) = record.as_object_mut() {
+                o.remove("pending");
+            }
         })
+    }
+
+    /// Written before an install touches the package store: if the app stops between the move into place and `note_installed`,
+    /// the next `reconcile` finds these bytes installed and records them.
+    fn note_pending(&self, id: &str, version: &str, manifest_sha256: &str) -> std::io::Result<()> {
+        self.update_record(|record| record["pending"] = json!({ "id": id, "version": version, "manifestSha256": manifest_sha256 }))
+    }
+
+    fn clear_pending(&self) {
+        let _ = self.update_record(|record| {
+            if let Some(o) = record.as_object_mut() {
+                o.remove("pending");
+            }
+        });
+    }
+
+    /// `id` was removed: the marketplace has nothing of it to update.
+    pub fn disown(&self, id: &str) -> std::io::Result<()> {
+        self.update_record(|record| forget(record, id, None))
+    }
+
+    /// A file was installed over `id`: the marketplace keeps its claim only if these are the very bytes it recorded.
+    pub fn disown_unless(&self, id: &str, manifest_sha256: &str) -> std::io::Result<()> {
+        self.update_record(|record| forget(record, id, Some(manifest_sha256)))
+    }
+
+    /// Brings the record in line with what is installed (at launch, and at the start and end of each check).
+    pub fn reconcile(&self, disk: &[DiskInstall]) -> std::io::Result<()> {
+        self.update_record(|record| reconcile(record, disk))
     }
 
     // The sign-in
@@ -542,6 +577,102 @@ impl Marketplace {
     }
 }
 
+/// What the marketplace may do with a package, from the record's entry and the installed folder.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+enum Ownership {
+    /// Installed from the marketplace and these are still its bytes: updates apply.
+    Verified,
+    /// As `Verified`, but a folder under test is loaded in its place: nothing applies until it is forgotten.
+    Held,
+    /// A record from an older build, or bytes that aren't the recorded ones: shown, never replaced by a check.
+    Unverified,
+    /// The record is kept, but the installed package can't be read now (a file locked, a manifest half written): nothing is
+    /// concluded, nothing applies, and the next check looks again.
+    Unreadable,
+    /// Not the marketplace's.
+    No,
+}
+
+impl Ownership {
+    fn word(self) -> &'static str {
+        match self {
+            Ownership::Verified => "verified",
+            Ownership::Held => "held",
+            Ownership::Unverified => "unverified",
+            Ownership::Unreadable => "unreadable",
+            Ownership::No => "none",
+        }
+    }
+}
+
+/// The record's entry for a package against its installed folder. An entry is `{ version, manifestSha256 }`; a bare version
+/// string is a record from before bytes were recorded.
+fn ownership(entry: Option<&Value>, disk: Option<&DiskInstall>) -> Ownership {
+    let (Some(entry), Some(disk)) = (entry, disk) else { return Ownership::No };
+    if disk.manifest_sha256.is_none() {
+        return Ownership::Unreadable;
+    }
+    let same_bytes = entry.get("manifestSha256").and_then(Value::as_str).is_some_and(|h| disk.manifest_sha256.as_deref() == Some(h))
+        && entry.get("version").and_then(Value::as_str).is_some_and(|v| disk.version.as_deref() == Some(v));
+    match (same_bytes, disk.shadowed) {
+        (true, true) => Ownership::Held,
+        (true, false) => Ownership::Verified,
+        (false, _) => Ownership::Unverified,
+    }
+}
+
+/// Drops the record's claim on `id`, unless `keep_if` names exactly the bytes it recorded.
+fn forget(record: &mut Value, id: &str, keep_if: Option<&str>) {
+    let Some(installed) = record.get_mut("installed").and_then(Value::as_object_mut) else { return };
+    let same = keep_if.is_some_and(|h| installed.get(id).and_then(|e| e.get("manifestSha256")).and_then(Value::as_str) == Some(h));
+    if !same {
+        installed.remove(id);
+    }
+}
+
+/// The record against the installed folders (shadowed or not):
+/// - a pending install whose bytes are installed is recorded; any pending install is cleared;
+/// - an entry whose package is gone, or whose bytes are confirmed to be other than the recorded ones, is dropped; one whose
+///   package can't be read now is kept;
+/// - a legacy entry (a bare version) is adopted when the package carries Themely's countersignature at that version, and stays
+///   unverified otherwise.
+fn reconcile(record: &mut Value, disk: &[DiskInstall]) {
+    if !record.is_object() {
+        return;
+    }
+    let pending = record.get("pending").cloned();
+    if let Some(o) = record.as_object_mut() {
+        o.remove("pending");
+    }
+    if !record.get("installed").is_some_and(Value::is_object) {
+        record["installed"] = json!({});
+    }
+    if let Some(p) = pending {
+        let (id, version, sha) = (p["id"].as_str(), p["version"].as_str(), p["manifestSha256"].as_str());
+        if let (Some(id), Some(version), Some(sha)) = (id, version, sha) {
+            if disk.iter().any(|d| d.id == id && d.version.as_deref() == Some(version) && d.manifest_sha256.as_deref() == Some(sha)) {
+                record["installed"][id] = json!({ "version": version, "manifestSha256": sha });
+            }
+        }
+    }
+    let Some(installed) = record.get_mut("installed").and_then(Value::as_object_mut) else { return };
+    installed.retain(|id, entry| {
+        let Some(d) = disk.iter().find(|d| d.id == *id) else { return false };
+        match entry.as_str() {
+            Some(legacy) => {
+                let legacy = legacy.to_string();
+                if matches!(d.state, Some(State::Verified | State::Checked)) && d.version.as_deref() == Some(legacy.as_str()) {
+                    if let Some(sha) = &d.manifest_sha256 {
+                        *entry = json!({ "version": legacy, "manifestSha256": sha });
+                    }
+                }
+                true
+            }
+            None => !matches!(ownership(Some(entry), Some(d)), Ownership::Unverified),
+        }
+    });
+}
+
 /// The newest version of a listing this app can run.
 fn offered(listing: &Listing, app_version: &str) -> Option<catalog::Version> {
     listing.versions.iter().find(|v| v.min_app_version.as_deref().is_none_or(|min| app_runs(app_version, min))).cloned()
@@ -555,6 +686,14 @@ fn added_grants(new: &[String], have: &[String]) -> Vec<String> {
 /// Downloads, verifies and installs `id` at `want` (the latest this app runs when None): the one way in, for the studio's install
 /// and update and for automatic updates.
 pub async fn install_version(app: &App, id: &str, want: Option<&str>) -> Result<Value, Failure> {
+    // one install or check at a time: each reads the record and the installed folders, then writes both
+    let _one = app.marketplace.updating.lock().await;
+    install_locked(app, id, want, None).await
+}
+
+/// `install_version` for a caller that holds the install/check lock. `replaces` is the manifest hash the installed folder must
+/// still have when the new one goes in (an automatic update; None for what the user asked for).
+async fn install_locked(app: &App, id: &str, want: Option<&str>, replaces: Option<&str>) -> Result<Value, Failure> {
     let m = &app.marketplace;
     let r = m.registry.as_ref().ok_or_else(|| fail(503, "off", "the marketplace isn't set up in this build"))?;
     let catalog = m.catalog(false).await.map_err(|why| fail(502, "catalog", why))?;
@@ -619,64 +758,163 @@ pub async fn install_version(app: &App, id: &str, want: Option<&str>) -> Result<
         let why = trust.reason.clone().unwrap_or_else(|| trust.state.word().into());
         return Err(fail(422, "untrusted", format!("Themely's countersignature doesn't hold for it: {why}")));
     }
-    match app.packages.install(&files, &report, &trust, &ring) {
-        Err(e) => return Err(fail(500, "storage", e.to_string())),
-        Ok(Err((status, message))) => return Err(fail(status, "refused", message)),
+    // the bytes' identity is written first, as pending: an install that stops before its record is written is found at launch
+    m.note_pending(id, want, &report.manifest_sha256).map_err(|e| fail(500, "storage", e.to_string()))?;
+    match app.packages.install(&files, &report, &trust, &ring, replaces) {
+        Err(e) => {
+            m.clear_pending();
+            return Err(fail(500, "storage", e.to_string()));
+        }
+        Ok(Err((status, message))) => {
+            m.clear_pending();
+            return Err(fail(status, "refused", message));
+        }
         Ok(Ok(())) => {}
     }
-    m.note_installed(id, want).map_err(|e| fail(500, "storage", e.to_string()))?;
+    m.note_installed(id, want, &report.manifest_sha256)
+        .map_err(|e| fail(500, "storage", format!("{id} {want} is installed, but its source couldn't be recorded: {e}")))?;
     Ok(json!({ "id": id, "version": want, "trust": trust.to_json(), "grants": report.grants }))
 }
 
+/// The totals of a check's per-package results, and whether it is complete: Themely's catalog was read and current, and nothing
+/// failed. `complete` is what lets the studio say "up to date"; a response without it says nothing either way.
+fn summarize(results: &[Value], catalog_current: bool) -> Value {
+    let count = |status: &str| results.iter().filter(|r| r["status"] == status).count();
+    let failed = count("failed");
+    json!({
+        "checked": results.len(), "current": count("current"), "available": count("available"), "needsApproval": count("needs_approval"),
+        "updated": count("updated"), "failed": failed, "skipped": count("skipped"), "complete": failed == 0 && catalog_current,
+    })
+}
+
+/// Writes a check into the record: always as the last attempt (`lastCheck`), and, when it was complete, as the last good one
+/// (`lastGoodCheck`), which a later failed attempt leaves alone.
+fn record_check(record: &mut Value, outcome: &Value) {
+    record["lastCheck"] = outcome.clone();
+    let complete = outcome.get("error").is_none() && outcome["summary"]["complete"] == true;
+    if complete {
+        record["lastGoodCheck"] = json!({ "at": outcome["at"], "summary": outcome["summary"] });
+    }
+}
+
+/// A check's per-package result for something installed from the marketplace but not updatable now.
+fn skipped(id: &str, title: &str, from: Option<&str>, code: &str, reason: &str) -> Value {
+    json!({ "id": id, "title": title, "from": from, "status": "skipped", "code": code, "reason": reason })
+}
+
 /// Checks the catalog for updates to what this app installed from it. With `apply`, an update that asks for no new permission is
-/// installed; one that does waits for the user. The outcome is kept in the record (`lastCheck`) and returned.
+/// installed; one that does waits for the user. Every package installed from it gets a result (current, available, waiting for
+/// approval, updated, failed or skipped with its reason) and the totals. The outcome is kept in the record (`lastCheck`, and
+/// `lastGoodCheck` when complete) and returned.
 pub async fn check_updates(app: &App, apply: bool) -> Value {
     let m = &app.marketplace;
     let _one = m.updating.lock().await;
     let at = now().to_string();
+    let ring = crate::packages::ring_of(app);
+    // what was removed or replaced since is no longer the marketplace's to update; settled before anything is read from the record
+    if let Some(disk) = app.packages.installed_on_disk(&ring) {
+        let _ = m.reconcile(&disk);
+    }
     let outcome = match m.catalog(true).await {
-        Err(why) => json!({ "at": at, "error": why, "results": [] }),
+        Err(why) => json!({ "at": at, "error": why, "results": [], "summary": summarize(&[], false) }),
         Ok(catalog) => {
             let current = catalog.is_current(now());
-            let ring = crate::packages::ring_of(app);
-            let have = app.packages.summary(&ring);
+            let disk = app.packages.installed_on_disk(&ring);
             let from_marketplace = m.record().get("installed").cloned().unwrap_or_else(|| json!({}));
+            let mut ids: Vec<String> = from_marketplace.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
+            ids.sort();
             let mut results = Vec::new();
-            for listing in &catalog.packages {
-                let Some(installed) = have.iter().find(|p| p.id == listing.id && p.origin == "import") else { continue };
-                let (Some(h), true) = (installed.version.as_deref(), from_marketplace.get(&listing.id).is_some()) else { continue };
-                let Some(o) = offered(listing, &app.cfg.version).filter(|o| newer(&o.version, h)) else { continue };
-                let new_grants = added_grants(&o.grants, &installed.grants);
-                let mut result = json!({ "id": listing.id, "title": listing.title, "from": h, "to": o.version });
-                if !new_grants.is_empty() {
-                    result["status"] = json!("needs_approval");
-                    result["newGrants"] = json!(new_grants);
-                } else if !(apply && current) {
-                    result["status"] = json!("available");
+            for id in &ids {
+                let listing = catalog.packages.iter().find(|l| l.id == *id);
+                let title = listing.map_or(id.as_str(), |l| l.title.as_str());
+                let Some(disk) = disk.as_ref() else {
+                    results.push(skipped(id, title, None, "unreadable", "The packages folder can't be read"));
+                    continue;
+                };
+                let local = disk.iter().find(|d| d.id == *id);
+                let from = local.and_then(|d| d.version.as_deref());
+                match ownership(from_marketplace.get(id), local) {
+                    Ownership::Unreadable => {
+                        results.push(skipped(
+                            id,
+                            title,
+                            None,
+                            "unreadable",
+                            "The installed package can't be read now: it is looked at again at the next check",
+                        ));
+                        continue;
+                    }
+                    Ownership::No => continue,
+                    Ownership::Held => {
+                        results.push(skipped(id, title, from, "held", "A folder you are testing is loaded in its place"));
+                        continue;
+                    }
+                    Ownership::Unverified => {
+                        results.push(skipped(
+                            id,
+                            title,
+                            from,
+                            "unverified",
+                            "Where this copy came from can't be confirmed: update it yourself from its listing",
+                        ));
+                        continue;
+                    }
+                    Ownership::Verified => {}
+                }
+                let (Some(local), Some(h)) = (local, from) else {
+                    results.push(skipped(id, title, None, "unreadable", "The installed package can't be read"));
+                    continue;
+                };
+                let Some(listing) = listing else {
+                    results.push(skipped(id, title, Some(h), "not_listed", "Themely's catalog no longer lists it"));
+                    continue;
+                };
+                let Some(o) = offered(listing, &app.cfg.version) else {
+                    results.push(skipped(
+                        id,
+                        title,
+                        Some(h),
+                        "needs_newer_app",
+                        "No version of it runs on this version of InfoPanel Studio",
+                    ));
+                    continue;
+                };
+                let mut result = json!({ "id": id, "title": title, "from": h, "to": o.version });
+                if !newer(&o.version, h) {
+                    result["status"] = json!("current");
                 } else {
-                    match install_version(app, &listing.id, Some(&o.version)).await {
-                        Ok(_) => result["status"] = json!("updated"),
-                        Err(f) => {
-                            result["status"] = json!("failed");
-                            result["error"] = json!(f.message);
-                            result["code"] = json!(f.code);
+                    let new_grants = added_grants(&o.grants, &local.grants);
+                    if !new_grants.is_empty() {
+                        result["status"] = json!("needs_approval");
+                        result["newGrants"] = json!(new_grants);
+                    } else if !(apply && current) {
+                        result["status"] = json!("available");
+                    } else {
+                        // only the bytes judged above are replaced: `install` refuses if the folder changed during the download
+                        match install_locked(app, id, Some(&o.version), local.manifest_sha256.as_deref()).await {
+                            Ok(_) => result["status"] = json!("updated"),
+                            Err(f) => {
+                                result["status"] = json!("failed");
+                                result["error"] = json!(f.message);
+                                result["code"] = json!(f.code);
+                            }
                         }
                     }
                 }
                 results.push(result);
             }
-            json!({ "at": at, "results": results })
+            json!({ "at": at, "results": results, "summary": summarize(&results, current) })
         }
     };
-    let ring = crate::packages::ring_of(app);
-    let kept: Vec<String> = app.packages.summary(&ring).into_iter().filter(|p| p.origin == "import").map(|p| p.id).collect();
-    let _ = m.update_record(|record| {
-        // what was removed since is no longer the marketplace's to update
-        if let Some(installed) = record.get_mut("installed").and_then(Value::as_object_mut) {
-            installed.retain(|id, _| kept.contains(id));
+    let disk = app.packages.installed_on_disk(&ring);
+    if let Err(e) = m.update_record(|record| {
+        if let Some(disk) = &disk {
+            reconcile(record, disk);
         }
-        record["lastCheck"] = outcome.clone();
-    });
+        record_check(record, &outcome);
+    }) {
+        log::warn!(target: "server", "Marketplace: the last check couldn't be recorded: {e}");
+    }
     outcome
 }
 
@@ -689,6 +927,10 @@ pub fn start_updates(app: Arc<App>) {
     crate::supervisor::spawn("marketplace updates", shutdown, move || {
         let app = Arc::clone(&app);
         async move {
+            // a package installed but not yet recorded when the app last stopped is found now, not at the first check
+            if let Some(disk) = app.packages.installed_on_disk(&crate::packages::ring_of(&app)) {
+                let _ = app.marketplace.reconcile(&disk);
+            }
             tokio::time::sleep(FIRST_CHECK).await;
             loop {
                 if app.marketplace.auto_update() {
@@ -715,6 +957,7 @@ async fn handle_view(app: &App, force: bool) -> Response<Body> {
         "appVersion": app.cfg.version,
         "autoUpdate": m.auto_update(),
         "lastCheck": record.get("lastCheck").cloned().unwrap_or(Value::Null),
+        "lastGoodCheck": record.get("lastGoodCheck").cloned().unwrap_or(Value::Null),
         "signedIn": m.token().is_some(),
     });
     let catalog = match m.catalog(force).await {
@@ -729,13 +972,16 @@ async fn handle_view(app: &App, force: bool) -> Response<Body> {
     let ids: Vec<String> = catalog.packages.iter().filter(|l| !l.versions.is_empty()).map(|l| l.id.clone()).collect();
     fill_stats(m, &ids).await;
     let from_marketplace = m.record().get("installed").cloned().unwrap_or_else(|| json!({}));
-    let have = app.packages.summary(&crate::packages::ring_of(app));
+    let ring = crate::packages::ring_of(app);
+    let disk = app.packages.installed_on_disk(&ring).unwrap_or_default();
+    let have = app.packages.summary(&ring);
     let app_version = app.cfg.version.as_str();
     let items: Vec<Value> = catalog
         .packages
         .iter()
         .map(|l| {
             let local = have.iter().find(|p| p.id == l.id);
+            let own = ownership(from_marketplace.get(&l.id), disk.iter().find(|d| d.id == l.id));
             let installed = local.filter(|p| p.origin == "import").and_then(|p| p.version.clone());
             let offer = offered(l, app_version);
             let update = match (&offer, &installed) {
@@ -750,7 +996,7 @@ async fn handle_view(app: &App, force: bool) -> Response<Body> {
                 "id": l.id, "kind": l.kind.word(), "title": l.title, "author": { "login": l.author, "verified": l.author_verified },
                 "latest": l.latest, "offered": offer.as_ref().map(|o| o.version.clone()), "installed": installed,
                 "origin": local.map(|p| p.origin), "state": local.and_then(|p| p.state).map(State::word),
-                "fromMarketplace": from_marketplace.get(&l.id).is_some(),
+                "fromMarketplace": matches!(own, Ownership::Verified | Ownership::Held | Ownership::Unreadable), "ownership": own.word(),
                 "update": update, "newGrants": new_grants, "stats": m.stats_of(&l.id),
                 "versions": l.versions.iter().map(|v| json!({ "version": v.version, "minAppVersion": v.min_app_version, "reviewLevel": v.review_level, "grants": v.grants, "size": v.size })).collect::<Vec<_>>(),
                 "pulled": l.pulled.iter().map(|p| json!({ "version": p.version, "reason": p.reason })).collect::<Vec<_>>(),
@@ -944,6 +1190,138 @@ mod tests {
         assert!(added_grants(&have, &have).is_empty());
         assert!(added_grants(&[], &have).is_empty());
         assert_eq!(added_grants(&["sensors:libre.".into(), "permission:storage".into()], &have), vec!["permission:storage".to_string()]);
+    }
+
+    #[test]
+    fn a_check_is_summed_and_only_a_complete_one_is_the_last_good() {
+        let rows = [
+            json!({ "status": "current" }),
+            json!({ "status": "available" }),
+            json!({ "status": "needs_approval" }),
+            json!({ "status": "skipped" }),
+        ];
+        let sum = summarize(&rows, true);
+        assert_eq!(
+            (sum["checked"].as_u64(), sum["current"].as_u64(), sum["skipped"].as_u64(), sum["complete"].as_bool()),
+            (Some(4), Some(1), Some(1), Some(true))
+        );
+        let failed = summarize(&[json!({ "status": "failed" }), json!({ "status": "updated" })], true);
+        assert_eq!((failed["failed"].as_u64(), failed["updated"].as_u64(), failed["complete"].as_bool()), (Some(1), Some(1), Some(false)));
+        assert_eq!(summarize(&[], false)["complete"], false, "an expired or unread catalog is not a complete check");
+
+        let mut record = json!({});
+        record_check(&mut record, &json!({ "at": "t1", "results": [], "summary": summarize(&rows, true) }));
+        assert_eq!((record["lastCheck"]["at"].as_str(), record["lastGoodCheck"]["at"].as_str()), (Some("t1"), Some("t1")));
+        record_check(&mut record, &json!({ "at": "t2", "results": [], "summary": failed.clone() }));
+        record_check(&mut record, &json!({ "at": "t3", "error": "offline", "results": [], "summary": summarize(&[], false) }));
+        assert_eq!(
+            (record["lastCheck"]["at"].as_str(), record["lastGoodCheck"]["at"].as_str()),
+            (Some("t3"), Some("t1")),
+            "a failed attempt leaves the last good check alone"
+        );
+    }
+
+    fn disk(id: &str, version: &str, sha: &str, state: State, shadowed: bool) -> DiskInstall {
+        DiskInstall {
+            id: id.into(),
+            version: Some(version.into()),
+            grants: vec![],
+            manifest_sha256: Some(sha.into()),
+            state: Some(state),
+            shadowed,
+        }
+    }
+
+    #[test]
+    fn ownership_is_the_recorded_bytes_installed_now() {
+        let entry = json!({ "version": "1.0.0", "manifestSha256": "aa" });
+        let at = |sha: &str, version: &str, shadowed| disk("p", version, sha, State::Verified, shadowed);
+        assert_eq!(ownership(Some(&entry), Some(&at("aa", "1.0.0", false))), Ownership::Verified);
+        assert_eq!(ownership(Some(&entry), Some(&at("aa", "1.0.0", true))), Ownership::Held);
+        assert_eq!(ownership(Some(&entry), Some(&at("bb", "1.0.0", false))), Ownership::Unverified, "other bytes, same id and version");
+        assert_eq!(ownership(Some(&entry), Some(&at("aa", "0.9.0", false))), Ownership::Unverified);
+        assert_eq!(
+            ownership(Some(&json!("1.0.0")), Some(&at("aa", "1.0.0", false))),
+            Ownership::Unverified,
+            "a legacy record names no bytes"
+        );
+        assert_eq!(ownership(Some(&entry), None), Ownership::No);
+        assert_eq!(ownership(None, Some(&at("aa", "1.0.0", false))), Ownership::No);
+    }
+
+    #[test]
+    fn an_install_that_stopped_before_its_record_is_found_by_its_bytes() {
+        let installed = [disk("p", "1.1.0", "bb", State::Verified, false)];
+        // the app stopped after the move into place: the pending bytes are installed, so they are recorded
+        let mut record = json!({ "installed": { "p": { "version": "1.0.0", "manifestSha256": "aa" } }, "pending": { "id": "p", "version": "1.1.0", "manifestSha256": "bb" } });
+        reconcile(&mut record, &installed);
+        assert_eq!(record["installed"]["p"], json!({ "version": "1.1.0", "manifestSha256": "bb" }));
+        assert!(record.get("pending").is_none());
+        // the app stopped before the move: the old bytes are still there and still owned; the pending note is dropped
+        let mut record = json!({ "installed": { "p": { "version": "1.0.0", "manifestSha256": "aa" } }, "pending": { "id": "p", "version": "1.1.0", "manifestSha256": "bb" } });
+        reconcile(&mut record, &[disk("p", "1.0.0", "aa", State::Verified, false)]);
+        assert_eq!(record["installed"]["p"]["manifestSha256"], "aa");
+        assert!(record.get("pending").is_none());
+        // a pending note for bytes that are not installed grants nothing
+        let mut record = json!({ "pending": { "id": "p", "version": "1.1.0", "manifestSha256": "bb" } });
+        reconcile(&mut record, &[disk("p", "1.1.0", "cc", State::Verified, false)]);
+        assert_eq!(record["installed"], json!({}));
+    }
+
+    #[test]
+    fn reconcile_drops_what_is_gone_or_replaced_and_keeps_what_is_shadowed() {
+        let mut record = json!({ "installed": {
+            "gone": { "version": "1.0.0", "manifestSha256": "aa" },
+            "replaced": { "version": "1.0.0", "manifestSha256": "aa" },
+            "shadowed": { "version": "1.0.0", "manifestSha256": "aa" },
+            "kept": { "version": "1.0.0", "manifestSha256": "aa" },
+        } });
+        let on_disk = [
+            disk("replaced", "1.0.0", "zz", State::Signed, false),
+            disk("shadowed", "1.0.0", "aa", State::Verified, true),
+            disk("kept", "1.0.0", "aa", State::Verified, false),
+        ];
+        reconcile(&mut record, &on_disk);
+        let mut kept: Vec<&str> = record["installed"].as_object().unwrap().keys().map(String::as_str).collect();
+        kept.sort();
+        assert_eq!(kept, ["kept", "shadowed"]);
+    }
+
+    #[test]
+    fn a_legacy_record_is_adopted_only_for_a_countersigned_package_at_its_version() {
+        let mut record = json!({ "installed": { "countersigned": "1.0.0", "older": "1.0.0", "unsigned": "1.0.0", "lost": "1.0.0" } });
+        let on_disk = [
+            disk("countersigned", "1.0.0", "aa", State::Verified, false),
+            disk("older", "0.9.0", "bb", State::Verified, false),
+            disk("unsigned", "1.0.0", "cc", State::Unverified, false),
+        ];
+        reconcile(&mut record, &on_disk);
+        assert_eq!(record["installed"]["countersigned"], json!({ "version": "1.0.0", "manifestSha256": "aa" }));
+        assert_eq!(record["installed"]["older"], "1.0.0", "kept as it was: unverified");
+        assert_eq!(record["installed"]["unsigned"], "1.0.0");
+        assert!(record["installed"].get("lost").is_none());
+    }
+
+    #[test]
+    fn a_file_install_keeps_the_claim_only_for_the_recorded_bytes() {
+        let mut record = json!({ "installed": { "p": { "version": "1.0.0", "manifestSha256": "aa" }, "q": "1.0.0" } });
+        forget(&mut record, "p", Some("aa"));
+        assert!(record["installed"].get("p").is_some());
+        forget(&mut record, "p", Some("bb"));
+        assert!(record["installed"].get("p").is_none());
+        forget(&mut record, "q", Some("aa"));
+        assert!(record["installed"].get("q").is_none(), "a legacy record can't vouch for a file");
+    }
+
+    #[test]
+    fn a_package_that_cannot_be_read_keeps_its_record() {
+        let unreadable = DiskInstall { id: "p".into(), version: None, grants: vec![], manifest_sha256: None, state: None, shadowed: false };
+        let entry = json!({ "version": "1.0.0", "manifestSha256": "aa" });
+        assert_eq!(ownership(Some(&entry), Some(&unreadable)), Ownership::Unreadable);
+        let mut record = json!({ "installed": { "p": entry, "q": "1.0.0" } });
+        reconcile(&mut record, &[unreadable.clone(), DiskInstall { id: "q".into(), ..unreadable }]);
+        assert_eq!(record["installed"]["p"]["manifestSha256"], "aa", "not proof of replacement");
+        assert_eq!(record["installed"]["q"], "1.0.0");
     }
 
     #[test]

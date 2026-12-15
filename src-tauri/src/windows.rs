@@ -599,7 +599,7 @@ To keep the server running with the \
         {
             let mut current = lock(&st.settings);
             current.close_warning_shown = true;
-            let _ = crate::settings::save(&st.paths.config_dir, &current);
+            let _ = st.save_settings(&current);
         }
         if !go_on {
             return;

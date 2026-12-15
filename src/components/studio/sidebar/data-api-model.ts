@@ -72,6 +72,6 @@ export function attentionItems(status: Pick<StatusBarData, "server" | "update" |
     ...(status.update && status.server.kind === "desktop" ? [updateItem(status.update, go)] : []),
     ...(status.restartNeeded ? [restartItem(go)] : []),
     ...(server.tone === "ok" ? [] : [server]),
-    ...(status.save === "offline" ? [{ id: "offline", label: "Offline · edits kept locally", tone: "warn" as const, tip: "The server can't be reached. Edits are kept here and sent when it is back", onClick: () => go({ view: "settings", tab: "app", section: "server" }) }] : []),
+    ...(status.save === "offline" ? [{ id: "offline", label: "Offline · retrying", tone: "warn" as const, tip: "The server can't be reached. Studio retries while this page is open", onClick: () => go({ view: "settings", tab: "app", section: "server" }) }] : []),
   ];
 }

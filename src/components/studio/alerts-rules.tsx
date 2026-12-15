@@ -6,7 +6,7 @@ import { Toggle } from "@/components/ui/toggle";
 import type { HistorySetter } from "@/hooks/use-config-history";
 import { useViewportBelow } from "@/hooks/use-viewport-below";
 import type { ActiveAlert, AlertHistoryEntry, AlertRule, AlertsConfig, AlertStyle } from "@/lib/alerts";
-import { ALERT_PRESETS, type AlertPreset, blankNotificationRule, blankSensorRule, presetRule } from "@/lib/alert-presets";
+import { ALERT_PRESETS, type AlertPreset, blankNotificationRule, blankSensorRule, presetHint, presetRule } from "@/lib/alert-presets";
 import type { DataPoint } from "@/lib/data-points";
 import { uid, type DashboardConfig } from "@/lib/layout";
 import { cn } from "@/lib/utils";
@@ -59,7 +59,7 @@ export function NewRuleMenu({ onAdd, points }: { onAdd: (rule: AlertRule) => voi
         {ALERT_PRESETS.map((preset) => (
           <Menu.Item key={preset.id} className={ITEM_TWO_LINE} onClick={() => onAdd(presetRule(preset, points))}>
             <span className="text-ui-1">{preset.label}</span>
-            <span className="text-micro text-ui-3">{preset.hint}</span>
+            <span className="text-micro text-ui-3">{presetHint(preset, points)}</span>
           </Menu.Item>
         ))}
       </Menu.Content>

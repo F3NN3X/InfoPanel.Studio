@@ -10,8 +10,15 @@
 // it got there, makes the folder not a pack: not listed, not served. A pack with no CSS needs no signature.
 //
 // GET /api/packs                list: id, name and size of each pack that is within the caps (`X-User-Packs: off` when switched off)
-// POST /api/packs               import: `{ "id", "files": [{ "path", "data" (base64) }] }`, replaces a pack of that id
-// POST /api/packs/<id>/sign     `{ "css" (base64), "hash" }`: stores the CSS and signs the pack when `hash` is the pack's with that CSS
+// POST /api/packs               import: `{ "id", "files": [{ "path", "data" (base64) }] }`, replaces a pack of that id at once
+//                               (the tools' and test fixtures' route; the studio stages, below)
+// POST /api/packs/<id>/stage    the same body: the pack written beside the stored one, under an op (`{ ..., "op" }`), not yet a pack
+// POST /api/packs/<id>/sign     `{ "css" (base64), "hash", "op"? }`: stores the CSS and signs the pack (the staged one with `op`)
+//                               when `hash` is the pack's with that CSS
+// GET  /api/packs/<id>/<file>?op=<op>   a file of the staged pack, under the same checks: the studio's read-back before the commit
+// POST /api/packs/<id>/commit   `{ "op" }`: checks the staged pack again and puts it in place of the stored one, which stays
+//                               until then (a failed import never takes it away)
+// POST /api/packs/<id>/abort    `{ "op" }`: drops a staged pack; never touches the stored one
 // GET/HEAD /api/packs/<id>/<file>   one file, typed by its extension, `nosniff`, a CSP that allows nothing (`pack.css` adds `X-Pack-Signature: valid`, and `pack.json` `X-Pack-Css: 1` when it has one)
 // DELETE /api/packs/<id>        remove a pack
 // .../trust, .../script-consent, .../fx.js and /api/pack-scripts: a pack's effect script (pack_scripts.rs)
@@ -64,6 +71,26 @@ pub const PACKS_TOTAL_BYTES: u64 = 16_000_000;
 const TEMP_PREFIX: &str = ".import-";
 /// The start of a replaced pack set aside as `.import-old-<id>-<uuid>`; the sweep puts it back when the pack's own folder is gone.
 const ASIDE_PREFIX: &str = ".import-old-";
+/// A staged import (`.import-<op>`) older than this is an abandoned one (its studio went away): the next stage removes it.
+const STAGE_TTL: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+/// A commit or abort body: `{ "op" }`.
+const OP_BODY_MAX: usize = 1024;
+/// The staged imports kept at once: a studio stages one at a time, so more is a client that never finishes them. Their bytes
+/// count toward `PACKS_TOTAL_BYTES` with the stored packs'.
+const STAGED_MAX: usize = 4;
+
+/// The steps of a write a test can make fail (`Packs::fail_at`); a build outside the tests never fails one on purpose.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Step {
+    /// Writing the new pack's files beside the stored one.
+    StageWrite,
+    /// Moving the new pack in, once the stored one is set aside.
+    PromoteIn,
+    /// Putting the set-aside pack back after a failed move.
+    PutBack,
+    /// Recording the version a commit stored (`.installed.json`).
+    Record,
+}
 /// The length of the uuid that ends a set-aside name.
 const UUID_LEN: usize = 36;
 /// The files at the top of a pack folder, by name (`theme.json`: the theme package manifest a theme package and the old built-in packs carry, so a
@@ -152,6 +179,9 @@ pub struct Packs {
     pub revocations: std::sync::Arc<Revocations>,
     /// `PACK_SCRIPTS=off` turns every pack script off.
     scripts_env: bool,
+    /// The step a test makes fail.
+    #[cfg(test)]
+    fault: Mutex<Vec<Step>>,
 }
 
 impl Packs {
@@ -160,7 +190,18 @@ impl Packs {
         let off = |name: &str| matches!(std::env::var(name).ok().as_deref(), Some("off" | "0"));
         let revocations = std::sync::Arc::new(Revocations::new(dir.parent().unwrap_or(&dir), std::sync::Arc::clone(&themely)));
         let (enabled, scripts_env) = (!off("USER_PACKS"), !off("PACK_SCRIPTS"));
-        let packs = Self { dir, enabled, allow_remote, write: Mutex::new(()), keys, themely, revocations, scripts_env };
+        let packs = Self {
+            dir,
+            enabled,
+            allow_remote,
+            write: Mutex::new(()),
+            keys,
+            themely,
+            revocations,
+            scripts_env,
+            #[cfg(test)]
+            fault: Mutex::new(Vec::new()),
+        };
         packs.sweep();
         packs
     }
@@ -218,40 +259,53 @@ impl Packs {
     /// pack stored now).
     fn store_checked(&self, id: &str, files: &Files, check: impl FnOnce() -> Option<Refused>) -> std::io::Result<Result<(), Refused>> {
         let _held = self.write.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(refused) = check() {
+        if let Some(refused) = check().or_else(|| self.caps_refusal(id, files.iter().map(|(_, b)| b.len() as u64).sum())) {
             return Ok(Err(refused));
         }
+        let (_, temp) = self.write_staged(files)?;
+        if let Err(e) = self.promote(&temp, id) {
+            let _ = std::fs::remove_dir_all(&temp);
+            return Err(e);
+        }
+        Ok(Ok(()))
+    }
+
+    /// Why pack `id` at `size` bytes would pass a cap (the count, the total of every other pack and it), or `None`.
+    fn caps_refusal(&self, id: &str, size: u64) -> Option<Refused> {
         let others: Vec<u64> = listed(self).into_iter().filter(|(other, _)| other != id).map(|(_, bytes)| bytes).collect();
         if others.len() + 1 > PACKS_MAX {
-            return Ok(Err(refuse(413, format!("{PACKS_MAX} packs are stored; remove one first"))));
+            return Some(refuse(413, format!("{PACKS_MAX} packs are stored; remove one first")));
         }
-        if others.iter().sum::<u64>() + files.iter().map(|(_, b)| b.len() as u64).sum::<u64>() > PACKS_TOTAL_BYTES {
-            return Ok(Err(refuse(413, format!("the packs would take over {PACKS_TOTAL_BYTES} bytes in all; remove one first"))));
+        (others.iter().sum::<u64>() + size > PACKS_TOTAL_BYTES)
+            .then(|| refuse(413, format!("the packs would take over {PACKS_TOTAL_BYTES} bytes in all; remove one first")))
+    }
+
+    /// Fails `step` when a test asked for it.
+    fn fail_at(&self, step: Step) -> std::io::Result<()> {
+        #[cfg(test)]
+        if self.fault.lock().unwrap().contains(&step) {
+            return Err(std::io::Error::other(format!("{step:?} failed on purpose")));
         }
+        let _ = step;
+        Ok(())
+    }
+
+    /// Writes `files` into a new folder beside the packs, `.import-<op>` (no id starts with a dot), and returns the op and
+    /// the folder. A write that fails takes the folder away again. The caller holds the write lock.
+    fn write_staged(&self, files: &Files) -> std::io::Result<(String, PathBuf)> {
         std::fs::create_dir_all(&self.dir)?;
-        let temp = self.dir.join(format!("{TEMP_PREFIX}{}", uuid::Uuid::new_v4()));
+        let op = uuid::Uuid::new_v4().hyphenated().to_string();
+        let temp = self.dir.join(format!("{TEMP_PREFIX}{op}"));
         let written = (|| -> std::io::Result<()> {
-            for (path, bytes) in files {
+            for (k, (path, bytes)) in files.iter().enumerate() {
                 let target = temp.join(path);
                 if let Some(parent) = target.parent() {
                     std::fs::create_dir_all(parent)?;
                 }
                 std::fs::write(target, bytes)?;
-            }
-            let dest = self.dir.join(id);
-            let aside = self.dir.join(format!("{ASIDE_PREFIX}{id}-{}", uuid::Uuid::new_v4()));
-            let had = std::fs::symlink_metadata(&dest).is_ok();
-            if had {
-                crate::fs_retry::rename(&dest, &aside)?;
-            }
-            if let Err(e) = crate::fs_retry::rename(&temp, &dest) {
-                if had {
-                    let _ = crate::fs_retry::rename(&aside, &dest);
+                if k == 0 {
+                    self.fail_at(Step::StageWrite)?;
                 }
-                return Err(e);
-            }
-            if had {
-                let _ = std::fs::remove_dir_all(&aside);
             }
             Ok(())
         })();
@@ -259,7 +313,190 @@ impl Packs {
             let _ = std::fs::remove_dir_all(&temp);
             return Err(e);
         }
-        Ok(Ok(()))
+        Ok((op, temp))
+    }
+
+    /// Moves the folder `staged` in as pack `id`, then removes the pack it replaced. The caller holds the write lock.
+    fn promote(&self, staged: &Path, id: &str) -> std::io::Result<()> {
+        if let Some(aside) = self.swap_in(staged, id)? {
+            let _ = std::fs::remove_dir_all(aside);
+        }
+        Ok(())
+    }
+
+    /// Moves the folder `staged` in as pack `id`. A pack there is set aside (`.import-old-<id>-<uuid>`, which the sweep puts
+    /// back after a crash) and its folder returned. On a failure the set-aside pack is put back and `staged` stays where it
+    /// was; a put-back that fails too is an error that says so (the sweep puts it back at the next start). The caller holds
+    /// the write lock.
+    fn swap_in(&self, staged: &Path, id: &str) -> std::io::Result<Option<PathBuf>> {
+        let dest = self.dir.join(id);
+        let aside = self.dir.join(format!("{ASIDE_PREFIX}{id}-{}", uuid::Uuid::new_v4()));
+        let had = std::fs::symlink_metadata(&dest).is_ok();
+        if had {
+            crate::fs_retry::rename(&dest, &aside)?;
+        }
+        if let Err(e) = self.fail_at(Step::PromoteIn).and_then(|()| crate::fs_retry::rename(staged, &dest)) {
+            if had {
+                self.put_back(&aside, &dest).map_err(|back| unrestored(&e, &back))?;
+            }
+            return Err(e);
+        }
+        Ok(had.then_some(aside))
+    }
+
+    fn put_back(&self, aside: &Path, dest: &Path) -> std::io::Result<()> {
+        self.fail_at(Step::PutBack).and_then(|()| crate::fs_retry::rename(aside, dest))
+    }
+
+    /// Undoes `swap_in`: the new pack goes back to `staged`, and the one set aside (if any) back in its place.
+    fn swap_back(&self, staged: &Path, id: &str, aside: Option<&Path>) -> std::io::Result<()> {
+        let dest = self.dir.join(id);
+        crate::fs_retry::rename(&dest, staged)?;
+        match aside {
+            Some(aside) => self.put_back(aside, &dest),
+            None => Ok(()),
+        }
+    }
+
+    /// Writes a checked import beside the stored pack, under the write lock, after `check` (the update rule) and the caps:
+    /// a staged pack is no pack yet (not listed, not served but by its op) and the stored one is untouched. Returns the op.
+    /// A staged import older than `STAGE_TTL` is removed first.
+    /// At most `STAGED_MAX` staged imports are kept, and their bytes count toward the packs' total.
+    fn stage(&self, id: &str, files: &Files, check: impl FnOnce() -> Option<Refused>) -> std::io::Result<Result<String, Refused>> {
+        let _held = self.write.lock().unwrap_or_else(|e| e.into_inner());
+        self.drop_stale_stages();
+        let staged = self.staged_bytes();
+        if staged.len() >= STAGED_MAX {
+            return Ok(Err(refuse(429, format!("{STAGED_MAX} imports are waiting to be finished; finish one or wait an hour"))));
+        }
+        let size = files.iter().map(|(_, b)| b.len() as u64).sum::<u64>() + staged.iter().sum::<u64>();
+        if let Some(refused) = check().or_else(|| self.caps_refusal(id, size)) {
+            return Ok(Err(refused));
+        }
+        Ok(Ok(self.write_staged(files)?.0))
+    }
+
+    /// The bytes of each staged import kept now. The caller holds the write lock.
+    fn staged_bytes(&self) -> Vec<u64> {
+        let Ok(entries) = std::fs::read_dir(&self.dir) else {
+            return Vec::new();
+        };
+        let bytes_in = |dir: &Path| -> u64 {
+            std::fs::read_dir(dir)
+                .map(|e| e.filter_map(Result::ok).filter_map(|f| f.metadata().ok()).filter(|m| m.is_file()).map(|m| m.len()).sum())
+                .unwrap_or(0)
+        };
+        entries
+            .filter_map(Result::ok)
+            .filter(|e| {
+                let name = e.file_name().to_string_lossy().into_owned();
+                name.strip_prefix(TEMP_PREFIX).is_some_and(|op| uuid::Uuid::try_parse(op).is_ok())
+                    && e.file_type().is_ok_and(|t| t.is_dir())
+            })
+            .map(|e| bytes_in(&e.path()) + bytes_in(&e.path().join("assets")))
+            .collect()
+    }
+
+    /// Removes the staged imports no studio finished within `STAGE_TTL` (a closed window, a lost network). The caller holds
+    /// the write lock, so none of ours is being written.
+    fn drop_stale_stages(&self) {
+        let Ok(entries) = std::fs::read_dir(&self.dir) else {
+            return;
+        };
+        for entry in entries.filter_map(Result::ok) {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let staged = name.strip_prefix(TEMP_PREFIX).is_some_and(|op| uuid::Uuid::try_parse(op).is_ok());
+            // by its pack.json, written when it was staged (a folder's own time moves with what is written in it)
+            let written = std::fs::metadata(entry.path().join("pack.json")).or_else(|_| entry.metadata()).and_then(|m| m.modified());
+            let old = written.ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > STAGE_TTL);
+            if staged && old && entry.file_type().is_ok_and(|t| t.is_dir()) {
+                let _ = std::fs::remove_dir_all(entry.path());
+            }
+        }
+    }
+
+    /// The canonical folder of pack `id`'s staged import `op`: `op` a uuid as the server writes it, the folder a real one
+    /// (not a link) in the packs folder, and its `pack.json` naming `id`. `None` for anything else.
+    fn staged_root(&self, id: &str, op: &str) -> Option<PathBuf> {
+        if !self.enabled || !is_pack_id(id) || uuid::Uuid::try_parse(op).ok()?.hyphenated().to_string() != op {
+            return None;
+        }
+        let base = std::fs::canonicalize(&self.dir).ok()?;
+        let dir = base.join(format!("{TEMP_PREFIX}{op}"));
+        if std::fs::symlink_metadata(&dir).ok()?.file_type().is_symlink() {
+            return None;
+        }
+        let real = std::fs::canonicalize(&dir).ok()?;
+        if real.parent() != Some(base.as_path()) || !real.is_dir() {
+            return None;
+        }
+        let named = serde_json::from_str::<Value>(&std::fs::read_to_string(real.join("pack.json")).ok()?).ok()?;
+        (named.get("id")?.as_str()? == id).then_some(real)
+    }
+
+    /// The folder a request reads: the stored pack, or its staged import `op`.
+    fn root_of(&self, id: &str, op: Option<&str>) -> Option<PathBuf> {
+        if !self.enabled || !is_pack_id(id) {
+            return None;
+        }
+        match op {
+            Some(op) => self.staged_root(id, op),
+            None => self.pack_dir(id),
+        }
+    }
+
+    /// Puts pack `id`'s staged import `op` in place of the stored pack, under the write lock, once it passes again what
+    /// the file route and the import check: within the caps and with nothing stray, a CSS under a valid signature, not
+    /// Modified or Revoked, the update rule against the pack stored now. A refusal or a failed move leaves the stored pack
+    /// as it was. Returns the new pack's trust and size.
+    fn commit(&self, id: &str, op: &str) -> std::io::Result<Result<(pack_trust::Trust, u64), Refused>> {
+        let _held = self.write.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(staged) = self.staged_root(id, op) else {
+            return Ok(Err(refuse(404, "no such staged import")));
+        };
+        let Some((_, size)) = self.measured(id, &staged) else {
+            return Ok(Err(refuse(409, "the staged pack is not a pack this server wrote, or its style sheet is not signed")));
+        };
+        if let Some(why) = self.refusal(id, &staged) {
+            return Ok(Err(refuse(403, why)));
+        }
+        let Some(files) = stored_files(&staged) else {
+            return Ok(Err(refuse(409, "the staged pack is not a pack this server wrote")));
+        };
+        let next = pack_trust::evaluate(id, &files, &[], &self.ring());
+        let stored = self.trust_now(id).map(|(t, _)| t);
+        if let Some(why) = pack_trust::update_refusal(&next, stored.as_ref(), pack_scripts::installed(self, id).as_ref()) {
+            return Ok(Err(refuse(409, why)));
+        }
+        if let Some(refused) = self.caps_refusal(id, size) {
+            return Ok(Err(refused));
+        }
+        // The new pack and its record go in together: a record that cannot be written takes the new pack out again, so the
+        // version an update is checked against is never behind the pack stored.
+        let aside = self.swap_in(&staged, id)?;
+        let recorded = self.fail_at(Step::Record).and_then(|()| match Installed::after(&next) {
+            Some(done) => pack_scripts::record(self, id, &done),
+            None => Ok(()),
+        });
+        if let Err(e) = recorded {
+            self.swap_back(&staged, id, aside.as_deref()).map_err(|back| unrestored(&e, &back))?;
+            return Err(e);
+        }
+        if let Some(aside) = aside {
+            let _ = std::fs::remove_dir_all(aside);
+        }
+        Ok(Ok((next, size)))
+    }
+
+    /// Drops pack `id`'s staged import `op`, under the write lock. `false`: there is none (already committed, aborted or
+    /// swept). The stored pack is never touched.
+    fn abort(&self, id: &str, op: &str) -> std::io::Result<bool> {
+        let _held = self.write.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(staged) = self.staged_root(id, op) else {
+            return Ok(false);
+        };
+        std::fs::remove_dir_all(staged)?;
+        Ok(true)
     }
 
     #[cfg(test)]
@@ -267,7 +504,17 @@ impl Packs {
         let keys = KeyStore::with(&dir, None, "{}");
         let themely = std::sync::Arc::new(ThemelyKeys::fixed(&dir, vec![]));
         let revocations = std::sync::Arc::new(Revocations::with(&dir, std::sync::Arc::clone(&themely), None));
-        Self { dir, enabled, allow_remote: false, write: Mutex::new(()), keys, themely, revocations, scripts_env: true }
+        Self {
+            dir,
+            enabled,
+            allow_remote: false,
+            write: Mutex::new(()),
+            keys,
+            themely,
+            revocations,
+            scripts_env: true,
+            fault: Mutex::new(Vec::new()),
+        }
     }
 
     /// The packs folder (the scripts' files sit in it, under names no pack id has).
@@ -348,16 +595,23 @@ impl Packs {
     /// matched first, then the path is canonicalised (links resolved) and must stay under the canonical `packs/<id>/`; a
     /// folder or a file that is a link is refused whatever it points at.
     pub fn path_of(&self, id: &str, file: &str) -> Option<PathBuf> {
-        if !self.enabled || !is_pack_id(id) || !is_pack_file(file) {
+        if !self.enabled || !is_pack_id(id) {
             return None;
         }
-        let root = self.pack_dir(id)?;
+        self.path_in(&self.pack_dir(id)?, file)
+    }
+
+    /// `path_of` in the canonical folder `root` (a stored pack's or a staged import's).
+    fn path_in(&self, root: &Path, file: &str) -> Option<PathBuf> {
+        if !is_pack_file(file) {
+            return None;
+        }
         let path = root.join(file);
         if std::fs::symlink_metadata(&path).ok()?.file_type().is_symlink() {
             return None;
         }
         let real = std::fs::canonicalize(&path).ok()?;
-        (real.starts_with(&root) && real.is_file()).then_some(real)
+        (real.starts_with(root) && real.is_file()).then_some(real)
     }
 
     /// Removes a pack under the write lock, so that of two removes at once the second finds it gone. `false`: no such pack.
@@ -405,11 +659,11 @@ impl Packs {
     }
 
     /// The bytes of a pack's `pack.css`, when the pack may be served and has one.
-    fn signed_css(&self, id: &str) -> Option<Vec<u8>> {
+    fn signed_css(&self, id: &str, op: Option<&str>) -> Option<Vec<u8>> {
         if !self.enabled || !is_pack_id(id) {
             return None;
         }
-        let root = self.pack_dir(id)?;
+        let root = self.root_of(id, op)?;
         self.measured(id, &root)?;
         std::fs::read(root.join(CSS_FILE)).ok()
     }
@@ -417,9 +671,11 @@ impl Packs {
     /// Stores `css` beside a stored pack and signs the whole, under the write lock, when `claimed` is the hash of what would
     /// then be there: the studio hashed the bytes it checked, so a file that changed since is refused. The signature goes first:
     /// a signature with no `pack.css` beside it means nothing, while a `pack.css` with none would refuse the pack.
-    fn sign(&self, id: &str, css: &[u8], claimed: &str) -> std::io::Result<Result<(), Refused>> {
+    /// With `op`, the staged import is signed where it is: the signature binds the id and the hash, not the folder, so it holds
+    /// once the commit moves it in, and the stored pack keeps its own CSS until then.
+    fn sign(&self, id: &str, op: Option<&str>, css: &[u8], claimed: &str) -> std::io::Result<Result<(), Refused>> {
         let _held = self.write.lock().unwrap_or_else(|e| e.into_inner());
-        let Some(root) = is_pack_id(id).then(|| self.pack_dir(id)).flatten() else {
+        let Some(root) = is_pack_id(id).then(|| self.root_of(id, op)).flatten() else {
             return Ok(Err(refuse(404, "no such pack")));
         };
         if css.is_empty() || css.len() as u64 > FILE_MAX_BYTES {
@@ -731,7 +987,13 @@ fn handle_list(app: &App) -> Response<Body> {
 /// The decoded files of an import: path and bytes.
 pub(crate) type Files = Vec<(String, Vec<u8>)>;
 
+/// A failed step whose undo failed too: the pack that was there is out of place until the next start, which puts it back.
+fn unrestored(failed: &std::io::Error, back: &std::io::Error) -> std::io::Error {
+    std::io::Error::other(format!("{failed}; the pack that was there could not be put back ({back}), and returns at the next start"))
+}
+
 /// A refused import: its status and message.
+#[derive(Debug)]
 struct Refused(u16, String);
 
 fn refuse(status: u16, message: impl Into<String>) -> Refused {
@@ -795,37 +1057,52 @@ fn checked_import(body: &Value) -> Result<(String, Files), Refused> {
     Ok((id.to_string(), files))
 }
 
-async fn handle_import(app: &App, mut req: Req) -> std::io::Result<Response<Body>> {
-    let packs = &app.packs;
-    if let Some(refusal) = packs.write_refusal(&req) {
-        return Ok(http::text(403, refusal));
+/// A write's body as JSON, behind the write guards and `max` bytes; the answer to send instead when it is refused.
+#[allow(clippy::result_large_err)]
+async fn write_body(packs: &Packs, req: &mut Req, max: usize, too_large: &str) -> Result<Value, Response<Body>> {
+    if let Some(refusal) = packs.write_refusal(req) {
+        return Err(http::text(403, refusal));
     }
     let length = req.header("content-length").map_or(f64::NAN, |v| js::string_to_number(&v));
-    if length > IMPORT_BODY_MAX as f64 {
-        return Ok(http::closing(http::empty(413)));
+    if length > max as f64 {
+        return Err(http::closing(http::empty(413)));
     }
-    let Ok(text) = req.read_body(IMPORT_BODY_MAX).await else {
-        return Ok(http::closing(http::text(413, "the pack is too large")));
+    let Ok(text) = req.read_body(max).await else {
+        return Err(http::closing(http::text(413, too_large.to_string())));
     };
-    let Ok(body) = serde_json::from_str::<Value>(&text) else {
-        return Ok(http::text(400, "the body is not JSON"));
-    };
-    let (id, files) = match checked_import(&body) {
-        Ok(done) => done,
-        Err(Refused(status, message)) => return Ok(http::text(status, message)),
-    };
-    // the CSS the signing route stores next, by its size and hash: the publisher's signature covers it
+    serde_json::from_str::<Value>(&text).map_err(|_| http::text(400, "the body is not JSON"))
+}
+
+/// A checked import body: its id and files, and their trust (the CSS the signing route stores next counted by its size and
+/// hash, which a publisher's signature covers).
+fn import_of(packs: &Packs, body: &Value) -> Result<(String, Files, pack_trust::Trust), Refused> {
+    let (id, files) = checked_import(body)?;
     let css = body.get("css").and_then(|c| {
         let sha256 = c.get("sha256")?.as_str().filter(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()))?;
         Some(Entry { path: CSS_FILE.into(), size: c.get("size")?.as_u64()?, sha256: sha256.to_ascii_lowercase() })
     });
     let next = pack_trust::evaluate(&id, &files, css.as_slice(), &packs.ring());
-    let check = || {
-        let stored = packs.trust_now(&id).map(|(t, _)| t);
-        let why = pack_trust::update_refusal(&next, stored.as_ref(), pack_scripts::installed(packs, &id).as_ref())?;
-        Some(refuse(409, why))
+    Ok((id, files, next))
+}
+
+/// The update rule against the pack stored now: why `next` may not replace it, or `None`.
+fn update_check(packs: &Packs, id: &str, next: &pack_trust::Trust) -> Option<Refused> {
+    let stored = packs.trust_now(id).map(|(t, _)| t);
+    let why = pack_trust::update_refusal(next, stored.as_ref(), pack_scripts::installed(packs, id).as_ref())?;
+    Some(refuse(409, why))
+}
+
+async fn handle_import(app: &App, mut req: Req) -> std::io::Result<Response<Body>> {
+    let packs = &app.packs;
+    let body = match write_body(packs, &mut req, IMPORT_BODY_MAX, "the pack is too large").await {
+        Ok(body) => body,
+        Err(answer) => return Ok(answer),
     };
-    if let Err(Refused(status, message)) = packs.store_checked(&id, &files, check)? {
+    let (id, files, next) = match import_of(packs, &body) {
+        Ok(done) => done,
+        Err(Refused(status, message)) => return Ok(http::text(status, message)),
+    };
+    if let Err(Refused(status, message)) = packs.store_checked(&id, &files, || update_check(packs, &id, &next))? {
         return Ok(http::text(status, message));
     }
     if let Some(done) = Installed::after(&next) {
@@ -835,6 +1112,49 @@ async fn handle_import(app: &App, mut req: Req) -> std::io::Result<Response<Body
     let size: u64 = files.iter().map(|(_, b)| b.len() as u64).sum();
     let name = packs.pack_dir(&id).map_or_else(|| id.clone(), |root| name_of(&root, &id));
     Ok(http::json(200, &json!({ "id": id, "name": name, "size": size, "trust": next.view() })))
+}
+
+/// POST /api/packs/<id>/stage: an import written beside the stored pack, under an op the studio signs, reads back and commits.
+async fn handle_stage(app: &App, mut req: Req, path_id: &str) -> std::io::Result<Response<Body>> {
+    let packs = &app.packs;
+    let body = match write_body(packs, &mut req, IMPORT_BODY_MAX, "the pack is too large").await {
+        Ok(body) => body,
+        Err(answer) => return Ok(answer),
+    };
+    let (id, files, next) = match import_of(packs, &body) {
+        Ok(done) if done.0 == path_id => done,
+        Ok(_) => return Ok(http::text(400, "the body names another pack than the address")),
+        Err(Refused(status, message)) => return Ok(http::text(status, message)),
+    };
+    let op = match packs.stage(&id, &files, || update_check(packs, &id, &next))? {
+        Ok(op) => op,
+        Err(Refused(status, message)) => return Ok(http::text(status, message)),
+    };
+    let size: u64 = files.iter().map(|(_, b)| b.len() as u64).sum();
+    let name = packs.staged_root(&id, &op).map_or_else(|| id.clone(), |root| name_of(&root, &id));
+    Ok(http::json(200, &json!({ "id": id, "name": name, "size": size, "trust": next.view(), "op": op })))
+}
+
+/// POST /api/packs/<id>/commit and /abort: `{ "op" }`.
+async fn handle_finish(app: &App, mut req: Req, id: &str, commit: bool) -> std::io::Result<Response<Body>> {
+    let packs = &app.packs;
+    let body = match write_body(packs, &mut req, OP_BODY_MAX, "the body is too large").await {
+        Ok(body) => body,
+        Err(answer) => return Ok(answer),
+    };
+    let Some(op) = body.get("op").and_then(Value::as_str) else {
+        return Ok(http::text(400, "no op"));
+    };
+    if !commit {
+        return Ok(http::empty(if packs.abort(id, op)? { 204 } else { 404 }));
+    }
+    match packs.commit(id, op)? {
+        Ok((trust, size)) => {
+            let name = packs.pack_dir(id).map_or_else(|| id.to_string(), |root| name_of(&root, id));
+            Ok(http::json(200, &json!({ "id": id, "name": name, "size": size, "trust": trust.view() })))
+        }
+        Err(Refused(status, message)) => Ok(http::text(status, message)),
+    }
 }
 
 async fn handle_sign(app: &App, mut req: Req, id: &str) -> std::io::Result<Response<Body>> {
@@ -858,7 +1178,8 @@ async fn handle_sign(app: &App, mut req: Req, id: &str) -> std::io::Result<Respo
     let Ok(css) = STANDARD.decode(body.get("css").and_then(Value::as_str).unwrap_or("")) else {
         return Ok(http::text(400, "css is not base64"));
     };
-    if let Err(Refused(status, message)) = packs.sign(id, &css, hash)? {
+    let op = body.get("op").and_then(Value::as_str);
+    if let Err(Refused(status, message)) = packs.sign(id, op, &css, hash)? {
         return Ok(http::text(status, message));
     }
     Ok(http::json(200, &json!({ "id": id, "signed": true })))
@@ -873,14 +1194,19 @@ fn handle_delete(app: &App, req: &Req, id: &str) -> std::io::Result<Response<Bod
 }
 
 /// One file of a pack: refused whole (413) when the pack is over the caps, typed by its extension.
+/// `?op=<op>` reads the staged import instead (the studio's read-back before its commit), under the same checks.
 fn serve_file(app: &App, req: &Req, id: &str, file: &str) -> Response<Body> {
     let packs = &app.packs;
-    let Some(path) = packs.path_of(id, file).filter(|_| !file.ends_with(".js")) else {
+    let op = req.query("op");
+    let Some(root) = packs.root_of(id, op.as_deref()) else {
         return http::empty(404);
     };
-    let Some(root) = packs.pack_dir(id).filter(|root| packs.measured(id, root).is_some()) else {
-        return http::empty(413);
+    let Some(path) = packs.path_in(&root, file).filter(|_| !file.ends_with(".js")) else {
+        return http::empty(404);
     };
+    if packs.measured(id, &root).is_none() {
+        return http::empty(413);
+    }
     if let Some(why) = packs.refusal(id, &root) {
         return http::text(403, why);
     }
@@ -915,10 +1241,11 @@ fn file_response(req: &Req, mime: &str, csp: &str, bytes: Vec<u8>) -> Response<B
 
 /// A pack's `pack.css`, under its signature: anything else is 404, as for a pack with none. The header is what the loader reads.
 fn serve_css(app: &App, req: &Req, id: &str) -> Response<Body> {
-    let Some(bytes) = app.packs.signed_css(id) else {
+    let op = req.query("op");
+    let Some(bytes) = app.packs.signed_css(id, op.as_deref()) else {
         return http::empty(404);
     };
-    if let Some(why) = app.packs.pack_dir(id).and_then(|root| app.packs.refusal(id, &root)) {
+    if let Some(why) = app.packs.root_of(id, op.as_deref()).and_then(|root| app.packs.refusal(id, &root)) {
         return http::text(403, why);
     }
     let mut reply = file_response(req, "text/css; charset=utf-8", "default-src 'none'; sandbox", bytes);
@@ -942,6 +1269,14 @@ pub async fn handle(app: &App, req: Req) -> std::io::Result<Response<Body>> {
         (&Method::POST, Some("sign")) => {
             let id = id.to_string();
             handle_sign(app, req, &id).await
+        }
+        (&Method::POST, Some("stage")) => {
+            let id = id.to_string();
+            handle_stage(app, req, &id).await
+        }
+        (&Method::POST, Some(step @ ("commit" | "abort"))) => {
+            let (id, commit) = (id.to_string(), step == "commit");
+            handle_finish(app, req, &id, commit).await
         }
         (&Method::GET, Some("trust")) => Ok(pack_scripts::handle_trust(app, id)),
         (&Method::PUT, Some("script-consent")) => {
@@ -1150,6 +1485,123 @@ mod tests {
             assert_eq!(stored.iter().filter(|ok| **ok).count(), 1, "round {round}: {stored:?}");
             assert_eq!(listed(&packs).len(), PACKS_MAX);
         }
+    }
+
+    /// Pack `mine` stored as `name`, and the files of a new version `name2` of it.
+    fn stored_and_next(dir: &Path, name: &str, next: &str) -> Files {
+        marked(&pack(dir, "mine"), &format!(r#"{{"id":"mine","name":"{name}"}}"#));
+        vec![("pack.json".into(), format!(r#"{{"id":"mine","name":"{next}"}}"#).into_bytes()), ("OFL.txt".into(), b"licence".to_vec())]
+    }
+
+    fn name_stored(dir: &Path) -> String {
+        std::fs::read_to_string(dir.join("mine/pack.json")).unwrap()
+    }
+
+    #[test]
+    fn a_failed_promotion_puts_the_previous_pack_back_and_keeps_the_staged_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let packs = Packs::with(dir.path().to_path_buf(), true);
+        let files = stored_and_next(dir.path(), "A", "B");
+        let op = packs.stage("mine", &files, || None).unwrap().unwrap();
+        *packs.fault.lock().unwrap() = vec![Step::PromoteIn];
+        assert!(packs.commit("mine", &op).is_err());
+        assert!(name_stored(dir.path()).contains("\"A\""));
+        assert_eq!(names(dir.path()), [format!("{TEMP_PREFIX}{op}"), "mine".to_string()], "no aside left, the staged pack kept");
+        packs.fault.lock().unwrap().clear();
+        assert!(packs.commit("mine", &op).unwrap().is_ok());
+        assert!(name_stored(dir.path()).contains("\"B\""));
+        assert_eq!(names(dir.path()), ["mine"]);
+    }
+
+    #[test]
+    fn a_failed_stage_write_leaves_no_folder_and_the_pack_as_it_was() {
+        let dir = tempfile::tempdir().unwrap();
+        let packs = Packs::with(dir.path().to_path_buf(), true);
+        let files = stored_and_next(dir.path(), "A", "B");
+        *packs.fault.lock().unwrap() = vec![Step::StageWrite];
+        assert!(packs.stage("mine", &files, || None).is_err());
+        assert!(packs.store("mine", &files).is_err(), "the tools' import writes the same way");
+        assert_eq!(names(dir.path()), ["mine"]);
+        assert!(name_stored(dir.path()).contains("\"A\""));
+    }
+
+    #[test]
+    fn an_abandoned_staged_import_goes_with_the_next_stage_and_a_young_one_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let packs = Packs::with(dir.path().to_path_buf(), true);
+        let files = stored_and_next(dir.path(), "A", "B");
+        let old = packs.stage("mine", &files, || None).unwrap().unwrap();
+        let young = packs.stage("mine", &files, || None).unwrap().unwrap();
+        let long_ago = std::time::SystemTime::now() - STAGE_TTL - std::time::Duration::from_secs(60);
+        let staged = dir.path().join(format!("{TEMP_PREFIX}{old}/pack.json"));
+        std::fs::File::options().write(true).open(staged).unwrap().set_modified(long_ago).unwrap();
+        let third = packs.stage("mine", &files, || None).unwrap().unwrap();
+        assert!(packs.staged_root("mine", &old).is_none());
+        assert!(packs.staged_root("mine", &young).is_some() && packs.staged_root("mine", &third).is_some());
+    }
+
+    #[test]
+    fn a_record_that_cannot_be_written_takes_the_new_pack_out_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let packs = Packs::with(dir.path().to_path_buf(), true);
+        let files = stored_and_next(dir.path(), "A", "B");
+        let op = packs.stage("mine", &files, || None).unwrap().unwrap();
+        *packs.fault.lock().unwrap() = vec![Step::Record];
+        assert!(packs.commit("mine", &op).is_err());
+        assert!(name_stored(dir.path()).contains("\"A\""));
+        assert_eq!(names(dir.path()), [format!("{TEMP_PREFIX}{op}"), "mine".to_string()], "no aside left, the staged pack kept");
+        packs.fault.lock().unwrap().clear();
+        assert!(packs.commit("mine", &op).unwrap().is_ok());
+        assert!(name_stored(dir.path()).contains("\"B\""));
+    }
+
+    #[test]
+    fn a_pack_that_cannot_be_put_back_is_an_error_and_the_next_start_puts_it_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let packs = Packs::with(dir.path().to_path_buf(), true);
+        let files = stored_and_next(dir.path(), "A", "B");
+        let op = packs.stage("mine", &files, || None).unwrap().unwrap();
+        *packs.fault.lock().unwrap() = vec![Step::PromoteIn, Step::PutBack];
+        let failed = packs.commit("mine", &op).unwrap_err().to_string();
+        assert!(failed.contains("could not be put back"), "{failed}");
+        assert!(!dir.path().join("mine").exists(), "out of place until the next start");
+        packs.fault.lock().unwrap().clear();
+        packs.sweep();
+        assert!(name_stored(dir.path()).contains("\"A\""));
+        assert_eq!(names(dir.path()), ["mine"]);
+    }
+
+    #[test]
+    fn staged_imports_are_capped_in_number_and_count_toward_the_packs_total() {
+        let dir = tempfile::tempdir().unwrap();
+        let packs = Packs::with(dir.path().to_path_buf(), true);
+        let files = stored_and_next(dir.path(), "A", "B");
+        let ops: Vec<String> = (0..STAGED_MAX).map(|_| packs.stage("mine", &files, || None).unwrap().unwrap()).collect();
+        let Err(Refused(status, _)) = packs.stage("mine", &files, || None).unwrap() else { panic!("a fifth staged import") };
+        assert_eq!(status, 429);
+        assert!(packs.abort("mine", &ops[0]).unwrap());
+        let freed = packs.stage("mine", &files, || None).unwrap().unwrap();
+        for op in ops.iter().skip(1).chain([&freed]) {
+            assert!(packs.abort("mine", op).unwrap());
+        }
+        // 15 stored packs of 1,000,000 bytes: one staged import of 600,000 fits under the total, a second does not
+        let quarter = vec![b'a'; 250_000];
+        for k in 0..15 {
+            let id = format!("p{k}");
+            let mut stored: Files =
+                vec![("pack.json".into(), format!(r#"{{"id":"{id}"}}"#).into_bytes()), ("OFL.txt".into(), quarter.clone())];
+            stored.extend(["a", "b", "c"].map(|n| (format!("assets/{n}.png"), quarter.clone())));
+            assert!(packs.store(&id, &stored).unwrap().is_ok());
+        }
+        let big: Files = vec![
+            ("pack.json".into(), br#"{"id":"mine"}"#.to_vec()),
+            ("OFL.txt".into(), vec![b'a'; 200_000]),
+            ("assets/a.png".into(), vec![b'a'; 200_000]),
+            ("assets/b.png".into(), vec![b'a'; 200_000]),
+        ];
+        assert!(packs.stage("mine", &big, || None).unwrap().is_ok());
+        let Err(Refused(status, message)) = packs.stage("mine", &big, || None).unwrap() else { panic!("staged bytes over the total") };
+        assert_eq!(status, 413, "{message}");
     }
 
     #[test]

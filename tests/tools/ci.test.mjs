@@ -55,29 +55,14 @@ describe("plan outputs", () => {
 });
 
 describe("release gate", () => {
+  // F-009 rewrote the evidence rules (tools/ci/evidence.mjs, tested in ci-evidence.test.mjs): a commit's own ci-ok check run and
+  // the newest successful nightly run no longer qualify by name alone. What is left here is the part that did not change.
   const sha = "abcdef0123456789";
-  const ok = [{ name: "ci-ok", conclusion: "success" }];
-  const base = { sha, check: "ci-ok", onMain: true, commitChecks: [], pulls: [], nightlyShas: [] };
-
-  it("passes on a successful ci-ok on the commit", () => {
-    expect(decideRelease({ ...base, commitChecks: ok }).ok).toBe(true);
-  });
-
-  it("passes for a squash-merged PR whose head was green and whose merge commit is this one", () => {
-    const pulls = [{ number: 7, merge_commit_sha: sha, headChecks: ok }];
-    expect(decideRelease({ ...base, pulls }).ok).toBe(true);
-    expect(decideRelease({ ...base, pulls: [{ ...pulls[0], merge_commit_sha: "other" }] }).ok).toBe(false);
-  });
-
-  it("passes on the last green nightly's commit, and fails on a red or missing ci-ok", () => {
-    expect(decideRelease({ ...base, nightlyShas: [sha] }).ok).toBe(true);
-    expect(decideRelease({ ...base, commitChecks: [{ name: "ci-ok", conclusion: "failure" }] }).ok).toBe(false);
-    expect(decideRelease(base).reason).toContain("no successful ci-ok");
-  });
 
   it("fails for a commit main doesn't hold, however green it is", () => {
+    const pull = { number: 7, merge_commit_sha: sha, base_ref: "main", merged: true, headRuns: [] };
     for (const onMain of [false, undefined]) {
-      const r = decideRelease({ ...base, onMain, commitChecks: ok, nightlyShas: [sha] });
+      const r = decideRelease({ sha, onMain, pulls: [pull], nightlyRuns: [] });
       expect(r.ok).toBe(false);
       expect(r.reason).toContain("not on main");
     }

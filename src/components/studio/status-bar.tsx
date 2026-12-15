@@ -90,7 +90,7 @@ export const restartItem = (go: (t: NavTarget) => void): Item => ({
 const SAVE_TEXT: Readonly<Record<SaveState, string>> = {
   unsaved: "Unsaved changes",
   saved: "All changes saved",
-  offline: "Offline · edits kept locally",
+  offline: "Offline · retrying",
 };
 
 /**

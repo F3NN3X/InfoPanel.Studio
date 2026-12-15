@@ -44,8 +44,9 @@ export function useSavedProfiles(config: Pick<DashboardConfig, "profiles">) {
   const remove = async (item: LibraryItem) => {
     try {
       // The files go with it unless something else uses them: the dashboard's profiles are checked first.
-      const { removeItem } = await import("@/components/library/remove-item");
-      await removeItem(item, () => JSON.stringify(config));
+      const { removeItem, stayedText } = await import("@/components/library/remove-item");
+      const stayed = stayedText(await removeItem(item, () => JSON.stringify(config)));
+      if (stayed) toast(`Removed ${item.name}; ${stayed}`);
       await refresh();
     } catch (e) {
       toast(`Not removed: ${(e as Error).message}`);

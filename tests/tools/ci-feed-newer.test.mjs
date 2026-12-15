@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareVersions, decideFeed, parseVersion } from "../../tools/ci/feed-newer.mjs";
+import { compareVersions, decideFeed, parseFeed, parseVersion } from "../../tools/ci/feed-newer.mjs";
 
 describe("compareVersions", () => {
   it("orders prerelease numbers numerically, not as text", () => {
@@ -25,14 +25,47 @@ describe("compareVersions", () => {
   });
 });
 
-describe("decideFeed", () => {
-  it("skips when the feed is newer", () => {
-    expect(decideFeed({ version: "1.3.1-beta.9", feedVersion: "1.3.1-beta.10" }).write).toBe(false);
+const ok = (assets) => ({ ok: true, assets });
+const feedText = (version) => JSON.stringify({ version, platforms: {} });
+const read = (text) => ({ ok: true, text });
+
+describe("parseFeed", () => {
+  it("accepts a JSON object with a semver version", () => {
+    expect(parseFeed(feedText("1.3.1-beta.9"))).toEqual({ ok: true, version: "1.3.1-beta.9" });
   });
-  it("writes when the feed is older, equal, missing or unusable", () => {
-    expect(decideFeed({ version: "1.3.1-beta.10", feedVersion: "1.3.1-beta.9" }).write).toBe(true);
-    expect(decideFeed({ version: "1.3.1", feedVersion: "1.3.1" }).write).toBe(true);
-    expect(decideFeed({ version: "1.3.1" }).write).toBe(true);
-    expect(decideFeed({ version: "1.3.1", feedVersion: "garbage" }).write).toBe(true);
+  it("rejects bad JSON, a non-object, a missing, numeric or non-semver version", () => {
+    for (const text of ["{", "[]", "null", "{}", '{"version":3}', '{"version":"latest"}', '{"version":""}']) expect(parseFeed(text).ok, text).toBe(false);
+  });
+});
+
+describe("decideFeed", () => {
+  it("first publish: the release does not exist", () => {
+    expect(decideFeed({ version: "1.3.1", listing: { ok: false, missingRelease: true, error: "release not found" } }).action).toBe("write");
+  });
+  it("missing asset: a successful listing without latest.json writes", () => {
+    expect(decideFeed({ version: "1.3.1", listing: ok(["other.txt"]) }).action).toBe("write");
+    expect(decideFeed({ version: "1.3.1", listing: ok([]) }).action).toBe("write");
+  });
+  it("a failed listing that is not 'release not found' aborts", () => {
+    expect(decideFeed({ version: "1.3.1", listing: { ok: false, missingRelease: false, error: "HTTP 502" } }).action).toBe("abort");
+    expect(decideFeed({ version: "1.3.1" }).action).toBe("abort");
+  });
+  it("a listed feed that could not be read aborts, whatever the version", () => {
+    const listing = ok(["latest.json"]);
+    expect(decideFeed({ version: "9.9.9", listing }).action).toBe("abort");
+    expect(decideFeed({ version: "9.9.9", listing, read: { ok: false, error: "HTTP 502" } }).action).toBe("abort");
+  });
+  it("a malformed feed aborts", () => {
+    const listing = ok(["latest.json"]);
+    for (const text of ["", "{", '{"version":7}', '{"version":"garbage"}']) expect(decideFeed({ version: "1.3.1", listing, read: read(text) }).action, text).toBe("abort");
+  });
+  it("skips when the feed is newer, writes when older or equal", () => {
+    const listing = ok(["latest.json"]);
+    expect(decideFeed({ version: "1.3.1-beta.9", listing, read: read(feedText("1.3.1-beta.10")) }).action).toBe("skip");
+    expect(decideFeed({ version: "1.3.1-beta.10", listing, read: read(feedText("1.3.1-beta.9")) }).action).toBe("write");
+    expect(decideFeed({ version: "1.3.1", listing, read: read(feedText("1.3.1")) }).action).toBe("write");
+  });
+  it("aborts on a version of this release that is not semver", () => {
+    expect(decideFeed({ version: "1.3", listing: ok([]) }).action).toBe("abort");
   });
 });

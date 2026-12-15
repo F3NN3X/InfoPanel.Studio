@@ -14,7 +14,7 @@ import { isConfigItem } from "@/lib/my-library/model";
 import { ALL_MODULES } from "@/components/studio/studio-modules";
 import { addFileToLibrary } from "./add-file";
 import { uploadName } from "./adopt-uploads";
-import { removeBlocked, removeItem, type RemoveResult } from "./remove-item";
+import { removeBlocked, removeItem, usedElsewhere, type RemoveResult } from "./remove-item";
 
 /** One file in the upload tray. */
 export interface UploadRow {
@@ -43,9 +43,10 @@ export interface MyLibrary {
   rename(item: LibraryItem, name: string): void;
   /**
    * Remove the item and the files nothing else uses (`inUse`: the studio's config, scanned for hashes). An image,
-   * video or SVG whose file is in use stays (`refused`).
+   * video or SVG whose file is in use stays (`refused`); rejects, with the item kept, when that can't be known.
+   * `anyway`: a draft, a backup or an older canvas that still names its file doesn't keep it; a screen does, as it is saved then.
    */
-  remove(item: LibraryItem, inUse?: () => string): Promise<RemoveResult>;
+  remove(item: LibraryItem, inUse?: () => string, anyway?: boolean): Promise<RemoveResult>;
   update(item: LibraryItem, patch: Partial<Pick<LibraryItem, "name" | "meta" | "files" | "data">>): Promise<void>;
   /** Merge a duplicate group into its first item: the copies move over, the rest go. */
   merge(group: readonly LibraryItem[]): Promise<void>;
@@ -187,13 +188,14 @@ export function useMyLibrary(config: Pick<DashboardConfig, "panelPresets" | "sty
       return copy;
     },
     rename: (item, name) => void update(item, { name }),
-    remove: async (item, inUse = () => "") => {
+    remove: async (item, inUse = () => "", anyway = false) => {
       if (isConfigItem(item)) return { deleted: 0, kept: 0 };
-      const refused = await removeBlocked(item, inUse, known.current.filter((i) => i.id !== item.id));
+      const others = known.current.filter((i) => i.id !== item.id);
+      const refused = (await removeBlocked(item, inUse, others)) ?? (await usedElsewhere(item, anyway));
       if (refused) return { deleted: 0, kept: 0, refused };
       setServer((list) => list.filter((i) => i.id !== item.id));
       try {
-        return await removeItem(item, inUse);
+        return await removeItem(item, inUse, anyway ? "current" : "any");
       } catch (e) {
         refresh();
         throw e;

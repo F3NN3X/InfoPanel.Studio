@@ -18,6 +18,7 @@ use tokio::time::{interval_at, Instant, MissedTickBehavior};
 use crate::alerts;
 use crate::config::now_ms;
 use crate::control::{durable, durable_shape, load, public_state, reduce, reduce_config, State, DISPLAY_SEEN_SAVE_MS};
+use crate::control_setup::{self, Kind, Setup};
 use crate::http::{self, Req};
 use crate::json::{parse as parse_json, stringify};
 use crate::request_guard::control_write_refusal;
@@ -57,6 +58,8 @@ struct Inner {
     preview: Option<ThemePreview>,
     /// The studio sessions with an open control stream, and how many streams each has open.
     studios: BTreeMap<String, usize>,
+    /// The one-use setup request (control_setup.rs): memory only, published in the state while it waits.
+    setup: Setup,
 }
 
 /// What a kiosk's control stream says about itself (its link's `?profile=`, `?page=`, `?display=`).
@@ -98,6 +101,9 @@ fn view(inner: &Inner) -> Value {
         }
         map.insert("themePreview".into(), preview);
     }
+    if let (Some(intent), Value::Object(map)) = (inner.setup.pending(now_ms() as f64), &mut state) {
+        map.insert("setup".into(), json!({ "id": intent.id, "kind": intent.kind.as_str(), "expiresAt": intent.expires_at }));
+    }
     state
 }
 
@@ -115,6 +121,7 @@ impl Control {
             saved_at: now_ms() as f64,
             preview: None,
             studios: BTreeMap::new(),
+            setup: Setup::default(),
         };
         Arc::new(Self { file, read_config: Box::new(read_config), inner: Mutex::new(inner) })
     }
@@ -264,6 +271,37 @@ impl Control {
         }
     }
 
+    /// Asks the studio of `kind` to open its setup: the request every connected studio sees, and the first to acknowledge takes.
+    pub fn request_setup_at(&self, kind: Kind, now: f64) -> Value {
+        let mut inner = lock(&self.inner);
+        let intent = inner.setup.request(control_setup::new_id(), kind, now);
+        Self::notify(&mut inner);
+        json!({ "id": intent.id, "kind": intent.kind.as_str(), "expiresAt": intent.expires_at })
+    }
+
+    /// A studio takes the request `id`. True for exactly one acknowledgement.
+    pub fn ack_setup_at(&self, id: &str, kind: Kind, now: f64) -> bool {
+        let mut inner = lock(&self.inner);
+        let taken = inner.setup.ack(id, kind, now);
+        if taken {
+            Self::notify(&mut inner);
+        }
+        taken
+    }
+
+    /// `pending`, `consumed`, `expired` or `unknown` for the request `id`.
+    pub fn setup_state_at(&self, id: &str, now: f64) -> &'static str {
+        lock(&self.inner).setup.state(id, now)
+    }
+
+    /// Retires a setup request whose time is up (the tick), telling the studios it is gone.
+    pub fn expire_setup_at(&self, now: f64) {
+        let mut inner = lock(&self.inner);
+        if inner.setup.expire(now) {
+            Self::notify(&mut inner);
+        }
+    }
+
     /// A studio's control stream closed: its last open one takes its preview with it.
     fn studio_closed(&self, session: &str) {
         let mut inner = lock(&self.inner);
@@ -348,6 +386,7 @@ pub fn start_tick(control: Arc<Control>, shutdown: watch::Receiver<bool>) -> Joi
                 ticks.tick().await;
                 let _ = control.dispatch(&json!({ "type": "tick" }));
                 control.expire_preview_at(now_ms() as f64);
+                control.expire_setup_at(now_ms() as f64);
             }
         }
     })
@@ -366,6 +405,9 @@ pub async fn handle(app: &App, mut req: Req) -> Response<Body> {
     let kind = req.path.strip_prefix("/api/control/").unwrap_or_default().to_string();
     if kind == "preview" {
         return handle_preview(app, req).await;
+    }
+    if kind == "setup" {
+        return handle_setup(app, req).await;
     }
     if !CONTROL_ACTIONS.contains(&kind.as_str()) {
         return http::empty(404);
@@ -391,6 +433,46 @@ pub async fn handle(app: &App, mut req: Req) -> Response<Body> {
     match app.control.dispatch(&Value::Object(action)) {
         Ok(state) => http::json(200, &state),
         Err(error) => http::text(400, error),
+    }
+}
+
+/// `/api/control/setup`, from this machine only (the setup is a thing the person at this PC asks for):
+///   POST `{ "action": "request", "kind": "native" | "browser" }` → `{ id, kind, expiresAt }`
+///   POST `{ "action": "ack", "id", "kind" }` → `{ consumed }`, true for exactly one studio
+///   GET `?id=<id>` → `{ state: "pending" | "consumed" | "expired" | "unknown" }`
+/// The writes need the control headers like every control write.
+async fn handle_setup(app: &App, mut req: Req) -> Response<Body> {
+    if !req.is_loopback() {
+        return http::text(403, "the setup is for this computer");
+    }
+    let now = now_ms() as f64;
+    if req.method == Method::GET {
+        let Some(id) = req.query("id") else { return http::text(400, "expected an id") };
+        return http::json(200, &json!({ "state": app.control.setup_state_at(&id, now) }));
+    }
+    if req.method != Method::POST {
+        return http::empty(405);
+    }
+    if let Some(refusal) = control_write_refusal(req.header("content-type").as_deref(), req.header("x-dashboard-control").as_deref()) {
+        return http::text(refusal.status, refusal.message);
+    }
+    let body = match req.read_body(MAX_CONTROL_BYTES).await {
+        Ok(text) => parse_json(&text),
+        Err(http::BodyRefused) => return http::closing(http::text(400, "expected a JSON object")),
+    };
+    let Some(Value::Object(body)) = body else {
+        return http::text(400, "expected a JSON object");
+    };
+    let Some(kind) = body.get("kind").and_then(Value::as_str).and_then(Kind::parse) else {
+        return http::text(400, "expected kind native or browser");
+    };
+    match body.get("action").and_then(Value::as_str) {
+        Some("request") => http::json(200, &app.control.request_setup_at(kind, now)),
+        Some("ack") => match body.get("id").and_then(Value::as_str) {
+            Some(id) => http::json(200, &json!({ "consumed": app.control.ack_setup_at(id, kind, now) })),
+            None => http::text(400, "expected an id"),
+        },
+        _ => http::text(400, "expected action request or ack"),
     }
 }
 

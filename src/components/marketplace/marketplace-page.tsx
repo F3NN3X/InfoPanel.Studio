@@ -16,6 +16,7 @@ import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { packages, widgetManifest } from "@/widgets/scripted/packages";
 import { DeveloperPanel } from "./developer-panel";
+import { describeCheck } from "./update-outcome";
 import { InstalledPanel } from "./installed-panel";
 import {
   checkUpdates,
@@ -28,6 +29,7 @@ import {
   type Details,
   type Listing,
   type MarketplaceView,
+  type UpdateResult,
 } from "./marketplace-api";
 import {
   agoText,
@@ -212,12 +214,50 @@ export default function MarketplacePage({ bridge, onShowEdit }: MarketplacePageP
     setChecking(true);
     try {
       const done = await checkUpdates();
-      const updated = done.results.filter((r) => r.status === "updated").length;
-      const waiting = done.results.filter((r) => r.status !== "updated" && r.status !== "failed").length;
-      toast(done.error ? `Couldn't check for updates: ${done.error}` : updated ? `Updated ${updated} package${updated === 1 ? "" : "s"}` : waiting ? `${waiting} update${waiting === 1 ? "" : "s"} waiting for you` : "Everything is up to date");
+      const said = describeCheck(done);
+      toast(said.text, said.failed.length ? { error: true, action: { label: "Retry", onClick: () => void retryFailed(said.failed) } } : said.error ? { error: true } : undefined);
       await read();
     } catch (e) {
       toast(`Couldn't check for updates: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setChecking(false);
+    }
+  };
+  /**
+   * Installs the updates that failed, only those, judged on the state now (a row can be hours old): a package removed since, or
+   * already at that version or newer, is left alone; one whose update now asks for permissions goes through the usual
+   * permission prompt. Approvals and what already updated stay as they are.
+   */
+  const retryFailed = async (failed: readonly UpdateResult[]) => {
+    setChecking(true);
+    try {
+      const now = await marketplace().catch(() => null);
+      if (!now) return void toast("Couldn't retry: the app's server can't be reached", { error: true });
+      const again: UpdateResult[] = [];
+      const left: string[] = [];
+      let done = 0;
+      for (const r of failed) {
+        const l = now.packages.find((x) => x.id === r.id);
+        if (!l?.installed) left.push(`${r.title} is no longer installed`);
+        else if (!l.update || !l.offered) left.push(`${r.title} is already up to date`);
+        else if (l.newGrants.length) {
+          setAsking({ listing: l, grants: l.newGrants, update: true });
+          left.push(`${r.title} asks for more permissions`);
+        } else {
+          try {
+            await install(r.id, l.offered);
+            done += 1;
+          } catch (e) {
+            again.push({ ...r, error: e instanceof Error ? e.message : String(e) });
+          }
+        }
+      }
+      if (again.length) toast(`${again.length} still failed: ${again[0].title} (${again[0].error})`, { error: true, action: { label: "Retry", onClick: () => void retryFailed(again) } });
+      else if (done) toast(done === 1 && failed.length === 1 ? `Updated ${failed[0].title}` : `Updated ${done} package${done === 1 ? "" : "s"}${left.length ? `. ${left.join(". ")}` : ""}`);
+      else if (left.length) toast(left.join(". "));
+      // the bar's failures are the last check's: ask again, without installing anything else
+      await checkUpdates(false).catch(() => undefined);
+      await read();
     } finally {
       setChecking(false);
     }
@@ -321,7 +361,7 @@ export default function MarketplacePage({ bridge, onShowEdit }: MarketplacePageP
                 Refresh
               </Button>
             </div>
-            <UpdatesBar view={view} checking={checking} onCheck={() => void runCheck()} onAuto={(on) => void toggleAuto(on)} onUpdateAll={() => void updateAll()} />
+            <UpdatesBar view={view} checking={checking} onCheck={() => void runCheck()} onAuto={(on) => void toggleAuto(on)} onUpdateAll={() => void updateAll()} onRetry={(r) => void retryFailed([r])} />
             {view?.error && (
               <p role="alert" className="mx-4 mt-3 rounded-ui-md border border-ui-warn/40 bg-ui-warn/10 px-3 py-2 text-caption text-ui-2">
                 Themely's catalog couldn't be read: {view.error}
@@ -424,28 +464,50 @@ function Empty({ title, body }: { title: string; body: string }) {
   );
 }
 
-function UpdatesBar(props: { view: MarketplaceView | null; checking: boolean; onCheck: () => void; onAuto: (on: boolean) => void; onUpdateAll: () => void }) {
+function UpdatesBar(props: { view: MarketplaceView | null; checking: boolean; onCheck: () => void; onAuto: (on: boolean) => void; onUpdateAll: () => void; onRetry: (r: UpdateResult) => void }) {
   const { view, checking } = props;
   if (!view?.configured) return null;
   const last = view.lastCheck;
+  const good = view.lastGoodCheck;
   const ready = (view.packages ?? []).filter((l) => listingState(l) === "update").length;
   const ago = agoText(last?.at);
+  const failed = Array.isArray(last?.results) ? last.results.filter((r) => r.status === "failed") : [];
+  const unsound = !!last && (!!last.error || failed.length > 0 || last.summary?.complete === false);
+  const goodAgo = agoText(good?.at);
+  const verdict = last?.error ? `Last check failed ${ago ?? ""}: ${last.error}` : ago ? `Checked ${ago}${failed.length ? `, ${failed.length} failed` : ""}` : "Not checked yet";
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ui-subtle px-4 py-2 text-caption text-ui-3">
-      <label className="flex items-center gap-2 text-ui-2">
-        <Toggle checked={view.autoUpdate ?? true} onChange={props.onAuto} label="Update automatically" />
-        Update automatically
-      </label>
-      <span>{last?.error ? `Last check failed ${ago ?? ""}: ${last.error}` : ago ? `Checked ${ago}` : "Not checked yet"}</span>
-      <span className="flex-1" />
-      {ready > 0 && (
-        <Button small onClick={props.onUpdateAll}>
-          Update {ready}
+    <div className="border-b border-ui-subtle text-caption text-ui-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
+        <label className="flex items-center gap-2 text-ui-2">
+          <Toggle checked={view.autoUpdate ?? true} onChange={props.onAuto} label="Update automatically" />
+          Update automatically
+        </label>
+        <span>{verdict}</span>
+        {unsound && <span>{goodAgo ? `Last successful check ${goodAgo}` : "No successful check yet"}</span>}
+        <span className="flex-1" />
+        {ready > 0 && (
+          <Button small onClick={props.onUpdateAll}>
+            Update {ready}
+          </Button>
+        )}
+        <Button small variant="ghost" disabled={checking} onClick={props.onCheck}>
+          {checking ? "Checking…" : "Check for updates"}
         </Button>
+      </div>
+      {failed.length > 0 && (
+        <ul aria-label="Updates that failed" className="flex flex-col gap-1 px-4 pb-2">
+          {failed.map((r) => (
+            <li key={r.id} className="flex items-center gap-2 text-ui-warn">
+              <span className="min-w-0 flex-1 truncate">
+                {r.title} {r.from} to {r.to}: {r.error ?? r.reason ?? "no reason given"}
+              </span>
+              <Button small variant="ghost" disabled={checking} aria-label={`Retry ${r.title}`} onClick={() => props.onRetry(r)}>
+                Retry
+              </Button>
+            </li>
+          ))}
+        </ul>
       )}
-      <Button small variant="ghost" disabled={checking} onClick={props.onCheck}>
-        {checking ? "Checking…" : "Check for updates"}
-      </Button>
     </div>
   );
 }
@@ -581,6 +643,8 @@ function ListingDetail(props: { listing: Listing; appVersion?: string; busy: boo
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="m-0 text-title font-medium text-ui-1">{l.title}</h2>
           <StatusChip tone={TONE[s]}>{STATE_LABEL[s]}</StatusChip>
+          {l.ownership === "unverified" && <StatusChip tone="neutral">Source unconfirmed: update it yourself</StatusChip>}
+          {l.ownership === "held" && <StatusChip tone="neutral">A test folder is loaded in its place</StatusChip>}
         </div>
         <p className="flex items-center gap-1 text-caption text-ui-3">
           by {info?.author.name ?? l.author.login}

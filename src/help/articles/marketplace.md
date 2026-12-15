@@ -44,7 +44,9 @@ An installed **theme** is on the **Theme** page under **Yours**, marked **From T
 
 With **Update automatically** on (it is on unless you turn it off), the app checks Themely a couple of minutes after it starts and every six hours. An update that asks for nothing new installs by itself. An update that asks for more, say a new sensor or web access, waits: it shows **Update asks for more**, and its page marks what is new. **Update to …** asks you first.
 
-**Check for updates** checks now, **Update N** installs every update that is ready, and the bar says when the app last checked.
+**Check for updates** checks now, **Update N** installs every update that is ready, and the bar says when the app last checked. A check says "Everything is up to date" only when it checked every package from Themely and none failed. If an update fails, the message names the package and why, the bar lists it with **Retry**, and the bar shows the last successful check beside the last attempt. Retry looks at each package again first: it skips one you removed or already updated, and asks before an update that wants more permissions.
+
+Only a package that is still the exact copy the app installed from Themely updates from Themely. If you remove it, or install a file with other contents under the same id, it stops. A package you load from a folder under **Developer** pauses its updates until you forget the folder. A package the app can't tie to Themely shows **Source unconfirmed: update it yourself**; it keeps working, and **Update to …** on its page still works.
 
 ## Pulled packages
 

@@ -6,7 +6,7 @@ studio in its own window. The kiosk page InfoPanel shows keeps working while the
 ## Build
 
 Prerequisites: Rust stable (MSVC), Visual Studio 2022 Build Tools with "Desktop development with C++"
-and the Windows SDK, Node 20+. WebView2 ships with Windows 11.
+and the Windows SDK, Node 24 (the test tools accept 22 from 22.12, 24, and 26 or newer). WebView2 ships with Windows 11.
 
 | Command | What it does |
 |---|---|
@@ -25,6 +25,7 @@ The installer is NSIS, per user (no admin) and unsigned, so SmartScreen warns on
 | What | Where |
 |---|---|
 | App settings | `%APPDATA%\dev.f3nn3x.infopanel-studio\settings.json` |
+| Copies of a settings file the app couldn't use | `settings-recovery\` beside `settings.json` |
 | Logs (`app.log`, `server.log`, `metrics.csv`) | `%LOCALAPPDATA%\dev.f3nn3x.infopanel-studio\logs\` |
 | Dashboard config, assets, alerts | `%LOCALAPPDATA%\InfoPanel\Dashboard\` (the same folder the server has always used) |
 | Installed packages, unpacked folders, the marketplace record | `packages\`, `packages-unpacked.json` and `marketplace.json` in the dashboard folder above |
@@ -35,8 +36,16 @@ The installer is NSIS, per user (no admin) and unsigned, so SmartScreen warns on
 
 Open them from the tray or the Settings item at the bottom of the studio's rail (**Settings › App**). The start screen opens them in their own window when the server is stopped or in trouble.
 
-Every change saves at once; there is no Save button. They have a sidebar (the separate window also has search with Ctrl K) and eight
-sections.
+Every change saves at once; there is no Save button. They have a sidebar (the separate window also has search with Ctrl K) with these pages, in five groups (the start screen's own Settings window has 11 of the 14: no Connections, Dashboard or Studio): App
+(General, Server, Connections, Coding agents, Updates), Studio and dashboard (Dashboard, Studio), Troubleshoot
+(Diagnostics, Logs), InfoPanel Studio (About, Changelog) and Advanced (Actions, Touch, Widget publishers).
+
+If `settings.json` can't be read or doesn't parse (for example after it was saved as UTF-16 or is locked by another
+program), the app doesn't write over it. It copies the file to `settings-recovery\`, checks the copy, and runs on the
+defaults in memory: the server stays stopped and start at login stays as it was. A file another program holds open is
+tried again for about 2 seconds first. Settings opens, on a launch at login too, with a red bar that says why, with
+**Show file**, **Show backup** and **Reset to defaults**. Reset only works while the copy still matches the file, and
+leaves start at login as it is; if no copy could be made, fix or remove the file yourself and restart the app.
 
 - **General:** app zoom (80 to 150 percent; Ctrl +, Ctrl - and Ctrl 0 in the settings window; the studio keeps
   Ctrl + `=` / `-` for canvas zoom), start at login (default on, starts hidden in the tray), open the studio on
@@ -44,7 +53,9 @@ sections.
   (reload it now and then while unfocused), release the hidden studio (close its page after 1 minute, 10 minutes
   (default), an hour or never in the tray), reduce studio animation when unfocused (default on: after a minute
   unfocused the canvas runs at 5 fps and ambient effects pause), open the studio in (the app window, Microsoft Edge
-  in app mode, or the default browser) and Design preview data (live, frozen, or frozen when unfocused).
+  in app mode, or the default browser) and Design preview data (live, frozen, or frozen when unfocused). **Run setup** opens the studio the
+  setting selects and files a one-use request for it to open the first-run setup; the row says it is waiting, that
+  the setup opened, or, after two minutes or a failure, that it did not and offers **Try again**.
 - **Server:** start, stop and restart; who can connect (this computer only on 127.0.0.1, or the local network on
   0.0.0.0 with the LAN IP shown); the port (default 3922); on the network, extra allowed host names and Allow editing
   from other devices (default off: other devices view, only this computer changes data); restart automatically
@@ -52,18 +63,24 @@ sections.
   mode are read when the server starts, so changing one shows a restart bar (Undo or Restart server).
 - **Updates:** the installed version, the Stable or Beta channel, "Check for updates at startup" (default on; one
   check about 15 seconds after launch, in the background), "Download in the background" (default off), and Check now / Download /
-  Restart and update. A found update also shows in the tray as `Update to vX.Y.Z…`. Installing stops the app's
+  Restart and update. A found update also shows in the tray as `Update to vX.Y.Z…`. Installing happens only on Restart and update (the download is kept in memory for the session). It stops the app's
   server, runs the installer and relaunches the app.
 - **Coding agents:** off by default. Connect coding agents writes the Claude Code and Codex hooks (backing up
   `~/.claude/settings.json` and `~/.codex/hooks.json`), pointing at the app's `ips-agent.exe` and the current
   port. They are rewritten after a port change or an app update, and removed when you turn it off or
   uninstall the app.
+- **Connections, Dashboard, Studio, Actions, Touch and Widget publishers:** where the data sources and integrations are
+  set up, the defaults for the app and every kiosk, the editor preferences of this device, the action runner, the touch panels (experimental) and the keys code widgets
+  must be signed by; each is described in the Help article of the same name.
 - **Diagnostics, Logs, About and Changelog:** debug mode (see below), the live logs of the server, app and studio, versions and file locations, and the bundled changelog.
 
 ## Releases and updates
 
 Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`, which builds the installer and publishes it with its
-`.sig` and `latest.json` (the manifest the app reads from `releases/latest/download/latest.json`). Update packages
+`.sig` and `latest.json` (the manifest the app reads from `releases/latest/download/latest.json`). The beta channel
+reads the same file from the fixed `updater-beta` release; its job (`tools/ci/feed-sync.mjs`) replaces it only when
+it can read the current one and it is not newer, stops without writing when it cannot, and keeps the replaced copy as
+the `known-good-feed-<attempt>` workflow artifact (restore with `gh release upload updater-beta <saved latest.json> --clobber`). Update packages
 are signed with Tauri's updater key, not a Windows code-signing certificate: the public half is in
 `tauri.conf.json` (`plugins.updater.pubkey`), the private half is the repository secret
 `TAURI_SIGNING_PRIVATE_KEY` (the workflow fails early without it). Never commit the private key. Losing it means
@@ -97,11 +114,17 @@ window at all: the tray, a second launch, Open the studio on launch and Settings
 window's start page shows why). Edge is found from the registry (`App Paths\msedge.exe`); without it the default
 browser opens, with a warning in the log. A browser can't be told to focus a tab, so while a studio is connected to
 the server another open asks first (Open another / Cancel). Help follows the setting; Settings and Kiosk view stay
-app windows (in the browser studio, Kiosk view opens the kiosk in a popup). The browser studio saves when its tab is
-hidden and asks before closing while a change is unsaved. A non-Chromium default browser may render the preview a
+app windows (in the browser studio, Kiosk view opens the kiosk in a popup). Hiding a browser tab or closing
+the desktop window requests a save only after the server copy has been read and edits are pending.
+The browser asks before closing with unsaved changes. A save request can still fail, so wait for **Saved**.
+For offline edits or conflicting saves, see [Saving and recovering edits](../customization-guide.md#saving-and-recovering-edits).
+A non-Chromium default browser may render the preview a
 little differently from InfoPanel's WebView2; Settings says so when it can tell. A Dashboard or Studio setting changed
 in the app's Settings window reaches a browser studio through the server's config stream (it fetches the patches it
-missed), and Design preview data is kept on the server (`studio-prefs.json`), so both windows share it.
+missed, also when that studio created the first saved copy). When the server no longer keeps every change it missed
+(after a server restart, or more than 50 changes), a studio with no unsaved edits reads the saved copy again, and one
+with unsaved edits saves only if nothing else changed; otherwise it stops and offers its draft. Design preview data is
+kept on the server (`studio-prefs.json`), so both windows share it.
 
 ## Debug mode (errors and leaks)
 

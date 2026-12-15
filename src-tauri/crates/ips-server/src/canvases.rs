@@ -149,14 +149,15 @@ impl CanvasStore {
     /// saves a canvas, then the config that references it), and the leftovers of writes that never finished. A text
     /// that is not a config deletes nothing. Returns the ids (the names, for a leftover) deleted.
     pub fn sweep(&self, config_text: &str, now: f64, grace_ms: f64) -> Vec<String> {
-        let Some(keep) = referenced_canvas_ids(config_text) else {
+        let Some(keep) = self.retained_ids(config_text) else {
+            log::warn!(target: "server", "canvas sweep deferred: cannot read all config and migration backup references");
             return Vec::new();
         };
         let mut deleted = Vec::new();
         for name in crate::assets::names(&self.dir) {
             let tmp = is_tmp_name(&name);
             let id = name.strip_suffix(".json").unwrap_or("");
-            if !tmp && (!is_canvas_id(id) || keep.iter().any(|k| k == id)) {
+            if !tmp && (!is_canvas_id(id) || keep.contains(id)) {
                 continue;
             }
             let file = self.dir.join(&name);
@@ -173,14 +174,45 @@ impl CanvasStore {
         deleted
     }
 
-    /// The raw canvas files, for the asset store's unused scan.
-    pub fn texts(&self) -> Vec<String> {
-        crate::assets::names(&self.dir)
-            .into_iter()
-            .filter(|n| n.strip_suffix(".json").is_some_and(is_canvas_id))
-            .map(|n| crate::store::read_text(&self.dir.join(n)).unwrap_or_default())
-            .collect()
+    /// A migration backup retains its canvases for as long as the backup exists.
+    /// Finish enumerating every root before deleting anything, even on a partial directory read.
+    fn retained_ids(&self, live: &str) -> Option<std::collections::HashSet<String>> {
+        let mut ids: std::collections::HashSet<_> = referenced_canvas_ids(live)?.into_iter().collect();
+        let mut found = Vec::new();
+        for backup in backups(self.dir.parent()?).ok()? {
+            let text = crate::store::read_text(&backup).ok()?;
+            // Every `canvasRef` anywhere in a backup that parses counts, whatever its shape (a damaged or half-migrated
+            // one included: a deleted canvas cannot come back); one that does not parse defers.
+            walk(&json::parse(&text)?, &mut found);
+        }
+        ids.extend(found);
+        Some(ids)
     }
+
+    /// The raw canvas files (with `only`, those), for the asset store's unused scan.
+    pub fn texts(&self, only: Option<&[String]>) -> std::io::Result<Vec<String>> {
+        if let Some(ids) = only {
+            return crate::assets::texts(ids.iter().filter_map(|id| self.file_of(id)));
+        }
+        let names = crate::assets::all_names(&self.dir)?.into_iter();
+        crate::assets::texts(names.filter(|n| n.strip_suffix(".json").is_some_and(is_canvas_id)).map(|n| self.dir.join(n)))
+    }
+}
+
+/// The config files migrations kept in `data_dir` (`config.backup-before-v<N>.json`). An error when the folder cannot be
+/// read to its end: a backup may be missing from the list then.
+pub fn backups(data_dir: &std::path::Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(data_dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        // A name that is not Unicode is never a backup's.
+        let version = name.to_str().and_then(|n| n.strip_prefix("config.backup-before-v")).and_then(|v| v.strip_suffix(".json"));
+        if version.is_some_and(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit())) {
+            found.push(entry.path());
+        }
+    }
+    Ok(found)
 }
 
 /// The sweep's schedule: at start and after config saves, at most every `SWEEP_EVERY_MS`, off the request that
@@ -239,7 +271,7 @@ pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> 
         let Ok(text) = req.read_body(MAX_CANVAS_BYTES).await else {
             return Ok(http::closing(http::empty(413)));
         };
-        return Ok(match app.canvases.put(&text)? {
+        return Ok(match app.config.between_saves(|| app.canvases.put(&text))? {
             Ok(id) => {
                 // A canvas saved after the config that references it: the history reads its graph keys again.
                 app.history.reconfigure();
@@ -289,12 +321,84 @@ mod tests {
         assert!(is_canvas_id(&id));
         assert_eq!(store.get(&id).as_deref(), Some(text.as_str()));
         assert_eq!(store.put(&text).unwrap().unwrap(), id);
-        assert_eq!(store.texts(), vec![text]);
+        assert_eq!(store.texts(None).unwrap(), vec![text]);
         assert_eq!(store.put("{}").unwrap(), Err("expected a canvas (format \"infopanel-canvas\")"));
         assert_eq!(store.put("[]").unwrap(), Err("expected a canvas (format \"infopanel-canvas\")"));
         assert_eq!(store.put("{broken").unwrap(), Err("expected JSON"));
         assert!(store.get("../config").is_none());
         assert!(store.get("cnv_0123456789abcdef0123456789abcdef").is_none());
+    }
+
+    #[test]
+    fn sweep_respects_all_migration_backups_after_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("canvases");
+        let store = CanvasStore::new(&path);
+        let [old, changed, current, orphan] = ["old", "changed", "current", "orphan"].map(|n| store.put(&canvas(n)).unwrap().unwrap());
+        for id in [&old, &changed, &current, &orphan] {
+            age(&path, &format!("{id}.json"), 2.0 * HOUR);
+        }
+        std::fs::write(dir.path().join("config.backup-before-v20.json"), config_of(&[&old])).unwrap();
+        let backup = dir.path().join("config.backup-before-v21.json");
+        std::fs::write(&backup, config_of(&[&changed, &current])).unwrap();
+        let reopened = CanvasStore::new(&path);
+        let live = config_of(&[&current]);
+        assert_eq!(reopened.sweep(&live, now_ms() as f64, SWEEP_GRACE_MS), vec![orphan]);
+        for id in referenced_canvas_ids(&std::fs::read_to_string(backup).unwrap()).unwrap() {
+            assert!(reopened.has(&id));
+        }
+        assert_eq!(reopened.get(&old), Some(canvas("old")));
+    }
+
+    #[test]
+    fn sweep_defers_deletion_if_a_backup_cannot_be_parsed() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = CanvasStore::new(&dir.path().join("canvases"));
+        let id = store.put(&canvas("orphan")).unwrap().unwrap();
+        std::fs::write(dir.path().join("config.backup-before-v21.json"), "{broken").unwrap();
+        assert!(store.sweep(&config_of(&[]), now_ms() as f64 + 2.0 * HOUR, SWEEP_GRACE_MS).is_empty());
+        assert!(store.has(&id));
+    }
+
+    #[test]
+    fn a_backup_that_names_no_canvas_is_an_empty_root_not_a_reason_to_defer() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("canvases");
+        let store = CanvasStore::new(&path);
+        let [kept, orphan] = ["kept", "orphan"].map(|n| store.put(&canvas(n)).unwrap().unwrap());
+        std::fs::write(dir.path().join("config.backup-before-v12.json"), r#"{"version":11}"#).unwrap();
+        std::fs::write(dir.path().join("config.backup-before-v21.json"), config_of(&[&kept])).unwrap();
+        let later = now_ms() as f64 + 2.0 * HOUR;
+        assert_eq!(store.sweep(&config_of(&[]), later, SWEEP_GRACE_MS), vec![orphan]);
+        assert!(store.has(&kept));
+    }
+
+    #[test]
+    fn a_backup_with_no_profiles_array_still_keeps_every_canvas_it_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = CanvasStore::new(&dir.path().join("canvases"));
+        let [kept, nested, orphan] = ["kept", "nested", "orphan"].map(|n| store.put(&canvas(n)).unwrap().unwrap());
+        // a damaged or half-migrated backup: its screens are not an array, or sit under another key
+        let damaged = format!(r#"{{"profiles":{{"desk":{{"canvasRef":"{kept}"}}}},"old":[{{"pages":[{{"canvasRef":"{nested}"}}]}}]}}"#);
+        std::fs::write(dir.path().join("config.backup-before-v12.json"), damaged).unwrap();
+        let later = now_ms() as f64 + 2.0 * HOUR;
+        assert_eq!(store.sweep(&config_of(&[]), later, SWEEP_GRACE_MS), vec![orphan]);
+        assert!(store.has(&kept) && store.has(&nested));
+    }
+
+    #[test]
+    fn a_file_name_that_is_not_unicode_is_skipped_not_a_reason_to_defer() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = CanvasStore::new(&dir.path().join("canvases"));
+        let orphan = store.put(&canvas("orphan")).unwrap().unwrap();
+        #[cfg(windows)]
+        let name: std::ffi::OsString = std::os::windows::ffi::OsStringExt::from_wide(&[0xD800, 'x' as u16]);
+        #[cfg(unix)]
+        let name: std::ffi::OsString = std::os::unix::ffi::OsStringExt::from_vec(vec![0xff, b'x']);
+        std::fs::write(dir.path().join(&name), "x").unwrap();
+        assert!(dir.path().join(&name).to_str().is_none());
+        let later = now_ms() as f64 + 2.0 * HOUR;
+        assert_eq!(store.sweep(&config_of(&[]), later, SWEEP_GRACE_MS), vec![orphan]);
     }
 
     #[test]

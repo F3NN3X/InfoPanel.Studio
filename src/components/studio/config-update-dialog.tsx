@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AlertDialogParts } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { updateText, type ConfigUpdate } from "@/lib/config-update-text";
-import { isRemoteEditRefusal, isUnreachable, pushConfig } from "@/lib/dashboard-server";
+import { type ConfigBaseline, isRemoteEditRefusal, isUnreachable, pushConfig, type SaveResult } from "@/lib/dashboard-server";
 import type { DashboardConfig } from "@/lib/layout";
 import { logFrontend } from "@/lib/desktop";
 
@@ -15,8 +15,9 @@ interface ConfigUpdateDialogProps {
   from: number;
   /** The config as loaded, migrated in memory: what Update now saves. */
   config: DashboardConfig;
+  baseline?: ConfigBaseline;
   /** The server took it: the studio may push again. */
-  onSaved: (config: DashboardConfig) => void;
+  onSaved: (config: DashboardConfig, result: SaveResult) => void;
   /** A save the server refused: a newer version saved the config meanwhile. */
   onFailed: (err: unknown) => void;
   onClose: () => void;
@@ -26,7 +27,7 @@ interface ConfigUpdateDialogProps {
  * The one-time "your screens need an update" message (`lib/config-update.ts`): Update now saves the migrated config, the
  * server keeping the old file first and naming it (`config.backup-before-v<N>.json`); the studio pushes nothing until then.
  */
-export function ConfigUpdateDialog({ from, config, onSaved, onFailed, onClose }: ConfigUpdateDialogProps) {
+export function ConfigUpdateDialog({ from, config, baseline, onSaved, onFailed, onClose }: ConfigUpdateDialogProps) {
   const [update, setUpdate] = useState<ConfigUpdate>({ state: "ask", from });
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => button.current?.focus(), [update.state]);
@@ -35,9 +36,10 @@ export function ConfigUpdateDialog({ from, config, onSaved, onFailed, onClose }:
 
   const save = () => {
     setUpdate({ state: "saving", from });
-    pushConfig(config)
-      .then(({ backup }) => {
-        onSaved(config);
+    pushConfig(config, false, baseline)
+      .then((result) => {
+        const { backup } = result;
+        onSaved(config, result);
         setUpdate({ state: "done", from, ...(backup ? { backup } : {}) });
         void logFrontend("warn", `Config updated from version ${from}${backup ? `; backup at ${backup}` : ""}`).catch(() => {});
       })

@@ -2,11 +2,11 @@ import { useEffect, useState } from "react";
 import { Minus, Plus, ScanLine } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { Slider } from "@/components/ui/slider-field";
-import type { Placement, ProfileView } from "@/lib/layout";
+import type { ProfileView } from "@/lib/layout";
 import { KIOSK_EDGE_INSET, MAX_SPACING, normalizeSpacing, profileGap, profilePadding } from "@/lib/profile-grid";
 import { cn } from "@/lib/utils";
 import { FIELD, InlineRow, SegmentedRow, SelectRow, ToggleRow } from "./setting-rows";
-import { GRID_PREVIEW_BOX, GRID_REFUSED, gridPreview, parseSize, sizeChoice, sizeOfChoice, sizeOptions, stepGrid } from "./inspector/profile-grid";
+import { GRID_PREVIEW_BOX, gridPreview, parseSize, sizeChoice, sizeOfChoice, sizeOptions } from "./inspector/profile-grid";
 
 /** Screens › detail: the screen's size and fit, and its grid (cells and spacing). */
 
@@ -191,21 +191,16 @@ function SpacingField({
 export function GridSection({
   profile,
   updateProfile,
-  otherZones,
+  onGrid,
 }: {
   profile: ProfileView;
   updateProfile: UpdateProfile;
-  /** The zones of the profile's other pages, which share the grid. */
-  otherZones: readonly Placement[];
+  /** Columns and rows asked for: the screen decides (refusing a grid something wouldn't fit in) and applies it. */
+  onGrid: (cols: number, rows: number) => void;
 }) {
-  const toast = useToast();
   const patch = (p: Partial<ProfileView>) => updateProfile((cur) => ({ ...cur, ...p }), `profile:${Object.keys(p).join()}`);
-  // The refusal is decided on the profile as rendered; the update then applies the same step.
   const setGrid = (axis: "cols" | "rows", value: number) => {
-    const delta = value - profile[axis];
-    if (delta === 0) return;
-    if (stepGrid(profile, axis, delta, otherZones) === null) toast(GRID_REFUSED);
-    else updateProfile((p) => stepGrid(p, axis, value - p[axis], otherZones) ?? p);
+    if (value !== profile[axis]) onGrid(axis === "cols" ? value : profile.cols, axis === "rows" ? value : profile.rows);
   };
   return (
     <div className="space-y-3">

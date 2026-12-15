@@ -68,6 +68,19 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ### Fixed
 
+- **A restarted server lets go of the one before it.** Each in-app server restart (a port or address change, a restart from
+  Settings) kept the previous server's config, control, alert, integration and history state in memory, because their change
+  notifications held on to each other. They now hold each other weakly and a stop waits until the old server's tasks have
+  ended, so a restart, or a start that fails part way, leaves nothing behind.
+- **A stop keeps the alerts from its last second.** An alert that fired, or one you dismissed, in the second before the server
+  stopped or restarted could be missing from the alert history afterwards. The stop now takes no more alert events, writes
+  the history first (for up to 2 seconds) and logs it if that write fails, keeping the previous history file.
+- **A damaged settings file is kept, not replaced.** When the app's `settings.json` couldn't be read (UTF-16 from Notepad,
+  locked, access denied) or didn't parse, the app wrote its defaults over it, which turned start at login back on and moved
+  the server to the default port. It now leaves the file as it is, keeps a checked copy in `settings-recovery\`, runs on
+  defaults in memory and keeps the server stopped. Settings opens to show why, at login too, with **Show file**,
+  **Show backup** and **Reset to defaults**, which only works while that copy still matches the file and leaves start at
+  login as it is. A file another program holds for a moment is tried again for about 2 seconds first.
 - **Every widget has a one-line form, or says why not.** Game Spotlight names the game at every one-row size; Menu Bar, Status Bar,
   Timer (running too), Keys, Meter Bridge, OSD Strip, Custom Gauge and the forecast drop by priority in a one-row card; the rail's
   Batteries slot and a tui title on a narrow card draw clean; summary cards drop a label with no room instead of cutting it. Stream

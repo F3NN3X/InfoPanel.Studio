@@ -4,8 +4,8 @@
  * library writes the item on purpose. The page reaches `requestBack` through the editor's ref.
  */
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
-import { useToast } from "@/components/ui/toast";
-import { deleteLibraryItem } from "@/lib/library";
+import { useDismissToast, useToast } from "@/components/ui/toast";
+import { DeletedFilesError, deleteLibraryItem } from "@/lib/library";
 import type { LibraryItem } from "@/lib/library";
 import { sessionDraft, sessionOpen } from "@/lib/gauge-studio/session";
 import type { GaugeEdit } from "./use-gauge-edit";
@@ -17,8 +17,8 @@ export interface EditorHandle {
   requestBack: (then?: () => void) => void;
 }
 
-/** Save as new: a new item under `name` instead of the one the gauge came from. A draft write names the item it made, so a second write cannot make another. */
-export type WriteOptions = { asNew: true; name: string } | { itemId: string };
+/** Save as new: a new item under `name` instead of the one the gauge came from. A draft write names the item it made, so a second write cannot make another. `accept`: without the files deleted since (`DeletedFilesError`). */
+export type WriteOptions = ({ asNew: true; name: string } | { itemId?: string }) & { accept?: string };
 
 /** How long after the last edit a draft is written. */
 export const DRAFT_DELAY_MS = 700;
@@ -48,9 +48,12 @@ export function useEditorShell(p: {
   onSaved: () => void;
 }): EditorShell {
   const toast = useToast();
+  const dismiss = useDismissToast();
   const { edit, onBack } = p;
   // What happens once the user has settled the question: leaving, or the page's `then`.
   const [pending, setPending] = useState<{ go: () => void } | null>(null);
+  const pendingNow = useRef(pending);
+  pendingNow.current = pending;
   const [saving, setSaving] = useState(false);
   const [discarding, setDiscarding] = useState(false);
 
@@ -116,14 +119,32 @@ export function useEditorShell(p: {
   };
   useImperativeHandle(p.ref, () => ({ requestBack }));
 
-  const run = (o?: Extract<WriteOptions, { asNew: true }>): Promise<boolean> => {
+  // "Save anyway" saves what this editor holds, so the offer goes with it: after a rail switch another one has the copy.
+  const here = useRef(true);
+  const offer = useRef<number | null>(null);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+      if (offer.current !== null) dismiss(offer.current);
+    };
+  }, []);
+  /** A save that lands finishes what the Unsaved dialog was asked for when it was pressed; a question asked since is about a newer edit. */
+  const settling = async (save: () => Promise<boolean>) => {
+    const asked = pendingNow.current;
+    if (!(await save()) || !asked || pendingNow.current !== asked || !here.current) return;
+    setPending(null);
+    asked.go();
+  };
+
+  const run = (o?: Extract<WriteOptions, { asNew: true }>, accept?: string): Promise<boolean> => {
     setSaving(true);
     return enqueue(async () => {
       const { edit: now, write, onSaved } = live.current;
       try {
         // A draft's item is the one a save updates; the first save of a copy never written makes one.
         const written = { name: o?.name ?? now.name, gauge: now.gauge! };
-        const item = await write(o ?? (draft.id ? { itemId: draft.id } : undefined));
+        const item = await write({ ...(o ?? (draft.id ? { itemId: draft.id } : {})), ...(accept ? { accept } : {}) });
         if (o) now.rename(o.name);
         draft.id = item.id;
         draft.written = written;
@@ -132,7 +153,10 @@ export function useEditorShell(p: {
         toast((item.updated ?? !!now.origin) ? `Saved ${written.name}` : `Saved ${written.name} to your library`);
         return true;
       } catch (e) {
-        toast(`Not saved: ${(e as Error).message}`);
+        // The user may no longer have the files to add again, so the save can go on without them, when they say so.
+        const token = here.current && e instanceof DeletedFilesError ? e.accept : null;
+        const shown = toast(`Not saved: ${(e as Error).message}`, token === null ? undefined : { action: { label: "Save anyway", onClick: () => void settling(() => run(o, token)) } });
+        if (token !== null) offer.current = shown;
         return false;
       } finally {
         setSaving(false);
@@ -179,13 +203,7 @@ export function useEditorShell(p: {
         draft.discarded = true;
         pending?.go();
       }}
-      onSave={() =>
-        void save().then((ok) => {
-          if (!ok) return;
-          setPending(null);
-          pending?.go();
-        })
-      }
+      onSave={() => void settling(save)}
     />
     </>
   );

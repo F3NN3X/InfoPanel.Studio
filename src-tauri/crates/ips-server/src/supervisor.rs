@@ -33,11 +33,14 @@ where
             let started = Instant::now();
             let mut task = tokio::spawn(make());
             let outcome = tokio::select! {
-                outcome = &mut task => outcome,
-                _ = shutdown.wait_for(|stop| *stop) => {
-                    task.abort();
-                    return;
-                }
+                outcome = &mut task => Some(outcome),
+                _ = shutdown.wait_for(|stop| *stop) => None,
+            };
+            let Some(outcome) = outcome else {
+                // Waits for the task to be dropped, so what it owned is let go before the supervisor ends.
+                task.abort();
+                let _ = task.await;
+                return;
             };
             match outcome {
                 Ok(()) => log::warn!(target: "server", "{name} stopped; restarting in {} ms", delay.as_millis()),

@@ -55,15 +55,31 @@ export default function StreamChat(p: StreamChatProps) {
   const signedIn = (from.includes("twitch") && twitch?.signedIn === true) || (from.includes("youtube") && youtube?.signedIn === true);
   const title = p.title ?? TITLE[source];
   const last = msgs[msgs.length - 1];
+  // counts edits of the draft: a send clears it only when nothing was typed since it left (typing the same text again is an edit)
+  const edits = useRef(0);
+  const inFlight = useRef(false);
+  const [pending, setPending] = useState(false);
   const send = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (inFlight.current) return;
     const text = draft.trim();
     if (!text) return;
-    const res = await chatSend(target, text);
-    if (res.ok) {
-      setDraft("");
-      setError("");
-    } else setError(res.message);
+    const sent = edits.current;
+    inFlight.current = true;
+    setPending(true);
+    setError("");
+    try {
+      const res = await chatSend(target, text);
+      if (res.ok) {
+        if (edits.current === sent) {
+          edits.current += 1;
+          setDraft("");
+        }
+      } else setError(res.message);
+    } finally {
+      inFlight.current = false;
+      setPending(false);
+    }
   };
   return (
     <Widget
@@ -106,17 +122,26 @@ export default function StreamChat(p: StreamChatProps) {
                 ))}
               </div>
             )}
+            {sending && error && (
+              <div role="alert" className="shrink-0 truncate px-1 text-caption" style={{ color: STATUS_INK.crit }}>
+                {error}
+              </div>
+            )}
             {sending && (
-              <form onSubmit={(e) => void send(e)} className="flex h-11 shrink-0 items-center gap-2 rounded-lg bg-w-wash pl-3 pr-1">
+              <form onSubmit={(e) => void send(e)} aria-busy={pending} className="flex h-11 shrink-0 items-center gap-2 rounded-lg bg-w-wash pl-3 pr-1">
                 <input
                   value={draft}
                   maxLength={target === "youtube" ? 200 : 500}
                   aria-label="Chat message"
-                  onChange={(e) => setDraft(e.target.value)}
-                  placeholder={error || (source === "both" ? `Send to ${target === "youtube" ? "YouTube" : "Twitch"}` : "Send a message")}
+                  onChange={(e) => {
+                    edits.current += 1;
+                    setError("");
+                    setDraft(e.target.value);
+                  }}
+                  placeholder={source === "both" ? `Send to ${target === "youtube" ? "YouTube" : "Twitch"}` : "Send a message"}
                   className="min-w-0 flex-1 bg-transparent text-body text-w-fg outline-none placeholder:text-w-faint"
                 />
-                <button type="submit" aria-label="Send" disabled={!draft.trim()} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md disabled:opacity-40" style={{ color: "var(--w-accent)" }}>
+                <button type="submit" aria-label="Send" disabled={!draft.trim() || pending} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md disabled:opacity-40" style={{ color: "var(--w-accent)" }}>
                   <Icon name="send" className="text-display" />
                 </button>
               </form>

@@ -26,6 +26,8 @@ export interface AlertPreset {
   avoid?: RegExp;
   /** Units the threshold is written in (case-insensitive); a point with another unit is skipped. */
   units?: readonly string[];
+  /** The threshold is written in °C; a °F sensor gets the converted trigger and clear values. */
+  celsius?: true;
   /** The rule without id and sensor key. */
   rule: Omit<AlertRule, "id">;
 }
@@ -64,6 +66,7 @@ export const ALERT_PRESETS: readonly AlertPreset[] = [
   {
     id: "gpu-temp",
     units: ["°C", "°F"],
+    celsius: true,
     label: "GPU temperature high",
     hint: "GPU core above 80 °C for 10 s",
     match: /gpu.*temp/i,
@@ -73,6 +76,7 @@ export const ALERT_PRESETS: readonly AlertPreset[] = [
   {
     id: "gpu-hotspot",
     units: ["°C", "°F"],
+    celsius: true,
     label: "GPU hotspot high",
     hint: "GPU hotspot above 95 °C for 10 s",
     match: /gpu.*(hot ?spot|junction)/i,
@@ -91,6 +95,7 @@ export const ALERT_PRESETS: readonly AlertPreset[] = [
   {
     id: "cpu-temp",
     units: ["°C", "°F"],
+    celsius: true,
     label: "CPU temperature high",
     hint: "CPU package above 90 °C for 10 s",
     match: /cpu.*(package|tctl|tdie|temp)/i,
@@ -186,28 +191,71 @@ export const ALERT_PRESETS: readonly AlertPreset[] = [
   },
 ];
 
+type TempUnit = "C" | "F" | "none" | "other";
+
+/** Which temperature scale a sensor's unit names ("°C", "℉", "degF", "Celsius"...); "none" when it reports no unit. */
+function tempUnit(unit: string | undefined): TempUnit {
+  // NFKC turns the single code points ℃ and ℉ into "°C" and "°F".
+  const u = (unit ?? "").normalize("NFKC").trim().toLowerCase().replace(/^(°|º|deg(rees?)?)\s*/, "").trim();
+  if (u === "") return "none";
+  if (u === "c" || u === "℃" || u === "celsius") return "C";
+  if (u === "f" || u === "℉" || u === "fahrenheit") return "F";
+  return "other";
+}
+
+const toFahrenheit = (c: number) => Math.round(((c * 9) / 5 + 32) * 10) / 10;
+
 /** The first live numeric point the preset's matcher fits, or undefined. */
-export function matchSensor(preset: AlertPreset, points: readonly PresetPoint[]): string | undefined {
+function matchPoint(preset: AlertPreset, points: readonly PresetPoint[]): PresetPoint | undefined {
   const { match, avoid } = preset;
   if (!match) return undefined;
   const wantsText = preset.rule.source.kind === "sensor" && typeof preset.rule.source.conditions[0].value === "string";
   return points.find((p) => {
     if (p.type === "empty" || (!wantsText && p.type !== "number")) return false;
     const hay = `${p.key} ${p.name}`;
-    const unitOk = !preset.units || !p.unit || preset.units.some((u) => u.toLowerCase() === p.unit!.toLowerCase());
+    // A temperature is taken in °C or °F, or with no unit (read as °C); any other unit is declined.
+    const unitOk = preset.celsius
+      ? tempUnit(p.unit) !== "other"
+      : !preset.units || !p.unit || preset.units.some((u) => u.toLowerCase() === p.unit!.toLowerCase());
     return unitOk && match.test(hay) && !(avoid?.test(hay));
-  })?.key;
+  });
+}
+
+/** The first live numeric point the preset's matcher fits, or undefined. */
+export function matchSensor(preset: AlertPreset, points: readonly PresetPoint[]): string | undefined {
+  return matchPoint(preset, points)?.key;
 }
 
 /** A new rule from a preset, its sensor chosen from the live catalogue (empty key when none matches). */
 export function presetRule(preset: AlertPreset, points: readonly PresetPoint[]): AlertRule {
   const base = preset.rule;
-  const key = matchSensor(preset, points);
+  const point = matchPoint(preset, points);
+  const key = point?.key;
+  const fahrenheit = preset.celsius && tempUnit(point?.unit) === "F";
   const source: AlertRule["source"] =
     base.source.kind === "sensor"
-      ? { ...base.source, conditions: base.source.conditions.map((c) => ({ ...c, key: key ?? "" })) }
+      ? {
+          ...base.source,
+          conditions: base.source.conditions.map((c) => ({
+            ...c,
+            key: key ?? "",
+            ...(fahrenheit && typeof c.value === "number" ? { value: toFahrenheit(c.value) } : {}),
+            ...(fahrenheit && c.clearBelow !== undefined ? { clearBelow: toFahrenheit(c.clearBelow) } : {}),
+          })),
+        }
       : { ...base.source };
   return { ...base, id: uid("alert"), source, outputs: structuredClone(base.outputs) };
+}
+
+/** The preset's one-line hint with the unit its rule would use for the sensor it matches now. */
+export function presetHint(preset: AlertPreset, points: readonly PresetPoint[]): string {
+  if (!preset.celsius) return preset.hint;
+  const point = matchPoint(preset, points);
+  if (!point) return preset.hint;
+  const kind = tempUnit(point.unit);
+  return preset.hint.replace(/(\d+(?:\.\d+)?) °C/, (_m, n: string) =>
+    kind === "F" ? `${toFahrenheit(Number(n))} °F` : kind === "none" ? `${n} °C (unit not reported, assumed)` : `${n} °C`
+  );
 }
 
 /** "Blank sensor rule": an empty key, a threshold at 80 and the default toast. */

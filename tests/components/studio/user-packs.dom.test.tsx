@@ -33,13 +33,22 @@ function files(edit: (all: Map<string, Uint8Array>, pack: Json, look: Json) => v
   });
 }
 
-/** The fake server: a list of packs, a log of the requests. */
-function server(list: { id: string; name: string; size: number }[]) {
+/** The files of a pick by their path in the pack (its folder taken off), as the server serves a staged import's. */
+const staged = async (list: File[]) =>
+  new Map(await Promise.all(list.map(async (f) => [(f as File & { webkitRelativePath: string }).webkitRelativePath.replace(/^mine\//, ""), new Uint8Array(await f.arrayBuffer())] as const)));
+
+/** The fake server: a list of packs, a log of the requests, and the files of an import it stages (read back by its op). */
+function server(list: { id: string; name: string; size: number }[], served = new Map<string, Uint8Array>()) {
   const log: string[] = [];
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     log.push(`${init?.method ?? "GET"} ${url}`);
     if (url === "/api/packs" && (init?.method ?? "GET") === "GET") return new Response(JSON.stringify(list));
-    if (url === "/api/packs" && init?.method === "POST") return new Response("", { status: 200 });
+    if (url === "/api/packs/mine/stage") return Response.json({ id: "mine", name: "Mine", op: "op-1" });
+    if (url === "/api/packs/mine/commit") return Response.json({ id: "mine", name: "Mine" });
+    if (url === "/api/packs/mine/abort") return new Response(null, { status: 204 });
+    const read = /^\/api\/packs\/mine\/(.+)\?op=op-1$/.exec(url)?.[1];
+    const bytes = read ? served.get(read) : undefined;
+    if (bytes) return new Response(bytes as BodyInit);
     if (init?.method === "DELETE") {
       list.splice(0, list.length);
       return new Response(null, { status: 204 });
@@ -81,8 +90,9 @@ describe("importing a pack", () => {
     expect(log.some((l) => l.startsWith("POST"))).toBe(false);
   });
 
-  it("a pack with its own style sheet is refused, a good one is posted", async () => {
-    const log = server([]);
+  it("a pack with its own style sheet is refused, a good one is staged, read back and committed", async () => {
+    const good = files();
+    const log = server([], await staged(good));
     mount();
     await act(async () => {});
     const css = new File(["a{}"], "pack.css");
@@ -90,8 +100,10 @@ describe("importing a pack", () => {
     await pick("Pack folder", [...files(), css]);
     expect(screen.getByRole("alert").textContent).toContain("cannot bring its own stylesheet");
     expect(log.some((l) => l.startsWith("POST"))).toBe(false);
-    await pick("Pack folder", files());
-    expect(log.filter((l) => l.startsWith("POST"))).toEqual(["POST /api/packs"]);
+    await pick("Pack folder", good);
+    await waitFor(() => expect(log.filter((l) => l.startsWith("POST"))).toEqual(["POST /api/packs/mine/stage", "POST /api/packs/mine/commit"]));
+    expect(log.some((l) => l.startsWith("DELETE"))).toBe(false);
+    expect(screen.getByRole("status").textContent).toContain("Imported");
   });
 });
 
@@ -145,14 +157,16 @@ describe("a pack a later build's built-in shadows", () => {
   });
 });
 
-describe("a pack that was stored but cannot be read back", () => {
-  it("is taken off the server again, and the report says so", async () => {
+describe("a pack whose staged copy cannot be read back", () => {
+  it("is not stored: the staged copy is abandoned, nothing is deleted, and the report says the pack you had is unchanged", async () => {
+    // the server stages it but serves none of its files back
     const log = server([]);
     mount();
     await act(async () => {});
     await pick("Pack folder", files());
-    expect(log).toContain("DELETE /api/packs/mine");
-    expect(screen.getByRole("alert").textContent).toContain("taken off again");
+    await waitFor(() => expect(log).toContain("POST /api/packs/mine/abort"));
+    expect(log.some((l) => l.startsWith("DELETE") || l.endsWith("/commit"))).toBe(false);
+    expect(screen.getByRole("alert").textContent).toContain("The pack you had is unchanged.");
   });
 });
 

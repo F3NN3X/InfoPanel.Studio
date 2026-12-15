@@ -14,7 +14,8 @@ export interface FilePayload {
   text: string;
 }
 
-const listOf = (zones: string[]) => (zones.length > 3 ? `${zones.slice(0, 3).join(", ")} and ${zones.length - 3} more` : zones.join(", "));
+/** Up to three names, and how many more. */
+export const listOf = (zones: string[]) => (zones.length > 3 ? `${zones.slice(0, 3).join(", ")} and ${zones.length - 3} more` : zones.join(", "));
 
 /**
  * The config as `infopanel-studio-config.json`. The studio's config holds its canvases inline (lib/canvas-store),

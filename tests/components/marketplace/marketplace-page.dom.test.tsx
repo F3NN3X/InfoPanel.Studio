@@ -24,7 +24,7 @@ const LISTING = {
 };
 
 /** A stand-in for the app's server: the marketplace routes as marketplace.rs answers them. */
-function server(install: (body: string) => Response, packages: unknown[] = [LISTING]) {
+function server(install: (body: string) => Response, packages: unknown[] = [LISTING], opts: { updates?: unknown; lastCheck?: unknown; lastGoodCheck?: unknown } = {}) {
   const calls: { url: string; method: string; body?: string }[] = [];
   const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { "Content-Type": "application/json" } });
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -36,7 +36,8 @@ function server(install: (body: string) => Response, packages: unknown[] = [LIST
     if (url === "/api/marketplace/account/signin")
       return json({ configured: true, signedIn: false, expiresAt: null, pending: { userCode: "BCDF-2345", verificationUri: "https://themely.dev/device", verificationUriComplete: null, expiresAt: "2026-11-30T12:10:00Z", interval: 5 } });
     if (url === "/api/marketplace/install") return install(String(init?.body));
-    if (url.startsWith("/api/marketplace")) return json({ configured: true, appVersion: "1.4.0", current: true, sequence: 2, autoUpdate: true, lastCheck: null, signedIn: false, packages });
+    if (url === "/api/marketplace/updates") return json(opts.updates ?? { at: "2026-11-30T12:00:00Z", results: [], summary: { checked: 0, current: 0, available: 0, needsApproval: 0, updated: 0, failed: 0, skipped: 0, complete: true } });
+    if (url.startsWith("/api/marketplace")) return json({ configured: true, appVersion: "1.4.0", current: true, sequence: 2, autoUpdate: true, lastCheck: opts.lastCheck ?? null, lastGoodCheck: opts.lastGoodCheck ?? null, signedIn: false, packages });
     if (url === "/api/packages") return json([]);
     return json({}, 404);
   });
@@ -53,6 +54,111 @@ function page() {
     </ToastProvider>,
   );
 }
+
+const SUM = { checked: 0, current: 0, available: 0, needsApproval: 0, updated: 0, failed: 0, skipped: 0, complete: true };
+const failedRow = { id: "plugin.alice.gpu", title: "GPU temperatures", from: "1.0.0", to: "1.1.0", status: "failed", error: "HTTP 502", code: "http" };
+const updatedRow = { id: "plugin.bob.clock", title: "Clock", from: "1.0.0", to: "1.2.0", status: "updated" };
+const approvalRow = { id: "plugin.eve.net", title: "Net", from: "1.0.0", to: "2.0.0", status: "needs_approval", newGrants: ["host:https://x.example"] };
+const currentRow = { id: "plugin.bob.clock", title: "Clock", from: "1.2.0", to: "1.2.0", status: "current" };
+const check = (results: unknown[], summary: Record<string, unknown>) => ({ at: "2026-11-30T12:00:00Z", results, summary: { ...SUM, ...summary } });
+
+/** The listing as the view shows it once 1.0.0 is installed from Themely and 1.1.0 is offered. */
+const UPDATABLE = { ...LISTING, installed: "1.0.0", offered: "1.1.0", latest: "1.1.0", origin: "import", state: "verified", fromMarketplace: true, ownership: "verified", update: true };
+
+async function runCheck(opts: Parameters<typeof server>[2], packages: unknown[] = [UPDATABLE]) {
+  const calls = server(() => new Response(JSON.stringify({ id: LISTING.id, version: "1.1.0" }), { status: 200 }), packages, opts);
+  page();
+  await screen.findByRole("heading", { name: "GPU temperatures" });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Check for updates" })));
+  return calls;
+}
+const toastText = () => screen.getAllByRole("status").map((n) => n.textContent).join(" | ");
+
+describe("an update check", () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("a batch where every update failed never says everything is up to date, and names the package and why", async () => {
+    await runCheck({ updates: check([failedRow], { checked: 1, failed: 1, complete: false }) });
+    await waitFor(() => expect(toastText()).toContain("GPU temperatures"));
+    expect(toastText()).toContain("HTTP 502");
+    expect(toastText()).toContain("1 failed");
+    expect(screen.queryByText(/Everything is up to date/)).toBeNull();
+  });
+
+  it("a mixed batch reports the update and the failure together", async () => {
+    await runCheck({ updates: check([updatedRow, failedRow], { checked: 2, updated: 1, failed: 1, complete: false }) });
+    await waitFor(() => expect(toastText()).toContain("Updated 1"));
+    expect(toastText()).toContain("1 failed: GPU temperatures");
+  });
+
+  it("a batch that only waits for approval says so", async () => {
+    await runCheck({ updates: check([approvalRow], { checked: 1, needsApproval: 1 }) });
+    await waitFor(() => expect(toastText()).toContain("1 update waiting for you"));
+  });
+
+  it("an empty batch says nothing was checked, not that everything is current", async () => {
+    await runCheck({ updates: check([], {}) });
+    await waitFor(() => expect(toastText()).toContain("Nothing from Themely to check"));
+    expect(screen.queryByText(/Everything is up to date/)).toBeNull();
+  });
+
+  it("a complete batch of current packages says everything is up to date", async () => {
+    await runCheck({ updates: check([currentRow], { checked: 1, current: 1 }) });
+    await waitFor(() => expect(toastText()).toContain("Everything is up to date"));
+  });
+
+  it("an answer without results or totals is unknown, not current", async () => {
+    await runCheck({ updates: { at: "2026-11-30T12:00:00Z" } });
+    await waitFor(() => expect(toastText()).toContain("Couldn't tell whether anything is out of date"));
+    expect(screen.queryByText(/Everything is up to date/)).toBeNull();
+  });
+
+  it("retrying a failure installs only that package at the offered version, then checks again", async () => {
+    const calls = await runCheck({ updates: check([approvalRow, updatedRow, failedRow], { checked: 3, needsApproval: 1, updated: 1, failed: 1, complete: false }), lastCheck: check([approvalRow, updatedRow, failedRow], { checked: 3, needsApproval: 1, updated: 1, failed: 1, complete: false }) });
+    const retry = await screen.findByRole("button", { name: "Retry GPU temperatures" });
+    const before = calls.filter((c) => c.url === "/api/marketplace/install").length;
+    await act(async () => fireEvent.click(retry));
+    await waitFor(() => expect(calls.filter((c) => c.url === "/api/marketplace/install").length).toBe(before + 1));
+    const installs = calls.filter((c) => c.url === "/api/marketplace/install");
+    expect(installs.at(-1)?.body).toBe(JSON.stringify({ id: "plugin.alice.gpu", version: "1.1.0" }));
+    expect(installs.some((c) => c.body?.includes("plugin.eve.net"))).toBe(false);
+    await waitFor(() => expect(toastText()).toContain("Updated GPU temperatures"));
+  });
+
+  const FAILED_CHECK = check([failedRow], { checked: 1, failed: 1, complete: false });
+  const installs = (calls: { url: string }[]) => calls.filter((c) => c.url === "/api/marketplace/install").length;
+
+  it("does not install a failed package that has been removed since the check", async () => {
+    const calls = await runCheck({ updates: FAILED_CHECK, lastCheck: FAILED_CHECK }, [{ ...LISTING }]);
+    await act(async () => fireEvent.click(await screen.findByRole("button", { name: "Retry GPU temperatures" })));
+    await waitFor(() => expect(toastText()).toContain("no longer installed"));
+    expect(installs(calls)).toBe(0);
+  });
+
+  it("does not install over a package that is already at the version it failed to reach, or newer", async () => {
+    const newer = { ...UPDATABLE, installed: "1.2.0", offered: "1.2.0", update: false };
+    const calls = await runCheck({ updates: FAILED_CHECK, lastCheck: FAILED_CHECK }, [newer]);
+    await act(async () => fireEvent.click(await screen.findByRole("button", { name: "Retry GPU temperatures" })));
+    await waitFor(() => expect(toastText()).toContain("already up to date"));
+    expect(installs(calls)).toBe(0);
+  });
+
+  it("asks before a retry that would add permissions", async () => {
+    const asks = { ...UPDATABLE, newGrants: ["host:https://new.example.com"] };
+    const calls = await runCheck({ updates: FAILED_CHECK, lastCheck: FAILED_CHECK }, [asks]);
+    await act(async () => fireEvent.click(await screen.findByRole("button", { name: "Retry GPU temperatures" })));
+    expect(await screen.findByText("Update GPU temperatures to 1.1.0?")).toBeTruthy();
+    expect(installs(calls)).toBe(0);
+  });
+
+  it("keeps the last successful check apart from the last attempt", async () => {
+    server(() => new Response("{}"), [LISTING], { lastCheck: { at: "2026-11-30T12:00:00Z", error: "offline", results: [] }, lastGoodCheck: { at: "2026-11-28T12:00:00Z", summary: SUM } });
+    page();
+    expect(await screen.findByText(/Last check failed .*offline/)).toBeTruthy();
+    expect(screen.getByText(/Last successful check/)).toBeTruthy();
+  });
+});
 
 describe("the Marketplace page", () => {
   beforeEach(() => localStorage.clear());

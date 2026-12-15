@@ -612,12 +612,20 @@ impl Agents {
         let _ = self.0.on_change.set(Box::new(f));
     }
 
+    /// The shared state, for a test's check that a stopped server let go of it (lib.rs `Probe`).
+    #[doc(hidden)]
+    pub fn probe(&self) -> Arc<impl Send + Sync + 'static> {
+        Arc::clone(&self.0)
+    }
+
     fn changed(&self) {
         if self.0.pending.swap(true, Ordering::SeqCst) {
             return;
         }
-        let inner = Arc::clone(&self.0);
+        // Weak: a publish waiting out the throttle doesn't keep a stopped server's agents alive.
+        let inner = Arc::downgrade(&self.0);
         let publish = move || {
+            let Some(inner) = inner.upgrade() else { return };
             inner.pending.store(false, Ordering::SeqCst);
             if let Some(f) = inner.on_change.get() {
                 f();
@@ -690,27 +698,36 @@ impl Agents {
         public_agents(&self.lock())
     }
 
-    /// The 30 s sweep and the 60 s usage scan, each under the supervisor.
+    /// The 30 s sweep and the 60 s usage scan, each under the supervisor. Their work runs on blocking threads, which a
+    /// stop can't abort: each carries a `shutdown` receiver, so a stop (which waits until no receiver is left) also waits
+    /// for one still running, and the agents are let go when it returns.
     pub fn start(&self, shutdown: &watch::Receiver<bool>) -> [JoinHandle<()>; 2] {
-        let sweep = self.clone();
-        let scan = self.clone();
+        let (sweep, sweep_stop) = (self.clone(), shutdown.clone());
+        let (scan, scan_stop) = (self.clone(), shutdown.clone());
         [
             supervisor::spawn("agents-sweep", shutdown.clone(), move || {
-                let agents = sweep.clone();
+                let (agents, stop) = (sweep.clone(), sweep_stop.clone());
                 async move {
                     loop {
                         tokio::time::sleep(SWEEP).await;
-                        let agents = agents.clone();
-                        let _ = tokio::task::spawn_blocking(move || agents.refresh()).await;
+                        let (agents, stop) = (agents.clone(), stop.clone());
+                        let _ = tokio::task::spawn_blocking(move || {
+                            let _until_done = stop;
+                            let agents = agents; // declared last, so it drops before the signal does
+                            agents.refresh();
+                        })
+                        .await;
                     }
                 }
             }),
             supervisor::spawn("agent-usage", shutdown.clone(), move || {
-                let agents = scan.clone();
+                let (agents, stop) = (scan.clone(), scan_stop.clone());
                 async move {
                     loop {
-                        let agents = agents.clone();
+                        let (agents, stop) = (agents.clone(), stop.clone());
                         let _ = tokio::task::spawn_blocking(move || {
+                            let _until_done = stop;
+                            let agents = agents; // declared last, so it drops before the signal does
                             if agents.0.sources.usage.scan() {
                                 agents.refresh();
                             }

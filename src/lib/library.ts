@@ -43,6 +43,32 @@ export interface LibraryItem<D = unknown> {
 export type NewLibraryItem<D = unknown> = Pick<LibraryItem<D>, "kind" | "name"> & Partial<Pick<LibraryItem<D>, "files" | "meta" | "copies" | "data">>;
 
 const HEADERS = { "X-Dashboard-Library": "1", "Content-Type": "application/json" };
+const writeHeaders = (accept?: string) => (accept ? { ...HEADERS, "X-Accept-Missing": accept } : HEADERS);
+
+/**
+ * A write refused, with nothing stored, because it names files deleted from the server since. `accept` lets the same
+ * write through without exactly those files: only for someone who was asked, never sent by itself.
+ */
+export class DeletedFilesError extends AssetError {
+  constructor(
+    count: number,
+    readonly accept: string,
+  ) {
+    const one = count === 1;
+    super(`${one ? "a file it uses was" : `${count} files it uses were`} deleted from the server. Add ${one ? "it" : "them"} again, then save again.`);
+  }
+}
+
+/** That error for such a refusal, or null for any other. */
+function deletedFiles(status: number, text: string): DeletedFilesError | null {
+  if (status !== 422) return null;
+  try {
+    const { missing, accept } = JSON.parse(text) as { missing?: unknown; accept?: unknown };
+    return Array.isArray(missing) && typeof accept === "string" ? new DeletedFilesError(missing.length, accept) : null;
+  } catch {
+    return null;
+  }
+}
 
 async function call(input: string, init?: RequestInit): Promise<Response> {
   let res: Response;
@@ -53,6 +79,8 @@ async function call(input: string, init?: RequestInit): Promise<Response> {
   }
   if (res.ok) return res;
   const text = await res.text().catch(() => "");
+  const deleted = deletedFiles(res.status, text);
+  if (deleted) throw deleted;
   if (res.status === 404 && !text) throw new AssetError("This dashboard server has no library yet: restart it.");
   throw new AssetError(text || `The server refused the request (${res.status}).`);
 }
@@ -65,12 +93,14 @@ export async function getLibraryItem<D = unknown>(id: string): Promise<LibraryIt
   return (await call(`${LIBRARY_URL}/${encodeURIComponent(id)}`, { cache: "no-store" })).json() as Promise<LibraryItem<D>>;
 }
 
-export async function createLibraryItem<D>(item: NewLibraryItem<D>): Promise<LibraryItem<D>> {
-  return (await call(LIBRARY_URL, { method: "POST", headers: HEADERS, body: JSON.stringify(item) })).json() as Promise<LibraryItem<D>>;
+/** `accept`: a `DeletedFilesError`'s, to store it without those files. */
+export async function createLibraryItem<D>(item: NewLibraryItem<D>, accept?: string): Promise<LibraryItem<D>> {
+  return (await call(LIBRARY_URL, { method: "POST", headers: writeHeaders(accept), body: JSON.stringify(item) })).json() as Promise<LibraryItem<D>>;
 }
 
-export async function updateLibraryItem<D>(id: string, patch: Partial<NewLibraryItem<D>>): Promise<LibraryItem<D>> {
-  return (await call(`${LIBRARY_URL}/${encodeURIComponent(id)}`, { method: "PUT", headers: HEADERS, body: JSON.stringify(patch) })).json() as Promise<
+/** `accept` as in `createLibraryItem`. */
+export async function updateLibraryItem<D>(id: string, patch: Partial<NewLibraryItem<D>>, accept?: string): Promise<LibraryItem<D>> {
+  return (await call(`${LIBRARY_URL}/${encodeURIComponent(id)}`, { method: "PUT", headers: writeHeaders(accept), body: JSON.stringify(patch) })).json() as Promise<
     LibraryItem<D>
   >;
 }

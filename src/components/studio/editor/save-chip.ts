@@ -7,6 +7,8 @@ export interface SaveFacts {
   offline: boolean;
   /** A newer version saved the server copy: nothing is pushed until a reload. */
   refused: boolean;
+  /** The edits use files that were deleted from the server: refused until they are back, replaced or given up. */
+  missing?: boolean;
   /** The server takes edits from its own computer only. */
   readOnly: boolean;
   /** Displays showing this screen now. */
@@ -26,10 +28,11 @@ const NOW = "Ctrl+S saves now";
  * The top bar's saved state (P-1): the autosave's answer, worst first, so a refusal is never hidden behind Saved.
  * Green only while something is live on a display (rules §1, the live LED).
  */
-export function saveChip({ pending, offline, refused, readOnly, displays }: SaveFacts): SaveChip {
+export function saveChip({ pending, offline, refused, missing, readOnly, displays }: SaveFacts): SaveChip {
   if (refused) return { tone: "danger", text: "Not saved · newer config", tip: "A newer version of the app saved this dashboard, so edits here are not sent. Reload to keep editing." };
   if (readOnly) return { tone: "warn", text: "Read only · edits refused", tip: "This server takes edits from its own computer only. Change it in Settings › Server." };
-  if (offline) return { tone: "warn", text: "Offline · edits kept locally", tip: `The server can't be reached. Edits stay here and go out when it is back. ${NOW}` };
+  if (missing) return { tone: "danger", text: "Not saved · file missing", tip: "Your edits use a file that was deleted from the server. The notice at the top says where, and how to go on." };
+  if (offline) return { tone: "warn", text: "Offline · retrying", tip: `Studio retries while this page is open. If another editor saves first, export your draft. ${NOW}` };
   if (pending) return { tone: "warn", text: "Unsaved changes", tip: `Saving to the dashboard server. ${NOW}` };
   // The count lives in the status card and the page bar's screen icon: the chip says Saved, green while a display is showing it.
   if (displays > 0) return { tone: "ok", text: "Saved", tip: `All changes saved, live on ${displays} ${displays === 1 ? "display" : "displays"}. ${NOW}` };

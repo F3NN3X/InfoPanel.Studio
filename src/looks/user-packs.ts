@@ -57,25 +57,28 @@ export async function userPacksOff(): Promise<boolean> {
   }
 }
 
+/** A file's URL: the stored pack's, or with `op` its staged import's (read back before the import is committed). */
+const urlOf = (id: string, file: string, op?: string): string => `${ROUTE}/${id}/${file}${op ? `?op=${encodeURIComponent(op)}` : ""}`;
+
 /** A file's bytes, and whether the answer said the pack has a stylesheet and icons (`X-Pack-Css`, `X-Pack-Icons`, on `pack.json`). */
-const fileOf = async (id: string, file: string): Promise<{ bytes?: Uint8Array; styled?: boolean; iconed?: boolean }> => {
+const fileOf = async (id: string, file: string, op?: string): Promise<{ bytes?: Uint8Array; styled?: boolean; iconed?: boolean }> => {
   try {
-    const res = await fetch(`${ROUTE}/${id}/${file}`, { cache: "no-cache" });
+    const res = await fetch(urlOf(id, file, op), { cache: "no-cache" });
     return res.ok ? { bytes: new Uint8Array(await res.arrayBuffer()), styled: res.headers.get("X-Pack-Css") === "1", iconed: res.headers.get("X-Pack-Icons") === "1" } : {};
   } catch {
     return {};
   }
 };
-const bytesOf = async (id: string, file: string): Promise<Uint8Array | undefined> => (await fileOf(id, file)).bytes;
+const bytesOf = async (id: string, file: string, op?: string): Promise<Uint8Array | undefined> => (await fileOf(id, file, op)).bytes;
 
 /** The header the server puts on a `pack.css` whose signature it has just checked (`serve_css`, packs.rs). The key is the server's alone, so this is the only word the client can have. */
 const SIGNATURE = "X-Pack-Signature";
 
 /** A pack's `pack.css` as a file: anything but a 200 with the server's word for it comes back empty and unread, which the validator refuses. Asked for only when `pack.json` says there is one, so a pack with none makes no request that fails. */
-async function cssFile(id: string): Promise<PackFile> {
+async function cssFile(id: string, op?: string): Promise<PackFile> {
   const unread: PackFile = { path: "pack.css", size: 0, bytes: new Uint8Array() };
   try {
-    const res = await fetch(`${ROUTE}/${id}/pack.css`, { cache: "no-cache" });
+    const res = await fetch(urlOf(id, "pack.css", op), { cache: "no-cache" });
     if (!res.ok || res.headers.get(SIGNATURE) !== "valid") return unread;
     const bytes = new Uint8Array(await res.arrayBuffer());
     return { path: "pack.css", size: bytes.length, bytes };
@@ -101,16 +104,16 @@ const parsed = (bytes: Uint8Array | undefined): unknown => {
   }
 };
 
-/** The files of a pack as the route holds them: pack.json, look.json, icons.json, the licence and each asset pack.json lists (the route has no folder listing), but its script, which the server serves only by the pack's trust (pack-script/trust.ts). */
-export async function readUserPack(id: string): Promise<PackSource> {
-  const [{ bytes: pack, styled, iconed }, look] = await Promise.all([fileOf(id, "pack.json"), bytesOf(id, "look.json")]);
+/** The files of a pack as the route holds them: pack.json, look.json, icons.json, the licence and each asset pack.json lists (the route has no folder listing), but its script, which the server serves only by the pack's trust (pack-script/trust.ts). With `op`, those of its staged import. */
+export async function readUserPack(id: string, op?: string): Promise<PackSource> {
+  const [{ bytes: pack, styled, iconed }, look] = await Promise.all([fileOf(id, "pack.json", op), bytesOf(id, "look.json", op)]);
   // icons.json only when pack.json's answer says there is one, as with pack.css: no request that fails
-  const icons = iconed ? await bytesOf(id, "icons.json") : undefined;
-  const css = styled ? await cssFile(id) : undefined;
+  const icons = iconed ? await bytesOf(id, "icons.json", op) : undefined;
+  const css = styled ? await cssFile(id, op) : undefined;
   const meta = parsed(pack) as { assets?: { file?: unknown }[]; script?: { file?: unknown } } | undefined;
   const listed = (meta?.assets ?? []).flatMap((a) => (typeof a?.file === "string" && a.file !== meta?.script?.file ? [`assets/${a.file}`] : [])).slice(0, FILE_COUNT_MAX);
   const names = [...LICENCES, ...listed];
-  const rest = await Promise.all(names.map((f) => bytesOf(id, f)));
+  const rest = await Promise.all(names.map((f) => bytesOf(id, f, op)));
   const found: [string, Uint8Array | undefined][] = [["pack.json", pack], ["look.json", look], ["icons.json", icons], ...names.map((n, k): [string, Uint8Array | undefined] => [n, rest[k]])];
   const files: PackFile[] = [...found.flatMap(([path, bytes]) => (bytes ? [{ path, size: bytes.length, bytes }] : [])), ...(css ? [css] : [])];
   return { pack: parsed(pack), look: parsed(look), icons: parsed(icons), css: cssText(css?.bytes), files };
@@ -265,17 +268,25 @@ export function wearCandidate(src: PackSource): { id: string; style: Record<stri
  */
 export async function registerUserPacks(only?: readonly string[]): Promise<string[]> {
   const ids = (only ?? (await listUserPacks()).map((p) => p.id)).filter((id) => USER_PACK_ID.test(id) && !registered.has(id) && !LOOK_IDS.includes(id));
-  const done = await Promise.all(ids.map(async (id) => {
-    const src = await readUserPack(id);
-    if (userPackIssues(src, "route").some((i) => i.severity === "error")) return undefined;
-    const pack = userPackOf(src);
-    if (!register(id, pack)) return undefined;
-    registered.add(id);
-    return id;
-  }));
+  const done = await Promise.all(ids.map(async (id) => (registerRead(id, await readUserPack(id)) ? id : undefined)));
   const loaded = done.flatMap((id) => id ?? []);
   registerUserLooks(loaded);
   return loaded;
+}
+
+/** Registers pack `id` from files read from the route, when the validator passes them; its Look is not listed yet. */
+function registerRead(id: string, src: PackSource): boolean {
+  if (!USER_PACK_ID.test(id) || LOOK_IDS.includes(id) || userPackIssues(src, "route").some((i) => i.severity === "error")) return false;
+  if (!register(id, userPackOf(src))) return false;
+  registered.add(id);
+  return true;
+}
+
+/** Registers pack `id` from the files the import read back from its staged copy, once that copy is the stored pack (its files are then served at the URLs the pack is built with). */
+export function registerReadPack(id: string, src: PackSource): boolean {
+  if (!registerRead(id, src)) return false;
+  registerUserLooks([id]);
+  return true;
 }
 
 /** Lets go of a pack (it was removed, or replaced and is read again). */

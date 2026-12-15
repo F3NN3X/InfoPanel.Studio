@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { BadgeCheck, CircleAlert, Download, RefreshCw, RotateCw, Sparkles, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { errorText, ipc } from "../ipc";
-import { betaNotice, updateCard, type UpdateAction, type UpdateIcon } from "../model/cards";
+import { AUTO_DOWNLOAD_HINT, betaNotice, updateCard, type UpdateAction, type UpdateIcon } from "../model/cards";
 import { useStore } from "../store";
 import type { Channel } from "../types";
 import { Button } from "@/components/ui/button";
@@ -97,7 +97,7 @@ export function UpdatesSection() {
         <SwitchRow
           id="auto-download"
           label="Download in the background"
-          hint="Installs on the next restart. The kiosk is down for a few seconds."
+          hint={AUTO_DOWNLOAD_HINT}
           checked={settings.autoDownload}
           onChange={(v) => void save("autoDownload", v)}
         />

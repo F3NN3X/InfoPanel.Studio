@@ -69,6 +69,8 @@ const QA_PERMISSIONS: &[&str] = &["allow-qa-capture"];
 
 const SETTINGS_PERMISSIONS: &[&str] = &[
     "allow-get-settings",
+    "allow-settings-recovery",
+    "allow-reset-settings",
     "allow-set-setting",
     "allow-set-zoom",
     "allow-server-status",
@@ -105,6 +107,7 @@ const SETTINGS_PERMISSIONS: &[&str] = &[
     "allow-show-studio",
     // General › Run setup opens a setup session in the studio.
     "allow-run-setup",
+    "allow-setup-state",
     // Touch (experimental).
     "allow-touch-view",
     "allow-touch-set",
@@ -219,7 +222,7 @@ pub fn stop_owned(app: &AppHandle) {
     };
     if let Some(server) = native {
         log::info!("stopping the in-app server");
-        server.stop();
+        let _ = server.stop();
     }
 }
 
@@ -399,7 +402,7 @@ fn start_native(app: &AppHandle, generation: u64, s: &Settings, debug: bool) -> 
     let mut guard = lock(&st.server);
     if guard.generation != generation {
         drop(guard);
-        server.stop();
+        let _ = server.stop();
         return false;
     }
     crate::agent_prompt::watch(app, &server.approvals);
@@ -458,7 +461,7 @@ fn spawn_and_wait(app: &AppHandle, generation: u64) {
         server.native.take()
     };
     if let Some(server) = native {
-        server.stop();
+        let _ = server.stop();
     }
     fail(app, generation, ErrorCode::Other, format!("The server did not answer within {} seconds.", HEALTH_DEADLINE.as_secs()));
 }
@@ -656,7 +659,7 @@ pub fn refresh_agents(app: &AppHandle) {
     if result.ok {
         let mut current = lock(&st.settings);
         current.agents.installed = Some(agents::install_record(&s, &st.version, &agents::agent_path(&st.paths)));
-        let _ = settings::save(&st.paths.config_dir, &current);
+        let _ = st.save_settings(&current);
     } else {
         log::warn!("agents: refresh failed: {:?}", result.steps);
     }
@@ -746,7 +749,7 @@ mod tests {
         }
         // Starting or restarting InfoPanel and writing settings come only with a setup session the shell opens.
         assert_unique(SETUP_PERMISSIONS);
-        for command in ["allow-infopanel-start", "allow-infopanel-restart", "allow-setup-options", "allow-run-setup"] {
+        for command in ["allow-infopanel-start", "allow-infopanel-restart", "allow-setup-options", "allow-run-setup", "allow-setup-state"] {
             assert!(!STUDIO_PERMISSIONS.contains(&command), "{command} is granted to the studio for the whole session");
         }
     }

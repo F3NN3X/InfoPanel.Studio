@@ -20,6 +20,8 @@ import type { ShowOnTarget } from "./screens/display-model";
 import { ShownOn } from "./screens/shown-on";
 import { ContextTip } from "./context-tip";
 import { SCREEN_ADVANCED_TIP_KEY, SCREEN_PERF_TIP_KEY, SCREEN_SIZE_TIP_KEY } from "./quick-tips";
+import { useToast } from "@/components/ui/toast";
+import { changeScreenGrid } from "./inspector/screen-grid";
 import { GridSection, SizeFitSection } from "./screen-layout";
 import { ScreenPages } from "./screen-pages";
 import { screenMeta } from "./screens-model";
@@ -145,6 +147,7 @@ export function ScreenDetail({
   autoProfileId,
   onClose,
 }: ScreenDetailProps) {
+  const toast = useToast();
   const rotate = stored.rotate;
   // The screen's performance with the defaults filled.
   const perf = resolveGeneral(config, stored);
@@ -204,7 +207,7 @@ export function ScreenDetail({
           <GridSection
             profile={profile}
             updateProfile={updateProfile}
-            otherZones={stored.pages.filter((pg) => pg.id !== profile.pageId).flatMap((pg) => pg.placements)}
+            onGrid={(cols, rows) => void changeScreenGrid(stored, cols, rows, setConfig, toast)}
           />
         </Group>
       </Group>

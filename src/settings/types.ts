@@ -47,6 +47,15 @@ export interface Settings {
 /** The settings `set_setting` takes by key (everything but agents, which `set_agents` owns). */
 export type SettingKey = Exclude<keyof Settings, "agents">;
 
+/** settings.json could not be used at launch (src-tauri/src/settings.rs `Recovery`): the app runs on defaults and writes none. */
+export interface SettingsRecovery {
+  kind: "invalid" | "unreadable";
+  detail: string;
+  file: string;
+  /** A checked byte-for-byte copy; null when none could be made, and then there is no reset. */
+  backup: string | null;
+}
+
 export interface SetResult {
   ok: boolean;
   error?: string;

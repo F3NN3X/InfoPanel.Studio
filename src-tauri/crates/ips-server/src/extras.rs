@@ -162,10 +162,20 @@ impl Extras {
                 listeners: Mutex::new(Listeners::default()),
             }
         });
+        // Weak: these own the store through their readers, so a strong hold here would keep a stopped server alive (F-017).
         integrations.subscribe({
-            let (obs, calendar, twitch, youtube) =
-                (Arc::clone(&extras.obs), Arc::clone(&extras.calendar), Arc::clone(&extras.twitch), Arc::clone(&extras.youtube));
+            let (obs, calendar, twitch, youtube) = (
+                Arc::downgrade(&extras.obs),
+                Arc::downgrade(&extras.calendar),
+                Arc::downgrade(&extras.twitch),
+                Arc::downgrade(&extras.youtube),
+            );
             move |next, prev| {
+                let (Some(obs), Some(calendar), Some(twitch), Some(youtube)) =
+                    (obs.upgrade(), calendar.upgrade(), twitch.upgrade(), youtube.upgrade())
+                else {
+                    return;
+                };
                 let (y, py) = (&next.streaming.youtube, &prev.streaming.youtube);
                 if (&y.client_id, &y.client_secret, y.chat_interval) != (&py.client_id, &py.client_secret, py.chat_interval) {
                     youtube.sync(y);
@@ -195,6 +205,10 @@ impl Extras {
 
     pub fn youtube(&self) -> &Arc<Youtube> {
         &self.youtube
+    }
+
+    pub fn calendar(&self) -> &Arc<Calendar> {
+        &self.calendar
     }
 
     /// Twitch's and YouTube's chat as one.

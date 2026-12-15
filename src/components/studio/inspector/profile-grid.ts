@@ -1,32 +1,5 @@
-import { SCROLL_ROW_H, type Placement, type ProfileView } from "@/lib/layout";
+import { SCROLL_ROW_H } from "@/lib/layout";
 import { profileGap, profilePadding, type ScreenEdges } from "@/lib/profile-grid";
-import { changeCols, changeRows } from "../studio-actions";
-
-/** The toast when a smaller grid would cut a zone off. */
-export const GRID_REFUSED = "Some widgets would fall outside the grid — move or resize them first";
-
-/**
- * Step the grid's columns or rows by `delta` (limits as `changeCols` /
- * `changeRows`). Shrinking below a zone's far edge is refused (null)
- * instead of squeezing the zone; the same profile comes back when the
- * limit leaves nothing to change. The grid is shared by every page, so
- * `otherZones` (the other pages' zones) count for the refusal too.
- */
-export function stepGrid(
-  profile: ProfileView,
-  axis: "cols" | "rows",
-  delta: number,
-  otherZones: readonly Placement[] = []
-): ProfileView | null {
-  const next = axis === "cols" ? changeCols(profile, delta) : changeRows(profile, delta);
-  if (next[axis] === profile[axis]) return profile;
-  if (next[axis] > profile[axis]) return next;
-  const size = next[axis];
-  const outside = [...profile.placements, ...otherZones].some((p) =>
-    axis === "cols" ? p.colStart + p.colSpan - 1 > size : p.rowStart + p.rowSpan - 1 > size
-  );
-  return outside ? null : next;
-}
 
 /** The design sizes the Profile tab offers (README §4.7). */
 export const SIZE_PRESETS: readonly { width: number; height: number }[] = [

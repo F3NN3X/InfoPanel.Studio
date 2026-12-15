@@ -545,6 +545,13 @@ fn condition_pass<'a>(conds: &[&'a Value], rs: &RuleState, readings: &'a Reading
         };
         let Some(holds_now) = holds_now else {
             pass.unknown = true;
+            // a key that is gone (removed, or never there) is no evidence of holding: a reading that returns starts its hold
+            // again. A reading that is there but cannot be read (text, null, NaN) bridges it: that sample never counts as
+            // holding, but the hold is not paused (`since` keeps its value, so a long gap still counts), and one glitch does not
+            // restart a long hold. An open alert stays either way (`on` is kept).
+            if reading.is_none() {
+                st.since = None;
+            }
             continue;
         };
         st.on = if st.on { !clears(cond, reading, holds_now) } else { holds_now };
@@ -764,6 +771,112 @@ mod tests {
 
     fn test_action() -> Value {
         json!({ "action": "test", "ruleId": "r" })
+    }
+
+    // ---- F-022: how a held rule advances (fake clock, synthetic readings). The engine sees only the readings map and the
+    // clock: a healthy quiet stream and a stream that went away look the same, and there is no transport signal to tell them
+    // apart, so nothing here decides a disconnect policy.
+    fn hold_rule() -> Value {
+        json!({
+            "id": "r", "name": "GPU temp", "enabled": true, "severity": "critical", "cooldownSeconds": 0,
+            "source": { "kind": "sensor", "conditions": [{ "key": "gpu.temp", "op": ">", "value": 80 }], "forSeconds": 3 },
+            "outputs": {},
+        })
+    }
+
+    /// Runs `steps` of (seconds since start, readings) and returns the seconds at which an alert was open.
+    fn firing_at(steps: &[(u32, Readings)]) -> Vec<u32> {
+        let alerts = rules(hold_rule());
+        let mut s = live();
+        steps
+            .iter()
+            .filter_map(|(sec, readings)| {
+                evaluate(&mut s, Some(&alerts), readings, env(AT + f64::from(*sec) * 1000.0));
+                (!s.active.is_empty()).then_some(*sec)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_healthy_unchanged_stream_holds_for_its_seconds() {
+        let steps: Vec<_> = (0..=4).map(|t| (t, reading(90))).collect();
+        assert_eq!(firing_at(&steps), vec![3, 4]);
+    }
+
+    #[test]
+    fn a_healthy_quiet_stream_with_other_keys_moving_holds_the_same() {
+        let mut busy = reading(90);
+        busy.insert("cpu.temp".into(), json!({ "value": 50 }));
+        let steps = vec![(0, reading(90)), (1, busy.clone()), (2, reading(90)), (3, busy)];
+        assert_eq!(firing_at(&steps), vec![3]);
+    }
+
+    #[test]
+    fn a_stream_that_went_quiet_keeps_advancing_on_its_last_reading() {
+        // No transport signal reaches the engine: silence is not a disconnect (a steady value sends nothing). Whether a source
+        // that is actually down should suspend the hold is a product decision, not decided here.
+        let steps = vec![(0, reading(90)), (1, reading(90)), (5, reading(90))];
+        assert_eq!(firing_at(&steps), vec![5]);
+    }
+
+    #[test]
+    fn an_explicit_removal_never_fires() {
+        let steps = vec![(0, reading(90)), (1, Readings::new()), (4, Readings::new())];
+        assert!(firing_at(&steps).is_empty());
+    }
+
+    #[test]
+    fn a_reading_that_returns_after_a_removal_holds_again_from_its_return() {
+        // gone at 1 s, back at 2 s: the hold restarts at 2 s, so it is met at 5 s, not at once
+        let steps = vec![(0, reading(90)), (1, Readings::new()), (2, reading(90)), (3, reading(90)), (4, reading(90)), (5, reading(90))];
+        assert_eq!(firing_at(&steps), vec![5]);
+    }
+
+    fn glitch(value: Value) -> Readings {
+        json!({ "gpu.temp": { "value": value, "unit": "°C" } }).as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn one_unreadable_sample_between_two_good_ones_does_not_restart_the_hold() {
+        for bad in [json!("N/A"), json!(null), json!("NaN")] {
+            let steps = vec![(0, reading(90)), (1, glitch(bad.clone())), (2, reading(90)), (3, reading(90))];
+            assert_eq!(firing_at(&steps), vec![3], "{bad}");
+        }
+    }
+
+    #[test]
+    fn current_contract_pending_a_product_decision_a_long_unreadable_gap_still_counts_toward_the_hold() {
+        // Characterization, not an endorsement: an unreadable sample bridges the hold (it never counts as holding, but `since`
+        // is not shifted), so a good reading after a long gap fires at once. Whether the hold should pause is the owner's.
+        let mut steps = vec![(0, reading(90))];
+        steps.extend((1..=100).map(|t| (t, glitch(json!("N/A")))));
+        steps.push((101, reading(90)));
+        assert_eq!(firing_at(&steps), vec![101]);
+    }
+
+    #[test]
+    fn an_unreadable_sample_never_satisfies_the_condition() {
+        for bad in [json!("N/A"), json!("NaN"), json!(null)] {
+            let steps: Vec<_> = (0..=6).map(|t| (t, glitch(bad.clone()))).collect();
+            assert!(firing_at(&steps).is_empty(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_fresh_reading_below_the_limit_restarts_the_hold() {
+        let steps = vec![(0, reading(90)), (2, reading(70)), (3, reading(90)), (5, reading(90)), (6, reading(90))];
+        assert_eq!(firing_at(&steps), vec![6]);
+    }
+
+    #[test]
+    fn a_delayed_update_ends_the_alert_the_stale_reading_started() {
+        let alerts = rules(hold_rule());
+        let mut s = live();
+        evaluate(&mut s, Some(&alerts), &reading(90), env(AT));
+        evaluate(&mut s, Some(&alerts), &reading(90), env(AT + 3000.0));
+        assert_eq!(s.active.len(), 1);
+        evaluate(&mut s, Some(&alerts), &reading(60), env(AT + 9000.0));
+        assert!(s.active.is_empty());
     }
 
     #[test]

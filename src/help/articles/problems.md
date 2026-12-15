@@ -20,6 +20,14 @@ Another program holds the port. Settings › Server explains "Port N is already 
 
 If the message says another InfoPanel Studio server is already running on that port, for example from `start-dashboard.bat`, choose **Use it** when the button is offered, or close that program and start the server again. If Windows blocked the port, the message offers **View logs**.
 
+## Settings says settings.json couldn't be used
+
+The app's own settings file couldn't be read or doesn't parse, often because it was edited and saved as UTF-16, or another program has it open. The app leaves the file alone, keeps a copy in `settings-recovery`, and runs on its defaults without starting the server or changing start at login. Settings opens to say so, even when the app started at login.
+
+- **Show file** and **Show backup** open the folder in Explorer.
+- **Reset to defaults** writes fresh settings and leaves start at login as it is. It's off when no copy could be made, or when the file changed since.
+- To keep your settings, fix the file (save it as UTF-8) or close the program holding it, then restart InfoPanel Studio.
+
 ## The studio opens in the app window, not the browser
 
 - With **Microsoft Edge (app mode)**, the studio does open in Edge, in a window with no tabs or address bar. Its taskbar button is Edge's.
@@ -36,6 +44,7 @@ If the message says another InfoPanel Studio server is already running on that p
 ## Edits don't show on the display
 
 - Read the saved state in the top bar. **Unsaved changes** or **Offline** means edits haven't reached the server yet: press it, or `Ctrl+S`.
+- A display that could not read the saved layout keeps showing the last one it had and asks again after 1, 2, 4, 8 and 16 seconds, then every 30 seconds, so it catches up on its own once the server answers.
 - Check the kiosk shows the screen you are editing. With **Best fit for the window** it opens the closest size, and the card tagged **Default · best fit** in Screens shows which one. With **Always ‹screen name›** it opens the card tagged **Default**.
 
 ## The display's GPU stays busy

@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { CircleHelp, RotateCcw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { CircleHelp, RotateCcw, TriangleAlert } from "lucide-react";
 import { SearchBox, useSearchShortcut } from "@/app-window/search-box";
 import { TitleBar as WindowTitleBar } from "@/app-window/title-bar";
 import { cn } from "@/lib/utils";
@@ -10,6 +10,7 @@ import { restartText } from "./model/restart";
 import { PAGE_NAMES, searchSettings, type PageId, type SearchEntry } from "./model/search";
 import { NavGroupLabel, NavGroupToggle, NavItem, PAGE_ICONS, type NavGroup } from "./nav";
 import { useStore } from "./store";
+import type { SettingsRecovery } from "./types";
 import { tone } from "./ui";
 
 /** The rescue window's groups (app/settings.html): the App sections only. */
@@ -183,6 +184,66 @@ export function RestartBar() {
         {/* Complementary ranges, so one label shows at any fractional width. */}
         <span className="[@media(width<=800px)]:hidden">Restart server</span>
         <span className="[@media(width>800px)]:hidden">Restart</span>
+      </button>
+    </div>
+  );
+}
+
+/** The text the recovery bar shows for `r`. */
+export function recoveryText(r: SettingsRecovery): string {
+  const what = r.kind === "unreadable" ? "couldn't be read" : "couldn't be used";
+  const reset = r.backup
+    ? "Reset it to the defaults (a copy is kept and start at login still stays as it is), or fix the file and restart InfoPanel Studio."
+    : "No copy of it could be made, so it can't be reset here: fix or remove the file, then restart InfoPanel Studio.";
+  return `settings.json ${what} (${r.detail}). The app is running on its defaults and won't change the file; the server stays stopped and start at login is left as it was. ${reset}`;
+}
+
+/** The red bar while settings.json could not be used at launch (F-012): why, the file, its backup and the reset. */
+export function RecoveryBar() {
+  const { refreshSettings, toast } = useStore();
+  const [recovery, setRecovery] = useState<SettingsRecovery | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    // Outside the desktop app (or an older shell) there is no such command: no bar.
+    Promise.resolve()
+      .then(() => ipc.settingsRecovery())
+      .then((r) => alive && setRecovery(r ?? null))
+      .catch(() => alive && setRecovery(null));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!recovery) return null;
+  const reveal = (path: string) => void ipc.revealPath(path).catch((e) => toast(errorText(e), true));
+  const reset = async () => {
+    setBusy(true);
+    try {
+      await ipc.resetSettings();
+      setRecovery(null);
+      await refreshSettings();
+      toast("Settings reset to the defaults");
+    } catch (e) {
+      toast(errorText(e), true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const button = "h-7.5 cursor-pointer rounded-ui-md border border-s-red/40 bg-transparent px-3 text-caption text-s-red-text disabled:cursor-default disabled:opacity-50";
+  return (
+    <div role="alert" className="sticky top-0 z-[4] flex flex-wrap items-center gap-2.5 border-b border-s-red/30 bg-s-red/10 px-7 py-2.5 max-sm:px-4">
+      <TriangleAlert className="h-4.5 w-4.5 shrink-0 text-s-red-text" />
+      <span className="min-w-60 flex-1 text-body text-s-red-text">{recoveryText(recovery)}</span>
+      <button type="button" className={button} onClick={() => reveal(recovery.file)}>
+        Show file
+      </button>
+      {recovery.backup && (
+        <button type="button" className={button} onClick={() => reveal(recovery.backup as string)}>
+          Show backup
+        </button>
+      )}
+      <button type="button" className={button} disabled={!recovery.backup || busy} onClick={() => void reset()}>
+        Reset to defaults
       </button>
     </div>
   );

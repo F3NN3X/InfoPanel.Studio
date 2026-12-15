@@ -11,7 +11,7 @@ You lay out widgets in a studio, and a local server serves the result as a full 
 ## What you get
 
 - A studio to design screens: drag widgets onto a grid, resize them, undo any edit, and see saved changes appear on the display within about a second.
-- 64 widgets for system load, temperatures, fans, drives, network, frame rate, clocks, weather, calendars, media and more. Most come with presets (named views with a size and settings), and you can save your own. A library holds your own panels, styles, presets, gauges, images, videos and fonts.
+- 71 widgets for system load, temperatures, fans, drives, network, frame rate, clocks, weather, calendars, media and more. Most come with presets (named views with a size and settings), and you can save your own. A library holds your own panels, styles, presets, gauges, images, videos and fonts.
 - Your own widgets: the Widgets page builds a recipe from Studio's blocks with no code, imports and exports widget packages, and can show the weather for places you choose (from Open-Meteo, no plugin). Developers can add code widgets, which run only when signed by a key you trust in Settings > Widget publishers.
 - A Marketplace for widgets and themes from Themely: browse, sort by downloads or rating, install after seeing what a package may do, keep packages updated automatically, and sign in for paid ones. Authors test their own package folders live under Developer before they publish (see [docs/publishing-packages.md](docs/publishing-packages.md)).
 - 25 screen templates to start from, each made for a standard, wide, strip or tall panel.
@@ -38,7 +38,7 @@ Your dashboards are stored in `%LOCALAPPDATA%\InfoPanel\Dashboard`.
 
 - Windows 10 or 11, 64 bit.
 - A data source with the Data API, installed and running: **InfoPanel** (with the Data API turned on in its Settings, at `http://127.0.0.1:3921` by default) or **Rust Panel** (with `enabled = true` under `[api]` in `%LOCALAPPDATA%\RustPanel\config.toml`, at `http://127.0.0.1:39210` by default). That is where every sensor value comes from. Both serve the same Data API, so a layout works with either. The setup finds whichever is running, and you can pick a preset or set the address and port in Data › Connection.
-- Some widgets need an InfoPanel plugin: `wavelink-plugin` for Wave Link, `yr-weather-plugin` for the Weather widget (a recipe widget's weather by place needs no plugin), and `InfoPanel.Notifications` 2.0 or newer for alerts from Windows notifications.
+- Wave Link needs no plugin: Studio connects to Wave Link itself. A Weather widget with a place chosen fetches its own weather (no plugin); one with no place still reads the `yr-weather-plugin` (or the OpenWeatherMap `weather-plugin`). Alerts from Windows notifications need `InfoPanel.Notifications` 2.0 or newer.
 
 ## Quick start
 
@@ -76,7 +76,7 @@ Known problems and fixes are in the Help article Common problems. Report bugs an
 
 ## For developers
 
-You need Node.js 20 or newer and a stable Rust toolchain.
+You need Node.js 24 (what CI runs) and a stable Rust toolchain. The test tools accept Node 22 from 22.12, Node 24, and Node 26 or newer; Node 20, 23 and 25 are refused.
 
 ```bash
 npm install

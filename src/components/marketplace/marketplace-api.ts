@@ -34,6 +34,8 @@ export interface Listing {
   /** The installed copy's trust (`revoked` once Themely pulled it). */
   state: string | null;
   fromMarketplace: boolean;
+  /** `verified`: installed from Themely and still those bytes. `held`: the same, with a test folder loaded in its place. `unverified`: a record the app can't tie to these bytes, so no automatic update. */
+  ownership?: "verified" | "held" | "unverified" | "unreadable" | "none";
   update: boolean;
   /** What the offered update asks for that the installed version doesn't: it needs the user's approval. */
   newGrants: string[];
@@ -57,15 +59,32 @@ export interface UpdateResult {
   title: string;
   from: string;
   to: string;
-  status: "updated" | "available" | "needs_approval" | "failed";
+  /** `current`: nothing newer. `skipped`: not checked, with `code` and `reason` (a test folder in its place, no longer listed, …). */
+  status: "updated" | "available" | "needs_approval" | "failed" | "current" | "skipped";
   newGrants?: string[];
   error?: string;
+  reason?: string;
+  code?: string;
+}
+
+/** The totals of a check (`complete`: Themely's catalog was read and current, and nothing failed). */
+export interface UpdateSummary {
+  checked: number;
+  current: number;
+  available: number;
+  needsApproval: number;
+  updated: number;
+  failed: number;
+  skipped: number;
+  complete: boolean;
 }
 
 export interface UpdateCheck {
   at: string;
   error?: string;
   results: UpdateResult[];
+  /** Absent from an answer by an older server: then nothing can be said about what is current. */
+  summary?: UpdateSummary;
 }
 
 export interface MarketplaceView {
@@ -76,7 +95,10 @@ export interface MarketplaceView {
   sequence?: number;
   expiresAt?: string;
   autoUpdate?: boolean;
+  /** The last attempt, whatever it found. */
   lastCheck?: UpdateCheck | null;
+  /** The last check that was complete: the catalog read, nothing failed. */
+  lastGoodCheck?: { at: string; summary?: UpdateSummary } | null;
   signedIn?: boolean;
   /** Why there is no catalog now (the network, a signature that doesn't verify). */
   error?: string;
@@ -167,7 +189,7 @@ export async function install(id: string, version?: string): Promise<{ id: strin
 
 export async function checkUpdates(apply?: boolean): Promise<UpdateCheck> {
   const done = await post<UpdateCheck>("/api/marketplace/updates", apply === undefined ? {} : { apply });
-  if (done.results.some((r) => r.status === "updated")) await storeChanged();
+  if (Array.isArray(done.results) && done.results.some((r) => r.status === "updated")) await storeChanged();
   return done;
 }
 

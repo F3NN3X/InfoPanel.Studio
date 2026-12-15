@@ -8,9 +8,9 @@
 // upload does. It reads this computer's programs, so it is answered for this computer only, whatever ALLOW_REMOTE_UPLOAD
 // says; it needs `X-Dashboard-Asset: 1` and JSON. A program's icon is read once per run, then answered from the cache.
 //
-// GET/POST /api/assets, GET/HEAD/DELETE /api/assets/<id>, POST /api/assets/app-icon.
+// GET/POST /api/assets, GET/HEAD/DELETE /api/assets/<id>, POST /api/assets/app-icon, POST /api/assets/clean-up.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 use std::io::SeekFrom;
 use std::path::{Path, PathBuf};
@@ -35,11 +35,16 @@ use crate::{app_icon, js, App};
 
 const TEMP_PREFIX: &str = ".upload-";
 const CHUNK: usize = 64 * 1024;
+/// The most a clean up's list of ids may be: about a hundred thousand files.
+const MAX_CLEAN_UP_BYTES: usize = 8 * 1024 * 1024;
+const UNKNOWN_USE: &str = "cannot read everything that may use a file";
 const UNSUPPORTED: &str = "unsupported type: png, jpeg, gif, webp, avif, bmp, ico, svg, mp4, webm, mkv, ttf, otf, ttc, woff or woff2";
 
 /// The asset store: its folder, the quota and the uploads running.
 pub struct Assets {
     dir: PathBuf,
+    /// An empty file per deleted asset, named by its hash: a save that brings one back in is told (`newly_gone`).
+    deleted: PathBuf,
     max_bytes: f64,
     allow_remote: bool,
     in_flight: AtomicUsize,
@@ -72,12 +77,46 @@ impl Assets {
         for name in names(&dir).into_iter().filter(|n| n.starts_with(TEMP_PREFIX)) {
             let _ = std::fs::remove_file(dir.join(name));
         }
-        Self { dir, max_bytes, allow_remote, in_flight: AtomicUsize::new(0), app_icons: Mutex::new(HashMap::new()) }
+        Self {
+            deleted: dir.with_file_name("deleted-assets"),
+            dir,
+            max_bytes,
+            allow_remote,
+            in_flight: AtomicUsize::new(0),
+            app_icons: Mutex::new(HashMap::new()),
+        }
     }
 
     /// The file of an asset id, or `None` for anything not an id.
     pub fn path_of(&self, id: &str) -> Option<PathBuf> {
         is_asset_id(id).then(|| self.dir.join(id))
+    }
+
+    /// Deletes the file of `id`, noted as deleted first: a note that cannot be made keeps the file.
+    fn remove(&self, id: &str) -> std::io::Result<()> {
+        std::fs::create_dir_all(&self.deleted)?;
+        std::fs::write(self.deleted.join(hash_of(id)), "")?;
+        std::fs::remove_file(self.dir.join(id))
+    }
+
+    /// The hashes `texts` name of files this server deleted and does not have again, sorted.
+    fn gone(&self, texts: &str) -> Vec<String> {
+        // Notes or files that cannot be listed stop no save: what is gone is not known then.
+        let listed = |dir: &Path| {
+            all_names(dir).map_err(|e| log::warn!(target: "server", "deleted files not checked: cannot list {}: {e}", dir.display())).ok()
+        };
+        let deleted: HashSet<String> = listed(&self.deleted).unwrap_or_default().into_iter().collect();
+        if deleted.is_empty() {
+            return Vec::new();
+        }
+        let mut gone: Vec<String> = referenced_hashes(texts).into_iter().filter(|h| deleted.contains(h)).collect();
+        if !gone.is_empty() {
+            let Some(files) = listed(&self.dir) else { return Vec::new() };
+            let stored: HashSet<String> = files.iter().filter(|n| is_asset_id(n)).map(|n| hash_of(n).to_string()).collect();
+            gone.retain(|h| !stored.contains(h));
+        }
+        gone.sort();
+        gone
     }
 
     /// The reason a write (upload / delete) is refused, or `None`.
@@ -116,6 +155,114 @@ impl Assets {
     }
 }
 
+/// The text of each of `files`, for the unused scan. One deleted meanwhile names nothing; any other that cannot be read
+/// fails the scan, since what it names is unknown.
+pub fn texts(files: impl Iterator<Item = PathBuf>) -> std::io::Result<Vec<String>> {
+    files
+        .filter_map(|file| match crate::store::read_text(&file) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            read => Some(read),
+        })
+        .collect()
+}
+
+/// The entries of `dir` as `names` gives them, for the unused scan: none when it is missing, an error when it cannot be
+/// read to its end.
+pub fn all_names(dir: &Path) -> std::io::Result<Vec<String>> {
+    match std::fs::read_dir(dir) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        entries => entries?.map(|entry| Ok(entry?.file_name().to_string_lossy().into_owned())).collect(),
+    }
+}
+
+/// What counts as a use of an asset.
+#[derive(Clone, Copy, PartialEq)]
+enum Use {
+    /// Anything saved that names it.
+    Any,
+    /// What is in use today: the config with the canvases it references, and My library. Not a migration backup, nor an
+    /// older version of a canvas.
+    Current,
+}
+
+/// The hashes of the assets something saved names: the config, the backups its migrations kept, My library (but for the item
+/// `without`, when one is about to go) and the canvases.
+fn used_hashes(app: &App, kind: Use, without: Option<&str>) -> std::io::Result<HashSet<String>> {
+    let mut found = texts(std::iter::once(app.cfg.config_file()))?;
+    let current = match found.first() {
+        Some(config) if kind == Use::Current => {
+            let unknown = || std::io::Error::new(std::io::ErrorKind::InvalidData, "the saved config names no screens");
+            Some(crate::canvases::referenced_canvas_ids(config).ok_or_else(unknown)?)
+        }
+        _ => (kind == Use::Current).then(Vec::new),
+    };
+    if current.is_none() {
+        found.extend(texts(crate::canvases::backups(&app.cfg.data_dir)?.into_iter())?);
+    }
+    found.extend(app.library.texts(without)?);
+    found.extend(app.canvases.texts(current.as_deref())?);
+    Ok(referenced_hashes(&found.join("\n")).into_iter().collect())
+}
+
+/// A save refused for files it brings in that this server deleted.
+pub struct NewlyGone {
+    /// Their hashes, sorted.
+    pub missing: Vec<String>,
+}
+
+impl NewlyGone {
+    fn of(missing: Vec<String>) -> Option<Self> {
+        (!missing.is_empty()).then_some(Self { missing })
+    }
+
+    /// Names exactly these files: a save that sends it back (`X-Accept-Missing`) was told of each of them.
+    pub fn token(&self) -> String {
+        hex_digest(self.missing.join(",").as_bytes())[..32].to_string()
+    }
+
+    pub fn answer(&self) -> Response<Body> {
+        let error = match self.missing.len() {
+            1 => "a file it uses was deleted from the server".to_string(),
+            n => format!("{n} files it uses were deleted from the server"),
+        };
+        http::json(422, &json!({ "error": error, "missing": self.missing, "accept": self.token() }))
+    }
+}
+
+/// The deleted files `body`, a config about to replace `stored`, would bring in: in it, or in a canvas `stored` does not
+/// show yet (the config names only the canvas). Those `stored` and its canvases name were missing before, and stay allowed, as
+/// does a file this server never had. Call it under the config lock, where no clean up runs.
+pub fn newly_gone_in_config(app: &App, body: &str, stored: Option<&str>) -> Option<NewlyGone> {
+    let canvases = |text: &str| crate::canvases::referenced_canvas_ids(text).unwrap_or_default();
+    let shown = stored.map(canvases).unwrap_or_default();
+    let with = |text: &str, ids: &[String]| {
+        let mut texts = vec![text.to_string()];
+        texts.extend(ids.iter().filter_map(|id| app.canvases.get(id)));
+        texts.join("\n")
+    };
+    let added: Vec<String> = canvases(body).into_iter().filter(|id| !shown.contains(id)).collect();
+    let mut gone = app.assets.gone(&with(body, &added));
+    if !gone.is_empty() {
+        let before = referenced_hashes(&with(stored.unwrap_or(""), &shown));
+        gone.retain(|h| !before.contains(h));
+    }
+    NewlyGone::of(gone)
+}
+
+/// The same for a library item about to be written: what the config, its canvases or any item (this one as it is, the one it
+/// is a copy of) already names was missing before.
+pub fn newly_gone_in_item(app: &App, item: &Value) -> Option<NewlyGone> {
+    let mut gone = app.assets.gone(&item.to_string());
+    if !gone.is_empty() {
+        // With a config that does not read as one, the items alone say what was missing before.
+        let before = used_hashes(app, Use::Current, None)
+            .or_else(|_| app.library.texts(None).map(|items| referenced_hashes(&items.join("\n")).into_iter().collect()))
+            .unwrap_or_default();
+        gone.retain(|h| !before.contains(h));
+    }
+    NewlyGone::of(gone)
+}
+
 /// The entries of `dir` by name, in the order a directory listing gives on NTFS; empty when it is missing.
 pub fn names(dir: &Path) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -151,12 +298,17 @@ fn list(assets: &Assets) -> std::io::Result<Vec<Value>> {
 fn handle_list(app: &App, req: &Req) -> std::io::Result<Response<Body>> {
     let mut assets = list(&app.assets)?;
     if req.query("unused").as_deref() == Some("1") {
-        let config = &app.cfg.config_file();
-        let mut texts = vec![if config.exists() { crate::store::read_text(config)? } else { String::new() }];
-        texts.extend(app.library.texts());
-        texts.extend(app.canvases.texts());
-        let used = referenced_hashes(&texts.join("\n"));
-        assets.retain(|a| !used.iter().any(|h| h == hash_of(a["id"].as_str().unwrap_or(""))));
+        // Nothing is known to be unused while something that could name it cannot be read. `item`: unused once that library
+        // item is gone. `current=1`: whatever a backup or an older canvas names.
+        let kind = if req.query("current").as_deref() == Some("1") { Use::Current } else { Use::Any };
+        let used = match used_hashes(app, kind, req.query("item").as_deref()) {
+            Ok(used) => used,
+            Err(e) => {
+                log::warn!(target: "server", "no asset listed as unused: cannot read everything that may use one: {e}");
+                return Ok(http::text(503, UNKNOWN_USE));
+            }
+        };
+        assets.retain(|a| !used.contains(hash_of(a["id"].as_str().unwrap_or(""))));
     }
     Ok(http::json(200, &Value::Array(assets)))
 }
@@ -318,6 +470,7 @@ async fn handle_app_icon(app: &App, mut req: Req) -> std::io::Result<Response<Bo
     Ok(http::json(200, &json_of(&id, png_type, png.len() as u64, None)))
 }
 
+/// Deletes the file, used or not: the one someone picked. A clean up asks `handle_clean_up` instead.
 fn handle_delete(app: &App, req: &Req, file: &Path) -> std::io::Result<Response<Body>> {
     if let Some(refusal) = app.assets.write_refusal(req) {
         return Ok(http::text(403, refusal));
@@ -325,8 +478,56 @@ fn handle_delete(app: &App, req: &Req, file: &Path) -> std::io::Result<Response<
     if !file.exists() {
         return Ok(http::empty(404));
     }
-    std::fs::remove_file(file)?;
+    let id = file.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    app.config.between_saves(|| app.assets.remove(id))?;
     Ok(http::empty(204))
+}
+
+/// POST /api/assets/clean-up `{ "ids": [...] }`: deletes those of the files nothing saved names at this moment, whatever the
+/// list they were picked from said. Answers `{ deleted, used, failed }`, each a list of ids (a file already gone is in none),
+/// or 503 with nothing deleted when what is saved cannot all be read. With `"current": true` (someone was told a backup or an
+/// older canvas names the file, and wants it gone) only a use of today keeps one.
+async fn handle_clean_up(app: &App, mut req: Req) -> std::io::Result<Response<Body>> {
+    if req.method != Method::POST {
+        return Ok(http::empty(405));
+    }
+    if let Some(refusal) = app.assets.write_refusal(&req) {
+        return Ok(http::text(403, refusal));
+    }
+    let Ok(text) = req.read_body(MAX_CLEAN_UP_BYTES).await else {
+        return Ok(http::closing(http::text(413, "the request is too large")));
+    };
+    let body = serde_json::from_str::<Value>(&text).unwrap_or_default();
+    let kind = if body["current"] == json!(true) { Use::Current } else { Use::Any };
+    let ids = serde_json::from_value::<Vec<String>>(body["ids"].clone()).ok();
+    let Some(ids) = ids.filter(|ids| ids.iter().all(|id| is_asset_id(id))) else {
+        return Ok(http::text(400, "expected { ids: [asset ids] }"));
+    };
+    app.config.between_saves(|| {
+        let used = match used_hashes(app, kind, None) {
+            Ok(used) => used,
+            Err(e) => {
+                log::warn!(target: "server", "nothing cleaned up: cannot read everything that may use a file: {e}");
+                return Ok(http::text(503, UNKNOWN_USE));
+            }
+        };
+        let (mut deleted, mut kept, mut failed) = (Vec::new(), Vec::new(), Vec::new());
+        for id in ids {
+            let file = app.assets.dir.join(&id);
+            if !file.exists() {
+                continue;
+            }
+            if used.contains(hash_of(&id)) {
+                kept.push(id);
+            } else if let Err(e) = app.assets.remove(&id) {
+                log::warn!(target: "server", "could not delete the unused {id}: {e}");
+                failed.push(id);
+            } else {
+                deleted.push(id);
+            }
+        }
+        Ok(http::json(200, &json!({ "deleted": deleted, "used": kept, "failed": failed })))
+    })
 }
 
 /// The bytes `start..start + len` of `file`; a read error ends the response mid-way, as Node destroys it.
@@ -412,6 +613,9 @@ pub async fn handle(app: &App, req: Req) -> std::io::Result<Response<Body>> {
     }
     if req.path == "/api/assets/app-icon" {
         return handle_app_icon(app, req).await;
+    }
+    if req.path == "/api/assets/clean-up" {
+        return handle_clean_up(app, req).await;
     }
     let Some(file) = app.assets.path_of(&req.path["/api/assets/".len()..]) else {
         return Ok(http::empty(404));

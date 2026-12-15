@@ -12,6 +12,7 @@ use axum::http::{Method, Response};
 use serde_json::{Map, Value};
 
 use crate::asset_types::is_asset_id;
+use crate::assets::newly_gone_in_item;
 use crate::http::{self, Req};
 use crate::request_guard::{is_loopback, Refusal};
 use crate::{js, json, App};
@@ -261,13 +262,11 @@ impl LibraryStore {
         }
     }
 
-    /// The raw item files, for the asset store's unused scan.
-    pub fn texts(&self) -> Vec<String> {
-        crate::assets::names(&self.dir)
-            .into_iter()
-            .filter(|n| n.ends_with(".json"))
-            .map(|n| crate::store::read_text(&self.dir.join(n)).unwrap_or_default())
-            .collect()
+    /// The raw item files, but for the item `without`, for the asset store's unused scan.
+    pub fn texts(&self, without: Option<&str>) -> std::io::Result<Vec<String>> {
+        let names = crate::assets::all_names(&self.dir)?.into_iter();
+        let wanted = |n: &String| n.strip_suffix(".json").is_some_and(|id| Some(id) != without);
+        crate::assets::texts(names.filter(wanted).map(|n| self.dir.join(n)))
     }
 }
 
@@ -296,14 +295,32 @@ fn answer(status: u16, made: Result<Value, String>) -> Response<Body> {
     }
 }
 
+/// Writes `raw` as a new item (`over`: as that one changed), with no clean up meanwhile. A file it brings in that this server
+/// deleted is told, not written, unless `accept` (`X-Accept-Missing`) says it was told of exactly those.
+fn save(app: &App, over: Option<&str>, raw: &Value, accept: Option<&str>, now: i64) -> std::io::Result<Response<Body>> {
+    app.config.between_saves(|| {
+        if over.is_some_and(|id| app.library.get(id).is_none()) {
+            return Ok(http::empty(404));
+        }
+        if let Some(gone) = newly_gone_in_item(app, raw).filter(|gone| accept != Some(gone.token().as_str())) {
+            return Ok(gone.answer());
+        }
+        Ok(match over {
+            None => answer(201, app.library.create(raw, now)?),
+            Some(id) => app.library.update(id, raw, now)?.map_or_else(|| http::empty(404), |made| answer(200, made)),
+        })
+    })
+}
+
 /// /api/library and /api/library/<id>.
 pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> {
     let now = crate::config::now_ms();
+    let accept = req.header("x-accept-missing");
     if req.path == "/api/library" {
         return Ok(match req.method {
             Method::GET => http::json(200, &Value::Array(app.library.list().iter().map(summary_of).collect())),
             Method::POST => match body(app, &mut req).await {
-                Ok(raw) => answer(201, app.library.create(&raw, now)?),
+                Ok(raw) => save(app, None, &raw, accept.as_deref(), now)?,
                 Err(refusal) => *refusal,
             },
             _ => http::empty(405),
@@ -316,7 +333,7 @@ pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> 
     Ok(match req.method {
         Method::GET => app.library.get(&id).map_or_else(|| http::empty(404), |item| http::json(200, &item)),
         Method::PUT => match body(app, &mut req).await {
-            Ok(raw) => app.library.update(&id, &raw, now)?.map_or_else(|| http::empty(404), |made| answer(200, made)),
+            Ok(raw) => save(app, Some(&id), &raw, accept.as_deref(), now)?,
             Err(refusal) => *refusal,
         },
         Method::DELETE => {
@@ -413,7 +430,7 @@ mod tests {
         );
         assert!(store.remove(a["id"].as_str().unwrap()).unwrap());
         assert!(!store.remove(a["id"].as_str().unwrap()).unwrap());
-        assert_eq!(store.texts().len(), 2);
+        assert_eq!(store.texts(None).unwrap().len(), 2);
     }
 
     #[test]

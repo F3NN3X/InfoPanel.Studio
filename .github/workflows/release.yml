@@ -39,8 +39,8 @@ jobs:
             echo "::error::CHANGELOG.md has no section for $version"
             exit 1
           fi
-      # A release comes from a commit CI vouches for: a green ci-ok on it or on the pull request that merged it, or the
-      # last green nightly's commit (tools/ci/release-gate.mjs).
+      # A release comes from a commit CI vouches for: the merged pull request's newest pull-request ci-ok, or a complete
+      # nightly on exactly this commit; a push-to-main warm run or a nightly for named specs never counts (tools/ci/evidence.mjs).
       - name: Check CI passed for this commit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -118,7 +118,7 @@ jobs:
     if: ${{ !contains(github.ref_name, '-beta.') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 25
-    # the specs split three ways, one-editor in part 1 (tools/ci/run-commands.mjs); publish needs every part
+    # the specs split three ways, one-editor on the lightest part (tools/ci/run-commands.mjs, e2e-shards.mjs); publish needs every part
     strategy:
       fail-fast: false
       matrix:
@@ -174,9 +174,10 @@ jobs:
   # queue, never cancel one in progress. GitHub keeps one pending run per group, so a queued feed job can be replaced
   # by a newer one. That is harmless: every tag's build and release (`publish`) ran on its own, and the feed only needs
   # the newest version. A job that does run writes its own version unless the feed already holds a newer one
-  # (tools/ci/feed-newer.mjs), so the feed never moves backwards, whatever order the jobs run or get dropped in. Only
-  # tags pushed out of version order can leave a dropped job's version out of the feed, and then the newer version is
-  # the one the feed keeps; the dropped tag's GitHub release exists regardless.
+  # (tools/ci/feed-newer.mjs decides, tools/ci/feed-sync.mjs acts), so the feed never moves backwards, whatever order
+  # the jobs run or get dropped in, and it stops rather than guess when it cannot read the feed. Only tags pushed out of
+  # version order can leave a dropped job's version out of the feed, and then the newer version is the one the feed
+  # keeps; the dropped tag's GitHub release exists regardless.
   feed:
     needs: publish
     # explicit: a skipped e2e upstream (a beta) would otherwise skip this job too
@@ -200,26 +201,20 @@ jobs:
 
       # The beta channel reads latest.json from the fixed updater-beta release. Every release, beta or
       # stable, overwrites it, so beta users also get a stable release that is newer than their beta, unless the
-      # feed already points at a newer version than this tag.
+      # feed already points at a newer version than this tag. tools/ci/feed-sync.mjs writes only when it is sure: a
+      # missing release or a listing without latest.json is a first publish, a feed it cannot read or parse stops
+      # the job (the release stays published, the feed untouched), and it looks again just before it uploads and reads
+      # the feed back after. The feed it replaces is kept as the known-good artifact below; restore it with
+      # `gh release upload updater-beta <saved latest.json> --clobber`.
       - name: Update the beta update feed
-        run: |
-          # Created only when it is missing; any other lookup failure stops here.
-          if ! found=$(gh release view updater-beta --json tagName 2>&1); then
-            if ! grep -qi "release not found" <<< "$found"; then
-              echo "::error::Could not look up the updater-beta release: $found"
-              exit 1
-            fi
-            gh release create updater-beta --prerelease --target "$GITHUB_SHA" \
-              --title "Beta update feed" \
-              --notes "Holds the beta channel's update feed (latest.json) for InfoPanel Studio's updater. Not a release to install: the installers are on the version releases."
-          fi
-          # No feed file yet (new release, or no asset): nothing to compare, so the guard says write.
-          mkdir current
-          gh release download updater-beta --pattern latest.json --dir current || echo "No current feed file."
-          version=$(node -p "require('./package.json').version")
-          decision=$(node tools/ci/feed-newer.mjs --version "$version" --feed current/latest.json)
-          if [ "$decision" = "skip" ]; then
-            echo "Feed left alone: it already points at a newer version than $version. The $GITHUB_REF_NAME release is published."
-            exit 0
-          fi
-          gh release upload updater-beta release/latest.json --clobber
+        run: node tools/ci/feed-sync.mjs --version "$(node -p "require('./package.json').version")" --file release/latest.json --keep known-good/latest.json
+
+      - name: Keep the replaced feed
+        # always(): a cancelled or timed-out job may already have deleted the asset, and this copy is what restores it
+        if: ${{ always() && hashFiles('known-good/latest.json') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          # one name per attempt: a re-run of the job must not meet the artifact the first attempt made (409)
+          name: known-good-feed-${{ github.run_attempt }}
+          path: known-good/latest.json
+          retention-days: 90
