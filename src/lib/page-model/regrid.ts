@@ -4,18 +4,16 @@
  * them, a widget pinned in place among them. Parts on cells reflow with the grid (an imported profile's widget items and items on `$.cell` get their new
  * box); parts placed freely keep their pixels, so an imported profile's own items never move. Pure.
  */
-import { CANVAS_ID, ITEM_ID, type MonitorProfile, type Placement, type ProfilePage } from "../layout.ts";
-import { isGridPin, pinnedPlacement } from "../pinned.ts";
+import { ITEM_ID, type MonitorProfile, type Placement, type ProfilePage } from "../layout.ts";
 import { freeCanvasOf } from "../screens/list.ts";
 import type { StoredCanvas, StoredItem, WidgetItem } from "../infopanel/import/stored.ts";
 import { canvasGrid } from "./canvas-adapter.ts";
+import { gridMisfits, unloadedPages, zoneCells } from "./grid-fit.ts";
 import { cellRect, clampCell, GRID_LIMITS, type CellBox, type PageGrid } from "./model.ts";
 import { atBox, obj } from "./stored-items.ts";
 
 export type Regrid = { profile: MonitorProfile } | { refused: string };
 
-const outside = (c: CellBox, cols: number, rows: number) => c.col + c.cols - 1 > cols || c.row + c.rows - 1 > rows;
-const zoneCells = (p: Placement): CellBox => ({ col: p.colStart, row: p.rowStart, cols: p.colSpan, rows: p.rowSpan });
 const widgetRecord = (item: StoredItem): WidgetItem | null => (item.kind === "Image" ? ((obj(item.$)?.widget as WidgetItem | undefined) ?? null) : null);
 const kidsOf = (item: StoredItem): StoredItem[] => (Array.isArray(item.DisplayItems) ? (item.DisplayItems as StoredItem[]) : []);
 
@@ -32,15 +30,6 @@ export const refusal = (names: readonly string[], cols: number, rows: number) =>
   const shown = names.length > NAMED ? [...names.slice(0, NAMED), `${names.length - NAMED} more`] : names;
   return `${nameList(shown)} ${names.length === 1 ? "doesn't" : "don't"} fit in ${cols} × ${rows}. Make room first.`;
 };
-
-/** The canvas's widget items that would leave the grid, by name. */
-function canvasMisfits(items: readonly StoredItem[], cols: number, rows: number): string[] {
-  return items.flatMap((it) => {
-    const w = widgetRecord(it);
-    if (w?.cell && outside(w.cell, cols, rows)) return [typeof it.Name === "string" && it.Name ? it.Name : w.module];
-    return it.kind === "Group" ? canvasMisfits(kidsOf(it), cols, rows) : [];
-  });
-}
 
 /** A canvas's parts on cells at their boxes on `grid` (clamped into it); the rest the same objects. */
 function reflowItems(grid: PageGrid, items: readonly StoredItem[]): StoredItem[] {
@@ -97,14 +86,9 @@ export function regrid(profile: MonitorProfile, cols: number, rows: number, name
   const c = Math.max(GRID_LIMITS.cols.min, Math.min(GRID_LIMITS.cols.max, Math.round(cols)));
   const r = Math.max(GRID_LIMITS.rows.min, Math.min(GRID_LIMITS.rows.max, Math.round(rows)));
   if (c === profile.cols && r === profile.rows) return { profile };
-  const misfits = profile.pages.flatMap((page) => {
-    const whole = freeCanvasOf(profile, page);
-    if (whole) return whole.canvas ? canvasMisfits(whole.canvas.items, c, r) : [];
-    return page.placements.filter((p) => p.module !== ITEM_ID && outside(zoneCells(p), c, r)).map((p) => (p.module === CANVAS_ID ? p.canvas?.source.name || nameOf(p) : nameOf(p)));
-  });
-  // a widget pinned in place keeps its cells on every page too (config v21)
-  const pins = (profile.pinned?.items ?? []).filter(isGridPin).filter((it) => outside({ col: it.at.colStart, row: it.at.rowStart, cols: it.at.colSpan, rows: it.at.rowSpan }, c, r));
-  misfits.push(...pins.map((it) => it.name ?? nameOf(pinnedPlacement(it))));
+  const unloaded = unloadedPages(profile);
+  if (unloaded.length) return { refused: `${nameList(unloaded)} ${unloaded.length === 1 ? "isn't" : "aren't"} loaded yet, so the grid can't change. Try again in a moment.` };
+  const misfits = gridMisfits(profile, c, r, nameOf);
   if (misfits.length) return { refused: refusal([...new Set(misfits)], c, r) };
   const after = { ...profile, cols: c, rows: r };
   return { profile: { ...after, pages: profile.pages.map((pg) => pageOn(profile, after, pg)) } };
