@@ -40,7 +40,7 @@ export default function SteamLibrary(p: SteamLibraryProps) {
               <Metric label="Total hrs" value={num(libOf("total-playtime"))} scale={size === "sm" ? "md" : "lg"} hero={false} />
               <Metric label="2 weeks" value={num(libOf("recent-playtime"))} unit="h" scale={size === "sm" ? "md" : "lg"} hero={false} />
             </div>
-            {size !== "sm" && recentN > 0 && (
+            {size !== "sm" && (
               <div className="flex flex-col gap-2.5">
                 <div className="flex justify-between text-micro text-[color:var(--w-faint)]">
                   <span>Recently played · {libOf("recent-sessions")}</span>
