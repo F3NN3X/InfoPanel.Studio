@@ -27,7 +27,7 @@ use serde_json::{json, Value};
 use tokio::sync::watch;
 use tokio::time::{interval_at, Instant, MissedTickBehavior};
 
-use crate::alerts::{Connector, OnMessage, StreamHandle};
+use crate::alerts::{Connector, OnEvent, StreamEvent, StreamHandle};
 use crate::history_keys::{referenced_keys, streams_of, KEYS_MAX};
 use crate::history_store::{Sample, Store, FLAT_EVERY, HOUR, MINUTE_KEEP, RAW_KEEP, SPAN_MAX};
 use crate::http::{self, Req};
@@ -136,12 +136,12 @@ impl History {
                 continue;
             }
             let (me, from) = (self.me.clone(), url.clone());
-            let on_message: OnMessage = Arc::new(move |message| {
-                if let Some(history) = me.upgrade() {
+            let on_event: OnEvent = Arc::new(move |event| {
+                if let (StreamEvent::Message(message), Some(history)) = (event, me.upgrade()) {
                     history.feed(&from, &message);
                 }
             });
-            let handle = (self.options.connect)(url, on_message);
+            let handle = (self.options.connect)(url, on_event);
             inner.streams.push((url.clone(), handle));
         }
         inner.keys = keys;

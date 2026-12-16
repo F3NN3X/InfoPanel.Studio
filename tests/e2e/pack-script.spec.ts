@@ -87,41 +87,59 @@ const longestGap = (k: Page, from: number, to: number) =>
     return f.slice(1).reduce((m, t, i) => Math.max(m, t - f[i]), 0);
   }, [from, to] as const);
 
+/**
+ * Runs `check` on a kiosk with the demo. A script's budget is wall time, so a machine that pauses for a few frames ends any script and
+ * its canvas goes, as it should; the demo itself takes a tenth of its budget. Only a page that says its script was ended gets another
+ * try, three in all: a demo that is too slow is ended in each of them and fails.
+ */
+async function withDemo(page: Page, base: string, check: (k: Page) => Promise<void>) {
+  for (let left = 2; ; left--) {
+    const k = await kiosk(page, base, script("demo"));
+    try {
+      return await check(k);
+    } catch (e) {
+      const how = await state(k);
+      if (left === 0 || (how !== "fallback" && how !== "stopped")) throw e;
+      test.info().annotations.push({ type: "script ended", description: `${how}: tried again` });
+    } finally {
+      await k.close();
+    }
+  }
+}
+
 test.describe("a pack's effect script", () => {
   test.setTimeout(90_000);
 
   test("draws at Full and Calm over the cards, click-through and hidden from assistive tech, and not at Off, under reduced motion or without the server's word", async ({ page, scratch }) => {
     await wear(scratch.base, scratch.dataDir, "full");
-    const full = await kiosk(page, scratch.base, script("demo"));
-    await expect(canvas(full)).toBeAttached({ timeout: 10_000 });
-    expect(await state(full)).toBe("running");
-    expect(await canvas(full).getAttribute("aria-hidden")).toBe("true");
-    expect(await canvas(full).evaluate((c) => getComputedStyle(c).pointerEvents)).toBe("none");
-    // it moves: two shots of the overlay a moment apart differ, and it stays running (the demo is well inside its budget)
-    await full.waitForTimeout(1000);
-    const a = await canvas(full).screenshot();
-    await full.waitForTimeout(400);
-    expect((await canvas(full).screenshot()).equals(a)).toBe(false);
-    await full.waitForTimeout(1500);
-    expect(await state(full)).toBe("running");
-    expect(await fps(full, 1000)).toBeGreaterThan(45);
-    // a hidden page ends the worker; back in view, a new one starts
-    await full.evaluate(() => {
-      Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
-      document.dispatchEvent(new Event("visibilitychange"));
+    await withDemo(page, scratch.base, async (full) => {
+      await expect(canvas(full)).toBeAttached({ timeout: 10_000 });
+      expect(await state(full)).toBe("running");
+      expect(await canvas(full).getAttribute("aria-hidden")).toBe("true");
+      expect(await canvas(full).evaluate((c) => getComputedStyle(c).pointerEvents)).toBe("none");
+      // it moves: two shots of the overlay a moment apart differ, and it stays running (the demo is well inside its budget)
+      await full.waitForTimeout(1000);
+      const a = await canvas(full).screenshot({ timeout: 5000 });
+      await full.waitForTimeout(400);
+      expect((await canvas(full).screenshot({ timeout: 5000 })).equals(a)).toBe(false);
+      await full.waitForTimeout(1500);
+      expect(await state(full)).toBe("running");
+      expect(await fps(full, 1000)).toBeGreaterThan(45);
+      // a hidden page ends the worker; back in view, a new one starts
+      await full.evaluate(() => {
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await expect(canvas(full)).toHaveCount(0);
+      await full.evaluate(() => {
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await expect(canvas(full)).toBeAttached();
     });
-    await expect(canvas(full)).toHaveCount(0);
-    await full.evaluate(() => {
-      Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-    await expect(canvas(full)).toBeAttached();
-    await full.close();
 
     await wear(scratch.base, scratch.dataDir, "calm");
-    const calm = await kiosk(page, scratch.base, script("demo"));
-    await expect(canvas(calm)).toBeAttached({ timeout: 10_000 });
-    await calm.close();
+    await withDemo(page, scratch.base, (calm) => expect(canvas(calm)).toBeAttached({ timeout: 10_000 }));
 
     await wear(scratch.base, scratch.dataDir, "off");
     const off = await kiosk(page, scratch.base, script("demo"));

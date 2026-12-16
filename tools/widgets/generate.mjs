@@ -1,5 +1,5 @@
 // Writes what the widget folders (src/widgets/<kebab-id>/widget.ts) feed: the kiosk-safe folder list the registry reads
-// (src/widgets/registry.generated.ts), the studio-only loaders of each folder's controls.tsx and presets.ts
+// (src/widgets/registry.generated.ts), the studio-only loaders of each folder's presets.ts
 // (src/widgets/studio.generated.ts, never imported by the kiosk), the generated blocks of docs/module-catalog.md and the
 // Presets section of each README whose folder has a presets.ts.
 //   node tools/widgets/generate.mjs           write the generated files and blocks
@@ -163,7 +163,7 @@ export async function generate() {
     if (!existsSync(join(root, readme))) throw new Error(`${readme} is missing`);
     const has = (file) => existsSync(join(root, WIDGETS, folder, file));
     const list = has("presets.ts") ? (await load(`${WIDGETS}/${folder}/presets.ts`)).default : undefined;
-    folders.push({ folder, meta, sections: readmeSections(read(readme)), controls: has("controls.tsx"), presets: has("presets.ts"), list, readme });
+    folders.push({ folder, meta, sections: readmeSections(read(readme)), presets: has("presets.ts"), list, readme });
   }
   const out = new Map();
 
@@ -216,22 +216,17 @@ export async function generate() {
   // A folder's presets.ts fills its README's Presets section.
   for (const f of folders.filter((x) => x.list)) out.set(f.readme, withPresets(read(f.readme), presetsBlock(f.list)));
 
-  const loaders = (file, list, type) => [
-    `export const ${list}: Readonly<Record<string, () => Promise<{ default: ${type} }>>> = {`,
-    ...folders.filter((f) => f[file]).map((f) => `  ${f.meta.id}: () => import("./${f.folder}/${file === "controls" ? "controls" : "presets"}"),`),
-    "};",
-  ];
   out.set(
     `${WIDGETS}/studio.generated.ts`,
     [
       `// ${NOTE}`,
-      "// Studio only: the folders' own inspector controls (controls.tsx) and presets (presets.ts), each its own chunk. Never",
-      "// import this from anything the kiosk entry reaches.",
-      'import type { ComponentType } from "react";',
-      'import type { WidgetControlsProps, WidgetPreset } from "./define";',
+      "// Studio only: the folders' own presets (presets.ts), each its own chunk. Never import this from anything the kiosk entry",
+      "// reaches.",
+      'import type { WidgetPreset } from "./define";',
       "",
-      ...loaders("controls", "WIDGET_CONTROLS", "ComponentType<WidgetControlsProps>"),
-      ...loaders("presets", "WIDGET_PRESETS", "readonly WidgetPreset[]"),
+      "export const WIDGET_PRESETS: Readonly<Record<string, () => Promise<{ default: readonly WidgetPreset[] }>>> = {",
+      ...folders.filter((f) => f.presets).map((f) => `  ${f.meta.id}: () => import("./${f.folder}/presets"),`),
+      "};",
       "",
     ].join("\n"),
   );

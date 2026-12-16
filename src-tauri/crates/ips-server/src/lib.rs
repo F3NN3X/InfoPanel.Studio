@@ -722,7 +722,7 @@ async fn build(
             // sees the alert engine's streams only. Its own namespaces are still recorded.
             connect: if live_audio {
                 let shutdown = shutdown.clone();
-                Arc::new(move |url: &str, on_message| alerts::sse_connect(url, on_message, shutdown.clone()))
+                Arc::new(move |url: &str, on_event| alerts::sse_connect(url, on_event, shutdown.clone()))
             } else {
                 Arc::new(|_: &str, _| alerts::StreamHandle::none())
             },

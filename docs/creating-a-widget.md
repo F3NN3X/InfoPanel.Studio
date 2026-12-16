@@ -35,7 +35,6 @@ src/widgets/<kebab-id>/
   <Name>.tsx       the component: <Widget {...shell(p)}> over the flat data it receives
   README.md        the sections What it shows, Data it needs, Options, Presets (in that order)
   presets.ts       optional: the widget's presets
-  controls.tsx     optional: studio-only controls in its inspector
   widget.json      generated: don't edit (npm run widgets:gen writes it from meta.ts)
 ```
 

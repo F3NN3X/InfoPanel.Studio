@@ -31,10 +31,14 @@ const RECONNECT_MIN: Duration = Duration::from_secs(1);
 const RECONNECT_MAX: Duration = Duration::from_secs(30);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// What a stream hands to the engine: each parsed JSON message.
-pub type OnMessage = Arc<dyn Fn(Value) + Send + Sync>;
+/// What a stream hands on: each parsed JSON message, and that its connection ended or could not be made (it is tried again).
+pub enum StreamEvent {
+    Message(Value),
+    Lost,
+}
+pub type OnEvent = Arc<dyn Fn(StreamEvent) + Send + Sync>;
 /// Opens one stream for a URL (a fake in tests).
-pub type Connector = Arc<dyn Fn(&str, OnMessage) -> StreamHandle + Send + Sync>;
+pub type Connector = Arc<dyn Fn(&str, OnEvent) -> StreamHandle + Send + Sync>;
 
 /// An open stream; dropping it closes the stream.
 pub struct StreamHandle(Option<Arc<watch::Sender<bool>>>);
@@ -73,7 +77,7 @@ impl Options {
         shutdown: watch::Receiver<bool>,
         read_config: impl Fn() -> Option<Value> + Send + Sync + 'static,
     ) -> Self {
-        let connect: Connector = Arc::new(move |url, on_message| sse_connect(url, on_message, shutdown.clone()));
+        let connect: Connector = Arc::new(move |url, on_event| sse_connect(url, on_event, shutdown.clone()));
         Self {
             file,
             control,
@@ -177,12 +181,17 @@ pub(crate) fn encode_component(s: &str) -> String {
     out
 }
 
+/// The stream a key is read from: its prefix's.
+fn stream_url(base: &str, key: &str) -> String {
+    format!("{base}/events?prefix={}&interval=1000", encode_component(prefix_of(key)))
+}
+
 /// The stream URLs the rules need: one per distinct key prefix.
 pub fn stream_urls(config: &Value) -> Vec<String> {
     let base = api_base(config);
     let mut urls: Vec<String> = vec![];
     for key in keys_of(get(config, "alerts")) {
-        let url = format!("{base}/events?prefix={}&interval=1000", encode_component(prefix_of(&key)));
+        let url = stream_url(&base, &key);
         if !urls.contains(&url) {
             urls.push(url);
         }
@@ -373,14 +382,30 @@ impl Alerts {
         }
         if let Some(sensors) = get(message, "sensors").and_then(Value::as_object) {
             for (key, reading) in sensors {
+                inner.state.lost.remove(key);
                 inner.readings.insert(key.clone(), reading.clone());
             }
         }
         if let Some(removed) = get(message, "removed").and_then(Value::as_array) {
             for key in removed {
-                inner.readings.remove(&js::to_property_key(Some(key)));
+                let key = js::to_property_key(Some(key));
+                inner.state.lost.remove(&key);
+                inner.readings.remove(&key);
             }
         }
+        self.run(&mut inner);
+    }
+
+    /// The stream at `url` is down: its readings are the last ones known, not live, until it sends them again. Evaluates at
+    /// once, so a quick reconnect restarts the holds too.
+    fn stream_lost(&self, url: &str) {
+        let mut inner = lock(&self.inner);
+        if inner.closing {
+            return;
+        }
+        let base = api_base(&inner.config);
+        let lost: Vec<String> = inner.readings.keys().filter(|key| stream_url(&base, key) == url).cloned().collect();
+        inner.state.lost.extend(lost);
         self.run(&mut inner);
     }
 
@@ -392,13 +417,15 @@ impl Alerts {
             if inner.streams.iter().any(|(open, _)| *open == url) {
                 continue;
             }
-            let me = self.me.clone();
-            let on_message: OnMessage = Arc::new(move |message| {
-                if let Some(alerts) = me.upgrade() {
-                    alerts.feed(&message);
+            let (me, from) = (self.me.clone(), url.clone());
+            let on_event: OnEvent = Arc::new(move |event| {
+                let Some(alerts) = me.upgrade() else { return };
+                match event {
+                    StreamEvent::Message(message) => alerts.feed(&message),
+                    StreamEvent::Lost => alerts.stream_lost(&from),
                 }
             });
-            let handle = (self.connect)(&url, on_message);
+            let handle = (self.connect)(&url, on_event);
             inner.streams.push((url, handle));
         }
     }
@@ -562,8 +589,8 @@ fn decode_utf8(tail: &mut Vec<u8>, chunk: &[u8], out: &mut String) {
     }
 }
 
-/// One connection: until the stream ends or fails. Every parsed message goes to `on_message`; a malformed one is skipped.
-async fn read_once(url: &str, on_message: &OnMessage, backoff: &mut Backoff) -> Result<(), String> {
+/// One connection: until the stream ends or fails. Every parsed message goes to `on_event`; a malformed one is skipped.
+async fn read_once(url: &str, on_event: &OnEvent, backoff: &mut Backoff) -> Result<(), String> {
     let mut response =
         http_client()?.get(url).header("Accept", "text/event-stream").send().await.map_err(|e| e.without_url().to_string())?;
     if !response.status().is_success() {
@@ -577,7 +604,7 @@ async fn read_once(url: &str, on_message: &OnMessage, backoff: &mut Backoff) -> 
         buffer = rest;
         for payload in data {
             if let Some(message) = parse_json(&payload) {
-                on_message(message);
+                on_event(StreamEvent::Message(message));
             }
         }
     }
@@ -585,7 +612,7 @@ async fn read_once(url: &str, on_message: &OnMessage, backoff: &mut Backoff) -> 
 }
 
 /// Reads a Data API stream, reconnecting with a 1 to 30 s backoff, until `stop` is set.
-pub fn sse_connect(url: &str, on_message: OnMessage, shutdown: watch::Receiver<bool>) -> StreamHandle {
+pub fn sse_connect(url: &str, on_event: OnEvent, shutdown: watch::Receiver<bool>) -> StreamHandle {
     let (stop, closed) = watch::channel(false);
     let stop = Arc::new(stop);
     // The stream ends with the server too.
@@ -600,11 +627,12 @@ pub fn sse_connect(url: &str, on_message: OnMessage, shutdown: watch::Receiver<b
     });
     let url = url.to_string();
     supervisor::spawn("alerts data stream", closed, move || {
-        let (url, on_message) = (url.clone(), Arc::clone(&on_message));
+        let (url, on_event) = (url.clone(), Arc::clone(&on_event));
         async move {
             let mut backoff = Backoff::new();
             loop {
-                let _ = read_once(&url, &on_message, &mut backoff).await;
+                let _ = read_once(&url, &on_event, &mut backoff).await;
+                on_event(StreamEvent::Lost);
                 tokio::time::sleep(backoff.next_wait()).await;
             }
         }
@@ -734,8 +762,8 @@ mod tests {
 
     #[test]
     fn a_snapshot_that_lacks_a_key_does_not_prune_it() {
-        // Characterization (F-022): `feed` merges; only a `removed` list deletes. A reconnect's full set cannot be told from a delta
-        // without a transport signal, so a key that left during an outage stays cached. Pruning needs that signal: a product decision.
+        // `feed` merges; only a `removed` list deletes. A key that left during an outage stays cached, but it is lost (`stream_lost`)
+        // and no longer counts toward a hold.
         let dir = tempfile::tempdir().unwrap();
         let config = json!({
             "activeProfile": "auto",
@@ -766,6 +794,95 @@ mod tests {
         alerts.feed(&json!({ "sensors": {}, "removed": ["gpu.temp"] }));
         assert!(!alerts.inner.lock().unwrap().readings.contains_key("gpu.temp"));
         alerts.stop().unwrap();
+    }
+
+    #[test]
+    fn a_stream_that_drops_restarts_the_hold_and_leaves_an_open_alert() {
+        use std::sync::atomic::{AtomicI64, Ordering};
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = rules_config();
+        for rule in config["alerts"]["rules"].as_array_mut().unwrap() {
+            rule["source"]["forSeconds"] = json!(3);
+        }
+        let read = move || Some(config.clone());
+        let clock = Arc::new(AtomicI64::new(0));
+        let streams = Arc::new(Mutex::new(Vec::<(String, OnEvent)>::new()));
+        let control = Control::new(dir.path().join("control.json"), 0, read.clone());
+        let alerts = Alerts::new(Options {
+            file: dir.path().join("alerts.json"),
+            control: Arc::clone(&control),
+            read_config: Box::new(read),
+            now: Box::new({
+                let clock = Arc::clone(&clock);
+                move || clock.load(Ordering::SeqCst) as f64
+            }),
+            zone: LocalZone::System,
+            connect: Arc::new({
+                let streams = Arc::clone(&streams);
+                move |url, on_event| {
+                    streams.lock().unwrap().push((url.to_string(), on_event));
+                    StreamHandle::none()
+                }
+            }),
+            save_after: Duration::ZERO,
+        });
+        let send = |prefix: &str, event: StreamEvent| {
+            let on_event = streams.lock().unwrap().iter().find(|(url, _)| url.contains(prefix)).unwrap().1.clone();
+            on_event(event);
+        };
+        let hot = |key: &str| StreamEvent::Message(json!({ "sensors": { key: { "value": 90 } } }));
+        let open = |at: i64| -> Vec<String> {
+            clock.store(at, Ordering::SeqCst);
+            alerts.tick();
+            control.get()["alerts"].as_array().unwrap().iter().map(|a| a["ruleId"].as_str().unwrap().to_string()).collect()
+        };
+        send("gpu.", hot("gpu.temp"));
+        send("cpu.", hot("cpu.temp"));
+        assert!(open(2_000).is_empty());
+        // the GPU's stream drops at 2 s: its last reading fires nothing however long it stays down; the CPU's hold goes on
+        send("gpu.", StreamEvent::Lost);
+        assert_eq!(open(60_000), ["r2"]);
+        // back at 60 s: held from there, so it is met at 63 s
+        send("gpu.", hot("gpu.temp"));
+        assert_eq!(open(62_000), ["r2"]);
+        assert_eq!(open(63_000), ["r2", "r1"]);
+        // an alert that is open stays open while its stream is down
+        send("gpu.", StreamEvent::Lost);
+        assert_eq!(open(90_000), ["r2", "r1"]);
+        // a drop and return between two ticks restarts a hold too
+        send("gpu.", StreamEvent::Message(json!({ "sensors": { "gpu.temp": { "value": 40 } } })));
+        assert_eq!(open(100_000), ["r2"]);
+        send("gpu.", hot("gpu.temp"));
+        clock.store(102_500, Ordering::SeqCst);
+        send("gpu.", StreamEvent::Lost);
+        send("gpu.", hot("gpu.temp"));
+        assert_eq!(open(103_500), ["r2"]);
+        assert_eq!(open(105_500), ["r2", "r1"]);
+        alerts.stop().unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_connection_says_when_it_ends() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/events", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let _ = socket.read(&mut [0; 1024]).await;
+            let reply = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\ndata: {\"sensors\":{}}\n\n";
+            socket.write_all(reply.as_bytes()).await.unwrap();
+        });
+        let (seen, mut events) = tokio::sync::mpsc::unbounded_channel();
+        let (_stop, shutdown) = watch::channel(false);
+        let _stream = sse_connect(
+            &url,
+            Arc::new(move |event| {
+                let _ = seen.send(matches!(event, StreamEvent::Lost));
+            }),
+            shutdown,
+        );
+        assert_eq!(events.recv().await, Some(false), "the message");
+        assert_eq!(events.recv().await, Some(true), "then the end of the connection");
     }
 
     fn rules_config() -> Value {
