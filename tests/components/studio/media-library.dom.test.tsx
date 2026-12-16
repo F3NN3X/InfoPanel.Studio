@@ -21,12 +21,17 @@ let deletes: string[];
 let unreadable: boolean;
 /** Holds the clean up's answer back until it resolves. */
 let answer: Promise<void>;
+/** The same for the list, and whether it can be read at all. */
+let listed: Promise<void>;
+let listFails: boolean;
 beforeEach(() => {
   held = ["a", "b", "c"];
   used = new Set();
   deletes = [];
   unreadable = false;
   answer = Promise.resolve();
+  listed = Promise.resolve();
+  listFails = false;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string, init?: RequestInit) => {
@@ -47,6 +52,8 @@ beforeEach(() => {
         return new Response(null, { status: 204 });
       }
       const only = url.searchParams.get("unused") === "1";
+      await listed;
+      if (listFails) return new Response("", { status: 503 });
       if (only && unreadable) return new Response("", { status: 503 });
       return Response.json(held.filter((c) => !only || !used.has(c)).map(asset));
     })
@@ -179,5 +186,19 @@ describe("cleaning up the uploaded files", () => {
     fireEvent.click(bin);
     fireEvent.click(screen.getByTitle("Click again to delete"));
     await waitFor(() => expect(deletes).toEqual(["a"]));
+  });
+
+  it("keeps the files in view while the list is read again after a delete, and offers none when that fails", async () => {
+    await askToCleanUp();
+    let go = () => {};
+    listed = new Promise((resolve) => (go = resolve));
+    fireEvent.click(screen.getAllByTitle("Delete from the server")[0]);
+    fireEvent.click(screen.getByTitle("Click again to delete"));
+    await waitFor(() => expect(deletes).toEqual(["a"]));
+    expect(screen.getAllByTitle("Use this image")).toHaveLength(3);
+    listFails = true;
+    go();
+    await screen.findByRole("alert");
+    expect(screen.queryAllByTitle("Use this image")).toHaveLength(0);
   });
 });
