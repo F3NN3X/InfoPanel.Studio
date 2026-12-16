@@ -412,7 +412,7 @@ async fn mcp_initialize_list_call_and_errors_have_their_shapes() {
     // no page open
     let none = call(s.port, "qa_check", json!({})).await;
     assert_eq!(none["isError"], true);
-    assert_eq!(text_result(&none), "Open Widget QA (Studio → Widget QA, or ?qa) and try again.");
+    assert_eq!(text_result(&none), "Open Widget QA (Settings > Diagnostics, or ?qa) and try again.");
     // not one JSON-RPC message, or not JSON
     let r = send(s.port, "POST", "/mcp", &MCP, "[]").await;
     assert_eq!((r.status, json_of(&r)["error"]["code"].clone()), (400, json!(-32600)));

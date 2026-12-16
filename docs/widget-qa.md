@@ -8,7 +8,7 @@ The page is in debug mode only for now: turn it on in Settings > Diagnostics.
 
 ## Open it
 
-In the Studio, choose **Widget QA** in the sidebar (or **Check in Widget QA** on a widget or a Look). Widget QA always opens in your
+In Settings > Diagnostics, press **Open** on **Widget QA** (or choose **Check in Widget QA** on a widget or a Look in the Studio). Widget QA always opens in your
 browser, never in a window of the app: from the desktop app it goes to the system browser, and from a browser tab it reuses the tab it
 opened before. Or open `/?qa` on the app's server. The
 address carries the page's whole state, so a copied link opens the same view. Parameters: `w` (widget), `canvas` (`sizes`, `screen`

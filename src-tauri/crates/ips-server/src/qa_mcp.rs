@@ -43,7 +43,7 @@ const CANVASES: [&str; 4] = ["sizes", "screen", "free", "surfaces"];
 const DATA: [&str; 3] = ["fixtures", "stress", "live"];
 const KINDS: [&str; 10] = ["overflow", "bleed", "flag", "empty", "note", "unsettled", "truncated", "tiny", "wasted", "stacked"];
 const INSTRUCTIONS: &str = "Widget QA in InfoPanel Studio. qa_inbox reads what the owner sent from the page. qa_open, qa_check, \
-qa_findings and qa_shot drive the open Widget QA page (Studio → Widget QA, or ?qa): a browser tab \
+qa_findings and qa_shot drive the open Widget QA page (Settings > Diagnostics, or ?qa): a browser tab \
 when one is open (it must stay visible), else the desktop app's QA window, which opens on its own when nothing else is open. qa_shot \
 returns the frames as images: the QA window takes them, for a tab of the app too (the app opens or wakes the window and brings it to \
 the tab's view and tweaks for each picture, and the tab stays the page you drive); a tab under npm run dev takes them itself. \
