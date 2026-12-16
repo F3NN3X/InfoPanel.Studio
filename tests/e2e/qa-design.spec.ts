@@ -386,6 +386,28 @@ test("a tweak does not outlive its frame: after another widget is picked the dif
   await expect(page.locator("[data-qa2-tweak-diff]")).toHaveText("No changes yet.");
 });
 
+test("the Tweak scene picks its element again when the frame redraws under it, until the page is used", async ({ page }) => {
+  await page.goto(`${qa.base}/?qa&data=fixtures&w=CodingAgents&panel=${MY_DEFAULT}&sel=${FRAME}&design=tweak`);
+  const diff = page.locator("[data-qa2-tweak-diff]");
+  await expect(diff).toContainText("num: font-size");
+  // a redraw of the frame: the picked element is another one now, without its tweak
+  const redraw = () =>
+    page.locator(`[data-qa2-box="${FRAME}"] [data-part="num"]`).first().evaluate((el) => {
+      const next = el.cloneNode(true) as HTMLElement;
+      next.removeAttribute("data-qa2-tweak");
+      next.removeAttribute("style");
+      el.replaceWith(next);
+    });
+  await redraw();
+  await expect(page.locator(`[data-qa2-box="${FRAME}"] [data-part="num"][data-qa2-tweak]`)).toHaveCount(1);
+  await expect(diff).toContainText("num: font-size");
+  // once the page is used the scene is over
+  await page.keyboard.press("Shift");
+  await redraw();
+  await page.waitForTimeout(500);
+  await expect(page.locator(`[data-qa2-box="${FRAME}"] [data-part="num"][data-qa2-tweak]`)).toHaveCount(0);
+});
+
 test("a frame with a tweak on it is not checked, and is checked once the tweak is discarded", async ({ page }) => {
   await page.goto(`${qa.base}/?qa&data=fixtures&w=CodingAgents&panel=${MY_DEFAULT}&sel=${FRAME}&design=tweak`);
   await page.waitForFunction(() => window.__qa2);
