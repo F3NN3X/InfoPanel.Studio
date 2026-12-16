@@ -1,6 +1,6 @@
 // The page's event streams over one connection (src/lib/event-mux.ts): one EventSource to /events/mux for every /events/* stream
 // open at once, each stream getting its own events by name, reopened when the set changes or a stream ends.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GATHER_MS, openEvents, setEventMux } from "@/lib/event-mux";
 import { SensorStore } from "@/lib/sensor-store";
 
@@ -22,6 +22,16 @@ class FakeSource {
 }
 const live = () => FakeSource.all.filter((s) => !s.closed);
 const tick = () => new Promise((r) => setTimeout(r, GATHER_MS + 5));
+/** The open connection that carries `path`, once there is one: the sensor store opens its stream when it is ready, not within a set time. */
+const carrying = (path: string) =>
+  vi.waitFor(
+    () => {
+      const source = live().find((s) => s.url.includes(encodeURIComponent(path)));
+      if (!source) throw new Error(`no open connection carries ${path}`);
+      return source;
+    },
+    { timeout: 4000, interval: 5 }
+  );
 
 describe("the event mux", () => {
   const real = globalThis.EventSource;
@@ -96,16 +106,14 @@ describe("the event mux", () => {
     const setup = async () => {
       const store = new SensorStore("http://api", (url) => openEvents(url) as never, (() => {}) as never);
       store.retain(["battery."]);
-      await tick();
-      const first = live()[0];
+      const first = await carrying(BATT);
       first.onopen?.();
       first.send(0, "message", snap({ "battery.1.m1.percent": reading(70), "battery.2.kb.percent": reading(50) }));
       return { store, first };
     };
     const rebuild = async () => {
       openEvents("/events/config");
-      await tick();
-      const next = live()[0];
+      const next = await carrying("/events/config");
       next.onopen?.();
       return next;
     };
@@ -133,8 +141,7 @@ describe("the event mux", () => {
       const mine = openEvents("/events/extras");
       mine.onopen = () => opens++;
       store.retain(["battery."]);
-      await tick();
-      live()[0].onopen?.();
+      (await carrying(BATT)).onopen?.();
       await rebuild();
       expect(opens).toBe(1);
     });
