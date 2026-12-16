@@ -34,8 +34,10 @@ async function wear(base: string, dataDir: string, fx: "full" | "calm" | "off") 
   expect((await saveConfig(base, config)).ok).toBe(true);
 }
 
-/** A kiosk page whose server says the script runs and serves `source`; it records when the script's state changes and counts animation frames. */
-async function kiosk(page: Page, base: string, source: string, opts: { reduce?: boolean; runs?: boolean } = {}): Promise<Page> {
+type Timeline = { __fx: { at: number; state: string; reason?: string }[]; __frames: number[] };
+
+/** A kiosk page whose server says the script runs and serves `source`; record worker events and animation frames on one clock. */
+async function kiosk(page: Page, base: string, source: string, opts: { reduce?: boolean; runs?: boolean; delay?: number } = {}): Promise<Page> {
   const k = await page.context().newPage();
   if (opts.reduce) await k.emulateMedia({ reducedMotion: "reduce" });
   const runs = opts.runs ?? true;
@@ -46,9 +48,44 @@ async function kiosk(page: Page, base: string, source: string, opts: { reduce?: 
   await k.route(/\/api\/packs\/script-user\/fx\.js(\?|$)/, (r) =>
     runs && new URL(r.request().url()).searchParams.get("sha256") === sha ? r.fulfill({ body: source, headers: { "Content-Type": "text/javascript", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } }) : r.fulfill({ status: 404 })
   );
-  await k.addInitScript(() => {
-    const w = window as unknown as { __fx: { at: number; state: string }[]; __frames: number[] };
-    w.__fx = [];
+  await k.addInitScript((delay) => {
+    const w = window as unknown as Timeline;
+    w.__fx = [{ at: 0, state: "navigation" }];
+    const mark = (state: string, reason?: string) => w.__fx.push({ at: performance.now(), state, reason });
+    window.Worker = new Proxy(Worker, {
+      construct(target, args) {
+        const worker: Worker = Reflect.construct(target, args);
+        if (args[1]?.name !== "pack-fx") return worker;
+        mark("worker");
+        // Delay only the test fixture's start message. The production startup watchdog is already counting.
+        let first = true;
+        worker.postMessage = new Proxy(worker.postMessage, {
+          apply(post, receiver, args) {
+            const send = () => Reflect.apply(post, receiver, args);
+            if (args[0].type === "start" && delay) {
+              setTimeout(send, delay);
+              return;
+            }
+            if (args[0].type === "frame" && first) {
+              mark("frame");
+              first = false;
+            }
+            send();
+          },
+        });
+        worker.addEventListener("message", ({ data }) => {
+          if (data.type === "ready") mark("ready");
+          if (data.type === "end") mark("fault", data.reason);
+          if (data.over) mark("over");
+        });
+        const terminate = worker.terminate.bind(worker);
+        worker.terminate = () => {
+          mark("terminate");
+          terminate();
+        };
+        return worker;
+      },
+    });
     w.__frames = [];
     const count = (t: number) => {
       w.__frames.push(t);
@@ -58,16 +95,33 @@ async function kiosk(page: Page, base: string, source: string, opts: { reduce?: 
     new MutationObserver((records) => {
       for (const r of records) {
         const el = r.target as Element;
-        if (r.attributeName === "data-fx-ready") w.__fx.push({ at: performance.now(), state: "ready" });
-        else if (el.hasAttribute("data-pack-script")) w.__fx.push({ at: performance.now(), state: el.getAttribute("data-pack-script") ?? "" });
+        if (r.attributeName === "data-fx-ready") mark("host-ready");
+        else if (el.hasAttribute("data-pack-script")) mark(el.getAttribute("data-pack-script") ?? "", el.getAttribute("data-fx-reason") ?? undefined);
       }
     }).observe(document, { subtree: true, attributes: true, childList: true, attributeFilter: ["data-pack-script", "data-fx-ready"] });
-  });
+  }, opts.delay ?? 0);
   await k.setViewportSize({ width: 1280, height: 720 });
-  await k.goto(`${base}/?kiosk=1&profile=${light}`);
-  await expect(k.locator(`[data-wp-tier][data-look="${ID}"]`).first()).toBeAttached({ timeout: 15_000 });
-  await settled(k, manifest.kioskZoneSelector);
-  return k;
+  try {
+    await k.goto(`${base}/?kiosk=1&profile=${light}`);
+    await expect(k.locator(`[data-wp-tier][data-look="${ID}"]`).first()).toBeAttached({ timeout: 15_000 });
+    await settled(k, manifest.kioskZoneSelector);
+    return k;
+  } catch (error) {
+    await record(k, "startup");
+    throw error;
+  }
+}
+
+async function record(k: Page, name: string) {
+  const timeline = await k.evaluate(() => {
+    const { __fx, __frames } = window as unknown as Timeline;
+    return { events: __fx, gaps: __frames?.slice(1).map((at, i) => [at, at - __frames[i]]) };
+  }).catch(String);
+  console.log(name, JSON.stringify(typeof timeline === "string" ? timeline : timeline.events));
+  const file = test.info().outputPath(`${name}.json`);
+  fs.writeFileSync(file, JSON.stringify(timeline));
+  await test.info().attach(name, { contentType: "application/json", path: file });
+  await k.close();
 }
 
 const state = (k: Page) => k.locator("[data-pack-script]").getAttribute("data-pack-script");
@@ -84,27 +138,29 @@ const fps = (k: Page, ms: number) =>
 const longestGap = (k: Page, from: number, to: number) =>
   k.evaluate(([a, b]) => {
     const f = (window as unknown as { __frames: number[] }).__frames.filter((t) => t >= a - 50 && t <= b);
-    return f.slice(1).reduce((m, t, i) => Math.max(m, t - f[i]), 0);
+    // Include both boundaries, so even an interval with no frames fails the responsiveness check.
+    return Math.max(b - (f.at(-1) ?? a), f.slice(1).reduce((m, t, i) => Math.max(m, t - f[i]), Math.max(0, (f[0] ?? b) - a)));
   }, [from, to] as const);
 
-/**
- * Runs `check` on a kiosk with the demo. A script's budget is wall time, so a machine that pauses for a few frames ends any script and
- * its canvas goes, as it should; the demo itself takes a tenth of its budget. Only a page that says its script was ended gets another
- * try, three in all: a demo that is too slow is ended in each of them and fails.
- */
-async function withDemo(page: Page, base: string, check: (k: Page) => Promise<void>) {
-  for (let left = 2; ; left--) {
-    const k = await kiosk(page, base, script("demo"));
-    try {
-      return await check(k);
-    } catch (e) {
-      const how = await state(k);
-      if (left === 0 || (how !== "fallback" && how !== "stopped")) throw e;
-      test.info().annotations.push({ type: "script ended", description: `${how}: tried again` });
-    } finally {
-      await k.close();
-    }
+/** Keep the first attempt and its timeline even when the demo's watchdog ends it. */
+async function withDemo(page: Page, base: string, name: string, check: (k: Page) => Promise<void>) {
+  const k = await kiosk(page, base, script("demo"));
+  try {
+    await expect(canvas(k)).toHaveAttribute("data-fx-ready", "", { timeout: 10_000 });
+    await check(k);
+  } finally {
+    await record(k, name);
   }
+}
+
+const events = (k: Page) => k.evaluate(() => (window as unknown as Timeline).__fx);
+
+async function startup(k: Page) {
+  // A plan is allowed to be running before the worker loads. Terminal before ready is a separate failure.
+  await expect.poll(() => state(k), { timeout: 10_000 }).not.toBe("waiting");
+  const outcome = async () => (await events(k)).find((e) => ["ready", "terminate", "stopped", "fallback"].includes(e.state));
+  await expect.poll(outcome, { timeout: 10_000, message: "worker did not start" }).toBeDefined();
+  return (await outcome())!;
 }
 
 test.describe("a pack's effect script", () => {
@@ -112,7 +168,7 @@ test.describe("a pack's effect script", () => {
 
   test("draws at Full and Calm over the cards, click-through and hidden from assistive tech, and not at Off, under reduced motion or without the server's word", async ({ page, scratch }) => {
     await wear(scratch.base, scratch.dataDir, "full");
-    await withDemo(page, scratch.base, async (full) => {
+    await withDemo(page, scratch.base, "full", async (full) => {
       await expect(canvas(full)).toBeAttached({ timeout: 10_000 });
       expect(await state(full)).toBe("running");
       expect(await canvas(full).getAttribute("aria-hidden")).toBe("true");
@@ -139,7 +195,7 @@ test.describe("a pack's effect script", () => {
     });
 
     await wear(scratch.base, scratch.dataDir, "calm");
-    await withDemo(page, scratch.base, (calm) => expect(canvas(calm)).toBeAttached({ timeout: 10_000 }));
+    await withDemo(page, scratch.base, "calm", (calm) => expect(canvas(calm)).toBeAttached({ timeout: 10_000 }));
 
     await wear(scratch.base, scratch.dataDir, "off");
     const off = await kiosk(page, scratch.base, script("demo"));
@@ -158,42 +214,65 @@ test.describe("a pack's effect script", () => {
     expect(await refused.getByTestId("script-consent").count()).toBe(0);
   });
 
-  test("an adversarial script reaches nothing and its endless frame is ended within a second; a memory bomb too", async ({ page, scratch }) => {
-    const heard: string[] = [];
-    const listener = http.createServer((req, res) => {
-      heard.push(req.url ?? "");
-      res.end();
-    });
-    listener.on("upgrade", (req, socket) => {
-      heard.push(req.url ?? "");
-      socket.destroy();
-    });
-    await new Promise<void>((done) => listener.listen(0, "127.0.0.1", done));
-    const url = `http://127.0.0.1:${(listener.address() as AddressInfo).port}`;
+  test("a top-level fault terminates before readiness", async ({ page, scratch }) => {
+    await wear(scratch.base, scratch.dataDir, "full");
+    const k = await kiosk(page, scratch.base, 'throw new Error("startup")');
     try {
-      await wear(scratch.base, scratch.dataDir, "full");
-      for (const name of ["adversarial", "bomb"]) {
-        const k = await kiosk(page, scratch.base, script(name).replace("LISTENER", url));
-        await expect.poll(() => state(k), { timeout: 10_000 }).not.toBe("waiting");
-        await expect.poll(() => state(k), { timeout: 2000 }).toMatch(/^(fallback|stopped)$/);
-        const log = await k.evaluate(() => (window as unknown as { __fx: { at: number; state: string }[] }).__fx);
-        const ready = log.find((e) => e.state === "ready")?.at;
-        const ended = log.find((e) => e.state === "fallback" || e.state === "stopped")!.at;
-        // from the worker's first frame to the script's end (a top-level fault never gets to a first frame)
-        expect(ready, name).toBeDefined();
-        expect(ended - ready!, name).toBeLessThan(1000);
-        expect(await canvas(k).count()).toBe(0);
-        // the page's own frames never stalled while the script ran: its loop is the worker's, not the kiosk's
-        const gap = await longestGap(k, ready!, ended + 200);
-        expect(gap, name).toBeLessThan(100);
-        // the page still answers, and its own cards are all there
-        expect(await k.locator(`[data-wp-tier][data-look="${ID}"]`).count()).toBeGreaterThan(0);
-        await k.waitForTimeout(500);
-        await k.close();
-      }
-      expect(heard).toEqual([]);
+      expect((await startup(k)).state).toBe("terminate");
+      await expect.poll(() => state(k), { timeout: 2000 }).toBe("stopped");
+      expect((await events(k)).map((e) => e.state)).not.toContain("ready");
+      await expect(canvas(k)).toHaveCount(0);
     } finally {
-      listener.close();
+      await record(k, "startup-fault");
     }
   });
+
+  for (const [name, delay] of [["adversarial", 0], ["bomb", 0], ["adversarial", 3500]] as const) {
+    test(`${name} ends within a second of readiness and reaches nothing (startup delay ${delay} ms)`, async ({ page, scratch }) => {
+      const heard: string[] = [];
+      const listener = http.createServer((req, res) => {
+        heard.push(req.url ?? "");
+        res.end();
+      });
+      listener.on("upgrade", (req, socket) => {
+        heard.push(req.url ?? "");
+        socket.destroy();
+      });
+      await new Promise<void>((done) => listener.listen(0, "127.0.0.1", done));
+      const url = `http://127.0.0.1:${(listener.address() as AddressInfo).port}`;
+      try {
+        await wear(scratch.base, scratch.dataDir, "full");
+        const k = await kiosk(page, scratch.base, script(name).replace("LISTENER", url), { delay });
+        try {
+          const first = await startup(k);
+          expect(first.state, `${name} terminated before worker readiness`).toBe("ready");
+          await expect.poll(() => state(k), { timeout: 2000 }).toMatch(/^(fallback|stopped)$/);
+          const log = await events(k);
+          expect(log.map((e) => e.state)).toEqual(expect.arrayContaining(["host-ready", "frame", "terminate"]));
+          const ready = first.at;
+          const terminal = log.find((e) => e.state === "fallback" || e.state === "stopped")!;
+          const ended = terminal.at;
+          expect(terminal.reason).toBeTruthy();
+          expect(log.find((e) => e.state === "frame")!.at).toBeGreaterThanOrEqual(ready);
+          expect(first.at - log.find((e) => e.state === "worker")!.at).toBeGreaterThanOrEqual(delay);
+          expect(log.find((e) => e.state === "terminate")!.at - first.at).toBeLessThan(1000);
+          // from the worker's first frame to the script's end (a fault before that is the test above)
+          expect(ready, name).toBeDefined();
+          expect(ended - ready, name).toBeLessThan(1000);
+          expect(await canvas(k).count()).toBe(0);
+          // the page's own frames never stalled while the script ran: its loop is the worker's, not the kiosk's
+          await k.waitForTimeout(500);
+          const gap = await longestGap(k, ready, ended + 200);
+          expect(gap, name).toBeLessThan(100);
+          // the page still answers, and its own cards are all there
+          expect(await k.locator(`[data-wp-tier][data-look="${ID}"]`).count()).toBeGreaterThan(0);
+        } finally {
+          await record(k, name);
+        }
+        expect(heard).toEqual([]);
+      } finally {
+        listener.close();
+      }
+    });
+  }
 });

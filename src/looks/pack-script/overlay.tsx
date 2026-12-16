@@ -53,7 +53,7 @@ export default function PackScriptOverlay({ pack, studio, className = "", accent
   const hidden = useSyncExternalStore(watchHidden, isHidden, () => false);
   const [trust, setTrust] = useState<{ id: string; on: boolean; trust?: PackTrust }>();
   const [source, setSource] = useState<{ id: string; text?: string }>();
-  const [ended, setEnded] = useState<{ id: string; end: ScriptEnd }>();
+  const [ended, setEnded] = useState<{ id: string; end: ScriptEnd; reason: string }>();
   const [asked, setAsked] = useState(0);
   const [dismissed, setDismissed] = useState<string>();
   const id = pack.id;
@@ -85,7 +85,7 @@ export default function PackScriptOverlay({ pack, studio, className = "", accent
   const text = runs && source?.id === id ? source.text : undefined;
   const plan = planScript({ level: perf.fx, lite: liteOf(perf), reduceMotion: perf.reduceMotion, hidden, runs: runs && !!text, supported: sandboxSupported() });
   const over = ended?.id === id ? ended.end : undefined;
-  const onEnd = useCallback((end: ScriptEnd) => setEnded({ id, end }), [id]);
+  const onEnd = useCallback((end: ScriptEnd, reason: string) => setEnded({ id, end, reason }), [id]);
   const answer = async (granted: boolean) => {
     setDismissed(id);
     await giveConsent(id, granted);
@@ -96,13 +96,14 @@ export default function PackScriptOverlay({ pack, studio, className = "", accent
   return (
     <>
       {studio && asksConsent(now) && dismissed !== id && <ScriptConsent open name={pack.look.name || id} publisher={now?.publisher} onAnswer={(g) => void answer(g)} onDismiss={() => setDismissed(id)} />}
-      <div hidden data-pack-script={status} data-look={id} />
+      {/* why it ended is for the browser tests */}
+      <div hidden data-pack-script={status} data-fx-reason={over && ended?.reason} data-look={id} />
       {plan && text && !over && <ScriptCanvas key={`${id}:${plan.level}:${accent ?? ""}`} pack={pack} source={text} plan={plan} accent={accent} className={className} onEnd={onEnd} />}
     </>
   );
 }
 
-function ScriptCanvas({ pack, source, plan, accent, className, onEnd }: { pack: Pack; source: string; plan: ScriptPlan; accent?: string; className: string; onEnd: (end: ScriptEnd) => void }) {
+function ScriptCanvas({ pack, source, plan, accent, className, onEnd }: { pack: Pack; source: string; plan: ScriptPlan; accent?: string; className: string; onEnd: (end: ScriptEnd, reason: string) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   // the plan and the accent are in the key: this canvas runs one plan in one palette, handed to one worker, and a new one is a new canvas
   useEffect(() => {
