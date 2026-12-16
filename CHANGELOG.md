@@ -13,6 +13,15 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 - **A save whose answer was lost no longer reads as another editor's.** After a dropped connection, the next edit could be refused with
   "Another editor saved this config". Studio now recognises its own save and goes on, and blames another editor only when it knows.
 - **A draft that is already saved is no longer offered.** One left when Studio closed mid-save can be restored.
+- **An update cut short no longer costs you the widget package or theme.** At the next start a damaged newer copy could replace the last
+  good one. Studio now puts back only a copy it can check, and keeps the others. **Marketplace › Installed** lists those, with
+  **Put back** and **Remove**.
+- **Packages, themes and recipes that can't be read are no longer shown as none installed.** One package that can't be read doesn't hide the
+  others.
+- **Removing a folder under test can't delete the installed package.** If another window changed it first, nothing is removed and the list
+  is read again.
+- **A damaged marketplace record is no longer emptied,** which forgot the versions Themely had pulled. It is now kept, and
+  Marketplace offers **Start a new record**.
 
 ## [1.4.0-beta.7] - 2026-12-16
 

@@ -7,7 +7,7 @@ import { isLookId } from "@/looks/ids";
 import { packageScripts } from "@/looks/pack-script/package-scripts";
 import { packIssues, sharedPack } from "@/looks/pack-load";
 import { scopePackCss } from "@/looks/pack-css";
-import { innerIdOf, isPackageThemeId, packageThemes, readPackageTheme, registerPackageThemes } from "@/looks/package-themes";
+import { innerIdOf, isPackageThemeId, packageThemes, readPackageTheme, refusedPackageThemes, registerPackageThemes } from "@/looks/package-themes";
 import { userLookIds } from "@/looks/sample-cards";
 import { userPackIssues } from "@/looks/user-packs";
 import { refreshPackages, type PackageInfo } from "@/widgets/scripted/packages";
@@ -91,6 +91,14 @@ describe("a theme package", () => {
     expect(css).toContain(`[data-look="${ID}"]`);
   });
 
+  it("is the copy the store serves now, when another with the same files takes its place", async () => {
+    await registerPackageThemes();
+    serve([info({ origin: "unpacked" })]);
+    await refreshPackages();
+    await registerPackageThemes();
+    expect(packageThemes().map((t) => [t.origin, t.manifestSha256])).toEqual([["unpacked", "a".repeat(64)]]);
+  });
+
   it("is let go of once its trust is refused", async () => {
     await registerPackageThemes();
     serve([info({ trust: { state: "revoked", signer: "themely", reason: "pulled" }, manifestSha256: "b".repeat(64) })]);
@@ -112,6 +120,22 @@ describe("a theme package", () => {
     await refreshPackages();
     expect(await registerPackageThemes()).toEqual([]);
     expect(isLookId(ID)).toBe(false);
+  });
+
+  it("stays worn while the server can't read it, and says so when it was never read", async () => {
+    await registerPackageThemes();
+    const unread = { id: ID, origin: "import", problems: ["widget.css: can't be read"], unreadable: true } as PackageInfo;
+    serve([unread]);
+    await refreshPackages();
+    expect(await registerPackageThemes()).toEqual([ID]);
+    expect(isLookId(ID)).toBe(true);
+    serve([]);
+    await refreshPackages();
+    await registerPackageThemes();
+    serve([unread]);
+    await refreshPackages();
+    expect(await registerPackageThemes()).toEqual([]);
+    expect(refusedPackageThemes().map((r) => [r.id, r.problems])).toEqual([[ID, ["widget.css: can't be read"]]]);
   });
 
   it("is refused when its content breaks the pack rules", async () => {

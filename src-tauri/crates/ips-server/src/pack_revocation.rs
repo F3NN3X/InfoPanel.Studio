@@ -110,7 +110,7 @@ impl Revocations {
     pub fn with(data_dir: &Path, themely: Arc<ThemelyKeys>, fetch: Option<(url::Url, GuardedClient)>) -> Self {
         let me = Self { file: data_dir.join(FILE), themely, fetch };
         // the clock of a list never confirmed starts with the first run that fetches
-        if me.fetch.is_some() && crate::store::read_json(&me.file).is_none() {
+        if me.fetch.is_some() && crate::store_folder::missing(&me.file).unwrap_or(false) {
             let _ = me.write(None, crate::config::now_ms());
         }
         me
@@ -131,6 +131,14 @@ impl Revocations {
         let keys = self.themely.trusted();
         let list = doc.and_then(|d| parse(&d, &keys).ok().map(|l| (d, l)));
         (list, checked)
+    }
+
+    /// Whether the list held is known: none yet, or one that reads and that Themely signed. While it isn't, no pack is known not to be
+    /// withdrawn: recovery waits (packs.rs), and the file stays until a list Themely signed replaces it.
+    pub fn known(&self) -> bool {
+        let Ok(bytes) = crate::store_folder::read_file(&self.file) else { return false };
+        let file = bytes.map(|bytes| serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null));
+        file.is_none_or(|file| file.get("checked").is_some_and(Value::is_i64) && (file["doc"].is_null() || self.held().0.is_some()))
     }
 
     /// The list held, verified now; empty when there is none.
@@ -277,6 +285,21 @@ mod tests {
         let off = Revocations::with(dir.path(), keys(dir.path(), &[&themely]), None);
         assert!(!off.stale(NOW + 365 * DAY), "a fetch that is off is never stale");
         assert!(!off.fetching());
+    }
+
+    #[test]
+    fn a_file_that_is_there_and_is_no_list_is_not_written_over_with_an_empty_one() {
+        let themely = Signer::new(2);
+        for bad in ["{", "", "[]"] {
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::write(dir.path().join(FILE), bad).unwrap();
+            let url = url::Url::parse("https://themely.dev/revoked.json").unwrap();
+            let keeper = Revocations::with(dir.path(), keys(dir.path(), &[&themely]), Some((url, GuardedClient::new(true).unwrap())));
+            assert_eq!(std::fs::read_to_string(dir.path().join(FILE)).unwrap(), bad);
+            assert!(keeper.stale(crate::config::now_ms()), "nothing is confirmed: no script runs by it");
+            keeper.take(&signed(&themely, 2, "2026-12-31T00:00:00Z"), NOW).unwrap();
+            assert_eq!(keeper.list().version, 2, "a list Themely signed replaces it");
+        }
     }
 
     #[test]

@@ -24,6 +24,8 @@ import {
   install,
   marketplace,
   MarketplaceError,
+  hasWaitingCopies,
+  newRecord,
   removePackage,
   setAutoUpdate,
   type Details,
@@ -31,6 +33,8 @@ import {
   type MarketplaceView,
   type UpdateResult,
 } from "./marketplace-api";
+import { GrantList } from "./grant-list";
+import { KeptCopiesGo, removalText, RemoveSheet } from "./remove-sheet";
 import {
   agoText,
   countText,
@@ -83,6 +87,7 @@ const TONE: Record<ListingState, StatusTone> = {
   approve: "warn",
   pulled: "danger",
   local: "neutral",
+  unreadable: "warn",
   too_old: "neutral",
   gone: "neutral",
 };
@@ -98,6 +103,8 @@ interface Asking {
   listing: Listing;
   grants: string[];
   update: boolean;
+  /** Copies of it wait, which the install deletes. */
+  kept?: boolean;
 }
 
 export default function MarketplacePage({ bridge, onShowEdit }: MarketplacePageProps) {
@@ -116,6 +123,7 @@ export default function MarketplacePage({ bridge, onShowEdit }: MarketplacePageP
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
+  const [removing, setRemoving] = useState<Listing | null>(null);
   const [checking, setChecking] = useState(false);
 
   const read = useCallback(async (refresh = false) => {
@@ -191,24 +199,34 @@ export default function MarketplacePage({ bridge, onShowEdit }: MarketplacePageP
       setBusy(null);
     }
   };
-  /** Install: the permissions first, unless it asks for none; an update asks only for what it adds. */
-  const askInstall = (l: Listing) => {
+  /** Install: the permissions first, unless it asks for none; an update asks only for what it adds. Either says when kept copies go. */
+  const askInstall = async (l: Listing) => {
     const update = !!l.installed;
     const grants = update ? l.newGrants : (offeredVersion(l)?.grants ?? []);
-    if (!grants.length) return void runInstall(l, update);
-    setAsking({ listing: l, grants, update });
+    const kept = await hasWaitingCopies(l.id);
+    if (!grants.length && !kept) return void runInstall(l, update);
+    setAsking({ listing: l, grants, update, kept });
   };
   const remove = async (l: Listing) => {
+    setRemoving(null);
     setBusy(l.id);
     try {
-      await removePackage(l.id);
+      await removePackage(l);
       toast(`Removed ${l.title}`);
-      await read();
     } catch (e) {
       toast(`Not removed: ${e instanceof Error ? e.message : String(e)}`);
-    } finally {
-      setBusy(null);
     }
+    await read();
+    setBusy(null);
+  };
+  const renewRecord = async () => {
+    try {
+      await newRecord();
+      toast("Started a new record: automatic updates are off until you turn them on");
+    } catch (e) {
+      toast(`No new record: ${e instanceof Error ? e.message : String(e)}`, { error: true });
+    }
+    await read();
   };
   const runCheck = async () => {
     setChecking(true);
@@ -362,7 +380,19 @@ export default function MarketplacePage({ bridge, onShowEdit }: MarketplacePageP
               </Button>
             </div>
             <UpdatesBar view={view} checking={checking} onCheck={() => void runCheck()} onAuto={(on) => void toggleAuto(on)} onUpdateAll={() => void updateAll()} onRetry={(r) => void retryFailed([r])} />
-            {view?.error && (
+            {view?.recordDamaged && (
+              <div role="alert" className="mx-4 mt-3 space-y-2 rounded-ui-md border border-ui-warn/40 bg-ui-warn/10 px-3 py-2 text-caption text-ui-2">
+                <p>
+                  The app's record of what came from Themely is damaged, so nothing here installs or updates, and a version Themely pulled may not be turned off. You can start a new
+                  one: your packages stay, the damaged file is kept beside it, and what Themely pulls is turned off again. The new one doesn't know which packages came from here, so
+                  they won't update on their own until you update or install them here again, and automatic updates go off until you turn them on.
+                </p>
+                <Button small onClick={() => void renewRecord()}>
+                  Start a new record
+                </Button>
+              </div>
+            )}
+            {view?.error && !view.recordDamaged && (
               <p role="alert" className="mx-4 mt-3 rounded-ui-md border border-ui-warn/40 bg-ui-warn/10 px-3 py-2 text-caption text-ui-2">
                 Themely's catalog couldn't be read: {view.error}
               </p>
@@ -411,8 +441,8 @@ export default function MarketplacePage({ bridge, onShowEdit }: MarketplacePageP
                 listing={current}
                 appVersion={view?.appVersion}
                 busy={busy === current.id}
-                onInstall={() => askInstall(current)}
-                onRemove={() => void remove(current)}
+                onInstall={() => void askInstall(current)}
+                onRemove={() => setRemoving(current)}
                 onAdd={() => void addInstalled(current)}
               />
             ) : (
@@ -422,6 +452,8 @@ export default function MarketplacePage({ bridge, onShowEdit }: MarketplacePageP
         </div>
       )}
 
+      <RemoveSheet name={removing?.title} what={removalText(removing?.unreadable)} onCancel={() => setRemoving(null)} onRemove={() => removing && void remove(removing)} />
+
       <AlertDialogParts.Root open={!!asking} onOpenChange={(o) => !o && setAsking(null)}>
         {asking && (
           <AlertDialogParts.Content>
@@ -429,16 +461,10 @@ export default function MarketplacePage({ bridge, onShowEdit }: MarketplacePageP
               {asking.update ? `Update ${asking.listing.title} to ${asking.listing.offered}?` : `Install ${asking.listing.title}?`}
             </AlertDialogParts.Title>
             <AlertDialogParts.Description>
-              {asking.update ? "This version asks for more than the one you have. It can:" : "It can:"}
+              {!asking.grants.length ? "It asks for no permission you haven't given." : asking.update ? "This version asks for more than the one you have. It can:" : "It can:"}
             </AlertDialogParts.Description>
-            <ul className="space-y-1 text-body text-ui-1">
-              {asking.grants.map((g) => (
-                <li key={g} className={cn("flex items-start gap-2", isWideGrant(g) && "text-ui-warn")}>
-                  {isWideGrant(g) ? <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" /> : <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-ui-3" />}
-                  {grantText(g)}
-                </li>
-              ))}
-            </ul>
+            <GrantList grants={asking.grants} />
+            {asking.kept && <KeptCopiesGo />}
             <div className="flex justify-end gap-2">
               <Button small variant="ghost" onClick={() => setAsking(null)}>
                 Cancel
@@ -668,6 +694,7 @@ function ListingDetail(props: { listing: Listing; appVersion?: string; busy: boo
         </p>
       )}
       {s === "local" && <p className="text-caption text-ui-3">A local folder with this id is loaded under Developer, and takes this package's place while you test it.</p>}
+      {s === "unreadable" && <p className="text-caption text-ui-3">The copy you have can't be read right now. Try again in a moment, or remove it under Installed and install it again.</p>}
       {s === "too_old" && <p className="text-caption text-ui-3">Every version needs a newer InfoPanel Studio than {props.appVersion ?? "this one"}.</p>}
       {l.kind === "theme" && l.installed && <p className="text-caption text-ui-3">Installed themes are on the Theme page, under Yours: apply one there to a screen, a page or a widget.</p>}
 
@@ -684,7 +711,7 @@ function ListingDetail(props: { listing: Listing; appVersion?: string; busy: boo
         )}
         {l.installed && s !== "local" && (
           <Button variant="danger" icon={<Trash2 />} disabled={busy} onClick={props.onRemove}>
-            Remove
+            Remove…
           </Button>
         )}
         {info?.url && (

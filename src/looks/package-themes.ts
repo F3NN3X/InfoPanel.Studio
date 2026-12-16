@@ -40,6 +40,7 @@ export interface PackageTheme {
   title: string;
   version?: string;
   origin: PackageInfo["origin"];
+  manifestSha256?: string;
   trust: NonNullable<PackageInfo["trust"]>;
   /** The validator's warnings on this read (an error keeps it out). */
   warnings: PackIssue[];
@@ -116,8 +117,11 @@ export interface RefusedTheme {
 const refused = new Map<string, RefusedTheme>();
 const titleOf = (info: PackageInfo) => String((info.manifest as { title?: unknown })?.title ?? info.title ?? info.id);
 
+/** Whether the server lists this package as one it can't read right now: not gone and not refused, so what is worn of it stays. */
+const unreadable = (info: PackageInfo): boolean => "unreadable" in info && info.unreadable === true;
+
 /** The theme packages registered now, by id, with the signed manifest each was read at. */
-const registered = new Map<string, { sha?: string; theme: PackageTheme }>();
+const registered = new Map<string, PackageTheme>();
 let stopWatch: (() => void) | undefined;
 let listening = false;
 
@@ -148,21 +152,26 @@ async function registerOne(info: PackageInfo): Promise<PackageTheme | undefined>
     title: titleOf(info),
     version: info.version,
     origin: info.origin,
+    manifestSha256: info.manifestSha256,
     trust: info.trust!,
     warnings: issues.filter((i) => i.severity === "warn"),
   };
 }
 
 /**
- * Registers the theme packages `only` names (every one in the store without it), each read again when its signed manifest changed
+ * Registers the theme packages `only` names (every one in the store without it), each read again when its signed manifest or its origin changed
  * since: its id becomes a Look id, worn like a built-in theme. A package that is refused now is let go of. Returns the ids registered.
  */
 export async function registerPackageThemes(only?: readonly string[]): Promise<string[]> {
   const list = await packages().catch((): PackageInfo[] => []);
-  const wanted = list.filter((p) => p.kind === "theme" && isPackageThemeId(p.id) && (!only || only.includes(p.id)));
+  const wanted = list.filter((p) => (p.kind === "theme" || unreadable(p)) && isPackageThemeId(p.id) && (!only || only.includes(p.id)));
   const loaded: string[] = [];
   for (const info of wanted) {
     const known = registered.get(info.id);
+    if (known && unreadable(info)) {
+      loaded.push(info.id);
+      continue;
+    }
     const blocked = !!info.problems?.length || !info.trust || info.trust.state === "modified" || info.trust.state === "revoked";
     if (blocked) {
       if (known) forget(info.id);
@@ -170,14 +179,14 @@ export async function registerPackageThemes(only?: readonly string[]): Promise<s
       refused.set(info.id, { id: info.id, title: titleOf(info), problems: why, issues: [] });
       continue;
     }
-    if (known && known.sha === info.manifestSha256) {
+    if (known && known.manifestSha256 === info.manifestSha256 && known.origin === info.origin) {
       loaded.push(info.id);
       continue;
     }
     if (known) forget(info.id);
     const theme = await registerOne(info).catch((e: unknown) => void refused.set(info.id, { id: info.id, title: titleOf(info), problems: [`it could not be loaded: ${String(e).slice(0, 200)}`], issues: [] }));
     if (!theme) continue;
-    registered.set(info.id, { sha: info.manifestSha256, theme });
+    registered.set(info.id, theme);
     loaded.push(info.id);
   }
   // a registered package the store no longer has (removed, a folder no longer tested) goes, unless the caller asked for others only
@@ -194,7 +203,7 @@ function follow(): void {
     listening = true;
     subscribePackages(() => void registerPackageThemes([...registered.keys()]));
   }
-  const testing = [...registered.values()].some((r) => r.theme.origin === "unpacked");
+  const testing = [...registered.values()].some((t) => t.origin === "unpacked");
   if (testing && !stopWatch) stopWatch = watchUnpacked();
   if (!testing && stopWatch) {
     stopWatch();
@@ -206,7 +215,7 @@ function follow(): void {
 export const refusedPackageThemes = (): RefusedTheme[] => [...refused.values()];
 
 /** The theme packages registered now, for the Theme page. */
-export const packageThemes = (): PackageTheme[] => [...registered.values()].map((r) => r.theme);
+export const packageThemes = (): PackageTheme[] => [...registered.values()];
 
 /** Reads the store again, then the themes (after an install or removal). */
 export async function reloadPackageThemes(): Promise<string[]> {

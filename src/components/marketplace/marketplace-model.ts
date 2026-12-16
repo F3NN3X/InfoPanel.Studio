@@ -68,11 +68,13 @@ export type ListingState =
   | "approve" // a newer version asks for more: the user approves it
   | "pulled" // Themely pulled the installed version: it is off
   | "local" // a local folder with this id shadows it (a developer's copy)
+  | "unreadable" // the installed copy can't be read right now
   | "too_old" // no version runs on this app
   | "gone"; // every version is pulled, and nothing of it is installed
 
 export function listingState(l: Listing): ListingState {
   if (l.origin === "unpacked") return "local";
+  if (l.unreadable) return "unreadable";
   if (l.installed && (l.state === "revoked" || l.pulled.some((p) => p.version === l.installed))) return "pulled";
   if (l.installed && l.update) return l.newGrants.length ? "approve" : "update";
   if (l.installed) return "installed";
@@ -87,6 +89,7 @@ export const STATE_LABEL: Record<ListingState, string> = {
   approve: "Update asks for more",
   pulled: "Pulled by Themely",
   local: "Local copy",
+  unreadable: "Can't be read",
   too_old: "Needs a newer app",
   gone: "Withdrawn",
 };
@@ -113,7 +116,7 @@ export type ShowFilter = "all" | "installed" | "updates";
 export type KindFilter = "all" | "widget" | "theme";
 
 const HAS_UPDATE: ReadonlySet<ListingState> = new Set(["update", "approve"]);
-const IS_INSTALLED: ReadonlySet<ListingState> = new Set(["installed", "update", "approve", "pulled", "local"]);
+const IS_INSTALLED: ReadonlySet<ListingState> = new Set(["installed", "update", "approve", "pulled", "local", "unreadable"]);
 
 /** How the list is ordered. `recommended`: what needs you first (updates, pulled), then the most downloaded, then by name. */
 export type SortBy = "recommended" | "downloads" | "rating" | "newest" | "name";
@@ -214,8 +217,13 @@ const TRUST: Record<string, { label: string; tone: StatusTone }> = {
   revoked: { label: "Revoked", tone: "danger" },
 };
 
+/** A package as the list gives it, which may be one the server can't read right now: not gone, and not refused. */
+export type ListedPackage = PackageInfo & { unreadable?: boolean };
+const UNREADABLE = { label: "Can't be read right now", tone: "warn" } as const;
+
 /** The trust line of a local package: an unsigned folder runs here (it is yours); a signed one that was edited does not. */
-export function localTrust(p: PackageInfo): { label: string; tone: StatusTone; note?: string } {
+export function localTrust(p: ListedPackage): { label: string; tone: StatusTone; note?: string } {
+  if (p.unreadable) return UNREADABLE;
   if (p.problems?.length) return { label: "Refused", tone: "danger" };
   const t = TRUST[p.trust?.state ?? "unverified"] ?? TRUST.unverified;
   if (p.trust?.state === "modified")
@@ -224,7 +232,8 @@ export function localTrust(p: PackageInfo): { label: string; tone: StatusTone; n
 }
 
 /** Where an installed package comes from and how far it is trusted, as one label (the Installed section's badge). */
-export function originOf(p: PackageInfo): { label: string; tone: StatusTone } {
+export function originOf(p: ListedPackage): { label: string; tone: StatusTone } {
+  if (p.unreadable) return UNREADABLE;
   if (p.problems?.length) return { label: "Refused", tone: "danger" };
   if (p.origin === "unpacked") return { label: "Local folder", tone: "neutral" };
   switch (p.trust?.state) {

@@ -83,11 +83,13 @@ export function DeveloperPanel({ onAdd, toast }: DeveloperPanelProps) {
   };
   const forget = async (p: PackageInfo) => {
     try {
-      await removePackage(p.id);
+      await removePackage(p);
       toast(`Stopped testing ${p.title ?? p.id}; the folder is untouched`);
     } catch (e) {
       toast(`Not removed: ${e instanceof Error ? e.message : String(e)}`);
     }
+    // the list now: a copy with the same files in another place says nothing to `subscribePackages`
+    setList(await packages());
   };
 
   return (

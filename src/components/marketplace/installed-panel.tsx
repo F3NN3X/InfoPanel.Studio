@@ -2,16 +2,18 @@
 // and how far it is trusted, what it may do, and Remove. Install from file… asks the server to check the ZIP first and shows the
 // install sheet: what it is, who signed it and what it may do (with what an update adds), then installs it only on Install.
 import { useEffect, useRef, useState } from "react";
-import { FileUp, Plus, ShieldAlert, Trash2 } from "lucide-react";
+import { FileUp, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useQaServed } from "@/components/studio/qa-served";
 import { AlertDialogParts } from "@/components/ui/dialog";
 import { StatusChip } from "@/components/ui/status-chip";
 import { openQa } from "@/lib/desktop";
-import { cn } from "@/lib/utils";
 import { packages, refreshPackages, subscribePackages, widgetManifest, type PackageInfo } from "@/widgets/scripted/packages";
+import { GrantList } from "./grant-list";
 import { checkFile, installFile, MarketplaceError, removePackage, type FileCheck } from "./marketplace-api";
-import { grantText, isWideGrant, originOf } from "./marketplace-model";
+import { grantText, originOf, type ListedPackage } from "./marketplace-model";
+import { KeptCopiesGo, removalText, RemoveSheet } from "./remove-sheet";
+import { WaitingPackages } from "./waiting-packages";
 
 interface InstalledPanelProps {
   onAdd: (id: string, title: string, size: [number, number]) => void;
@@ -26,10 +28,12 @@ interface Sheet {
 }
 
 export function InstalledPanel({ onAdd, toast }: InstalledPanelProps) {
-  const [list, setList] = useState<PackageInfo[]>([]);
+  const [list, setList] = useState<ListedPackage[]>([]);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [problems, setProblems] = useState<{ name: string; lines: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [waiting, setWaiting] = useState<string[]>([]);
+  const [removing, setRemoving] = useState<PackageInfo | null>(null);
   const qaServed = useQaServed();
   const input = useRef<HTMLInputElement>(null);
 
@@ -72,12 +76,15 @@ export function InstalledPanel({ onAdd, toast }: InstalledPanelProps) {
     }
   };
   const remove = async (p: PackageInfo) => {
+    setRemoving(null);
     try {
-      await removePackage(p.id);
+      await removePackage(p);
       toast(p.origin === "unpacked" ? `Stopped testing ${p.title ?? p.id}; the folder is untouched` : `Removed ${p.title ?? p.id}`);
     } catch (e) {
       toast(`Not removed: ${e instanceof Error ? e.message : String(e)}`);
     }
+    // the list now: a copy with the same files in another place says nothing to `subscribePackages`
+    setList(await packages());
   };
 
   const c = sheet?.check;
@@ -109,10 +116,13 @@ export function InstalledPanel({ onAdd, toast }: InstalledPanelProps) {
           </ul>
         </div>
       )}
+      <WaitingPackages list={list} onWaiting={setWaiting} toast={toast} onChanged={async () => setList(await packages())} />
       <ul className="space-y-2">
         {list.map((p) => {
           const o = originOf(p);
           const m = widgetManifest(p);
+          // a folder under test is only forgotten
+          const asks = p.unreadable && p.origin !== "unpacked";
           const runs = !p.problems?.length && p.trust?.state !== "modified" && p.trust?.state !== "revoked";
           return (
             <li key={p.id} className="space-y-1.5 rounded-ui-lg border border-ui-subtle bg-ui-panel px-4 py-3" data-testid="installed-package">
@@ -132,9 +142,11 @@ export function InstalledPanel({ onAdd, toast }: InstalledPanelProps) {
                     Check in Widget QA
                   </Button>
                 )}
-                <Button small variant="ghost" icon={<Trash2 />} onClick={() => void remove(p)}>
-                  {p.origin === "unpacked" ? "Stop testing" : "Remove"}
-                </Button>
+                {(p.origin === "unpacked" || !waiting.includes(p.id)) && (
+                  <Button small variant="ghost" icon={<Trash2 />} onClick={() => (asks ? setRemoving(p) : void remove(p))}>
+                    {p.origin === "unpacked" ? "Stop testing" : asks ? "Remove…" : "Remove"}
+                  </Button>
+                )}
               </div>
               <p className="font-ui-mono text-caption text-ui-3">{p.id}</p>
               {p.trust?.reason && !runs && <p className="text-caption text-ui-danger">{p.trust.reason}</p>}
@@ -148,6 +160,8 @@ export function InstalledPanel({ onAdd, toast }: InstalledPanelProps) {
           );
         })}
       </ul>
+
+      <RemoveSheet name={removing?.id} what={removalText(true)} onCancel={() => setRemoving(null)} onRemove={() => removing && void remove(removing)} />
 
       <AlertDialogParts.Root open={!!sheet} onOpenChange={(open) => !open && setSheet(null)}>
         {sheet && c && (
@@ -166,16 +180,8 @@ export function InstalledPanel({ onAdd, toast }: InstalledPanelProps) {
             )}
             {c.installed?.origin === "unpacked" && <p className="text-caption text-ui-warn">A folder with this id is under test: stop testing it first, or this install is refused.</p>}
             <p className="text-caption font-medium text-ui-3">{c.installed ? (added.length ? "New in this version, it can:" : "It asks for nothing new.") : (c.grants?.length ? "It can:" : "It asks for nothing beyond drawing on the screen.")}</p>
-            {added.length > 0 && (
-              <ul className="space-y-1 text-body text-ui-1">
-                {added.map((g) => (
-                  <li key={g} className={cn("flex items-start gap-2", isWideGrant(g) && "text-ui-warn")}>
-                    {isWideGrant(g) ? <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" /> : <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-ui-3" />}
-                    {grantText(g)}
-                  </li>
-                ))}
-              </ul>
-            )}
+            <GrantList grants={added} />
+            {waiting.includes(c.id) && <KeptCopiesGo />}
             <div className="flex justify-end gap-2">
               <Button small variant="ghost" onClick={() => setSheet(null)}>
                 Cancel

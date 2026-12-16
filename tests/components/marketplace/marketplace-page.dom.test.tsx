@@ -24,7 +24,7 @@ const LISTING = {
 };
 
 /** A stand-in for the app's server: the marketplace routes as marketplace.rs answers them. */
-function server(install: (body: string) => Response, packages: unknown[] = [LISTING], opts: { updates?: unknown; lastCheck?: unknown; lastGoodCheck?: unknown } = {}) {
+function server(install: (body: string) => Response, packages: unknown[] = [LISTING], opts: { updates?: unknown; lastCheck?: unknown; lastGoodCheck?: unknown; remove?: () => Response; waiting?: string } = {}) {
   const calls: { url: string; method: string; body?: string }[] = [];
   const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { "Content-Type": "application/json" } });
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -38,7 +38,8 @@ function server(install: (body: string) => Response, packages: unknown[] = [LIST
     if (url === "/api/marketplace/install") return install(String(init?.body));
     if (url === "/api/marketplace/updates") return json(opts.updates ?? { at: "2026-11-30T12:00:00Z", results: [], summary: { checked: 0, current: 0, available: 0, needsApproval: 0, updated: 0, failed: 0, skipped: 0, complete: true } });
     if (url.startsWith("/api/marketplace")) return json({ configured: true, appVersion: "1.4.0", current: true, sequence: 2, autoUpdate: true, lastCheck: opts.lastCheck ?? null, lastGoodCheck: opts.lastGoodCheck ?? null, signedIn: false, packages });
-    if (url === "/api/packages") return json([]);
+    if (url === "/api/packages") return Response.json([], { headers: opts.waiting ? { "X-Recovery-Pending": opts.waiting } : {} });
+    if (method === "DELETE" && opts.remove) return opts.remove();
     return json({}, 404);
   });
   vi.stubGlobal("fetch", fetch);
@@ -179,6 +180,16 @@ describe("the Marketplace page", () => {
     expect(calls.find((c) => c.url === "/api/marketplace/install")?.body).toBe(JSON.stringify({ id: LISTING.id, version: "1.0.0" }));
   });
 
+  it("asks before an install that deletes kept copies, even of one that wants no permission", async () => {
+    const calls = server(() => Response.json({ id: LISTING.id, version: "1.0.0" }), [{ ...LISTING, versions: LISTING.versions.map((v) => ({ ...v, grants: [] })) }], { waiting: LISTING.id });
+    page();
+    fireEvent.click(await screen.findByRole("button", { name: "Install 1.0.0" }));
+    const sheet = (await screen.findByRole("alertdialog")).textContent;
+    expect(sheet).toContain("Installing deletes the copies kept of it");
+    expect(sheet).not.toContain("It can:");
+    expect(calls.some((c) => c.url === "/api/marketplace/install")).toBe(false);
+  });
+
   it("switches between list and grid, and highlights the popular", async () => {
     server(() => new Response("{}"));
     page();
@@ -210,6 +221,57 @@ describe("the Marketplace page", () => {
     expect(await screen.findByTestId("device-code")).toBeTruthy();
     expect(screen.getByTestId("device-code").textContent).toBe("BCDF-2345");
     expect(screen.getByRole("link", { name: /Open themely\.dev/ }).getAttribute("href")).toBe("https://themely.dev/device");
+  });
+
+  it("offers a new record when the one there is damaged, and reads the page again", async () => {
+    let damaged = true;
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push(`${init?.method ?? "GET"} ${url}`);
+        if (url === "/api/marketplace/record") {
+          damaged = false;
+          return new Response(null, { status: 204 });
+        }
+        if (url === "/api/marketplace") return Response.json({ configured: true, packages: damaged ? [] : [LISTING], recordDamaged: damaged, ...(damaged ? { error: "the record is damaged" } : {}) });
+        return url === "/api/packages" ? Response.json([]) : Response.json({ error: "not here" }, { status: 404 });
+      }),
+    );
+    page();
+    const said = (await screen.findByRole("alert")).textContent;
+    expect(said).toContain("record of what came from Themely is damaged");
+    expect(said).toContain("a version Themely pulled may not be turned off");
+    expect(said).toContain("automatic updates go off");
+    expect(screen.queryByText(/catalog couldn't be read/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Start a new record" }));
+    expect(await screen.findByRole("heading", { name: "GPU temperatures" })).toBeTruthy();
+    expect(calls).toContain("POST /api/marketplace/record");
+    expect(screen.queryByRole("button", { name: "Start a new record" })).toBeNull();
+  });
+
+  it("removes the copy the listing shows, and reads the catalog again whether or not it could", async () => {
+    const sha = "b".repeat(64);
+    let status = 409;
+    const remove = () => new Response(status === 409 ? JSON.stringify({ error: "it changed since it was listed", code: "package_changed" }) : null, { status });
+    const calls = server(() => new Response("{}"), [{ ...UPDATABLE, update: false, offered: "1.0.0", manifestSha256: sha }], { remove });
+    page();
+    const reads = () => calls.filter((c) => c.url === "/api/marketplace").length;
+    for (const said of ["Not removed: it changed since it was listed", "Removed GPU temperatures"]) {
+      const open = await screen.findByRole("button", { name: "Remove…" });
+      await waitFor(() => expect((open as HTMLButtonElement).disabled).toBe(false));
+      fireEvent.click(open);
+      expect((await screen.findByRole("alertdialog")).textContent).toContain("any copies kept of it");
+      const button = screen.getByRole("button", { name: "Remove" });
+      await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+      const before = reads();
+      fireEvent.click(button);
+      await waitFor(() => expect(toastText()).toContain(said));
+      await waitFor(() => expect(reads()).toBe(before + 1));
+      status = 204;
+    }
+    const deletes = calls.filter((c) => c.method === "DELETE").map((c) => c.url);
+    expect(deletes).toEqual(Array(2).fill(`/api/packages/plugin.alice.gpu?origin=import&manifestSha256=${sha}`));
   });
 
   it("opens the Developer section to test a local folder", async () => {

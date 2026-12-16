@@ -3,6 +3,7 @@
 // (`/api/packages/unpacked`). The server checks and decides everything; this module only asks and types the answers.
 import { refreshPackages, type PackageInfo } from "@/widgets/scripted/packages";
 import { isKnownKind } from "./marketplace-model";
+import { removeWidget } from "@/widgets/recipe/store";
 import { reloadRecipes } from "@/widgets/recipe/use-recipes";
 
 /** Every write to the package store and the marketplace carries this header (packages.rs `write_refusal`). */
@@ -33,6 +34,10 @@ export interface Listing {
   origin: "import" | "unpacked" | null;
   /** The installed copy's trust (`revoked` once Themely pulled it). */
   state: string | null;
+  /** That copy's signed manifest, when it passes its checks: with `origin`, the copy a removal means. */
+  manifestSha256?: string | null;
+  /** The installed copy can't be read right now: it is neither gone nor refused. */
+  unreadable?: boolean;
   fromMarketplace: boolean;
   /** `verified`: installed from Themely and still those bytes. `held`: the same, with a test folder loaded in its place. `unverified`: a record the app can't tie to these bytes, so no automatic update. */
   ownership?: "verified" | "held" | "unverified" | "unreadable" | "none";
@@ -102,6 +107,8 @@ export interface MarketplaceView {
   signedIn?: boolean;
   /** Why there is no catalog now (the network, a signature that doesn't verify). */
   error?: string;
+  /** The record of what came from Themely is damaged, so nothing installs or updates until the user starts a new one (`newRecord`). */
+  recordDamaged?: boolean;
   packages: Listing[];
 }
 
@@ -195,21 +202,100 @@ export async function checkUpdates(apply?: boolean): Promise<UpdateCheck> {
 
 export const setAutoUpdate = (autoUpdate: boolean) => post<{ autoUpdate: boolean }>("/api/marketplace/settings", { autoUpdate });
 
+/**
+ * Starts a new record of what came from Themely in the place of a damaged one, which is kept. The server takes the pulled versions from
+ * Themely's current catalog and from what the damaged one still names, and turns automatic updates off.
+ */
+export async function newRecord(): Promise<void> {
+  const res = await fetch("/api/marketplace/record", { method: "POST", headers: WRITE }).catch(() => null);
+  if (!res) throw new MarketplaceError("The app's server can't be reached", "network", 0);
+  if (!res.ok) throw await failure(res);
+}
+
 export const account = () => call<Account>("/api/marketplace/account");
 export const startSignIn = () => post<Account>("/api/marketplace/account/signin");
 export const pollSignIn = () => post<Account>("/api/marketplace/account/poll");
 export const signOut = () => call<Account>("/api/marketplace/account", { method: "DELETE", headers: WRITE });
 
-/** Removes an installed package, or forgets a local folder (the folder itself stays). */
-export async function removePackage(id: string): Promise<void> {
+/** The copy of a package a list showed: the server removes that one or none (packages.rs `means`). `pending`: one with only copies that wait. */
+export interface ShownPackage {
+  id: string;
+  origin: PackageInfo["origin"] | "pending" | null;
+  manifestSha256?: string | null;
+}
+
+/**
+ * Removes an installed package, or forgets a local folder (the folder itself stays). Refused with `package_changed` when another copy is
+ * under that id by now (another window's change): the list is read again either way.
+ */
+export async function removePackage({ id, origin, manifestSha256 }: ShownPackage): Promise<void> {
+  const shown = new URLSearchParams({ origin: origin ?? "", manifestSha256: manifestSha256 ?? "none" });
   let res: Response;
   try {
-    res = await fetch(`/api/packages/${encodeURIComponent(id)}`, { method: "DELETE", headers: WRITE });
+    res = await fetch(`/api/packages/${encodeURIComponent(id)}?${shown}`, { method: "DELETE", headers: WRITE });
   } catch {
     throw new MarketplaceError("The app's server can't be reached", "network", 0);
   }
-  if (!res.ok && res.status !== 404) throw await failure(res);
+  const refused = res.ok || res.status === 404 ? null : await failure(res);
   await storeChanged();
+  if (refused) throw refused;
+}
+
+/** A copy of a package that a change cut short left, kept until the user puts it back or removes it (`GET /api/packages/<id>/copies`). */
+export interface WaitingCopy {
+  /** Null for a copy that doesn't pass its checks. */
+  manifestSha256: string | null;
+  /** Every file of the copy: two can share a manifest and differ in who signed it. */
+  copySha256: string | null;
+  name: string | null;
+  version: string | null;
+  grants?: string[];
+  trust: PackageInfo["trust"] | null;
+  problems: string[];
+  /** It can't be read right now, so nothing is known of it: it may be whole. */
+  unreadable?: boolean;
+  installedAt: string | null;
+}
+
+export interface WaitingPackage {
+  id: string;
+  /** Undefined when they couldn't be read now. */
+  copies?: WaitingCopy[];
+}
+
+/** The ids with copies that wait for the user (`X-Recovery-Pending` on a store's list); undefined when the list couldn't be read. */
+async function pendingOf(list: "/api/packages" | "/api/widgets"): Promise<string[] | undefined> {
+  const res = await fetch(list, { cache: "no-store" }).catch(() => null);
+  if (!res?.ok) return undefined;
+  return (res.headers.get("X-Recovery-Pending") ?? "").split(",").flatMap((id) => id.trim() || []);
+}
+
+/** The stored widgets (`/api/widgets`) with copies that wait: only their ids, and nothing but removing them or a new import settles them. */
+export const waitingWidgets = () => pendingOf("/api/widgets");
+
+/** Removes every copy kept of a stored widget. */
+export async function removeWaitingWidget(id: string): Promise<void> {
+  if (!(await removeWidget(id))) throw new Error("the app's server didn't take it");
+  reloadRecipes();
+}
+
+/** Whether copies of a package wait, which an install of it deletes. */
+export const hasWaitingCopies = async (id: string) => !!(await pendingOf("/api/packages"))?.includes(id);
+
+/** The packages with copies that wait for the user; undefined when they couldn't be read. */
+export async function waitingPackages(): Promise<WaitingPackage[] | undefined> {
+  const ids = await pendingOf("/api/packages");
+  return ids && Promise.all(ids.map(async (id) => ({ id, copies: await call<WaitingCopy[]>(`/api/packages/${encodeURIComponent(id)}/copies`).catch(() => undefined) })));
+}
+
+/** Puts a copy that waits back in its place, under an install's rules. The list is read again either way. */
+export async function putBack(id: string, copy: WaitingCopy): Promise<void> {
+  const which = new URLSearchParams({ manifestSha256: copy.manifestSha256 ?? "", copySha256: copy.copySha256 ?? "" });
+  try {
+    await post(`/api/packages/${encodeURIComponent(id)}/restore?${which}`);
+  } finally {
+    await storeChanged();
+  }
 }
 
 /** Loads a package folder on this computer in place: checked now, and again on every read, so edits show without a reinstall. */

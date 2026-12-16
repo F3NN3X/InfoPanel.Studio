@@ -79,6 +79,7 @@ pub mod sse;
 pub mod static_files;
 pub mod steam;
 pub mod store;
+mod store_folder;
 pub mod streamdeck;
 pub mod streaming;
 pub mod studio_prefs;
@@ -594,6 +595,10 @@ async fn build(
     let widgets = Arc::new(Widgets::new(cfg.data_dir.join("widgets"), widget_keys::KeyStore::new(&cfg.data_dir), cfg.allow_remote_upload));
     let packages = Packages::new(&cfg.data_dir, widget_keys::KeyStore::new(&cfg.data_dir), cfg.allow_remote_upload);
     let marketplace = Marketplace::new(&cfg.data_dir, themely_keys);
+    // what a package is checked against is whole from here: a set-aside copy is put back only when Themely is known not to have pulled it
+    if marketplace.record_known() {
+        packages.recover(&packages.ring_with(&marketplace));
+    }
     let connections = crate::connections::Connections::new(&cfg.data_dir);
     let connectors = crate::connector::Connectors::new(&cfg.data_dir);
     // Weather by place: the places the stored recipe placements reference, read again after every save. A server that does not

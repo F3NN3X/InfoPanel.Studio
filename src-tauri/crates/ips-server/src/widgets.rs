@@ -25,7 +25,10 @@
 //
 // GET /api/widgets                 list: id, kind, name, version, size, origin and trust (`owner`, `themely`, `user:<name>`,
 //                                  `unsigned` for a recipe without a signature, `refused:<reason>`) of each package
-//                                  (`X-User-Widgets: off` when off, `X-User-Code-Widgets: off` when code widgets are)
+//                                  (`X-User-Widgets: off` when off, `X-User-Code-Widgets: off` when code widgets are). An id whose
+//                                  copies wait is named in `X-Recovery-Pending`. A package that can't be read now is there by its id,
+//                                  with `unreadable: true` and a `refused:` trust (no page loads it); a folder that can't be read is
+//                                  503 `store_unreadable`, never a shorter list (store_folder.rs)
 // POST /api/widgets                import: `{ "files": [{ "path", "data" (base64) }], "origin"?: "studio" | "import" }`, replaces
 //                                  the package of that id
 //
@@ -40,7 +43,7 @@
 //                                  under that URL is always the file that verified
 // GET /api/widgets/code            the switches: `{ "on", "env": false when USER_CODE_WIDGETS=off, "off": [id] }`
 // PUT /api/widgets/code            `{ "on"?: bool, "off"?: [id] }` sets them (a write: the guards below)
-// DELETE /api/widgets/<key>        remove a package
+// DELETE /api/widgets/<key>        remove a package, or what is left set aside of one
 // GET /api/widget-keys             the publisher keys (widget_keys.rs `KeyView`s); a write is 403 from anywhere: keys are added and
 //                                  removed in the app's Settings window only, through the app's commands, never over HTTP
 //
@@ -59,7 +62,8 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::http::{self, Req};
-use crate::set_aside::{self, ASIDE_PREFIX, TEMP_PREFIX};
+use crate::set_aside::{self, Check, ASIDE_PREFIX, TEMP_PREFIX};
+use crate::store_folder;
 use crate::widget_keys::KeyStore;
 use crate::widget_sign::{self, Keyring};
 use crate::{js, App};
@@ -165,6 +169,9 @@ type Files = Vec<(String, Vec<u8>)>;
 /// A refused import: its status and message.
 struct Refused(u16, String);
 
+/// Where the copies that wait can be removed: the Widgets page lists only what is in use.
+const KEPT_WAY: &str = "remove the kept copies under Marketplace, Installed";
+
 fn refuse(status: u16, message: impl Into<String>) -> Refused {
     Refused(status, message.into())
 }
@@ -177,6 +184,8 @@ pub struct Listed {
     pub name: String,
     pub version: String,
     pub trust: String,
+    /// It can't be read now: only its id and kind are known.
+    pub unreadable: bool,
 }
 
 /// The Widgets page's switches (`SWITCHES`): every code widget on or off, and the ids turned off one by one.
@@ -302,7 +311,7 @@ fn checked_files(files: &Files, key: Option<&str>) -> Result<(Listed, Value), Re
         .chars()
         .take(80)
         .collect();
-    Ok((Listed { id, kind, name, version, trust: String::new() }, manifest))
+    Ok((Listed { id, kind, name, version, trust: String::new(), unreadable: false }, manifest))
 }
 
 /// The trust state of a package whose files are its manifest's: `owner`, `themely` or `user:<name>` for a signature from a trusted
@@ -372,8 +381,22 @@ impl Widgets {
     /// Recovers from a crash in an import (set_aside.rs).
     fn sweep(&self) {
         if self.enabled {
-            set_aside::sweep(&self.dir, &[MANIFEST], aside_key);
+            let check = |key: &str, root: &Path| self.check(key, root);
+            set_aside::recover(&set_aside::Store { dir: &self.dir, manifests: &[MANIFEST], id_of: aside_key, check: &check });
         }
+    }
+
+    /// What a copy of package `key` is to recovery: put back when the store would serve it as it is, a recipe nobody signed included (it
+    /// is data, and the studio and the kiosk check it on every load). A code widget's copy is left alone while code widgets are off.
+    fn check(&self, key: &str, root: &Path) -> std::io::Result<Check> {
+        if self.hidden(key) {
+            return Ok(Check::Refused);
+        }
+        Ok(match measured(root, key, &self.keys.keyring())? {
+            None => Check::Damaged,
+            Some((l, _)) if l.trust.starts_with("refused:") => Check::Refused,
+            Some(_) => Check::Trusted,
+        })
     }
 
     /// Stores a checked import under the write lock: written beside its place under a name no key has, then moved in, so a
@@ -390,8 +413,8 @@ impl Widgets {
         if let Some(refused) = check() {
             return Ok(Err(refused));
         }
-        let origin = self.package_dir(key).map_or(origin, |root| origin_of(&root));
-        let others: Vec<u64> = listed(self).into_iter().filter(|(other, _)| other != key).map(|(_, (_, bytes))| bytes).collect();
+        let origin = self.package_dir(key)?.map_or(Ok(origin), |root| origin_of(&root))?;
+        let others: Vec<u64> = listed(self)?.0.into_iter().filter(|(other, _)| other != key).map(|(_, (_, bytes))| bytes).collect();
         if others.len() + 1 > WIDGETS_MAX {
             return Ok(Err(refuse(413, format!("{WIDGETS_MAX} widgets are stored; remove one first"))));
         }
@@ -400,36 +423,20 @@ impl Widgets {
         }
         std::fs::create_dir_all(&self.dir)?;
         let temp = self.dir.join(format!("{TEMP_PREFIX}{}", uuid::Uuid::new_v4()));
-        let written = (|| -> std::io::Result<()> {
-            for (path, bytes) in files {
-                let target = temp.join(path);
-                if let Some(parent) = target.parent() {
-                    std::fs::create_dir_all(parent)?;
-                }
-                std::fs::write(target, bytes)?;
+        store_folder::write_new(&temp, files)?;
+        let aside = self.dir.join(format!("{ASIDE_PREFIX}{key}-{}", uuid::Uuid::new_v4()));
+        let swapped = std::fs::write(temp.join(ORIGIN), origin).and_then(|()| set_aside::swap_in(&temp, &self.dir.join(key), &aside));
+        if let Err(e) = swapped {
+            if !set_aside::is_unrestored(&e) {
+                let _ = std::fs::remove_dir_all(&temp);
             }
-            std::fs::write(temp.join(ORIGIN), origin)?;
-            let dest = self.dir.join(key);
-            let aside = self.dir.join(format!("{ASIDE_PREFIX}{key}-{}", uuid::Uuid::new_v4()));
-            let had = std::fs::symlink_metadata(&dest).is_ok();
-            if had {
-                crate::fs_retry::rename(&dest, &aside)?;
-            }
-            if let Err(e) = crate::fs_retry::rename(&temp, &dest) {
-                if had {
-                    let _ = crate::fs_retry::rename(&aside, &dest);
-                }
-                return Err(e);
-            }
-            if had {
-                let _ = std::fs::remove_dir_all(&aside);
-            }
-            Ok(())
-        })();
-        if let Err(e) = written {
-            let _ = std::fs::remove_dir_all(&temp);
             return Err(e);
         }
+        let reads_back = || {
+            read_files(&self.dir.join(key))
+                .is_ok_and(|now| now.is_some_and(|now| now.len() == files.len() && files.iter().all(|f| now.contains(f))))
+        };
+        set_aside::settle(&self.dir, key, aside_key, reads_back);
         Ok(Ok(origin))
     }
 
@@ -439,7 +446,7 @@ impl Widgets {
         if !self.enabled || !is_widget_key(key) || !is_widget_file(file) || self.hidden(key) {
             return None;
         }
-        let root = self.package_dir(key)?;
+        let root = self.package_dir(key).ok().flatten()?;
         let path = root.join(file);
         if std::fs::symlink_metadata(&path).ok()?.file_type().is_symlink() {
             return None;
@@ -454,52 +461,87 @@ impl Widgets {
         crate::store::read_json(&self.path_of(&key_of(id)?, RECIPE)?)
     }
 
-    /// Removes a package under the write lock. `false`: no such package.
+    /// Removes a package under the write lock, or the set-aside copies of one that has none in use. `false`: no such package.
     fn remove(&self, key: &str) -> std::io::Result<bool> {
         let _held = self.write.lock().unwrap_or_else(|e| e.into_inner());
-        let Some(root) = is_widget_key(key).then(|| self.package_dir(key)).flatten() else {
+        if !is_widget_key(key) {
             return Ok(false);
-        };
-        set_aside::forget(&self.dir, key, aside_key)?;
-        std::fs::remove_dir_all(root)?;
+        }
+        let root = self.package_dir(key)?;
+        if root.is_none() && set_aside::scan(&self.dir, aside_key)?.waiting(key).is_empty() {
+            return Ok(false);
+        }
+        set_aside::forget(&self.dir, key, aside_key, root.as_deref())?;
         Ok(true)
     }
 
     /// Package `key`'s folder and files, read under the write lock (B23): a save replaces a package by moving the old folder aside and
     /// the new one in, and a read between the two moves found no folder, so a page reading the recipe while it was saved got a 404 or
-    /// an empty answer. `Err(404)`: no such package or file to serve; `Err(413)`: a folder that is not a package this server wrote.
+    /// an empty answer. `Err(404)`: no such package or file to serve; `Err(413)`: a folder that is not a package this server wrote;
+    /// `Err(503)`: one that can't be read now.
     fn read_package(&self, key: &str, file: &str) -> Result<Files, u16> {
         let _held = self.write.lock().unwrap_or_else(|e| e.into_inner());
-        let root = self.path_of(key, file).and_then(|_| self.package_dir(key)).ok_or(404u16)?;
-        read_files(&root).ok_or(413)
+        let unread = |_| 503u16;
+        let root = if is_widget_key(key) { self.package_dir(key).map_err(unread)? } else { None };
+        let root = self.path_of(key, file).and(root).ok_or(404u16)?;
+        read_files(&root).map_err(unread)?.ok_or(413)
     }
 
     /// The canonical folder of package `key` under the canonical widgets folder, when it is a real folder (not a link).
-    fn package_dir(&self, key: &str) -> Option<PathBuf> {
-        let base = std::fs::canonicalize(&self.dir).ok()?;
-        let dir = base.join(key);
-        if std::fs::symlink_metadata(&dir).ok()?.file_type().is_symlink() {
-            return None;
-        }
-        let real = std::fs::canonicalize(&dir).ok()?;
-        (real.parent() == Some(base.as_path()) && real.is_dir()).then_some(real)
+    fn package_dir(&self, key: &str) -> std::io::Result<Option<PathBuf>> {
+        store_folder::folder(&self.dir, key)
     }
 
     /// Why `incoming` may not replace the package stored under `key`: that one is signed, and `incoming` is not signed by the same
     /// key (the stored signature must still verify with `ring`, and both with the same key bytes); or either is signed and both are
-    /// one version with other files. `None` when nothing is stored there, or neither is signed.
+    /// one version with other files. `None` when nothing is stored there, or neither is signed; one that can't be read is refused, since it
+    /// may be signed. The signed copies that wait (set_aside.rs) are held to it too: an import deletes them once it is in.
     fn replace_refusal(&self, key: &str, incoming: &Value, ring: &Keyring) -> Option<Refused> {
-        let stored: Value = crate::store::read_json(&self.package_dir(key)?.join(MANIFEST))?;
+        let unread = |kept: bool| {
+            let (is, way) = if kept { ("has a kept copy that", KEPT_WAY) } else { ("is stored and", "remove it first") };
+            let why = format!("{} {is} can't be read right now, so who signed it can't be checked: nothing was replaced", id_of(key));
+            refuse(503, format!("{why}. Try again, or {way}"))
+        };
+        let (Ok(live), Ok(waiting)) = (self.package_dir(key), self.waiting(key)) else {
+            return Some(unread(false));
+        };
+        for (root, kept) in live.iter().map(|root| (root, false)).chain(waiting.iter().map(|root| (root, true))) {
+            let Ok(bytes) = store_folder::read_file(&root.join(MANIFEST)) else {
+                return Some(unread(kept));
+            };
+            let stored = bytes.and_then(|bytes| crate::json::parse(&String::from_utf8_lossy(&bytes)));
+            if let Some(refused) = stored.and_then(|stored| self.over(&stored, kept, key, incoming, ring)) {
+                return Some(refused);
+            }
+        }
+        None
+    }
+
+    /// The copies of `key` that wait for the user and that this store would serve, or that can't be read: none while the copy in use passes
+    /// or can't be read.
+    fn waiting(&self, key: &str) -> std::io::Result<Vec<PathBuf>> {
+        let live = self.package_dir(key)?.map(|root| self.check(key, &root));
+        if live.is_some_and(|check| !matches!(check, Ok(Check::Damaged | Check::Refused))) {
+            return Ok(Vec::new());
+        }
+        let found = set_aside::scan(&self.dir, aside_key)?;
+        let counts = |path: &&Path| matches!(self.check(key, path), Ok(Check::Trusted) | Err(_));
+        Ok(found.waiting(key).into_iter().filter(counts).map(Path::to_path_buf).collect())
+    }
+
+    /// `replace_refusal` against one stored manifest: the copy in use, or a `kept` one that waits, which the app lists somewhere else.
+    fn over(&self, stored: &Value, kept: bool, key: &str, incoming: &Value, ring: &Keyring) -> Option<Refused> {
         let name = stored.get("id").and_then(Value::as_str).unwrap_or(key);
-        if let Some(id) = widget_sign::signature_key_id(&stored) {
-            let old = widget_sign::verify(&stored, ring).ok().flatten();
+        let (is, way) = if kept { ("has a kept copy", KEPT_WAY) } else { ("is installed", "remove it first") };
+        if let Some(id) = widget_sign::signature_key_id(stored) {
+            let old = widget_sign::verify(stored, ring).ok().flatten();
             let new = widget_sign::verify(incoming, ring).ok().flatten();
             let same = matches!((old, new), (Some(o), Some(n)) if o.key.bytes == n.key.bytes);
             if !same {
                 return Some(refuse(
                     409,
                     format!(
-                        "{name} is installed, signed with the key {}: only that key may replace it (remove it first to install this one)",
+                        "{name} {is}, signed with the key {}: only that key may replace it ({way} to install this one)",
                         widget_sign::fingerprint(&id)
                     ),
                 ));
@@ -508,8 +550,10 @@ impl Widgets {
         let signed = stored.get("signature").is_some() || incoming.get("signature").is_some();
         let version = stored.get("version").and_then(Value::as_str).unwrap_or("");
         let same_version = incoming.get("version").and_then(Value::as_str) == Some(version);
-        (signed && same_version && listed_files(&stored) != listed_files(incoming)).then(|| {
-            refuse(409, format!("{name} {version} is installed and signed: a package of the same version with other files is refused (a signed package changes its version when its files change)"))
+        (signed && same_version && listed_files(stored) != listed_files(incoming)).then(|| {
+            let is = if kept { "has a signed kept copy" } else { "is installed and signed" };
+            let way = if kept { format!(". Or {way}") } else { String::new() };
+            refuse(409, format!("{name} {version} {is}: a package of the same version with other files is refused (a signed package changes its version when its files change){way}"))
         })
     }
 
@@ -536,39 +580,48 @@ fn aside_key(_: &Path, rest: &str) -> Option<String> {
 }
 
 /// A package folder's files: every file at its top and in `images/`. `None` for a folder with anything else in it (a sub-folder,
-/// a link, a stray name) or a file over its cap: not a package this server wrote.
-fn read_files(root: &Path) -> Option<Files> {
-    let mut files = Vec::new();
-    for (dir, prefix) in [(root.to_path_buf(), ""), (root.join(IMAGES), "images/")] {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            if prefix.is_empty() {
-                return None;
+/// a link, a stray name) or a file over its cap: not a package this server wrote. An error when a part of it couldn't be read, which says
+/// nothing about the package.
+fn read_files(root: &Path) -> std::io::Result<Option<Files>> {
+    let read = || -> std::io::Result<Option<Files>> {
+        let mut files = Vec::new();
+        for (dir, prefix) in [(root.to_path_buf(), ""), (root.join(IMAGES), "images/")] {
+            let entries = match store_folder::read_dir(&dir) {
+                Ok(entries) => entries,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound && prefix.is_empty() => return Ok(None),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(e),
+            };
+            for entry in entries {
+                let entry = entry?;
+                let meta = std::fs::symlink_metadata(entry.path())?;
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if prefix.is_empty() && ((meta.is_dir() && name == IMAGES) || (meta.is_file() && name == ORIGIN)) {
+                    continue;
+                }
+                let path = format!("{prefix}{name}");
+                if !meta.is_file() || !is_widget_file(&path) || meta.len() > FILE_MAX_BYTES || files.len() >= FILE_COUNT_MAX {
+                    return Ok(None);
+                }
+                files.push((path, std::fs::read(entry.path())?));
             }
-            continue;
-        };
-        for entry in entries.filter_map(Result::ok) {
-            let meta = std::fs::symlink_metadata(entry.path()).ok()?;
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if prefix.is_empty() && ((meta.is_dir() && name == IMAGES) || (meta.is_file() && name == ORIGIN)) {
-                continue;
-            }
-            let path = format!("{prefix}{name}");
-            if !meta.is_file() || !is_widget_file(&path) || meta.len() > FILE_MAX_BYTES || files.len() >= FILE_COUNT_MAX {
-                return None;
-            }
-            files.push((path, std::fs::read(entry.path()).ok()?));
         }
-    }
-    Some(files)
+        Ok(Some(files))
+    };
+    read().map_err(|e| store_folder::unreadable(&root.file_name().unwrap_or_default().to_string_lossy(), e))
 }
 
 /// What a folder holds when it is a package: its manifest's word, checked against the files as they are now, and its trust state
 /// against `ring` now (`refused:<reason>` when the signature does not verify any more: listed, never served).
-fn measured(root: &Path, key: &str, ring: &Keyring) -> Option<(Listed, u64)> {
-    let files = read_files(root)?;
-    let (mut listed, manifest) = checked_files(&files, Some(key)).ok()?;
+fn measured(root: &Path, key: &str, ring: &Keyring) -> std::io::Result<Option<(Listed, u64)>> {
+    let Some(files) = read_files(root)? else {
+        return Ok(None);
+    };
+    let Ok((mut listed, manifest)) = checked_files(&files, Some(key)) else {
+        return Ok(None);
+    };
     listed.trust = trust_of(&listed.kind, &manifest, ring).unwrap_or_else(|reason| format!("refused:{reason}"));
-    Some((listed, files.iter().map(|(_, b)| b.len() as u64).sum()))
+    Ok(Some((listed, files.iter().map(|(_, b)| b.len() as u64).sum())))
 }
 
 /// A manifest's files as (path, SHA-256), sorted: what two packages of one version must share.
@@ -590,32 +643,47 @@ fn listed_files(manifest: &Value) -> Vec<(String, String)> {
 }
 
 /// Where the package in `root` came from: its `.origin`, else `import` (a package from before origins, or one put there by hand).
-fn origin_of(root: &Path) -> &'static str {
-    let found = std::fs::read_to_string(root.join(ORIGIN)).unwrap_or_default();
-    ORIGINS.into_iter().find(|o| *o == found.trim()).unwrap_or("import")
+fn origin_of(root: &Path) -> std::io::Result<&'static str> {
+    let file = root.join(ORIGIN);
+    let found = if file.is_file() { store_folder::read_file(&file)?.unwrap_or_default() } else { Vec::new() };
+    Ok(ORIGINS.into_iter().find(|o| o.as_bytes() == found.trim_ascii()).unwrap_or("import"))
 }
 
-/// The packages in the widgets folder that may be served, by key, with their manifest's word and size, sorted.
-fn listed(widgets: &Widgets) -> Vec<(String, (Listed, u64))> {
-    let mut found = Vec::new();
+/// The packages in the widgets folder that may be served, by key, with their manifest's word and size, sorted (one that can't be read now
+/// with what its key says and the bytes that can be told); and the keys whose copies wait.
+type Listing = (Vec<(String, (Listed, u64))>, Vec<String>);
+
+fn listed(widgets: &Widgets) -> std::io::Result<Listing> {
     if !widgets.enabled {
-        return found;
+        return Ok(Default::default());
     }
-    let Ok(entries) = std::fs::read_dir(&widgets.dir) else {
-        return found;
-    };
+    let found = set_aside::scan(&widgets.dir, aside_key)?;
     let ring = widgets.keys.keyring();
-    for entry in entries.filter_map(Result::ok) {
-        let key = entry.file_name().to_string_lossy().into_owned();
-        if widgets.hidden(&key) {
-            continue;
-        }
-        if let Some(done) = is_widget_key(&key).then(|| widgets.package_dir(&key)).flatten().and_then(|root| measured(&root, &key, &ring)) {
-            found.push((key, done));
+    let mut items = Vec::new();
+    for key in found.names.iter().filter(|key| is_widget_key(key) && !widgets.hidden(key)) {
+        let root = widgets.dir.join(key);
+        match measured(&root, key, &ring) {
+            Ok(Some(done)) => items.push((key.clone(), done)),
+            Ok(None) => {}
+            Err(_) => items.push((key.clone(), (unread_one(key), store_folder::size_of(&root)))),
         }
     }
-    found.sort_by(|a, b| a.0.cmp(&b.0));
-    found
+    items.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut pending = found.pending(|key| widgets.check(key, &widgets.dir.join(key)));
+    pending.retain(|key| !widgets.hidden(key));
+    Ok((items, pending))
+}
+
+/// What is known of a package that can't be read now.
+fn unread_one(key: &str) -> Listed {
+    let (id, kind) = (id_of(key), if key.starts_with(EXT_NS) { "code" } else { "recipe" });
+    let trust = "refused:it can't be read right now".to_string();
+    Listed { name: id.clone(), id, kind: kind.into(), version: String::new(), trust, unreadable: true }
+}
+
+/// The package id of a key (`key_of` the other way round).
+fn id_of(key: &str) -> String {
+    key.replacen('.', ":", 1)
 }
 
 /// The answer's word that the store is off, on every route.
@@ -624,30 +692,31 @@ fn off(mut reply: Response<Body>) -> Response<Body> {
     reply
 }
 
-fn handle_list(app: &App) -> Response<Body> {
+fn handle_list(app: &App) -> std::io::Result<Response<Body>> {
     let widgets = &app.widgets;
     // under the write lock, so a package being replaced is listed as it was or as it is, never missing (B23)
     let _held = widgets.write.lock().unwrap_or_else(|e| e.into_inner());
-    let items: Vec<Value> = listed(widgets)
+    let (items, pending) = listed(widgets)?;
+    let items = items
         .into_iter()
         .map(|(key, (l, size))| {
-            let origin = widgets.package_dir(&key).map_or("import", |root| origin_of(&root));
+            let origin = origin_of(&widgets.dir.join(&key)).unwrap_or("import");
             let mut item = json!({ "id": l.id, "kind": l.kind, "name": l.name, "version": l.version, "size": size, "origin": origin, "trust": l.trust });
+            if l.unreadable {
+                item["unreadable"] = Value::Bool(true);
+            }
             if widgets.turned_off(&key) {
                 item["off"] = Value::Bool(true);
             }
             item
         })
-        .collect();
+        .collect::<Vec<Value>>();
     let mut reply = http::json(200, &Value::Array(items));
     if !widgets.code_on() {
         reply.headers_mut().insert("X-User-Code-Widgets", HeaderValue::from_static("off"));
     }
-    if widgets.enabled {
-        reply
-    } else {
-        off(reply)
-    }
+    store_folder::name_pending(&mut reply, &pending.iter().map(|key| id_of(key)).collect::<Vec<_>>());
+    Ok(if widgets.enabled { reply } else { off(reply) })
 }
 
 /// An import's body as files: `{ files: [{ path, data }] }`, each path checked before it is decoded.
@@ -819,9 +888,14 @@ pub fn handle_keys(app: &App, req: &Req) -> Response<Body> {
 
 /// /api/widgets and /api/widgets/<key>/<file>.
 pub async fn handle(app: &App, req: Req) -> std::io::Result<Response<Body>> {
+    let text = req.method != Method::GET;
+    store_folder::answered(route(app, req).await, text)
+}
+
+async fn route(app: &App, req: Req) -> std::io::Result<Response<Body>> {
     if req.path == "/api/widgets" {
         return match req.method {
-            Method::GET => Ok(handle_list(app)),
+            Method::GET => handle_list(app),
             Method::POST => handle_import(app, req).await,
             _ => Ok(http::empty(405)),
         };
@@ -959,7 +1033,7 @@ mod tests {
 
     fn fixture(name: &str) -> Files {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/fixtures/widgets").join(name);
-        read_files(&root).unwrap()
+        read_files(&root).unwrap().unwrap()
     }
 
     fn manifest_of(files: &Files) -> Value {
@@ -1089,7 +1163,7 @@ mod tests {
         write(dir.path(), "ext.test.clock", &fixture("ext.test.clock"));
         write(dir.path(), "recipe.mine", &package("recipe:mine"));
         let mut widgets = Widgets::with(dir.path().to_path_buf(), true);
-        let trusts = |w: &Widgets| listed(w).into_iter().map(|(k, (l, _))| format!("{k} {}", l.trust)).collect::<Vec<_>>();
+        let trusts = |w: &Widgets| listed(w).unwrap().0.into_iter().map(|(k, (l, _))| format!("{k} {}", l.trust)).collect::<Vec<_>>();
         assert_eq!(
             trusts(&widgets),
             ["ext.test.clock refused:signed with a key this app does not trust (FD89B8C08B250DF6)", "recipe.mine unsigned"]
@@ -1179,5 +1253,102 @@ mod tests {
             });
             assert_eq!(stored.iter().filter(|ok| **ok).count(), 1, "round {round}: {stored:?}");
         }
+    }
+
+    fn trust_publisher(w: &Widgets) {
+        let key = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/fixtures/widgets/TEST-ONLY-publisher.pub");
+        w.keys.add_user("Test publisher", &std::fs::read_to_string(key).unwrap(), &["test".into()]).unwrap();
+    }
+
+    #[test]
+    fn recovery_checks_contents_and_identity_and_keeps_uncertain_copies() {
+        let data = tempfile::tempdir().unwrap();
+        let w = Widgets::with(data.path().join("widgets"), true);
+        std::fs::create_dir_all(&w.dir).unwrap();
+        let w = Widgets { keys: KeyStore::with(data.path(), None, "{}"), ..w };
+        trust_publisher(&w);
+        set_aside::exercise_recovery(&set_aside::Exercise {
+            root: &w.dir,
+            id: "recipe.signed",
+            sep: "-",
+            manifest: MANIFEST,
+            asset: RECIPE,
+            files: &fixture("recipe.signed"),
+            other: &package("recipe:signed"),
+            restart: &|| w.sweep(),
+        });
+    }
+
+    #[test]
+    fn recovery_puts_back_what_the_store_would_serve_and_nothing_while_it_is_off() {
+        const TAG: &str = "11111111-2222-3333-4444-555555555555";
+        // code, the signer's key known, code widgets on, the store on; whether it is put back
+        for (key, files, known, code, on, put_back) in [
+            ("recipe.mine", package("recipe:mine"), false, true, true, true),
+            ("recipe.signed", fixture("recipe.signed"), false, true, true, false),
+            ("ext.test.clock", fixture("ext.test.clock"), true, true, true, true),
+            ("ext.test.clock", fixture("ext.test.clock"), false, true, true, false),
+            ("ext.test.clock", fixture("ext.test.clock"), true, false, true, false),
+            ("recipe.mine", package("recipe:mine"), false, true, false, false),
+        ] {
+            let data = tempfile::tempdir().unwrap();
+            let mut w = Widgets::with(data.path().to_path_buf(), on);
+            w.code_enabled = code;
+            if known {
+                trust_publisher(&w);
+            }
+            let aside = write(data.path(), &format!("{ASIDE_PREFIX}{key}-{TAG}"), &files);
+            for _ in 0..2 {
+                w.sweep();
+                assert_eq!((data.path().join(key).exists(), aside.exists()), (put_back, !put_back), "{key} {known} {code} {on}");
+            }
+            let pending = listed(&w).unwrap().1;
+            assert_eq!(pending.is_empty(), put_back || !code || !on, "{key} {known} {code} {on}: {pending:?}");
+        }
+    }
+
+    #[test]
+    fn a_signed_copy_that_waits_is_replaced_only_by_its_signer() {
+        let data = tempfile::tempdir().unwrap();
+        let w = Widgets::with(data.path().to_path_buf(), true);
+        trust_publisher(&w);
+        let manifest = |files: &Files| serde_json::from_slice::<Value>(&files.iter().find(|(p, _)| p == MANIFEST).unwrap().1).unwrap();
+        let refused = |incoming: &Value| w.replace_refusal("recipe.signed", incoming, &w.keys.keyring()).map(|Refused(s, why)| (s, why));
+        let unsigned = manifest(&package("recipe:signed"));
+        assert!(refused(&unsigned).is_none(), "nothing is stored");
+        let aside = write(data.path(), ".import-old-recipe.signed-11111111-2222-3333-4444-555555555555", &fixture("recipe.signed"));
+        let (status, why) = refused(&unsigned).expect("a signed copy waits");
+        assert!(status == 409 && why.contains("signed with the key") && aside.exists(), "{why}");
+        assert!(why.contains("kept copy") && why.contains("Marketplace, Installed") && !why.contains("is installed"), "{why}");
+        assert!(refused(&manifest(&fixture("recipe.signed"))).is_none(), "its signer may");
+    }
+
+    #[test]
+    fn a_stored_package_that_cannot_be_read_is_not_replaced_as_if_it_were_gone() {
+        use crate::store_folder::fault::{fail, Op};
+        let data = tempfile::tempdir().unwrap();
+        let w = Widgets::with(data.path().to_path_buf(), true);
+        let root = write(data.path(), "recipe.mine", &package("recipe:mine"));
+        let failing = fail(Op::Entry, MANIFEST);
+        assert!(w.check("recipe.mine", &root).is_err());
+        let items = listed(&w).unwrap().0;
+        assert!(items[0].1 .0.unreadable && items[0].1 .1 > 0, "it counts toward the caps by what can be told of it");
+        drop(failing);
+        std::fs::remove_file(root.join(MANIFEST)).unwrap();
+        std::fs::create_dir(root.join(MANIFEST)).unwrap();
+        let Refused(status, why) = w.replace_refusal("recipe.mine", &json!({}), &w.keys.keyring()).expect("its signer isn't known");
+        assert!(status == 503 && why.contains("remove it first"), "{why}");
+    }
+
+    #[test]
+    fn removing_a_package_with_only_set_aside_copies_removes_them() {
+        let data = tempfile::tempdir().unwrap();
+        let w = Widgets::with(data.path().to_path_buf(), true);
+        let aside = write(data.path(), ".import-old-recipe.mine-11111111-2222-3333-4444-555555555555", &package("recipe:other"));
+        w.sweep();
+        assert_eq!((listed(&w).unwrap().1, aside.exists()), (vec!["recipe.mine".to_string()], true), "another package's files");
+        assert!(w.remove("recipe.mine").unwrap());
+        assert!(!w.remove("recipe.mine").unwrap());
+        assert_eq!(std::fs::read_dir(data.path()).unwrap().count(), 0);
     }
 }

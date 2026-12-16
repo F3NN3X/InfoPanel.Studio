@@ -128,7 +128,9 @@ Then test it in the app, with nothing installed or uploaded:
 
 A folder loaded this way runs unsigned, since it's yours. Once you sign it, a later edit makes it **Changed since signed** and it
 stops running: sign it again, or delete `package.minisig` while you work. The same route is available to scripts:
-`POST /api/packages/unpacked` with `{ "path": "<folder>" }` and the header `X-Dashboard-Package: 1`, from this computer only.
+`POST /api/packages/unpacked` with `{ "path": "<folder>" }` and the header `X-Dashboard-Package: 1`, from this computer only. To stop,
+`DELETE /api/packages/<id>?origin=unpacked&manifestSha256=<hash>` with the `manifestSha256` that `GET /api/packages` lists for it (`none` when it
+lists none): an edit since then answers 409, so read the list again.
 
 ## 3. Sign, check and pack
 

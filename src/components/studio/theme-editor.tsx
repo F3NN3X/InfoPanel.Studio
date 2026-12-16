@@ -765,14 +765,17 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
   const removeThemePackage = async (id: string, name: string) => {
     try {
       const { removePackage } = await import("@/components/marketplace/marketplace-api");
-      await removePackage(id);
-      (await import("@/looks/package-themes")).registerPackageThemes();
+      const { packageThemes, registerPackageThemes } = await import("@/looks/package-themes");
+      // the copy the card shows: the server removes no other
+      const origin = imported.packs.find((p) => p.id === id)?.package === "folder" ? "unpacked" : "import";
+      await removePackage({ id, origin, manifestSha256: packageThemes().find((t) => t.id === id)?.manifestSha256 });
+      registerPackageThemes();
       const worn = removePack(id);
       show({ title: `Removed ${name}`, sub: worn > 0 ? `${worn} ${worn === 1 ? "place that wore it is" : "places that wore it are"} Classic again` : "It was the only copy; the Marketplace can install it again" });
-      await imported.refresh();
     } catch (e) {
       show({ title: `Couldn't remove ${name}`, sub: e instanceof Error ? e.message : String(e) });
     }
+    await imported.refresh();
   };
 
   return (

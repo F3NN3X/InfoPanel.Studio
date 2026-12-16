@@ -524,6 +524,37 @@ Widget and theme packages from Themely (`crates/ips-server/src/marketplace.rs`, 
   before it is stored. The install itself can still refuse what only it checks: a package of another signer or of the same version
   with other files replacing an installed one, a folder loaded unpacked under the same id, a changed package during an automatic
   update, and the count and size limits.
+- **Removing** a package states the copy the user saw (its origin and manifest hash), checked under the store's write lock: a page open
+  since before another window's change gets a 409 and removes nothing.
+- <a id="recovering-a-store"></a>**Recovering a store** (`set_aside.rs`, the same for packages, packs and stored widgets). An install
+  sets the old copy aside until the new one is in place. What a crash leaves is settled when the app starts, and nothing is deleted
+  while anything is uncertain:
+  - A folder that can't be read whole changes nothing. A store that is switched off isn't touched.
+  - A copy whose files can't be read is unknown, not damaged or gone: it stays, nothing takes its place, and nobody else's package
+    waits for it. A package can't be replaced meanwhile, since its signer can't be compared.
+  - Nothing comes back while the record of pulled versions (`marketplace.json`) or the list of withdrawn packs exists and can't be read.
+    Neither file is written over then; a damaged marketplace record is replaced only when the user asks, and kept beside the new one.
+    The new one starts from Themely's current catalog, no older than the catalog in memory or the sequence the damaged one still names.
+    Meanwhile the versions the catalog in memory pulls are turned off and, until a current one is in memory, those that can still be
+    read in a damaged record.
+  - Every version Themely's catalog pulls is recorded, not only those of packages the record has as installed, so a pull also reaches a
+    package the app no longer knows is from Themely.
+  - A copy comes back only when the store's own check passes it (its id, its files, its signature) and it needs no new answer from
+    the user: a package signed by Themely or a publisher the user added; a pack signed the same way and no older than the version
+    recorded, or an unsigned one with no script; a recipe, whoever signed it, unless its signature is by a key the app doesn't know or
+    its files changed; a code widget by a known key. Anything unsigned that runs code waits for the user, and so does a version
+    that was pulled or a pack that was withdrawn.
+  - Of several, the newest comes back, and only when no other could have been the one in use: two with the same time, or one whose time
+    can't be trusted, all wait unless their files are the same.
+  - A damaged copy in use is replaced only by such a copy, and is kept beside it (`.damaged-…`) until the package is installed again or
+    removed. Older copies are deleted only under a copy in use that passes its checks.
+  - An uninstall renames every copy to `.import-gone-<id>~…`, the one in use last, before it deletes any. A start finishes it only when
+    nothing else of the package is left; otherwise it was cut short or refused, so every copy is kept and waits for the user.
+  - A package another publisher signed can't be installed over a signed copy that waits, as it can't over one in use.
+  - The user can put a waiting package back (`POST /api/packages/<id>/restore`): the install's guard and refusals, for the exact copy that was
+    shown, checked again under the write lock. Here unsigned code may come back, after a sheet that says nobody signed it and
+    what it can do.
+  - The copy is checked again once it's in its place; if it isn't what was chosen, everything goes back.
 - **Writes:** install, updates, settings and the sign-in need `X-Dashboard-Package: 1` and come from this computer (unless
   `ALLOW_REMOTE_UPLOAD=1`); loading an unpacked folder is from this computer only, whatever that says.
 - **Theme packages:** checked with the pack rules (CSS scope, contrast, font licences, SVG safety) on every read, as an imported

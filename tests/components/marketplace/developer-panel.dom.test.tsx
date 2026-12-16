@@ -6,6 +6,32 @@ import { refreshPackages } from "@/widgets/scripted/packages";
 
 const FOLDER = { id: "plugin.me.clock", kind: "widget", title: "My clock", version: "0.2.0", origin: "unpacked", grants: ["sensors:libre."], trust: { state: "unverified", signer: null, reason: null }, manifest: { title: "My clock", size: { default: [2, 1], min: [1, 1] }, view: { script: "widget.js" } } };
 
+describe("Stop testing", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("forgets the folder the row shows, or says why not and reads the list again", async () => {
+    let list: unknown[] = [FOLDER];
+    const deletes: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method !== "DELETE") return new Response(url === "/api/packages" ? JSON.stringify(list) : "[]");
+        deletes.push(url);
+        list = [];
+        return new Response(JSON.stringify({ error: "plugin.me.clock changed since it was listed", code: "package_changed" }), { status: 409 });
+      }),
+    );
+    await refreshPackages();
+    const toast = vi.fn();
+    render(<DeveloperPanel onAdd={vi.fn()} toast={toast} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Stop testing" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Not removed: plugin.me.clock changed since it was listed"));
+    // a folder that doesn't pass its check is listed without a hash, and says so
+    expect(deletes).toEqual(["/api/packages/plugin.me.clock?origin=unpacked&manifestSha256=none"]);
+    await waitFor(() => expect(screen.queryByTestId("local-package")).toBeNull());
+  });
+});
+
 describe("Package for Themely", () => {
   afterEach(() => vi.unstubAllGlobals());
 

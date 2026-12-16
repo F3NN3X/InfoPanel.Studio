@@ -18,7 +18,12 @@ fn is_transient(e: &io::Error) -> bool {
 /// `std::fs::rename`, retried with a short backoff (at most ~10 tries, under 500 ms) while Windows denies it.
 /// Any other error, and every error off Windows, is returned at once.
 pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
-    rename_with(|| std::fs::rename(from, to), |ms| sleep(Duration::from_millis(ms)))
+    let attempt = || {
+        #[cfg(test)]
+        crate::store_folder::fault::check(crate::store_folder::fault::Op::Rename, from)?;
+        std::fs::rename(from, to)
+    };
+    rename_with(attempt, |ms| sleep(Duration::from_millis(ms)))
 }
 
 fn rename_with(mut attempt: impl FnMut() -> io::Result<()>, mut wait: impl FnMut(u64)) -> io::Result<()> {

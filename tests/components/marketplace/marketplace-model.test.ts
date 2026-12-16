@@ -34,6 +34,7 @@ describe("where a listing stands", () => {
     expect(listingState(listing({ installed: "0.9.0", origin: "import", update: true, newGrants: ["permission:storage"] }))).toBe("approve");
     expect(listingState(listing({ installed: "1.0.0", origin: "import", state: "revoked" }))).toBe("pulled");
     expect(listingState(listing({ origin: "unpacked" }))).toBe("local");
+    expect(listingState(listing({ origin: "import", unreadable: true }))).toBe("unreadable");
     expect(listingState(listing({ offered: null }))).toBe("too_old");
     expect(listingState(listing({ offered: null, latest: "", versions: [] }))).toBe("gone");
   });

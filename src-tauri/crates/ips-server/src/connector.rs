@@ -155,7 +155,8 @@ struct Spec {
 fn spec_of(app: &App, package: &str, manifest: &Value) -> Result<Spec, String> {
     let c = manifest.get("connector").ok_or("this package has no connector")?;
     let entry = c.get("entry").and_then(Value::as_str).ok_or("the connector names no entry")?;
-    let bytes = app.packages.runnable_file(package, entry, &crate::packages::ring_of(app)).ok_or("the connector's script can't be read")?;
+    let file = app.packages.runnable_file(package, entry, &crate::packages::ring_of(app)).map_err(|e| e.to_string())?;
+    let bytes = file.ok_or("the connector's script can't be read")?;
     if bytes.len() > SOURCE_MAX {
         return Err("the connector's script is too large".into());
     }
@@ -684,18 +685,18 @@ fn connections_of(app: &App, package: &str, ids: &[String]) -> Vec<crate::connec
     ids.iter().filter_map(|id| app.connections.saved(id)).filter(|c| c.package_is(package)).collect()
 }
 
-fn key_of(app: &App, package: &str, ids: &[String]) -> Key {
-    let sha = app.packages.runnable_manifest_sha(package, &crate::packages::ring_of(app)).unwrap_or_default();
-    (package.to_string(), ids.join(","), sha)
+/// The instance of a placement. An error while the package can't be read: a key without its hash would stop the instance that runs.
+fn key_of(app: &App, package: &str, ids: &[String]) -> Result<Key, String> {
+    let sha = app.packages.runnable_manifest_sha(package, &crate::packages::ring_of(app)).map_err(|e| e.to_string())?;
+    Ok((package.to_string(), ids.join(","), sha.unwrap_or_default()))
 }
 
 /// A connector's sources for a placement: its last emit (`connector`), started now when it isn't running.
 pub fn sources(app: &App, package: &str, ids: &[String], manifest: &Value) -> Value {
-    let spec = match spec_of(app, package, manifest) {
-        Ok(s) => s,
+    let (spec, key) = match spec_of(app, package, manifest).and_then(|spec| Ok((spec, key_of(app, package, ids)?))) {
+        Ok(found) => found,
         Err(e) => return json!({ "connector": { "ok": false, "error": e } }),
     };
-    let key = key_of(app, package, ids);
     let Some(live) = app.connectors.instance(app, &key, spec, connections_of(app, package, ids)) else {
         return json!({ "connector": { "ok": false, "error": "the connector couldn't start" } });
     };
@@ -709,11 +710,10 @@ pub fn sources(app: &App, package: &str, ids: &[String], manifest: &Value) -> Va
 
 /// A command the widget asked for, answered by the connector's handler.
 pub async fn command(app: &App, package: &str, ids: &[String], manifest: &Value, name: &str, args: Value) -> Value {
-    let spec = match spec_of(app, package, manifest) {
-        Ok(s) => s,
+    let (spec, key) = match spec_of(app, package, manifest).and_then(|spec| Ok((spec, key_of(app, package, ids)?))) {
+        Ok(found) => found,
         Err(e) => return json!({ "ok": false, "error": e }),
     };
-    let key = key_of(app, package, ids);
     let Some(live) = app.connectors.instance(app, &key, spec, connections_of(app, package, ids)) else {
         return json!({ "ok": false, "error": "the connector couldn't start" });
     };
