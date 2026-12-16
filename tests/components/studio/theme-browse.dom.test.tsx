@@ -139,6 +139,7 @@ describe("ThemeBrowse", () => {
   });
 
   it("says when the installed themes could not be read, with a Try again", async () => {
+    loadLook.mockImplementation((id: string) => Promise.resolve(id === "classic" ? CLASSIC : undefined));
     const onRetryPacks = vi.fn();
     const { unmount } = mount({ onRetryPacks });
     await act(async () => {});
