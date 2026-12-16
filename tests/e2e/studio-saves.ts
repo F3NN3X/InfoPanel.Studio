@@ -79,13 +79,17 @@ export const ownDraft = (page: Page) =>
 
 /**
  * Closes the page with its saves failing, so what it leaves is its draft. A save still held by a route when its page
- * closes goes on to the server, so the routes answer what they have first.
+ * closes goes on to the server, so the routes answer what they have first. So does one that only reaches Playwright once the
+ * routes are gone: the marker goes out after every save the page sent, so once it is answered the routes have them all.
  */
 export async function closeOffline(page: Page) {
-  await page.evaluate(() => {
+  await page.route("**/closing-marker", (route) => route.abort());
+  await page.evaluate(async () => {
+    const send = window.fetch;
     window.fetch = async () => {
       throw new TypeError("offline during close");
     };
+    await send("/closing-marker").catch(() => {});
   });
   await page.unrouteAll({ behavior: "wait" });
   const context = page.context();

@@ -796,6 +796,27 @@ test("that draft is still restored with the change after a server restart, when 
   expect((await savedGeneral(scratch))?.clock).toBe("12");
 });
 
+test("closing offline lets no save through that the page sent just before", async ({ page, scratch }) => {
+  await openStudio(page, scratch);
+  await waitForServerCopy(page);
+  await page.route("**/api/config", (route) => (route.request().postData()?.includes("Sent just before") ? route.abort() : route.fallback()));
+  const copy = JSON.parse(await savedText(scratch));
+  copy.profiles[0].name = "Sent just before";
+  // Sent in the same step as the one that cuts the page's fetch, so the save is still on its way to the route.
+  await page.evaluate((body) => {
+    const cut = { configurable: true, get: () => send, set: (next: typeof fetch) => {
+      void send("/api/config", { method: "POST", headers: { "Content-Type": "application/json", "X-Dashboard-Config": "1" }, body }).catch(() => {});
+      Object.defineProperty(window, "fetch", { configurable: true, writable: true, value: next });
+    } };
+    const send = window.fetch;
+    Object.defineProperty(window, "fetch", cut);
+  }, JSON.stringify(copy));
+  await closeOffline(page);
+  // A save let through lands within a few ms of the close.
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(await savedText(scratch)).not.toContain("Sent just before");
+});
+
 test("a Settings change that lands while a draft's history is checked leaves the draft export-only", async ({ page, scratch }) => {
   const context = await draftThroughAChange(page, scratch, "Edit under a late change");
   await patchElsewhere(scratch, { general: { showSeconds: true } });
