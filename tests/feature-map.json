@@ -787,6 +787,7 @@
         "src/lib/name-list.ts",
         "src/lib/panel-starters.ts",
         "src/lib/pinned.ts",
+        "src/lib/touch-map.ts",
         "src/lib/pinned-edit.ts",
         "src/lib/pin-blocked.ts",
         "src/lib/rail.ts",
@@ -1074,7 +1075,7 @@
       "paths": ["tools/audit/**", "tools/gen-bg.mjs", "tools/vendor-meteocons.mjs"],
       "tests": [],
       "checks": [],
-      "report": ["npm run audit:views", "npm run qa:shots"]
+      "report": ["npm run audit:views", "npm run audit:unused", "npm run qa:shots"]
     },
     {
       "id": "public-assets",

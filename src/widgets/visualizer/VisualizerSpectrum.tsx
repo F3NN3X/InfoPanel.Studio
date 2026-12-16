@@ -13,7 +13,8 @@ import { AUDIO, useLevelDevice } from "../shared/audio-device";
 import { audioGet, audioIdsIn, pickedIds } from "../shared/audio-data";
 import { RulerRow, ToneChip } from "../shared/layout-kit";
 import { Reading } from "../shared/layout-parts";
-import { NEUTRAL_SENS, type VisualizerProps } from "./Visualizer";
+import { NEUTRAL_SENS } from "./sens";
+import type { VisualizerProps } from "./Visualizer";
 
 /** The plugin's band layout (`use-viz-input.ts` CAPTURE_OPTIONS): 32 bands, log-spaced from 30 Hz to 16 kHz. */
 const MIN_HZ = 30;

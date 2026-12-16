@@ -2,7 +2,8 @@
 // plugin), through one source per card (`lib/audio-sources.ts`). A container id a screen saved against the other
 // plugin resolves to the same device (GUID prefix), so a saved choice survives a change of data source.
 import { AUDIO_SOURCES, audioSourceOf, guid8Of, isDefaultOutput, resolveContainer, type AudioRole, type AudioSource } from "@/lib/audio-sources";
-import { get, num, type Data } from "../kit";
+import { get, num } from "../core/data";
+import type { Data } from "../core/types";
 
 /** The whole device GUID an InfoPanel container id ends with (`audio-meter-0-0-0-00000000-<guid>`); none for Rust Panel's ids. */
 const guidOf = (id: string): string | undefined => id.match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i)?.[1];

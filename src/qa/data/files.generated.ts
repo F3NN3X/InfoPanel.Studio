@@ -65,7 +65,7 @@ export const WIDGET_FILES: Readonly<Record<string, { folder: string; files: read
   Thermals: { folder: "thermals", files: ["widget.ts", "meta.ts", "Thermals.tsx", "presets.ts", "widget.json", "README.md"] },
   Timer: { folder: "timer", files: ["widget.ts", "meta.ts", "Timer.tsx", "widget.json", "README.md"] },
   Uptime: { folder: "uptime", files: ["widget.ts", "meta.ts", "Uptime.tsx", "widget.json", "README.md"] },
-  Visualizer: { folder: "visualizer", files: ["widget.ts", "meta.ts", "Visualizer.tsx", "VisualizerSpectrum.tsx", "widget.json", "README.md"] },
+  Visualizer: { folder: "visualizer", files: ["widget.ts", "meta.ts", "Visualizer.tsx", "VisualizerSpectrum.tsx", "sens.ts", "widget.json", "README.md"] },
   VolumeMixer: { folder: "volume-mixer", files: ["widget.ts", "meta.ts", "VolumeMixer.tsx", "presets.ts", "widget.json", "README.md"] },
   WaveLink: { folder: "wave-link", files: ["widget.ts", "meta.ts", "meters.tsx", "WaveLink.tsx", "fader.ts", "presets.ts", "widget.json", "README.md"] },
   Weather: { folder: "weather", files: ["widget.ts", "meta.ts", "Forecast.tsx", "Weather.tsx", "WeatherQuote.tsx", "WeatherViews.tsx", "presets.ts", "reading.ts", "widget.json", "README.md"] },

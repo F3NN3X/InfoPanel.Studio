@@ -10,7 +10,7 @@
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import { chromium } from "playwright";
+import { chromium } from "@playwright/test";
 
 const args = process.argv.slice(2);
 const dist = args.find((a) => !a.startsWith("--") && !/^\d/.test(a));
