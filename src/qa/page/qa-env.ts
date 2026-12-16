@@ -24,7 +24,7 @@ void registerQaPacks([START.look]);
 
 // the built-ins' categories, then the widget packages' and the recipes' (`packages.ts`)
 export const CATEGORIES = ["App", ...INSERT_CATEGORIES.filter((c) => !["All", "Layouts", "My panels", ...USER_CATEGORIES].includes(c)), ...USER_CATEGORIES];
-/** How long Check all waits for the Panel and the Look before it says the page is not ready. */
+/** How long Check all waits for the page (its Panel, Look, saved screens and the server's widgets) before it says the page is not ready. */
 export const READY_MS = 30_000;
 /** A drawn frame's looks reads (`readLooks`); none for a frame not drawn (under its minimum, a placeholder). */
 export const readLooksOf = (f: Frame) => {

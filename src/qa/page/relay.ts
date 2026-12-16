@@ -45,7 +45,7 @@ export interface CaptureAsk {
   timeoutMs?: number;
 }
 
-/** Check all's run: idle (none yet), starting (waiting for the Panel and the Look), running, done (every frame has a result), cancelled. */
+/** Check all's run: idle (none yet), starting (waiting for the page to load), running, done (every frame has a result), cancelled. */
 export type CheckAllRun = "idle" | "starting" | "running" | "done" | "cancelled";
 
 /** A Check all run and the scope it checked (`checkScope`); "" while it waits to start. */

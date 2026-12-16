@@ -110,7 +110,7 @@ export function createJobSlot(changed: () => void): JobSlot {
   };
 }
 
-/** Whether the page can check yet (its Panel read, its Look loaded), and a wait for it that gives up after `ms`. */
+/** Whether the page can check yet (what the caller sets it by: the Panel, the Look, the saved screens, the server's widgets), and a wait for it that gives up after `ms`. */
 export interface ReadyGate {
   set(ready: boolean): void;
   wait(ms: number): Promise<void>;
@@ -136,7 +136,7 @@ export function createReadyGate(): ReadyGate {
             };
             const timer = setTimeout(() => {
               waiting.delete(go);
-              reject(new Error(`not ready after ${ms} ms: the Panel or the Look has not loaded`));
+              reject(new Error(`not ready after ${ms} ms: the Panel, the Look, the saved screens or the server's widgets have not loaded`));
             }, ms);
             waiting.add(go);
           }),

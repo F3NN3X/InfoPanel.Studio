@@ -137,6 +137,31 @@ test("Check all on the whole list takes the surfaces in once", async ({ page }) 
   expect(await started("w=Clock")).toBeGreaterThanOrEqual(SURFACES.length + without);
 });
 
+test("Check all started before the saved screens are read still takes their sizes", async ({ page }) => {
+  test.setTimeout(90_000);
+  const total = async () => {
+    await page.keyboard.press("c");
+    await expect.poll(() => page.evaluate(() => window.__qa2!.progress().total)).toBeGreaterThan(0);
+    return page.evaluate(() => window.__qa2!.progress().total);
+  };
+  // the header names the sizes the saved screens add, once they are read
+  await open(page, `module=Clock&panel=${MY_DEFAULT}`);
+  await expect(page.getByText(/from your screens/).first()).toBeVisible();
+  const withScreens = await total();
+  // then the config answer is held back until Check all was asked for
+  let answer = () => {};
+  const asked = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/config", async (route) => {
+    await asked;
+    await route.continue();
+  });
+  await open(page, `module=Clock&panel=${MY_DEFAULT}`);
+  await page.keyboard.press("c");
+  await expect.poll(() => page.evaluate(() => window.__qa2!.progress().state)).toBe("starting");
+  answer();
+  await expect.poll(() => page.evaluate(() => window.__qa2!.progress().total)).toBe(withScreens);
+});
+
 test("Check all includes the surfaces once, and their findings and repro read as the app's", async ({ page }) => {
   test.setTimeout(90_000);
   await open(page, `module=AppSurfaces&canvas=surfaces&panel=${MY_DEFAULT}`);

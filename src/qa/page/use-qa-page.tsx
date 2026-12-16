@@ -120,7 +120,7 @@ export function useQaPage() {
   // the built-ins, and the widget packages, recipes and code widgets the server holds (one named by `w` or `module=` before it lists it);
   // `module=` lists only its own. One whose content changes on the server (a Developer folder reloaded) is checked again, alone: its revision
   // is in its cache keys and its frames draw again.
-  const { modules: users, revisions: served } = useUserWidgets();
+  const { modules: users, revisions: served, read: usersRead } = useUserWidgets();
   // dev: the widgets Vite hot-updated draw under a new revision, so their frames are checked again (watch mode)
   const [hot, setHot] = useState<ReadonlyMap<string, string>>(new Map());
   const revisions = useMemo(() => new Map([...served, ...hot]), [served, hot]);
@@ -132,7 +132,13 @@ export function useQaPage() {
   const checks = usePageChecks({ look: url.look, variant: url.variant, data: url.data, build: BUILD, adoption, revision: revisionOf }, scopeKey, ready, revisions);
   const checked = useSyncExternalStore(checks.store.subscribe, checks.store.get);
   const [gate] = useState(createReadyGate);
-  useEffect(() => gate.set(ready), [ready]);
+  // Check all and ready() wait for the saved screens too: they add the sizes each widget has on them (`ownerSizes`), also when the address
+  // names the Panel and the frames are drawn without them. An embed draws the one frame its address names, so it needs none.
+  const settled = ready && (EMBED || !!screens);
+  useEffect(() => gate.set(settled), [settled]);
+  // Check all takes every listed widget, so it waits for the server's own as well (`ready()` is about the frames drawn now)
+  const [listGate] = useState(createReadyGate);
+  useEffect(() => listGate.set(settled && usersRead), [settled, usersRead]);
 
   const { notesFile, notesKind, notesProblem, readOnly, loadingNotes, notice, setNotice, commit, exportNotes, importNotes } = useQaNotes();
   const [composing, setComposingState] = useState<{ target: NoteTarget; card?: string }>();
@@ -238,7 +244,7 @@ export function useQaPage() {
     const drawn = [...done.map((c) => c.frame), ...frames.filter((f) => !checks.store.get().has(storeKey(f)))];
     return withAccepted([...done.flatMap((c) => c.findings), ...new Map([...scopeNotes(notesFile, drawn), ...notes].map((n) => [n.id, n])).values()], notesFile);
   };
-  // waits for the Panel and the Look (a page still loading would read clean); then the page as it is by then
+  // waits for the Panel, the Look, the saved screens and the server's widgets (a page still loading would read clean); then the page as it is by then
   // Check all's run as the agent reads it: set before the wait for the Panel and the Look, so a run that has not started its job yet reads as
   // starting, never as a clean finish; done only once every frame has a result, cancelled when the job was (`c`, or the scope changed)
   // and the scope it checked: a later change of Panel, Look, data, spans or widget list reads it as idle (`runInScope`)
@@ -252,7 +258,7 @@ export function useQaPage() {
     let startedAt = Date.now();
     let snapshot: RunSnapshot | undefined;
     try {
-      await gate.wait(READY_MS);
+      await listGate.wait(READY_MS);
       const n = now.current;
       // Check surfaces (the Surfaces canvas's button) is Check all over the app's surfaces alone: it is not the whole page's run the agent reads
       const pool = only ? n.listed.filter((m) => only.includes(m.id)) : n.listed;
@@ -525,7 +531,7 @@ export function useQaPage() {
   /** The looks reads of the frames drawn now, for `__qa2.findings({ looks })` and `qa_findings` alike. */
   const looksNow = () => now.current.frames.flatMap((f) => lookFindings(f, readLooksOf(f)));
   /**
-   * Waits for the Panel and the Look, then for every frame drawn to be checked and still, `ms` in all: whether they were. A change not drawn
+   * Waits for the Panel, the Look and the saved screens, then for every frame drawn to be checked and still, `ms` in all: whether they were. A change not drawn
    * yet (its URL set, the render that draws it to come) is not read as done on the frames before it. A frame drawn again over a check
    * already cached (a widget the stage showed before) is checked at once, while its arrival still runs: what reads it next waits for that.
    */

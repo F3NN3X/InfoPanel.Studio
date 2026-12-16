@@ -437,6 +437,32 @@ test("ready() straight after set() waits on what the change draws, not the frame
   expect(worn).toEqual({ ready: true, look: "classic", adoption: [] });
 });
 
+test("Check all started before the server's widgets are listed still takes them", async ({ page }) => {
+  test.setTimeout(60_000);
+  await storeCpuCard();
+  const progress = () => page.evaluate(() => window.__qa2!.progress());
+  await open(page, `w=Clock&spans=2x2&panel=${MY_DEFAULT}`);
+  await expandGroups(page);
+  await expect(page.locator('[data-qa2-widget="recipe:cpu-card"]')).toHaveCount(1);
+  await page.keyboard.press("c");
+  await expect.poll(async () => (await progress()).total).toBeGreaterThan(0);
+  const withRecipe = (await progress()).total;
+  // then the list's answer is held back until Check all was asked for
+  let answer = () => {};
+  const asked = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/widgets", async (route) => {
+    await asked;
+    await route.continue();
+  });
+  await open(page, `w=Clock&spans=2x2&panel=${MY_DEFAULT}`);
+  await page.keyboard.press("c");
+  await expect.poll(async () => (await progress()).state).toBe("starting");
+  answer();
+  await expect.poll(async () => (await progress()).total).toBe(withRecipe);
+  expect((await progress()).state).toBe("running");
+  await page.keyboard.press("c");
+});
+
 test("Check all over a list with a recipe finishes: the recipe learning its settings as it first draws does not cancel it", async ({ page }) => {
   test.setTimeout(60_000);
   await storeCpuCard();
