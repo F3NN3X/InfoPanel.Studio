@@ -6,6 +6,8 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ## [Unreleased]
 
+## [1.4.0-beta.7] - 2026-12-16
+
 ### Fixed
 
 - **Installed themes and widgets stay when the server can't list them for a moment.** An error from the server read as "none installed":
