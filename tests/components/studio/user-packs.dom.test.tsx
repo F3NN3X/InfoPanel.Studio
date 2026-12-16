@@ -143,6 +143,56 @@ describe("user packs switched off on the server", () => {
   });
 });
 
+describe("the list of imported packs", () => {
+  const a = { id: "pack-a", name: "A", size: 1 };
+  const b = { id: "pack-b", name: "B", size: 1 };
+  const names = (r: { current: ReturnType<typeof useImportedPacks> }) => r.current.packs.map((p) => p.name);
+
+  it("is kept when a later read fails, says so, and is read again on a retry", async () => {
+    let answer = () => Response.json([a]);
+    vi.stubGlobal("fetch", async (url: string) => (url === "/api/packs" ? answer() : url === "/api/packages" ? Response.json([]) : new Response("", { status: 404 })));
+    const { result } = renderHook(() => useImportedPacks());
+    await waitFor(() => expect(names(result)).toEqual(["A"]));
+    expect(result.current.unread).toBe(false);
+    for (const fails of [() => new Response("", { status: 500 }), () => new Response("not json"), () => { throw new TypeError("no network"); }]) {
+      answer = fails;
+      await act(async () => void (await result.current.refresh()));
+      expect(names(result)).toEqual(["A"]);
+      expect(result.current.unread).toBe(true);
+    }
+    answer = () => Response.json([a, b]);
+    await act(async () => void (await result.current.refresh()));
+    expect(names(result)).toEqual(["A", "B"]);
+    expect(result.current.unread).toBe(false);
+    answer = () => Response.json([]);
+    await act(async () => void (await result.current.refresh()));
+    expect(names(result), "an empty answer is an answer").toEqual([]);
+    expect(result.current.unread).toBe(false);
+  });
+
+  it("says so when the theme packages could not be read", async () => {
+    vi.stubGlobal("fetch", async (url: string) => (url === "/api/packs" ? Response.json([a]) : new Response("", { status: 500 })));
+    const { result } = renderHook(() => useImportedPacks());
+    await waitFor(() => expect(names(result)).toEqual(["A"]));
+    expect(result.current.unread).toBe(true);
+  });
+
+  it("is asked for once a read, and an older read that ends last changes nothing", async () => {
+    const asked: ((r: Response) => void)[] = [];
+    vi.stubGlobal("fetch", (url: string) => (url === "/api/packs" ? new Promise<Response>((r) => asked.push(r)) : Promise.resolve(url === "/api/packages" ? Response.json([]) : new Response("", { status: 404 }))));
+    const { result } = renderHook(() => useImportedPacks());
+    await waitFor(() => expect(asked).toHaveLength(1));
+    act(() => void result.current.refresh());
+    await waitFor(() => expect(asked).toHaveLength(2));
+    await act(async () => asked[1](Response.json([a, b])));
+    await waitFor(() => expect(names(result)).toEqual(["A", "B"]));
+    await act(async () => asked[0](Response.json([a])));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 50))));
+    expect(names(result)).toEqual(["A", "B"]);
+    expect(asked).toHaveLength(2);
+  });
+});
+
 describe("a pack a later build's built-in shadows", () => {
   it("removing it leaves the levels that wear the built-in alone", async () => {
     const log = server([{ id: "tui", name: "My TUI", size: 10 }]);

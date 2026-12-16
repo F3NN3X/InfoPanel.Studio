@@ -123,24 +123,34 @@ let watchers = 0;
 
 async function fetchList(): Promise<PackageInfo[]> {
   const res = await fetch("/api/packages", { cache: "no-store" });
-  if (!res.ok) return [];
+  // no such route (a server without packages): there are none. Any other error says nothing about what is installed.
+  if (res.status === 404) return [];
+  if (!res.ok) throw new Error(`packages: HTTP ${res.status}`);
   const list = (await res.json()) as unknown;
-  return Array.isArray(list) ? (list as PackageInfo[]) : [];
+  if (!Array.isArray(list)) throw new Error("packages: not a list");
+  return list as PackageInfo[];
 }
+
+let unread = false;
 
 /** The package list: read once, then again on `refreshPackages` (and every couple of seconds while an unpacked one is watched). */
 export function packages(): Promise<PackageInfo[]> {
   listed ??= fetchList()
     .then((list) => {
       last = list;
+      unread = false;
       return list;
     })
     .catch(() => {
       listed = undefined;
+      unread = true;
       return last;
     });
   return listed;
 }
+
+/** Whether the last read failed: `packages` then gives the list from before it. */
+export const packagesUnread = (): boolean => unread;
 
 /** Reads the list again; listeners hear whether anything changed. */
 export async function refreshPackages(): Promise<void> {

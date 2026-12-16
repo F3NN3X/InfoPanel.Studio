@@ -38,6 +38,8 @@ export interface ThemeBrowseProps {
   refusedPacks?: readonly RefusedPack[];
   /** Packs are turned off on this server. */
   packsOff: boolean;
+  /** Reads the installed themes again; set when the last read failed, which a notice then says. */
+  onRetryPacks?: () => void;
   /** The pack importer the editor mounts: Remove this pack goes through it. */
   importer: RefObject<PackImporterHandle | null>;
   /** Removes a theme package (`theme.<publisher>.<name>`) from the package store; a pack in `/api/packs` goes through `importer`. */
@@ -312,6 +314,14 @@ export function ThemeBrowse(p: ThemeBrowseProps) {
         {p.packsOff && (
           <p data-packs-off className="text-caption text-ui-3">
             Packs are turned off on this server.
+          </p>
+        )}
+        {p.onRetryPacks && (
+          <p role="status" data-packs-unread className="flex items-center gap-3 text-caption text-ui-3">
+            Couldn't read your installed themes, so some may be missing here.
+            <Button small onClick={p.onRetryPacks}>
+              Try again
+            </Button>
           </p>
         )}
         {/* While previewing, the arrows step the preview: the card they move to is shown. */}

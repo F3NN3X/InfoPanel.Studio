@@ -6,6 +6,12 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ## [Unreleased]
 
+### Fixed
+
+- **Installed themes and widgets stay when the server can't list them for a moment.** An error from the server read as "none installed":
+  a theme package in use fell back to Classic, and widget packages and imported themes went missing until the next good read. They now stay,
+  and Browse themes says when the list couldn't be read, with **Try again**.
+
 ## [1.4.0-beta.6] - 2026-12-16
 
 ### Added

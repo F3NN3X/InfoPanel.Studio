@@ -32,30 +32,25 @@ export const USER_PACK_ID = /^[a-z0-9][a-z0-9-]{0,47}$/;
 const ROUTE = "/api/packs";
 const LICENCES = ["OFL.txt"];
 
-/** The packs the server lists (empty when the folder is off or the request fails). */
-export async function listUserPacks(): Promise<UserPackInfo[]> {
+/** The packs the server lists and whether it has them switched off (`USER_PACKS=off`: the list is empty then and every write refused); undefined when they could not be read, which is not the same as none. */
+export async function readUserPackList(): Promise<{ packs: UserPackInfo[]; off: boolean } | undefined> {
   try {
     const res = await fetch(ROUTE, { cache: "no-store" });
-    const list: unknown = res.ok ? await res.json() : [];
-    if (!Array.isArray(list)) return [];
-    return list.flatMap((p): UserPackInfo[] => {
+    const list: unknown = res.ok ? await res.json() : undefined;
+    if (!Array.isArray(list)) return undefined;
+    const packs = list.flatMap((p): UserPackInfo[] => {
       if (!p || typeof p.id !== "string" || !USER_PACK_ID.test(p.id)) return [];
       const trust = parseTrust(p.trust);
       return [{ id: p.id, name: typeof p.name === "string" ? p.name : p.id, size: Number(p.size) || 0, ...(trust ? { trust } : null) }];
     });
+    return { packs, off: res.headers.get("X-User-Packs") === "off" };
   } catch {
-    return [];
+    return undefined;
   }
 }
 
-/** Whether the server has its user packs switched off (`USER_PACKS=off`): the list is empty then and every write refused. */
-export async function userPacksOff(): Promise<boolean> {
-  try {
-    return (await fetch(ROUTE, { cache: "no-store" })).headers.get("X-User-Packs") === "off";
-  } catch {
-    return false;
-  }
-}
+/** The packs the server lists (empty when the folder is off or the request fails). */
+export const listUserPacks = async (): Promise<UserPackInfo[]> => (await readUserPackList())?.packs ?? [];
 
 /** A file's URL: the stored pack's, or with `op` its staged import's (read back before the import is committed). */
 const urlOf = (id: string, file: string, op?: string): string => `${ROUTE}/${id}/${file}${op ? `?op=${encodeURIComponent(op)}` : ""}`;

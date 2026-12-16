@@ -99,6 +99,21 @@ describe("a theme package", () => {
     expect(isLookId(ID)).toBe(false);
   });
 
+  it("stays worn when the server answers with an error, and goes once it says the theme is gone", async () => {
+    await registerPackageThemes();
+    expect(isLookId(ID)).toBe(true);
+    for (const answer of [() => new Response("internal error", { status: 500 }), () => Response.json({ error: "busy" })]) {
+      vi.stubGlobal("fetch", vi.fn(async () => answer()));
+      await refreshPackages();
+      expect(await registerPackageThemes()).toEqual([ID]);
+      expect(isLookId(ID)).toBe(true);
+    }
+    serve([]);
+    await refreshPackages();
+    expect(await registerPackageThemes()).toEqual([]);
+    expect(isLookId(ID)).toBe(false);
+  });
+
   it("is refused when its content breaks the pack rules", async () => {
     const bad = { "pack.css": new TextEncoder().encode('x { background: url("https://example.com/a.png"); }') };
     serve([info({ manifestSha256: "c".repeat(64), files: [...FILES, "pack.css"] })], bad);
