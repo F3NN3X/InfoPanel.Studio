@@ -6,6 +6,8 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ## [Unreleased]
 
+## [1.4.0-beta.6] - 2026-12-16
+
 ### Added
 
 - **Widget QA: several notes per size, and a dev server Claude can read.** For contributors. A size holds several notes
@@ -20,25 +22,6 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
   carries it). A note written with an element picked is anchored to it; a box and an arrow drawn on the frame are kept as fractions of
   it and, where a picture can be taken, captured with the note as its before image; pictures pasted, dropped or chosen are kept with the
   note and travel with its export and import. Claude's `qa_inbox` brings each of those with the message.
-
-### Changed
-
-- **Widget QA is no longer in the Studio's sidebar.** For contributors. In debug mode, open it from Settings > Diagnostics.
-- **Widget QA has one Copy button.** For contributors. **Copy for Claude** and **Copy all** are one **Copy** with a menu (This
-  widget, the default, or Everything); the widget list marks open notes beside its dot and can sort by most findings first. The
-  redesign's other target states are drawn at `?qa&design=<scene>` on fixture data, for review.
-- **Widgets adapt better to a one-line zone.** System Overview, Clock, Radial Clock Stack, KPI Tiles and Vitals now show the
-  readings that fit a one-row zone, measured, and keep a warning or critical one; a tui card in a one-row zone hides its title where the
-  widget already names itself.
-- **Game Spotlight shows the game in a one-row zone.** A 1x1 or 2x1 zone one short grid row tall drew an empty bar; it now names the game and adds the fps and session time where they fit.
-- **Press buttons and the Timer's clock scale smoothly.** The Audio, OBS and Mixer Solo buttons' glyph and the Timer's running clock follow the zone's width, so a large button fills its zone instead of stopping at a fixed size.
-- **Widget QA v2 at `?qa` replaces `?widget-qa`.** For contributors. The page draws a widget on a Panel at its real cell sizes, on a
-  Screen's page or at a dragged size, and keeps its findings, notes and Check all in one inspector. `?widget-qa` (and `/widget-qa`) now
-  redirects to `?qa`, keeping `w`, `look` and `data`, so old links still open; the server gates it as it gates `?qa`. See
-  docs/widget-qa.md.
-
-### Added
-
 - **Widget QA's Tweak panel saves a note, and watch mode tells what a reload changed.** For contributors. A tweak (font size and
   weight, padding, gap, colour from the worn Look's tokens, hide) draws on one frame without changing its findings, and **Save as a
   note** files it with its diff in words, its changes as the note's `tweak` and its before and after pictures where the page can take them;
@@ -56,9 +39,8 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
   and the **Accepted** chip lists them, Sizes' header names its rule and has the **Classic sizes** switch, a size on your screens
   says "on <screen>", and the widget list's dot, counts and order come from the engine. A Claude proposal shows its proof. See
   docs/widget-qa.md.
-- **Widget QA has its own window on Windows, and Claude can see the frames.** For contributors. Studio > Widget QA opens Widget QA in
-  an app window on Windows (a tab elsewhere); when Claude calls and no Widget QA page is open, the app opens the window hidden, and it
-  sleeps after ten minutes unused. `qa_shot` now returns pictures of the frames (taken in that window, or with Playwright under
+- **Claude can see Widget QA's frames.** For contributors. Widget QA opens in your browser; when Claude calls and no Widget QA page is
+  open, the app on Windows opens a capture window of its own, never shown, which sleeps after ten minutes unused. `qa_shot` now returns pictures of the frames (taken in that window, or with Playwright under
   `npm run dev`) with the repro command, and `qa_resolve` adds proof: a picture of each frame the note is on and what changed. See
   docs/widget-qa.md.
 - **Widget QA reads four more things when asked.** For contributors. Truncated text (under four characters before an ellipsis), tiny
@@ -67,12 +49,51 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
   panel and widget against a committed baseline. Findings now carry their kind, edges and amount as fields, and `report.mjs` counts
   the frames it checked from the check store. See docs/widget-qa.md.
 
+### Changed
+
+- **Widget QA is no longer in the Studio's sidebar.** For contributors. In debug mode, open it from Settings > Diagnostics.
+- **Widget QA has one Copy button.** For contributors. **Copy for Claude** and **Copy all** are one **Copy** with a menu (This
+  widget, the default, or Everything); the widget list marks open notes beside its dot and can sort by most findings first. The
+  redesign's other target states are drawn at `?qa&design=<scene>` on fixture data, for review.
+- **Widgets adapt better to a one-line zone.** System Overview, Clock, Radial Clock Stack, KPI Tiles and Vitals now show the
+  readings that fit a one-row zone, measured, and keep a warning or critical one; a tui card in a one-row zone hides its title where the
+  widget already names itself.
+- **Game Spotlight shows the game in a one-row zone.** A 1x1 or 2x1 zone one short grid row tall drew an empty bar; it now names the game and adds the fps and session time where they fit.
+- **Press buttons and the Timer's clock scale smoothly.** The Audio, OBS and Mixer Solo buttons' glyph and the Timer's running clock follow the zone's width, so a large button fills its zone instead of stopping at a fixed size.
+- **Widget QA v2 at `?qa` replaces `?widget-qa`.** For contributors. The page draws a widget on a Panel at its real cell sizes, on a
+  Screen's page or at a dragged size, and keeps its findings, notes and Check all in one inspector. `?widget-qa` (and `/widget-qa`) now
+  redirects to `?qa`, keeping `w`, `look` and `data`, so old links still open; the server gates it as it gates `?qa`. See
+  docs/widget-qa.md.
+
 ### Fixed
 
 - **An exported screen can always be imported again.** A screen with many images could export a file just over the 5 MB an import takes, with
   no warning. The images now always fit, with the largest left out first, and a screen too big on its own says so and points to the backup.
 - **A package, recipe or theme comes back as its newest copy after a crash.** When an interrupted replace left more than one earlier copy of a
   widget package, a restart could put back an older one. A package, recipe or theme you removed no longer returns from such a copy either.
+- **Unsaved edits survive a failed save.** When the Studio can't save (the server is stopped or out of reach), it keeps your edits as a
+  draft in that browser or app and offers **Restore draft** when it opens again. A save made from an older copy no longer replaces a
+  newer one, and a setting changed in Settings is no longer undone by a Studio that was open at the time.
+- **Clean up leaves what is still in use.** Images that only a backup or an unsaved draft uses are no longer listed or deleted, and what uses a
+  file is checked again when it is deleted. A save that needs a file deleted since is stopped, says where the file is used, and offers
+  **Try again**, **Save anyway** and **Export**. A backup made before an update also keeps the canvas files it needs.
+- **An edit made while an image-sequence gauge is saving stays unsaved.** It was marked as saved and lost when the editor closed.
+- **A display catches up after a failed read.** A kiosk that couldn't read a new layout kept the old one until the next save. It now tries
+  again, within seconds at first and then every 30 seconds.
+- **Replacing an installed theme is all or nothing.** If importing a theme over an installed one failed part way, both could be gone. The
+  installed one now stays until the new one is complete.
+- **Marketplace says when an update check fails.** A check where every package failed read "Everything is up to date". It now names the
+  package and the reason. A package you removed and then imported from a file no longer gets automatic updates.
+- **Temperature alert presets work with Fahrenheit sensors.** They used the Celsius numbers, so they fired far too early. Rules you already
+  saved are not changed.
+- **An alert's hold time starts over when its sensor goes away.** A single unreadable value neither counts toward the hold nor restarts it.
+- **A reading that is gone no longer stays on screen** when it left while the dashboard was changing which sensors it follows.
+- **Making a Screen's grid smaller no longer moves a pinned widget over another.** Screen settings refuses the change and names the widget
+  in the way, as Edit does.
+- **Run setup again opens the setup** in the app or the browser, whichever you use for the Studio, and says so when nothing picked it up.
+- **Chat and Steam.** Sending a chat message no longer clears a newer one you are typing, and a failed send says so. Steam Library shows a
+  news headline when there is room for it.
+- **A picture removed from the Library no longer comes back** as a new upload while it is being deleted.
 - **A restarted server lets go of the one before it.** Each in-app server restart (a port or address change, a restart from
   Settings) kept the previous server's config, control, alert, integration and history state in memory, because their change
   notifications held on to each other. They now hold each other weakly and a stop waits until the old server's tasks have
@@ -96,7 +117,7 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
   the tab's view; pictures no longer show the frame's note pin. The Tweak colour's "The Look's own" puts the Look's colour back, and
   Discard keeps an element's own `!important` styles. The list keeps its order and the shown widget while Check all runs; the picker
   drops its outline off the frames, ignores clicks on menus and toasts over a frame, and its arrow keys pass over hidden parts.
-  Studio > Widget QA opens its window again instead of hanging on a blank one; a picked element's source is the widget's own line,
+  A picked element's source is the widget's own line,
   not the shared piece that drew it; and a frame with no picture says why.
 - **Now Playing keeps asking Windows for its media controls.** When Windows didn't answer at startup, Now Playing stayed
   empty until the app restarted. It now asks again every 5 to 60 seconds and picks up as soon as Windows answers.
