@@ -138,6 +138,20 @@ describe("ThemeBrowse", () => {
     expect(document.querySelector('[data-look-card="classic"]')).not.toBeNull();
   });
 
+  it("says when the installed themes could not be read, with a Try again", async () => {
+    loadLook.mockImplementation((id: string) => Promise.resolve(id === "classic" ? CLASSIC : undefined));
+    const onRetryPacks = vi.fn();
+    const { unmount } = mount({ onRetryPacks });
+    await act(async () => {});
+    expect(document.querySelector("[data-packs-unread]")?.textContent).toContain("Couldn't read your installed themes");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetryPacks).toHaveBeenCalledTimes(1);
+    unmount();
+    mount();
+    await act(async () => {});
+    expect(document.querySelector("[data-packs-unread]")).toBeNull();
+  });
+
   it("offers Check in Widget QA in a theme's detail in debug mode only, opening ?qa wearing it", async () => {
     loadLook.mockImplementation((id: string) => Promise.resolve(id === "classic" || id === "hud" ? { ...CLASSIC, id, name: id === "hud" ? "Hud" : "Classic" } : undefined));
     const open = vi.fn(() => null);

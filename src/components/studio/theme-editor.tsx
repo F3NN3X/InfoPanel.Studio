@@ -842,6 +842,7 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
           packs={imported.packs}
           refusedPacks={imported.refused}
           packsOff={imported.off}
+          onRetryPacks={imported.unread ? () => void imported.refresh() : undefined}
           importer={importer}
           onRemovePackage={(id, name) => void removeThemePackage(id, name)}
           keepBackground={keep}
