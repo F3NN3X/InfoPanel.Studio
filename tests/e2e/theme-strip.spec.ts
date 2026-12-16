@@ -21,6 +21,9 @@ const openTheme = async (page: Page, base: string) => {
   await page.goto(`${base}/?studio=1&profile=${light}`);
   await page.getByRole("button", { name: "Theme", exact: true }).click();
   await expect(page.getByRole("group", { name: "Themes" })).toBeVisible();
+  // The installed Term pack joins the strip once the server's list and its files are read, which takes a slow runner longer
+  // than the default 5 s (the strip shows the app's own themes meanwhile).
+  await expect(strip(page).locator('[data-look-card="term"]')).toBeVisible({ timeout: 20_000 });
 };
 const strip = (page: Page) => page.getByRole("group", { name: "Themes" });
 const cardIds = (page: Page) => strip(page).locator("[data-look-card]").evaluateAll((els) => els.map((e) => e.getAttribute("data-look-card")));
