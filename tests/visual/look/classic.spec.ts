@@ -11,6 +11,9 @@ const MATERIALS = ["glass", "matte-light"] as const;
 const SPANS = "1x1,2x2,4x2,4x4";
 // A small cell keeps the committed images under about 5 MB; the frames are still the exact spans (square cells of 64 px, gap 6).
 const PANEL = cellPanel(64, 6);
+// What every picture from another server is drawn as: the fixtures name Steam and SteamGridDB images, and a download that is late,
+// changed or gone would fail the comparison. Plain shapes with a corner mark, so a wrong crop, size or turn still shows.
+const PICTURE = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600"><rect width="600" height="600" fill="#2f5d8a"/><circle cx="300" cy="300" r="180" fill="#e0b24c"/><path d="M0 0h150L0 150z" fill="#d9534f"/></svg>`;
 
 let qa: Scratch;
 test.beforeAll(async () => {
@@ -26,6 +29,10 @@ for (const material of MATERIALS) {
     // The fixtures' images on localhost (Steam's logo, the media plugin's cover) come from InfoPanel plugins' own servers, up only
     // while those plugins run: refused, the widgets draw their fallback on every machine. The scratch server is 127.0.0.1, not refused.
     await page.context().route(/^http:\/\/localhost:\d+\//, (route) => route.abort("connectionrefused"));
+    await page.context().route(
+      (url) => url.origin !== new URL(qa.base).origin && url.hostname !== "localhost",
+      (route) => (route.request().resourceType() === "image" ? route.fulfill({ contentType: "image/svg+xml", body: PICTURE }) : route.fallback())
+    );
     await page.setViewportSize({ width: 1800, height: 1000 });
     // below=1: the sizes under a widget's minimum stay in its row as placeholders, as the baselines have them.
     await page.goto(`${qa.base}/?qa&spans=${SPANS}&panel=${PANEL}&surface=${material}&below=1`);
