@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { isLookId } from "@/looks/ids";
 import { coloursUnknown } from "@/lib/theme";
 import { onLateLooks } from "@/looks/late-looks";
+import { isWaitingLook } from "@/looks/unread-looks";
 import { packageScripts } from "@/looks/pack-script/package-scripts";
 import { packIssues, sharedPack } from "@/looks/pack-load";
 import { scopePackCss } from "@/looks/pack-css";
@@ -245,6 +246,60 @@ describe("a theme package a page names while the store can't be read", () => {
     serve([]);
     await vi.advanceTimersByTimeAsync(30_000);
     expect([isLookId(ID), coloursUnknown(WORN), late.mock.calls.length, vi.getTimerCount()]).toEqual([false, false, 1, 0]);
+  });
+
+  /** The store with copies of the theme that wait for the user, and `list` in use. */
+  const waits = (list: PackageInfo[] = []) => {
+    serve(list);
+    const files = fetch;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (url === "/api/packages" ? Response.json(list, { headers: { "X-Recovery-Pending": `plugin.me.clock, ${ID}` } }) : files(url))));
+  };
+
+  it("is not gone while its copies wait for the user: its colors aren't known, and it is worn once one is put back", async () => {
+    waits();
+    await refreshPackages();
+    expect(await registerPackageThemes([ID])).toEqual([]);
+    expect(coloursUnknown(WORN)).toBe(true);
+    const told = late.mock.calls.length;
+    vi.mocked(fetch).mockClear();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(vi.mocked(fetch).mock.calls.length, "it may wait for weeks: one read every 30 s").toBe(20);
+    expect([coloursUnknown(WORN), isWaitingLook(ID), isWaitingLook("theme.example.other"), late.mock.calls.length]).toEqual([true, true, false, told]);
+
+    serve([info()]);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.waitFor(() => expect(isLookId(ID)).toBe(true));
+    expect([late.mock.calls.length, isWaitingLook(ID), vi.getTimerCount()]).toEqual([told + 1, false, 0]);
+  });
+
+  it("is worn at once when the page that lists it puts a copy back, and gone when the copies are removed", async () => {
+    waits();
+    await refreshPackages();
+    await registerPackageThemes([ID]);
+    serve([info()]);
+    await refreshPackages();
+    await vi.waitFor(() => expect(isLookId(ID)).toBe(true));
+
+    // the worn theme's own update was cut short: it isn't served any more, and isn't gone
+    waits();
+    await refreshPackages();
+    await vi.waitFor(() => expect(isLookId(ID)).toBe(false));
+    expect(coloursUnknown(WORN)).toBe(true);
+    late.mockClear();
+    serve([]);
+    await refreshPackages();
+    await vi.waitFor(() => expect(coloursUnknown(WORN)).toBe(false));
+    expect([late.mock.calls.length, vi.getTimerCount()]).toEqual([1, 0]);
+  });
+
+  it("is not gone either while a damaged copy is in its place", async () => {
+    waits([info({ problems: ["look.json: not the file the manifest lists"] })]);
+    await refreshPackages();
+    await registerPackageThemes([ID]);
+    expect([isLookId(ID), coloursUnknown(WORN), refusedPackageThemes().length]).toEqual([false, true, 1]);
+    serve([]);
+    await refreshPackages();
+    await vi.waitFor(() => expect(coloursUnknown(WORN)).toBe(false));
   });
 });
 

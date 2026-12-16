@@ -17,6 +17,7 @@ import { LookThumb } from "./look-thumb";
 import { useQaServed } from "./qa-served";
 import { THEMES_UNREAD, UnreadNotice } from "./unread-notice";
 import { BROWSE_FILTERS, browseCounts, browseGroups, browseItems, TAG_FILTERS, type BrowseFilter, type BrowseItem } from "./theme-browse-model";
+import { waitingWay } from "./theme-messages";
 import { ThemeNameInput } from "./theme-name-input";
 import { bringsRows, kindText } from "./theme-pack-model";
 import type { PackImporterHandle } from "./user-packs";
@@ -345,7 +346,7 @@ export function ThemeBrowse(p: ThemeBrowseProps) {
         {(p.pendingPacks ?? []).map((id) => (
           <p key={id} data-pack-pending={id} className="text-caption text-ui-3">
             <span className="font-ui-mono">{id}</span>: a change to this theme was cut short, so it isn't in use. Its copies were kept.{" "}
-            {id.startsWith("theme.") ? "Put one back or remove them on the Marketplace page, under Installed." : "Import it again to use it, which deletes them."}
+            {waitingWay(id)}
           </p>
         ))}
         {/* While previewing, the arrows step the preview: the card they move to is shown. */}

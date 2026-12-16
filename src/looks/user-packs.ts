@@ -7,7 +7,7 @@
 // its signature (L94). The loader's checks (`packIssues`) run on it again. A pack the server couldn't read when a page named it is
 // registered once it can be. Each registration tells the page to draw again (late-looks.ts).
 import { cappedBlur } from "@/components/widget-style";
-import { fetchInTime, latestRead, pendingIds } from "@/lib/latest-read";
+import { fetchInTime, latestRead, pendingIds, WAITING_POLL_MS } from "@/lib/latest-read";
 import { LOOK_IDS, registerUserLooks } from "./ids";
 import { tellLateLooks } from "./late-looks";
 import { lookMaterialId, type Look, resolveT1, withVariantCards } from "./look";
@@ -267,20 +267,35 @@ const registered = new Set<string>();
 const forgotten = new Map<string, number>();
 /** How often a pack's files are asked for when one can't be read though the list can. */
 export const FILE_TRIES = 3;
-/** The packs a page named that couldn't be read then: registered once they can be, unless they are gone, refused or removed. */
-const wanted = unreadLooks();
+/** The packs a page named that couldn't be read then: registered once they can be, unless they are gone, refused or removed. One whose copies wait for the user is among them. */
+const wanted = unreadLooks(() => listed.value().pending);
 /** The calls of `registerPacks` that are still out: the next retry waits for them. */
 let running = 0;
 let letGo: (() => void) | undefined;
-/** Has the list asked for again while a pack is wanted, and after each good read of it the files of those it doesn't say can't be read. */
+/** Reads the list now and then while one of them waits for the user. */
+let slow: ReturnType<typeof setInterval> | undefined;
+/** Asks for the files of the wanted packs that the list, just read, doesn't say can't be had. */
+function retryWanted(): void {
+  const { packs, pending } = listed.value();
+  const held = [...packs.filter((p) => p.unreadable).map((p) => p.id), ...pending];
+  if (!running) void registerPacks([...wanted].filter((id) => !held.includes(id)), 1);
+}
+/** Has the list asked for again while a pack is wanted (seldom for one whose copies wait), and after each good read of it the files. */
 function follow(): void {
-  if (wanted.size) letGo ??= listed.needed(() => {
-    const held = listed.value().packs.filter((p) => p.unreadable).map((p) => p.id);
-    if (!running) void registerPacks([...wanted].filter((id) => !held.includes(id)), 1);
-  });
+  const waiting = listed.value().pending.filter((id) => wanted.has(id));
+  if (wanted.size > waiting.length) letGo ??= listed.needed(retryWanted);
   else {
     letGo?.();
     letGo = undefined;
+  }
+  if (waiting.length && !slow) {
+    slow = setInterval(() => void listed.poll().then(() => listed.unread() || retryWanted()), WAITING_POLL_MS);
+    // what the page says of it is another thing now
+    tellLateLooks();
+  }
+  if (!waiting.length) {
+    clearInterval(slow);
+    slow = undefined;
   }
 }
 
@@ -348,6 +363,11 @@ async function registerStored(id: string, most: number): Promise<boolean> {
       if (listed.unread() || entry?.unreadable) return false;
       if (tries < most) continue;
       if (entry) return false;
+    } else {
+      // none of it is served while its copies wait for the user, which only the list says
+      const { pending } = await listed.get();
+      if (moved()) return false;
+      if (listed.unread() || pending.includes(id)) return false;
     }
     wanted.delete(id);
     return false;

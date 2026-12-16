@@ -6,6 +6,8 @@
 /** How long after a list that couldn't be read it is asked for again (`needed`): twice as long each time, up to `RETRY_MAX_MS`. */
 export const RETRY_MS = 2000;
 export const RETRY_MAX_MS = 10_000;
+/** How often a list is read for an entry whose copies wait for the user, who may take weeks: another page may have settled it. */
+export const WAITING_POLL_MS = 30_000;
 /** How long the server may take to start its answer. A slow one is waited for; none at all (a connection lost without a word) would hold every read that joins it. */
 export const ANSWER_MAX_MS = 30_000;
 /** How long a read may take in all, for an answer that started and never ends: far more than a slow download needs. */

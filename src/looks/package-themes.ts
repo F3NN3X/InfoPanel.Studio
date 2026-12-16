@@ -11,8 +11,8 @@
 // screen that names it draws Classic until it does. One the server couldn't read when a page named it is registered once it can be. Each
 // registration tells the page to draw again (late-looks.ts). A folder under test is read again every couple of seconds while it is worn, so a
 // saved edit shows without a reload.
-import { fetchInTime, Unread } from "@/lib/latest-read";
-import { needPackages, packageBase, packageList, packages, packagesUnread, pollPackages, subscribePackages, watchUnpacked, type PackageInfo } from "@/widgets/scripted/packages";
+import { fetchInTime, Unread, WAITING_POLL_MS } from "@/lib/latest-read";
+import { needPackages, packageBase, packageList, packages, packagesUnread, pendingPackages, pollPackages, subscribePackages, watchUnpacked, type PackageInfo } from "@/widgets/scripted/packages";
 import { registerUserLooks } from "./ids";
 import { tellLateLooks } from "./late-looks";
 import { unreadLooks } from "./unread-looks";
@@ -125,11 +125,13 @@ const titleOf = (info: PackageInfo) => String((info.manifest as { title?: unknow
 /** The theme packages registered now, by id, with the signed manifest each was read at. */
 const registered = new Map<string, PackageTheme>();
 /** The theme packages a page named that couldn't be read then: registered once they can be, unless the store says they are gone or refused. One
- * whose files alone couldn't be read is among them too, worn as it was before or not. */
-const wanted = unreadLooks();
+ * whose files alone couldn't be read is among them too, worn as it was before or not, and one whose copies wait for the user. */
+const wanted = unreadLooks(pendingPackages);
 /** The calls of `registerThemes` that are still out: the next retry waits for them. */
 let running = 0;
 let letGo: (() => void) | undefined;
+/** Reads the list now and then while one of them waits for the user. */
+let slow: ReturnType<typeof setInterval> | undefined;
 let stopWatch: (() => void) | undefined;
 let listening = false;
 
@@ -190,8 +192,9 @@ async function settle(id: string, most: number): Promise<boolean> {
     const known = registered.get(id);
     if (!info) {
       if (packagesUnread()) return lacks(id);
-      wanted.delete(id);
       if (known) forget(id);
+      if (pendingPackages().includes(id)) wanted.add(id);
+      else wanted.delete(id);
       refused.delete(id);
       return false;
     }
@@ -199,9 +202,9 @@ async function settle(id: string, most: number): Promise<boolean> {
     if (known && info.unreadable) return true;
     const why = blockedBy(info);
     if (why) {
-      if (info.unreadable) lacks(id);
-      else wanted.delete(id);
       if (known) forget(id);
+      if (info.unreadable || pendingPackages().includes(id)) wanted.add(id);
+      else wanted.delete(id);
       refused.set(id, { id, title: titleOf(info), problems: why, issues: [] });
       return false;
     }
@@ -265,16 +268,26 @@ async function settleAll(only: readonly string[] | undefined, most: number): Pro
   return loaded.filter((id) => registered.has(id));
 }
 
-/** While a folder under test is registered, the store is read every couple of seconds, and while a theme is wanted, until it can be read; every change reads the themes again. */
+/** While a folder under test is registered, the store is read every couple of seconds, and while a theme is wanted, until it can be read (seldom for one whose copies wait); every change reads the themes again. */
 function follow(): void {
   if (!listening) {
     listening = true;
     subscribePackages(() => void registerPackageThemes([...registered.keys(), ...wanted]));
   }
-  if (wanted.size) letGo ??= needPackages(() => void (running || registerThemes([...wanted], 1)));
+  const waiting = pendingPackages().filter((id) => wanted.has(id));
+  if (wanted.size > waiting.length) letGo ??= needPackages(() => void (running || registerThemes([...wanted], 1)));
   else {
     letGo?.();
     letGo = undefined;
+  }
+  if (waiting.length && !slow) {
+    slow = setInterval(() => void pollPackages(), WAITING_POLL_MS);
+    // what the page says of it is another thing now
+    tellLateLooks();
+  }
+  if (!waiting.length) {
+    clearInterval(slow);
+    slow = undefined;
   }
   const testing = [...registered.values()].some((t) => t.origin === "unpacked");
   if (testing && !stopWatch) stopWatch = watchUnpacked();

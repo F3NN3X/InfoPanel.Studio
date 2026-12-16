@@ -35,7 +35,8 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
   colours, or say a recipe was missing, until it was reloaded. A slow theme no longer holds the screen back for more than 15 seconds: it
   is put on when it arrives.
 - **Changing one colour while a theme can't be read no longer saves Classic's other colours with it.** The colour fields wait, with a
-  notice, until the theme is there. **Save as new theme** does the same.
+  notice, until the theme is there. After an update that was cut short, that is when you put a kept copy back, and open screens then wear
+  the theme without a reload. **Save as new theme** waits too.
 - **Code widgets stay as you set them when the server can't read their switches.** One that was off could be drawn. If the file itself is
   damaged, they are all off, and the Widgets page says so.
 - **Exporting a recipe or a code widget stops when one of its files can't be read,** and says so. It made a file without it.

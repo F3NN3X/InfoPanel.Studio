@@ -261,6 +261,52 @@ test("the colors of a screen whose theme was uninstalled can be changed", async 
   await expect(page.getByText("can't be read right now")).toHaveCount(0);
 });
 
+test("no color is saved from a worn theme whose copy waits for Put back, and it is worn once that is done, in the open pages too", async ({ page, scratch }) => {
+  test.setTimeout(90_000);
+  // what an update that was cut short leaves: the only copy set aside
+  fs.cpSync(THEME_DIR, path.join(scratch.dataDir, "packages", `.import-old-${THEME}~00000000-0000-4000-8000-000000000001`), { recursive: true });
+  expect((await fetch(`${scratch.base}/api/packages`)).headers.get("x-recovery-pending")).toBe(THEME);
+  await dress(scratch.base, { lookId: THEME });
+  const before = await (await fetch(`${scratch.base}/api/config`)).text();
+  const kiosk = await page.context().newPage();
+  await kiosk.goto(`${scratch.base}/?kiosk=1&profile=${light}`);
+  await expect(kiosk.locator("[data-wp-tier]").first()).toBeAttached({ timeout: 15_000 });
+  await mark(kiosk);
+
+  await page.goto(`${scratch.base}/?studio=1&profile=${light}`);
+  await mark(page);
+  const colors = page.locator('[data-nav-section="colors"]');
+  await page.getByRole("button", { name: "Theme", exact: true }).click();
+  await colors.getByRole("button", { name: /^Colors/ }).click();
+  await colors.getByRole("button", { name: /color tokens/ }).click();
+  const ring = colors.locator('input[type="color"][aria-label*="Ring"]');
+  const notice = colors.getByRole("status");
+  await expect(notice).toContainText("Its copies were kept. Put one back or remove them on the Marketplace page, under Installed.");
+  await expect(ring).toHaveCount(0);
+  await page.getByRole("button", { name: "Theme actions" }).click();
+  await page.getByRole("menuitem", { name: "Save as new theme" }).click();
+  await page.getByRole("textbox", { name: "Theme name" }).fill("Mine");
+  await page.getByRole("textbox", { name: "Theme name" }).press("Enter");
+  await expect(page.getByText(/^Not saved/)).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(await (await fetch(`${scratch.base}/api/config`)).text()).toBe(before);
+
+  await page.getByRole("button", { name: "Marketplace", exact: true }).click();
+  await page.getByRole("radiogroup", { name: "Marketplace section" }).getByRole("radio", { name: "Installed" }).click();
+  await page.getByTestId("waiting-package").getByRole("button", { name: "Put back…" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Put back" }).click();
+  await expect(page.getByTestId("installed-package").filter({ hasText: "Midnight" })).toBeVisible();
+  // the page that put it back hears of it at once, the kiosk with its next read of the list
+  await page.getByRole("button", { name: "Theme", exact: true }).click();
+  await colors.getByRole("button", { name: /^Colors/ }).click();
+  await ring.fill("#ff0000");
+  await expect.poll(async () => (await stored(scratch.base)).profiles.find((p: { id: string }) => p.id === light).theme?.ring, { timeout: 8000 }).toBe("0 100% 50%");
+  expect((await stored(scratch.base)).profiles.find((p: { id: string }) => p.id === light).theme.background, "the theme's, not the app's").toBe("231 64% 29%");
+  await expect(kiosk.locator(`[data-wp-tier][data-look="${THEME}"]`).first()).toBeAttached({ timeout: 45_000 });
+  await expect.poll(() => kiosk.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--background"))).toBe("231 64% 29%");
+  for (const on of [kiosk, page]) expect(await marked(on), "without a reload").toBe(true);
+});
+
 test("a theme from a server that takes 20 s to answer is worn, and the kiosk doesn't wait for it to draw", async ({ page, scratch }) => {
   test.setTimeout(90_000);
   const r = await fetch(`${scratch.base}/api/packages`, { method: "POST", headers: { "Content-Type": "application/json", "X-Dashboard-Package": "1" }, body: JSON.stringify({ files: THEME_FILES }) });

@@ -13,7 +13,7 @@ import { uid, type DashboardConfig } from "@/lib/layout";
 import { deletePalette, duplicatePalette, paletteName, paletteUsers, renamePalette, savePalette, themePalettes } from "@/lib/palettes";
 import type { TemplatePresetGroup } from "@/lib/screen-templates/template-presets";
 import { templateThemeRows } from "@/lib/screen-templates/template-rows";
-import { coloursUnknown, DEFAULT_RADIUS, hexToHsl, hslToHex, resolveTheme } from "@/lib/theme";
+import { coloursUnknown, DEFAULT_RADIUS, hexToHsl, hslToHex, resolveTheme, shownLookId } from "@/lib/theme";
 import { applyThemeToLevel, pagesReleased, themeState, themeUses } from "@/lib/theme-apply";
 import { allLocked, isLocked, SECTION_KEYS, themedOf } from "@/lib/theme-model";
 import { lookIdOf } from "@/lib/theme-model";
@@ -26,6 +26,7 @@ import { allSections, isVisible, rowSection, splitMore, visibleSections, type In
 import { loadLook } from "@/looks";
 import type { Look } from "@/looks/look";
 import { PACK_IDS, usePack } from "@/looks/pack";
+import { isWaitingLook } from "@/looks/unread-looks";
 import { smoothOffScreens, withScreenPerformance } from "./screens-model";
 import { InlineRow } from "./setting-rows";
 import { dropKeys } from "./settings-model";
@@ -94,7 +95,7 @@ import { THEMES_UNREAD, UnreadNotice } from "./unread-notice";
 import type { PackImporterHandle } from "./user-packs";
 
 const UserPacks = lazy(() => import("./user-packs"));
-import { appliedToast, appliedToScreensToast, lookToast, paletteToast, paletteUsedBy, resetToast, savedToast, unknownColoursToast } from "./theme-messages";
+import { appliedToast, appliedToScreensToast, lookToast, paletteToast, paletteUsedBy, resetToast, savedToast, unknownColoursToast, waitingWay } from "./theme-messages";
 import { PalettePicker } from "./theme-palette-picker";
 import { BackgroundPicker } from "./theme-part-pickers";
 import { SwitchThemePicker } from "./theme-pickers";
@@ -338,6 +339,8 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
   const theme = resolveTheme(profile);
   // the colours `theme` gives while the screen's own theme can't be read are the built-in ones: shown, never saved
   const unknown = coloursUnknown(profile);
+  const wornId = shownLookId(profile);
+  const waiting = isWaitingLook(wornId) ? wornId : undefined;
   const background = profile.background;
   const font = resolveFont(profile);
   const fontLabel = FONTS.find((f) => f.value === font)?.label ?? font;
@@ -427,9 +430,9 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
     presets.reset(p, at);
     show(resetToast(themeName, at.level, levelName, profile.name));
   };
-  const updateTheme = (id: string) => (unknown ? show(unknownColoursToast) : presets.update(id, at));
+  const updateTheme = (id: string) => (unknown ? show(unknownColoursToast(waiting)) : presets.update(id, at));
   const saveTheme = (themeName: string) => {
-    if (unknown) return show(unknownColoursToast);
+    if (unknown) return show(unknownColoursToast(waiting));
     presets.save(at, themeName, true);
     show(savedToast(themeName, "theme"));
   };
@@ -527,7 +530,9 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
             <MoreRows storeKey={moreKey("theme", "tokens")} count={ALL_TOKENS.length} label={`More · all ${ALL_TOKENS.length} color tokens`}>
               {unknown ? (
                 <p role="status" className="px-5 py-2 text-caption text-ui-3">
-                  The theme these colors come from can't be read right now. They can be changed once it's back, or pick another theme.
+                  {waiting
+                    ? `A change to the theme these colors come from was cut short, so it isn't in use and they can't be changed. Its copies were kept. ${waitingWay(waiting)}`
+                    : "The theme these colors come from can't be read right now. They can be changed once it's back, or pick another theme."}
                 </p>
               ) : (
                 <DataRow>{ALL_TOKENS.map(tokenRow)}</DataRow>
@@ -648,7 +653,7 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
             onDuplicate={(id) => setConfig((c) => duplicatePalette(c, id, uid("palette")))}
             onDelete={(id) => setConfig((c) => deletePalette(c, id))}
             onSaveCurrent={(n) => {
-              if (unknown) return show(unknownColoursToast);
+              if (unknown) return show(unknownColoursToast(waiting));
               setConfig((c) => savePalette(c, uid("palette"), n, theme.tokens, effective.accent));
               show(savedToast(n, "palette"));
             }}

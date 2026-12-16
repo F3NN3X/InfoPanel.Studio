@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { isLookId, LOOK_IDS } from "@/looks/ids";
 import { coloursUnknown } from "@/lib/theme";
 import { onLateLooks } from "@/looks/late-looks";
+import { isWaitingLook } from "@/looks/unread-looks";
 import { cssColour } from "@/looks/colour";
 import { PACK_CEILING_BYTES } from "@/looks/pack-validate";
 import { resolveMaterial } from "@/looks/materials";
@@ -13,7 +14,7 @@ import { lookLayers, sampleCards, userLookIds } from "@/looks/sample-cards";
 import { checkImport, describeIssue, filesOfInput, filesOfZip, sourceOf, withoutRoot, type PickedFile } from "@/looks/user-pack-import";
 import { readFileSync } from "node:fs";
 import { lookUses, USER_PACKS_MAX, withoutLookId } from "@/looks/user-pack-config";
-import { cardOf, fontCss, forgetUserPack, listUserPacks, registerUserPacks, USER_PACK_ID } from "@/looks/user-packs";
+import { cardOf, fontCss, forgetUserPack, listUserPacks, readUserPackList, registerUserPacks, USER_PACK_ID } from "@/looks/user-packs";
 import { readPackDir } from "../../tools/validate-pack.mjs";
 
 // biome-ignore lint/suspicious/noExplicitAny: fixtures edit parsed JSON of any shape.
@@ -247,6 +248,39 @@ describe("a pack a page names while the server can't read it", () => {
     answers();
     expect(await registerUserPacks(["mine"])).toEqual([]);
     expect(coloursUnknown(WORN)).toBe(false);
+  });
+
+  it("is not gone while its copies wait for the user: its colors aren't known, and it is worn once it is back, or gone once they are", async () => {
+    vi.useFakeTimers();
+    const asked = vi.fn(async (url: string) => (url === "/api/packs" ? Response.json([], { headers: { "X-Recovery-Pending": "mine" } }) : new Response("", { status: 404 })));
+    vi.stubGlobal("fetch", asked);
+    // the list this file's tests share is an older one
+    await readUserPackList();
+    expect(await registerUserPacks(["mine"])).toEqual([]);
+    expect(coloursUnknown(WORN)).toBe(true);
+    asked.mockClear();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(asked.mock.calls.length, "it may wait for weeks: one read every 30 s").toBe(20);
+    expect([coloursUnknown(WORN), isWaitingLook("mine")]).toEqual([true, true]);
+    serve({ mine: folder("mine") });
+    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.waitFor(() => expect(isLookId("mine")).toBe(true));
+    expect(vi.getTimerCount()).toBe(0);
+
+    forgetUserPack("mine");
+    vi.stubGlobal("fetch", asked);
+    // as the Theme page reads it when it opens
+    await readUserPackList();
+    expect(coloursUnknown(WORN), "also before anything asks for its files").toBe(true);
+    await registerUserPacks(["mine"]);
+    expect(coloursUnknown(WORN)).toBe(true);
+    late.mockClear();
+    const stop = onLateLooks(late);
+    serve({});
+    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.waitFor(() => expect(coloursUnknown(WORN)).toBe(false));
+    expect([late.mock.calls.length, vi.getTimerCount()]).toEqual([1, 0]);
+    stop();
   });
 
   it("is forgotten when it is removed meanwhile", async () => {
