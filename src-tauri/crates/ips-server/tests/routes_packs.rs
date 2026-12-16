@@ -1229,6 +1229,7 @@ impl Drop for Denied {
     }
 }
 
+#[cfg(windows)]
 async fn packs_of(s: &Server) -> Vec<Value> {
     let reply = get(s.port, "/api/packs").await;
     assert_eq!(reply.status, 200, "{}", reply.text());
@@ -1236,6 +1237,7 @@ async fn packs_of(s: &Server) -> Vec<Value> {
 }
 
 /// An import of the smallest pack there is.
+#[cfg(windows)]
 async fn import(s: &Server, id: &str) -> Reply {
     let (pack, look) = (pack_json(id), json!({ "id": id }).to_string());
     send(s.port, "POST", "/api/packs", &WRITE, &import_body(id, &[("pack.json", &pack), ("look.json", &look)])).await

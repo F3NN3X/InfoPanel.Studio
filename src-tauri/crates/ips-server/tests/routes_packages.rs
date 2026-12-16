@@ -613,6 +613,7 @@ impl Drop for Denied {
 }
 
 /// The unsigned fixture's files as the package `id`.
+#[cfg(windows)]
 fn files_as(id: &str) -> Vec<(String, Vec<u8>)> {
     let mut files = files_of(&fixture("unsigned"));
     let manifest = &mut files.iter_mut().find(|(p, _)| p == "widget.json").unwrap().1;

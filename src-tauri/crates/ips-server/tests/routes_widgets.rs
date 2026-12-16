@@ -1021,6 +1021,7 @@ impl Drop for Denied {
     }
 }
 
+#[cfg(windows)]
 async fn widgets_of(s: &Server) -> Vec<Value> {
     let reply = get(s.port, "/api/widgets").await;
     assert_eq!(reply.status, 200, "{}", reply.text());
