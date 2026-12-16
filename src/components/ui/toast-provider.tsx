@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DismissContext, FAILURE, ToastContext, toastDuration, type ShowToast, type ToastOptions } from "./toast";
@@ -115,6 +115,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const nextId = useRef(0);
   const shown = useRef<number | null>(null);
+  const mounted = useRef(true);
 
   const arm = useCallback((ms: number | null) => {
     clearTimeout(timer.current);
@@ -126,6 +127,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       const ms = toastDuration(message, options);
       const error = options?.error ?? FAILURE.test(message);
       const id = nextId.current++;
+      // a save can answer after this is gone: nothing would show the toast, or clear its timer
+      if (!mounted.current) return id;
       shown.current = id;
       setToast({ id, message, action: options?.action, error, ms, at: anchored() });
       arm(ms);
@@ -141,7 +144,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToast(null);
   }, []);
 
-  useEffect(() => () => clearTimeout(timer.current), []);
+  // a layout effect: under StrictMode it is set again before a child's effect can show a toast
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      clearTimeout(timer.current);
+    };
+  }, []);
 
   return (
     <ToastContext.Provider value={show}>
