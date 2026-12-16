@@ -59,6 +59,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::http::{self, Req};
+use crate::set_aside::{self, ASIDE_PREFIX, TEMP_PREFIX};
 use crate::widget_keys::KeyStore;
 use crate::widget_sign::{self, Keyring};
 use crate::{js, App};
@@ -86,10 +87,6 @@ const OFF_MAX: usize = 64;
 /// The sidecar the server writes beside a package's files: where it came from, one of `ORIGINS`.
 const ORIGIN: &str = ".origin";
 const ORIGINS: [&str; 2] = ["studio", "import"];
-/// The start of a folder an import writes into; a leftover is swept at start.
-const TEMP_PREFIX: &str = ".import-";
-/// The start of a replaced package set aside as `.import-old-<key>-<uuid>`; the sweep puts it back when the package's own folder is gone.
-const ASIDE_PREFIX: &str = ".import-old-";
 const UUID_LEN: usize = 36;
 /// The extensions an image may have (`images/<name>.<ext>`).
 const IMAGE_EXTS: [&str; 3] = ["png", "jpg", "webp"];
@@ -372,42 +369,10 @@ impl Widgets {
         self.enabled
     }
 
-    /// Recovers from a crash in an import, as the packs' sweep does: a package set aside whose own folder is gone is put back,
-    /// one whose folder is there goes, and the half-written folders go last.
+    /// Recovers from a crash in an import (set_aside.rs).
     fn sweep(&self) {
-        if !self.enabled {
-            return;
-        }
-        let Ok(entries) = std::fs::read_dir(&self.dir) else {
-            return;
-        };
-        let (mut asides, mut temps) = (Vec::new(), Vec::new());
-        for entry in entries.filter_map(Result::ok) {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if !entry.file_type().is_ok_and(|t| t.is_dir()) || !name.starts_with(TEMP_PREFIX) {
-                continue;
-            }
-            match name.strip_prefix(ASIDE_PREFIX) {
-                Some(rest) => asides.push((aside_key(rest), entry.path())),
-                None => temps.push(entry.path()),
-            }
-        }
-        asides.sort_by_key(|(_, path)| {
-            std::cmp::Reverse((std::fs::metadata(path.join(MANIFEST)).and_then(|m| m.modified()).ok(), path.clone()))
-        });
-        let mut kept = false;
-        for (key, path) in asides {
-            match key.map(|k| self.dir.join(k)) {
-                Some(dest) if std::fs::symlink_metadata(&dest).is_err() => kept |= crate::fs_retry::rename(&path, &dest).is_err(),
-                _ => {
-                    let _ = std::fs::remove_dir_all(&path);
-                }
-            }
-        }
-        if !kept {
-            for path in temps {
-                let _ = std::fs::remove_dir_all(path);
-            }
+        if self.enabled {
+            set_aside::sweep(&self.dir, &[MANIFEST], aside_key);
         }
     }
 
@@ -495,6 +460,7 @@ impl Widgets {
         let Some(root) = is_widget_key(key).then(|| self.package_dir(key)).flatten() else {
             return Ok(false);
         };
+        set_aside::forget(&self.dir, key, aside_key)?;
         std::fs::remove_dir_all(root)?;
         Ok(true)
     }
@@ -559,8 +525,8 @@ impl Widgets {
     }
 }
 
-/// The package a set-aside folder holds, from what follows `.import-old-` in its name (`<key>-<uuid>`), else its manifest's id.
-fn aside_key(rest: &str) -> Option<String> {
+/// The package a set-aside folder holds, from what follows `.import-old-` in its name (`<key>-<uuid>`).
+fn aside_key(_: &Path, rest: &str) -> Option<String> {
     let named = rest.len().checked_sub(UUID_LEN + 1).and_then(|n| {
         let uuid = rest.get(n..)?.strip_prefix('-')?;
         uuid::Uuid::try_parse(uuid).ok()?;

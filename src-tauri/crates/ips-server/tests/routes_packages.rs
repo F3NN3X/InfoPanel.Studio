@@ -247,6 +247,19 @@ async fn a_package_edited_on_disk_after_its_install_is_modified_and_serves_nothi
 }
 
 #[tokio::test]
+async fn removing_a_package_removes_its_set_aside_copy_so_a_restart_does_not_bring_it_back() {
+    let s = start().await;
+    assert_eq!(send(s.port, "POST", "/api/packages", &WRITE, &body_of(&files_of(&fixture("unsigned")))).await.status, 200);
+    // what a replace leaves when Windows holds a file of the old copy while it is deleted
+    let aside = s.packages().join(format!(".import-old-{ID}~left"));
+    std::fs::create_dir(&aside).unwrap();
+    std::fs::copy(s.packages().join(ID).join("widget.json"), aside.join("widget.json")).unwrap();
+    assert_eq!(send(s.port, "DELETE", &format!("/api/packages/{ID}"), &WRITE, "").await.status, 204);
+    assert_eq!(std::fs::read_dir(s.packages()).unwrap().count(), 0, "nothing for a restart to put back");
+    s.stop().await;
+}
+
+#[tokio::test]
 async fn a_signed_package_is_replaced_only_by_its_signer() {
     let s = start().await;
     s.keys().add_user("Test publisher", &publisher_key(), &["test".into()]).unwrap();

@@ -73,6 +73,7 @@ pub mod qa_mcp;
 pub mod qa_notes;
 pub mod request_guard;
 pub mod security_headers;
+mod set_aside;
 pub mod snmp;
 pub mod sse;
 pub mod static_files;
@@ -425,6 +426,19 @@ fn note<T: Send + Sync + 'static>(probe: Option<&Probe>, name: &'static str, par
 
 /// How long a stop or a failed start waits for every task of the generation to let go of it.
 const QUIESCE_LIMIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// A stop slower than this says in the log which part of it took the time (the desktop app drops a server after 5 s).
+const SLOW_STOP: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// What a slow stop logs, or `None` for one within `SLOW_STOP`: how long open requests took to end, the last writes to
+/// finish and the tasks to let go.
+fn slow_stop(requests: std::time::Duration, writes: std::time::Duration, tasks: std::time::Duration) -> Option<String> {
+    let total = requests + writes + tasks;
+    (total > SLOW_STOP).then(|| {
+        let [total, requests, writes, tasks] = [total, requests, writes, tasks].map(|d| d.as_millis());
+        format!("the server took {total} ms to stop: {requests} ms for open requests, {writes} ms for the last writes, {tasks} ms for its tasks")
+    })
+}
 
 /// Waits until nothing holds the generation's shutdown receiver any more (its tasks, streams and parts are gone).
 async fn quiesce(stop: &watch::Sender<bool>) {
@@ -816,10 +830,12 @@ impl Bound {
             }))
             .with_state(Arc::clone(&self.app));
         let stop = Arc::new(self.stop);
+        let asked = Arc::new(std::sync::OnceLock::new());
         let signal = {
-            let stop = Arc::clone(&stop);
+            let (stop, asked) = (Arc::clone(&stop), Arc::clone(&asked));
             async move {
                 shutdown.await;
+                let _ = asked.set(std::time::Instant::now());
                 let _ = stop.send(true);
             }
         };
@@ -827,13 +843,20 @@ impl Bound {
         if let Err(e) = axum::serve(self.listener, service).with_graceful_shutdown(signal).await {
             log::error!(target: "server", "server failed: {e}");
         }
+        let drained = std::time::Instant::now();
         // At once and side by side: the alert history's last write (at most ALERTS_STOP_LIMIT), and the last readings
         // written, the WAL checkpointed and studio.db closed. A slow alerts write never eats into the close's share of a
         // desktop stop's 5 s (native.rs STOP_TIMEOUT), after which the server is dropped.
         let (alerts, ()) = tokio::join!(self.app.alerts.shutdown(ALERTS_STOP_LIMIT), self.app.history.stop());
+        let written = std::time::Instant::now();
         // Last, once nothing produces any more: the generation is let go of, and freed once its tasks have ended.
         drop(self.app);
         quiesce(&stop).await;
+        // A server that failed was never asked to stop: there is no wait for its requests to tell.
+        let requests = asked.get().map_or(std::time::Duration::ZERO, |at| drained.duration_since(*at));
+        if let Some(line) = slow_stop(requests, written - drained, written.elapsed()) {
+            log::warn!(target: "server", "{line}");
+        }
         alerts
     }
 }
@@ -1042,4 +1065,20 @@ async fn studio_prefs(app: &App, mut req: Req) -> std::io::Result<Response<Body>
         Ok(prefs) => http::json(200, &prefs),
         Err(error) => http::text(400, error),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::slow_stop;
+    use std::time::Duration;
+
+    #[test]
+    fn only_a_stop_over_a_second_says_where_its_time_went() {
+        let ms = Duration::from_millis;
+        assert_eq!(slow_stop(ms(300), ms(600), ms(100)), None);
+        assert_eq!(
+            slow_stop(ms(10), ms(1400), ms(5)).as_deref(),
+            Some("the server took 1415 ms to stop: 10 ms for open requests, 1400 ms for the last writes, 5 ms for its tasks")
+        );
+    }
 }

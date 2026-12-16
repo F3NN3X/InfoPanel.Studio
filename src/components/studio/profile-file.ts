@@ -33,6 +33,7 @@ const isInt = (v: unknown, min: number, max: number): boolean => typeof v === "n
 /** A profile file's largest size; a bigger one is refused before it is parsed. */
 const MAX_PROFILE_FILE_BYTES = 5 * 1024 * 1024;
 const TOO_BIG = "Not imported: the file is over 5 MB";
+const TOO_BIG_TO_EXPORT = "Not exported: the screen is over 5 MB, more than an import takes. Use Back up everything instead";
 const MAX_SIZE_PX = 20000;
 // The grid limits the studio itself enforces (studio-actions changeCols / changeRows).
 const COLS = [2, 24] as const;
@@ -145,11 +146,12 @@ const fileName = (name: string) => `${name.replace(/[\\/:*?"<>|]/g, "_").trim() 
 
 /**
  * One profile as `‹name›.json`: the profile file's envelope, which is also what "Copy JSON" copies. A profile whose
- * canvas zone has only its ref (see `configPayload`) has no payload; the error says so.
+ * canvas zone has only its ref (see `configPayload`), or one the import would refuse for its size, has no payload; the error says so.
  */
 export function screenPayload(config: DashboardConfig, profile: MonitorProfile): FilePayload | { error: string } {
   if (unresolvedCanvases({ ...config, profiles: [profile] }).length > 0) return { error: "Not exported: a canvas in this profile is not loaded" };
-  return { name: fileName(profile.name), text: profileFileText(profile) };
+  const text = profileFileText(profile);
+  return text.length > MAX_PROFILE_FILE_BYTES ? { error: TOO_BIG_TO_EXPORT } : { name: fileName(profile.name), text };
 }
 
 /**
@@ -165,7 +167,7 @@ export async function bundledScreenPayload(
   if ("error" in bare) return bare;
   const ids = profileAssetIds(profile);
   if (!ids.length) return { payload: bare, left: 0 };
-  // the file's pretty-printing indents each image entry a little: a margin of a kilobyte covers it
+  // the images' own cost is exact (`bundleAssets`); a margin of a kilobyte covers the list around them
   const { assets, left } = await bundleAssets(ids, MAX_PROFILE_FILE_BYTES - bare.text.length - 1024, read);
   return { payload: { name: bare.name, text: profileFileText(profile, assets) }, left };
 }

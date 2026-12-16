@@ -52,8 +52,11 @@ async function readAsset(id: string): Promise<Uint8Array | undefined> {
   }
 }
 
-/** What an image costs in the file's text besides its base64: its id, type and the JSON around them. */
-const ENTRY_COST = 120;
+/** What an image costs in the file's text besides its base64: its id, type and the JSON around them, as the file prints it (two spaces a level, the entry two levels in, a comma and a line break after it). */
+const entryCost = (id: string): number => {
+  const lines = JSON.stringify({ id, type: IMAGE_TYPES[id.slice(65)], data: "" }, null, 2).split("\n");
+  return lines.reduce((sum, line) => sum + 4 + line.length + 1, 1);
+};
 
 /**
  * The images `ids` names, as a file carries them, within `budget` characters of the file's text: the smallest first, so
@@ -64,7 +67,7 @@ export async function bundleAssets(ids: readonly string[], budget: number, read:
   let room = budget;
   const assets: BundledAsset[] = [];
   for (const { id, bytes } of found.sort((a, b) => a.bytes.length - b.bytes.length)) {
-    const cost = Math.ceil(bytes.length / 3) * 4 + ENTRY_COST;
+    const cost = Math.ceil(bytes.length / 3) * 4 + entryCost(id);
     if (cost > room) continue;
     room -= cost;
     assets.push({ id, type: IMAGE_TYPES[id.slice(65)], data: toBase64(bytes) });

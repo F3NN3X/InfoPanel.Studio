@@ -48,6 +48,7 @@ use crate::pack_revocation::Revocations;
 use crate::pack_scripts::{self, SCRIPT_MAX_BYTES};
 use crate::pack_sign::{self, KEY_FILE};
 use crate::pack_trust::{self, Entry, Installed, Publisher, Ring, Trust, Withdrawn};
+use crate::set_aside::{self, ASIDE_PREFIX, TEMP_PREFIX};
 use crate::themely_keys::ThemelyKeys;
 use crate::widget_keys::KeyStore;
 use crate::widget_sign::Signer;
@@ -67,10 +68,6 @@ const SIGN_BODY_MAX: usize = (FILE_MAX_BYTES as usize) * 4 / 3 + 1024;
 pub const PACKS_MAX: usize = 32;
 pub const PACKS_TOTAL_BYTES: u64 = 16_000_000;
 
-/// The start of a folder an import writes into; a leftover is swept at start.
-const TEMP_PREFIX: &str = ".import-";
-/// The start of a replaced pack set aside as `.import-old-<id>-<uuid>`; the sweep puts it back when the pack's own folder is gone.
-const ASIDE_PREFIX: &str = ".import-old-";
 /// A staged import (`.import-<op>`) older than this is an abandoned one (its studio went away): the next stage removes it.
 const STAGE_TTL: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 /// A commit or abort body: `{ "op" }`.
@@ -206,44 +203,10 @@ impl Packs {
         packs
     }
 
-    /// Recovers from a crash in an import. A pack set aside whose own folder is gone is put back (the replace died between
-    /// its two renames), the newest first when there are several for an id; one whose folder is there is the old copy of a
-    /// finished replace and goes. The half-written folders go last, so the only copy of a pack is never deleted.
+    /// Recovers from a crash in an import (set_aside.rs).
     fn sweep(&self) {
-        if !self.enabled {
-            return;
-        }
-        let Ok(entries) = std::fs::read_dir(&self.dir) else {
-            return;
-        };
-        let (mut asides, mut temps) = (Vec::new(), Vec::new());
-        for entry in entries.filter_map(Result::ok) {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if !entry.file_type().is_ok_and(|t| t.is_dir()) || !name.starts_with(TEMP_PREFIX) {
-                continue;
-            }
-            match name.strip_prefix(ASIDE_PREFIX) {
-                Some(rest) => asides.push((aside_id(&entry.path(), rest), entry.path())),
-                None => temps.push(entry.path()),
-            }
-        }
-        asides.sort_by_key(|(_, path)| {
-            std::cmp::Reverse((std::fs::metadata(path.join("pack.json")).and_then(|m| m.modified()).ok(), path.clone()))
-        });
-        let mut kept = false;
-        for (id, path) in asides {
-            let dest = id.map(|id| self.dir.join(id));
-            match dest {
-                Some(dest) if std::fs::symlink_metadata(&dest).is_err() => kept |= crate::fs_retry::rename(&path, &dest).is_err(),
-                _ => {
-                    let _ = std::fs::remove_dir_all(&path);
-                }
-            }
-        }
-        if !kept {
-            for path in temps {
-                let _ = std::fs::remove_dir_all(path);
-            }
+        if self.enabled {
+            set_aside::sweep(&self.dir, &["pack.json"], aside_id);
         }
     }
 
@@ -620,6 +583,7 @@ impl Packs {
         let Some(root) = is_pack_id(id).then(|| self.pack_dir(id)).flatten() else {
             return Ok(false);
         };
+        set_aside::forget(&self.dir, id, aside_id)?;
         std::fs::remove_dir_all(root)?;
         Ok(true)
     }
