@@ -49,8 +49,9 @@ test("Browse themes opens Browse, Back to Customise returns, and the theme card'
 test("Browse has one filter row: the kind filter and a Style dropdown, All styles first", async ({ page, scratch }) => {
   await openTheme(page, scratch.base);
   // every theme loads on its own: the Browse themes button counts them all, so wait for that many cards. The installed Term
-  // sample pack is counted once the server's list is read: Classic, the 13 skins and it
-  await expect(page.getByRole("button", { name: /^Browse themes/ })).toHaveText(/\D15$/);
+  // sample pack is counted once the server's list and its files are read, which takes a slow runner longer than the default 5 s:
+  // Classic, the 13 skins and it
+  await expect(page.getByRole("button", { name: /^Browse themes/ })).toHaveText(/\D15$/, { timeout: 20_000 });
   const all = Number((await page.getByRole("button", { name: /^Browse themes/ }).innerText()).replace(/\D/g, ""));
   await page.getByRole("button", { name: /^Browse themes/ }).click();
   await expect(page.getByRole("radiogroup", { name: "Filter themes" })).toBeVisible();
