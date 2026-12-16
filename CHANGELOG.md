@@ -67,6 +67,10 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ### Fixed
 
+- **An exported screen can always be imported again.** A screen with many images could export a file just over the 5 MB an import takes, with
+  no warning. The images now always fit, with the largest left out first, and a screen too big on its own says so and points to the backup.
+- **A package, recipe or theme comes back as its newest copy after a crash.** When an interrupted replace left more than one earlier copy of a
+  widget package, a restart could put back an older one. A package, recipe or theme you removed no longer returns from such a copy either.
 - **Unsaved edits survive a failed save.** When the Studio can't save (the server is stopped or out of reach), it keeps your edits as a
   draft in that browser or app and offers **Restore draft** when it opens again. A save made from an older copy no longer replaces a
   newer one, and a setting changed in Settings is no longer undone by a Studio that was open at the time.

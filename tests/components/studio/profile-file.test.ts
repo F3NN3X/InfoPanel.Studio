@@ -258,4 +258,32 @@ describe("bundledScreenPayload (P5: the screen's images travel in its file)", ()
     expect(huge.payload.text.length).toBeLessThan(5 * 1024 * 1024);
     expect((await parseProfileFile(huge.payload.text)) as { assets: unknown[] }).toMatchObject({ assets: [{ id: SVG }] });
   });
+
+  it("stays within what the import takes, however many images share the room", async () => {
+    // one background per page, all the same size, so that they just fit or just don't: each entry's own text counts too
+    for (const count of [1, 32, 64, 200]) {
+      const ids = Array.from({ length: count }, (_, k) => `${k.toString(16).padStart(64, "0")}.webp`);
+      const base = profile();
+      const many = { ...base, pages: ids.map((id, k) => ({ ...base.pages[0], id: `p${k}`, placements: [], background: { type: "image", src: `/api/assets/${id}` } })) } as MonitorProfile;
+      const config = { ...defaultConfig(), profiles: [many] };
+      const bare = screenPayload(config, many);
+      if ("error" in bare) throw new Error(bare.error);
+      const room = 5 * 1024 * 1024 - bare.text.length;
+      for (const entry of [100, 120, 140, 160]) {
+        const size = Math.floor((room / count - entry) / 4) * 3;
+        const out = await bundledScreenPayload(config, many, async () => new Uint8Array(size));
+        if ("error" in out) throw new Error(out.error);
+        expect(out.payload.text.length, `${count} images of ${size} bytes`).toBeLessThanOrEqual(5 * 1024 * 1024);
+        expect(out.left, "at most one gives way").toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it("is refused with a reason when the screen alone is over the import's limit", async () => {
+    const big = { ...profile(), name: "x".repeat(5 * 1024 * 1024) } as MonitorProfile;
+    const config = { ...defaultConfig(), profiles: [big] };
+    const error = "Not exported: the screen is over 5 MB, more than an import takes. Use Back up everything instead";
+    expect(screenPayload(config, big)).toEqual({ error });
+    expect(await bundledScreenPayload(config, big, async () => undefined)).toEqual({ error });
+  });
 });

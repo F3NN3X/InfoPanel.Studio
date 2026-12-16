@@ -34,6 +34,7 @@ use ips_package::{check, evaluate, Options, Report, State, Trust};
 use serde_json::{json, Value};
 
 use crate::http::{self, Req};
+use crate::set_aside::{self, ASIDE_PREFIX, TEMP_PREFIX};
 use crate::widget_keys::KeyStore;
 use crate::widget_sign::Signer;
 use crate::{js, App};
@@ -47,8 +48,8 @@ pub const UNPACKED_MAX: usize = 64;
 const IMPORT_BODY_MAX: usize = (LIMITS.max_bytes as usize) * 4 / 3 + 64 * 1024;
 /// The unpacked folders, beside the packages folder (never inside it, so a sweep never touches them).
 const UNPACKED_FILE: &str = "packages-unpacked.json";
-const TEMP_PREFIX: &str = ".import-";
-const ASIDE_PREFIX: &str = ".import-old-";
+/// A package's manifest, by its kind.
+const MANIFESTS: [&str; 2] = ["widget.json", "theme.json"];
 
 /// A package id is its folder's name: `plugin.<publisher>.<name>` or `theme.<publisher>.<name>`, which the format keeps to
 /// lowercase letters, digits, `-` and `.`.
@@ -134,7 +135,7 @@ impl Packages {
             allow_remote,
             write: Mutex::new(()),
         };
-        me.sweep();
+        set_aside::sweep(&me.dir, &MANIFESTS, aside_id);
         me
     }
 
@@ -156,28 +157,6 @@ impl Packages {
         }
         ring.revoked_keys = keyring.revoked;
         ring
-    }
-
-    /// Recovers from a crash in an install: a package set aside whose own folder is gone is put back, the rest of the leftovers go.
-    fn sweep(&self) {
-        let Ok(entries) = std::fs::read_dir(&self.dir) else {
-            return;
-        };
-        for entry in entries.filter_map(Result::ok) {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if !name.starts_with(TEMP_PREFIX) {
-                continue;
-            }
-            let back = name.strip_prefix(ASIDE_PREFIX).and_then(|rest| rest.rsplit_once('~')).map(|(id, _)| id.to_string());
-            match back.filter(|id| is_package_id(id)).map(|id| self.dir.join(id)) {
-                Some(dest) if std::fs::symlink_metadata(&dest).is_err() => {
-                    let _ = crate::fs_retry::rename(&entry.path(), &dest);
-                }
-                _ => {
-                    let _ = std::fs::remove_dir_all(entry.path());
-                }
-            }
-        }
     }
 
     /// The canonical folder of installed package `id`, when it is a real folder (not a link) right under the packages folder.
@@ -632,6 +611,7 @@ fn handle_delete(app: &App, req: &Req, id: &str) -> std::io::Result<Response<Bod
     let Some(root) = p.package_dir(id) else {
         return Ok(http::empty(404));
     };
+    set_aside::forget(&p.dir, id, aside_id)?;
     std::fs::remove_dir_all(root)?;
     // removed for real (a forgotten test folder returned above): the marketplace has nothing left to update
     app.marketplace.disown(id)?;
@@ -730,6 +710,11 @@ pub async fn handle(app: &App, req: Req) -> std::io::Result<Response<Body>> {
     }
 }
 
+/// The package a set-aside folder holds, from what follows `.import-old-` in its name (`<id>~<uuid>`).
+fn aside_id(_: &Path, rest: &str) -> Option<String> {
+    rest.rsplit_once('~').map(|(id, _)| id.to_string()).filter(|id| is_package_id(id))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -782,6 +767,38 @@ mod tests {
         let trust = evaluate(&files, &report, &ring);
         let done = p.install(&files, &report, &trust, &ring, expect);
         (report, done)
+    }
+
+    /// The packages folder with two copies of one package set aside, its own folder gone: `newest` and `older` end their names.
+    fn two_set_aside(dir: &Path, newest: &str, older: &str) -> PathBuf {
+        let p = store(dir);
+        let (report, done) = install_fixture(&p, "unsigned", None);
+        assert!(done.unwrap().is_ok());
+        let id = report.manifest.id;
+        let dest = p.dir.join(&id);
+        for (name, age) in [(older, 3600), (newest, 10)] {
+            let aside = p.dir.join(format!("{ASIDE_PREFIX}{id}~{name}"));
+            std::fs::create_dir_all(&aside).unwrap();
+            std::fs::copy(dest.join("widget.json"), aside.join("widget.json")).unwrap();
+            std::fs::write(aside.join("which"), name).unwrap();
+            let manifest = std::fs::File::options().write(true).open(aside.join("widget.json")).unwrap();
+            manifest.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(age)).unwrap();
+        }
+        std::fs::remove_dir_all(&dest).unwrap();
+        dest
+    }
+
+    #[test]
+    fn a_restart_puts_back_the_newest_set_aside_copy_whichever_is_read_first() {
+        for (newest, older) in [("a", "b"), ("b", "a")] {
+            let dir = tempfile::tempdir().unwrap();
+            let dest = two_set_aside(dir.path(), newest, older);
+            for _ in 0..2 {
+                let p = store(dir.path());
+                assert_eq!(std::fs::read_to_string(dest.join("which")).unwrap(), newest, "the newest is named {newest}");
+                assert_eq!(std::fs::read_dir(&p.dir).unwrap().count(), 1, "nothing else is left");
+            }
+        }
     }
 
     #[test]
