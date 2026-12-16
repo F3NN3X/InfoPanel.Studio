@@ -69,6 +69,10 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ### Fixed
 
+- **An exported screen can always be imported again.** A screen with many images could export a file just over the 5 MB an import takes, with
+  no warning. The images now always fit, with the largest left out first, and a screen too big on its own says so and points to the backup.
+- **A package, recipe or theme comes back as its newest copy after a crash.** When an interrupted replace left more than one earlier copy of a
+  widget package, a restart could put back an older one. A package, recipe or theme you removed no longer returns from such a copy either.
 - **A restarted server lets go of the one before it.** Each in-app server restart (a port or address change, a restart from
   Settings) kept the previous server's config, control, alert, integration and history state in memory, because their change
   notifications held on to each other. They now hold each other weakly and a stop waits until the old server's tasks have
