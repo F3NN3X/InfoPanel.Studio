@@ -2,7 +2,7 @@ import { unresolvedCanvases } from "@/lib/canvas-store";
 import { CONFIG_VERSION, readImportedConfig, type DashboardConfig, type MonitorProfile, type Placement, type StoredProfile } from "@/lib/layout";
 import { PROFILE_FILE_TYPE } from "@/lib/import-sniff";
 import { bundleAssets, profileAssetIds, readBundled, type BundledAsset } from "@/lib/profile-assets";
-import { saveFilePayload, type FilePayload, type ReportError } from "./config-file";
+import type { FilePayload } from "./config-file";
 import { uniqueProfileName, withFreshIds } from "./profile-actions";
 
 /** The `type` of a profile file, which tells it from a config file or any other JSON. */
@@ -170,11 +170,4 @@ export async function bundledScreenPayload(
   // the images' own cost is exact (`bundleAssets`); a margin of a kilobyte covers the list around them
   const { assets, left } = await bundleAssets(ids, MAX_PROFILE_FILE_BYTES - bare.text.length - 1024, read);
   return { payload: { name: bare.name, text: profileFileText(profile, assets) }, left };
-}
-
-/** Save one profile as `‹name›.json`; `onError` says why when it cannot be written. */
-export function exportProfileFile(config: DashboardConfig, profile: MonitorProfile, onError: ReportError = () => {}): void {
-  const payload = screenPayload(config, profile);
-  if ("error" in payload) onError(payload.error);
-  else void saveFilePayload(payload);
 }

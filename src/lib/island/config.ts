@@ -67,8 +67,6 @@ export interface IslandNotices {
   /** Claude Code and Codex sessions: working, needs you, finished, plan use (connected in Settings › Coding agents). */
   agents: boolean;
 }
-export const ISLAND_NOTICE_KEYS: readonly (keyof IslandNotices)[] = ["page", "layout", "plugins", "onAir", "calendar", "agents"];
-
 export interface IslandConfig {
   enabled: boolean;
   /** What the pill shows with nothing to report. */

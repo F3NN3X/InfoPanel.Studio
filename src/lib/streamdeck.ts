@@ -171,9 +171,6 @@ export const useStreamDeck = (): StreamDeckState => useSyncExternalStore(streamD
 /** Whether the state above is live (`open`), not here yet (`connecting`), or stale while the stream retries (`lost`). */
 export const useStreamDeckLink = (): StreamDeckLink => useSyncExternalStore(streamDeck.subscribe, streamDeck.getLink, streamDeck.getLink);
 
-/** One device, live (undefined: not in the registry, or the state has not arrived). */
-export const useDeck = (id: string): Deck | undefined => useStreamDeck().devices.find((d) => d.id === id);
-
 /** The answer to an action: whether the server took it, and its reply (`{ id }` of a create, `{ appDevice }` of a forget) or message. */
 export interface DeckResult {
   ok: boolean;

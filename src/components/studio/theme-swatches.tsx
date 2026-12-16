@@ -12,18 +12,6 @@ export function PaletteSwatch({ tokens, accent }: { tokens: ThemeTokens; accent?
   );
 }
 
-/** The five palette swatches of the Palette row: page, card, border, text and accent. */
-export function TokenSwatches({ tokens }: { tokens: ThemeTokens }) {
-  const keys: (keyof ThemeTokens)[] = ["background", "card", "border", "foreground", "primary"];
-  return (
-    <span className="flex shrink-0 gap-0.75" aria-hidden>
-      {keys.map((k) => (
-        <span key={k} className="h-3.5 w-3.5 rounded-4 border border-white/10" style={{ background: `hsl(${tokens[k]})` }} />
-      ))}
-    </span>
-  );
-}
-
 /** A background at swatch size (a video as its poster); none shows the palette's page color. */
 export function BackgroundSwatch({ bg, tokens, className }: { bg: PageBackground | undefined; tokens: ThemeTokens; className?: string }) {
   const layers = bg && bg.type !== "none" ? backgroundLayers(bg.type === "video" ? posterBackground(bg) : bg) : undefined;
