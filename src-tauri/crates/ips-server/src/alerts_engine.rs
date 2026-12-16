@@ -1,7 +1,7 @@
 // The alert engine (server/alerts.mjs `evaluate`, `act`, `quieten`): rules and readings in, active alerts, history and
 // events for the outputs out, with the clock passed in. Runtime state, not config; the live wrapper is alerts.rs.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::{json, Map, Number, Value};
 
@@ -86,6 +86,8 @@ pub struct AlertsState {
     /// The running server (`Alerts::start`): a test replaces what its rule shows, an alert follows its rule's display, and a
     /// history row carries the value, the style and the screens. Off in the frozen parity runs, which pin the Node server's shape.
     pub live: bool,
+    /// The keys whose stream is down (alerts.rs `stream_lost`): their readings are the last ones known, not live.
+    pub lost: HashSet<String>,
 }
 
 impl AlertsState {
@@ -514,7 +516,14 @@ struct Pass<'a> {
     unknown: bool,
 }
 
-fn condition_pass<'a>(conds: &[&'a Value], rs: &RuleState, readings: &'a Readings, for_ms: f64, now: f64) -> Pass<'a> {
+fn condition_pass<'a>(
+    conds: &[&'a Value],
+    rs: &RuleState,
+    readings: &'a Readings,
+    lost: &HashSet<String>,
+    for_ms: f64,
+    now: f64,
+) -> Pass<'a> {
     let mut pass = Pass {
         states: conds.iter().enumerate().map(|(i, _)| rs.conds.get(i).cloned().unwrap_or_default()).collect(),
         changed: vec![],
@@ -537,19 +546,22 @@ fn condition_pass<'a>(conds: &[&'a Value], rs: &RuleState, readings: &'a Reading
             continue;
         }
         pass.level.push(i);
+        let lost = lost.contains(cond_key(cond));
         let holds_now = if op == Some("missing") {
             st.seen |= reading.is_some();
             Some(reading.is_none() && st.seen)
+        } else if lost {
+            None
         } else {
             holds(cond, reading)
         };
         let Some(holds_now) = holds_now else {
             pass.unknown = true;
-            // a key that is gone (removed, or never there) is no evidence of holding: a reading that returns starts its hold
-            // again. A reading that is there but cannot be read (text, null, NaN) bridges it: that sample never counts as
+            // a key that is gone (removed, or never there) or whose stream is down is no evidence of holding: a reading that
+            // returns starts its hold again. A reading that is there but cannot be read (text, null, NaN) bridges it: that sample never counts as
             // holding, but the hold is not paused (`since` keeps its value, so a long gap still counts), and one glitch does not
             // restart a long hold. An open alert stays either way (`on` is kept).
-            if reading.is_none() {
+            if lost || reading.is_none() {
                 st.since = None;
             }
             continue;
@@ -577,7 +589,7 @@ fn sensor_pass(s: &mut AlertsState, events: &mut Vec<Event>, alerts: Option<&Val
     let rs = s.rules.get(id).cloned().unwrap_or_default();
     let conds = conditions_of(&rule["source"]);
     let for_ms = finite(get_in(get(rule, "source"), "forSeconds")).unwrap_or(0.0) * 1000.0;
-    let pass = condition_pass(&conds, &rs, readings, for_ms, env.now);
+    let pass = condition_pass(&conds, &rs, readings, &s.lost, for_ms, env.now);
     let any_on = pass.level.iter().any(|&i| pass.states[i].on);
     let has_level = !pass.level.is_empty();
     let (holding, unknown) = (pass.holding, pass.unknown);
@@ -773,9 +785,8 @@ mod tests {
         json!({ "action": "test", "ruleId": "r" })
     }
 
-    // ---- F-022: how a held rule advances (fake clock, synthetic readings). The engine sees only the readings map and the
-    // clock: a healthy quiet stream and a stream that went away look the same, and there is no transport signal to tell them
-    // apart, so nothing here decides a disconnect policy.
+    // ---- F-022: how a held rule advances (fake clock, synthetic readings). Silence is not a disconnect: a steady value sends
+    // nothing. A stream that is down is told to the engine (`lost`), and the hold starts over.
     fn hold_rule() -> Value {
         json!({
             "id": "r", "name": "GPU temp", "enabled": true, "severity": "critical", "cooldownSeconds": 0,
@@ -813,8 +824,6 @@ mod tests {
 
     #[test]
     fn a_stream_that_went_quiet_keeps_advancing_on_its_last_reading() {
-        // No transport signal reaches the engine: silence is not a disconnect (a steady value sends nothing). Whether a source
-        // that is actually down should suspend the hold is a product decision, not decided here.
         let steps = vec![(0, reading(90)), (1, reading(90)), (5, reading(90))];
         assert_eq!(firing_at(&steps), vec![5]);
     }
@@ -830,6 +839,18 @@ mod tests {
         // gone at 1 s, back at 2 s: the hold restarts at 2 s, so it is met at 5 s, not at once
         let steps = vec![(0, reading(90)), (1, Readings::new()), (2, reading(90)), (3, reading(90)), (4, reading(90)), (5, reading(90))];
         assert_eq!(firing_at(&steps), vec![5]);
+    }
+
+    #[test]
+    fn a_missing_rule_does_not_take_a_stream_that_is_down_for_a_missing_key() {
+        let mut rule = hold_rule();
+        rule["source"]["conditions"][0] = json!({ "key": "gpu.temp", "op": "missing" });
+        let alerts = rules(rule);
+        let mut s = live();
+        evaluate(&mut s, Some(&alerts), &reading(90), env(AT));
+        s.lost.insert("gpu.temp".into());
+        evaluate(&mut s, Some(&alerts), &reading(90), env(AT + 60_000.0));
+        assert!(s.active.is_empty());
     }
 
     fn glitch(value: Value) -> Readings {
