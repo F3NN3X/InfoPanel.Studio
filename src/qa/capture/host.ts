@@ -6,7 +6,7 @@ export const CAPTURE_MS = 15_000;
 
 /** The desktop app's Widget QA window (qa_window.rs `QA`). */
 export const QA_WINDOW = "qa";
-export const NO_CAPTURE = "no image here: open Widget QA in the desktop app on Windows (Studio → Widget QA), or run the repro command in the repo";
+export const NO_CAPTURE = "no image here: open Widget QA in the desktop app on Windows (Settings > Diagnostics), or run the repro command in the repo";
 
 interface TauriWindow {
   __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } };

@@ -98,8 +98,8 @@ pub const CAPTURE_WAIT: Duration = Duration::from_secs(60);
 pub const PROOF_MAX_BYTES: usize = 32 * 1024;
 pub const PROOF_FRAMES_MAX: usize = 8;
 const PROOF_TEXT_MAX: usize = 300;
-pub const NO_PAGE: &str = "Open Widget QA (Studio → Widget QA, or ?qa) and try again.";
-pub const PAGE_GONE: &str = "The Widget QA page closed before it answered. Open Widget QA (Studio → Widget QA, or ?qa) and try again.";
+pub const NO_PAGE: &str = "Open Widget QA (Settings > Diagnostics, or ?qa) and try again.";
+pub const PAGE_GONE: &str = "The Widget QA page closed before it answered. Open Widget QA (Settings > Diagnostics, or ?qa) and try again.";
 
 const ROUTE: Route = Route {
     name: "qa",

@@ -285,14 +285,18 @@ test("the URL round-trips on reload on a Screen: a zone selected, then a finding
   await expect(page.locator("[data-qa2-inspector]")).toHaveAttribute("data-qa2-inspector", SCREEN_CLIP);
 });
 
-test("the studio's Widget QA entry opens the page", async ({ page }) => {
+test("in debug mode the studio's sidebar has no Widget QA entry: Settings › Diagnostics links the page", async ({ page }) => {
   const local = fs.readFileSync(path.join(qa.dataDir, "config.json"), "utf8");
   await page.addInitScript((value) => localStorage.setItem("infopanel-dashboard:config:v1", value), local);
+  const health = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/health");
   await page.goto(`${qa.base}/?studio=1`);
-  const [popup] = await Promise.all([page.waitForEvent("popup"), page.getByRole("complementary", { name: "Studio sidebar" }).getByRole("button", { name: "Widget QA" }).click()]);
-  await popup.waitForLoadState();
-  expect(new URL(popup.url()).searchParams.has("qa")).toBe(true);
-  await expect(popup.locator("[data-qa2-canvas]")).toBeVisible();
+  expect((await (await health).json()).qa).toBe(true);
+  const sidebar = page.getByRole("complementary", { name: "Studio sidebar" });
+  await expect(sidebar.getByRole("button", { name: "Settings" })).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: "Widget QA" })).toHaveCount(0);
+  // the address Settings › Diagnostics opens (tests/settings/settings-app.dom.test.tsx)
+  await page.goto(`${qa.base}/?qa`);
+  await expect(page.locator("[data-qa2-canvas]")).toBeVisible();
 });
 
 test("out of debug mode the studio has no Widget QA entry, and the server refuses the page", async ({ page, scratch }) => {
