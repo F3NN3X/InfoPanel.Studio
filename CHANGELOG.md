@@ -27,6 +27,10 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 - **A gauge stays the right one when you leave Gauges during Save as new.** Coming back showed the old gauge, and **Discard draft** could
   delete the copy just saved. A name typed while it saves is kept too.
 - **Sparklines no longer loop back on themselves.** After a pause in the readings, the line could fold over itself near the newest ones.
+- **Closing Studio keeps the last alerts and readings more often.** A request that never finished could use up the time Studio has to
+  close, and both were lost.
+- **Studio says when it can't check for deleted files.** A save that might use one went through without a word. It now offers the same
+  choices as for a deleted file: **Try again**, **Save anyway** and **Export**.
 
 ## [1.4.0-beta.7] - 2026-12-16
 
