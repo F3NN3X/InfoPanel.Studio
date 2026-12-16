@@ -66,9 +66,6 @@ export function AddPalette({ onAdd }: AddPaletteProps) {
   );
 }
 
-/** How many InfoPanel item kinds the palette offers (the merged Add panel's count). */
-export const ITEM_COUNT = PALETTE.length;
-
 /** The palette's entries whose label (or InfoPanel's name, or an element's hint) holds every word of `query`. */
 const matches = (query: string, ...texts: (string | undefined)[]) => {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);

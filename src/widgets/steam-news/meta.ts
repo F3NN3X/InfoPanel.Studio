@@ -6,7 +6,7 @@ export const meta: WidgetMeta = {
   name: "Game News",
   category: "Gaming",
   icon: "newspaper",
-  // Studio's own Steam readings and the plugin's (shared/steam-data.ts `STEAM_READS`): the server's are not part of "every sensor".
+  // Studio's own Steam readings and the plugin's (shared/steam-data.ts `STEAM` and `STEAM_PLUGIN`): the server's are not part of "every sensor".
   prefixes: ["steam.", "plugins.InfoPanel.SteamAPI."],
   defaultSize: [3, 1],
   minSize: [1, 1],

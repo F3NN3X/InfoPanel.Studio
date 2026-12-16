@@ -33,12 +33,6 @@ export function rebound(item: DisplayItem, sensor: ChosenSensor | undefined): Di
   return (binding && withBinding(item, binding, sensor.name)) || item;
 }
 
-/** Whether a sensor binds natively too (its ref converts and the item can hold it), so the `.infopanel` export reads it. */
-export function exportsBinding(item: DisplayItem, sensor: ChosenSensor | undefined): boolean {
-  const binding = sensor?.ref ? bindingFromRef(sensor.ref) : null;
-  return binding !== null && isBound(item) && withBinding(item, binding, "") !== null;
-}
-
 /** Every item, inside groups too, through `fn` (a group is rebuilt only when a child changed). */
 export function mapItems(items: readonly DisplayItem[], fn: (item: DisplayItem) => DisplayItem): DisplayItem[] {
   return items.map((item) => {

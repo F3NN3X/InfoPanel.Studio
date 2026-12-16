@@ -5,7 +5,14 @@
  */
 import { defaultItem, type DisplayItem } from "../schema.ts";
 import { isWidgetItem, widgetBox, widgetOf, type WidgetItem } from "../import/stored.ts";
-import type { Rect } from "./items.ts";
+
+/** A box in px: on the zone while a widget is converted, on the screen once it is placed. */
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
 export type { WidgetItem };
 export { isWidgetItem, widgetBox, widgetOf };

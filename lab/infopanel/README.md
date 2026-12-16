@@ -179,7 +179,7 @@ choice fixes every item in the group, and the item count selects those items on 
 
 ## Native mode (L5)
 
-Any item can be drawn as a dashboard widget instead (`src/native/`): the item's **Draw as a dashboard widget**
+Any item can be drawn as a dashboard widget instead (`src/lib/infopanel/native/`): the item's **Draw as a dashboard widget**
 switch in the inspector, or **All native where possible** / **All InfoPanel** in the toolbar (one undo step). The
 widget is the app's own `WidgetView` (imported read-only through `@/`, with the app's CSS and default theme), at
 the item's position and size and in its draw order, reading the remapped sensor key (live mode). The item keeps

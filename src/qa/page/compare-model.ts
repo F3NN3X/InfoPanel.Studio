@@ -1,4 +1,4 @@
-import { defaultOf, type ModuleSetting, type ModuleSettings } from "@/modules/types";
+import type { ModuleSetting, ModuleSettings } from "@/modules/types";
 import { formatQaUrl, DEFAULT_QA_URL, type Finding, type Panel, type QaData, type Severity } from "@/qa/engine";
 import type { PartRead } from "@/qa/capture/proof";
 import { KIND_NAME } from "./Findings";
@@ -281,9 +281,6 @@ export function compareText(c: CompareText): string {
   lines.push(`Open: ${c.href}`);
   return lines.join("\n");
 }
-
-/** The default value of a setting as a column holds it. */
-export const defaultText = (def: ModuleSetting): string => settingText(defaultOf(def, def.key));
 
 /** Values to compare for a setting, the current first: a switch's both, a list's next options, a number's current and its double. */
 export function settingChoices(def: ModuleSetting, current: string): string[] {

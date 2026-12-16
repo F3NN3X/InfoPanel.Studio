@@ -103,9 +103,6 @@ export interface SystemReadings {
   };
 }
 
-/** The key prefixes the readings come from (for the placement subscription). */
-export const SYSTEM_PREFIXES = ["system.cpu.", "system.ram.", "libre."];
-
 type Rule = { suffix: RegExp; unit?: RegExp; not?: RegExp };
 
 const RULES = {

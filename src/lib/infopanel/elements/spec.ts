@@ -273,10 +273,6 @@ export type ElementType = ElementSpec["type"];
 export type StaticSpec = CardSpec | GlowSpec | DividerSpec | IconSpec;
 export const isStaticSpec = (s: ElementSpec | null | undefined): s is StaticSpec => s?.type === "card" || s?.type === "glow" || s?.type === "divider" || s?.type === "icon";
 
-export const ELEMENT_TYPES: readonly ElementType[] = [
-  "ring", "ledbar", "card", "glow", "divider", "icon", "cores", "sparkline", "row", "rows", "stack", "dual", "doublering", "drives", "shadowtext",
-];
-
 /** The elements that are a Group whose children the element lays out and styles (editing the element relays them out). */
 export const MANAGED_GROUPS: readonly ElementType[] = ["cores", "row", "rows", "stack", "dual", "doublering", "drives", "shadowtext"];
 export const isManagedGroup = (s: ElementSpec | null | undefined): boolean => s !== null && s !== undefined && MANAGED_GROUPS.includes(s.type);

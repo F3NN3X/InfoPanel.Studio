@@ -42,7 +42,6 @@ export type PaintMode = "live" | "bake";
 
 const HEX = /^#[0-9a-f]{6}$/i;
 export const isThemeColor = (v: unknown): v is ThemeColor => typeof v === "string" && Object.hasOwn(THEME, v);
-export const isPaint = (v: unknown): v is Paint => isThemeColor(v) || (typeof v === "string" && HEX.test(v));
 /** Live: the theme variable (with its default); bake: a fixed colour. Anything that is not a colour draws black. */
 export const resolvePaint = (p: Paint, mode: PaintMode) => (isThemeColor(p) ? THEME[p][mode === "live" ? "css" : "hex"] : HEX.test(p) ? p : "#000000");
 

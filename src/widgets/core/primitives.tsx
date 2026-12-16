@@ -174,7 +174,7 @@ function useSide(): [RefObject<HTMLDivElement | null>, number] {
 const RING_GLIDE_MS = 300;
 
 /**
- * A bar or graph that carries the Data API key it draws, for the InfoPanel conversion (`lib/infopanel/native/decompose.ts`):
+ * A bar or graph that carries the Data API key it draws, for the InfoPanel conversion:
  * the key's box is found by `data-ip-key`. Without a key the primitive is drawn as it was.
  */
 /** On in the studio canvas only, where the InfoPanel conversion reads the tags; the kiosk and the previews draw without them. */

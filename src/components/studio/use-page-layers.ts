@@ -273,5 +273,3 @@ export function usePageLayers({ profile, page, zones, items, focusZone, applyPag
     saveDialog: save.dialog,
   };
 }
-
-export type PageLayers = ReturnType<typeof usePageLayers>;

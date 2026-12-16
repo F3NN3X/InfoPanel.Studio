@@ -9,7 +9,7 @@ import { ELEMENTS } from "@/lib/infopanel/elements/entries";
 import { ELEMENT_ICONS } from "@/components/infopanel/edit/element-icons";
 import { kindIcon } from "@/components/infopanel/edit/item-icons";
 import { iconFor } from "@/widgets/core/icons";
-import { categoriesOf, sizeText, type AddItem } from "./add-catalog";
+import { categoriesOf, type AddItem } from "./add-catalog";
 import type { AddFilter } from "./add-prefs";
 
 export type TileKind = "widget" | "item" | "element";
@@ -103,9 +103,6 @@ export const ELEMENT_TILES: readonly AddTile[] = ELEMENTS.map((e) => ({
   tags: `element ${e.hint}`.toLowerCase(),
   data: `element:${e.type}`,
 }));
-
-/** A widget's size label (`2×2`); none for items and elements. */
-export const tileSize = (tile: AddTile): string | undefined => (tile.widget ? sizeText(tile.widget.w, tile.widget.h) : undefined);
 
 /** How many presets a widget holds (D-5), its own default among them; none when it has no choice. */
 export const tilePresets = (tile: AddTile): number | undefined => (tile.widget?.presets ? tile.widget.presets.length + 1 : undefined);

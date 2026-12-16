@@ -175,49 +175,6 @@ export function barsTile(
   ];
 }
 
-export interface MeterTileOpts {
-  label: string;
-  icon?: string;
-  role: Role;
-  /** The meter under the value: InfoPanel's bar, an LED bar, or a sparkline. */
-  meter: "bar" | "led" | "spark";
-  led?: Partial<LedBarSpec>;
-  spark?: Partial<SparklineSpec>;
-  /** A line under the meter: a label and a role's value. */
-  extra?: readonly [string, Role];
-  card?: Partial<CardSpec> | null;
-  weight?: Weight;
-  fill?: Slot;
-}
-
-/** A card with a heading, a big value, a meter and an optional extra line. */
-export function meterTile(k: Kit, b: Box, o: MeterTileOpts): DisplayItem[] {
-  const p = padOf(k);
-  const inner = inset(b, p);
-  const head = heading(k, inner, o.label, { icon: o.icon });
-  const extraPx = Math.max(9, Math.round(head.height * 0.74));
-  const extraH = o.extra ? lineOf(extraPx) + p * 0.3 : 0;
-  const room = inner.height - head.height - extraH;
-  const meterH = o.meter === "spark" ? Math.round(room * 0.42) : Math.max(4, Math.round(Math.min(room * 0.12, 12 * k.frame.u)));
-  const px = Math.max(12, Math.round(Math.min((room - meterH - p * 0.6) / 1.35, inner.width * 0.3)));
-  const vy = inner.y + head.height + (room - meterH - lineOf(px)) / 2 - p * 0.3;
-  const meterBox = { x: inner.x, y: inner.y + inner.height - extraH - meterH, width: inner.width, height: meterH };
-  const meter =
-    o.meter === "bar"
-      ? bar(k, o.role, meterBox, o.fill)
-      : o.meter === "led"
-        ? ledbar(k, o.role, meterBox, o.led)
-        : sparkline(k, o.role, meterBox, o.spark);
-  const extra = o.extra ? [...row(k, { x: inner.x, y: inner.y + inner.height - lineOf(extraPx), width: inner.width, height: lineOf(extraPx) }, o.extra[0], o.extra[1], { px: extraPx })] : [];
-  return [
-    ...(o.card === null ? [] : [card(k, `${o.label} card`, b, o.card ?? {})]),
-    ...head.items,
-    value(k, o.role, { x: inner.x, y: vy, px, weight: o.weight ?? "regular" }),
-    meter,
-    ...extra,
-  ];
-}
-
 /** Download and upload, each a value over its sparkline, side by side (or stacked in a tall box). */
 export function netTile(k: Kit, b: Box, o: { card?: Partial<CardSpec> | null; spark?: Partial<SparklineSpec>; icon?: boolean; up?: Slot } = {}): DisplayItem[] {
   const p = padOf(k);

@@ -13,8 +13,6 @@ export interface NoteTarget {
   frame?: Frame;
 }
 
-export const spanKey = (f: Pick<Frame, "span">): string => `${f.span.cols}x${f.span.rows}`;
-
 /** A note on a frame (its first, which `n` writes or edits), under the frame's label (`frameLabels`). */
 export const frameTarget = (frame: Frame, label: string): NoteTarget => ({ widget: frame.widget, key: noteKeyOf(frame), label, frame });
 

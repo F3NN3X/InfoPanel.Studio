@@ -195,12 +195,6 @@ export interface ProfilePage {
   hidePinned?: boolean;
 }
 
-/**
- * A page's layout as the editor still offers it until Edit v3 removes the switch: zones on the grid's cells, or one
- * canvas filling the grid (read from the page's shape, `freeCanvasOf`; v15 stores no flag).
- */
-export type PageLayout = "grid" | "free";
-
 /** Who a screen is for (one-editor SPEC §3.2). */
 export type MadeFor = "studio" | "infopanel";
 

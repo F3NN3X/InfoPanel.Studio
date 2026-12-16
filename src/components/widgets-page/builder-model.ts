@@ -7,12 +7,12 @@ import type { DataPoint } from "@/lib/data-points";
 import { get, hw } from "@/widgets/core/data";
 import type { Data } from "@/widgets/core/types";
 import { readingUnit } from "@/widgets/recipe/convert";
-import { cellBasePx, TEXT_FLOOR } from "@/widgets/recipe/metrics";
+import { TEXT_FLOOR } from "@/widgets/recipe/metrics";
 import { recipeBytes } from "@/widgets/recipe/package";
 import { ownLine } from "@/widgets/recipe/RecipeView";
 import { boundSensors, deviceSources, expandKey } from "@/widgets/recipe/reads";
 import { type DeviceSource, isDeviceSource, type RepeatSource, SOURCE_FIELDS, SOURCE_MAIN, sourceKeys } from "@/widgets/recipe/sources";
-import { BLOCK_TYPES, type Binding, type Block, type BlockType, type CardBlock, type Cells, type Condition, type Container, type FollowOption, type LabelPart, type PackageFile, type Place, type Recipe, type RecipeDeviceKind, type RecipeOption, type Thresholds, WEATHER_PLACE_FIELDS } from "@/widgets/recipe/types";
+import { type Binding, type Block, type BlockType, type CardBlock, type Cells, type Condition, type Container, type FollowOption, type LabelPart, type PackageFile, type Place, type Recipe, type RecipeDeviceKind, type RecipeOption, type Thresholds, WEATHER_PLACE_FIELDS } from "@/widgets/recipe/types";
 import { DEPTH_MAX, DEVICE_SLOT, format2Keys, ITEMS_MAX, railPresetKeys, type RecipeIssue, validateRecipe } from "@/widgets/recipe/validate";
 import type { WidgetPreset } from "@/widgets/define";
 
@@ -1064,12 +1064,6 @@ export function outsideRange(recipe: Recipe, cells: Cells): "under" | "over" | u
   if (cells[0] > max[0] || cells[1] > max[1]) return "over";
   return undefined;
 }
-
-/** The base text size at a zone size (the stage's hint). */
-export const baseAt = (cells: Cells): number => cellBasePx(cells[0], cells[1]);
-
-/** Whether a block type is one this build draws. */
-export const isBlockType = (t: string): t is BlockType => (BLOCK_TYPES as readonly string[]).includes(t);
 
 /* ───────── Phase D: polish ───────── */
 

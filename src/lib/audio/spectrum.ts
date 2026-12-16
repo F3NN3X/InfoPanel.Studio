@@ -1,9 +1,6 @@
 // The AudioMeter plugin's `spectrum` entry (v1.3.0+): log-spaced bands, lowest first, as
 // comma-separated integers 0..100; all zeros when silent, "" when disabled or the device failed.
 
-/** The entry id under each `plugins.audio-level-meter.<device>.` container. */
-export const SPECTRUM_ENTRY = "spectrum";
-
 /** The bands as 0..1, or null when the entry is missing, empty or malformed. */
 export function parseSpectrum(raw: unknown): Float32Array | null {
   if (typeof raw !== "string" || raw.trim() === "") return null;

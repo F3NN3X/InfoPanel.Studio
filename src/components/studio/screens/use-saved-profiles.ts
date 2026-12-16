@@ -55,5 +55,3 @@ export function useSavedProfiles(config: Pick<DashboardConfig, "profiles">) {
   /** `items`: every saved profile, placed or not (the home's "Save to Library" finds its link there). */
   return { saved: unplacedProfiles(items, config), items, refresh, duplicate, rename, remove };
 }
-
-export type SavedProfiles = ReturnType<typeof useSavedProfiles>;

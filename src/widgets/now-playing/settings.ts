@@ -9,9 +9,6 @@ import { audioFlowSetting } from "../shared/audio-settings";
 import { boolSetting, colorSetting, devicesSetting, enumSetting, numberOf, numberSetting, oneOf, viewOnly, viewSetting } from "../shared/settings-kit";
 import { VIZ_COLORS_GROUP, VIZ_DYNAMICS_GROUP, vizColorRows, vizColorSettings, vizDynamicsSettings, vizLookOf, vizShapeSettings } from "../shared/viz-settings";
 
-/** The audio-level-meter plugin, which drives the visualizers' live level. */
-export const AUDIO_LEVEL = "plugins.audio-level-meter.";
-
 /** The player layout, stored as `playerLayout` (the standard `layout` keeps its meaning). */
 export const PLAYER_LAYOUT: ModuleSetting = viewSetting(meta, { label: "Layout", group: "Player" });
 

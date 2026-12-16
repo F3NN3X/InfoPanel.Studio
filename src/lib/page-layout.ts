@@ -349,12 +349,6 @@ export function switchLayout(
   return { config: { ...config, profiles: config.profiles.map((p) => (p.id === profileId ? next : p)) }, result };
 }
 
-/** A new, empty free area on `cells` (SPEC §5.3, an InfoPanel item dropped on a grid cell): its canvas the cells' size. */
-export function freeArea(profile: MonitorProfile | Omit<MonitorProfile, "pages">, cells: Cells, name = "Free area"): Placement {
-  const box = cellBox(profile, cells);
-  return { id: uid(CANVAS_ID), module: CANVAS_ID, ...cells, visible: true, canvas: newStored({ name, width: box.width, height: box.height }) };
-}
-
 /** A new Free page for the screen (a page added from a Free one copies its layout, SPEC §9): an empty canvas its size, in the page's look. */
 export function newFreePage(profile: MonitorProfile, from: ProfilePage | undefined, name: string): ProfilePage {
   const made = newStored({ name, width: profile.width, height: profile.height });

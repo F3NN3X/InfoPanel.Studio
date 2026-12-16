@@ -7,7 +7,7 @@
  * InfoPanel finds an asset by the image item's FilePath (RelativePath set),
  * a file name in the profile's assets folder, matched case-insensitively.
  */
-import { itemAt, updateAt, type Path } from "../editor/ops.ts";
+import { updateAt, type Path } from "../editor/ops.ts";
 import type { DisplayItem, GaugeItem, ImageItem } from "../schema.ts";
 
 export type AssetType = "png" | "jpeg" | "gif" | "webp" | "bmp" | "ico" | "svg" | "video" | "other";
@@ -361,6 +361,3 @@ export function analyse(doc: Doc): Cleanup {
   const missing = [...uses].filter(([name]) => !doc.assets.has(name)).map(([name, refs]) => ({ name, refs }));
   return { unused, duplicates, oversized, missing };
 }
-
-/** The item a reference points into, for labels. */
-export const refItem = (items: readonly DisplayItem[], r: AssetRef) => itemAt(items, r.path);

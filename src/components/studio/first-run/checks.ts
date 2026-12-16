@@ -47,9 +47,6 @@ export type BackendChoice = "auto" | Backend;
 export type Mode = "local" | "remote";
 export type CheckStatus = "waiting" | "checking" | "ok" | "warn" | "fail" | "skip";
 
-/** InfoPanel's default Data API address, and the one the copy uses for another PC. */
-export const DEFAULT_ADDRESS = BACKENDS.infopanel.url;
-export const EXAMPLE_REMOTE = "http://192.168.1.40:3921";
 const exampleRemote = (b: Backend) => `http://192.168.1.40:${BACKENDS[b].port}`;
 
 

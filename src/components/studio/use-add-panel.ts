@@ -94,5 +94,3 @@ export function useAddPanel({ config, addFromPanel, targetZoneId, undo }: AddPan
 
   return { catalog, recent, pushRecent, toast, show, flash, add, drop, itemOf, undoAdd };
 }
-
-export type AddPanelState = ReturnType<typeof useAddPanel>;

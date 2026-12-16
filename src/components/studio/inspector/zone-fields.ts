@@ -1,4 +1,4 @@
-import { CARDS_ID, type Placement, type ProfileView } from "@/lib/layout";
+import { CARDS_ID, type Placement } from "@/lib/layout";
 import { panelLegacyLook, panelOwnSettings } from "@/lib/panel-model";
 import { resolveStyle, type Appearance } from "@/lib/style-resolve";
 import { following, isLocked, sectionOfKey, themeKeyOf, withFlag, type SectionId, type ThemeLevels } from "@/lib/theme-model";
@@ -156,30 +156,5 @@ export function readOnlyFields(zone: Placement, appearance: Appearance): Pick<Fi
       const sec = rowSection(def);
       return sec !== undefined && followInfo(appearance, zone.follow, sec).mode !== "custom";
     },
-  };
-}
-
-/**
- * The fields of a selection (one zone or several): the rows show the primary
- * zone's values (the last one), and every edit applies to each zone in one
- * undo step. The quick bar edits through it.
- */
-export function selectionFields(
-  zones: readonly Placement[],
-  appearance: Appearance,
-  updateProfile: (fn: (p: ProfileView) => ProfileView, key?: string) => void
-): FieldsApi {
-  const ids = new Set(zones.map((z) => z.id));
-  const primary = zones[zones.length - 1];
-  const values = zoneLookValues(primary, appearance);
-  const each = (fn: (z: Placement) => Placement, key?: string) =>
-    updateProfile((p) => ({ ...p, placements: p.placements.map((z) => (ids.has(z.id) ? fn(z) : z)) }), key);
-  return {
-    values,
-    shown: (key: string, def: ModuleSetting) => shownValue(values, key, def),
-    onChange: (key: string, v: ModuleSettingValue) => each((z) => withSettings(z, { [key]: v }), `setting:${key}`),
-    onPatch: (patch: ModuleSettings) => each((z) => withSettings(z, patch), `setting:${Object.keys(patch).join()}`),
-    onClear: (keys: string[]) => each((z) => withoutSettings(z, keys)),
-    ...readOnlyFields(primary, appearance),
   };
 }

@@ -83,9 +83,6 @@ export function useUserWidgets(): { modules: DashboardModule[]; revisions: Reado
   return { modules, revisions };
 }
 
-/** The user widgets as modules (`useUserWidgets`). */
-export const useUserModules = (): DashboardModule[] => useUserWidgets().modules;
-
 /** The `module=` ids that name a user widget the server has not listed (yet): drawn through the runtime all the same. */
 export function namedUserModules(ids: readonly string[] | undefined, listed: readonly DashboardModule[]): DashboardModule[] {
   return (ids ?? []).filter((id) => isUserWidgetId(id) && !listed.some((m) => m.id === id)).flatMap((id) => userModule(id) ?? []);

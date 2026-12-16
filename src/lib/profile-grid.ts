@@ -57,13 +57,6 @@ export function trackPitch(length: number, count: number, gap: number): number {
   return count > 0 ? (length + gap) / count : 0;
 }
 
-/** The x of each column boundary, in the middle of its gap. */
-export function columnGuides(width: number, cols: number, gap: number): number[] {
-  const size = trackSize(width, cols, gap);
-  if (size <= 0) return [];
-  return Array.from({ length: cols - 1 }, (_, i) => (i + 1) * (size + gap) - gap / 2);
-}
-
 /** A box on the grid, in the same units as the inputs. */
 export interface GridBox {
   left: number;
