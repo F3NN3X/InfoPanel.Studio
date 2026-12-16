@@ -24,11 +24,12 @@ import {
   install,
   marketplace,
   MarketplaceError,
-  hasWaitingCopies,
+  keptCopies,
   newRecord,
   removePackage,
   setAutoUpdate,
   type Details,
+  type KeptCopies,
   type Listing,
   type MarketplaceView,
   type UpdateResult,
@@ -103,8 +104,8 @@ interface Asking {
   listing: Listing;
   grants: string[];
   update: boolean;
-  /** Copies of it wait, which the install deletes. */
-  kept?: boolean;
+  /** Copies of it wait, or may, which the install deletes. */
+  kept?: KeptCopies;
 }
 
 export default function MarketplacePage({ bridge, onShowEdit }: MarketplacePageProps) {
@@ -203,7 +204,7 @@ export default function MarketplacePage({ bridge, onShowEdit }: MarketplacePageP
   const askInstall = async (l: Listing) => {
     const update = !!l.installed;
     const grants = update ? l.newGrants : (offeredVersion(l)?.grants ?? []);
-    const kept = await hasWaitingCopies(l.id);
+    const kept = await keptCopies(l.id);
     if (!grants.length && !kept) return void runInstall(l, update);
     setAsking({ listing: l, grants, update, kept });
   };
@@ -464,7 +465,7 @@ export default function MarketplacePage({ bridge, onShowEdit }: MarketplacePageP
               {!asking.grants.length ? "It asks for no permission you haven't given." : asking.update ? "This version asks for more than the one you have. It can:" : "It can:"}
             </AlertDialogParts.Description>
             <GrantList grants={asking.grants} />
-            {asking.kept && <KeptCopiesGo />}
+            {asking.kept && <KeptCopiesGo kept={asking.kept} />}
             <div className="flex justify-end gap-2">
               <Button small variant="ghost" onClick={() => setAsking(null)}>
                 Cancel

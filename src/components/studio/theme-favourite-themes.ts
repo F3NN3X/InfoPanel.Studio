@@ -30,7 +30,7 @@ export async function namedThemes(ids: readonly string[], saved: readonly Appear
     try {
       const store = await import("@/looks/user-packs");
       await store.registerUserPacks();
-      packs = await store.listUserPacks();
+      packs = (await store.readUserPackList()).packs;
     } catch {
       // Packs unavailable: their favourites are left out.
     }

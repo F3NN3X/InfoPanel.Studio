@@ -1,6 +1,8 @@
 // The question before a Remove that deletes more than the package its row shows, or one that may be whole: it says what goes.
 import { Button } from "@/components/ui/button";
 import { AlertDialogParts } from "@/components/ui/dialog";
+import type { KeptCopies } from "./marketplace-api";
+import { canPutBack } from "./marketplace-model";
 
 interface RemoveSheetProps {
   /** What is asked about; nothing is asked without it. */
@@ -35,7 +37,21 @@ export function RemoveSheet({ name, what, onCancel, onRemove }: RemoveSheetProps
   );
 }
 
-/** On an install's sheet, when copies of that package wait (waiting-packages.tsx). */
-export const KeptCopiesGo = () => (
-  <p className="text-caption text-ui-warn">Installing deletes the copies kept of it from a change that was cut short. If you want one of them, put it back under Installed instead.</p>
-);
+/** On an install's sheet, when copies of that package wait (waiting-packages.tsx), or may: what becomes of them, and the way to keep one if there is one. */
+export function KeptCopiesGo({ kept: { copies, sure } }: { kept: KeptCopies }) {
+  const gone = "Installing deletes the copies kept of it from a change that was cut short.";
+  const wait = "can't be read right now and may be whole: you can wait and look again first.";
+  return (
+    <p className="text-caption text-ui-warn">
+      {!sure
+        ? "The app can't tell right now whether copies of it were kept from a change that was cut short. Installing deletes any there are: you can wait and look again first."
+        : copies?.some(canPutBack)
+          ? `${gone} If you want one of them, put it back under Installed instead.`
+          : !copies
+            ? `${gone} They ${wait}`
+            : copies.some((c) => c.unreadable)
+              ? `${gone} One of them ${wait}`
+              : `${gone} None of them can be put back.`}
+    </p>
+  );
+}

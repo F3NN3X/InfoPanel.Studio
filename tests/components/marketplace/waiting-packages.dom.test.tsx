@@ -12,7 +12,7 @@ const BROKEN = copy({ manifestSha256: null, copySha256: "c".repeat(64), name: nu
 const PULLED = copy({ copySha256: "d".repeat(64), version: "0.9.0", trust: { state: "revoked", signer: "themely", reason: "Themely pulled this version" } });
 
 /** packages.rs, as far as these rows go. */
-function server(opts: { list?: object[]; copies?: object[]; waiting?: boolean; unread?: boolean; widget?: string; refuse?: { status: number; body: object } } = {}) {
+function server(opts: { list?: object[]; copies?: object[]; waiting?: boolean; unread?: boolean; widget?: string; inPlace?: object; refuse?: { status: number; body: object } } = {}) {
   const state = { waiting: opts.waiting ?? !opts.widget, widget: opts.widget, list: opts.list ?? [] };
   const writes: string[] = [];
   vi.stubGlobal(
@@ -30,7 +30,7 @@ function server(opts: { list?: object[]; copies?: object[]; waiting?: boolean; u
       }
       if (opts.unread && url.endsWith("/copies")) return Response.json({ error: "the packages folder can't be read", code: "store_unreadable" }, { status: 503 });
       if (url === `/api/packages/${ID}/copies`) return Response.json(opts.copies ?? [copy({}), BROKEN, PULLED]);
-      if (url === "/api/widgets") return Response.json([], { headers: state.widget ? { "X-Recovery-Pending": state.widget } : {} });
+      if (url === "/api/widgets") return Response.json(state.widget && opts.inPlace ? [opts.inPlace] : [], { headers: state.widget ? { "X-Recovery-Pending": state.widget } : {} });
       if (url === "/api/packages") return Response.json(state.list, { headers: state.waiting ? { "X-Recovery-Pending": ID } : {} });
       return Response.json([]);
     }),
@@ -107,6 +107,13 @@ describe("a package whose change was cut short", () => {
     await waitFor(() => expect(screen.queryByTestId("waiting-package")).toBeNull());
   });
 
+  it("says when the refused widget in its place goes too, which is whole", async () => {
+    server({ widget: "recipe:clock", inPlace: { id: "recipe:clock", kind: "recipe", name: "Clock", version: "1.0.0", size: 1, origin: "import", trust: "refused:its key was removed" } });
+    await panel();
+    fireEvent.click(screen.getByRole("button", { name: "Remove…" }));
+    expect((await screen.findByRole("alertdialog")).textContent).toContain("and the widget in its place too, which is whole but refused: its key was removed.");
+  });
+
   it("asks before a package that can't be read right now is removed", async () => {
     const writes = server({ waiting: false, list: [{ id: ID, origin: "import", unreadable: true, problems: ["widget.css: can't be read"] }] });
     await refreshPackages();
@@ -120,11 +127,30 @@ describe("a package whose change was cut short", () => {
     await waitFor(() => expect(writes).toEqual([`DELETE /api/packages/${ID}?origin=import&manifestSha256=none`]));
   });
 
-  it("says on the install sheet that the kept copies go", async () => {
-    server();
+  it.each([
+    ["one that can be put back", {}, "put it back under Installed instead"],
+    ["none that can be put back", { copies: [BROKEN, PULLED] }, "None of them can be put back."],
+    ["one that can't be read", { copies: [BROKEN, copy({ manifestSha256: null, trust: null, unreadable: true })] }, "One of them can't be read right now and may be whole"],
+    ["copies that can't be listed", { unread: true }, "They can't be read right now and may be whole"],
+  ])("says on the install sheet that the kept copies go: %s", async (_, opts, said) => {
+    server(opts);
     await panel();
     fireEvent.change(screen.getByLabelText("Package file"), { target: { files: [new File(["zip"], "clock.zip")] } });
-    expect((await screen.findByRole("alertdialog")).textContent).toContain("Installing deletes the copies kept of it");
+    const sheet = (await screen.findByRole("alertdialog")).textContent;
+    expect(sheet).toContain("Installing deletes the copies kept of it");
+    expect(sheet).toContain(said);
+    expect(sheet!.includes("put it back under Installed")).toBe(said.includes("put it back under Installed"));
+  });
+
+  it("reads the copies again after a refusal: they may have changed", async () => {
+    server({ refuse: { status: 409, body: { error: "changed since it was listed", code: "package_changed" } } });
+    const { toast } = await panel();
+    const reads = () => vi.mocked(fetch).mock.calls.filter(([url]) => url === `/api/packages/${ID}/copies`).length;
+    const before = reads();
+    fireEvent.click(screen.getByRole("button", { name: "Put back…" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Put back" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Not put back: changed since it was listed"));
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
   });
 
   it("offers nothing for copies it can't show", async () => {

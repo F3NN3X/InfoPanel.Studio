@@ -93,6 +93,16 @@ export function TrustBox({ trust, onManageKeys, onTurnOff }: { trust: Trust; onM
         <TrustActions onTurnOff={onTurnOff} />
       </div>
     );
+  if (trust.kind === "unreadable")
+    return (
+      <div data-trust="unreadable" className="rounded-ui-lg border border-ui-warn/40 bg-ui-warn/8 px-4 py-3">
+        <div className="flex items-center gap-2 text-body text-ui-1">
+          <ShieldAlert className="h-4 w-4 shrink-0 text-ui-warn" strokeWidth={1.75} aria-hidden />
+          Can't be read right now
+        </div>
+        <p className="mt-1 text-caption leading-snug text-ui-2">A file of it is held by another program, or the disk didn't answer. It is still stored, and nothing on your screens was changed.</p>
+      </div>
+    );
   if (trust.kind === "refused")
     return (
       <div data-trust="refused" className="rounded-ui-lg border border-ui-danger/40 bg-ui-danger/10 px-4 py-3">

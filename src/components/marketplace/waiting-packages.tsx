@@ -9,18 +9,16 @@ import { AlertDialogParts } from "@/components/ui/dialog";
 import { StatusChip } from "@/components/ui/status-chip";
 import type { PackageInfo } from "@/widgets/scripted/packages";
 import { GrantList } from "./grant-list";
-import { putBack, removePackage, removeWaitingWidget, waitingPackages, waitingWidgets, type WaitingCopy, type WaitingPackage } from "./marketplace-api";
-import { originOf } from "./marketplace-model";
+import { putBack, removePackage, removeWaitingWidget, waitingPackages, waitingWidgets, type WaitingCopy, type WaitingPackage, type WaitingWidget } from "./marketplace-api";
+import { canPutBack, originOf } from "./marketplace-model";
 import { RemoveSheet } from "./remove-sheet";
 
 interface WaitingPackagesProps {
   /** The packages the store lists now: a waiting one is among them when a damaged copy is in its place. Read again with each new list. */
   list: readonly PackageInfo[];
-  /** The packages with a row here: their own rows leave Remove to it. */
-  onWaiting: (ids: string[]) => void;
+  /** The packages with a row here (`pendingPackages`): their own rows leave Remove to it. */
+  pending: readonly string[];
   toast: (message: string) => void;
-  /** The store changed: the list is read again. */
-  onChanged: () => Promise<void>;
 }
 
 /** A Remove waiting for its answer. */
@@ -32,32 +30,28 @@ interface Removal {
 }
 
 const badgeOf = (id: string, c: WaitingCopy) => originOf({ id, origin: "import", problems: c.problems, trust: c.trust ?? undefined, unreadable: c.unreadable });
-/** Whether an install of these files would be taken. */
-const usable = (c: WaitingCopy) => !!c.manifestSha256 && !c.problems.length && c.trust?.state !== "modified" && c.trust?.state !== "revoked";
 const nameOf = (c: WaitingCopy) => (c.version ? `Version ${c.version}` : c.unreadable ? "A copy" : "A damaged copy");
 /** Why a copy can't be put back; one that can't be read right now has no verdict. */
-const whyNot = (c: WaitingCopy) => (usable(c) || c.unreadable ? undefined : (c.problems[0] ?? c.trust?.reason));
+const whyNot = (c: WaitingCopy) => (canPutBack(c) || c.unreadable ? undefined : (c.problems[0] ?? c.trust?.reason));
 const dateOf = (c: WaitingCopy) => (c.installedAt ? `installed ${new Date(c.installedAt).toLocaleDateString(undefined, { dateStyle: "medium" })}` : undefined);
 
-export function WaitingPackages({ list, onWaiting, toast, onChanged }: WaitingPackagesProps) {
+export function WaitingPackages({ list, pending, toast }: WaitingPackagesProps) {
   const [waiting, setWaiting] = useState<WaitingPackage[]>([]);
-  const [widgets, setWidgets] = useState<string[]>([]);
+  const [widgets, setWidgets] = useState<WaitingWidget[]>([]);
   const [asking, setAsking] = useState<{ id: string; copy: WaitingCopy } | null>(null);
   const [removing, setRemoving] = useState<Removal | null>(null);
+  // a refusal can mean that the copies changed, which the list of packages doesn't say: they are read again after every try
+  const [tried, setTried] = useState(0);
 
   useEffect(() => {
     let live = true;
+    void waitingPackages(pending).then((now) => live && setWaiting(now));
     // a read that failed says nothing: the rows stay
-    void waitingPackages().then((now) => {
-      if (!live || !now) return;
-      setWaiting(now);
-      onWaiting(now.map((w) => w.id));
-    });
     void waitingWidgets().then((now) => live && now && setWidgets(now));
     return () => {
       live = false;
     };
-  }, [list, onWaiting]);
+  }, [list, pending, tried]);
 
   const back = async () => {
     if (!asking) return;
@@ -69,7 +63,7 @@ export function WaitingPackages({ list, onWaiting, toast, onChanged }: WaitingPa
     } catch (e) {
       toast(`Not put back: ${e instanceof Error ? e.message : String(e)}`);
     }
-    await onChanged();
+    setTried((n) => n + 1);
   };
   const askRemove = (w: WaitingPackage, name: string, copies: WaitingCopy[]) => {
     const inPlace = list.find((p) => p.id === w.id);
@@ -80,13 +74,13 @@ export function WaitingPackages({ list, onWaiting, toast, onChanged }: WaitingPa
       run: () => removePackage(inPlace ?? { id: w.id, origin: "pending" }),
     });
   };
-  const askRemoveWidget = (id: string) =>
+  const askRemoveWidget = ({ id, inPlace }: WaitingWidget) =>
     setRemoving({
       name: id,
-      what: "This deletes all kept copies for good. A widget you made here can't be brought back; one that came from a file can be imported again.",
+      what: `This deletes all kept copies for good${inPlace ? `, and the widget in its place too, which is whole but refused: ${inPlace.trust.replace(/^refused:/, "")}` : ""}. A widget you made here can't be brought back; one that came from a file can be imported again.`,
       run: async () => {
         await removeWaitingWidget(id);
-        setWidgets((now) => now.filter((w) => w !== id));
+        setWidgets((now) => now.filter((w) => w.id !== id));
       },
     });
   const remove = async () => {
@@ -99,7 +93,7 @@ export function WaitingPackages({ list, onWaiting, toast, onChanged }: WaitingPa
     } catch (e) {
       toast(`Not removed: ${e instanceof Error ? e.message : String(e)}`);
     }
-    await onChanged();
+    setTried((n) => n + 1);
   };
 
   if (!waiting.length && !widgets.length) return null;
@@ -137,7 +131,7 @@ export function WaitingPackages({ list, onWaiting, toast, onChanged }: WaitingPa
                       <StatusChip tone={b.tone}>{b.label}</StatusChip>
                       {whyNot(c) && <span className="text-ui-danger">{whyNot(c)}</span>}
                       <span className="flex-1" />
-                      {usable(c) && !testing && (
+                      {canPutBack(c) && !testing && (
                         <Button small icon={<Undo2 />} onClick={() => setAsking({ id: w.id, copy: c })}>
                           Put back…
                         </Button>
@@ -149,13 +143,13 @@ export function WaitingPackages({ list, onWaiting, toast, onChanged }: WaitingPa
             </li>
           );
         })}
-        {widgets.map((id) => (
+        {widgets.map(({ id, inPlace }) => (
           <li key={id} className="space-y-1.5 rounded-ui-lg border border-ui-warn/40 bg-ui-warn/10 px-4 py-3" data-testid="waiting-package">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-ui-mono text-body font-medium text-ui-1">{id}</span>
               <StatusChip tone="warn">Not in use</StatusChip>
               <span className="flex-1" />
-              <Button small variant="ghost" icon={<Trash2 />} onClick={() => askRemoveWidget(id)}>
+              <Button small variant="ghost" icon={<Trash2 />} onClick={() => askRemoveWidget({ id, inPlace })}>
                 Remove…
               </Button>
             </div>

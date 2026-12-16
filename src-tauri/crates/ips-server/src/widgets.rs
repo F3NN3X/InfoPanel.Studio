@@ -22,6 +22,10 @@
 // The Widgets page's switches (Phase 6b) are the server's too, so every page that asks this server obeys them, a kiosk on another
 // device included: DATA_DIR/widgets/.code.json `{ "on": bool, "off": [id] }`. With `on` false every code widget is hidden and
 // refused as with `USER_CODE_WIDGETS=off`; an id in `off` (Turn this widget off) stays listed with `"off": true`, its files 404.
+// While that file is there and can't be read, which are off isn't known, so none is served (503), each is listed as one that can't be
+// read, and a write is refused: it would keep the half it doesn't name. One that can be read and isn't what the server writes (damaged)
+// counts as all off until the user sets a switch: the file is then kept as `.code.json.damaged-<uuid>`, and every stored code widget is in
+// the new `off`, so none comes on that the user didn't turn on.
 //
 // GET /api/widgets                 list: id, kind, name, version, size, origin and trust (`owner`, `themely`, `user:<name>`,
 //                                  `unsigned` for a recipe without a signature, `refused:<reason>`) of each package
@@ -41,7 +45,8 @@
 // GET/HEAD /api/widgets/<key>/<file>   one file, typed by its extension, `nosniff`, a CSP that allows nothing; with `?sha256=<hex>`
 //                                  (a page importing a bundle) 409 unless the bytes served are those, so a module the page holds
 //                                  under that URL is always the file that verified
-// GET /api/widgets/code            the switches: `{ "on", "env": false when USER_CODE_WIDGETS=off, "off": [id] }`
+// GET /api/widgets/code            the switches: `{ "on", "env": false when USER_CODE_WIDGETS=off, "off": [id] }`, with `"damaged": true`
+//                                  while their file is
 // PUT /api/widgets/code            `{ "on"?: bool, "off"?: [id] }` sets them (a write: the guards below)
 // DELETE /api/widgets/<key>        remove a package, or what is left set aside of one
 // GET /api/widget-keys             the publisher keys (widget_keys.rs `KeyView`s); a write is 403 from anywhere: keys are added and
@@ -51,6 +56,8 @@
 // switch: `USER_WIDGETS=off` turns the folder read and every route off (the list is empty, a file is 404, a write 403); each
 // answer then says `X-User-Widgets: off`, which the kiosk reads to draw no user widget at all.
 
+use std::collections::BTreeSet;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -188,14 +195,28 @@ pub struct Listed {
     pub unreadable: bool,
 }
 
-/// The Widgets page's switches (`SWITCHES`): every code widget on or off, and the ids turned off one by one.
+/// The Widgets page's switches (`SWITCHES`): every code widget on or off, and the ids turned off one by one. `damaged`: the file isn't what
+/// `handle_switches` writes, so which were off isn't known and all of them are.
 #[derive(Debug, PartialEq)]
 pub struct Switches {
     pub on: bool,
     pub off: Vec<String>,
+    pub damaged: bool,
 }
 
 impl Switches {
+    /// The switches in the file's bytes, which have both fields whenever the server wrote them.
+    fn read(bytes: &[u8]) -> Self {
+        let whole = |v: &Value| {
+            v.get("on").is_some_and(Value::is_boolean)
+                && v.get("off").and_then(Value::as_array).is_some_and(|off| off.iter().all(Value::is_string))
+        };
+        match std::str::from_utf8(bytes).ok().and_then(crate::json::parse).filter(whole) {
+            Some(v) => Self::of(&v),
+            None => Self { on: false, off: Vec::new(), damaged: true },
+        }
+    }
+
     fn of(v: &Value) -> Self {
         let off = v
             .get("off")
@@ -204,7 +225,11 @@ impl Switches {
             .flatten()
             .filter_map(Value::as_str)
             .filter(|id| id.starts_with("ext:") && key_of(id).is_some());
-        Self { on: v.get("on").and_then(Value::as_bool).unwrap_or(true), off: off.take(OFF_MAX).map(str::to_string).collect() }
+        Self {
+            on: v.get("on").and_then(Value::as_bool).unwrap_or(true),
+            off: off.take(OFF_MAX).map(str::to_string).collect(),
+            damaged: false,
+        }
     }
 }
 
@@ -354,23 +379,43 @@ impl Widgets {
     }
 
     /// Whether `key` names a code widget while code widgets are off (here or on the Widgets page): such a package is not read at all.
-    fn hidden(&self, key: &str) -> bool {
-        key.starts_with(EXT_NS) && !self.code_on()
+    fn hidden(&self, key: &str) -> std::io::Result<bool> {
+        Ok(key.starts_with(EXT_NS) && !self.code_on()?)
     }
 
     /// Whether code widgets are on: not `USER_CODE_WIDGETS=off`, and not switched off on the Widgets page.
-    fn code_on(&self) -> bool {
-        self.code_enabled && self.switches().on
+    fn code_on(&self) -> std::io::Result<bool> {
+        Ok(self.code_enabled && self.switches()?.on)
     }
 
-    /// The Widgets page's switches as stored (all on when the file is missing or unreadable).
-    pub fn switches(&self) -> Switches {
-        Switches::of(&crate::store::read_json(&self.dir.join(SWITCHES)).unwrap_or(Value::Null))
+    /// The Widgets page's switches as stored: all on when nothing was ever switched (no file), an error when the file can't be read.
+    pub fn switches(&self) -> std::io::Result<Switches> {
+        let unread = |cause: &str| store_folder::unreadable("the code widget switches (widgets/.code.json)", cause);
+        match std::fs::read(self.dir.join(SWITCHES)) {
+            Ok(bytes) => Ok(Switches::read(&bytes)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && (self.dir.is_dir() || store_folder::missing(&self.dir)?) => {
+                Ok(Switches::of(&Value::Null))
+            }
+            Err(e) => Err(unread(&e.to_string())),
+        }
+    }
+
+    /// Keeps the damaged switches' file beside it under a name no file has, and says which code widgets are stored, kept copies included: they
+    /// are all off until the user turns one on. The file itself stays until the new one replaces it, as none at all would mean all on.
+    fn keep_damaged(&self) -> std::io::Result<Vec<String>> {
+        let found = set_aside::scan(&self.dir, aside_key)?;
+        let kept = found.pending(|_| Ok(Check::Damaged));
+        let keys: BTreeSet<&String> = found.names.iter().chain(&kept).filter(|key| key.starts_with(EXT_NS) && is_widget_key(key)).collect();
+        let ids = keys.into_iter().map(|key| id_of(key)).collect();
+        let bytes = std::fs::read(self.dir.join(SWITCHES))?;
+        let aside = self.dir.join(format!("{SWITCHES}.damaged-{}", uuid::Uuid::new_v4()));
+        std::fs::OpenOptions::new().write(true).create_new(true).open(aside)?.write_all(&bytes)?;
+        Ok(ids)
     }
 
     /// Whether the code widget `key` is turned off on its own.
-    fn turned_off(&self, key: &str) -> bool {
-        key.starts_with(EXT_NS) && self.switches().off.iter().any(|id| key_of(id).as_deref() == Some(key))
+    fn turned_off(&self, key: &str) -> std::io::Result<bool> {
+        Ok(key.starts_with(EXT_NS) && self.switches()?.off.iter().any(|id| key_of(id).as_deref() == Some(key)))
     }
 
     /// Whether the store is read at all.
@@ -389,7 +434,7 @@ impl Widgets {
     /// What a copy of package `key` is to recovery: put back when the store would serve it as it is, a recipe nobody signed included (it
     /// is data, and the studio and the kiosk check it on every load). A code widget's copy is left alone while code widgets are off.
     fn check(&self, key: &str, root: &Path) -> std::io::Result<Check> {
-        if self.hidden(key) {
+        if self.hidden(key)? {
             return Ok(Check::Refused);
         }
         Ok(match measured(root, key, &self.keys.keyring())? {
@@ -443,7 +488,7 @@ impl Widgets {
     /// The file `file` of package `key`, or `None` for anything not a package file inside its folder: the names are matched first,
     /// then the path is canonicalised and must stay under the canonical `widgets/<key>/`; a link is refused whatever it points at.
     pub fn path_of(&self, key: &str, file: &str) -> Option<PathBuf> {
-        if !self.enabled || !is_widget_key(key) || !is_widget_file(file) || self.hidden(key) {
+        if !self.enabled || !is_widget_key(key) || !is_widget_file(file) || self.hidden(key).unwrap_or(true) {
             return None;
         }
         let root = self.package_dir(key).ok().flatten()?;
@@ -482,6 +527,7 @@ impl Widgets {
     fn read_package(&self, key: &str, file: &str) -> Result<Files, u16> {
         let _held = self.write.lock().unwrap_or_else(|e| e.into_inner());
         let unread = |_| 503u16;
+        self.hidden(key).map_err(unread)?;
         let root = if is_widget_key(key) { self.package_dir(key).map_err(unread)? } else { None };
         let root = self.path_of(key, file).and(root).ok_or(404u16)?;
         read_files(&root).map_err(unread)?.ok_or(413)
@@ -660,9 +706,14 @@ fn listed(widgets: &Widgets) -> std::io::Result<Listing> {
     let found = set_aside::scan(&widgets.dir, aside_key)?;
     let ring = widgets.keys.keyring();
     let mut items = Vec::new();
-    for key in found.names.iter().filter(|key| is_widget_key(key) && !widgets.hidden(key)) {
+    for key in found.names.iter().filter(|key| is_widget_key(key)) {
         let root = widgets.dir.join(key);
-        match measured(&root, key, &ring) {
+        let found = match widgets.hidden(key) {
+            Ok(true) => continue,
+            Ok(false) => measured(&root, key, &ring),
+            Err(e) => Err(e),
+        };
+        match found {
             Ok(Some(done)) => items.push((key.clone(), done)),
             Ok(None) => {}
             Err(_) => items.push((key.clone(), (unread_one(key), store_folder::size_of(&root)))),
@@ -670,7 +721,7 @@ fn listed(widgets: &Widgets) -> std::io::Result<Listing> {
     }
     items.sort_by(|a, b| a.0.cmp(&b.0));
     let mut pending = found.pending(|key| widgets.check(key, &widgets.dir.join(key)));
-    pending.retain(|key| !widgets.hidden(key));
+    pending.retain(|key| !widgets.hidden(key).unwrap_or(false));
     Ok((items, pending))
 }
 
@@ -705,14 +756,14 @@ fn handle_list(app: &App) -> std::io::Result<Response<Body>> {
             if l.unreadable {
                 item["unreadable"] = Value::Bool(true);
             }
-            if widgets.turned_off(&key) {
+            if !l.unreadable && widgets.turned_off(&key).unwrap_or(false) {
                 item["off"] = Value::Bool(true);
             }
             item
         })
         .collect::<Vec<Value>>();
     let mut reply = http::json(200, &Value::Array(items));
-    if !widgets.code_on() {
+    if matches!(widgets.code_on(), Ok(false)) {
         reply.headers_mut().insert("X-User-Code-Widgets", HeaderValue::from_static("off"));
     }
     store_folder::name_pending(&mut reply, &pending.iter().map(|key| id_of(key)).collect::<Vec<_>>());
@@ -770,7 +821,7 @@ async fn handle_import(app: &App, mut req: Req) -> std::io::Result<Response<Body
     if listed.kind == "code" && !widgets.code_enabled {
         return Ok(http::text(403, "code widgets are off (USER_CODE_WIDGETS=off)"));
     }
-    if listed.kind == "code" && !widgets.code_on() {
+    if listed.kind == "code" && !widgets.code_on()? {
         return Ok(http::text(403, "third-party code widgets are switched off on the Widgets page"));
     }
     let ring = widgets.keys.keyring();
@@ -808,8 +859,10 @@ fn serve_file(app: &App, req: &Req, key: &str, file: &str) -> Response<Body> {
     if !widgets.enabled {
         return off(http::empty(404));
     }
-    if widgets.turned_off(key) {
-        return http::empty(404);
+    match widgets.turned_off(key) {
+        Ok(false) => {}
+        Ok(true) => return http::empty(404),
+        Err(_) => return http::empty(503),
     }
     let files = match widgets.read_package(key, file) {
         Ok(files) => files,
@@ -842,12 +895,15 @@ fn serve_file(app: &App, req: &Req, key: &str, file: &str) -> Response<Body> {
 /// /api/widgets/code: the Widgets page's switches, read by any page; set under the write guards (this computer, the header).
 async fn handle_switches(app: &App, mut req: Req) -> std::io::Result<Response<Body>> {
     let widgets = &app.widgets;
-    let view = |w: &Widgets| {
-        let s = w.switches();
-        json!({ "on": s.on, "env": w.code_enabled, "off": s.off })
+    let view = |s: Switches| {
+        let mut view = json!({ "on": s.on, "env": widgets.code_enabled, "off": s.off });
+        if s.damaged {
+            view["damaged"] = Value::Bool(true);
+        }
+        view
     };
     match req.method {
-        Method::GET => Ok(http::json(200, &view(widgets))),
+        Method::GET => Ok(http::json(200, &view(widgets.switches()?))),
         Method::PUT => {
             if let Some(refusal) = widgets.write_refusal(&req) {
                 let reply = http::text(403, refusal);
@@ -863,13 +919,18 @@ async fn handle_switches(app: &App, mut req: Req) -> std::io::Result<Response<Bo
                 return Ok(http::text(400, "on is true or false, off a list of code widget ids"));
             }
             let _held = widgets.write.lock().unwrap_or_else(|e| e.into_inner());
-            let now = widgets.switches();
-            let next = Switches::of(
-                &json!({ "on": body.get("on").cloned().unwrap_or(Value::Bool(now.on)), "off": body.get("off").cloned().unwrap_or(json!(now.off)) }),
-            );
+            let now = widgets.switches()?;
+            let mut off = body.get("off").and_then(Value::as_array).cloned().unwrap_or(now.off.into_iter().map(Value::String).collect());
+            if now.damaged {
+                // an `off` sent now can't have been made from what was stored, so it turns on none
+                let stored: Vec<Value> = widgets.keep_damaged()?.into_iter().map(Value::String).collect();
+                off.retain(|id| !stored.contains(id));
+                off.splice(0..0, stored);
+            }
+            let next = Switches::of(&json!({ "on": body.get("on").cloned().unwrap_or(Value::Bool(now.on)), "off": off }));
             std::fs::create_dir_all(&widgets.dir)?;
             crate::store::write_atomic(&widgets.dir.join(SWITCHES), json!({ "on": next.on, "off": next.off }).to_string().as_bytes())?;
-            Ok(http::json(200, &view(widgets)))
+            Ok(http::json(200, &view(next)))
         }
         _ => Ok(http::empty(405)),
     }

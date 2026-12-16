@@ -9,6 +9,7 @@ import { PageBackground } from "@/components/page-background";
 import { PackStage, packBackground, usePack } from "@/looks/pack";
 import { PackScript } from "@/looks/pack-script/mount";
 import { connectorZones } from "@/looks/connector-zones";
+import { useLateLooks } from "@/looks/late-looks";
 import { startKioskPull } from "@/lib/kiosk-config-pull";
 import { KioskConnecting } from "@/components/ui/kiosk-connecting";
 import { KioskOfflinePill } from "@/components/ui/kiosk-offline";
@@ -277,8 +278,10 @@ export default function App({ fixture }: AppProps = {}) {
   const fill = profile.fit === "fill";
   const background = resolveBackground(profile);
   const appearance = appearanceOf(drawnConfig, profile);
+  // A theme the config names may be registered after the config is drawn (a cached copy, a server that couldn't read it): its colours are worked out again.
+  const lateLooks = useLateLooks();
   // The skin the widgets of this screen wear, for an island that is part of it.
-  const pageSkin = useMemo(() => pageSkinOf(appearanceOf(drawnConfig, profile)), [drawnConfig, profile]);
+  const pageSkin = useMemo(() => pageSkinOf(appearanceOf(drawnConfig, profile)), [drawnConfig, profile, lateLooks]);
   // A pack Look's page layers (its stage) count as a page background.
   const pack = usePack(pageSkin.lookId);
   // The island's edge: the screen's own, else the pack's default, else the top (D21).
@@ -883,7 +886,7 @@ export default function App({ fixture }: AppProps = {}) {
   useEffect(() => {
     const { tokens, radius } = resolveTheme(shownTheme, shownPage);
     applyTheme(tokens, radius);
-  }, [shownTheme?.theme, shownTheme?.radius, shownTheme?.appliedTheme, shownLook]);
+  }, [shownTheme?.theme, shownTheme?.radius, shownTheme?.appliedTheme, shownLook, lateLooks]);
 
   // Track window size for automatic profile selection.
   useEffect(() => {

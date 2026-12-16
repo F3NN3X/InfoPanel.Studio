@@ -221,6 +221,21 @@ describe("a pack whose staged copy cannot be read back", () => {
 });
 
 describe("removing a pack", () => {
+  it.each([
+    ["can't be read", () => Response.json({ error: "down" }, { status: 503 }), "your packs can't be read right now"],
+    ["holds another version by now", () => Response.json([{ id: "mine", name: "Mine", size: 20 }]), "has changed since it was listed here"],
+    ["only has kept copies of it", () => Response.json([], { headers: { "X-Recovery-Pending": "mine" } }), "has changed since it was listed here"],
+  ])("removes nothing when the store %s", async (_, answer, said) => {
+    const deletes: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => (init?.method === "DELETE" ? (deletes.push(url), new Response(null, { status: 204 })) : url === "/api/packs" ? answer() : new Response("", { status: 404 })));
+    const onRemove = vi.fn(() => 1);
+    const ref = mount(onRemove);
+    await act(async () => {});
+    await act(async () => void (await ref.current!.remove({ id: "mine", name: "Mine", size: 10 })));
+    expect(screen.getByRole("status").textContent).toContain(said);
+    expect([deletes, onRemove.mock.calls]).toEqual([[], []]);
+  });
+
   it("one that a level wears is taken off it, with a notice that Classic is drawn there", async () => {
     const list = [{ id: "mine", name: "Mine", size: 10 }];
     const log = server(list);

@@ -24,7 +24,7 @@ const LISTING = {
 };
 
 /** A stand-in for the app's server: the marketplace routes as marketplace.rs answers them. */
-function server(install: (body: string) => Response, packages: unknown[] = [LISTING], opts: { updates?: unknown; lastCheck?: unknown; lastGoodCheck?: unknown; remove?: () => Response; waiting?: string } = {}) {
+function server(install: (body: string) => Response, packages: unknown[] = [LISTING], opts: { updates?: unknown; lastCheck?: unknown; lastGoodCheck?: unknown; remove?: () => Response; waiting?: string; down?: boolean } = {}) {
   const calls: { url: string; method: string; body?: string }[] = [];
   const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { "Content-Type": "application/json" } });
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -38,6 +38,7 @@ function server(install: (body: string) => Response, packages: unknown[] = [LIST
     if (url === "/api/marketplace/install") return install(String(init?.body));
     if (url === "/api/marketplace/updates") return json(opts.updates ?? { at: "2026-11-30T12:00:00Z", results: [], summary: { checked: 0, current: 0, available: 0, needsApproval: 0, updated: 0, failed: 0, skipped: 0, complete: true } });
     if (url.startsWith("/api/marketplace")) return json({ configured: true, appVersion: "1.4.0", current: true, sequence: 2, autoUpdate: true, lastCheck: opts.lastCheck ?? null, lastGoodCheck: opts.lastGoodCheck ?? null, signedIn: false, packages });
+    if (url === "/api/packages" && opts.down) return Response.json({ error: "can't be read", code: "store_unreadable" }, { status: 503 });
     if (url === "/api/packages") return Response.json([], { headers: opts.waiting ? { "X-Recovery-Pending": opts.waiting } : {} });
     if (method === "DELETE" && opts.remove) return opts.remove();
     return json({}, 404);
@@ -187,6 +188,14 @@ describe("the Marketplace page", () => {
     const sheet = (await screen.findByRole("alertdialog")).textContent;
     expect(sheet).toContain("Installing deletes the copies kept of it");
     expect(sheet).not.toContain("It can:");
+    expect(calls.some((c) => c.url === "/api/marketplace/install")).toBe(false);
+  });
+
+  it("asks before an install when it can't tell whether copies were kept", async () => {
+    const calls = server(() => Response.json({ id: LISTING.id, version: "1.0.0" }), [{ ...LISTING, versions: LISTING.versions.map((v) => ({ ...v, grants: [] })) }], { down: true });
+    page();
+    fireEvent.click(await screen.findByRole("button", { name: "Install 1.0.0" }));
+    expect((await screen.findByRole("alertdialog")).textContent).toContain("The app can't tell right now whether copies of it were kept");
     expect(calls.some((c) => c.url === "/api/marketplace/install")).toBe(false);
   });
 

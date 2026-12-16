@@ -249,6 +249,8 @@ verify; theme packages use `ips-package`'s, and the studio shows both in the sam
 - **A store that can't be read says so.** `GET /api/packages`, `/api/packs` and `/api/widgets` answer 503 with `code`
   `store_unreadable` when the store's folder, what an entry in it is or the list of folders under test can't be read: that is not an
   empty store. No folder yet is an empty list. Installs and removals get the same answer, and the files are left as they are.
+  `GET` and `PUT /api/widgets/code` (the code widget switches) answer it too while their file can't be read, and so do a code widget's
+  files: which ones are off isn't known then.
 - **One package that can't be read** (a file another program holds, say) is an entry of its own with `"unreadable": true`, and the others
   are listed as usual. It isn't gone and it isn't refused: the Marketplace's record of it stays, and a theme that is worn stays worn.
   In `/api/packages` the entry has `problems` too, as a package that was read and refused does; in `/api/packs` it is `{ id, name, size }`

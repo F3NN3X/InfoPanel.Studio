@@ -1,9 +1,9 @@
 // The studio's side of the Themely marketplace (ips-server's marketplace.rs, docs/themely-contract.md): the catalog as the server
 // verified it, installs and updates, the device sign-in for paid packages, and the local package folders a developer tests
 // (`/api/packages/unpacked`). The server checks and decides everything; this module only asks and types the answers.
-import { refreshPackages, type PackageInfo } from "@/widgets/scripted/packages";
+import { packagesUnread, pendingPackages, refreshPackages, type PackageInfo } from "@/widgets/scripted/packages";
 import { isKnownKind } from "./marketplace-model";
-import { removeWidget } from "@/widgets/recipe/store";
+import { listUserWidgets, removeWidget, type UserWidgetInfo } from "@/widgets/recipe/store";
 import { reloadRecipes } from "@/widgets/recipe/use-recipes";
 
 /** Every write to the package store and the marketplace carries this header (packages.rs `write_refusal`). */
@@ -263,15 +263,17 @@ export interface WaitingPackage {
   copies?: WaitingCopy[];
 }
 
-/** The ids with copies that wait for the user (`X-Recovery-Pending` on a store's list); undefined when the list couldn't be read. */
-async function pendingOf(list: "/api/packages" | "/api/widgets"): Promise<string[] | undefined> {
-  const res = await fetch(list, { cache: "no-store" }).catch(() => null);
-  if (!res?.ok) return undefined;
-  return (res.headers.get("X-Recovery-Pending") ?? "").split(",").flatMap((id) => id.trim() || []);
+/** A stored widget (`/api/widgets`) with copies that wait, and the one in its place that isn't used, when there is one. */
+export interface WaitingWidget {
+  id: string;
+  inPlace?: UserWidgetInfo;
 }
 
-/** The stored widgets (`/api/widgets`) with copies that wait: only their ids, and nothing but removing them or a new import settles them. */
-export const waitingWidgets = () => pendingOf("/api/widgets");
+/** The stored widgets with copies that wait, which only removing them or a new import settles; undefined when the list couldn't be read. */
+export async function waitingWidgets(): Promise<WaitingWidget[] | undefined> {
+  const { list, pending, unread } = await listUserWidgets();
+  return unread ? undefined : pending.map((id) => ({ id, inPlace: list.find((w) => w.id === id) }));
+}
 
 /** Removes every copy kept of a stored widget. */
 export async function removeWaitingWidget(id: string): Promise<void> {
@@ -279,13 +281,22 @@ export async function removeWaitingWidget(id: string): Promise<void> {
   reloadRecipes();
 }
 
-/** Whether copies of a package wait, which an install of it deletes. */
-export const hasWaitingCopies = async (id: string) => !!(await pendingOf("/api/packages"))?.includes(id);
+/** The copies of each of `ids`, the packages the list names as waiting (`pendingPackages`). */
+export const waitingPackages = (ids: readonly string[]): Promise<WaitingPackage[]> =>
+  Promise.all(ids.map(async (id) => ({ id, copies: await call<WaitingCopy[]>(`/api/packages/${encodeURIComponent(id)}/copies`).catch(() => undefined) })));
 
-/** The packages with copies that wait for the user; undefined when they couldn't be read. */
-export async function waitingPackages(): Promise<WaitingPackage[] | undefined> {
-  const ids = await pendingOf("/api/packages");
-  return ids && Promise.all(ids.map(async (id) => ({ id, copies: await call<WaitingCopy[]>(`/api/packages/${encodeURIComponent(id)}/copies`).catch(() => undefined) })));
+/** The copies of a package that an install of it deletes. Not `sure`: what waits couldn't be read, so there may be some. */
+export interface KeptCopies extends WaitingPackage {
+  sure: boolean;
+}
+
+/** Asks the server now what an install of `id` would delete; undefined for nothing. */
+export async function keptCopies(id: string): Promise<KeptCopies | undefined> {
+  await refreshPackages();
+  if (packagesUnread()) return { id, sure: false };
+  if (!pendingPackages().includes(id)) return undefined;
+  const [waiting] = await waitingPackages([id]);
+  return { ...waiting, sure: true };
 }
 
 /** Puts a copy that waits back in its place, under an install's rules. The list is read again either way. */

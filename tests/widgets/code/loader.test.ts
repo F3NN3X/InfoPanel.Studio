@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { checkCode, forgetCode, loadCode, recheck, resetCode, setImportBundle, watchCode, type CodeState } from "@/widgets/code/loader";
+import { checkCode, forgetCode, loadCode, RECHECK_MS, recheck, resetCode, setImportBundle, watchCode, type CodeState } from "@/widgets/code/loader";
 import { recipeModule } from "@/widgets/recipe/resolve";
 
 // A code widget is imported only after the server verified it (Phase 6b): the list must say a trusted signer and not off, and the
@@ -119,5 +119,71 @@ describe("loading a code widget", () => {
     expect(recipeModule(ID)?.readsFor?.(undefined)).toEqual([]);
     stop();
     expect(vi.getTimerCount(), "the poll stops with its last watcher").toBe(0);
+  });
+});
+
+describe("while the server can't read its widgets", () => {
+  const down503 = () => Response.json({ error: "can't be read", code: "store_unreadable" }, { status: 503 });
+  /** The server of `serve`, with the requests `which` picks failing as `how` says. */
+  const failing = (which: RegExp, how: () => Response | Promise<Response> = down503) => {
+    const healthy = fetch;
+    vi.stubGlobal("fetch", async (url: string) => (which.test(url) ? how() : healthy(url)));
+  };
+  const OUTAGES: [string, () => void][] = [
+    ["the list", () => (serve({}), failing(/^\/api\/widgets$/))],
+    ["the manifest", () => (serve({}), failing(/manifest\.json$/))],
+    ["the network", () => (serve({}), failing(/./, () => Promise.reject(new TypeError("no network"))))],
+    ["the widget's own files", () => {
+      serve({});
+      failing(/^\/api\/widgets$/, () => Response.json([{ id: ID, kind: "code", name: ID, version: "", trust: "refused:it can't be read right now", unreadable: true }]));
+    }],
+    ["a new bundle", () => {
+      serve({ hash: "b".repeat(64) });
+      failing(/widget\.js/);
+      setImportBundle(() => Promise.reject(new TypeError("503")));
+    }],
+  ];
+
+  it.each(OUTAGES)("(%s) one on screen keeps what it has", async (_, down) => {
+    vi.useFakeTimers();
+    serve({});
+    const heard: CodeState[] = [];
+    const stop = watchCode(ID, (s) => heard.push(s));
+    const first = def(await loadCode(ID));
+    expect(first).toBeDefined();
+    down();
+    await vi.advanceTimersByTimeAsync(3 * RECHECK_MS);
+    expect(heard).toEqual([]);
+    expect(def(await loadCode(ID))).toBe(first);
+    expect(recipeModule(ID)?.readsFor?.(undefined)).toEqual(["system.cpu.", "libre."]);
+    // a refusal is one, also after an outage
+    serve({ trust: "refused:signed with a revoked key (345BEEA66DE248DB)" });
+    await recheck();
+    expect(why(heard[0])).toMatch(/^Refused/);
+    stop();
+  });
+
+  it.each(OUTAGES)("(%s) one first asked for then is drawn at a later check", async (_, down) => {
+    vi.useFakeTimers();
+    down();
+    const heard: CodeState[] = [];
+    const stop = watchCode(ID, (s) => heard.push(s));
+    expect(why(await loadCode(ID))).toMatch(/can't be read right now/);
+    serve({});
+    await vi.advanceTimersByTimeAsync(RECHECK_MS);
+    await vi.waitFor(() => expect(heard.map((s) => !!def(s))).toEqual([true]));
+    stop();
+  });
+
+  it("one another part of the page asks for after the outage is drawn on screen too", async () => {
+    vi.useFakeTimers();
+    OUTAGES[0][1]();
+    const heard: CodeState[] = [];
+    const stop = watchCode(ID, (s) => heard.push(s));
+    await loadCode(ID);
+    serve({});
+    expect(def(await loadCode(ID))).toBeDefined();
+    expect(heard.map((s) => !!def(s))).toEqual([true]);
+    stop();
   });
 });

@@ -31,6 +31,17 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
   close, and both were lost.
 - **Studio says when it can't check for deleted files.** A save that might use one went through without a word. It now offers the same
   choices as for a deleted file: **Try again**, **Save anyway** and **Export**.
+- **Themes, recipes and widgets come back by themselves after the server was away.** A screen opened meanwhile could keep the default
+  colours, or say a recipe was missing, until it was reloaded. A slow theme no longer holds the screen back for more than 15 seconds: it
+  is put on when it arrives.
+- **Changing one colour while a theme can't be read no longer saves Classic's other colours with it.** The colour fields wait, with a
+  notice, until the theme is there. **Save as new theme** does the same.
+- **Code widgets stay as you set them when the server can't read their switches.** One that was off could be drawn. If the file itself is
+  damaged, they are all off, and the Widgets page says so.
+- **Exporting a recipe or a code widget stops when one of its files can't be read,** and says so. It made a file without it.
+- **Browse themes asks before it removes an imported theme.**
+- **Widget QA: Check all takes every size and widget.** For contributors. Started while the page was still loading, it could leave out
+  the sizes on your screens and the widgets the server holds.
 
 ## [1.4.0-beta.7] - 2026-12-16
 

@@ -8,13 +8,17 @@
 // a `pack` is a plain Look: it gets the smallest pack that holds it (no CSS, stage, fonts or script).
 //
 // A package whose trust is refused (changed since signed, pulled by Themely), or that no longer passes, is not registered, and a
-// screen that names it draws Classic until it does. A folder under test is read again every couple of seconds while it is worn, so a
+// screen that names it draws Classic until it does. One the server couldn't read when a page named it is registered once it can be. Each
+// registration tells the page to draw again (late-looks.ts). A folder under test is read again every couple of seconds while it is worn, so a
 // saved edit shows without a reload.
-import { packageBase, packages, refreshPackages, subscribePackages, watchUnpacked, type PackageInfo } from "@/widgets/scripted/packages";
+import { fetchInTime, Unread } from "@/lib/latest-read";
+import { needPackages, packageBase, packageList, packages, packagesUnread, pollPackages, subscribePackages, watchUnpacked, type PackageInfo } from "@/widgets/scripted/packages";
 import { registerUserLooks } from "./ids";
+import { tellLateLooks } from "./late-looks";
+import { unreadLooks } from "./unread-looks";
 import { packageScripts } from "./pack-script/package-scripts";
 import { FILE_COUNT_MAX, type PackFile, type PackIssue, type PackSource } from "./pack-validate";
-import { cssText, forgetUserPack, register, userPackIssues, userPackOf } from "./user-packs";
+import { cssText, FILE_TRIES, forgetUserPack, register, userPackIssues, userPackOf } from "./user-packs";
 
 /** A theme package's id (`is_package_id`, packages.rs, for the theme kind). */
 export const PACKAGE_THEME_ID = /^theme\.[a-z0-9][a-z0-9-]{0,31}\.[a-z0-9][a-z0-9-]{0,47}$/;
@@ -54,7 +58,7 @@ function folderOf(info: PackageInfo): { dir: string; root: string } {
   return { dir, root: `${packageBase(info.id)}${encodePath(dir)}` };
 }
 
-/** A theme package's files as a pack's: the Look and pack under their plain names, icons.json, pack.css, the licence and the assets pack.json lists (its script stays in the store, read by the overlay). */
+/** A theme package's files as a pack's: the Look and pack under their plain names, icons.json, pack.css, the licence and the assets pack.json lists (its script stays in the store, read by the overlay). Rejects with `Unread` for one that can't be read now. */
 export async function readPackageTheme(info: PackageInfo): Promise<PackSource | undefined> {
   const m = info.manifest as { look?: unknown; pack?: unknown; title?: unknown; version?: unknown; description?: unknown } | undefined;
   if (info.kind !== "theme" || typeof m?.look !== "string") return undefined;
@@ -63,10 +67,11 @@ export async function readPackageTheme(info: PackageInfo): Promise<PackSource | 
   const read = async (path: string): Promise<Uint8Array | undefined> => {
     if (!has.has(path)) return undefined;
     try {
-      const res = await fetch(packageBase(info.id) + encodePath(path), { cache: "no-cache" });
+      const res = await fetchInTime(packageBase(info.id) + encodePath(path), { cache: "no-cache" });
+      if (res.status >= 500) throw new Unread();
       return res.ok ? new Uint8Array(await res.arrayBuffer()) : undefined;
     } catch {
-      return undefined;
+      throw new Unread();
     }
   };
   const packPath = typeof m.pack === "string" ? m.pack : undefined;
@@ -117,11 +122,14 @@ export interface RefusedTheme {
 const refused = new Map<string, RefusedTheme>();
 const titleOf = (info: PackageInfo) => String((info.manifest as { title?: unknown })?.title ?? info.title ?? info.id);
 
-/** Whether the server lists this package as one it can't read right now: not gone and not refused, so what is worn of it stays. */
-const unreadable = (info: PackageInfo): boolean => "unreadable" in info && info.unreadable === true;
-
 /** The theme packages registered now, by id, with the signed manifest each was read at. */
 const registered = new Map<string, PackageTheme>();
+/** The theme packages a page named that couldn't be read then: registered once they can be, unless the store says they are gone or refused. One
+ * whose files alone couldn't be read is among them too, worn as it was before or not. */
+const wanted = unreadLooks();
+/** The calls of `registerThemes` that are still out: the next retry waits for them. */
+let running = 0;
+let letGo: (() => void) | undefined;
 let stopWatch: (() => void) | undefined;
 let listening = false;
 
@@ -134,10 +142,14 @@ function forget(id: string): void {
   forgetUserPack(id);
 }
 
-/** Reads, checks and registers one theme package; its warnings, or undefined when it is refused. */
-async function registerOne(info: PackageInfo): Promise<PackageTheme | undefined> {
+/** The theme package `id` as the store lists it now, if it does: `kind` is not known of one that can't be read. */
+const listedNow = (id: string): PackageInfo | undefined => packageList().find((p) => p.id === id && (p.kind === "theme" || p.unreadable));
+/** Whether two entries are the same files from the same place, so what was read for one holds for the other. */
+const sameCopy = (a: Pick<PackageInfo, "manifestSha256" | "origin">, b: Pick<PackageInfo, "manifestSha256" | "origin">) => a.manifestSha256 === b.manifestSha256 && a.origin === b.origin;
+
+/** Checks and registers one theme package from its files; undefined when it is refused. */
+function registerOne(info: PackageInfo, src: PackSource | undefined): PackageTheme | undefined {
   const no = (problems: string[], issues: PackIssue[] = []) => void refused.set(info.id, { id: info.id, title: titleOf(info), problems, issues });
-  const src = await readPackageTheme(info);
   if (!src) return no(["its files could not be read from the package store"]);
   const issues = userPackIssues(src, "route");
   if (issues.some((i) => i.severity === "error")) return no([], issues.filter((i) => i.severity === "error"));
@@ -158,50 +170,111 @@ async function registerOne(info: PackageInfo): Promise<PackageTheme | undefined>
   };
 }
 
-/**
- * Registers the theme packages `only` names (every one in the store without it), each read again when its signed manifest or its origin changed
- * since: its id becomes a Look id, worn like a built-in theme. A package that is refused now is let go of. Returns the ids registered.
- */
-export async function registerPackageThemes(only?: readonly string[]): Promise<string[]> {
-  const list = await packages().catch((): PackageInfo[] => []);
-  const wanted = list.filter((p) => (p.kind === "theme" || unreadable(p)) && isPackageThemeId(p.id) && (!only || only.includes(p.id)));
-  const loaded: string[] = [];
-  for (const info of wanted) {
-    const known = registered.get(info.id);
-    if (known && unreadable(info)) {
-      loaded.push(info.id);
-      continue;
-    }
-    const blocked = !!info.problems?.length || !info.trust || info.trust.state === "modified" || info.trust.state === "revoked";
-    if (blocked) {
-      if (known) forget(info.id);
-      const why = info.problems?.length ? info.problems.map(String) : [!info.trust ? "the server gave no word on its signature" : `its signature is ${info.trust.state}${info.trust.reason ? `: ${info.trust.reason}` : ""}`];
-      refused.set(info.id, { id: info.id, title: titleOf(info), problems: why, issues: [] });
-      continue;
-    }
-    if (known && known.manifestSha256 === info.manifestSha256 && known.origin === info.origin) {
-      loaded.push(info.id);
-      continue;
-    }
-    if (known) forget(info.id);
-    const theme = await registerOne(info).catch((e: unknown) => void refused.set(info.id, { id: info.id, title: titleOf(info), problems: [`it could not be loaded: ${String(e).slice(0, 200)}`], issues: [] }));
-    if (!theme) continue;
-    registered.set(info.id, theme);
-    loaded.push(info.id);
-  }
-  // a registered package the store no longer has (removed, a folder no longer tested) goes, unless the caller asked for others only
-  if (!only) for (const id of [...registered.keys()]) if (!list.some((p) => p.id === id)) forget(id);
-  if (!only) for (const id of [...refused.keys()]) if (!list.some((p) => p.id === id)) refused.delete(id);
-  registerUserLooks(loaded);
-  follow();
-  return loaded;
+/** Why the server's entry keeps a theme from being worn, if it does. */
+function blockedBy(info: PackageInfo): string[] | undefined {
+  if (info.problems?.length) return info.problems.map(String);
+  if (!info.trust) return ["the server gave no word on its signature"];
+  return info.trust.state === "modified" || info.trust.state === "revoked" ? [`its signature is ${info.trust.state}${info.trust.reason ? `: ${info.trust.reason}` : ""}`] : undefined;
 }
 
-/** While a folder under test is registered, the store is read every couple of seconds; every change reads the themes again. */
+/** Theme package `id` can't be read now, so nothing of it changes; one that isn't registered is `wanted`. Whether it is registered. */
+function lacks(id: string): boolean {
+  if (!registered.has(id)) wanted.add(id);
+  return registered.has(id);
+}
+
+/** Makes theme package `id` what the store lists of it now: registered, refused, or let go of. Its files are asked for `most` times. Whether it is registered. */
+async function settle(id: string, most: number): Promise<boolean> {
+  for (let tries = 1; ; ) {
+    const info = listedNow(id);
+    const known = registered.get(id);
+    if (!info) {
+      if (packagesUnread()) return lacks(id);
+      wanted.delete(id);
+      if (known) forget(id);
+      refused.delete(id);
+      return false;
+    }
+    // not gone and not refused, so what is worn of it stays
+    if (known && info.unreadable) return true;
+    const why = blockedBy(info);
+    if (why) {
+      if (info.unreadable) lacks(id);
+      else wanted.delete(id);
+      if (known) forget(id);
+      refused.set(id, { id, title: titleOf(info), problems: why, issues: [] });
+      return false;
+    }
+    if (known && sameCopy(known, info)) {
+      wanted.delete(id);
+      return true;
+    }
+    let src: PackSource | undefined;
+    try {
+      src = await readPackageTheme(info);
+    } catch {
+      // the list, asked now, says whether it is the store or the package that can't be read; if neither, the store came back in between
+      await pollPackages();
+      if (packagesUnread()) return lacks(id);
+      if (++tries <= most) continue;
+      wanted.add(id);
+      if (!known) refused.set(id, { id, title: titleOf(info), problems: ["its files could not be read from the package store"], issues: [] });
+      return !!known;
+    }
+    // the list moved on while the files were read: they may be a copy that is gone by now, so it is asked again
+    const now = listedNow(id);
+    if (!now || now.unreadable || blockedBy(now) || !sameCopy(now, info) || registered.get(id) !== known) continue;
+    wanted.delete(id);
+    if (known) forget(id);
+    let theme: PackageTheme | undefined;
+    try {
+      theme = registerOne(now, src);
+    } catch (e) {
+      refused.set(id, { id, title: titleOf(now), problems: [`it could not be loaded: ${String(e).slice(0, 200)}`], issues: [] });
+    }
+    if (!theme) return false;
+    registered.set(id, theme);
+    registerUserLooks([id]);
+    return true;
+  }
+}
+
+/**
+ * Registers the theme packages `only` names (every one in the store without it), each read again when its signed manifest or its origin changed
+ * since: its id becomes a Look id, worn like a built-in theme. One of them that is refused now, or that the store no longer has, is let go of.
+ * It goes by the list as it is at each step, never by the one a call began with. Returns the ids registered.
+ */
+export const registerPackageThemes = (only?: readonly string[]): Promise<string[]> => registerThemes(only, FILE_TRIES);
+
+function registerThemes(only: readonly string[] | undefined, most: number): Promise<string[]> {
+  running++;
+  return settleAll(only, most).finally(() => running--);
+}
+
+async function settleAll(only: readonly string[] | undefined, most: number): Promise<string[]> {
+  // until the store has answered, what these set isn't known
+  for (const id of only ?? []) if (isPackageThemeId(id) && !registered.has(id)) wanted.add(id);
+  const lacked = [...wanted];
+  const list = await packages().catch((): PackageInfo[] => []);
+  const ids = only ?? [...list.map((p) => p.id), ...registered.keys(), ...refused.keys()];
+  const before = new Map(registered);
+  const loaded: string[] = [];
+  for (const id of new Set(ids.filter(isPackageThemeId))) if (await settle(id, most)) loaded.push(id);
+  if (loaded.some((id) => registered.get(id) !== before.get(id)) || lacked.some((id) => !wanted.has(id) && !registered.has(id))) tellLateLooks();
+  follow();
+  return loaded.filter((id) => registered.has(id));
+}
+
+/** While a folder under test is registered, the store is read every couple of seconds, and while a theme is wanted, until it can be read; every change reads the themes again. */
 function follow(): void {
   if (!listening) {
     listening = true;
-    subscribePackages(() => void registerPackageThemes([...registered.keys()]));
+    subscribePackages(() => void registerPackageThemes([...registered.keys(), ...wanted]));
+  }
+  if (wanted.size) letGo ??= needPackages(() => void (running || registerThemes([...wanted], 1)));
+  else {
+    letGo?.();
+    letGo = undefined;
   }
   const testing = [...registered.values()].some((t) => t.origin === "unpacked");
   if (testing && !stopWatch) stopWatch = watchUnpacked();
@@ -216,9 +289,3 @@ export const refusedPackageThemes = (): RefusedTheme[] => [...refused.values()];
 
 /** The theme packages registered now, for the Theme page. */
 export const packageThemes = (): PackageTheme[] => [...registered.values()];
-
-/** Reads the store again, then the themes (after an install or removal). */
-export async function reloadPackageThemes(): Promise<string[]> {
-  await refreshPackages();
-  return registerPackageThemes();
-}

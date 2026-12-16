@@ -781,6 +781,8 @@ function StudioViewBody({
       onCollapse={ui.toggleLeft}
       add={{
         catalog: addPanel.catalog,
+        unread: addPanel.unread,
+        onRetry: addPanel.retry,
         recent: fixture?.recent ?? addPanel.recent,
         target: addTarget,
         onClearTarget: () => sel.select(null),

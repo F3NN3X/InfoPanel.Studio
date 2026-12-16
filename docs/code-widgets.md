@@ -122,6 +122,8 @@ is removed.
 
 The user can turn one widget off (**Turn this widget off**) or every code widget (**Third-party code widgets**); both are kept by
 the server, so every screen obeys them. The server's own `USER_CODE_WIDGETS=off` does the same and cannot be undone from the page.
+If the file that holds these switches is damaged, every code widget is off and the Widgets page says so. Switching **Third-party code
+widgets** on then leaves each stored one turned off: turn on the ones you want.
 
 ## The owner's key
 

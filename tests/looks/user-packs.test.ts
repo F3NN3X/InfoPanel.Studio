@@ -2,6 +2,8 @@
 // A fake `fetch` serves a folder of files the way `GET /api/packs/<id>/<file>` does.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isLookId, LOOK_IDS } from "@/looks/ids";
+import { coloursUnknown } from "@/lib/theme";
+import { onLateLooks } from "@/looks/late-looks";
 import { cssColour } from "@/looks/colour";
 import { PACK_CEILING_BYTES } from "@/looks/pack-validate";
 import { resolveMaterial } from "@/looks/materials";
@@ -178,6 +180,84 @@ describe("a pack that goes away", () => {
     expect(isLookId("gone")).toBe(false);
     expect(await sharedPack("gone")).toBeUndefined();
     expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(4);
+  });
+});
+
+describe("a pack a page names while the server can't read it", () => {
+  const down503 = async () => Response.json({ error: "can't be read", code: "store_unreadable" }, { status: 503 });
+  const offline = () => Promise.reject(new TypeError("no network"));
+  const WORN = { widgetTheme: { values: { lookId: "mine" } } } as Parameters<typeof coloursUnknown>[0];
+  const late = vi.fn();
+  afterEach(() => void vi.useRealTimers());
+
+  it.each([
+    ["the folder can't be read", down503],
+    ["no network", offline],
+    ["the pack can't be read", async (url: string) => (url === "/api/packs" ? Response.json([{ id: "mine", name: "mine", size: 0, unreadable: true }]) : down503())],
+  ])("(%s) is worn by itself once it can be read, and the page is told", async (_, down) => {
+    vi.useFakeTimers();
+    late.mockClear();
+    const stop = onLateLooks(late);
+    const asked = vi.fn(down);
+    vi.stubGlobal("fetch", asked);
+    expect(await registerUserPacks(["mine"])).toEqual([]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(asked.mock.calls.length, "bounded: not one request after another").toBeLessThan(30);
+    expect([isLookId("mine"), late.mock.calls.length]).toEqual([false, 0]);
+    serve({ mine: folder("mine") });
+    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.waitFor(() => expect(late).toHaveBeenCalledTimes(1));
+    expect(isLookId("mine")).toBe(true);
+    expect(lookLayers.mine).toBeDefined();
+    expect(vi.getTimerCount(), "and the list is left alone").toBe(0);
+    stop();
+  });
+
+  it("is not refused for a file that can't be read once: it is read again, three times at most while the store can be", async () => {
+    const healthy = serve({ mine: folder("mine") });
+    let fails = 1;
+    const looks = vi.fn();
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (!url.endsWith("look.json")) return healthy(url);
+      looks();
+      return fails-- > 0 ? down503() : healthy(url);
+    });
+    expect(await registerUserPacks(["mine"])).toEqual(["mine"]);
+    expect(looks).toHaveBeenCalledTimes(2);
+    forgetUserPack("mine");
+    looks.mockClear();
+    fails = Infinity;
+    vi.useFakeTimers();
+    expect(await registerUserPacks(["mine"])).toEqual([]);
+    expect(looks).toHaveBeenCalledTimes(3);
+    // and then once after each later good read of the list, until it can be
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(looks.mock.calls.length, "bounded: not one request after another").toBeLessThan(14);
+    expect(coloursUnknown(WORN), "its colors aren't known meanwhile").toBe(true);
+    fails = 0;
+    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.waitFor(() => expect(isLookId("mine")).toBe(true));
+    expect(vi.getTimerCount(), "and the list is left alone").toBe(0);
+  });
+
+  it.each([
+    ["the server doesn't have", () => serve({})],
+    ["is named while packs are off", () => vi.stubGlobal("fetch", async (url: string) => (url === "/api/packs" ? Response.json([], { headers: { "X-User-Packs": "off" } }) : new Response(null, { status: 404 })))],
+  ])("a pack %s is gone: the colors of a screen that names it can be changed", async (_, answers) => {
+    answers();
+    expect(await registerUserPacks(["mine"])).toEqual([]);
+    expect(coloursUnknown(WORN)).toBe(false);
+  });
+
+  it("is forgotten when it is removed meanwhile", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", down503);
+    await registerUserPacks(["mine"]);
+    forgetUserPack("mine");
+    expect(vi.getTimerCount()).toBe(0);
+    serve({ mine: folder("mine") });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(isLookId("mine")).toBe(false);
   });
 });
 

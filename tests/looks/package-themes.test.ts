@@ -4,6 +4,8 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isLookId } from "@/looks/ids";
+import { coloursUnknown } from "@/lib/theme";
+import { onLateLooks } from "@/looks/late-looks";
 import { packageScripts } from "@/looks/pack-script/package-scripts";
 import { packIssues, sharedPack } from "@/looks/pack-load";
 import { scopePackCss } from "@/looks/pack-css";
@@ -143,6 +145,106 @@ describe("a theme package", () => {
     serve([info({ manifestSha256: "c".repeat(64), files: [...FILES, "pack.css"] })], bad);
     await refreshPackages();
     expect(await registerPackageThemes()).toEqual([]);
+  });
+});
+
+describe("a theme package a page names while the store can't be read", () => {
+  const down503 = async () => Response.json({ error: "can't be read", code: "store_unreadable" }, { status: 503 });
+  const WORN = { widgetTheme: { values: { lookId: ID } } } as Parameters<typeof coloursUnknown>[0];
+  const late = vi.fn();
+  let stop = () => {};
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    serve([]);
+    await refreshPackages();
+    await registerPackageThemes();
+    late.mockClear();
+    stop = onLateLooks(late);
+  });
+  afterEach(() => {
+    stop();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ["the store", () => vi.stubGlobal("fetch", vi.fn(down503))],
+    ["the package", () => serve([{ id: ID, origin: "import", problems: ["theme.json: can't be read"], unreadable: true }])],
+  ])("is worn by itself once %s can be read, and the page is told", async (_, down) => {
+    down();
+    await refreshPackages();
+    expect(await registerPackageThemes([ID])).toEqual([]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(vi.mocked(fetch).mock.calls.length, "bounded: not one request after another").toBeLessThan(15);
+    expect([isLookId(ID), late.mock.calls.length]).toEqual([false, 0]);
+    serve([info()]);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.waitFor(() => expect(late).toHaveBeenCalledTimes(1));
+    expect(isLookId(ID)).toBe(true);
+    expect(vi.getTimerCount(), "and the list is left alone").toBe(0);
+  });
+
+  it("is not refused for a file that can't be read: it is read again, three times at most while the store can be", async () => {
+    serve([info()]);
+    const healthy = fetch;
+    let fails = 1;
+    const looks = vi.fn();
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (!url.endsWith("look.json")) return healthy(url);
+      looks();
+      return fails-- > 0 ? down503() : healthy(url);
+    }));
+    await refreshPackages();
+    expect(await registerPackageThemes([ID])).toEqual([ID]);
+    expect([looks.mock.calls.length, late.mock.calls.length]).toEqual([2, 1]);
+
+    serve([]);
+    await refreshPackages();
+    await registerPackageThemes();
+    fails = Infinity;
+    looks.mockClear();
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (url.endsWith("look.json") ? (looks(), down503()) : url === "/api/packages" ? Response.json([info()]) : healthy(url))));
+    await refreshPackages();
+    expect(await registerPackageThemes([ID])).toEqual([]);
+    expect(looks).toHaveBeenCalledTimes(3);
+    expect(refusedPackageThemes().map((r) => r.problems)).toEqual([["its files could not be read from the package store"]]);
+
+    // and then once after each later good read of the list, until it can be
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(looks.mock.calls.length, "bounded: not one request after another").toBeLessThan(14);
+    expect(coloursUnknown(WORN), "its colors aren't known meanwhile").toBe(true);
+    late.mockClear();
+    serve([info()]);
+    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.waitFor(() => expect(isLookId(ID)).toBe(true));
+    expect([late.mock.calls.length, refusedPackageThemes()]).toEqual([1, []]);
+    expect(vi.getTimerCount(), "and the list is left alone").toBe(0);
+  });
+
+  it("is worn from a server that takes 20 s to answer", async () => {
+    serve([info()]);
+    const healthy = fetch;
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => new Promise((answer, no) => {
+      init?.signal?.addEventListener("abort", () => no(init.signal!.reason));
+      setTimeout(() => answer(healthy(url)), url === "/api/packages" || url.endsWith("look.json") ? 20_000 : 0);
+    })));
+    void refreshPackages();
+    const done = registerPackageThemes([ID]);
+    expect(coloursUnknown(WORN), "until it has answered, its colors aren't known").toBe(true);
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect(isLookId(ID)).toBe(true);
+    expect(await done).toEqual([ID]);
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => url === "/api/packages")).toHaveLength(1);
+  });
+
+  it("is let go of when the store can be read and doesn't have it: its colors can be changed, and the page is told", async () => {
+    vi.stubGlobal("fetch", vi.fn(down503));
+    await refreshPackages();
+    await registerPackageThemes([ID]);
+    expect(coloursUnknown(WORN)).toBe(true);
+    serve([]);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect([isLookId(ID), coloursUnknown(WORN), late.mock.calls.length, vi.getTimerCount()]).toEqual([false, false, 1, 0]);
   });
 });
 

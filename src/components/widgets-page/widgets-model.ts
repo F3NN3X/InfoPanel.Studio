@@ -3,20 +3,22 @@
 // placed, and the trust a widget is shown with. Pure but for the one stored list of the ids saved here.
 import type { DashboardConfig } from "@/lib/layout";
 import type { CodeWidgetDefinition } from "@/widgets/sdk";
+import type { UserWidgetInfo } from "@/widgets/recipe/store";
 import type { Recipe } from "@/widgets/recipe/types";
 import type { RecipeIssue } from "@/widgets/recipe/validate";
 
 /**
  * Who stands behind a widget, the detail pane's box (Phase 6b: from the server's `trust`, `trustOf`). A recipe holds no code; a code
  * widget is signed by the owner's key, Themely's (a slot that stays off until Themely signs), or a key the user trusted in Settings
- * (`trusted`: when, where it is known), or refused (never loaded, never offered in Add).
+ * (`trusted`: when, where it is known), or refused (never loaded, never offered in Add). One the server can't read right now is none of these.
  */
 export type Trust =
   | { kind: "recipe" }
   | { kind: "owner" }
   | { kind: "themely" }
   | { kind: "user-key"; signer: string; trusted?: string }
-  | { kind: "refused"; why: string };
+  | { kind: "refused"; why: string }
+  | { kind: "unreadable" };
 
 /** The detail pane's trust state for what the server says of a package (`GET /api/widgets` `trust`). */
 export function trustOf(kind: string, trust: string): Trust {
@@ -49,6 +51,8 @@ export interface UserWidget {
   bytes: number;
   /** A recipe signed by a publisher (the server's `trust`, e.g. `user:Mika`): a plain save of an edit is refused (409), a copy is not. */
   signed?: string;
+  /** The server's entry it was made from: what a removal or a replacement is held to (`storedStill`). */
+  listed?: UserWidgetInfo;
   /** A code widget's definition, once it verified and loaded (`code/loader.ts`). */
   def?: CodeWidgetDefinition;
   /** A code widget turned off on the Widgets page (the server's `off`): listed, never loaded. */

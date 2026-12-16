@@ -3,14 +3,16 @@ import { Toggle } from "@/components/ui/toggle";
 import { LOOK_IDS } from "@/looks/ids";
 import { type PackTrust, readPackTrust, readScriptSwitch, type ScriptSwitch, setScriptSwitch } from "@/looks/pack-trust";
 import { checkImport, describeIssue, filesOfInput, removePack, storePack, type ImportReport } from "@/looks/user-pack-import";
-import { listUserPacks } from "@/looks/user-packs";
+import { listUserPacks, storedPackStill, type UserPackInfo } from "@/looks/user-packs";
 import { PackTrustNote } from "./pack-trust-badge";
 
 /** What Browse asks of the importer: open a folder or zip picker, or remove a stored pack. */
 export interface PackImporterHandle {
   pick: (what: "folder" | "zip") => void;
-  remove: (pack: { id: string; name: string }) => Promise<void>;
+  /** `pack` as its card shows it: one that has changed since is not removed. */
+  remove: (pack: ShownPack) => Promise<void>;
 }
+type ShownPack = Pick<UserPackInfo, "id" | "name"> & Partial<UserPackInfo>;
 
 export interface UserPacksProps {
   ref?: Ref<PackImporterHandle>;
@@ -88,7 +90,14 @@ export function UserPacks({ ref, onChange, onRemove, compact = false }: UserPack
     }
   };
 
-  const remove = async (p: { id: string; name: string }) => {
+  const remove = async (p: ShownPack) => {
+    // the card may be of a list read long ago: the server's DELETE takes whatever has the id now, so that is asked first
+    const now = await storedPackStill(p);
+    if (now === "unread") return setNotice(`Couldn't remove ${p.name}: your packs can't be read right now. Nothing was changed.`);
+    if (now === "changed") {
+      onChange();
+      return setNotice(`${p.name} has changed since it was listed here, so it was not removed. Look at it again first.`);
+    }
     // the folder goes first: a places-that-wore-it edit is made only once the pack is really gone
     if (!(await removePack(p.id))) return setNotice(`Couldn't remove ${p.name}. It is still stored, and nothing that wears it was changed.`);
     // a built-in that shadows the pack keeps its id: the levels that name it wear the built-in

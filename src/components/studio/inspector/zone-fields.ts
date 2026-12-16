@@ -1,7 +1,7 @@
 import { CARDS_ID, type Placement } from "@/lib/layout";
 import { panelLegacyLook, panelOwnSettings } from "@/lib/panel-model";
 import { resolveStyle, type Appearance } from "@/lib/style-resolve";
-import { following, isLocked, sectionOfKey, themeKeyOf, withFlag, type SectionId, type ThemeLevels } from "@/lib/theme-model";
+import { following, isLocked, lookUnknown, sectionOfKey, themeKeyOf, withFlag, type SectionId, type ThemeLevels } from "@/lib/theme-model";
 import { modules } from "@/modules";
 import { recipeModule } from "@/widgets/recipe/resolve";
 import { CARD_SETTINGS, PANEL_SETTINGS } from "@/modules/standard-settings";
@@ -131,11 +131,13 @@ export function withKnob(zone: Placement, levels: ThemeLevels, defs: readonly Mo
 
 /**
  * A zone after a knob's Reset: the knob's keys cleared, and each section they are in follows the theme again when no
- * own value of the zone's left there differs from what the theme sets (L46), so later page changes reach it.
+ * own value of the zone's left there differs from what the theme sets (L46), so later page changes reach it. Any left there
+ * counts as different while what the theme sets isn't known.
  */
 export function withKnobReset(zone: Placement, levels: ThemeLevels, defs: readonly ModuleSetting[], keys: readonly string[]): Placement {
   const cleared = withoutSettings(zone, keys);
   const theme = zoneLookValues(cleared, levels).inherited;
+  const unknown = lookUnknown(levels);
   const sections = new Set(keys.flatMap((key) => sectionOfKey(key) ?? []));
   const differs = (sec: SectionId) =>
     defs.some(
@@ -143,7 +145,7 @@ export function withKnobReset(zone: Placement, levels: ThemeLevels, defs: readon
         !def.perWidget &&
         settingKeys(def).some((key) => {
           const own = cleared.settings?.[key];
-          return sectionOfKey(themeKeyOf(def, key)) === sec && own !== undefined && own !== theme?.[themeKeyOf(def, key)];
+          return sectionOfKey(themeKeyOf(def, key)) === sec && own !== undefined && (unknown || own !== theme?.[themeKeyOf(def, key)]);
         })
     );
   return [...sections].reduce((z, sec) => (z.follow?.[sec] === false && !differs(sec) ? withFollow(z, sec, true) : z), cleared);

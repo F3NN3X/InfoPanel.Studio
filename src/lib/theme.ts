@@ -8,6 +8,8 @@
  */
 
 // relative, with its extension: the Node tools (tools/looks/generate.mjs) load this file without the bundler's aliases
+import { isLookId } from "../looks/ids.ts";
+import { isUnreadLook } from "../looks/unread-looks.ts";
 import { lookColours } from "../looks/look-colours.ts";
 
 export interface ThemeTokens {
@@ -311,6 +313,18 @@ const sameTokens = (a: Partial<ThemeTokens> | undefined, b: Partial<ThemeTokens>
   return [...keys].every((k) => a?.[k] === b?.[k]);
 };
 
+/** Whether a screen's colours are its own: changed since the last theme picked there wrote them. */
+const ownColours = (profile: ThemeHolder | undefined): boolean => profile?.theme !== undefined && (profile.appliedTheme?.tokens === undefined || !sameTokens(profile.theme, profile.appliedTheme.tokens));
+
+/**
+ * Whether a screen's colours come from its Look and the Look isn't known now (its pack or package can't be read): `resolveTheme` then gives
+ * the built-in ones, to draw with. They are not the screen's, so nothing is saved from them.
+ */
+export function coloursUnknown(profile: ThemeHolder | undefined): boolean {
+  const id = shownLookId(profile);
+  return isUnreadLook(id) && !isLookId(id) && !ownColours(profile);
+}
+
 /**
  * The theme a screen shows (on `page`, when given): its own colours / radius over the built-in ones (each screen owns its look since
  * config v16). A Look with colours (a pack's) sets them instead, unless the screen's colours are its own: changed since the last theme
@@ -318,9 +332,8 @@ const sameTokens = (a: Partial<ThemeTokens> | undefined, b: Partial<ThemeTokens>
  */
 export function resolveTheme(profile?: ThemeHolder, page?: Parameters<typeof shownLookId>[1]): { tokens: ThemeTokens; radius: number } {
   const radius = profile?.radius ?? DEFAULT_RADIUS;
-  const ownColours = profile?.theme !== undefined && (profile.appliedTheme?.tokens === undefined || !sameTokens(profile.theme, profile.appliedTheme.tokens));
   const pageLook = page && shownLookId(profile, page) !== shownLookId(profile);
-  const fromLook = pageLook || !ownColours ? lookThemeTokens(shownLookId(profile, page)) : undefined;
+  const fromLook = pageLook || !ownColours(profile) ? lookThemeTokens(shownLookId(profile, page)) : undefined;
   if (fromLook) return { tokens: fromLook, radius };
   return { tokens: profile?.theme ? { ...DEFAULT_THEME, ...profile.theme } : DEFAULT_THEME, radius };
 }

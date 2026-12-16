@@ -2,7 +2,7 @@
 // and the search and filters. The server decided every fact here (marketplace.rs); this only words and orders them.
 import type { StatusTone } from "@/components/ui/status-chip";
 import type { PackageInfo } from "@/widgets/scripted/packages";
-import type { Listing, ListingVersion } from "./marketplace-api";
+import type { Listing, ListingVersion, WaitingCopy } from "./marketplace-api";
 
 /** Whether a listing is of a kind this app installs. The server already skips the rest (Rust Panel plugins); this holds if one slips through. */
 export const isKnownKind = (l: { kind: unknown }): boolean => l.kind === "widget" || l.kind === "theme";
@@ -217,12 +217,10 @@ const TRUST: Record<string, { label: string; tone: StatusTone }> = {
   revoked: { label: "Revoked", tone: "danger" },
 };
 
-/** A package as the list gives it, which may be one the server can't read right now: not gone, and not refused. */
-export type ListedPackage = PackageInfo & { unreadable?: boolean };
 const UNREADABLE = { label: "Can't be read right now", tone: "warn" } as const;
 
 /** The trust line of a local package: an unsigned folder runs here (it is yours); a signed one that was edited does not. */
-export function localTrust(p: ListedPackage): { label: string; tone: StatusTone; note?: string } {
+export function localTrust(p: PackageInfo): { label: string; tone: StatusTone; note?: string } {
   if (p.unreadable) return UNREADABLE;
   if (p.problems?.length) return { label: "Refused", tone: "danger" };
   const t = TRUST[p.trust?.state ?? "unverified"] ?? TRUST.unverified;
@@ -232,7 +230,7 @@ export function localTrust(p: ListedPackage): { label: string; tone: StatusTone;
 }
 
 /** Where an installed package comes from and how far it is trusted, as one label (the Installed section's badge). */
-export function originOf(p: ListedPackage): { label: string; tone: StatusTone } {
+export function originOf(p: PackageInfo): { label: string; tone: StatusTone } {
   if (p.unreadable) return UNREADABLE;
   if (p.problems?.length) return { label: "Refused", tone: "danger" };
   if (p.origin === "unpacked") return { label: "Local folder", tone: "neutral" };
@@ -252,3 +250,5 @@ export function originOf(p: ListedPackage): { label: string; tone: StatusTone } 
   }
 }
 
+/** Whether a copy that waits can be put back: an install of its files would be taken. */
+export const canPutBack = (c: WaitingCopy) => !!c.manifestSha256 && !c.problems.length && c.trust?.state !== "modified" && c.trust?.state !== "revoked";

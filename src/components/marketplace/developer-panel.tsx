@@ -6,13 +6,15 @@ import { Download, FolderOpen, Plus, RefreshCw, X } from "lucide-react";
 import { downloadExample, EXAMPLES, packFolder, saveZip, THEMELY_AUTHOR_PACKAGES } from "./examples";
 import { AlertDialogParts } from "@/components/ui/dialog";
 import { ExternalLink, Package } from "lucide-react";
+import { UnreadNotice } from "@/components/studio/unread-notice";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { StatusChip } from "@/components/ui/status-chip";
 import { isTauri, pickPackageFolder } from "@/lib/desktop";
-import { packages, refreshPackages, subscribePackages, widgetManifest, type PackageInfo } from "@/widgets/scripted/packages";
+import { packages, pollPackages, refreshPackages, widgetManifest, type PackageInfo } from "@/widgets/scripted/packages";
 import { loadUnpacked, MarketplaceError, removePackage } from "./marketplace-api";
 import { grantText, isWideGrant, localTrust } from "./marketplace-model";
+import { unreadText, usePackageList } from "./use-package-list";
 
 const COMMANDS = [
   ["Check it as Themely will", "ips-package check <folder> --json"],
@@ -27,7 +29,7 @@ interface DeveloperPanelProps {
 }
 
 export function DeveloperPanel({ onAdd, toast }: DeveloperPanelProps) {
-  const [list, setList] = useState<PackageInfo[]>([]);
+  const { list, unread } = usePackageList();
   const [path, setPath] = useState("");
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
@@ -45,17 +47,10 @@ export function DeveloperPanel({ onAdd, toast }: DeveloperPanelProps) {
   };
 
   useEffect(() => {
-    let live = true;
-    const read = () => void packages().then((l) => live && setList(l));
-    read();
-    const off = subscribePackages(read);
+    void packages();
     // While this section is open, read the folders again every few seconds, so a fix shows without a click.
-    const poll = setInterval(() => void refreshPackages(), 3000);
-    return () => {
-      live = false;
-      off();
-      clearInterval(poll);
-    };
+    const poll = setInterval(() => void pollPackages(), 3000);
+    return () => clearInterval(poll);
   }, []);
 
   const local = list.filter((p) => p.origin === "unpacked");
@@ -88,8 +83,6 @@ export function DeveloperPanel({ onAdd, toast }: DeveloperPanelProps) {
     } catch (e) {
       toast(`Not removed: ${e instanceof Error ? e.message : String(e)}`);
     }
-    // the list now: a copy with the same files in another place says nothing to `subscribePackages`
-    setList(await packages());
   };
 
   return (
@@ -150,12 +143,13 @@ export function DeveloperPanel({ onAdd, toast }: DeveloperPanelProps) {
       <section className="space-y-2">
         <div className="flex items-center gap-2">
           <h3 className="text-body font-medium text-ui-1">Loaded folders</h3>
-          <span className="text-caption text-ui-3">{local.length ? `${local.length} of 16` : "none yet"}</span>
+          <span className="text-caption text-ui-3">{local.length ? `${local.length} of 16` : unread ? "" : "none yet"}</span>
           <span className="flex-1" />
           <Button small variant="ghost" icon={<RefreshCw />} onClick={() => void refreshPackages()}>
             Check again
           </Button>
         </div>
+        {unread && <UnreadNotice onRetry={() => void refreshPackages()}>{unreadText(local.length)}</UnreadNotice>}
         {local.map((p) => {
           const t = localTrust(p);
           const m = widgetManifest(p);

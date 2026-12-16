@@ -4,6 +4,7 @@ import type { MonitorProfile, ProfilePage } from "@/lib/layout";
 import { clampCells, isEdgePin, isGridPin, pinnedBox, pinnedOnPage, pinnedRoom } from "@/lib/pinned";
 import { resolveTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
+import { useLateLooks } from "@/looks/late-looks";
 
 /**
  * A page drawn as a schematic: its visible placements as rounded boxes on the screen's own background, scaled from the
@@ -13,6 +14,7 @@ import { cn } from "@/lib/utils";
  * widgets pinned in place on their cells, over the page's.
  */
 export const PageMap = memo(function PageMap({ profile, page, className, pinned }: { profile: MonitorProfile; page: ProfilePage | undefined; className?: string; pinned?: boolean }) {
+  useLateLooks();
   const placements = page?.placements.filter((z) => z.visible) ?? [];
   const items = pinned && page ? pinnedOnPage(profile.pinned, page.id, page.hidePinned) : [];
   const room = pinnedRoom(items);

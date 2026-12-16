@@ -5,6 +5,7 @@ import { Select } from "@/components/ui/select";
 import type { AppearancePreset } from "@/lib/appearance-presets";
 import { openQa } from "@/lib/desktop";
 import { onRovingKeyDown } from "@/lib/roving";
+import { removalText, RemoveSheet } from "@/components/marketplace/remove-sheet";
 import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/lib/utils";
 import { loadLook } from "@/looks";
@@ -14,6 +15,7 @@ import { CARD_W, FOCUS, ThemeCard } from "./look-card";
 import { GALLERY_IDS, galleryLooks, lookName, lookPreset } from "./look-gallery-model";
 import { LookThumb } from "./look-thumb";
 import { useQaServed } from "./qa-served";
+import { THEMES_UNREAD, UnreadNotice } from "./unread-notice";
 import { BROWSE_FILTERS, browseCounts, browseGroups, browseItems, TAG_FILTERS, type BrowseFilter, type BrowseItem } from "./theme-browse-model";
 import { ThemeNameInput } from "./theme-name-input";
 import { bringsRows, kindText } from "./theme-pack-model";
@@ -36,6 +38,8 @@ export interface ThemeBrowseProps {
   packs: readonly ImportedPack[];
   /** Theme packages installed and not worn, with why: each gets a notice, so a theme never just goes missing. */
   refusedPacks?: readonly RefusedPack[];
+  /** The packs and theme packages a change was cut short for: their copies wait for the user, and none is in use. */
+  pendingPacks?: readonly string[];
   /** Packs are turned off on this server. */
   packsOff: boolean;
   /** Reads the installed themes again; set when the last read failed, which a notice then says. */
@@ -99,17 +103,26 @@ interface DetailProps {
   warnings: readonly string[];
   /** An imported pack's trust; a pack in the bundle (none ships) is Built-in. */
   trust?: ImportedPack["trust"];
+  /** An installed theme as the list gives it. */
+  entry?: ImportedPack;
   p: ThemeBrowseProps;
 }
 
 /** The detail pane: the theme's preview, kind line, actions and what it brings. */
-function Detail({ item, look, applied, warnings, trust, p }: DetailProps) {
+function Detail({ item, look, applied, warnings, trust, entry, p }: DetailProps) {
   const pack = usePack(item.kind === "pack" || item.kind === "yours" ? item.lookId : undefined);
   const shownLook = look ?? pack?.look;
   const [renaming, setRenaming] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const saved = item.kind === "saved";
+  const themePackage = item.id.startsWith("theme.");
   const qaServed = useQaServed();
-  useEffect(() => setRenaming(false), [item.id]);
+  useEffect(() => (setRenaming(false), setRemoving(false)), [item.id]);
+  const remove = () => {
+    setRemoving(false);
+    if (themePackage) p.onRemovePackage?.(item.id, item.name);
+    else void p.importer.current?.remove(entry ?? { id: item.id, name: item.name });
+  };
   return (
     <aside aria-label="Theme detail" className="flex w-95 shrink-0 flex-col gap-4 overflow-y-auto border-l border-ui-subtle bg-ui-chrome p-5 max-sm:w-full max-sm:border-l-0 max-sm:border-t">
       {p.canvas ?? <LookThumb preset={item.preset} width={338} className="rounded-ui-lg border border-ui-subtle" />}
@@ -166,8 +179,8 @@ function Detail({ item, look, applied, warnings, trust, p }: DetailProps) {
       {item.kind === "yours" && (
         <div data-pack-detail className="flex flex-col gap-2 rounded-ui-lg border border-ui-subtle bg-ui-panel p-3 text-caption text-ui-2">
           <span className="flex items-center gap-1.5 font-medium text-ui-1">
-            {warnings.length > 0 && <TriangleAlert className="h-3.5 w-3.5 text-ui-warn" aria-hidden />}
-            {warnings.length > 0 ? `Checked again just now: ${warnings.length} ${warnings.length === 1 ? "warning" : "warnings"}` : "Checked again just now: no problems"}
+            {(entry?.unreadable || warnings.length > 0) && <TriangleAlert className="h-3.5 w-3.5 text-ui-warn" aria-hidden />}
+            {entry?.unreadable ? "It can't be read right now. Where it is worn, it stays as it was read last." : warnings.length > 0 ? `Checked again just now: ${warnings.length} ${warnings.length === 1 ? "warning" : "warnings"}` : "Checked again just now: no problems"}
           </span>
           {warnings.map((w, i) => (
             <span key={i} className="text-ui-3">
@@ -175,7 +188,7 @@ function Detail({ item, look, applied, warnings, trust, p }: DetailProps) {
             </span>
           ))}
           <span className="text-ui-3">It is checked again every time it loads. No web links are allowed, and code runs only as an effect script in a sandbox.</span>
-          {item.id.startsWith("theme.") && (
+          {themePackage && (
             <span className="text-ui-3">
               A theme package ({item.description.toLowerCase()}). Its updates and permissions are on the Marketplace page.
             </span>
@@ -185,10 +198,16 @@ function Detail({ item, look, applied, warnings, trust, p }: DetailProps) {
             small
             className="self-start"
             aria-label={`Remove ${item.name}`}
-            onClick={() => (item.id.startsWith("theme.") ? p.onRemovePackage?.(item.id, item.name) : void p.importer.current?.remove({ id: item.id, name: item.name }))}
+            onClick={() => setRemoving(true)}
           >
-            {item.id.startsWith("theme.") ? "Remove this theme package" : "Remove this pack"}
+            {themePackage ? "Remove this theme package…" : "Remove this pack…"}
           </Button>
+          <RemoveSheet
+            name={removing ? item.name : undefined}
+            what={entry?.package === "folder" ? "This stops testing the folder. The folder itself stays." : removalText(entry?.unreadable)}
+            onCancel={() => setRemoving(false)}
+            onRemove={remove}
+          />
         </div>
       )}
       <section aria-label="What it brings" className="flex flex-col gap-1">
@@ -240,6 +259,8 @@ export function ThemeBrowse(p: ThemeBrowseProps) {
   const looks = useMemo(() => GALLERY_IDS.flatMap((id) => (loaded[id] ? [loaded[id]] : [])), [loaded]);
   // A pack a built-in theme now shares its id with is not drawn: no card, a notice with Remove.
   const shadowed = p.packs.filter((k) => LOOK_IDS.includes(k.id));
+  /** The one of them whose Remove waits for an answer. */
+  const [removing, setRemoving] = useState<ImportedPack>();
   const items = useMemo(
     () => browseItems(galleryLooks(looks), p.saved, p.packs.filter((k) => !LOOK_IDS.includes(k.id)), (pk) => lookPreset({ id: pk.id, name: pk.name, description: "" })),
     [looks, p.saved, p.packs]
@@ -317,13 +338,16 @@ export function ThemeBrowse(p: ThemeBrowseProps) {
           </p>
         )}
         {p.onRetryPacks && (
-          <p role="status" data-packs-unread className="flex items-center gap-3 text-caption text-ui-3">
-            Couldn't read your installed themes, so some may be missing here.
-            <Button small onClick={p.onRetryPacks}>
-              Try again
-            </Button>
-          </p>
+          <div data-packs-unread>
+            <UnreadNotice onRetry={p.onRetryPacks}>{THEMES_UNREAD}</UnreadNotice>
+          </div>
         )}
+        {(p.pendingPacks ?? []).map((id) => (
+          <p key={id} data-pack-pending={id} className="text-caption text-ui-3">
+            <span className="font-ui-mono">{id}</span>: a change to this theme was cut short, so it isn't in use. Its copies were kept.{" "}
+            {id.startsWith("theme.") ? "Put one back or remove them on the Marketplace page, under Installed." : "Import it again to use it, which deletes them."}
+          </p>
+        ))}
         {/* While previewing, the arrows step the preview: the card they move to is shown. */}
         <div onKeyDown={(e) => onRovingKeyDown(e, "[data-look-card]", p.previewId !== undefined)} className="flex flex-col gap-7">
           <Group title="Favourites" note="Starred themes, first in the strip on Theme" count={groups.favourites.length} navSection="favourites">
@@ -345,11 +369,20 @@ export function ThemeBrowse(p: ThemeBrowseProps) {
         {shadowed.map((k) => (
           <p key={k.id} data-pack-shadowed className="flex items-center gap-3 text-caption text-ui-3">
             {k.name}: a built-in theme now has this id, so this pack is not drawn. Give it its own id and import it again.
-            <Button small variant="danger" aria-label={`Remove ${k.name}`} onClick={() => void p.importer.current?.remove({ id: k.id, name: k.name })}>
-              Remove
+            <Button small variant="danger" aria-label={`Remove ${k.name}`} onClick={() => setRemoving(k)}>
+              Remove…
             </Button>
           </p>
         ))}
+        <RemoveSheet
+          name={removing?.name}
+          what={removalText(removing?.unreadable)}
+          onCancel={() => setRemoving(undefined)}
+          onRemove={() => {
+            setRemoving(undefined);
+            if (removing) void p.importer.current?.remove(removing);
+          }}
+        />
         {(p.refusedPacks ?? []).map((k) => (
           <div key={k.id} data-pack-refused={k.id} className="flex flex-col gap-1 text-caption text-ui-3">
             <p className="flex items-center gap-2">
@@ -385,7 +418,7 @@ export function ThemeBrowse(p: ThemeBrowseProps) {
           <ChevronRight className="h-4 w-4 shrink-0 text-ui-hint" aria-hidden />
         </button>
       </div>
-      {selected && <Detail item={selected} look={loaded[selected.lookId ?? ""]} applied={selected.id === appliedId} warnings={warningsOf(selected.id)} trust={trustOf(selected.id)} p={p} />}
+      {selected && <Detail item={selected} look={loaded[selected.lookId ?? ""]} applied={selected.id === appliedId} warnings={warningsOf(selected.id)} trust={trustOf(selected.id)} entry={p.packs.find((k) => k.id === selected.id)} p={p} />}
     </div>
   );
 }

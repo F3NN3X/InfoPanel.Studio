@@ -375,7 +375,10 @@ pack signature (`pack_sign.rs`), a local check only the server can make.
 - **Off switch**: `USER_CODE_WIDGETS=off` hides and refuses every code widget that is not built in (`USER_WIDGETS=off`
   every user widget). The Widgets page's "Third-party code widgets" and "Turn this widget off" are the server's too
   (`DATA_DIR/widgets/.code.json`, `PUT /api/widgets/code` under the import's guards), so every page that asks this server obeys
-  them, kiosks on other devices included.
+  them, kiosks on other devices included. While that file can't be read, the switches' route and every code widget's files answer
+  503 (`store_unreadable`) and nothing is written over it. A file that can be read but is damaged turns every code widget off
+  (`"damaged": true` in the switches) until the user sets a switch: the server then keeps it as `.code.json.damaged-<uuid>` and
+  starts with every stored code widget in `off`.
 - **Loading** (`src/widgets/code/loader.ts`): the studio and the kiosk import `widget.js` same-origin, and only when the list
   says it verifies with a trusted key and is not off. The import asks for the bundle by the SHA-256 its verified manifest lists,
   and the server serves it only while it is those bytes and still verifies, so a file changed on disk never runs under a URL the

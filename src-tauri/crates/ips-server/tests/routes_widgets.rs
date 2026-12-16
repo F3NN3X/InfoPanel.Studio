@@ -827,6 +827,94 @@ async fn the_widgets_page_switches_hide_and_refuse_code_widgets_for_every_page()
     s.stop().await;
 }
 
+/// The switches' file is there and can't be read (a folder has its name; on a PC, another program holding it).
+#[tokio::test]
+async fn while_the_switches_cant_be_read_no_code_widget_is_served_and_nothing_is_written_over_them() {
+    let s = start().await;
+    let clock = fixture("ext.test.clock");
+    s.keys().add_user("Test", &test_key(), &["test".into()]).unwrap();
+    assert_eq!(send(s.port, "POST", "/api/widgets", &WRITE, &import_body(&clock)).await.status, 200);
+    assert_eq!(send(s.port, "POST", "/api/widgets", &WRITE, &import_body(&package("recipe:mine"))).await.status, 200);
+    let switches = s.widgets().join(".code.json");
+    let kept = r#"{"on":false,"off":["ext:other.one"]}"#;
+    std::fs::create_dir(&switches).unwrap();
+    let asked = get(s.port, "/api/widgets/code").await;
+    assert_eq!((asked.status, asked.text().contains("store_unreadable")), (503, true), "{}", asked.text());
+    assert_eq!(get(s.port, "/api/widgets/ext.test.clock/widget.js").await.status, 503, "withheld");
+    assert_eq!(get(s.port, "/api/widgets/ext.test.clock/manifest.json").await.status, 503);
+    // listed as one that can't be read now: neither gone, nor switched off, which a page would take for an answer
+    let listing = get(s.port, "/api/widgets").await;
+    assert_eq!(listing.header("x-user-code-widgets"), None);
+    let items = list(&listing);
+    assert_eq!(
+        items.iter().map(|i| (i["id"].as_str().unwrap(), i["unreadable"].as_bool(), i["off"].as_bool())).collect::<Vec<_>>(),
+        [("ext:test.clock", Some(true), None), ("recipe:mine", None, None)]
+    );
+    assert_eq!(get(s.port, "/api/widgets/recipe.mine/recipe.json").await.status, 200, "a recipe has no switch");
+    for body in [r#"{"on":true}"#, r#"{"off":[]}"#] {
+        assert_eq!(send(s.port, "PUT", "/api/widgets/code", &WRITE, body).await.status, 503, "the half it doesn't name isn't known");
+    }
+    assert_eq!(send(s.port, "POST", "/api/widgets", &WRITE, &import_body(&clock)).await.status, 503);
+    std::fs::remove_dir(&switches).unwrap();
+    std::fs::write(&switches, kept).unwrap();
+    let back: Value = serde_json::from_slice(&get(s.port, "/api/widgets/code").await.body).unwrap();
+    assert_eq!(back, json!({ "on": false, "env": true, "off": ["ext:other.one"] }));
+    assert_eq!(get(s.port, "/api/widgets/ext.test.clock/widget.js").await.status, 404);
+    s.stop().await;
+}
+
+/// The switches' file can be read and isn't what the server wrote: nobody knows what was off, so everything is, until the user switches.
+#[tokio::test]
+async fn damaged_switches_turn_every_code_widget_off_until_the_user_switches_and_the_file_is_kept() {
+    let s = start().await;
+    s.keys().add_user("Test", &test_key(), &["test".into()]).unwrap();
+    assert_eq!(send(s.port, "POST", "/api/widgets", &WRITE, &import_body(&fixture("ext.test.clock"))).await.status, 200);
+    let switches = s.widgets().join(".code.json");
+    let put = |body: &'static str| send(s.port, "PUT", "/api/widgets/code", &WRITE, body);
+    let aside = || {
+        let names = std::fs::read_dir(s.widgets()).unwrap().map(|e| e.unwrap().path());
+        let mut kept: Vec<_> = names.filter(|p| p.file_name().unwrap().to_string_lossy().starts_with(".code.json.")).collect();
+        kept.sort();
+        kept.into_iter().map(|p| std::fs::read_to_string(p).unwrap()).collect::<std::collections::BTreeSet<_>>()
+    };
+    let damaged = [
+        "",
+        "{\"on\":fal",
+        "[]",
+        "{}",
+        r#"{"on":true}"#,
+        r#"{"off":[]}"#,
+        r#"{"on":true,"off":"ext:test.clock"}"#,
+        r#"{"on":1,"off":[]}"#,
+        r#"{"on":true,"off":[7]}"#,
+    ];
+    for (n, text) in damaged.into_iter().enumerate() {
+        std::fs::write(&switches, text).unwrap();
+        let view: Value = serde_json::from_slice(&get(s.port, "/api/widgets/code").await.body).unwrap();
+        assert_eq!(view, json!({ "on": false, "env": true, "off": [], "damaged": true }), "{text:?}");
+        assert_eq!(get(s.port, "/api/widgets/ext.test.clock/widget.js").await.status, 404);
+        let listing = get(s.port, "/api/widgets").await;
+        assert_eq!((listing.header("x-user-code-widgets"), list(&listing).len()), (Some("off"), 0));
+        assert_eq!(std::fs::read_to_string(&switches).unwrap(), text, "reading it changes nothing");
+
+        // an answer for one of them, or for all, turns on no other
+        let (body, on) = if n % 2 == 0 { (r#"{"on":true}"#, true) } else { (r#"{"off":["ext:other.one"]}"#, false) };
+        let off = if on { json!(["ext:test.clock"]) } else { json!(["ext:test.clock", "ext:other.one"]) };
+        let done = put(body).await;
+        let view: Value = serde_json::from_slice(&done.body).unwrap();
+        assert_eq!((done.status, view), (200, json!({ "on": on, "env": true, "off": off })));
+        assert_eq!(serde_json::from_slice::<Value>(&std::fs::read(&switches).unwrap()).unwrap(), json!({ "on": on, "off": off }));
+        assert_eq!(get(s.port, "/api/widgets/ext.test.clock/widget.js").await.status, 404, "still off by itself");
+        assert_eq!(aside(), damaged[..=n].iter().map(|t| t.to_string()).collect(), "each one is kept");
+    }
+    assert_eq!(put(r#"{"on":true,"off":[]}"#).await.status, 200);
+    assert_eq!(get(s.port, "/api/widgets/ext.test.clock/widget.js").await.status, 200);
+
+    std::fs::write(&switches, "{").unwrap();
+    assert_eq!(send(s.port, "DELETE", "/api/widgets/ext.test.clock", &WRITE, "").await.status, 204, "a removal needs no switch");
+    s.stop().await;
+}
+
 #[tokio::test]
 async fn a_signed_package_is_replaced_only_by_the_same_key() {
     let s = start().await;

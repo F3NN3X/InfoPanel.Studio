@@ -31,8 +31,9 @@ import { resolveVariants, type Look } from "@/looks/look";
 import cyberspecLook from "../../fixtures/packs/sample/cyberspec/look.json";
 import { scopeLookValues, withPageFollow, withScopeValues } from "@/components/studio/theme-editor-model";
 import { TEMPLATE_PRESETS } from "@/lib/screen-templates/template-presets";
-import { applyLookToLevel, applyThemeToLevel, themeState } from "@/lib/theme-apply";
+import { applyLookToLevel, applyThemeToLevel, saveAsTheme, themeState, updateThemeEverywhere } from "@/lib/theme-apply";
 import { forgetSamplePacks, wearSamplePacks } from "../../fixtures/packs/sample";
+import { unreadLooks } from "@/looks/unread-looks";
 
 const zone = (id: string, extra: Partial<Placement> = {}): Placement => ({
   id,
@@ -44,6 +45,10 @@ const zone = (id: string, extra: Partial<Placement> = {}): Placement => ({
   visible: true,
   ...extra,
 });
+
+/** A theme the screens here may wear that isn't registered: its package can't be read now. */
+const UNREAD = "theme.example.unread";
+unreadLooks().add(UNREAD);
 
 /** Screen "Desk" (pages Main and Gaming; a CPU on Main with its own Colors). */
 function setup(): DashboardConfig {
@@ -137,6 +142,27 @@ describe("the screen's stores", () => {
   it("a token edit on a screen starts from what it shows", () => {
     const c = withToken(withToken(setup(), SCREEN, "accent", "9 9% 9%"), SCREEN, "primary", "1 2% 3%");
     expect(desk(c).theme).toEqual({ ...DEFAULT_THEME, accent: "9 9% 9%", primary: "1 2% 3%" });
+  });
+
+  it("no color is saved for a screen while the theme that gives it its colors can't be read", () => {
+    const target = { kind: "profile" as const, profileId: "desk" };
+    const worn = withScopeValues(setup(), "desk", { kind: "profile" }, () => ({ lookId: UNREAD }));
+    expect(withToken(worn, SCREEN, "primary", "1 2% 3%")).toBe(worn);
+    // nor for one whose colors are still those its pick wrote: the theme's own draw over them
+    const picked = applyLookToLevel(setup(), lookPreset({ id: UNREAD, name: "Midnight", description: "" }), target);
+    expect(withToken(picked, SCREEN, "primary", "1 2% 3%")).toBe(picked);
+    // and no saved theme is made, or written over, from them
+    expect(saveAsTheme(worn, target, "new", "Mine")).toBe(worn);
+    expect(saveAsTheme(worn, { kind: "page", profileId: "desk", pageId: "gaming" }, "new", "Mine")).toBe(worn);
+    const mine = { ...worn, appearancePresets: [{ id: "mine", name: "Mine", description: "", theme: { ...DEFAULT_THEME, primary: "9 9% 9%" }, radius: 1, style: {} }] };
+    expect(updateThemeEverywhere(mine, "mine", target)).toBe(mine);
+    // one that is simply gone gives none: the screen draws Classic, and can be changed and saved as that
+    const gone = withScopeValues(setup(), "desk", { kind: "profile" }, () => ({ lookId: "theme.example.gone" }));
+    expect(desk(withToken(gone, SCREEN, "primary", "1 2% 3%")).theme).toEqual({ ...DEFAULT_THEME, primary: "1 2% 3%" });
+    expect(saveAsTheme(gone, target, "new", "Mine")).not.toBe(gone);
+    // colors of the screen's own are known whatever it wears
+    const own = { ...worn, profiles: [{ ...desk(worn), theme: { ...DEFAULT_THEME, accent: "9 9% 9%" } }] };
+    expect(desk(withToken(own, SCREEN, "primary", "1 2% 3%")).theme).toEqual({ ...DEFAULT_THEME, accent: "9 9% 9%", primary: "1 2% 3%" });
   });
 });
 

@@ -85,6 +85,7 @@ test("a valid pack is imported, worn and drawn from the route with no request pa
 
     // Removing the worn pack: the screen draws Classic and says so.
     await page.getByRole("button", { name: "Remove Mine" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
     await expect(section.getByRole("status").last()).toContainText("Classic");
     await expect.poll(async () => (await packsOf(scratch.base)).length).toBe(0);
     await expect.poll(async () => {

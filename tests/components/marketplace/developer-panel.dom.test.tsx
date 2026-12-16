@@ -32,6 +32,25 @@ describe("Stop testing", () => {
   });
 });
 
+describe("folders that can't be read now", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("stay listed, with a notice until they are read again", async () => {
+    let down = false;
+    vi.stubGlobal("fetch", vi.fn(async () => (down ? new Response(null, { status: 503 }) : Response.json([FOLDER]))));
+    await refreshPackages();
+    render(<DeveloperPanel onAdd={vi.fn()} toast={vi.fn()} />);
+    expect(await screen.findByTestId("local-package")).toBeTruthy();
+    down = true;
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    expect((await screen.findByRole("status")).textContent).toContain("can't be read right now");
+    expect(screen.getByTestId("local-package")).toBeTruthy();
+    down = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+  });
+});
+
 describe("Package for Themely", () => {
   afterEach(() => vi.unstubAllGlobals());
 

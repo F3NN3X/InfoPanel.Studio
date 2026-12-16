@@ -1,10 +1,11 @@
 // A placement of an installed or unpacked widget package (`plugin.<publisher>.<name>`), resolved by recipe/resolve.ts: finds the
 // package in the server's list, reads its script and stylesheet, and draws it as a scripted widget (ScriptedWidget.tsx). A package
-// the server refused, or whose trust is Modified or Revoked, draws the empty card with the reason. A recipe package is a Phase 6
-// matter: it says so.
+// the server refused, or whose trust is Modified or Revoked, draws the empty card with the reason; one it can't read right now goes on
+// with what it had. A recipe package is a Phase 6 matter: it says so.
 //
 // The guest gets the manifest's setting defaults under the placement's own saved values.
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { Unread } from "@/lib/latest-read";
 import type { ModuleSettings } from "@/modules/types";
 import { Empty, shell, Widget, type ShellProps } from "../kit";
 import { recipeReads } from "../recipe/reads";
@@ -12,7 +13,7 @@ import { learnReads, notifyModules, recipeModule } from "../recipe/resolve";
 import { learnSettings } from "../recipe/settings";
 import { loadPackageRecipe, type PackageRecipe } from "./package-recipe";
 import { guestSettings, learnManifest, offerOptions } from "./package-settings";
-import { type PackageInfo, packageBase, packages, subscribePackages, watchUnpacked, widgetManifest, widgetSources } from "./packages";
+import { type PackageInfo, packageBase, needPackages, packages, packagesUnread, subscribePackages, watchUnpacked, widgetManifest, widgetSources } from "./packages";
 import type { ActRequest, Connections, Offers, Sources } from "./protocol";
 import ScriptedWidget from "./ScriptedWidget";
 
@@ -25,17 +26,23 @@ let version = 0;
 const bump = () => version++;
 subscribePackages(bump);
 
-function usePackageInfo(id: string): PackageInfo | null | undefined {
-  const [info, setInfo] = useState<PackageInfo | null | undefined>(undefined);
+/** The package as the server lists it, null when it lists none, undefined until that is known; and whether the server couldn't say, so there is nothing to go by. */
+function usePackageInfo(id: string): { info: PackageInfo | null | undefined; unread: boolean } {
+  const [{ info, unread }, setInfo] = useState<{ info?: PackageInfo | null; unread: boolean }>({ unread: false });
   const v = useSyncExternalStore(subscribePackages, () => version);
   useEffect(() => {
     let live = true;
-    void packages().then((list) => live && setInfo(list.find((p) => p.id === id) ?? null));
+    void packages().then((list) => {
+      if (!live) return;
+      const now = list.find((p) => p.id === id);
+      // an entry that can't be read says nothing new of the package: what was known of it stays
+      setInfo((had) => ({ info: now?.unreadable && had.info?.id === id ? had.info : (now ?? null), unread: now ? !!now.unreadable : packagesUnread() }));
+    });
     return () => {
       live = false;
     };
   }, [id, v]);
-  return info;
+  return { info, unread: unread && (!info || !!info.unreadable) };
 }
 
 const REFUSED = new Set(["modified", "revoked"]);
@@ -44,11 +51,17 @@ const REFUSED = new Set(["modified", "revoked"]);
 const RecipeView = lazy(() => import("../recipe/RecipeView"));
 
 export default function PackageWidget(p: PackageWidgetProps) {
-  const info = usePackageInfo(p.pkg);
+  const { info, unread } = usePackageInfo(p.pkg);
   const manifest = useMemo(() => (info ? widgetManifest(info) : undefined), [info]);
   const [sources, setSources] = useState<{ source: string; css?: string } | { error: string }>();
   const unpacked = info?.origin === "unpacked";
-  useEffect(() => (unpacked ? watchUnpacked() : undefined), [unpacked]);
+  // a placement with nothing to draw because the server couldn't read the package asks again until it can: a kiosk has no Try again
+  useEffect(() => (unpacked ? watchUnpacked() : unread ? needPackages() : undefined), [unpacked, unread]);
+  // so does one whose files couldn't be read though the list could: `tries` reads them again
+  const [missed, setMissed] = useState(false);
+  const [tries, setTries] = useState(0);
+  const lacking = missed && !!info && !info.problems && !REFUSED.has(info.trust?.state ?? "");
+  useEffect(() => (lacking ? needPackages(() => setTries((n) => n + 1)) : undefined), [lacking]);
   useEffect(() => {
     if (!info || !manifest?.view.script || info.problems || REFUSED.has(info.trust?.state ?? "")) return;
     let live = true;
@@ -57,13 +70,21 @@ export default function PackageWidget(p: PackageWidgetProps) {
     const mod = recipeModule(p.pkg);
     if (mod) learnManifest(mod, manifest);
     widgetSources(info, manifest).then(
-      (s) => live && setSources(s),
-      (e: unknown) => live && setSources({ error: String((e as Error)?.message ?? e) })
+      (s) => {
+        if (!live) return;
+        setMissed(false);
+        setSources(s);
+      },
+      (e: unknown) => {
+        if (!live) return;
+        setMissed(e instanceof Unread);
+        setSources({ error: String((e as Error)?.message ?? e) });
+      }
     );
     return () => {
       live = false;
     };
-  }, [info, manifest, p.pkg]);
+  }, [info, manifest, p.pkg, tries]);
 
   // A package that reads a user's server: its routes, fetched by the server on the placement's connections (connections.rs), at the
   // fastest route's pace, and again right after an action. The credential stays in the server; the guest gets the JSON. A widget
@@ -186,6 +207,8 @@ export default function PackageWidget(p: PackageWidgetProps) {
     let live = true;
     void loadPackageRecipe(info, manifest).then((r) => {
       if (!live) return;
+      setMissed(!!r.unread);
+      if (r.unread) return;
       setRecipe(r);
       // its reads and its options are the recipe's, as a stored recipe's are (recipe/store.ts)
       learnReads(p.pkg, r.recipe ? recipeReads(r.recipe) : () => []);
@@ -198,24 +221,26 @@ export default function PackageWidget(p: PackageWidgetProps) {
     return () => {
       live = false;
     };
-  }, [info, manifest, recipePath, p.pkg]);
+  }, [info, manifest, recipePath, p.pkg, tries]);
 
   const problem =
-    info === null
-      ? "This widget's package isn't installed."
-      : info?.problems
-        ? `The package was refused: ${info.problems[0]}`
-        : info && REFUSED.has(info.trust?.state ?? "")
-          ? `The package was refused: ${info.trust?.reason ?? info.trust?.state}`
-          : info && !manifest
-            ? "This package isn't a widget."
-            : manifest && !manifest.view.script && !recipePath
-              ? "This package names neither a script nor a recipe."
-              : recipe && !recipe.recipe
-                ? `The recipe was refused: ${recipe.issues.find((i) => i.severity === "error")?.message ?? "it doesn't pass"}`
-                : sources && "error" in sources
-                ? sources.error
-                : undefined;
+    unread || (lacking && !recipe)
+      ? "Its package can't be read right now. It shows once it can."
+      : info === null
+        ? "This widget's package isn't installed."
+        : info?.problems
+          ? `The package was refused: ${info.problems[0]}`
+          : info && REFUSED.has(info.trust?.state ?? "")
+            ? `The package was refused: ${info.trust?.reason ?? info.trust?.state}`
+            : info && !manifest
+              ? "This package isn't a widget."
+              : manifest && !manifest.view.script && !recipePath
+                ? "This package names neither a script nor a recipe."
+                : recipe && !recipe.recipe
+                  ? `The recipe was refused: ${recipe.issues.find((i) => i.severity === "error")?.message ?? "it doesn't pass"}`
+                  : sources && "error" in sources
+                    ? sources.error
+                    : undefined;
   if (!problem && recipePath && recipe?.recipe) {
     return (
       <Suspense fallback={<Widget {...shell(p)} title={manifest?.title ?? p.pkg} icon="dashboard" />}>

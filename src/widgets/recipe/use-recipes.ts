@@ -7,7 +7,7 @@ import type { AddItem } from "@/components/studio/add-catalog";
 let pending: Promise<readonly AddItem[]> | undefined;
 let loaded: readonly AddItem[] = [];
 
-/** The Add rows of the recipes the server holds that pass the validator, loaded once (again after `reloadRecipes` or a change to the package list). */
+/** The Add rows of the recipes the server holds that pass the validator, loaded once (again after `reloadRecipes` or a change to either list). */
 export const loadRecipeItems = (): Promise<readonly AddItem[]> => (pending ??= import("@/components/studio/recipe-item").then((m) => m.recipeItems()));
 
 /** The user's widgets a page rail's slot can hold (P6), from the same chunk; read afresh each time (the rail editor opens). */
@@ -22,27 +22,27 @@ export const reloadRecipes = (): void => {
   for (const l of listeners) l();
 };
 
-/** The recipes' Add rows; empty until the list has loaded. */
-export function useRecipeItems(): readonly AddItem[] {
-  const [list, setList] = useState(loaded);
+/** The recipes' Add rows, empty until the list has loaded; and whether the server couldn't give the lists they come from, so they may be old. */
+export function useRecipeItems(): { rows: readonly AddItem[]; unread: boolean } {
+  const [list, setList] = useState({ rows: loaded, unread: false });
   useEffect(() => {
     let live = true;
     const read = () =>
-      void loadRecipeItems().then((r) => {
-        loaded = r;
-        if (live) setList(r);
+      void Promise.all([loadRecipeItems(), import("@/components/studio/recipe-item")]).then(([rows, m]) => {
+        loaded = rows;
+        if (live) setList({ rows, unread: m.rowsUnread() });
       });
     read();
     // read again when the store changes: an install from the Marketplace, a folder under test, a removal (in this window, or
-    // seen in the package list a page polls)
+    // seen in a list a page polls), or can be read again
     const again = () => {
       pending = undefined;
       read();
     };
     listeners.add(again);
     let stop: (() => void) | undefined;
-    void import("@/widgets/scripted/packages").then((m) => {
-      if (live) stop = m.subscribePackages(again);
+    void import("@/components/studio/recipe-item").then((m) => {
+      if (live) stop = m.watchRows(again);
     });
     return () => {
       live = false;
