@@ -78,6 +78,7 @@ export function useDesign(start: () => SceneStart): DesignHost {
   // the design scenes that start with something done: a note being marked up, an element picked with two tweaks applied
   useEffect(() => {
     if (SCENE !== "box" && SCENE !== "tweak") return;
+    let picked: HTMLElement | undefined;
     const timer = setInterval(() => {
       const n = start();
       if (SCENE === "box") {
@@ -87,17 +88,25 @@ export function useDesign(start: () => SceneStart): DesignHost {
         n.setTool("box");
         return;
       }
+      // a frame that redraws (its data arrives) has another element: picked again, until the page is used
+      if (picked?.isConnected) return;
       const box = document.querySelector<HTMLElement>(`[data-qa2-box="${fx().DESIGN_WIDGET}@2x4"]`);
       const num = box?.querySelector<HTMLElement>('[data-part="num"]');
       const card = box?.querySelector<HTMLElement>('[data-part="card"]');
       if (!box || !num || !card) return;
-      clearInterval(timer);
+      picked = num;
       n.setPicked({ el: num, box });
       const size = Math.round(parseFloat(getComputedStyle(num).fontSize));
       n.tweaks.apply({ el: num, box }, "font-size", { "font-size": `${size + 4}px` }, `${size + 4} px`);
       n.tweaks.apply({ el: card, box }, "gap", { gap: "2px" }, "2 px");
     }, 150);
-    return () => clearInterval(timer);
+    const used = new AbortController();
+    const stop = () => {
+      clearInterval(timer);
+      used.abort();
+    };
+    if (SCENE === "tweak") for (const type of ["keydown", "pointerdown"]) window.addEventListener(type, stop, { capture: true, signal: used.signal });
+    return stop;
   }, []);
 
   return {
