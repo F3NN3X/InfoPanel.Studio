@@ -22,6 +22,11 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
   is read again.
 - **A damaged marketplace record is no longer emptied,** which forgot the versions Themely had pulled. It is now kept, and
   Marketplace offers **Start a new record**.
+- **A screen's file holds every image that fits.** It left one out when it was nearly full. The sheet now says which images were too large,
+  gone from the server, or couldn't be read, with **Try again**.
+- **A gauge stays the right one when you leave Gauges during Save as new.** Coming back showed the old gauge, and **Discard draft** could
+  delete the copy just saved. A name typed while it saves is kept too.
+- **Sparklines no longer loop back on themselves.** After a pause in the readings, the line could fold over itself near the newest ones.
 
 ## [1.4.0-beta.7] - 2026-12-16
 

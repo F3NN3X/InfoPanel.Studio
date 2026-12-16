@@ -152,6 +152,24 @@ export class SmoothScroll {
   }
 }
 
+/**
+ * A smooth curve (Catmull-Rom as cubic Béziers) through points in x order, as an SVG path. The usual sixth of the neighbours'
+ * distance is for even spacing: after a pause in the feed it reaches past the next point and the line loops back. So no
+ * handle is longer than a third of its own segment in x, which changes nothing where the points are evenly spaced.
+ */
+export const smoothPath = (pts: readonly ScrollPoint[]): string =>
+  pts.reduce((acc, p, i, a) => {
+    if (i === 0) return `M${p[0]},${p[1]}`;
+    const p0 = a[i - 2] ?? a[i - 1],
+      p1 = a[i - 1],
+      p3 = a[i + 1] ?? p;
+    const reach = (across: number) => (across > 0 ? Math.min(1 / 6, (p[0] - p1[0]) / (3 * across)) : 0);
+    const [k1, k2] = [reach(p[0] - p0[0]), reach(p3[0] - p1[0])];
+    const c1 = [p1[0] + (p[0] - p0[0]) * k1, p1[1] + (p[1] - p0[1]) * k1];
+    const c2 = [p[0] - (p3[0] - p1[0]) * k2, p[1] - (p3[1] - p1[1]) * k2];
+    return `${acc}C${c1[0].toFixed(2)},${c1[1].toFixed(2)} ${c2[0].toFixed(2)},${c2[1].toFixed(2)} ${p[0].toFixed(2)},${p[1].toFixed(2)}`;
+  }, "");
+
 /** How far (device px) a scrolling graph moves between redraws, and the longest it waits (ms). */
 const MIN_MOVE_PX = 0.5;
 const MAX_WAIT_MS = 200;

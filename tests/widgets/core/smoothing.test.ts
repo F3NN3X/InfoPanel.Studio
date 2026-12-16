@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FeedClock, RangeEaser, SmoothScroll, nextStamps, timePoints } from "@/widgets/core/smoothing";
+import { FeedClock, RangeEaser, SmoothScroll, nextStamps, smoothPath, timePoints } from "@/widgets/core/smoothing";
 
 describe("nextStamps", () => {
   it("appends while the history grows and slides once it is full", () => {
@@ -73,4 +73,38 @@ describe("SmoothScroll on an uneven feed", () => {
     for (let i = 1; i < steps.length; i++) expect(Math.abs(steps[i] - steps[i - 1]) / steps[i - 1]).toBeLessThan(0.01);
   });
 
+});
+
+describe("smoothPath", () => {
+  /** The x of every control and end point of each segment, from the one before it. */
+  const segments = (d: string) => {
+    const xs = [...d.matchAll(/(-?[\d.]+),-?[\d.]+/g)].map((m) => Number(m[1]));
+    return Array.from({ length: (xs.length - 1) / 3 }, (_, i) => xs.slice(i * 3, i * 3 + 4));
+  };
+  const runsForward = (d: string) => segments(d).every(([a, b, c, e]) => a <= b + 0.011 && b <= c + 0.011 && c <= e + 0.011);
+
+  it("never turns back on itself when the readings stopped for a while and came again", () => {
+    for (const gap of [4000, 8000, 30_000]) {
+      const sc = new SmoothScroll(48);
+      let values: number[] = [];
+      let now = 0;
+      for (let i = 0; i < 30; i++) {
+        now += i === 20 ? gap : 1000;
+        values = [...values, i % 3];
+        sc.arrive(values.length, now);
+      }
+      const pts = sc.frame(values, now + 2000, 16)!;
+      expect(runsForward(smoothPath(pts)), `after ${gap} ms`).toBe(true);
+    }
+  });
+
+  it("survives readings that arrive in the same instant", () => {
+    const d = smoothPath([[0, 10], [40, 20], [40, 60], [40, 30], [41, 20], [100, 50]]);
+    expect(d).not.toMatch(/NaN|Infinity/);
+    expect(runsForward(d)).toBe(true);
+  });
+
+  it("draws evenly spaced readings as before", () => {
+    expect(smoothPath([[0, 0], [10, 30], [20, 0], [30, 30]])).toBe("M0,0C1.67,5.00 6.67,30.00 10.00,30.00C13.33,30.00 16.67,0.00 20.00,0.00C23.33,0.00 28.33,25.00 30.00,30.00");
+  });
 });
