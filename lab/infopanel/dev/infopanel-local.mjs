@@ -6,23 +6,12 @@
 // holds each one's display items and `assets/<guid>/` its files
 // (ConfigModel.cs, SharedModel.cs). Only those are read; nothing is written.
 //
-// Routes (this machine only: the files are the user's own):
-//   GET /api/infopanel/installed                       the profiles, with sizes and asset names
-//   GET /api/infopanel/installed/<guid>/Profile.xml     the profile's own <Profile> element
-//   GET /api/infopanel/installed/<guid>/DisplayItems.xml
-//   GET /api/infopanel/installed/<guid>/assets/<name>
 // A path is only built from a guid matching GUID and a plain file name.
 //
 // Node built-ins only. The pure helpers are exported for the tests.
 
 import fs from "node:fs/promises";
 import path from "node:path";
-
-/** True for a loopback peer address (IPv4, IPv6 or IPv4-mapped). */
-export function isLoopback(address) {
-  const a = String(address ?? "");
-  return a === "::1" || /^(::ffff:)?127\./.test(a);
-}
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -92,31 +81,5 @@ export function createInstalledProfiles(dir) {
   };
 }
 
-/* ---------------- request handling ---------------- */
-
-const PREFIX = "/api/infopanel/installed";
-
 /** The default data folder: INFOPANEL_DATA_DIR, else %LOCALAPPDATA%\InfoPanel. */
 export const infopanelDataDir = (env) => env.INFOPANEL_DATA_DIR || path.join(env.LOCALAPPDATA || "", "InfoPanel");
-
-/** The /api/infopanel/installed routes over `installed`. */
-export function createInstalledRoutes({ installed, send }) {
-  return async function handleInstalled(req, res, pathname) {
-    if (req.method !== "GET") return send(res, 405);
-    if (!isLoopback(req.socket.remoteAddress)) return send(res, 403, "installed profiles are served to this computer only");
-    if (pathname === PREFIX) return send(res, 200, JSON.stringify(await installed.list()), "application/json; charset=utf-8");
-    let parts;
-    try {
-      parts = pathname.slice(PREFIX.length + 1).split("/").map(decodeURIComponent);
-    } catch {
-      return send(res, 404);
-    }
-    const [guid, ...rest] = parts;
-    const body = await installed.read(guid, rest);
-    if (body === null) return send(res, 404);
-    // Assets are the profile's own files, served as bytes: never rendered here.
-    const type = rest[0] === "assets" ? "application/octet-stream" : "application/xml; charset=utf-8";
-    res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
-    res.end(body);
-  };
-}

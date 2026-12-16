@@ -6,9 +6,6 @@ import { registerPack, unregisterPack } from "@/looks/pack-load";
 
 const WRAPPERS = import.meta.glob<{ default: Pack }>("./*.tsx");
 
-/** Each sample pack's folder (`tests/fixtures/packs/sample/<id>/`), by id. */
-export const SAMPLE_PACK_DIR = "tests/fixtures/packs/sample";
-
 /** The sample packs' ids, in the order the app listed them. */
 export const SAMPLE_PACK_IDS: readonly string[] = ["field-kit", "tape-86", "neon-stripe", "overdrive", "swiss-mono", "term", "holo", "night-glow", "paper", "classy-black", "liquid-glass", "black-and-gold", "cyberspec"];
 

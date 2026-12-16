@@ -1,11 +1,9 @@
 /**
- * The template galleries' shape filter (the New wizards, the InfoPanel home, the first-run setup): chips for All and
- * each shape class, each with a small outline at the class's shape and, when given, how many templates match; the
- * sections they show (one class, or All with the chosen size's class first), and how a class's cards are laid out:
- * long shapes get fewer, wider cards across, tall ones narrow cards, each thumbnail at its canvas's shape.
+ * The template galleries' shape filter (the New wizards): chips for All and each shape class, each with a small outline at the
+ * class's shape and, when given, how many templates match; the classes' names and order, and a thumbnail's shape.
  */
 import { cn } from "@/lib/utils";
-import { SHAPE_CLASSES, type ShapeClass } from "@/lib/infopanel/templates/layout";
+import type { ShapeClass } from "@/lib/infopanel/templates/layout";
 
 export type ShapeFilter = ShapeClass | "all";
 
@@ -14,22 +12,11 @@ export const CLASS_NAMES: Record<ShapeClass, string> = { strip: "Strip", wide: "
 /** The order the New wizards list the classes in (chips, size rows, sections after the size's own). */
 export const CLASS_ORDER: readonly ShapeClass[] = ["standard", "wide", "strip", "tall"];
 
-export const COLUMNS: Record<ShapeClass, string> = {
-  strip: "grid-cols-2 sm:grid-cols-3",
-  wide: "grid-cols-2 sm:grid-cols-3",
-  standard: "grid-cols-3 sm:grid-cols-4",
-  tall: "grid-cols-3 sm:grid-cols-5",
-};
-
 /** Each class's outline on its chip, in px. */
 const GLYPHS: Record<ShapeClass, [number, number]> = { standard: [12, 8], wide: [15, 6], strip: [16, 4], tall: [6, 12] };
 
 /** A thumbnail keeps its canvas's shape, within 3:1 to 3:5. */
 export const aspectOf = (width: number, height: number): number => Math.min(3, Math.max(0.6, width / height));
-
-/** The sections a filter shows: the one class, or every class with the size's own first. */
-export const sectionClasses = (filter: ShapeFilter, sizeClass: ShapeClass): ShapeClass[] =>
-  filter === "all" ? [sizeClass, ...SHAPE_CLASSES.filter((c) => c !== sizeClass)] : [filter];
 
 interface ShapeChipsProps {
   filter: ShapeFilter;

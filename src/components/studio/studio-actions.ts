@@ -172,22 +172,6 @@ export function setZoneRect(
   }));
 }
 
-export function setSpan(
-  profile: ProfileView,
-  id: string,
-  span: number
-): ProfileView {
-  return updatePlacement(profile, id, (x) => ({ ...x, colSpan: span }));
-}
-
-export function setRowSpan(
-  profile: ProfileView,
-  id: string,
-  span: number
-): ProfileView {
-  return updatePlacement(profile, id, (x) => ({ ...x, rowSpan: span }));
-}
-
 export function toggleVisible(
   profile: ProfileView,
   id: string
