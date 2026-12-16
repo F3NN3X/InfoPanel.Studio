@@ -188,6 +188,90 @@ async fn a_studio_that_opens_later_finds_the_request_and_only_its_kind_may_take_
     s.stop().await;
 }
 
+/// Reads until the latest state satisfies `done`; the state is the whole picture, so how many events it took does not matter.
+async fn until(stream: &mut TcpStream, seen: &mut String, done: impl Fn(&Value) -> bool) {
+    let mut n = seen.matches("data: ").count().max(1);
+    loop {
+        events(stream, seen, n).await;
+        if done(&last_state(seen)) {
+            return;
+        }
+        n += 1;
+    }
+}
+
+fn setup_id(state: &Value) -> Option<&str> {
+    state.get("setup").and_then(|s| s["id"].as_str())
+}
+
+// F-020: a request made just before a studio subscribed was once missed. Whatever order the stream's registration and the
+// request take, the studio ends up seeing the held request: the stream is sent the state first, and a request after that is a
+// change event, so there is no gap between them.
+#[tokio::test]
+async fn a_studio_that_subscribes_as_the_request_is_made_still_sees_it() {
+    let s = start().await;
+    let (mut stream, mut seen) = studio_stream(s.port).await;
+    // Nothing is read before the request: the stream may be registered before or after it, and both must end the same way.
+    let id = setup(s.port, &json!({ "action": "request", "kind": "browser" })).await.json()["id"].as_str().unwrap().to_string();
+    until(&mut stream, &mut seen, |state| setup_id(state) == Some(id.as_str())).await;
+    assert_eq!(setup(s.port, &json!({ "action": "ack", "id": id, "kind": "browser" })).await.json()["consumed"], json!(true));
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn two_open_studios_both_see_the_request_and_exactly_one_takes_it() {
+    let s = start().await;
+    let (mut one, mut seen_one) = studio_stream(s.port).await;
+    let (mut two, mut seen_two) = studio_stream(s.port).await;
+    events(&mut one, &mut seen_one, 1).await;
+    events(&mut two, &mut seen_two, 1).await;
+    let id = setup(s.port, &json!({ "action": "request", "kind": "browser" })).await.json()["id"].as_str().unwrap().to_string();
+    until(&mut one, &mut seen_one, |state| setup_id(state) == Some(id.as_str())).await;
+    until(&mut two, &mut seen_two, |state| setup_id(state) == Some(id.as_str())).await;
+    // Both acknowledge at the same moment, as two windows seeing the same event would.
+    let body = json!({ "action": "ack", "id": id, "kind": "browser" });
+    let (a, b) = tokio::join!(setup(s.port, &body), setup(s.port, &body));
+    let taken = [a.json()["consumed"].clone(), b.json()["consumed"].clone()];
+    assert_eq!(taken.iter().filter(|t| **t == json!(true)).count(), 1, "{taken:?}");
+    assert_eq!(taken.iter().filter(|t| **t == json!(false)).count(), 1, "{taken:?}");
+    // Both are told it is gone, so neither offers it again.
+    until(&mut one, &mut seen_one, |state| state.get("setup").is_none()).await;
+    until(&mut two, &mut seen_two, |state| state.get("setup").is_none()).await;
+    s.stop().await;
+}
+
+// The studio's acknowledgement is repeated when no answer came back (ackSetup, src/lib/setup-request.ts). Here the first one
+// reached the server and only its reply was lost: the repeat is told no, so that studio does not open the setup, and neither
+// the request's state nor the next request is disturbed. (It is the accepted low in the risk register: one open Studio that
+// lost its answer shows nothing, and the page that asked reads "delivered".)
+#[tokio::test]
+async fn known_limit_an_ack_repeated_after_a_lost_reply_is_told_no() {
+    let s = start().await;
+    let id = setup(s.port, &json!({ "action": "request", "kind": "browser" })).await.json()["id"].as_str().unwrap().to_string();
+    let body = json!({ "action": "ack", "id": id, "kind": "browser" });
+    // The reply is dropped: only that the request reached the server matters.
+    let _lost = setup(s.port, &body).await;
+    let again = setup(s.port, &body).await;
+    assert_eq!((again.status, again.json()["consumed"].clone()), (200, json!(false)));
+    assert_eq!(get(s.port, &format!("/api/control/setup?id={id}")).await.json()["state"], "consumed");
+    // A request made after it is not taken by the old id's repeats.
+    let next = setup(s.port, &json!({ "action": "request", "kind": "browser" })).await.json()["id"].as_str().unwrap().to_string();
+    assert_eq!(setup(s.port, &body).await.json()["consumed"], json!(false));
+    assert_eq!(get(s.port, &format!("/api/control/setup?id={next}")).await.json()["state"], "pending");
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn a_request_that_was_taken_is_not_shown_to_a_studio_that_opens_after() {
+    let s = start().await;
+    let id = setup(s.port, &json!({ "action": "request", "kind": "browser" })).await.json()["id"].as_str().unwrap().to_string();
+    assert_eq!(setup(s.port, &json!({ "action": "ack", "id": id, "kind": "browser" })).await.json()["consumed"], json!(true));
+    let (mut stream, mut seen) = studio_stream(s.port).await;
+    events(&mut stream, &mut seen, 1).await;
+    assert!(last_state(&seen).get("setup").is_none(), "{seen}");
+    s.stop().await;
+}
+
 #[tokio::test]
 async fn a_newer_request_replaces_the_pending_one() {
     let s = start().await;
