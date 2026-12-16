@@ -211,7 +211,7 @@
       "tests": [
         "tests/server/server.test.mjs",
         "tests/server/harness.mjs",
-        "tests/lib/dashboard-server.test.ts",
+        "tests/lib/dashboard-server.test.ts","tests/lib/lost-saves.test.ts",
         "tests/help/generated.test.ts",
         "tests/fixtures/parity/README.md",
         "tests/fixtures/parity/config-guard.json",
@@ -894,6 +894,8 @@
         "tests/e2e/screens-manager.spec.ts",
         "tests/e2e/screens-menus.spec.ts",
         "tests/e2e/browser-studio.spec.ts",
+        "tests/e2e/save-recovery.spec.ts",
+        "tests/e2e/studio-saves.ts",
         "tests/e2e/media-cleanup.spec.ts",
         "tests/e2e/studio-basics.spec.ts",
         "tests/e2e/studio-status-card.spec.ts",

@@ -21,17 +21,20 @@ changes after the server accepts them.
   refuses the restore and nothing is written: export the draft instead. A draft
   that lacks Settings changes the server no longer keeps (it keeps the last 50,
   and none after a restart) can only be exported, so restoring it never puts old
-  settings back. So can a draft whose configuration format differs
-  from this Studio's. **Later** keeps it for another visit. **Discard draft**
-  removes that draft after confirmation. A draft whose content the server copy
-  already holds (its save landed after the window closed) is removed without
-  asking; any other draft is offered again on every visit until you restore or
-  discard it.
-- If another editor saved first, export your draft and reload. Compare it with
-  the latest screens before importing anything. Studio does not merge competing
-  layouts. If the server copy never loaded, export before reloading as well.
-  The same applies to an edit made before the server copy finished loading:
-  Studio stops saving and says so.
+  settings back. So can a draft that Studio in this browser has saved past, and
+  one whose configuration format differs from this Studio's. **Later** keeps it
+  for another visit. **Discard draft** removes that draft after confirmation. A
+  draft whose content the server copy already holds (its save landed after the
+  window closed) is removed without asking; any other draft is offered again on
+  every visit until you restore or discard it.
+- If another editor saved first, export your draft and reload. Do the same when
+  Studio says the saved config changed after the page last read it: your edits
+  were not saved, and it can't tell what changed (a server restart or a lost
+  connection can hide that). Compare the draft with the latest screens before
+  importing anything. Studio does not merge competing layouts. If the server
+  copy never loaded, export before reloading as well. The same applies to an
+  edit made before the server copy finished loading: Studio stops saving and
+  says so.
 - A change in **Settings › Dashboard** reaches an open Studio even while it is
   still loading or has just created the first saved copy. A Settings change the
   server could not save shows **Not saved** and is never applied later.
@@ -1297,10 +1300,12 @@ If a file is deleted while an edit that uses it is still unsaved, the edit is
 not saved without it: a notice says which screen and widget use the file, and
 your edits stay in the browser. Upload the same file again and choose **Try
 again**, use something else there, or choose **Save anyway** to go on without
-it. An item you save to My library is refused the same way: add the file again
-and save again, or, for a gauge, choose **Save anyway** on the message. Screens
-and library items whose files were already missing save as before. Bringing such a file back onto
-a screen, with undo or from My library, asks once.
+it. When the server can't check its deleted files, the notice says so and offers
+the same choices. An item you save to My library is refused the same way: add
+the file again and save again, or, for a gauge, choose **Save anyway** on the
+message. Screens and library items whose files were already missing save as
+before. Bringing such a file back onto a screen, with undo or from My library,
+asks once.
 
 ## Skins and saved themes
 

@@ -1,27 +1,25 @@
-import { type ChildProcess, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import type { BrowserContext, Page, Request } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import { expect, manifest, test } from "./fixtures";
-import { type Scratch, serverCommand } from "../../tools/perf/scratch.mjs";
+import type { Scratch } from "../../tools/perf/scratch.mjs";
+import {
+  closeOffline,
+  openStudio,
+  ownDraft,
+  patchElsewhere,
+  renameWidget,
+  restartServer,
+  savedGeneral,
+  savedText,
+  saveElsewhere,
+  stopRestarted,
+  waitForServerCopy,
+} from "./studio-saves";
 
 // The studio in a normal browser tab (Open the studio in › Edge app or Default browser): no shell asks it to save
 // before it closes, Kiosk view can't resize the tab, and Help is the server's page. The rest of the suite already
 // runs the browser studio at ?studio=1.
-
-async function openStudio(page: Page, scratch: Scratch, local = fs.readFileSync(path.join(scratch.dataDir, "config.json"), "utf8")): Promise<void> {
-  // A returning browser (as in studio-basics): its local copy already names the fake Data API.
-  await page.addInitScript((value) => {
-    if (sessionStorage.getItem("seeded")) return;
-    sessionStorage.setItem("seeded", "1");
-    localStorage.setItem("infopanel-dashboard:config:v1", value);
-  }, local);
-  await page.goto(`${scratch.base}/?studio=1&profile=${manifest.profiles.light}`);
-  await page.getByRole("navigation", { name: "Studio views" }).getByRole("button", { name: /^Edit / }).click();
-  await page.locator(`[data-zone-id="${manifest.zones.light[1]}"]`).waitFor();
-}
-
-const savedText = async (scratch: Scratch) => (await fetch(`${scratch.base}/api/config`)).text();
 
 test("closing the tab inside the save delay never loses the edit silently", async ({ page, scratch }) => {
   await openStudio(page, scratch);
@@ -128,24 +126,6 @@ test("the preview setting saved from the app reaches a studio in a fresh browser
   await expect(page.getByText(/^Frozen · /)).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("studio.previewData"))).toBe("frozen");
 });
-
-async function renameWidget(page: Page, label: string) {
-  await page.locator(`[data-zone-id="${manifest.zones.light[1]}"]`).click();
-  const name = page.getByLabel("Widget name");
-  await name.fill(label);
-  await name.press("Enter");
-}
-
-async function saveElsewhere(scratch: Scratch) {
-  const copy = JSON.parse(await savedText(scratch));
-  copy.profiles[0].name = "Other writer";
-  const res = await fetch(`${scratch.base}/api/config`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Dashboard-Config": "1" },
-    body: JSON.stringify(copy),
-  });
-  expect(res.status).toBe(200);
-}
 
 test("a clean reader never echoes its GET, and a later stale edit cannot replace another writer", async ({ page, scratch }) => {
   let posts = 0;
@@ -390,16 +370,6 @@ test("an offline editor warns when local draft storage fails", async ({ page, sc
 const localClock = (page: Page) =>
   page.evaluate(() => (JSON.parse(localStorage.getItem("infopanel-dashboard:config:v1") ?? "{}") as { general?: { clock?: string } }).general?.clock);
 
-const patchElsewhere = async (scratch: Scratch, patch: unknown) => {
-  const res = await fetch(`${scratch.base}/api/config/settings`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json", "X-Dashboard-Config": "1" },
-    body: JSON.stringify(patch),
-  });
-  expect(res.status).toBe(200);
-  return ((await res.json()) as { settingsRev: number }).settingsRev;
-};
-
 test("a studio that created the config still takes a Settings change from another browser", async ({ page, scratch }) => {
   fs.unlinkSync(path.join(scratch.dataDir, "config.json"));
   const created = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/config"));
@@ -518,27 +488,6 @@ async function tellStudio(context: BrowserContext, scratch: Scratch, message: un
   }, message);
   await settings.close();
 }
-
-/** Waits until the studio has the server copy in place: from then on Save posts it. */
-async function waitForServerCopy(page: Page) {
-  let saved = false;
-  const onSaved = (r: Request) => {
-    if (r.method() === "POST" && r.url().endsWith("/api/config")) saved = true;
-  };
-  page.on("requestfinished", onSaved);
-  await expect
-    .poll(
-      async () => {
-        await page.keyboard.press("Control+s");
-        return saved;
-      },
-      { timeout: 8000 }
-    )
-    .toBe(true);
-  page.off("requestfinished", onSaved);
-}
-
-const savedGeneral = async (scratch: Scratch) => (JSON.parse(await savedText(scratch)) as { general?: { clock?: string; showSeconds?: boolean } }).general;
 
 test("a Settings change heard before the one ahead of it waits for that one, and neither is lost on disk", async ({ page, context, scratch }) => {
   // No config stream (on its own connection, cut): this page hears of the changes only on the channel, the newer first.
@@ -702,12 +651,6 @@ test("an idle studio whose base already matches the saved config still takes the
 
 // R-1: a window with an unsaved edit takes a Settings change, then closes before any save lands. Its draft names the base
 // and the Settings revision it holds, so the server can tell whether the changes since are all it lacks.
-/** This page's own draft (the only one in a fresh profile), as stored. */
-const ownDraft = (page: Page) =>
-  page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("infopanel-dashboard:draft:"));
-    return key ? (JSON.parse(localStorage.getItem(key) ?? "null") as { config: { general?: { clock?: string } } } | null) : null;
-  });
 
 /** Edits offline, takes a Settings change from another browser into the draft, and closes before anything saved. */
 async function draftThroughAChange(page: Page, scratch: Scratch, label: string, beforeEdit = async () => {}) {
@@ -775,52 +718,9 @@ async function openBehindAChange(page: Page, scratch: Scratch) {
   await patchElsewhere(scratch, { general: { clock: "12" } });
 }
 
-/**
- * Closes the page with its saves failing, so what it leaves is its draft. A save still held by a route when its page
- * closes goes on to the server, so the routes answer what they have first.
- */
-async function closeOffline(page: Page) {
-  await page.evaluate(() => {
-    window.fetch = async () => {
-      throw new TypeError("offline during close");
-    };
-  });
-  await page.unrouteAll({ behavior: "wait" });
-  const context = page.context();
-  await page.close();
-  return context;
-}
-
 const clockOf = (text: string | null) => (JSON.parse(text ?? "{}") as { general?: { clock?: string } }).general?.clock;
 
-/** Ends the scratch server and starts another on its port and data: the revisions start anew and no change is kept. */
-async function restartServer(scratch: Scratch) {
-  process.kill(scratch.pid);
-  await expect.poll(() => fetch(scratch.base).then(() => true, () => false)).toBe(false);
-  const home = path.dirname(scratch.configDir);
-  const { cmd, args } = serverCommand(process.env);
-  const child = spawn(cmd, args, {
-    stdio: "ignore",
-    windowsHide: true,
-    env: {
-      ...process.env,
-      HOME: home,
-      USERPROFILE: home,
-      INFOPANEL_DATA_DIR: path.join(path.dirname(home), "infopanel"),
-      INFOPANEL_STUDIO_CONFIG_DIR: scratch.configDir,
-      DASHBOARD_DATA_DIR: scratch.dataDir,
-      WEATHER_BASE_URL: scratch.dataApi,
-      HOST: "127.0.0.1",
-      PORT: new URL(scratch.base).port,
-    },
-  });
-  restarted.push(child);
-  await expect.poll(() => fetch(`${scratch.base}/api/config`).then((r) => r.status, () => 0), { timeout: 15_000 }).toBe(200);
-}
-const restarted: ChildProcess[] = [];
-test.afterEach(() => {
-  for (const child of restarted.splice(0)) child.kill();
-});
+test.afterEach(stopRestarted);
 
 /** Saves "First edit", which the server applies the missed change to; every later save fails. */
 async function saveThenEditOffline(page: Page, scratch: Scratch) {
@@ -1016,6 +916,9 @@ test("a setting changed back while the studio was cut off, before a restart, is 
   await refused;
   expect((await savedGeneral(scratch))?.clock).toBe("24");
   await expect(page.getByRole("button", { name: "Export draft" })).toBeVisible();
+  // No other editor was there, and the page can't know what changed: it says only that.
+  await expect(page.getByText(/saved config changed after this page last read it/i)).toBeVisible();
+  await expect(page.getByText(/another editor saved/i)).toHaveCount(0);
 });
 
 test("a Settings change that arrives right after a re-read, before it is drawn, goes onto the copy just read", async ({ page, context, scratch }) => {

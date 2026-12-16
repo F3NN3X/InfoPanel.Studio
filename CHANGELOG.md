@@ -10,6 +10,9 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 - **Uploaded files shows the files there are now.** Opened again while an earlier list was still loading, or when the list couldn't be
   read, it could offer files from before, including deleted ones.
+- **A save whose answer was lost no longer reads as another editor's.** After a dropped connection, the next edit could be refused with
+  "Another editor saved this config". Studio now recognises its own save and goes on, and blames another editor only when it knows.
+- **A draft that is already saved is no longer offered.** One left when Studio closed mid-save can be restored.
 
 ## [1.4.0-beta.7] - 2026-12-16
 

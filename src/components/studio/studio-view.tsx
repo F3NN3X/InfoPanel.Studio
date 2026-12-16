@@ -178,7 +178,7 @@ interface StudioViewProps {
   /** The server takes edits from its own computer only. */
   readOnly: boolean;
   /** The last save was refused for files deleted from the server. */
-  missing?: boolean;
+  missing?: boolean | "unchecked";
   /** No config anywhere (a fresh install): the first-run setup opens. */
   firstRun: boolean;
   /** Filled with the history's `adopt` while the view is open: how a Settings change gets in without ending the undo history. */

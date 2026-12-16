@@ -56,6 +56,13 @@ describe("a save refused for files deleted from the server", () => {
     expect(headers()["X-Accept-Missing"]).toBe("t1");
   });
 
+  it("says when the server could not check whether they were deleted", async () => {
+    respond(422, { error: "can't check", missing: ["a"], accept: "t1", unchecked: true });
+    expect(await m.pushConfig(config).catch((e: unknown) => e)).toMatchObject({ missing: ["a"], accept: "t1", unchecked: true });
+    respond(422, { error: "deleted", missing: ["a"], accept: "t1" });
+    expect(await m.pushConfig(config).catch((e: unknown) => e)).toMatchObject({ unchecked: false });
+  });
+
   it("keeps the plain refusal of a canvas that is not in the store", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("canvas files missing from the store: cnv_1", { status: 422 })));
     const err = await m.pushConfig(config).catch((e: unknown) => e);
