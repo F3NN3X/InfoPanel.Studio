@@ -1,7 +1,6 @@
 // The shape of a widget folder's widget.ts (`src/widgets/<kebab-id>/`). Built-ins and (later) widget packages share it;
 // `folder-module.ts` turns one into the DashboardModule the registry groups make with templateModule.
 import type { ComponentType } from "react";
-import type { ApiSources } from "@/lib/catalog";
 import type { IslandSourceDef } from "@/lib/island/sources";
 import type { CompactShape, ModuleSetting, ModuleSettings } from "@/modules/types";
 import type { ShellProps, WidgetMeta } from "./core/types";
@@ -64,13 +63,6 @@ export interface WidgetSample {
   settings?: ModuleSettings;
 }
 
-/** controls.tsx's default export: shown in the Content tab next to the schema rows. */
-export interface WidgetControlsProps {
-  values: ModuleSettings;
-  onPatch: (patch: ModuleSettings) => void;
-  sources: ApiSources | null;
-}
-
 export interface WidgetDefinition<P extends object = object> {
   /** The catalog entry, views and view key included, from the folder's meta.ts. */
   meta: WidgetMeta;
@@ -93,9 +85,8 @@ export interface WidgetDefinition<P extends object = object> {
    * loader, stated (`PackageWidgetDefinition`).
    */
   sample?: Central | { none: string } | (() => Promise<{ default: WidgetSample }>);
-  /** Packages only. A built-in ships presets.ts and controls.tsx as files, which the generator wires into a studio-only module. */
+  /** Packages only. A built-in ships presets.ts as a file, which the generator wires into a studio-only module. */
   presets?: () => Promise<{ default: readonly WidgetPreset[] }>;
-  controls?: () => Promise<{ default: ComponentType<WidgetControlsProps> }>;
 }
 
 /* The small-zone shapes of `inspector.compact`, shared so each definition names one rather than spelling it out. */
