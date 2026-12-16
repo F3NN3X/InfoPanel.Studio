@@ -113,16 +113,21 @@ test("Clear fixed asks first, and removes only the fixed notes", async ({ page, 
   await expect(page.locator("[data-qa2-note-row]")).toHaveCount(1);
   const clear = page.locator("[data-qa2-clear-fixed]");
   await expect(clear).toHaveText("Clear 1 fixed");
-  // dismissed: nothing goes
-  page.once("dialog", (d) => void d.dismiss());
+  // kept, or Esc: nothing goes, and the selection stays
+  const question = page.getByRole("alertdialog", { name: "Remove the 1 fixed note?" });
+  const selected = await page.evaluate(() => window.__qa2!.state().sel);
   await clear.click();
-  await expect(clear).toBeVisible();
+  await question.getByRole("button", { name: "Keep note" }).click();
+  await expect(question).toHaveCount(0);
+  await clear.click();
+  await expect(question.getByRole("button", { name: "Keep note" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(question).toHaveCount(0);
+  await expect(clear).toBeFocused();
+  expect(await page.evaluate(() => window.__qa2!.state().sel)).toBe(selected);
   expect(Object.keys(JSON.parse(fs.readFileSync(file(qa), "utf8")).Clock)).toEqual(["2x1", "1x1"]);
-  page.once("dialog", (d) => {
-    expect(d.message()).toBe("Remove the 1 fixed note?");
-    void d.accept();
-  });
   await clear.click();
+  await question.getByRole("button", { name: "Remove note" }).click();
   await expect(page.locator("[data-qa2-notice]")).toHaveText("Cleared 1 fixed note.");
   await expect(clear).toHaveCount(0);
   expect(JSON.parse(fs.readFileSync(file(qa), "utf8"))).toEqual({ Clock: { "1x1": "Still to do." } });

@@ -31,6 +31,8 @@ export interface MyLibrary {
   loading: boolean;
   error: string | null;
   refresh(): void;
+  /** `item` was written elsewhere (a gauge's editor): it is in the list at once, which is then read again. */
+  written(item?: LibraryItem): void;
   uploads: UploadRow[];
   clearUploads(): void;
   /** Add files: images, videos, SVG and fonts become items. `uploaded`: files already in the asset store, by asset id. */
@@ -79,14 +81,19 @@ export function useMyLibrary(config: Pick<DashboardConfig, "panelPresets" | "sty
     };
   }, []);
 
+  // Only the list asked for last counts: one asked for before a write may come after it.
+  const asked = useRef(0);
   const refresh = useCallback(() => {
+    const ask = ++asked.current;
     listLibrary().then(
       (list) => {
+        if (ask !== asked.current) return;
         setServer(list);
         setError(null);
         setLoading(false);
       },
       (e: Error) => {
+        if (ask !== asked.current) return;
         setError(e.message);
         setLoading(false);
       },
@@ -96,6 +103,11 @@ export function useMyLibrary(config: Pick<DashboardConfig, "panelPresets" | "sty
 
   const patchRow = (id: number, patch: Partial<UploadRow>) => setUploads((rows) => rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   const upsert = (item: LibraryItem) => setServer((list) => [item, ...list.filter((i) => i.id !== item.id)]);
+
+  const written = useCallback((item?: LibraryItem) => {
+    if (item) upsert(item);
+    refresh();
+  }, []);
 
   const work = async (row: number, file: File, id?: string) => {
     const r = await addFileToLibrary(file, known.current, id, (state) => patchRow(row, { state }));
@@ -146,6 +158,7 @@ export function useMyLibrary(config: Pick<DashboardConfig, "panelPresets" | "sty
     loading,
     error,
     refresh,
+    written,
     uploads,
     clearUploads: () => setUploads((rows) => rows.filter((r) => r.state === "queued" || r.state === "reading" || r.state === "uploading")),
     addFiles,

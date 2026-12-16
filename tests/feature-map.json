@@ -892,6 +892,7 @@
         "tests/lib/screen-templates/**",
         "tests/components/templates/**",
         "tests/e2e/screens-manager.spec.ts",
+        "tests/e2e/screen-export.spec.ts",
         "tests/e2e/screens-menus.spec.ts",
         "tests/e2e/browser-studio.spec.ts",
         "tests/e2e/save-recovery.spec.ts",

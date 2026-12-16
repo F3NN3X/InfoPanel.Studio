@@ -42,14 +42,26 @@ const toBase64 = (bytes: Uint8Array): string => {
 };
 const fromBase64 = (data: string): Uint8Array => Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
 
-/** An asset's bytes from the server, or undefined when it is gone. */
-async function readAsset(id: string): Promise<Uint8Array | undefined> {
-  try {
-    const res = await fetch(`/api/assets/${encodeURIComponent(id)}`);
-    return res.ok ? new Uint8Array(await res.arrayBuffer()) : undefined;
-  } catch {
-    return undefined;
+/** What reading an image gave: its bytes, "large" when it has more than the most that can fit, "gone" when the server has it no more, undefined when it couldn't be read. */
+type ImageRead = Uint8Array | "large" | "gone" | undefined;
+
+/** How long the server may take to answer for an image; the first time it takes longer ends the reading. */
+const ANSWER_TIMEOUT_MS = 15_000;
+
+/** An asset's bytes from the server. One of more than `most` bytes is not downloaded, and one with none is no image. */
+async function readAsset(id: string, most: number, signal: AbortSignal): Promise<ImageRead> {
+  // Only the wait for an answer is limited: a slow download goes on, until `signal` stops it.
+  const late = new AbortController();
+  const timer = setTimeout(() => late.abort(new DOMException("No answer", "TimeoutError")), ANSWER_TIMEOUT_MS);
+  const res = await fetch(`/api/assets/${encodeURIComponent(id)}`, { signal: AbortSignal.any([signal, late.signal]) }).finally(() => clearTimeout(timer));
+  if (res.status === 404) return "gone";
+  if (!res.ok) return undefined;
+  if (Number(res.headers.get("Content-Length")) > most) {
+    await res.body?.cancel();
+    return "large";
   }
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  return bytes.length ? bytes : undefined;
 }
 
 /** What an image costs in the file's text besides its base64: its id, type and the JSON around them, as the file prints it (two spaces a level, the entry two levels in, a comma and a line break after it). */
@@ -58,21 +70,66 @@ const entryCost = (id: string): number => {
   return lines.reduce((sum, line) => sum + 4 + line.length + 1, 1);
 };
 
+/** What the list costs besides its entries: its key and brackets, less the comma the last entry doesn't have. */
+const LIST_COST = JSON.stringify({ a: 0, assets: [0] }, null, 2).length - JSON.stringify({ a: 0 }, null, 2).length - "\n    0,".length;
+
+/** Images read at once. */
+const READS = 4;
+
+/** How many of a screen's images its file doesn't carry, by why. */
+export interface LeftOut {
+  /** Too large for the room in the file. */
+  left: number;
+  /** The read failed: another try may get them. */
+  unread: number;
+  /** No longer on the server. */
+  gone: number;
+}
+
 /**
- * The images `ids` names, as a file carries them, within `budget` characters of the file's text: the smallest first, so
- * the most icons fit. `left` counts the ones left out (gone from the server, or past the budget).
+ * The images `ids` names, as a file carries them, within `budget` characters of the file's text: those that take the
+ * least of it first (the first named of two the same), so the most icons fit. A few are read at a time, and only the
+ * ones that fit so far are held: the largest gives way to a smaller one. Once `signal` aborts or a read fails
+ * with a TimeoutError (the server doesn't answer), the rest count as unread.
  */
-export async function bundleAssets(ids: readonly string[], budget: number, read: (id: string) => Promise<Uint8Array | undefined> = readAsset): Promise<{ assets: BundledAsset[]; left: number }> {
-  const found = (await Promise.all(ids.map(async (id) => ({ id, bytes: await read(id) })))).filter((a): a is { id: string; bytes: Uint8Array } => a.bytes !== undefined);
-  let room = budget;
-  const assets: BundledAsset[] = [];
-  for (const { id, bytes } of found.sort((a, b) => a.bytes.length - b.bytes.length)) {
-    const cost = Math.ceil(bytes.length / 3) * 4 + entryCost(id);
-    if (cost > room) continue;
-    room -= cost;
-    assets.push({ id, type: IMAGE_TYPES[id.slice(65)], data: toBase64(bytes) });
-  }
-  return { assets: assets.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)), left: ids.length - assets.length };
+export async function bundleAssets(
+  ids: readonly string[],
+  budget: number,
+  read: (id: string, most: number, signal: AbortSignal) => Promise<ImageRead> = readAsset,
+  signal?: AbortSignal,
+): Promise<{ assets: BundledAsset[] } & LeftOut> {
+  const late = new AbortController();
+  const stop = signal ? AbortSignal.any([signal, late.signal]) : late.signal;
+  const most = Math.floor(budget / 4) * 3;
+  const kept: { id: string; at: number; cost: number; bytes: Uint8Array }[] = [];
+  let room = budget - LIST_COST;
+  let unread = 0;
+  let gone = 0;
+  const next = ids.entries();
+  const reader = async () => {
+    for (const [at, id] of next) {
+      if (stop.aborted) {
+        unread++;
+        continue;
+      }
+      const bytes = await read(id, most, stop).catch((e: Error | undefined) => {
+        if (e?.name === "TimeoutError") late.abort();
+        return undefined;
+      });
+      if (bytes === undefined) unread++;
+      else if (bytes === "gone") gone++;
+      else if (bytes !== "large") {
+        const cost = Math.ceil(bytes.length / 3) * 4 + entryCost(id);
+        kept.push({ id, at, cost, bytes });
+        kept.sort((a, b) => a.cost - b.cost || a.at - b.at);
+        room -= cost;
+        while (room < 0 && kept.length) room += kept.pop()!.cost;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: READS }, reader));
+  const assets = kept.sort((a, b) => a.at - b.at).map(({ id, bytes }) => ({ id, type: IMAGE_TYPES[id.slice(65)], data: toBase64(bytes) }));
+  return { assets, left: ids.length - assets.length - unread - gone, unread, gone };
 }
 
 /** A file's `assets`, guarded: an entry with an image id, the type its extension names and base64 data; anything else is dropped. */

@@ -97,8 +97,15 @@ test("Notes: edit in the card, Delete, and Clear fixed", async ({ page, qa }) =>
   await expect.poll(() => readNotes(qa).Clock["2x1"]).toBe("The seconds clip at 2×1.");
   await expect(card).toContainText("The seconds clip at 2×1.");
   await expect(view.locator("[data-qa2-composer]")).toHaveCount(0);
-  page.once("dialog", (d) => void d.accept());
+  // Esc closes the question, not the screen
   await view.locator("[data-qa2-clear-fixed]").click();
+  const question = page.getByRole("alertdialog", { name: "Remove the 1 fixed note?" });
+  await expect(question.getByRole("button", { name: "Keep note" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(question).toHaveCount(0);
+  await expect(view).toBeVisible();
+  await view.locator("[data-qa2-clear-fixed]").click();
+  await question.getByRole("button", { name: "Remove note" }).click();
   await expect.poll(() => readNotes(qa).Clock).toEqual({ "2x1": "The seconds clip at 2×1." });
   await card.locator('[data-qa2-note-action="delete"]').click();
   await expect(view.locator("[data-qa2-notes-empty]")).toBeVisible();

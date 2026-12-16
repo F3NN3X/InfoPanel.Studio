@@ -8,6 +8,7 @@ import { gaugeDataOf } from "@/lib/gauge-studio/model";
 import type { VectorGauge } from "@/lib/infopanel/gauges/vector";
 import type { DashboardConfig, MonitorProfile, Placement } from "@/lib/layout";
 import { listLibrary, type LibraryItem } from "@/lib/library";
+import type { LeftOut } from "@/lib/profile-assets";
 import { cn } from "@/lib/utils";
 import { configPayload, copyPayload, saveFilePayload, type FilePayload } from "./config-file";
 import type { ExportRequest } from "./file-doors";
@@ -40,7 +41,7 @@ interface ExportRowProps {
 function ExportRow({ icon: Icon, title, detail, picked, blocked, children, actions, copy, onCopied, copied, id }: ExportRowProps) {
   const toast = useToast();
   return (
-    <section aria-label={title} className={cn("flex flex-col gap-2 rounded-ui-lg border px-3.5 py-3", picked ? "border-ui-accent bg-ui-accent-soft" : "border-ui-default bg-ui-chrome")}>
+    <section aria-label={title} tabIndex={-1} className={cn("flex flex-col gap-2 rounded-ui-lg border px-3.5 py-3", picked ? "border-ui-accent bg-ui-accent-soft" : "border-ui-default bg-ui-chrome")}>
       <div className="flex items-start gap-3">
         <Icon className="mt-0.5 h-4.5 w-4.5 shrink-0 text-ui-3" strokeWidth={1.75} />
         <div className="min-w-0 flex-1">
@@ -108,6 +109,16 @@ function GaugeChooser({ onPick }: { onPick: (name: string, gauge: VectorGauge) =
   );
 }
 
+/** The images a screen's file doesn't carry, by why; "" when it has them all. */
+function leftOutText({ left, unread, gone }: LeftOut): string {
+  const why: [number, string][] = [
+    [left, "that didn’t fit in the file’s 5 MB"],
+    [unread, "that couldn’t be read"],
+    [gone, "no longer on the server"],
+  ];
+  return why.flatMap(([n, text]) => (n ? `${n === 1 ? "an image" : `${n} images`} ${text}` : [])).join(" · ");
+}
+
 interface ExportSheetProps {
   open: boolean;
   request: ExportRequest;
@@ -142,17 +153,17 @@ export function ExportSheet({ open, request, config, screen, pageName, pageCanva
   const backup = configPayload(config);
   // the screen's file carries its images (P5), read from the server while the sheet is open
   const [bundled, setBundled] = useState<Awaited<ReturnType<typeof bundledScreenPayload>> | null>(null);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     if (!open) return;
-    let alive = true;
+    const stop = new AbortController();
     setBundled(null);
-    void bundledScreenPayload(config, target).then((b) => alive && setBundled(b));
-    return () => {
-      alive = false;
-    };
-  }, [open, config, target]);
+    void bundledScreenPayload(config, target, undefined, stop.signal).then((b) => !stop.signal.aborted && setBundled(b));
+    return () => stop.abort();
+  }, [open, config, target, tries]);
   const screenFile = bundled === null ? undefined : "error" in bundled ? bundled : bundled.payload;
-  const leftOut = bundled && !("error" in bundled) && bundled.left ? ` · ${bundled.left === 1 ? "an image" : `${bundled.left} images`} left out, too large for the file` : "";
+  const unread = bundled && "unread" in bundled ? bundled.unread : 0;
+  const leftOut = bundled && "left" in bundled ? leftOutText(bundled) : "";
   const gauge = chosen ? gaugePayload(chosen.name, chosen.gauge) : undefined;
   const save = (payload: FilePayload | { error: string }, done: string) => {
     if ("error" in payload) return toast(payload.error);
@@ -208,11 +219,30 @@ export function ExportSheet({ open, request, config, screen, pageName, pageCanva
             copy={screenFile && keep(screenFile)}
             copied={copied === "screen"}
             actions={
-              <button type="button" className={OUTLINE} disabled={!screenFile} onClick={() => screenFile && save(screenFile, `Exported ${target.name}${leftOut}`)}>
+              <button type="button" className={OUTLINE} disabled={!screenFile} onClick={() => screenFile && save(screenFile, `Exported ${target.name}${leftOut && ` · left out: ${leftOut}`}`)}>
                 Export screen
               </button>
             }
-          />
+          >
+            {leftOut && (
+              <p className="pl-7.5 text-micro text-ui-warn">
+                <span>Left out: {leftOut}</span>{" "}
+                {unread > 0 && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      // the button goes while the images are read again: the focus stays in its row
+                      e.currentTarget.closest("section")?.focus();
+                      setTries((n) => n + 1);
+                    }}
+                    className="text-ui-accent-text hover:underline"
+                  >
+                    Try again
+                  </button>
+                )}
+              </p>
+            )}
+          </ExportRow>
           <ExportRow
             {...common}
             id="page"
