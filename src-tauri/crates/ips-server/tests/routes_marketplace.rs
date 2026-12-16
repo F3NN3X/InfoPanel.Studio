@@ -589,6 +589,7 @@ async fn the_marketplace_installs_verified_packages_and_turns_off_pulled_ones() 
 
     a_new_record_forgets_no_pull(&mode).await;
     a_damaged_record_still_turns_off_what_it_says_is_pulled(&mode).await;
+    a_new_record_keeps_the_pulls_of_one_whose_sequence_is_lost(&mode).await;
 }
 
 /// No write, and nothing let in: only what the damaged text still names, or the catalog in memory, is withheld.
@@ -622,6 +623,32 @@ async fn a_damaged_record_still_turns_off_what_it_says_is_pulled(mode: &Mutex<Mo
         assert_eq!(view(&s, false).await["recordDamaged"], true);
         assert_eq!(std::fs::read(&path).unwrap(), text, "nothing is written over it");
     }
+    s.stop().await;
+}
+
+/// Damaged where it names the sequence it had seen, and nothing in memory: nothing tells that the catalog at hand is an older one, so what
+/// the damaged record still says is pulled stays off, here and after a restart.
+async fn a_new_record_keeps_the_pulls_of_one_whose_sequence_is_lost(mode: &Mutex<Mode>) {
+    *mode.lock().unwrap() = Mode::Normal;
+    let s = start().await;
+    let installed = send(s.port, "POST", "/api/marketplace/install", &WRITE, &format!(r#"{{"id":"{ID}"}}"#)).await;
+    assert_eq!(installed.status, 200, "{}", installed.text());
+    let (path, js) = (s.dir.path().join("data/marketplace-dev.json"), format!("/api/packages/{ID}/widget.js"));
+    *mode.lock().unwrap() = Mode::Pulled;
+    view(&s, true).await;
+    let whole = std::fs::read_to_string(&path).unwrap();
+    let damaged = whole.replacen("\"seen\":", "\0\0\0\0\0\0\0", 1);
+    assert_ne!(damaged, whole);
+    let dir = s.close().await;
+    std::fs::write(&path, &damaged).unwrap();
+    let s = start_at(dir).await;
+    assert_eq!(get(s.port, &js).await.status, 403, "its own text still names the pull");
+    *mode.lock().unwrap() = Mode::Normal;
+    let renewed = send(s.port, "POST", "/api/marketplace/record", &WRITE, "").await;
+    assert_eq!(renewed.status, 204, "{}", renewed.text());
+    assert_eq!((get(s.port, &js).await.status, trust(&s).await.as_str()), (403, "revoked"), "the older catalog doesn't name it");
+    let s = start_at(s.close().await).await;
+    assert_eq!((get(s.port, &js).await.status, trust(&s).await.as_str()), (403, "revoked"), "after a restart");
     s.stop().await;
 }
 

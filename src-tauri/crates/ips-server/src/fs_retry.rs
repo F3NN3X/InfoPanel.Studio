@@ -1,4 +1,4 @@
-// Renames that survive Windows briefly denying a just-written file or folder (the indexer or antivirus holds a handle).
+// Renames and removals that survive Windows briefly denying a just-written file or folder (the indexer or antivirus holds a handle).
 
 use std::io;
 use std::path::Path;
@@ -9,7 +9,7 @@ const TRIES: u32 = 10;
 const FIRST_WAIT_MS: u64 = 5;
 const LONGEST_WAIT_MS: u64 = 50;
 
-/// Whether `e` is Windows refusing a rename that will likely work a moment later: access denied (5), sharing
+/// Whether `e` is Windows refusing a rename or a removal that will likely work a moment later: access denied (5), sharing
 /// violation (32) or lock violation (33).
 fn is_transient(e: &io::Error) -> bool {
     cfg!(windows) && (e.kind() == io::ErrorKind::PermissionDenied || matches!(e.raw_os_error(), Some(5 | 32 | 33)))
@@ -23,10 +23,15 @@ pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
         crate::store_folder::fault::check(crate::store_folder::fault::Op::Rename, from)?;
         std::fs::rename(from, to)
     };
-    rename_with(attempt, |ms| sleep(Duration::from_millis(ms)))
+    retry_with(attempt, |ms| sleep(Duration::from_millis(ms)))
 }
 
-fn rename_with(mut attempt: impl FnMut() -> io::Result<()>, mut wait: impl FnMut(u64)) -> io::Result<()> {
+/// `std::fs::remove_file`, retried as `rename` is.
+pub fn remove_file(file: &Path) -> io::Result<()> {
+    retry_with(|| std::fs::remove_file(file), |ms| sleep(Duration::from_millis(ms)))
+}
+
+fn retry_with(mut attempt: impl FnMut() -> io::Result<()>, mut wait: impl FnMut(u64)) -> io::Result<()> {
     let mut pause = FIRST_WAIT_MS;
     for _ in 1..TRIES {
         match attempt() {
@@ -61,7 +66,7 @@ mod tests {
     fn retries_access_denied_and_sharing_and_lock_violations() {
         for code in [5, 32, 33] {
             let mut waits = 0;
-            assert!(rename_with(failing(code, 3), |_| waits += 1).is_ok(), "code {code}");
+            assert!(retry_with(failing(code, 3), |_| waits += 1).is_ok(), "code {code}");
             assert_eq!(waits, 3);
         }
     }
@@ -70,7 +75,7 @@ mod tests {
     #[test]
     fn gives_up_after_the_bound_with_the_last_error() {
         let (mut calls, mut total) = (0, 0);
-        let err = rename_with(
+        let err = retry_with(
             || {
                 calls += 1;
                 Err(io::Error::from_raw_os_error(5))
@@ -87,7 +92,7 @@ mod tests {
     fn never_retries_other_errors() {
         for e in [io::ErrorKind::NotFound, io::ErrorKind::AlreadyExists, io::ErrorKind::InvalidInput] {
             let mut calls = 0;
-            let err = rename_with(
+            let err = retry_with(
                 || {
                     calls += 1;
                     Err(io::Error::from(e))
@@ -103,7 +108,7 @@ mod tests {
     #[test]
     fn never_retries_off_windows() {
         let mut calls = 0;
-        let _ = rename_with(
+        let _ = retry_with(
             || {
                 calls += 1;
                 Err(io::Error::from_raw_os_error(5))
@@ -111,6 +116,30 @@ mod tests {
             |_| panic!("waited"),
         );
         assert_eq!(calls, 1);
+    }
+
+    /// A handle that shares no deletion refuses the removal; once it is let go (here at the third wait) the file goes.
+    #[cfg(windows)]
+    #[test]
+    fn removes_a_file_something_held_for_a_moment() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("alerts.json.1-1.tmp");
+        std::fs::write(&file, "x").unwrap();
+        let mut held = Some(std::fs::OpenOptions::new().read(true).share_mode(3).open(&file).unwrap());
+        let mut waits = 0;
+        let removed = retry_with(
+            || std::fs::remove_file(&file),
+            |_| {
+                waits += 1;
+                if waits == 3 {
+                    held = None;
+                }
+            },
+        );
+        assert!(removed.is_ok(), "{removed:?}");
+        assert_eq!((waits, file.exists()), (3, false));
+        assert_eq!(remove_file(&file).unwrap_err().kind(), io::ErrorKind::NotFound, "nothing there is told at once");
     }
 
     #[test]

@@ -200,11 +200,16 @@ impl Db {
         }
     }
 
-    /// The server is stopping: the WAL goes into the file (SQLite's own upkeep, not a query) and the connections close.
-    pub async fn close(&self) {
+    /// The server is stopping: the WAL goes into the file (SQLite's own upkeep, not a query).
+    pub async fn checkpoint(&self) {
         if let Err(e) = sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)").execute(&self.pool).await {
             log::warn!(target: "server", "{FILE}: the closing checkpoint failed: {e}");
         }
+    }
+
+    /// `checkpoint`, then the connections close.
+    pub async fn close(&self) {
+        self.checkpoint().await;
         self.pool.close().await;
     }
 }

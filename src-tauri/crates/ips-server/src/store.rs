@@ -36,7 +36,7 @@ pub fn write_atomic_unique(file: &Path, bytes: &[u8]) -> io::Result<()> {
     let tmp = PathBuf::from(name);
     let written = fs::write(&tmp, bytes).and_then(|()| crate::fs_retry::rename(&tmp, file));
     if written.is_err() {
-        let _ = fs::remove_file(&tmp);
+        let _ = crate::fs_retry::remove_file(&tmp);
     }
     written
 }

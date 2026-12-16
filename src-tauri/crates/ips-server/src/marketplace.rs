@@ -181,7 +181,11 @@ fn salvage(damaged: &[u8]) -> (u64, Vec<Value>) {
     let text = String::from_utf8_lossy(&damaged[..damaged.len().min(SALVAGE_MAX)]);
     // a key inside a string has its quotes escaped, so it is none
     let after = |key: &str| text.split_once(key).map_or("", |(_, rest)| rest.trim_start());
-    let seen = after("\"seen\":").split(|c: char| !c.is_ascii_digit()).next().and_then(|n| n.parse().ok()).unwrap_or(0);
+    let number = after("\"seen\":");
+    let (digits, next) = number.split_at(number.find(|c: char| !c.is_ascii_digit()).unwrap_or(number.len()));
+    // one the text ends in is a lower sequence; one with damage in it is none
+    let whole = matches!(next.trim_start().chars().next(), None | Some(',' | '}'));
+    let seen = digits.parse().ok().filter(|_| whole).unwrap_or(0);
     let (mut rest, mut pulled) = (after("\"pulled\":").strip_prefix('['), Vec::new());
     while let Some(list) = rest {
         let mut entries = serde_json::Deserializer::from_str(list).into_iter::<Value>();
@@ -534,11 +538,15 @@ impl Marketplace {
     }
 
     /// What a new record starts from: the highest sequence the damaged one or the catalog in memory names, and the pulls of that catalog.
-    /// Those only the damaged one names aren't kept: the current catalog a new record needs names every pull.
+    /// Those only the damaged one names aren't kept: the current catalog a new record needs names every pull. Unless the sequence it had
+    /// seen can't be read: that catalog may be an older one then, so they are kept.
     fn floor(&self, damaged: &[u8]) -> (u64, Vec<Value>) {
-        let seen = salvage(damaged).0;
+        let (seen, named) = salvage(damaged);
+        let mut kept = if seen == 0 { named } else { vec![] };
         let cached = self.cached.lock().unwrap_or_else(|e| e.into_inner());
-        cached.as_ref().map_or_else(|| (seen, vec![]), |(_, c)| (seen.max(c.sequence), pulls_of(c)))
+        let Some((_, c)) = cached.as_ref() else { return (seen, kept) };
+        kept.extend(pulls_of(c));
+        (seen.max(c.sequence), kept)
     }
 
     /// Writes the new record of `new_record`: the versions `catalog` pulls, and `kept`, those known before.
@@ -1426,6 +1434,8 @@ mod tests {
         let last = whole.replacen("\"reason\":\"malware\"", "\"reason\" \"malware\"", 1);
         assert_eq!(ids(&last), (87, both[..1].to_vec()), "the whole entries before the damage, and nothing after it");
         assert_eq!(ids(&whole[..whole.find("\"pulled\"").unwrap() - 2]), (8, vec![]), "a number cut short is a lower floor");
+        let holed = whole.replacen("\"seen\":87", "\"seen\":8\0", 1);
+        assert_eq!(ids(&holed), (0, both.clone()), "a number with damage in it is not known");
         for nothing in ["", "[]", "null", "{", "\0\0\0", "{\"seen\":", "{\"pulled\":[{"] {
             assert_eq!(salvage(nothing.as_bytes()), (0, vec![]), "{nothing:?}");
         }
@@ -1471,6 +1481,8 @@ mod tests {
         assert_eq!(ids(), ["plugin.a.b"], "a current one names every pull, so one it doesn't name was misread");
         let floor = |damaged: &str| m.floor(damaged.as_bytes());
         assert_eq!((floor(damaged).0, floor("{").0), (12, 9), "the highest sequence of the two");
+        let holed = floor(&damaged.replacen("12", "1\0", 1));
+        assert_eq!((holed.0, holed.1.len()), (9, 2), "its own pulls are kept while its sequence isn't known");
         assert!(floor("{").1.len() == 1 && floor("{").1[0]["id"] == "plugin.a.b", "what the catalog in memory pulls is kept");
         // a record that can't be opened (here a folder in its place)
         std::fs::remove_file(&file).unwrap();

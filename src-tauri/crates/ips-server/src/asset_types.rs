@@ -213,6 +213,7 @@ pub fn declared_type(header: Option<&str>) -> Option<&'static AssetType> {
 /// of exactly 64 lowercase hex digits counts, so a file is kept rather than lost. Each once, in order of appearance.
 pub fn referenced_hashes(text: &str) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     let is_hex = |b: &u8| matches!(b, b'0'..=b'9' | b'a'..=b'f');
     let b = text.as_bytes();
     let mut i = 0;
@@ -222,7 +223,7 @@ pub fn referenced_hashes(text: &str) -> Vec<String> {
             continue;
         }
         let end = b[i..].iter().position(|x| !is_hex(x)).map_or(b.len(), |n| i + n);
-        if end - i == 64 && !found.iter().any(|h| h.as_bytes() == &b[i..end]) {
+        if end - i == 64 && seen.insert(&b[i..end]) {
             found.push(text[i..end].to_string());
         }
         i = end;

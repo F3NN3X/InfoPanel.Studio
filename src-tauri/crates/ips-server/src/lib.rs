@@ -78,6 +78,9 @@ pub mod snmp;
 pub mod sse;
 pub mod static_files;
 pub mod steam;
+#[cfg(test)]
+mod stop_tests;
+mod stopping;
 pub mod store;
 mod store_folder;
 pub mod streamdeck;
@@ -100,7 +103,7 @@ pub mod widget_sign;
 pub mod widgets;
 pub mod youtube;
 
-use std::future::Future;
+use std::future::{Future, IntoFuture};
 use std::net::{SocketAddr, ToSocketAddrs};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -132,10 +135,13 @@ use crate::packages::Packages;
 use crate::packs::Packs;
 use crate::ping::Ping;
 use crate::request_guard::{config_write_refusal, remote_edit_refusal, RequestGuard};
+use crate::stopping::REQUESTS;
 use crate::streamdeck::StreamDeck;
 use crate::studio_prefs::StudioPrefs;
 use crate::weather::Weather;
 use crate::widgets::Widgets;
+
+pub use crate::stopping::Stopping;
 
 /// The health route's app id: older than the InfoPanel Studio name, and what the desktop app matches on.
 pub const APP_ID: &str = "infopanel-dashboard";
@@ -301,11 +307,16 @@ impl App {
 /// How long a stop waits for alerts.json's last write (inside the desktop app's 5 s stop).
 const ALERTS_STOP_LIMIT: std::time::Duration = std::time::Duration::from_secs(2);
 
+/// How long a stop waits for open requests before it writes what it holds (`save_early`).
+const SAVE_EARLY: std::time::Duration = std::time::Duration::from_secs(1);
+const EARLY_SAVE: &str = "early save";
+
 /// A server with its port taken, not yet answering.
 pub struct Bound {
     listener: tokio::net::TcpListener,
     app: Arc<App>,
     stop: watch::Sender<bool>,
+    stopping: Stopping,
 }
 
 fn listen_socket(addr: SocketAddr) -> std::io::Result<std::net::TcpListener> {
@@ -491,7 +502,7 @@ async fn bind_inner(cfg: ServerConfig, home: PathBuf, live_audio: bool, probe: O
     if live_audio {
         marketplace::start_updates(Arc::clone(&app));
     }
-    Ok(Bound { listener, app, stop })
+    Ok(Bound { listener, app, stop, stopping: Stopping::default() })
 }
 
 /// The server's parts once the port is taken: the stores, the engines and their tasks (stopped by `shutdown`).
@@ -817,12 +828,17 @@ impl Bound {
         &self.app.qa_channel
     }
 
+    /// How far this server's stop has come, for a host that gives up waiting for it (native.rs).
+    pub fn stopping(&self) -> Stopping {
+        self.stopping.clone()
+    }
+
     /// Answers until `shutdown` resolves, then ends the event streams and lets open requests finish.
     pub async fn serve(self, shutdown: impl Future<Output = ()> + Send + 'static) {
         let _ = self.serve_until_stopped(shutdown).await;
     }
 
-    /// `serve`, saying whether everything was saved on the way out: after the last request the alert engine takes no more
+    /// `serve`, saying whether everything was saved on the way out (`save_early` for a slow request): after the last request the alert engine takes no more
     /// events and writes the history its debounce still held (for at most `ALERTS_STOP_LIMIT`) while the sensor history
     /// closes studio.db, and the return waits (for at most `QUIESCE_LIMIT`) until every task of the server has ended and
     /// its parts are freed. An error names what was not saved.
@@ -836,34 +852,64 @@ impl Bound {
             .with_state(Arc::clone(&self.app));
         let stop = Arc::new(self.stop);
         let asked = Arc::new(std::sync::OnceLock::new());
+        let stopping = self.stopping;
         let signal = {
-            let (stop, asked) = (Arc::clone(&stop), Arc::clone(&asked));
+            let (stop, asked, stopping) = (Arc::clone(&stop), Arc::clone(&asked), stopping.clone());
             async move {
                 shutdown.await;
                 let _ = asked.set(std::time::Instant::now());
+                stopping.begin(REQUESTS);
                 let _ = stop.send(true);
             }
         };
         let service = router.into_make_service_with_connect_info::<SocketAddr>();
-        if let Err(e) = axum::serve(self.listener, service).with_graceful_shutdown(signal).await {
-            log::error!(target: "server", "server failed: {e}");
+        tokio::select! {
+            served = axum::serve(self.listener, service).with_graceful_shutdown(signal).into_future() => if let Err(e) = served {
+                log::error!(target: "server", "server failed: {e}");
+            },
+            () = save_early(&self.app, stop.subscribe(), &stopping) => {}
         }
+        stopping.end(REQUESTS);
+        stopping.end(EARLY_SAVE);
         let drained = std::time::Instant::now();
         // At once and side by side: the alert history's last write (at most ALERTS_STOP_LIMIT), and the last readings
         // written, the WAL checkpointed and studio.db closed. A slow alerts write never eats into the close's share of a
         // desktop stop's 5 s (native.rs STOP_TIMEOUT), after which the server is dropped.
-        let (alerts, ()) = tokio::join!(self.app.alerts.shutdown(ALERTS_STOP_LIMIT), self.app.history.stop());
+        let alerts = async {
+            let written = stopping.during("alerts write", self.app.alerts.shutdown(ALERTS_STOP_LIMIT)).await;
+            written.inspect_err(|_| stopping.failed("alerts write"))
+        };
+        let (alerts, ()) = tokio::join!(alerts, self.app.history.stop(&stopping));
         let written = std::time::Instant::now();
         // Last, once nothing produces any more: the generation is let go of, and freed once its tasks have ended.
         drop(self.app);
-        quiesce(&stop).await;
+        stopping.during("tasks ending", quiesce(&stop)).await;
         // A server that failed was never asked to stop: there is no wait for its requests to tell.
         let requests = asked.get().map_or(std::time::Duration::ZERO, |at| drained.duration_since(*at));
         if let Some(line) = slow_stop(requests, written - drained, written.elapsed()) {
-            log::warn!(target: "server", "{line}");
+            log::warn!(target: "server", "{line} ({stopping})");
         }
         alerts
     }
+}
+
+/// Once a stop has waited `SAVE_EARLY` for open requests, writes the alerts and readings it holds, and closes nothing: a request that never
+/// ends has the server dropped at the host's limit, before the last writes. Never resolves: the requests end the wait.
+async fn save_early(app: &App, mut stop: watch::Receiver<bool>, stopping: &Stopping) {
+    if stop.wait_for(|stop| *stop).await.is_ok() {
+        tokio::time::sleep(SAVE_EARLY).await;
+        let alerts = Arc::clone(&app.alerts);
+        // A failed write is logged, and tried again by the last one.
+        let alerts = tokio::task::spawn_blocking(move || alerts.save());
+        let _ = stopping.during(EARLY_SAVE, async { tokio::join!(alerts, app.history.flush_all()) }).await;
+    }
+    std::future::pending().await
+}
+
+/// Resolves once the server of `stop` is gone. Its connections outlive a drop (native.rs): a request still on its way there must not write
+/// into the folder the next server has.
+async fn gone(mut stop: watch::Receiver<bool>) {
+    while stop.changed().await.is_ok() {}
 }
 
 /// The peer address as Node prints it.
@@ -896,7 +942,12 @@ async fn dispatch(State(app): State<Arc<App>>, ConnectInfo(peer): ConnectInfo<So
     let method = parts.method.clone();
     let req = Req { method: parts.method, headers: parts.headers, peer: peer_of(peer), url: url.clone(), path, search, body };
     let path = req.path.clone();
-    let response = match route(&app, req).await {
+    let routed = tokio::select! {
+        biased;
+        () = gone(app.shutdown.clone()) => return http::closing(http::text(503, "the server has stopped")),
+        routed = route(&app, req) => routed,
+    };
+    let response = match routed {
         Ok(response) => response,
         Err(e) => {
             log::error!(target: "server", "{method} {path} failed: {e}");

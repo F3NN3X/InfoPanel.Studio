@@ -182,7 +182,8 @@ The 4a harness has no canvas node or theme switch yet; both come with Phase 4.
     keeps versions off; nothing is let in because of it.
   - It keeps the damaged file as `marketplace.json.corrupt-<time>` and turns automatic updates off.
   - It forgets which packages came from Themely, so each of those updates by itself again only after it was updated or installed here
-    again. Later pulls reach them all the same. A pull that only the damaged file names is dropped: a current catalog names every one.
+    again. Later pulls reach them all the same. A pull that only the damaged file names is dropped: a current catalog names every one. It
+    is kept when the sequence can't be read there, since nothing tells then that the catalog isn't an older one.
 - **Sign-in for paid packages:** RFC 8628's device flow (`/api/marketplace/account`, `…/signin`, `…/poll`), `client_id`
   `infopanel-studio`, `download` scope only. The token is kept in an owner-only file in the user's folder
   (`themely-signin.json`, next to `agent-hook.key`) and sent only with downloads, to Themely's host.

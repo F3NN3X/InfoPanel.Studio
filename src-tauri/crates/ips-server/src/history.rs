@@ -32,6 +32,7 @@ use crate::history_keys::{referenced_keys, streams_of, KEYS_MAX};
 use crate::history_store::{Sample, Store, FLAT_EVERY, HOUR, MINUTE_KEEP, RAW_KEEP, SPAN_MAX};
 use crate::http::{self, Req};
 use crate::request_guard::control_write_refusal;
+use crate::stopping::Stopping;
 use crate::weather::Readings;
 use crate::{supervisor, App};
 
@@ -296,10 +297,8 @@ impl History {
         });
     }
 
-    /// The server is stopping: what was taken is written, the WAL checkpointed and the file closed. The shutdown aborts the
-    /// writer task, so a write it had under way may never have committed: its batch goes again, first. A batch written twice
-    /// is harmless, a reading's (key, time) row being replaced.
-    pub async fn stop(&self) {
+    /// `flush`, with the batch of a write that was cut short first: only once the shutdown has ended the writer.
+    pub async fn flush_all(&self) {
         {
             let mut inner = lock(&self.inner);
             let mut again = std::mem::take(&mut inner.in_flight);
@@ -307,8 +306,16 @@ impl History {
             inner.pending = again;
         }
         self.flush().await;
+    }
+
+    /// The server is stopping: what was taken is written, the WAL checkpointed and the file closed. The shutdown aborts the
+    /// writer task, so a write it had under way may never have committed: its batch goes again, first. A batch written twice
+    /// is harmless, a reading's (key, time) row being replaced. Each step is a stage of `stopping`.
+    pub async fn stop(&self, stopping: &Stopping) {
+        stopping.during("history flush", self.flush_all()).await;
         if let Some(store) = &self.store {
-            store.db().close().await;
+            stopping.during("WAL checkpoint", store.db().checkpoint()).await;
+            stopping.during("studio.db close", store.db().pool().close()).await;
         }
     }
 }
@@ -623,7 +630,7 @@ mod tests {
             inner.in_flight = std::mem::take(&mut inner.pending);
         }
         f.history.sample(1_000_000 + FLAT_EVERY);
-        f.history.stop().await;
+        f.history.stop(&Stopping::default()).await;
         assert_eq!(raw_count(dir.path()).await, 2, "the cut-short batch and the last sample both written");
     }
 

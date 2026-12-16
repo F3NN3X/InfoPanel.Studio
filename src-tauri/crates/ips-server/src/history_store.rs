@@ -343,7 +343,9 @@ impl Store {
         now: i64,
         samples: &[Sample],
     ) -> Result<HashMap<String, i64>, sqlx::Error> {
-        let mut tx = self.db.pool().begin().await?;
+        // A write from its first statement: one that reads first is refused at once, without the busy wait, while another writer (Steam's
+        // sessions, a server that still stops) has the file, and its readings are dropped.
+        let mut tx = self.db.pool().begin_with("BEGIN IMMEDIATE").await?;
         let mut ids = match known {
             Some(ids) => ids,
             None => load_ids(&mut tx).await?,
