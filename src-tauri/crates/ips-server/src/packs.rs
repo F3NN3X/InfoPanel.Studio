@@ -1343,8 +1343,14 @@ mod tests {
     #[test]
     fn a_crash_after_the_second_rename_keeps_the_new_pack() {
         let dir = tempfile::tempdir().unwrap();
-        whole(dir.path(), &format!(".import-old-my-pack-{UUID}"), "my-pack", "old");
-        whole(dir.path(), "my-pack", "my-pack", "new");
+        let old = whole(dir.path(), &format!(".import-old-my-pack-{UUID}"), "my-pack", "old");
+        let new = whole(dir.path(), "my-pack", "my-pack", "new");
+        // stated, not left to the order of the writes: a coarse file clock gives both one time, and then neither is the older
+        let written = std::time::SystemTime::now();
+        for (copy, age) in [(old, 60), (new, 0)] {
+            let file = std::fs::File::options().write(true).open(copy.join("pack.json")).unwrap();
+            file.set_modified(written - std::time::Duration::from_secs(age)).unwrap();
+        }
         Packs::with(dir.path().to_path_buf(), true).sweep();
         assert_eq!(names(dir.path()), ["my-pack"]);
         assert_eq!(name_in(&dir.path().join("my-pack")), "new");
