@@ -52,7 +52,7 @@ function ShotJob({ profile, dashboard, rev, profileIds, onDone }: ShotJobProps) 
       await settled(host.current!);
       const page = host.current!.firstElementChild as HTMLElement;
       if (cancelled) return;
-      const shot = await captureShot(page);
+      const shot = await captureShot(page, () => !cancelled);
       // A capture that finishes after the timeout (or an unmount) is dropped.
       if (!cancelled) setShot(profile.id, rev, shot, profileIds);
     };
@@ -116,20 +116,24 @@ export function ProfileShots({ profiles, dashboard, editedId, canvasIsFirstPage,
   useEffect(() => pruneProfileShots(profileIds), [profileIds]);
 
   // The edited page, from the canvas: not while a move / resize / draw is in flight.
-  const latest = useRef({ editedId, rev: revs[editedId], zoom, profileIds });
-  latest.current = { editedId, rev: revs[editedId], zoom, profileIds };
+  const latest = useRef({ editedId, rev: revs[editedId], zoom, profileIds, canvasIsFirstPage });
+  latest.current = { editedId, rev: revs[editedId], zoom, profileIds, canvasIsFirstPage };
   /** The rev being captured from the canvas, so the save and the settle timer do not both take it. */
   const capturing = useRef<string | null>(null);
   const captureCanvas = async (): Promise<boolean> => {
     const page = scrollRef.current?.querySelector<HTMLElement>("[data-studio-page]");
-    if (!page || page.hasAttribute("data-dragging")) return false;
+    if (!page || page.hasAttribute("data-dragging") || !latest.current.canvasIsFirstPage) return false;
     const { editedId: id, rev, zoom: z, profileIds: ids } = latest.current;
-    if (capturing.current === rev) return true;
+    // Asked again later: the one under way may still be given up.
+    if (capturing.current === rev) return false;
     capturing.current = rev;
+    // The canvas keeps its element when it shows another page or screen, or an edit.
+    const same = () => latest.current.canvasIsFirstPage && latest.current.editedId === id && latest.current.rev === rev && !page.hasAttribute("data-dragging");
     try {
-      setShot(id, rev, await captureShot(page, z), ids);
+      setShot(id, rev, await captureShot(page, same, z), ids);
     } catch {
-      // Keep the shot it has.
+      // Keep the shot it has; one given up for a drag is taken after it.
+      if (!same()) return false;
     } finally {
       capturing.current = null;
     }
@@ -143,10 +147,11 @@ export function ProfileShots({ profiles, dashboard, editedId, canvasIsFirstPage,
     let cancelIdle = () => {};
     let timer: ReturnType<typeof setTimeout>;
     let tries = 0;
+    let stopped = false;
     const attempt = () => {
       cancelIdle = whenIdle(() => {
         void captureCanvas().then((taken) => {
-          if (taken) return;
+          if (taken || stopped) return;
           if (++tries < MAX_RETRIES) timer = setTimeout(attempt, RETRY_MS);
           else setGaveUp(latest.current.rev);
         });
@@ -154,6 +159,7 @@ export function ProfileShots({ profiles, dashboard, editedId, canvasIsFirstPage,
     };
     timer = setTimeout(attempt, SETTLE_MS);
     return () => {
+      stopped = true;
       clearTimeout(timer);
       cancelIdle();
     };
