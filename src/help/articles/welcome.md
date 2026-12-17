@@ -1,23 +1,25 @@
 ---
 id: welcome
-title: Welcome to InfoPanel Studio
+title: Welcome to Sidegrid
 icon: waving_hand
 related: [quickstart, concepts, kiosk]
 verified: 1.3.1-beta.8
 ---
 
-InfoPanel Studio designs live dashboards for the small screen next to your monitor, and serves them to InfoPanel as a kiosk page.
+Sidegrid, by Themely, designs live dashboards for the small screen next to your monitor, and serves them to InfoPanel as a kiosk page.
+
+Its editor is Sidegrid Studio, called Studio in this help. The app was called InfoPanel Studio before. InfoPanel is a separate app: Sidegrid reads sensors from it, or from Rust Panel, and can import its profiles.
 
 ## How the pieces fit
 
 :::flow
 Sensors — InfoPanel and its plugins publish readings on the Data API
 Studio — You lay out widgets and panels and style them
-Server — A local server on the PC running InfoPanel Studio hosts the result
+Server — A local server on the PC running Sidegrid hosts the result
 Kiosk — InfoPanel shows the kiosk URL on your display
 :::
 
-Everything runs on the PC running InfoPanel Studio. The studio saves to the local server as you edit, and every open kiosk updates within a second. Fonts, and the widgets and themes you choose to download from the Marketplace, use the network; your dashboards stay on that PC.
+Everything runs on the PC running Sidegrid, and you don't need an account. The studio saves to the local server as you edit, and every open kiosk updates within a second. Fonts, and the widgets and themes you choose to download from the Marketplace, use the network; your dashboards stay on that PC.
 
 ## What you can do
 

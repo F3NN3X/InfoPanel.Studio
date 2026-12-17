@@ -96,7 +96,7 @@ describe("troubleshootingReport", () => {
 
   it("says what it could not read", () => {
     const bare = troubleshootingReport(input({ app: null, infopanel: null, reach: { ok: false }, sensors: {}, sources: null, config: null }));
-    expect(bare).toContain("InfoPanel Studio in a browser");
+    expect(bare).toContain("Sidegrid in a browser");
     expect(bare).toContain("Not read (a browser, or another PC).");
     expect(bare).toContain("Answering: no");
     expect(bare).toContain("- none found");

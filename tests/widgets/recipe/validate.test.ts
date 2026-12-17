@@ -349,7 +349,7 @@ describe("label parts and format 2 (Phase A, G4)", () => {
     expect(errors(await weather((r) => (r.format = 1)))).toEqual(["format"]);
     expect(errors(await cpu((r) => (r.format = 2)))).toEqual([]);
     const newer = validateRecipe({ files: await weather((r) => Object.assign(r, { format: 3, sizes: "new key" })) });
-    expect(newer).toEqual([{ rule: "format", severity: "error", file: "recipe.json", message: "made with a newer InfoPanel Studio (recipe format 3); update to show it" }]);
+    expect(newer).toEqual([{ rule: "format", severity: "error", file: "recipe.json", message: "made with a newer Sidegrid (recipe format 3); update to show it" }]);
     expect(errors(await cpu((r) => Object.assign(r, { format: 0 })))).toEqual(["schema"]);
   });
 

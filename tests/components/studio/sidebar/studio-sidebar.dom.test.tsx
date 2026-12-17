@@ -66,6 +66,7 @@ describe("collapse", () => {
     localStorage.setItem("studio.sidebar.editor", "1");
     renderSidebar();
     expect(width()).toContain("w-58");
+    expect(screen.getByText("Sidegrid Studio")).toBeTruthy();
     expect(localStorage.getItem("studio.sidebar.editor")).toBe("1");
   });
 

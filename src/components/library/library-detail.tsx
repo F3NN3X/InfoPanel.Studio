@@ -137,7 +137,7 @@ export function LibraryDetail(p: DetailProps) {
           <div className="mb-2 flex items-center gap-2 font-medium text-ui-warn">
             <RefreshCw className="h-3.5 w-3.5" /> Older version
           </div>
-          Saved by an older version of InfoPanel Studio. It still works as it is; Update saves it in today&rsquo;s format and keeps a copy of it as it was first.
+          Saved by an older version of Sidegrid. It still works as it is; Update saves it in today&rsquo;s format and keeps a copy of it as it was first.
           <button type="button" onClick={p.onUpdateFormat} className="mt-2 block h-(--ui-h-control) rounded-ui-md border border-ui-default px-2.5 text-caption text-ui-1 hover:bg-ui-hover">
             Update
           </button>

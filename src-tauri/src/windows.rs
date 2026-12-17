@@ -132,7 +132,7 @@ fn create_main(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     // settings and help windows, so launching the app never flashes a white, empty window.
     let shown = Arc::new(AtomicBool::new(false));
     let builder = WebviewWindowBuilder::new(app, MAIN, url)
-        .title("InfoPanel Studio")
+        .title("Sidegrid")
         .visible(false)
         .background_color(PAGE_BACKGROUND)
         // The studio's top bar (and the start page's) is the title bar, with its own controls.
@@ -474,7 +474,7 @@ pub fn build_qa(app: &AppHandle, label: &str, url: Url) -> tauri::Result<Webview
     let popup_app = app.clone();
     let origin = app.state::<AppState>().origin.clone();
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
-        .title("Widget QA · InfoPanel Studio")
+        .title("Widget QA · Sidegrid")
         .visible(false)
         .background_color(PAGE_BACKGROUND)
         .inner_size(1600.0, 900.0)
@@ -508,7 +508,7 @@ pub fn build_qa(app: &AppHandle, label: &str, url: Url) -> tauri::Result<Webview
 /// one: an open window gets the event, a new one loads at it.
 pub fn show_settings(app: &AppHandle, section: Option<&str>) {
     let url = settings_url(app, section);
-    if show_page(app, SETTINGS, "InfoPanel Studio settings", url, true) {
+    if show_page(app, SETTINGS, "Sidegrid settings", url, true) {
         if let Some(s) = settings_target(section) {
             let _ = app.emit_to(SETTINGS, SETTINGS_EVENT, s);
         }
@@ -536,7 +536,7 @@ pub fn settings_follow_server(app: &AppHandle, origin: &str) {
 
 /// Shows the help window, at an article and heading when given.
 pub fn show_help(app: &AppHandle, target: &HelpTarget) {
-    if show_page(app, HELP, "InfoPanel Studio help", WebviewUrl::App(target.page().into()), false) {
+    if show_page(app, HELP, "Sidegrid help", WebviewUrl::App(target.page().into()), false) {
         let _ = app.emit_to(HELP, HELP_EVENT, target);
     }
 }
@@ -587,13 +587,13 @@ fn close_main(app: &AppHandle) {
         let go_on = app
             .dialog()
             .message(
-                "Closing InfoPanel Studio stops its dashboard server, so the kiosk page stops \
+                "Closing Sidegrid stops its dashboard server, so the kiosk page stops \
                  updating until you start the app again.
 
 To keep the server running with the \
                  window closed, turn on \"Close to tray\" in the settings.",
             )
-            .title("Quit InfoPanel Studio?")
+            .title("Quit Sidegrid?")
             .buttons(MessageDialogButtons::OkCancelCustom("Quit".into(), "Cancel".into()))
             .blocking_show();
         {

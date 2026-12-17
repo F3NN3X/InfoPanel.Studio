@@ -125,7 +125,7 @@ fn open(app: &AppHandle, name: &str, mon: &MonitorInfo, route: &str) -> Result<W
     let url = WebviewUrl::App(format!("app/touch.html#{route}").into());
     let build = || -> tauri::Result<WebviewWindow> {
         let win = crate::windows::local_overlay(touch_kit_tauri::window::builder(app, &label, url))
-            .title("InfoPanel Studio touch setup")
+            .title("Sidegrid touch setup")
             .always_on_top(true)
             .build()?;
         win.set_position(PhysicalPosition::new(mon.position[0], mon.position[1]))?;

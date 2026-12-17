@@ -35,8 +35,8 @@ describe("a run", () => {
   });
 
   it("gives an approval's refusal back as words", async () => {
-    vi.stubGlobal("fetch", answer(403, { error: "Commands are approved on the PC running InfoPanel Studio only.", reason: "remote" }));
-    expect(await changeActions({ approve: ["calc.exe"] })).toEqual({ error: "Commands are approved on the PC running InfoPanel Studio only." });
+    vi.stubGlobal("fetch", answer(403, { error: "Commands are approved on the PC running Sidegrid only.", reason: "remote" }));
+    expect(await changeActions({ approve: ["calc.exe"] })).toEqual({ error: "Commands are approved on the PC running Sidegrid only." });
     vi.stubGlobal("fetch", answer(200, { runner: true, obsStream: false, testMode: false, approved: ["calc.exe"] }));
     expect(await changeActions({ approve: ["calc.exe"] })).toEqual({ runner: true, obsStream: false, testMode: false, approved: ["calc.exe"] });
   });

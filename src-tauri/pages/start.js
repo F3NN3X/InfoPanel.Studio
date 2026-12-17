@@ -20,7 +20,7 @@ async function render(status) {
     running: "Opening the studio…",
     stopped: "The dashboard server is stopped",
     failed: "The dashboard server is not running",
-    foreign_dashboard: "Another InfoPanel Studio server is running on this port",
+    foreign_dashboard: "Another Sidegrid server is running on this port",
     port_in_use: `Port ${status.port} is used by another program`,
   };
   $("title").textContent = titles[state] ?? state;
@@ -46,7 +46,7 @@ async function describeForeign(status) {
 
 $("stop").addEventListener("click", () => {
   if (!foreign) return;
-  $("confirm-text").textContent = `Stop ${foreign.exe} (PID ${foreign.pid}) and start InfoPanel Studio's own server on port ${current.port}?`;
+  $("confirm-text").textContent = `Stop ${foreign.exe} (PID ${foreign.pid}) and start Sidegrid's own server on port ${current.port}?`;
   show($("confirm"), true);
 });
 

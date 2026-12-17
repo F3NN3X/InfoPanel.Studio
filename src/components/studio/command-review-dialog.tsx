@@ -14,7 +14,7 @@ interface CommandReviewDialogProps {
 /**
  * The commands an import brought in, for review (pinned layer P7, decision 4): every one is listed, in full, with where it
  * is used, and stays off until it is approved here. Nothing is approved unless switched on; Keep them off closes. Approving
- * works on the PC running InfoPanel Studio only (the server refuses it from another device), and the runner itself is
+ * works on the PC running Sidegrid only (the server refuses it from another device), and the runner itself is
  * Settings › Actions' switch.
  */
 export function CommandReviewDialog({ uses, onClose }: CommandReviewDialogProps) {
@@ -69,7 +69,7 @@ export function CommandReviewDialog({ uses, onClose }: CommandReviewDialogProps)
             );
           })}
         </ul>
-        {state === null && <p className="text-caption text-ui-warn">The approvals can't be read here. Approve commands in Settings › Actions on the PC running InfoPanel Studio.</p>}
+        {state === null && <p className="text-caption text-ui-warn">The approvals can't be read here. Approve commands in Settings › Actions on the PC running Sidegrid.</p>}
         {error && (
           <p role="alert" className="text-caption text-ui-danger">
             {error}

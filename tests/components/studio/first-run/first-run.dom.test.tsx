@@ -36,6 +36,7 @@ describe("FirstRunPage", () => {
   it("starts the checks on open, and finishing a Blank start still makes the first screen at the size", async () => {
     const user = userEvent.setup();
     const { onFinish } = open();
+    expect(screen.getByRole("heading", { name: "Welcome to Sidegrid by Themely" })).toBeTruthy();
     // Check 1 is running before any navigation; the Welcome strip says so.
     expect(screen.getByText(/Checking your data… 1 of 8/)).toBeTruthy();
     // Never blocked: Next moves on while the checks hang.

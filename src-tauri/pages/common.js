@@ -48,13 +48,21 @@ function svg(tag, attrs, children = []) {
   return node;
 }
 
-/** The studio mark (public/favicon.svg): an accent tile holding a small dashboard grid. */
+/** The Sidegrid mark (public/favicon.svg): three tiles inside the editor's selection corners. */
 function logo() {
-  return svg("svg", { viewBox: "0 0 26 26", class: "titlebar-logo", "aria-hidden": "true" }, [
-    svg("rect", { width: 26, height: 26, rx: 7, fill: "var(--accent)" }),
-    svg("rect", { x: 6, y: 6, width: 14, height: 6, rx: 1.5, fill: "#fff" }),
-    svg("rect", { x: 6, y: 14, width: 6, height: 6, rx: 1.5, fill: "#fff" }),
-    svg("rect", { x: 14, y: 14, width: 6, height: 6, rx: 1.5, fill: "#fff", "fill-opacity": ".55" }),
+  const tile = { rx: 1.6, fill: "#0c0c0e" };
+  return svg("svg", { viewBox: "0 0 40 40", class: "titlebar-logo", "aria-hidden": "true" }, [
+    svg("rect", { width: 40, height: 40, rx: 10, fill: "#ededf0" }),
+    svg("path", {
+      d: "M7 13V9Q7 7 9 7H14M26 7H31Q33 7 33 9V13M33 27V31Q33 33 31 33H26M14 33H9Q7 33 7 31V27",
+      fill: "none",
+      stroke: "#0c0c0e",
+      "stroke-width": 3,
+      "stroke-linecap": "round",
+    }),
+    svg("rect", { x: 12, y: 13, width: 7, height: 14, ...tile }),
+    svg("rect", { x: 21, y: 13, width: 7, height: 6, ...tile }),
+    svg("rect", { x: 21, y: 21, width: 7, height: 6, ...tile }),
   ]);
 }
 

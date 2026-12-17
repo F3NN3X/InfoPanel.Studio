@@ -69,12 +69,12 @@ export function WelcomeStep({ headRef, rerun, narrow, results, onSeeChecks }: We
     <div className="flex flex-col gap-5">
       <div>
         <Heading headRef={headRef} large>
-          {rerun ? "Run setup again" : "Welcome to InfoPanel Studio"}
+          {rerun ? "Run setup again" : <>Welcome to Sidegrid <span className="font-normal text-ui-3">by Themely</span></>}
         </Heading>
         <p className="m-0 mt-1.5 max-w-150 text-body leading-[1.55] text-ui-2">
           {rerun
             ? "Check the link to your data source again, see your kiosk address, or add a screen. Nothing changes until you finish, and your screens are kept."
-            : "Design dashboards for the small screens on and around your PC: USB panels, case screens and bar displays. Studio reads your sensors from a data source, a separate app with a Data API: InfoPanel or Rust Panel. It’s already checking that link."}
+            : "Build a control panel for your second screen: a USB panel, a case screen or a bar display. Studio reads your sensors from a data source, a separate app with a Data API: InfoPanel or Rust Panel. It’s already checking that link."}
         </p>
       </div>
       <ol className={cn("m-0 grid list-none items-stretch gap-0 p-0", narrow ? "grid-cols-1 gap-2" : "grid-cols-[1fr_auto_1fr_auto_1fr]")}>

@@ -1,4 +1,4 @@
-// InfoPanel Studio's coding-agent forwarder: a native program (it replaced a Node script).
+// Sidegrid's coding-agent forwarder: a native program (it replaced a Node script).
 //
 //   ips-agent hook claude|codex [--url=<base>]            posts its stdin JSON, prints nothing
 //   ips-agent permission claude|codex [--url=<base>]      a PermissionRequest: posts it with a fresh nonce and waits
@@ -104,7 +104,7 @@ pub fn permission_output(answer: &[u8], nonce: &str, key: impl FnOnce() -> Optio
     let behavior = v.get("behavior")?.as_str()?;
     let decision = match behavior {
         "allow" => serde_json::json!({ "behavior": "allow" }),
-        "deny" => serde_json::json!({ "behavior": "deny", "message": "Denied on the InfoPanel Studio panel." }),
+        "deny" => serde_json::json!({ "behavior": "deny", "message": "Denied on the Sidegrid panel." }),
         _ => return None,
     };
     let (id, mac) = (v.get("id")?.as_str()?, v.get("mac")?.as_str()?);

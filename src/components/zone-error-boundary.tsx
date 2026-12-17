@@ -30,7 +30,7 @@ export function ZoneError({ title, message }: { title: string; message: string }
     >
       <TriangleAlert className="h-4 w-4 shrink-0 text-[color:var(--alert-critical)]" aria-hidden />
       <div className="truncate text-xs font-medium text-foreground">{title} can’t be shown</div>
-      <div className="line-clamp-2 text-xs text-muted-foreground">Open InfoPanel Studio and re-pick the widget or reset its settings.</div>
+      <div className="line-clamp-2 text-xs text-muted-foreground">Open Sidegrid Studio and re-pick the widget or reset its settings.</div>
     </div>
   );
 }

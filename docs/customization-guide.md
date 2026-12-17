@@ -971,7 +971,7 @@ are not devices or places, controls, the clock, audio streams), and the button s
 - A recipe that uses a label of parts, a Value's or a Label's **Align**, a Value's **Muted** colour, a
   ring's **Centre colour**, **Show in**, **Low is bad**, a **Grid** or a Repeat over devices is saved as recipe format 2, and needs this version of Studio. An older
   Studio draws it as "Widget not available" (a recipe without any of them stays format 1 and draws everywhere); this one says
-  "made with a newer InfoPanel Studio; update to show it" for a recipe of a format newer than it reads.
+  "made with a newer Sidegrid; update to show it" for a recipe of a format newer than it reads.
 
 **Weather by place.** A recipe can show the weather for places people choose, with no plugin: a **Repeat** block over a place
 list, with a Weather icon and values bound to each place's temperature, wind, precipitation and so on. In the widget's Content
@@ -986,7 +986,7 @@ OpenWeatherMap plugin.
 
 A code widget's details say who stands behind it:
 
-- **Signed by InfoPanel Studio · reviewed** - signed by the owner's key, which is built into the app.
+- **Signed by Sidegrid · reviewed** - signed by the owner's key, which is built into the app.
 - **Signed by ‹name› · not reviewed** (amber) - signed by a key you trusted yourself. Nobody has reviewed the code. It can read
   your sensors, screens and settings and use the network.
 - **Not loaded: the signature does not check out** (red) - refused. It is greyed out, is not in Add and draws "Widget not
@@ -1988,7 +1988,7 @@ finger is: held for a hold, twice for a double tap.
   ] }
 ```
 
-A command (`{ "op": "run", "command": "…" }`) starts a program on the PC running InfoPanel Studio.
+A command (`{ "op": "run", "command": "…" }`) starts a program on the PC running Sidegrid.
 It is off three ways until you say otherwise:
 
 - **Run commands from the panel** in **Settings › Actions** (`ACTION_RUNNER=on` for the server
@@ -2222,7 +2222,7 @@ the minimum severity.
 
 ## Desktop app
 
-In the **InfoPanel Studio** desktop app (see [desktop/README.md](desktop/README.md)) the studio is the same, with these differences:
+In the **Sidegrid** desktop app (see [desktop/README.md](desktop/README.md)) the studio is the same, with these differences:
 
 - The top bar is the window's title bar. Drag it by its empty space, double-click it to maximize, and use the minimize, maximize and close buttons at its right end. Close hides the app to the tray; the server keeps running, so the kiosk page keeps updating.
 - **Settings**, at the foot of the sidebar, opens the Settings window (in the desktop app and in a browser alike; the App pages are the app's own): app zoom, start at login, open the studio on launch, close to tray, where the server listens (this computer or the local network; the port; extra allowed host names), updates, the **Coding agents** toggle, debug mode, logs and the changelog.

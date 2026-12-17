@@ -317,7 +317,7 @@ fn studios_open(status: &Status) -> usize {
 fn ask_open_another(app: &AppHandle) -> bool {
     app.dialog()
         .message("The studio is already open in your browser. Switch to it there, or open another studio.")
-        .title("InfoPanel Studio")
+        .title("Sidegrid")
         .buttons(MessageDialogButtons::OkCancelCustom("Open another".into(), "Cancel".into()))
         .blocking_show()
 }

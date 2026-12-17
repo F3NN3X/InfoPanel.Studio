@@ -13,7 +13,7 @@ export function updateText(u: ConfigUpdate): { title: string; body: string } {
     case "saving":
       return {
         title: "Your screens need an update",
-        body: `This version of InfoPanel Studio saves screens in a newer format. Your configuration (format ${u.from}) will be updated to format ${CONFIG_VERSION}. A backup of your screens is saved first.`,
+        body: `This version of Sidegrid saves screens in a newer format. Your configuration (format ${u.from}) will be updated to format ${CONFIG_VERSION}. A backup of your screens is saved first.`,
       };
     case "done":
       return {

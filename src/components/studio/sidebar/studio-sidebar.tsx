@@ -270,7 +270,7 @@ export default function StudioSidebar(props: StudioSidebarProps) {
         {/* The sidebar runs the full height on every page and the title bar (the top bar, or the window strip) starts after it: its header row drags the window. */}
         <div data-tauri-drag-region={drag ? "" : undefined} className={cn("mb-3 flex h-8 shrink-0 items-center gap-2", rail ? "justify-center" : "pl-1")}>
           {narrow || !rail ? <StudioLogo className="pointer-events-none h-7 w-7 shrink-0" /> : null}
-          {!rail && <span className={cn("min-w-0 flex-1 truncate text-body font-medium text-ui-1", drag && "pointer-events-none")}>InfoPanel Studio</span>}
+          {!rail && <span className={cn("min-w-0 flex-1 truncate text-body font-medium text-ui-1", drag && "pointer-events-none")}>Sidegrid Studio</span>}
           {collapseButton}
         </div>
         <nav aria-label="Studio views" className="flex shrink-0 flex-col gap-0.5">

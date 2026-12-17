@@ -1,5 +1,5 @@
 @echo off
-rem Starts the InfoPanel Studio server (ips-server) on http://127.0.0.1:3922.
+rem Starts the Sidegrid server (ips-server) on http://127.0.0.1:3922.
 rem Runs src-tauri\target\release\ips-server.exe when it is built, else `cargo run --release -p ips-server`
 rem (Rust stable needed). Installs dependencies and builds dist\ on first run.
 rem   start-dashboard.bat rebuild   rebuild dist\ before starting

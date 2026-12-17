@@ -452,8 +452,8 @@ export default function FirstRunPage({ rerun, dataApiUrl, windowSize, onFinish, 
         <>
           {canAct && (
             <>
-              <Switch label="Start Studio with Windows" note="Studio starts minimised so your panels show the dashboard after you sign in" checked={options.login} onChange={(login) => setOptions((o) => ({ ...o, login }))} />
-              <Switch label="Check for updates" note="Studio checks once a day and asks before installing" checked={options.updates} onChange={(updates) => setOptions((o) => ({ ...o, updates }))} />
+              <Switch label="Start Sidegrid with Windows" note="Sidegrid starts minimised so your panels show the dashboard after you sign in" checked={options.login} onChange={(login) => setOptions((o) => ({ ...o, login }))} />
+              <Switch label="Check for updates" note="Sidegrid checks once a day and asks before installing" checked={options.updates} onChange={(updates) => setOptions((o) => ({ ...o, updates }))} />
             </>
           )}
           <Switch label="Open the kiosk in the browser" note="When you finish, opens your dashboard in a browser tab on this PC" checked={options.kiosk} onChange={(kiosk) => setOptions((o) => ({ ...o, kiosk }))} />
@@ -469,7 +469,7 @@ export default function FirstRunPage({ rerun, dataApiUrl, windowSize, onFinish, 
       <header data-tauri-drag-region className="flex h-10 shrink-0 items-center gap-2.5 border-b border-ui-subtle pl-3">
         <StudioLogo className="h-5 w-5 shrink-0" />
         <span data-tauri-drag-region className="text-body font-medium">
-          {rerun ? "Run setup again" : "Set up InfoPanel Studio"}
+          {rerun ? "Run setup again" : "Set up Sidegrid"}
         </span>
         <span data-tauri-drag-region className="text-micro text-ui-4">
           Step {step + 1} of {STEPS.length}

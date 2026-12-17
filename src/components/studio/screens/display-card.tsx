@@ -99,7 +99,7 @@ export function DisplayCard({ entry, profiles, control, touch, now, highlighted,
               run: () =>
                 touch.desktop
                   ? touchStep(panel ? { action: "setup", panel: panel.id } : { action: "setup", display: display?.name })
-                  : toast("Touch panels need the InfoPanel Studio desktop app: it reads the touchscreen over USB. Set up touch from the Studio window of the desktop app."),
+                  : toast("Touch panels need the Sidegrid desktop app: it reads the touchscreen over USB. Set up touch from the Studio window of the desktop app."),
             },
           ];
   const live = screen && online;

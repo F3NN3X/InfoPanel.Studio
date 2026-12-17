@@ -48,7 +48,7 @@ export function ConfigUpdateDialog({ from, config, baseline, onSaved, onFailed, 
         const error = isUnreachable(err)
           ? "The server couldn't be reached."
           : isRemoteEditRefusal(err)
-            ? "Editing from other devices is off: update from the PC running InfoPanel Studio."
+            ? "Editing from other devices is off: update from the PC running Sidegrid."
             : err instanceof Error
               ? err.message
               : String(err);

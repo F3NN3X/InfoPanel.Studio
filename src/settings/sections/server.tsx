@@ -286,7 +286,7 @@ function AllowedHostsRow() {
     <Row
       id="allowed-hosts"
       label="Allowed host names"
-      hint={error ?? "Extra names other devices use to reach the PC running InfoPanel Studio, comma separated. Requests for any other name are refused."}
+      hint={error ?? "Extra names other devices use to reach the PC running Sidegrid, comma separated. Requests for any other name are refused."}
       hintClass={error ? "text-s-red" : undefined}
       hintAlert={!!error}
     >

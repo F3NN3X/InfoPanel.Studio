@@ -60,7 +60,7 @@ function BrowserSettings() {
           ))}
         </nav>
         <p className="m-0 mt-auto px-2.5 text-caption leading-normal text-s-dim">
-          Startup, server, updates, coding agents and logs are set in the InfoPanel Studio desktop app.
+          Startup, server, updates, coding agents and logs are set in the Sidegrid desktop app.
         </p>
       </aside>
       <WindowMain
@@ -70,7 +70,7 @@ function BrowserSettings() {
         top={
           appPage && (
             <p role="status" className="m-0 border-b border-s-side-line bg-s-side px-8 py-2.5 text-caption text-s-t2 max-sm:px-4">
-              Change this in the InfoPanel Studio app's Settings ({appPage}).
+              Change this in the Sidegrid app's Settings ({appPage}).
             </p>
           )
         }
@@ -88,7 +88,7 @@ function BrowserSettings() {
  */
 export default function SettingsWindow() {
   useEffect(() => {
-    document.title = "InfoPanel Studio settings";
+    document.title = "Sidegrid settings";
   }, []);
   if (!isTauri()) {
     return (

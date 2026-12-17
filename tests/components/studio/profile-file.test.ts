@@ -165,7 +165,7 @@ describe("profile file", () => {
 
   it("rejects a file from a newer version", async () => {
     expect(await error(JSON.stringify({ type: PROFILE_FILE_TYPE, version: 99, profile: profile() }))).toMatch(/newer/);
-    expect(await error(JSON.stringify({ type: PROFILE_FILE_TYPE, version: 1, configVersion: 99, profile: profile() }))).toMatch(/newer.*update InfoPanel Studio to open it/);
+    expect(await error(JSON.stringify({ type: PROFILE_FILE_TYPE, version: 1, configVersion: 99, profile: profile() }))).toMatch(/newer.*update Sidegrid to open it/);
   });
 });
 

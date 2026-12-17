@@ -1,0 +1,100 @@
+// The app is Sidegrid and its editor Sidegrid Studio; it was InfoPanel Studio until 1.4.0-beta.8. InfoPanel itself is a separate app, one of
+// the data sources. These hold the three apart: what people read has the new name, what other programs and saved files depend on still
+// has the old one until its own change (docs/desktop/README.md, "Names still to change"), and the data source is never renamed.
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { StudioLogo } from "@/components/studio/studio-logo";
+import { ANY_SOURCE } from "@/lib/data-source";
+import { PROFILE_FILE_TYPE } from "@/lib/import-sniff";
+
+const read = (file: string) => readFileSync(file, "utf8");
+const tracked = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
+
+/** Where the earlier name is still in code, how often, and why it waits. Only ever gets shorter. */
+const LEFT: Record<string, [count: number, why: string]> = {
+  "src-tauri/crates/ips-server/src/lib.rs": [1, "the server's start line, which the tools read the port from"],
+  "src-tauri/src/native.rs": [2, "the same start line, and its test"],
+  "src-tauri/crates/ips-server/src/streamdeck/client.rs": [1, "the name the Stream Deck app paired with"],
+  "src-tauri/crates/ips-server/src/streamdeck/proto.rs": [2, "the captured bytes of that hello"],
+  "src-tauri/crates/ips-server/src/streamdeck/session.rs": [1, "says which name the Stream Deck app lists"],
+  "src-tauri/src/agents.rs": [2, "an install path with a space in it"],
+  "src/help/articles/connections.md": [1, "says which name the Stream Deck app lists"],
+  "src/help/articles/problems.md": [1, "says which name Windows Firewall lists"],
+  "src/help/articles/welcome.md": [1, "says what the app was called"],
+};
+
+/** A comment line in code. Markdown has none: a line there can start with `**`. */
+const COMMENT = /^\s*(\/\/|\/?\*|\{\/\*)/;
+const uses = (file: string) =>
+  read(file)
+    .split(/\r?\n/)
+    .filter((line) => file.endsWith(".md") || !COMMENT.test(line))
+    .reduce((n, line) => n + line.split("InfoPanel Studio").length - 1, 0);
+
+describe("the name people read", () => {
+  it("is Sidegrid in the app's code, but for the names still to change", () => {
+    const files = tracked.filter((f) => /^(src|src-tauri\/(src|pages|crates\/[^/]+\/src))\/.*\.(tsx?|rs|html|js|md|json)$/.test(f) || /^[^/]+\.html$/.test(f));
+    expect(files.length).toBeGreaterThan(500);
+    const found = Object.fromEntries(files.map((f) => [f, uses(f)] as const).filter(([, n]) => n > 0));
+    expect(found).toEqual(Object.fromEntries(Object.entries(LEFT).map(([f, [n]]) => [f, n])));
+  });
+
+  it.each([
+    ["index.html", "Sidegrid"],
+    ["settings.html", "Sidegrid settings"],
+    ["help.html", "Sidegrid help"],
+    ["touch.html", "Sidegrid touch setup"],
+    ["agent-prompt.html", "Sidegrid: an agent asks"],
+    ["src-tauri/pages/start.html", "Sidegrid"],
+  ])("%s is titled %s", (file, title) => {
+    expect(/<title>(.*)<\/title>/.exec(read(file))?.[1]).toBe(title);
+  });
+});
+
+describe("the mark", () => {
+  const PATH = "M7 13V9Q7 7 9 7H14M26 7H31Q33 7 33 9V13M33 27V31Q33 33 31 33H26M14 33H9Q7 33 7 31V27";
+  const TILES = ["12 13 7 14", "21 13 7 6", "21 21 7 6"];
+  const tiles = (svg: string) => [...svg.matchAll(/<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)"/g)].map((m) => m.slice(1).join(" "));
+
+  it("is the same three tiles in the app, the favicon and the start page", () => {
+    const logo = renderToStaticMarkup(createElement(StudioLogo, { className: "h-7" }));
+    const favicon = read("public/favicon.svg");
+    for (const svg of [logo, favicon]) {
+      expect(svg).toContain(PATH);
+      expect(tiles(svg)).toEqual(TILES);
+    }
+    const start = read("src-tauri/pages/common.js");
+    expect(start).toContain(PATH);
+    expect([...start.matchAll(/x: (\d+), y: (\d+), width: (\d+), height: (\d+), \.\.\.tile/g)].map((m) => m.slice(1).join(" "))).toEqual(TILES);
+  });
+
+  it("is decoration beside the name and takes the caller's size", () => {
+    expect(renderToStaticMarkup(createElement(StudioLogo, { className: "h-7" }))).toMatch(/^<svg[^>]* class="h-7" aria-hidden="true"/);
+  });
+
+  it("has a frame for every size Windows asks for", () => {
+    const ico = readFileSync("src-tauri/icons/icon.ico");
+    const sizes = Array.from({ length: ico.readUInt16LE(4) }, (_, i) => ico[6 + 16 * i] || 256);
+    expect(sizes).toEqual([16, 24, 32, 48, 64, 128, 256]);
+  });
+});
+
+describe("the names not changed here", () => {
+  it("are the data source, InfoPanel", () => {
+    expect(ANY_SOURCE).toBe("InfoPanel or Rust Panel");
+    expect(read("src/help/articles/import.md")).toContain("**Installed in InfoPanel**");
+    expect(read("src/components/studio/first-run/steps.tsx")).toContain("InfoPanel or Rust Panel reads HWiNFO");
+  });
+
+  it("are what an installed copy, its updates and its files are found by, until the update that moves them", () => {
+    const conf = JSON.parse(read("src-tauri/tauri.conf.json"));
+    expect(conf).toMatchObject({ productName: "InfoPanel Studio", identifier: "dev.f3nn3x.infopanel-studio" });
+    expect(conf.plugins.updater.endpoints).toEqual(["https://github.com/F3NN3X/InfoPanel.Studio/releases/latest/download/latest.json"]);
+    expect(read("src-tauri/src/paths.rs")).toContain('IDENTIFIER: &str = "dev.f3nn3x.infopanel-studio"');
+    expect(JSON.parse(read("package.json")).name).toBe("infopanel-studio");
+    expect(PROFILE_FILE_TYPE).toBe("infopanel-studio-profile");
+  });
+});

@@ -226,7 +226,7 @@ export async function storePack(report: ImportReport & { src: PackSource }): Pro
   const css = sheet ? await sha256Hex(sheet).then((sha256) => ({ size: sheet.length, sha256 }), () => undefined) : undefined;
   const res = await fetch(`/api/packs/${id}/stage`, { method: "POST", headers: WRITE, body: JSON.stringify({ id, files, ...(css ? { css } : null) }) });
   // a server older than this studio has no staged import: nothing was stored, and the one-step import is not used instead
-  if (res.status === 404 || res.status === 405) return "This server is older than Studio and cannot import a pack safely. Update InfoPanel Studio, then import it again.";
+  if (res.status === 404 || res.status === 405) return "This server is older than Studio and cannot import a pack safely. Update Sidegrid, then import it again.";
   if (!res.ok) return (await res.text()) || `the server refused the pack (${res.status})`;
   const { op } = (await res.json().catch(() => ({}))) as { op?: unknown };
   if (typeof op !== "string") return "the server did not stage the pack";

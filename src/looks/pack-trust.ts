@@ -67,7 +67,7 @@ export function trustBadge(t: PackTrust): TrustBadge {
 export function trustMeaning(t: PackTrust): string {
   switch (t.state) {
     case "builtin":
-      return "Comes with InfoPanel Studio.";
+      return "Comes with Sidegrid.";
     case "verified":
       return "Themely ran its automated checks on this pack and a person reviewed these exact files. It does not make a pack safe: any effect script it has is kept in a sandbox with no access to your data.";
     case "signed":

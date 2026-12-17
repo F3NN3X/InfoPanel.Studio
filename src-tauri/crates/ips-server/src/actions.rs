@@ -49,9 +49,9 @@ const LOG_READ: usize = 200;
 const STORE: &str = "actions.json";
 const LOG: &str = "actions-log.jsonl";
 
-pub const OFF_MESSAGE: &str = "Running commands is off. Turn it on in Settings > Actions on the PC running InfoPanel Studio.";
-pub const UNAPPROVED_MESSAGE: &str = "This command isn't approved. Approve it in Settings > Actions on the PC running InfoPanel Studio.";
-pub const APPROVE_HERE_MESSAGE: &str = "Commands are approved on the PC running InfoPanel Studio only.";
+pub const OFF_MESSAGE: &str = "Running commands is off. Turn it on in Settings > Actions on the PC running Sidegrid.";
+pub const UNAPPROVED_MESSAGE: &str = "This command isn't approved. Approve it in Settings > Actions on the PC running Sidegrid.";
+pub const APPROVE_HERE_MESSAGE: &str = "Commands are approved on the PC running Sidegrid only.";
 
 /// A command cut into its program and arguments, or why it can't be.
 pub fn split_command(command: &str) -> Result<(String, Vec<String>), String> {

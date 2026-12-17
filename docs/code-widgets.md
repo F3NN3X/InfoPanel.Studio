@@ -1,6 +1,6 @@
 # Writing a code widget
 
-A code widget is a widget package with your own JavaScript in it. InfoPanel Studio runs it in the studio and on every kiosk that
+A code widget is a widget package with your own JavaScript in it. Sidegrid runs it in the studio and on every kiosk that
 shows it, with the same access as a built-in widget, so it only ever runs when it is signed by a key the user trusts. This page is
 for authors: how to build one, sign it, and get it onto a screen.
 
@@ -127,5 +127,5 @@ widgets** on then leaves each stored one turned off: turn on the ones you want.
 
 ## The owner's key
 
-Widgets signed with the owner's key show "Signed by InfoPanel Studio · reviewed". That key is built into the app. It is the owner's
+Widgets signed with the owner's key show "Signed by Sidegrid · reviewed". That key is built into the app. It is the owner's
 alone and is not the updater's key; see [security.md](security.md) under "Widget publisher keys".

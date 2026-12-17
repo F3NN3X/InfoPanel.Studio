@@ -17,12 +17,12 @@ import { tone } from "./ui";
 const NAV_GROUPS: NavGroup[] = [
   { label: "App", items: ["general", "server", "agents", "updates"] },
   { label: "Troubleshoot", items: ["diagnostics", "logs"] },
-  { label: "InfoPanel Studio", items: ["about", "changelog"] },
+  { label: "Sidegrid", items: ["about", "changelog"] },
   { label: "Advanced", items: ["actions", "touch", "publishers"], collapsed: true },
 ];
 
 export function TitleBar() {
-  return <WindowTitleBar title="InfoPanel Studio — Settings" />;
+  return <WindowTitleBar title="Sidegrid — Settings" />;
 }
 
 interface SidebarProps {
@@ -193,8 +193,8 @@ export function RestartBar() {
 export function recoveryText(r: SettingsRecovery): string {
   const what = r.kind === "unreadable" ? "couldn't be read" : "couldn't be used";
   const reset = r.backup
-    ? "Reset it to the defaults (a copy is kept and start at login still stays as it is), or fix the file and restart InfoPanel Studio."
-    : "No copy of it could be made, so it can't be reset here: fix or remove the file, then restart InfoPanel Studio.";
+    ? "Reset it to the defaults (a copy is kept and start at login still stays as it is), or fix the file and restart Sidegrid."
+    : "No copy of it could be made, so it can't be reset here: fix or remove the file, then restart Sidegrid.";
   return `settings.json ${what} (${r.detail}). The app is running on its defaults and won't change the file; the server stays stopped and start at login is left as it was. ${reset}`;
 }
 

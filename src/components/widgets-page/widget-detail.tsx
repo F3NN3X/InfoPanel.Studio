@@ -86,7 +86,7 @@ export function TrustBox({ trust, onManageKeys, onTurnOff }: { trust: Trust; onM
       <div data-trust={trust.kind} className="rounded-ui-lg border border-ui-ok/40 bg-ui-ok/8 px-4 py-3">
         <div className="flex items-center gap-2 text-body text-ui-1">
           <CircleCheck className="h-4 w-4 shrink-0 text-ui-ok" strokeWidth={1.75} aria-hidden />
-          Signed by {trust.kind === "owner" ? "InfoPanel Studio" : "Themely"} · reviewed
+          Signed by {trust.kind === "owner" ? "Sidegrid" : "Themely"} · reviewed
         </div>
         <p className="mt-1 pl-6 text-caption leading-snug text-ui-2">Code widget with the same access as built-in widgets</p>
         <CodeNotes />

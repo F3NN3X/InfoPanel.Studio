@@ -1,4 +1,4 @@
-# InfoPanel Studio (desktop app)
+# Sidegrid (desktop app)
 
 A Tauri 2 app that runs the dashboard server itself (`ips-server`, inside the app's process) and opens the
 studio in its own window. The kiosk page InfoPanel shows keeps working while the app sits in the tray.
@@ -20,6 +20,26 @@ Checks for the Rust side, run in `src-tauri/`: `cargo fmt --check`, `cargo clipp
 
 The installer is NSIS, per user (no admin) and unsigned, so SmartScreen warns on first run.
 
+## Names still to change
+
+The app was called InfoPanel Studio until 1.4.0-beta.8. What people read says Sidegrid (Sidegrid Studio for the editor). These keep the
+earlier name for now, because an installed copy, a saved file or another program depends on them. Each changes in a later update that
+also reads what the earlier one left:
+
+- **Windows and updates:** `productName` (the installer, the Start menu entry, the uninstall entry, the install folder, the start at
+  login entry and the exe's file description, which the firewall and Task Manager show), `infopanel-studio.exe`, the identifier `dev.f3nn3x.infopanel-studio`, the
+  installer's file name, the repository and the two update feeds.
+- **On disk and in files:** the folders below, `infopanel-studio-config.json`, the `infopanel-studio-profile` file type and stored keys.
+- **Packages:** the signing domains, the `infopanel` and `infopanel-studio` publishers, the `infopanel-studio/widget-sdk` module and the
+  `author` in existing package manifests.
+- **What other programs see:** the Themely client id, the `User-Agent`, the name the Stream Deck app paired with, the health route's
+  app id and the server's start line (`InfoPanel Studio on http://…`), which the tools read the port from.
+
+`tests/brand.test.ts` fails when the earlier name shows up anywhere else in the app's text: `src/`, the HTML pages and the Rust code,
+comments left out. [themely-contract.md](../themely-contract.md) is a mirror of Themely's document and changes there first.
+
+InfoPanel without "Studio" is the data source, a separate app, and keeps its name everywhere.
+
 ## Where things live
 
 | What | Where |
@@ -38,7 +58,7 @@ Open them from the tray or the Settings item at the bottom of the studio's rail 
 
 Every change saves at once; there is no Save button. They have a sidebar (the separate window also has search with Ctrl K) with these pages, in five groups (the start screen's own Settings window has 11 of the 14: no Connections, Dashboard or Studio): App
 (General, Server, Connections, Coding agents, Updates), Studio and dashboard (Dashboard, Studio), Troubleshoot
-(Diagnostics, Logs), InfoPanel Studio (About, Changelog) and Advanced (Actions, Touch, Widget publishers).
+(Diagnostics, Logs), Sidegrid (About, Changelog) and Advanced (Actions, Touch, Widget publishers).
 
 If `settings.json` can't be read or doesn't parse (for example after it was saved as UTF-16 or is locked by another
 program), the app doesn't write over it. It copies the file to `settings-recovery\`, checks the copy, and runs on the
@@ -90,7 +110,7 @@ does not make updater artifacts and needs no key.
 ## Another server on the port
 
 If another program holds the chosen port, the app leaves it alone. When it answers `/api/health` as a dashboard
-server, the start screen says another InfoPanel Studio server is running; if that server is an `ips-server` of
+server, the start screen says another Sidegrid server is running; if that server is an `ips-server` of
 your own user (for example from `start-dashboard.bat` or `npm start`), it offers "use it for this session".
 Anything else is just another program on the port: the start
 screen says the port is in use and offers the next free one. Close `start-dashboard.bat` yourself, and remove it
@@ -162,7 +182,7 @@ columns are empty, and `server.eventLoopDelayMs.p99` is the runtime's scheduling
 | `INFOPANEL_STUDIO_BROWSER_EXE` | In debug builds only: a Chromium that stands in for the default browser (Open the studio in › Default browser) |
 
 Seed the config folder with a `settings.json` that uses a spare port, `"startAtLogin": false` and
-`"agents": { "enabled": false }`. Quit an installed InfoPanel Studio first: the app is single-instance, so a
+`"agents": { "enabled": false }`. Quit an installed Sidegrid first: the app is single-instance, so a
 running one takes the launch.
 
 The debugging port opens only when WebView2 starts a browser process of its own: not while another app's process

@@ -39,7 +39,7 @@ export function displayAddress(host: string, port: number, lanIp: string | null)
 
 /**
  * What the server page and the sidebar pill show for a server state (SPEC 5.1). `foreign_dashboard`
- * is the one flavour the spec doesn't draw: another InfoPanel Studio server (for example
+ * is the one flavour the spec doesn't draw: another Sidegrid server (for example
  * start-dashboard.bat) holds the port.
  */
 export function serverCard(status: Status, lanIp: string | null = null, now: number = Date.now()): ServerCard {
@@ -96,7 +96,7 @@ export function callout(status: Status): Callout {
   if (status.state === "foreign_dashboard") {
     const version = status.foreignVersion ? ` (version ${status.foreignVersion})` : "";
     return {
-      message: `Another InfoPanel Studio server${version} is already running on port ${port}, for example from start-dashboard.bat. Use it, close it, or pick another port.`,
+      message: `Another Sidegrid server${version} is already running on port ${port}, for example from start-dashboard.bat. Use it, close it, or pick another port.`,
       actions: [{ kind: "use-foreign" }],
     };
   }

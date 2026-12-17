@@ -5,7 +5,7 @@ import type { DashboardConfig } from "@/lib/layout";
 import type { LocalInfo } from "../first-run/checks";
 import { infopanelLocal } from "../first-run/commands";
 
-const FILE_NAME = "infopanel-studio-report.txt";
+const FILE_NAME = "sidegrid-report.txt";
 
 /** The report for the config and Data API in use (the report module loads on first use). */
 export async function buildReport(config: DashboardConfig | null, apiBase: string): Promise<string> {

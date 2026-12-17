@@ -539,7 +539,7 @@ pub fn reset(config_dir: &Path, recovery: &Recovery, start_at_login: bool) -> Re
     let current = std::fs::read(settings_file(config_dir)).map_err(|e| format!("settings.json can't be read: {e}"))?;
     let saved = std::fs::read(backup).map_err(|e| format!("The backup can't be read: {e}"))?;
     if saved != current {
-        return Err("settings.json changed since it was backed up. Restart InfoPanel Studio to load it.".into());
+        return Err("settings.json changed since it was backed up. Restart Sidegrid to load it.".into());
     }
     let s = Settings { start_at_login, ..Settings::default() };
     save(config_dir, &s).map_err(|e| format!("Could not save the settings: {e}"))?;

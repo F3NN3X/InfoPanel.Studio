@@ -18,7 +18,7 @@ const STATES: Record<WidgetKey["state"], { label: string; className: string }> =
 };
 
 const KINDS: Record<WidgetKey["kind"], string> = {
-  owner: "Built in · signs InfoPanel Studio's own code widgets",
+  owner: "Built in · signs Sidegrid's own code widgets",
   themely: "Built in · for widgets from Themely, once Themely signs them",
   user: "Added by you · not reviewed",
 };
@@ -131,7 +131,7 @@ export function PublishersSection() {
     <>
       <p className="m-0 text-pretty text-caption leading-normal text-s-muted">
         A code widget runs only when a key listed here signed it. A key signs only for its publisher names: the <span className="font-mono">acme</span> in{" "}
-        <span className="font-mono">ext:acme.clock</span>. Widgets signed by a key you add are not reviewed by InfoPanel Studio.
+        <span className="font-mono">ext:acme.clock</span>. Widgets signed by a key you add are not reviewed by Sidegrid.
       </p>
       <Group title="Built in">
         <Card>{builtIn.map(row)}</Card>

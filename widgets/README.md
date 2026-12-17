@@ -1,9 +1,9 @@
-# Writing widgets for InfoPanel Studio
+# Writing widgets for Sidegrid
 
 For the whole path (built-in or package, layout, colour rules, the checks and the theme audit) see
 [docs/creating-a-widget.md](../docs/creating-a-widget.md).
 
-Widget packages are how anyone adds a widget to InfoPanel Studio: a folder with a `widget.json`, installed from a file, from
+Widget packages are how anyone adds a widget to Sidegrid: a folder with a `widget.json`, installed from a file, from
 Themely's Marketplace, or tested straight from your disk. This is the walkthrough; the reference is
 [docs/package-format.md](../docs/package-format.md), the SDK is `example/infopanel.d.ts` (a connector's is
 `example/connector.d.ts`), and publishing is
@@ -124,7 +124,7 @@ pick comes back in `ctx.settings`; `update` runs again when settings change (`"s
 
 A Dashledge plugin ports with its logic intact; the view is rewritten, since nothing here runs in an iframe.
 
-| Dashledge | InfoPanel Studio |
+| Dashledge | Sidegrid |
 | --- | --- |
 | `Dashledge.onData(fn)` in the view | `update` reading `ctx.sources.connector.json` |
 | `Dashledge.action(...)`, `Dashledge.command(...)` | `widget.act(...)`, `widget.command(name, args, reply)` |

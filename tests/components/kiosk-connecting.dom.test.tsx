@@ -11,6 +11,6 @@ describe("KioskConnecting", () => {
     render(<KioskConnecting />);
     expect(screen.queryByRole("status")).toBeNull();
     act(() => void vi.advanceTimersByTime(KIOSK_WAIT_MS));
-    expect(screen.getByRole("status").textContent).toContain("Waiting for InfoPanel Studio");
+    expect(screen.getByRole("status").textContent).toContain("Waiting for Sidegrid");
   });
 });

@@ -85,7 +85,7 @@ export function diagnosticsSummary(d: Diagnostics): string {
   const st = d.status;
   const where = LOOPBACK_HOST.test(st.host) ? "this PC" : "the network";
   const lines = [
-    `InfoPanel Studio ${st.appVersion}, debug ${d.debug ? "on" : "off"}`,
+    `Sidegrid ${st.appVersion}, debug ${d.debug ? "on" : "off"}`,
     `Server: ${st.state} on ${where}, port ${st.port}${st.owned ? "" : " (not started by the app)"}${st.message ? ` - ${withoutPersonal(st.message)}` : ""}`,
     `Samples: ${d.samples}`,
   ];

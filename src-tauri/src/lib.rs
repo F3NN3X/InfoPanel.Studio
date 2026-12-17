@@ -239,7 +239,7 @@ pub fn run() {
             let (s, recovery) = settings::load(&paths.config_dir);
             let version = app.package_info().version.to_string();
             log::info!(
-                "InfoPanel Studio {version} starting (hidden={hidden}, debug forced={forced}); settings in {}",
+                "Sidegrid {version} starting (hidden={hidden}, debug forced={forced}); settings in {}",
                 paths::display(&paths.config_dir)
             );
             // Unusable settings change nothing on this PC: see settings::startup_plan.
@@ -306,7 +306,7 @@ pub fn run() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while building InfoPanel Studio");
+        .expect("error while building Sidegrid");
 
     app.run(|app, event| match event {
         // Closing the last window keeps the app (and the server) in the tray.

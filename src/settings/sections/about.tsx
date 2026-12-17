@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Bug, Check, Copy, FolderOpen, History } from "lucide-react";
+import { Bug, Check, Copy, FolderOpen, Globe, History } from "lucide-react";
 import { StudioLogo } from "@/components/studio/studio-logo";
 import { BUILD_ID } from "@/lib/buildInfo";
 import { cn } from "@/lib/utils";
@@ -13,6 +13,7 @@ import { Group, HeroCard, useFlag } from "../ui";
 import { HistoryGroup } from "./history-card";
 
 const ISSUES_URL = "https://github.com/F3NN3X/InfoPanel.Studio/issues/new";
+const WEBSITE_URL = "https://sidegrid.themely.dev";
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -69,7 +70,9 @@ export function AboutSection() {
           <StudioLogo className="h-full w-full" />
         </div>
         <div className="flex min-w-35 flex-1 flex-col gap-1">
-          <span className="text-display font-medium">InfoPanel Studio</span>
+          <span className="text-display font-medium">
+            Sidegrid <span className="font-normal text-s-muted">by Themely</span>
+          </span>
           <span className="text-body text-s-muted">
             Version {info.version} · {capitalize(info.channel)} · built {shortDate(info.buildDate)}
           </span>
@@ -118,6 +121,10 @@ export function AboutSection() {
         <Button onClick={() => void ipc.openExternal(`${ISSUES_URL}?body=${encodeURIComponent(systemText(info))}`).catch(fail)}>
           <Bug className="h-4 w-4" />
           Report an issue
+        </Button>
+        <Button onClick={() => void ipc.openExternal(WEBSITE_URL).catch(fail)}>
+          <Globe className="h-4 w-4" />
+          Website
         </Button>
       </div>
     </>

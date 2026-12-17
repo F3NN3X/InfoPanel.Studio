@@ -1,10 +1,16 @@
 # Changelog
 
-All notable changes to InfoPanel Studio. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+All notable changes to Sidegrid, called InfoPanel Studio until 1.4.0-beta.8. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project uses [Semantic Versioning](https://semver.org/). A release takes the section headed with its
 version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-DD` heading before tagging.
 
 ## [Unreleased]
+
+### Changed
+
+- **InfoPanel Studio is now Sidegrid, by Themely.** The app, the tray, Help and Settings have the new name and icon, and the editor is
+  Sidegrid Studio. The installer, the Start menu entry and the folders on your PC keep the earlier name for now. InfoPanel is still the
+  separate app your sensors can come from, and you still don't need an account.
 
 ### Fixed
 

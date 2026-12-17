@@ -20,7 +20,7 @@ The panel's kiosk is a display on **Screens**, named after the panel. Which scre
 
 - A display whose touch comes over USB as a standard touchscreen. Pens, touchpads and the built-in touchscreens of most laptops don't work.
 - The touchscreen on the **WinUSB** driver instead of Windows' own, set once per touchscreen with Zadig.
-- InfoPanel Studio's desktop app. A studio in a browser shows touch as off and says so.
+- Sidegrid's desktop app. A studio in a browser shows touch as off and says so.
 
 ## Set up touch on a display
 
@@ -89,5 +89,5 @@ On a ready panel's display card, the **⋯** next to **Ready** has **Identify**,
 - The panel says **Ready** but touching does nothing: turn **Interactive** on in InfoPanel or Rust Panel. With it off, the app puts a click-blocking layer over the web view and every touch goes to that layer instead of the widgets.
 - The kiosk says what is wrong along its bottom edge: no connection to Studio, the touchscreen not found, touch turned off, or a page that doesn't fill the touch display.
 - Touches that land beside your finger: check Rotation and Mirror under the panel's **Advanced**, then calibrate.
-- The kiosk URL only works on the PC running InfoPanel Studio: it uses `127.0.0.1`, and the touch stream answers only there.
+- The kiosk URL only works on the PC running Sidegrid: it uses `127.0.0.1`, and the touch stream answers only there.
 - **Uninstall…** next to a ready touchscreen gives it back to Windows. Windows asks for admin permission once.

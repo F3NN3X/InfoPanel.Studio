@@ -40,7 +40,7 @@ Save — Onto the page
 ## 1. Source
 
 - **File or folder**: an `.infopanel` file, an extracted folder, or a `.canvas.zip`. Use **Choose file…** or **Choose folder…**, or drop it on the door.
-- **Installed in InfoPanel**: a profile installed in InfoPanel on the PC running InfoPanel Studio (read-only). The door's
+- **Installed in InfoPanel**: a profile installed in InfoPanel on the PC running Sidegrid (read-only). The door's
   **From InfoPanel on this PC…** opens this list directly.
 - **Saved canvas**: a canvas you saved earlier.
 
@@ -64,7 +64,7 @@ can't say which face it uses, the style it was given (Bold, SemiBold, Light and 
 
 ## 4. Sensors and save
 
-Fix sensors that didn't match the PC running InfoPanel Studio (see [Sensor remap](remap)). **Leave N unresolved unbound** settles every unresolved group in one press. Then go to **Save**. Set the **Name**; where it lands (a **New screen** at the InfoPanel size, or **A group** of its items on the current page) was chosen in the door. You can also tick "Also save the stored form (.canvas.zip) to the Library". Press the **Import** button. The whole import is one undo step.
+Fix sensors that didn't match the PC running Sidegrid (see [Sensor remap](remap)). **Leave N unresolved unbound** settles every unresolved group in one press. Then go to **Save**. Set the **Name**; where it lands (a **New screen** at the InfoPanel size, or **A group** of its items on the current page) was chosen in the door. You can also tick "Also save the stored form (.canvas.zip) to the Library". Press the **Import** button. The whole import is one undo step.
 
 ## Export & back up
 

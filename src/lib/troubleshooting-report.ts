@@ -161,12 +161,12 @@ export function troubleshootingReport(input: ReportInput): string {
   const shown = shownKeys(sensors, listed);
   const adapters = adapterPrefixes(all).length;
   const lines = [
-    "# InfoPanel Studio troubleshooting report",
+    "# Sidegrid troubleshooting report",
     "",
     `Made ${input.now.toISOString().slice(0, 16).replace("T", " ")} UTC. Versions, the Data API's state, hardware readings and counts only: no names, addresses, paths, plugin entries or text values.`,
     "",
     "## App",
-    app ? `InfoPanel Studio ${app.version} (${app.channel} channel, built ${app.buildDate}), desktop app` : "InfoPanel Studio in a browser",
+    app ? `Sidegrid ${app.version} (${app.channel} channel, built ${app.buildDate}), desktop app` : "Sidegrid in a browser",
     ...(app ? [`OS: ${app.os}`, `WebView2: ${app.webview ?? "unknown"}`] : []),
     "",
     "## InfoPanel on this PC",

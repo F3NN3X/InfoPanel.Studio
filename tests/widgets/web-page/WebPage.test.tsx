@@ -30,7 +30,7 @@ describe("Web Page and sites that refuse to be framed", () => {
     const asked = serverSays("refused");
     const { container } = render(<WebPage data={{}} url="https://www.refuses.test/news" />);
     expect(await screen.findByText("refuses.test doesn't allow being shown inside another page.")).toBeTruthy();
-    expect(screen.getByText("It shows in the InfoPanel Studio desktop app.")).toBeTruthy();
+    expect(screen.getByText("It shows in the Sidegrid desktop app.")).toBeTruthy();
     expect(container.querySelector("iframe")).toBeNull();
     expect(asked).toEqual([`/api/frame-check?url=${encodeURIComponent("https://www.refuses.test/news")}`]);
   });

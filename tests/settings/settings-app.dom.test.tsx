@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Settings, SettingsRecovery, Status, UpdateState } from "@/settings/types";
@@ -318,7 +318,8 @@ describe("the settings window", () => {
     it("shows no bar when the file was fine", async () => {
       render(<SettingsApp />);
       await screen.findByRole("switch", { name: "Close to tray" });
-      expect(invoke.mock.calls.some(([c]) => c === "settings_recovery")).toBe(true);
+      // Asked one microtask after the first draw, which can be later than the switch appearing.
+      await waitFor(() => expect(invoke.mock.calls.some(([c]) => c === "settings_recovery")).toBe(true));
       expect(screen.queryByText(/settings\.json couldn't/)).toBeNull();
     });
 

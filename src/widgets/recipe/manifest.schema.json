@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "manifest.schema.json",
-  "title": "InfoPanel Studio widget package manifest (manifest.json)",
+  "title": "Sidegrid widget package manifest (manifest.json)",
   "description": "One manifest for recipe widgets (Phase 5a) and code widgets (Phase 6a): the package's identity and every file with its SHA-256. A signature is minisign's over the canonical bytes of this object without its signature field (FORMAT.md §17), so the file hashes are signed with it. A code widget must be signed; a recipe may be.",
   "type": "object",
   "required": ["format", "kind", "id", "version", "author", "files"],

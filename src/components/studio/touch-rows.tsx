@@ -136,7 +136,7 @@ export function RunFields({ action, onChange, runner }: RunFieldsProps) {
           onChange={(on) => onChange({ op: "run", command: action.command, ...(on ? { confirm: true } : {}) })}
         />
       )}
-      {runner.state && !runner.state.runner && <p className="text-caption text-ui-warn">Running commands is off. Turn it on in Settings › Actions on the PC running InfoPanel Studio.</p>}
+      {runner.state && !runner.state.runner && <p className="text-caption text-ui-warn">Running commands is off. Turn it on in Settings › Actions on the PC running Sidegrid.</p>}
       {command && (
         <div className="flex flex-wrap items-center gap-2">
           <span className={approved ? "text-caption text-ui-2" : "text-caption text-ui-warn"} aria-live="polite">

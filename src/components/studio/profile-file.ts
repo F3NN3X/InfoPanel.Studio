@@ -87,11 +87,11 @@ export async function parseProfileFile(
   if (!isRecord(json)) return { error: "Not a profile file" };
   const enveloped = json.type === PROFILE_FILE_TYPE;
   if (enveloped && (typeof json.version !== "number" || json.version > PROFILE_FILE_VERSION)) {
-    return { error: "This profile file is from a newer version of InfoPanel Studio: update InfoPanel Studio to open it" };
+    return { error: "This profile file is from a newer version of Sidegrid: update Sidegrid to open it" };
   }
   const raw = enveloped ? json.profile : json;
   const version = enveloped && typeof json.configVersion === "number" ? json.configVersion : CONFIG_VERSION;
-  if (version > CONFIG_VERSION) return { error: "This profile is from a newer version of InfoPanel Studio: update InfoPanel Studio to open it" };
+  if (version > CONFIG_VERSION) return { error: "This profile is from a newer version of Sidegrid: update Sidegrid to open it" };
   if (!isRecord(raw) || !(Array.isArray(raw.pages) || Array.isArray(raw.placements))) {
     return { error: "Not a profile file: no pages found" };
   }

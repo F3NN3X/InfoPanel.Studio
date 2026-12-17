@@ -24,14 +24,14 @@ export function statusText(status: Status | null, name: string): string | null {
     case "Connected":
       return null;
     case undefined:
-      return "Touch: waiting for InfoPanel Studio. Is Touch turned on in its settings?";
+      return "Touch: waiting for Sidegrid. Is Touch turned on in its settings?";
     case "Disconnected":
       return `Touch: ${name}'s touchscreen isn't connected.`;
     case "Error":
       return `Touch: ${status.message}`;
     case "Stopped":
-      return "Touch is off in InfoPanel Studio's settings.";
+      return "Touch is off in Sidegrid's settings.";
     case "Offline":
-      return "Touch: lost the connection to InfoPanel Studio; reconnecting.";
+      return "Touch: lost the connection to Sidegrid; reconnecting.";
   }
 }

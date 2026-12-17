@@ -882,6 +882,7 @@
         "src/lib/buildInfo.ts"
       ],
       "tests": [
+        "tests/brand.test.ts",
         "tests/components/studio/**",
         "tests/lib/image.test.ts",
         "tests/lib/utils.test.ts",
@@ -974,7 +975,7 @@
       "id": "help",
       "summary": "Help content, search, context links, generated settings reference.",
       "paths": ["src/help/**", "help.html"],
-      "tests": ["tests/help/**"],
+      "tests": ["tests/brand.test.ts", "tests/help/**"],
       "checks": ["typecheck", "unit", "build", "ui-usage"],
       "note": "tests/help/generated.test.ts reads src-tauri/src/settings.rs and the server's env.rs, so desktop-shell and server-core run it too."
     },
@@ -991,7 +992,7 @@
       "summary": "The Tauri shell: windows, tray, sidecar, probe, settings, updater, WebView2 handling, kiosk view, logs, debug metrics.",
       "paths": ["src-tauri/**", "src/lib/desktop*.ts"],
       "exclude": ["src-tauri/crates/**", "src-tauri/src/agents.rs", "src-tauri/src/touch/**"],
-      "tests": ["tests/lib/desktop.test.ts", "tests/help/generated.test.ts", "tests/settings/**"],
+      "tests": ["tests/brand.test.ts", "tests/lib/desktop.test.ts", "tests/help/generated.test.ts", "tests/settings/**"],
       "checks": ["typecheck", "unit", "cargo-app"],
       "note": "Rust tests live in their modules. The app crate needs Windows (WebView2 crates); elsewhere verify reports cargo-app as not run (exit 3)."
     },

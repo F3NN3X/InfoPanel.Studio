@@ -859,13 +859,13 @@ async fn install_locked(app: &App, id: &str, want: Option<&str>, replaces: Optio
     let Some(version) = version else {
         return Err(match want {
             Some(w) => fail(404, "not_found", format!("{id} {w} isn't offered")),
-            None => fail(409, "app_too_old", format!("{id} needs a newer InfoPanel Studio than {}", app.cfg.version)),
+            None => fail(409, "app_too_old", format!("{id} needs a newer Sidegrid than {}", app.cfg.version)),
         });
     };
     let want = version.version.as_str();
     if let Some(min) = &version.min_app_version {
         if !app_runs(&app.cfg.version, min) {
-            return Err(fail(409, "app_too_old", format!("{id} {want} needs InfoPanel Studio {min} or later")));
+            return Err(fail(409, "app_too_old", format!("{id} {want} needs Sidegrid {min} or later")));
         }
     }
     let token = m.token();
@@ -1023,13 +1023,7 @@ pub async fn check_updates(app: &App, apply: bool) -> Value {
                     continue;
                 };
                 let Some(o) = offered(listing, &app.cfg.version) else {
-                    results.push(skipped(
-                        id,
-                        title,
-                        Some(h),
-                        "needs_newer_app",
-                        "No version of it runs on this version of InfoPanel Studio",
-                    ));
+                    results.push(skipped(id, title, Some(h), "needs_newer_app", "No version of it runs on this version of Sidegrid"));
                     continue;
                 };
                 let mut result = json!({ "id": id, "title": title, "from": h, "to": o.version });

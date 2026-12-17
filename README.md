@@ -1,12 +1,15 @@
-# InfoPanel Studio
+# Sidegrid by Themely
 
 [![Latest release](https://img.shields.io/github/v/release/F3NN3X/InfoPanel.Studio?include_prereleases&label=release)](https://github.com/F3NN3X/InfoPanel.Studio/releases)
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078d4)
 
-Design live sensor dashboards for [InfoPanel](https://github.com/habibrehmansg/infopanel) and show them on a second screen, a small panel or any browser on your network.
-You lay out widgets in a studio, and a local server serves the result as a full screen page that updates as your sensors change.
+Build a control panel for your second screen: a live dashboard for a small panel, a second monitor or any browser on your network.
+You lay out widgets in Sidegrid Studio, the editor, and a local server serves the result as a full screen page that updates as your sensors change.
 
-![The studio with a screen made from the Deck template](docs/images/studio.png)
+Sidegrid was called InfoPanel Studio until 1.4.0-beta.8. [InfoPanel](https://github.com/habibrehmansg/infopanel) is a separate app that Sidegrid can read sensors from and show its screens in.
+Everything runs on your PC and needs no account. [Themely](https://themely.dev), the marketplace for widgets and themes, is optional.
+
+![Sidegrid Studio with a wide sensor screen open in Edit](docs/images/studio.png)
 
 ## What you get
 
@@ -28,7 +31,7 @@ Help is built into the app, under Help on the rail.
 
 1. Download `InfoPanel Studio_<version>_x64-setup.exe` from the [latest release](https://github.com/F3NN3X/InfoPanel.Studio/releases) and run it.
 2. It installs for your user only, so it needs no admin rights. The installer is unsigned, so Windows SmartScreen warns on the first run.
-3. Start InfoPanel Studio. The first time it opens with no saved dashboard, a short setup walks you through connecting the Data API and making a first screen.
+3. Start it from the Start menu. The installer, the Start menu entry and the install folder still use the earlier name, **InfoPanel Studio**. The first time it opens with no saved dashboard, a short setup walks you through connecting the Data API and making a first screen.
 
 After that the app checks for updates by itself. Settings > Updates lets you pick the channel (stable or beta), turn the check off or download in the background. Settings > Changelog lists the last 10 releases.
 
@@ -56,7 +59,7 @@ http://127.0.0.1:3922/?kiosk=1&profile=<profile id>
 
 ## Limitations
 
-InfoPanel Studio is in beta. Expect rough edges, and expect screens you make today to change as templates and widgets do.
+Sidegrid is in beta. Expect rough edges, and expect screens you make today to change as templates and widgets do.
 
 - It runs on Windows only.
 - The sensors come from the data source, InfoPanel (a version with the Data API) or Rust Panel. When it is not installed, not running or its Data API is off, widgets show dashes or zeros. Importing **Installed in InfoPanel** profiles reads InfoPanel's data folder, so it isn't offered when the data source is Rust Panel: import a `.infopanel` file instead. If a sensor is renamed after a driver or hardware change, pick it again in the widget's Data tab.
@@ -70,6 +73,7 @@ Known problems and fixes are in the Help article Common problems. Report bugs an
 
 ## Links
 
+- [Website](https://sidegrid.themely.dev) and the [Themely marketplace](https://themely.dev)
 - [Releases](https://github.com/F3NN3X/InfoPanel.Studio/releases) and the [changelog](CHANGELOG.md)
 - [Issues](https://github.com/F3NN3X/InfoPanel.Studio/issues)
 - Help is inside the app. [docs/](docs/README.md) has the customization guide (including the Widgets page and builder), a walkthrough of building a theme pack, the widget catalog, how to write a code widget and the security model.
