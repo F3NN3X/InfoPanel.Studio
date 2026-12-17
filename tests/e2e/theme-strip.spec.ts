@@ -87,6 +87,7 @@ test("Esc cancels a strip preview, and Browse all opens Browse themes", async ({
 });
 
 test("a starred theme is first in the strip and under Browse > Favourites, and stays after a reload", async ({ page, scratch }) => {
+  test.setTimeout(60_000); // draws the whole theme gallery, and again after the reload: 15 to 23 s on CI's runners, which have no graphics card
   const { errors } = watchErrors(page);
   await openTheme(page, scratch.base);
   const star = strip(page).getByRole("button", { name: "Favourite Term" });
