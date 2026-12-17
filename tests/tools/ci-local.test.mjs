@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { CORES, coresOf, PARTS, parseOutputs, partScript, partsOf } from "../../tools/ci/local-ci.mjs";
+import { ciOutputs, CORES, coresOf, PARTS, parseOutputs, partScript, partsOf } from "../../tools/ci/local-ci.mjs";
 
 const on = parseOutputs(
   ["lint", "typecheck", "unit", "budgets", "ui_usage", "server", "lab", "actionlint", "flake_unit", "e2e", "windows"].map((name) => `${name}=true`).join("\n") +
@@ -15,6 +15,19 @@ const names = (parts) => parts.map((jobs) => jobs.map((job) => job.name));
 describe("CI's Linux jobs on this PC", () => {
   it("reads the plan's outputs, a value with `=` or brackets in it included", () => {
     expect(parseOutputs("unit=true\r\nlab=false\ne2e_cmds=[\"a --x=1\"]\n")).toEqual({ unit: true, lab: false, e2e_cmds: '["a --x=1"]' });
+  });
+
+  it("plans as CI does, with the browser checks, whatever this PC's own runs leave out", () => {
+    const before = process.env.VERIFY_BROWSER;
+    process.env.VERIFY_BROWSER = "0";
+    try {
+      const out = ciOutputs(["--feature", "studio"]);
+      expect(out).toMatchObject({ unit: true, e2e: true });
+      expect(JSON.parse(out.e2e_cmds)).toContain("npm run test:e2e");
+    } finally {
+      if (before === undefined) delete process.env.VERIFY_BROWSER;
+      else process.env.VERIFY_BROWSER = before;
+    }
   });
 
   it("runs the browser checks in every part, split as CI splits them", () => {

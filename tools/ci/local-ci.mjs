@@ -34,6 +34,17 @@ export function parseOutputs(text) {
 }
 
 /**
+ * CI's plan for the change, as the outputs its jobs read. `CI` has to be set: without it verify plans a local run, which leaves the browser
+ * checks out, and a run without them passed as CI's. `scope` is verify's own argument for what changed.
+ */
+export function ciOutputs(scope = ["--base", "origin/main"]) {
+  const env = { ...process.env, CI: "true", GITHUB_OUTPUT: "" };
+  delete env.VERIFY_BROWSER;
+  const plan = run(process.execPath, ["tools/verify.mjs", "--plan", "--json", ...scope], { env });
+  return parseOutputs(run(process.execPath, ["tools/ci/plan-outputs.mjs"], { input: plan, env }));
+}
+
+/**
  * The commands of each part, as `{ name, run, cwd? }`: ci.yml's jobs under the same switches (tests/tools/ci-local.test.mjs holds the
  * commands to the workflow's). The browser tests are split over the parts as CI splits them; the other jobs are spread by what they take.
  */
@@ -144,8 +155,9 @@ async function main() {
   const from = Date.now();
   const sha = run("git", ["rev-parse", "HEAD"]);
   const base = run("git", ["rev-parse", "origin/main"]);
-  const plan = run(process.execPath, ["tools/verify.mjs", "--plan", "--json", "--base", "origin/main"]);
-  const parts = partsOf(parseOutputs(run(process.execPath, ["tools/ci/plan-outputs.mjs"], { input: plan, env: { ...process.env, GITHUB_OUTPUT: "" } })));
+  const outputs = ciOutputs();
+  const parts = partsOf(outputs);
+  console.log(`local-ci: ${parts.flat().length} jobs, ${outputs.e2e ? "browser tests included" : "no browser tests (the change can't reach them)"}`);
   const tag = image();
 
   const dir = path.join(ROOT, ".cache/local-ci");
