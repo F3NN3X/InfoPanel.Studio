@@ -12,7 +12,7 @@ export async function openStudio(page: Page, scratch: Scratch, local = fs.readFi
   await page.addInitScript((value) => {
     if (sessionStorage.getItem("seeded")) return;
     sessionStorage.setItem("seeded", "1");
-    localStorage.setItem("infopanel-dashboard:config:v1", value);
+    localStorage.setItem("sidegrid:config:v1", value);
   }, local);
   await page.goto(`${scratch.base}/?studio=1&profile=${manifest.profiles.light}`);
   await page.getByRole("navigation", { name: "Studio views" }).getByRole("button", { name: /^Edit / }).click();
@@ -73,7 +73,7 @@ export const savedGeneral = async (scratch: Scratch) => (JSON.parse(await savedT
 /** This page's own draft (the only one in a fresh profile), as stored. */
 export const ownDraft = (page: Page) =>
   page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("infopanel-dashboard:draft:"));
+    const key = Object.keys(localStorage).find((k) => k.startsWith("sidegrid:draft:"));
     return key ? (JSON.parse(localStorage.getItem(key) ?? "null") as { config: { general?: { clock?: string } } } | null) : null;
   });
 

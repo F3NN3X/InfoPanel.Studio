@@ -1,3 +1,4 @@
+import { moveOldKeys } from "@/lib/stored-names";
 import { FINDING_KINDS, type Finding, type FindingKind } from "@/qa/engine";
 
 /**
@@ -7,7 +8,9 @@ import { FINDING_KINDS, type Finding, type FindingKind } from "@/qa/engine";
  */
 
 /** The storage key; its `v1` goes up when the shape changes (an older one is read as none). */
-export const RUNS_KEY = "ips.qa.runs.v1";
+export const RUNS_KEY = "sidegrid.qa.runs.v1";
+
+moveOldKeys(); // what an older version stored under its old name
 /** A run is kept this long (the baseline stays until another is set). */
 export const RUNS_MAX_AGE_MS = 30 * 24 * 3_600_000;
 /** What the history may take of the browser's storage (about 5 MB in all, shared with the page's other keys): the oldest runs go first. */
@@ -292,7 +295,7 @@ export const chipTotals = (run: Run): Record<RunChip, number> =>
   Object.fromEntries(RUN_CHIPS.map((c) => [c, Object.values(run.widgets).filter((w) => c === "all" || sum(w.c, CHIP_KINDS[c]) > 0).length])) as Record<RunChip, number>;
 
 /** A run as a download: its summary and what it was read against. */
-export const exportRun = (run: Run, baseline: string): string => JSON.stringify({ format: "infopanel-qa-run", version: 1, baseline: baseline === run.id, run }, null, 2);
+export const exportRun = (run: Run, baseline: string): string => JSON.stringify({ format: "sidegrid-qa-run", version: 1, baseline: baseline === run.id, run }, null, 2);
 
 /** The storage a history lives in: the part of `Storage` it uses. */
 export type RunsStorage = Pick<Storage, "getItem" | "setItem">;

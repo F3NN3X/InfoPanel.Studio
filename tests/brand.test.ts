@@ -8,18 +8,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { StudioLogo } from "@/components/studio/studio-logo";
 import { ANY_SOURCE } from "@/lib/data-source";
-import { PROFILE_FILE_TYPE } from "@/lib/import-sniff";
+import { isProfileFileType, PROFILE_FILE_TYPE } from "@/lib/import-sniff";
 
 const read = (file: string) => readFileSync(file, "utf8");
 const tracked = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
 
 /** Where the earlier name is still in code, how often, and why it waits. Only ever gets shorter. */
 const LEFT: Record<string, [count: number, why: string]> = {
-  "src-tauri/crates/sidegrid-server/src/streamdeck/client.rs": [1, "the name the Stream Deck app paired with"],
-  "src-tauri/crates/sidegrid-server/src/streamdeck/proto.rs": [2, "the captured bytes of that hello"],
-  "src-tauri/crates/sidegrid-server/src/streamdeck/session.rs": [1, "says which name the Stream Deck app lists"],
   "src-tauri/src/agents.rs": [2, "an install path with a space in it"],
-  "src/help/articles/connections.md": [1, "says which name the Stream Deck app lists"],
+  "src/help/articles/connections.md": [1, "says the Stream Deck app asks again, once, after the name"],
   "src/help/articles/problems.md": [1, "says which name Windows Firewall lists"],
   "src/help/articles/welcome.md": [1, "says what the app was called"],
 };
@@ -93,6 +90,14 @@ describe("the names not changed here", () => {
     expect(conf.plugins.updater.endpoints).toEqual(["https://github.com/F3NN3X/InfoPanel.Studio/releases/latest/download/latest.json"]);
     expect(read("src-tauri/src/paths.rs")).toContain('IDENTIFIER: &str = "dev.f3nn3x.infopanel-studio"');
     expect(JSON.parse(read("package.json")).name).toBe("sidegrid");
-    expect(PROFILE_FILE_TYPE).toBe("infopanel-studio-profile");
+  });
+});
+
+describe("What it saves and exports", () => {
+  it("carries the new name, and reads what an older version wrote", () => {
+    expect(PROFILE_FILE_TYPE).toBe("sidegrid-profile");
+    expect(isProfileFileType("infopanel-studio-profile")).toBe(true);
+    expect(read("src/components/studio/config-file.ts")).toContain('EXPORT_NAME = "sidegrid-config.json"');
+    expect(read("src-tauri/crates/sidegrid-server/src/lib.rs")).toContain('APP_ID: &str = "sidegrid"');
   });
 });

@@ -10,7 +10,12 @@ import { listEntries, readEntry } from "@/lib/infopanel/zip";
 import { classify, NOT_MEDIA, svgVars } from "@/lib/my-library/intake";
 
 /** The `type` of a profile file, which tells it from a config file or any other JSON. */
-export const PROFILE_FILE_TYPE = "infopanel-studio-profile";
+export const PROFILE_FILE_TYPE = "sidegrid-profile";
+/** A profile file's `type` before Sidegrid: still read, never written. */
+const OLD_PROFILE_FILE_TYPE = "infopanel-studio-profile";
+
+/** The `type` says a profile file, this version's or an older one's. */
+export const isProfileFileType = (type: unknown): boolean => type === PROFILE_FILE_TYPE || type === OLD_PROFILE_FILE_TYPE;
 
 export type ImportKind =
   | "config"
@@ -85,7 +90,7 @@ function sniffJson(bytes: Uint8Array): Sniffed {
     return unknown();
   }
   if (!isRecord(json)) return unknown();
-  if (json.type === PROFILE_FILE_TYPE) return detected("profile");
+  if (isProfileFileType(json.type)) return detected("profile");
   if (json.format === SPEC_FORMAT) return detected("gauge");
   if (looksLikeConfig(json)) return detected("config");
   // The bare profile "Copy profile JSON" used to give: pages or zones, a name and a size.

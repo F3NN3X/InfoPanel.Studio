@@ -10,7 +10,7 @@ test("Design: select, edit, save and undo", async ({ page, scratch }) => {
   // A returning browser: its local copy (src/lib/layout.ts) already names the fake Data API. A fresh one renders
   // the defaults, and reaches for the default Data API, until the server's config arrives.
   const local = fs.readFileSync(path.join(scratch.dataDir, "config.json"), "utf8");
-  await page.addInitScript((value) => localStorage.setItem("infopanel-dashboard:config:v1", value), local);
+  await page.addInitScript((value) => localStorage.setItem("sidegrid:config:v1", value), local);
   await page.goto(`${scratch.base}/?studio=1`);
   await page.getByRole("navigation", { name: "Studio views" }).getByRole("button", { name: /^Edit / }).click();
   // Six zones; the seventh, a free area, is a group of InfoPanel items since v15 (Edit v3), drawn as one items layer.

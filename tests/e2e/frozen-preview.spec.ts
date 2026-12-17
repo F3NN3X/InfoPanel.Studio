@@ -35,7 +35,7 @@ async function openStudio(page: Page, scratch: Scratch, previewData: string | nu
     ([config, mode]) => {
       if (sessionStorage.getItem("seeded")) return;
       sessionStorage.setItem("seeded", "1");
-      localStorage.setItem("infopanel-dashboard:config:v1", config);
+      localStorage.setItem("sidegrid:config:v1", config);
       if (mode) localStorage.setItem("studio.previewData", mode);
     },
     [local, previewData] as const

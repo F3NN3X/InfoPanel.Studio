@@ -77,7 +77,7 @@ it("doesn't promise the edits are kept when they could not be stored, and is qui
 
 it("asks before it discards a draft, also in the desktop app, whose confirm answers later", async () => {
   vi.stubGlobal("confirm", vi.fn(async () => false));
-  const draft = { key: "infopanel-dashboard:draft:t", time: 1, base: null, config: config() } as unknown as Draft;
+  const draft = { key: "sidegrid:draft:t", time: 1, base: null, config: config() } as unknown as Draft;
   localStorage.setItem(draft.key, JSON.stringify(draft));
   const onDismiss = vi.fn();
   show({ draft, onDismiss });

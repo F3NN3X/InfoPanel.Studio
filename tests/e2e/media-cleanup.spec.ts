@@ -170,7 +170,7 @@ test("clean up keeps an image another editor, a draft or a migration backup star
   fs.writeFileSync(path.join(scratch.dataDir, "config.backup-before-v20.json"), JSON.stringify({ version: 19, profiles: [{ background: { src: backedUp.url } }] }));
   const other = await context.newPage();
   await other.goto(`${scratch.base}/help.html`);
-  await other.evaluate((src) => localStorage.setItem("infopanel-dashboard:draft:v1:other", JSON.stringify({ base: "x", config: { profiles: [{ background: { src } }] }, time: Date.now() })), drafted.url);
+  await other.evaluate((src) => localStorage.setItem("sidegrid:draft:v1:other", JSON.stringify({ base: "x", config: { profiles: [{ background: { src } }] }, time: Date.now() })), drafted.url);
   await other.close();
 
   await confirm.click();
@@ -255,7 +255,7 @@ test("an edit that picked an image another window's clean up then deleted is kep
   await expect(notice).toContainText("Your edits are kept in this browser");
   await expect(page.getByRole("status").filter({ hasText: "Not saved · file missing" })).toHaveCount(1);
   expect(await savedText(scratch)).not.toContain(picked.id);
-  const drafted = () => page.evaluate((id) => Object.keys(localStorage).some((k) => k.startsWith("infopanel-dashboard:draft:") && localStorage.getItem(k)?.includes(id)), picked.id);
+  const drafted = () => page.evaluate((id) => Object.keys(localStorage).some((k) => k.startsWith("sidegrid:draft:") && localStorage.getItem(k)?.includes(id)), picked.id);
   expect(await drafted()).toBe(true);
 
   // The same file uploaded again: the same edit saves.
@@ -309,7 +309,7 @@ test("an older save of the same edit, refused late, doesn't let the page call a 
     const keep = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
       const entry = `draft ${named(value)}`;
-      if (key.startsWith("infopanel-dashboard:draft:") && order.at(-1) !== entry) order.push(entry);
+      if (key.startsWith("sidegrid:draft:") && order.at(-1) !== entry) order.push(entry);
       keep.call(this, key, value);
     };
   }, [picked.id, other.id]);
@@ -334,7 +334,7 @@ test("an older save of the same edit, refused late, doesn't let the page call a 
     return route.continue();
   });
   const pick = async (url: string) => (await logoFile(page, url)).click();
-  const drafted = (id: string) => expect.poll(() => page.evaluate((i) => Object.keys(localStorage).some((k) => k.startsWith("infopanel-dashboard:draft:") && localStorage.getItem(k)?.includes(i)), id)).toBe(true);
+  const drafted = (id: string) => expect.poll(() => page.evaluate((i) => Object.keys(localStorage).some((k) => k.startsWith("sidegrid:draft:") && localStorage.getItem(k)?.includes(i)), id)).toBe(true);
   try {
     await pick(picked.url);
     const notice = page.getByRole("alert").filter({ hasText: "deleted from the server" });
@@ -390,7 +390,7 @@ test("an older save of the same edit, refused late, doesn't let the page call a 
     await expect.poll(async () => (await savedText(scratch)).includes(other.id)).toBe(true);
     expect((await savedText(scratch)).includes(picked.id)).toBe(false);
     await expect(notice).toHaveCount(0);
-    await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("infopanel-dashboard:draft:")).length)).toBe(0);
+    await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("sidegrid:draft:")).length)).toBe(0);
     expect(replies).toEqual([422, 422, 200, 200, 200]);
   } finally {
     hold = false;

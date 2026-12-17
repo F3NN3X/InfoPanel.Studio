@@ -12,7 +12,7 @@ test.afterEach(stopRestarted);
 /** Whether the edit is in the saved config or in a draft this browser has. */
 async function kept(page: Page, scratch: Scratch, label: string) {
   const inDraft = await page.evaluate(
-    (label) => Object.keys(localStorage).some((k) => k.startsWith("infopanel-dashboard:draft:") && localStorage.getItem(k)?.includes(label)),
+    (label) => Object.keys(localStorage).some((k) => k.startsWith("sidegrid:draft:") && localStorage.getItem(k)?.includes(label)),
     label
   );
   return inDraft || (await savedText(scratch)).includes(label);
@@ -48,7 +48,7 @@ async function dropSaves(page: Page, label: string) {
   return () => (offline = false);
 }
 
-const draftCount = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("infopanel-dashboard:draft:")).length);
+const draftCount = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("sidegrid:draft:")).length);
 const blamed = (page: Page) => page.getByText(/another editor saved|saved config changed/i);
 
 /** Saves "First edit" without this page ever hearing that it was stored. */
@@ -253,7 +253,7 @@ test("an older draft is not restored over a newer edit the browser had no room t
   await page.addInitScript(() => {
     const write = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if ((window as { __full?: boolean }).__full && key.startsWith("infopanel-dashboard:draft:")) throw new DOMException("Full", "QuotaExceededError");
+      if ((window as { __full?: boolean }).__full && key.startsWith("sidegrid:draft:")) throw new DOMException("Full", "QuotaExceededError");
       write.call(this, key, value);
     };
   });
@@ -288,7 +288,7 @@ test("a full browser storage warns, but stops neither the save nor the warning's
   await page.addInitScript(() => {
     const write = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key.startsWith("infopanel-dashboard:draft:")) throw new DOMException("Full", "QuotaExceededError");
+      if (key.startsWith("sidegrid:draft:")) throw new DOMException("Full", "QuotaExceededError");
       write.call(this, key, value);
     };
   });

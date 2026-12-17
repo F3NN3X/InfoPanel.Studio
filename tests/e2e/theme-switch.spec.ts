@@ -28,7 +28,7 @@ test("Template looks › Paper · Ink makes a screen with no snapshot look like 
   );
   expect((await saveConfig(scratch.base, config)).ok).toBe(true);
   // A returning browser (as in studio-basics): its local copy is the seeded one.
-  await page.addInitScript((value) => localStorage.setItem("infopanel-dashboard:config:v1", value), JSON.stringify(config));
+  await page.addInitScript((value) => localStorage.setItem("sidegrid:config:v1", value), JSON.stringify(config));
   await page.goto(`${scratch.base}/?studio=1&profile=${light}`);
 
   await page.getByRole("button", { name: "Theme", exact: true }).click();
@@ -60,7 +60,7 @@ test("Template looks › Apply to other screens gives the ticked screen the them
   const { light, heavy } = manifest.profiles;
   config.profiles = config.profiles.map((p: { id: string }) => (p.id === light || p.id === heavy ? { ...p, background: { type: "color", color: "#000000" } } : p));
   expect((await saveConfig(scratch.base, config)).ok).toBe(true);
-  await page.addInitScript((value) => localStorage.setItem("infopanel-dashboard:config:v1", value), JSON.stringify(config));
+  await page.addInitScript((value) => localStorage.setItem("sidegrid:config:v1", value), JSON.stringify(config));
   await page.goto(`${scratch.base}/?studio=1&profile=${light}`);
 
   await page.getByRole("button", { name: "Theme", exact: true }).click();

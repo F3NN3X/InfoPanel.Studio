@@ -47,7 +47,7 @@ test("Runs: a Check all is kept, shown with its counts, set as the baseline, exp
   await expect(view.locator('[data-qa2-run-row="CpuMonitor"]')).not.toContainText("CpuMonitor");
   await expect(view.locator("[data-qa2-against] svg, [data-qa2-run-filters] label svg")).toHaveCount(0);
   // the stored summary: versioned key, the widgets with a count per kind
-  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("ips.qa.runs.v1")!) as { runs: { config: { data: string }; widgets: Record<string, { c: object; ids: string[] }> }[]; baseline: string });
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("sidegrid.qa.runs.v1")!) as { runs: { config: { data: string }; widgets: Record<string, { c: object; ids: string[] }> }[]; baseline: string });
   expect(stored.runs).toHaveLength(1);
   expect(stored.runs[0].config.data).toBe("fixtures");
   expect(Object.keys(stored.runs[0].widgets).sort()).toEqual(["Clock", "CpuMonitor"]);
@@ -55,7 +55,7 @@ test("Runs: a Check all is kept, shown with its counts, set as the baseline, exp
   // set as baseline: the history row says so
   await view.locator("[data-qa2-run-set-baseline]").click();
   await expect(view.locator("[data-qa2-run-baseline]")).toBeVisible();
-  expect((await page.evaluate(() => JSON.parse(localStorage.getItem("ips.qa.runs.v1")!).baseline)) as string).not.toBe("");
+  expect((await page.evaluate(() => JSON.parse(localStorage.getItem("sidegrid.qa.runs.v1")!).baseline)) as string).not.toBe("");
 
   // Export results downloads the run as JSON
   const [download] = await Promise.all([page.waitForEvent("download"), view.locator("[data-qa2-run-export]").click()]);
@@ -108,13 +108,13 @@ test("Settings: a default Look is worn when the address sets none, the address w
   await expect(view.locator("[data-qa2-unsaved]")).toContainText("1 unsaved change");
   await view.locator("[data-qa2-settings-discard]").click();
   await expect(view.locator("[data-qa2-unsaved]")).toContainText("No unsaved changes");
-  expect(await page.evaluate(() => localStorage.getItem("ips.qa.settings.v1"))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem("sidegrid.qa.settings.v1"))).toBeNull();
 
   // Save: the look is kept in the browser
   await view.locator('[data-qa2-default="look"]').selectOption(look);
   await view.locator("[data-qa2-settings-save]").click();
   await expect(view.locator("[data-qa2-unsaved]")).toContainText("No unsaved changes");
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ips.qa.settings.v1")!).look)).toBe(look);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("sidegrid.qa.settings.v1")!).look)).toBe(look);
 
   // an address with no look wears it; one with a look keeps its own
   await ready(page, `${qa.base}/?qa&data=fixtures&w=Clock`);
@@ -137,5 +137,5 @@ test("Settings: the sections, the shortcuts, the server and a read switched off 
   await expect(strip).toHaveAttribute("aria-checked", "true");
   await strip.click();
   await view.locator("[data-qa2-settings-save]").click();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ips.qa.settings.v1")!).reads.tiny)).toBe(false);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("sidegrid.qa.settings.v1")!).reads.tiny)).toBe(false);
 });

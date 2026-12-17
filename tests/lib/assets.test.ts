@@ -108,7 +108,7 @@ describe("library requests", () => {
 
   it("an asset an unsaved draft in this browser names is not unused, even when the draft is damaged", async () => {
     const other = `${"b".repeat(64)}.png`;
-    const stored: Record<string, string> = { "infopanel-dashboard:draft:v1:1": `{"config": "/api/assets/${ID}` };
+    const stored: Record<string, string> = { "sidegrid:draft:v1:1": `{"config": "/api/assets/${ID}` };
     vi.stubGlobal("localStorage", Object.defineProperty({ ...stored }, "getItem", { value: (key: string) => stored[key] ?? null }));
     respond(200, [{ id: ID }, { id: other }]);
     expect(await unusedAssets()).toEqual([{ id: other }]);
@@ -116,7 +116,7 @@ describe("library requests", () => {
 
   it("cleans up with one request, leaving out what unsaved work here names", async () => {
     const drafted = `${"b".repeat(64)}.png`;
-    const stored: Record<string, string> = { "infopanel-dashboard:draft:v1:1": drafted };
+    const stored: Record<string, string> = { "sidegrid:draft:v1:1": drafted };
     vi.stubGlobal("localStorage", Object.defineProperty({ ...stored }, "getItem", { value: (key: string) => stored[key] ?? null }));
     const fetch = respond(200, { deleted: [ID], used: [], failed: [] });
     expect(await deleteUnused([ID, drafted])).toEqual({ deleted: [ID], used: [drafted], failed: [] });
@@ -129,7 +129,7 @@ describe("library requests", () => {
 
   it("asked for today's uses only, leaves other windows' drafts out but not this window's", async () => {
     const own = `${"c".repeat(64)}.png`;
-    const stored: Record<string, string> = { "infopanel-dashboard:draft:v1:other": ID };
+    const stored: Record<string, string> = { "sidegrid:draft:v1:other": ID };
     vi.stubGlobal("localStorage", Object.defineProperty({ ...stored, setItem: () => {} }, "getItem", { value: (key: string) => stored[key] ?? null }));
     const key = newDraftKey();
     writeDraft(key, null, { src: own } as never);

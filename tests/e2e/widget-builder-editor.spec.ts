@@ -454,7 +454,7 @@ test("Layers: search, Move to and Select from the menu, and hide and lock kept a
 
 test("B17: from the Widgets page the studio's keys leave the screen in Edit alone (Delete in browse, Ctrl+Z in the builder)", async ({ page, scratch }) => {
   const local = fs.readFileSync(path.join(scratch.dataDir, "config.json"), "utf8");
-  await page.addInitScript((value) => localStorage.setItem("infopanel-dashboard:config:v1", value), local);
+  await page.addInitScript((value) => localStorage.setItem("sidegrid:config:v1", value), local);
   await page.goto(`${scratch.base}/?studio=1`);
   const edit = () => page.getByRole("navigation", { name: "Studio views" }).getByRole("button", { name: /^Edit / }).click();
   await edit();

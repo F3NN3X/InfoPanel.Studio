@@ -176,7 +176,7 @@ test("the widget inspector: header menu, size and cell, search icon, Advanced un
 test("the preset dropdown holds the presets, the size checkbox and Save as preset; a changed dot resets its row", async ({ page, scratch }) => {
   const { errors } = watchErrors(page);
   const local = fs.readFileSync(path.join(scratch.dataDir, "config.json"), "utf8");
-  await page.addInitScript((value) => localStorage.setItem("infopanel-dashboard:config:v1", value), local);
+  await page.addInitScript((value) => localStorage.setItem("sidegrid:config:v1", value), local);
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.addInitScript(() => localStorage.setItem("studio.editor.leftPanelOpen", "1"));
   await page.goto(`${scratch.base}/?studio=1`);

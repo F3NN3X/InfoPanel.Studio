@@ -92,7 +92,7 @@ async function shoot(base: string, ask: ShotAsk): Promise<Shot> {
   try {
     const page = await context.newPage();
     // the copy's stage is zoomed to 100 %: a frame is shot at its real px, not the zoom a canvas opens at (Surfaces and Screen open fitted)
-    await page.addInitScript(() => window.localStorage.setItem("ips.qa.zoom.v1", JSON.stringify({ sizes: 1, screen: 1, free: 1, surfaces: 1 })));
+    await page.addInitScript(() => window.localStorage.setItem("sidegrid.qa.zoom.v1", JSON.stringify({ sizes: 1, screen: 1, free: 1, surfaces: 1 })));
     await page.goto(`${base.replace(/\/$/, "")}/${ask.search}`, { timeout: left() });
     await page.waitForFunction(() => (window as unknown as { __qa2?: unknown }).__qa2, null, { timeout: left() });
     await page.evaluate((ms) => (window as unknown as { __qa2: { ready(ms: number): Promise<boolean> } }).__qa2.ready(ms), left());

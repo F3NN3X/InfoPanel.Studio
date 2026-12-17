@@ -36,7 +36,7 @@ test("the visualiser moves after the studio was hidden and remounted", async ({ 
   const { errors } = watchErrors(page);
   // A returning browser (as in studio-basics): its local copy already names the fake Data API.
   const local = fs.readFileSync(path.join(scratch.dataDir, "config.json"), "utf8");
-  await page.addInitScript((value) => localStorage.setItem("infopanel-dashboard:config:v1", value), local);
+  await page.addInitScript((value) => localStorage.setItem("sidegrid:config:v1", value), local);
   await page.goto(`${scratch.base}/?studio=1&profile=${manifest.profiles.viz}`);
   await page.locator('[aria-label^="Edit "]').click();
   await page.locator(`[data-zone-id="${zone}"] canvas`).first().waitFor();

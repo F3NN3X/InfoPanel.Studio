@@ -29,10 +29,14 @@ also reads what the earlier one left:
 - **Windows and updates:** `productName` (the installer, the Start menu entry, the uninstall entry, the install folder, the start at
   login entry and the exe's file description, which the firewall and Task Manager show), `infopanel-studio.exe`, the identifier `dev.f3nn3x.infopanel-studio`, the
   installer's file name, the repository and the two update feeds.
-- **On disk and in files:** the folders below, `infopanel-studio-config.json`, the `infopanel-studio-profile` file type and stored keys.
+- **On disk:** the folders below.
 - **Packages:** the signing domains, the `infopanel` and `infopanel-studio` publishers, the `infopanel-studio/widget-sdk` module and the
   `author` in existing package manifests.
-- **What other programs see:** the Themely client id, the name the Stream Deck app paired with and the health route's app id.
+- **What other programs see:** the Themely client id.
+
+Backups (`sidegrid-config.json`), profile files (`sidegrid-profile`), what the browser stores, the health route's app id and the
+name the Stream Deck app pairs with already say Sidegrid. Backups, profile files and stored values an earlier version wrote still
+open, and the Stream Deck app asks once more to trust the app under its new name.
 
 `tests/brand.test.ts` fails when the earlier name shows up anywhere else in the app's text: `src/`, the HTML pages and the Rust code,
 comments left out. [themely-contract.md](../themely-contract.md) is a mirror of Themely's document and changes there first.

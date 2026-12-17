@@ -8,7 +8,7 @@ import { expect, test, watchErrors } from "./fixtures";
 test("Screens: create from the sample layout, rename, delete, undo", async ({ page, scratch }) => {
   const { errors } = watchErrors(page);
   const local = fs.readFileSync(path.join(scratch.dataDir, "config.json"), "utf8");
-  await page.addInitScript((value) => localStorage.setItem("infopanel-dashboard:config:v1", value), local);
+  await page.addInitScript((value) => localStorage.setItem("sidegrid:config:v1", value), local);
   await page.goto(`${scratch.base}/?studio=1`);
   await page.locator('[aria-label="Screens"]').click();
 

@@ -16,6 +16,13 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 - **The Rust crates are `sidegrid-server`, `sidegrid-agent`, `sidegrid-package` and `sidegrid-battery`.** For contributors: `cargo -p`
   takes the new names, the checker is `sidegrid-package`, and the `IPS_` variables start with `SIDEGRID_`. The helper the agents'
   hooks run is still `ips-agent.exe`.
+- **Backups and screen files say Sidegrid.** Save backup writes `sidegrid-config.json`, and a saved screen file is a
+  `sidegrid-profile`. Backups and screen files an earlier version saved still open, and what Studio kept in your browser (unsaved edits,
+  the Gauges view, Widget QA's runs and zoom) moves to its new name the first time you open it. Going back to an earlier version
+  afterwards starts it without them.
+- **The Stream Deck app lists the app as Sidegrid.** If it trusted the app under its earlier name, it asks once more.
+- **The server answers `/api/health` as `sidegrid`.** A script that checks for `infopanel-dashboard` needs the new id. The desktop app
+  still knows a server an earlier version started, but an earlier desktop app doesn't know a new one.
 
 ### Fixed
 

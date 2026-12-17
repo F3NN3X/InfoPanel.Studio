@@ -3,7 +3,7 @@ import { looksLikeConfig } from "@/lib/import-sniff";
 import { CONFIG_VERSION, readImportedConfig, type DashboardConfig } from "@/lib/layout";
 import { isTauri, saveTextFile } from "@/lib/desktop";
 
-const EXPORT_NAME = "infopanel-studio-config.json";
+const EXPORT_NAME = "sidegrid-config.json";
 
 /** Tells the user why an import or export did not (fully) happen. */
 export type ReportError = (message: string) => void;
@@ -18,7 +18,7 @@ export interface FilePayload {
 export const listOf = (zones: string[]) => (zones.length > 3 ? `${zones.slice(0, 3).join(", ")} and ${zones.length - 3} more` : zones.join(", "));
 
 /**
- * The config as `infopanel-studio-config.json`. The studio's config holds its canvases inline (lib/canvas-store),
+ * The config as `sidegrid-config.json`. The studio's config holds its canvases inline (lib/canvas-store),
  * so the file stands on its own; while a canvas zone has only its ref (the store could not give its canvas),
  * there is no payload and the error says which.
  */
@@ -52,7 +52,7 @@ export function copyPayload(payload: FilePayload): Promise<void> {
   return navigator.clipboard.writeText(payload.text);
 }
 
-/** Save the config as `infopanel-studio-config.json`; false (and `onError` says why) when it cannot be written, or when the Save As is cancelled. */
+/** Save the config as `sidegrid-config.json`; false (and `onError` says why) when it cannot be written, or when the Save As is cancelled. */
 export async function exportConfigFile(config: DashboardConfig, onError: ReportError = () => {}): Promise<boolean> {
   const payload = configPayload(config);
   if ("error" in payload) {

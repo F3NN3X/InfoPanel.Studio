@@ -143,8 +143,8 @@ use crate::widgets::Widgets;
 
 pub use crate::stopping::Stopping;
 
-/// The health route's app id: older than the Sidegrid name, and what the desktop app matches on.
-pub const APP_ID: &str = "infopanel-dashboard";
+/// The health route's app id, what the desktop app matches on (it still knows an older server's `infopanel-dashboard`).
+pub const APP_ID: &str = "sidegrid";
 /// The config version this build's studio writes (`CONFIG_VERSION` in src/lib/layout.ts, kept equal by
 /// tests/lib/layout.test.ts): a saved config below it is updated, after a backup, the next time the studio opens.
 pub const CONFIG_VERSION: u32 = 21;
