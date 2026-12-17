@@ -62,9 +62,12 @@ export async function listCode(): Promise<{ list: CodeListing[]; off: boolean }>
 // one list request for the loads that ask at once; the next load asks again
 let asking: ReturnType<typeof listCode> | undefined;
 const freshList = (): ReturnType<typeof listCode> => {
-  asking ??= listCode().finally(() => {
-    asking = undefined;
-  });
+  if (!asking) {
+    const mine = listCode().finally(() => {
+      if (asking === mine) asking = undefined;
+    });
+    asking = mine;
+  }
   return asking;
 };
 
@@ -144,78 +147,95 @@ function learn(id: string, state?: CodeState): void {
   }
 }
 
-const states = new Map<string, Promise<CodeState>>();
-// the widgets whose watchers were last told that the server couldn't say
-const waiting = new Set<string>();
-
-/** Tells a code widget's watchers its new state. */
-const tell = (id: string, s: CodeState) => {
-  waiting.delete(id);
-  for (const heard of watchers.get(id) ?? []) heard(s);
-};
-
-/** A code widget's state: checked on the first ask, then kept until `recheck` or `forgetCode` finds it changed (one the server couldn't give is asked for again by the next call). */
-export function loadCode(id: string): Promise<CodeState> {
-  let hit = states.get(id);
-  if (!hit) {
-    hit = checkCode(id).then((s) => {
-      learn(id, s);
-      if ("unread" in s) {
-        states.delete(id);
-        waiting.add(id);
-      } else if (waiting.has(id)) tell(id, s);
-      return s;
-    });
-    states.set(id, hit);
-  }
-  return hit;
+/** What the page holds of a code widget. */
+interface Held {
+  /** The last answer; none before the first. Never an `unread` one: that says nothing. */
+  state?: CodeState;
+  /** Its checks are numbered as they start: how many there were, and the one `state` is from. An older one that ends later changes nothing. */
+  started: number;
+  answered: number;
+  /** The first load while it is out: who asks meanwhile gets the same one. */
+  loading?: Promise<CodeState>;
+  /** Whether a load gave someone `unread`, who then has to be told the first answer. */
+  waiting: boolean;
+  watchers: Set<(s: CodeState) => void>;
 }
-
-const watchers = new Map<string, Set<(s: CodeState) => void>>();
-let timer: ReturnType<typeof setInterval> | undefined;
+const held = new Map<string, Held>();
+const heldOf = (id: string): Held => {
+  let h = held.get(id);
+  if (!h) held.set(id, (h = { started: 0, answered: 0, waiting: false, watchers: new Set() }));
+  return h;
+};
 
 /** The same state: the same bundle, or the same reason. */
 const same = (a: CodeState, b: CodeState) => ("def" in a && "def" in b ? a.sha256 === b.sha256 : "why" in a && "why" in b && a.why === b.why);
 
-/** Checks every watched code widget again; a changed one gets its new state, and its watchers hear it. One the server can't say anything of keeps what it has. */
-export async function recheck(ids: Iterable<string> = watchers.keys()): Promise<void> {
-  await Promise.all(
-    [...ids].map(async (id) => {
-      const before = await states.get(id);
-      const now = await checkCode(id);
-      if ("unread" in now || (before && same(before, now))) return;
-      states.set(id, Promise.resolve(now));
+/** Checks a code widget, for a `load` or not, and takes the answer as its state unless a later check has had one. The watchers hear of a change, but not of the first answer a load gets: its caller does. Gives the state there is then, or why there is none. */
+async function check(id: string, load: boolean): Promise<CodeState> {
+  const h = heldOf(id);
+  const turn = ++h.started;
+  const now = await checkCode(id);
+  if (!("unread" in now) && turn > h.answered) {
+    h.answered = turn;
+    const before = h.state;
+    if (!before || !same(before, now)) {
+      h.state = now;
       learn(id, now);
-      tell(id, now);
-    })
-  );
+      if (!load || before || h.waiting) for (const heard of h.watchers) heard(now);
+      h.waiting = false;
+    }
+  }
+  return h.state ?? now;
+}
+
+/** A code widget's state: checked on the first ask, then kept until `recheck` or `forgetCode` finds it changed (one the server couldn't give is asked for again by the next call). */
+export function loadCode(id: string): Promise<CodeState> {
+  const h = heldOf(id);
+  if (h.state) return Promise.resolve(h.state);
+  h.loading ??= check(id, true).then((s) => {
+    h.loading = undefined;
+    if ("unread" in s) {
+      learn(id, s);
+      h.waiting = true;
+    }
+    return s;
+  });
+  return h.loading;
+}
+
+let timer: ReturnType<typeof setInterval> | undefined;
+const watched = () => [...held].flatMap(([id, h]) => (h.watchers.size ? [id] : []));
+
+/** Checks every watched code widget again; a changed one gets its new state, and its watchers hear it. One the server can't say anything of keeps what it has. */
+export async function recheck(ids: readonly string[] = watched()): Promise<void> {
+  await Promise.all(ids.map((id) => check(id, false)));
 }
 
 /** Calls `heard` with a code widget's new state whenever a check finds it changed; returns the unsubscribe. */
 export function watchCode(id: string, heard: (s: CodeState) => void): () => void {
-  let set = watchers.get(id);
-  if (!set) watchers.set(id, (set = new Set()));
-  set.add(heard);
+  const { watchers } = heldOf(id);
+  watchers.add(heard);
   timer ??= setInterval(() => void recheck(), RECHECK_MS);
   return () => {
-    set.delete(heard);
-    if (!set.size) watchers.delete(id);
-    if (!watchers.size && timer) {
+    watchers.delete(heard);
+    if (!watched().length && timer) {
       clearInterval(timer);
       timer = undefined;
     }
   };
 }
 
-/** Checks a code widget again at once (the Widgets page imported, removed or switched it). */
-export const forgetCode = (id: string): Promise<void> => recheck([id]);
+/** Checks code widgets again at once (the Widgets page imported, removed or switched them): by a list asked for now, as one that is still out may be from before. */
+export const forgetCode = (...ids: string[]): Promise<void> => {
+  asking = undefined;
+  return recheck(ids);
+};
 
 /** Tests only: forgets every state, definition and watcher. */
 export function resetCode(): void {
-  states.clear();
-  waiting.clear();
+  // a check that is still out ends in the state it started with, which `loadCode` gives nobody any more
+  held.clear();
   made.clear();
-  watchers.clear();
   if (timer) clearInterval(timer);
   timer = undefined;
   asking = undefined;

@@ -39,6 +39,8 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
   the theme without a reload. **Save as new theme** waits too.
 - **Code widgets stay as you set them when the server can't read their switches.** One that was off could be drawn. If the file itself is
   damaged, they are all off, and the Widgets page says so.
+- **Turning a code widget on or off counts at once in that window.** When you did it while Studio was checking its widgets, one you
+  turned on could stay off for half a minute, and one you turned off ran a few seconds longer.
 - **Exporting a recipe or a code widget stops when one of its files can't be read,** and says so. It made a file without it.
 - **Browse themes asks before it removes an imported theme.**
 - **Widget QA: Check all takes every size and widget.** For contributors. Started while the page was still loading, it could leave out

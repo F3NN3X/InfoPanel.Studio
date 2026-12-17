@@ -7,6 +7,9 @@ import WidgetsPage from "@/components/widgets-page/widgets-page";
 import { exportPackage } from "@/widgets/recipe/package";
 import { forgetRecipe } from "@/widgets/recipe/store";
 import { fixtureFiles } from "../../widgets/recipe/fixture-files";
+import { bodyReads } from "../../setup/body-reads";
+
+const { settled } = bodyReads(act);
 
 vi.mock("@/components/studio/add-preview", () => ({ WidgetStage: () => null }));
 vi.mock("@/components/widgets-page/recipe-preview", async (actual) => ({ ...(await actual<object>()), RecipePreview: () => null }));
@@ -22,6 +25,8 @@ const SWITCHES = () => Response.json({ on: true, env: true, off: ["ext:other.one
 let list: () => Response;
 let switches: () => Response | Promise<Response>;
 let writes: string[];
+/** The code widgets whose manifest was asked for: by a load, or by a check after a switch. */
+let checked: string[];
 /** The bodies of the writes to the switches. */
 let switched: unknown[];
 /** The recipe's files as the server holds them, and the one it can't read now. */
@@ -30,6 +35,7 @@ let unreadFile: string | undefined;
 beforeEach(() => {
   stored = FILES;
   writes = [];
+  checked = [];
   switched = [];
   switches = SWITCHES;
   unreadFile = undefined;
@@ -38,6 +44,8 @@ beforeEach(() => {
     if (init?.method && init.method !== "GET") return writes.push(`${init.method} ${url}`), new Response(init.method === "DELETE" ? null : "{}", { status: init.method === "DELETE" ? 204 : 200 });
     if (url === "/api/widgets") return list();
     if (url === "/api/widgets/code") return switches();
+    const manifest = /^\/api\/widgets\/(ext\..+)\/manifest\.json$/.exec(url);
+    if (manifest) checked.push(manifest[1]);
     if (unreadFile && url.endsWith(unreadFile)) return DOWN();
     const file = stored.find((f) => url.startsWith("/api/widgets/recipe.") && url.endsWith(`/${f.path}`));
     return file ? new Response(file.bytes as BodyInit) : /\/widgets\/(recipe|ext)\./.test(url) ? new Response(null, { status: 404 }) : Response.json([]);
@@ -192,6 +200,21 @@ describe("turning a code widget off", () => {
   });
 });
 
+describe("the switch for all code widgets", () => {
+  it("has every one of them checked at once", async () => {
+    const ids = ["ext:test.one", "ext:test.two", "ext:test.three"];
+    list = () => Response.json(ids.map((id) => ({ ...CODE, id, name: id })));
+    await mount();
+    await waitFor(() => expect(document.querySelectorAll('[data-widget-card^="ext:"]')).toHaveLength(3));
+    await settled();
+    checked = [];
+    await act(async () => void fireEvent.click(screen.getByRole("switch", { name: "Third-party code widgets" })));
+    await settled();
+    expect(switched).toEqual([{ on: false }]);
+    expect(checked.sort()).toEqual(["ext.test.one", "ext.test.three", "ext.test.two"]);
+  });
+});
+
 describe("exporting a widget with a file that can't be read", () => {
   const made = vi.fn(() => "blob:x");
   beforeEach(() => {
@@ -213,6 +236,7 @@ describe("exporting a widget with a file that can't be read", () => {
     list = () => Response.json([W]);
     stored = PICTURED;
     await mount();
+    await settled();
     unreadFile = file;
     await exportIt();
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Not exported: a file of it can't be read right now. Try again in a moment"));
@@ -226,6 +250,7 @@ describe("exporting a widget with a file that can't be read", () => {
     list = () => Response.json([W]);
     stored = PICTURED;
     await mount();
+    await settled();
     stored = PICTURED.filter((f) => f.path !== picture);
     await exportIt();
     await waitFor(() => expect(toast.mock.calls.flat().join()).toMatch(/Not exported: .*images\//));

@@ -251,7 +251,7 @@ export default function WidgetsPage({ bridge, appearance, pageStyle, onShowEdit,
       if (why) return toast(`Not switched: ${why}`);
       toast(on ? `Third-party code widgets are on${switches.damaged ? ", each of them still off by itself" : ""}` : "Third-party code widgets are off on every screen of this server");
       await refresh();
-      await Promise.all(user.filter((w) => w.kind === "code").map((w) => forgetCode(w.id)));
+      await forgetCode(...user.filter((w) => w.kind === "code").map((w) => w.id));
     });
   // The write is the whole list, so it is made from the list as the server has it now: from one that couldn't be read, or an old one, it would turn others on again.
   const turnOff = async (w: UserWidget, off: boolean) => {
