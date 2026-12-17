@@ -1,6 +1,6 @@
 // The app is Sidegrid and its editor Sidegrid Studio; it was InfoPanel Studio until 1.4.0-beta.8. InfoPanel itself is a separate app, one of
-// the data sources. These hold the three apart: what people read has the new name, what other programs and saved files depend on keeps the
-// old one (docs/desktop/README.md, "Names that stay"), and the data source is never renamed.
+// the data sources. These hold the three apart: what people read has the new name, what other programs and saved files depend on still
+// has the old one until its own change (docs/desktop/README.md, "Names still to change"), and the data source is never renamed.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
@@ -13,8 +13,8 @@ import { PROFILE_FILE_TYPE } from "@/lib/import-sniff";
 const read = (file: string) => readFileSync(file, "utf8");
 const tracked = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
 
-/** Where the earlier name stays in code, how often, and why. */
-const STAYS: Record<string, [count: number, why: string]> = {
+/** Where the earlier name is still in code, how often, and why it waits. Only ever gets shorter. */
+const LEFT: Record<string, [count: number, why: string]> = {
   "src-tauri/crates/ips-server/src/lib.rs": [1, "the server's start line, which the tools read the port from"],
   "src-tauri/src/native.rs": [2, "the same start line, and its test"],
   "src-tauri/crates/ips-server/src/streamdeck/client.rs": [1, "the name the Stream Deck app paired with"],
@@ -35,11 +35,11 @@ const uses = (file: string) =>
     .reduce((n, line) => n + line.split("InfoPanel Studio").length - 1, 0);
 
 describe("the name people read", () => {
-  it("is Sidegrid in the app's code, but for the names that stay", () => {
+  it("is Sidegrid in the app's code, but for the names still to change", () => {
     const files = tracked.filter((f) => /^(src|src-tauri\/(src|pages|crates\/[^/]+\/src))\/.*\.(tsx?|rs|html|js|md|json)$/.test(f) || /^[^/]+\.html$/.test(f));
     expect(files.length).toBeGreaterThan(500);
     const found = Object.fromEntries(files.map((f) => [f, uses(f)] as const).filter(([, n]) => n > 0));
-    expect(found).toEqual(Object.fromEntries(Object.entries(STAYS).map(([f, [n]]) => [f, n])));
+    expect(found).toEqual(Object.fromEntries(Object.entries(LEFT).map(([f, [n]]) => [f, n])));
   });
 
   it.each([
@@ -82,14 +82,14 @@ describe("the mark", () => {
   });
 });
 
-describe("what keeps its name", () => {
-  it("is the data source, InfoPanel", () => {
+describe("the names not changed here", () => {
+  it("are the data source, InfoPanel", () => {
     expect(ANY_SOURCE).toBe("InfoPanel or Rust Panel");
     expect(read("src/help/articles/import.md")).toContain("**Installed in InfoPanel**");
     expect(read("src/components/studio/first-run/steps.tsx")).toContain("InfoPanel or Rust Panel reads HWiNFO");
   });
 
-  it("is what an installed copy, its updates and its files are found by", () => {
+  it("are what an installed copy, its updates and its files are found by, until the update that moves them", () => {
     const conf = JSON.parse(read("src-tauri/tauri.conf.json"));
     expect(conf).toMatchObject({ productName: "InfoPanel Studio", identifier: "dev.f3nn3x.infopanel-studio" });
     expect(conf.plugins.updater.endpoints).toEqual(["https://github.com/F3NN3X/InfoPanel.Studio/releases/latest/download/latest.json"]);

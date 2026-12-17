@@ -20,10 +20,11 @@ Checks for the Rust side, run in `src-tauri/`: `cargo fmt --check`, `cargo clipp
 
 The installer is NSIS, per user (no admin) and unsigned, so SmartScreen warns on first run.
 
-## Names that stay
+## Names still to change
 
 The app was called InfoPanel Studio until 1.4.0-beta.8. What people read says Sidegrid (Sidegrid Studio for the editor). These keep the
-earlier name, because an installed copy, a saved file or another program depends on them:
+earlier name for now, because an installed copy, a saved file or another program depends on them. Each changes in a later update that
+also reads what the earlier one left:
 
 - **Windows and updates:** `productName` (the installer, the Start menu entry, the uninstall entry, the install folder, the start at
   login entry and the exe's file description, which the firewall and Task Manager show), `infopanel-studio.exe`, the identifier `dev.f3nn3x.infopanel-studio`, the
