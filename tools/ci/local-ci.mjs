@@ -49,7 +49,7 @@ export function ciOutputs(scope = ["--base", "origin/main"]) {
  * commands to the workflow's). The browser tests are split over the parts as CI splits them; the other jobs are spread by what they take.
  */
 export function partsOf(out) {
-  const crates = "-p ips-server -p ips-agent -p ips-package";
+  const crates = "-p sidegrid-server -p sidegrid-agent -p sidegrid-package";
   const parts = [
     [out.unit && { name: "unit", run: "npm test" }],
     [
@@ -87,7 +87,7 @@ export function partScript({ sha, base, jobs }) {
     '[ -f "$stamp" ] || { step install . "npm ci --no-audit --no-fund" && touch "$stamp"; } || exit 1',
     // what the jobs run against: CI's typecheck-build job and the steps under its browser job
     `${step({ name: "build", run: "npm run build && npm run desktop:settings" })} || exit 1`,
-    `${step({ name: "server-build", run: "cargo build -p ips-server", cwd: "src-tauri" })} || exit 1`,
+    `${step({ name: "server-build", run: "cargo build -p sidegrid-server", cwd: "src-tauri" })} || exit 1`,
     ...jobs.map(step),
     '[ $rc = 0 ] || cp -r .cache/playwright "$out/" 2>/dev/null',
     'echo "done $rc"',
