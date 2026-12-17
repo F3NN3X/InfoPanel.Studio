@@ -14,6 +14,8 @@ export const DRAFTS_MAX_CHARS = 2_000_000;
 /** An open recipe, as the page holds it (`builder.tsx`'s `Draft`). */
 export interface OpenRecipe {
   key: string;
+  /** Which opening of `key` this is: a recipe closed and one opened under the same key are two, and a save's answer is for one of them. */
+  opening?: number;
   history: { past: readonly Recipe[]; present: Recipe; future: readonly Recipe[] };
   images: PackageFile[];
   stored?: Recipe;

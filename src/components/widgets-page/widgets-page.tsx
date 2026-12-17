@@ -51,7 +51,7 @@ import { storedValues } from "./recipe-preview";
 import { WidgetDetail, type WidgetDetailProps } from "./widget-detail";
 import { WidgetsHeader } from "./widgets-header";
 import { WidgetsBrowse, type BuiltInEntry } from "./widgets-browse";
-import { copiedHistory, counts, isUnsaved, kindLine, savedHistory, screensLine, shown, trustOf, usesOf, type UserWidget, type WidgetFilter } from "./widgets-model";
+import { copiedHistory, counts, isUnsaved, kindLine, sameOpening, savedHistory, screensLine, shown, trustOf, usesOf, type UserWidget, type WidgetFilter } from "./widgets-model";
 
 /** The Gauges tab (A7), loaded when the page first shows it: a lazy chunk inside the Widgets page, not part of the studio entry. */
 const GaugesPage = lazy(() => import("@/components/gauges/gauges-page"));
@@ -359,9 +359,11 @@ export default function WidgetsPage({ bridge, appearance, pageStyle, onShowEdit,
 
   /* ───────── the builder ───────── */
 
+  const openings = useRef(0);
   const open = (recipe: Recipe, images: PackageFile[] = [], stored?: Recipe) => {
     const key = recipe.id;
-    setDrafts((list) => (list.some((d) => d.key === key) ? list : [...list, { key, history: historyOf(recipe), images, stored }]));
+    const opening = ++openings.current;
+    setDrafts((list) => (list.some((d) => d.key === key) ? list : [...list, { key, opening, history: historyOf(recipe), images, stored }]));
     setActive(key);
   };
   const taken = () => new Set([...user.map((w) => w.id), ...drafts.map((d) => d.history.present.id)]);
@@ -440,8 +442,8 @@ export default function WidgetsPage({ bridge, appearance, pageStyle, onShowEdit,
         toast(`Not saved: ${why}`);
         return undefined;
       }
-      // onto the draft as it is now: `draft` is from before the save, and would take back an edit made since
-      setDrafts((list) => list.map((d) => (d.key === draft.key ? { ...d, history: savedHistory(d.history, sent, recipe), stored: recipe } : d)));
+      // onto the draft as it is now: `draft` is from before the save, and would take back an edit made since; one closed meanwhile stays closed
+      setDrafts((list) => list.map((d) => (sameOpening(d, draft) ? { ...d, history: savedHistory(d.history, sent, recipe), stored: recipe } : d)));
       toast(`Saved ${recipe.name}`);
       void refresh();
       return recipe;
@@ -463,8 +465,8 @@ export default function WidgetsPage({ bridge, appearance, pageStyle, onShowEdit,
       const why = await storePackage(await packageOf(recipe, packedImages(recipe, draft.images)), "studio");
       if (why) return toast(`Not saved: ${why}`);
       setDrafts((list) => {
-        const now = list.find((d) => d.key === draft.key) ?? draft;
-        return [...list.filter((d) => d.key !== draft.key), { key: recipe.id, history: copiedHistory(now.history, sent, recipe), images: now.images, stored: recipe }];
+        const now = list.find((d) => sameOpening(d, draft)) ?? draft;
+        return [...list.filter((d) => !sameOpening(d, draft)), { key: recipe.id, history: copiedHistory(now.history, sent, recipe), images: now.images, stored: recipe }];
       });
       setActive(recipe.id);
       toast(`Saved a copy: ${recipe.name}`);

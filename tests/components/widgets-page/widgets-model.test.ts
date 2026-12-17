@@ -47,6 +47,8 @@ describe("an open recipe's history once a save of it has landed", () => {
     expect(copiedHistory(h, sent, copy)).toEqual(historyOf(copy));
     const after = copiedHistory(commit(h, { ...sent, category: "Mine" }), sent, copy);
     expect(after).toEqual({ past: [copy], present: { ...copy, category: "Mine" }, future: [] });
+    // a name typed meanwhile is the copy's
+    expect(copiedHistory(commit(h, { ...sent, name: "Mine" }), sent, copy).present).toEqual({ ...copy, name: "Mine" });
   });
 });
 

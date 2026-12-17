@@ -272,3 +272,30 @@ test("an edit made while a save is on its way stays, unsaved, and the next save 
   expect(await layers(page)).toEqual([" Held", "0 Value", "1 Ring"]);
   expect(errors).toEqual([]);
 });
+
+test("a widget closed while it saves leaves a new one opened meanwhile alone, and the next save doesn't replace the first", async ({ page, scratch }) => {
+  await newWidget(page, scratch.base);
+  await rename(page, "First");
+  await blocks(page, "", ["value", "ring"]);
+  let release = () => {};
+  const held = new Promise<void>((go) => (release = go));
+  let saves = 0;
+  await page.route("**/api/widgets", async (route) => {
+    if (route.request().method() === "POST" && ++saves === 1) await held;
+    return route.continue();
+  });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(() => saves).toBe(1);
+  await page.getByRole("button", { name: "Close First" }).click();
+  await page.getByRole("button", { name: "Close without saving" }).click();
+  // a new one takes the id the first began with
+  await page.getByRole("button", { name: "New widget" }).click();
+  await rename(page, "Second");
+  release();
+  await expect(page.getByText("Saved First").first()).toBeVisible();
+  await expect(page.getByText("Not saved yet", { exact: true })).toBeVisible();
+  expect(await layers(page)).toEqual([" Second"]);
+  await saveRecipe(page, "Second");
+  expect((await stored(scratch.base, "recipe.first")).root.children).toHaveLength(2);
+  expect(await stored(scratch.base, "recipe.second")).toMatchObject({ name: "Second", version: "1.0.0" });
+});

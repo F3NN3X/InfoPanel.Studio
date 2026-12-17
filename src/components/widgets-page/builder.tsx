@@ -78,6 +78,8 @@ import { isUnsaved } from "./widgets-model";
 /** An open recipe: its history, its images and what is stored (undefined: never saved). */
 export interface Draft {
   key: string;
+  /** Which opening of `key` this is (`drafts-store.ts`). */
+  opening?: number;
   history: History<Recipe>;
   images: PackageFile[];
   stored?: Recipe;
@@ -209,7 +211,7 @@ export function Builder(p: BuilderProps) {
     const next = withFormat(fitFree(fitLayout(r)));
     if (previewing.current) return setPreview(next);
     setPreview(null);
-    p.onEdit(next, images, amend);
+    props.current.onEdit(next, images, amend);
   };
   const typing = useMemo<Typing>(
     () => ({
@@ -393,6 +395,9 @@ export function Builder(p: BuilderProps) {
   const imageAt = useRef<{ into: number[]; index: number; where: string; background?: boolean } | null>(null);
   const latest = useRef(recipe);
   latest.current = recipe;
+  // for what ends after a wait (a picture read): the open recipe as it is then, not as it was when the wait began
+  const props = useRef(p);
+  props.current = p;
   const chooseImage = (into: number[], index: number, where: string, background?: boolean) => {
     imageAt.current = { into, index, where, background };
     imageInput.current?.click();
@@ -1082,8 +1087,10 @@ export function Builder(p: BuilderProps) {
     const at = imageAt.current;
     imageAt.current = null;
     if (!at) return;
+    const opened = p.active.key;
     void file.arrayBuffer().then((buf) => {
-      const r = addImageAt(latest.current, p.active.images, at.into, at.index, { path: imagePath(file.name, file.type), bytes: new Uint8Array(buf) });
+      if (props.current.active.key !== opened) return;
+      const r = addImageAt(latest.current, props.current.active.images, at.into, at.index, { path: imagePath(file.name, file.type), bytes: new Uint8Array(buf) });
       if ("why" in r) return refuse(r.why);
       const layered = at.background ? setBackground(r.recipe, [r.path], true) : r.recipe;
       if ("why" in layered) return refuse(layered.why);
@@ -1094,11 +1101,14 @@ export function Builder(p: BuilderProps) {
     });
   };
   const onImage = (file: File) => {
+    const opened = p.active.key;
     void file.arrayBuffer().then((buf) => {
+      if (props.current.active.key !== opened) return;
+      const now = latest.current;
       const path2 = imagePath(file.name, file.type);
-      const images = [...p.active.images.filter((f) => f.path !== path2), { path: path2, bytes: new Uint8Array(buf) }];
+      const images = [...props.current.active.images.filter((f) => f.path !== path2), { path: path2, bytes: new Uint8Array(buf) }];
       // the picture it showed stays in the open recipe for an undo; a save packs only the ones shown (`packedImages`, B22)
-      edit(blockAt(recipe, path)?.type === "image" ? updateBlock(recipe, path, { file: path2 }) : recipe, images);
+      edit(blockAt(now, path)?.type === "image" ? updateBlock(now, path, { file: path2 }) : now, images);
     });
   };
   const { w, h } = zonePx(size);

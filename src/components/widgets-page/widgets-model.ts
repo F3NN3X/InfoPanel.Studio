@@ -65,6 +65,9 @@ export interface UserWidget {
 /** Whether an open recipe has what is not on the server: never saved, or changed since it was. */
 export const isUnsaved = (d: { stored?: Recipe; history: { present: Recipe } }): boolean => !d.stored || JSON.stringify(d.stored) !== JSON.stringify(d.history.present);
 
+/** Whether two states of open recipes are of the same one: a new recipe can take the key of one that was closed. */
+export const sameOpening = (a: { key: string; opening?: number }, b: { key: string; opening?: number }): boolean => a.key === b.key && a.opening === b.opening;
+
 /**
  * An open recipe's history once `sent`, the recipe a save began with, is on the server as `saved` (its id, version and sample may be new).
  * What was edited, undone or redone while the save was on its way stays, with the stored version as its start, so it is unsaved and the
@@ -79,8 +82,8 @@ export function savedHistory(h: History<Recipe>, sent: Recipe, saved: Recipe): H
 /** The same for a save as a copy: the copy is open in the place of `sent`, with what was edited meanwhile as one step on it. */
 export function copiedHistory(h: History<Recipe>, sent: Recipe, copy: Recipe): History<Recipe> {
   if (h.present === sent) return historyOf(copy);
-  const { id, name, version, author } = copy;
-  return commit(historyOf(copy), { ...h.present, id, name, version, author });
+  const { id, version, author } = copy;
+  return commit(historyOf(copy), { ...h.present, id, version, author, name: h.present.name === sent.name ? copy.name : h.present.name });
 }
 
 export type WidgetFilter = "all" | "recipes" | "code" | "yours";
