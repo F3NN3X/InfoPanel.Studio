@@ -165,6 +165,20 @@ test.describe("the render measures and the app's pack decoration", () => {
       }
     }, pointer);
 
+  /**
+   * Stops the page's time at the moment it is read; the returned function lets it run on from there. `pauseAt` alone takes a moment that
+   * must not have passed when it arrives, and no margin is sure of that on a slow machine: with the date held first, none can pass.
+   */
+  async function stopTime(page: import("@playwright/test").Page): Promise<() => Promise<void>> {
+    const now = await page.evaluate(() => Date.now());
+    await page.clock.setFixedTime(now);
+    await page.clock.pauseAt(now);
+    return async () => {
+      await page.clock.setSystemTime(now);
+      await page.clock.resume();
+    };
+  }
+
   test("an app-drawn layer and its text are not the card's text or a cover over it", async ({ page }) => {
     // a widget at a time on one page (the clock it stops is the context's): longer than the page-wide reads it replaces
     test.setTimeout(300_000);
@@ -176,11 +190,11 @@ test.describe("the render measures and the app's pack decoration", () => {
     const reads = await eachWidget(
       page,
       async (widget) => {
-        await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+        const resume = await stopTime(page);
         const plain = await page.evaluate(measurePack, measures);
         await decorate(page, "none");
         const decorated = await page.evaluate(measurePack, measures);
-        await page.clock.resume();
+        await resume();
         return { widget, plain, decorated };
       },
       { lanes: 1, surfaces: true }

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, manifest, test } from "./fixtures";
+import { expect, manifest, saveConfig, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 import type { Scratch } from "../../tools/perf/scratch.mjs";
 
@@ -20,8 +20,15 @@ async function upload(scratch: Scratch, mark: string): Promise<{ id: string; url
   return (await res.json()) as { id: string; url: string };
 }
 
-/** Opens the status bar's Logo popover on the heavy screen: a widget's image setting. */
+/**
+ * Opens the status bar's Logo popover: a widget's image setting. The only screen with a status bar is the one built to weigh the page
+ * down (rain, an audio meter, gauges), where one click took up to ten seconds on a slow runner, so the rest of it is taken off first.
+ */
 async function openLogoFiles(page: Page, scratch: Scratch): Promise<void> {
+  const config = (await (await fetch(`${scratch.base}/api/config`)).json()) as { profiles: { id: string; pages: { placements: { id: string }[]; groups?: unknown; freeCanvas?: unknown }[] }[] };
+  for (const screen of config.profiles.filter((p) => p.id === manifest.profiles.heavy))
+    screen.pages = screen.pages.map(({ groups: _groups, freeCanvas: _freeCanvas, ...rest }) => ({ ...rest, placements: rest.placements.filter((z) => z.id === "perf-statusbar") }));
+  expect((await saveConfig(scratch.base, config)).status).toBe(200);
   await page.goto(`${scratch.base}/?studio=1&profile=${manifest.profiles.heavy}`);
   await page.getByRole("navigation", { name: "Studio views" }).getByRole("button", { name: /^Edit / }).click();
   await page.locator('[data-zone-id="perf-statusbar"]').click();
@@ -146,12 +153,7 @@ test("clean up keeps an image another editor, a draft or a migration backup star
   const saved = await upload(scratch, "saved");
   const drafted = await upload(scratch, "drafted");
   const backedUp = await upload(scratch, "backed up");
-  // A widget's image setting (the status bar's logo) has the popover.
-  await page.goto(`${scratch.base}/?studio=1&profile=${manifest.profiles.heavy}`);
-  await page.getByRole("navigation", { name: "Studio views" }).getByRole("button", { name: /^Edit / }).click();
-  await page.locator('[data-zone-id="perf-statusbar"]').click();
-  await page.getByRole("button", { name: "Logo", exact: true }).click();
-  await page.getByTitle("Uploaded files").click();
+  await openLogoFiles(page, scratch);
   await page.getByRole("button", { name: "Clean up unused…" }).click();
   const confirm = page.getByRole("button", { name: /^Delete \d+$/ });
   await expect(confirm).toBeVisible();

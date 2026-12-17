@@ -34,10 +34,13 @@ async function wear(base: string, dataDir: string, fx: "full" | "calm" | "off") 
   expect((await saveConfig(base, config)).ok).toBe(true);
 }
 
-type Timeline = { __fx: { at: number; state: string; reason?: string }[]; __frames: number[] };
+type Timeline = { __fx: { at: number; state: string; reason?: string }[]; __frames: number[]; __drawn: number };
 
-/** A kiosk page whose server says the script runs and serves `source`; record worker events and animation frames on one clock. */
-async function kiosk(page: Page, base: string, source: string, opts: { reduce?: boolean; runs?: boolean; delay?: number } = {}): Promise<Page> {
+/**
+ * A kiosk page whose server says the script runs and serves `source`; record worker events and animation frames on one clock. With
+ * `keep` a frame over budget is counted (`over`) and not told to the page, so its watchdog can't end the script (`withinBudget`).
+ */
+async function kiosk(page: Page, base: string, source: string, opts: { reduce?: boolean; runs?: boolean; delay?: number; keep?: boolean } = {}): Promise<Page> {
   const k = await page.context().newPage();
   if (opts.reduce) await k.emulateMedia({ reducedMotion: "reduce" });
   const runs = opts.runs ?? true;
@@ -48,9 +51,10 @@ async function kiosk(page: Page, base: string, source: string, opts: { reduce?: 
   await k.route(/\/api\/packs\/script-user\/fx\.js(\?|$)/, (r) =>
     runs && new URL(r.request().url()).searchParams.get("sha256") === sha ? r.fulfill({ body: source, headers: { "Content-Type": "text/javascript", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } }) : r.fulfill({ status: 404 })
   );
-  await k.addInitScript((delay) => {
+  await k.addInitScript(({ delay, keep }) => {
     const w = window as unknown as Timeline;
     w.__fx = [{ at: 0, state: "navigation" }];
+    w.__drawn = 0;
     const mark = (state: string, reason?: string) => w.__fx.push({ at: performance.now(), state, reason });
     window.Worker = new Proxy(Worker, {
       construct(target, args) {
@@ -73,10 +77,14 @@ async function kiosk(page: Page, base: string, source: string, opts: { reduce?: 
             send();
           },
         });
-        worker.addEventListener("message", ({ data }) => {
+        // added before the host's own listener, so it hears each answer first
+        worker.addEventListener("message", (event) => {
+          const { data } = event;
           if (data.type === "ready") mark("ready");
           if (data.type === "end") mark("fault", data.reason);
+          if (data.type === "frame") w.__drawn++;
           if (data.over) mark("over");
+          if (data.over && keep) Object.defineProperty(event, "data", { value: { ...data, over: false } });
         });
         const terminate = worker.terminate.bind(worker);
         worker.terminate = () => {
@@ -99,7 +107,7 @@ async function kiosk(page: Page, base: string, source: string, opts: { reduce?: 
         else if (el.hasAttribute("data-pack-script")) mark(el.getAttribute("data-pack-script") ?? "", el.getAttribute("data-fx-reason") ?? undefined);
       }
     }).observe(document, { subtree: true, attributes: true, childList: true, attributeFilter: ["data-pack-script", "data-fx-ready"] });
-  }, opts.delay ?? 0);
+  }, { delay: opts.delay ?? 0, keep: opts.keep ?? false });
   await k.setViewportSize({ width: 1280, height: 720 });
   try {
     await k.goto(`${base}/?kiosk=1&profile=${light}`);
@@ -142,9 +150,24 @@ const longestGap = (k: Page, from: number, to: number) =>
     return Math.max(b - (f.at(-1) ?? a), f.slice(1).reduce((m, t, i) => Math.max(m, t - f[i]), Math.max(0, (f[0] ?? b) - a)));
   }, [from, to] as const);
 
-/** Keep the first attempt and its timeline even when the demo's watchdog ends it. */
+/**
+ * The demo keeps to its budget: it draws about the same each frame, so a demo that costs too much is over in most of them, while a
+ * machine that is busy for a moment is late in a few. The watchdog can't tell the two apart (it ends any script after three late
+ * frames in ten seconds, as it should), so the test keeps it out of the demo's run and reads the frames itself. Its own tests are
+ * the adversarial script's below and gate.test.ts.
+ */
+async function withinBudget(k: Page) {
+  const { drawn, over } = await k.evaluate(() => {
+    const w = window as unknown as Timeline;
+    return { drawn: w.__drawn, over: w.__fx.filter((e) => e.state === "over").length };
+  });
+  expect(drawn).toBeGreaterThan(30);
+  expect(over / drawn, `${over} of ${drawn} frames over budget`).toBeLessThan(0.25);
+}
+
+/** Keep the first attempt and its timeline. */
 async function withDemo(page: Page, base: string, name: string, check: (k: Page) => Promise<void>) {
-  const k = await kiosk(page, base, script("demo"));
+  const k = await kiosk(page, base, script("demo"), { keep: true });
   try {
     await expect(canvas(k)).toHaveAttribute("data-fx-ready", "", { timeout: 10_000 });
     await check(k);
@@ -173,7 +196,7 @@ test.describe("a pack's effect script", () => {
       expect(await state(full)).toBe("running");
       expect(await canvas(full).getAttribute("aria-hidden")).toBe("true");
       expect(await canvas(full).evaluate((c) => getComputedStyle(c).pointerEvents)).toBe("none");
-      // it moves: two shots of the overlay a moment apart differ, and it stays running (the demo is well inside its budget)
+      // it moves: two shots of the overlay a moment apart differ, and it stays running
       await full.waitForTimeout(1000);
       const a = await canvas(full).screenshot({ timeout: 5000 });
       await full.waitForTimeout(400);
@@ -181,6 +204,7 @@ test.describe("a pack's effect script", () => {
       await full.waitForTimeout(1500);
       expect(await state(full)).toBe("running");
       expect(await fps(full, 1000)).toBeGreaterThan(45);
+      await withinBudget(full);
       // a hidden page ends the worker; back in view, a new one starts
       await full.evaluate(() => {
         Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
