@@ -390,6 +390,7 @@ test("the Tweak scene picks its element again when the frame redraws under it, u
   await page.goto(`${qa.base}/?qa&data=fixtures&w=CodingAgents&panel=${MY_DEFAULT}&sel=${FRAME}&design=tweak`);
   const diff = page.locator("[data-qa2-tweak-diff]");
   await expect(diff).toContainText("num: font-size");
+  const first = (await diff.textContent())!;
   // a redraw of the frame: the picked element is another one now, without its tweak
   const redraw = () =>
     page.locator(`[data-qa2-box="${FRAME}"] [data-part="num"]`).first().evaluate((el) => {
@@ -401,6 +402,8 @@ test("the Tweak scene picks its element again when the frame redraws under it, u
   await redraw();
   await expect(page.locator(`[data-qa2-box="${FRAME}"] [data-part="num"][data-qa2-tweak]`)).toHaveCount(1);
   await expect(diff).toContainText("num: font-size");
+  // the changes stay in their order, and the card's is what it was, though only the number was redrawn
+  await expect(diff).toHaveText(first);
   // once the page is used the scene is over
   await page.keyboard.press("Shift");
   await redraw();
