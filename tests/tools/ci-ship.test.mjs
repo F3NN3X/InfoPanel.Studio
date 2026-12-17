@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gateFor, parseArgs, statusDescription } from "../../tools/ship.mjs";
+import { ciState, gateFor, parseArgs, statusDescription, waitForCi } from "../../tools/ship.mjs";
 
 const current = { head: "abc123", tree: "t1" };
 const record = (over = {}) => ({
@@ -54,6 +54,46 @@ describe("ship gate", () => {
     const gate = gateFor(record(over), current);
     expect(gate.ok).toBe(false);
     expect(gate.reason).toContain(word);
+  });
+});
+
+describe("ship waits for the PR's CI", () => {
+  const ci = (over = {}) => ({ event: "pull_request", status: "completed", conclusion: "success", created_at: "2026-12-17T10:00:00Z", html_url: "u1", ...over });
+  const running = ci({ status: "in_progress", conclusion: null });
+
+  it("reads the newest pull-request run only, never a push's or one before a cancelled one", () => {
+    expect(ciState([])).toEqual({ state: "none" });
+    expect(ciState([ci({ event: "push" })])).toEqual({ state: "none" });
+    expect(ciState([ci()]).state).toBe("passed");
+    expect(ciState([ci(), ci({ conclusion: "failure", created_at: "2026-12-17T11:00:00Z", html_url: "u2" })])).toEqual({ state: "failed", url: "u2" });
+    expect(ciState([ci(), ci({ status: "queued", conclusion: null, created_at: "2026-12-17T11:00:00Z" })]).state).toBe("running");
+    expect(ciState([ci(), ci({ conclusion: "cancelled", created_at: "2026-12-17T11:00:00Z" })]).state).toBe("none");
+    expect(ciState([ci({ conclusion: "cancelled" }), ci({ created_at: "2026-12-17T11:00:00Z" })]).state).toBe("passed");
+    expect(ciState([ci({ conclusion: "timed_out" })]).state).toBe("failed");
+  });
+
+  /** `waitForCi` over a list of answers (the last one repeats), on a clock its sleeps move. */
+  const wait = (...answers) => {
+    let at = 0;
+    let asked = 0;
+    const result = () => waitForCi(() => answers[Math.min(asked++, answers.length - 1)], { now: () => at, sleep: (ms) => { at += ms; }, log: () => {} });
+    return { result, minutes: () => at / 60_000, asked: () => asked };
+  };
+
+  it("returns only once the run has passed", () => {
+    const late = wait([], [running], [running], [ci()]);
+    expect(late.result().state).toBe("passed");
+    expect(late.asked()).toBe(4);
+  });
+
+  it("throws on a failed run, on one that never starts and on one that never ends", () => {
+    expect(wait([running], [ci({ conclusion: "failure" })]).result).toThrow("CI failed, so nothing was merged: u1");
+    const none = wait([]);
+    expect(none.result).toThrow("no CI run of this commit was started");
+    expect(none.minutes()).toBe(5);
+    const stuck = wait([running]);
+    expect(stuck.result).toThrow("still running after 60 minutes");
+    expect(stuck.minutes()).toBe(60);
   });
 });
 

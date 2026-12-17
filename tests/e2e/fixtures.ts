@@ -248,7 +248,7 @@ export async function settled(page: Page, selector: string): Promise<void> {
       // a lazy widget that swaps its skeleton for its rings, numbers and bars without moving its card changes these counts (L87)
       const marks = document.querySelectorAll('[data-part="ring"], [data-part="num"], [data-part="bar"], [data-part="meter"]').length;
       const snap = `${rects.join("|")}#${document.fonts.size}#${marks}`;
-      w.__still = [...document.fonts].every((f) => f.status !== "loading") && !document.querySelector("[data-mo-on]") && snap === w.__snap ? (w.__still ?? 0) + 1 : 0;
+      w.__still = [...document.fonts].every((f) => f.status !== "loading") && !document.querySelector("[data-mo-on], [data-mo-boot], [data-mo-boot-line]") && snap === w.__snap ? (w.__still ?? 0) + 1 : 0;
       w.__snap = snap;
       return w.__still >= 8;
     },

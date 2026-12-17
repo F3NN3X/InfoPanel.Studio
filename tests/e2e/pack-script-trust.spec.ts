@@ -40,9 +40,19 @@ async function wear(base: string, id: string) {
   expect((await saveConfig(base, config)).ok).toBe(true);
 }
 
-/** The kiosk page, once the screen wears the pack. */
+/** The kiosk page, once the screen wears the pack. It keeps what its script has been since the page opened (`__fx`): waiting, running, ready (its worker started), how it ended. */
 async function kiosk(page: Page, base: string, id: string): Promise<Page> {
   const k = await page.context().newPage();
+  await k.addInitScript(() => {
+    const seen: string[] = [];
+    (window as unknown as { __fx: string[] }).__fx = seen;
+    new MutationObserver((records) => {
+      for (const r of records) {
+        const el = r.target as Element;
+        seen.push(r.attributeName === "data-fx-ready" ? "ready" : [el.getAttribute("data-pack-script"), el.getAttribute("data-fx-reason")].filter(Boolean).join(": "));
+      }
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-pack-script", "data-fx-ready"] });
+  });
   await k.setViewportSize({ width: 1280, height: 720 });
   await k.goto(`${base}/?kiosk=1&profile=${light}`);
   await expect(k.locator(`[data-wp-tier][data-look="${id}"]`).first()).toBeAttached({ timeout: 15_000 });
@@ -52,6 +62,18 @@ async function kiosk(page: Page, base: string, id: string): Promise<Page> {
 
 const state = (k: Page) => k.locator("[data-pack-script]").getAttribute("data-pack-script");
 const canvas = (k: Page) => k.locator("canvas[data-pack-script-canvas]");
+const history = (k: Page) => k.evaluate(() => (window as unknown as { __fx: string[] }).__fx);
+
+/**
+ * The script ran: its worker started. Not "its canvas is there now": on a busy machine the watchdog may have ended it by the time we
+ * look (three slow frames in ten seconds, `fallback: over budget`), which is right and not what trust decides (pack-script.spec.ts times it).
+ */
+const ran = (k: Page) => expect.poll(() => history(k), { timeout: 15_000 }).toContain("ready");
+/** Nothing ran since the page opened, also not a script that has ended. */
+async function neverRan(k: Page) {
+  await k.waitForTimeout(1500);
+  expect({ seen: await history(k), canvases: await canvas(k).count(), state: await state(k) }).toEqual({ seen: [], canvases: 0, state: "waiting" });
+}
 
 /** Imports the folder in Browse themes, applies it to the light screen and returns the studio page at the question. */
 async function importAndWear(page: Page, base: string, dir: string) {
@@ -82,8 +104,8 @@ test.describe("a pack's script and the server's trust", () => {
       expect(await trust(scratch.base, "mine")).toMatchObject({ state: "unverified", hasScript: true, consent: "none", scriptRuns: false });
       // the kiosk never asks, and nothing runs before the answer
       const before = await kiosk(page, scratch.base, "mine");
-      await before.waitForTimeout(1200);
-      expect([await canvas(before).count(), await state(before), await before.getByTestId("script-consent").count()]).toEqual([0, "waiting", 0]);
+      await neverRan(before);
+      await expect(before.getByTestId("script-consent")).toHaveCount(0);
       await before.close();
 
       await openCanvas(page);
@@ -99,8 +121,7 @@ test.describe("a pack's script and the server's trust", () => {
       expect((await fetch(`${scratch.base}/api/packs/mine/assets/fx.js`)).status).toBe(404);
 
       const after = await kiosk(page, scratch.base, "mine");
-      await expect(canvas(after)).toBeAttached({ timeout: 15_000 });
-      expect(await state(after)).toBe("running");
+      await ran(after);
       await after.close();
 
       // asked once: the studio does not ask again
@@ -124,8 +145,7 @@ test.describe("a pack's script and the server's trust", () => {
       expect((await trust(scratch.base, "mine")).scriptRuns).toBe(false);
       expect((await fetch(`${scratch.base}/api/packs/mine/fx.js`)).status).toBe(404);
       const k = await kiosk(page, scratch.base, "mine");
-      await k.waitForTimeout(1500);
-      expect([await canvas(k).count(), await state(k)]).toEqual([0, "waiting"]);
+      await neverRan(k);
       await k.close();
       await openCanvas(page);
       await page.waitForTimeout(1500);
@@ -152,7 +172,7 @@ test.describe("a pack's script and the server's trust", () => {
       expect(await trust(on.base, "mine")).toMatchObject({ state: "verified", scriptRuns: true });
       await wear(on.base, "mine");
       const running = await kiosk(page, on.base, "mine");
-      await expect(canvas(running)).toBeAttached({ timeout: 15_000 });
+      await ran(running);
       await running.close();
 
       // the switch is off: verified or not, nothing runs and the script is not served
@@ -160,8 +180,7 @@ test.describe("a pack's script and the server's trust", () => {
       expect((await fetch(`${off.base}/api/packs/mine/fx.js`)).status).toBe(404);
       await wear(off.base, "mine");
       const stopped = await kiosk(page, off.base, "mine");
-      await stopped.waitForTimeout(1500);
-      expect(await canvas(stopped).count()).toBe(0);
+      await neverRan(stopped);
       await stopped.close();
 
       // one byte of look.json changes after it was signed: refused, listed with its reason, files 403, no script
@@ -175,7 +194,7 @@ test.describe("a pack's script and the server's trust", () => {
       const refused = await kiosk(page, on.base, "mine").catch(() => undefined);
       if (refused) {
         await refused.waitForTimeout(1500);
-        expect(await canvas(refused).count()).toBe(0);
+        expect([await history(refused), await canvas(refused).count()]).toEqual([[], 0]);
         await refused.close();
       }
     } finally {

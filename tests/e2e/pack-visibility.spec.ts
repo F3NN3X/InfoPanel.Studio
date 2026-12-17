@@ -194,8 +194,9 @@ test("the studio canvas holds a page of sixteen blurred zones to the same limit"
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(`${scratch.base}/?studio=1&profile=${heavy}`);
   await page.getByRole("navigation", { name: "Studio views" }).getByRole("button", { name: /^Edit / }).click();
+  // a card well past the last that may blur: the page holds its zones then
+  await expect(page.locator("[data-studio-page] [data-zone-id]").nth(CARD_ZONES + 2)).toBeAttached({ timeout: 15_000 });
   await expect(page.locator("[data-studio-page] [data-wp-tier][data-mat-blur]").first()).toBeAttached({ timeout: 15_000 });
-  await expect.poll(() => page.locator("[data-studio-page] [data-zone-id]").count()).toBeGreaterThan(CARD_ZONES + 2);
   const { cards } = await readBackdrops(page, "[data-studio-page] [data-zone-id]");
   const blurred = cards.filter((c) => c.blurred);
   expect(blurred.length).toBeGreaterThan(0);
