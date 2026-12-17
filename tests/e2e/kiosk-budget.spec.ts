@@ -7,6 +7,21 @@ const budgets = JSON.parse(fs.readFileSync("tools/perf/budgets.json", "utf8")) a
 /** How long the page is watched after its zones appear: a request that comes later than this is not part of the load. */
 const SETTLE_MS = 2000;
 
+for (const view of ["kiosk", "studio"]) {
+  test(`the ${view} draws in its own font while nothing outside answers`, async ({ page, scratch }) => {
+    const outside: string[] = [];
+    await page.route(
+      (url) => url.origin !== scratch.base,
+      (route) => void outside.push(route.request().url()) // held: neither answered nor refused, as on a dead connection
+    );
+    await page.goto(`${scratch.base}/?${view}=1&profile=${manifest.profiles.light}`);
+    await expect(page.locator("#root > *").first()).toBeVisible();
+    const loaded = () => page.evaluate(async () => (await Promise.all(["500 14px Geist", "500 14px 'Geist Mono'"].map((f) => document.fonts.load(f)))).map((faces) => faces.map((f) => `${f.family.replaceAll('"', "")} ${f.status}`)));
+    expect(await loaded()).toEqual([["Geist loaded"], ["Geist Mono loaded"]]);
+    expect(outside.filter((u) => /fonts\./.test(u))).toEqual([]);
+  });
+}
+
 test("the heavy kiosk loads within its request budget", async ({ page, scratch }) => {
   const requests: string[] = [];
   page.on("request", (req) => {

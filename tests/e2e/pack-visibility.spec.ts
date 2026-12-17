@@ -43,10 +43,8 @@ for (const id of Object.keys(PACK_STYLES)) {
     // the packs whose rings carry a gradient (`ring-fill`) draw it, and the check above read its stops
     if (id === "night-glow" || id === "black-and-gold") expect(report.gradients).toBeGreaterThan(0);
     expect(report.problems).toEqual([]);
-    // D23: a worn pack asks no font host for its type (it is bundled). The app's own Geist stack (Google Fonts, worn with Classic too) is the one family a
-    // font host may be asked for; a request for any other family, or from any other host, fails.
-    const families = (u: string) => new URL(u).searchParams.getAll("family").map((f) => f.split(":")[0].replace(/\+/g, " "));
-    expect(requests.filter((u) => !(new URL(u).hostname === "fonts.gstatic.com" || (new URL(u).hostname === "fonts.googleapis.com" && families(u).every((f) => f === "Geist" || f === "Geist Mono"))))).toEqual([]);
+    // D23: a worn pack asks no font host for its type (it is bundled, and so are the app's own faces).
+    expect(requests).toEqual([]);
     if (process.env.PACK_SHOTS) {
       await settled(page, manifest.kioskZoneSelector);
       await page.screenshot({ path: path.join(process.env.PACK_SHOTS, `${process.env.PACK_SHOTS_PREFIX ?? "p10"}-${id}.png`) });

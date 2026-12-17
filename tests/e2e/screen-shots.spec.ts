@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, manifest, test } from "./fixtures";
+import { expect, manifest, test, watchErrors } from "./fixtures";
 import { openStudio, renameWidget } from "./studio-saves";
 
 // The screens' thumbnails (src/lib/profile-shot.ts): the studio takes one of each screen by itself, the edited one from its canvas and the
@@ -7,6 +7,7 @@ import { openStudio, renameWidget } from "./studio-saves";
 
 test("every screen gets its thumbnail, a WebP picture with something drawn in it", async ({ page, scratch }) => {
   test.setTimeout(90_000); // three pages drawn offscreen one after another, each with a warm-up of 1.5 s
+  const { errors } = watchErrors(page);
   await page.goto(`${scratch.base}/?studio=1&profile=${manifest.profiles.heavy}`);
   await page.getByRole("navigation", { name: "Studio views" }).getByRole("button", { name: /^Edit / }).click();
   const ids = Object.values(manifest.profiles as Record<string, string>).sort();
@@ -29,6 +30,8 @@ test("every screen gets its thumbnail, a WebP picture with something drawn in it
       return out;
     });
   await expect.poll(pictures, { timeout: 75_000 }).toEqual(Object.fromEntries(ids.map((id) => [id, { webp: true, colours: true }])));
+  // the copy finds the app's own fonts without asking for a wrong address or a <base> the page's policy blocks
+  expect(errors).toEqual([]);
 });
 
 const stored = (page: Page, id: string) => page.evaluate((i) => JSON.stringify((JSON.parse(localStorage.getItem("infopanel.studio.profile-shots") ?? "{}") as Record<string, unknown>)[i] ?? null), id);
