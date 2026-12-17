@@ -102,6 +102,22 @@ test("opens with a widget, its Sizes frames at the Panel's real cell px", async 
   await expect(page.getByLabel("Panel")).toHaveValue(MY_DEFAULT);
 });
 
+test("a widget whose code takes longer than the settle is checked once it is drawn, not as an empty frame", async ({ page }) => {
+  let held = 0;
+  await page.route(/\/assets\/GpuMonitor-[^/]+\.js$/, async (route) => {
+    held++;
+    await new Promise((r) => setTimeout(r, 3000)); // the settle is 1.5 s
+    return route.continue();
+  });
+  await open(page, `w=Clock&spans=2x2&panel=${MY_DEFAULT}`);
+  expect(await page.evaluate(() => window.__qa2!.ready())).toBe(true);
+  expect(held).toBe(0);
+  await page.evaluate(() => window.__qa2!.set({ w: "GpuMonitor" }));
+  expect(await page.evaluate(() => window.__qa2!.ready())).toBe(true);
+  expect(held).toBe(1);
+  expect(await box(page, "GpuMonitor@2x2").locator("[data-part]").count()).toBeGreaterThan(0);
+});
+
 test("the owner's notes from notes.json show for CodingAgents", async ({ page }) => {
   await open(page, `w=CodingAgents&spans=${CLASSIC}&panel=${MY_DEFAULT}`);
   const notes = page.locator("[data-qa2-finding]", { hasText: "Room for a sparkline of today's tokens" });

@@ -8,7 +8,8 @@ import { cacheKey, type Cache } from "./cache";
 import { DEFAULT_CHECKS, prepareAll, runChecks, type Check, type RunScope } from "./checks";
 import { unsettledFindings, type Finding } from "./findings";
 import type { Frame } from "./frames";
-import { BATCH_MS, createBatcher, FONTS_MS, fontsReady, MOTION_MS, motionQuiet, SETTLE_MS } from "./settle";
+import { widgetsLoaded } from "@/widgets/lazy-widget";
+import { BATCH_MS, CODE_MS, createBatcher, FONTS_MS, fontsReady, MOTION_MS, motionQuiet, SETTLE_MS, within } from "./settle";
 
 export type RunnerEvent =
   | { type: "frame-done"; frame: Frame; findings: Finding[]; cached: boolean }
@@ -35,7 +36,7 @@ export interface Job {
 
 export interface Runner {
   /**
-   * Checks the frame once its box has settled (`SETTLE_MS`), in a batch with the others settling then; a cached frame at once. A frame
+   * Checks the frame once its widget's code is in and its box has settled (`SETTLE_MS`), in a batch with the others settling then; a cached frame at once. A frame
    * already queued (the same cache key) is not checked twice: the second ask shares the first's result, and the work is dropped only
    * once every asker has cancelled.
    */
@@ -100,7 +101,7 @@ export function createRunner({ checks = DEFAULT_CHECKS, cache, scope }: RunnerOp
     // settled, then the faces still loading (a pack's font, first used by this frame; slow on a loaded machine) have landed and no pack
     // motion runs in it: a frame read in a fallback face's metrics, or mid-glitch, would report what the kiosk draws at rest never does.
     // Each wait is capped; a frame past a cap is read as it is, with a finding that says so, so no frame holds its job up for good
-    const settled = async () => {
+    const settled = async (code: boolean) => {
       let fonts: boolean;
       let still: boolean;
       try {
@@ -113,7 +114,7 @@ export function createRunner({ checks = DEFAULT_CHECKS, cache, scope }: RunnerOp
         return resolve(undefined);
       }
       if (dropped) return;
-      const waits = [...(fonts ? [] : [`a font face still loading after ${FONTS_MS / 1000} s`]), ...(still ? [] : [`a pack's motion still running after ${MOTION_MS / 1000} s`])];
+      const waits = [...(code ? [] : [`a widget's code still loading after ${CODE_MS / 1000} s`]), ...(fonts ? [] : [`a font face still loading after ${FONTS_MS / 1000} s`]), ...(still ? [] : [`a pack's motion still running after ${MOTION_MS / 1000} s`])];
       unqueue = batcher.whenSettled(read, () => {
         inFlight.delete(key);
         const el = read();
@@ -126,7 +127,15 @@ export function createRunner({ checks = DEFAULT_CHECKS, cache, scope }: RunnerOp
         }
       });
     };
-    const settle = setTimeout(() => void settled(), SETTLE_MS - BATCH_MS);
+    // the settle counts from when the widget is there: its code comes as a file of its own, which can take longer than the settle on a
+    // slow machine, and until then its zone draws nothing
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    const begin = (code: boolean) => {
+      if (!dropped) settle = setTimeout(() => void settled(code), SETTLE_MS - BATCH_MS);
+    };
+    const coming = widgetsLoaded();
+    if (coming) void within(coming, CODE_MS).then(begin);
+    else begin(true);
     const work = {
       done,
       holders: 0,

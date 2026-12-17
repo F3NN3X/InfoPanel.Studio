@@ -6,7 +6,8 @@ import type { Finding } from "@/qa/engine/findings";
 import type { Frame } from "@/qa/engine/frames";
 import { DEFAULT_PANEL } from "@/qa/engine/panel";
 import { CHECK_ALL_AT_ONCE, createRunner, type RunnerEvent } from "@/qa/engine/runner";
-import { BATCH_MS, FONTS_MS, MOTION_MS, SETTLE_MS } from "@/qa/engine/settle";
+import { BATCH_MS, CODE_MS, FONTS_MS, MOTION_MS, SETTLE_MS } from "@/qa/engine/settle";
+import { lazyWidget } from "@/widgets/lazy-widget";
 
 const scope: RunScope = { look: "", variant: "", data: "fixtures", build: "test" };
 const frameOf = (key: string, patch: Partial<Frame> = {}): Frame => ({
@@ -66,6 +67,34 @@ describe("qa engine runner", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(seen).toEqual(["A@2x1"]);
     expect((await q.done)?.[0].frameKey).toBe("A@2x1");
+  });
+
+  it("counts the settle from when the widget's code is in, so an empty zone is not read as the widget", async () => {
+    let land!: (m: { default: () => null }) => void;
+    const Slow = lazyWidget(() => new Promise<{ default: () => null }>((r) => (land = r)));
+    void Slow.preload();
+    const { runner, seen } = setup();
+    runner.enqueue(frameOf("A@2x1"), boxOf());
+    await vi.advanceTimersByTimeAsync(SETTLE_MS * 2);
+    expect(seen).toEqual([]);
+    land({ default: () => null });
+    await vi.advanceTimersByTimeAsync(SETTLE_MS - 1);
+    expect(seen).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(seen).toEqual(["A@2x1"]);
+  });
+
+  it("reads a frame whose widget's code never comes after a while, and says so; a code file that fails holds nothing up", async () => {
+    const Failed = lazyWidget(() => Promise.reject(new Error("gone")));
+    await Failed.preload().catch(() => {});
+    let land!: (m: { default: () => null }) => void;
+    void lazyWidget(() => new Promise<{ default: () => null }>((r) => (land = r))).preload();
+    const { runner } = setup();
+    const q = runner.enqueue(frameOf("A@2x1"), boxOf());
+    await vi.advanceTimersByTimeAsync(CODE_MS + SETTLE_MS);
+    expect((await q.done)?.map((x) => x.kind)).toEqual(["overflow", "unsettled"]);
+    land({ default: () => null });
+    await vi.advanceTimersByTimeAsync(0);
   });
 
   it("waits for a font face still loading when the frame has settled, so it is not read in a fallback's metrics", async () => {
