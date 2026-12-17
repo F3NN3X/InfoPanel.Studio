@@ -223,7 +223,7 @@ test("the preview has a corner zoom, a line for widgets that set their own look 
       : p
   );
   expect((await saveConfig(scratch.base, config)).ok).toBe(true);
-  await page.addInitScript((value) => localStorage.setItem("infopanel-dashboard:config:v1", value), JSON.stringify(config));
+  await page.addInitScript((value) => localStorage.setItem("sidegrid:config:v1", value), JSON.stringify(config));
   await openTheme(page, scratch.base);
   const preview = page.getByRole("region", { name: "Preview" });
 

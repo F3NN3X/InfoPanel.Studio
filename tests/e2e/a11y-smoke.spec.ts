@@ -49,7 +49,7 @@ test("the kiosk has no serious or critical violation", async ({ page, scratch, m
 for (const [view, known] of Object.entries(KNOWN)) {
   test(`studio ${view}: no serious or critical violation beyond the known ones`, async ({ page, scratch, makeAxeBuilder }) => {
     const local = fs.readFileSync(path.join(scratch.dataDir, "config.json"), "utf8");
-    await page.addInitScript((value) => localStorage.setItem("infopanel-dashboard:config:v1", value), local);
+    await page.addInitScript((value) => localStorage.setItem("sidegrid:config:v1", value), local);
     await page.goto(`${scratch.base}/?studio=1`);
     const nav = page.getByRole("navigation", { name: "Studio views" });
     const [rail, tab] = view.split(" › ");

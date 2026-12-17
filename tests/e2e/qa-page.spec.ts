@@ -303,7 +303,7 @@ test("the URL round-trips on reload on a Screen: a zone selected, then a finding
 
 test("in debug mode the studio's sidebar has no Widget QA entry: Settings › Diagnostics links the page", async ({ page }) => {
   const local = fs.readFileSync(path.join(qa.dataDir, "config.json"), "utf8");
-  await page.addInitScript((value) => localStorage.setItem("infopanel-dashboard:config:v1", value), local);
+  await page.addInitScript((value) => localStorage.setItem("sidegrid:config:v1", value), local);
   const health = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/health");
   await page.goto(`${qa.base}/?studio=1`);
   expect((await (await health).json()).qa).toBe(true);
@@ -317,7 +317,7 @@ test("in debug mode the studio's sidebar has no Widget QA entry: Settings › Di
 
 test("out of debug mode the studio has no Widget QA entry, and the server refuses the page", async ({ page, scratch }) => {
   const local = fs.readFileSync(path.join(scratch.dataDir, "config.json"), "utf8");
-  await page.addInitScript((value) => localStorage.setItem("infopanel-dashboard:config:v1", value), local);
+  await page.addInitScript((value) => localStorage.setItem("sidegrid:config:v1", value), local);
   await page.goto(`${scratch.base}/?studio=1`);
   await expect(page.getByRole("complementary", { name: "Studio sidebar" }).getByRole("button", { name: "Settings" })).toBeVisible();
   await expect(page.getByRole("complementary", { name: "Studio sidebar" }).getByRole("button", { name: "Widget QA" })).toHaveCount(0);

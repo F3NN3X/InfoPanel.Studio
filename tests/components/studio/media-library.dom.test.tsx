@@ -93,7 +93,7 @@ describe("cleaning up the uploaded files", () => {
   it("keeps a file a draft written since names, without asking the server to delete it", async () => {
     const confirm = await askToCleanUp();
     // another window's: only its storage is shared with this one
-    localStorage.setItem("infopanel-dashboard:draft:v1:other", JSON.stringify({ base: null, config: naming("b"), time: 1 }));
+    localStorage.setItem("sidegrid:draft:v1:other", JSON.stringify({ base: null, config: naming("b"), time: 1 }));
     confirm();
     await screen.findByRole("status");
     expect(deletes).toEqual(["a c if unused"]);
@@ -119,10 +119,10 @@ describe("cleaning up the uploaded files", () => {
 
   it("deletes nothing while this browser's drafts can't be read, and works again once they can", async () => {
     const confirm = await askToCleanUp();
-    localStorage.setItem("infopanel-dashboard:draft:v1:other", JSON.stringify({ base: null, config: naming("b"), time: 1 }));
+    localStorage.setItem("sidegrid:draft:v1:other", JSON.stringify({ base: null, config: naming("b"), time: 1 }));
     const storage = localStorage;
     vi.stubGlobal("localStorage", {
-      "infopanel-dashboard:draft:v1:other": "",
+      "sidegrid:draft:v1:other": "",
       getItem: () => {
         throw new Error("unavailable");
       },

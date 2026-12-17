@@ -17,7 +17,7 @@ async function loadStudio(page: Page, scratch: Scratch): Promise<void> {
   await page.addInitScript((value) => {
     if (sessionStorage.getItem("seeded")) return;
     sessionStorage.setItem("seeded", "1");
-    localStorage.setItem("infopanel-dashboard:config:v1", value);
+    localStorage.setItem("sidegrid:config:v1", value);
   }, local);
   await page.goto(`${scratch.base}/?studio=1&profile=${manifest.profiles.light}`);
 }

@@ -16,7 +16,7 @@ export type StudioMessage =
   | { type: "replaced" }
   | { type: "open"; target: { view: "screens"; profileId?: string; section?: string } };
 
-const CHANNEL = "infopanel-studio";
+const CHANNEL = "sidegrid";
 
 const channel = (): BroadcastChannel | null => (typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL));
 

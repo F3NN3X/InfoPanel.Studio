@@ -34,7 +34,7 @@ async function openLibrary(page: Page, scratch: Scratch): Promise<void> {
   await page.addInitScript((value) => {
     if (sessionStorage.getItem("seeded")) return;
     sessionStorage.setItem("seeded", "1");
-    localStorage.setItem("infopanel-dashboard:config:v1", value);
+    localStorage.setItem("sidegrid:config:v1", value);
   }, local);
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(`${scratch.base}/?studio=1&profile=${manifest.profiles.light}`);
@@ -192,7 +192,7 @@ test("Screens' Backups row lands on Screen backups", async ({ page, scratch }) =
   await page.addInitScript((value) => {
     if (sessionStorage.getItem("seeded")) return;
     sessionStorage.setItem("seeded", "1");
-    localStorage.setItem("infopanel-dashboard:config:v1", value);
+    localStorage.setItem("sidegrid:config:v1", value);
   }, local);
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(`${scratch.base}/?studio=1&profile=${manifest.profiles.light}`);

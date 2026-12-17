@@ -2,10 +2,13 @@ import { storageCopy } from "@/lib/canvas-store";
 import { editsOf, type MissedSettings, type SettingsChange, type UnansweredSave } from "@/lib/dashboard-server";
 import type { DashboardConfig } from "@/lib/layout";
 import { canonical, withSettingsPatch } from "@/lib/settings-patch";
+import { moveOldKeys } from "@/lib/stored-names";
 
 // localStorage is scoped to the server origin. Never share a key between
 // windows, even duplicated tabs (which start with cloned sessionStorage).
-const prefix = "infopanel-dashboard:draft:v1:";
+const prefix = "sidegrid:draft:v1:";
+
+moveOldKeys(); // what an older version stored under its old name
 
 export interface Draft {
   key: string;
@@ -39,7 +42,7 @@ const unsaved = new Map<string, DashboardConfig>();
 const unstored = new Set<string>();
 
 // Beside the draft, not in it: it changes with each save sent, and a draft holds a whole config.
-const sentKey = (key: string) => key.replace(prefix, "infopanel-dashboard:sent:v1:");
+const sentKey = (key: string) => key.replace(prefix, "sidegrid:sent:v1:");
 
 /**
  * Notes the latest save the window of draft `key` sent without an answer yet. Before it goes out: a window that finds the
@@ -165,7 +168,7 @@ export async function lineageOf(draft: Draft, base: string, settingsSince: (rev:
 }
 
 // This browser's saves, whichever window's. Only for what is offered and said: no save is accepted for what stands here.
-const savedKey = "infopanel-dashboard:saved:v1";
+const savedKey = "sidegrid:saved:v1";
 
 interface OwnSaves {
   /** The last one the server took: the base it left and the Settings revision it holds. A whole save ends every older

@@ -1,3 +1,4 @@
+import { moveOldKeys } from "@/lib/stored-names";
 import { CANVASES, parsePanel, parseSpans, type Canvas, type LookKind, type QaUrl } from "@/qa/engine";
 
 /**
@@ -5,7 +6,9 @@ import { CANVASES, parsePanel, parseSpans, type Canvas, type LookKind, type QaUr
  * looks reads the Looks chip shows, and the live strip. There is no Data default: the page always starts on Fixtures.
  */
 
-export const SETTINGS_KEY = "ips.qa.settings.v1";
+export const SETTINGS_KEY = "sidegrid.qa.settings.v1";
+
+moveOldKeys(); // what an older version stored under its old name
 
 export const LOOK_READS: readonly LookKind[] = ["truncated", "tiny", "wasted", "stacked"];
 

@@ -13,7 +13,7 @@ test("every screen gets its thumbnail, a WebP picture with something drawn in it
   const ids = Object.values(manifest.profiles as Record<string, string>).sort();
   const pictures = () =>
     page.evaluate(async () => {
-      const stored = JSON.parse(localStorage.getItem("infopanel.studio.profile-shots") ?? "{}") as Record<string, unknown>;
+      const stored = JSON.parse(localStorage.getItem("sidegrid:profile-shots") ?? "{}") as Record<string, unknown>;
       const out: Record<string, { webp: boolean; colours: boolean }> = {};
       for (const [id, entry] of Object.entries(stored)) {
         const url = JSON.stringify(entry).match(/data:image\/[^"]+/)?.[0] ?? "";
@@ -34,13 +34,13 @@ test("every screen gets its thumbnail, a WebP picture with something drawn in it
   expect(errors).toEqual([]);
 });
 
-const stored = (page: Page, id: string) => page.evaluate((i) => JSON.stringify((JSON.parse(localStorage.getItem("infopanel.studio.profile-shots") ?? "{}") as Record<string, unknown>)[i] ?? null), id);
+const stored = (page: Page, id: string) => page.evaluate((i) => JSON.stringify((JSON.parse(localStorage.getItem("sidegrid:profile-shots") ?? "{}") as Record<string, unknown>)[i] ?? null), id);
 
 test("another page shown while the screen is being copied is not stored as its thumbnail; back on the first page it is taken", async ({ page, scratch }) => {
   test.setTimeout(90_000);
   const { light } = manifest.profiles;
   await openStudio(page, scratch);
-  await expect.poll(() => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("infopanel.studio.profile-shots") ?? "{}")).length), { timeout: 60_000 }).toBe(Object.keys(manifest.profiles).length);
+  await expect.poll(() => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("sidegrid:profile-shots") ?? "{}")).length), { timeout: 60_000 }).toBe(Object.keys(manifest.profiles).length);
   const before = await stored(page, light);
   // An edit asks for a new one, from the canvas. As its copy starts (the library adds its frame) every step of it takes a pause, and in the first the second page is opened.
   await page.evaluate(() => {

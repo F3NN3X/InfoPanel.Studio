@@ -18,7 +18,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// The app pings every 8 seconds or so; a connection silent for this long is taken as dead.
 const IDLE: Duration = Duration::from_secs(30);
 /// What we tell the app we are.
-pub const CLIENT_NAME: &str = "InfoPanel Studio";
+pub const CLIENT_NAME: &str = "Sidegrid";
 pub const PROTOCOL_VERSION: u32 = 2;
 
 /// Why a connection could not be made.

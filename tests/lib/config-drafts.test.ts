@@ -17,7 +17,7 @@ describe("the drafts of the editing windows", () => {
   it("gives each window a key of its own under the draft prefix", () => {
     const [a, b] = [newDraftKey(), newDraftKey()];
     expect(a).not.toBe(b);
-    expect(a.startsWith("infopanel-dashboard:draft:v1:")).toBe(true);
+    expect(a.startsWith("sidegrid:draft:v1:")).toBe(true);
   });
 
   it("lists every window's draft, newest first, with its base and key", () => {
@@ -36,13 +36,13 @@ describe("the drafts of the editing windows", () => {
   it("skips damaged entries and other keys without hiding a good draft", () => {
     const good = newDraftKey();
     writeDraft(good, "b", config("Good"));
-    localStorage.setItem("infopanel-dashboard:draft:v1:broken", "{not json");
-    localStorage.setItem("infopanel-dashboard:draft:v1:no-profiles", JSON.stringify({ base: null, config: {}, time: 1 }));
-    localStorage.setItem("infopanel-dashboard:draft:v1:no-time", JSON.stringify({ base: null, config: config("x") }));
-    localStorage.setItem("infopanel-dashboard:config:v1", JSON.stringify(config("Display cache")));
+    localStorage.setItem("sidegrid:draft:v1:broken", "{not json");
+    localStorage.setItem("sidegrid:draft:v1:no-profiles", JSON.stringify({ base: null, config: {}, time: 1 }));
+    localStorage.setItem("sidegrid:draft:v1:no-time", JSON.stringify({ base: null, config: config("x") }));
+    localStorage.setItem("sidegrid:config:v1", JSON.stringify(config("Display cache")));
     expect(drafts().map((d) => d.key)).toEqual([good]);
     // the damaged entries are left as they are
-    expect(localStorage.getItem("infopanel-dashboard:draft:v1:broken")).toBe("{not json");
+    expect(localStorage.getItem("sidegrid:draft:v1:broken")).toBe("{not json");
   });
 
   it("a window clears its own draft; a recovered snapshot never clears what its owner wrote since", () => {
@@ -203,7 +203,7 @@ describe("the drafts of the editing windows", () => {
       getItem: (k: string) => storage.getItem(k),
       removeItem: (k: string) => storage.removeItem(k),
       setItem: (k: string, v: string) => {
-        if (k.startsWith("infopanel-dashboard:draft:")) throw new DOMException("Full", "QuotaExceededError");
+        if (k.startsWith("sidegrid:draft:")) throw new DOMException("Full", "QuotaExceededError");
         storage.setItem(k, v);
       },
     });

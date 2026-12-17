@@ -1,6 +1,6 @@
 import { unresolvedCanvases } from "@/lib/canvas-store";
 import { CONFIG_VERSION, readImportedConfig, type DashboardConfig, type MonitorProfile, type Placement, type StoredProfile } from "@/lib/layout";
-import { PROFILE_FILE_TYPE } from "@/lib/import-sniff";
+import { isProfileFileType, PROFILE_FILE_TYPE } from "@/lib/import-sniff";
 import { bundleAssets, profileAssetIds, readBundled, type BundledAsset, type LeftOut } from "@/lib/profile-assets";
 import type { FilePayload } from "./config-file";
 import { uniqueProfileName, withFreshIds } from "./profile-actions";
@@ -85,7 +85,7 @@ export async function parseProfileFile(
     return { error: "Not a profile file: it is not valid JSON" };
   }
   if (!isRecord(json)) return { error: "Not a profile file" };
-  const enveloped = json.type === PROFILE_FILE_TYPE;
+  const enveloped = isProfileFileType(json.type);
   if (enveloped && (typeof json.version !== "number" || json.version > PROFILE_FILE_VERSION)) {
     return { error: "This profile file is from a newer version of Sidegrid: update Sidegrid to open it" };
   }

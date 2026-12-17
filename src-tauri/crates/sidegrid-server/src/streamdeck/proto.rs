@@ -389,15 +389,15 @@ mod tests {
                 C::Hello(HelloFromClient {
                     public_key: vec![7; 32],
                     client_information: Some(ClientInformation {
-                        name: "InfoPanel Studio".into(),
-                        user_agent: "InfoPanel Studio".into(),
+                        name: "Sidegrid".into(),
+                        user_agent: "Sidegrid".into(),
                         protocol_version: 2,
                         device_model: "PC".into(),
                         os_name: "Windows".into(),
                         os_version: String::new(),
                     }),
                 }),
-                "0a570a20070707070707070707070707070707070707070707070707070707070707070712330a10496e666f50616e656c2053747564696f1210496e666f50616e656c2053747564696f1802220250432a0757696e646f7773",
+                "0a470a20070707070707070707070707070707070707070707070707070707070707070712230a085369646567726964120853696465677269641802220250432a0757696e646f7773",
             ),
             (C::Authenticate(Authenticate { request_id: 0 }), "1200"),
             (

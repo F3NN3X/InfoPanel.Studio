@@ -24,7 +24,7 @@ describe("desktop export", () => {
     const config = defaultConfig();
     await exportConfigFile(config);
     expect(desktop.saveTextFile).toHaveBeenCalledWith(
-      "infopanel-studio-config.json",
+      "sidegrid-config.json",
       JSON.stringify(config, null, 2)
     );
   });

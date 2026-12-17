@@ -1,4 +1,5 @@
 import type { DashboardConfig, MonitorProfile } from "@/lib/layout";
+import { moveOldKeys } from "@/lib/stored-names";
 
 /** A profile's screenshot: the `rev` it was taken at, the WebP data URL, and when (ms). */
 export interface ShotEntry {
@@ -10,7 +11,9 @@ export interface ShotEntry {
 /** Profile id to its screenshot. */
 export type ShotMap = Record<string, ShotEntry>;
 
-const STORAGE_KEY = "infopanel.studio.profile-shots";
+const STORAGE_KEY = "sidegrid:profile-shots";
+
+moveOldKeys(); // what an older version stored under its old name
 /** The cache's total size in characters of data URL (about 2 MB). */
 export const SHOT_CACHE_MAX = 2_000_000;
 

@@ -103,7 +103,7 @@ test("a Settings change made in another browser reaches the studio's working cop
   expect(patched.status).toBe(200);
   // Save writes the working copy to this browser's local copy too: the patch is in it.
   const localClock = () =>
-    page.evaluate(() => (JSON.parse(localStorage.getItem("infopanel-dashboard:config:v1") ?? "{}") as { general?: { clock?: string } }).general?.clock);
+    page.evaluate(() => (JSON.parse(localStorage.getItem("sidegrid:config:v1") ?? "{}") as { general?: { clock?: string } }).general?.clock);
   await expect
     .poll(
       async () => {
@@ -173,7 +173,7 @@ test("an idle editor retries an offline rename once service returns", async ({ p
 /** The base of this page's draft that holds `text`, or undefined when no draft holds it. */
 const draftBase = (page: Page, text: string) =>
   page.evaluate((text) => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("infopanel-dashboard:draft:") && localStorage.getItem(k)?.includes(text));
+    const key = Object.keys(localStorage).find((k) => k.startsWith("sidegrid:draft:") && localStorage.getItem(k)?.includes(text));
     return key ? ((JSON.parse(localStorage.getItem(key) ?? "{}") as { base?: string | null }).base ?? null) : undefined;
   }, text);
 
@@ -211,7 +211,7 @@ test("an older acknowledgement cannot clear the newer draft or make its save sta
     for (const open of gates.values()) open();
   }
   await expect.poll(() => savedText(scratch)).toContain("Second revision");
-  await page.waitForFunction(() => !Object.keys(localStorage).some((key) => key.startsWith("infopanel-dashboard:draft:")));
+  await page.waitForFunction(() => !Object.keys(localStorage).some((key) => key.startsWith("sidegrid:draft:")));
 });
 
 test("a draft survives reopening and can be restored explicitly", async ({ page, scratch }) => {
@@ -246,7 +246,7 @@ test("a draft survives reopening and can be restored explicitly", async ({ page,
   await expect.poll(() => savedText(scratch)).toContain("Offline rename");
   await expect(reopened.getByLabel("Unsaved changes")).toHaveCount(0);
   await reopened.reload();
-  await reopened.waitForFunction(() => !Object.keys(localStorage).some((key) => key.startsWith("infopanel-dashboard:draft:")));
+  await reopened.waitForFunction(() => !Object.keys(localStorage).some((key) => key.startsWith("sidegrid:draft:")));
   await expect(reopened.getByRole("navigation", { name: "Studio views" })).toBeVisible();
   await expect(reopened.getByRole("button", { name: "Restore draft" })).toHaveCount(0);
 });
@@ -358,7 +358,7 @@ test("an offline editor warns when local draft storage fails", async ({ page, sc
   await page.addInitScript(() => {
     const write = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key.startsWith("infopanel-dashboard:draft:")) throw new DOMException("Full", "QuotaExceededError");
+      if (key.startsWith("sidegrid:draft:")) throw new DOMException("Full", "QuotaExceededError");
       write.call(this, key, value);
     };
   });
@@ -368,7 +368,7 @@ test("an offline editor warns when local draft storage fails", async ({ page, sc
 
 /** This page's local copy's 12/24 h clock setting (Save writes the working copy there). */
 const localClock = (page: Page) =>
-  page.evaluate(() => (JSON.parse(localStorage.getItem("infopanel-dashboard:config:v1") ?? "{}") as { general?: { clock?: string } }).general?.clock);
+  page.evaluate(() => (JSON.parse(localStorage.getItem("sidegrid:config:v1") ?? "{}") as { general?: { clock?: string } }).general?.clock);
 
 test("a studio that created the config still takes a Settings change from another browser", async ({ page, scratch }) => {
   fs.unlinkSync(path.join(scratch.dataDir, "config.json"));
@@ -416,7 +416,7 @@ test("a Settings change that lands while the studio loads is applied after it, n
   const settings = await context.newPage();
   await settings.goto(`${scratch.base}/help.html`);
   await settings.evaluate((rev) => {
-    const channel = new BroadcastChannel("infopanel-studio");
+    const channel = new BroadcastChannel("sidegrid");
     channel.postMessage({ type: "settings", patch: { general: { clock: "12" } }, rev });
     channel.close();
   }, rev);
@@ -472,7 +472,7 @@ test("a draft whose save landed after its window closed is cleared on reopening,
   await page.close();
   const reopened = await context.newPage();
   await reopened.goto(`${scratch.base}/?studio=1`);
-  await reopened.waitForFunction(() => !Object.keys(localStorage).some((key) => key.startsWith("infopanel-dashboard:draft:")));
+  await reopened.waitForFunction(() => !Object.keys(localStorage).some((key) => key.startsWith("sidegrid:draft:")));
   await expect(reopened.getByRole("navigation", { name: "Studio views" })).toBeVisible();
   await expect(reopened.getByText(/unsaved draft/i)).toHaveCount(0);
 });
@@ -482,7 +482,7 @@ async function tellStudio(context: BrowserContext, scratch: Scratch, message: un
   const settings = await context.newPage();
   await settings.goto(`${scratch.base}/help.html`);
   await settings.evaluate((message) => {
-    const channel = new BroadcastChannel("infopanel-studio");
+    const channel = new BroadcastChannel("sidegrid");
     channel.postMessage(message);
     channel.close();
   }, message);
@@ -500,7 +500,7 @@ test("a Settings change heard before the one ahead of it waits for that one, and
   const newer = await patchElsewhere(scratch, { general: { showSeconds: true } });
   await tellStudio(context, scratch, { type: "settings", patch: { general: { showSeconds: true } }, rev: newer });
   await expect
-    .poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem("infopanel-dashboard:config:v1") ?? "{}") as { general?: { showSeconds?: boolean } }).general?.showSeconds), {
+    .poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem("sidegrid:config:v1") ?? "{}") as { general?: { showSeconds?: boolean } }).general?.showSeconds), {
       timeout: 8000,
     })
     .toBe(true);
@@ -575,7 +575,7 @@ test("a read of the saved config that an edit's save overtook is dropped, so the
   await renameWidget(page, "Next edit");
   await expect.poll(() => savedText(scratch), { timeout: 8000 }).toContain("Next edit");
   await page.waitForTimeout(1000);
-  expect(await page.evaluate(() => localStorage.getItem("infopanel-dashboard:config:v1") ?? "")).toContain("Next edit");
+  expect(await page.evaluate(() => localStorage.getItem("sidegrid:config:v1") ?? "")).toContain("Next edit");
   await expect(page.getByText(/another editor saved/i)).toHaveCount(0);
 });
 
@@ -588,7 +588,7 @@ test("Reset everything… heard while the studio loads is read after the load, n
   await tellStudio(context, scratch, { type: "replaced" });
   release();
   await expect
-    .poll(() => page.evaluate(() => localStorage.getItem("infopanel-dashboard:config:v1") ?? ""), { timeout: 8000 })
+    .poll(() => page.evaluate(() => localStorage.getItem("sidegrid:config:v1") ?? ""), { timeout: 8000 })
     .toContain("Other writer");
   await renameWidget(page, "Edit after the reset");
   await expect.poll(() => savedText(scratch), { timeout: 8000 }).toContain("Edit after the reset");
@@ -963,7 +963,7 @@ test("a Settings change that arrives right after a re-read, before it is drawn, 
       const data = w.armed;
       w.armed = undefined;
       queueMicrotask(() => {
-        const heard = channels.filter((c) => c.name === "infopanel-studio" && c.onmessage);
+        const heard = channels.filter((c) => c.name === "sidegrid" && c.onmessage);
         for (const c of heard) c.onmessage!(new MessageEvent("message", { data }));
         w.heard = heard.length;
       });
