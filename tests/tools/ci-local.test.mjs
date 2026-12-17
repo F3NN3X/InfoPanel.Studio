@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { ciOutputs, CORES, coresOf, PARTS, parseOutputs, partScript, partsOf } from "../../tools/ci/local-ci.mjs";
+import { ciOutputs, CORES, coresOf, MIN_PARTS, parseOutputs, partScript, partsFor, partsOf } from "../../tools/ci/local-ci.mjs";
 
 const on = parseOutputs(
   ["lint", "typecheck", "unit", "budgets", "ui_usage", "server", "lab", "actionlint", "flake_unit", "e2e", "windows"].map((name) => `${name}=true`).join("\n") +
@@ -30,11 +30,21 @@ describe("CI's Linux jobs on this PC", () => {
     }
   });
 
-  it("runs the browser checks in every part, split as CI splits them", () => {
-    expect(all).toHaveLength(PARTS);
-    const browser = all.map((jobs) => jobs.find((job) => job.name === "browser").run);
-    expect(browser.map((run) => /SHARD=(\S+)/.exec(run)[1])).toEqual(["1/3", "2/3", "3/3"]);
-    expect(fs.readFileSync(".github/workflows/ci.yml", "utf8")).toContain(`shard: \${{ matrix.shard }}/${PARTS}`);
+  it("runs the browser checks in every part, split by the partition CI's shards use", () => {
+    expect(all).toHaveLength(MIN_PARTS);
+    const shards = (parts) => parts.map((jobs) => /SHARD=(\S+)/.exec(jobs.find((job) => job.name === "browser").run)[1]);
+    expect(shards(all)).toEqual(["1/3", "2/3", "3/3"]);
+    const five = partsOf(on, 5);
+    expect(shards(five)).toEqual(["1/5", "2/5", "3/5", "4/5", "5/5"]);
+    expect(names(five).slice(3)).toEqual([["browser"], ["browser"]]);
+    expect(fs.readFileSync(".github/workflows/ci.yml", "utf8")).toContain("shard: ${{ matrix.shard }}/");
+  });
+
+  it("makes as many parts as Docker has cores and memory for, beside the local verify", () => {
+    expect(partsFor({ cores: 32, memGiB: 31.2 })).toBe(4);
+    expect(partsFor({ cores: 64, memGiB: 64 })).toBe(6);
+    expect(partsFor({ cores: 32, memGiB: 9.5 })).toBe(3);
+    expect(partsFor({ cores: 12, memGiB: 32 })).toBe(3);
   });
 
   it("runs each job once, and none the change doesn't need", () => {
@@ -43,6 +53,7 @@ describe("CI's Linux jobs on this PC", () => {
     expect(others).toHaveLength(12);
     expect(names(partsOf({ lab: true }))).toEqual([[], [], ["lab-typecheck", "lab"]]);
     expect(names(partsOf({}))).toEqual([[], [], []]);
+    expect(names(partsOf(on, 4)).flat().filter((name) => name !== "browser")).toEqual(names(all).flat().filter((name) => name !== "browser"));
   });
 
   it("runs the workflow's own commands", () => {
@@ -52,7 +63,8 @@ describe("CI's Linux jobs on this PC", () => {
 
   it("gives each part its own four cores, the last ones of the PC", () => {
     expect([1, 2, 3].map((part) => coresOf(part, 32))).toEqual(["20-23", "24-27", "28-31"]);
-    expect([1, 2, 3].map((part) => coresOf(part, PARTS * CORES))).toEqual(["0-3", "4-7", "8-11"]);
+    expect([1, 2, 3].map((part) => coresOf(part, MIN_PARTS * CORES))).toEqual(["0-3", "4-7", "8-11"]);
+    expect([1, 2, 3, 4].map((part) => coresOf(part, 32, 4))).toEqual(["16-19", "20-23", "24-27", "28-31"]);
   });
 
   it("writes a script bash can read, that goes on after a failed job and fails at the end", () => {
