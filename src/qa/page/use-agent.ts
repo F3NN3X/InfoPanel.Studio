@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { setWindowCapture } from "@/qa/capture/host";
 import { withActivity } from "./activity";
 import { answerCommand, backoff, openChannel, probeChannel, type Activity, type ChannelEvent, type Command, type Proposal } from "./channel";
@@ -16,7 +16,8 @@ export interface AgentChannel {
   proposals: readonly Proposal[];
   /** The MCP calls that ended since this page opened, by tool: the page counts what it is told, so it knows no more than that. */
   calls: Readonly<Record<string, number>>;
-  setProposals: (proposals: Proposal[]) => void;
+  /** Takes a settled proposal away. Only that one: the stream may have named newer ones before the answer to the settle came. */
+  dropProposal: (id: string) => void;
 }
 
 /**
@@ -95,5 +96,6 @@ export function useAgentChannel(page: () => RelayPage, enabled = true): AgentCha
     };
     return openChannel(on, setLive);
   }, [status]);
-  return { status, live, activity, lastCall, proposals, calls, setProposals };
+  const dropProposal = useCallback((id: string) => setProposals((was) => was.filter((p) => p.id !== id)), []);
+  return { status, live, activity, lastCall, proposals, calls, dropProposal };
 }

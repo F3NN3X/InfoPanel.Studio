@@ -270,6 +270,30 @@ test("a proposal off screen is listed in the strip and goes to its note; Reject 
   expect(readNotes(qa)).toEqual({ Weather: { "2x2": { text: "The rows are cut.", status: "fixed" } } });
 });
 
+test("the answer to Reject takes away that proposal only, not one that came before the answer", async ({ page, qa }) => {
+  writeNotes(qa, { Weather: { "2x2": "The rows are cut." } });
+  await open(page, qa, "w=Clock&spans=2x2");
+  const count = page.locator("[data-qa2-proposals]");
+  // The server has settled it and told the page's stream; the answer itself is slow. (Held in the page: the server takes a settle from it only.)
+  await page.evaluate(() => {
+    const send = window.fetch;
+    const held = new Promise<void>((resolve) => ((window as unknown as { __release: () => void }).__release = resolve));
+    window.fetch = async (input, init) => {
+      const answer = await send(input, init);
+      if (init?.method === "POST" && String(input).endsWith("/api/qa/proposals")) await held;
+      return answer;
+    };
+  });
+  await mcp(qa, "qa_resolve", { widget: "Weather", span: "2x2", noteId: "n", message: "Rows wrap now." });
+  await page.locator('[data-qa2-proposal-reject="Weather 2x2"]').click();
+  await expect(count).toHaveCount(0);
+  await mcp(qa, "qa_resolve", { widget: "Weather", span: "2x2", noteId: "n", message: "Again." });
+  await expect(count).toHaveAttribute("data-qa2-proposals", "1");
+  await page.evaluate(() => (window as unknown as { __release: () => void }).__release());
+  await expect(page.getByText("Kept Weather 2x2 open.")).toBeVisible();
+  await expect(count).toHaveAttribute("data-qa2-proposals", "1");
+});
+
 test("a note rewritten after the proposal: Confirm is refused, and once the page has the new note the proposal shows stale", async ({ page, qa }) => {
   writeNotes(qa, { Clock: { "2x1": "The seconds clip." } });
   await open(page, qa, "w=Clock&spans=2x1");
