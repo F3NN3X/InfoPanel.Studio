@@ -6,6 +6,7 @@ import { sameBackground, sameValues, snapshot, type AppliedTheme, type ZoneWrite
 import { levelApplied } from "./theme-state";
 import type { DashboardConfig, MonitorProfile, Placement, ProfilePage } from "./layout";
 import { swapColors } from "./screen-templates/looks";
+import { coloursUnknown } from "./theme";
 import { SECTION_IDS, SECTION_KEYS, themedOf, withSectionFlag, withThemeValues, type WidgetTheme } from "./theme-model";
 import { sameLook } from "./theme-skins";
 
@@ -337,9 +338,10 @@ export function themeUses(config: DashboardConfig, id: string): ThemeUse[] {
 
 /**
  * Update ‹name›: the saved theme rewritten from a level's look, then every level that last applied it refreshed.
- * Values a level changed since stay its own.
+ * Values a level changed since stay its own. Nothing while the level's colours aren't known (`coloursUnknown`), as with Save as new.
  */
 export function updateThemeEverywhere(config: DashboardConfig, id: string, from: ThemeTarget): DashboardConfig {
+  if (coloursUnknown(config.profiles.find((p) => p.id === from.profileId))) return config;
   const saved = updateAppearancePreset(config, id, from);
   const preset = saved.appearancePresets?.find((p) => p.id === id);
   if (!preset) return config;
@@ -351,6 +353,7 @@ export function updateThemeEverywhere(config: DashboardConfig, id: string, from:
  * widgets keep what the last theme wrote into them).
  */
 export function saveAsTheme(config: DashboardConfig, target: ThemeTarget, id: string, name: string, includeBackground = true): DashboardConfig {
+  if (coloursUnknown(config.profiles.find((p) => p.id === target.profileId))) return config;
   const saved = saveThemeAt(config, target, id, name, includeBackground);
   const preset = saved.appearancePresets?.find((p) => p.id === id);
   if (!preset) return config;

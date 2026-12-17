@@ -36,7 +36,6 @@ export interface ElementFields {
 type Lab = DisplayItem & ElementFields;
 
 export { elementOf } from "./spec.ts";
-export const slotsOf = (item: DisplayItem): Record<string, SlotRef> | undefined => (item as Lab).slots;
 
 /** The InfoPanel fields every kind shares, kept when an element changes kind. */
 const baseOf = (item: DisplayItem) => ({ Name: item.Name, Hidden: item.Hidden, X: item.X, Y: item.Y, IsLocked: item.IsLocked, Rotation: item.Rotation });

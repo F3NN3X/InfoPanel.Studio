@@ -5,6 +5,9 @@ import { GeneralProvider } from "@/hooks/use-general";
 import { GENERAL_DEFAULTS, type ResolvedGeneral } from "@/lib/general";
 import PackStageLayers from "@/looks/pack-stage";
 import type { StageViewProps } from "@/looks/pack";
+import { bodyReads } from "../setup/body-reads";
+
+const { settled } = bodyReads(act);
 
 const stage: StageViewProps["stage"] = {
   layers: [{ fill: "linear-gradient(#000, #111)" }, { image: "art.svg", minSizeClass: "md" }],
@@ -197,7 +200,6 @@ describe("an animated page layer", () => {
   const moving: StageViewProps["stage"] = { layers: [{ image: "orbit.svg", animated: true }, { image: "art.svg" }] };
   const SVG = '<svg xmlns="http://www.w3.org/2000/svg"><circle r="3"><animate attributeName="opacity" values="1;0.4;1" dur="2s" repeatCount="indefinite"/></circle></svg>';
   const bg = (i: number) => document.querySelector<HTMLElement>(`[data-pack-layer='${i}']`)!.style.backgroundImage;
-  const read = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
 
   it("moves at Full, and its neighbour draws as before", () => {
     view({ fx: "full" }, { stage: moving, base: "/p/" });
@@ -215,7 +217,7 @@ describe("an animated page layer", () => {
     const fetched = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(SVG));
     view(general, { stage: moving, base: `/${name}/` });
     expect(bg(0)).toBe("none");
-    await read();
+    await settled();
     expect(bg(0)).toMatch(/^url\("data:image\/svg\+xml;charset=utf-8,/);
     expect(decodeURIComponent(bg(0))).not.toMatch(/animate/);
     expect(bg(1)).toBe(`url("/${name}/art.svg")`);
@@ -226,7 +228,7 @@ describe("an animated page layer", () => {
     const fetched = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(SVG));
     view({ fx: "full" }, { stage: moving, base: "/switch/", art: false });
     expect(document.querySelector("[data-pack-layer='0']")?.getAttribute("data-pack-moving")).toBe("still");
-    await read();
+    await settled();
     expect(decodeURIComponent(bg(0))).toMatch(/^url\("data:image\/svg\+xml;charset=utf-8,/);
     expect(decodeURIComponent(bg(0))).not.toMatch(/animate/);
     fetched.mockRestore();
@@ -235,7 +237,7 @@ describe("an animated page layer", () => {
   it("draws nothing for a still copy that cannot be read or is not a pack SVG", async () => {
     const fetched = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("<svg><script>1</script></svg>"));
     view({ fx: "calm" }, { stage: moving, base: "/bad/" });
-    await read();
+    await settled();
     expect(bg(0)).toBe("none");
     fetched.mockRestore();
   });

@@ -1,7 +1,7 @@
 import { unresolvedCanvases } from "@/lib/canvas-store";
 import { CONFIG_VERSION, readImportedConfig, type DashboardConfig, type MonitorProfile, type Placement, type StoredProfile } from "@/lib/layout";
 import { PROFILE_FILE_TYPE } from "@/lib/import-sniff";
-import { bundleAssets, profileAssetIds, readBundled, type BundledAsset } from "@/lib/profile-assets";
+import { bundleAssets, profileAssetIds, readBundled, type BundledAsset, type LeftOut } from "@/lib/profile-assets";
 import type { FilePayload } from "./config-file";
 import { uniqueProfileName, withFreshIds } from "./profile-actions";
 
@@ -155,19 +155,19 @@ export function screenPayload(config: DashboardConfig, profile: MonitorProfile):
 }
 
 /**
- * `screenPayload` with the images the profile names written in (P5), within the import's 5 MB: `left` counts the images
- * left out (too big for the file, or gone from the server).
+ * `screenPayload` with the images the profile names written in (P5), within the import's 5 MB, and how many are not in it.
  */
 export async function bundledScreenPayload(
   config: DashboardConfig,
   profile: MonitorProfile,
-  read?: (id: string) => Promise<Uint8Array | undefined>,
-): Promise<{ payload: FilePayload; left: number } | { error: string }> {
+  read?: Parameters<typeof bundleAssets>[2],
+  signal?: AbortSignal,
+): Promise<({ payload: FilePayload } & LeftOut) | { error: string }> {
   const bare = screenPayload(config, profile);
   if ("error" in bare) return bare;
-  const ids = profileAssetIds(profile);
-  if (!ids.length) return { payload: bare, left: 0 };
-  // the images' own cost is exact (`bundleAssets`); a margin of a kilobyte covers the list around them
-  const { assets, left } = await bundleAssets(ids, MAX_PROFILE_FILE_BYTES - bare.text.length - 1024, read);
-  return { payload: { name: bare.name, text: profileFileText(profile, assets) }, left };
+  const { assets, ...out } = await bundleAssets(profileAssetIds(profile), MAX_PROFILE_FILE_BYTES - bare.text.length, read, signal);
+  const text = profileFileText(profile, assets);
+  // `bundleAssets` counts to the character, so this never holds; a file the import refuses is still never handed out
+  if (text.length > MAX_PROFILE_FILE_BYTES) return { error: TOO_BIG_TO_EXPORT };
+  return { payload: { name: bare.name, text }, ...out };
 }

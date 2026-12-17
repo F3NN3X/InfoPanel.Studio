@@ -46,16 +46,23 @@ const HEADERS = { "X-Dashboard-Library": "1", "Content-Type": "application/json"
 const writeHeaders = (accept?: string) => (accept ? { ...HEADERS, "X-Accept-Missing": accept } : HEADERS);
 
 /**
- * A write refused, with nothing stored, because it names files deleted from the server since. `accept` lets the same
- * write through without exactly those files: only for someone who was asked, never sent by itself.
+ * A write refused, with nothing stored, because it names files deleted from the server since, or (`unchecked`) files the
+ * server can't tell that of right now. `accept` lets the same write through without exactly those files: only for someone
+ * who was asked, never sent by itself.
  */
 export class DeletedFilesError extends AssetError {
   constructor(
     count: number,
     readonly accept: string,
+    unchecked = false,
   ) {
     const one = count === 1;
-    super(`${one ? "a file it uses was" : `${count} files it uses were`} deleted from the server. Add ${one ? "it" : "them"} again, then save again.`);
+    const files = one ? "a file it uses was" : `${count} files it uses were`;
+    super(
+      unchecked
+        ? `the server can't check right now whether ${files} deleted. Save again in a moment.`
+        : `${files} deleted from the server. Add ${one ? "it" : "them"} again, then save again.`,
+    );
   }
 }
 
@@ -63,8 +70,8 @@ export class DeletedFilesError extends AssetError {
 function deletedFiles(status: number, text: string): DeletedFilesError | null {
   if (status !== 422) return null;
   try {
-    const { missing, accept } = JSON.parse(text) as { missing?: unknown; accept?: unknown };
-    return Array.isArray(missing) && typeof accept === "string" ? new DeletedFilesError(missing.length, accept) : null;
+    const { missing, accept, unchecked } = JSON.parse(text) as { missing?: unknown; accept?: unknown; unchecked?: unknown };
+    return Array.isArray(missing) && typeof accept === "string" ? new DeletedFilesError(missing.length, accept, unchecked === true) : null;
   } catch {
     return null;
   }

@@ -1,8 +1,8 @@
 // The recipes' and code widgets' Add rows (FORMAT.md §14, §18): the lazy chunk `widgets/recipe/use-recipes.ts` loads, so the studio
 // entry carries none of it.
 import { loadCode } from "@/widgets/code/loader";
-import { listUserWidgets, loadRecipe } from "@/widgets/recipe/store";
-import { packages, widgetManifest, type PackageInfo } from "@/widgets/scripted/packages";
+import { listUserWidgets, loadRecipe, needUserWidgets, subscribeUserWidgets, userWidgetsUnread } from "@/widgets/recipe/store";
+import { needPackages, packages, packagesUnread, subscribePackages, widgetManifest, type PackageInfo } from "@/widgets/scripted/packages";
 import type { ModuleSettings } from "@/modules/types";
 import type { CodeWidgetDefinition } from "@/widgets/sdk";
 import type { Recipe } from "@/widgets/recipe/types";
@@ -47,14 +47,27 @@ export function packageItem(p: PackageInfo): AddItem | undefined {
   return moduleItem(meta, []);
 }
 
+/** Whether the rows are those of lists that couldn't be read the last time, so some may be old or missing. */
+export const rowsUnread = (): boolean => userWidgetsUnread() || packagesUnread();
+
+/** For whoever shows the rows: `changed` is called when either list changes, or can't be read any more, or can again; until then a list that couldn't be read is asked for again. Returns the stop. */
+export function watchRows(changed: () => void): () => void {
+  const stops = [subscribeUserWidgets(changed), subscribePackages(changed), needUserWidgets(), needPackages()];
+  return () => {
+    for (const stop of stops) stop();
+  };
+}
+
 /**
  * The rows of the recipes the server holds that pass the validator, then the code widgets that verified and loaded (`loadCode`), then
- * the widget packages: a refused, switched-off or turned-off one is listed nowhere. None while the store is off.
+ * the widget packages: a refused, switched-off or turned-off one is listed nowhere, nor one that can't be read now. None while the store is off.
  */
 export async function recipeItems(): Promise<AddItem[]> {
   const [{ list }, pkgs] = await Promise.all([listUserWidgets(), packages().catch((): PackageInfo[] => [])]);
   const all = await Promise.all(
     list.map(async (w): Promise<AddItem[]> => {
+      // not asked for: the list has said that it can't be read
+      if (w.unreadable) return [];
       if (w.kind === "code") {
         const s = w.off ? undefined : await loadCode(w.id);
         return s && "def" in s ? [codeItem(w.id, s.def)] : [];
@@ -89,6 +102,7 @@ export async function userRailWidgets(): Promise<UserRailWidget[]> {
   const { list } = await listUserWidgets();
   const all = await Promise.all(
     list.map(async (w): Promise<UserRailWidget[]> => {
+      if (w.unreadable) return [];
       if (w.kind === "code") {
         const s = w.off ? undefined : await loadCode(w.id);
         return s && "def" in s ? codeRailWidget(w.id, s.def) : [];

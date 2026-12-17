@@ -57,6 +57,8 @@ test("Browse has one filter row: the kind filter and a Style dropdown, All style
   await expect(page.getByRole("radiogroup", { name: "Filter themes" })).toBeVisible();
   await expect(page.getByRole("group", { name: "Filter by tag" })).toHaveCount(0);
   await expect(page.locator("[data-look-card]")).toHaveCount(all);
+  // the count is right with the pack in it, not with something else in its place
+  await expect(page.locator('[data-look-card="term"]')).toHaveCount(1);
   await page.getByRole("combobox", { name: "Style" }).click();
   await expect(page.getByRole("option").first()).toHaveText("All styles");
   await page.getByRole("option", { name: "Gaming" }).click();
@@ -68,6 +70,7 @@ test("Browse has one filter row: the kind filter and a Style dropdown, All style
   // the installed Term sample pack under Installed, beside Favourites, apart from the built-in themes
   await page.getByRole("radio", { name: /^Installed/ }).click();
   await expect(page.getByRole("region", { name: "Installed" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Installed" }).locator('[data-look-card="term"]')).toBeVisible();
   await expect(page.getByRole("region", { name: "Built-in themes" })).toHaveCount(0);
   await page.getByRole("radio", { name: /^Built-in/ }).click();
   await expect(page.getByRole("region", { name: "Built-in themes" })).toBeVisible();

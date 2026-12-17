@@ -62,6 +62,8 @@ export function EditorHeader({ edit, gauge, saving, history, onBack, onImport, o
   // What's typed while the field has focus: a profile gauge's name reads back with a fallback ("Custom gauge") when
   // emptied, which would otherwise snap into the field mid-edit.
   const [draft, setDraft] = useState<string | null>(null);
+  // A name that isn't the one typed came from elsewhere (Save as new gave it the copy's), so it is shown.
+  const typed = draft !== null && (draft.trim() === "" || draft.trim() === edit.name.trim());
   const chip = savedState(edit);
   return (
     <PageBar>
@@ -72,7 +74,7 @@ export function EditorHeader({ edit, gauge, saving, history, onBack, onImport, o
         <label className="relative flex min-w-0 items-center">
           <input
             aria-label="Gauge name"
-            value={draft ?? edit.name}
+            value={typed ? draft : edit.name}
             onFocus={() => setDraft(edit.name)}
             onBlur={() => setDraft(null)}
             onChange={(e) => {

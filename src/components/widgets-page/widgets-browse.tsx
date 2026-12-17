@@ -2,6 +2,7 @@
 // switch, then Yours, Imported and Built in. A user widget is a card with its preview; a built-in a tile with its preset count.
 import type { CSSProperties, ReactNode } from "react";
 import { Search } from "lucide-react";
+import { UnreadNotice } from "@/components/studio/unread-notice";
 import { Segmented } from "@/components/ui/segmented";
 import { StatusChip } from "@/components/ui/status-chip";
 import { Toggle } from "@/components/ui/toggle";
@@ -45,8 +46,10 @@ export interface WidgetsBrowseProps {
   usesOf: (id: string) => Use[];
   appearance?: Appearance;
   pageStyle?: CSSProperties;
-  /** Why the list is short: the server has user widgets off, or could not be read. */
+  /** Why the list is short: the server has user widgets off, or the code widgets' switches are damaged. */
   notice?: string;
+  /** Reads the list again; set when the last read failed, which a notice then says. */
+  onRetry?: () => void;
 }
 
 const FILTERS: readonly { id: WidgetFilter; label: string }[] = [
@@ -73,7 +76,8 @@ function SectionHead({ title, count, note, more }: { title: string; count: numbe
 function Card({ w, selected, uses, onSelect, onOpen, appearance, pageStyle, codePreview }: { w: UserWidget; selected: boolean; uses: Use[]; onSelect: () => void; onOpen: () => void; appearance?: Appearance; pageStyle?: CSSProperties; codePreview?: (w: UserWidget) => ReactNode }) {
   const chip = onScreensChip(uses);
   const Icon = iconFor(w.icon);
-  const refused = (!w.recipe && w.kind === "recipe") || w.trust.kind === "refused";
+  const unreadable = w.trust.kind === "unreadable";
+  const refused = !unreadable && ((!w.recipe && w.kind === "recipe") || w.trust.kind === "refused");
   return (
     <button
       type="button"
@@ -94,7 +98,7 @@ function Card({ w, selected, uses, onSelect, onOpen, appearance, pageStyle, code
         ) : w.fixture ? (
           <span className="flex h-33 w-65 items-center justify-center rounded-ui-md border border-ui-subtle bg-ui-raised text-caption text-ui-2">{w.fixture.preview}</span>
         ) : (
-          <span className="px-4 text-center text-caption text-ui-3">{refused ? (w.trust.kind === "refused" ? "Not loaded: the signature does not check out" : "Not drawn: the check refused it") : w.off ? "Turned off" : "No preview"}</span>
+          <span className="px-4 text-center text-caption text-ui-3">{refused ? (w.trust.kind === "refused" ? "Not loaded: the signature does not check out" : "Not drawn: the check refused it") : unreadable ? "Can't be read right now" : w.off ? "Turned off" : "No preview"}</span>
         )}
       </span>
       {/* the name and its line get the card's whole width; the chips go on their own line under them, so a name is never cut to "T…" */}
@@ -108,7 +112,7 @@ function Card({ w, selected, uses, onSelect, onOpen, appearance, pageStyle, code
           <span className="min-w-0">
             <span className="block truncate text-body font-medium text-ui-1">{w.name}</span>
             <span data-card-line="" className="block truncate text-caption text-ui-3">
-              {w.trust.kind === "refused" ? `Refused: ${w.trust.why}` : refused ? (w.issues.find((i) => i.severity === "error")?.message ?? "Refused") : [w.category, w.blurb].filter(Boolean).join(" · ")}
+              {unreadable ? "Still stored; it can't be read right now" : w.trust.kind === "refused" ? `Refused: ${w.trust.why}` : refused ? (w.issues.find((i) => i.severity === "error")?.message ?? "Refused") : [w.category, w.blurb].filter(Boolean).join(" · ")}
             </span>
           </span>
         </span>
@@ -116,6 +120,7 @@ function Card({ w, selected, uses, onSelect, onOpen, appearance, pageStyle, code
           {chip && <StatusChip tone="ok">{chip}</StatusChip>}
           {w.trust.kind === "user-key" && <StatusChip tone="warn">Not reviewed</StatusChip>}
           {w.trust.kind === "refused" && <StatusChip tone="danger">Refused</StatusChip>}
+          {unreadable && <StatusChip tone="warn">Can't be read</StatusChip>}
           {w.off && <StatusChip tone="neutral">Off</StatusChip>}
           <StatusChip tone="neutral" dot={false}>
             {w.kind === "code" ? "Code" : "Recipe"}
@@ -199,16 +204,21 @@ export function WidgetsBrowse(p: WidgetsBrowseProps) {
           {p.notice}
         </p>
       )}
+      {p.onRetry && (
+        <UnreadNotice className="mb-5" onRetry={p.onRetry}>
+          {`Your widgets can't be read right now${p.yours.length || p.imported.length ? ", so these are from the last time they could." : ", so none are listed."}`}
+        </UnreadNotice>
+      )}
       {(p.filter === "all" || p.filter === "yours" || p.filter === "recipes") && (
         <section aria-label="Yours" className="mb-7">
           <SectionHead title="Yours" count={p.yours.length} note="Recipes you made in Studio" />
-          {p.yours.length ? cards(p.yours) : <p className="rounded-ui-lg border border-dashed border-ui-strong px-4 py-5 text-center text-caption text-ui-3">Nothing made here yet. New widget opens the builder; a built-in's Duplicate as a recipe starts from it.</p>}
+          {p.yours.length ? cards(p.yours) : !p.onRetry && <p className="rounded-ui-lg border border-dashed border-ui-strong px-4 py-5 text-center text-caption text-ui-3">Nothing made here yet. New widget opens the builder; a built-in's Duplicate as a recipe starts from it.</p>}
         </section>
       )}
       {p.filter !== "yours" && (
         <section aria-label="Imported" className="mb-7">
           <SectionHead title="Imported" count={p.imported.length} note="From files and, later, Themely" />
-          {p.imported.length ? cards(p.imported) : <p className="rounded-ui-lg border border-dashed border-ui-strong px-4 py-5 text-center text-caption text-ui-3">No imported widgets. Import takes a widget package (.zip).</p>}
+          {p.imported.length ? cards(p.imported) : !p.onRetry && <p className="rounded-ui-lg border border-dashed border-ui-strong px-4 py-5 text-center text-caption text-ui-3">No imported widgets. Import takes a widget package (.zip).</p>}
         </section>
       )}
       {p.showBuiltIns && (

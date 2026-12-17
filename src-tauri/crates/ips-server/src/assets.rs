@@ -37,6 +37,8 @@ const TEMP_PREFIX: &str = ".upload-";
 const CHUNK: usize = 64 * 1024;
 /// The most a clean up's list of ids may be: about a hundred thousand files.
 const MAX_CLEAN_UP_BYTES: usize = 8 * 1024 * 1024;
+/// How many names of a folder are listed in the time one file in it is looked up, somewhat below what was measured (about 20).
+const NAMES_PER_LOOKUP: usize = 8;
 const UNKNOWN_USE: &str = "cannot read everything that may use a file";
 const UNSUPPORTED: &str = "unsupported type: png, jpeg, gif, webp, avif, bmp, ico, svg, mp4, webm, mkv, ttf, otf, ttc, woff or woff2";
 
@@ -99,24 +101,55 @@ impl Assets {
         std::fs::remove_file(self.dir.join(id))
     }
 
-    /// The hashes `texts` name of files this server deleted and does not have again, sorted.
-    fn gone(&self, texts: &str) -> Vec<String> {
-        // Notes or files that cannot be listed stop no save: what is gone is not known then.
-        let listed = |dir: &Path| {
-            all_names(dir).map_err(|e| log::warn!(target: "server", "deleted files not checked: cannot list {}: {e}", dir.display())).ok()
+    /// The hashes `named` gives of files this server deleted and does not have again, sorted. While the notes or the files can't be
+    /// read, those that may be such (`unchecked`).
+    fn gone(&self, named: impl FnOnce() -> Vec<String>) -> NewlyGone {
+        let mut notes = match crate::store_folder::read_dir(&self.deleted) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return NewlyGone::default(),
+            notes => notes.map(Iterator::peekable),
         };
-        let deleted: HashSet<String> = listed(&self.deleted).unwrap_or_default().into_iter().collect();
-        if deleted.is_empty() {
-            return Vec::new();
+        // No note at all, as on most servers: nothing to ask of `named`.
+        if notes.as_mut().is_ok_and(|notes| notes.peek().is_none()) {
+            return NewlyGone::default();
         }
-        let mut gone: Vec<String> = referenced_hashes(texts).into_iter().filter(|h| deleted.contains(h)).collect();
-        if !gone.is_empty() {
-            let Some(files) = listed(&self.dir) else { return Vec::new() };
-            let stored: HashSet<String> = files.iter().filter(|n| is_asset_id(n)).map(|n| hash_of(n).to_string()).collect();
-            gone.retain(|h| !stored.contains(h));
+        let (mut missing, mut unchecked) = (named(), false);
+        if missing.is_empty() {
+            return NewlyGone::default();
         }
-        gone.sort();
-        gone
+        let mut unread = |dir: &Path, e: std::io::Error| {
+            log::warn!(target: "server", "deleted files not checked: cannot read {}: {e}", dir.display());
+            unchecked = true;
+        };
+        match notes.and_then(|notes| self.noted(&missing, notes)) {
+            Ok(noted) => missing.retain(|h| noted.contains(h)),
+            Err(e) => unread(&self.deleted, e),
+        }
+        if !missing.is_empty() {
+            match all_names(&self.dir) {
+                Ok(files) => {
+                    let stored: HashSet<&str> = files.iter().filter(|n| is_asset_id(n)).map(|n| hash_of(n)).collect();
+                    missing.retain(|h| !stored.contains(h.as_str()));
+                }
+                Err(e) => unread(&self.dir, e),
+            }
+        }
+        missing.sort();
+        NewlyGone { missing, unchecked }
+    }
+
+    /// Those of `named` with a note. Each is looked up, unless the whole folder, whose listing `notes` is, is the shorter work.
+    fn noted(&self, named: &[String], notes: impl Iterator<Item = std::io::Result<std::fs::DirEntry>>) -> std::io::Result<HashSet<String>> {
+        let most = named.len() * NAMES_PER_LOOKUP;
+        let listed: HashSet<String> =
+            notes.take(most + 1).map(|e| Ok(e?.file_name().to_string_lossy().into_owned())).collect::<std::io::Result<_>>()?;
+        if listed.len() <= most {
+            return Ok(listed);
+        }
+        let note = |h: &String| match std::fs::symlink_metadata(self.deleted.join(h)) {
+            Ok(_) => Some(Ok(h.clone())),
+            Err(e) => (e.kind() != std::io::ErrorKind::NotFound).then_some(Err(e)),
+        };
+        named.iter().filter_map(note).collect()
     }
 
     /// The reason a write (upload / delete) is refused, or `None`.
@@ -205,27 +238,41 @@ fn used_hashes(app: &App, kind: Use, without: Option<&str>) -> std::io::Result<H
 }
 
 /// A save refused for files it brings in that this server deleted.
+#[derive(Default)]
 pub struct NewlyGone {
     /// Their hashes, sorted.
     pub missing: Vec<String>,
+    /// They may have been deleted: the notes of it, or the stored files, can't be read right now.
+    pub unchecked: bool,
 }
 
 impl NewlyGone {
-    fn of(missing: Vec<String>) -> Option<Self> {
-        (!missing.is_empty()).then_some(Self { missing })
+    /// Without the files `before` names: those were missing before.
+    fn without(mut self, before: impl FnOnce() -> HashSet<String>) -> Option<Self> {
+        if !self.missing.is_empty() {
+            let before = before();
+            self.missing.retain(|h| !before.contains(h));
+        }
+        (!self.missing.is_empty()).then_some(self)
     }
 
-    /// Names exactly these files: a save that sends it back (`X-Accept-Missing`) was told of each of them.
+    /// Names exactly these files: a save that sends it back (`X-Accept-Missing`) was told of each of them, and whether it was known.
     pub fn token(&self) -> String {
-        hex_digest(self.missing.join(",").as_bytes())[..32].to_string()
+        let kind = if self.unchecked { "unchecked:" } else { "" };
+        hex_digest(format!("{kind}{}", self.missing.join(",")).as_bytes())[..32].to_string()
     }
 
     pub fn answer(&self) -> Response<Body> {
-        let error = match self.missing.len() {
-            1 => "a file it uses was deleted from the server".to_string(),
-            n => format!("{n} files it uses were deleted from the server"),
+        let what = match self.missing.len() {
+            1 => "a file it uses was deleted".to_string(),
+            n => format!("{n} files it uses were deleted"),
         };
-        http::json(422, &json!({ "error": error, "missing": self.missing, "accept": self.token() }))
+        let mut answer = json!({ "error": format!("{what} from the server"), "missing": self.missing, "accept": self.token() });
+        if self.unchecked {
+            answer["error"] = json!(format!("the server can't check right now whether {what}"));
+            answer["unchecked"] = json!(true);
+        }
+        http::json(422, &answer)
     }
 }
 
@@ -240,27 +287,24 @@ pub fn newly_gone_in_config(app: &App, body: &str, stored: Option<&str>) -> Opti
         texts.extend(ids.iter().filter_map(|id| app.canvases.get(id)));
         texts.join("\n")
     };
-    let added: Vec<String> = canvases(body).into_iter().filter(|id| !shown.contains(id)).collect();
-    let mut gone = app.assets.gone(&with(body, &added));
-    if !gone.is_empty() {
-        let before = referenced_hashes(&with(stored.unwrap_or(""), &shown));
-        gone.retain(|h| !before.contains(h));
-    }
-    NewlyGone::of(gone)
+    // Most saves name only what the stored text does already: nothing to look up then.
+    let named = || {
+        let added: Vec<String> = canvases(body).into_iter().filter(|id| !shown.contains(id)).collect();
+        let before: HashSet<String> = referenced_hashes(stored.unwrap_or("")).into_iter().collect();
+        referenced_hashes(&with(body, &added)).into_iter().filter(|h| !before.contains(h)).collect()
+    };
+    app.assets.gone(named).without(|| referenced_hashes(&with("", &shown)).into_iter().collect())
 }
 
 /// The same for a library item about to be written: what the config, its canvases or any item (this one as it is, the one it
 /// is a copy of) already names was missing before.
 pub fn newly_gone_in_item(app: &App, item: &Value) -> Option<NewlyGone> {
-    let mut gone = app.assets.gone(&item.to_string());
-    if !gone.is_empty() {
+    app.assets.gone(|| referenced_hashes(&item.to_string())).without(|| {
         // With a config that does not read as one, the items alone say what was missing before.
-        let before = used_hashes(app, Use::Current, None)
+        used_hashes(app, Use::Current, None)
             .or_else(|_| app.library.texts(None).map(|items| referenced_hashes(&items.join("\n")).into_iter().collect()))
-            .unwrap_or_default();
-        gone.retain(|h| !before.contains(h));
-    }
-    NewlyGone::of(gone)
+            .unwrap_or_default()
+    })
 }
 
 /// The entries of `dir` by name, in the order a directory listing gives on NTFS; empty when it is missing.
@@ -640,6 +684,45 @@ mod tests {
         std::fs::write(assets.dir.join("a"), [0u8; 10]).unwrap();
         std::fs::write(assets.dir.join(format!("{TEMP_PREFIX}b.tmp")), [0u8; 5]).unwrap();
         assert_eq!(assets.dir_bytes(), 15);
+    }
+
+    /// Looked up one by one (few named, many notes) or from the listing (many named), the answer is the same.
+    #[test]
+    fn the_notes_say_the_same_looked_up_and_listed() {
+        let hash = |n: usize| hex_digest(&n.to_be_bytes());
+        let dir = tempfile::tempdir().unwrap();
+        let assets = Assets::with_max_bytes(dir.path().join("assets"), false, 1000.0);
+        let gone = |named: &[usize]| {
+            let gone = assets.gone(|| named.iter().map(|n| hash(*n)).collect());
+            (gone.missing, gone.unchecked)
+        };
+        let sorted = |named: &[usize]| {
+            let mut all: Vec<String> = named.iter().map(|n| hash(*n)).collect();
+            all.sort();
+            all
+        };
+        assert_eq!(gone(&[1, 2]), (vec![], false), "no notes folder is no note");
+        std::fs::create_dir_all(&assets.dir).unwrap();
+        for n in 0..100 {
+            std::fs::write(assets.dir.join(format!("{}.png", hash(n))), "").unwrap();
+            assets.remove(&format!("{}.png", hash(n))).unwrap();
+        }
+        // 5 was sent again
+        std::fs::write(assets.dir.join(format!("{}.png", hash(5))), "").unwrap();
+        assert_eq!(gone(&[5, 7, 200]), (sorted(&[7]), false), "looked up");
+        let many: Vec<usize> = (0..300).collect();
+        assert_eq!(gone(&many), (sorted(&(0..100).filter(|n| *n != 5).collect::<Vec<_>>()), false), "listed");
+        assert_eq!(gone(&[]), (vec![], false));
+
+        // A listing that breaks off part way is no answer, and neither is one of the stored files that can't be made.
+        let broken = crate::store_folder::fault::fail(crate::store_folder::fault::Op::Entry, &hash(50));
+        let (missing, unchecked) = gone(&many);
+        assert!(unchecked && missing.len() == 299 && !missing.contains(&hash(5)), "all but the one the store has");
+        drop(broken);
+        std::fs::remove_dir_all(&assets.dir).unwrap();
+        std::fs::write(&assets.dir, "").unwrap();
+        assert_eq!(gone(&[5, 7, 200]), (sorted(&[5, 7]), true));
+        assert_eq!(gone(&[200]), (vec![], false), "no note names it");
     }
 
     #[test]

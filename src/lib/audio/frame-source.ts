@@ -1,3 +1,4 @@
+// Origin: the helpers the audiocn views (components/ui/audiocn) are written against, added with them in 8a7e6708. Kept whole; an unused export here is on purpose.
 import type { FrameSource } from "@/lib/audio/types";
 
 export interface FrameEmitter<T> extends FrameSource<T> {

@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { MotionOverride } from "@/hooks/use-performance";
 import { storedPreviewData, usePreviewDataSetting } from "@/hooks/use-preview-data-setting";
 import {
@@ -78,6 +78,3 @@ export function togglePreviewFrozen(): void {
   const next = frozen ? "live" : "frozen";
   setSessionOverride(isFrozen(mode, null, isStudioUnfocusedLong()) === (next === "frozen") ? null : next);
 }
-
-/** Whether a component sits on a frozen canvas. */
-export const useFrozenSnapshot = (): PreviewSnapshot | null => useContext(FrozenSensorsContext);

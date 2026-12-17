@@ -25,7 +25,6 @@ import type { SkinContext, SkinPack, SkinTokens, Tone } from "./types";
 /* ───────── shell ───────── */
 // Skin packs: one file per skin in core/skins/. Order = picker order.
 export const SKIN_PACKS: SkinPack[] = [defaultSkin, tuiSkin, macosSkin, fluentSkin, hudSkin, inkSkin, retroSkin, iosSkin, androidSkin, synthSkin, brutalSkin, cyberSkin, nixieSkin, instrumentSkin];
-export const SURFACE_NAMES = Object.keys(MATERIALS);
 export const SKINS: Record<string, Partial<SkinTokens>> = Object.fromEntries(SKIN_PACKS.map((p) => [p.name, p.skin]));
 export const SKIN_NAMES = Object.keys(SKINS);
 

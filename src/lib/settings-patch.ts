@@ -30,6 +30,22 @@ function mergeKeys<T extends object>(target: T | undefined, patch: object): T | 
   return Object.keys(out).length > 0 ? (out as T) : undefined;
 }
 
+/** A config's content as text with its keys sorted, so two copies compare equal whatever their key order. */
+export function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v
+  );
+}
+
+/**
+ * What a saved config says apart from all a Settings change can touch, as text: the same for a copy sent and for the file
+ * the server made of it by applying a change to it.
+ */
+export function editsText(config: Partial<DashboardConfig>): string {
+  const { general: _general, activeProfile: _launch, profiles, ...rest } = config;
+  return canonical({ ...rest, profiles: profiles?.map(({ performance: _performance, ...screen }) => screen) });
+}
+
 /** The config with a Settings patch applied, the way the server applies it to the saved one. */
 export function withSettingsPatch(config: DashboardConfig, patch: SettingsPatch): DashboardConfig {
   const general = patch.general ? { general: mergeKeys(config.general, patch.general) } : {};

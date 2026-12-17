@@ -38,6 +38,54 @@ async function altDrag(page: Page, part: Locator, dx: number, dy: number, during
   await page.keyboard.up("Alt");
 }
 
+interface HoverTimes {
+  /** The tile the pointer entered first, and when. */
+  tile?: string;
+  enter?: number;
+  /** The last timer to run before the card, of those that entry set: the rest it asked for, when it was set and when it ran. */
+  rest?: { ms: number; set: number; ran: number };
+  /** The first card there, by its text, and when. */
+  card?: string;
+  shown?: number;
+  /** The page's tasks of 50 ms or more: start and length. */
+  long: [number, number][];
+}
+
+/** Times the next tile's card in the page, on one clock: the pointer entering, the rest's timer, the card. */
+const watchHover = (page: Page) =>
+  page.evaluate(() => {
+    const t: HoverTimes = { long: [] };
+    const setTimer = window.setTimeout;
+    window.setTimeout = ((run: (...args: unknown[]) => void, ms = 0, ...args: unknown[]) => {
+      // The panel's own: set while the page handles the pointer entering the tile.
+      if (window.event?.type !== "mouseover" || t.enter === undefined) return setTimer(run, ms, ...args);
+      const set = performance.now();
+      return setTimer(() => {
+        if (t.shown === undefined) t.rest = { ms, set, ran: performance.now() };
+        run(...args);
+      }, ms);
+    }) as typeof window.setTimeout;
+    document.addEventListener("mouseover", (e) => {
+      const tile = (e.target as Element).closest('[data-testid="add-tile"]');
+      if (!tile || t.enter !== undefined) return;
+      t.enter = performance.now();
+      t.tile = tile.id;
+    }, true);
+    new MutationObserver(() => {
+      const card = document.querySelector('[data-testid="add-preview"]');
+      if (!card || t.shown !== undefined) return;
+      t.shown = performance.now();
+      t.card = card.textContent ?? "";
+    }).observe(document.body, { childList: true, subtree: true });
+    const tasks = new PerformanceObserver((list) => note(list.getEntries()));
+    const note = (entries: PerformanceEntryList) => t.long.push(...entries.map((e): [number, number] => [e.startTime, e.duration]));
+    tasks.observe({ type: "longtask" });
+    (window as unknown as { __hover: () => HoverTimes }).__hover = () => {
+      note(tasks.takeRecords());
+      return t;
+    };
+  });
+
 /** A Layers row by its name. */
 const layersRow = (page: Page, name: string) => page.getByTestId("layers-row").filter({ hasText: name }).first();
 
@@ -513,20 +561,17 @@ const BUILT: Partial<Record<FixtureName, Record<string, (page: Page) => Promise<
       const recent = page.getByRole("listbox").locator("> section").first().getByTestId("add-tile");
       const t = (await recent.nth(1).boundingBox())!;
       // Timed in the page: from the pointer entering the tile to the card being there.
-      await page.evaluate(() => {
-        const w = window as unknown as { hoverAt?: number; cardAt?: number };
-        document.addEventListener("mouseover", (e) => (w.hoverAt ??= (e.target as Element).closest('[data-testid="add-tile"]') ? performance.now() : undefined), true);
-        new MutationObserver(() => (w.cardAt ??= document.querySelector('[data-testid="add-preview"]') ? performance.now() : undefined)).observe(document.body, { childList: true, subtree: true });
-      });
+      await watchHover(page);
       await page.mouse.move(t.x + t.width / 2, t.y + t.height / 2);
       await expect(card).toHaveCount(0);
       await expect(card).toContainText("Custom gauge");
-      const delay = await page.evaluate(() => {
-        const w = window as unknown as { hoverAt: number; cardAt: number };
-        return w.cardAt - w.hoverAt;
-      });
-      expect(delay).toBeGreaterThanOrEqual(240);
-      expect(delay).toBeLessThanOrEqual(300);
+      const times = await page.evaluate(() => (window as unknown as { __hover: () => HoverTimes }).__hover());
+      expect(times.tile).toBe(await recent.nth(1).getAttribute("id"));
+      expect(times.card).toContain("Custom gauge");
+      const delay = times.shown! - times.enter!;
+      // The times go with a failure, so a miss says whether the timer ran late or the panel's own work was slow. Neither is excused.
+      expect(delay, JSON.stringify(times)).toBeGreaterThanOrEqual(240);
+      expect(delay, JSON.stringify(times)).toBeLessThanOrEqual(300);
       // Where it is placed (its box slides in 4 px as it appears, so its style, not its box).
       const c = await card.evaluate((e) => ({ x: Number.parseFloat(e.style.left), y: Number.parseFloat(e.style.top) }));
       const panel = (await page.locator("[data-add-popover]").boundingBox())!;

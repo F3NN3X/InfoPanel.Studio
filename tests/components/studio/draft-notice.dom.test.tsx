@@ -51,6 +51,21 @@ it("says what is missing and where, that the edits are kept, and saves again or 
   expect(screen.getByRole("button", { name: "Export draft" })).toBeTruthy();
 });
 
+it("says it when the server can't check whether a file was deleted, with the same ways on", () => {
+  const onSaveAgain = show({ missing: [B], unchecked: true });
+  const text = screen.getByRole("alert").textContent;
+  expect(text).toContain("Not saved: the server can't check right now whether a file your edits use was deleted (Wall › Main › Logo bar). Choose Try again in a moment.");
+  expect(text).toContain("Your edits are kept in this browser.");
+  expect(text).not.toContain("deleted from the server");
+  const anyway = screen.getByRole("button", { name: "Save anyway" });
+  expect(anyway.title).toBe("Saves your edits; a file that was deleted stays blank");
+  fireEvent.click(anyway);
+  expect(onSaveAgain).toHaveBeenLastCalledWith(true);
+  cleanup();
+  show({ missing: [A, B], unchecked: true });
+  expect(screen.getByRole("alert").textContent).toContain("whether 2 files your edits use were deleted (");
+});
+
 it("doesn't promise the edits are kept when they could not be stored, and is quiet with nothing missing", () => {
   show({ missing: [A, B], storageFailed: true });
   expect(screen.getByRole("alert").textContent).toContain("2 files your edits use were deleted");

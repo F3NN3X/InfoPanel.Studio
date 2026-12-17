@@ -128,4 +128,19 @@ describe("a studio taking a request", () => {
     expect(await ackSetup("abc", "browser", noWait)).toBe(false);
     expect(refused).toHaveBeenCalledTimes(1);
   });
+
+  // The server held the first acknowledgement and only its reply was lost (F-020, the accepted low): the repeat is answered
+  // "not consumed", so this studio does not open the setup. Neither a second window nor the server is disturbed.
+  it("is told no on the repeat of an acknowledgement whose reply was lost", async () => {
+    let held = true;
+    const fetch = vi.fn(async () => {
+      const consumed = held;
+      held = false;
+      if (consumed) throw new TypeError("connection reset after the server took it");
+      return new Response(JSON.stringify({ consumed }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetch);
+    expect(await ackSetup("abc", "browser", noWait)).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
 });

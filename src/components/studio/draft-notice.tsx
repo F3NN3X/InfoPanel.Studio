@@ -11,12 +11,14 @@ interface Props {
   config: DashboardConfig;
   draft?: Draft;
   base?: string;
-  /** Saving stopped: another editor saved first, or this page was edited before the server copy loaded. */
-  conflict: "" | "editor" | "early";
+  /** Saving stopped: another editor saved first, the saved config changed and it isn't known how, or this page was edited before the server copy loaded. */
+  conflict: "" | "editor" | "changed" | "early";
   loadFailed: boolean;
   storageFailed: boolean;
   /** The save was refused: the edits use files (by hash) that were deleted from the server. */
   missing?: readonly string[];
+  /** The server could not check whether those files were deleted. */
+  unchecked?: boolean;
   /** Saves again, or (`anyway`) without the files. */
   onSaveAgain: (anyway: boolean) => void;
   onDismiss: () => void;
@@ -25,7 +27,7 @@ interface Props {
 
 const button = "rounded-md border border-ui-default px-2 py-1 hover:bg-ui-hover";
 
-export default function DraftNotice({ config, draft, base, conflict, loadFailed, storageFailed, missing, onSaveAgain, onDismiss, onRestore }: Props) {
+export default function DraftNotice({ config, draft, base, conflict, loadFailed, storageFailed, missing, unchecked, onSaveAgain, onDismiss, onRestore }: Props) {
   const [error, setError] = useState("");
   const [asking, setAsking] = useState(false);
   const keep = useRef<HTMLButtonElement>(null);
@@ -51,19 +53,22 @@ export default function DraftNotice({ config, draft, base, conflict, loadFailed,
       )}>
       {storageFailed && <span>Could not store a local draft reliably. Export before leaving.</span>}
       {conflict === "editor" && <span>Another editor saved this config. Export your edits before reloading.</span>}
+      {conflict === "changed" && <span>The saved config changed after this page last read it, so your edits were not saved. Export them before reloading.</span>}
       {conflict === "early" && <span>You changed something before the server copy finished loading. Export your edits, then reload to keep editing.</span>}
       {loadFailed && <span>Could not load the server copy. Export your edits and reload before saving.</span>}
       {missing && (
         <>
           <span className="max-w-3xl">
-            Not saved: {missing.length === 1 ? "a file your edits use was" : `${missing.length} files your edits use were`} deleted from the server
-            {places.length > 0 && ` (${listOf(places)})`}. Upload {missing.length === 1 ? "it" : "them"} again and choose Try again, or use something else there.
+            Not saved: {unchecked && "the server can't check right now whether "}
+            {missing.length === 1 ? "a file your edits use was" : `${missing.length} files your edits use were`} deleted{!unchecked && " from the server"}
+            {places.length > 0 && ` (${listOf(places)})`}.{" "}
+            {unchecked ? "Choose Try again in a moment." : `Upload ${missing.length === 1 ? "it" : "them"} again and choose Try again, or use something else there.`}
             {!storageFailed && " Your edits are kept in this browser."}
           </span>
           <button type="button" className={button} onClick={() => onSaveAgain(false)}>
             Try again
           </button>
-          <button type="button" className={button} title="Saves your edits; the missing files stay blank" onClick={() => onSaveAgain(true)}>
+          <button type="button" className={button} title={unchecked ? "Saves your edits; a file that was deleted stays blank" : "Saves your edits; the missing files stay blank"} onClick={() => onSaveAgain(true)}>
             Save anyway
           </button>
         </>

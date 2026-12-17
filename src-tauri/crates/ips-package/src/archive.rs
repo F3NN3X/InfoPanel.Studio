@@ -164,48 +164,77 @@ pub fn read_zip(bytes: &[u8], limits: &Limits) -> Result<Files, Vec<String>> {
     from_entries(entries, limits)
 }
 
+/// What a walk of a package folder found wrong: what couldn't be read, and what breaks the rules.
+#[derive(Default)]
+struct Walked {
+    unread: Vec<String>,
+    broken: Vec<String>,
+}
+
+/// Why a package folder gave no files. `unreadable`: a folder or a file of it couldn't be read now, so the problems say nothing about
+/// what it holds; else it was read whole and breaks the archive's rules.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderProblems {
+    pub unreadable: bool,
+    pub problems: Vec<String>,
+}
+
 /// The files of a package folder (Load unpacked, `ips-package check <folder>`). A link anywhere is refused, never followed.
 pub fn read_dir(root: &Path, limits: &Limits) -> Result<Files, Vec<String>> {
-    fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, Vec<u8>)>, errors: &mut Vec<String>, limits: &Limits, depth: usize) {
-        let Ok(read) = std::fs::read_dir(dir) else {
-            errors.push(format!("{}: can't be read", dir.display()));
-            return;
+    read_folder(root, limits).map_err(|e| e.problems)
+}
+
+/// `read_dir`, saying whether the folder was read and refused or couldn't be read. A problem names a file by its path in the package,
+/// never the folder's own.
+pub fn read_folder(root: &Path, limits: &Limits) -> Result<Files, FolderProblems> {
+    fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, Vec<u8>)>, errors: &mut Walked, limits: &Limits, depth: usize) {
+        let rel_of = |path: &Path| match path.strip_prefix(root) {
+            Ok(rel) if !rel.as_os_str().is_empty() => rel.to_string_lossy().replace('\\', "/"),
+            _ => "the folder".into(),
         };
-        let mut items: Vec<_> = read.flatten().collect();
+        let mut items = match std::fs::read_dir(dir).and_then(Iterator::collect::<std::io::Result<Vec<_>>>) {
+            Ok(items) => items,
+            Err(e) => return errors.unread.push(format!("{}: can't be read: {e}", rel_of(dir))),
+        };
         items.sort_by_key(|e| e.file_name());
         for item in items {
             let path = item.path();
-            let rel = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
-            let Ok(meta) = std::fs::symlink_metadata(&path) else {
-                errors.push(format!("{rel}: can't be read"));
-                continue;
+            let rel = rel_of(&path);
+            let meta = match std::fs::symlink_metadata(&path) {
+                Ok(meta) => meta,
+                Err(e) => {
+                    errors.unread.push(format!("{rel}: can't be read: {e}"));
+                    continue;
+                }
             };
             if meta.file_type().is_symlink() {
-                errors.push(format!("{rel}: a link; packages can't hold links"));
+                errors.broken.push(format!("{rel}: a link; packages can't hold links"));
             } else if meta.is_dir() {
                 if depth >= MAX_DEPTH || is_clutter(&rel) || rel.rsplit('/').next().is_some_and(|n| n.starts_with('.')) {
                     continue;
                 }
                 walk(root, &path, out, errors, limits, depth + 1);
             } else if out.len() > limits.max_files || meta.len() > limits.max_file_bytes {
-                errors.push(format!("{rel}: over the package's limits"));
+                errors.broken.push(format!("{rel}: over the package's limits"));
             } else {
                 match std::fs::read(&path) {
                     Ok(bytes) => out.push((rel, bytes)),
-                    Err(e) => errors.push(format!("{rel}: can't be read: {e}")),
+                    Err(e) => errors.unread.push(format!("{rel}: can't be read: {e}")),
                 }
             }
         }
     }
     let mut entries = Vec::new();
-    let mut errors = Vec::new();
+    let mut errors = Walked::default();
     walk(root, root, &mut entries, &mut errors, limits, 1);
     // A folder in development holds dotfiles (`.git`, `.gitignore`, `.vscode`): left out of the package, as `pack` leaves them.
     entries.retain(|(p, _)| !p.split('/').any(|s| s.starts_with('.')));
-    if !errors.is_empty() {
-        return Err(errors);
+    let unreadable = !errors.unread.is_empty();
+    let problems = [errors.unread, errors.broken].concat();
+    if !problems.is_empty() {
+        return Err(FolderProblems { unreadable, problems });
     }
-    from_entries(entries, limits)
+    from_entries(entries, limits).map_err(|problems| FolderProblems { unreadable: false, problems })
 }
 
 /// The DOS date and time a deterministic ZIP stamps on every entry: 1980-01-01 00:00.
@@ -353,5 +382,16 @@ mod tests {
             let errors = read_dir(dir.path(), &DEFAULT_LIMITS).unwrap_err();
             assert!(errors.iter().any(|e| e.contains("a link")), "{errors:?}");
         }
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_read_is_told_from_one_that_breaks_the_rules() {
+        let dir = tempfile::tempdir().unwrap();
+        let empty = read_folder(dir.path(), &DEFAULT_LIMITS).unwrap_err();
+        assert!(!empty.unreadable, "read, and no package: {empty:?}");
+        let gone = read_folder(&dir.path().join("gone"), &DEFAULT_LIMITS).unwrap_err();
+        assert!(gone.unreadable, "{gone:?}");
+        assert!(gone.problems[0].starts_with("the folder: can't be read"), "{gone:?}");
+        assert!(!gone.problems[0].contains("gone"), "never the folder's own path: {gone:?}");
     }
 }

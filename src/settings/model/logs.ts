@@ -1,7 +1,5 @@
 export type LogLevel = "error" | "warn" | "info" | "debug";
 
-export const LOG_LEVELS: LogLevel[] = ["error", "warn", "info", "debug"];
-
 /** Lines each source keeps. */
 export const LOG_BUFFER = 2000;
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { PopoverParts } from "@/components/ui/popover";
 import { Film, Library, Trash2 } from "lucide-react";
 import {
@@ -45,31 +45,42 @@ export function MediaLibrary({ kind, value, onPick }: MediaLibraryProps) {
   const [busy, setBusy] = useState(false);
   const current = assetIdOf(value);
 
+  // Only the latest read may publish files or errors, including a refresh after a deletion.
+  const generation = useRef(0);
   const load = async () => {
+    const request = ++generation.current;
+    setError(null);
     try {
-      setError(null);
       const [assets, unused] = await Promise.all([
         listAssets(),
         // The files still show when it isn't known which are unused; none is offered to the clean up then.
         unusedAssets().catch((err: unknown) => {
-          setError(message(err));
+          if (request === generation.current) setError(message(err));
           return [];
         }),
       ]);
+      if (request !== generation.current) return;
       setState({ assets, unused: new Set(unused.map((a) => a.id).filter((id) => id !== current)) });
     } catch (err) {
+      if (request !== generation.current) return;
+      // What was listed before may be gone: no choices rather than old ones.
+      setState(null);
       setError(message(err));
     }
   };
 
-  // Reload on every open: uploads elsewhere and config saves change it.
-  useEffect(() => {
-    if (open) void load();
+  // A closed popover can still have a read in flight. Never show its choices when reopening.
+  const toggle = (next: boolean) => {
+    setOpen(next);
+    if (next) void load();
     else {
+      generation.current++;
+      setState(null);
+      setError(null);
       setConfirmCleanup(false);
       setCleaned(null);
     }
-  }, [open]);
+  };
 
   /** Runs `deletes`, then reads the list again; a failure stays on show over the fresh list. */
   const change = async (deletes: () => Promise<void>) => {
@@ -82,8 +93,10 @@ export function MediaLibrary({ kind, value, onPick }: MediaLibraryProps) {
       failed = message(err);
     }
     setConfirmCleanup(false);
-    await load();
-    if (failed) setError(failed);
+    const refresh = load();
+    const request = generation.current;
+    await refresh;
+    if (failed && request === generation.current) setError(failed);
     setBusy(false);
   };
 
@@ -91,7 +104,7 @@ export function MediaLibrary({ kind, value, onPick }: MediaLibraryProps) {
   const unusedIds = state ? state.assets.filter((a) => state.unused.has(a.id)).map((a) => a.id) : [];
 
   return (
-    <PopoverParts.Root open={open} onOpenChange={setOpen}>
+    <PopoverParts.Root open={open} onOpenChange={toggle}>
       <PopoverParts.Trigger className={ICON_BUTTON} title="Uploaded files">
         <Library className="h-3 w-3" />
       </PopoverParts.Trigger>
@@ -128,7 +141,7 @@ export function MediaLibrary({ kind, value, onPick }: MediaLibraryProps) {
                 badge={state?.unused.has(a.id) ? "unused" : cleaned?.used.includes(a.id) ? "in use" : undefined}
                 onPick={() => {
                   onPick(a.url);
-                  setOpen(false);
+                  toggle(false);
                 }}
                 onDelete={() => void change(() => deleteAsset(a.id))}
               />

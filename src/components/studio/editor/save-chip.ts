@@ -7,8 +7,8 @@ export interface SaveFacts {
   offline: boolean;
   /** A newer version saved the server copy: nothing is pushed until a reload. */
   refused: boolean;
-  /** The edits use files that were deleted from the server: refused until they are back, replaced or given up. */
-  missing?: boolean;
+  /** The edits use files that were deleted from the server: refused until they are back, replaced or given up. `"unchecked"`: the server could not tell. */
+  missing?: boolean | "unchecked";
   /** The server takes edits from its own computer only. */
   readOnly: boolean;
   /** Displays showing this screen now. */
@@ -31,6 +31,7 @@ const NOW = "Ctrl+S saves now";
 export function saveChip({ pending, offline, refused, missing, readOnly, displays }: SaveFacts): SaveChip {
   if (refused) return { tone: "danger", text: "Not saved · newer config", tip: "A newer version of the app saved this dashboard, so edits here are not sent. Reload to keep editing." };
   if (readOnly) return { tone: "warn", text: "Read only · edits refused", tip: "This server takes edits from its own computer only. Change it in Settings › Server." };
+  if (missing === "unchecked") return { tone: "danger", text: "Not saved · files not checked", tip: "The server can't check right now whether a file your edits use was deleted. The notice at the top says how to go on." };
   if (missing) return { tone: "danger", text: "Not saved · file missing", tip: "Your edits use a file that was deleted from the server. The notice at the top says where, and how to go on." };
   if (offline) return { tone: "warn", text: "Offline · retrying", tip: `Studio retries while this page is open. If another editor saves first, export your draft. ${NOW}` };
   if (pending) return { tone: "warn", text: "Unsaved changes", tip: `Saving to the dashboard server. ${NOW}` };

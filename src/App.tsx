@@ -9,6 +9,7 @@ import { PageBackground } from "@/components/page-background";
 import { PackStage, packBackground, usePack } from "@/looks/pack";
 import { PackScript } from "@/looks/pack-script/mount";
 import { connectorZones } from "@/looks/connector-zones";
+import { useLateLooks } from "@/looks/late-looks";
 import { startKioskPull } from "@/lib/kiosk-config-pull";
 import { KioskConnecting } from "@/components/ui/kiosk-connecting";
 import { KioskOfflinePill } from "@/components/ui/kiosk-offline";
@@ -51,12 +52,12 @@ import type { AdoptChange } from "@/hooks/use-config-history";
 import { withSettingsPatch } from "@/lib/settings-patch";
 import { onStudioMessage } from "@/lib/studio-channel";
 import { updateFrom } from "@/lib/config-update";
-import { clearDraft, type Draft, drafts, lineageOf, newDraftKey, settleDrafts, writeDraft } from "@/lib/config-drafts";
+import { clearDraft, type Draft, drafts, newDraftKey, noteSaved, noteSending, noteSent, settleDrafts, weighDraft, writeDraft } from "@/lib/config-drafts";
 import {
   adoptSettingsRev,
   CONFIG_EVENTS_URL,
   type ConfigBaseline,
-  ConfigRejectedError,
+  ConfigConflictError,
   fetchConfig,
   fetchConfigSnapshot,
   hearSettingsRev,
@@ -73,6 +74,7 @@ import {
   type SettingsChange,
   settingsBehind,
   takeSettingsChange,
+  unansweredSave,
 } from "@/lib/dashboard-server";
 import {
   hasStoredConfig,
@@ -276,8 +278,10 @@ export default function App({ fixture }: AppProps = {}) {
   const fill = profile.fit === "fill";
   const background = resolveBackground(profile);
   const appearance = appearanceOf(drawnConfig, profile);
+  // A theme the config names may be registered after the config is drawn (a cached copy, a server that couldn't read it): its colours are worked out again.
+  const lateLooks = useLateLooks();
   // The skin the widgets of this screen wear, for an island that is part of it.
-  const pageSkin = useMemo(() => pageSkinOf(appearanceOf(drawnConfig, profile)), [drawnConfig, profile]);
+  const pageSkin = useMemo(() => pageSkinOf(appearanceOf(drawnConfig, profile)), [drawnConfig, profile, lateLooks]);
   // A pack Look's page layers (its stage) count as a page background.
   const pack = usePack(pageSkin.lookId);
   // The island's edge: the screen's own, else the pack's default, else the top (D21).
@@ -493,8 +497,9 @@ export default function App({ fixture }: AppProps = {}) {
   const [draftKey] = useState(newDraftKey);
   const [recoverable, setRecoverable] = useState<Draft[]>([]);
   const [storageFailed, setStorageFailed] = useState(false);
-  // Saving stopped: another editor saved first ("editor"), or this page was edited before the server copy loaded ("early").
-  const [conflict, setConflict] = useState<"" | "editor" | "early">("");
+  // Saving stopped: another editor saved first ("editor"), the saved config changed and it isn't known how ("changed"), or
+  // this page was edited before the server copy loaded ("early").
+  const [conflict, setConflict] = useState<"" | "editor" | "changed" | "early">("");
   const [loadFailed, setLoadFailed] = useState(false);
   const restored = useRef<Draft | null>(null);
   const firstConfig = useRef(config);
@@ -543,10 +548,13 @@ export default function App({ fixture }: AppProps = {}) {
           const kept = new Set(settled.map((d) => d.key));
           setRecoverable((items) => items.filter((d) => kept.has(d.key)));
           // One built on an older copy is offered for restore while the server keeps every Settings change since it.
-          void Promise.all(settled.map((d) => lineageOf(d, base, missedSettings).then((ok) => (ok ? d.key : "")))).then((found) => {
-            const through = new Set(found.filter(Boolean));
-            // (not one a Settings change was applied over meanwhile: applyPatch took its base)
-            if (alive && through.size) setRecoverable((items) => items.map((d) => (d.base && through.has(d.key) ? { ...d, lineage: true } : d)));
+          void Promise.all(settled.map((d) => weighDraft(d, { config: merged, base }, missedSettings))).then((weighed) => {
+            if (!alive) return;
+            const left = new Map(weighed.flatMap((d) => (d ? [[d.key, d] as const] : [])));
+            // (as weighed only while it was weighed against the copy this page is on: not once a Settings change was applied
+            // over the draft, when applyPatch took its base, nor once a save of this page's own replaced that copy)
+            const still = baseline.current?.base === base;
+            setRecoverable((items) => items.flatMap((d) => (left.has(d.key) ? [(still && d.base && left.get(d.key)) || d] : [])));
           });
         } else {
           setServerEmpty(true);
@@ -567,6 +575,15 @@ export default function App({ fixture }: AppProps = {}) {
     return () => {
       alive = false;
     };
+  }, [kiosk, fixture]);
+  // A draft another window removes is saved, or was discarded there: nothing is left to offer of it here.
+  useEffect(() => {
+    if (kiosk || fixture) return;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key && e.newValue === null) setRecoverable((items) => items.filter((d) => d.key !== e.key));
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, [kiosk, fixture]);
   // Once the server's copy is read, a selection of a profile that is not in it is dropped.
   useEffect(() => {
@@ -600,13 +617,18 @@ export default function App({ fixture }: AppProps = {}) {
   const saving = useRef<{ config: DashboardConfig; result: Promise<boolean> } | null>(null);
   const keepDraft = useCallback((draft: DashboardConfig) => {
     const { base = null, rev = null } = baseline.current ?? {};
-    setStorageFailed(!writeDraft(draftKey, base, draft, knownSettingsRev(), rev));
+    setStorageFailed(!writeDraft(draftKey, base, draft, knownSettingsRev(), rev, unansweredSave()));
   }, [draftKey]);
   const acknowledge = useCallback((saved: DashboardConfig, result: SaveResult) => {
     setFailures(0);
     setOffline(false);
     setReadOnly(false);
     setMissing(null);
+    // A whole save, also one that changed nothing, ends the history a draft is offered through: only one built on the copy
+    // it leaves can still be restored, here and after a reload.
+    const base = baseline.current?.base;
+    if (base) noteSaved(base, result.rev);
+    setRecoverable((items) => items.map((d) => ({ ...d, base: d.base === base ? d.base : null, lineage: false })));
     // A newer edit, or a newer save still on its way that an undo has gone back from: the server ends up with that one.
     if (latestConfig.current !== saved || (saving.current && saving.current.config !== saved)) {
       // The next snapshot now depends on this successful save, the Settings changes the server added to it included.
@@ -629,7 +651,10 @@ export default function App({ fixture }: AppProps = {}) {
     // (one that accepts missing files says more than the save of the same copy already on its way)
     if (!accept && saving.current?.config === cfg) return saving.current.result;
     saveConfig(cfg);
-    const result = pushConfig(cfg, false, baseline.current, accept)
+    const result = pushConfig(cfg, false, baseline.current, accept, () => {
+      noteSending(unansweredSave());
+      if (pendingRef.current) noteSent(draftKey, unansweredSave());
+    })
       .then((result) => {
         acknowledge(cfg, result);
         // A first save gives the page its revision: a change heard before it is fetched now.
@@ -638,7 +663,7 @@ export default function App({ fixture }: AppProps = {}) {
       })
       .catch((err) => {
         if (err instanceof NewerConfigError) setRefused(true);
-        if (err instanceof ConfigRejectedError && err.status === 412) setConflict("editor");
+        if (err instanceof ConfigConflictError) setConflict(err.editor ? "editor" : "changed");
         if (isRemoteEditRefusal(err)) setReadOnly(true);
         if (latestConfig.current === cfg) {
           const retry = isUnreachable(err) && pendingRef.current;
@@ -656,7 +681,7 @@ export default function App({ fixture }: AppProps = {}) {
       });
     saving.current = { config: cfg, result };
     return result;
-  }, [fixture, refused, conflict, acknowledge]);
+  }, [fixture, refused, conflict, acknowledge, draftKey]);
 
   useEffect(() => {
     if (fixture || kiosk || (!synced && config === firstConfig.current)) return;
@@ -861,7 +886,7 @@ export default function App({ fixture }: AppProps = {}) {
   useEffect(() => {
     const { tokens, radius } = resolveTheme(shownTheme, shownPage);
     applyTheme(tokens, radius);
-  }, [shownTheme?.theme, shownTheme?.radius, shownTheme?.appliedTheme, shownLook]);
+  }, [shownTheme?.theme, shownTheme?.radius, shownTheme?.appliedTheme, shownLook, lateLooks]);
 
   // Track window size for automatic profile selection.
   useEffect(() => {
@@ -996,6 +1021,7 @@ export default function App({ fixture }: AppProps = {}) {
               loadFailed={loadFailed}
               storageFailed={storageFailed}
               missing={conflict ? undefined : missing?.missing}
+              unchecked={!conflict && !!missing?.unchecked}
               onSaveAgain={(anyway) => void handleStudioSave(latestConfig.current, anyway ? missing?.accept : undefined)}
               onDismiss={() => setRecoverable((items) => items.slice(1))}
               onRestore={(saved) => {
@@ -1005,7 +1031,7 @@ export default function App({ fixture }: AppProps = {}) {
                 if (saved.lineage && saved.base && typeof saved.rev === "number") {
                   // (a base whose revision the draft does not name is never taken as level with it)
                   baseline.current = { base: saved.base, rev: saved.baseRev ?? -1 };
-                  adoptSettingsRev(saved.rev);
+                  adoptSettingsRev(saved.rev, saved.sent);
                 }
                 setConfig(saved.config);
               }}
@@ -1061,7 +1087,7 @@ export default function App({ fixture }: AppProps = {}) {
             offline={offline}
             refused={refused}
             readOnly={readOnly}
-            missing={!!missing}
+            missing={missing?.unchecked ? "unchecked" : !!missing}
             firstRun={freshBrowser && serverEmpty}
             adoptRef={studioAdopt}
             fixture={fixture}
@@ -1078,7 +1104,7 @@ export default function App({ fixture }: AppProps = {}) {
                 setUpdate({ from: update.from, saved: true });
               }}
               onFailed={(err) => {
-                if (err instanceof ConfigRejectedError && err.status === 412) setConflict("editor");
+                if (err instanceof ConfigConflictError) setConflict(err.editor ? "editor" : "changed");
                 if (err instanceof NewerConfigError) setRefused(true);
               }}
               onClose={() => setUpdate(undefined)}

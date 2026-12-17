@@ -166,6 +166,11 @@ describe("a library save refused for files deleted since", () => {
     await expect(createLibraryItem(item)).rejects.toThrow("a file it uses was deleted from the server. Add it again, then save again.");
     respond(422, { error: "x", missing: ["a", "b"], accept: "t" });
     await expect(createLibraryItem(item)).rejects.toThrow("2 files it uses were deleted from the server. Add them again, then save again.");
+    // The server could not tell: not said to be deleted, and it can still go on without them.
+    respond(422, { error: "x", missing: ["a", "b"], accept: "t", unchecked: true });
+    const unknown = await createLibraryItem(item).catch((e: unknown) => e);
+    expect((unknown as DeletedFilesError).message).toBe("the server can't check right now whether 2 files it uses were deleted. Save again in a moment.");
+    expect((unknown as DeletedFilesError).accept).toBe("t");
     vi.stubGlobal("fetch", vi.fn(async () => new Response("name is required", { status: 400 })));
     await expect(createLibraryItem({ kind: "image", name: "" })).rejects.toThrow("name is required");
   });

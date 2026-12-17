@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PageTabs } from "@/components/studio/page-tabs";
 import { THUMB_DELAY_MS } from "@/components/studio/page-thumb";
 import type { MonitorProfile } from "@/lib/layout";
+import { bodyReads } from "../../setup/body-reads";
+
+const { until } = bodyReads(act);
 
 // The chunk test runs first: the factory result is cached once the import succeeds.
 // "render" throws while drawing; "chunk" rejects the import; "ok" draws the thumbnail.
@@ -34,7 +37,7 @@ const profile = {
 } as unknown as MonitorProfile;
 const noop = vi.fn();
 
-describe("page tab thumbnail failure", () => {
+describe("page tab thumbnail failure", { shuffle: false }, () => {
   beforeEach(() => {
     thumb.mode = "render";
     vi.useFakeTimers();
@@ -67,10 +70,12 @@ describe("page tab thumbnail failure", () => {
         thumbProfile={profile}
       />
     );
+  /** Hovers until the thumbnail is drawn, or has failed: the boundary has said so then. */
   const hover = async (name: RegExp) => {
+    vi.mocked(console.error).mockClear();
     fireEvent.pointerEnter(screen.getByRole("tab", { name }));
     await act(async () => void vi.advanceTimersByTime(THUMB_DELAY_MS + 10));
-    await act(async () => {});
+    await until(() => screen.queryByTestId("page-thumb") !== null || vi.mocked(console.error).mock.calls.flat().some((said) => said instanceof Error));
   };
 
   it("loads the thumbnail on a later hover after the chunk import failed", async () => {

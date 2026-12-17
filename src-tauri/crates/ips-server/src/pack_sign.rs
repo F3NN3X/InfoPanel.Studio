@@ -53,7 +53,12 @@ pub fn verify(key: &Key, id: &str, hash: &str, signature: &[u8]) -> bool {
 
 /// The key in `file`, or `None` when it is missing or not a key.
 pub fn load_key(file: &Path) -> Option<Key> {
-    std::fs::read(file).ok()?.try_into().ok()
+    key_of(std::fs::read(file).ok()?)
+}
+
+/// The key a key file's bytes are, or `None` when they aren't one.
+pub fn key_of(bytes: Vec<u8>) -> Option<Key> {
+    bytes.try_into().ok()
 }
 
 /// The key for signing: the one in `file`, or a new one written owner-only where the platform has modes. A file that is

@@ -1,7 +1,7 @@
-import { CARDS_ID, type Placement, type ProfileView } from "@/lib/layout";
+import { CARDS_ID, type Placement } from "@/lib/layout";
 import { panelLegacyLook, panelOwnSettings } from "@/lib/panel-model";
 import { resolveStyle, type Appearance } from "@/lib/style-resolve";
-import { following, isLocked, sectionOfKey, themeKeyOf, withFlag, type SectionId, type ThemeLevels } from "@/lib/theme-model";
+import { following, isLocked, lookUnknown, sectionOfKey, themeKeyOf, withFlag, type SectionId, type ThemeLevels } from "@/lib/theme-model";
 import { modules } from "@/modules";
 import { recipeModule } from "@/widgets/recipe/resolve";
 import { CARD_SETTINGS, PANEL_SETTINGS } from "@/modules/standard-settings";
@@ -131,11 +131,13 @@ export function withKnob(zone: Placement, levels: ThemeLevels, defs: readonly Mo
 
 /**
  * A zone after a knob's Reset: the knob's keys cleared, and each section they are in follows the theme again when no
- * own value of the zone's left there differs from what the theme sets (L46), so later page changes reach it.
+ * own value of the zone's left there differs from what the theme sets (L46), so later page changes reach it. Any left there
+ * counts as different while what the theme sets isn't known.
  */
 export function withKnobReset(zone: Placement, levels: ThemeLevels, defs: readonly ModuleSetting[], keys: readonly string[]): Placement {
   const cleared = withoutSettings(zone, keys);
   const theme = zoneLookValues(cleared, levels).inherited;
+  const unknown = lookUnknown(levels);
   const sections = new Set(keys.flatMap((key) => sectionOfKey(key) ?? []));
   const differs = (sec: SectionId) =>
     defs.some(
@@ -143,7 +145,7 @@ export function withKnobReset(zone: Placement, levels: ThemeLevels, defs: readon
         !def.perWidget &&
         settingKeys(def).some((key) => {
           const own = cleared.settings?.[key];
-          return sectionOfKey(themeKeyOf(def, key)) === sec && own !== undefined && own !== theme?.[themeKeyOf(def, key)];
+          return sectionOfKey(themeKeyOf(def, key)) === sec && own !== undefined && (unknown || own !== theme?.[themeKeyOf(def, key)]);
         })
     );
   return [...sections].reduce((z, sec) => (z.follow?.[sec] === false && !differs(sec) ? withFollow(z, sec, true) : z), cleared);
@@ -156,30 +158,5 @@ export function readOnlyFields(zone: Placement, appearance: Appearance): Pick<Fi
       const sec = rowSection(def);
       return sec !== undefined && followInfo(appearance, zone.follow, sec).mode !== "custom";
     },
-  };
-}
-
-/**
- * The fields of a selection (one zone or several): the rows show the primary
- * zone's values (the last one), and every edit applies to each zone in one
- * undo step. The quick bar edits through it.
- */
-export function selectionFields(
-  zones: readonly Placement[],
-  appearance: Appearance,
-  updateProfile: (fn: (p: ProfileView) => ProfileView, key?: string) => void
-): FieldsApi {
-  const ids = new Set(zones.map((z) => z.id));
-  const primary = zones[zones.length - 1];
-  const values = zoneLookValues(primary, appearance);
-  const each = (fn: (z: Placement) => Placement, key?: string) =>
-    updateProfile((p) => ({ ...p, placements: p.placements.map((z) => (ids.has(z.id) ? fn(z) : z)) }), key);
-  return {
-    values,
-    shown: (key: string, def: ModuleSetting) => shownValue(values, key, def),
-    onChange: (key: string, v: ModuleSettingValue) => each((z) => withSettings(z, { [key]: v }), `setting:${key}`),
-    onPatch: (patch: ModuleSettings) => each((z) => withSettings(z, patch), `setting:${Object.keys(patch).join()}`),
-    onClear: (keys: string[]) => each((z) => withoutSettings(z, keys)),
-    ...readOnlyFields(primary, appearance),
   };
 }

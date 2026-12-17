@@ -60,14 +60,18 @@ const signature = (list: readonly UserWidget[]): string => list.map((w) => `${w.
 /**
  * The user widgets as modules, read once the page is up and again when the server's package list changes (a Developer folder
  * reloads); rebuilt when a module learns its settings late. `revisions` is each one's content on the server, by id: it changes only for a
- * widget whose content did, so what was checked on the others still holds.
+ * widget whose content did, so what was checked on the others still holds. `read` is true once the first read ended, also when it failed.
  */
-export function useUserWidgets(): { modules: DashboardModule[]; revisions: ReadonlyMap<string, string> } {
+export function useUserWidgets(): { modules: DashboardModule[]; revisions: ReadonlyMap<string, string>; read: boolean } {
   const [listed, setListed] = useState<UserWidget[]>([]);
+  const [ended, setEnded] = useState(false);
   const version = useModulesVersion();
   useEffect(() => {
     let live = true;
-    const read = () => void listUserWidgetIds().then((l) => live && setListed(l));
+    const read = () =>
+      void listUserWidgetIds()
+        .then((l) => live && setListed(l))
+        .finally(() => live && setEnded(true));
     read();
     const stop = subscribePackages(read);
     return () => {
@@ -80,11 +84,8 @@ export function useUserWidgets(): { modules: DashboardModule[]; revisions: Reado
   // a read that lists the same widgets at the same revisions keeps the revisions it had, so nothing is checked again for it
   const same = signature(listed);
   const revisions = useMemo(() => new Map(listed.map((w) => [w.id, w.revision])), [same]);
-  return { modules, revisions };
+  return { modules, revisions, read: ended };
 }
-
-/** The user widgets as modules (`useUserWidgets`). */
-export const useUserModules = (): DashboardModule[] => useUserWidgets().modules;
 
 /** The `module=` ids that name a user widget the server has not listed (yet): drawn through the runtime all the same. */
 export function namedUserModules(ids: readonly string[] | undefined, listed: readonly DashboardModule[]): DashboardModule[] {

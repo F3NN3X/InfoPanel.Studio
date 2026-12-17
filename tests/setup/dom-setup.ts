@@ -1,9 +1,10 @@
 /**
  * Setup for the test files that opt into a DOM with `// @vitest-environment happy-dom`. Outside one
- * (the `renderToString` tests run in Node) it does nothing. Inside, it stubs what happy-dom lacks or
- * what the app reads from the browser, and unmounts rendered trees after each test.
+ * (the `renderToString` tests run in Node) it only answers for the stores of packs. Inside, it stubs what
+ * happy-dom lacks or what the app reads from the browser, and unmounts rendered trees after each test.
  */
-import { afterEach, beforeEach, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, vi } from "vitest";
+import { pageReads } from "./body-reads";
 
 type Listener = (e: MediaQueryListEvent) => void;
 
@@ -74,6 +75,21 @@ class StubIntersectionObserver implements IntersectionObserver {
   takeRecords = () => [];
 }
 
+/**
+ * A config that names a pack has it read from the server. In Node there is none, so the app would ask for it again, on real timers, for as
+ * long as the worker lives: its files share the app's modules, and those requests would reach the stubs of the files that come later.
+ * Unless a test stubs `fetch`, the server has no packs.
+ */
+const NO_PACKS = Symbol.for("infopanel.tests.no-packs");
+if (typeof window === "undefined" && !(NO_PACKS in globalThis.fetch)) {
+  const real = globalThis.fetch;
+  const answer: typeof fetch = async (input, init) => {
+    if (input === "/api/packs" || input === "/api/packages") return Response.json([]);
+    return typeof input === "string" && /^\/api\/pack(s|ages)\//.test(input) ? new Response(null, { status: 404 }) : real(input, init);
+  };
+  globalThis.fetch = Object.assign(answer, { [NO_PACKS]: true });
+}
+
 if (typeof window !== "undefined") {
   const { cleanup, configure } = await import("@testing-library/react");
   // findBy and waitFor give up after 1 s by default: a starved CI worker misses that (the Twitch connections test failed once).
@@ -94,4 +110,5 @@ if (typeof window !== "undefined") {
     cleanup();
     vi.unstubAllGlobals();
   });
+  afterAll(pageReads());
 }

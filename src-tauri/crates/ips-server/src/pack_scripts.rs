@@ -102,27 +102,36 @@ pub fn consent(packs: &Packs, id: &str, manifest: &str) -> &'static str {
     }
 }
 
+/// The records of the last signed versions: an error when the file can't be read now, since the update rule holds by them.
+fn all_installed(packs: &Packs) -> std::io::Result<Value> {
+    let bytes = crate::store_folder::read_file(&packs.dir().join(INSTALLED))?;
+    let all = bytes.and_then(|bytes| crate::json::parse(&String::from_utf8_lossy(&bytes)));
+    Ok(all.filter(Value::is_object).unwrap_or_else(|| json!({})))
+}
+
 /// The record of the last signed version of `id` stored.
-pub fn installed(packs: &Packs, id: &str) -> Option<Installed> {
-    Installed::of(read(packs, INSTALLED).get(id)?)
+pub fn installed(packs: &Packs, id: &str) -> std::io::Result<Option<Installed>> {
+    Ok(all_installed(packs)?.get(id).and_then(Installed::of))
 }
 
 /// Records a signed version stored (the caller holds the write lock).
 pub fn record(packs: &Packs, id: &str, installed: &Installed) -> std::io::Result<()> {
-    let mut all = read(packs, INSTALLED);
+    let mut all = all_installed(packs)?;
     all[id] = installed.to_json();
     write(packs, INSTALLED, &all)
 }
 
 /// The verdict on pack `id` as it is stored now (every file hashed again), or `None` when there is no such pack.
-pub fn verdict(packs: &Packs, id: &str, now: i64) -> Option<Verdict> {
-    let (trust, files) = packs.trust_now(id)?;
+pub fn verdict(packs: &Packs, id: &str, now: i64) -> std::io::Result<Option<Verdict>> {
+    let Some((trust, files)) = packs.trust_now(id)? else {
+        return Ok(None);
+    };
     let file = |name: &str| files.iter().find(|(p, _)| p == name).map(|(_, b)| b.clone());
     let script = file("pack.json").and_then(|p| script_path(&p)).and_then(|path| file(&path));
     let consent = consent(packs, id, &trust.manifest_sha256);
     let on = packs.scripts_env() && switch_on(packs);
     let runs = runs(&trust, script.is_some(), on, packs.revocations.stale(now), consent);
-    Some(Verdict { trust, script, consent, runs })
+    Ok(Some(Verdict { trust, script, consent, runs }))
 }
 
 fn no_store(mut reply: Response<Body>) -> Response<Body> {
@@ -131,11 +140,11 @@ fn no_store(mut reply: Response<Body>) -> Response<Body> {
 }
 
 /// GET /api/packs/<id>/trust.
-pub fn handle_trust(app: &App, id: &str) -> Response<Body> {
-    match verdict(&app.packs, id, crate::config::now_ms()) {
+pub fn handle_trust(app: &App, id: &str) -> std::io::Result<Response<Body>> {
+    Ok(match verdict(&app.packs, id, crate::config::now_ms())? {
         Some(v) => no_store(http::json(200, &v.view())),
         None => http::empty(404),
-    }
+    })
 }
 
 /// PUT /api/packs/<id>/script-consent.
@@ -151,7 +160,7 @@ pub async fn handle_consent(app: &App, mut req: Req, id: &str) -> std::io::Resul
         return Ok(http::text(400, "granted is true or false"));
     };
     let _held = packs.lock();
-    let Some(v) = verdict(packs, id, crate::config::now_ms()) else {
+    let Some(v) = verdict(packs, id, crate::config::now_ms())? else {
         return Ok(http::empty(404));
     };
     if v.trust.state.refused() {
@@ -164,19 +173,19 @@ pub async fn handle_consent(app: &App, mut req: Req, id: &str) -> std::io::Resul
     all[id] = json!({ "manifest": v.trust.manifest_sha256, "granted": granted });
     write(packs, CONSENT, &all)?;
     drop(_held);
-    Ok(handle_trust(app, id))
+    handle_trust(app, id)
 }
 
 /// GET/HEAD /api/packs/<id>/fx.js.
-pub fn handle_script(app: &App, req: &Req, id: &str) -> Response<Body> {
-    let Some(bytes) = verdict(&app.packs, id, crate::config::now_ms()).filter(|v| v.runs).and_then(|v| v.script) else {
-        return http::empty(404);
+pub fn handle_script(app: &App, req: &Req, id: &str) -> std::io::Result<Response<Body>> {
+    let Some(bytes) = verdict(&app.packs, id, crate::config::now_ms())?.filter(|v| v.runs).and_then(|v| v.script) else {
+        return Ok(http::empty(404));
     };
     if req.query("sha256").is_some_and(|want| want != sha256_hex(&bytes)) {
-        return http::text(409, "the script is not the one asked for (it changed): read the pack's trust again");
+        return Ok(http::text(409, "the script is not the one asked for (it changed): read the pack's trust again"));
     }
     let length = bytes.len();
-    Response::builder()
+    Ok(Response::builder()
         .status(200)
         .header("Content-Type", "text/javascript; charset=utf-8")
         .header("Content-Length", length.to_string())
@@ -184,7 +193,7 @@ pub fn handle_script(app: &App, req: &Req, id: &str) -> Response<Body> {
         .header("X-Content-Type-Options", "nosniff")
         .header("Content-Security-Policy", "default-src 'none'; sandbox")
         .body(if req.method == Method::HEAD { Body::empty() } else { Body::from(bytes) })
-        .unwrap_or_default()
+        .unwrap_or_default())
 }
 
 /// /api/pack-scripts: the switches, read by any page; the studio's set under the import's guards.

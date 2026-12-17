@@ -5,7 +5,7 @@
  * key holds keys of its own, one level deep, and its tap opens it. The keys are stored on the placement (`Placement.keys`,
  * config v20), not in its settings, which are scalars (as the rail's slots are on the pinned item).
  */
-import { normalizeRailIcon, normalizeTouchMap, remapTouchPages, type RailIcon, type TouchAction, type TouchMap } from "./pinned";
+import { normalizeRailIcon, normalizeTouchMap, remapTouchPages, type RailIcon, type TouchAction, type TouchMap } from "./touch-map";
 
 export interface KeySlot {
   id: string;

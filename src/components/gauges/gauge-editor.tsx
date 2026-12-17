@@ -46,7 +46,7 @@ export interface GaugeEditorProps {
   theme: ThemeTokens;
   onBack: () => void;
   /** A gauge was saved to My library: reload the list. */
-  onSaved: () => void;
+  onSaved: (item?: LibraryItem) => void;
   /** Colour zones' "From <rule>": opens the alert rule. */
   onOpenRule: (ruleId: string) => void;
   /** The preview sensor picker's "Open data explorer". */
@@ -88,15 +88,17 @@ function GaugeInPlaceEditor(props: GaugeEditorProps & { open: Extract<EditorOpen
   const edit = useGaugeEdit(bridge, open, editorId);
   const entry = edit.entry;
   const canvas = open.kind === "profile" && open.source.kind === "canvas" ? open.source : null;
-  const write = (g: VectorGauge | null) => (o?: WriteOptions) =>
-    saveGauge({ name: edit.name, gauge: g, itemId: edit.origin?.itemId, from: entry ?? undefined, link: edit.link ?? undefined, ...o });
+  const write = (o?: WriteOptions) => {
+    const { name, gauge, origin, link } = edit.now();
+    return saveGauge({ name, gauge, itemId: origin?.itemId, from: entry ?? undefined, link: link ?? undefined, ...o });
+  };
 
   if (edit.gauge) {
-    return <VectorEditor {...props} edit={edit} gauge={edit.gauge} write={write(edit.gauge)} />;
+    return <VectorEditor {...props} edit={edit} gauge={edit.gauge} write={write} />;
   }
   const stored = canvas ? zoneOf(bridge.config, canvas.zoneId)?.canvas : undefined;
   if (!canvas || !entry || !stored) return <Gone ref={ref} onBack={onBack} />;
-  return <CanvasFramesEditor {...props} edit={edit} entry={entry} source={canvas} stored={stored} write={write(null)} />;
+  return <CanvasFramesEditor {...props} edit={edit} entry={entry} source={canvas} stored={stored} write={write} />;
 }
 
 function CanvasFramesEditor(
@@ -132,7 +134,7 @@ interface FramesEditorProps {
   tools: FramesTools;
   write: (o?: WriteOptions) => Promise<LibraryItem>;
   onBack: () => void;
-  onSaved: () => void;
+  onSaved: (item?: LibraryItem) => void;
 }
 
 function FramesEditor({ ref, bridge, editorId, edit, tools, write, onBack, onSaved }: FramesEditorProps) {

@@ -30,14 +30,23 @@ impl Server {
         KeyStore::new(&self.dir.path().join("data"))
     }
 
-    async fn stop(mut self) {
+    /// Stops it and gives its folder back, for another start.
+    async fn close(mut self) -> tempfile::TempDir {
         let _ = self.stop.take().unwrap().send(());
         tokio::time::timeout(Duration::from_secs(5), &mut self.done).await.expect("graceful stop").unwrap();
+        self.dir
+    }
+
+    async fn stop(self) {
+        self.close().await;
     }
 }
 
 async fn start() -> Server {
-    let dir = tempfile::tempdir().unwrap();
+    start_at(tempfile::tempdir().unwrap()).await
+}
+
+async fn start_at(dir: tempfile::TempDir) -> Server {
     std::fs::create_dir_all(dir.path().join("dist")).unwrap();
     std::fs::write(dir.path().join("dist/index.html"), "<p>index</p>").unwrap();
     let cfg = ServerConfig {
@@ -257,8 +266,12 @@ fn body_of(files: &[(String, Vec<u8>)]) -> String {
     json!({ "files": files.iter().map(|(p, b)| json!({ "path": p, "data": STANDARD.encode(b) })).collect::<Vec<_>>() }).to_string()
 }
 
+/// Removes the package as the list names it.
 async fn remove(port: u16) -> Reply {
-    send(port, "DELETE", &format!("/api/packages/{ID}"), &WRITE, "").await
+    let listed: Value = serde_json::from_slice(&get(port, "/api/packages").await.body).unwrap();
+    let item = listed.as_array().unwrap().iter().find(|p| p["id"] == ID).unwrap();
+    let (origin, sha) = (item["origin"].as_str().unwrap(), item["manifestSha256"].as_str().unwrap_or("none"));
+    send(port, "DELETE", &format!("/api/packages/{ID}?origin={origin}&manifestSha256={sha}"), &WRITE, "").await
 }
 
 /// Imports a fixture folder as a file install (what the studio's Import does).
@@ -465,6 +478,32 @@ async fn the_marketplace_installs_verified_packages_and_turns_off_pulled_ones() 
     std::fs::write(&widget_json, &good).unwrap();
     assert_eq!(own(&view(&s, false).await), (Some(true), Some("verified".into())), "it reads again, and is still the marketplace's");
 
+    // a file of it that can't be opened says as little: the listing names the state, and a check neither drops nor replaces it
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        let held = std::fs::File::options().read(true).share_mode(0).open(widget_json.with_file_name("widget.js")).unwrap();
+        let seen = view(&s, false).await;
+        assert_eq!((own(&seen), &seen["packages"][0]["unreadable"]), ((Some(true), Some("unreadable".into())), &json!(true)), "{seen}");
+        let checked: Value =
+            serde_json::from_slice(&send(s.port, "POST", "/api/marketplace/updates", &WRITE, r#"{"apply":true}"#).await.body).unwrap();
+        assert_eq!(checked["results"][0]["code"], "unreadable", "{checked}");
+        drop(held);
+        assert_eq!(own(&view(&s, false).await), (Some(true), Some("verified".into())), "its record was kept");
+    }
+
+    // nor does a copy that waits to be put back: an update check neither forgets it nor installs over it
+    let (live, aside) = (s.dir.path().join("data/packages").join(ID), s.dir.path().join(format!("data/packages/.import-old-{ID}~a")));
+    std::fs::rename(&live, &aside).unwrap();
+    assert_eq!(get(s.port, "/api/packages").await.header("x-recovery-pending"), Some(ID));
+    view(&s, false).await;
+    let waiting: Value =
+        serde_json::from_slice(&send(s.port, "POST", "/api/marketplace/updates", &WRITE, r#"{"apply":true}"#).await.body).unwrap();
+    assert_eq!(waiting["results"][0]["code"], "unreadable", "{waiting}");
+    assert!(aside.exists() && !live.exists());
+    std::fs::rename(&aside, &live).unwrap();
+    assert_eq!(own(&view(&s, false).await), (Some(true), Some("verified".into())), "back, and still the marketplace's");
+
     // an install and a check never run at once: the install waits, and its record isn't undone by the check's older view
     *mode.lock().unwrap() = Mode::Slow;
     let port = s.port;
@@ -502,8 +541,143 @@ async fn the_marketplace_installs_verified_packages_and_turns_off_pulled_ones() 
     assert!(replayed["error"].as_str().unwrap_or("").contains("older"), "an older catalog is refused: {replayed}");
     assert_eq!(trust(&s).await, "revoked", "and the pull holds with it");
 
+    // a record cut short: nothing is written over it, and the page is told, until the user starts a new one from Themely's catalog
+    let whole = std::fs::read_to_string(&record_path).unwrap();
+    let cut = &whole[..whole.len() - 1];
+    std::fs::write(&record_path, cut).unwrap();
+    let stuck = view(&s, true).await;
+    assert_eq!((stuck["recordDamaged"].as_bool(), stuck["packages"].as_array().map(Vec::len)), (Some(true), Some(0)), "{stuck}");
+    assert!(stuck["error"].as_str().unwrap().contains("is damaged"), "{stuck}");
+    assert_eq!(send(s.port, "POST", "/api/marketplace/settings", &WRITE, r#"{"autoUpdate":true}"#).await.status, 503);
+    assert_eq!(send(s.port, "POST", "/api/marketplace/install", &WRITE, &body).await.status, 502);
+    send(s.port, "POST", "/api/marketplace/updates", &WRITE, r#"{"apply":true}"#).await;
+    let back = send(s.port, "POST", &format!("/api/packages/{ID}/restore?manifestSha256=x"), &WRITE, "").await;
+    assert_eq!(back.status, 503);
+    assert!(back.text().contains("start a new record"), "the refusal names the way out: {}", back.text());
+    assert_eq!(std::fs::read_to_string(&record_path).unwrap(), cut);
+    assert_eq!(send(s.port, "POST", "/api/marketplace/record", &[], "").await.status, 403, "a write needs the header");
+    // the sequence the damaged one still names is a floor: an older catalog, which may miss a pull, starts no new record
+    let older = send(s.port, "POST", "/api/marketplace/record", &WRITE, "").await;
+    assert!(older.status == 502 && older.text().contains("older"), "{} {}", older.status, older.text());
+    assert_eq!(std::fs::read_to_string(&record_path).unwrap(), cut);
+    *mode.lock().unwrap() = Mode::Pulled;
+    let renewed = send(s.port, "POST", "/api/marketplace/record", &WRITE, "").await;
+    assert_eq!(renewed.status, 204, "{}", renewed.text());
+    let files = std::fs::read_dir(s.dir.path().join("data")).unwrap().map(|e| e.unwrap().path());
+    let kept: Vec<_> = files.filter(|p| p.to_string_lossy().contains("marketplace-dev.json.corrupt-")).collect();
+    assert_eq!((kept.len(), std::fs::read_to_string(&kept[0]).unwrap().as_str()), (1, cut), "the damaged one is kept");
+    let fresh = view(&s, false).await;
+    assert_eq!(
+        (fresh["recordDamaged"].as_bool(), fresh["autoUpdate"].as_bool(), fresh["sequence"].as_u64()),
+        (Some(false), Some(false), Some(8))
+    );
+    assert_eq!(trust(&s).await, "revoked", "the new one knows what Themely pulled");
+    assert_eq!(send(s.port, "POST", "/api/marketplace/record", &WRITE, "").await.status, 409, "one that reads stays");
+
+    // a pulled version that waits isn't put back by asking either
+    std::fs::rename(&live, &aside).unwrap();
+    let copy: Value = serde_json::from_slice(&get(s.port, &format!("/api/packages/{ID}/copies")).await.body).unwrap();
+    assert_eq!(copy[0]["trust"]["state"], "revoked", "{copy}");
+    let path = format!("/api/packages/{ID}/restore?manifestSha256={}", copy[0]["manifestSha256"].as_str().unwrap());
+    let refused = send(s.port, "POST", &path, &WRITE, "").await;
+    assert!(refused.status == 422 && refused.text().contains("pulled this version") && aside.exists(), "{}", refused.text());
+
     let out = account(send(s.port, "DELETE", "/api/marketplace/account", &WRITE, "").await);
     assert_eq!(out["signedIn"], false);
     assert!(!s.dir.path().join("data/themely-signin-dev.json").exists(), "signing out forgets the token");
     s.stop().await;
+
+    a_new_record_forgets_no_pull(&mode).await;
+    a_damaged_record_still_turns_off_what_it_says_is_pulled(&mode).await;
+    a_new_record_keeps_the_pulls_of_one_whose_sequence_is_lost(&mode).await;
+}
+
+/// No write, and nothing let in: only what the damaged text still names, or the catalog in memory, is withheld.
+async fn a_damaged_record_still_turns_off_what_it_says_is_pulled(mode: &Mutex<Mode>) {
+    *mode.lock().unwrap() = Mode::Normal;
+    let mut s = start().await;
+    let installed = send(s.port, "POST", "/api/marketplace/install", &WRITE, &format!(r#"{{"id":"{ID}"}}"#)).await;
+    assert_eq!(installed.status, 200, "{}", installed.text());
+    let (path, js) = (s.dir.path().join("data/marketplace-dev.json"), format!("/api/packages/{ID}/widget.js"));
+    *mode.lock().unwrap() = Mode::Pulled;
+    view(&s, true).await;
+    let whole = std::fs::read(&path).unwrap();
+    let (cut, garbled) = (&whole[..whole.len() - 1], vec![0; whole.len()]);
+    std::fs::write(&path, &garbled).unwrap();
+    assert_eq!((get(s.port, &js).await.status, trust(&s).await.as_str()), (403, "revoked"), "the catalog in memory pulls it");
+    // and no new record starts from a catalog older than that one
+    *mode.lock().unwrap() = Mode::Normal;
+    let older = send(s.port, "POST", "/api/marketplace/record", &WRITE, "").await;
+    assert_eq!((older.status, get(s.port, &js).await.status), (502, 403), "{}", older.text());
+    *mode.lock().unwrap() = Mode::Pulled;
+    // one that is only locked (here a folder in its place) is no different
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    assert_eq!((get(s.port, &js).await.status, trust(&s).await.as_str()), (403, "revoked"), "it can't be opened");
+    std::fs::remove_dir(&path).unwrap();
+    // the same over two starts of each: a garbled one names nothing, which is as it always was
+    for (text, status) in [(cut, 403), (cut, 403), (&garbled[..], 200), (&garbled[..], 200)] {
+        std::fs::write(&path, text).unwrap();
+        s = start_at(s.close().await).await;
+        assert_eq!(get(s.port, &js).await.status, status, "{}", String::from_utf8_lossy(text));
+        assert_eq!(view(&s, false).await["recordDamaged"], true);
+        assert_eq!(std::fs::read(&path).unwrap(), text, "nothing is written over it");
+    }
+    s.stop().await;
+}
+
+/// Damaged where it names the sequence it had seen, and nothing in memory: nothing tells that the catalog at hand is an older one, so what
+/// the damaged record still says is pulled stays off, here and after a restart.
+async fn a_new_record_keeps_the_pulls_of_one_whose_sequence_is_lost(mode: &Mutex<Mode>) {
+    *mode.lock().unwrap() = Mode::Normal;
+    let s = start().await;
+    let installed = send(s.port, "POST", "/api/marketplace/install", &WRITE, &format!(r#"{{"id":"{ID}"}}"#)).await;
+    assert_eq!(installed.status, 200, "{}", installed.text());
+    let (path, js) = (s.dir.path().join("data/marketplace-dev.json"), format!("/api/packages/{ID}/widget.js"));
+    *mode.lock().unwrap() = Mode::Pulled;
+    view(&s, true).await;
+    let whole = std::fs::read_to_string(&path).unwrap();
+    let damaged = whole.replacen("\"seen\":", "\0\0\0\0\0\0\0", 1);
+    assert_ne!(damaged, whole);
+    let dir = s.close().await;
+    std::fs::write(&path, &damaged).unwrap();
+    let s = start_at(dir).await;
+    assert_eq!(get(s.port, &js).await.status, 403, "its own text still names the pull");
+    *mode.lock().unwrap() = Mode::Normal;
+    let renewed = send(s.port, "POST", "/api/marketplace/record", &WRITE, "").await;
+    assert_eq!(renewed.status, 204, "{}", renewed.text());
+    assert_eq!((get(s.port, &js).await.status, trust(&s).await.as_str()), (403, "revoked"), "the older catalog doesn't name it");
+    let s = start_at(s.close().await).await;
+    assert_eq!((get(s.port, &js).await.status, trust(&s).await.as_str()), (403, "revoked"), "after a restart");
+    s.stop().await;
+}
+
+/// After a new record nothing is known to be from Themely, and what it pulls later is turned off all the same. What only the damaged record
+/// names stays off until then: Themely's current catalog doesn't pull it.
+async fn a_new_record_forgets_no_pull(mode: &Mutex<Mode>) {
+    for named in [false, true] {
+        *mode.lock().unwrap() = Mode::Normal;
+        let s = start().await;
+        let installed = send(s.port, "POST", "/api/marketplace/install", &WRITE, &format!(r#"{{"id":"{ID}"}}"#)).await;
+        assert_eq!(installed.status, 200, "{}", installed.text());
+        let path = s.dir.path().join("data/marketplace-dev.json");
+        let mut record: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        if named {
+            record["pulled"].as_array_mut().unwrap().push(json!({ "id": ID, "version": "1.0.0", "reason": "malware" }));
+        }
+        let text = record.to_string();
+        let js = format!("/api/packages/{ID}/widget.js");
+        let s = start_at(s.close().await).await;
+        std::fs::write(&path, &text[..text.len() - 1]).unwrap();
+        assert_eq!(get(s.port, &js).await.status, if named { 403 } else { 200 });
+        let renewed = send(s.port, "POST", "/api/marketplace/record", &WRITE, "").await;
+        assert_eq!(renewed.status, 204, "{}", renewed.text());
+        assert_eq!(get(s.port, &js).await.status, 200, "the current catalog pulls nothing, named: {named}");
+        *mode.lock().unwrap() = Mode::Pulled;
+        view(&s, true).await;
+        assert_eq!((get(s.port, &js).await.status, trust(&s).await.as_str()), (403, "revoked"), "named: {named}");
+        let s = start_at(s.close().await).await;
+        assert_eq!((get(s.port, &js).await.status, trust(&s).await.as_str()), (403, "revoked"), "after a restart, named: {named}");
+        s.stop().await;
+    }
 }

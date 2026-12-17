@@ -26,6 +26,10 @@ describe("saveChip", () => {
     expect(chip).toMatchObject({ tone: "danger", text: "Not saved · file missing" });
   });
 
+  it("does not call a file missing when the server could not check", () => {
+    expect(saveChip({ ...base, pending: true, missing: "unchecked" })).toMatchObject({ tone: "danger", text: "Not saved · files not checked" });
+  });
+
   it("puts a refusal before read only, offline and pending", () => {
     const all = { ...base, pending: true, offline: true, readOnly: true, refused: true };
     const states = [all, { ...all, refused: false }, { ...all, refused: false, readOnly: false }, { ...all, refused: false, readOnly: false, offline: false }].map(saveChip);

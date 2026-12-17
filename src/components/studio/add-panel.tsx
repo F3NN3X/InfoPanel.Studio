@@ -19,6 +19,7 @@ import { AddTileGrid, TILE_COLS, tileId } from "./add-tile-grid";
 import { ContextTip } from "./context-tip";
 import { takeSearchRequest } from "./design-left-panel";
 import { ADD_TIP_KEY, TIPS } from "./quick-tips";
+import { UnreadNotice } from "./unread-notice";
 import { addSections, chipsFor, ELEMENT_TILES, ITEM_TILES, moveInGrid, tileRows, widgetTile, type AddTile } from "./add-tiles";
 
 /**
@@ -63,6 +64,9 @@ export interface AddPanelProps {
   onImportCanvas?: () => void;
   /** "New InfoPanel profile…" beside it: one from scratch, opened in Edit. */
   onNewInfoPanel?: () => void;
+  /** The server couldn't give the user's widgets just now, so those listed are the last it did; `onRetry` asks again. */
+  unread?: boolean;
+  onRetry?: () => void;
   density: AddListDensity;
   previewOnHover: boolean;
   /** The panel's "View options" (list density, preview on hover); without both, the menu isn't offered. */
@@ -182,6 +186,8 @@ export function AddPanel({
   onDeletePreset,
   onImportCanvas,
   onNewInfoPanel,
+  unread,
+  onRetry,
   density,
   previewOnHover,
   onDensityChange,
@@ -503,6 +509,12 @@ export function AddPanel({
             </ChipButton>
           ))}
         </ChipRow>
+      )}
+
+      {unread && onRetry && (
+        <UnreadNotice onRetry={onRetry} className="mx-2.5 mt-2.5 shrink-0">
+          Couldn't read your installed widgets, so these may be out of date, or some missing.
+        </UnreadNotice>
       )}
 
       {target && (

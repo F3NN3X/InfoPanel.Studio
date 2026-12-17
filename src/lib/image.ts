@@ -71,8 +71,3 @@ export function resolveImageUrl(text: string): string {
   const t = text.trim();
   return t.startsWith("/api/images/") ? `${getApiBase()}${t}` : t;
 }
-
-/** `text` as an `<img src>` when it is an image URL, else undefined. */
-export function imageUrl(text: string | undefined | null, key?: string): string | undefined {
-  return text && isImageUrl(text, key) ? resolveImageUrl(text) : undefined;
-}

@@ -43,12 +43,6 @@ const partsOf = (k: Kit, label: string, role: Role, o: RowOpts): DisplayItem[] =
   value(k, role, { x: 0, y: 0, px: o.px, slot: o.value ?? "text" }),
 ];
 
-/** A Row element: a label on the left, the role's value right-aligned, an optional icon and bar. */
-export function labelRow(k: Kit, b: Box, label: string, role: Role, o: RowOpts): DisplayItem {
-  const group = { ...defaultItem("Group"), Name: label, ...whole(b), DisplayItems: partsOf(k, label, role, o), element: { type: "row", width: Math.round(b.width), height: Math.round(b.height), ...lookOf(k, o) } };
-  return applyElement(group as unknown as DisplayItem);
-}
-
 /** A Rows element: one row per entry, evenly spaced down the box. */
 export function labelRows(k: Kit, b: Box, entries: readonly { label: string; role: Role }[], o: RowOpts & { gap?: number }): DisplayItem {
   const gap = o.gap ?? Math.round(b.height / entries.length * 0.12);

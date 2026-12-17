@@ -6,6 +6,46 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ## [Unreleased]
 
+### Fixed
+
+- **Uploaded files shows the files there are now.** Opened again while an earlier list was still loading, or when the list couldn't be
+  read, it could offer files from before, including deleted ones.
+- **A save whose answer was lost no longer reads as another editor's.** After a dropped connection, the next edit could be refused with
+  "Another editor saved this config". Studio now recognises its own save and goes on, and blames another editor only when it knows.
+- **A draft that is already saved is no longer offered.** One left when Studio closed mid-save can be restored.
+- **An update cut short no longer costs you the widget package or theme.** At the next start a damaged newer copy could replace the last
+  good one. Studio now puts back only a copy it can check, and keeps the others. **Marketplace › Installed** lists those, with
+  **Put back** and **Remove**.
+- **Packages, themes and recipes that can't be read are no longer shown as none installed.** One package that can't be read doesn't hide the
+  others.
+- **Removing a folder under test can't delete the installed package.** If another window changed it first, nothing is removed and the list
+  is read again.
+- **A damaged marketplace record is no longer emptied,** which forgot the versions Themely had pulled. It is now kept, and
+  Marketplace offers **Start a new record**.
+- **A screen's file holds every image that fits.** It left one out when it was nearly full. The sheet now says which images were too large,
+  gone from the server, or couldn't be read, with **Try again**.
+- **A gauge stays the right one when you leave Gauges during Save as new.** Coming back showed the old gauge, and **Discard draft** could
+  delete the copy just saved. A name typed while it saves is kept too.
+- **Sparklines no longer loop back on themselves.** After a pause in the readings, the line could fold over itself near the newest ones.
+- **Closing Studio keeps the last alerts and readings more often.** A request that never finished could use up the time Studio has to
+  close, and both were lost.
+- **Studio says when it can't check for deleted files.** A save that might use one went through without a word. It now offers the same
+  choices as for a deleted file: **Try again**, **Save anyway** and **Export**.
+- **Themes, recipes and widgets come back by themselves after the server was away.** A screen opened meanwhile could keep the default
+  colours, or say a recipe was missing, until it was reloaded. A slow theme no longer holds the screen back for more than 15 seconds: it
+  is put on when it arrives.
+- **Changing one colour while a theme can't be read no longer saves Classic's other colours with it.** The colour fields wait, with a
+  notice, until the theme is there. After an update that was cut short, that is when you put a kept copy back, and open screens then wear
+  the theme without a reload. **Save as new theme** waits too.
+- **Code widgets stay as you set them when the server can't read their switches.** One that was off could be drawn. If the file itself is
+  damaged, they are all off, and the Widgets page says so.
+- **Turning a code widget on or off counts at once in that window.** When you did it while Studio was checking its widgets, one you
+  turned on could stay off for half a minute, and one you turned off ran a few seconds longer.
+- **Exporting a recipe or a code widget stops when one of its files can't be read,** and says so. It made a file without it.
+- **Browse themes asks before it removes an imported theme.**
+- **Widget QA: Check all takes every size and widget.** For contributors. Started while the page was still loading, it could leave out
+  the sizes on your screens and the widgets the server holds.
+
 ## [1.4.0-beta.7] - 2026-12-16
 
 ### Fixed

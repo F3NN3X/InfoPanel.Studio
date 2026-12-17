@@ -891,6 +891,7 @@ fn sourced(app: &App, package: &str) -> Result<Value, Box<Response<Body>>> {
     let m = app
         .packages
         .runnable_manifest(package, &crate::packages::ring_of(app))
+        .map_err(|e| Box::new(error(503, e.to_string())))?
         .ok_or_else(|| Box::new(error(404, format!("{package} isn't installed, or doesn't run"))))?;
     if m.get("sources").is_none() && m.get("connector").is_none() {
         return Err(Box::new(error(400, format!("{package} declares no sources or connector"))));

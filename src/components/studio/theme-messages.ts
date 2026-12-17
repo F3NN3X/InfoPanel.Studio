@@ -73,6 +73,17 @@ export const savedToast = (name: string, kind: "theme" | "palette"): ToastText =
   sub: kind === "palette" ? "It's at the top of the picker under Yours." : "It's in Switch theme under saved themes.",
 });
 
+/** What the user can do about a theme or pack whose copies wait (a change to it was cut short). */
+export const waitingWay = (id: string): string => (id.startsWith("theme.") ? "Put one back or remove them on the Marketplace page, under Installed." : "Import it again to use it, which deletes them.");
+
+/** A save refused while the level's colours come from a theme that can't be read (`coloursUnknown`), or whose copies wait (`waiting`, its id). */
+export const unknownColoursToast = (waiting?: string): ToastText => ({
+  title: "Not saved.",
+  sub: waiting
+    ? `A change to the theme this screen wears was cut short, so its colors aren't known. Its copies were kept. ${waitingWay(waiting)}`
+    : "The theme this screen wears can't be read right now, so its colors aren't known. Try again once it's back.",
+});
+
 /** A saved palette's "used by" line: "Used by Desk look and MyDefault", or "Not in use". */
 export const paletteUsedBy = (names: readonly string[]): string => (names.length === 0 ? "Not in use" : `Used by ${listText(names)}`);
 

@@ -49,7 +49,7 @@ use axum::http::{Method, Response};
 use ips_package::archive;
 use ips_package::catalog::{self, Catalog, Listing, Refused};
 use ips_package::check::Withdrawn;
-use ips_package::manifest::app_runs;
+use ips_package::manifest::{app_runs, is_version};
 use ips_package::sign::{sha256_hex, Key, COUNTERSIG};
 use ips_package::{check, evaluate, Options, State};
 use serde_json::{json, Value};
@@ -67,6 +67,8 @@ pub const HOSTS: [&str; 1] = ["themely.dev"];
 const CLIENT_ID: &str = "infopanel-studio";
 
 const CATALOG_MAX: usize = 4 * 1024 * 1024;
+/// How much of a damaged record is looked through (`salvage`): the pulls are those of catalogs, so a record is no longer than one.
+const SALVAGE_MAX: usize = CATALOG_MAX;
 const STATEMENT_MAX: usize = 64 * 1024;
 const DETAILS_MAX: usize = 256 * 1024;
 const DEVICE_MAX: usize = 16 * 1024;
@@ -111,11 +113,31 @@ pub struct Marketplace {
     cached: Mutex<Option<(Instant, Catalog)>>,
     /// Held across each read-change-write of the record.
     record_lock: Mutex<()>,
+    /// The log said once that the record isn't known.
+    record_told: std::sync::atomic::AtomicBool,
     signin: Mutex<Option<Pending>>,
     /// One update check at a time.
     updating: tokio::sync::Mutex<()>,
     /// Each listing's stats from Themely's display data (downloads, rating, price, release): unsigned, for sorting and showing.
     stats: Mutex<std::collections::HashMap<String, (Instant, Value)>>,
+}
+
+/// Why the record isn't known. Nothing is written over it then: it is all that says which versions Themely pulled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RecordError {
+    /// It was read and isn't a record (cut short by a crash, edited by hand): it stays that way until the user starts a new one.
+    Damaged,
+    /// It can't be read right now.
+    Unread,
+}
+
+impl std::fmt::Display for RecordError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            RecordError::Damaged => "the record of what came from Themely, and of the versions it pulled, is damaged",
+            RecordError::Unread => "the record of what came from Themely, and of the versions it pulled, can't be read right now",
+        })
+    }
 }
 
 /// Why something failed, as the studio is told: an HTTP status, a code it acts on and a sentence it shows.
@@ -134,6 +156,46 @@ impl Failure {
     fn reply(&self) -> Response<Body> {
         http::json(self.status, &json!({ "error": self.message, "code": self.code }))
     }
+}
+
+/// The versions `c` pulls, as the record keeps them.
+fn pulls_of(c: &Catalog) -> Vec<Value> {
+    let of = |l: &Listing| l.pulled.iter().map(|p| json!({ "id": l.id, "version": p.version, "reason": p.reason })).collect::<Vec<_>>();
+    c.packages.iter().flat_map(of).collect()
+}
+
+/// Adds every version `c` pulls to the record.
+fn note_pulled(record: &mut Value, c: &Catalog) {
+    let mut pulled: Vec<Value> = record.get("pulled").and_then(Value::as_array).cloned().unwrap_or_default();
+    for p in pulls_of(c) {
+        if !pulled.iter().any(|x| x["id"] == p["id"] && x["version"] == p["version"]) {
+            pulled.push(p);
+        }
+    }
+    record["pulled"] = Value::Array(pulled);
+}
+
+/// What can still be read of a damaged record: the sequence it had seen and the versions it says Themely pulled, up to the first entry that
+/// isn't whole. Only to refuse an older catalog and to keep versions off; nothing is let in on its word.
+fn salvage(damaged: &[u8]) -> (u64, Vec<Value>) {
+    let text = String::from_utf8_lossy(&damaged[..damaged.len().min(SALVAGE_MAX)]);
+    // a key inside a string has its quotes escaped, so it is none
+    let after = |key: &str| text.split_once(key).map_or("", |(_, rest)| rest.trim_start());
+    let number = after("\"seen\":");
+    let (digits, next) = number.split_at(number.find(|c: char| !c.is_ascii_digit()).unwrap_or(number.len()));
+    // one the text ends in is a lower sequence; one with damage in it is none
+    let whole = matches!(next.trim_start().chars().next(), None | Some(',' | '}'));
+    let seen = digits.parse().ok().filter(|_| whole).unwrap_or(0);
+    let (mut rest, mut pulled) = (after("\"pulled\":").strip_prefix('['), Vec::new());
+    while let Some(list) = rest {
+        let mut entries = serde_json::Deserializer::from_str(list).into_iter::<Value>();
+        let Some(Ok(p)) = entries.next() else { break };
+        rest = list[entries.byte_offset()..].trim_start().strip_prefix(',');
+        if p["id"].as_str().is_some_and(crate::packages::is_package_id) && p["version"].as_str().is_some_and(is_version) {
+            pulled.push(p);
+        }
+    }
+    (seen, pulled)
 }
 
 /// Whether version `a` is newer than `b` (both semver; anything else is never newer).
@@ -161,6 +223,7 @@ impl Marketplace {
             keys,
             cached: Mutex::new(None),
             record_lock: Mutex::new(()),
+            record_told: std::sync::atomic::AtomicBool::new(false),
             signin: Mutex::new(None),
             updating: tokio::sync::Mutex::new(()),
             stats: Mutex::new(std::collections::HashMap::new()),
@@ -201,22 +264,48 @@ impl Marketplace {
         self.registry.as_ref().map(|_| self.keys.trusted()).unwrap_or_default()
     }
 
-    /// The record: the highest sequence seen, what was installed from the marketplace, the pulled versions of those, the update
+    /// The record: the highest sequence seen, what was installed from the marketplace, the versions Themely pulled, the update
     /// settings and the last check.
     fn record(&self) -> Value {
-        self.registry.as_ref().and_then(|r| crate::store::read_json(&r.record)).unwrap_or_else(|| json!({}))
+        self.read_record().unwrap_or_else(|_| json!({}))
     }
 
-    /// Reads the record, changes it with `f` and writes it back, under the record's lock.
+    /// `record`, or why it isn't known. None yet is an empty one.
+    fn read_record(&self) -> Result<Value, RecordError> {
+        let Some(r) = &self.registry else { return Ok(json!({})) };
+        match std::fs::read(&r.record) {
+            Ok(bytes) => serde_json::from_slice(&bytes).ok().filter(Value::is_object).ok_or(RecordError::Damaged),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(json!({})),
+            Err(_) => Err(RecordError::Unread),
+        }
+    }
+
+    /// Whether the record, and so every version Themely pulled, is known. Nothing may be taken for not pulled while it isn't.
+    pub fn record_known(&self) -> bool {
+        self.read_record().is_ok()
+    }
+
+    /// Why the record isn't known, as the user is told, with what they can do about it.
+    pub fn record_problem(&self) -> Option<String> {
+        self.read_record().err().map(|e| match e {
+            RecordError::Damaged => format!("{e}: start a new record under Marketplace, Browse"),
+            RecordError::Unread => e.to_string(),
+        })
+    }
+
+    /// Reads the record, changes it with `f` and writes it back, under the record's lock. An error, with the file as it was, when what is
+    /// there isn't known.
     fn update_record(&self, f: impl FnOnce(&mut Value)) -> std::io::Result<()> {
         let Some(r) = &self.registry else {
             return Ok(());
         };
         let _held = self.record_lock.lock().unwrap_or_else(|e| e.into_inner());
-        let mut record = self.record();
-        if !record.is_object() {
-            record = json!({});
-        }
+        let mut record = self.read_record().map_err(|e| {
+            if !self.record_told.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                log::warn!(target: "server", "Marketplace: {e}: {} is left as it is", r.record.display());
+            }
+            std::io::Error::other(e.to_string())
+        })?;
         f(&mut record);
         if let Some(parent) = r.record.parent() {
             std::fs::create_dir_all(parent)?;
@@ -228,28 +317,34 @@ impl Marketplace {
         self.record().get("autoUpdate").and_then(Value::as_bool).unwrap_or(true)
     }
 
+    /// What is known to be pulled while the record isn't: what the catalog in memory pulls and, unless that one is current and so names every
+    /// pull, what can still be read in the record. An expired catalog counts too, as it still pulls versions (catalog.rs).
+    fn pulled_anyway(&self) -> Vec<Value> {
+        let cached = self.cached.lock().unwrap_or_else(|e| e.into_inner());
+        let catalog = cached.as_ref().map(|(_, c)| c);
+        let mut pulled = catalog.map(pulls_of).unwrap_or_default();
+        if !catalog.is_some_and(|c| c.is_current(now())) {
+            let damaged = self.registry.as_ref().and_then(|r| std::fs::read(&r.record).ok()).unwrap_or_default();
+            pulled.extend(salvage(&damaged).1);
+        }
+        pulled
+    }
+
     /// The pulled versions this app knows of, as package trust withdraws them.
     pub fn withdrawn(&self) -> Vec<Withdrawn> {
-        self.record()
-            .get("pulled")
-            .and_then(Value::as_array)
-            .map(|items| {
-                items
-                    .iter()
-                    .filter_map(|p| {
-                        Some(Withdrawn {
-                            id: Some(p.get("id")?.as_str()?.to_string()),
-                            version: Some(p.get("version")?.as_str()?.to_string()),
-                            manifest_sha256: None,
-                            reason: format!(
-                                "Themely pulled this version: {}",
-                                p.get("reason").and_then(Value::as_str).unwrap_or("no reason given")
-                            ),
-                        })
-                    })
-                    .collect()
+        let pulled = match self.read_record() {
+            Ok(record) => record.get("pulled").and_then(Value::as_array).cloned().unwrap_or_default(),
+            Err(_) => self.pulled_anyway(),
+        };
+        let withdrawn = |p: &Value| {
+            Some(Withdrawn {
+                id: Some(p.get("id")?.as_str()?.to_string()),
+                version: Some(p.get("version")?.as_str()?.to_string()),
+                manifest_sha256: None,
+                reason: format!("Themely pulled this version: {}", p.get("reason").and_then(Value::as_str).unwrap_or("no reason given")),
             })
-            .unwrap_or_default()
+        };
+        pulled.iter().filter_map(withdrawn).collect()
     }
 
     fn url(r: &Registry, path: &str) -> Result<url::Url, String> {
@@ -311,13 +406,8 @@ impl Marketplace {
         *self.cached.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), c.clone()));
     }
 
-    /// The catalog: the cached one while fresh, else fetched and verified; the record's sequence and pulled versions follow it.
-    pub async fn catalog(&self, force: bool) -> Result<Catalog, String> {
-        let r = self.registry.as_ref().ok_or("the marketplace isn't set up in this build")?;
-        if let Some(c) = self.fresh().filter(|_| !force) {
-            return Ok(c);
-        }
-        let seen = self.record().get("seen").and_then(Value::as_u64).unwrap_or(0);
+    /// Themely's catalog, fetched and verified: signed by it, and not older than the sequence `seen`.
+    async fn fetch_catalog(&self, r: &Registry, seen: u64) -> Result<Catalog, String> {
         let body = self.get(r, "catalog.json", CATALOG_MAX).await?;
         let sig = self.get(r, "catalog.json.minisig", 16 * 1024).await?;
         let mut text = String::from_utf8_lossy(&sig.body).into_owned();
@@ -334,27 +424,27 @@ impl Marketplace {
         if verified == Err(Refused::Signature) && self.keys.learn(&text).await {
             verified = catalog::verify(&body.body, &text, &self.keys.trusted(), seen);
         }
-        let c = verified.map_err(|e| e.to_string())?;
+        verified.map_err(|e| e.to_string())
+    }
+
+    /// The catalog: the cached one while fresh, else fetched and verified; the record's sequence and pulled versions follow it.
+    pub async fn catalog(&self, force: bool) -> Result<Catalog, String> {
+        let r = self.registry.as_ref().ok_or("the marketplace isn't set up in this build")?;
+        // without it an older catalog could pass, and what it pulled couldn't be kept
+        let record = self.read_record().map_err(|e| e.to_string())?;
+        if let Some(c) = self.fresh().filter(|_| !force) {
+            return Ok(c);
+        }
+        let c = self.fetch_catalog(r, record.get("seen").and_then(Value::as_u64).unwrap_or(0)).await?;
         for (id, kind) in &c.skipped {
             log::debug!(target: "server", "Marketplace: skipped {id}, a {kind} listing this app doesn't install");
         }
-        // What this app installed from the marketplace and Themely has pulled since: kept, so it stays off with no network.
+        // Every version Themely pulls, so it stays off with no network. Not only of what the record has as installed: a package it lost
+        // track of, or one that came as a file, runs here too.
         self.update_record(|record| {
-            let installed = record.get("installed").cloned().unwrap_or_else(|| json!({}));
-            let mut pulled: Vec<Value> = record.get("pulled").and_then(Value::as_array).cloned().unwrap_or_default();
-            for listing in &c.packages {
-                if installed.get(&listing.id).is_none() {
-                    continue;
-                }
-                for p in &listing.pulled {
-                    if !pulled.iter().any(|x| x["id"] == listing.id.as_str() && x["version"] == p.version.as_str()) {
-                        pulled.push(json!({ "id": listing.id, "version": p.version, "reason": p.reason }));
-                    }
-                }
-            }
             let seen = record.get("seen").and_then(Value::as_u64).unwrap_or(0);
             record["seen"] = json!(c.sequence.max(seen));
-            record["pulled"] = Value::Array(pulled);
+            note_pulled(record, &c);
         })
         .map_err(|e| e.to_string())?;
         self.remember(&c);
@@ -408,13 +498,73 @@ impl Marketplace {
     }
 
     /// `id` was removed: the marketplace has nothing of it to update.
-    pub fn disown(&self, id: &str) -> std::io::Result<()> {
-        self.update_record(|record| forget(record, id, None))
+    pub fn disown(&self, id: &str) {
+        self.claim_ended(id, None);
     }
 
     /// A file was installed over `id`: the marketplace keeps its claim only if these are the very bytes it recorded.
-    pub fn disown_unless(&self, id: &str, manifest_sha256: &str) -> std::io::Result<()> {
-        self.update_record(|record| forget(record, id, Some(manifest_sha256)))
+    pub fn disown_unless(&self, id: &str, manifest_sha256: &str) {
+        self.claim_ended(id, Some(manifest_sha256));
+    }
+
+    /// The packages folder has changed by now, so a record that can't be written is no failure of that: `reconcile` drops the claim from what
+    /// is installed, once the record reads.
+    fn claim_ended(&self, id: &str, keep_if: Option<&str>) {
+        if let Err(e) = self.update_record(|record| forget(record, id, keep_if)) {
+            log::warn!(target: "server", "Marketplace: {id} is still in the record until the next check: {e}");
+        }
+    }
+
+    /// Starts a new record in the place of a damaged one, which is kept beside it as `<name>.corrupt-<ms>`: only when the user asks, and only
+    /// with Themely's current catalog at hand, no older than the damaged one still says was seen or the one in memory, so every version it
+    /// pulls is in the new one. What was installed from Themely isn't known any more, so nothing updates on its own until
+    /// it is installed from there again.
+    async fn new_record(&self) -> Result<(), Failure> {
+        let r = self.registry.as_ref().ok_or_else(|| fail(503, "off", "the marketplace isn't set up in this build"))?;
+        let _one = self.updating.lock().await;
+        match self.read_record() {
+            Ok(_) => return Err(fail(409, "record_ok", "the record can be read: nothing was changed")),
+            Err(RecordError::Unread) => return Err(fail(503, "record_unread", RecordError::Unread.to_string())),
+            Err(RecordError::Damaged) => {}
+        }
+        let damaged = std::fs::read(&r.record).map_err(|_| fail(503, "record_unread", RecordError::Unread.to_string()))?;
+        let (seen, kept) = self.floor(&damaged);
+        let catalog = self.fetch_catalog(r, seen).await;
+        let catalog = catalog
+            .map_err(|why| fail(502, "catalog", format!("a new record needs Themely's catalog, which names the pulled versions: {why}")))?;
+        self.renew(r, &catalog, kept)?;
+        self.remember(&catalog);
+        Ok(())
+    }
+
+    /// What a new record starts from: the highest sequence the damaged one or the catalog in memory names, and the pulls of that catalog.
+    /// Those only the damaged one names aren't kept: the current catalog a new record needs names every pull. Unless the sequence it had
+    /// seen can't be read: that catalog may be an older one then, so they are kept.
+    fn floor(&self, damaged: &[u8]) -> (u64, Vec<Value>) {
+        let (seen, named) = salvage(damaged);
+        let mut kept = if seen == 0 { named } else { vec![] };
+        let cached = self.cached.lock().unwrap_or_else(|e| e.into_inner());
+        let Some((_, c)) = cached.as_ref() else { return (seen, kept) };
+        kept.extend(pulls_of(c));
+        (seen.max(c.sequence), kept)
+    }
+
+    /// Writes the new record of `new_record`: the versions `catalog` pulls, and `kept`, those known before.
+    fn renew(&self, r: &Registry, catalog: &Catalog, kept: Vec<Value>) -> Result<(), Failure> {
+        if !catalog.is_current(now()) {
+            let why = "Themely's catalog has expired, so it may miss a version pulled since: no new record was started";
+            return Err(fail(409, "expired", why));
+        }
+        let mut record = json!({ "seen": catalog.sequence, "pulled": kept, "installed": {}, "autoUpdate": false });
+        note_pulled(&mut record, catalog);
+        let _held = self.record_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut aside = r.record.as_os_str().to_owned();
+        aside.push(format!(".corrupt-{}", crate::config::now_ms()));
+        let aside = std::path::PathBuf::from(aside);
+        let written = std::fs::copy(&r.record, &aside).and_then(|_| crate::store::write_atomic(&r.record, record.to_string().as_bytes()));
+        written.map_err(|e| fail(500, "storage", e.to_string()))?;
+        log::info!(target: "server", "Marketplace: a new record was started; the damaged one is kept");
+        Ok(())
     }
 
     /// Brings the record in line with what is installed (at launch, and at the start and end of each check).
@@ -763,7 +913,10 @@ async fn install_locked(app: &App, id: &str, want: Option<&str>, replaces: Optio
     match app.packages.install(&files, &report, &trust, &ring, replaces) {
         Err(e) => {
             m.clear_pending();
-            return Err(fail(500, "storage", e.to_string()));
+            return Err(match crate::store_folder::is_unreadable(&e) {
+                true => fail(503, crate::store_folder::UNREADABLE, e.to_string()),
+                false => fail(500, "storage", e.to_string()),
+            });
         }
         Ok(Err((status, message))) => {
             m.clear_pending();
@@ -951,7 +1104,10 @@ async fn handle_view(app: &App, force: bool) -> Response<Body> {
     if !m.configured() {
         return http::json(200, &json!({ "configured": false, "packages": [] }));
     }
-    let record = m.record();
+    let (record, unknown) = match m.read_record() {
+        Ok(record) => (record, None),
+        Err(e) => (json!({}), Some(e)),
+    };
     let common = json!({
         "configured": true,
         "appVersion": app.cfg.version,
@@ -959,6 +1115,7 @@ async fn handle_view(app: &App, force: bool) -> Response<Body> {
         "lastCheck": record.get("lastCheck").cloned().unwrap_or(Value::Null),
         "lastGoodCheck": record.get("lastGoodCheck").cloned().unwrap_or(Value::Null),
         "signedIn": m.token().is_some(),
+        "recordDamaged": unknown == Some(RecordError::Damaged),
     });
     let catalog = match m.catalog(force).await {
         Ok(c) => c,
@@ -973,8 +1130,12 @@ async fn handle_view(app: &App, force: bool) -> Response<Body> {
     fill_stats(m, &ids).await;
     let from_marketplace = m.record().get("installed").cloned().unwrap_or_else(|| json!({}));
     let ring = crate::packages::ring_of(app);
-    let disk = app.packages.installed_on_disk(&ring).unwrap_or_default();
-    let have = app.packages.summary(&ring);
+    let (have, disk) = match (app.packages.summary(&ring), app.packages.installed_on_disk(&ring)) {
+        (Ok(have), Some(disk)) => (have, disk),
+        (Ok(have), None) if !app.packages.enabled() => (have, vec![]),
+        // a listing without its installed version would offer to install it again
+        _ => return fail(503, crate::store_folder::UNREADABLE, "the installed packages can't be read right now").reply(),
+    };
     let app_version = app.cfg.version.as_str();
     let items: Vec<Value> = catalog
         .packages
@@ -995,7 +1156,8 @@ async fn handle_view(app: &App, force: bool) -> Response<Body> {
             json!({
                 "id": l.id, "kind": l.kind.word(), "title": l.title, "author": { "login": l.author, "verified": l.author_verified },
                 "latest": l.latest, "offered": offer.as_ref().map(|o| o.version.clone()), "installed": installed,
-                "origin": local.map(|p| p.origin), "state": local.and_then(|p| p.state).map(State::word),
+                "origin": local.map(|p| p.origin), "manifestSha256": local.and_then(|p| p.manifest_sha256.as_deref()),
+                "state": local.and_then(|p| p.state).map(State::word), "unreadable": local.is_some_and(|p| p.unreadable),
                 "fromMarketplace": matches!(own, Ownership::Verified | Ownership::Held | Ownership::Unreadable), "ownership": own.word(),
                 "update": update, "newGrants": new_grants, "stats": m.stats_of(&l.id),
                 "versions": l.versions.iter().map(|v| json!({ "version": v.version, "minAppVersion": v.min_app_version, "reviewLevel": v.review_level, "grants": v.grants, "size": v.size })).collect::<Vec<_>>(),
@@ -1139,9 +1301,16 @@ pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> 
             let Some(auto) = body.get("autoUpdate").and_then(Value::as_bool) else {
                 return Ok(fail(400, "bad_request", "send { \"autoUpdate\": true | false }").reply());
             };
+            if let Err(e) = m.read_record() {
+                return Ok(fail(503, "record_unread", e.to_string()).reply());
+            }
             m.update_record(|record| record["autoUpdate"] = json!(auto))?;
             http::json(200, &json!({ "autoUpdate": auto }))
         }
+        ("/api/marketplace/record", &Method::POST) => match m.new_record().await {
+            Ok(()) => http::empty(204),
+            Err(f) => f.reply(),
+        },
         ("/api/marketplace/account", &Method::GET) => http::json(200, &m.account_view()),
         ("/api/marketplace/account", &Method::DELETE) => {
             m.sign_out()?;
@@ -1161,6 +1330,7 @@ pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> 
             | "/api/marketplace/details"
             | "/api/marketplace/updates"
             | "/api/marketplace/settings"
+            | "/api/marketplace/record"
             | "/api/marketplace/account"
             | "/api/marketplace/account/signin"
             | "/api/marketplace/account/poll",
@@ -1219,6 +1389,122 @@ mod tests {
             (Some("t3"), Some("t1")),
             "a failed attempt leaves the last good check alone"
         );
+    }
+
+    /// The marketplace of `dir` as a start opens it.
+    fn started(dir: &std::path::Path) -> Marketplace {
+        Marketplace::new(dir, Arc::new(ThemelyKeys::fixed(dir, vec![])))
+    }
+
+    #[test]
+    fn a_record_that_cannot_be_read_stays_as_it_is_start_after_start() {
+        let pulled = json!([{ "id": "plugin.a.b", "version": "1.0.0", "reason": "malware" }]);
+        let whole = json!({ "pulled": pulled, "installed": { "plugin.a.b": "1.0.0" } }).to_string();
+        for bad in [&whole[..whole.len() - 1], "", "[]", "null"] {
+            let dir = tempfile::tempdir().unwrap();
+            let file = dir.path().join("marketplace.json");
+            std::fs::write(&file, bad).unwrap();
+            for _ in 0..2 {
+                let m = started(dir.path());
+                assert!(!m.record_known(), "{bad:?}");
+                assert!(m.reconcile(&[]).is_err(), "{bad:?}");
+                m.disown("plugin.a.b");
+                assert_eq!(std::fs::read_to_string(&file).unwrap(), bad, "what it may say of pulled versions is kept");
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        started(dir.path()).reconcile(&[]).unwrap();
+        assert!(started(dir.path()).record_known(), "no record yet is an empty one");
+    }
+
+    #[test]
+    fn what_a_damaged_record_still_says_of_pulls_and_the_sequence_is_kept() {
+        let pull = |id: &str, reason: &str| json!({ "id": id, "version": "1.0.0", "reason": reason });
+        let pulled = json!([pull("plugin.a.b", "it says \"seen\": 99 and ]}, twice"), pull("plugin.a.c", "malware")]);
+        let installed = json!({ "plugin.a.d": { "version": "1.0.0", "manifestSha256": "aa" } });
+        let pending = json!({ "id": "plugin.a.e", "version": "1.0.0", "manifestSha256": "aa" });
+        let whole = json!({ "installed": installed, "seen": 87, "pulled": pulled, "pending": pending }).to_string();
+        let ids = |text: &str| {
+            let (seen, kept) = salvage(text.as_bytes());
+            (seen, kept.iter().map(|p| p["id"].as_str().unwrap().to_string()).collect::<Vec<_>>())
+        };
+        let both = vec!["plugin.a.b".to_string(), "plugin.a.c".to_string()];
+        assert_eq!(ids(&whole[..whole.len() - 1]), (87, both.clone()), "only what was pulled, not what is installed");
+        assert_eq!(ids(&whole[..whole.find("malware").unwrap()]), (87, both[..1].to_vec()), "cut inside the last entry");
+        let last = whole.replacen("\"reason\":\"malware\"", "\"reason\" \"malware\"", 1);
+        assert_eq!(ids(&last), (87, both[..1].to_vec()), "the whole entries before the damage, and nothing after it");
+        assert_eq!(ids(&whole[..whole.find("\"pulled\"").unwrap() - 2]), (8, vec![]), "a number cut short is a lower floor");
+        let holed = whole.replacen("\"seen\":87", "\"seen\":8\0", 1);
+        assert_eq!(ids(&holed), (0, both.clone()), "a number with damage in it is not known");
+        for nothing in ["", "[]", "null", "{", "\0\0\0", "{\"seen\":", "{\"pulled\":[{"] {
+            assert_eq!(salvage(nothing.as_bytes()), (0, vec![]), "{nothing:?}");
+        }
+    }
+
+    #[test]
+    fn a_salvaged_pull_is_a_package_and_a_version_and_the_text_read_is_bounded() {
+        let pull = |id: &str, version: &str| json!({ "id": id, "version": version, "reason": "malware" });
+        let odd = [pull("plugin.a", "1.0.0"), pull("../../x", "1.0.0"), pull("plugin.a.b", "latest"), pull("plugin.a.b", "")];
+        let whole = json!({ "pulled": [odd[0], odd[1], odd[2], odd[3], pull("plugin.a.c", "1.0.0")] }).to_string();
+        assert_eq!(salvage(&whole.as_bytes()[..whole.len() - 1]).1, [pull("plugin.a.c", "1.0.0")]);
+        let pending = r#"{"pulled":[{"id" 1}],"pending":{"id":"plugin.a.d","version":"1.0.0","manifestSha256":"aa"#;
+        assert_eq!(salvage(pending.as_bytes()).1, Vec::<Value>::new(), "an install cut short is no pull");
+        let far = format!("{}{whole}", " ".repeat(SALVAGE_MAX));
+        assert_eq!(salvage(far.as_bytes()), (0, vec![]));
+        // crafted to be looked through again and again: a request waits for this
+        let started = Instant::now();
+        assert_eq!(salvage("{\"pulled\":[".repeat(700).as_bytes()), (0, vec![]));
+        assert!(started.elapsed() < Duration::from_secs(2), "{:?}", started.elapsed());
+    }
+
+    /// A catalog that pulls `plugin.a.b` 2.0.0.
+    fn pulling(expires: &str) -> Catalog {
+        let pulled = json!([{ "version": "2.0.0", "reason": "broken", "at": "2026-11-20T09:00:00Z" }]);
+        let listing = json!({ "id": "plugin.a.b", "kind": "widget", "title": "B", "author": { "login": "a" }, "latest": "", "versions": [],
+            "pulled": pulled });
+        let body = json!({ "schema": 1, "sequence": 9, "issuedAt": "2020-01-01T00:00:00Z", "expiresAt": expires, "packages": [listing] });
+        catalog::parse(body.to_string().as_bytes()).unwrap()
+    }
+
+    #[test]
+    fn while_the_record_is_not_known_the_catalog_in_memory_says_what_is_pulled() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("marketplace.json");
+        let m = started(dir.path());
+        let ids = || m.withdrawn().into_iter().map(|w| w.id.unwrap()).collect::<Vec<_>>();
+        let damaged = r#"{"seen":12,"pulled":[{"id":"plugin.old.x","version":"1.0.0","reason":"malware"}]"#;
+        std::fs::write(&file, damaged).unwrap();
+        assert_eq!(ids(), ["plugin.old.x"], "with no catalog, its own text");
+        m.remember(&pulling("2020-02-01T00:00:00Z"));
+        assert_eq!(ids(), ["plugin.a.b", "plugin.old.x"], "an expired catalog may miss one");
+        m.remember(&pulling("2099-01-01T00:00:00Z"));
+        assert_eq!(ids(), ["plugin.a.b"], "a current one names every pull, so one it doesn't name was misread");
+        let floor = |damaged: &str| m.floor(damaged.as_bytes());
+        assert_eq!((floor(damaged).0, floor("{").0), (12, 9), "the highest sequence of the two");
+        let holed = floor(&damaged.replacen("12", "1\0", 1));
+        assert_eq!((holed.0, holed.1.len()), (9, 2), "its own pulls are kept while its sequence isn't known");
+        assert!(floor("{").1.len() == 1 && floor("{").1[0]["id"] == "plugin.a.b", "what the catalog in memory pulls is kept");
+        // a record that can't be opened (here a folder in its place)
+        std::fs::remove_file(&file).unwrap();
+        std::fs::create_dir(&file).unwrap();
+        assert_eq!((m.read_record().err(), ids()), (Some(RecordError::Unread), vec!["plugin.a.b".to_string()]));
+    }
+
+    #[test]
+    fn a_new_record_needs_a_current_catalog_and_keeps_the_pulls_known_before() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("marketplace.json");
+        std::fs::write(&file, "{").unwrap();
+        let m = started(dir.path());
+        let kept = || vec![json!({ "id": "plugin.gone.x", "version": "1.0.0", "reason": "malware" })];
+        let r = m.registry.as_ref().unwrap();
+        let refused = m.renew(r, &pulling("2020-02-01T00:00:00Z"), kept()).expect_err("an expired catalog may miss a pull");
+        assert_eq!((refused.status, refused.code), (409, "expired"));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "{", "nothing was written");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        m.renew(r, &pulling("2099-01-01T00:00:00Z"), kept()).unwrap();
+        let named: Vec<_> = started(dir.path()).withdrawn().into_iter().map(|w| (w.id.unwrap(), w.version.unwrap())).collect();
+        assert_eq!(named, [("plugin.gone.x".into(), "1.0.0".into()), ("plugin.a.b".into(), "2.0.0".into())]);
     }
 
     fn disk(id: &str, version: &str, sha: &str, state: State, shadowed: bool) -> DiskInstall {

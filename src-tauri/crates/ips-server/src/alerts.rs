@@ -134,7 +134,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// The write lock of `file`, shared by every engine in the process. A stop's last write that outlived its time limit
 /// still runs; the next server's engine reads the file, and writes it, only after that write (review R2).
-fn file_lock(file: &std::path::Path) -> Arc<Mutex<()>> {
+pub(crate) fn file_lock(file: &std::path::Path) -> Arc<Mutex<()>> {
     static LOCKS: OnceLock<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
     let mut locks = lock(LOCKS.get_or_init(Default::default));
     Arc::clone(locks.entry(file.to_path_buf()).or_default())
@@ -859,6 +859,242 @@ mod tests {
         assert_eq!(open(103_500), ["r2"]);
         assert_eq!(open(105_500), ["r2", "r1"]);
         alerts.stop().unwrap();
+    }
+
+    /// An engine on a fake clock, its streams fed by hand and found by their key prefix.
+    struct Fed {
+        _dir: tempfile::TempDir,
+        clock: Arc<std::sync::atomic::AtomicI64>,
+        streams: Arc<Mutex<Vec<(String, OnEvent)>>>,
+        control: Arc<Control>,
+        alerts: Arc<Alerts>,
+    }
+
+    impl Fed {
+        fn new(rules: Value) -> Self {
+            use std::sync::atomic::{AtomicI64, Ordering};
+            let dir = tempfile::tempdir().unwrap();
+            let mut config = rules_config();
+            config["alerts"]["rules"] = rules;
+            let read = move || Some(config.clone());
+            let (clock, streams) = (Arc::new(AtomicI64::new(0)), Arc::new(Mutex::new(Vec::<(String, OnEvent)>::new())));
+            let control = Control::new(dir.path().join("control.json"), 0, read.clone());
+            let (now, opened) = (Arc::clone(&clock), Arc::clone(&streams));
+            let alerts = Alerts::new(Options {
+                file: dir.path().join("alerts.json"),
+                control: Arc::clone(&control),
+                read_config: Box::new(read),
+                now: Box::new(move || now.load(Ordering::SeqCst) as f64),
+                zone: LocalZone::System,
+                connect: Arc::new(move |url, on_event| {
+                    opened.lock().unwrap().push((url.to_string(), on_event));
+                    StreamHandle::none()
+                }),
+                save_after: Duration::ZERO,
+            });
+            Self { _dir: dir, clock, streams, control, alerts }
+        }
+
+        fn event(&self, key: &str, event: StreamEvent) {
+            let prefix = prefix_of(key);
+            let on_event = self.streams.lock().unwrap().iter().find(|(url, _)| url.contains(prefix)).unwrap().1.clone();
+            on_event(event);
+        }
+
+        fn reads(&self, key: &str, value: impl Into<Value>) {
+            self.event(key, StreamEvent::Message(json!({ "sensors": { key: { "value": value.into() } } })));
+        }
+
+        /// The key is gone while its stream stays up: a wireless sensor out of reach.
+        fn removed(&self, key: &str) {
+            self.event(key, StreamEvent::Message(json!({ "sensors": {}, "removed": [key] })));
+        }
+
+        /// The stream of `key` is down.
+        fn drops(&self, key: &str) {
+            self.event(key, StreamEvent::Lost);
+        }
+
+        fn set(&self, ms: i64) {
+            self.clock.store(ms, std::sync::atomic::Ordering::SeqCst);
+        }
+
+        /// The rules with an open alert at `ms`, after a tick.
+        fn open(&self, ms: i64) -> Vec<String> {
+            self.set(ms);
+            self.alerts.tick();
+            self.shown().iter().map(|a| a["ruleId"].as_str().unwrap().to_string()).collect()
+        }
+
+        fn shown(&self) -> Vec<Value> {
+            self.control.get()["alerts"].as_array().unwrap().clone()
+        }
+    }
+
+    /// A rule over `conditions` (key, op; 80 is the limit) that have to last 3 s.
+    fn held_rule(id: &str, conditions: &[(&str, &str)]) -> Value {
+        let conditions: Vec<Value> = conditions.iter().map(|(key, op)| json!({ "key": key, "op": op, "value": 80 })).collect();
+        json!({
+            "id": id, "name": id, "enabled": true, "severity": "critical", "cooldownSeconds": 0,
+            "source": { "kind": "sensor", "conditions": conditions, "forSeconds": 3 }, "outputs": {},
+        })
+    }
+
+    #[test]
+    fn rapid_reconnects_restart_the_hold_each_time_and_touch_no_other_stream() {
+        let f = Fed::new(json!([held_rule("gpu", &[("gpu.temp", ">")]), held_rule("cpu", &[("cpu.temp", ">")])]));
+        f.reads("gpu.temp", 90);
+        f.reads("cpu.temp", 90);
+        // Down and back every second, a second failed try included: 3 s never pass on one connection.
+        for second in 1..=9 {
+            f.set(second * 1000 - 100);
+            f.drops("gpu.temp");
+            f.drops("gpu.temp");
+            f.reads("gpu.temp", 90);
+            let expected: &[&str] = if second < 3 { &[] } else { &["cpu"] };
+            assert_eq!(f.open(second * 1000), expected, "{second} s");
+        }
+        // Held from the last return, at 8.9 s.
+        assert_eq!(f.open(11_800), ["cpu"]);
+        assert_eq!(f.open(11_900), ["cpu", "gpu"]);
+        // More of them leave the open alert as it is: the same one, once in the history.
+        let before = f.shown();
+        for second in 12..20 {
+            f.set(second * 1000);
+            f.drops("gpu.temp");
+            f.reads("gpu.temp", 90);
+            f.open(second * 1000 + 500);
+        }
+        assert_eq!(f.shown(), before);
+        assert_eq!(f.alerts.history().as_array().unwrap().len(), 2);
+        f.alerts.stop().unwrap();
+    }
+
+    #[test]
+    fn the_first_reading_after_a_reconnect_decides() {
+        let f = Fed::new(json!([held_rule("gpu", &[("gpu.temp", ">")])]));
+        // Below: nothing is left of the hold from before the drop.
+        f.reads("gpu.temp", 90);
+        f.set(2000);
+        f.drops("gpu.temp");
+        f.set(10_000);
+        f.reads("gpu.temp", 70);
+        assert!(f.open(20_000).is_empty());
+        // Above: held from that reading.
+        f.drops("gpu.temp");
+        f.set(30_000);
+        f.reads("gpu.temp", 90);
+        assert!(f.open(32_900).is_empty());
+        assert_eq!(f.open(33_000), ["gpu"]);
+        // With its alert open: above keeps that one, below ends it at once.
+        let first = f.shown();
+        f.drops("gpu.temp");
+        f.set(40_000);
+        f.reads("gpu.temp", 95);
+        assert_eq!((f.open(50_000), f.shown()), (vec!["gpu".to_string()], first));
+        f.drops("gpu.temp");
+        f.reads("gpu.temp", 70);
+        assert!(f.shown().is_empty());
+        f.alerts.stop().unwrap();
+    }
+
+    /// One rule over two streams: the one that is down adds nothing, not even its last reading to the text.
+    #[test]
+    fn a_rule_over_two_streams_fires_for_the_one_that_is_up() {
+        let f = Fed::new(json!([held_rule("both", &[("gpu.temp", ">"), ("cpu.temp", ">")])]));
+        f.reads("gpu.temp", 90);
+        f.set(2000);
+        f.drops("gpu.temp");
+        assert!(f.open(10_000).is_empty());
+        f.reads("cpu.temp", 91);
+        assert!(f.open(12_900).is_empty());
+        assert_eq!(f.open(13_000), ["both"]);
+        let text = f.shown()[0]["text"].as_str().unwrap().to_string();
+        assert!(text.contains("91") && !text.contains("90"), "{text}");
+        // The one that fired reads below. The other was above when last seen, so the open alert waits for what it reads next.
+        f.reads("cpu.temp", 50);
+        assert_eq!(f.open(20_000), ["both"]);
+        f.reads("gpu.temp", 50);
+        assert!(f.shown().is_empty());
+        f.alerts.stop().unwrap();
+    }
+
+    /// Above a limit or gone, in one rule: a stream that is down is neither, a key that its live stream says is gone is the second.
+    #[test]
+    fn a_rule_for_above_and_missing_tells_a_lost_key_from_a_lost_stream() {
+        let f = Fed::new(json!([held_rule("mixed", &[("gpu.temp", ">"), ("hid.mouse", "missing")])]));
+        f.reads("gpu.temp", 50);
+        f.reads("hid.mouse", 80);
+        f.drops("hid.mouse");
+        f.drops("gpu.temp");
+        assert!(f.open(60_000).is_empty(), "both streams down");
+        f.reads("hid.mouse", 79);
+        f.reads("gpu.temp", 50);
+        assert!(f.open(70_000).is_empty());
+        f.removed("hid.mouse");
+        assert!(f.open(72_900).is_empty());
+        assert_eq!(f.open(73_000), ["mixed"]);
+        // It was gone before its stream went down: still gone, until it reads again.
+        f.drops("hid.mouse");
+        assert_eq!(f.open(80_000), ["mixed"]);
+        f.reads("hid.mouse", 78);
+        assert!(f.shown().is_empty());
+        // The other half by itself, through a drop of the first one's stream.
+        f.reads("gpu.temp", 90);
+        f.set(82_000);
+        f.drops("hid.mouse");
+        assert_eq!(f.open(83_000), ["mixed"]);
+        f.alerts.stop().unwrap();
+    }
+
+    /// F-018: a wireless sensor out of reach. Its key is removed while the stream goes on with the others: the hold starts again when it
+    /// is back, and an alert that is open stays, as with a dropped stream; only a rule for a missing key sees a difference.
+    #[test]
+    fn a_key_that_goes_while_its_stream_stays_up_restarts_its_own_hold_only() {
+        let rules =
+            json!([held_rule("a", &[("hid.a", ">")]), held_rule("b", &[("hid.b", ">")]), held_rule("gone", &[("hid.a", "missing")])]);
+        let f = Fed::new(rules);
+        f.reads("hid.a", 90);
+        f.reads("hid.b", 90);
+        f.set(2000);
+        f.removed("hid.a");
+        f.set(2500);
+        f.reads("hid.b", 91);
+        assert_eq!(f.open(3000), ["b"], "on the same stream, and not held up");
+        assert_eq!(f.open(5000), ["b", "gone"]);
+        f.set(10_000);
+        f.reads("hid.a", 90);
+        assert_eq!(f.open(12_900), ["b"]);
+        assert_eq!(f.open(13_000), ["b", "a"]);
+        f.removed("hid.a");
+        assert_eq!(f.open(15_900), ["b", "a"], "an open alert stays");
+        assert_eq!(f.open(16_000), ["b", "a", "gone"]);
+        f.alerts.stop().unwrap();
+    }
+
+    /// A reading that can't be read counts toward the hold; a dropped connection starts it again, also right after one.
+    #[test]
+    fn an_unreadable_interval_counts_and_a_drop_after_it_does_not() {
+        let f = Fed::new(json!([held_rule("gpu", &[("gpu.temp", ">")])]));
+        f.reads("gpu.temp", 90);
+        f.set(1000);
+        f.reads("gpu.temp", "N/A");
+        assert!(f.open(30_000).is_empty(), "never by itself");
+        f.reads("gpu.temp", 90);
+        assert_eq!(f.shown().len(), 1);
+        f.reads("gpu.temp", 50);
+        f.set(31_000);
+        f.reads("gpu.temp", 90);
+        f.set(32_000);
+        f.reads("gpu.temp", "N/A");
+        f.drops("gpu.temp");
+        f.set(40_000);
+        f.reads("gpu.temp", "N/A");
+        f.set(50_000);
+        f.reads("gpu.temp", 90);
+        assert!(f.open(52_900).is_empty());
+        assert_eq!(f.open(53_000), ["gpu"]);
+        f.alerts.stop().unwrap();
     }
 
     #[tokio::test]

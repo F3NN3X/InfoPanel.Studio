@@ -13,6 +13,7 @@ import {
   withSettings,
   zoneLookValues,
 } from "@/components/studio/inspector/zone-fields";
+import { unreadLooks } from "@/looks/unread-looks";
 
 const zone = (patch: Partial<Placement>): Placement => ({
   id: "z",
@@ -77,6 +78,15 @@ describe("withKnobReset (a knob's Reset on a widget, L46)", () => {
   it("keeps the section custom while another own value differs from the page's", () => {
     const own = zone({ settings: { accent: "#ff0000", textColor: "#000000" }, follow: { colors: false } });
     expect(withKnobReset(own, levels, defs, ["accent"]).follow).toEqual({ colors: false });
+  });
+
+  it("keeps the section custom while the page's theme can't be read: what its other own values would differ from isn't known", () => {
+    unreadLooks().add("theme.example.unread");
+    const own = zone({ settings: { accent: "#ff0000", textColor: "#ffffff" }, follow: { colors: false } });
+    const unread = { ...levels, profile: { values: { lookId: "theme.example.unread" } }, base: { textColor: "#ffffff" } };
+    expect(withKnobReset(own, unread, defs, ["accent"]).follow).toEqual({ colors: false });
+    // nothing else of its own is left there: it follows again, whatever the theme
+    expect(withKnobReset(zone({ settings: { accent: "#ff0000" }, follow: { colors: false } }), unread, defs, ["accent"]).follow).toBeUndefined();
   });
 });
 

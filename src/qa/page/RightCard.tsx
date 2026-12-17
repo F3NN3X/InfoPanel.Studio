@@ -11,6 +11,7 @@ import { NoteDetail } from "./NoteImages";
 import { AllNotes, NoteBar } from "./Notes";
 import { frameTarget, noteRowPatch, type NoteRow } from "./note-targets";
 import { TweakPanel } from "./TweakPanel";
+import { useClearFixed } from "./use-clear-fixed";
 import type { QaPage } from "./use-qa-page";
 import { SURFACES_ID, type Finding, type QaUrl } from "@/qa/engine";
 
@@ -102,6 +103,7 @@ function AgentFoot({ q }: { q: QaPage }) {
  */
 export function RightCard(q: QaPage) {
   const [scope, setScope] = useState<FindingsScope>("widget");
+  const { clearFixed, dialog } = useClearFixed(q);
   const { tab, setTab, findings, agent, real, designed, url, set, notesFile, readOnly, loadingNotes, composing, setComposing, composer, noteIn, cardTarget, openNotes, fixedNotes, proposalOf, sharesNotes, settle, commit, toggleNote } = q;
   const groupItems = designed?.groups.items ?? real.items;
   const issues = groupItems.filter((g) => !g.accepted).length + (designed ? findings.filter((f) => f.kind !== "note").length : 0);
@@ -122,9 +124,7 @@ export function RightCard(q: QaPage) {
     proposal: proposalOf,
     confirmOff: !sharesNotes,
     onProposal: (p, action) => void settle(p, action),
-    onClearFixed: () => {
-      if (readOnly || window.confirm(`Remove the ${fixedNotes} fixed ${fixedNotes === 1 ? "note" : "notes"}?`)) void commit({ clear: "fixed" }, `Cleared ${fixedNotes} fixed ${fixedNotes === 1 ? "note" : "notes"}.`);
-    },
+    onClearFixed: clearFixed,
   };
   const real_ = designed?.groups ?? { items: real.items, covers: true, selectedFrame: q.selected, onSelectFrame: (key: string) => set({ sel: key }), onAccept: q.acceptCause, onReopen: q.reopenCause };
   // a card chosen: its element is boxed on its frame (the one selected if the cause is there, else its first)
@@ -234,6 +234,7 @@ export function RightCard(q: QaPage) {
         </p>
       )}
       <AgentFoot q={q} />
+      {dialog}
     </aside>
   );
 }

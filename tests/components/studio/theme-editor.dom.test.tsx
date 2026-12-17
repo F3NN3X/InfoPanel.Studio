@@ -13,8 +13,11 @@ vi.mock("@/components/studio/theme-preview", () => ({ ThemePreview: () => <div d
 vi.mock("@/components/studio/theme-strip", () => ({ ThemeStrip: () => null }));
 vi.mock("@/components/studio/look-thumb", () => ({ LookThumb: () => null, useStablePreset: (p: unknown) => p }));
 vi.mock("@/components/studio/theme-browse", () => ({
-  ThemeBrowse: (p: { onCustomise: () => void }) => (
+  ThemeBrowse: (p: { onCustomise: () => void; onRemovePackage: (id: string, name: string) => void }) => (
     <div data-testid="browse">
+      <button type="button" onClick={() => p.onRemovePackage("theme.example.midnight", "Midnight")}>
+        Remove Midnight
+      </button>
       <button type="button" onClick={p.onCustomise}>
         Customise the applied theme
       </button>
@@ -31,7 +34,13 @@ vi.mock("@/components/studio/user-packs", async () => {
     },
   };
 });
-vi.mock("@/components/studio/use-imported-packs", () => ({ useImportedPacks: () => ({ packs: [], off: false, refresh: async () => {} }) }));
+const imported = { packs: [] as { id: string; package: string }[], off: false, refresh: vi.fn(async () => {}) };
+vi.mock("@/components/studio/use-imported-packs", () => ({ useImportedPacks: () => imported }));
+vi.mock("@/looks/package-themes", async (actual) => ({
+  ...(await actual<object>()),
+  packageThemes: () => [{ id: "theme.example.midnight", manifestSha256: "c".repeat(64) }],
+  registerPackageThemes: async () => [],
+}));
 vi.mock("@/hooks/use-favourite-themes", () => ({ useFavouriteThemes: () => ({ ids: [], toggle: () => {} }) }));
 
 afterEach(() => {
@@ -73,6 +82,30 @@ function mount() {
 }
 
 describe("the Theme page", () => {
+  it("removes the theme package its card shows, and reads the themes again when the server refuses", async () => {
+    const deletes: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method !== "DELETE") return new Response("[]");
+        deletes.push(url);
+        return new Response(JSON.stringify({ error: "it changed since it was listed", code: "package_changed" }), { status: 409 });
+      })
+    );
+    try {
+      imported.packs = [{ id: "theme.example.midnight", package: "folder" }];
+      mount();
+      await userEvent.click(await screen.findByRole("button", { name: /^Browse themes/ }));
+      await userEvent.click(await screen.findByRole("button", { name: "Remove Midnight" }));
+      expect(await screen.findByText("it changed since it was listed")).toBeTruthy();
+      expect(deletes).toEqual([`/api/packages/theme.example.midnight?origin=unpacked&manifestSha256=${"c".repeat(64)}`]);
+      await waitFor(() => expect(imported.refresh).toHaveBeenCalled());
+    } finally {
+      imported.packs = [];
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("opens on Customise, with no tab pair: a Browse themes button with the count, and the menu", async () => {
     mount();
     await act(async () => {});

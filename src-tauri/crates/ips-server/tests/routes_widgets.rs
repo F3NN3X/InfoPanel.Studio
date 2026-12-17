@@ -827,6 +827,94 @@ async fn the_widgets_page_switches_hide_and_refuse_code_widgets_for_every_page()
     s.stop().await;
 }
 
+/// The switches' file is there and can't be read (a folder has its name; on a PC, another program holding it).
+#[tokio::test]
+async fn while_the_switches_cant_be_read_no_code_widget_is_served_and_nothing_is_written_over_them() {
+    let s = start().await;
+    let clock = fixture("ext.test.clock");
+    s.keys().add_user("Test", &test_key(), &["test".into()]).unwrap();
+    assert_eq!(send(s.port, "POST", "/api/widgets", &WRITE, &import_body(&clock)).await.status, 200);
+    assert_eq!(send(s.port, "POST", "/api/widgets", &WRITE, &import_body(&package("recipe:mine"))).await.status, 200);
+    let switches = s.widgets().join(".code.json");
+    let kept = r#"{"on":false,"off":["ext:other.one"]}"#;
+    std::fs::create_dir(&switches).unwrap();
+    let asked = get(s.port, "/api/widgets/code").await;
+    assert_eq!((asked.status, asked.text().contains("store_unreadable")), (503, true), "{}", asked.text());
+    assert_eq!(get(s.port, "/api/widgets/ext.test.clock/widget.js").await.status, 503, "withheld");
+    assert_eq!(get(s.port, "/api/widgets/ext.test.clock/manifest.json").await.status, 503);
+    // listed as one that can't be read now: neither gone, nor switched off, which a page would take for an answer
+    let listing = get(s.port, "/api/widgets").await;
+    assert_eq!(listing.header("x-user-code-widgets"), None);
+    let items = list(&listing);
+    assert_eq!(
+        items.iter().map(|i| (i["id"].as_str().unwrap(), i["unreadable"].as_bool(), i["off"].as_bool())).collect::<Vec<_>>(),
+        [("ext:test.clock", Some(true), None), ("recipe:mine", None, None)]
+    );
+    assert_eq!(get(s.port, "/api/widgets/recipe.mine/recipe.json").await.status, 200, "a recipe has no switch");
+    for body in [r#"{"on":true}"#, r#"{"off":[]}"#] {
+        assert_eq!(send(s.port, "PUT", "/api/widgets/code", &WRITE, body).await.status, 503, "the half it doesn't name isn't known");
+    }
+    assert_eq!(send(s.port, "POST", "/api/widgets", &WRITE, &import_body(&clock)).await.status, 503);
+    std::fs::remove_dir(&switches).unwrap();
+    std::fs::write(&switches, kept).unwrap();
+    let back: Value = serde_json::from_slice(&get(s.port, "/api/widgets/code").await.body).unwrap();
+    assert_eq!(back, json!({ "on": false, "env": true, "off": ["ext:other.one"] }));
+    assert_eq!(get(s.port, "/api/widgets/ext.test.clock/widget.js").await.status, 404);
+    s.stop().await;
+}
+
+/// The switches' file can be read and isn't what the server wrote: nobody knows what was off, so everything is, until the user switches.
+#[tokio::test]
+async fn damaged_switches_turn_every_code_widget_off_until_the_user_switches_and_the_file_is_kept() {
+    let s = start().await;
+    s.keys().add_user("Test", &test_key(), &["test".into()]).unwrap();
+    assert_eq!(send(s.port, "POST", "/api/widgets", &WRITE, &import_body(&fixture("ext.test.clock"))).await.status, 200);
+    let switches = s.widgets().join(".code.json");
+    let put = |body: &'static str| send(s.port, "PUT", "/api/widgets/code", &WRITE, body);
+    let aside = || {
+        let names = std::fs::read_dir(s.widgets()).unwrap().map(|e| e.unwrap().path());
+        let mut kept: Vec<_> = names.filter(|p| p.file_name().unwrap().to_string_lossy().starts_with(".code.json.")).collect();
+        kept.sort();
+        kept.into_iter().map(|p| std::fs::read_to_string(p).unwrap()).collect::<std::collections::BTreeSet<_>>()
+    };
+    let damaged = [
+        "",
+        "{\"on\":fal",
+        "[]",
+        "{}",
+        r#"{"on":true}"#,
+        r#"{"off":[]}"#,
+        r#"{"on":true,"off":"ext:test.clock"}"#,
+        r#"{"on":1,"off":[]}"#,
+        r#"{"on":true,"off":[7]}"#,
+    ];
+    for (n, text) in damaged.into_iter().enumerate() {
+        std::fs::write(&switches, text).unwrap();
+        let view: Value = serde_json::from_slice(&get(s.port, "/api/widgets/code").await.body).unwrap();
+        assert_eq!(view, json!({ "on": false, "env": true, "off": [], "damaged": true }), "{text:?}");
+        assert_eq!(get(s.port, "/api/widgets/ext.test.clock/widget.js").await.status, 404);
+        let listing = get(s.port, "/api/widgets").await;
+        assert_eq!((listing.header("x-user-code-widgets"), list(&listing).len()), (Some("off"), 0));
+        assert_eq!(std::fs::read_to_string(&switches).unwrap(), text, "reading it changes nothing");
+
+        // an answer for one of them, or for all, turns on no other
+        let (body, on) = if n % 2 == 0 { (r#"{"on":true}"#, true) } else { (r#"{"off":["ext:other.one"]}"#, false) };
+        let off = if on { json!(["ext:test.clock"]) } else { json!(["ext:test.clock", "ext:other.one"]) };
+        let done = put(body).await;
+        let view: Value = serde_json::from_slice(&done.body).unwrap();
+        assert_eq!((done.status, view), (200, json!({ "on": on, "env": true, "off": off })));
+        assert_eq!(serde_json::from_slice::<Value>(&std::fs::read(&switches).unwrap()).unwrap(), json!({ "on": on, "off": off }));
+        assert_eq!(get(s.port, "/api/widgets/ext.test.clock/widget.js").await.status, 404, "still off by itself");
+        assert_eq!(aside(), damaged[..=n].iter().map(|t| t.to_string()).collect(), "each one is kept");
+    }
+    assert_eq!(put(r#"{"on":true,"off":[]}"#).await.status, 200);
+    assert_eq!(get(s.port, "/api/widgets/ext.test.clock/widget.js").await.status, 200);
+
+    std::fs::write(&switches, "{").unwrap();
+    assert_eq!(send(s.port, "DELETE", "/api/widgets/ext.test.clock", &WRITE, "").await.status, 204, "a removal needs no switch");
+    s.stop().await;
+}
+
 #[tokio::test]
 async fn a_signed_package_is_replaced_only_by_the_same_key() {
     let s = start().await;
@@ -946,4 +1034,113 @@ async fn publisher_keys_are_read_over_http_and_never_written() {
 #[test]
 fn the_hash_is_sha256_in_lowercase_hex() {
     assert_eq!(sha256_hex(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+}
+
+/// Asserts that the list says it can't be read, with nothing of this computer in the answer.
+async fn unreadable(s: &Server, what: &str) {
+    let reply = get(s.port, "/api/widgets").await;
+    let body: Value = serde_json::from_slice(&reply.body).unwrap_or(Value::Null);
+    assert_eq!((reply.status, body["code"].as_str()), (503, Some("store_unreadable")), "{what}: {}", reply.text());
+    assert!(!reply.text().contains("\\\\"), "{what}: no path in {}", reply.text());
+}
+
+#[tokio::test]
+async fn a_widgets_folder_that_cannot_be_listed_is_an_error_and_not_an_empty_list() {
+    let s = start().await;
+    assert!(!s.widgets().exists());
+    assert_eq!(get(s.port, "/api/widgets").await.text(), "[]", "no folder yet");
+    std::fs::create_dir_all(s.widgets()).unwrap();
+    assert_eq!(get(s.port, "/api/widgets").await.text(), "[]", "an empty folder");
+    write_package(&s, "recipe.mine", &package("recipe:mine"));
+    let before = get(s.port, "/api/widgets").await.text();
+    let saved = s.widgets().with_file_name("widgets-saved");
+    std::fs::rename(s.widgets(), &saved).unwrap();
+    std::fs::write(s.widgets(), "not a folder").unwrap();
+    unreadable(&s, "a file in its place").await;
+    std::fs::remove_file(s.widgets()).unwrap();
+    std::fs::rename(&saved, s.widgets()).unwrap();
+    assert_eq!(get(s.port, "/api/widgets").await.text(), before, "and back as it was");
+    // content that was read and refused is left out, as before
+    std::fs::write(s.widgets().join("recipe.mine/recipe.json"), "{}").unwrap();
+    let reply = get(s.port, "/api/widgets").await;
+    assert_eq!((reply.status, reply.text().as_str()), (200, "[]"));
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn a_widget_whose_copy_waits_is_named_by_its_id_and_a_delete_settles_it() {
+    let s = start().await;
+    write_package(&s, "recipe.mine", &package("recipe:mine"));
+    // a set-aside copy of another id's files: nothing recovery would put back
+    let aside = ".import-old-recipe.other-11111111-2222-3333-4444-555555555555";
+    write_package(&s, aside, &package("recipe:wrong"));
+    let reply = get(s.port, "/api/widgets").await;
+    assert_eq!((reply.status, reply.header("x-recovery-pending")), (200, Some("recipe:other")), "{}", reply.text());
+    let ids: Vec<Value> = serde_json::from_slice::<Vec<Value>>(&reply.body).unwrap().iter().map(|p| p["id"].clone()).collect();
+    assert_eq!(ids, ["recipe:mine"]);
+    assert_eq!(send(s.port, "DELETE", "/api/widgets/recipe.other", &WRITE, "").await.status, 204);
+    assert_eq!(get(s.port, "/api/widgets").await.header("x-recovery-pending"), None);
+    assert!(!s.widgets().join(aside).exists() && s.widgets().join("recipe.mine").exists());
+    s.stop().await;
+}
+
+/// Takes everyone's right to read `path` away until it is dropped, as a bad ACL after a restore does.
+#[cfg(windows)]
+struct Denied(PathBuf);
+
+#[cfg(windows)]
+impl Denied {
+    fn new(path: PathBuf) -> Self {
+        Self::icacls(&path, &["/deny", "*S-1-1-0:(RD)"]);
+        Self(path)
+    }
+
+    fn icacls(path: &std::path::Path, args: &[&str]) {
+        assert!(std::process::Command::new("icacls").arg(path).args(args).output().unwrap().status.success());
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Denied {
+    fn drop(&mut self) {
+        if self.0.exists() {
+            Self::icacls(&self.0, &["/remove:d", "*S-1-1-0"]);
+        }
+    }
+}
+
+#[cfg(windows)]
+async fn widgets_of(s: &Server) -> Vec<Value> {
+    let reply = get(s.port, "/api/widgets").await;
+    assert_eq!(reply.status, 200, "{}", reply.text());
+    serde_json::from_slice(&reply.body).unwrap()
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn one_widget_that_cannot_be_read_stops_no_other_and_can_be_removed() {
+    let s = start().await;
+    write_package(&s, "recipe.mine", &package("recipe:mine"));
+    write_package(&s, "recipe.other", &package("recipe:other"));
+    let before = widgets_of(&s).await;
+    for file in ["images/logo.png", "manifest.json"] {
+        let denied = Denied::new(s.widgets().join("recipe.mine").join(file));
+        let now = widgets_of(&s).await;
+        assert_eq!(now[1], before[1], "the other as ever");
+        let mine = &now[0];
+        assert_eq!((&mine["id"], &mine["kind"], &mine["unreadable"]), (&json!("recipe:mine"), &json!("recipe"), &json!(true)), "{mine}");
+        assert!(mine["size"].is_u64() && mine["trust"].as_str().unwrap().starts_with("refused:"), "no client loads it: {mine}");
+        assert_eq!(get(s.port, "/api/widgets/recipe.other/manifest.json").await.status, 200);
+        let third = send(s.port, "POST", "/api/widgets", &WRITE, &import_body(&package("recipe:third"))).await;
+        assert_eq!(third.status, 200, "{}", third.text());
+        drop(denied);
+        assert_eq!(widgets_of(&s).await[0], before[0], "{file}");
+    }
+    let denied = Denied::new(s.widgets().join("recipe.mine/manifest.json"));
+    let over = send(s.port, "POST", "/api/widgets", &WRITE, &import_body(&package("recipe:mine"))).await;
+    assert!(over.status == 503 && over.text().contains("can't be read"), "{} {}", over.status, over.text());
+    assert_eq!(send(s.port, "DELETE", "/api/widgets/recipe.mine", &WRITE, "").await.status, 204);
+    drop(denied);
+    assert_eq!(widgets_of(&s).await.len(), 2);
+    s.stop().await;
 }

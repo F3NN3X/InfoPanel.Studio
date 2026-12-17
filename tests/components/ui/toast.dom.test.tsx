@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { StrictMode, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TOAST_ERROR_MS, TOAST_MS, toastDuration, useToast } from "@/components/ui/toast";
 import { ToastProvider } from "@/components/ui/toast-provider";
@@ -9,6 +10,19 @@ type Options = Parameters<ReturnType<typeof useToast>>[1];
 function Fire({ message, options }: { message: string; options?: Options }) {
   const toast = useToast();
   return <button onClick={() => toast(message, options)}>fire</button>;
+}
+
+/** Hands out the toast function, to call it after the provider is gone. */
+function Keep({ into }: { into: { show?: ReturnType<typeof useToast> } }) {
+  const toast = useToast();
+  useEffect(() => void (into.show = toast), [into, toast]);
+  return null;
+}
+
+function Greet() {
+  const toast = useToast();
+  useEffect(() => void toast("Welcome"), [toast]);
+  return null;
 }
 
 const fire = (message: string, options?: Options) => {
@@ -93,5 +107,31 @@ describe("ToastProvider", () => {
     expect(screen.getByText("Undo")).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Dismiss"));
     expect(screen.queryByText("Undo")).toBeNull();
+  });
+
+  it("starts no timer for a message that comes after it is gone (a save answered late)", () => {
+    const kept: { show?: ReturnType<typeof useToast> } = {};
+    const view = render(
+      <ToastProvider>
+        <Keep into={kept} />
+      </ToastProvider>
+    );
+    view.unmount();
+    const before = vi.getTimerCount();
+    kept.show!("Saved");
+    expect(vi.getTimerCount()).toBe(before);
+  });
+
+  it("takes down a toast shown from a child's effect under StrictMode", () => {
+    render(
+      <StrictMode>
+        <ToastProvider>
+          <Greet />
+        </ToastProvider>
+      </StrictMode>
+    );
+    expect(polite().textContent).toBe("Welcome");
+    act(() => void vi.advanceTimersByTime(TOAST_MS));
+    expect(polite().textContent).toBe("");
   });
 });

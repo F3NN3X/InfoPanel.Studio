@@ -12,8 +12,6 @@ import { get } from "../core/data";
 export const STEAM = "steam.";
 /** The InfoPanel SteamAPI plugin's. */
 export const STEAM_PLUGIN = "plugins.InfoPanel.SteamAPI.";
-/** What a widget that reads Steam streams: both namespaces. */
-export const STEAM_READS = [STEAM, STEAM_PLUGIN];
 /** The reading the server publishes while it holds a profile, and only then: a widget's key list names it to know the source. */
 export const STEAM_HELD = `${STEAM}SteamAPI-Profile.player-name`;
 

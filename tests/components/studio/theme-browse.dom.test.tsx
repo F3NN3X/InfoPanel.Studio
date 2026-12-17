@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 // Browse themes loads each theme on its own: one that fails is named with Retry, the rest still list.
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QaServedContext } from "@/components/studio/qa-served";
 import { ThemeBrowse } from "@/components/studio/theme-browse";
+import type { ImportedPack } from "@/components/studio/use-imported-packs";
 import type { PackImporterHandle } from "@/components/studio/user-packs";
 import { CLASSIC } from "@/looks";
 
@@ -62,11 +63,17 @@ describe("ThemeBrowse", () => {
 
   it("a pack a built-in now shadows has no card, says so, and offers Remove", async () => {
     loadLook.mockImplementation((id: string) => Promise.resolve(id === "classic" ? CLASSIC : undefined));
-    mount({ packs: [{ id: "tui", name: "My TUI", size: 10, warnings: [] }] });
+    const pack = { id: "tui", name: "My TUI", size: 10, warnings: [] };
+    const remove = vi.fn(async () => {});
+    mount({ packs: [pack], importer: { current: { pick: () => {}, remove } } });
     await act(async () => {});
     expect(document.querySelector("[data-pack-shadowed]")?.textContent).toContain("a built-in theme now has this id");
     expect(screen.queryByRole("button", { name: /^My TUI/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "Remove My TUI" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove My TUI" }));
+    expect((await screen.findByRole("alertdialog")).textContent).toContain("Remove My TUI?");
+    expect(remove).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove" }));
+    expect(remove).toHaveBeenCalledWith(pack);
   });
 
   it("an imported pack's card and detail say its trust, a withdrawn one with the reason", async () => {
@@ -150,6 +157,38 @@ describe("ThemeBrowse", () => {
     mount();
     await act(async () => {});
     expect(document.querySelector("[data-packs-unread]")).toBeNull();
+  });
+
+  it("names a theme a change was cut short for, and the way to settle it", async () => {
+    loadLook.mockImplementation((id: string) => Promise.resolve(id === "classic" ? CLASSIC : undefined));
+    mount({ pendingPacks: ["theme.alice.night", "mine"] });
+    await act(async () => {});
+    const said = (id: string) => document.querySelector(`[data-pack-pending="${id}"]`)?.textContent;
+    expect(said("theme.alice.night")).toContain("a change to this theme was cut short, so it isn't in use. Its copies were kept. Put one back or remove them on the Marketplace page");
+    expect(said("mine")).toContain("Import it again to use it, which deletes them.");
+  });
+
+  it.each([
+    ["theme package", { id: "theme.alice.night", package: "file" as const }, "deletes the package and any copies kept of it"],
+    ["folder under test", { id: "theme.alice.night", package: "folder" as const }, "The folder itself stays"],
+    ["pack that can't be read", { id: "mine", unreadable: true }, "may be whole"],
+    ["pack", { id: "mine" }, "This deletes the package and any copies kept of it on this computer."],
+  ])("asks before it removes a %s", async (_, over, said) => {
+    loadLook.mockImplementation((id: string) => Promise.resolve(id === "classic" ? CLASSIC : undefined));
+    vi.stubGlobal("fetch", async () => new Response("", { status: 404 }));
+    const onRemovePackage = vi.fn();
+    const remove = vi.fn(async () => {});
+    const entry: ImportedPack = { name: "Night", size: 10, warnings: [], ...over };
+    mount({ packs: [entry], onRemovePackage, importer: { current: { pick: () => {}, remove } } });
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: /^Night/ }));
+    await act(async () => {});
+    if (entry.unreadable) expect(document.querySelector("[data-pack-detail]")?.textContent).toContain("It can't be read right now");
+    fireEvent.click(screen.getByRole("button", { name: "Remove Night" }));
+    expect((await screen.findByRole("alertdialog")).textContent).toContain(said);
+    expect([onRemovePackage.mock.calls, remove.mock.calls]).toEqual([[], []]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect([onRemovePackage.mock.calls, remove.mock.calls]).toEqual(entry.id === "mine" ? [[], [[entry]]] : [[[entry.id, "Night"]], []]);
   });
 
   it("offers Check in Widget QA in a theme's detail in debug mode only, opening ?qa wearing it", async () => {

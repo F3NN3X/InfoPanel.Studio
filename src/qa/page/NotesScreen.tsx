@@ -10,6 +10,7 @@ import { NoteDetail } from "./NoteImages";
 import { KEPT, NotesMenu, noteLabels } from "./Notes";
 import { facetCounts, filterNotes, groupNotes, noteItems, NOTES_SCREEN_CARD, statusCounts, widgetPath, type NoteItem, type NoteScope, type StatusFilter } from "./notes-view";
 import { noteRowPatch } from "./note-targets";
+import { useClearFixed } from "./use-clear-fixed";
 import type { QaPage } from "./use-qa-page";
 import { useScreenKeys } from "./use-screen-keys";
 import { stepIn } from "./keys";
@@ -100,9 +101,7 @@ export function NotesScreen(q: QaPage) {
       return was ? { module: i.widget, key: i.key, note: writtenNote(noteText(was), i.state === "fixed" ? "open" : "fixed", was) } : undefined;
     }, i.state === "fixed" ? "Reopened." : "Marked fixed.");
   const remove = (i: NoteItem, done: string) => void commit({ module: i.widget, key: i.key, note: null }, done);
-  const clearFixed = () => {
-    if (readOnly || window.confirm(`Remove the ${fixedNotes} fixed ${fixedNotes === 1 ? "note" : "notes"}?`)) void commit({ clear: "fixed" }, `Cleared ${fixedNotes} fixed ${fixedNotes === 1 ? "note" : "notes"}.`);
-  };
+  const { clearFixed, dialog } = useClearFixed(q);
   const editing = (i: NoteItem) => composing?.card === `${NOTES_SCREEN_CARD}${i.widget} ${i.key}`;
   const edit = (i: NoteItem) => setComposing({ target: { widget: i.widget, key: i.key, label: i.key === "*" ? "the widget" : i.tag }, card: `${NOTES_SCREEN_CARD}${i.widget} ${i.key}` });
 
@@ -252,6 +251,7 @@ export function NotesScreen(q: QaPage) {
               {readOnly ? `Copy without the ${fixedNotes} fixed` : `Clear ${fixedNotes} fixed`}
             </Button>
           )}
+          {dialog}
           <NotesMenu kind={notesKind} onExport={exportNotes} onImport={notesKind === "app" ? (f) => void importNotes(f) : undefined} />
         </header>
         <div data-qa2-notes-list="" className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 py-4">

@@ -4,7 +4,7 @@ use crate::paths::{self, Paths};
 use crate::settings::Settings;
 use crate::state::ErrorCode;
 use ips_server::qa_channel::QaHost;
-use ips_server::{env, request_guard, ServerConfig, StartError};
+use ips_server::{env, request_guard, ServerConfig, StartError, Stopping};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, RecvTimeoutError, TryRecvError};
 use std::sync::Arc;
@@ -60,6 +60,8 @@ pub struct Native {
     /// The agents' permission requests, read and answered by the prompt window (agent_prompt.rs).
     pub approvals: ips_server::approvals::Approvals,
     stop: Option<oneshot::Sender<()>>,
+    /// How far a stop has come, for the log when it passes its limit.
+    stopping: Stopping,
     /// Sent when `serve` returns, with what it could not save; dropped unsent when the task panicked.
     done: mpsc::Receiver<Result<(), String>>,
     task: tauri::async_runtime::JoinHandle<()>,
@@ -87,7 +89,7 @@ pub fn start(cfg: ServerConfig, home: Option<PathBuf>, qa_host: Option<Arc<dyn Q
         if let Some(host) = qa_host {
             bound.qa_channel().set_host(host);
         }
-        let _ = bound_tx.send(Ok((bound.port(), bound.approvals())));
+        let _ = bound_tx.send(Ok((bound.port(), bound.approvals(), bound.stopping())));
         let saved = bound
             .serve_until_stopped(async move {
                 let _ = stopped.await;
@@ -95,8 +97,8 @@ pub fn start(cfg: ServerConfig, home: Option<PathBuf>, qa_host: Option<Arc<dyn Q
             .await;
         let _ = done_tx.send(saved);
     });
-    let (port, approvals) = bound_rx.recv().map_err(|_| StartError::Other("the server task ended while starting".into()))??;
-    Ok(Native { port, approvals, stop: Some(stop), done, task })
+    let (port, approvals, stopping) = bound_rx.recv().map_err(|_| StartError::Other("the server task ended while starting".into()))??;
+    Ok(Native { port, approvals, stop: Some(stop), stopping, done, task })
 }
 
 impl Native {
@@ -107,16 +109,21 @@ impl Native {
 
     /// Stops gracefully: the event streams end, open requests finish and the alert history is written, for up to
     /// `STOP_TIMEOUT`; after that the server is dropped. Either way the port is free when this returns. Blocks. An error
-    /// says what was not saved (it is logged too).
-    pub fn stop(mut self) -> Result<(), String> {
+    /// says what was not saved, or where a dropped server was (it is logged too).
+    pub fn stop(self) -> Result<(), String> {
+        self.stop_within(STOP_TIMEOUT)
+    }
+
+    fn stop_within(mut self, limit: Duration) -> Result<(), String> {
         if let Some(stop) = self.stop.take() {
             let _ = stop.send(());
         }
-        let outcome = match self.done.recv_timeout(STOP_TIMEOUT) {
+        let outcome = match self.done.recv_timeout(limit) {
             Ok(saved) => saved,
             Err(RecvTimeoutError::Timeout) => {
+                let stages = self.stopping.to_string();
                 self.task.abort();
-                Err(format!("the server did not stop within {} s; dropping it", STOP_TIMEOUT.as_secs()))
+                Err(format!("the server did not stop within {} s; dropping it ({stages})", limit.as_secs_f32()))
             }
             Err(RecvTimeoutError::Disconnected) => Err("the server task ended without stopping cleanly".into()),
         };
@@ -228,6 +235,40 @@ mod tests {
         assert_eq!(health(second)["app"], crate::probe::DASHBOARD_APP);
         server.stop().expect("stops with everything saved");
         assert!(crate::probe::is_port_free("127.0.0.1", second));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A request whose body never comes holds the stop until its limit: the server is dropped, the error says it was the requests, the
+    /// port is free, and the next server starts on it with what was saved.
+    #[test]
+    fn a_server_dropped_at_the_limit_says_where_it_was_and_frees_its_port() {
+        use std::io::{Read, Write};
+        let root = scratch("dropped");
+        let port = crate::control::find_free_port("127.0.0.1", 21000).unwrap();
+        let cfg = server_config(&Settings { port, ..Settings::default() }, &paths(&root), false, "9.9.9");
+        let server = start(cfg.clone(), Some(root.join("home")), None).expect("starts");
+        let head = |length: usize| {
+            format!("POST /api/config HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nX-Dashboard-Config: 1\r\nConnection: close\r\nContent-Length: {length}\r\n\r\n")
+        };
+        let saved = r#"{"version":1,"profiles":[]}"#;
+        let mut client = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        client.write_all(format!("{}{saved}", head(saved.len())).as_bytes()).unwrap();
+        let mut answer = String::new();
+        client.read_to_string(&mut answer).unwrap();
+        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+
+        let mut hung = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        hung.write_all(head(100).as_bytes()).unwrap();
+        // The server has the request once it answers one sent after it.
+        health(port);
+        let error = server.stop_within(Duration::from_millis(400)).unwrap_err();
+        assert!(error.contains("open requests still running (began at 0 ms)"), "{error}");
+        assert!(crate::probe::is_port_free("127.0.0.1", port), "port {port} still held");
+        let server = start(cfg, Some(root.join("home")), None).expect("starts again while the old client still waits");
+        assert_eq!(health(port)["app"], crate::probe::DASHBOARD_APP);
+        assert_eq!(crate::http::get("127.0.0.1", port, "/api/config", Duration::from_secs(2)).unwrap().body, saved);
+        server.stop().expect("stops with everything saved");
+        drop(hung);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

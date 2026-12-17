@@ -9,13 +9,15 @@ import { linkOf, linkedItem, type GaugeLink } from "@/lib/gauge-studio/gauge-lin
 import type { StudioBridge } from "@/components/library/library-actions";
 import { configGauges, sourceKey, withGauge, withGaugeName, type GaugeEntry } from "@/lib/gauge-studio/model";
 import type { EditorOpen } from "@/lib/gauge-studio/open";
-import { keepCopy, sessionCopy } from "@/lib/gauge-studio/session";
 import { autosaves, canRedo, canUndo, editCopy, isDirty, markDrafted, markSaved, openCopy, redoCopy, renameCopy, undoCopy, type WorkingCopy } from "@/lib/gauge-studio/working-copy";
 import type { VectorGauge } from "@/lib/infopanel/gauges/vector";
+import { useSessionCopy } from "./use-session-copy";
 
 type Editable = Extract<EditorOpen, { kind: "profile" | "copy" }>;
 
 export interface GaugeEdit {
+  /** The edit as it is now: what a write goes by, as it may run after a change not drawn yet, or with the page away. */
+  now: () => GaugeEdit;
   name: string;
   /** Null when a profile gauge is gone from the page (deleted behind the editor). */
   gauge: VectorGauge | null;
@@ -36,7 +38,8 @@ export interface GaugeEdit {
   history: { undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean } | null;
   /** A new spec; the same `key` within half a second is one undo step. */
   commit: (next: VectorGauge, key?: string) => void;
-  rename: (name: string) => void;
+  /** With `from`, only while it is still called that. */
+  rename: (name: string, from?: string) => void;
   saved: (origin: NonNullable<WorkingCopy["origin"]>, written?: { name: string; gauge: VectorGauge }) => void;
   /** The autosave wrote `written` as the library item `origin`. */
   drafted: (origin: NonNullable<WorkingCopy["origin"]>, written: { name: string; gauge: VectorGauge }) => void;
@@ -62,12 +65,8 @@ function useLinkedName(link: GaugeLink | null, version: number): string | null {
 }
 
 export function useGaugeEdit(bridge: StudioBridge, open: Editable, editorId: number): GaugeEdit {
-  const [wc, setWc] = useState<WorkingCopy | null>(() =>
-    open.kind === "copy" ? (sessionCopy<WorkingCopy>(editorId) ?? openCopy(open.name, open.gauge, open.origin)) : null,
-  );
-  useEffect(() => {
-    if (wc) keepCopy(editorId, wc);
-  }, [editorId, wc]);
+  const { copy, now, change } = useSessionCopy<WorkingCopy | null>(editorId, () => (open.kind === "copy" ? openCopy(open.name, open.gauge, open.origin) : null));
+  const setWc = (next: (w: WorkingCopy) => WorkingCopy) => change((w) => w && next(w));
   const source = open.kind === "profile" ? open.source : null;
   const entry = useMemo(
     () => (source ? (configGauges(bridge.config).find((e) => e.key === sourceKey(source)) ?? null) : null),
@@ -80,7 +79,8 @@ export function useGaugeEdit(bridge: StudioBridge, open: Editable, editorId: num
   const saveTo = useLinkedName(link, saves);
 
   if (source) {
-    return {
+    const edit: GaugeEdit = {
+      now: () => edit,
       name: entry?.name ?? "Gauge",
       gauge: entry?.gauge ?? null,
       entry,
@@ -93,13 +93,17 @@ export function useGaugeEdit(bridge: StudioBridge, open: Editable, editorId: num
       autosave: false,
       history: null,
       commit: (next, key) => bridge.setConfig((c) => withGauge(c, source, next) ?? c, key ? `gauge:${sourceKey(source)}:${key}` : undefined),
-      rename: (name) => bridge.setConfig((c) => withGaugeName(c, source, name) ?? c, `gauge:${sourceKey(source)}:name`),
+      rename: (name, from) => {
+        const called = (c: typeof bridge.config) => configGauges(c).find((e) => e.key === sourceKey(source))?.name;
+        bridge.setConfig((c) => (from !== undefined && called(c) !== from ? c : (withGaugeName(c, source, name) ?? c)), `gauge:${sourceKey(source)}:name`);
+      },
       saved: () => setSaves((n) => n + 1),
       drafted: () => {},
     };
+    return edit;
   }
-  const copy = wc!;
-  return {
+  const editOf = (copy: WorkingCopy): GaugeEdit => ({
+    now: () => editOf(now()!),
     name: copy.name,
     gauge: copy.gauge,
     entry: null,
@@ -111,14 +115,15 @@ export function useGaugeEdit(bridge: StudioBridge, open: Editable, editorId: num
     draft: copy.draft,
     autosave: autosaves(copy),
     history: {
-      undo: () => setWc((w) => w && undoCopy(w)),
-      redo: () => setWc((w) => w && redoCopy(w)),
+      undo: () => setWc(undoCopy),
+      redo: () => setWc(redoCopy),
       canUndo: canUndo(copy),
       canRedo: canRedo(copy),
     },
-    commit: (next, key) => setWc((w) => w && editCopy(w, next, key)),
-    rename: (name) => setWc((w) => w && renameCopy(w, name)),
-    saved: (origin, written) => setWc((w) => w && markSaved(w, origin, written)),
-    drafted: (origin, written) => setWc((w) => w && markDrafted(w, origin, written)),
-  };
+    commit: (next, key) => setWc((w) => editCopy(w, next, key)),
+    rename: (name, from) => setWc((w) => (from !== undefined && w.name !== from ? w : renameCopy(w, name))),
+    saved: (origin, written) => setWc((w) => markSaved(w, origin, written)),
+    drafted: (origin, written) => setWc((w) => markDrafted(w, origin, written)),
+  });
+  return editOf(copy!);
 }

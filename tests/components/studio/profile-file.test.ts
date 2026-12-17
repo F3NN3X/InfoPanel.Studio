@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { newStored } from "@/lib/infopanel/import/stored";
 import { defaultConfig, newProfile, type DashboardConfig, type MonitorProfile } from "@/lib/layout";
+import { restoreAssets } from "@/lib/profile-assets";
 import { bundledScreenPayload, importedProfile, parseProfileFile, PROFILE_FILE_TYPE, profileFileText, screenPayload } from "@/components/studio/profile-file";
 
 function profile(): MonitorProfile {
@@ -250,7 +252,7 @@ describe("bundledScreenPayload (P5: the screen's images travel in its file)", ()
   it("is the plain file for a screen with no images, and leaves out what would pass the 5 MB", async () => {
     const plain = profile();
     const out = await bundledScreenPayload({ ...defaultConfig(), profiles: [plain] }, plain, async () => undefined);
-    expect(out).toEqual({ payload: screenPayload({ ...defaultConfig(), profiles: [plain] }, plain), left: 0 });
+    expect(out).toEqual({ payload: screenPayload({ ...defaultConfig(), profiles: [plain] }, plain), left: 0, unread: 0, gone: 0 });
     const wide = withImages();
     const huge = await bundledScreenPayload({ ...defaultConfig(), profiles: [wide] }, wide, async (id) => (id === PNG ? new Uint8Array(4 * 1024 * 1024) : bytes[id]));
     if ("error" in huge) throw new Error(huge.error);
@@ -277,6 +279,82 @@ describe("bundledScreenPayload (P5: the screen's images travel in its file)", ()
         expect(out.left, "at most one gives way").toBeLessThanOrEqual(1);
       }
     }
+  });
+
+  const LIMIT = 5 * 1024 * 1024;
+  const idOf = (b: Uint8Array, ext: string) => `${createHash("sha256").update(b).digest("hex")}.${ext}`;
+  /** A screen with a page per image, its logo on that page's Status Bar. */
+  const logos = (ids: readonly string[], name = "Logos"): MonitorProfile => {
+    const base = profile();
+    return {
+      ...base,
+      // the id newProfile gives has a counter in it, so its length varies
+      id: "logos",
+      name,
+      rotate: undefined,
+      pages: ids.map((id, k) => ({ id: `p${k}`, name: `Page ${k}`, placements: [{ id: `s${k}`, module: "StatusBar", colStart: 1, rowStart: 1, colSpan: 8, rowSpan: 1, visible: true, settings: { logoImage: `/api/assets/${id}` } }] })),
+    } as MonitorProfile;
+  };
+  const exported = async (p: MonitorProfile, read: (id: string) => Promise<Uint8Array | undefined>) => {
+    const out = await bundledScreenPayload({ ...defaultConfig(), profiles: [p] }, p, read);
+    if ("error" in out) throw new Error(out.error);
+    return out;
+  };
+
+  it.each([
+    ["one character under the limit", -1, 0],
+    ["exactly at the limit", 0, 0],
+    ["one character over the limit", 1, 1],
+  ])("counts the text to the character, in a screen with accents, quotes and line breaks in its name: %s", async (_at, over, left) => {
+    // two images: the larger gives way when they don't both fit
+    const files = [new Uint8Array(2_000_000).fill(1), new Uint8Array(1_500_001).fill(2)];
+    const ids = [idOf(files[0], "webp"), idOf(files[1], "png")];
+    const assets = ids.map((id, k) => ({ id, type: k ? "image/png" : "image/webp", data: "A".repeat(Math.ceil(files[k].length / 3) * 4) }));
+    const named = (pad: number) => logos(ids, `Büro "Süd" \\ 书房 🖥\n\u0007${"x".repeat(pad)}`);
+    const screen = named(LIMIT + over - profileFileText(named(0), assets).length);
+    const out = await exported(screen, async (id) => files[ids.indexOf(id)]);
+    expect(out).toMatchObject({ left, unread: 0, gone: 0 });
+    if (!left) expect(out.payload.text.length).toBe(LIMIT + over);
+    const parsed = await parseProfileFile(out.payload.text);
+    if ("error" in parsed) throw new Error(parsed.error);
+    expect(parsed.profile.name).toBe(screen.name);
+    expect(parsed.assets?.map((a) => a.id)).toEqual(left ? [ids[1]] : ids);
+  });
+
+  it("keeps the first named of images the same size, and has room for none when the screen fills the file", async () => {
+    const same = [1, 2, 3].map((n) => new Uint8Array(1_900_000).fill(n));
+    const ids = same.map((b) => idOf(b, "png"));
+    const out = await exported(logos(ids), async (id) => same[ids.indexOf(id)]);
+    expect(out.left).toBe(1);
+    const parsed = await parseProfileFile(out.payload.text);
+    expect(parsed).toMatchObject({ assets: [{ id: ids[0] }, { id: ids[1] }] });
+
+    const full = logos(ids, "x".repeat(LIMIT - profileFileText(logos(ids, "")).length));
+    const bare = await exported(full, async (id) => same[ids.indexOf(id)]);
+    expect(bare).toMatchObject({ left: 3, unread: 0, gone: 0 });
+    expect(bare.payload.text).toBe(profileFileText(full));
+    expect(await parseProfileFile(bare.payload.text)).toHaveProperty("profile");
+  });
+
+  it("gives every page its own logo back after the import, its bytes unchanged, whatever id the server gives it", async () => {
+    const exts = ["png", "jpg", "svg", "gif", "webp"];
+    // page 5 shows page 0's logo again, which travels once
+    const files = exts.map((ext, k) => ({ ext, bytes: new TextEncoder().encode(`${ext} ${k} ${"é".repeat(1000 * (5 - k))}`) }));
+    const ids = files.map((f) => idOf(f.bytes, f.ext));
+    const out = await exported(logos([...ids, ids[0]]), async (id) => files[ids.indexOf(id)].bytes);
+    const parsed = await parseProfileFile(out.payload.text);
+    if ("error" in parsed) throw new Error(parsed.error);
+    expect(parsed.assets?.map((a) => a.id)).toEqual(ids);
+    // a server that stores each under a new id, as it does an SVG it sanitised
+    const stored = new Map<string, Uint8Array>();
+    const restored = await restoreAssets(parsed.profile, parsed.assets ?? [], async (bytes, type) => {
+      const id = `${createHash("sha256").update("here").update(bytes).digest("hex")}.${exts.find((e) => type.includes(e === "jpg" ? "jpeg" : e))}`;
+      stored.set(id, bytes);
+      return { id, url: `/api/assets/${id}`, type, size: bytes.length };
+    });
+    expect(restored.failed).toBe(0);
+    const shown = restored.profile.pages.map((pg) => stored.get(String(pg.placements[0].settings?.logoImage).split("/").pop()!));
+    expect(shown).toEqual([...files, files[0]].map((f) => f.bytes));
   });
 
   it("is refused with a reason when the screen alone is over the import's limit", async () => {

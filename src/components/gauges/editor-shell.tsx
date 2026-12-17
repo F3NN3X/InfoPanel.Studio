@@ -45,37 +45,38 @@ export function useEditorShell(p: {
   /** Writes the gauge to the library item it came from, or a new one. */
   write: (o?: WriteOptions) => Promise<LibraryItem & { updated?: boolean }>;
   onBack: () => void;
-  onSaved: () => void;
+  onSaved: (item?: LibraryItem) => void;
 }): EditorShell {
   const toast = useToast();
   const dismiss = useDismissToast();
   const { edit, onBack } = p;
   // What happens once the user has settled the question: leaving, or the page's `then`.
-  const [pending, setPending] = useState<{ go: () => void } | null>(null);
+  const [pending, setPending] = useState<{ go: () => void; saving?: boolean } | null>(null);
   const pendingNow = useRef(pending);
   pendingNow.current = pending;
   const [saving, setSaving] = useState(false);
   const [discarding, setDiscarding] = useState(false);
 
-  // Every write (the draft's and Save's) runs in one queue, the second under the item the first made. The queue
-  // and the item live in the session: a rail switch unmounts this while a write is pending or in flight, and the
-  // editor that comes back must update that item, not make another.
+  // Every write (the draft's and Save's) runs in one queue, the second under the item the first made. The queue and
+  // the working copy live in the session: a rail switch unmounts this while a write is pending or in flight. A write
+  // reads the copy as it is when it runs (`edit.now`) and notes its item there, so the copy alone says which item it is.
   const live = useRef(p);
   live.current = p;
   const draft = sessionDraft(p.editorId);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const enqueue = (job: () => Promise<boolean>): Promise<boolean> => (draft.queue = draft.queue.then(job));
   const writeDraft = async (): Promise<boolean> => {
-    const { edit: now, write, onSaved } = live.current;
-    if (draft.discarded || !now.autosave || !now.dirty || !now.gauge) return true;
+    const { edit: drawn, write, onSaved } = live.current;
+    const now = drawn.now();
+    if (draft.discarded || !sessionOpen(p.editorId) || !now.dirty || !now.gauge) return true;
+    // Saved on purpose while this waited: an edit made since is no draft's, and leaving asks about it.
+    if (!now.autosave) return false;
     const written = { name: now.name, gauge: now.gauge };
-    const itemId = draft.id ?? now.origin?.itemId;
+    const itemId = now.origin?.itemId;
     try {
       const item = await write(itemId ? { itemId } : undefined);
-      draft.id = item.id;
-      draft.written = written;
       now.drafted({ kind: "library", itemId: item.id }, written);
-      onSaved();
+      onSaved(item);
       return true;
     } catch (e) {
       toast(`Draft not saved: ${(e as Error).message}`);
@@ -106,14 +107,11 @@ export function useEditorShell(p: {
     },
     [],
   );
-  // Back on the page after a rail switch: the copy was kept before its draft write finished, so it knows no item.
-  useEffect(() => {
-    if (draft.id && draft.written && !edit.origin && !edit.writeThrough) edit.drafted({ kind: "library", itemId: draft.id }, draft.written as { name: string; gauge: NonNullable<GaugeEdit["gauge"]> });
-  }, []);
 
   const requestBack = (then?: () => void) => {
     const go = then ?? onBack;
-    if (edit.autosave && edit.dirty) void flush().then((ok) => (ok ? go() : setPending({ go })));
+    // The page left meanwhile (the rail) took the request with it: the editor that comes back stays open.
+    if (edit.autosave && edit.dirty) void flush().then((ok) => here.current && (ok ? go() : setPending({ go })));
     else if (edit.dirty) setPending({ go });
     else go();
   };
@@ -132,24 +130,34 @@ export function useEditorShell(p: {
   /** A save that lands finishes what the Unsaved dialog was asked for when it was pressed; a question asked since is about a newer edit. */
   const settling = async (save: () => Promise<boolean>) => {
     const asked = pendingNow.current;
-    if (!(await save()) || !asked || pendingNow.current !== asked || !here.current) return;
+    if (asked) asked.saving = true;
+    const saved = await save();
+    if (asked) asked.saving = false;
+    if (!saved || !asked || pendingNow.current !== asked || !here.current) return;
     setPending(null);
     asked.go();
   };
+  // Another write saved what the question was about: it goes, and the editor stays.
+  useEffect(() => {
+    if (pending && !pending.saving && !edit.dirty) setPending(null);
+  }, [pending, edit.dirty]);
 
   const run = (o?: Extract<WriteOptions, { asNew: true }>, accept?: string): Promise<boolean> => {
     setSaving(true);
     return enqueue(async () => {
-      const { edit: now, write, onSaved } = live.current;
+      const { edit: drawn, write, onSaved } = live.current;
+      const now = drawn.now();
       try {
         // A draft's item is the one a save updates; the first save of a copy never written makes one.
+        const itemId = now.origin?.itemId ?? draft.id;
         const written = { name: o?.name ?? now.name, gauge: now.gauge! };
-        const item = await write({ ...(o ?? (draft.id ? { itemId: draft.id } : {})), ...(accept ? { accept } : {}) });
-        if (o) now.rename(o.name);
+        const item = await write({ ...(o ?? (itemId ? { itemId } : {})), ...(accept ? { accept } : {}) });
         draft.id = item.id;
-        draft.written = written;
+        // A name typed since Save as new was pressed stays, unsaved.
+        if (o) now.rename(o.name, edit.name);
         now.saved({ kind: "library", itemId: item.id }, written);
-        onSaved();
+        draft.kept = true;
+        onSaved(item);
         toast((item.updated ?? !!now.origin) ? `Saved ${written.name}` : `Saved ${written.name} to your library`);
         return true;
       } catch (e) {
@@ -173,16 +181,19 @@ export function useEditorShell(p: {
     try {
       // A write in flight finishes first, so its item is the one deleted and nothing lands after.
       await draft.queue;
-      const id = draft.id ?? live.current.edit.origin?.itemId;
-      if (!id) throw new Error("there is no draft to delete");
+      const now = live.current.edit.now();
+      if (!now.origin) throw new Error("there is no draft to delete");
+      if (draft.kept) throw new Error("it was saved to your library meanwhile");
       // The draft is a library item of its own with no files: deleting it leaves any placed copy as it is.
-      await deleteLibraryItem(id);
+      await deleteLibraryItem(now.origin.itemId);
       setDiscarding(false);
       p.onSaved();
       toast(`Discarded the draft ${edit.name}`);
-      onBack();
+      // Also when it came back after a rail switch, but not another gauge opened since.
+      if (sessionOpen(p.editorId)) onBack();
     } catch (e) {
       draft.discarded = false;
+      if (draft.kept) setDiscarding(false);
       toast(`Not discarded: ${(e as Error).message}`);
     } finally {
       setSaving(false);

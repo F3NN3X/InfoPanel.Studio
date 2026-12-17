@@ -91,7 +91,8 @@ describe("Pin here against pins and canvas pages", () => {
     act(() => result.current.actions.pinHere(["w1", "w2"]));
     await waitFor(() => expect(toast).toHaveBeenCalled());
     expect(toast).toHaveBeenCalledWith("1 pinned; Clock stays: its cells are pinned already");
-    expect(result.current.config.profiles[0].pinned?.items.map((it) => it.placement.id)).toEqual(["h", "w1"]);
+    // said in the same step as the change, which React draws after it
+    await waitFor(() => expect(result.current.config.profiles[0].pinned?.items.map((it) => it.placement.id)).toEqual(["h", "w1"]));
     expect(result.current.config.profiles[0].pages[0].placements.map((p) => p.id)).toEqual(["w2", "w3", "w4"]);
   });
 
@@ -114,6 +115,6 @@ describe("Pin here against pins and canvas pages", () => {
     act(() => result.current.actions.pinHere(["w1"]));
     await waitFor(() => expect(toast).toHaveBeenCalled());
     expect(toast.mock.calls[0][0]).toMatch(/Hidden on Imported: it's one canvas/);
-    expect(result.current.config.profiles[0].pages.map((p) => p.hidePinned ?? false)).toEqual([false, true]);
+    await waitFor(() => expect(result.current.config.profiles[0].pages.map((p) => p.hidePinned ?? false)).toEqual([false, true]));
   });
 });

@@ -9,28 +9,13 @@
 import type { ModuleSettings } from "@/modules/types";
 import { normalizeKeys, remapKeyPages } from "./keys";
 import type { Placement } from "./layout";
+import { isRecord, movedAction, normalizeRailIcon, normalizeTouchAction, normalizeTouchMap, remapTouchPages, text, type RailIcon, type TouchAction, type TouchMap } from "./touch-map";
+
+export type { MediaKey, RailIcon, TouchAction, TouchGesture, TouchMap } from "./touch-map";
+export { normalizeRailIcon, normalizeTouchAction, normalizeTouchMap, remapTouchPages };
 
 export type PinnedEdge = "left" | "right" | "top" | "bottom";
 export const PINNED_EDGES: readonly PinnedEdge[] = ["left", "right", "top", "bottom"];
-
-/**
- * What a touch does (decision 10): a page, the profile picker, the page lock, an existing guarded route, or a command (P7's
- * runner). `confirm` on a command asks for a hold before it runs, unless the gesture was a hold; OBS's go live always does.
- */
-export type TouchAction =
-  | { op: "page"; to: string }
-  | { op: "profile-picker" }
-  | { op: "lock" }
-  | { op: "audio"; body: Record<string, unknown> }
-  | { op: "obs"; body: Record<string, unknown> }
-  | { op: "media"; key: MediaKey }
-  | { op: "run"; command: string; confirm?: boolean };
-export type MediaKey = "play-pause" | "next" | "previous";
-const MEDIA_KEYS: readonly MediaKey[] = ["play-pause", "next", "previous"];
-
-export type TouchGesture = "tap" | "hold" | "doubleTap";
-const GESTURES: readonly TouchGesture[] = ["tap", "hold", "doubleTap"];
-export type TouchMap = Partial<Record<TouchGesture, TouchAction>>;
 
 /** The states a rail slot's badge can follow (a fixed list). */
 export type BadgeRule = "agents-waiting" | "alerts" | "obs-live";
@@ -45,13 +30,6 @@ export type RailTarget =
   | { kind: "profile" }
   | { kind: "action"; action: TouchAction }
   | { kind: "widget"; module: string; settings?: ModuleSettings };
-
-/** A slot's icon: from the icon set, an image in the asset store (`/api/assets` id), an app's icon, or text. */
-export type RailIcon =
-  | { from: "set"; name: string }
-  | { from: "image"; asset: string }
-  | { from: "app"; exe: string; asset?: string }
-  | { from: "text"; text: string };
 
 export type RailShape = "as-is" | "rounded" | "circle";
 const RAIL_SHAPES: readonly RailShape[] = ["as-is", "rounded", "circle"];
@@ -163,41 +141,8 @@ export interface AutoSwitch {
 /** The largest thickness or inset kept, design px. */
 const MAX_PX = 4000;
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-const text = (v: unknown): v is string => typeof v === "string" && v !== "";
 const px = (v: unknown, min: number): number | undefined =>
   typeof v === "number" && Number.isFinite(v) && v >= min ? Math.min(MAX_PX, Math.round(v)) : undefined;
-
-/** A stored touch action, or undefined for an unknown one (or a page that is gone, when `pages` is given). */
-export function normalizeTouchAction(raw: unknown, pages?: ReadonlySet<string>): TouchAction | undefined {
-  if (!isRecord(raw)) return undefined;
-  switch (raw.op) {
-    case "page":
-      return text(raw.to) && (raw.to === "next" || raw.to === "prev" || !pages || pages.has(raw.to)) ? { op: "page", to: raw.to } : undefined;
-    case "profile-picker":
-    case "lock":
-      return { op: raw.op };
-    case "audio":
-    case "obs":
-      return isRecord(raw.body) && text(raw.body.op) ? { op: raw.op, body: raw.body } : undefined;
-    case "media":
-      return MEDIA_KEYS.includes(raw.key as MediaKey) ? { op: "media", key: raw.key as MediaKey } : undefined;
-    case "run":
-      return text(raw.command) && raw.command.trim() ? { op: "run", command: raw.command, ...(raw.confirm === true ? { confirm: true } : {}) } : undefined;
-    default:
-      return undefined;
-  }
-}
-
-/** A stored touch map: its known gestures with a known action; none left = undefined. */
-export function normalizeTouchMap(raw: unknown, pages?: ReadonlySet<string>): TouchMap | undefined {
-  if (!isRecord(raw)) return undefined;
-  const kept = GESTURES.flatMap((g) => {
-    const action = normalizeTouchAction(raw[g], pages);
-    return action ? [[g, action] as const] : [];
-  });
-  return kept.length ? Object.fromEntries(kept) : undefined;
-}
 
 function normalizeTarget(raw: unknown, pages: ReadonlySet<string>): RailTarget | undefined {
   if (!isRecord(raw)) return undefined;
@@ -208,16 +153,6 @@ function normalizeTarget(raw: unknown, pages: ReadonlySet<string>): RailTarget |
     return action && { kind: "action", action };
   }
   if (raw.kind === "widget" && text(raw.module)) return { kind: "widget", module: raw.module, ...(isRecord(raw.settings) ? { settings: raw.settings as ModuleSettings } : {}) };
-  return undefined;
-}
-
-/** A stored slot or key icon, or undefined for one that isn't (an unknown source, no name). */
-export function normalizeRailIcon(raw: unknown): RailIcon | undefined {
-  if (!isRecord(raw)) return undefined;
-  if (raw.from === "set" && text(raw.name)) return { from: "set", name: raw.name };
-  if (raw.from === "image" && text(raw.asset)) return { from: "image", asset: raw.asset };
-  if (raw.from === "app" && text(raw.exe)) return { from: "app", exe: raw.exe, ...(text(raw.asset) ? { asset: raw.asset } : {}) };
-  if (raw.from === "text" && text(raw.text)) return { from: "text", text: raw.text };
   return undefined;
 }
 
@@ -403,14 +338,6 @@ export function pinnedBox(items: readonly PinnedItem[], item: PinnedEdgeItem, pa
   const at = (item.mode === "float" ? room[item.edge] : 0) + before.reduce((n, o) => n + o.thickness + (o.inset ?? 0), 0) + (item.inset ?? 0);
   if (item.edge === "left" || item.edge === "right") return { [item.edge]: at, top: item.inset ?? 0, bottom: item.inset ?? 0, width: item.thickness };
   return { [item.edge]: at, left: room.left + padding, right: room.right + padding, height: item.thickness };
-}
-
-const movedAction = (a: TouchAction, ids: ReadonlyMap<string, string>): TouchAction => (a.op === "page" && ids.has(a.to) ? { ...a, to: ids.get(a.to)! } : a);
-
-/** A touch map with its page actions moved to new page ids (a profile copied with fresh ids). */
-export function remapTouchPages(touch: TouchMap | undefined, ids: ReadonlyMap<string, string>): TouchMap | undefined {
-  if (!touch) return touch;
-  return Object.fromEntries(Object.entries(touch).map(([g, a]) => [g, movedAction(a, ids)])) as TouchMap;
 }
 
 function movedTarget(t: RailTarget, ids: ReadonlyMap<string, string>): RailTarget {

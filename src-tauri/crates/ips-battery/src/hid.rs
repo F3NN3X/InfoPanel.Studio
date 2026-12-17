@@ -619,13 +619,10 @@ pub mod mock {
         pub reads: VecDeque<Vec<u8>>,                // popped by read() / set_output_and_read()
         pub script: HashMap<(u8, u8), Vec<Vec<u8>>>, // on write: queue reports for (data[0], data[1])
         pub feature_reads: VecDeque<Vec<u8>>,        // popped by get_feature(); empty -> false
-        pub open_colls: Vec<HidColl>,                // the collections open() was called with
     }
 
     struct MockHid {
         sh: Rc<RefCell<MockState>>,
-        #[allow(dead_code)]
-        coll: HidColl,
     }
 
     impl HidIo for MockHid {
@@ -737,10 +734,6 @@ pub mod mock {
         pub fn writes(&self) -> Vec<Vec<u8>> {
             self.sh.borrow().writes.clone()
         }
-        #[allow(dead_code)] // kept for tests that assert on which collections were opened
-        pub fn opened_colls(&self) -> Vec<HidColl> {
-            self.sh.borrow().open_colls.clone()
-        }
     }
 
     impl Default for MockFactory {
@@ -756,14 +749,13 @@ pub mod mock {
         fn open_read_only(&mut self, coll: &HidColl) -> Option<Box<dyn HidIo>> {
             self.open_feature_only(coll)
         }
-        fn open_feature_only(&mut self, coll: &HidColl) -> Option<Box<dyn HidIo>> {
+        fn open_feature_only(&mut self, _coll: &HidColl) -> Option<Box<dyn HidIo>> {
             let mut sh = self.sh.borrow_mut();
             sh.opens += 1;
-            sh.open_colls.push(coll.clone());
             if !sh.open_ok {
                 return None;
             }
-            Some(Box::new(MockHid { sh: self.sh.clone(), coll: coll.clone() }))
+            Some(Box::new(MockHid { sh: self.sh.clone() }))
         }
     }
 

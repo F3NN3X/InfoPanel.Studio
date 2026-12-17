@@ -211,7 +211,7 @@
       "tests": [
         "tests/server/server.test.mjs",
         "tests/server/harness.mjs",
-        "tests/lib/dashboard-server.test.ts",
+        "tests/lib/dashboard-server.test.ts","tests/lib/lost-saves.test.ts",
         "tests/help/generated.test.ts",
         "tests/fixtures/parity/README.md",
         "tests/fixtures/parity/config-guard.json",
@@ -592,15 +592,15 @@
       "id": "marketplace",
       "summary": "The studio's Marketplace page (Phase 7): Themely's catalog as the server verified it, installs and updates with their permission sheet, the Themely sign-in for paid packages, and the Developer section that tests a local package folder in place.",
       "paths": ["src/components/marketplace/**", "docs/publishing-packages.md"],
-      "tests": ["tests/components/marketplace/**"],
-      "checks": ["typecheck", "unit"]
+      "tests": ["tests/components/marketplace/**", "tests/e2e/store-outage.spec.ts"],
+      "checks": ["typecheck", "unit", "e2e"]
     },
     {
       "id": "scripted-widgets",
       "critical": true,
       "summary": "Scripted widgets: a package's widget.js in the shared QuickJS worker, its checked UI tree drawn with the kit, and the widget bench (tools/bench/widgets.mjs) that gates it against the built-in widgets.",
-      "paths": ["src/widgets/scripted/**", "src/dev/widget-bench/**", "tools/bench/**", "widgets/**"],
-      "tests": ["tests/widgets/scripted/**", "tests/fixtures/scripted/**", "tests/e2e/scripted-commands.spec.ts"],
+      "paths": ["src/widgets/scripted/**", "src/lib/latest-read.ts", "src/dev/widget-bench/**", "tools/bench/**", "widgets/**"],
+      "tests": ["tests/widgets/scripted/**", "tests/lib/latest-read.test.ts", "tests/fixtures/scripted/**", "tests/e2e/scripted-commands.spec.ts", "tests/e2e/store-outage.spec.ts"],
       "checks": ["typecheck", "unit", "e2e"]
     },
     {
@@ -655,6 +655,7 @@
         "tests/widgets/gpu-monitor/**",
         "tests/widgets/fps-monitor/**",
         "tests/widgets/weather-fx/**",
+        "tests/e2e/store-outage.spec.ts",
         "tests/widgets/recipe/**",
         "tests/widgets/code/**",
         "tests/widgets/device-batteries/**",
@@ -787,6 +788,7 @@
         "src/lib/name-list.ts",
         "src/lib/panel-starters.ts",
         "src/lib/pinned.ts",
+        "src/lib/touch-map.ts",
         "src/lib/pinned-edit.ts",
         "src/lib/pin-blocked.ts",
         "src/lib/rail.ts",
@@ -813,6 +815,7 @@
       ],
       "tests": [
         "tests/lib/layout.test.ts",
+        "tests/lib/user-packs-late.test.ts",
         "tests/lib/pinned.test.ts",
         "tests/lib/pinned-edit.test.ts",
         "tests/lib/rail.test.ts",
@@ -891,8 +894,11 @@
         "tests/lib/screen-templates/**",
         "tests/components/templates/**",
         "tests/e2e/screens-manager.spec.ts",
+        "tests/e2e/screen-export.spec.ts",
         "tests/e2e/screens-menus.spec.ts",
         "tests/e2e/browser-studio.spec.ts",
+        "tests/e2e/save-recovery.spec.ts",
+        "tests/e2e/studio-saves.ts",
         "tests/e2e/media-cleanup.spec.ts",
         "tests/e2e/studio-basics.spec.ts",
         "tests/e2e/studio-status-card.spec.ts",
@@ -930,7 +936,7 @@
       "id": "looks",
       "summary": "The Look system's single sources (status colours, default accent, Studio twins, the material registry) and the generator that writes the copies the CSS and the gauge export need.",
       "paths": ["src/looks/**", "tools/looks/**", "tools/validate-pack.*", "tools/packs/**", "docs/building-an-advanced-theme-pack.md", "docs/theming.md", "tools/theming/**"],
-      "tests": ["tests/looks/**", "tests/fixtures/looks/**", "tests/lib/removed-pack-fallback.test.tsx", "tests/widgets/core/state-copies.test.ts", "tests/lib/theme-css-sync.test.ts", "tests/settings/theme-tokens.test.ts", "tests/components/color-literals.test.ts", "tests/e2e/pack-visibility.spec.ts", "tests/e2e/pack-faces.spec.ts", "tests/e2e/pack-selectors.spec.ts", "tests/e2e/pack-render-shapes.spec.ts", "tests/e2e/pack-connectors.spec.ts", "tests/e2e/user-packs.spec.ts", "tests/e2e/user-pack-css.spec.ts", "tests/e2e/pack-decor.spec.ts", "tests/e2e/pack-motion.spec.ts", "tests/e2e/pack-script.spec.ts", "tests/e2e/pack-script-trust.spec.ts", "tests/e2e/pinned-rail.spec.ts", "tests/fixtures/packs/**", "src/widgets/__fixtures__/screens/**", "tests/lib/theme-foundation.test.ts", "tests/e2e/theme-contract.spec.ts", "tests/tools/packs/**"],
+      "tests": ["tests/looks/**", "tests/fixtures/looks/**", "tests/lib/removed-pack-fallback.test.tsx", "tests/widgets/core/state-copies.test.ts", "tests/lib/theme-css-sync.test.ts", "tests/settings/theme-tokens.test.ts", "tests/components/color-literals.test.ts", "tests/e2e/pack-visibility.spec.ts", "tests/e2e/pack-faces.spec.ts", "tests/e2e/pack-selectors.spec.ts", "tests/e2e/pack-render-shapes.spec.ts", "tests/e2e/pack-connectors.spec.ts", "tests/e2e/user-packs.spec.ts", "tests/e2e/user-pack-css.spec.ts", "tests/e2e/pack-decor.spec.ts", "tests/e2e/pack-motion.spec.ts", "tests/e2e/pack-script.spec.ts", "tests/e2e/pack-script-trust.spec.ts", "tests/e2e/pinned-rail.spec.ts", "tests/fixtures/packs/**", "src/widgets/__fixtures__/screens/**", "tests/lib/theme-foundation.test.ts", "tests/e2e/theme-contract.spec.ts", "tests/e2e/store-outage.spec.ts", "tests/tools/packs/**"],
       "checks": ["typecheck", "unit", "build", "budgets", "settings-build", "ui-usage", "e2e"],
       "note": "Generated files: src/looks/generated/*, the @generated blocks in src/index.css, src/components/ui/tokens.css and src/widgets/core/mixer-views.css, and src/settings/ui/*.css (the status and shared `--ui-*` tokens per page: the studio all, settings, help and touch the ones their built files read, tools/looks/ui-usage.json; after a change to what a page reads run `npm run build`, `npm run desktop:settings` and `npm run looks:gen -- --from-build`, and `ui-usage` fails when it is out of date). Edit the source, run `npm run looks:gen`; tests/looks/generated.test.ts fails when one is stale. tests/looks/scan.test.ts gates the D9 scans (hex outside src/looks, blur outside the cap, ui-* in widgets) against tests/looks/scan-baseline.json, a ratchet; `npm run looks:scan` prints them and `-- --save` lowers the baseline."
     },
@@ -950,7 +956,7 @@
       "id": "widgets-page",
       "summary": "The Widgets page and the recipe builder (Phase 5b; code widgets, Phase 6b): browse, import and export of widget packages, the detail pane and its trust states, the builder's model (block tree, binding to option, options, presets, undo) and the start points.",
       "paths": ["src/components/widgets-page/**"],
-      "tests": ["tests/components/widgets-page/**", "tests/e2e/builder-folds.ts", "tests/e2e/widget-builder.spec.ts", "tests/e2e/widget-builder-recipes.spec.ts", "tests/e2e/widget-builder-editor.spec.ts", "tests/e2e/widget-builder-details.spec.ts", "tests/e2e/widget-builder-style.spec.ts", "tests/e2e/widget-builder-surfaces.spec.ts", "tests/e2e/widget-builder-polish.spec.ts", "tests/e2e/widget-builder-devices.spec.ts", "tests/e2e/widget-builder-stage.spec.ts", "tests/e2e/widget-builder-layout.spec.ts", "tests/e2e/widget-builder-free.spec.ts", "tests/e2e/code-widgets.spec.ts", "tests/e2e/gauges-tab.spec.ts"],
+      "tests": ["tests/components/widgets-page/**", "tests/e2e/builder-folds.ts", "tests/e2e/widget-builder.spec.ts", "tests/e2e/widget-builder-recipes.spec.ts", "tests/e2e/widget-builder-editor.spec.ts", "tests/e2e/widget-builder-details.spec.ts", "tests/e2e/widget-builder-style.spec.ts", "tests/e2e/widget-builder-surfaces.spec.ts", "tests/e2e/widget-builder-polish.spec.ts", "tests/e2e/widget-builder-devices.spec.ts", "tests/e2e/widget-builder-stage.spec.ts", "tests/e2e/widget-builder-layout.spec.ts", "tests/e2e/widget-builder-free.spec.ts", "tests/e2e/code-widgets.spec.ts", "tests/e2e/store-outage.spec.ts", "tests/e2e/gauges-tab.spec.ts"],
       "checks": ["typecheck", "unit", "build", "budgets", "e2e"]
     },
     {
@@ -1074,7 +1080,7 @@
       "paths": ["tools/audit/**", "tools/gen-bg.mjs", "tools/vendor-meteocons.mjs"],
       "tests": [],
       "checks": [],
-      "report": ["npm run audit:views", "npm run qa:shots"]
+      "report": ["npm run audit:views", "npm run audit:unused", "npm run qa:shots"]
     },
     {
       "id": "public-assets",
@@ -1108,7 +1114,7 @@
         ".gitattributes",
         ".git-blame-ignore-revs"
       ],
-      "tests": ["tests/feature-map.test.ts", "tests/tools/verify*.test.mjs", "tests/tools/stop-hook.test.mjs"],
+      "tests": ["tests/feature-map.test.ts", "tests/setup/*.test.ts", "tests/tools/verify*.test.mjs", "tests/tools/stop-hook.test.mjs"],
       "checks": ["full"]
     },
     {

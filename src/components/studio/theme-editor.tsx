@@ -13,7 +13,7 @@ import { uid, type DashboardConfig } from "@/lib/layout";
 import { deletePalette, duplicatePalette, paletteName, paletteUsers, renamePalette, savePalette, themePalettes } from "@/lib/palettes";
 import type { TemplatePresetGroup } from "@/lib/screen-templates/template-presets";
 import { templateThemeRows } from "@/lib/screen-templates/template-rows";
-import { DEFAULT_RADIUS, hexToHsl, hslToHex, resolveTheme } from "@/lib/theme";
+import { coloursUnknown, DEFAULT_RADIUS, hexToHsl, hslToHex, resolveTheme, shownLookId } from "@/lib/theme";
 import { applyThemeToLevel, pagesReleased, themeState, themeUses } from "@/lib/theme-apply";
 import { allLocked, isLocked, SECTION_KEYS, themedOf } from "@/lib/theme-model";
 import { lookIdOf } from "@/lib/theme-model";
@@ -26,6 +26,7 @@ import { allSections, isVisible, rowSection, splitMore, visibleSections, type In
 import { loadLook } from "@/looks";
 import type { Look } from "@/looks/look";
 import { PACK_IDS, usePack } from "@/looks/pack";
+import { isWaitingLook } from "@/looks/unread-looks";
 import { smoothOffScreens, withScreenPerformance } from "./screens-model";
 import { InlineRow } from "./setting-rows";
 import { dropKeys } from "./settings-model";
@@ -90,10 +91,11 @@ import { burnInOf, packParts, protectionMissing, protectionText } from "./theme-
 import { BurnInRow } from "./theme-parts";
 import { ColourRoles } from "./theme-roles";
 import { useImportedPacks } from "./use-imported-packs";
+import { THEMES_UNREAD, UnreadNotice } from "./unread-notice";
 import type { PackImporterHandle } from "./user-packs";
 
 const UserPacks = lazy(() => import("./user-packs"));
-import { appliedToast, appliedToScreensToast, lookToast, paletteToast, paletteUsedBy, resetToast, savedToast } from "./theme-messages";
+import { appliedToast, appliedToScreensToast, lookToast, paletteToast, paletteUsedBy, resetToast, savedToast, unknownColoursToast, waitingWay } from "./theme-messages";
 import { PalettePicker } from "./theme-palette-picker";
 import { BackgroundPicker } from "./theme-part-pickers";
 import { SwitchThemePicker } from "./theme-pickers";
@@ -267,7 +269,7 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
       setMenuRequest({ what: asked === "import" ? "import" : asked === "save-new" ? "save" : "apply", seq: navRequest.seq });
       return;
     }
-    if (asked === "update") return void (saved && presets.update(saved.id, at));
+    if (asked === "update") return void (saved && updateTheme(saved.id));
     follow(themeLinkOf(navRequest.target.section));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navRequest?.seq]);
@@ -335,6 +337,10 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
   // What below the level doesn't follow it; values a theme wrote into widgets are the theme's (owner rule).
   const exceptions = differencesOf(exceptionsOf(config, at));
   const theme = resolveTheme(profile);
+  // the colours `theme` gives while the screen's own theme can't be read are the built-in ones: shown, never saved
+  const unknown = coloursUnknown(profile);
+  const wornId = shownLookId(profile);
+  const waiting = isWaitingLook(wornId) ? wornId : undefined;
   const background = profile.background;
   const font = resolveFont(profile);
   const fontLabel = FONTS.find((f) => f.value === font)?.label ?? font;
@@ -424,7 +430,9 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
     presets.reset(p, at);
     show(resetToast(themeName, at.level, levelName, profile.name));
   };
+  const updateTheme = (id: string) => (unknown ? show(unknownColoursToast(waiting)) : presets.update(id, at));
   const saveTheme = (themeName: string) => {
+    if (unknown) return show(unknownColoursToast(waiting));
     presets.save(at, themeName, true);
     show(savedToast(themeName, "theme"));
   };
@@ -520,7 +528,15 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
           )}
           {twoLevel && (
             <MoreRows storeKey={moreKey("theme", "tokens")} count={ALL_TOKENS.length} label={`More · all ${ALL_TOKENS.length} color tokens`}>
-              <DataRow>{ALL_TOKENS.map(tokenRow)}</DataRow>
+              {unknown ? (
+                <p role="status" className="px-5 py-2 text-caption text-ui-3">
+                  {waiting
+                    ? `A change to the theme these colors come from was cut short, so it isn't in use and they can't be changed. Its copies were kept. ${waitingWay(waiting)}`
+                    : "The theme these colors come from can't be read right now. They can be changed once it's back, or pick another theme."}
+                </p>
+              ) : (
+                <DataRow>{ALL_TOKENS.map(tokenRow)}</DataRow>
+              )}
             </MoreRows>
           )}
         </>
@@ -637,6 +653,7 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
             onDuplicate={(id) => setConfig((c) => duplicatePalette(c, id, uid("palette")))}
             onDelete={(id) => setConfig((c) => deletePalette(c, id))}
             onSaveCurrent={(n) => {
+              if (unknown) return show(unknownColoursToast(waiting));
               setConfig((c) => savePalette(c, uid("palette"), n, theme.tokens, effective.accent));
               show(savedToast(n, "palette"));
             }}
@@ -687,7 +704,7 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
               note={at.level === "page" ? `From ${profile.name} · ${page.name} ${pageCustom ? "has its own sections" : "follows it"}` : undefined}
               onChange={openBrowse}
               reset={state.theme ? { name, onReset: () => resetTo(state.theme!, name) } : undefined}
-              update={updateText && saved ? { name, text: updateText, onUpdate: () => presets.update(saved.id, at) } : undefined}
+              update={updateText && saved ? { name, text: updateText, onUpdate: () => updateTheme(saved.id) } : undefined}
               brings={isPack ? parts : []}
             />
             <LookKnobs
@@ -765,14 +782,18 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
   const removeThemePackage = async (id: string, name: string) => {
     try {
       const { removePackage } = await import("@/components/marketplace/marketplace-api");
-      await removePackage(id);
-      (await import("@/looks/package-themes")).registerPackageThemes();
+      const { packageThemes, registerPackageThemes } = await import("@/looks/package-themes");
+      // the copy the card shows: the server removes no other (one that can't be read is listed without a manifest)
+      const shown = imported.packs.find((p) => p.id === id);
+      const manifestSha256 = shown?.unreadable ? undefined : packageThemes().find((t) => t.id === id)?.manifestSha256;
+      await removePackage({ id, origin: shown?.package === "folder" ? "unpacked" : "import", manifestSha256 });
+      await registerPackageThemes();
       const worn = removePack(id);
       show({ title: `Removed ${name}`, sub: worn > 0 ? `${worn} ${worn === 1 ? "place that wore it is" : "places that wore it are"} Classic again` : "It was the only copy; the Marketplace can install it again" });
-      await imported.refresh();
     } catch (e) {
       show({ title: `Couldn't remove ${name}`, sub: e instanceof Error ? e.message : String(e) });
     }
+    await imported.refresh();
   };
 
   return (
@@ -794,7 +815,7 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
         <ThemeMenu
           saveName={kind === "template" ? `${name} copy` : `My ${lookName}`}
           onSave={saveTheme}
-          update={updateText && saved ? { name, text: updateText, onUpdate: () => presets.update(saved.id, at) } : undefined}
+          update={updateText && saved ? { name, text: updateText, onUpdate: () => updateTheme(saved.id) } : undefined}
           reset={state.theme ? { name, text: resetText(name, state.own.length, at.level, levelName), onReset: () => resetTo(state.theme!, name) } : undefined}
           importOff={imported.off}
           onImport={pickPack}
@@ -841,6 +862,7 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
           saved={presets.presets}
           packs={imported.packs}
           refusedPacks={imported.refused}
+          pendingPacks={imported.pending}
           packsOff={imported.off}
           onRetryPacks={imported.unread ? () => void imported.refresh() : undefined}
           importer={importer}
@@ -892,19 +914,26 @@ export function ThemeEditor({ config, scope: requested, profileId, pageId, onPic
               lite={lite}
               onLite={setLite}
               footer={
-                <ThemeStrip
-                  items={strip}
-                  appliedId={appliedId}
-                  previewId={live.shown?.id}
-                  favourites={favourites.ids}
-                  onFavourite={favourites.toggle}
-                  onPreview={(t) => live.preview(t)}
-                  onApply={(t) => (t.look ? pickLook(t.preset, keep) : applyPreset(t.preset, keep))}
-                  onHover={(t) => live.hover(t)}
-                  onVisible={live.setVisible}
-                  allCount={allCount}
-                  onAll={openBrowse}
-                />
+                <>
+                  {imported.unread && (
+                    <UnreadNotice className="pb-3" onRetry={() => void imported.refresh()}>
+                      {THEMES_UNREAD}
+                    </UnreadNotice>
+                  )}
+                  <ThemeStrip
+                    items={strip}
+                    appliedId={appliedId}
+                    previewId={live.shown?.id}
+                    favourites={favourites.ids}
+                    onFavourite={favourites.toggle}
+                    onPreview={(t) => live.preview(t)}
+                    onApply={(t) => (t.look ? pickLook(t.preset, keep) : applyPreset(t.preset, keep))}
+                    onHover={(t) => live.hover(t)}
+                    onVisible={live.setVisible}
+                    allCount={allCount}
+                    onAll={openBrowse}
+                  />
+                </>
               }
               onFollow={(list) => setConfig((c) => followAll(c, list))}
               onOpenInEdit={(pageId, zoneId) => onOpenZone(profile.id, pageId, zoneId)}

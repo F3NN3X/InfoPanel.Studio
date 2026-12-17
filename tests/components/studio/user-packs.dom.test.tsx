@@ -8,6 +8,9 @@ import { useImportedPacks } from "@/components/studio/use-imported-packs";
 import { UserPacks, type PackImporterHandle } from "@/components/studio/user-packs";
 import { forgetUserPack } from "@/looks/user-packs";
 import { readPackDir } from "../../../tools/validate-pack.mjs";
+import { bodyReads } from "../../setup/body-reads";
+
+const { settled } = bodyReads(act);
 
 // biome-ignore lint/suspicious/noExplicitAny: fixtures edit parsed JSON of any shape.
 type Json = any;
@@ -75,7 +78,7 @@ const pick = async (label: string, list: File[]) => {
   const input = screen.getByLabelText(label) as HTMLInputElement;
   Object.defineProperty(input, "files", { value: list, configurable: true });
   await act(async () => void fireEvent.change(input));
-  await act(async () => {});
+  await settled();
 };
 
 describe("importing a pack", () => {
@@ -118,16 +121,17 @@ describe("the pack-script switch", () => {
       return new Response(JSON.stringify({ on, env, fetching: false, stale: false }));
     });
     mount();
-    await act(async () => {});
+    await settled();
     const toggle = screen.getByRole("switch", { name: "Pack effect scripts" });
     expect(toggle.getAttribute("aria-checked")).toBe("true");
     await act(async () => void fireEvent.click(toggle));
+    await settled();
     expect(puts).toEqual(['1 {"on":false}']);
     expect(screen.getByRole("switch", { name: "Pack effect scripts" }).getAttribute("aria-checked")).toBe("false");
     cleanup();
     env = false;
     mount();
-    await act(async () => {});
+    await settled();
     expect((screen.getByRole("switch", { name: "Pack effect scripts" }) as HTMLButtonElement).disabled).toBe(true);
     expect(document.querySelector("[data-pack-scripts]")?.textContent).toContain("PACK_SCRIPTS=off");
   });
@@ -221,6 +225,21 @@ describe("a pack whose staged copy cannot be read back", () => {
 });
 
 describe("removing a pack", () => {
+  it.each([
+    ["can't be read", () => Response.json({ error: "down" }, { status: 503 }), "your packs can't be read right now"],
+    ["holds another version by now", () => Response.json([{ id: "mine", name: "Mine", size: 20 }]), "has changed since it was listed here"],
+    ["only has kept copies of it", () => Response.json([], { headers: { "X-Recovery-Pending": "mine" } }), "has changed since it was listed here"],
+  ])("removes nothing when the store %s", async (_, answer, said) => {
+    const deletes: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => (init?.method === "DELETE" ? (deletes.push(url), new Response(null, { status: 204 })) : url === "/api/packs" ? answer() : new Response("", { status: 404 })));
+    const onRemove = vi.fn(() => 1);
+    const ref = mount(onRemove);
+    await act(async () => {});
+    await act(async () => void (await ref.current!.remove({ id: "mine", name: "Mine", size: 10 })));
+    expect(screen.getByRole("status").textContent).toContain(said);
+    expect([deletes, onRemove.mock.calls]).toEqual([[], []]);
+  });
+
   it("one that a level wears is taken off it, with a notice that Classic is drawn there", async () => {
     const list = [{ id: "mine", name: "Mine", size: 10 }];
     const log = server(list);

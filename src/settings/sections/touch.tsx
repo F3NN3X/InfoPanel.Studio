@@ -50,16 +50,6 @@ const THRESHOLDS: Threshold[] = [
   { key: "multi_finger_window_ms", label: "Finger window", hint: "Fingers landing within this time form one gesture.", unit: "ms" },
 ];
 
-/** The value at a dotted path in the file, or undefined when the file doesn't set it. */
-export function fileValue(file: TouchView["file"], key: string): Json | undefined {
-  let node: Json | undefined = file;
-  for (const part of key.split(".")) {
-    if (node === null || typeof node !== "object") return undefined;
-    node = Array.isArray(node) ? node[Number(part)] : node[part];
-  }
-  return node;
-}
-
 /** How a panel's touch device is doing, in a few words, and its tone. */
 export function statusLine(s: TouchStatus | null | undefined): { text: string; className: string } {
   if (!s) return { text: "Starting", className: "text-s-muted" };

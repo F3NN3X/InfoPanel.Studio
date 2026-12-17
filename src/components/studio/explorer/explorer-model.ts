@@ -12,7 +12,7 @@ import {
 import type { AlertsConfig } from "@/lib/alerts";
 import type { Change } from "@/lib/data-history";
 import type { Usage, UsageIndex } from "@/lib/data-usage";
-import { offsetsOf, rowAt, stickyBefore, windowRange } from "@/lib/virtual-window";
+import { offsetsOf, rowAt, windowRange } from "@/lib/virtual-window";
 import { sourcePrefKey, type SourcePref } from "@/lib/layout";
 import { spanText } from "../sidebar/data-api-model";
 
@@ -150,9 +150,6 @@ export const rowHeight = (row: TableRow): number => (row.kind === "group" ? GROU
 export const rowOffsets = (rows: readonly TableRow[]): number[] => offsetsOf(rows, rowHeight);
 
 export { rowAt, windowRange };
-
-/** Index of the group header governing the row at `index` (-1 before the first). */
-export const stickyIndex = (rows: readonly TableRow[], index: number): number => stickyBefore(rows, index, (r) => r.kind === "group");
 
 /** The containers of a source or the whole tree, for the group summary. */
 export function scopeContainers(sources: readonly DataSource[], scope: Scope): DataContainer[] {

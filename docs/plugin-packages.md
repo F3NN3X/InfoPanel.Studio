@@ -169,7 +169,21 @@ The 4a harness has no canvas node or theme switch yet; both come with Phase 4.
   in between loses nothing. A record from an older build (a bare version) is adopted when the installed package carries Themely's
   countersignature at that version; otherwise it is `unverified`: shown, kept working, never replaced by a check, and updatable
   by hand from its listing.
-- **Pulled versions:** recorded and turned off (Revoked), and they stay off with no network.
+- **Pulled versions:** every version the catalog pulls is recorded, whether or not the record has that package as installed, and a
+  signed package of that id and version is turned off (Revoked). It stays off with no network.
+- **A record that can't be read** is never written over. While `marketplace.json` can't be opened, or is damaged (cut short, not JSON),
+  nothing installs or updates from the marketplace, its settings answer 503 with `code` `record_unread`, and no copy that waits is put
+  back, because nobody can tell whether it was pulled. It is logged once. One that can't be opened is read again next time. For a damaged
+  one the view has `recordDamaged` and the page offers **Start a new record** (`POST /api/marketplace/record`), the only thing that replaces
+  it. While the record isn't known, the versions the catalog in memory pulls are turned off and, until a current catalog is in memory, those
+  that can still be read in a damaged record.
+  - It needs Themely's current catalog, which names the pulled versions: an expired one is refused (409 `expired`), and so is one older
+    than the catalog in memory or the sequence that can still be read in the damaged file (502). What is read from the damaged file only
+    keeps versions off; nothing is let in because of it.
+  - It keeps the damaged file as `marketplace.json.corrupt-<time>` and turns automatic updates off.
+  - It forgets which packages came from Themely, so each of those updates by itself again only after it was updated or installed here
+    again. Later pulls reach them all the same. A pull that only the damaged file names is dropped: a current catalog names every one. It
+    is kept when the sequence can't be read there, since nothing tells then that the catalog isn't an older one.
 - **Sign-in for paid packages:** RFC 8628's device flow (`/api/marketplace/account`, `…/signin`, `…/poll`), `client_id`
   `infopanel-studio`, `download` scope only. The token is kept in an owner-only file in the user's folder
   (`themely-signin.json`, next to `agent-hook.key`) and sent only with downloads, to Themely's host.
@@ -228,6 +242,35 @@ verify; theme packages use `ips-package`'s, and the studio shows both in the sam
 - **Marketplace › Installed** lists every package in the store with where it came from and how far it is trusted (From Themely,
   reviewed; From Themely; Signed by …; Unsigned file; Local folder; Changed since signed; Pulled; Refused), what it may do, Add
   to screen and Remove (Stop testing for a folder).
+- **Remove names the copy the list showed:** `DELETE /api/packages/<id>?origin=<origin>&manifestSha256=<hash>`, both as
+  `GET /api/packages` gave them (`none` for a package listed without a hash). When another copy is under that id by now (another
+  window stopped testing a folder, and the installed package it covered is back) or either is missing, the answer is 409 with
+  `code` `package_changed`, nothing is removed and the Marketplace's record stays. The studio shows why and reads the list again.
+- **A store that can't be read says so.** `GET /api/packages`, `/api/packs` and `/api/widgets` answer 503 with `code`
+  `store_unreadable` when the store's folder, what an entry in it is or the list of folders under test can't be read: that is not an
+  empty store. No folder yet is an empty list. Installs and removals get the same answer, and the files are left as they are.
+  `GET` and `PUT /api/widgets/code` (the code widget switches) answer it too while their file can't be read, and so do a code widget's
+  files: which ones are off isn't known then.
+- **One package that can't be read** (a file another program holds, say) is an entry of its own with `"unreadable": true`, and the others
+  are listed as usual. It isn't gone and it isn't refused: the Marketplace's record of it stays, and a theme that is worn stays worn.
+  In `/api/packages` the entry has `problems` too, as a package that was read and refused does; in `/api/packs` it is `{ id, name, size }`
+  with the id as its name; in `/api/widgets` its `trust` is a refusal that says so. Installing another version of it is refused until
+  it reads, since nobody can tell who signed it. Removing it works, with `origin=import&manifestSha256=none` for a package; once it
+  reads again that is 409, and the list is read again. Removing it takes its waiting copies with it.
+- **Copies that wait.** A crash in an install, an update or an uninstall can leave a package set aside and nothing in its place. The next start puts
+  back the newest copy that passes its checks, when it's certain which that is and the user would be asked nothing new
+  ([security.md](security.md#recovering-a-store)). Otherwise every copy is kept, and the header `X-Recovery-Pending` on the store's
+  list names the ids (comma-separated). Installing the package again settles it, and so does deleting it: for a package with
+  `origin=pending&manifestSha256=none`, for a pack or a stored widget with its usual `DELETE`.
+- **Putting a copy back** (packages). `GET /api/packages/<id>/copies` lists the copies that wait: `manifestSha256`, `copySha256`, `name`,
+  `kind`, `version`, `grants`, `trust`, `problems` and `installedAt`, and `"unreadable": true` for one that can't be read right now, which
+  may be whole. `POST /api/packages/<id>/restore?manifestSha256=<hash>` puts one in
+  place under an install's guard and with an install's refusals (its files, a pulled version, another signer, the limits), and answers as
+  an install does. An unsigned copy is allowed, because the user asks for it. Two copies can have the same manifest and other
+  signatures, so `copySha256` (every file) says which; without it, two such copies are 409. Marketplace › Installed shows a row for each
+  package that waits, with Put back… for each copy that could run, behind a sheet like the install sheet, and Remove… for all of them,
+  which asks first. A stored widget that waits has a row there with Remove… only, and an import that its kept copies refuse says so.
+  Packs have the header only.
 - **Install from file…** sends the ZIP to `POST /api/packages?check=1` first: the server checks it with `ips-package` and answers
   with what it is, who signed it, its grants and what is installed under that id now, writing nothing. The install sheet lists the
   grants (only the new ones when it replaces an installed version) and installs on Install.

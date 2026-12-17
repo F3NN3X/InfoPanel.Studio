@@ -39,6 +39,7 @@
     "lab:fonts": "node lab/infopanel/scripts/fonts.mjs",
     "lab:font-get": "node lab/infopanel/scripts/font-get.mjs",
     "audit:views": "vitest run --config tools/audit/vitest.config.ts",
+    "audit:unused": "node tools/audit/unused.mjs",
     "qa:shots": "node tools/audit/qa-shots.mjs",
     "qa:report": "node tools/qa/report.mjs",
     "qa:matrix": "node tools/qa/report.mjs --vite --matrix",

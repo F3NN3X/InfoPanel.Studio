@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use ips_server::{bind_with_home, ServerConfig};
+use ips_server::{bind_with_home, ServerConfig, Stopping};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::oneshot;
@@ -16,12 +16,14 @@ struct Server {
     dir: tempfile::TempDir,
     stop: Option<oneshot::Sender<()>>,
     done: tokio::task::JoinHandle<()>,
+    stopping: Stopping,
 }
 
 impl Server {
     async fn stop(mut self) {
         let _ = self.stop.take().unwrap().send(());
-        tokio::time::timeout(Duration::from_secs(5), &mut self.done).await.expect("graceful stop").unwrap();
+        let stopped = tokio::time::timeout(Duration::from_secs(5), &mut self.done).await;
+        stopped.unwrap_or_else(|_| panic!("no graceful stop in 5 s: {}", self.stopping)).unwrap();
     }
 }
 
@@ -58,12 +60,12 @@ async fn start_with(seed: Option<&str>) -> Server {
     }
     let home = cfg.data_dir.with_file_name("home");
     let bound = bind_with_home(cfg, home).await.unwrap();
-    let port = bound.port();
+    let (port, stopping) = (bound.port(), bound.stopping());
     let (stop, stopped) = oneshot::channel::<()>();
     let done = tokio::spawn(bound.serve(async {
         let _ = stopped.await;
     }));
-    Server { port, dir, stop: Some(stop), done }
+    Server { port, dir, stop: Some(stop), done, stopping }
 }
 
 struct Reply {

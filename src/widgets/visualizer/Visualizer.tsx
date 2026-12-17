@@ -8,6 +8,7 @@ import type { AudioRole } from "@/lib/audio-sources";
 import { AUDIO, useLevelDevice } from "../shared/audio-device";
 import { audioGet, audioIdsIn, pickedIds, type FlowFilter } from "../shared/audio-data";
 import { meta } from "./meta";
+import { NEUTRAL_SENS } from "./sens";
 import { VisualizerSpectrum } from "./VisualizerSpectrum";
 
 export { meta };
@@ -29,9 +30,6 @@ export interface VisualizerProps extends ShellProps {
   /** colours, shape and dynamics (`ramp` is its colour 1, `peaks` its peak caps) */
   vizLook?: Partial<VizLook>;
 }
-
-/** The sensitivity at which the shaped bands pass through unchanged. */
-export const NEUTRAL_SENS = 1.4;
 
 /** The standard layout, or the `spectrum` one the zone's Look or Layout pick names (`meta.layouts`). */
 export default function Visualizer(p: VisualizerProps) {

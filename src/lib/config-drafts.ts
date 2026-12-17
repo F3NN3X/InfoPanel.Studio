@@ -1,4 +1,7 @@
+import { storageCopy } from "@/lib/canvas-store";
+import { editsOf, type MissedSettings, type SettingsChange, type UnansweredSave } from "@/lib/dashboard-server";
 import type { DashboardConfig } from "@/lib/layout";
+import { canonical, withSettingsPatch } from "@/lib/settings-patch";
 
 // localStorage is scoped to the server origin. Never share a key between
 // windows, even duplicated tabs (which start with cloned sessionStorage).
@@ -18,6 +21,9 @@ export interface Draft {
   rev?: number | null;
   /** The Settings revision the copy `base` names was at. Other than `rev`, the draft took changes past it, or lacks some. */
   baseRev?: number | null;
+  /** The latest save its window sent, when that had no answer (the draft's own content or what it was edited from): the
+   * server may hold it instead of `base`. Stored under a key of its own (`noteSent`). */
+  sent?: UnansweredSave;
   /** Found when the drafts are read, never stored: the server still keeps every Settings change since `rev` (`lineageOf`). */
   lineage?: boolean;
 }
@@ -29,14 +35,47 @@ export function newDraftKey() {
 /** This window's unsaved copies by draft key, also when storage refused the draft: what they name is in use. */
 const unsaved = new Map<string, DashboardConfig>();
 
-export function writeDraft(key: string, base: string | null, config: DashboardConfig, rev: number | null = null, baseRev: number | null = null): boolean {
+/** The drafts storage had no room for: what is stored under their key, if anything, is an older edit. */
+const unstored = new Set<string>();
+
+// Beside the draft, not in it: it changes with each save sent, and a draft holds a whole config.
+const sentKey = (key: string) => key.replace(prefix, "infopanel-dashboard:sent:v1:");
+
+/**
+ * Notes the latest save the window of draft `key` sent without an answer yet. Before it goes out: a window that finds the
+ * draft would otherwise take an older save for the latest. Never beside an older draft than the one it was sent with:
+ * that one would pass for an edit made after the save, and be restored over it.
+ */
+export function noteSent(key: string, sent: UnansweredSave | null): void {
+  try {
+    // (removed first: where storage refuses the new one, none is known rather than an older one)
+    localStorage.removeItem(sentKey(key));
+    if (sent && !unstored.has(key)) localStorage.setItem(sentKey(key), JSON.stringify(sent));
+  } catch {
+    // Without it the draft is matched by its base alone.
+  }
+}
+
+export function writeDraft(
+  key: string,
+  base: string | null,
+  config: DashboardConfig,
+  rev: number | null = null,
+  baseRev: number | null = null,
+  sent: UnansweredSave | null = null
+): boolean {
   unsaved.set(key, config);
+  // (removed before the draft, stored after it: cut short anywhere, the two never disagree)
+  noteSent(key, null);
   try {
     localStorage.setItem(key, JSON.stringify({ base, config, time: Date.now(), rev, baseRev }));
-    return true;
+    unstored.delete(key);
   } catch {
+    unstored.add(key);
     return false;
   }
+  noteSent(key, sent);
+  return true;
 }
 
 export function drafts(): Draft[] {
@@ -45,7 +84,8 @@ export function drafts(): Draft[] {
     if (!key.startsWith(prefix)) continue;
     try {
       const record = JSON.parse(localStorage.getItem(key) ?? "null");
-      if (Array.isArray(record?.config?.profiles) && typeof record.time === "number") found.push({ ...record, key, lineage: false });
+      const sent = JSON.parse(localStorage.getItem(sentKey(key)) ?? "null");
+      if (Array.isArray(record?.config?.profiles) && typeof record.time === "number") found.push({ ...record, key, lineage: false, ...(sent && { sent }) });
     } catch {
       // Leave damaged entries intact without hiding other recoverable drafts.
     }
@@ -75,17 +115,11 @@ export function clearDraft(key: string, snapshot?: Draft): boolean {
       if (current?.time !== snapshot.time || JSON.stringify(current.config) !== JSON.stringify(snapshot.config)) return true;
     }
     localStorage.removeItem(key);
+    localStorage.removeItem(sentKey(key));
     return true;
   } catch {
     return false;
   }
-}
-
-/** A config's content as text with its keys sorted, so two copies compare equal whatever their key order. */
-function canonical(value: unknown): string {
-  return JSON.stringify(value, (_key, v: unknown) =>
-    v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v
-  );
 }
 
 /**
@@ -128,4 +162,87 @@ export async function lineageOf(draft: Draft, base: string, settingsSince: (rev:
     (feed) => feed.complete,
     () => false
   );
+}
+
+// This browser's saves, whichever window's. Only for what is offered and said: no save is accepted for what stands here.
+const savedKey = "infopanel-dashboard:saved:v1";
+
+interface OwnSaves {
+  /** The last one the server took: the base it left and the Settings revision it holds. A whole save ends every older
+   * copy's history, which the feed alone doesn't say. */
+  base?: string;
+  rev?: number | null;
+  /** The latest one sent since, without an answer. */
+  sent?: Pick<UnansweredSave, "edits" | "more">;
+}
+
+function noteOwn(saves: OwnSaves): void {
+  try {
+    localStorage.setItem(savedKey, JSON.stringify(saves));
+  } catch {
+    // Storage is full: a draft they have gone past is offered, and the server refuses it.
+  }
+}
+
+export const noteSaved = (base: string, rev: number | null = null): void => noteOwn({ base, rev });
+
+export function noteSending(save: UnansweredSave | null): void {
+  const own = lastSaved();
+  const more = save?.more || (!!own?.sent && (own.sent.more || own.sent.edits !== save?.edits));
+  if (save) noteOwn({ ...own, sent: { edits: save.edits, ...(more && { more }) } });
+}
+
+function lastSaved(): OwnSaves | null {
+  try {
+    return JSON.parse(localStorage.getItem(savedKey) ?? "null");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether the Settings changes in `patches` lead from one of `starts` to the copy `base` names, past every copy this
+ * browser saved whole at `saved` or before.
+ */
+function leadsTo(base: string, starts: (string | null | undefined)[], patches: readonly SettingsChange[], saved: number | null | undefined): boolean {
+  return starts.some((start) => {
+    let at = start;
+    return patches.some((p) => {
+      if (p.rev > (saved ?? -Infinity) && p.from && p.from === at) at = p.to;
+      return at === base;
+    });
+  });
+}
+
+/**
+ * What is left to offer of `found` over the server copy just read; undefined when nothing is, and the draft is removed:
+ * that copy is the draft with only Settings changes made since (its save landed, its window closed before the answer). A
+ * draft edited after a save that landed the same way is built on that save, so on this copy. One that a save of this
+ * browser has gone past, or may have (several went out it heard nothing of, or the copy is the one it sent with other
+ * Settings), is offered only when the changes since lead to this copy: the server would refuse it. If it is refused all
+ * the same, no one is blamed (`more`).
+ */
+export async function weighDraft(
+  found: Draft,
+  server: { config: DashboardConfig; base: string },
+  settingsSince: (rev: number) => Promise<Pick<MissedSettings, "complete" | "patches">>
+): Promise<Draft | undefined> {
+  const { sent } = found;
+  const draft = sent?.base && sent.base === server.base ? { ...found, base: server.base, baseRev: sent.rev } : found;
+  // (the server's copy holds its canvases by reference, as they were sent)
+  const own = lastSaved();
+  const edits = sent || own?.sent ? await editsOf(storageCopy(server.config)) : undefined;
+  let ours = [sent, own?.sent].some((save) => save && (save.more || !save.edits || save.edits === edits));
+  let saved = false;
+  let passed = false;
+  const lineage = await lineageOf(draft, server.base, async (rev) => {
+    // From the oldest copy the draft may be built on, so the changes made on that one are here too.
+    const { complete, patches } = await settingsSince(Math.min(...[rev, draft.baseRev, sent?.rev].filter((r) => typeof r === "number" && r >= 0) as number[]));
+    const since = patches.filter((p) => p.rev > rev);
+    saved = complete && canonical(since.reduce((c, p) => withSettingsPatch(c, p.patch), draft.config)) === canonical(server.config);
+    ours ||= !!own?.base && (own.base === server.base || patches.some((p) => p.from === own.base));
+    passed = ours && draft.base !== server.base && !leadsTo(server.base, [draft.base, sent?.base], patches, own?.rev);
+    return { complete };
+  });
+  return saved && clearDraft(found.key, found) ? undefined : { ...draft, lineage: lineage && !passed, ...(ours && { sent: { rev: found.rev ?? null, ...sent, more: true } }) };
 }

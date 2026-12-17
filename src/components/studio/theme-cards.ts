@@ -2,7 +2,7 @@ import { withBackground, type PageBackground } from "@/lib/appearance";
 import type { GeneralFont } from "@/lib/general";
 import type { InheritLevel, InheritState } from "@/lib/inheritance";
 import type { DashboardConfig, MonitorProfile, ProfilePage } from "@/lib/layout";
-import { resolveTheme, type ThemeTokens } from "@/lib/theme";
+import { coloursUnknown, resolveTheme, type ThemeTokens } from "@/lib/theme";
 import { followedSnapshot } from "@/lib/theme-derived-colours";
 import { SECTION_KEYS, sectionOfKey, sectionsWithValues, withoutOwnCard, withThemeValues, type SectionId } from "@/lib/theme-model";
 import type { ModuleSettings } from "@/modules/types";
@@ -234,8 +234,9 @@ export function withAccentAt(config: DashboardConfig, at: ThemeAt, patch: Module
 
 type TwoLevelAt = Exclude<ThemeAt, { level: "page" }>;
 
-/** One color token: the screen's own set (starting from what it shows). */
+/** One color token: the screen's own set (starting from what it shows; nothing while that isn't known). */
 export function withToken(config: DashboardConfig, at: TwoLevelAt, key: keyof ThemeTokens, value: string): DashboardConfig {
+  if (coloursUnknown(profileOf(config, at.profileId))) return config;
   return withProfile(config, at.profileId, (p) => ({ ...p, theme: { ...resolveTheme(p).tokens, [key]: value } }));
 }
 

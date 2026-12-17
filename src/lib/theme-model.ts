@@ -1,4 +1,5 @@
 import { CLASSIC_LOOK, isLookId } from "@/looks/ids";
+import { isUnreadLook } from "@/looks/unread-looks";
 import { lookLayers } from "@/looks/sample-cards";
 import type { ModuleSetting, ModuleSettingValue, ModuleSettings, ThresholdQuantity } from "@/modules/types";
 
@@ -263,6 +264,12 @@ export const themeVal = (levels: ThemeLevels, key: string): ModuleSettingValue |
 export function lookIdOf(levels: ThemeLevels): string {
   const id = themeSet(levels, "lookId");
   return isLookId(id) ? id : CLASSIC_LOOK_ID;
+}
+
+/** Whether the levels name a Look that isn't known now (its pack or package can't be read): what it sets is missing from `themeSet`. */
+export function lookUnknown(levels: ThemeLevels): boolean {
+  const id = themeSet(levels, "lookId");
+  return isUnreadLook(id) && !isLookId(id);
 }
 
 /** Whether the profile locks a section. */

@@ -22,9 +22,15 @@ impl Server {
         self.dir.path().join("data")
     }
 
-    async fn stop(mut self) {
+    async fn stop(self) {
+        self.stop_keeping().await;
+    }
+
+    /// Stops, keeping the scratch folder for a next server.
+    async fn stop_keeping(mut self) -> tempfile::TempDir {
         let _ = self.stop.take().unwrap().send(());
         tokio::time::timeout(Duration::from_secs(5), &mut self.done).await.expect("graceful stop").unwrap();
+        self.dir
     }
 }
 
@@ -883,17 +889,134 @@ async fn bringing_back_a_file_the_saved_screens_no_longer_name_is_asked_about() 
     s.stop().await;
 }
 
-/// Not knowing what was deleted stops no save.
+/// Puts a plain file where the folder `dir` is, so it can't be listed; gives the folder back by the path it was moved to.
+fn unlistable(dir: &Path) -> PathBuf {
+    let aside = dir.with_extension("aside");
+    std::fs::rename(dir, &aside).unwrap();
+    std::fs::write(dir, "").unwrap();
+    aside
+}
+
+/// The other way round of `unlistable`.
+fn listable(dir: &Path, aside: &Path) {
+    std::fs::remove_file(dir).unwrap();
+    std::fs::rename(aside, dir).unwrap();
+}
+
+/// The config `config`, saved in spite of the refusal `token` names.
+async fn save_anyway(port: u16, config: &Value, token: &Value) -> Reply {
+    let headers = [CONFIG_WRITE[0], CONFIG_WRITE[1], ("X-Accept-Missing", token.as_str().unwrap())];
+    send(port, "POST", "/api/config", &headers, config.to_string().as_bytes()).await
+}
+
+/// While the notes can't be read, what a save brings in and the store doesn't have may have been deleted: the save is asked about, in
+/// words that don't say it was. Everything else saves.
 #[tokio::test]
-async fn deleted_files_that_cannot_be_listed_stop_no_save() {
+async fn a_save_is_asked_about_when_the_deleted_files_cannot_be_checked() {
     let s = start().await;
-    let id = png(s.port, 1).await;
-    assert_eq!(send(s.port, "DELETE", &format!("/api/assets/{id}"), &ASSET_ONLY, b"").await.status, 204);
+    let p = s.port;
+    let (gone, there) = (png(p, 1).await, png(p, 2).await);
+    let empty = json!({ "version": 1, "profiles": [] });
+    assert_eq!(save_config(p, &empty).await.status, 200);
+    assert_eq!(clean_up(p, &[&gone]).await.json()["deleted"], json!([gone]));
     let notes = s.data().join("deleted-assets");
+    let aside = unlistable(&notes);
+
+    let asked = save_config(p, &screen(&gone)).await;
+    assert_eq!(asked.status, 422);
+    let asked = asked.json();
+    assert_eq!((&asked["missing"], &asked["unchecked"]), (&json!([gone[..64]]), &json!(true)));
+    assert_eq!(asked["error"], "the server can't check right now whether a file it uses was deleted");
+    assert_eq!(get(p, "/api/config").await.json(), empty, "nothing was written");
+    let item = json!({ "kind": "image", "name": "a", "files": [gone] });
+    let refused = save_item(p, "POST", "/api/library", &item).await;
+    assert_eq!((refused.status, &refused.json()["unchecked"]), (422, &json!(true)));
+
+    assert_eq!(save_config(p, &screen(&there)).await.status, 200, "a file the store has was not deleted");
+    assert_eq!(save_item(p, "POST", "/api/library", &json!({ "kind": "gauge", "name": "g" })).await.status, 201, "nothing is brought in");
+
+    // The same question after a restart, and the same way on.
+    let dir = s.stop_keeping().await;
+    let s = start_in(dir).await;
+    let p = s.port;
+    assert_eq!(save_config(p, &screen(&gone)).await.json(), asked);
+    // Read again, the note says it was deleted: having been told "can't check" is no answer to that.
+    listable(&notes, &aside);
+    let told = save_anyway(p, &screen(&gone), &asked["accept"]).await;
+    assert_eq!(told.status, 422);
+    assert_eq!((&told.json()["missing"], told.json().get("unchecked")), (&json!([gone[..64]]), None));
+    let aside = unlistable(&notes);
+    assert_eq!(save_anyway(p, &screen(&gone), &asked["accept"]).await.status, 200);
+    assert_eq!(save_config(p, &screen(&gone)).await.status, 200, "from then on it is no news");
+    listable(&notes, &aside);
+    assert_eq!(save_config(p, &screen(&gone)).await.status, 200);
+    s.stop().await;
+}
+
+/// A note is there and the stored files can't be listed: the file may have been sent again since.
+#[tokio::test]
+async fn a_save_is_asked_about_when_the_stored_files_cannot_be_listed() {
+    let s = start().await;
+    let p = s.port;
+    let id = png(p, 1).await;
+    assert_eq!(save_config(p, &json!({ "version": 1, "profiles": [] })).await.status, 200);
+    clean_up(p, &[&id]).await;
+    let files = s.data().join("assets");
+    let aside = unlistable(&files);
+    let asked = save_config(p, &screen(&id)).await;
+    assert_eq!((asked.status, &asked.json()["unchecked"]), (422, &json!(true)));
+    // No note names this one, so it was not deleted here, whatever the folder holds.
+    assert_eq!(save_config(p, &screen(&format!("{}.png", "e".repeat(64)))).await.status, 200);
+    listable(&files, &aside);
+    let told = save_config(p, &screen(&id)).await;
+    assert_eq!((told.status, told.json().get("unchecked")), (422, None));
+    s.stop().await;
+}
+
+/// No notes folder is a server that deleted nothing, and one note that can't be opened is there all the same.
+#[tokio::test]
+async fn a_missing_notes_folder_names_nothing_and_a_note_nobody_can_open_still_counts() {
+    let s = start().await;
+    let p = s.port;
+    let id = png(p, 1).await;
+    assert_eq!(save_config(p, &json!({ "version": 1, "profiles": [] })).await.status, 200);
+    clean_up(p, &[&id]).await;
+    let notes = s.data().join("deleted-assets");
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(notes.join(&id[..64])).unwrap();
+        let told = save_config(p, &screen(&id)).await;
+        assert_eq!((told.status, told.json().get("unchecked")), (422, None));
+        drop(held);
+    }
     std::fs::remove_dir_all(&notes).unwrap();
-    std::fs::write(&notes, "").unwrap();
-    let item = json!({ "kind": "image", "name": "a", "files": [id] }).to_string();
-    assert_eq!(send(s.port, "POST", "/api/library", &LIBRARY_WRITE, item.as_bytes()).await.status, 201);
+    assert_eq!(save_config(p, &screen(&id)).await.status, 200);
+    s.stop().await;
+}
+
+/// One window deletes the file, another brings it in: that one is told, saves anyway, and the first is behind, not told of the file.
+#[tokio::test]
+async fn two_windows_are_each_told_what_concerns_them() {
+    let s = start().await;
+    let p = s.port;
+    let id = png(p, 1).await;
+    let first = json!({ "version": 1, "profiles": [] });
+    let base = save_config(p, &first).await.header("x-config-base").unwrap().to_string();
+    clean_up(p, &[&id]).await;
+    let based = async |config: &Value, token: Option<&str>| {
+        let mut headers = vec![CONFIG_WRITE[0], CONFIG_WRITE[1], ("X-Config-Base", base.as_str())];
+        headers.extend(token.map(|t| ("X-Accept-Missing", t)));
+        send(p, "POST", "/api/config", &headers, config.to_string().as_bytes()).await
+    };
+    let told = based(&screen(&id), None).await;
+    assert_eq!(told.status, 422);
+    let token = told.json()["accept"].as_str().unwrap().to_string();
+    assert_eq!(based(&screen(&id), Some(&token)).await.status, 200);
+    let mut other = screen(&id);
+    other["profiles"][0]["name"] = json!("Mine");
+    assert_eq!(based(&other, Some(&token)).await.status, 412, "the other window saved first");
+    assert_eq!(get(p, "/api/config").await.json(), screen(&id));
     s.stop().await;
 }
 

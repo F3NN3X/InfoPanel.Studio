@@ -8,13 +8,6 @@ interface ZoneFrameFieldsProps {
   showBackground?: boolean;
 }
 
-/** Search text for the zone frame rows. */
-export const ZONE_FRAME_TERMS = [
-  "Widget frame",
-  "Frame accent",
-  "Frame background",
-  "Frame title header",
-];
 
 /** How many frame options are set (the changed count of the card they sit in). */
 export function zoneFrameSet(design: PlacementDesign | undefined, showBackground = true): number {

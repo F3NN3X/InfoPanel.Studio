@@ -19,7 +19,7 @@ import { useTick } from "@/hooks/use-tick";
 import { AMBIENT_FPS } from "@/lib/ticker";
 import { alternate } from "@/lib/curves";
 import { appIconName, weatherKind } from "@/lib/weather-icons";
-import { RangeEaser, SmoothScroll, scrollWaitMs, useAnimationFrame, type ScrollPoint } from "./smoothing";
+import { RangeEaser, SmoothScroll, scrollWaitMs, smoothPath, useAnimationFrame, type ScrollPoint } from "./smoothing";
 import { HISTORY_LEN, RoomyCtx } from "./layout";
 import { motionOf, scaleX, slideX, stackX } from "./motion";
 import { HOLD_PX, holdPct } from "./hold";
@@ -174,7 +174,7 @@ function useSide(): [RefObject<HTMLDivElement | null>, number] {
 const RING_GLIDE_MS = 300;
 
 /**
- * A bar or graph that carries the Data API key it draws, for the InfoPanel conversion (`lib/infopanel/native/decompose.ts`):
+ * A bar or graph that carries the Data API key it draws, for the InfoPanel conversion:
  * the key's box is found by `data-ip-key`. Without a key the primitive is drawn as it was.
  */
 /** On in the studio canvas only, where the InfoPanel conversion reads the tags; the kiosk and the previews draw without them. */
@@ -594,18 +594,6 @@ function HexStack({ rings, thickness, gap, sweep, box, className, style, childre
   );
 }
 
-// Smooth (Catmull-Rom → cubic Bézier) area sparkline. Stretches to any box.
-type Pt = [number, number];
-const smoothPath = (pts: Pt[]) =>
-  pts.reduce((acc, p, i, a) => {
-    if (i === 0) return `M${p[0]},${p[1]}`;
-    const p0 = a[i - 2] ?? a[i - 1],
-      p1 = a[i - 1],
-      p3 = a[i + 1] ?? p;
-    const c1 = [p1[0] + (p[0] - p0[0]) / 6, p1[1] + (p[1] - p0[1]) / 6];
-    const c2 = [p[0] - (p3[0] - p1[0]) / 6, p[1] - (p3[1] - p1[1]) / 6];
-    return `${acc}C${c1[0].toFixed(2)},${c1[1].toFixed(2)} ${c2[0].toFixed(2)},${c2[1].toFixed(2)} ${p[0].toFixed(2)},${p[1].toFixed(2)}`;
-  }, "");
 const BR_L = [0x01, 0x02, 0x04, 0x40],
   BR_R = [0x08, 0x10, 0x20, 0x80];
 /** Braille columns that fit `width` (none in a graph narrower than one: a clipped column draws nothing useful); `charW` is the measured advance, as the glyph may fall back to a wider font. */
@@ -696,7 +684,7 @@ export function sparkMarks(values: readonly number[], lo: number, hi: number): {
 
 /** The line and area paths of a line / area / step graph over [lo, hi]; the points' x runs 0–100. `curve` false: straight segments. */
 function sparkPaths(pts: readonly ScrollPoint[], lo: number, hi: number, step: boolean, curve = true): { line: string; area: string } {
-  const P: Pt[] = pts.map(([x, v]) => [x, sparkY(v, lo, hi)]);
+  const P = pts.map(([x, v]): ScrollPoint => [x, sparkY(v, lo, hi)]);
   const line = step
     ? P.reduce((a, p, i) => (i ? `${a}H${p[0].toFixed(2)}V${p[1].toFixed(2)}` : `M${p[0].toFixed(2)},${p[1]}`), "")
     : curve

@@ -18,12 +18,6 @@ export type ThemeLevel = ThemeAt["level"];
 /** The left column: Main, or one of the pickers drilled into. */
 export type ThemeDrill = "main" | "themes" | "palette" | "background";
 
-/** The level help beside the level control; a page adds where its parts come from. */
-export function levelHelp(level: ThemeLevel, screen: string, page: string): string {
-  if (level === "screen") return `The theme of ${screen}`;
-  return `What ${page} changes from ${screen}. ${pageParts(screen)}`;
-}
-
 /** What a page can't hold (owner decision 1). */
 export const pageParts = (screen: string): string => `Colors, corners and background come from ${screen}.`;
 
@@ -136,9 +130,8 @@ export function backgroundLabel(bg: PageBackground | undefined): string {
   return extras ? `${kind} · ${extras}` : kind;
 }
 
-/** Corners: the slider's px (0–24) from the stored rem, and back (rem = px / 16). */
+/** Corners: the slider's px (0–24) from the stored rem (rem = px / 16). */
 export const radiusPx = (rem: number): number => Math.round(rem * 16);
-export const pxRadius = (px: number): number => px / 16;
 
 /**
  * The px the one Corners control shows (L48): the widget `radius` the level shows (its own, else what it inherits, the

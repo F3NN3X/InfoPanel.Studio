@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InstalledPanel } from "@/components/marketplace/installed-panel";
 import { QaServedContext } from "@/components/studio/qa-served";
 import { refreshPackages } from "@/widgets/scripted/packages";
+import { bodyReads } from "../../setup/body-reads";
+
+// the section reads on after a test has seen enough
+const { settled } = bodyReads(act);
 
 const THEME = { id: "theme.alice.night", kind: "theme", title: "Night", version: "1.0.0", origin: "import", grants: ["permission:fonts"], trust: { state: "verified", signer: "themely", reason: null }, manifest: {} };
 const LOCAL = { id: "plugin.me.test", kind: "widget", title: "Test", version: "0.1.0", origin: "unpacked", grants: [], trust: { state: "unverified", signer: null, reason: null }, manifest: { title: "Test", size: { default: [2, 2], min: [1, 1] }, view: { script: "widget.js" } } };
@@ -51,6 +55,59 @@ describe("the Installed section", () => {
     expect(calls.filter((c) => c.url === "/api/packages" && c.method === "POST")).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Install" }));
     await waitFor(() => expect(calls.some((c) => c.url === "/api/packages" && c.method === "POST")).toBe(true));
+  });
+
+  it("removes the copy the row shows: a refusal says why, and the row is what is there now", async () => {
+    const sha = "a".repeat(64);
+    let list = [{ ...LOCAL, manifestSha256: sha }];
+    const deletes: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method !== "DELETE") return new Response(url === "/api/packages" ? JSON.stringify(list) : "[]");
+        deletes.push(url);
+        return new Response(JSON.stringify({ error: "plugin.me.test changed since it was listed", code: "package_changed" }), { status: 409 });
+      }),
+    );
+    await refreshPackages();
+    const toast = vi.fn();
+    render(<InstalledPanel onAdd={vi.fn()} toast={toast} />);
+    const stop = await screen.findByRole("button", { name: "Stop testing" });
+    // another window forgot the folder: the installed copy under the same id, of the same files, is there now
+    list = [{ ...LOCAL, manifestSha256: sha, origin: "import" }];
+    fireEvent.click(stop);
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Not removed: plugin.me.test changed since it was listed"));
+    expect(deletes).toEqual([`/api/packages/plugin.me.test?origin=unpacked&manifestSha256=${sha}`]);
+    expect(await screen.findByRole("button", { name: "Remove…" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Stop testing" })).toBeNull();
+    // and that one, when the user means it: older copies of a healthy package aren't listed, so the question names them
+    fireEvent.click(screen.getByRole("button", { name: "Remove…" }));
+    expect((await screen.findByRole("alertdialog")).textContent).toContain("any copies kept of it");
+    expect(deletes).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(deletes[1]).toBe(`/api/packages/plugin.me.test?origin=import&manifestSha256=${sha}`));
+  });
+
+  it("keeps the list when it can't be read, says so, and reads it again on Try again", async () => {
+    let list: object[] = [THEME];
+    let down = false;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (url !== "/api/packages" ? Response.json([]) : down ? Response.json({ error: "can't be read", code: "store_unreadable" }, { status: 503 }) : Response.json(list))));
+    render(<InstalledPanel onAdd={vi.fn()} toast={vi.fn()} />);
+    // the list it starts with may be the one of the test before
+    await settled();
+    expect(await screen.findByText("Night")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    down = true;
+    await act(() => refreshPackages());
+    expect(screen.getByRole("status").textContent).toContain("can't be read right now, so this is the list from the last time they could");
+    expect(screen.getByText("Night")).toBeTruthy();
+    down = false;
+    list = [];
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    // an empty answer is an answer
+    await waitFor(() => expect(screen.queryByText("Night")).toBeNull());
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByText("none yet")).toBeTruthy();
   });
 
   it("offers Check in Widget QA on a package in debug mode only, opening ?qa on a theme's Look and on a widget", async () => {

@@ -1,12 +1,15 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RailHostContext, type RailHost } from "@/components/rail-host";
 import { useTouchZone } from "@/components/use-touch-zone";
 import { DOUBLE_TAP_MS, HOLD_MS } from "@/lib/gesture";
 import type { TouchAction, TouchMap } from "@/lib/pinned";
 import { attachTouch, onControl, touchHandlers } from "@/lib/touch-zone";
+import { bodyReads } from "../setup/body-reads";
+
+const { until } = bodyReads(act);
 
 // A widget's own touch actions (Placement.touch, P6): tap, hold and double tap on the widget's box, from pointer events,
 // raw-USB gestures and the keyboard, with a press on the widget's own controls left to them.
@@ -109,6 +112,12 @@ function Widget({ touch }: { touch?: TouchMap }) {
 }
 
 describe("useTouchZone", () => {
+  // what an element here has it from: not the global `EventTarget`
+  const listens = vi.spyOn(Object.getPrototypeOf(Node.prototype) as EventTarget, "addEventListener");
+  afterAll(() => listens.mockRestore());
+  /** Waits for the listeners on `el`: the first widget with a map loads their module, and every later one has them as it mounts. */
+  const heard = (el: Element) => until(() => listens.mock.calls.some(([type], i) => type === "pointerdown" && listens.mock.contexts[i] === el));
+
   it("runs through the screen's runner, and not where there is none", async () => {
     const ran: TouchAction[] = [];
     const host = { run: (a: TouchAction) => ran.push(a) } as unknown as RailHost;
@@ -117,16 +126,12 @@ describe("useTouchZone", () => {
         <Widget touch={{ tap: PAGE }} />
       </RailHostContext.Provider>
     );
-    await act(async () => {
-      await vi.dynamicImportSettled();
-    });
+    await heard(getByTestId("w"));
     press(getByTestId("w"));
     expect(ran).toEqual([PAGE]);
     cleanup();
     render(<Widget touch={{ tap: PAGE }} />);
-    await act(async () => {
-      await vi.dynamicImportSettled();
-    });
+    await act(async () => {});
     press(document.querySelector("[data-testid=w]")!);
     expect(ran).toEqual([PAGE]);
   });
@@ -140,9 +145,7 @@ describe("useTouchZone", () => {
         <Widget touch={{ tap: PAGE }} />
       </RailHostContext.Provider>
     );
-    await act(async () => {
-      await vi.dynamicImportSettled();
-    });
+    await heard(document.querySelector("[data-testid=w]")!);
     cleanup();
     // page two's widget: a double tap sent before anything else settles lands
     const { getByTestId } = render(

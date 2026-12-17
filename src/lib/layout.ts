@@ -13,6 +13,7 @@ import { normalizeAlerts, type AlertsConfig } from "./alerts";
 import { storageCopy } from "./canvas-store";
 import { normalizeIsland, type IslandConfig } from "./island/config";
 import { userLookIds } from "@/looks/sample-cards";
+import { unreadLooks } from "@/looks/unread-looks";
 import { holdsDerived, withDerivedColours } from "./theme-derived-colours";
 import { normalizePerformance, type ScreenPerformance } from "./performance";
 import type { LegacyDashboardFields } from "./screen-look-migrate";
@@ -194,12 +195,6 @@ export interface ProfilePage {
   /** The profile's pinned layer is not drawn on this page, and makes no room on it (config v20); unset = drawn. */
   hidePinned?: boolean;
 }
-
-/**
- * A page's layout as the editor still offers it until Edit v3 removes the switch: zones on the grid's cells, or one
- * canvas filling the grid (read from the page's shape, `freeCanvasOf`; v15 stores no flag).
- */
-export type PageLayout = "grid" | "free";
 
 /** Who a screen is for (one-editor SPEC §3.2). */
 export type MadeFor = "studio" | "infopanel";
@@ -756,15 +751,33 @@ export async function readConfig(input: StoredConfig, log?: string[]): Promise<D
   return withDerivedColoursRead(await withVariantSnapshotsRead(await upgradeConfig(input, log)));
 }
 
-/** Registers the user packs and theme packages a config names (chunks of their own, read from the server) before it is drawn. */
+/** How long a config waits to be drawn for the packs it names. */
+const PACKS_WAIT_MS = 15_000;
+/** The ones whose code hasn't loaded: from then on the registration keeps its own set. */
+const unloaded = unreadLooks();
+
+/** Registers the user packs and theme packages a config names (chunks of their own, read from the server) before it is drawn, or, from a
+ * server slower than `PACKS_WAIT_MS`, after that (late-looks.ts). */
 export async function withUserPacks(input: unknown): Promise<void> {
   const ids = userLookIds(input);
   const packs = ids.filter((id) => !id.startsWith("theme."));
   const themes = ids.filter((id) => id.startsWith("theme."));
-  await Promise.all([
-    packs.length ? import("@/looks/user-packs").then((m) => m.registerUserPacks(packs)) : undefined,
-    themes.length ? import("@/looks/package-themes").then((m) => m.registerPackageThemes(themes)) : undefined,
+  if (!ids.length) return;
+  for (const id of ids) unloaded.add(id);
+  /** Takes the mark off once `registering` has made its own. */
+  const over = (named: readonly string[], registering: Promise<unknown>) => {
+    for (const id of named) unloaded.delete(id);
+    return registering;
+  };
+  const registered = Promise.all([
+    packs.length ? import("@/looks/user-packs").then((m) => over(packs, m.registerUserPacks(packs))) : undefined,
+    themes.length ? import("@/looks/package-themes").then((m) => over(themes, m.registerPackageThemes(themes))) : undefined,
   ]);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<void>((done) => {
+    timer = setTimeout(done, PACKS_WAIT_MS);
+  });
+  await Promise.race([registered, late]).finally(() => clearTimeout(timer));
 }
 
 /**

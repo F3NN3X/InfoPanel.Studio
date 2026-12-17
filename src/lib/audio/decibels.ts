@@ -1,3 +1,4 @@
+// Origin: the helpers the audiocn views (components/ui/audiocn) are written against, added with them in 8a7e6708. Kept whole; an unused export here is on purpose.
 /** Default bottom of a meter's range, in dBFS. */
 export const DEFAULT_MIN_DB = -60;
 /** Default top of a meter's range, in dBFS. */

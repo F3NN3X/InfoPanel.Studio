@@ -15,9 +15,6 @@ import {
 import { getCatalog, type SensorCatalog } from "@/lib/catalog";
 import { WIDGET_KINDS, type Widget, type WidgetKind } from "@/lib/panel-model";
 
-/** Fallback for color inputs when no override is set (indigo-ish). */
-export const COLOR_FALLBACK = "#818cf8";
-
 /** How the studio names, draws and describes each panel widget kind. */
 export const KIND_INFO: Record<WidgetKind, { label: string; icon: LucideIcon; hint: string }> = {
   stat: { label: "Stat", icon: Hash, hint: "Label over a big number" },
@@ -32,10 +29,6 @@ export const KIND_INFO: Record<WidgetKind, { label: string; icon: LucideIcon; hi
   clock: { label: "Clock", icon: Clock, hint: "Live time and / or date" },
   shape: { label: "Shape", icon: Shapes, hint: "Decorative bar, rectangle or circle" },
 };
-
-export const KIND_LABELS: Record<WidgetKind, string> = Object.fromEntries(
-  WIDGET_KINDS.map((k) => [k, KIND_INFO[k].label])
-) as Record<WidgetKind, string>;
 
 export const ALL_KINDS: readonly WidgetKind[] = WIDGET_KINDS;
 

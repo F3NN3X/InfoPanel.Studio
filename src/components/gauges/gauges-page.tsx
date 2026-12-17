@@ -3,7 +3,7 @@
  * placed-gauges line and its table, and the editor for one (its own header carries the way back, and the tab pair is not there
  * while it is open); a lazy chunk inside the Widgets page.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { addGaugeZone, type StudioBridge } from "@/components/library/library-actions";
 import { dropLibraryItem } from "@/components/library/library-drop";
 import { removedText } from "@/components/library/remove-item";
@@ -16,7 +16,7 @@ import { configGauges, presetGauges, sourceKey, type GaugeEntry, type GaugeSourc
 import { configRings, type RingsEntry } from "@/lib/gauge-studio/rings";
 import { editorOpenOf, newGaugeOpen, type EditorOpen } from "@/lib/gauge-studio/open";
 import { previewScope } from "@/lib/gauge-studio/preview";
-import { closeSession, openSession, sessionEditor, type EditorSlot } from "@/lib/gauge-studio/session";
+import { closeSession, noteSave, openSession, sessionCopy, sessionEditor, watchSaves, watchSession } from "@/lib/gauge-studio/session";
 import type { ThemeTokens } from "@/lib/theme";
 import { useViewportBelow } from "@/hooks/use-viewport-below";
 import { PaneSheet } from "@/components/studio/pane-sheet";
@@ -68,10 +68,12 @@ export default function GaugesPage({ bridge: studio, theme, initial, onOpened, o
   const toast = useToast();
   const lib = useMyLibrary(studio.config);
   const library = useLibraryGauges(lib.items);
+  // A save may land after the page that asked for it was left: the page that is there takes it, so no gauge opens older than it was saved.
+  useEffect(() => watchSaves(lib.written), [lib.written]);
   const clock = useThumbClock();
   const editorRef = useRef<EditorHandle>(null);
-  // The editor outlives this page (the rail unmounts it): it is read back from the session.
-  const [editor, setEditor] = useState<EditorSlot | null>(sessionEditor);
+  // The editor outlives this page (the rail unmounts it), so the session alone says which is open.
+  const editor = useSyncExternalStore(watchSession, sessionEditor);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   useGaugeKeys({});
   const narrow = useViewportBelow(NARROW_PAGE_WIDTH);
@@ -108,17 +110,16 @@ export default function GaugesPage({ bridge: studio, theme, initial, onOpened, o
     onRequestHandled();
   }, [request?.seq]);
 
-  const openEditor = (open: EditorOpen) => setEditor(openSession(open));
+  const openEditor = (open: EditorOpen) => void openSession(open);
   // An image sequence placed on a page is edited on the canvas, not here.
   const openEntry = (e: GaugeEntry) => (opensOnCanvas(e) && e.on ? onOpenZone(e.on.profileId, e.on.pageId, e.source.kind === "item" ? e.source.zoneId : "") : openEditor(editorOpenOf(e)));
-  const closeEditor = () => {
-    closeSession();
-    setEditor(null);
-  };
   // Replacing an open editor asks about its unsaved changes, as Back does.
   const replaceEditor = (open: EditorOpen) => (editorRef.current ? editorRef.current.requestBack(() => openEditor(open)) : openEditor(open));
   useEffect(() => {
     if (!initial) return;
+    // The gauge being edited already: its editor stays, as the list may still hold the version before its last save.
+    const origin = editor && sessionCopy<{ origin: GaugeSource | null }>(editor.id)?.origin;
+    if (origin && sourceKey(origin) === sourceKey(initial)) return onOpened();
     const entry = all.find((e) => e.key === sourceKey(initial));
     if (entry) replaceEditor(editorOpenOf(entry));
     // A library gauge may still be on its way: the list loads, and a large spec is fetched after it.
@@ -285,7 +286,7 @@ export default function GaugesPage({ bridge: studio, theme, initial, onOpened, o
         />
       )}
       {editor ? (
-        <GaugeEditor key={editor.id} ref={editorRef} bridge={bridge} open={editor.open} editorId={editor.id} theme={theme} onBack={closeEditor} onSaved={lib.refresh} onOpenRule={onOpenRule} onOpenSources={onOpenSources} />
+        <GaugeEditor key={editor.id} ref={editorRef} bridge={bridge} open={editor.open} editorId={editor.id} theme={theme} onBack={closeSession} onSaved={noteSave} onOpenRule={onOpenRule} onOpenSources={onOpenSources} />
       ) : (
         <div className="relative flex min-h-0 flex-1">
           <div className="flex min-w-0 flex-1 flex-col">

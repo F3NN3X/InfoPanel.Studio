@@ -1153,3 +1153,135 @@ async fn leave_four_staged(s: &Server) -> Vec<String> {
     }
     ops
 }
+
+/// Asserts that the list says it can't be read, with nothing of this computer in the answer.
+async fn unreadable(s: &Server, what: &str) {
+    let reply = get(s.port, "/api/packs").await;
+    let body: Value = serde_json::from_slice(&reply.body).unwrap_or(Value::Null);
+    assert_eq!((reply.status, body["code"].as_str()), (503, Some("store_unreadable")), "{what}: {}", reply.text());
+    assert!(!reply.text().contains("\\\\"), "{what}: no path in {}", reply.text());
+}
+
+#[tokio::test]
+async fn a_packs_folder_that_cannot_be_listed_is_an_error_and_not_an_empty_list() {
+    let s = start().await;
+    assert!(!s.packs().exists());
+    assert_eq!(get(s.port, "/api/packs").await.text(), "[]", "no folder yet");
+    std::fs::create_dir_all(s.packs()).unwrap();
+    assert_eq!(get(s.port, "/api/packs").await.text(), "[]", "an empty folder");
+    write_pack(&s, "mine");
+    let before = get(s.port, "/api/packs").await.text();
+    let saved = s.packs().with_file_name("packs-saved");
+    std::fs::rename(s.packs(), &saved).unwrap();
+    std::fs::write(s.packs(), "not a folder").unwrap();
+    unreadable(&s, "a file in its place").await;
+    std::fs::remove_file(s.packs()).unwrap();
+    std::fs::rename(&saved, s.packs()).unwrap();
+    assert_eq!(get(s.port, "/api/packs").await.text(), before, "and back as it was");
+    // content that was read and refused is left out, as before
+    std::fs::write(s.packs().join("mine/stray.txt"), "x").unwrap();
+    let reply = get(s.port, "/api/packs").await;
+    assert_eq!((reply.status, reply.text().as_str()), (200, "[]"));
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn a_pack_whose_copy_waits_is_named_beside_the_others_and_a_delete_settles_it() {
+    let s = start().await;
+    write_pack(&s, "mine");
+    write_pack(&s, "other");
+    // a set-aside copy of another id's files: nothing recovery would put back
+    let aside = s.packs().join(".import-old-other-11111111-2222-3333-4444-555555555555");
+    std::fs::rename(s.packs().join("other"), &aside).unwrap();
+    std::fs::write(aside.join("pack.json"), r#"{"id":"wrong"}"#).unwrap();
+    let reply = get(s.port, "/api/packs").await;
+    assert_eq!((reply.status, reply.header("x-recovery-pending")), (200, Some("other")), "{}", reply.text());
+    let ids: Vec<Value> = serde_json::from_slice::<Vec<Value>>(&reply.body).unwrap().iter().map(|p| p["id"].clone()).collect();
+    assert_eq!(ids, ["mine"]);
+    assert_eq!(send(s.port, "DELETE", "/api/packs/other", &WRITE, "").await.status, 204);
+    assert_eq!(get(s.port, "/api/packs").await.header("x-recovery-pending"), None);
+    assert!(!aside.exists() && s.packs().join("mine").exists());
+    s.stop().await;
+}
+
+/// Takes everyone's right to read `path` away until it is dropped, as a bad ACL after a restore does.
+#[cfg(windows)]
+struct Denied(PathBuf);
+
+#[cfg(windows)]
+impl Denied {
+    fn new(path: PathBuf) -> Self {
+        Self::icacls(&path, &["/deny", "*S-1-1-0:(RD)"]);
+        Self(path)
+    }
+
+    fn icacls(path: &std::path::Path, args: &[&str]) {
+        assert!(std::process::Command::new("icacls").arg(path).args(args).output().unwrap().status.success());
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Denied {
+    fn drop(&mut self) {
+        if self.0.exists() {
+            Self::icacls(&self.0, &["/remove:d", "*S-1-1-0"]);
+        }
+    }
+}
+
+#[cfg(windows)]
+async fn packs_of(s: &Server) -> Vec<Value> {
+    let reply = get(s.port, "/api/packs").await;
+    assert_eq!(reply.status, 200, "{}", reply.text());
+    serde_json::from_slice(&reply.body).unwrap()
+}
+
+/// An import of the smallest pack there is.
+#[cfg(windows)]
+async fn import(s: &Server, id: &str) -> Reply {
+    let (pack, look) = (pack_json(id), json!({ "id": id }).to_string());
+    send(s.port, "POST", "/api/packs", &WRITE, &import_body(id, &[("pack.json", &pack), ("look.json", &look)])).await
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn one_pack_that_cannot_be_read_stops_no_other_and_can_be_removed() {
+    let s = start().await;
+    for id in ["mine", "other"] {
+        assert_eq!(import(&s, id).await.status, 200);
+    }
+    let before = packs_of(&s).await;
+    let denied = Denied::new(s.packs().join("mine/pack.json"));
+    let now = packs_of(&s).await;
+    assert_eq!(now[1], before[1], "the other as ever");
+    assert_eq!((&now[0]["id"], &now[0]["name"], &now[0]["unreadable"]), (&json!("mine"), &json!("mine"), &json!(true)), "{now:?}");
+    assert!(now[0]["size"].is_u64() && now[0]["trust"].is_null(), "{now:?}");
+    assert_eq!(get(s.port, "/api/packs/other/pack.json").await.status, 200);
+    assert_eq!(get(s.port, "/api/packs/mine/pack.json").await.status, 503);
+    let third = import(&s, "third").await;
+    assert_eq!(third.status, 200, "{}", third.text());
+    let over = import(&s, "mine").await;
+    assert!(over.status == 503 && over.text().contains("can't be read"), "{} {}", over.status, over.text());
+    assert_eq!(send(s.port, "DELETE", "/api/packs/mine", &WRITE, "").await.status, 204);
+    drop(denied);
+    assert_eq!(packs_of(&s).await.len(), 2);
+    s.stop().await;
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn a_leftover_whose_id_cannot_be_read_hides_no_pack() {
+    let dir = tempfile::tempdir().unwrap();
+    let leftover = dir.path().join("data/packs/.import-old-11111111-2222-3333-4444-555555555555");
+    std::fs::create_dir_all(&leftover).unwrap();
+    std::fs::write(leftover.join("pack.json"), r#"{"id":"gone"}"#).unwrap();
+    let denied = Denied::new(leftover.join("pack.json"));
+    let s = start_in(dir).await;
+    write_pack(&s, "good");
+    write_pack(&s, "other");
+    assert_eq!(packs_of(&s).await.len(), 2);
+    assert_eq!(send(s.port, "DELETE", "/api/packs/good", &WRITE, "").await.status, 204);
+    assert!(leftover.exists() && packs_of(&s).await.len() == 1);
+    drop(denied);
+    s.stop().await;
+}
