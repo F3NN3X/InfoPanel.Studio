@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { test as base, expect, type Page } from "@playwright/test";
 import { startScratch, type Scratch } from "../../../tools/perf/scratch.mjs";
 import { DEFAULT_DATA_API } from "../../e2e/fixtures";
+import { localAssets } from "../look/offline";
 
 export { expect };
 
@@ -14,6 +15,7 @@ export const FIXTURES_DIST = path.join(ROOT, ".cache/dist-fixtures");
 /** Each test gets its own scratch server on the fixtures build, so a fixture never meets another test's data. */
 export const test = base.extend<{ scratch: Scratch }>({
   context: async ({ context }, use) => {
+    await localAssets(context);
     await context.route(DEFAULT_DATA_API, (route) => route.abort("connectionrefused"));
     await use(context);
   },

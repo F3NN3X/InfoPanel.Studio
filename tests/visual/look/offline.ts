@@ -35,6 +35,32 @@ const PICTURE_HOSTS = new Set(["cdn2.steamgriddb.com", "steamcdn-a.akamaihd.net"
 // InfoPanel's default Data API: the fixtures name it, nothing answers, and Chromium refuses its port anyway.
 const DATA_API = "127.0.0.1:3921";
 
+/** Answers a request to Google Fonts from the pinned bytes; false: it is none, or asks for a file that isn't pinned. */
+async function pinnedFont(route: Route): Promise<boolean> {
+  const request = route.request();
+  const { hostname, pathname } = new URL(request.url());
+  const kind = request.resourceType();
+  if (hostname === "fonts.googleapis.com" && kind === "stylesheet") await route.fulfill({ contentType: "text/css", body: FONT_CSS });
+  else if (hostname === "fonts.gstatic.com" && kind === "font" && FONT_FILES[pathname]) await route.fulfill({ contentType: "font/woff2", body: fs.readFileSync(require.resolve(FONT_FILES[pathname])) });
+  else return false;
+  return true;
+}
+
+/**
+ * The same answers for the browser suites: the page draws nothing until index.html's font stylesheet is there, so one slow answer
+ * (12 s late: a 12 s load) failed whichever test was waiting. Another font family falls back, as it does offline. A screen's
+ * thumbnail reads the stylesheets again with `fetch`: that read is refused, and the thumbnail draws in the fallback.
+ */
+export async function localAssets(context: BrowserContext): Promise<void> {
+  await context.route(
+    (url) => /^fonts\.(googleapis|gstatic)\.com$/.test(url.hostname) || PICTURE_HOSTS.has(url.hostname),
+    async (route) => {
+      if (PICTURE_HOSTS.has(new URL(route.request().url()).hostname)) return route.fulfill({ contentType: "image/svg+xml", body: PICTURE });
+      if (!(await pinnedFont(route))) await route.abort("internetdisconnected");
+    }
+  );
+}
+
 /** Answers every request outside the scratch server's origin by its kind; returns the ones nothing approves, as "kind url". */
 export async function isolateNetwork(context: BrowserContext, scratchOrigin: string): Promise<{ unexpected: string[] }> {
   const unexpected: string[] = [];
@@ -42,12 +68,9 @@ export async function isolateNetwork(context: BrowserContext, scratchOrigin: str
     (url) => url.origin !== scratchOrigin,
     async (route: Route) => {
       const request = route.request();
-      const { hostname, host, pathname } = new URL(request.url());
+      const { hostname, host } = new URL(request.url());
       const kind = request.resourceType();
-      if (hostname === "fonts.googleapis.com" && kind === "stylesheet") return route.fulfill({ contentType: "text/css", body: FONT_CSS });
-      if (hostname === "fonts.gstatic.com" && kind === "font" && FONT_FILES[pathname]) {
-        return route.fulfill({ contentType: "font/woff2", body: fs.readFileSync(require.resolve(FONT_FILES[pathname])) });
-      }
+      if (await pinnedFont(route)) return;
       if (kind === "image" && PICTURE_HOSTS.has(hostname)) return route.fulfill({ contentType: "image/svg+xml", body: PICTURE });
       // The media and Steam plugins' own servers (cover art, logos) are up only while those plugins run: refused, the widgets draw
       // their fallback on every machine.
