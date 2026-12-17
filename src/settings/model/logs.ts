@@ -28,7 +28,7 @@ export function stampOf(date: Date): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
 }
 
-// app.log: `[2026-10-20][02:02:05][infopanel_studio_lib::commands][DEBUG] ipc: report_metrics`
+// app.log: `[2026-10-20][02:02:05][sidegrid_lib::commands][DEBUG] ipc: report_metrics`
 const APP_LINE = /^\[\d{4}-\d{2}-\d{2}\]\[(\d{2}:\d{2}:\d{2})\]\[[^\]]*\]\[([A-Za-z]+)\] ?/;
 // server.log: `[debug] GET /api/debug/stats 200 0ms`, and the wrapper's `[23:39:54Z] --- starting server ...`
 const SERVER_LEVEL = /^\[(error|warn|warning|info|debug)\] ?/i;

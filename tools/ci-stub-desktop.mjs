@@ -30,8 +30,8 @@ const usable = (file) => {
   }
 };
 
-/** `cargo`, or the node script INFOPANEL_CARGO names (tests only: a fake that records the call). */
-const cargoCommand = (args) => (process.env.INFOPANEL_CARGO ? [process.execPath, [process.env.INFOPANEL_CARGO, ...args]] : ["cargo", args]);
+/** `cargo`, or the node script SIDEGRID_CARGO names (tests only: a fake that records the call). */
+const cargoCommand = (args) => (process.env.SIDEGRID_CARGO ? [process.execPath, [process.env.SIDEGRID_CARGO, ...args]] : ["cargo", args]);
 
 /** cargo's own answer for the target directory (honours `build.target-dir` and CARGO_BUILD_TARGET_DIR); null when it can't say. */
 function cargoTargetDirectory({ cwd }) {

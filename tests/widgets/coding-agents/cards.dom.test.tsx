@@ -9,8 +9,8 @@ import { doingLine, SessionCards, stateLine } from "@/widgets/coding-agents/card
 // (security review: it can't show everything the tool would get, and widget code runs on its page); a waiting card says
 // where to answer.
 
-const WAITING: AgentSession = { key: "abc", agent: "claude", project: "InfoPanel.Studio", state: "waiting", since: 0, tool: "Bash" };
-const WORKING: AgentSession = { key: "def", agent: "codex", project: "InfoPanel.Studio", state: "working", since: 0, tool: "apply_patch" };
+const WAITING: AgentSession = { key: "abc", agent: "claude", project: "Sidegrid", state: "waiting", since: 0, tool: "Bash" };
+const WORKING: AgentSession = { key: "def", agent: "codex", project: "Sidegrid", state: "working", since: 0, tool: "apply_patch" };
 
 let fetchMock: ReturnType<typeof vi.fn>;
 

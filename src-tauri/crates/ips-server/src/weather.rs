@@ -682,7 +682,7 @@ impl Weather {
 
     /// A GET to the provider (its hosts only), its JSON.
     async fn get(&self, url: &url::Url, max_bytes: usize) -> Result<Value, String> {
-        let ua = format!("InfoPanel-Studio/{}", crate::env::version());
+        let ua = format!("Sidegrid/{}", crate::env::version());
         let fetched = self.get_raw(url, &self.endpoints.hosts, &[("Accept", "application/json"), ("User-Agent", &ua)], max_bytes).await?;
         if !(200..300).contains(&fetched.status) {
             return Err(format!("HTTP {}", fetched.status));

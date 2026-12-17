@@ -357,7 +357,7 @@ impl Marketplace {
         let url = Self::url(r, path)?;
         let call = async {
             r.client.check_listed(&url, &r.hosts).await?;
-            let ua = format!("InfoPanel-Studio/{}", crate::env::version());
+            let ua = format!("Sidegrid/{}", crate::env::version());
             let bearer = auth.map(|t| format!("Bearer {t}"));
             let mut headers = vec![("User-Agent", ua.as_str())];
             if let Some(b) = &bearer {
@@ -386,7 +386,7 @@ impl Marketplace {
         let url = Self::url(r, path)?;
         let call = async {
             r.client.check_listed(&url, &r.hosts).await?;
-            let ua = format!("InfoPanel-Studio/{}", crate::env::version());
+            let ua = format!("Sidegrid/{}", crate::env::version());
             let got = r.client.post_form(&url, &[("User-Agent", &ua), ("Accept", "application/json")], form, DEVICE_MAX).await?;
             match got.status {
                 300..=399 => Err(format!("{path}: Themely answered with a redirect, which it never sends")),

@@ -48,6 +48,6 @@ describe("a built-in widget's More menu", () => {
     await act(async () => {});
     fireEvent.click(screen.getByRole("button", { name: "More widget actions" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Check in Widget QA" }));
-    expect(open).toHaveBeenCalledWith(`${window.location.origin}/?qa&w=${id}`, "infopanel-qa");
+    expect(open).toHaveBeenCalledWith(`${window.location.origin}/?qa&w=${id}`, "sidegrid-qa");
   });
 });

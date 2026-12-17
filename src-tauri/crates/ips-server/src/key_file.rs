@@ -2,7 +2,7 @@
 // same file (its hook_auth.rs, `#[path]`), so the server and the hook agree on the place and the check.
 //
 // - It lives in the user's own folder, whatever DASHBOARD_DATA_DIR says (a data folder can be set anywhere, even shared):
-//   INFOPANEL_STUDIO_CONFIG_DIR when set (test runs), else `%LOCALAPPDATA%\dev.f3nn3x.infopanel-studio` on Windows and
+//   SIDEGRID_CONFIG_DIR when set (test runs), else `%LOCALAPPDATA%\dev.f3nn3x.infopanel-studio` on Windows and
 //   `$XDG_CONFIG_HOME/infopanel-studio` (or `~/.config/infopanel-studio`) elsewhere. Not the roaming profile.
 // - It is made owner-only: mode 0600 on Unix; on Windows an explicit, protected DACL (no inherited entries) that grants the
 //   current user and SYSTEM only, with the user as owner.
@@ -31,7 +31,7 @@ pub enum Refused {
     Unreadable(String),
 }
 
-/// The key file's place for these environment values (`config`: INFOPANEL_STUDIO_CONFIG_DIR).
+/// The key file's place for these environment values (`config`: SIDEGRID_CONFIG_DIR).
 pub fn key_file_for(config: Option<&str>, local: Option<&str>, xdg: Option<&str>, home: Option<&str>) -> PathBuf {
     let set = |v: Option<&str>| v.filter(|s| !s.is_empty()).map(PathBuf::from);
     if let Some(dir) = set(config) {
@@ -49,7 +49,7 @@ pub fn key_file_for(config: Option<&str>, local: Option<&str>, xdg: Option<&str>
 pub fn key_file() -> PathBuf {
     let var = |k: &str| std::env::var(k).ok();
     key_file_for(
-        var("INFOPANEL_STUDIO_CONFIG_DIR").as_deref(),
+        var("SIDEGRID_CONFIG_DIR").as_deref(),
         var("LOCALAPPDATA").as_deref(),
         var("XDG_CONFIG_HOME").as_deref(),
         var("HOME").as_deref(),

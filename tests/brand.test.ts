@@ -15,8 +15,6 @@ const tracked = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).sp
 
 /** Where the earlier name is still in code, how often, and why it waits. Only ever gets shorter. */
 const LEFT: Record<string, [count: number, why: string]> = {
-  "src-tauri/crates/ips-server/src/lib.rs": [1, "the server's start line, which the tools read the port from"],
-  "src-tauri/src/native.rs": [2, "the same start line, and its test"],
   "src-tauri/crates/ips-server/src/streamdeck/client.rs": [1, "the name the Stream Deck app paired with"],
   "src-tauri/crates/ips-server/src/streamdeck/proto.rs": [2, "the captured bytes of that hello"],
   "src-tauri/crates/ips-server/src/streamdeck/session.rs": [1, "says which name the Stream Deck app lists"],
@@ -26,13 +24,7 @@ const LEFT: Record<string, [count: number, why: string]> = {
   "src/help/articles/welcome.md": [1, "says what the app was called"],
 };
 
-/** A comment line in code. Markdown has none: a line there can start with `**`. */
-const COMMENT = /^\s*(\/\/|\/?\*|\{\/\*)/;
-const uses = (file: string) =>
-  read(file)
-    .split(/\r?\n/)
-    .filter((line) => file.endsWith(".md") || !COMMENT.test(line))
-    .reduce((n, line) => n + line.split("InfoPanel Studio").length - 1, 0);
+const uses = (file: string) => read(file).split("InfoPanel Studio").length - 1;
 
 describe("the name people read", () => {
   it("is Sidegrid in the app's code, but for the names still to change", () => {
@@ -40,6 +32,12 @@ describe("the name people read", () => {
     expect(files.length).toBeGreaterThan(500);
     const found = Object.fromEntries(files.map((f) => [f, uses(f)] as const).filter(([, n]) => n > 0));
     expect(found).toEqual(Object.fromEntries(Object.entries(LEFT).map(([f, [n]]) => [f, n])));
+  });
+
+  it("is SIDEGRID_ in every environment variable, so a test never sets one the app no longer reads", () => {
+    const old = new RegExp(["INFOPANEL", "STUDIO", ""].join("_"));
+    const files = tracked.filter((f) => /\.(tsx?|m?js|cjs|mts|rs|md|json|ya?ml|ps1|nsh|toml)$/.test(f) && f !== "CHANGELOG.md");
+    expect(files.filter((f) => old.test(read(f)))).toEqual([]);
   });
 
   it.each([
@@ -94,7 +92,7 @@ describe("the names not changed here", () => {
     expect(conf).toMatchObject({ productName: "InfoPanel Studio", identifier: "dev.f3nn3x.infopanel-studio" });
     expect(conf.plugins.updater.endpoints).toEqual(["https://github.com/F3NN3X/InfoPanel.Studio/releases/latest/download/latest.json"]);
     expect(read("src-tauri/src/paths.rs")).toContain('IDENTIFIER: &str = "dev.f3nn3x.infopanel-studio"');
-    expect(JSON.parse(read("package.json")).name).toBe("infopanel-studio");
+    expect(JSON.parse(read("package.json")).name).toBe("sidegrid");
     expect(PROFILE_FILE_TYPE).toBe("infopanel-studio-profile");
   });
 });

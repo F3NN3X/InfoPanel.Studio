@@ -123,10 +123,10 @@ To connect an agent to the app's server, once, add it to the agent's MCP config 
 Copy button):
 
 ```json
-{ "mcpServers": { "infopanel-qa": { "type": "http", "url": "http://127.0.0.1:3922/mcp" } } }
+{ "mcpServers": { "sidegrid-qa": { "type": "http", "url": "http://127.0.0.1:3922/mcp" } } }
 ```
 
-Claude Code: `claude mcp add --transport http infopanel-qa http://127.0.0.1:3922/mcp`
+Claude Code: `claude mcp add --transport http sidegrid-qa http://127.0.0.1:3922/mcp`
 
 The server must be in debug mode. On Windows the desktop app keeps a hidden capture window for the agent, never shown: if no Widget QA tab is open, the agent's commands
 run in it. A hidden window that sits unused for ten minutes goes to sleep to save power, and wakes on the agent's next call. A tab

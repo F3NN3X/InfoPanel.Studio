@@ -122,10 +122,10 @@ test("Agent: the setup config and command, the six tools, and a proposal from th
   await expect(view).toBeVisible();
   expect(page.url()).toContain("view=agent");
   const mcp = `http://${new URL(qa.base).host}/mcp`;
-  expect(JSON.parse((await view.locator("[data-qa2-mcp-config]").textContent()) ?? "")).toEqual({ mcpServers: { "infopanel-qa": { type: "http", url: mcp } } });
+  expect(JSON.parse((await view.locator("[data-qa2-mcp-config]").textContent()) ?? "")).toEqual({ mcpServers: { "sidegrid-qa": { type: "http", url: mcp } } });
   await expect(view.locator("[data-qa2-mcp-config-copy]")).toBeVisible();
   await expect(view.locator("[data-qa2-mcp-copy]")).toBeVisible();
-  await expect(view.locator("[data-qa2-mcp-command]")).toHaveText(`$ claude mcp add --transport http infopanel-qa http://${new URL(qa.base).host}/mcp`);
+  await expect(view.locator("[data-qa2-mcp-command]")).toHaveText(`$ claude mcp add --transport http sidegrid-qa http://${new URL(qa.base).host}/mcp`);
   await expect(view.locator("[data-qa2-tool]")).toHaveText([/qa_inbox/, /qa_open/, /qa_check/, /qa_findings/, /qa_shot/, /qa_resolve/]);
   await expect(view.locator("[data-qa2-waiting]")).toHaveAttribute("data-qa2-waiting", "1");
   const proposal = view.locator('[data-qa2-design-note="proposal"]');

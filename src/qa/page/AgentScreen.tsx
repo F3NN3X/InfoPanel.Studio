@@ -48,8 +48,8 @@ export function AgentScreen(q: QaPage) {
   const [copied, setCopied] = useState<"config" | "command" | "">("");
   const on = agent.status === "on";
   const endpoint = `http://${window.location.host}/mcp`;
-  const config = JSON.stringify({ mcpServers: { "infopanel-qa": { type: "http", url: endpoint } } }, null, 2);
-  const command = `claude mcp add --transport http infopanel-qa ${endpoint}`;
+  const config = JSON.stringify({ mcpServers: { "sidegrid-qa": { type: "http", url: endpoint } } }, null, 2);
+  const command = `claude mcp add --transport http sidegrid-qa ${endpoint}`;
   const titleOf = (id: string) => catalog.find((m) => m.id === id)?.title ?? id;
   const waiting = agent.proposals.length + (designed?.agentCount ?? 0);
   const state = connected ? "Agent connected" : agent.status === "off" ? "Agent not reachable" : agent.status === "checking" ? "Checking the app's server…" : "Agent idle";

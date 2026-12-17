@@ -457,7 +457,7 @@ impl Steam {
             st.calls += 1;
         }
         let url = self.options.endpoints.method(path, query);
-        let ua = format!("InfoPanel-Studio/{}", crate::env::version());
+        let ua = format!("Sidegrid/{}", crate::env::version());
         let fetch = async {
             self.options.endpoints.client.check_listed(&url, &self.options.endpoints.hosts).await?;
             self.options.endpoints.client.get(&url, &[("Accept", "application/json"), ("User-Agent", &ua)], ANSWER_MAX_BYTES).await

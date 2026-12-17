@@ -56,14 +56,14 @@ const agents = () => {
       today: days[13].total,
       history: days.reduce((n, d) => n + d.total, 0),
       days,
-      breakdown: { today: { projects: [{ name: L("InfoPanel.Studio"), total: Math.round(days[13].total * 0.7) }, { name: "ips-server", total: Math.round(days[13].total * 0.3) }], models: [{ name: "opus", total: Math.round(days[13].total * 0.8) }, { name: "sonnet", total: Math.round(days[13].total * 0.2) }] } },
+      breakdown: { today: { projects: [{ name: L("Sidegrid"), total: Math.round(days[13].total * 0.7) }, { name: "ips-server", total: Math.round(days[13].total * 0.3) }], models: [{ name: "opus", total: Math.round(days[13].total * 0.8) }, { name: "sonnet", total: Math.round(days[13].total * 0.2) }] } },
     };
   };
   const extra = stress ? Array.from({ length: 5 }, (_, i) => ({ key: `x${i}`, agent: i % 2 ? "codex" : "claude", project: L(`side-project-${i + 1}`), state: "working", since: now - (i + 1) * 60_000, turnStart: now - (i + 1) * 60_000, tool: "Read", model: "claude-opus-5-5" })) : [];
   return {
     sessions: [
       ...extra,
-      { key: "s1", agent: "claude", project: L("InfoPanel.Studio"), state: "working", since: now - 95_000, turnStart: now - 95_000, tool: "Edit", subagents: 1, context: 42, cost: 3.12, model: "claude-opus-5-5" },
+      { key: "s1", agent: "claude", project: L("Sidegrid"), state: "working", since: now - 95_000, turnStart: now - 95_000, tool: "Edit", subagents: 1, context: 42, cost: 3.12, model: "claude-opus-5-5" },
       { key: "s2", agent: "codex", project: L("ips-server"), state: "waiting", since: now - 20_000, tool: "Bash", model: "gpt-5" },
       { key: "s3", agent: "claude", project: L("docs"), state: "done", since: now - 600_000, lastTurnMs: 240_000, context: 18, cost: 0.41, model: "claude-sonnet-5-5" },
     ],

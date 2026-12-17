@@ -1,6 +1,6 @@
 // Widget QA's tools for an agent session on this machine, over MCP (Streamable HTTP, JSON-RPC 2.0) at POST /mcp:
 //
-//   claude mcp add --transport http infopanel-qa http://127.0.0.1:3922/mcp
+//   claude mcp add --transport http sidegrid-qa http://127.0.0.1:3922/mcp
 //
 // The tools read what the owner sent (`qa_inbox`), drive the open `?qa` page through its relay (`qa_open`, `qa_check`, `qa_findings`,
 // `qa_shot`: qa_channel.rs) and propose a note fixed (`qa_resolve`, with the page's proof: an after image of each frame the note is on,
@@ -635,7 +635,7 @@ async fn respond(app: &App, method: &str, params: &Value) -> Result<Value, (i64,
             Ok(json!({
                 "protocolVersion": version,
                 "capabilities": { "tools": { "listChanged": false } },
-                "serverInfo": { "name": "infopanel-studio-qa", "title": "Sidegrid Widget QA", "version": app.cfg.version },
+                "serverInfo": { "name": "sidegrid-qa", "title": "Sidegrid Widget QA", "version": app.cfg.version },
                 "instructions": INSTRUCTIONS,
             }))
         }

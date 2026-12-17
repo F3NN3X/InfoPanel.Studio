@@ -52,7 +52,7 @@ const ANSWERS: Record<AnswerLogEntry["answer"], { label: string; className: stri
 
 /*
  * Answering from the panel (pinned layer P8, decision 5, owner Q4): per agent, off by default, read by the server at start
- * (a change asks for a restart). A request is shown and answered only in InfoPanel Studio's own prompt window on this PC
+ * (a change asks for a restart). A request is shown and answered only in Sidegrid's own prompt window on this PC
  * (src/agent-prompt/), never by a page or another device; there is no pairing. The log is read by IPC (`agent_answers_log`).
  */
 function Approvals({ connected }: { connected: boolean }) {

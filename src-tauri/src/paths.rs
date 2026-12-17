@@ -12,7 +12,7 @@ pub struct Paths {
     pub log_dir: PathBuf,
     /// The installed resources: app/ (the built web app in dist/) and ips-agent.exe.
     pub resource_dir: PathBuf,
-    /// The server's data folder for test runs (INFOPANEL_STUDIO_DATA_DIR); None = server default.
+    /// The server's data folder for test runs (SIDEGRID_DATA_DIR); None = server default.
     pub data_dir: Option<PathBuf>,
 }
 
@@ -20,18 +20,18 @@ fn env_path(name: &str) -> Option<PathBuf> {
     std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from)
 }
 
-/// The WebView2 user data folder for test runs: `EBWebView` under INFOPANEL_STUDIO_CONFIG_DIR when that is
+/// The WebView2 user data folder for test runs: `EBWebView` under SIDEGRID_CONFIG_DIR when that is
 /// set, so a test run never shares the installed app's profile (or its running browser process, which would
 /// ignore this run's browser arguments). None = WebView2's default next to the app's local data.
 pub fn webview_data_dir() -> Option<PathBuf> {
-    env_path("INFOPANEL_STUDIO_CONFIG_DIR").map(|dir| dir.join("EBWebView"))
+    env_path("SIDEGRID_CONFIG_DIR").map(|dir| dir.join("EBWebView"))
 }
 
 impl Paths {
     /// `%APPDATA%\<id>` for settings and `%LOCALAPPDATA%\<id>\logs` for logs, both under
-    /// INFOPANEL_STUDIO_CONFIG_DIR when that is set.
+    /// SIDEGRID_CONFIG_DIR when that is set.
     pub fn from_env(resource_dir: PathBuf) -> Self {
-        let (config_dir, log_dir) = match env_path("INFOPANEL_STUDIO_CONFIG_DIR") {
+        let (config_dir, log_dir) = match env_path("SIDEGRID_CONFIG_DIR") {
             Some(dir) => (dir.clone(), dir.join("logs")),
             None => {
                 let roaming = env_path("APPDATA").unwrap_or_else(std::env::temp_dir);
@@ -39,7 +39,7 @@ impl Paths {
                 (roaming.join(IDENTIFIER), local.join(IDENTIFIER).join("logs"))
             }
         };
-        Self { config_dir, log_dir, resource_dir, data_dir: env_path("INFOPANEL_STUDIO_DATA_DIR") }
+        Self { config_dir, log_dir, resource_dir, data_dir: env_path("SIDEGRID_DATA_DIR") }
     }
 
     pub fn app_dir(&self) -> PathBuf {

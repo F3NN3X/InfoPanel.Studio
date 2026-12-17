@@ -112,7 +112,7 @@ const OLD_ANSWER: [(&str, &str); 2] = [("Content-Type", "application/json"), ("X
 const COMMAND: &str = "npm run build && npm run verify -- --feature dev-fixtures";
 
 fn permission() -> String {
-    json!({ "hook_event_name": "PermissionRequest", "session_id": "s1", "cwd": "E:\\work\\InfoPanel.Studio", "tool_name": "Bash", "tool_input": { "command": COMMAND, "description": "Build and verify" } }).to_string()
+    json!({ "hook_event_name": "PermissionRequest", "session_id": "s1", "cwd": "E:\\work\\Sidegrid", "tool_name": "Bash", "tool_input": { "command": COMMAND, "description": "Build and verify" } }).to_string()
 }
 
 /// The hook's post, held in the background until the prompt answers.
@@ -145,7 +145,7 @@ async fn the_prompt_allows_and_denies_signed_for_the_hook_and_logged() {
         let request = waiting(&server.approvals).await;
         // every field of the input, the summary first; the project's name, never its path
         assert_eq!(request.text, format!("{COMMAND}\n\ndescription: Build and verify"));
-        assert_eq!((request.project.as_str(), request.tool.as_str()), ("InfoPanel.Studio", "Bash"));
+        assert_eq!((request.project.as_str(), request.tool.as_str()), ("Sidegrid", "Bash"));
         // the session shows as waiting in the extras, under the same key, without the command
         let extras = send(port, "GET", "/api/extras", &[], "").await;
         let text = String::from_utf8_lossy(&extras.body).into_owned();

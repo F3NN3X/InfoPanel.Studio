@@ -14,7 +14,7 @@ use tokio::sync::oneshot;
 /// How long a stop waits for open requests before the server is dropped.
 pub const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// The server's data folder: INFOPANEL_STUDIO_DATA_DIR as the app passes it, else ips-server's default.
+/// The server's data folder: SIDEGRID_DATA_DIR as the app passes it, else ips-server's default.
 pub fn server_data_dir(paths: &Paths) -> PathBuf {
     paths.data_dir.as_ref().map_or_else(env::default_data_dir, |dir| env::resolve(&paths::display(dir)))
 }
@@ -51,7 +51,7 @@ pub fn error_code(e: &StartError) -> Option<ErrorCode> {
 
 /// The line the server logs once it listens, for server.log.
 pub fn start_line(cfg: &ServerConfig, port: u16) -> String {
-    format!("InfoPanel Studio on http://{}:{port} (config: {})", cfg.host, cfg.config_file().display())
+    format!("Sidegrid on http://{}:{port} (config: {})", cfg.host, cfg.config_file().display())
 }
 
 /// A running ips-server. Dropping it stops the server too, without waiting.
@@ -217,7 +217,7 @@ mod tests {
         let cfg = server_config(&Settings { port: first, ..s.clone() }, &paths(&root), false, "9.9.9");
         assert_eq!(
             start_line(&cfg, first),
-            format!("InfoPanel Studio on http://127.0.0.1:{first} (config: {})", root.join("data").join("config.json").display())
+            format!("Sidegrid on http://127.0.0.1:{first} (config: {})", root.join("data").join("config.json").display())
         );
         let server = start(cfg, Some(home.clone()), None).expect("starts");
         assert_eq!(server.port, first);

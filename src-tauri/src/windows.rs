@@ -31,13 +31,13 @@ struct StudioFocus {
 }
 
 /// WebView2's own default flags (wry's), plus `--remote-debugging-port=<n>` in debug builds only, when
-/// `INFOPANEL_STUDIO_CDP_PORT` is set, so a test or debugging session can attach over CDP. A release
+/// `SIDEGRID_CDP_PORT` is set, so a test or debugging session can attach over CDP. A release
 /// build never opens the port. Decided once per run: every webview must get the same arguments, since
 /// they share one WebView2 environment.
 fn browser_args() -> &'static str {
     static ARGS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     ARGS.get_or_init(|| {
-        let port = std::env::var("INFOPANEL_STUDIO_CDP_PORT").ok();
+        let port = std::env::var("SIDEGRID_CDP_PORT").ok();
         browser_args_for(cfg!(debug_assertions), port.as_deref())
     })
 }

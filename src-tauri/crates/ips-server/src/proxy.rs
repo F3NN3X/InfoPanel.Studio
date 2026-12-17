@@ -33,7 +33,7 @@ pub const PROXY_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_REDIRECTS: usize = 3;
 const LOOPBACK_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
 /// What the https fetch sends; some image hosts refuse a request without a User-Agent.
-const PROXY_HEADERS: [(&str, &str); 2] = [("user-agent", "InfoPanel-Studio"), ("accept", "image/*,*/*;q=0.8")];
+const PROXY_HEADERS: [(&str, &str); 2] = [("user-agent", "Sidegrid"), ("accept", "image/*,*/*;q=0.8")];
 
 /// The ports Node's fetch refuses to connect to (the Fetch standard's "bad ports"), which the loopback path keeps.
 const BAD_PORTS: [u16; 82] = [

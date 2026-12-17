@@ -41,7 +41,7 @@ security model, what was fixed, what was decided, and what is deferred.
   `frame-ancestors 'none'`, IPC in `connect-src`; only `style-src 'unsafe-inline'` is soft.
 - **Updater.** Signed (minisign) over HTTPS GitHub URLs; CI fails without the signing secret.
 - **Browser arguments.** wry's defaults, plus a remote-debugging port only in debug builds, with
-  `INFOPANEL_STUDIO_CDP_PORT`. No `--disable-web-security`, host objects or initialization scripts.
+  `SIDEGRID_CDP_PORT`. No `--disable-web-security`, host objects or initialization scripts.
 
 ## Server
 
@@ -76,7 +76,7 @@ security model, what was fixed, what was decided, and what is deferred.
 - **Image proxy** (`crates/ips-server/src/proxy.rs`): images only, SVG refused, `nosniff`, manual redirects with a hop limit, and
   since beta.10 it connects through the calendar's guarded lookup (`crates/ips-server/src/calendar.rs`, with `blockLan`), so
   private, link-local, loopback and metadata addresses are refused on the first URL and every redirect, including IP
-  literals and IPv4-mapped IPv6. It sends `user-agent: InfoPanel-Studio`.
+  literals and IPv4-mapped IPv6. It sends `user-agent: Sidegrid`.
 - **Calendar and font proxies**: connect-time address pinning and size caps; the font proxy is pinned to Font
   Squirrel and its https font hosts.
 - **Weather by place** (`crates/ips-server/src/weather.rs`): the server, never a page, asks Open-Meteo for the places
@@ -302,7 +302,7 @@ security model, what was fixed, what was decided, and what is deferred.
     Agents cards never answer: they say to answer in the prompt or the terminal;
   - an answer is signed for the hook: keyed BLAKE2b-256 (as `pack_sign.rs` uses) over the hook's nonce, the request's id and
     the decision, with a 32-byte key the server makes on first use. The key lives in this user's own folder, never the data
-    folder: `INFOPANEL_STUDIO_CONFIG_DIR` when set (test runs), else `%LOCALAPPDATA%\dev.f3nn3x.infopanel-studio` on Windows
+    folder: `SIDEGRID_CONFIG_DIR` when set (test runs), else `%LOCALAPPDATA%\dev.f3nn3x.infopanel-studio` on Windows
     and `$XDG_CONFIG_HOME/infopanel-studio` (or `~/.config/infopanel-studio`) elsewhere. It is created owner-only (mode 0600;
     on Windows a protected DACL for this user and SYSTEM, nothing inherited, owned by this user), and both the server and the
     hook check that on every read: a key owned by someone else or open to another user or group is refused. The server then

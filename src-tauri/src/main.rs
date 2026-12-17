@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    infopanel_studio_lib::run()
+    sidegrid_lib::run()
 }

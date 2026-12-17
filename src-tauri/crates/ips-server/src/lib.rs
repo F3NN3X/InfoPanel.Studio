@@ -1,4 +1,4 @@
-// InfoPanel Studio's dashboard server, the port of the Node server it replaced (_docs/server-contract.md is the spec,
+// Sidegrid's dashboard server, the port of the Node server it replaced (_docs/server-contract.md is the spec,
 // _docs/server-native.md the notes). `bind` takes the port and prints the start line; `Bound::serve` answers until its
 // shutdown future resolves. Every request passes the request guard, then goes to the first route that matches its raw
 // pathname, in the Node server's order; anything that is not /api/ is the static build.
@@ -143,7 +143,7 @@ use crate::widgets::Widgets;
 
 pub use crate::stopping::Stopping;
 
-/// The health route's app id: older than the InfoPanel Studio name, and what the desktop app matches on.
+/// The health route's app id: older than the Sidegrid name, and what the desktop app matches on.
 pub const APP_ID: &str = "infopanel-dashboard";
 /// The config version this build's studio writes (`CONFIG_VERSION` in src/lib/layout.ts, kept equal by
 /// tests/lib/layout.test.ts): a saved config below it is updated, after a backup, the next time the studio opens.
@@ -762,7 +762,7 @@ async fn build(
         cfg.data_dir.clone(),
         cfg.agent_key_file.clone().unwrap_or_else(key_file::key_file),
     );
-    println!("InfoPanel Studio on http://{}:{port} (config: {})", cfg.host, cfg.config_file().display());
+    println!("Sidegrid on http://{}:{port} (config: {})", cfg.host, cfg.config_file().display());
     if cfg.debug {
         println!("[debug] DASHBOARD_DEBUG=1: logging requests and SSE clients; stats at /api/debug/stats");
         for (what, at) in [("notes", &qa_notes_dev), ("images", &qa_images_dev)] {

@@ -1,7 +1,7 @@
 [package]
 name = "ips-server"
 version = "1.4.0-beta.8"
-description = "InfoPanel Studio's dashboard server"
+description = "Sidegrid's dashboard server"
 edition = "2021"
 publish = false
 

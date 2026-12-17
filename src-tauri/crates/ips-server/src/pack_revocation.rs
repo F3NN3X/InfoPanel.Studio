@@ -172,7 +172,7 @@ impl Revocations {
         let hosts: Vec<String> = HOSTS.iter().map(|h| h.to_string()).collect();
         let call = async {
             client.check_listed(url, &hosts).await?;
-            let ua = format!("InfoPanel-Studio/{}", crate::env::version());
+            let ua = format!("Sidegrid/{}", crate::env::version());
             let got = client.get(url, &[("Accept", "application/json"), ("User-Agent", &ua)], MAX_BYTES).await?;
             if !(200..300).contains(&got.status) {
                 return Err(format!("HTTP {}", got.status));

@@ -22,7 +22,7 @@ pub enum Phase {
     Restarting,
     /// The app's server did not start or crashed too often.
     Failed,
-    /// Another InfoPanel Studio server (e.g. start-dashboard.bat) holds the port.
+    /// Another Sidegrid server (e.g. start-dashboard.bat) holds the port.
     ForeignDashboard,
     /// Some other program holds the port.
     PortInUse,
@@ -137,7 +137,7 @@ impl FlushGate {
 pub struct AppState {
     pub paths: Paths,
     pub version: String,
-    /// `--debug` or INFOPANEL_STUDIO_DEBUG=1: debug mode for this run regardless of settings.
+    /// `--debug` or SIDEGRID_DEBUG=1: debug mode for this run regardless of settings.
     pub debug_forced: bool,
     pub settings: Mutex<Settings>,
     pub server: Mutex<Server>,

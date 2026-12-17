@@ -225,10 +225,10 @@ mod tests {
     #[test]
     fn app_and_studio_lines_split_by_target() {
         let lines: Vec<String> = [
-            "[2026-10-20][01:11:54][infopanel_studio_lib::commands][DEBUG] ipc: report_metrics",
+            "[2026-10-20][01:11:54][sidegrid_lib::commands][DEBUG] ipc: report_metrics",
             "[2026-10-20][01:11:55][studio][ERROR] boom",
             "    | at line 2",
-            "[2026-10-20][01:11:56][infopanel_studio_lib][INFO] quitting",
+            "[2026-10-20][01:11:56][sidegrid_lib][INFO] quitting",
         ]
         .iter()
         .map(|s| s.to_string())
@@ -281,11 +281,11 @@ mod tests {
         append(&file, "[d][t][studio][ERROR] boom\n");
         let studio = read(&dir, Source::Studio, None).unwrap();
         let app = read(&dir, Source::App, None).unwrap();
-        append(&file, "    | at line 2\n[d][t][infopanel_studio_lib][INFO] next\n");
+        append(&file, "    | at line 2\n[d][t][sidegrid_lib][INFO] next\n");
         let studio = read(&dir, Source::Studio, Some(&studio.cursor)).unwrap();
         assert_eq!(studio.lines, vec!["    | at line 2"]);
         let app = read(&dir, Source::App, Some(&app.cursor)).unwrap();
-        assert_eq!(app.lines, vec!["[d][t][infopanel_studio_lib][INFO] next"]);
+        assert_eq!(app.lines, vec!["[d][t][sidegrid_lib][INFO] next"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -293,13 +293,13 @@ mod tests {
     fn a_rotated_or_shrunk_file_starts_over() {
         let dir = temp_dir("rotate");
         let file = dir.join("app.log");
-        append(&file, "[d][t][infopanel_studio_lib][INFO] first run, a long enough line\n");
+        append(&file, "[d][t][sidegrid_lib][INFO] first run, a long enough line\n");
         let first = read(&dir, Source::App, None).unwrap();
         assert_eq!(first.lines.len(), 1);
         // Rotated: a new file of the same name, longer than the old offset.
         std::fs::rename(&file, dir.join("app_old.log")).unwrap();
-        append(&file, "[d][t][infopanel_studio_lib][INFO] second run, also quite a long line\n");
-        append(&file, "[d][t][infopanel_studio_lib][INFO] and more\n");
+        append(&file, "[d][t][sidegrid_lib][INFO] second run, also quite a long line\n");
+        append(&file, "[d][t][sidegrid_lib][INFO] and more\n");
         let after = read(&dir, Source::App, Some(&first.cursor)).unwrap();
         assert!(after.reset);
         assert_eq!(after.lines.len(), 2);

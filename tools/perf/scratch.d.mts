@@ -6,7 +6,7 @@ export interface Scratch {
   base: string;
   dataApi: string;
   dataDir: string;
-  /** The scratch user folder (INFOPANEL_STUDIO_CONFIG_DIR), where the agent hook key goes. */
+  /** The scratch user folder (SIDEGRID_CONFIG_DIR), where the agent hook key goes. */
   configDir: string;
   pid: number;
   output(): string;

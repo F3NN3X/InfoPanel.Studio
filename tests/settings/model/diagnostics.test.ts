@@ -10,7 +10,7 @@ const diag = (over: Partial<Status> = {}): Diagnostics => ({
   samples: 2,
   latestTime: null,
   series: [],
-  logsDir: "C:\\Users\\alice\\AppData\\Local\\InfoPanel Studio\\logs",
+  logsDir: "C:\\Users\\alice\\AppData\\Local\\Sidegrid\\logs",
   sampleEverySecs: 30,
   status: status(over),
 });

@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   Give a touch panel back to Windows: undo a Zadig/libwdi WinUSB install for one VID/PID.
-  Run elevated by InfoPanel Studio (one UAC prompt); Settings › Touch asks the user to confirm first.
+  Run elevated by Sidegrid (one UAC prompt); Settings › Touch asks the user to confirm first.
 .DESCRIPTION
   No prompts; also removes the certificate libwdi leaves behind. Usable from a shell too (elevated):
   1. Finds the USB node(s) for VID/PID bound to WinUSB.

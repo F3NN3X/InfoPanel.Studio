@@ -20,7 +20,7 @@ const H = 600;
 
 /** What the tool would get, as ips-server's `request_text` sends it: a second line and a run of spaces a one-line box would hide. */
 const TEXT = `echo harmless\nrm -rf ~/work      # ${"and a long tail ".repeat(12)}\n\ndescription: List the files`;
-const r = (id: string, text: string) => ({ id, agent: "claude", session: "abc", project: "InfoPanel.Studio", tool: "Bash", text, left: 25_000 });
+const r = (id: string, text: string) => ({ id, agent: "claude", session: "abc", project: "Sidegrid", tool: "Bash", text, left: 25_000 });
 
 /** The app's side of the prompt window's IPC, in the page: requests to read, answers recorded, events sent on demand. */
 function standInForTheApp(first: unknown) {
@@ -121,7 +121,7 @@ test("the kiosk can't read or answer a request: its card says where to answer", 
     await page.goto(`${scratch.base}/?kiosk=1&profile=desk`);
     await settled(page, "[data-page-grid] > *");
     // a hook waiting, as `ips-agent permission claude` posts it
-    const body = { hook_event_name: "PermissionRequest", session_id: "one", cwd: "E:\\work\\InfoPanel.Studio", tool_name: "Bash", tool_input: { command: "npm run build" } };
+    const body = { hook_event_name: "PermissionRequest", session_id: "one", cwd: "E:\\work\\Sidegrid", tool_name: "Bash", tool_input: { command: "npm run build" } };
     const headers = { "Content-Type": "application/json", "X-Agent-Event": "1", "X-Agent-Nonce": "0123456789abcdef0123456789abcdef" };
     const held = fetch(`${scratch.base}/api/agents/permission?agent=claude`, { method: "POST", headers, body: JSON.stringify(body) }).catch(() => null);
     const card = page.locator("[data-agent-card]");

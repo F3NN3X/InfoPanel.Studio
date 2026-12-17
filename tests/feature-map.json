@@ -1,5 +1,5 @@
 {
-  "$comment": "Feature -> test map for InfoPanel Studio. Every tracked source file must match at least one feature's `paths`; every file under tests/ must match a feature's `tests` (or `paths`, for harness files). tools/verify.mjs reads this file; tests/feature-map.test.ts keeps it honest. Globs are relative to the repo root; `**` skips dotfiles, so list those by name. Order of `checks` is the order verify runs them in. A check marked `always` (lint) runs on every change without being listed per feature.",
+  "$comment": "Feature -> test map for Sidegrid. Every tracked source file must match at least one feature's `paths`; every file under tests/ must match a feature's `tests` (or `paths`, for harness files). tools/verify.mjs reads this file; tests/feature-map.test.ts keeps it honest. Globs are relative to the repo root; `**` skips dotfiles, so list those by name. Order of `checks` is the order verify runs them in. A check marked `always` (lint) runs on every change without being listed per feature.",
   "version": 1,
   "checks": {
     "lint": {

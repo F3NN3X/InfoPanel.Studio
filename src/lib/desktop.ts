@@ -52,7 +52,7 @@ export async function openSettings(page?: string): Promise<void> {
  */
 export async function openQa(scope: { w?: string; look?: string } = {}): Promise<void> {
   const query = (Object.entries(scope) as [string, string | undefined][]).filter(([, v]) => v).map(([k, v]) => `&${k}=${encodeURIComponent(v!).replace(/%2F/gi, "/")}`);
-  const w = window.open(new URL(`/?qa${query.join("")}`, window.location.origin).href, "infopanel-qa");
+  const w = window.open(new URL(`/?qa${query.join("")}`, window.location.origin).href, "sidegrid-qa");
   if (w) w.opener = null;
 }
 
@@ -81,7 +81,7 @@ export const kioskWindow = (size?: { width: number; height: number }): Promise<v
   call<void>("kiosk_window", size ? { size } : undefined);
 
 /**
- * The kiosk's page area without its pinned rails (CSS pixels), so InfoPanel Studio's agent prompt window sits centred on it
+ * The kiosk's page area without its pinned rails (CSS pixels), so Sidegrid's agent prompt window sits centred on it
  * (src-tauri/src/agent_prompt.rs). The only thing the kiosk sends the prompt: it reads and answers nothing.
  */
 export const agentPromptRoom = (room: { left: number; top: number; width: number; height: number }): Promise<void | undefined> =>

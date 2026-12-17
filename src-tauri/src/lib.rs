@@ -1,4 +1,4 @@
-// InfoPanel Studio: runs the bundled dashboard server and shows the studio from it.
+// Sidegrid: runs the bundled dashboard server and shows the studio from it.
 
 mod about;
 mod agent_prompt;
@@ -39,7 +39,7 @@ const HIDDEN_ARG: &str = "--hidden";
 const DEBUG_ARG: &str = "--debug";
 const APP_LOG_MAX: u128 = 5 * 1024 * 1024;
 
-/// `--debug` or INFOPANEL_STUDIO_DEBUG=1.
+/// `--debug` or SIDEGRID_DEBUG=1.
 pub fn debug_forced(args: &[String], env: Option<&str>) -> bool {
     args.iter().any(|a| a == DEBUG_ARG) || env.is_some_and(|v| v == "1")
 }
@@ -89,7 +89,7 @@ fn run_sampler(app: tauri::AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let args: Vec<String> = std::env::args().collect();
-    let forced = debug_forced(&args, std::env::var("INFOPANEL_STUDIO_DEBUG").ok().as_deref());
+    let forced = debug_forced(&args, std::env::var("SIDEGRID_DEBUG").ok().as_deref());
     let hidden = args.iter().any(|a| a == HIDDEN_ARG);
     // The settings and log folders are known before Tauri starts; resources only once it has.
     let early = paths::Paths::from_env(Default::default());
@@ -128,7 +128,7 @@ pub fn run() {
                 .max_file_size(APP_LOG_MAX)
                 .rotation_strategy(RotationStrategy::KeepSome(3))
                 .level(log::LevelFilter::Debug)
-                .filter(|m| m.level() <= log::Level::Info || m.target().starts_with("infopanel_studio") || m.target() == "studio")
+                .filter(|m| m.level() <= log::Level::Info || m.target().starts_with("sidegrid_lib") || m.target() == "studio")
                 .build(),
         );
     // Remember window size and position off: no window state is restored or saved this run.

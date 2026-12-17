@@ -10,8 +10,8 @@ import { type DesktopApp, prepareApp, roleCounts } from "./app";
 // Open the studio in › Edge app / Default browser (src-tauri/src/studio_target.rs) on the debug build: the studio
 // opens on launch in the browser, the app starts no WebView2, the server sees the studio connect, and the log names
 // where it opened. Then the memory of app plus browser studio against the app-window studio, with Edge already
-// running and not. Edge runs on a scratch profile (the debug-only INFOPANEL_STUDIO_BROWSER_PROFILE), and Edge also
-// stands in for the default browser (INFOPANEL_STUDIO_BROWSER_EXE): a spec never opens the user's own browser.
+// running and not. Edge runs on a scratch profile (the debug-only SIDEGRID_BROWSER_PROFILE), and Edge also
+// stands in for the default browser (SIDEGRID_BROWSER_EXE): a spec never opens the user's own browser.
 
 const WEBVIEW_ROLES = ["webview", "renderer", "gpu", "utility"] as const;
 const SETTLE_MS = Number(process.env.PERF_SETTLE_MS) || 20_000;
@@ -77,7 +77,7 @@ interface Run {
 async function browserStudio({ target, name, edgeRunning }: Run) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "ips-edge-"));
   const edge = edgeExe();
-  const env: Record<string, string> = { INFOPANEL_STUDIO_BROWSER_PROFILE: profile, ...(target === "defaultBrowser" ? { INFOPANEL_STUDIO_BROWSER_EXE: edge } : {}) };
+  const env: Record<string, string> = { SIDEGRID_BROWSER_PROFILE: profile, ...(target === "defaultBrowser" ? { SIDEGRID_BROWSER_EXE: edge } : {}) };
   const app = await prepareApp({ openStudioIn: target, openStudioOnLaunch: true }, env);
   let warm: ChildProcess | undefined;
   try {
