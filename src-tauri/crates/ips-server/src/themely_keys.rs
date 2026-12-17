@@ -321,7 +321,7 @@ impl ThemelyKeys {
         let url = f.base.join(path).map_err(|e| e.to_string())?;
         let call = async {
             f.client.check_listed(&url, &f.hosts).await?;
-            let ua = format!("InfoPanel-Studio/{}", crate::env::version());
+            let ua = format!("Sidegrid/{}", crate::env::version());
             let got = f.client.get(&url, &[("User-Agent", ua.as_str())], max).await?;
             match got.status {
                 200 => Ok(got),

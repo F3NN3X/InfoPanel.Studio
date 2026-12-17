@@ -18,7 +18,7 @@ export { serverCommand };
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const FIXTURE_DIR = path.join(ROOT, "tests/fixtures/perf/data");
 /** The server's start line (the same pattern as tests/server/server.test.mjs). */
-const SERVER_LINE = /InfoPanel Studio on http:\/\/[^:]+:(\d+)/;
+const SERVER_LINE = /Sidegrid on http:\/\/[^:]+:(\d+)/;
 const DATA_API_LINE = /Fake Data API on http:\/\/[^:]+:(\d+)/;
 const START_TIMEOUT_MS = 15_000;
 /** Ports at or above 1024 that Chromium refuses to navigate to (net::ERR_UNSAFE_PORT); an OS-picked port can land on one. */
@@ -122,12 +122,12 @@ async function startScratchOnce({ fixture = FIXTURE_DIR, env = {}, dataApiEnv = 
       ...env,
       DASHBOARD_DATA_DIR: scratch.dataDir,
       // The agent hook key (ips-server's key_file.rs) lives in the user's own folder: a scratch one, never the real one.
-      INFOPANEL_STUDIO_CONFIG_DIR: path.join(scratch.home, "config"),
+      SIDEGRID_CONFIG_DIR: path.join(scratch.home, "config"),
       PORT: "0",
     };
     const started = await launch(server.cmd, server.args, serverEnv, SERVER_LINE, "server");
     scratch.children.push(started.child);
-    return { base: `http://127.0.0.1:${started.port}`, dataApi: scratch.dataApi, dataDir: scratch.dataDir, configDir: serverEnv.INFOPANEL_STUDIO_CONFIG_DIR, pid: started.child.pid, output: started.output, stop: scratch.stop };
+    return { base: `http://127.0.0.1:${started.port}`, dataApi: scratch.dataApi, dataDir: scratch.dataDir, configDir: serverEnv.SIDEGRID_CONFIG_DIR, pid: started.child.pid, output: started.output, stop: scratch.stop };
   } catch (err) {
     scratch.stop();
     throw err;

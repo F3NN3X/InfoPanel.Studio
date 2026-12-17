@@ -207,6 +207,6 @@ describe("ThemeBrowse", () => {
     fireEvent.click(screen.getByRole("button", { name: /^HUD/ }));
     await act(async () => {});
     fireEvent.click(screen.getByRole("button", { name: "Check in Widget QA" }));
-    expect(open).toHaveBeenCalledWith(`${window.location.origin}/?qa&look=hud`, "infopanel-qa");
+    expect(open).toHaveBeenCalledWith(`${window.location.origin}/?qa&look=hud`, "sidegrid-qa");
   });
 });

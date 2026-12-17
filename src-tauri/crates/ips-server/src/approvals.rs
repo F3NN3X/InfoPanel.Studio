@@ -425,7 +425,7 @@ mod tests {
     }
 
     fn hook() -> Value {
-        json!({ "hook_event_name": "PermissionRequest", "session_id": "s1", "cwd": "E:\\work\\InfoPanel.Studio", "tool_name": "Bash", "tool_input": { "command": "npm run build && npm run verify", "description": "Build" } })
+        json!({ "hook_event_name": "PermissionRequest", "session_id": "s1", "cwd": "E:\\work\\Sidegrid", "tool_name": "Bash", "tool_input": { "command": "npm run build && npm run verify", "description": "Build" } })
     }
 
     fn running() -> (watch::Sender<bool>, watch::Receiver<bool>) {
@@ -505,7 +505,7 @@ mod tests {
                 tokio::spawn(async move { a.wait("claude", &hook(), 0, stop).await })
             };
             let r = first(&a).await;
-            assert_eq!((r.agent.as_str(), r.project.as_str(), r.tool.as_str()), ("claude", "InfoPanel.Studio", "Bash"));
+            assert_eq!((r.agent.as_str(), r.project.as_str(), r.tool.as_str()), ("claude", "Sidegrid", "Bash"));
             assert_eq!(r.text, "npm run build && npm run verify\n\ndescription: Build");
             assert_eq!(r.session, public_key("claude:s1"));
             assert!(a.answer(&r.id, behavior, "prompt", 1));

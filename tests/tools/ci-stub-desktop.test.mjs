@@ -225,7 +225,7 @@ describe("the stub inside the verify lane", () => {
 });
 
 // Fix round 1 (review R4): the command itself (resolveTarget plus the real cargoBuild wiring), run as a process in a scratch root
-// with a fake cargo (a node script named by INFOPANEL_CARGO) that records how it was called and writes the agent where cargo would.
+// with a fake cargo (a node script named by SIDEGRID_CARGO) that records how it was called and writes the agent where cargo would.
 describe("the stub command", () => {
   let root;
   const calls = () => (fs.existsSync(path.join(root, "calls.jsonl")) ? fs.readFileSync(path.join(root, "calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []);
@@ -252,7 +252,7 @@ fs.writeFileSync(path.join(dir, "ips-agent.exe"), "MZ-from-fake-cargo");
   const run = (env = {}) =>
     spawnSync(process.execPath, [path.join(root, "tools", "ci-stub-desktop.mjs")], {
       encoding: "utf8",
-      env: { ...process.env, INFOPANEL_CARGO: path.join(root, "fake-cargo.mjs"), FAKE_CARGO_ROOT: root, CARGO_TARGET_DIR: path.join(root, "lane-target"), ...env },
+      env: { ...process.env, SIDEGRID_CARGO: path.join(root, "fake-cargo.mjs"), FAKE_CARGO_ROOT: root, CARGO_TARGET_DIR: path.join(root, "lane-target"), ...env },
     });
   const resource = () => path.join(root, "src-tauri", "resources", "ips-agent.exe");
 

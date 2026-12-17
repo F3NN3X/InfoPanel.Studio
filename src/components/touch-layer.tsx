@@ -53,7 +53,7 @@ function TouchDots() {
 }
 
 /**
- * Experimental touch on the kiosk (`?kiosk=1&touch=<panel>`): reads the panel's touch stream from InfoPanel Studio, so
+ * Experimental touch on the kiosk (`?kiosk=1&touch=<panel>`): reads the panel's touch stream from Sidegrid, so
  * its touches reach the widgets as pointer events and clicks, runs touch.json's gesture actions, and says when touch
  * isn't working (no stream, no touchscreen, a page that doesn't fill the touch display). Nothing here takes clicks:
  * it is all `pointer-events: none`, so it never hides a widget from a touch.

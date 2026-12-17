@@ -13,7 +13,7 @@ const FULL_VERIFY = /\bverify:full\b|tools[\\/]verify\.mjs\b[^\n|;&]*\s--full\b/
 const BROWSER_VERIFY = /\bVERIFY_BROWSER\s*=\s*["']?1\b/;
 
 export const LIVE_DATA_MESSAGE =
-  "Blocked: this touches the live data folder (%LOCALAPPDATA%\\InfoPanel\\Dashboard). Use a scratch copy (DASHBOARD_DATA_DIR, INFOPANEL_STUDIO_CONFIG_DIR).";
+  "Blocked: this touches the live data folder (%LOCALAPPDATA%\\InfoPanel\\Dashboard). Use a scratch copy (DASHBOARD_DATA_DIR, SIDEGRID_CONFIG_DIR).";
 export const USER_AGENT_DIRS_MESSAGE = "Blocked: a subagent leaves ~/.claude and ~/.codex alone. Use a scratch copy, or report back to the controller.";
 export const FULL_VERIFY_MESSAGE = "Blocked: verify:full is the user's call, never a subagent's. Run node tools/verify.mjs --fast.";
 export const BROWSER_VERIFY_MESSAGE =

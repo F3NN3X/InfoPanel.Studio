@@ -8,7 +8,7 @@ import { agentColour } from "./colours";
 /*
  * Coding Agents' Sessions view (pinned layer P8, owner Q7, mockup 02): the roomy page view, a card per session with what it is
  * doing. A card never answers a permission request: it can't show everything the tool would get, and this page runs widget
- * code that must not reach an answer. A waiting card says what it waits for and where to answer: InfoPanel Studio's own
+ * code that must not reach an answer. A waiting card says what it waits for and where to answer: Sidegrid's own
  * prompt window on this PC (src/agent-prompt/), or the terminal. The mockup's Open and Stop have nothing behind them, so they
  * are not drawn.
  */

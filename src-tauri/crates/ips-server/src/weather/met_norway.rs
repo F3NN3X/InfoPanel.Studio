@@ -22,7 +22,7 @@ use super::{condition_of, reading, text, Answer, Place, Readings, Weather, DAYS,
 static DEPRECATED_SAID: AtomicBool = AtomicBool::new(false);
 
 fn user_agent() -> String {
-    format!("InfoPanel.Studio/{} https://github.com/F3NN3X/InfoPanel.Studio", crate::env::version())
+    format!("Sidegrid/{} https://github.com/F3NN3X/InfoPanel.Studio", crate::env::version())
 }
 
 /// A coordinate cut (not rounded) to four decimals; the nudge keeps `59.91` from reading as `59.9099`.

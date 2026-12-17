@@ -8,8 +8,8 @@ import { type PreparedScratch, prepareScratch } from "../../tools/perf/scratch.m
 
 // The desktop debug build on scratch folders, driven over CDP (the `desktop` Playwright project, Windows only).
 // Build it first: npm run desktop:web && npm run desktop:prepare && npx tauri build --debug --no-bundle.
-// INFOPANEL_STUDIO_CDP_PORT opens WebView2's debugging port in debug builds only (src-tauri/src/windows.rs).
-// The app is single-instance by identifier: an installed InfoPanel Studio that is running would take the launch, so
+// SIDEGRID_CDP_PORT opens WebView2's debugging port in debug builds only (src-tauri/src/windows.rs).
+// The app is single-instance by identifier: an installed Sidegrid that is running would take the launch, so
 // the specs refuse to start while one runs.
 
 export const EXE = path.resolve(process.env.DESKTOP_EXE ?? "src-tauri/target/debug/infopanel-studio.exe");
@@ -49,12 +49,12 @@ export interface DesktopApp {
 
 /**
  * Scratch config and data folders, settings merged over safe defaults; the app is launched by `launch()`. `extraEnv`
- * adds to the app's environment (the debug build's spec hooks, e.g. INFOPANEL_STUDIO_BROWSER_PROFILE).
+ * adds to the app's environment (the debug build's spec hooks, e.g. SIDEGRID_BROWSER_PROFILE).
  */
 export async function prepareApp(settings: Record<string, unknown> = {}, extraEnv: Record<string, string> = {}): Promise<DesktopApp> {
   if (process.platform !== "win32") throw new Error("the desktop specs need Windows");
   if (!fs.existsSync(EXE)) throw new Error(`no debug build at ${EXE}`);
-  if (roleCounts().app > 0) throw new Error("InfoPanel Studio is running; quit it first (the app is single-instance)");
+  if (roleCounts().app > 0) throw new Error("Sidegrid is running; quit it first (the app is single-instance)");
   const scratch = await prepareScratch();
   const configDir = path.join(scratch.tmp, "config");
   fs.mkdirSync(configDir);
@@ -66,9 +66,9 @@ export async function prepareApp(settings: Record<string, unknown> = {}, extraEn
   );
   const env = {
     ...process.env,
-    INFOPANEL_STUDIO_CONFIG_DIR: configDir,
-    INFOPANEL_STUDIO_DATA_DIR: scratch.dataDir,
-    INFOPANEL_STUDIO_CDP_PORT: String(cdpPort),
+    SIDEGRID_CONFIG_DIR: configDir,
+    SIDEGRID_DATA_DIR: scratch.dataDir,
+    SIDEGRID_CDP_PORT: String(cdpPort),
     INFOPANEL_DATA_DIR: scratch.infopanel,
     ...extraEnv,
     // USERPROFILE stays: with it pointed elsewhere WebView2 never opens the debugging port. Agents are off in the

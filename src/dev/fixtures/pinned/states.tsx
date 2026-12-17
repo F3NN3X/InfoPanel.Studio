@@ -241,7 +241,7 @@ export const streamPage = (): PageSpec => ({
 
 /* ───────── the states ───────── */
 
-const REQUEST: AgentRequest = { agent: "Claude Code", project: "InfoPanel.Studio", command: "npm run build && npm run verify -- --feature dev-fixtures", left: 18, held: 0.45 };
+const REQUEST: AgentRequest = { agent: "Claude Code", project: "Sidegrid", command: "npm run build && npm run verify -- --feature dev-fixtures", left: 18, held: 0.45 };
 
 const grid = (page: PageSpec, extra?: Parameters<typeof PageGrid>[0]["style"]) => <PageGrid page={page} style={extra} />;
 

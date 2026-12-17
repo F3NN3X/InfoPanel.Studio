@@ -4,7 +4,7 @@ import { HoldButton } from "@/components/hold-button";
 import { AGENT_FULL_NAMES, requestTitle, secondsLeft, type AgentRequest, type Behavior } from "@/lib/agent-requests";
 
 /*
- * An agent's permission request in InfoPanel Studio's prompt window (pinned layer P8, decision 1 and 5, owner Q4, Q12;
+ * An agent's permission request in Sidegrid's prompt window (pinned layer P8, decision 1 and 5, owner Q4, Q12;
  * src-tauri/src/agent_prompt.rs), drawn as the `agents` fixture's notice (src/dev/fixtures/pinned/island-prompt.tsx): the
  * title, everything the tool would get, Deny and Hold to allow, and the time left of the panel's 25 s, after which the agent
  * asks in its terminal. Nothing answers by itself: Deny is a tap, Allow a 0.6 s hold, and the keyboard has both (Tab to them;

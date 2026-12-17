@@ -32,8 +32,7 @@ also reads what the earlier one left:
 - **On disk and in files:** the folders below, `infopanel-studio-config.json`, the `infopanel-studio-profile` file type and stored keys.
 - **Packages:** the signing domains, the `infopanel` and `infopanel-studio` publishers, the `infopanel-studio/widget-sdk` module and the
   `author` in existing package manifests.
-- **What other programs see:** the Themely client id, the `User-Agent`, the name the Stream Deck app paired with, the health route's
-  app id and the server's start line (`InfoPanel Studio on http://…`), which the tools read the port from.
+- **What other programs see:** the Themely client id, the name the Stream Deck app paired with and the health route's app id.
 
 `tests/brand.test.ts` fails when the earlier name shows up anywhere else in the app's text: `src/`, the HTML pages and the Rust code,
 comments left out. [themely-contract.md](../themely-contract.md) is a mirror of Themely's document and changes there first.
@@ -148,7 +147,7 @@ kept on the server (`studio-prefs.json`), so both windows share it.
 
 ## Debug mode (errors and leaks)
 
-Turn it on in the settings page, or for one run with `--debug` or `INFOPANEL_STUDIO_DEBUG=1`.
+Turn it on in the settings page, or for one run with `--debug` or `SIDEGRID_DEBUG=1`.
 
 - `app.log` switches to debug level: probes, server start and exit, settings, IPC calls, window and tray
   events, and the studio's errors, warnings and unhandled rejections (rate-limited).
@@ -174,21 +173,21 @@ columns are empty, and `server.eventLoopDelayMs.p99` is the runtime's scheduling
 
 | Variable | Effect |
 |---|---|
-| `INFOPANEL_STUDIO_CONFIG_DIR` | Where the app keeps `settings.json` and its logs, and the WebView2 profile (`EBWebView/`), so a test run never shares the installed app's profile or its running WebView2 |
-| `INFOPANEL_STUDIO_DATA_DIR` | Passed to the server as `DASHBOARD_DATA_DIR` (its own config and assets) |
-| `INFOPANEL_STUDIO_DEBUG=1` | Debug mode for this run |
-| `INFOPANEL_STUDIO_CDP_PORT` | In debug builds only (never a release build), adds `--remote-debugging-port` to WebView2, so Playwright can attach (`connectOverCDP`) |
-| `INFOPANEL_STUDIO_BROWSER_PROFILE` | In debug builds only: a `--user-data-dir` for the Edge (and stand-in browser) the browser studio opens, so a spec never opens your own browser profile |
-| `INFOPANEL_STUDIO_BROWSER_EXE` | In debug builds only: a Chromium that stands in for the default browser (Open the studio in › Default browser) |
+| `SIDEGRID_CONFIG_DIR` | Where the app keeps `settings.json` and its logs, and the WebView2 profile (`EBWebView/`), so a test run never shares the installed app's profile or its running WebView2 |
+| `SIDEGRID_DATA_DIR` | Passed to the server as `DASHBOARD_DATA_DIR` (its own config and assets) |
+| `SIDEGRID_DEBUG=1` | Debug mode for this run |
+| `SIDEGRID_CDP_PORT` | In debug builds only (never a release build), adds `--remote-debugging-port` to WebView2, so Playwright can attach (`connectOverCDP`) |
+| `SIDEGRID_BROWSER_PROFILE` | In debug builds only: a `--user-data-dir` for the Edge (and stand-in browser) the browser studio opens, so a spec never opens your own browser profile |
+| `SIDEGRID_BROWSER_EXE` | In debug builds only: a Chromium that stands in for the default browser (Open the studio in › Default browser) |
 
 Seed the config folder with a `settings.json` that uses a spare port, `"startAtLogin": false` and
 `"agents": { "enabled": false }`. Quit an installed Sidegrid first: the app is single-instance, so a
 running one takes the launch.
 
 The debugging port opens only when WebView2 starts a browser process of its own: not while another app's process
-holds the same profile (the reason for the profile under `INFOPANEL_STUDIO_CONFIG_DIR`), and not with `USERPROFILE`
+holds the same profile (the reason for the profile under `SIDEGRID_CONFIG_DIR`), and not with `USERPROFILE`
 pointed at another folder. To try the agent toggle with a temp `USERPROFILE` (the app then writes the hooks
-there), leave `INFOPANEL_STUDIO_CDP_PORT` out.
+there), leave `SIDEGRID_CDP_PORT` out.
 
 The `desktop` Playwright project (`tests/desktop/`, Windows only) does all of this: build with
 `npm run desktop:web && npm run desktop:prepare && npx tauri build --debug --no-bundle`, then

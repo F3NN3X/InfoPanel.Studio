@@ -129,8 +129,8 @@ describe("the Installed section", () => {
     expect(await screen.findAllByRole("button", { name: "Check in Widget QA" })).toHaveLength(2);
     expect((await row("Old")).queryByRole("button", { name: "Check in Widget QA" })).toBeNull();
     fireEvent.click((await row("Night")).getByRole("button", { name: "Check in Widget QA" }));
-    expect(open).toHaveBeenCalledWith(`${window.location.origin}/?qa&look=theme.alice.night`, "infopanel-qa");
+    expect(open).toHaveBeenCalledWith(`${window.location.origin}/?qa&look=theme.alice.night`, "sidegrid-qa");
     fireEvent.click((await row("Test")).getByRole("button", { name: "Check in Widget QA" }));
-    expect(open).toHaveBeenLastCalledWith(`${window.location.origin}/?qa&w=plugin.me.test`, "infopanel-qa");
+    expect(open).toHaveBeenLastCalledWith(`${window.location.origin}/?qa&w=plugin.me.test`, "sidegrid-qa");
   });
 });

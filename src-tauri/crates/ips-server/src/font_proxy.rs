@@ -111,7 +111,7 @@ fn default_fetch() -> Result<Fetch, String> {
         .get_or_init(|| {
             let client = client_builder().build().map_err(describe)?;
             Ok(Arc::new(move |url: Url| -> Fetching {
-                let request = client.get(url).header("User-Agent", "infopanel-studio");
+                let request = client.get(url).header("User-Agent", "sidegrid");
                 Box::pin(async move {
                     let upstream = Upstream::of(request.send().await.map_err(|_| "fetch failed".to_string())?);
                     let body = upstream.body.map(|chunk| chunk.map_err(|_| "terminated".to_string()));

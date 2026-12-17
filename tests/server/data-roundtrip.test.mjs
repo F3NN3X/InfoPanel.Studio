@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { startServer } from "./harness.mjs";
 
 // The data folder across restarts of ips-server: what one run writes the next reads, and what it writes back is the
-// same bytes (the files keep the formats of the Node server it replaced, which InfoPanel Studio's older installs read).
+// same bytes (the files keep the formats of the Node server it replaced, which Sidegrid's older installs read).
 
 const start = (dataDir) => startServer({ DASHBOARD_DATA_DIR: dataDir, DASHBOARD_DIST: path.join(dataDir, "no-dist") });
 

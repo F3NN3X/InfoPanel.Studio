@@ -20,7 +20,7 @@ Thumbs.db
 # Widget QA screenshots, and its images under npm run dev (src/qa/capture/images-dev.ts): the notes stay in the repo, their images don't
 src/qa/data/images/
 
-# Desktop app (InfoPanel Studio) build outputs and the cached Node download
+# Desktop app (Sidegrid) build outputs and the cached Node download
 src-tauri/target/
 src-tauri/gen/
 src-tauri/resources/

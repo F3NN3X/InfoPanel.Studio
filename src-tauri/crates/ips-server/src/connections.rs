@@ -480,7 +480,7 @@ impl Connections {
             .unwrap_or_default();
         let mut headers = vec![
             ("Accept".to_string(), "application/json".to_string()),
-            ("User-Agent".to_string(), format!("InfoPanel-Studio/{}", crate::env::version())),
+            ("User-Agent".to_string(), format!("Sidegrid/{}", crate::env::version())),
         ];
         let json_body = login.get("body").and_then(Value::as_str) == Some("json");
         let got = if json_body {
@@ -553,7 +553,7 @@ impl Connections {
         let mut url = Self::url(c, sources, path).map_err(|e| (None, e))?;
         let mut headers: Vec<(String, String)> = vec![
             ("Accept".into(), "application/json, image/*".into()),
-            ("User-Agent".into(), format!("InfoPanel-Studio/{}", crate::env::version())),
+            ("User-Agent".into(), format!("Sidegrid/{}", crate::env::version())),
         ];
         headers.extend(extra.iter().cloned());
         let need = |key: &Option<String>| key.clone().ok_or_else(|| (None, "this connection has no API key saved".to_string()));
@@ -655,7 +655,7 @@ impl Connections {
         let auth = auth_of(kind.and_then(|t| t.get("auth")).or_else(|| sources.get("auth")));
         let key = self.secret(&c.id);
         let need = || key.clone().ok_or_else(|| "this connection has no API key saved".to_string());
-        let mut headers = vec![("User-Agent".to_string(), format!("InfoPanel-Studio/{}", crate::env::version()))];
+        let mut headers = vec![("User-Agent".to_string(), format!("Sidegrid/{}", crate::env::version()))];
         match &auth {
             Auth::None => {}
             Auth::Bearer => headers.push(("Authorization".into(), format!("Bearer {}", need()?))),
@@ -780,7 +780,7 @@ impl Connections {
     ) -> Result<Value, String> {
         let mut all = vec![
             ("Accept".to_string(), "application/json".to_string()),
-            ("User-Agent".to_string(), format!("InfoPanel-Studio/{}", crate::env::version())),
+            ("User-Agent".to_string(), format!("Sidegrid/{}", crate::env::version())),
         ];
         all.extend(script_headers(headers));
         let refs: Vec<(&str, &str)> = all.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
@@ -1428,7 +1428,7 @@ async fn handle_relay(app: &App, package: &str, what: &str, req: RelayAsk) -> Re
         let Ok(permit) = RELAYS.try_acquire() else {
             return error(503, format!("{RELAYS_MAX} streams are playing; stop one first"));
         };
-        let mut headers: Vec<(&str, &str)> = vec![("User-Agent", "InfoPanel-Studio")];
+        let mut headers: Vec<(&str, &str)> = vec![("User-Agent", "Sidegrid")];
         let range = req.range.clone().filter(|r| r.len() <= 100 && r.starts_with("bytes="));
         if let Some(r) = range.as_deref() {
             headers.push(("Range", r));

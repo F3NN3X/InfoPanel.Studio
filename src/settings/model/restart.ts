@@ -27,7 +27,7 @@ type Saved = Pick<Settings, "port" | "listen" | "debug" | "allowedHosts" | "allo
 
 /**
  * The saved settings the running server hasn't picked up. Nothing is pending while no server runs
- * (the next start uses the saved settings). `debugForced` is `--debug` / INFOPANEL_STUDIO_DEBUG for
+ * (the next start uses the saved settings). `debugForced` is `--debug` / SIDEGRID_DEBUG for
  * this run, which keeps debug mode on whatever the setting says.
  */
 export function restartItems(saved: Saved, running: RunningConfig | null, debugForced = false): RestartItem[] {

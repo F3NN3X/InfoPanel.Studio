@@ -1,5 +1,5 @@
 Cyberspec (https://github.com/agnelnieves/cyberspec), at commit 156377ab3b5fd63e8269fdc5b7883b5ad48b60c4.
-InfoPanel Studio's Cyberspec theme pack (src/looks/packs/cyberspec) takes its colours, cut-corner frame, type, micro-print and CRT
+Sidegrid's Cyberspec theme pack (src/looks/packs/cyberspec) takes its colours, cut-corner frame, type, micro-print and CRT
 treatment from the kit's design contract and tokens (registry/cyber/ui/cyber/tokens.css and the stylesheets beside it), under the
 licence that follows. No component or stylesheet is copied: the widgets draw themselves. The kit's recorded sounds, which its
 THIRD_PARTY_NOTICES.md excludes from this licence, are not used.

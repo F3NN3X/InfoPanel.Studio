@@ -322,8 +322,8 @@ fn ask_open_another(app: &AppHandle) -> bool {
         .blocking_show()
 }
 
-/// The desktop specs' browser, in debug builds only, so a spec never opens the user's own: `INFOPANEL_STUDIO_BROWSER_
-/// PROFILE` gives Edge a scratch profile, and `INFOPANEL_STUDIO_BROWSER_EXE` names a Chromium that stands in for the
+/// The desktop specs' browser, in debug builds only, so a spec never opens the user's own: `SIDEGRID_BROWSER_
+/// PROFILE` gives Edge a scratch profile, and `SIDEGRID_BROWSER_EXE` names a Chromium that stands in for the
 /// default browser (with that profile). A release build reads neither.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct SpecBrowser {
@@ -344,7 +344,7 @@ fn spec_browser_for(debug_build: bool, exe: Option<String>, profile: Option<Stri
 
 fn spec_browser() -> SpecBrowser {
     let var = |name| std::env::var(name).ok();
-    spec_browser_for(cfg!(debug_assertions), var("INFOPANEL_STUDIO_BROWSER_EXE"), var("INFOPANEL_STUDIO_BROWSER_PROFILE"))
+    spec_browser_for(cfg!(debug_assertions), var("SIDEGRID_BROWSER_EXE"), var("SIDEGRID_BROWSER_PROFILE"))
 }
 
 /// Opens `url` in Edge's app mode, or in the default browser when Edge is missing or won't start. Returns the name

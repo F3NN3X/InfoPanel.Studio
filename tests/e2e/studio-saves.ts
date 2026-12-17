@@ -111,7 +111,7 @@ export async function restartServer(scratch: Scratch) {
       HOME: home,
       USERPROFILE: home,
       INFOPANEL_DATA_DIR: path.join(path.dirname(home), "infopanel"),
-      INFOPANEL_STUDIO_CONFIG_DIR: scratch.configDir,
+      SIDEGRID_CONFIG_DIR: scratch.configDir,
       DASHBOARD_DATA_DIR: scratch.dataDir,
       WEATHER_BASE_URL: scratch.dataApi,
       HOST: "127.0.0.1",

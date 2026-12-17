@@ -11,6 +11,8 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 - **InfoPanel Studio is now Sidegrid, by Themely.** The app, the tray, Help and Settings have the new name and icon, and the editor is
   Sidegrid Studio. The installer, the Start menu entry and the folders on your PC keep the earlier name for now. InfoPanel is still the
   separate app your sensors can come from, and you still don't need an account.
+- **The `INFOPANEL_STUDIO_` environment variables start with `SIDEGRID_` now.** For contributors. The old ones are no longer read, so a
+  script that sets `INFOPANEL_STUDIO_CONFIG_DIR` for a test run has to set `SIDEGRID_CONFIG_DIR`, or the run uses your own settings.
 
 ### Fixed
 

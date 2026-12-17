@@ -27,8 +27,8 @@ describe("the harness", () => {
     expect(() => isolatedEnv({ DASHBOARD_DATA_DIR: path.join(local, "InfoPanel", "Dashboard") }, local)).toThrow(/own dashboard data/);
     expect(() => isolatedEnv({ DASHBOARD_DATA_DIR: path.join(local, "InfoPanel", "Dashboard", "sub") }, local)).toThrow(/own dashboard data/);
     const data = path.join(os.tmpdir(), "ipd-x", "data");
-    expect(isolatedEnv({ DASHBOARD_DATA_DIR: data }, local)).toEqual({ DASHBOARD_DATA_DIR: data, INFOPANEL_STUDIO_CONFIG_DIR: path.join(data, "config") });
-    expect(isolatedEnv({ DASHBOARD_DATA_DIR: data, INFOPANEL_STUDIO_CONFIG_DIR: "c" }, local).INFOPANEL_STUDIO_CONFIG_DIR).toBe("c");
+    expect(isolatedEnv({ DASHBOARD_DATA_DIR: data }, local)).toEqual({ DASHBOARD_DATA_DIR: data, SIDEGRID_CONFIG_DIR: path.join(data, "config") });
+    expect(isolatedEnv({ DASHBOARD_DATA_DIR: data, SIDEGRID_CONFIG_DIR: "c" }, local).SIDEGRID_CONFIG_DIR).toBe("c");
   });
 });
 

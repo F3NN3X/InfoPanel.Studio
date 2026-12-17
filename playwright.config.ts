@@ -78,7 +78,7 @@ export default defineConfig({
       use: { browserName: "chromium", headless: process.env.HEADED !== "1", viewport: { width: 1440, height: 860 } },
     },
     {
-      // Attaches to the desktop debug build's WebView2 over CDP (INFOPANEL_STUDIO_CDP_PORT); Windows only.
+      // Attaches to the desktop debug build's WebView2 over CDP (SIDEGRID_CDP_PORT); Windows only.
       name: "desktop",
       testDir: "tests/desktop",
       testMatch: "*.desktop.ts",

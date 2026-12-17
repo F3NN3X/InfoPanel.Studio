@@ -5,10 +5,10 @@ import type { MonitorProfile } from "@/lib/layout";
 
 /*
  * The kiosk's part in agent approvals (pinned layer P8): none in the page. A request is read and answered only in
- * InfoPanel Studio's own prompt window (src/agent-prompt/), never by a page the server serves, where any widget's code runs
+ * Sidegrid's own prompt window (src/agent-prompt/), never by a page the server serves, where any widget's code runs
  * too. In the desktop app's window the kiosk only tells the app its page area without the pinned rails (Q12), so the prompt
  * sits centred on it; a screen that doesn't follow the agents sends nothing. In a browser it does nothing: the prompt still
- * opens on the PC running InfoPanel Studio, else the agent asks in its terminal.
+ * opens on the PC running Sidegrid, else the agent asks in its terminal.
  */
 
 /** Whether a screen follows the coding agents, so the prompt is placed over it. */

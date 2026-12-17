@@ -5,7 +5,7 @@ const now = new Date(2026, 9, 20, 14, 5, 9, 42);
 
 describe("parseLine", () => {
   it("reads an app.log line: its time, level and message", () => {
-    expect(parseLine("[2026-10-20][02:02:05][infopanel_studio_lib::commands][DEBUG] ipc: report_metrics", now)).toEqual({
+    expect(parseLine("[2026-10-20][02:02:05][sidegrid_lib::commands][DEBUG] ipc: report_metrics", now)).toEqual({
       ts: "02:02:05",
       level: "debug",
       msg: "ipc: report_metrics",
@@ -22,10 +22,10 @@ describe("parseLine", () => {
   });
 
   it("counts a line without a level as info, stamped on arrival", () => {
-    expect(parseLine("InfoPanel Studio on http://127.0.0.1:3922", now)).toEqual({
+    expect(parseLine("Sidegrid on http://127.0.0.1:3922", now)).toEqual({
       ts: "14:05:09.042",
       level: "info",
-      msg: "InfoPanel Studio on http://127.0.0.1:3922",
+      msg: "Sidegrid on http://127.0.0.1:3922",
     });
     // A continuation line of a multi-line message.
     expect(parseLine("    at Server.listen (node:net:1)", now).level).toBe("info");

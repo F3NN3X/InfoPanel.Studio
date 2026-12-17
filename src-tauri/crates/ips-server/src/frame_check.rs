@@ -26,7 +26,7 @@ use crate::proxy::{fetch_final, fetch_sending, is_valid_proxy_target, Fetch};
 pub const FRAME_CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 /// What the https fetch sends: a request for a page to show in a frame, since a site may answer by what is asked for.
 const PAGE_HEADERS: [(&str, &str); 3] = [
-    ("user-agent", "Mozilla/5.0 (compatible; InfoPanel-Studio)"),
+    ("user-agent", "Mozilla/5.0 (compatible; Sidegrid)"),
     ("accept", "text/html,application/xhtml+xml,*/*;q=0.8"),
     ("sec-fetch-dest", "iframe"),
 ];

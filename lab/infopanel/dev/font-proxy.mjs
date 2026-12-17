@@ -67,7 +67,7 @@ export async function fetchBytes(url, fetchImpl = fetch, timeoutMs = FETCH_TIMEO
 async function follow(url, fetchImpl, signal, onHeaders) {
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     if (!hopAllowed(url)) throw new Error(`refusing to fetch ${url}`);
-    const r = await fetchImpl(url, { signal, redirect: "manual", headers: { "User-Agent": "infopanel-studio" } });
+    const r = await fetchImpl(url, { signal, redirect: "manual", headers: { "User-Agent": "sidegrid" } });
     const location = r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
     if (location) {
       url = new URL(location, url).href;

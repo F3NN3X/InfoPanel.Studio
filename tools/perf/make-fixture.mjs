@@ -293,7 +293,7 @@ async function startServer(dataDir) {
   let port = null;
   for (let i = 0; i < 200 && !port; i++) {
     await new Promise((r) => setTimeout(r, 50));
-    port = Number(/InfoPanel Studio on http:\/\/[^:]+:(\d+)/.exec(out)?.[1]) || null;
+    port = Number(/Sidegrid on http:\/\/[^:]+:(\d+)/.exec(out)?.[1]) || null;
   }
   if (!port) {
     child.kill();
