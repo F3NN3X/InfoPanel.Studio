@@ -24,6 +24,8 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
   without a word. It now stays, as an unsaved change.
   "Save a copy" did the same.
 - **A theme is checked against every widget on a slow PC too.** The check at import could begin before a widget was drawn, and pass over it.
+- **A theme with a glitch effect is no longer refused by chance.** The check at import could look at a number in the moment the theme
+  glitched it, and call it cut off. It now waits until the effect is over.
 - **Widget QA keeps a new proposal.** For contributors. One that came while an earlier one was being rejected could disappear from the page.
 
 ## [1.4.0-beta.8] - 2026-12-17

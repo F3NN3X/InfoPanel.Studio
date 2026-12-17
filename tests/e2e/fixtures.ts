@@ -4,7 +4,8 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
 import { startScratch, FIXTURE_DIR, type Scratch } from "../../tools/perf/scratch.mjs";
-import type { Measured, Twin } from "../../src/looks/pack-render-measures";
+import { MOTION_RUNNING } from "../../src/looks/motion-running";
+import { type Measured, type MeasureOptions, measurePack, readMaskImages, type Twin } from "../../src/looks/pack-render-measures";
 import { localAssets } from "../visual/look/offline";
 import { expandGroups } from "./qa-list";
 
@@ -205,6 +206,19 @@ export async function eachView<T>(
     for (const on of pages.slice(1)) await on.close();
   }
   return out;
+}
+
+/**
+ * `measurePack` as the studio's render check runs it: after `readMaskImages` decoded the page's url() masks, and in the very task that
+ * finds no pack's motion running (a live number's glitch clips it for a moment: "1:26:37" keeps 63% of its box, CI 50145067564). One
+ * expression, as a wait in one call and a read in the next leave time for the motion to start again.
+ */
+export async function measuredAtRest(page: Page, options: MeasureOptions): Promise<Twin> {
+  const maskImages = await page.evaluate(readMaskImages, { look: options.look });
+  return page.evaluate(`(async () => {
+    for (let polls = 200; polls > 0 && document.querySelector(${JSON.stringify(MOTION_RUNNING)}); polls--) await new Promise((r) => setTimeout(r, 50));
+    return (${measurePack})(${JSON.stringify({ ...options, maskImages })});
+  })()`);
 }
 
 /**
