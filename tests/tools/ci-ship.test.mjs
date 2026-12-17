@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ciState, gateFor, parseArgs, statusDescription, waitForCi } from "../../tools/ship.mjs";
+import { ciState, gateFor, mergeSteps, parseArgs, statusDescription, waitForCi } from "../../tools/ship.mjs";
 
 const current = { head: "abc123", tree: "t1" };
 const record = (over = {}) => ({
@@ -107,5 +107,20 @@ describe("ship status and arguments", () => {
     expect(parseArgs([])).toEqual({ title: null, bodyFile: null, merge: true });
     expect(() => parseArgs(["--title"])).toThrow("incomplete");
     expect(() => parseArgs(["--force"])).toThrow("unknown");
+  });
+});
+
+describe("merging", () => {
+  const pr = { pr: "7", sha: "abc123", repo: "o/r", branch: "fix/a" };
+
+  it("lets gh remove the branch in the main checkout", () => {
+    expect(mergeSteps({ ...pr, worktree: false })).toEqual([["pr", "merge", "7", "--squash", "--match-head-commit", "abc123", "--delete-branch"]]);
+  });
+
+  it("merges first in a worktree, then removes the branch on GitHub without switching to main", () => {
+    expect(mergeSteps({ ...pr, worktree: true })).toEqual([
+      ["pr", "merge", "7", "--squash", "--match-head-commit", "abc123"],
+      ["api", "-X", "DELETE", "repos/o/r/git/refs/heads/fix/a"],
+    ]);
   });
 });

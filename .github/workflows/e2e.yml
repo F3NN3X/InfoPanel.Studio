@@ -1,7 +1,7 @@
 name: E2E
 
 # The browser checks, started by hand only (Actions › E2E › Run workflow, or `gh workflow run e2e.yml --ref <branch>`):
-# regular CI leaves them out, since ship runs them locally before every merge. The release runs them again for a stable
+# regular CI runs them on a pull request whose change can reach them. The release runs them again for a stable
 # tag (release.yml) and the nightly every night. The specs are split three ways (tools/ci/run-commands.mjs, $SHARD);
 # one-editor and the overflow probe go to the lightest part of the weighted split (tools/ci/e2e-shards.mjs). `gate` repeats the specs the branch adds or changes (flake-gate.mjs).
 on:
