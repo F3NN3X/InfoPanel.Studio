@@ -1786,9 +1786,9 @@ Dashboard changes are saved at once and are not part of the undo history.
 The page font (Theme › Fine-tune › Text) and every widget's **Font** option offer the
 same catalog (`src/lib/fonts.ts`): *System* (the browser's default), *Sans*,
 *Rounded*, *Serif* and *Mono* (the original system stacks, whose ids saved
-configs keep) and Google Fonts: Inter, Geist, Roboto, Manrope, Outfit, Space
-Grotesk, IBM Plex Sans, Nunito, Rajdhani, Orbitron, Oswald, JetBrains Mono and
-Fira Code. A Google font is downloaded the first time something uses it and
+configs keep), *Geist* and *Geist Mono*, which come with Studio, and Google Fonts:
+Inter, Roboto, Manrope, Outfit, Space Grotesk, IBM Plex Sans, Nunito, Rajdhani,
+Orbitron, Oswald, JetBrains Mono, Fira Code and more. A Google font is downloaded the first time something uses it and
 always has a system fallback, so a kiosk without internet still renders (in
 the fallback). The studio's own chrome is a separate matter: it uses Geist and
 Geist Mono and does not follow the dashboard font.

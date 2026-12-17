@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./fonts.css";
 /* Settings › App's color tokens (the s-* utilities of src/settings). */
 @import "./components/ui/tokens.css";
 @import "./components/ui/ui-theme.css";

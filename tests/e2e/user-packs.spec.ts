@@ -14,11 +14,6 @@ test("a valid pack is imported, worn and drawn from the route with no request pa
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ips-user-pack-"));
   try {
     const { errors } = watchErrors(page);
-    // the screens' own page font is a system one: the app's default Geist is a Google font, which is not what is checked here
-    const file = path.join(scratch.dataDir, "config.json");
-    const stored = JSON.parse(fs.readFileSync(file, "utf8"));
-    stored.profiles = stored.profiles.map((p: object) => ({ ...p, font: "system" }));
-    fs.writeFileSync(file, JSON.stringify(stored));
     // what the screen asks for in Classic, for the comparison below
     const baseline: string[] = [];
     const classic = await page.context().newPage();

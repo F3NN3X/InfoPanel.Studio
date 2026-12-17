@@ -107,6 +107,26 @@ export function sandboxReady(sandbox: HTMLIFrameElement | undefined): boolean {
   return !page || (page.readyState === "complete" && !!page.body);
 }
 
+/** The app's own faces (src/fonts.css). */
+const OWN_FACES = /^["']?Geist( Mono)?["']?$/;
+
+/**
+ * Leaves the app's own faces out of a copy: a thumbnail draws them in the fallback. The library would find each file through a `<base>`
+ * element, which the page's policy blocks, so it would ask for the wrong address; and eleven font files in every copy help nobody at 320 px.
+ * `fontCssTexts` is what it keeps for a rule it has already read.
+ */
+export function leaveOutOwnFaces(fontCssTexts: Map<string, string>, sheets: Iterable<CSSStyleSheet> = document.styleSheets): void {
+  for (const sheet of sheets) {
+    let rules: Iterable<CSSRule>;
+    try {
+      rules = sheet.cssRules;
+    } catch {
+      continue; // another origin's
+    }
+    for (const rule of rules) if (rule instanceof CSSFontFaceRule && OWN_FACES.test(rule.style.getPropertyValue("font-family"))) fontCssTexts.set(rule.cssText, "/* the app's own */");
+  }
+}
+
 /**
  * A page element as a small WebP data URL. `zoom` is the CSS zoom the element is drawn under (the studio
  * canvas), so the shot is of the page at its design size. Other-origin images go through the image proxy
@@ -134,6 +154,7 @@ export async function captureShot(page: HTMLElement, wanted: () => boolean, zoom
       fetchFn: fetchForShot,
       ...hooks,
     });
+    leaveOutOwnFaces(context.fontCssTexts);
     try {
       const shot = await domToDataUrl(context);
       if (!still()) throw new ShotOver("the page shows something else now");

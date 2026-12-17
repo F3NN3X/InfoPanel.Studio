@@ -744,6 +744,7 @@
         "src/lib/fonts.ts",
         "src/modules/**",
         "src/index.css",
+        "src/fonts.css",
         "src/select.css",
         "src/select-face.ts",
         "src/select-scrollbar.css"
