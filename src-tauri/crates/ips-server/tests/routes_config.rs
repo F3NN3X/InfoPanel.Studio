@@ -312,6 +312,35 @@ async fn a_retry_of_a_committed_save_is_accepted_and_any_other_stale_save_is_not
     s.stop().await;
 }
 
+// The studio sends an unanswered save again by itself. After a Settings patch that writes the very bytes stored, so nothing replaced the
+// copy: the next edit, built on that save, is still only the patch behind.
+#[tokio::test]
+async fn a_retry_that_writes_the_stored_bytes_again_ends_no_lineage() {
+    let s = start().await;
+    assert_eq!(post(s.port, SEED, &[]).await.status, 200);
+    let read = get(s.port, "/api/config").await;
+    let (base, known) = (read.header("x-config-base").unwrap().to_string(), read.rev().unwrap());
+    let first = r#"{"version":11,"general":{"maxFps":60},"profiles":[{"id":"desk","name":"First"}]}"#;
+    let saved = post(s.port, first, &baseline(&base, &known.to_string())).await;
+    assert_eq!(saved.status, 200, "{}", saved.text());
+    let own = saved.header("x-config-base").unwrap().to_string();
+    assert_eq!(patch(s.port, r#"{"general":{"maxFps":15}}"#).await.status, 200);
+    let retry = post(s.port, first, &baseline(&base, &known.to_string())).await;
+    assert_eq!(retry.status, 200, "{}", retry.text());
+    // The studio took the patch too, and names the save it was on.
+    let (held, at) = ((known + 1).to_string(), known.to_string());
+    let on_own = [("X-Config-Base", own.as_str()), ("X-Settings-Rev", held.as_str()), ("X-Config-Base-Rev", at.as_str())];
+    let second = r#"{"version":11,"general":{"maxFps":15},"profiles":[{"id":"desk","name":"Second"}]}"#;
+    let next = post(s.port, second, &on_own).await;
+    assert_eq!(next.status, 200, "{}", next.text());
+    // That one did replace the copy.
+    let third = r#"{"version":11,"general":{"maxFps":15},"profiles":[{"id":"desk","name":"Third"}]}"#;
+    assert_eq!(post(s.port, third, &on_own).await.status, 412);
+    let stored = stored(s.port).await;
+    assert_eq!((stored["general"]["maxFps"].clone(), stored["profiles"][0]["name"].clone()), (json!(15), json!("Second")));
+    s.stop().await;
+}
+
 // R3: a Settings-only lineage is accepted only for the revision span its base can stand for.
 #[tokio::test]
 async fn a_lineage_is_bound_to_the_revisions_its_base_can_stand_for() {
