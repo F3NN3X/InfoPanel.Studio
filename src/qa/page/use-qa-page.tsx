@@ -648,7 +648,7 @@ export function useQaPage() {
     try {
       const settled = await settleProposal(p.id, action);
       if (settled.notes) notesStore.adopt(settled.notes);
-      agent.setProposals(settled.proposals);
+      agent.dropProposal(p.id);
       setNotice(action === "confirm" ? `Marked ${widget} ${span} fixed, as the agent proposed.` : `Kept ${widget} ${span} open.`);
     } catch (e) {
       setNotice(`Not done: ${(e as Error).message}`);

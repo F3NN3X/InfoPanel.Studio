@@ -2,6 +2,11 @@
 // the component loads the first time a zone draws it, or earlier from the shown profile (`preload.ts`).
 import { useEffect, useState, type ComponentType } from "react";
 
+/** The chunks on their way. */
+const loading = new Set<Promise<void>>();
+/** Resolves once no widget's chunk is on its way (a failed one is done too: its zone says so); undefined when none is. */
+export const widgetsLoaded = (): Promise<unknown> | undefined => (loading.size ? Promise.allSettled([...loading]).then(() => widgetsLoaded()) : undefined);
+
 /** The component, standing in for the widget's own until its chunk is in; `preload` fetches the chunk. */
 export type LazyWidget<C> = C & { preload: () => Promise<void> };
 
@@ -9,17 +14,23 @@ export type LazyWidget<C> = C & { preload: () => Promise<void> };
 export function lazyWidget<C extends ComponentType<any>>(load: () => Promise<{ default: C }>): LazyWidget<C> {
   let Loaded: ComponentType<object> | undefined;
   let pending: Promise<void> | undefined;
-  const preload = () =>
-    (pending ??= load().then(
+  const fetchChunk = () => {
+    const chunk = load().then(
       (m) => {
         Loaded = m.default as ComponentType<object>;
+        loading.delete(chunk);
       },
       // A failed fetch (the server restarting mid-load) is tried again by the next zone that draws it.
       (e: unknown) => {
         pending = undefined;
+        loading.delete(chunk);
         throw e;
       }
-    ));
+    );
+    loading.add(chunk);
+    return chunk;
+  };
+  const preload = () => (pending ??= fetchChunk());
   // Not Suspense: React holds a revealed boundary back for up to 300 ms, and the zone would wait that long after its
   // chunk is in. Until then the zone draws nothing, as it does before its first reading.
   // biome-ignore lint/correctness/noComponentHookFactories: runs once per widget kind at module load, never per render; the component is stable and closes over that kind's own chunk state.

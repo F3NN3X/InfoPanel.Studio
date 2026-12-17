@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assetFor, downloadFirst, fetchRetried, sourcesFor } from "../../tools/ci/actionlint.mjs";
+import { assetFor, downloadFirst, fetchRetried, shellcheckFor, sourcesFor } from "../../tools/ci/actionlint.mjs";
 import { planOutputs } from "../../tools/ci/plan-outputs.mjs";
 import { decideRelease, reachableFromMain, retried } from "../../tools/ci/release-gate.mjs";
 import { DEFAULT_COMMANDS, parseCommands, shardCommands } from "../../tools/ci/run-commands.mjs";
@@ -146,9 +146,9 @@ describe("release gate retries", () => {
 
 describe("actionlint pin", () => {
   it("pins linux and windows x64 with an asset id and a SHA-256 each", () => {
-    for (const platform of ["linux", "win32"]) {
-      expect(assetFor(platform, "x64").sha256).toMatch(/^[0-9a-f]{64}$/);
-      expect(assetFor(platform, "x64").id).toBeGreaterThan(0);
+    for (const asset of ["linux", "win32"].flatMap((platform) => [assetFor(platform, "x64"), shellcheckFor(platform, "x64")])) {
+      expect(asset.sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(asset.id).toBeGreaterThan(0);
     }
     expect(assetFor("darwin", "arm64")).toBeNull();
   });

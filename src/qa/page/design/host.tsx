@@ -96,6 +96,8 @@ export function useDesign(start: () => SceneStart): DesignHost {
       if (!box || !num || !card) return;
       picked = num;
       n.setPicked({ el: num, box });
+      // both again from the start: a redraw of the number alone leaves the card's tweak, and the number's would come after it
+      n.tweaks.clear();
       const size = Math.round(parseFloat(getComputedStyle(num).fontSize));
       n.tweaks.apply({ el: num, box }, "font-size", { "font-size": `${size + 4}px` }, `${size + 4} px`);
       n.tweaks.apply({ el: card, box }, "gap", { gap: "2px" }, "2 px");

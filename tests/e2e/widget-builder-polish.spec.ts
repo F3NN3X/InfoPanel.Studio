@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test, watchErrors } from "./fixtures";
-import { openFold, pickRecipeAction } from "./builder-folds";
+import { openFold, pickRecipeAction, saveRecipe } from "./builder-folds";
 
 // Builder audit Phase D: the polish only a browser shows. Hide and lock on the stage, never saved (G25), the Header row (G37), a new
 // Image that asks for its picture first (G32), snippets (G35), the offer to remove what a delete left unused (G34) and B22; and the saved
@@ -32,12 +32,6 @@ const storedText = async (base: string, key: string) => (await fetch(`${base}/ap
  * Saves and waits for the save to be done: the bar's chip says saved only once the server has stored it. A second save's "Saved …"
  * toast is no sign, since the first one's may still be up.
  */
-async function save(page: Page, name: string) {
-  await expect(page.getByText("Recipe · saved", { exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Recipe · saved", { exact: true })).toBeVisible();
-  await expect(page.getByText(`Saved ${name}`).first()).toBeVisible();
-}
 
 test("hide and lock act on the stage only and never reach recipe.json; the Header row opens the card's title, sub-title and icon (G25, G37)", async ({ page, scratch }) => {
   const { errors } = watchErrors(page);
@@ -78,7 +72,7 @@ test("hide and lock act on the stage only and never reach recipe.json; the Heade
   await expect(page.locator("[data-layer-header]")).toHaveAttribute("aria-selected", "true");
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Flags");
 
-  await save(page, "Flag card");
+  await saveRecipe(page, "Flag card");
   const text = await storedText(scratch.base, "recipe.flag-card");
   expect(text).not.toMatch(/hidden|locked|visibility/i);
   const r = JSON.parse(text);
@@ -139,7 +133,7 @@ test("a new Image asks for its picture first, snippets add a Row of blocks, a de
   await expect(offer).toHaveCount(0);
   await tab(page, "Options");
   await expect(page.locator('[data-option="places"]')).toHaveCount(1);
-  await save(page, "Odds");
+  await saveRecipe(page, "Odds");
   let r = JSON.parse(await storedText(scratch.base, "recipe.odds"));
   expect(r.format).toBe(1);
   expect(r.root.children.map((b: { type: string; name?: string }) => b.name ?? b.type)).toEqual(["image", "Ring with a caption", "Label, value and bar"]);
@@ -150,7 +144,7 @@ test("a new Image asks for its picture first, snippets add a Row of blocks, a de
   await layer(page, "0").click();
   await layer(page, "0").press("Delete");
   await expect(layer(page, "0")).toContainText("Ring with a caption");
-  await save(page, "Odds");
+  await saveRecipe(page, "Odds");
   r = JSON.parse(await storedText(scratch.base, "recipe.odds"));
   expect(r.root.children.map((b: { type: string; name?: string }) => b.name ?? b.type)).toEqual(["Ring with a caption", "Label, value and bar"]);
   expect((await fetch(`${scratch.base}/api/widgets/recipe.odds/images/logo.png`)).status).toBe(404);
@@ -208,7 +202,7 @@ test("the saved controls of Phase D round-trip: up to the size, an option's hint
   await type(page, "Alt text", "The chip");
   await expect(onStage(page, "1").locator("img")).toHaveAttribute("alt", "The chip");
 
-  await save(page, "Saved bits");
+  await saveRecipe(page, "Saved bits");
   const text = await storedText(scratch.base, "recipe.saved-bits");
   await test.info().attach("recipe.json", { body: text, contentType: "application/json" });
   const r = JSON.parse(text);

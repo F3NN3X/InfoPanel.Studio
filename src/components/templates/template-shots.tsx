@@ -68,7 +68,7 @@ function ShotJob({ id, spec }: { id: string; spec: ShotSpec }) {
       await document.fonts.ready;
       const page = host.current?.firstElementChild as HTMLElement | null;
       if (cancelled || !page) return;
-      const picture = await captureShot(page);
+      const picture = await captureShot(page, () => !cancelled);
       if (!cancelled) queue.done(id, picture);
     };
     run().catch(() => !cancelled && queue.fail(id));

@@ -47,19 +47,33 @@ interface HoverTimes {
   /** The first card there, by its text, and when. */
   card?: string;
   shown?: number;
+  /** How late the same timer, set at the same moment, came in a thread the page can't hold up: the machine's part. */
+  control?: number;
   /** The page's tasks of 50 ms or more: start and length. */
   long: [number, number][];
 }
 
 /** Times the next tile's card in the page, on one clock: the pointer entering, the rest's timer, the card. */
-const watchHover = (page: Page) =>
-  page.evaluate(() => {
+const watchHover = async (page: Page) => {
+  // a file of the page's own origin: its content policy takes no worker made from text
+  await page.route("**/hover-clock.js", (route) => route.fulfill({ contentType: "text/javascript", body: "onmessage = ({ data: ms }) => { const set = performance.now(); setTimeout(() => postMessage(performance.now() - set - ms), ms); };" }));
+  await page.evaluate(async () => {
     const t: HoverTimes = { long: [] };
+    const clock = new Worker("/hover-clock.js");
+    /** The lateness of a timer of `ms` in that thread. */
+    const control = (ms: number) => new Promise<number>((resolve, reject) => {
+      clock.onmessage = (e) => resolve(e.data);
+      clock.onerror = () => reject(new Error("the control timer did not run"));
+      clock.postMessage(ms);
+    });
+    await control(0); // it has started
+    let controlled: Promise<number> | undefined;
     const setTimer = window.setTimeout;
     window.setTimeout = ((run: (...args: unknown[]) => void, ms = 0, ...args: unknown[]) => {
       // The panel's own: set while the page handles the pointer entering the tile.
       if (window.event?.type !== "mouseover" || t.enter === undefined) return setTimer(run, ms, ...args);
       const set = performance.now();
+      if (ms > 0) controlled = control(ms);
       return setTimer(() => {
         if (t.shown === undefined) t.rest = { ms, set, ran: performance.now() };
         run(...args);
@@ -80,11 +94,13 @@ const watchHover = (page: Page) =>
     const tasks = new PerformanceObserver((list) => note(list.getEntries()));
     const note = (entries: PerformanceEntryList) => t.long.push(...entries.map((e): [number, number] => [e.startTime, e.duration]));
     tasks.observe({ type: "longtask" });
-    (window as unknown as { __hover: () => HoverTimes }).__hover = () => {
+    (window as unknown as { __hover: () => Promise<HoverTimes> }).__hover = async () => {
       note(tasks.takeRecords());
+      t.control = await controlled;
       return t;
     };
   });
+};
 
 /** A Layers row by its name. */
 const layersRow = (page: Page, name: string) => page.getByTestId("layers-row").filter({ hasText: name }).first();
@@ -565,13 +581,19 @@ const BUILT: Partial<Record<FixtureName, Record<string, (page: Page) => Promise<
       await page.mouse.move(t.x + t.width / 2, t.y + t.height / 2);
       await expect(card).toHaveCount(0);
       await expect(card).toContainText("Custom gauge");
-      const times = await page.evaluate(() => (window as unknown as { __hover: () => HoverTimes }).__hover());
+      const times = await page.evaluate(() => (window as unknown as { __hover: () => Promise<HoverTimes> }).__hover());
       expect(times.tile).toBe(await recent.nth(1).getAttribute("id"));
       expect(times.card).toContain("Custom gauge");
+      // 250 ms of rest, and the card within 300 of the pointer entering. A timer can run late on a busy machine (38 ms on a shared runner, the
+      // page idle). Only what the same timer was late by in a thread of its own is taken off, as the page's work can't hold that one up. Where both
+      // were late at once, at most that much of ours goes unseen (2 to 12 ms here). The times go with a failure.
+      const { ms, set, ran } = times.rest!;
+      const machine = Math.max(0, Math.min(ran - set - ms, times.control!));
       const delay = times.shown! - times.enter!;
-      // The times go with a failure, so a miss says whether the timer ran late or the panel's own work was slow. Neither is excused.
-      expect(delay, JSON.stringify(times)).toBeGreaterThanOrEqual(240);
-      expect(delay, JSON.stringify(times)).toBeLessThanOrEqual(300);
+      const told = JSON.stringify({ ...times, machine });
+      expect(ms, told).toBe(250);
+      expect(delay, told).toBeGreaterThanOrEqual(240);
+      expect(delay - machine, told).toBeLessThanOrEqual(300);
       // Where it is placed (its box slides in 4 px as it appears, so its style, not its box).
       const c = await card.evaluate((e) => ({ x: Number.parseFloat(e.style.left), y: Number.parseFloat(e.style.top) }));
       const panel = (await page.locator("[data-add-popover]").boundingBox())!;

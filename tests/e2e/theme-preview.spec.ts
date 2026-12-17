@@ -22,6 +22,7 @@ const storedScreen = async (base: string) => {
 };
 
 test("preview a theme: Cancel leaves the config as it was, Apply writes it in one undo step", async ({ page, scratch }) => {
+  test.setTimeout(60_000); // draws the whole theme gallery twice: 11 to 25 s on CI's runners, which have no graphics card
   const { errors } = watchErrors(page);
   await page.goto(`${scratch.base}/?studio=1&profile=${light}`);
   await page.getByRole("button", { name: "Theme", exact: true }).click();

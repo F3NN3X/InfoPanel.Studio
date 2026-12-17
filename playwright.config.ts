@@ -12,6 +12,9 @@ const quarantineOnly = process.env.QUARANTINE === "only";
 // Each spec has its own scratch server and port, so specs run side by side: 2 workers fit CI's 4 vCPU runner, and a dev
 // machine takes a quarter of its cores (8 on 32 threads). PW_WORKERS overrides both.
 const workers = Number(process.env.PW_WORKERS) || (process.env.CI ? 2 : Math.max(2, Math.floor(os.availableParallelism() / 4)));
+// CI keeps the trace of a test that failed (its requests, clicks and pictures in order): the nightly uploads it, and a failure seen one night in
+// ten cannot be asked for again. Off on a developer's PC, which can.
+const trace = process.env.CI ? "retain-on-failure" : "off";
 export default defineConfig({
   outputDir: ".cache/playwright",
   reporter: [["list"]],
@@ -26,7 +29,7 @@ export default defineConfig({
       testMatch: "*.spec.ts",
       ...playwrightScope(quarantined, "tests/e2e", quarantineOnly),
       timeout: 30_000,
-      use: { browserName: "chromium", headless: true },
+      use: { browserName: "chromium", headless: true, trace },
     },
     {
       // Builds the fixtures build the one-editor specs serve.
@@ -46,7 +49,7 @@ export default defineConfig({
       ...playwrightScope(quarantined, "tests/visual/one-editor", quarantineOnly),
       dependencies: ["one-editor-build"],
       timeout: 30_000,
-      use: { browserName: "chromium", headless: true },
+      use: { browserName: "chromium", headless: true, trace },
     },
     {
       // The Classic look's pixels per widget kind and material (baselines/ beside the spec). Windows only: the images carry

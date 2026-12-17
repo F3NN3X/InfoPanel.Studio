@@ -10,6 +10,8 @@ test("the skip link is the first Tab stop and lands past the sidebar and top bar
   await page.addInitScript((value) => localStorage.setItem("infopanel-dashboard:config:v1", value), local);
   await page.goto(`${scratch.base}/?studio=1`);
   await expect(page.getByRole("navigation", { name: "Studio views" })).toBeVisible();
+  // The view is a chunk of its own: until it is there, nothing follows the target to tab to.
+  await expect(page.getByRole("searchbox", { name: "Search screens" })).toBeVisible();
 
   const skip = page.getByRole("button", { name: "Skip to content" });
   await expect(skip).not.toBeInViewport();

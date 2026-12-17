@@ -5,6 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
 import { startScratch, FIXTURE_DIR, type Scratch } from "../../tools/perf/scratch.mjs";
 import type { Measured, Twin } from "../../src/looks/pack-render-measures";
+import { localAssets } from "../visual/look/offline";
 import { expandGroups } from "./qa-list";
 
 /** tests/fixtures/perf/fixture.json: the fixture's profile and zone ids (tools/perf/make-fixture.mjs). */
@@ -27,8 +28,9 @@ export const DEFAULT_DATA_API = "http://127.0.0.1:3921/**";
 
 /** Each test gets its own scratch server, so a spec that saves the config can't leak into another. */
 export const test = base.extend<{ scratch: Scratch; makeAxeBuilder: () => AxeBuilder }>({
-  // Refused like on a machine without InfoPanel, so a page that reaches for it fails here as in CI.
+  // Refused like on a machine without InfoPanel, so a page that reaches for it fails here as in CI. Fonts and pictures come from local files.
   context: async ({ context }, use) => {
+    await localAssets(context);
     await context.route(DEFAULT_DATA_API, (route) => route.abort("connectionrefused"));
     await use(context);
   },
@@ -248,7 +250,7 @@ export async function settled(page: Page, selector: string): Promise<void> {
       // a lazy widget that swaps its skeleton for its rings, numbers and bars without moving its card changes these counts (L87)
       const marks = document.querySelectorAll('[data-part="ring"], [data-part="num"], [data-part="bar"], [data-part="meter"]').length;
       const snap = `${rects.join("|")}#${document.fonts.size}#${marks}`;
-      w.__still = [...document.fonts].every((f) => f.status !== "loading") && !document.querySelector("[data-mo-on]") && snap === w.__snap ? (w.__still ?? 0) + 1 : 0;
+      w.__still = [...document.fonts].every((f) => f.status !== "loading") && !document.querySelector("[data-mo-on], [data-mo-boot], [data-mo-boot-line]") && snap === w.__snap ? (w.__still ?? 0) + 1 : 0;
       w.__snap = snap;
       return w.__still >= 8;
     },

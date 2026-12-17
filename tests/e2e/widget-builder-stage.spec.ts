@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test, watchErrors } from "./fixtures";
+import { saveRecipe } from "./builder-folds";
 
 // Builder plan Phase 1, direct edits on the stage in the flow model: a block dragged to another container (one undo step, Esc
 // cancels, a refusal names its reason), a share handle dragged to 2:1 and moved by its arrows, Ctrl and Shift click, and the arrows on
@@ -31,10 +32,6 @@ async function blocks(page: Page, into: string, types: string[]) {
 async function rename(page: Page, name: string) {
   await page.getByLabel("Widget name").fill(name);
   await page.getByLabel("Widget name").press("Enter");
-}
-async function save(page: Page, name: string) {
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText(`Saved ${name}`).first()).toBeVisible();
 }
 const centre = async (l: Locator) => {
   const b = (await l.boundingBox())!;
@@ -80,7 +77,7 @@ test("a block dragged on the stage moves into a Card in one undo step; Esc cance
   await page.getByRole("button", { name: "Redo (Ctrl+Shift+Z)" }).click();
   expect(await layers(page)).toEqual(after);
   await rename(page, "Stage move");
-  await save(page, "Stage move");
+  await saveRecipe(page, "Stage move");
   const r = await stored(scratch.base, "recipe.stage-move");
   expect(r.root.children.map((b: { type: string }) => b.type)).toEqual(["row", "card"]);
   expect(r.root.children[1].children[0].type).toBe("value");
@@ -118,7 +115,7 @@ test("a share handle dragged to 2:1 sets the two shares in one undo step; its ar
   await page.mouse.up();
   await expect(handle).toHaveAttribute("aria-valuenow", "67");
   await expect(said(page)).toHaveText("Shares 67 % | 33 %");
-  await save(page, "Shares");
+  await saveRecipe(page, "Shares");
   let r = await stored(scratch.base, "recipe.shares");
   expect(r.root.children[0].children.map((c: { grow?: number }) => c.grow)).toEqual([1.33, 0.67]);
   // one step back
@@ -217,7 +214,7 @@ test("the stage's right-click menu duplicates, moves, wraps in a card or a grid,
   await expect(stageMenu(page)).toBeVisible();
   await stageMenu(page).getByRole("menuitem", { name: "Delete" }).click();
   expect(await layers(page)).toEqual([" Stage menu", "0 Grid", "0.0 Value", "0.1 Ring"]);
-  await save(page, "Stage menu");
+  await saveRecipe(page, "Stage menu");
   const r = await stored(scratch.base, "recipe.stage-menu");
   expect(r.format).toBe(2);
   expect(r.root.children[0]).toMatchObject({ type: "grid", children: [{ type: "value" }, { type: "ring" }] });
@@ -234,10 +231,71 @@ test("Copy style and Paste style carry a block's look onto another type, in one 
   await expect(said(page)).toHaveText("Copied the style of Ring");
   await styleOnStage(page, "1", "Paste style");
   await expect(said(page)).toHaveText(/^Pasted the style of Ring onto Bar/);
-  await save(page, "Style paste");
+  await saveRecipe(page, "Style paste");
   const r = await stored(scratch.base, "recipe.style-paste");
   expect(r.root.children[1]).toMatchObject({ type: "bar", color: "thresholds" });
   await undo(page);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(async () => (await stored(scratch.base, "recipe.style-paste")).root.children[1].color).toBe("accent");
+});
+
+test("an edit made while a save is on its way stays, unsaved, and the next save stores it", async ({ page, scratch }) => {
+  const { errors } = watchErrors(page);
+  await newWidget(page, scratch.base);
+  await rename(page, "Held");
+  await blocks(page, "", ["value", "ring"]);
+  // the save waits on its way to the server until the edit is made
+  let release = () => {};
+  const held = new Promise<void>((go) => (release = go));
+  let saves = 0;
+  await page.route("**/api/widgets", async (route) => {
+    if (route.request().method() === "POST" && ++saves === 1) await held;
+    return route.continue();
+  });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(() => saves).toBe(1);
+  await layer(page, "1").click();
+  await layer(page, "1").press("Delete");
+  const after = [" Held", "0 Value"];
+  expect(await layers(page)).toEqual(after);
+  release();
+  await expect(page.getByText("Saved Held").first()).toBeVisible();
+  // the answer is in: what the server has is the recipe the save began with, and the page still has the edit
+  await expect(page.getByText("Unsaved changes", { exact: true })).toBeVisible();
+  expect(await layers(page)).toEqual(after);
+  expect((await stored(scratch.base, "recipe.held")).root.children).toHaveLength(2);
+  await saveRecipe(page, "Held");
+  const r = await stored(scratch.base, "recipe.held");
+  expect([r.version, r.root.children.length]).toEqual(["1.0.1", 1]);
+  // one step back is the ring again
+  await undo(page);
+  expect(await layers(page)).toEqual([" Held", "0 Value", "1 Ring"]);
+  expect(errors).toEqual([]);
+});
+
+test("a widget closed while it saves leaves a new one opened meanwhile alone, and the next save doesn't replace the first", async ({ page, scratch }) => {
+  await newWidget(page, scratch.base);
+  await rename(page, "First");
+  await blocks(page, "", ["value", "ring"]);
+  let release = () => {};
+  const held = new Promise<void>((go) => (release = go));
+  let saves = 0;
+  await page.route("**/api/widgets", async (route) => {
+    if (route.request().method() === "POST" && ++saves === 1) await held;
+    return route.continue();
+  });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(() => saves).toBe(1);
+  await page.getByRole("button", { name: "Close First" }).click();
+  await page.getByRole("button", { name: "Close without saving" }).click();
+  // a new one takes the id the first began with
+  await page.getByRole("button", { name: "New widget" }).click();
+  await rename(page, "Second");
+  release();
+  await expect(page.getByText("Saved First").first()).toBeVisible();
+  await expect(page.getByText("Not saved yet", { exact: true })).toBeVisible();
+  expect(await layers(page)).toEqual([" Second"]);
+  await saveRecipe(page, "Second");
+  expect((await stored(scratch.base, "recipe.first")).root.children).toHaveLength(2);
+  expect(await stored(scratch.base, "recipe.second")).toMatchObject({ name: "Second", version: "1.0.0" });
 });

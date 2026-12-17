@@ -199,16 +199,23 @@ test("the status bar is gone on a desktop and stays on a phone, with the save st
   await expect(page.locator("footer").getByRole("status")).toHaveText(/changes saved|Unsaved changes|Offline/);
 });
 
-test("each palette entry for the canvas controls runs", async ({ page, scratch }) => {
-  const { errors } = watchErrors(page);
-  await openEdit(page, scratch.base, scratch.dataApi);
-  const run = async (label: string, option = new RegExp(`^${label}`)) => {
+/** Opens Edit, and gives what runs a command from the palette. */
+async function openPalette(page: Page, base: string, dataApi: string) {
+  await openEdit(page, base, dataApi);
+  return async (label: string, option = new RegExp(`^${label}`)) => {
     await page.keyboard.press("Control+k");
     const field = page.getByRole("combobox", { name: "Command" });
     await field.fill(label);
     await page.getByRole("option", { name: option }).first().click();
     await expect(field).toHaveCount(0);
   };
+}
+
+// Each palette entry for the canvas controls runs: a test for the pages, one for the canvas and one for the pinned layer (together
+// they are seventeen commands, 29 s of the 30 on a slow runner).
+test("each palette entry for a page runs", async ({ page, scratch }) => {
+  const { errors } = watchErrors(page);
+  const run = await openPalette(page, scratch.base, scratch.dataApi);
 
   await run("Rename screen");
   await expect(page.getByRole("textbox", { name: "Screen name" })).toBeVisible();
@@ -233,6 +240,12 @@ test("each palette entry for the canvas controls runs", async ({ page, scratch }
   await run("Pause rotation");
   await run("Resume rotation");
   await run("Show on kiosks now");
+  expect(errors).toEqual([]);
+});
+
+test("each palette entry for the canvas runs", async ({ page, scratch }) => {
+  const { errors } = watchErrors(page);
+  const run = await openPalette(page, scratch.base, scratch.dataApi);
 
   await run("Show at 100%");
   await expect(page.getByRole("button", { name: /^Fit to the canvas, zoom 100%/ })).toHaveAttribute("aria-pressed", "false");
@@ -242,6 +255,13 @@ test("each palette entry for the canvas controls runs", async ({ page, scratch }
   await expect(page.getByRole("button", { name: "Snap to grid" })).toHaveAttribute("aria-pressed", "false");
   await run("Snap to grid on");
   await expect(page.getByRole("button", { name: "Snap to grid" })).toHaveAttribute("aria-pressed", "true");
+
+  expect(errors).toEqual([]);
+});
+
+test("each palette entry for the pinned layer runs, and Preview opens the kiosk", async ({ page, scratch }) => {
+  const { errors } = watchErrors(page);
+  const run = await openPalette(page, scratch.base, scratch.dataApi);
 
   await run("Edit the pinned layer");
   await expect(page.getByRole("radio", { name: "Pinned" })).toBeChecked();

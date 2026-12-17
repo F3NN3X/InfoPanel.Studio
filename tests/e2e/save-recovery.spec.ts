@@ -18,18 +18,25 @@ async function kept(page: Page, scratch: Scratch, label: string) {
   return inDraft || (await savedText(scratch)).includes(label);
 }
 
-/** The server stores each save that holds `label`, but that answer never reaches the page (a refusal does). `landed`: one is stored. */
+/**
+ * The server stores each save that holds `label`, but that answer never reaches the page (a refusal does). `landed`: one is stored;
+ * `stored()`: how many are, as the page sends an unanswered save again by itself. One sent while the server is away is lost like any other.
+ */
 async function loseAnswers(page: Page, label: string) {
-  let stored!: () => void;
-  const landed = new Promise<void>((resolve) => (stored = resolve));
+  let first!: () => void;
+  let count = 0;
+  const landed = new Promise<void>((resolve) => (first = resolve));
   await page.route("**/api/config", async (route) => {
     if (route.request().method() !== "POST" || !route.request().postData()?.includes(label)) return route.fallback();
-    const response = await route.fetch();
-    if (!response.ok()) return route.fulfill({ response });
-    stored();
+    const response = await route.fetch().catch(() => null);
+    if (response && !response.ok()) return route.fulfill({ response });
+    if (response) {
+      count++;
+      first();
+    }
     return route.abort();
   });
-  return { landed };
+  return { landed, stored: () => count };
 }
 
 /** Fails every save that holds `label` before it reaches the server, until `online` is called. */
@@ -48,11 +55,12 @@ const blamed = (page: Page) => page.getByText(/another editor saved|saved config
 async function saveUnanswered(page: Page, scratch: Scratch) {
   await openStudio(page, scratch);
   await waitForServerCopy(page);
-  const { landed } = await loseAnswers(page, "First edit");
+  const { landed, stored } = await loseAnswers(page, "First edit");
   await renameWidget(page, "First edit");
   await landed;
   expect(await savedText(scratch)).toContain("First edit");
   expect(await kept(page, scratch, "First edit")).toBe(true);
+  return stored;
 }
 
 test("an edit after a save whose answer was lost is saved, not refused as another editor's", async ({ page, scratch }) => {
@@ -71,6 +79,30 @@ test("an edit after a save whose answer was lost is saved, not refused as anothe
 test("a Settings change made on top of such a save is kept by the next edit", async ({ page, scratch }) => {
   await saveUnanswered(page, scratch);
   await patchElsewhere(scratch, { general: { clock: "12" } });
+  await renameWidget(page, "Second edit");
+  await expect.poll(() => savedText(scratch), { timeout: 8000 }).toContain("Second edit");
+  expect((await savedGeneral(scratch))?.clock).toBe("12");
+  await expect(blamed(page)).toHaveCount(0);
+});
+
+test("a Settings change made on top of such a save is kept by the next edit, also once the page has sent that save again", async ({ page, scratch }) => {
+  // Its own retry, sent before it hears of the change and there after it.
+  let sent = false;
+  let release!: () => void;
+  const changed = new Promise<void>((resolve) => (release = resolve));
+  const stored = await saveUnanswered(page, scratch);
+  await page.route("**/api/config", async (route) => {
+    if (route.request().method() === "POST") {
+      sent = true;
+      await changed;
+    }
+    return route.fallback();
+  });
+  await expect.poll(() => sent, { timeout: 15_000 }).toBe(true);
+  await patchElsewhere(scratch, { general: { clock: "12" } });
+  const before = stored();
+  release();
+  await expect.poll(stored).toBeGreaterThan(before);
   await renameWidget(page, "Second edit");
   await expect.poll(() => savedText(scratch), { timeout: 8000 }).toContain("Second edit");
   expect((await savedGeneral(scratch))?.clock).toBe("12");

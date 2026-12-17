@@ -208,6 +208,8 @@ pub async fn handle_config(app: &App, mut req: Req) -> std::io::Result<Response<
     if !replayed.is_empty() {
         body = json::stringify(&reapply_settings(parsed, &replayed, known_rev));
     }
+    // The retry of a save already written (its answer was lost) writes the same bytes again.
+    let same = stored_base.as_deref() == Some(config_base(body.as_bytes()).as_str());
     // Compare and replace under the same lock. Legacy clients and explicit
     // Reset everything still write without a precondition.
     if let Some(base) = req.header("x-config-base") {
@@ -219,8 +221,6 @@ pub async fn handle_config(app: &App, mut req: Req) -> std::io::Result<Response<
         let level = known_rev.is_nan() || base_rev == known_rev;
         let kept = known_rev <= state.settings_rev as f64 && known_rev >= state.settings_rev as f64 - state.settings_log.len() as f64;
         let current = base == stored_base.as_deref().unwrap_or("empty") && (level || kept);
-        // The retry of a save already written (its answer was lost) writes the same bytes again.
-        let same = stored_base.as_deref() == Some(config_base(body.as_bytes()).as_str());
         // Only Settings patches behind: the base is one a logged patch was applied to, and the revision the push holds
         // is at least the one that base was read at and no newer than the server's.
         let lineage = known_rev.is_finite()
@@ -258,8 +258,13 @@ pub async fn handle_config(app: &App, mut req: Req) -> std::io::Result<Response<
             crate::fs_retry::rename(&partial, path)?;
         }
     }
-    // A whole-config save: no older copy is only Settings patches behind any more.
-    config.save(&mut state, &body, |state| state.settings_log.iter_mut().for_each(|logged| logged.replaced = true))?;
+    // A whole-config save: no older copy is only Settings patches behind any more. One that writes the stored bytes again
+    // replaces nothing, or the studio's next edit would be refused over its own retry.
+    config.save(&mut state, &body, |state| {
+        if !same {
+            state.settings_log.iter_mut().for_each(|logged| logged.replaced = true);
+        }
+    })?;
     // The studio's update message says where the backup is.
     let mut answer = serde_json::json!({ "ok": true, "version": state.version });
     if let Some(path) = backup {

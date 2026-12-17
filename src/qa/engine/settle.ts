@@ -1,3 +1,5 @@
+import { widgetsLoaded } from "@/widgets/lazy-widget";
+
 /** How long a frame's widget gets to measure and lay itself out before its checks read it. */
 export const SETTLE_MS = 1500;
 
@@ -51,6 +53,21 @@ export function createBatcher(prepare: () => Prepare | undefined = () => undefin
       };
     },
   };
+}
+
+/** How long a frame waits for its widget's code before it is read anyway (and told: `unsettledFindings`). */
+export const CODE_MS = 10_000;
+
+/** Resolves true once `loading` is done, false when `ms` passed first. */
+export function within(loading: Promise<unknown>, ms: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const cap = setTimeout(() => resolve(false), ms);
+    const done = () => {
+      clearTimeout(cap);
+      resolve(true);
+    };
+    loading.then(done, done);
+  });
 }
 
 /** How long a settled frame waits for the faces still loading before it is read anyway (and told: `unsettledFindings`). */
@@ -112,7 +129,7 @@ const PAGE_SAMPLES = 120;
 
 /**
  * Waits for the page to settle: the element count and the number of fetched files (a lazy chunk, a pack's parts) unchanged over 0.75 s
- * of samples. Lazy chunks and ResizeObserver re-renders land at load-dependent times, so a fixed wait let a slow run read a half-built
+ * of samples, and no widget's code on its way (nothing changes while the page waits for a slow file). Lazy chunks and ResizeObserver re-renders land at load-dependent times, so a fixed wait let a slow run read a half-built
  * frame (ledger L50, L60). Text is left out: the demo streams keep changing it and would never settle. Bounded at 30 s; a cap that is
  * reached is logged and returned as false.
  */
@@ -125,7 +142,7 @@ export async function pageSettled(): Promise<boolean> {
   for (let i = 0; i < PAGE_SAMPLES && still < 3; i++) {
     await new Promise((r) => setTimeout(r, 250));
     const now = document.body.getElementsByTagName("*").length + performance.getEntriesByType("resource").length / 1e4;
-    still = now === last ? still + 1 : 0;
+    still = now === last && !widgetsLoaded() ? still + 1 : 0;
     last = now;
   }
   if (still < 3) console.warn(`the page did not settle within ${(PAGE_SAMPLES * 250) / 1000} s`);

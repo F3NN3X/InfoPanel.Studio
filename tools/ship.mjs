@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // Ships the current branch: `verify --base origin/main` here with the browser checks (the whole branch: its features'
 // checks, the smoke e2e specs and the changed ones; every check when the branch touched tooling), then push, open (or
-// reuse) the PR, post the `local-verify` commit status that the main ruleset requires, and squash merge. GitHub's CI still
-// runs on the PR, as an advisory backstop; the nightly runs every check and every spec.
+// reuse) the PR, post the `local-verify` commit status that the main ruleset requires, wait for the PR's own CI, and squash
+// merge once its `ci-ok` is green. It used to merge at once: 45 of 90 PRs merged before their CI had finished, and five of them
+// with a failing one (a time zone only CI has, a check this PC skips), which then failed the nightly for days (#425).
 //   npm run ship [-- --title "<subject>"] [--body-file <path>] [--no-merge]
 // The status attests HEAD, so the tree must be committed and clean: an uncommitted change would merge unverified.
 import { execFileSync, spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { gh } from "./ci/gh.mjs";
 import { head, treeHash } from "./verify/git.mjs";
 import { BRANCH_BASES, freshness, readRecord, validateRecord } from "./verify/record.mjs";
 
@@ -50,6 +52,33 @@ export function parseArgs(argv) {
   return options;
 }
 
+/** What the PR's CI says of a commit: its newest pull-request run. A cancelled one says nothing (a newer run follows it, or someone stopped it), also not that an older run had passed. */
+export function ciState(runs) {
+  const newest = runs.filter((r) => r.event === "pull_request").sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0];
+  if (!newest || newest.conclusion === "cancelled") return { state: "none" };
+  if (newest.status !== "completed") return { state: "running", url: newest.html_url };
+  return { state: newest.conclusion === "success" ? "passed" : "failed", url: newest.html_url };
+}
+
+const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/** Waits until CI has passed for the commit `list()` reads the runs of; throws when it fails, never starts or takes too long. */
+export function waitForCi(list, { sleep = sleepSync, now = Date.now, everyMs = 20_000, startMs = 5 * 60_000, limitMs = 60 * 60_000, log = console.error } = {}) {
+  const from = now();
+  let told = false;
+  for (;;) {
+    const ci = ciState(list());
+    if (ci.state === "passed") return ci;
+    if (ci.state === "failed") throw new Error(`CI failed, so nothing was merged: ${ci.url}`);
+    const waited = now() - from;
+    if (ci.state === "none" && waited >= startMs) throw new Error("no CI run of this commit was started, or it was cancelled, so nothing was merged");
+    if (waited >= limitMs) throw new Error(`CI is still running after ${Math.round(limitMs / 60_000)} minutes, so nothing was merged: ${ci.url}`);
+    if (ci.state === "running" && !told) log(`ship: waiting for CI: ${ci.url}`);
+    told ||= ci.state === "running";
+    sleep(everyMs);
+  }
+}
+
 const run = (cmd, args) => execFileSync(cmd, args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
 
 function ship(options) {
@@ -74,6 +103,7 @@ function ship(options) {
   run("gh", ["api", "-X", "POST", `repos/${repo}/statuses/${record.head}`, "-f", "state=success", "-f", `context=${CONTEXT}`, "-f", `description=${statusDescription(record)}`]);
   console.error(`ship: #${pr} has ${CONTEXT} on ${record.head.slice(0, 8)}`);
   if (options.merge) {
+    waitForCi(() => gh(`repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${record.head}&event=pull_request&per_page=30`).workflow_runs);
     run("gh", ["pr", "merge", pr, "--squash", "--delete-branch", "--match-head-commit", record.head]);
     console.error(`ship: #${pr} merged`);
   }

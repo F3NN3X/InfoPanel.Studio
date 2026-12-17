@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test, watchErrors } from "./fixtures";
-import { openFold } from "./builder-folds";
+import { openFold, saveRecipe } from "./builder-folds";
 
 // Builder plan Phase 5 on the stage (recipe format 2): a grid laid out on tracks, a block dragged a track at a time by its body and
 // sized by its handles to the nearest track line, each one undo step, Alt+arrows a track; a block's part of its column set by its side
@@ -21,10 +21,6 @@ const add = async (page: Page, into: string, type: string) => {
 };
 const stored = async (base: string, key: string) => (await fetch(`${base}/api/widgets/${key}/recipe.json`)).json();
 const said = (page: Page) => page.locator("[data-announce]");
-async function save(page: Page, name: string) {
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText(`Saved ${name}`).first()).toBeVisible();
-}
 const centre = async (l: Locator) => {
   const b = (await l.boundingBox())!;
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
@@ -48,7 +44,7 @@ test("a grid on tracks: a block dragged by its body moves a track at a time and 
   await page.getByRole("switch", { name: "Lay out on tracks" }).click();
   await page.getByLabel("Column tracks").fill("1 1 1");
   await page.getByLabel("Column tracks").press("Enter");
-  await save(page, "Areas");
+  await saveRecipe(page, "Areas");
   let r = await stored(scratch.base, "recipe.areas");
   expect(r.format).toBe(2);
   expect(r.root.children[0].tracks).toEqual({ cols: [1, 1, 1], rows: [1, 1] });
@@ -70,7 +66,7 @@ test("a grid on tracks: a block dragged by its body moves a track at a time and 
   await expect(page.locator("[data-area-text]")).toHaveText("Columns 3 to 3, rows 1 to 2");
   await page.mouse.up();
   await expect(page.getByLabel("Area rows", { exact: true })).toHaveValue("2");
-  await save(page, "Areas");
+  await saveRecipe(page, "Areas");
   r = await stored(scratch.base, "recipe.areas");
   expect(r.root.children[0].children[0].area).toEqual([3, 1, 1, 2]);
 
@@ -108,7 +104,7 @@ test("a side handle sets a block's part of its column, snapped, in one undo step
   await page.mouse.up();
   await expect(said(page)).toHaveText("Value: 50 % of its column's width");
   await expect(page.locator('[data-fill-handle="right"]')).toHaveAttribute("aria-valuenow", "50");
-  await save(page, "Parts");
+  await saveRecipe(page, "Parts");
   const r = await stored(scratch.base, "recipe.parts");
   expect(r.root.children[0].fill).toBe(0.5);
   expect(r.format).toBe(2);
@@ -134,7 +130,7 @@ test("Set as background from the layer menu puts a block under its container's b
   await expect(page.locator('[data-recipe-zone] [data-recipe-layer="background"]')).toHaveCount(1);
   // text over it at full opacity: a warning, not a refusal
   await expect(page.locator("[data-validation]")).toContainText("opacity to 60 % or lower");
-  await save(page, "Layers");
+  await saveRecipe(page, "Layers");
   const r = await stored(scratch.base, "recipe.layers");
   expect(r.root.children[0].background).toEqual({});
   expect(errors).toEqual([]);
