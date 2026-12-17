@@ -154,14 +154,16 @@ const longestGap = (k: Page, from: number, to: number) =>
  * The demo keeps to its budget: it draws about the same each frame, so a demo that costs too much is over in most of them, while a
  * machine that is busy for a moment is late in a few. The watchdog can't tell the two apart (it ends any script after three late
  * frames in ten seconds, as it should), so the test keeps it out of the demo's run and reads the frames itself. Its own tests are
- * the adversarial script's below and gate.test.ts.
+ * the adversarial script's below and gate.test.ts; that no frame of the demo is over a cap, on any machine, is demo.test.ts.
  */
 async function withinBudget(k: Page) {
-  const { drawn, over } = await k.evaluate(() => {
-    const w = window as unknown as Timeline;
-    return { drawn: w.__drawn, over: w.__fx.filter((e) => e.state === "over").length };
-  });
-  expect(drawn).toBeGreaterThan(30);
+  const read = () =>
+    k.evaluate(() => {
+      const w = window as unknown as Timeline;
+      return { drawn: w.__drawn, over: w.__fx.filter((e) => e.state === "over").length };
+    });
+  await expect.poll(async () => (await read()).drawn, { timeout: 10_000 }).toBeGreaterThan(30);
+  const { drawn, over } = await read();
   expect(over / drawn, `${over} of ${drawn} frames over budget`).toBeLessThan(0.25);
 }
 
@@ -219,7 +221,10 @@ test.describe("a pack's effect script", () => {
     });
 
     await wear(scratch.base, scratch.dataDir, "calm");
-    await withDemo(page, scratch.base, "calm", (calm) => expect(canvas(calm)).toBeAttached({ timeout: 10_000 }));
+    await withDemo(page, scratch.base, "calm", async (calm) => {
+      await expect(canvas(calm)).toBeAttached({ timeout: 10_000 });
+      await withinBudget(calm);
+    });
 
     await wear(scratch.base, scratch.dataDir, "off");
     const off = await kiosk(page, scratch.base, script("demo"));
