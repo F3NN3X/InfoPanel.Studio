@@ -3,8 +3,8 @@ import path from "node:path";
 import { startScratch, type Scratch } from "../../tools/perf/scratch.mjs";
 import { PACK_STYLES } from "../fixtures/packs/sample/styles.mjs";
 import { parseCss, writeTokens, type Rule } from "../../src/looks/css-syntax";
-import { type MeasureOptions, measurePack, readMaskImages, renderRefusals, unlit } from "../../src/looks/pack-render-measures";
-import { eachWidget, expect, installSamplePack, mergeTwins, QA_PANEL, qaReady, SAMPLE_PACKS, test } from "./fixtures";
+import { type MeasureOptions, renderRefusals, unlit } from "../../src/looks/pack-render-measures";
+import { eachWidget, expect, installSamplePack, measuredAtRest, mergeTwins, QA_PANEL, qaReady, SAMPLE_PACKS, test } from "./fixtures";
 
 // A pack.css rule that matches nothing paints nothing (the P10 review's M4: the dark header and chip bars were written and never drawn).
 // Every selector of every pack rule must match an element on Widget QA (`?qa`) wearing the pack, so a dead selector fails here. The page
@@ -15,10 +15,8 @@ import { eachWidget, expect, installSamplePack, mergeTwins, QA_PANEL, qaReady, S
 // against its bare twin of the same moment, which a face still loading affects alike.
 
 const measures = (look: string) => ({ look, alphaMax: 0.4, minOpacity: 0.5 });
-/** `measurePack` after `readMaskImages` decoded the page's url() masks, as the studio's render check runs them. */
-const measured = async (page: import("@playwright/test").Page, options: MeasureOptions) => page.evaluate(measurePack, { ...options, maskImages: await page.evaluate(readMaskImages, { look: options.look }) });
 /**
- * `measured` on every widget and the app's surfaces in turn (Widget QA's stage draws one widget's frames at a time), each with its
+ * `measuredAtRest` on every widget and the app's surfaces in turn (Widget QA's stage draws one widget's frames at a time), each with its
  * widget (`mergeTwins` takes them); `css`: a stylesheet of the spec's own over every one.
  */
 const measuredAll = (page: import("@playwright/test").Page, options: MeasureOptions, css = "") =>
@@ -26,7 +24,7 @@ const measuredAll = (page: import("@playwright/test").Page, options: MeasureOpti
     page,
     async (widget, on) => {
       if (css) await sheet(on, css, true);
-      return { widget, twin: await measured(on, options) };
+      return { widget, twin: await measuredAtRest(on, options) };
     },
     { surfaces: true },
   );
@@ -139,9 +137,9 @@ test("the gauge-ink check catches a pack that hides some of its gauges and not a
   // what a bad pack could do: no ink on every other bar, meter and ring
   const bad = '[data-part="bar"]:nth-of-type(odd) *, [data-part="meter"]:nth-of-type(odd) *, [data-part="ring"]:nth-of-type(odd) circle { background: none !important; stroke: none !important; }';
   const reads = await eachWidget(page, async (_widget, on) => {
-    const { worn: ref } = await measured(on, measures("term"));
+    const { worn: ref } = await measuredAtRest(on, measures("term"));
     await sheet(on, bad, true);
-    const { worn: now } = await measured(on, measures("term"));
+    const { worn: now } = await measuredAtRest(on, measures("term"));
     await sheet(on, "", false);
     return { ref, now };
   }, { surfaces: true });
@@ -190,9 +188,9 @@ test("the render measures do not pass a text that sits outside the viewport", as
   await wornPage(page, PACK_STYLES.term, "term");
   const outside = (problems: string[]) => problems.filter((p) => p.includes("could not be checked"));
   const reads = await eachWidget(page, async (_widget, on) => {
-    const { worn: clean } = await measured(on, measures("term"));
+    const { worn: clean } = await measuredAtRest(on, measures("term"));
     await sheet(on, '[data-part="label"] { transform: translateX(-5000px) !important; }', true);
-    const twin = await measured(on, measures("term"));
+    const twin = await measuredAtRest(on, measures("term"));
     await sheet(on, "", false);
     return { clean, twin };
   }, { surfaces: true });
@@ -227,4 +225,25 @@ test("the term pack's box legend sits on the frame line on a zoomed card", async
   expect(report.length).toBeGreaterThan(5);
   expect(report.some((r) => r.zoom !== 1)).toBe(true);
   expect(report.filter((r) => r.off > 1.5)).toEqual([]);
+});
+
+// The stream's timer changes each second and Cyberspec glitches a number that changes: a read in that moment found the timer clipped, with
+// the pack's stylesheet and without it, by a share that differs with the face (CI 50145067564).
+test("the render measures wait out a number's glitch", async ({ page }) => {
+  await page.goto(`${qa.base}/?qa&panel=${QA_PANEL}&spans=2x2,4x4&w=StreamControl&settings=${encodeURIComponent(JSON.stringify(PACK_STYLES.cyberspec))}`);
+  await qaReady(page);
+  // the runtime's own attribute and keyframes, held where they clip; taken off a moment after the measures were asked for
+  const clipped = await page.evaluate(() => {
+    const timers = [...document.querySelectorAll<HTMLElement>('[data-look="cyberspec"] [data-part="num"]')].filter((el) => /\d:\d\d:\d\d/.test(el.textContent ?? ""));
+    for (const el of timers) el.style.setProperty("--mo-glitch-ms", "60000ms");
+    for (const el of timers) el.setAttribute("data-mo-glitch", "");
+    for (const el of timers) for (const run of el.getAnimations()) Object.assign(run, { currentTime: 30_000 });
+    setTimeout(() => timers.forEach((el) => el.removeAttribute("data-mo-glitch")), 400);
+    return timers.map((el) => getComputedStyle(el).clipPath);
+  });
+  expect(clipped.length).toBeGreaterThan(0);
+  for (const clip of clipped) expect(clip).toContain("inset");
+  const twin = await measuredAtRest(page, measures("cyberspec"));
+  expect(twin.worn.texts.some((t) => /\d:\d\d:\d\d/.test(t.text))).toBe(true);
+  expect([twin.worn.clips, twin.bare.clips]).toEqual([[], []]);
 });

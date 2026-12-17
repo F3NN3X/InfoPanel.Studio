@@ -1,3 +1,4 @@
+import { MOTION_RUNNING } from "@/looks/motion-running";
 import { widgetsLoaded } from "@/widgets/lazy-widget";
 
 /** How long a frame's widget gets to measure and lay itself out before its checks read it. */
@@ -89,12 +90,6 @@ export function fontsReady(ms = FONTS_MS): Promise<boolean> {
   });
 }
 
-/**
- * A pack's motion while it runs (motion-runtime.ts, motion-list.ts): its boot staggers the cards in, and a glitch, a scramble, a flicker,
- * a sweep, a tear or a list row's slide runs now and then, each shifting what it draws while it runs (tools/qa/overflow.mjs waits the same).
- */
-export const MOTION_RUNNING = "[data-mo-boot], [data-mo-boot-line], [data-mo-glitch], [data-mo-on], [data-mo-mark], [data-mo-flicker], [data-mo-sweep], [data-mo-torn], [data-mo-row-in], [data-mo-row-move], [data-mo-row-hi]";
-
 /** A card's arrival (index.css `data-mo-arrive`): the attribute stays on the card's body, so whether it runs is read off its animations. */
 const ARRIVALS = new Set(["app-mo-fade", "app-mo-clip", "app-mo-line"]);
 
@@ -122,6 +117,15 @@ export async function motionQuiet(box: () => HTMLElement | null, { ms = MOTION_M
     await new Promise((r) => setTimeout(r, 50));
   }
   return quiet();
+}
+
+/**
+ * `read()` in the very task that finds no pack's motion running on the page: a glitch clips the number it tears for a moment, and a
+ * read in that moment blames the pack's stylesheet for it. A page that never rests within `ms` is read anyway.
+ */
+export async function atRest<T>(read: () => T, ms = MOTION_MS): Promise<T> {
+  await motionQuiet(() => document.body, { ms });
+  return read();
 }
 
 /** How many 250 ms samples `pageSettled` takes at most: 30 s. */

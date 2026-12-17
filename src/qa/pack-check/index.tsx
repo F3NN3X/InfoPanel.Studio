@@ -10,7 +10,7 @@ import { withDemo } from "@/qa/data/demo-settings";
 import { installDemoStreams } from "@/qa/data/demo-streams";
 import { sensorsOf } from "@/qa/data/sensors";
 import { framePlan, spanSize } from "@/qa/engine/frames";
-import { pageSettled } from "@/qa/engine/settle";
+import { atRest, pageSettled } from "@/qa/engine/settle";
 import { MarkEmptyCtx } from "@/widgets/core/primitives";
 import { TEMPLATE_MODULES } from "@/widgets/registry";
 import { viewPlans } from "./views";
@@ -96,7 +96,8 @@ export default function PackCheck() {
         if (!(await pageSettled()) && !(await pageSettled())) return refuse(["the widgets did not settle, so nothing could be measured"]);
         if (!document.querySelector(`style[data-pack="${worn.id}"]`)) return refuse(["the pack's stylesheet was not mounted"]);
         const maskImages = await readMaskImages({ look: worn.id, files: worn.files });
-        refuse(renderRefusals(measurePack({ look: worn.id, ...MEASURE, maskImages })));
+        // the page settles once, but a live number keeps changing, and a pack may glitch it each time
+        refuse(renderRefusals(await atRest(() => measurePack({ look: worn.id, ...MEASURE, maskImages }))));
       } catch (e) {
         refuse([`the render check failed: ${(e as Error).message}`]);
       }
