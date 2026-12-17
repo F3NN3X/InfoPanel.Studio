@@ -696,7 +696,7 @@ function ListingDetail(props: { listing: Listing; appVersion?: string; busy: boo
       )}
       {s === "local" && <p className="text-caption text-ui-3">A local folder with this id is loaded under Developer, and takes this package's place while you test it.</p>}
       {s === "unreadable" && <p className="text-caption text-ui-3">The copy you have can't be read right now. Try again in a moment, or remove it under Installed and install it again.</p>}
-      {s === "too_old" && <p className="text-caption text-ui-3">Every version needs a newer InfoPanel Studio than {props.appVersion ?? "this one"}.</p>}
+      {s === "too_old" && <p className="text-caption text-ui-3">Every version needs a newer Sidegrid than {props.appVersion ?? "this one"}.</p>}
       {l.kind === "theme" && l.installed && <p className="text-caption text-ui-3">Installed themes are on the Theme page, under Yours: apply one there to a screen, a page or a widget.</p>}
 
       <div className="flex flex-wrap gap-2">

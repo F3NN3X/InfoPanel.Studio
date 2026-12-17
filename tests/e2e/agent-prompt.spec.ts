@@ -4,7 +4,7 @@ import { startScratch } from "../../tools/perf/scratch.mjs";
 import { expect, saveConfig, settled, test, watchErrors } from "./fixtures";
 
 // Agent approvals from the panel (pinned layer P8, and the security review): a request is shown and answered only in
-// InfoPanel Studio's own prompt window (app/agent-prompt.html), by IPC.
+// Sidegrid's own prompt window (app/agent-prompt.html), by IPC.
 //
 // - The prompt window, built by `npm run desktop:settings`, served as the app serves it, with the app's IPC stood in for:
 //   everything the tool would get shows exactly, Deny is a tap, Allow a full hold, and each answer names the request that
@@ -125,7 +125,7 @@ test("the kiosk can't read or answer a request: its card says where to answer", 
     const headers = { "Content-Type": "application/json", "X-Agent-Event": "1", "X-Agent-Nonce": "0123456789abcdef0123456789abcdef" };
     const held = fetch(`${scratch.base}/api/agents/permission?agent=claude`, { method: "POST", headers, body: JSON.stringify(body) }).catch(() => null);
     const card = page.locator("[data-agent-card]");
-    await expect(card.getByText("Answer in InfoPanel Studio's prompt on this PC, or in the terminal.")).toBeVisible({ timeout: 10_000 });
+    await expect(card.getByText("Answer in Sidegrid's prompt on this PC, or in the terminal.")).toBeVisible({ timeout: 10_000 });
     await expect(card.getByRole("button")).toHaveCount(0);
     await expect(page.getByText("npm run build")).toHaveCount(0);
     // the page loaded clean; the refusals below are the point
@@ -139,7 +139,7 @@ test("the kiosk can't read or answer a request: its card says where to answer", 
     });
     expect(tried).toEqual([403, 403, 403, false]);
     // the request still waits, and its key was made in the scratch user folder, never the data folder
-    await expect(card.getByText("Answer in InfoPanel Studio's prompt on this PC, or in the terminal.")).toBeVisible();
+    await expect(card.getByText("Answer in Sidegrid's prompt on this PC, or in the terminal.")).toBeVisible();
     expect(fs.existsSync(path.join(scratch.configDir, "agent-hook.key"))).toBe(true);
     expect(fs.existsSync(path.join(scratch.dataDir, "agent-hook.key"))).toBe(false);
     scratch.stop();

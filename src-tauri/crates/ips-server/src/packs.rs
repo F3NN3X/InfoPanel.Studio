@@ -466,7 +466,7 @@ impl Packs {
             .iter()
             .filter_map(|t| {
                 let name = match &t.signer {
-                    Signer::Owner => "InfoPanel Studio".to_string(),
+                    Signer::Owner => "Sidegrid".to_string(),
                     Signer::User(name) => name.clone(),
                     Signer::Themely => return None,
                 };

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "recipe.schema.json",
-  "title": "InfoPanel Studio recipe widget (recipe.json)",
+  "title": "Sidegrid recipe widget (recipe.json)",
   "description": "A widget made of Studio's blocks. Read by src/widgets/recipe/validate.ts, which adds the rules a schema cannot say (binding targets, the text floor, caps). No code and no URLs anywhere.",
   "type": "object",
   "required": ["format", "id", "name", "version", "author", "size", "options", "presets", "root", "sample"],

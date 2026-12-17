@@ -287,7 +287,7 @@ security model, what was fixed, what was decided, and what is deferred.
     `hookSpecificOutput.decision.behavior` shape (deny with a message, never `interrupt`). No answer, a refusal, an error, an
     unsigned or wrongly signed answer, or a server that isn't running prints nothing, and the agent shows its own prompt in
     the terminal: silence never allows and never denies. The agent's own deny and ask rules still apply to an allow;
-  - a request is read and answered only in InfoPanel Studio's own prompt window on this PC, by IPC, never over HTTP:
+  - a request is read and answered only in Sidegrid's own prompt window on this PC, by IPC, never over HTTP:
     `GET /api/agents/requests`, `GET /api/agents/requests/log` and `POST /api/agents/answer` answer 403 to everyone,
     loopback included. The window is one of the app's local pages (`app/agent-prompt.html`), which never navigates to the
     server's pages; `agent_requests` and `agent_answer` are granted to that window alone (`capabilities/agent-prompt.json`)
@@ -318,7 +318,7 @@ security model, what was fixed, what was decided, and what is deferred.
 
 ### Agent approvals: threat model
 
-What answers a request has to be InfoPanel Studio's prompt window, driven by a person at this PC.
+What answers a request has to be Sidegrid's prompt window, driven by a person at this PC.
 
 - **It protects against** the agent asking, or any other program on this PC, approving a request over HTTP (it can reach
   loopback, and could copy any static header); pages and code widgets on the server's origin, which share the studio and

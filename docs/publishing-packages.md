@@ -1,6 +1,6 @@
 # Publishing a package on Themely
 
-For authors: how a widget or theme package goes from a folder on your computer to the Marketplace in every InfoPanel Studio. The
+For authors: how a widget or theme package goes from a folder on your computer to the Marketplace in every Sidegrid. The
 format itself is in [package-format.md](package-format.md), what a widget package can do in
 [plugin-packages.md](plugin-packages.md), and the API between Themely and the app in [themely-contract.md](themely-contract.md).
 
@@ -13,7 +13,7 @@ The steps, in order:
 5. [Ship updates](#6-updates) and know [what can go wrong](#7-when-something-is-refused).
 
 You need a Themely account with author rights, Node.js, and for the checker a Rust toolchain (`cargo`), all from an
-InfoPanel Studio checkout.
+InfoPanel.Studio checkout (Sidegrid's repository).
 
 ## 1. A publisher name and key
 
@@ -47,7 +47,7 @@ themely.dev, open **Author settings › Packages**:
 
 Start from `widgets/example` (a GPU temperatures widget that shows most of the API, with `infopanel.d.ts` and
 `connector.d.ts` for your editor). Copy it and set `widget.json`'s `id` to `plugin.<publisher>.<name>`, its `title`,
-`description`, `version` and `minAppVersion`. Keep `minAppVersion` at or below the app you test with: InfoPanel Studio compares it as semver, so a beta
+`description`, `version` and `minAppVersion`. Keep `minAppVersion` at or below the app you test with: Sidegrid compares it as semver, so a beta
 such as `1.4.0-beta.3` is older than `1.4.0` and won't install a package that needs `1.4.0`.
 
 **A widget without a script** can be a recipe: set `view.recipe` to a `recipe.json` (the Widgets page's builder makes one; **Export**
@@ -134,7 +134,7 @@ lists none): an edit since then answers 409, so read the list again.
 
 ## 3. Sign, check and pack
 
-From the InfoPanel Studio checkout. Build the checker once with `cargo build -p ips-package` in `src-tauri`; it's then at
+From the InfoPanel.Studio checkout. Build the checker once with `cargo build -p ips-package` in `src-tauri`; it's then at
 `src-tauri/target/debug/ips-package`.
 
 ```

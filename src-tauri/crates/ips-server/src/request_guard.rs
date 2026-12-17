@@ -28,8 +28,7 @@ impl Refusal {
 const LOOPBACK_NAMES: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
 const WRITE_METHODS: [&str; 4] = ["POST", "PUT", "PATCH", "DELETE"];
 
-pub const REMOTE_EDIT_MESSAGE: &str =
-    "Editing from other devices is off. Turn it on in Settings > Server on the PC running InfoPanel Studio.";
+pub const REMOTE_EDIT_MESSAGE: &str = "Editing from other devices is off. Turn it on in Settings > Server on the PC running Sidegrid.";
 
 /// The lowercase hostname (IPv6 keeps its brackets) of a Host header or origin host, or `None`.
 pub fn hostname_of(value: Option<&str>) -> Option<String> {

@@ -1,14 +1,13 @@
-/** The Frame mark: a screen inside the editor's selection corners, off-white tile with the dark glyph. */
+/** The Sidegrid mark (public/favicon.svg): three tiles inside the editor's selection corners, off-white tile with the dark glyph in both modes. */
 export function StudioLogo({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 28 28" className={className} aria-hidden>
-      <rect width="28" height="28" rx="7" fill="#ededf0" />
-      <g transform="translate(5.6 5.6) scale(0.7)" fill="none" stroke="#0c0c0e" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M3 8V5.5A2.5 2.5 0 0 1 5.5 3H8" />
-        <path d="M16 3h2.5A2.5 2.5 0 0 1 21 5.5V8" />
-        <path d="M21 16v2.5a2.5 2.5 0 0 1-2.5 2.5H16" />
-        <path d="M8 21H5.5A2.5 2.5 0 0 1 3 18.5V16" />
-        <rect x="8" y="8" width="8" height="8" rx="2" fill="#0c0c0e" stroke="none" />
+    <svg viewBox="0 0 40 40" className={className} aria-hidden>
+      <rect width="40" height="40" rx="10" fill="#ededf0" />
+      <path d="M7 13V9Q7 7 9 7H14M26 7H31Q33 7 33 9V13M33 27V31Q33 33 31 33H26M14 33H9Q7 33 7 31V27" fill="none" stroke="#0c0c0e" strokeWidth="3" strokeLinecap="round" />
+      <g fill="#0c0c0e">
+        <rect x="12" y="13" width="7" height="14" rx="1.6" />
+        <rect x="21" y="13" width="7" height="6" rx="1.6" />
+        <rect x="21" y="21" width="7" height="6" rx="1.6" />
       </g>
     </svg>
   );

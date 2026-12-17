@@ -15,7 +15,7 @@ const GROUPS: NavGroup[] = [
   { label: "App", items: ["general", "server", "connections", "agents", "updates"] },
   { label: "Studio and dashboard", items: ["dashboard", "studio"] },
   { label: "Troubleshoot", items: ["diagnostics", "logs"] },
-  { label: "InfoPanel Studio", items: ["about", "changelog"] },
+  { label: "Sidegrid", items: ["about", "changelog"] },
   { label: "Advanced", items: ["actions", "touch", "publishers"], collapsed: true },
 ];
 const PAGE_IDS = GROUPS.flatMap((g) => g.items);

@@ -89,7 +89,7 @@ To stop it altogether, start the server with the environment variable `WEATHER=o
 
 A code widget shows its trust in the details pane:
 
-- **Signed by InfoPanel Studio · reviewed**: signed by the owner's key, which is built into the app.
+- **Signed by Sidegrid · reviewed**: signed by the owner's key, which is built into the app.
 - **Signed by ‹name› · not reviewed**: signed by a key you trusted yourself. Nobody has reviewed the code, and it can read your sensors, screens and settings and use the network.
 - **Not loaded: the signature does not check out**: refused. It is greyed, is not in Add, and draws "Widget not available" where it is placed.
 

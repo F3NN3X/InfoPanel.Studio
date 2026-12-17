@@ -111,7 +111,7 @@ fn sync(app: &AppHandle) {
         (None, true) => {
             let url = WebviewUrl::App("app/agent-prompt.html".into());
             let built = windows::local_overlay(WebviewWindowBuilder::new(app, LABEL, url))
-                .title("InfoPanel Studio: an agent asks")
+                .title("Sidegrid: an agent asks")
                 .inner_size(WIDTH, HEIGHT)
                 .resizable(false)
                 .decorations(false)
@@ -137,7 +137,7 @@ fn prompt_only(window: &WebviewWindow) -> Result<(), String> {
     if window.label() == LABEL {
         Ok(())
     } else {
-        Err("Agent requests are answered in InfoPanel Studio's own prompt window only.".into())
+        Err("Agent requests are answered in Sidegrid's own prompt window only.".into())
     }
 }
 

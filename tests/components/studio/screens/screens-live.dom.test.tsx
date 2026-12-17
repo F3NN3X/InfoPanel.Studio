@@ -185,7 +185,7 @@ describe("Displays", () => {
     expect(card.textContent).toContain("This PC");
     fireEvent.click(within(card).getByRole("button", { name: "Display actions, This PC" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Set up touch" }));
-    expect(screen.getByText(/Touch panels need the InfoPanel Studio desktop app/)).toBeTruthy();
+    expect(screen.getByText(/Touch panels need the Sidegrid desktop app/)).toBeTruthy();
     expect(desktop.openSettings).not.toHaveBeenCalled();
   });
 

@@ -97,7 +97,7 @@ export default function WebPage(p: WebPageProps) {
           <div className="flex h-full flex-col items-center justify-center gap-1 px-3 text-center text-[color:var(--w-muted)]">
             <Icon name="language" className="text-xl" />
             <span className="text-xs">{hostOf(src)} doesn't allow being shown inside another page.</span>
-            <span className="text-xs">It shows in the InfoPanel Studio desktop app.</span>
+            <span className="text-xs">It shows in the Sidegrid desktop app.</span>
           </div>
         ) : src ? (
           <div className="absolute inset-0">

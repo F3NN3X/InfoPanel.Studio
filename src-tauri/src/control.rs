@@ -283,7 +283,7 @@ pub fn stop(app: &AppHandle) -> Result<Status, String> {
     Ok(app.state::<AppState>().status())
 }
 
-pub const FOREIGN_STOP: &str = "This server was not started by InfoPanel Studio, so the app can't stop it. Close the program that runs it.";
+pub const FOREIGN_STOP: &str = "This server was not started by Sidegrid, so the app can't stop it. Close the program that runs it.";
 
 /// Shows "restarting", stops the server, then starts it with the saved settings. Blocks.
 pub fn restart_blocking(app: &AppHandle) -> Status {
@@ -348,7 +348,7 @@ fn run_start(app: &AppHandle) {
             set_status(app, generation, |status| {
                 status.state = Phase::ForeignDashboard;
                 status.foreign_version = version;
-                status.message = Some(format!("Another InfoPanel Studio server is running on port {}.", s.port));
+                status.message = Some(format!("Another Sidegrid server is running on port {}.", s.port));
             });
         }
         Probe::Other { detail } => {

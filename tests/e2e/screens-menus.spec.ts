@@ -89,7 +89,7 @@ test("a display's ⋯ menu holds its own actions, with cycling first", async ({ 
 
   await menu().click();
   await page.getByRole("menuitem", { name: "Set up touch" }).click();
-  await expect(page.getByText(/Touch panels need/)).toContainText("Touch panels need the InfoPanel Studio desktop app");
+  await expect(page.getByText(/Touch panels need/)).toContainText("Touch panels need the Sidegrid desktop app");
 
   await menu().click();
   const [popup] = await Promise.all([context.waitForEvent("page"), page.getByRole("menuitem", { name: "Open kiosk view" }).click()]);

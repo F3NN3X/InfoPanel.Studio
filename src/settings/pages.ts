@@ -28,7 +28,7 @@ export const PAGES: Record<SectionId, Page> = {
   agents: { subtitle: "Claude Code and Codex on your dashboard.", Section: AgentsSection },
   actions: { subtitle: "Commands and OBS's go live from the panel: off until you turn them on.", Section: ActionsSection },
   touch: { subtitle: "Experimental: touch panels that drive the kiosk, never Windows.", Section: TouchSection },
-  updates: { subtitle: "Get new versions of InfoPanel Studio.", Section: UpdatesSection },
+  updates: { subtitle: "Get new versions of Sidegrid.", Section: UpdatesSection },
   publishers: { subtitle: "The keys a code widget must be signed with before it runs.", Section: PublishersSection },
   diagnostics: { subtitle: "Find errors and memory leaks.", wide: true, Section: DiagnosticsSection },
   logs: { subtitle: "Live output from the server, the app and the studio.", wide: true, Section: LogsSection },

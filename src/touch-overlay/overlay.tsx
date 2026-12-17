@@ -116,7 +116,7 @@ export function Overlay() {
 function Calibrate({ name, progress }: { name: string; progress: Progress }) {
   const next = progress.target ?? 0;
   if (progress.done !== undefined) {
-    return <Heading title={progress.done ? "Calibrated" : "Not saved"} detail={progress.done ? `${name} is calibrated.` : "See InfoPanel Studio's settings."} />;
+    return <Heading title={progress.done ? "Calibrated" : "Not saved"} detail={progress.done ? `${name} is calibrated.` : "See Sidegrid's settings."} />;
   }
   const [fx, fy] = TARGETS[Math.min(next, TARGETS.length - 1)];
   return (

@@ -11,13 +11,13 @@ interface LoadStateProps {
 export function LoadState({ error, onRetry }: LoadStateProps) {
   return (
     <div className="s-scope flex h-screen flex-col overflow-hidden bg-s-win text-s-t1">
-      <TitleBar title="InfoPanel Studio — Settings" />
+      <TitleBar title="Sidegrid — Settings" />
       <div className="grid flex-1 place-items-center px-8">
         {error !== null && (
           <div role="alert" className="flex max-w-105 flex-col items-start gap-3">
             <h1 className="m-0 text-display font-medium">Couldn't load settings</h1>
             <p className="m-0 text-pretty text-body leading-normal text-s-muted">{error}</p>
-            <p className="m-0 text-pretty text-body leading-normal text-s-muted">If Retry keeps failing, restart InfoPanel Studio.</p>
+            <p className="m-0 text-pretty text-body leading-normal text-s-muted">If Retry keeps failing, restart Sidegrid.</p>
             <Button variant="primary" onClick={onRetry}>
               Retry
             </Button>

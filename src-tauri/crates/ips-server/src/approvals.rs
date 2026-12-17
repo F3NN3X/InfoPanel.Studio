@@ -1,5 +1,5 @@
 // Agent approvals from the panel (pinned layer P8, decision 5, owner Q4): a coding agent's permission request, answered in
-// InfoPanel Studio's own prompt window on this PC. Allowing a tool call approves running code, so every layer has to agree:
+// Sidegrid's own prompt window on this PC. Allowing a tool call approves running code, so every layer has to agree:
 //
 // - it is off unless the agent is named in AGENT_APPROVALS (the app's Settings > Coding agents switches set it), read at
 //   start only. While an agent is off its requests are recorded as events and answered `{}` at once;
@@ -46,7 +46,7 @@ const LOG_MAX_BYTES: u64 = 256 * 1024;
 const LOG_READ: usize = 200;
 
 pub const HTTP_REFUSED_MESSAGE: &str =
-    "Agent requests are shown and answered only in InfoPanel Studio's own prompt window on this PC, never over HTTP.";
+    "Agent requests are shown and answered only in Sidegrid's own prompt window on this PC, never over HTTP.";
 
 /// The agents whose requests the panel may answer, from a comma-separated AGENT_APPROVALS value.
 pub fn parse_agents(value: Option<&str>) -> Vec<String> {

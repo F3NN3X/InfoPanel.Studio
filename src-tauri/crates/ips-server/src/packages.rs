@@ -206,7 +206,7 @@ impl Packages {
         for t in keyring.trusted {
             match t.signer {
                 Signer::Themely => ring.themely.push(t.key),
-                Signer::Owner => ring.trusted.push(Trusted { key: t.key, name: "InfoPanel Studio".into(), publishers: t.publishers }),
+                Signer::Owner => ring.trusted.push(Trusted { key: t.key, name: "Sidegrid".into(), publishers: t.publishers }),
                 Signer::User(name) => ring.trusted.push(Trusted { key: t.key, name, publishers: t.publishers }),
             }
         }

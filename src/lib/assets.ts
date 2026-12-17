@@ -227,7 +227,7 @@ export async function uploadBytes(
 /** Why the server found no icon for a program, by its answer. */
 const APP_ICON_MESSAGES: Record<number, string> = {
   400: "Name the program by its file name, such as Chat.exe.",
-  403: "App icons are read on the computer that runs InfoPanel Studio.",
+  403: "App icons are read on the computer that runs Sidegrid.",
   404: "No icon found: start the program once, then try again.",
   501: "App icons are read on Windows only.",
 };

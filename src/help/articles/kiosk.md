@@ -12,7 +12,7 @@ The local server hosts your dashboard. InfoPanel shows it through the kiosk URL.
 
 :::generated defaults.table
 
-Copy it from Settings › Server with **Copy**, or open it with **Open**. In InfoPanel, set it as the URL of a Web Page profile that fills your display. The URL uses the network address of the PC running InfoPanel Studio when you choose Local network.
+Copy it from Settings › Server with **Copy**, or open it with **Open**. In InfoPanel, set it as the URL of a Web Page profile that fills your display. The URL uses the network address of the PC running Sidegrid when you choose Local network.
 
 Every kiosk that opens is a card under **Displays** on **Screens**, where you choose what it shows and set up its touch panel. See [Displays](profiles#displays) and [Touch panels](touch).
 
@@ -26,7 +26,7 @@ Settings › Server shows the state (**Server running**, **Server stopped**, **S
 
 | Option | Address | Use when |
 |---|---|---|
-| Only this PC (localhost) | `127.0.0.1` | InfoPanel runs on the PC running InfoPanel Studio (most setups) |
+| Only this PC (localhost) | `127.0.0.1` | InfoPanel runs on the PC running Sidegrid (most setups) |
 | Local network | `0.0.0.0` | The display is driven by another device on your network |
 
 :::warn

@@ -200,7 +200,7 @@ export function HelpApp({ content = HELP }: HelpAppProps) {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-s-win">
-      {env.desktop && <TitleBar title={"InfoPanel Studio — Help"} />}
+      {env.desktop && <TitleBar title={"Sidegrid — Help"} />}
       {env.desktop && <ZoomKeys zoom={zoom} setZoom={changeZoom} say={say} />}
       <div className="flex min-h-0 flex-1">
         <Sidebar

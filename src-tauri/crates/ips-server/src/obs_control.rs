@@ -335,8 +335,7 @@ pub enum StreamState {
     Toggle,
 }
 
-pub const STREAM_OFF_MESSAGE: &str =
-    "Going live from the panel is off. Turn it on in Settings > Actions on the PC running InfoPanel Studio.";
+pub const STREAM_OFF_MESSAGE: &str = "Going live from the panel is off. Turn it on in Settings > Actions on the PC running Sidegrid.";
 
 /// The action a request body asks for, or why it isn't one.
 pub fn parse_act(body: &str) -> Result<ObsAct, String> {

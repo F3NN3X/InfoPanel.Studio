@@ -37,7 +37,7 @@ A ZIP holds the folder's contents at its root, or inside one top folder. The man
 | `title` | yes | 1–60 characters, no `<`, `>` or control characters |
 | `description` | no | Up to 300 characters, plain text |
 | `version` | yes | `major.minor.patch`, each part up to 6 digits, with an optional `-pre` of up to 20 of `[0-9A-Za-z.-]` |
-| `minAppVersion` | no | The oldest InfoPanel Studio that can run it, in the same form. An older app refuses to install it and says to update. |
+| `minAppVersion` | no | The oldest Sidegrid that can run it, in the same form. An older app refuses to install it and says to update. |
 | `author` | no | A display name, 1–80 characters. Who *signed* the package comes from its signature, never from this field. |
 | `homepage` | no | An `https://` URL of up to 200 characters |
 | `license` | no | An SPDX expression of up to 64 characters, such as `MIT` or `OFL-1.1` |

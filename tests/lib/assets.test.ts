@@ -308,7 +308,7 @@ describe("appIcon", () => {
     respond(404);
     await expect(appIcon("Gone.exe")).rejects.toThrow(/start the program once/);
     respond(403);
-    await expect(appIcon("Chat.exe")).rejects.toThrow(/on the computer that runs InfoPanel Studio/);
+    await expect(appIcon("Chat.exe")).rejects.toThrow(/on the computer that runs Sidegrid/);
     respond(501);
     await expect(appIcon("Chat.exe")).rejects.toThrow(/Windows only/);
   });

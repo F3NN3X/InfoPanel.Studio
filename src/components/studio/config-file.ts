@@ -72,7 +72,7 @@ export async function readConfigText(text: string): Promise<{ config: DashboardC
   if (!looksLikeConfig(parsed)) {
     throw new Error("Not a Studio config: it needs a version and screens with ids and pages");
   }
-  if ((parsed.version as number) > CONFIG_VERSION) throw new Error("This config is from a newer version of InfoPanel Studio: update InfoPanel Studio to open it");
+  if ((parsed.version as number) > CONFIG_VERSION) throw new Error("This config is from a newer version of Sidegrid: update Sidegrid to open it");
   // A file goes through the upgrade, whatever version it says (readImportedConfig).
   const config = await inlineCanvases(await readImportedConfig(parsed));
   const from = typeof parsed.version === "number" && parsed.version < CONFIG_VERSION ? parsed.version : undefined;

@@ -13,7 +13,7 @@ export function KioskConnecting() {
   if (!slow) return null;
   return (
     <div role="status" className="grid h-screen place-items-center text-sm text-muted-foreground">
-      Waiting for InfoPanel Studio. Check that it is running.
+      Waiting for Sidegrid. Check that it is running.
     </div>
   );
 }

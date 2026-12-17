@@ -206,7 +206,7 @@ impl KeyStore {
         let mut out = vec![KeyView {
             id: OWNER.into(),
             kind: OWNER,
-            name: "InfoPanel Studio".into(),
+            name: "Sidegrid".into(),
             fingerprint: owner.as_ref().map(Key::fingerprint),
             publishers: OWNER_PUBLISHERS.iter().map(|p| p.to_string()).collect(),
             state: match &owner {

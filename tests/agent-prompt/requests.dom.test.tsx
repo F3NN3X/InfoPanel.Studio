@@ -38,7 +38,7 @@ describe("the prompt window's requests", () => {
     invoke.mockResolvedValueOnce(ONE);
     expect((await fetchRequests()).map((r) => r.id)).toEqual(["r1"]);
     expect(invoke).toHaveBeenCalledWith("agent_requests", undefined);
-    invoke.mockRejectedValueOnce("Agent requests are answered in InfoPanel Studio's own prompt window only.");
+    invoke.mockRejectedValueOnce("Agent requests are answered in Sidegrid's own prompt window only.");
     expect(await fetchRequests()).toEqual([]);
     expect(fetchMock).not.toHaveBeenCalled();
   });

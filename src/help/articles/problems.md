@@ -12,13 +12,13 @@ Quick fixes for the things that go wrong most.
 
 1. Check the status pill in Settings: the server must be running.
 2. Compare the port in the kiosk URL in InfoPanel with Settings › Server.
-3. If you chose Local network and InfoPanel is on another device, allow InfoPanel Studio through Windows Firewall.
+3. If you chose Local network and InfoPanel is on another device, allow Sidegrid through Windows Firewall, where it is still listed as **InfoPanel Studio**.
 
 ## The server won't start (port in use)
 
 Another program holds the port. Settings › Server explains "Port N is already in use by another app" and offers a button to switch to the next free port, such as **Use 3923**. Press it, then update the kiosk URL in InfoPanel.
 
-If the message says another InfoPanel Studio server is already running on that port, for example from `start-dashboard.bat`, choose **Use it** when the button is offered, or close that program and start the server again. If Windows blocked the port, the message offers **View logs**.
+If the message says another Sidegrid server is already running on that port, for example from `start-dashboard.bat`, choose **Use it** when the button is offered, or close that program and start the server again. If Windows blocked the port, the message offers **View logs**.
 
 ## Settings says settings.json couldn't be used
 
@@ -26,7 +26,7 @@ The app's own settings file couldn't be read or doesn't parse, often because it 
 
 - **Show file** and **Show backup** open the folder in Explorer.
 - **Reset to defaults** writes fresh settings and leaves start at login as it is. It's off when no copy could be made, or when the file changed since.
-- To keep your settings, fix the file (save it as UTF-8) or close the program holding it, then restart InfoPanel Studio.
+- To keep your settings, fix the file (save it as UTF-8) or close the program holding it, then restart Sidegrid.
 
 ## The studio opens in the app window, not the browser
 
@@ -54,7 +54,7 @@ InfoPanel's web view keeps the GPU busy while the dashboard barely changes.
 1. Open **Screens**, pick the screen, and in its **Performance** group set **Frame-rate cap** to 30 or 15.
 2. Check that the kiosk URL in InfoPanel doesn't carry `&fps=60` or `&fps=0`.
 3. On a display where nothing needs to move, set **Animations** to Reduced.
-5. After updating InfoPanel Studio, restart InfoPanel. It doesn't reload the kiosk page by itself.
+5. After updating Sidegrid, restart InfoPanel. It doesn't reload the kiosk page by itself.
 
 See [Frame rate and motion](performance) for what each setting changes.
 

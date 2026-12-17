@@ -31,7 +31,7 @@ export function HomeView({ content, query, onQuery, onOpen, searching = false, m
           <>
             {missing && <p role="status" className="m-0 text-lead text-s-muted">That article isn’t here. Browse the topics.</p>}
             <h1 className="m-0 text-[30px] font-medium">How can we help?</h1>
-            <p className="m-0 max-w-150 text-pretty text-lead leading-[1.55] text-s-muted">Every feature of InfoPanel Studio, explained. Search, or start with the basics below.</p>
+            <p className="m-0 max-w-150 text-pretty text-lead leading-[1.55] text-s-muted">Every feature of Sidegrid, explained. Search, or start with the basics below.</p>
           </>
         )}
         {/* Typed on Home the field stays (it keeps focus and the caret) and the sidebar's is the one in view; the results are what shows. */}

@@ -70,4 +70,4 @@ The URL wins over the screen's own settings.
 
 ## After an update
 
-InfoPanel doesn't reload the kiosk page by itself. After you update InfoPanel Studio, restart InfoPanel so the display loads the new version.
+InfoPanel doesn't reload the kiosk page by itself. After you update Sidegrid, restart InfoPanel so the display loads the new version.

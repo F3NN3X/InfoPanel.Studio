@@ -1,7 +1,7 @@
 /**
  * Agent approvals from the panel (pinned layer P8, decision 5, owner Q4; ips-server's approvals.rs): a coding agent's
  * permission request, with the tool's input in full. The server holds the agent's hook for 25 s; with no answer the agent
- * asks in its terminal. A request is read and answered only in InfoPanel Studio's own prompt window on this PC
+ * asks in its terminal. A request is read and answered only in Sidegrid's own prompt window on this PC
  * (src/agent-prompt/, src-tauri/src/agent_prompt.rs), by IPC: never over HTTP, where any local process or page could answer
  * it, and never in the extras stream. This module holds what the prompt, the cards and Settings share.
  */
@@ -11,7 +11,7 @@ import type { AgentId } from "./agents";
 export const AGENT_FULL_NAMES: Record<AgentId, string> = { claude: "Claude Code", codex: "Codex" };
 
 /** What a page that can't answer says about a waiting request. */
-export const ANSWER_ELSEWHERE = "Answer in InfoPanel Studio's prompt on this PC, or in the terminal.";
+export const ANSWER_ELSEWHERE = "Answer in Sidegrid's prompt on this PC, or in the terminal.";
 
 export interface AgentRequest {
   id: string;

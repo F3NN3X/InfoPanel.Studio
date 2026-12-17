@@ -15,7 +15,7 @@ pub const DASHBOARD_APP: &str = "infopanel-dashboard";
 pub enum Probe {
     /// Nothing listens: the app can start its server.
     Free,
-    /// An InfoPanel Studio server answers.
+    /// A Sidegrid server answers.
     Dashboard { version: Option<String> },
     /// Something else holds the port (wrong body, 404, 421, no answer).
     Other { detail: String },
@@ -32,7 +32,7 @@ pub fn classify_probe(result: &Result<Response, HttpError>) -> Probe {
                 Some(v) if v.get("app").and_then(|a| a.as_str()) == Some(DASHBOARD_APP) => {
                     Probe::Dashboard { version: v.get("version").and_then(|a| a.as_str()).map(str::to_owned) }
                 }
-                _ => Probe::Other { detail: "it answered, but not as an InfoPanel Studio server".into() },
+                _ => Probe::Other { detail: "it answered, but not as a Sidegrid server".into() },
             }
         }
         Ok(r) => Probe::Other { detail: format!("it answered {} to {HEALTH_PATH}", r.status) },

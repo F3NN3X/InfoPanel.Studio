@@ -1058,7 +1058,7 @@ export default function App({ fixture }: AppProps = {}) {
             role="status"
             className="fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-3 border-b border-ui-menu bg-ui-raised px-4 py-2 font-ui text-caption text-ui-1"
           >
-            WebView2 was updated. Restart InfoPanel Studio to use it.
+            WebView2 was updated. Restart Sidegrid to use it.
             <button type="button" onClick={() => setRuntimeUpdated(false)} className="rounded px-2 py-0.5 text-ui-2 hover:bg-ui-hover hover:text-ui-1">
               Dismiss
             </button>
@@ -1069,7 +1069,7 @@ export default function App({ fixture }: AppProps = {}) {
             role="alert"
             className="fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-3 border-b border-ui-menu bg-ui-raised px-4 py-2 font-ui text-caption text-ui-1"
           >
-            Editing from other devices is off, so changes here are not saved. Turn it on in Settings › Server on the PC running InfoPanel Studio.
+            Editing from other devices is off, so changes here are not saved. Turn it on in Settings › Server on the PC running Sidegrid.
           </div>
         )}
         <Suspense fallback={null}>
@@ -1317,7 +1317,7 @@ export default function App({ fixture }: AppProps = {}) {
             onClick={enterStudio}
             className="fixed bottom-4 right-4 z-50 rounded-full border bg-popover p-2.5 text-muted-foreground shadow-lg opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 kiosk-focus"
             title="Open dashboard studio"
-            aria-label="Open InfoPanel Studio"
+            aria-label="Open Sidegrid Studio"
           >
             <Wrench className="h-4 w-4" />
           </button>

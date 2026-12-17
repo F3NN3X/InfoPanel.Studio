@@ -42,7 +42,7 @@ pub const RESULT_MAX: usize = 64 * 1024;
 const CANVASES: [&str; 4] = ["sizes", "screen", "free", "surfaces"];
 const DATA: [&str; 3] = ["fixtures", "stress", "live"];
 const KINDS: [&str; 10] = ["overflow", "bleed", "flag", "empty", "note", "unsettled", "truncated", "tiny", "wasted", "stacked"];
-const INSTRUCTIONS: &str = "Widget QA in InfoPanel Studio. qa_inbox reads what the owner sent from the page. qa_open, qa_check, \
+const INSTRUCTIONS: &str = "Widget QA in Sidegrid. qa_inbox reads what the owner sent from the page. qa_open, qa_check, \
 qa_findings and qa_shot drive the open Widget QA page (Settings > Diagnostics, or ?qa): a browser tab \
 when one is open (it must stay visible), else the desktop app's QA window, which opens on its own when nothing else is open. qa_shot \
 returns the frames as images: the QA window takes them, for a tab of the app too (the app opens or wakes the window and brings it to \
@@ -635,7 +635,7 @@ async fn respond(app: &App, method: &str, params: &Value) -> Result<Value, (i64,
             Ok(json!({
                 "protocolVersion": version,
                 "capabilities": { "tools": { "listChanged": false } },
-                "serverInfo": { "name": "infopanel-studio-qa", "title": "InfoPanel Studio Widget QA", "version": app.cfg.version },
+                "serverInfo": { "name": "infopanel-studio-qa", "title": "Sidegrid Widget QA", "version": app.cfg.version },
                 "instructions": INSTRUCTIONS,
             }))
         }

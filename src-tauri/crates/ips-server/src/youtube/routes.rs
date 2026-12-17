@@ -74,14 +74,12 @@ pub async fn handle_callback(app: &App, req: Req) -> std::io::Result<Response<Bo
         return Ok(http::empty(405));
     }
     if !req.is_loopback() {
-        return Ok(http::text(403, "The YouTube sign-in finishes on the PC running InfoPanel Studio."));
+        return Ok(http::text(403, "The YouTube sign-in finishes on the PC running Sidegrid."));
     }
     let (code, state, error) = (req.query("code"), req.query("state"), req.query("error"));
     Ok(match app.extras.youtube().callback(code.as_deref(), state.as_deref(), error.as_deref()).await {
         Ok(()) => page(200, "Signed in to YouTube — you can close this tab", ""),
-        Err(CallbackError::Invalid) => {
-            page(400, "This sign-in link isn't valid", "Start the sign-in again from Settings in InfoPanel Studio.")
-        }
+        Err(CallbackError::Invalid) => page(400, "This sign-in link isn't valid", "Start the sign-in again from Settings in Sidegrid."),
         Err(CallbackError::Declined(message)) => page(200, "YouTube sign-in was not completed", &message),
         Err(CallbackError::Failed(message)) => page(502, "YouTube sign-in failed", &message),
     })

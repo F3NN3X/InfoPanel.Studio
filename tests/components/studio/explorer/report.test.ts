@@ -34,7 +34,7 @@ const { buildReport } = await import("@/components/studio/explorer/report");
 describe("buildReport", () => {
   it("keeps the versions and counts, and leaves the folders, the exe, the profiles' names and addresses behind", async () => {
     const text = await buildReport(null, "http://127.0.0.1:3921");
-    expect(text).toContain("InfoPanel Studio 1.3.1-beta.2 (beta channel, built 2026-10-29), desktop app");
+    expect(text).toContain("Sidegrid 1.3.1-beta.2 (beta channel, built 2026-10-29), desktop app");
     expect(text).toContain("Version: 1.4.0, running");
     expect(text).toContain("Data API switch: on, port 3921");
     expect(text).toContain("Profiles: 1");

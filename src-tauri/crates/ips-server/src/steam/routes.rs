@@ -66,7 +66,7 @@ pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> 
                 return Ok(http::empty(405));
             }
             if !req.is_loopback() {
-                return Ok(http::text(403, "The Steam sign-in finishes on the PC running InfoPanel Studio."));
+                return Ok(http::text(403, "The Steam sign-in finishes on the PC running Sidegrid."));
             }
             let query = req.search.strip_prefix('?').unwrap_or(&req.search);
             let params: Vec<(String, String)> = url::form_urlencoded::parse(query.as_bytes()).into_owned().collect();
@@ -75,7 +75,7 @@ pub async fn handle(app: &App, mut req: Req) -> std::io::Result<Response<Body>> 
                     Ok(()) => crate::youtube::routes::page(
                         200,
                         "Signed in through Steam — you can close this tab",
-                        "InfoPanel Studio now reads this account.",
+                        "Sidegrid now reads this account.",
                     ),
                     Err(e) => crate::youtube::routes::page(500, "The account could not be saved", &e.to_string()),
                 },

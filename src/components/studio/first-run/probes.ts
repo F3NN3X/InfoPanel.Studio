@@ -51,7 +51,7 @@ async function server(signal: AbortSignal): Promise<ServerInfo> {
     return { state: "running", port, local, network: address ? kioskOn(`http://${address}:${port}`) : null };
   }
   if (status.state === "port_in_use" || status.state === "foreign_dashboard") {
-    const owner = status.state === "foreign_dashboard" ? "another InfoPanel Studio" : ((await portOwner(port).catch(() => null))?.name ?? null);
+    const owner = status.state === "foreign_dashboard" ? "another Sidegrid" : ((await portOwner(port).catch(() => null))?.name ?? null);
     return { state: "port_in_use", port, local, network: null, owner };
   }
   return { state: status.state === "starting" || status.state === "restarting" ? "starting" : status.state === "failed" ? "failed" : "stopped", port, local, network: null };

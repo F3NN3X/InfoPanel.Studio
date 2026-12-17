@@ -128,7 +128,7 @@ function validate(files: readonly PackageFile[]): RecipeIssue[] {
   // a recipe of a format this build does not know yet is a newer build's to read: said as such, before its new keys read as errors
   const format = (recipe as { format?: unknown } | null)?.format;
   if (typeof format === "number" && format > RECIPE_FORMAT) {
-    add("format", "recipe.json", `made with a newer InfoPanel Studio (recipe format ${format}); update to show it`);
+    add("format", "recipe.json", `made with a newer Sidegrid (recipe format ${format}); update to show it`);
     return out;
   }
   // too deep a tree is the depth rule's to say, in blocks, before the JSON guard says it in values

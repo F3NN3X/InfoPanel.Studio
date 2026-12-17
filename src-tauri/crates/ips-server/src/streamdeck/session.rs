@@ -313,7 +313,10 @@ impl Session<'_> {
             }
             S::Error(e) if e.request_id == 0 && self.auth_sent && !self.paired => {
                 self.deck.pair_answered(self.id, false);
-                return Err(failed("The Stream Deck app didn't trust InfoPanel Studio. Press Pair to ask again.", false));
+                return Err(failed(
+                    "The Stream Deck app didn't trust Sidegrid, which it lists as InfoPanel Studio. Press Pair to ask again.",
+                    false,
+                ));
             }
             S::VirtualDeviceList(list) => {
                 self.list = list.devices;

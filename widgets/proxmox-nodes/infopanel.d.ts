@@ -1,4 +1,4 @@
-// InfoPanel Studio scripted widgets: the API a package's `widget.js` sees (docs/plugin-packages.md). Reference it from your
+// Sidegrid scripted widgets: the API a package's `widget.js` sees (docs/plugin-packages.md). Reference it from your
 // script (`/// <reference path="./infopanel.d.ts" />`) for editor help, or write TypeScript and compile it to one ES5-or-later
 // JavaScript file. The app runs JavaScript only, in a sandbox with no DOM, network or storage: everything below is all there is.
 //

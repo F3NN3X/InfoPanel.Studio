@@ -97,7 +97,7 @@ export function SendToAgent({ context, notes, channel, onClose, keep, onSent }: 
           </span>
         </label>
       )}
-      {channel === "off" && <p className="text-micro text-ui-warn-text">The app's server does not answer for the agent here (it needs InfoPanel Studio running with debug mode on): copy the text instead.</p>}
+      {channel === "off" && <p className="text-micro text-ui-warn-text">The app's server does not answer for the agent here (it needs Sidegrid running with debug mode on): copy the text instead.</p>}
       <span className="flex items-center justify-end gap-1.5">
         {said && (
           <span role="status" data-qa2-send-said="" className="mr-auto text-micro text-ui-3">

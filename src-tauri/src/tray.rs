@@ -66,7 +66,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         ],
     )?;
     let mut builder = TrayIconBuilder::with_id(TRAY)
-        .tooltip("InfoPanel Studio")
+        .tooltip("Sidegrid")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| {
@@ -132,12 +132,12 @@ fn update_label(version: Option<&str>) -> String {
 pub fn tooltip(status: &Status) -> String {
     let address = format!("{}:{}", status.host, status.port);
     match status.state {
-        Phase::Starting => format!("InfoPanel Studio: starting on {address}"),
-        Phase::Running if status.owned => format!("InfoPanel Studio: running on {address}"),
-        Phase::Running => format!("InfoPanel Studio: using another server on {address}"),
-        Phase::Stopped => "InfoPanel Studio: server stopped".to_owned(),
-        Phase::Restarting => format!("InfoPanel Studio: restarting on {address}"),
-        _ => format!("InfoPanel Studio: {}", status.message.as_deref().unwrap_or("server not running")),
+        Phase::Starting => format!("Sidegrid: starting on {address}"),
+        Phase::Running if status.owned => format!("Sidegrid: running on {address}"),
+        Phase::Running => format!("Sidegrid: using another server on {address}"),
+        Phase::Stopped => "Sidegrid: server stopped".to_owned(),
+        Phase::Restarting => format!("Sidegrid: restarting on {address}"),
+        _ => format!("Sidegrid: {}", status.message.as_deref().unwrap_or("server not running")),
     }
 }
 
@@ -202,9 +202,9 @@ mod tests {
 
     #[test]
     fn tooltip_names_the_state() {
-        assert_eq!(tooltip(&status(Phase::Running, true, None)), "InfoPanel Studio: running on 127.0.0.1:3942");
+        assert_eq!(tooltip(&status(Phase::Running, true, None)), "Sidegrid: running on 127.0.0.1:3942");
         assert!(tooltip(&status(Phase::Running, false, None)).contains("another server"));
-        assert_eq!(tooltip(&status(Phase::Failed, false, Some("crashed"))), "InfoPanel Studio: crashed");
-        assert_eq!(tooltip(&status(Phase::Stopped, false, None)), "InfoPanel Studio: server stopped");
+        assert_eq!(tooltip(&status(Phase::Failed, false, Some("crashed"))), "Sidegrid: crashed");
+        assert_eq!(tooltip(&status(Phase::Stopped, false, None)), "Sidegrid: server stopped");
     }
 }
