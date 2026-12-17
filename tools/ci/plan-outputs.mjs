@@ -2,8 +2,9 @@
 // CI: turns `node tools/verify.mjs --plan --json` into the `plan` job's outputs, one per job that may be skipped.
 //   node tools/verify.mjs --plan --json --base origin/main | node tools/ci/plan-outputs.mjs [--all | --e2e | --warm]
 // `--all` (the ci:full label) sets every job's output to true (not the new-test gate, which needs the changed files). The
-// browser checks (e2e, one-editor, overflow) and the spec gate (flake-e2e) run only with `--e2e` (the ci:e2e label) or
-// `--all`, whole: `npm run ship` runs them locally before a PR merges, and the nightly and the release run them too. `--warm` (a push to main) runs only the jobs that save the Rust and npm
+// browser checks (e2e, one-editor, overflow) run whole when the plan lists any of them: ship runs only the smoke list and the
+// changed specs, on a fast PC, so a spec the change broke was first seen by the nightly (#425). The spec gate (flake-e2e) runs only
+// with `--e2e` (e2e.yml) or `--all`. `--warm` (a push to main) runs only the jobs that save the Rust and npm
 // caches PRs restore. `quarantine` is on while tests/quarantine.json lists anything (an advisory job). Writes name=value
 // lines to $GITHUB_OUTPUT, or to stdout when it isn't set. Node built-ins only.
 import fs from "node:fs";
@@ -46,7 +47,7 @@ export const WARM = new Set(["server", "rust", "windows"]);
 /**
  * The outputs of a plan: a check counts when it has a command (a skipped lint does not). `e2e` is on when the plan lists
  * a browser check, or with `e2e` or `all`, and pulls in the build it runs against. `e2e_cmds` (a JSON array) is what the
- * job runs: the planned commands, or with `e2e` or `all` the whole checks' (`commands`: id to full command, from the map).
+ * job runs: the whole checks (`commands`: id to full command, from the map), not the plan's selection of specs.
  * `full` and `docs_only` are derived.
  */
 export function planOutputs(plan, { all = false, e2e = false, warm = false, commands = {}, quarantined = false } = {}) {
@@ -54,12 +55,11 @@ export function planOutputs(plan, { all = false, e2e = false, warm = false, comm
   const steps = plan.steps.filter((step) => step.cmd);
   const planned = new Set(steps.map((step) => step.id));
   const outputs = Object.fromEntries(Object.entries(OUTPUTS).map(([name, ids]) => [name, all || ids.some((id) => planned.has(id))]));
-  // The browser checks run on a PR only on request: `npm run ship` ran them locally before the merge, and the nightly and
-  // the release run them whole. With the label they run whole, and the spec gate repeats the changed specs.
+  // On request the spec gate repeats the changed specs as well.
   const forced = all || e2e;
+  const withE2e = forced || BROWSER_CHECKS.some((id) => planned.has(id));
   const gateE2e = forced ? steps.filter((step) => step.id === GATE_E2E).map((step) => gateCommand(step, plan)) : [];
-  const browser = forced ? BROWSER_CHECKS.map((id) => commands[id]).filter(Boolean) : [];
-  const withE2e = forced;
+  const browser = withE2e ? BROWSER_CHECKS.map((id) => commands[id]).filter(Boolean) : [];
   const gateUnit = all ? [] : steps.filter((step) => step.id === GATE_UNIT).map((step) => gateCommand(step, plan));
   return { ...outputs, e2e: withE2e, e2e_cmds: JSON.stringify(browser), flake_e2e: gateE2e.length > 0, flake_e2e_cmds: JSON.stringify(gateE2e), flake_unit: gateUnit.length > 0, flake_unit_cmds: JSON.stringify(gateUnit), quarantine: quarantined, build: outputs.build || withE2e || gateE2e.length > 0, full: all || plan.mode === "full", docs_only: !all && !withE2e && planned.size === 0 };
 }

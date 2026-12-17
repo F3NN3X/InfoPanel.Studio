@@ -11,14 +11,18 @@ describe("plan outputs", () => {
     expect(planOutputs(plan("default", "-lint"))).toMatchObject({ docs_only: true, lint: false, unit: false, full: false });
   });
 
-  it("switches on the jobs a widget change needs, and leaves the browser checks it plans to the label (ship ran them locally)", () => {
+  it("switches on the jobs a widget change needs, with every browser check when it plans one", () => {
     const widget = plan("default", "lint", "typecheck", "unit", "build", "ui-usage", "server-bin", "e2e", "overflow");
-    const out = planOutputs(widget);
-    expect(out).toMatchObject({ lint: true, typecheck: true, unit: true, build: true, ui_usage: true, e2e: false, server: false, rust: false, windows: false, docs_only: false });
-    expect(JSON.parse(out.e2e_cmds)).toEqual([]);
+    const commands = { e2e: "npm run test:e2e", "one-editor": "npm run test:one-editor", overflow: "node overflow" };
+    const out = planOutputs(widget, { commands });
+    expect(out).toMatchObject({ lint: true, typecheck: true, unit: true, build: true, ui_usage: true, e2e: true, server: false, rust: false, windows: false, docs_only: false });
+    // the whole checks, not the specs the plan picked: the rest were first run by the nightly
+    expect(JSON.parse(out.e2e_cmds)).toEqual(Object.values(commands));
+    // the spec gate stays on request
+    expect(planOutputs(plan("default", "e2e", "flake-e2e"), { commands })).toMatchObject({ e2e: true, flake_e2e: false });
   });
 
-  it("runs no browser check without a label, and the whole checks with the ci:e2e label", () => {
+  it("runs no browser check for a change that plans none, and the whole checks on request", () => {
     const logic = plan("default", "lint", "typecheck", "unit");
     expect(planOutputs(logic)).toMatchObject({ e2e: false, e2e_cmds: "[]" });
     const commands = { e2e: "npm run test:e2e", "one-editor": "npm run test:one-editor", overflow: "node overflow" };

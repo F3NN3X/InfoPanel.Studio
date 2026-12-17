@@ -3,8 +3,8 @@ name: CI
 # PRs run the checks their change needs. `plan` asks tools/verify.mjs (tests/feature-map.json) which checks the changed
 # files call for and the jobs below run or skip accordingly; `ci-ok` sums them up. `npm run ship` posts the
 # local-verify status after a local verify of the whole branch, and merges once this is green too. The browser checks (e2e specs, one-editor,
-# overflow, the spec gate, quarantine) are not here: ship runs them locally, e2e.yml runs them when started by hand, the
-# release before it publishes a stable tag (release.yml) and the nightly every night. The Windows `rust` job skips an
+# overflow) run whole on Linux in `e2e` when the change can reach them; ship runs a part of them locally, the nightly and a stable release
+# all of them on both systems. The spec gate and quarantine are not here (e2e.yml, by hand). The Windows `rust` job skips an
 # ordinary PR for the same reason (ship's cargo lane runs it on Windows); Dependabot and ci:full still get it. A
 # push to main runs only when the dependencies or the Rust code change, and then only the jobs that save the Rust and npm caches (GitHub shares caches saved on main with
 # every PR): every change already passed this check in its PR.
@@ -44,6 +44,8 @@ jobs:
       settings: ${{ steps.plan.outputs.settings }}
       server: ${{ steps.plan.outputs.server }}
       ui_usage: ${{ steps.plan.outputs.ui_usage }}
+      e2e: ${{ steps.plan.outputs.e2e }}
+      e2e_cmds: ${{ steps.plan.outputs.e2e_cmds }}
       flake_unit: ${{ steps.plan.outputs.flake_unit }}
       flake_unit_cmds: ${{ steps.plan.outputs.flake_unit_cmds }}
       lab: ${{ steps.plan.outputs.lab }}
@@ -147,6 +149,37 @@ jobs:
       - env:
           COMMANDS: ${{ needs.plan.outputs.flake_unit_cmds }}
         run: node tools/ci/run-commands.mjs
+
+  # The browser checks, whole, split as the nightly's are (tools/ci/run-commands.mjs): a spec the change broke shows here, not at night.
+  e2e:
+    needs: plan
+    if: needs.plan.outputs.e2e == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-node-deps
+      - run: npm run build
+      - uses: ./.github/actions/e2e
+        with:
+          commands: ${{ needs.plan.outputs.e2e_cmds }}
+          shard: ${{ matrix.shard }}/3
+          # main's copy serves every PR; one saved here only this PR could read
+          save-cache: "false"
+      # What a failed spec saw: its error context, trace and screenshot.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-${{ matrix.shard }}
+          path: .cache/playwright
+          # .cache is a hidden folder, which upload-artifact leaves out by default
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The import lab: its typecheck and its tests (the InfoPanel corpus round-trips).
   lab:
@@ -254,7 +287,7 @@ jobs:
   # the PR next to the newer run's result.
   ci-ok:
     if: ${{ !cancelled() }}
-    needs: [plan, lint, typecheck-build, unit, flake-unit, lab, server, rust, audit]
+    needs: [plan, lint, typecheck-build, unit, flake-unit, e2e, lab, server, rust, audit]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
