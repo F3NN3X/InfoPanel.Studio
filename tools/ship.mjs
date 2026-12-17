@@ -79,6 +79,16 @@ export function waitForCi(list, { sleep = sleepSync, now = Date.now, everyMs = 2
   }
 }
 
+/**
+ * The commands that merge the PR and remove its branch. `gh`'s own `--delete-branch` also switches this checkout to main,
+ * which git refuses in a worktree while another checkout has main: the PR was merged and ship still exited 1 (#510). So a
+ * worktree removes only the branch on GitHub.
+ */
+export function mergeSteps({ pr, sha, repo, branch, worktree }) {
+  const merge = ["pr", "merge", pr, "--squash", "--match-head-commit", sha];
+  return worktree ? [merge, ["api", "-X", "DELETE", `repos/${repo}/git/refs/heads/${branch}`]] : [[...merge, "--delete-branch"]];
+}
+
 const run = (cmd, args) => execFileSync(cmd, args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
 
 function ship(options) {
@@ -104,7 +114,8 @@ function ship(options) {
   console.error(`ship: #${pr} has ${CONTEXT} on ${record.head.slice(0, 8)}`);
   if (options.merge) {
     waitForCi(() => gh(`repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${record.head}&event=pull_request&per_page=30`).workflow_runs);
-    run("gh", ["pr", "merge", pr, "--squash", "--delete-branch", "--match-head-commit", record.head]);
+    const worktree = run("git", ["rev-parse", "--absolute-git-dir"]) !== run("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+    for (const step of mergeSteps({ pr, sha: record.head, repo, branch, worktree })) run("gh", step);
     console.error(`ship: #${pr} merged`);
   }
   return 0;
