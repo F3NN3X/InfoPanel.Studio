@@ -89,4 +89,4 @@ npm run serve
 
 This builds the web app, then runs the server (`ips-server`) on `http://127.0.0.1:3922`. The first run compiles the server. `npm run desktop:build` makes the installer.
 
-`npm test` runs the unit tests, and `npm run verify` runs the checks a change needs (`npm run verify:full` runs all of them). `npm run ship` lands a branch after a full local verify.
+`npm test` runs the unit tests, and `npm run verify` runs the checks a change needs (`npm run verify:full` runs all of them). `npm run ship` lands a branch after a full local verify and the pull request's CI, which run side by side.
