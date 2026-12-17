@@ -79,9 +79,10 @@ export function slices({ ready, still }: { ready: () => boolean; still: () => bo
     },
     async onCloneEachNode(): Promise<void> {
       if (now() - began < SLICE_MS || document.hidden) return;
-      do await pause();
-      while (!ready());
-      if (!still()) throw new ShotOver("the page shows something else now");
+      do {
+        await pause();
+        if (!still()) throw new ShotOver("the page shows something else now");
+      } while (!ready());
       if (last && !last.isConnected) throw new PageChanged("the page changed while it was copied");
       began = now();
     },

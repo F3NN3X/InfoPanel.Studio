@@ -135,7 +135,8 @@ export function ProfileShots({ profiles, dashboard, editedId, canvasIsFirstPage,
       // Keep the shot it has; one given up for a drag is taken after it.
       if (!same()) return false;
     } finally {
-      capturing.current = null;
+      // an edit meanwhile may have begun its own
+      if (capturing.current === rev) capturing.current = null;
     }
     return true;
   };
