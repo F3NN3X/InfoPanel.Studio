@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, saveConfig, test, watchErrors } from "./fixtures";
-import { openFold } from "./builder-folds";
+import { openFold, saveRecipe } from "./builder-folds";
 
 // Builder audit Phase B2: a recipe's details set by clicks and shown on its browse card (G7, G8), a sensor option picked with the data
 // picker (G15), "Replace sensor…" across the recipe as one undo step (G16), the stage at every size in range (G17), the Sample before
@@ -33,10 +33,6 @@ async function pick(page: Page, key: string) {
   await page.getByLabel("Search data points").fill(key.split(".")[1]);
   await page.locator(`button[role="option"][title="${key}"]`).click();
 }
-async function save(page: Page, name: string) {
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText(`Saved ${name}`).first()).toBeVisible();
-}
 /** Sets the stage's size in its column and row boxes. */
 async function stageSize(page: Page, cols: number, rows: number) {
   await type(page, "Stage columns", String(cols));
@@ -57,7 +53,7 @@ test("details: description, category and icons are set by clicks, stored, and sh
   await radio(page, "Header icon", "memory");
   await layer(page, "").click();
   await expect(page.locator("[data-version]")).toHaveText("1.0.0");
-  await save(page, "Disk card");
+  await saveRecipe(page, "Disk card");
   await expect(page.locator("[data-version]")).toHaveText("1.0.0 · next save 1.0.1");
   const r = await stored(scratch.base, "recipe.disk-card");
   expect({ description: r.description, category: r.category, icon: r.icon, header: r.root.icon }).toEqual({ description: "Drive load and free space. One glance", category: "Hardware", icon: "hard_drive", header: "memory" });
@@ -65,7 +61,7 @@ test("details: description, category and icons are set by clicks, stored, and sh
   await page.locator("[data-layer-header]").click();
   await radio(page, "Header icon", "The widget's icon");
   await layer(page, "").click();
-  await save(page, "Disk card");
+  await saveRecipe(page, "Disk card");
   expect((await stored(scratch.base, "recipe.disk-card")).root.icon).toBeUndefined();
   await page.getByRole("button", { name: "Widgets", exact: true }).first().click();
   const card = page.locator('[data-widget-card="recipe:disk-card"]');
@@ -87,7 +83,7 @@ test("a sensor option's default is picked with the data picker (G15)", async ({ 
   await page.getByRole("button", { name: "Default sensor" }).click();
   await pick(page, `libre.${CPU}_package`);
   await expect(page.getByRole("button", { name: "Default sensor" })).toContainText(`libre.${CPU}_package`);
-  await save(page, "Picked");
+  await saveRecipe(page, "Picked");
   expect((await stored(scratch.base, "recipe.picked")).options).toEqual([{ key: "watched", label: "Watched", type: "sensor", default: `libre.${CPU}_package` }]);
 });
 
@@ -102,11 +98,11 @@ test("Replace sensor swaps a key across the recipe, lists what it changed, and U
   await page.getByRole("button", { name: "Replace sensor…" }).click();
   await pick(page, `libre.${CPU}_package`);
   await expect(page.locator("[data-replaced] li")).toHaveText(["Ring", "Value", "Sparkline"]);
-  await save(page, "Swap");
+  await saveRecipe(page, "Swap");
   const binds = async () => (await stored(scratch.base, "recipe.swap")).root.children.map((b: { bind: { sensor: string } }) => b.bind.sensor);
   expect(await binds()).toEqual([`libre.${CPU}_package`, `libre.${CPU}_package`, `libre.${CPU}_package`]);
   await page.getByRole("button", { name: "Undo (Ctrl+Z)" }).click();
-  await save(page, "Swap");
+  await saveRecipe(page, "Swap");
   expect(await binds()).toEqual([`libre.${CPU}_cpu_total`, `libre.${CPU}_cpu_total`, `libre.${CPU}_cpu_total`]);
 });
 
@@ -228,7 +224,7 @@ test("a row's align is stored and drawn on the kiosk (G20)", async ({ page, scra
   await openFold(page, "Style");
   await radio(page, "Align", "Centre");
   await expect(page.locator('[data-recipe-zone] [data-recipe-path="0.1"]')).toHaveCSS("align-items", "center");
-  await save(page, "Aligned");
+  await saveRecipe(page, "Aligned");
   expect((await stored(scratch.base, "recipe.aligned")).root.children[0]).toMatchObject({ type: "row", align: "center" });
   await page.getByRole("button", { name: "Add to a screen" }).click();
   await expect(page.getByText("Added Aligned to Desk").first()).toBeVisible();

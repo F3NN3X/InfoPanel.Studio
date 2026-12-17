@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, saveConfig, test, watchErrors } from "./fixtures";
-import { openFold, pickRecipeAction } from "./builder-folds";
+import { openFold, pickRecipeAction, saveRecipe } from "./builder-folds";
 
 // Builder audit Phase C: customisation inside the theme, recipe format 2. The CPU card's clock shown in GHz, the text colours and
 // alignment (G21, G22, G23), and a free-space reading that warns when low (G27), each set by clicks, read back from the recipe.json
@@ -24,10 +24,6 @@ async function bind(page: Page, key: string) {
   await page.getByRole("button", { name: "Change the data" }).click();
   await page.getByLabel("Search data points").fill(key.split(".")[1]);
   await page.locator(`button[role="option"][title="${key}"]`).click();
-}
-async function save(page: Page, name: string) {
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText(`Saved ${name}`).first()).toBeVisible();
 }
 
 /** A screen "Desk" with an empty page, opened in the studio's Widgets page with a new recipe. */
@@ -70,7 +66,7 @@ test("the CPU card's clock in GHz, a muted centre and aligned text: set by click
   await radio(page, "Align", "End");
   // the stage shows the clock in GHz with its two decimals
   await expect(page.locator('[data-recipe-zone] [data-recipe-path="1"]')).toHaveText(/\d\.\d{2}\s*GHz/);
-  await save(page, "Clock card");
+  await saveRecipe(page, "Clock card");
   const text = await storedText(scratch.base, "recipe.clock-card");
   const r = JSON.parse(text);
   expect(r.format).toBe(2);
@@ -134,7 +130,7 @@ test("free space that warns when low: Low is bad, the order said in words, a war
   await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
   await type(page, "Warning at", "500");
   await expect(page.locator('[data-recipe-zone] [data-recipe-path="0"] [data-part="num"]')).toHaveAttribute("style", /var\(--w-warn/);
-  await save(page, "Free space");
+  await saveRecipe(page, "Free space");
   const r = JSON.parse(await storedText(scratch.base, "recipe.free-space"));
   expect(r.format).toBe(2);
   expect(r.root.children[0]).toMatchObject({ color: "thresholds", thresholds: { warn: 500, crit: 50, low: true } });

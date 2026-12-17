@@ -51,7 +51,7 @@ import { storedValues } from "./recipe-preview";
 import { WidgetDetail, type WidgetDetailProps } from "./widget-detail";
 import { WidgetsHeader } from "./widgets-header";
 import { WidgetsBrowse, type BuiltInEntry } from "./widgets-browse";
-import { counts, isUnsaved, kindLine, screensLine, shown, trustOf, usesOf, type UserWidget, type WidgetFilter } from "./widgets-model";
+import { copiedHistory, counts, isUnsaved, kindLine, savedHistory, screensLine, shown, trustOf, usesOf, type UserWidget, type WidgetFilter } from "./widgets-model";
 
 /** The Gauges tab (A7), loaded when the page first shows it: a lazy chunk inside the Widgets page, not part of the studio entry. */
 const GaugesPage = lazy(() => import("@/components/gauges/gauges-page"));
@@ -432,15 +432,16 @@ export default function WidgetsPage({ bridge, appearance, pageStyle, onShowEdit,
       const used = draft.stored ? undefined : await takenNow();
       if (!draft.stored && !used) return undefined;
       const id = used ? recipeIdFor(draft.history.present.name, new Set([...used].filter((t) => t !== own))) : own;
-      const rekey = (r: Recipe): Recipe => (r.id === id ? r : { ...r, id });
-      const base = withSample(rekey(draft.history.present), liveData);
+      const sent = draft.history.present;
+      const base = withSample(sent.id === id ? sent : { ...sent, id }, liveData);
       const recipe = draft.stored && draft.stored.version === base.version ? { ...base, version: nextVersion(base.version) } : base;
       const why = await storePackage(await packageOf(recipe, packedImages(recipe, draft.images)), "studio");
       if (why) {
         toast(`Not saved: ${why}`);
         return undefined;
       }
-      setDraft({ ...draft, history: { past: draft.history.past.map(rekey), present: recipe, future: draft.history.future.map(rekey) }, stored: recipe });
+      // onto the draft as it is now: `draft` is from before the save, and would take back an edit made since
+      setDrafts((list) => list.map((d) => (d.key === draft.key ? { ...d, history: savedHistory(d.history, sent, recipe), stored: recipe } : d)));
       toast(`Saved ${recipe.name}`);
       void refresh();
       return recipe;
@@ -457,10 +458,14 @@ export default function WidgetsPage({ bridge, appearance, pageStyle, onShowEdit,
     try {
       const used = await takenNow();
       if (!used) return;
-      const recipe = withSample(duplicateRecipe(draft.history.present, `${draft.history.present.name} copy`, used), liveData);
+      const sent = draft.history.present;
+      const recipe = withSample(duplicateRecipe(sent, `${sent.name} copy`, used), liveData);
       const why = await storePackage(await packageOf(recipe, packedImages(recipe, draft.images)), "studio");
       if (why) return toast(`Not saved: ${why}`);
-      setDrafts((list) => [...list.filter((d) => d.key !== draft.key), { key: recipe.id, history: historyOf(recipe), images: draft.images, stored: recipe }]);
+      setDrafts((list) => {
+        const now = list.find((d) => d.key === draft.key) ?? draft;
+        return [...list.filter((d) => d.key !== draft.key), { key: recipe.id, history: copiedHistory(now.history, sent, recipe), images: now.images, stored: recipe }];
+      });
       setActive(recipe.id);
       toast(`Saved a copy: ${recipe.name}`);
       void refresh();

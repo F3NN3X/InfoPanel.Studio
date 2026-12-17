@@ -12,6 +12,8 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
   got "The saved config changed after this page last read it". Nothing was lost, but the edit had to be exported.
 - **Studio freezes less while it makes the screens' thumbnails.** It did that in one go a few seconds after you opened Edit. It now pauses
   for your clicks and typing.
+- **An edit made while a widget saves is kept.** In the widget builder, what you changed between pressing Save and "Saved" was taken back
+  without a word. It now stays, as an unsaved change.
 - **Widget QA keeps a new proposal.** For contributors. One that came while an earlier one was being rejected could disappear from the page.
 
 ## [1.4.0-beta.8] - 2026-12-17

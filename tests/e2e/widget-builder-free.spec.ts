@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test, watchErrors } from "./fixtures";
-import { openFold } from "./builder-folds";
+import { openFold, saveRecipe } from "./builder-folds";
 
 // The free layout on the stage (recipe format 2): the card set to Place freely, a block dragged onto the same line as another by the
 // guide snap (the guide and the readout shown while it moves), one undo step; a rubber band selecting both shows the Arrange bar; a
@@ -21,10 +21,6 @@ const add = async (page: Page, into: string, type: string) => {
 };
 const stored = async (base: string, key: string) => (await fetch(`${base}/api/widgets/${key}/recipe.json`)).json();
 const said = (page: Page) => page.locator("[data-announce]");
-async function save(page: Page, name: string) {
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText(`Saved ${name}`).first()).toBeVisible();
-}
 const centre = async (l: Locator) => {
   const b = (await l.boundingBox())!;
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
@@ -46,7 +42,7 @@ test("free blocks: dragged onto one line by the guide snap, selected by a rubber
   await page.getByRole("switch", { name: "Place freely" }).click();
   await add(page, "", "value");
   await add(page, "", "value");
-  await save(page, "Free");
+  await saveRecipe(page, "Free");
   let r = await stored(scratch.base, "recipe.free");
   expect(r.format).toBe(2);
   expect(r.root.layout).toBe("free");
@@ -62,7 +58,7 @@ test("free blocks: dragged onto one line by the guide snap, selected by a rubber
   await expect(page.locator("[data-free-readout]")).toContainText(`y ${Math.round(a[1] * 1000) / 10} %`);
   await page.mouse.up();
   await expect(said(page)).toContainText("Moved Value:");
-  await save(page, "Free");
+  await saveRecipe(page, "Free");
   r = await stored(scratch.base, "recipe.free");
   expect(r.root.children[1].box[1]).toBe(a[1]);
   // one undo step: back where it was
@@ -112,7 +108,7 @@ test("free blocks: dragged onto one line by the guide snap, selected by a rubber
   await expect(said(page)).toContainText("Added Label");
   await page.keyboard.press("Control+d");
   await expect(said(page)).toHaveText("Duplicated Label");
-  await save(page, "Free");
+  await saveRecipe(page, "Free");
   r = await stored(scratch.base, "recipe.free");
   const [added, copy] = [r.root.children[2].box, r.root.children[3].box];
   expect(added[0]).toBeCloseTo(0.25, 2);
@@ -165,7 +161,7 @@ test("a block in a group on a free card moves freely inside the group: the group
   await expect(layer(page, "0.0")).toBeVisible();
   await expect(layer(page, "1")).toHaveCount(0);
   expect((await rect("0.0")).y).toBeGreaterThan(l.y + g.height * 0.15);
-  await save(page, "Group");
+  await saveRecipe(page, "Group");
   const r = await stored(scratch.base, "recipe.group");
   expect(r.root.children[0].layout).toBe("free");
   expect(r.root.children[0].children.map((c: { box?: number[] }) => !!c.box)).toEqual([true, true, true]);

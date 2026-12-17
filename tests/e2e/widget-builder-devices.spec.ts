@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, saveConfig, test, watchErrors } from "./fixtures";
-import { openFold, pickRecipeAction } from "./builder-folds";
+import { openFold, pickRecipeAction, saveRecipe } from "./builder-folds";
 
 // Builder audit Phase F (G38): a Repeat over the drives, cores, fans, adapters and GPUs the readings name, and a grid container, recipe
 // format 2. The three proof recipes are built by clicks, read back from the recipe.json the server holds and drawn on the kiosk on the
@@ -36,8 +36,7 @@ async function newWidget(page: Page, base: string, name: string) {
 
 /** Saves, and returns the recipe.json the server holds (also kept as a test output). */
 async function save(page: Page, base: string, name: string, key: string): Promise<string> {
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText(`Saved ${name}`).first()).toBeVisible();
+  await saveRecipe(page, name);
   const text = await storedText(base, key);
   fs.writeFileSync(test.info().outputPath(`${key}.recipe.json`), text);
   return text;
