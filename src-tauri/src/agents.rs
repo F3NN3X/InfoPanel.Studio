@@ -1,11 +1,11 @@
-// The optional Claude Code / Codex hooks, installed and removed in-process by ips-agent's
+// The optional Claude Code / Codex hooks, installed and removed in-process by sidegrid-agent's
 // installer (a port of tools/agent-install.mjs). They run the bundled ips-agent.exe.
 
 use crate::paths::{self, Paths};
 use crate::settings::{AgentInstall, Settings};
-use ips_agent::install;
 use serde::Serialize;
 use serde_json::Value;
+use sidegrid_agent::install;
 use std::path::{Path, PathBuf};
 
 /// The installer leaves an existing hook alone, so installing is always a removal followed by an
@@ -24,12 +24,12 @@ pub fn hook_url(s: &Settings) -> String {
 }
 
 /// The key file the permission hook checks the panel's answers with: this user's, as the in-process server finds it
-/// (ips-server's key_file.rs).
+/// (sidegrid-server's key_file.rs).
 pub fn hook_key(_paths: &Paths) -> String {
-    paths::display(&ips_server::key_file::key_file())
+    paths::display(&sidegrid_server::key_file::key_file())
 }
 
-/// The ips-agent the hook commands run, with forward slashes: the agents run hook commands through
+/// The sidegrid-agent the hook commands run, with forward slashes: the agents run hook commands through
 /// a shell, and a backslash in a quoted path can be an escape there.
 pub fn agent_path(paths: &Paths) -> String {
     paths::display(&paths.agent_exe()).replace('\\', "/")
@@ -39,8 +39,8 @@ pub fn install_record(s: &Settings, version: &str, agent: &str) -> AgentInstall 
     AgentInstall { version: version.into(), url: hook_url(s), agent: agent.into() }
 }
 
-/// True when the hooks are on but were written for another app version, URL or ips-agent path
-/// (hooks from before ips-agent have no path, so they count as stale and are migrated).
+/// True when the hooks are on but were written for another app version, URL or sidegrid-agent path
+/// (hooks from before sidegrid-agent have no path, so they count as stale and are migrated).
 pub fn needs_reinstall(s: &Settings, version: &str, agent: &str) -> bool {
     s.agents.enabled && s.agents.installed.as_ref() != Some(&install_record(s, version, agent))
 }
@@ -229,7 +229,7 @@ mod tests {
     use serde_json::json;
 
     fn temp(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("ips-agents-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("sidegrid-agents-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -412,7 +412,7 @@ mod tests {
 
     #[test]
     fn finds_the_newest_backup() {
-        let dir = std::env::temp_dir().join(format!("ips-backups-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("sidegrid-backups-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(newest_backup(std::slice::from_ref(&dir)), None);

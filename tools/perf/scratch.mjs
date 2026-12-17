@@ -4,7 +4,7 @@
 // OS picks. It never touches the real data folder, InfoPanel's data or the user's agent sessions.
 //   import { startScratch } from "./scratch.mjs";  const { base, dataApi, dataDir, pid, stop } = await startScratch();
 //   node tools/perf/scratch.mjs     starts one and prints its URLs until Ctrl+C
-// The server is the ips-server binary (server-command.mjs: the debug build, or SERVER_CMD).
+// The server is the sidegrid-server binary (server-command.mjs: the debug build, or SERVER_CMD).
 // DASHBOARD_DIST is passed through (default dist/; run `npm run build` first).
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -62,7 +62,7 @@ function launch(cmd, args, env, pattern, name) {
  */
 export async function prepareScratch({ fixture = FIXTURE_DIR, dataApiEnv = {} } = {}) {
   if (!fs.existsSync(path.join(fixture, "config.json"))) throw new Error(`no fixture at ${fixture}; run node tools/perf/make-fixture.mjs`);
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ips-scratch-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sidegrid-scratch-"));
   const dataDir = path.join(tmp, "data");
   const home = path.join(tmp, "home");
   const infopanel = path.join(tmp, "infopanel");
@@ -121,7 +121,7 @@ async function startScratchOnce({ fixture = FIXTURE_DIR, env = {}, dataApiEnv = 
       WEATHER_BASE_URL: scratch.dataApi,
       ...env,
       DASHBOARD_DATA_DIR: scratch.dataDir,
-      // The agent hook key (ips-server's key_file.rs) lives in the user's own folder: a scratch one, never the real one.
+      // The agent hook key (sidegrid-server's key_file.rs) lives in the user's own folder: a scratch one, never the real one.
       SIDEGRID_CONFIG_DIR: path.join(scratch.home, "config"),
       PORT: "0",
     };

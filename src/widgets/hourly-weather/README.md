@@ -11,7 +11,7 @@ always.
 
 ## Data it needs
 
-The dashboard server's weather by place, `weather.place.<id>.*` (`ips-server weather.rs`, streamed on `/events/weather`): `temp`,
+The dashboard server's weather by place, `weather.place.<id>.*` (`sidegrid-server weather.rs`, streamed on `/events/weather`): `temp`,
 `status`, `age` and per hour `hourly.<n>.{time,temp,condition,is_day,precip}` for 24 hours. The server fetches the first place of
 the `places` setting of every saved Hourly Weather widget from Open-Meteo, every 15 minutes at most; the page never calls the
 provider, and a place goes to it only. `WEATHER=off` turns the source off.

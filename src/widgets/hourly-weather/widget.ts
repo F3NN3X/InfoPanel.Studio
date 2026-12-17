@@ -1,6 +1,6 @@
 // Hourly Weather: the next hours for one place. What the registry needs; the component is its own chunk.
 // It reads the dashboard server's weather by place (`weather.place.<id>.`), which fetches the place a saved Hourly Weather
-// widget names (ips-server weather.rs `referenced_places`); the page never calls the provider.
+// widget names (sidegrid-server weather.rs `referenced_places`); the page never calls the provider.
 import { tempUnitOf } from "@/modules/setting-readers";
 import type { ModuleSettings } from "@/modules/types";
 import { CARD, defineWidget } from "../define";

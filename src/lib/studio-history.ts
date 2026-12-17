@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 /**
- * The sensor history the dashboard server records (ips-server's history.rs, studio.db): the keys the saved graphs and
+ * The sensor history the dashboard server records (sidegrid-server's history.rs, studio.db): the keys the saved graphs and
  * alert rules read, rolled up per minute and hour. A graph seeds its past from here when it mounts, so it opens drawn
  * instead of empty: one value a second (the server draws a held value in between its readings), ending a second before
  * the graph's first live sample, so the two never overlap. Without an answer (an older server, no database, nothing

@@ -4,7 +4,7 @@
  * on the item's edge, as the Island's reserve pads the grid; "float" draws over the page. A widget pinned in place
  * (config v21, `at`) keeps its cells of the page grid on every page it shows on, and pages lay out around them. The rail (`rail` slots) is drawn
  * by the PageRail widget (src/widgets/page-rail/, P2); per-widget touch actions (`TouchMap`) are run from P6 on, and a
- * command (`run`) through the action runner from P7 on (ips-server's actions.rs: off by default, approved commands only).
+ * command (`run`) through the action runner from P7 on (sidegrid-server's actions.rs: off by default, approved commands only).
  */
 import type { ModuleSettings } from "@/modules/types";
 import { normalizeKeys, remapKeyPages } from "./keys";

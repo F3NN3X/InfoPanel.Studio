@@ -238,7 +238,7 @@ pub struct ForeignInfo {
     /// The executable path, or the image name when Windows hides the path.
     pub exe: String,
     pub name: String,
-    /// An ips-server of the current user holding the port: the page may offer to use it.
+    /// A sidegrid-server of the current user holding the port: the page may offer to use it.
     pub adoptable: bool,
 }
 
@@ -560,12 +560,12 @@ pub fn quit_app(app: AppHandle) {
 // server's /api/widget-keys refuses every write. The store is the server's data folder's widget-keys.json; the server reads it on
 // every verification, so a change applies at once.
 
-fn widget_key_store(app: &AppHandle) -> ips_server::widget_keys::KeyStore {
-    ips_server::widget_keys::KeyStore::new(&crate::native::server_data_dir(&app.state::<AppState>().paths))
+fn widget_key_store(app: &AppHandle) -> sidegrid_server::widget_keys::KeyStore {
+    sidegrid_server::widget_keys::KeyStore::new(&crate::native::server_data_dir(&app.state::<AppState>().paths))
 }
 
 #[tauri::command]
-pub fn widget_keys(app: AppHandle) -> Vec<ips_server::widget_keys::KeyView> {
+pub fn widget_keys(app: AppHandle) -> Vec<sidegrid_server::widget_keys::KeyView> {
     widget_key_store(&app).list()
 }
 
@@ -575,26 +575,26 @@ pub fn trust_widget_key(
     name: String,
     key: String,
     publishers: Vec<String>,
-) -> CmdResult<Vec<ips_server::widget_keys::KeyView>> {
+) -> CmdResult<Vec<sidegrid_server::widget_keys::KeyView>> {
     log::info!("ipc: trust_widget_key {name:?} for {publishers:?}");
     widget_key_store(&app).add_user(&name, &key, &publishers)
 }
 
 #[tauri::command]
-pub fn remove_widget_key(app: AppHandle, id: String) -> CmdResult<Vec<ips_server::widget_keys::KeyView>> {
+pub fn remove_widget_key(app: AppHandle, id: String) -> CmdResult<Vec<sidegrid_server::widget_keys::KeyView>> {
     log::info!("ipc: remove_widget_key {id:?}");
     widget_key_store(&app).remove(&id)
 }
 
 #[tauri::command]
-pub fn restore_widget_key(app: AppHandle, id: String) -> CmdResult<Vec<ips_server::widget_keys::KeyView>> {
+pub fn restore_widget_key(app: AppHandle, id: String) -> CmdResult<Vec<sidegrid_server::widget_keys::KeyView>> {
     log::info!("ipc: restore_widget_key {id:?}");
     widget_key_store(&app).restore(&id)
 }
 
 /// A user key's "Allow pack scripts": whether a theme pack it signed may run its effect script (pack_scripts.rs in the server).
 #[tauri::command]
-pub fn set_widget_key_pack_scripts(app: AppHandle, id: String, allowed: bool) -> CmdResult<Vec<ips_server::widget_keys::KeyView>> {
+pub fn set_widget_key_pack_scripts(app: AppHandle, id: String, allowed: bool) -> CmdResult<Vec<sidegrid_server::widget_keys::KeyView>> {
     log::info!("ipc: set_widget_key_pack_scripts {id:?} {allowed}");
     widget_key_store(&app).set_pack_scripts(&id, allowed)
 }

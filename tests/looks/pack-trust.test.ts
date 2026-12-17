@@ -1,5 +1,5 @@
 // A pack's trust as the studio reads it from the server (pack signatures): the answer is parsed strictly, each state has its badge,
-// and "verified" is never worded as safe. The routes themselves are tested in ips-server (tests/routes_pack_trust.rs).
+// and "verified" is never worded as safe. The routes themselves are tested in sidegrid-server (tests/routes_pack_trust.rs).
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isRefused, parseTrust, readPackTrust, readScriptSwitch, setScriptSwitch, trustBadge, trustMeaning, type TrustState } from "@/looks/pack-trust";
 

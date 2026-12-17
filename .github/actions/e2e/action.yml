@@ -1,5 +1,5 @@
 name: Run the e2e specs
-description: The Playwright specs and the Edit v3 fixtures against the built pages in dist/ and a debug ips-server built here. The caller sets up Node (setup-node-deps) and dist/ first.
+description: The Playwright specs and the Edit v3 fixtures against the built pages in dist/ and a debug sidegrid-server built here. The caller sets up Node (setup-node-deps) and dist/ first.
 
 inputs:
   commands:
@@ -23,7 +23,7 @@ runs:
         shared-key: native
         save-if: ${{ inputs.save-cache == 'true' }}
     - shell: bash
-      run: cargo build -p ips-server
+      run: cargo build -p sidegrid-server
       working-directory: src-tauri
     # Linux: Chromium with its system libraries, cached. Windows (the nightly's shards): a bare install is enough.
     - if: runner.os == 'Linux'

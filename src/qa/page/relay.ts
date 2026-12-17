@@ -31,7 +31,7 @@ export interface RelayPage {
   /** A frame as a PNG (`captureFrame`, within `timeoutMs`), or why there is none. */
   capture?(frameKey: string, timeoutMs?: number): Promise<Capture>;
   /**
-   * The desktop app's QA window only: a frame as a tab of the app shows it (`qa_capture`, ips-server qa_channel.rs `capture_in_window`):
+   * The desktop app's QA window only: a frame as a tab of the app shows it (`qa_capture`, sidegrid-server qa_channel.rs `capture_in_window`):
    * this page moved to the tab's address, the frame's tweaks drawn on it, captured, and the tweaks taken off again.
    */
   captureAs?(ask: CaptureAsk): Promise<Capture>;

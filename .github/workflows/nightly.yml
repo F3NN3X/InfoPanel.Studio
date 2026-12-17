@@ -181,7 +181,7 @@ jobs:
           workspaces: src-tauri
           shared-key: tauri
           save-if: false
-      - run: cargo build -p ips-server
+      - run: cargo build -p sidegrid-server
         working-directory: src-tauri
       - run: npm run build
       - run: npm run desktop:settings
@@ -224,7 +224,7 @@ jobs:
         with:
           workspaces: src-tauri
           shared-key: native
-      - run: cargo build -p ips-server
+      - run: cargo build -p sidegrid-server
         working-directory: src-tauri
       - uses: ./.github/actions/playwright-install
       - run: npm run perf:all

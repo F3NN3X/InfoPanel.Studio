@@ -1,5 +1,5 @@
 // Theme packages (Phase 3, docs/package-format.md, theme.json): themes installed in the package store (from a file, from Themely, or
-// a folder under test), worn like any other theme. The server checked the envelope, the archive and the trust with ips-package; the
+// a folder under test), worn like any other theme. The server checked the envelope, the archive and the trust with sidegrid-package; the
 // content is checked here as a user pack's is (`validatePack` in `user` mode, on every read), then built and registered under the
 // package's id, `theme.<publisher>.<name>`, which a screen's `lookId` names.
 //

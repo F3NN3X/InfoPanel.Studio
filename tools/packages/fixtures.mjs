@@ -1,8 +1,8 @@
 // Rebuilds tests/fixtures/packages: signed package fixtures made with tools/packages/sign.mjs (JavaScript) and checked by the
-// `ips-package` crate's tests (Rust), so the two sides are held to the same bytes. Keys are thrown away after signing; only the
+// `sidegrid-package` crate's tests (Rust), so the two sides are held to the same bytes. Keys are thrown away after signing; only the
 // public halves are kept, as TEST-ONLY-*.pub.
 //
-//   npm run packages:fixtures      (builds the CLI first: cargo build -p ips-package)
+//   npm run packages:fixtures      (builds the CLI first: cargo build -p sidegrid-package)
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -12,10 +12,10 @@ import { COUNTERSIG, countersign, manifestBytes, packageFiles, PUBLISHER_SIG, si
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const out = join(root, "tests/fixtures/packages");
-const cli = join(root, "src-tauri/target/debug/ips-package");
+const cli = join(root, "src-tauri/target/debug/sidegrid-package");
 const ISSUED = "2026-12-01T12:00:00Z";
 
-execFileSync("cargo", ["build", "-q", "-p", "ips-package"], { cwd: join(root, "src-tauri"), stdio: "inherit" });
+execFileSync("cargo", ["build", "-q", "-p", "sidegrid-package"], { cwd: join(root, "src-tauri"), stdio: "inherit" });
 const report = (dir) => JSON.parse(execFileSync(cli, ["check", dir, "--json"], { encoding: "utf8" }));
 
 rmSync(out, { recursive: true, force: true });

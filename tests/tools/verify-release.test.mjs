@@ -10,7 +10,7 @@ const lock = (root, dep) =>
   json({ name: "x", version: root, lockfileVersion: 3, packages: { "": { name: "x", version: root }, "node_modules/react": { version: dep } } });
 const toml = (version, dep) => `[package]\nname = "ips"\nversion = "${version}"\nedition = "2021"\n\n[dependencies]\nserde = { version = "${dep}", features = ["derive"] }\n`;
 const cargoLock = (own, dep) =>
-  `version = 4\n\n[[package]]\nname = "ips-server"\nversion = "${own}"\ndependencies = [\n "serde",\n]\n\n[[package]]\nname = "serde"\nversion = "${dep}"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\nchecksum = "abc"\n`;
+  `version = 4\n\n[[package]]\nname = "sidegrid-server"\nversion = "${own}"\ndependencies = [\n "serde",\n]\n\n[[package]]\nname = "serde"\nversion = "${dep}"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\nchecksum = "abc"\n`;
 
 describe("isVersionOnly", () => {
   it("package.json: the root version alone", () => {
@@ -27,7 +27,7 @@ describe("isVersionOnly", () => {
     expect(isVersionOnly("package-lock.json", lock("1.0.0", "19.0.0"), lock("1.1.0", "19.1.0"))).toBe(false);
   });
   it("Cargo.toml: the [package] version alone", () => {
-    expect(isVersionOnly("src-tauri/crates/ips-server/Cargo.toml", toml("1.0.0", "1.0.1"), toml("1.1.0", "1.0.1"))).toBe(true);
+    expect(isVersionOnly("src-tauri/crates/sidegrid-server/Cargo.toml", toml("1.0.0", "1.0.1"), toml("1.1.0", "1.0.1"))).toBe(true);
   });
   it("Cargo.toml: a dependency's version is not", () => {
     expect(isVersionOnly("src-tauri/Cargo.toml", toml("1.0.0", "1.0.1"), toml("1.0.0", "1.0.2"))).toBe(false);

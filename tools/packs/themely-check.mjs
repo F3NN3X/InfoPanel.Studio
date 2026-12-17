@@ -1,7 +1,7 @@
 // What themely.dev runs on a pack submitted for review (_docs/look-system/pack-scripts-and-signing.md §4), as a JSON report:
 //   node tools/packs/themely-check.mjs <pack-folder> --spdx <licence> [--credits <credits.json>] [--render [--out <dir>]] [--json <report.json>]
 // 1. the validator (src/looks/pack-validate.ts, user mode, as the app runs it);
-// 2. with --render (needs `npm run build` and the debug ips-server, like tools/qa/overflow.mjs): the pack stored in a scratch server
+// 2. with --render (needs `npm run build` and the debug sidegrid-server, like tools/qa/overflow.mjs): the pack stored in a scratch server
 //    through its own routes, worn on Widget QA (`?qa`, each widget at 1x1, 2x2, 4x2 and 4x4 on 110 px cells, a shot of each frame into
 //    --out/qa/), and a kiosk shot at every FX level (Full, Calm, Off) into --out; the studio's measured render check still runs when a
 //    user imports the pack;
@@ -306,7 +306,7 @@ export async function checkPack(dir, options = {}) {
   if (path && !file) script = { path, issues: [issue("error", "script-source", `${path} is not in the pack`)], perFrame: { loops: 0, allocations: 0 } };
   else if (file) script = { path, ...(await analyseScript(Buffer.from(file.bytes).toString("utf8"))) };
   const licences = licenceIssues(src.pack, src.files.map((f) => f.path), options);
-  const render = options.render ? await renderStep(src, options.out ?? join(dir, ".themely-check")) : { status: "skipped", note: "pass --render (needs npm run build and the debug ips-server)" };
+  const render = options.render ? await renderStep(src, options.out ?? join(dir, ".themely-check")) : { status: "skipped", note: "pass --render (needs npm run build and the debug sidegrid-server)" };
   const perf = script?.issues?.some((x) => x.severity === "error") ? { status: "skipped", note: "the script did not pass its static analysis" } : await perfStep(file);
   const review = { required: true, reasons: ["a person reviews these exact files before Themely countersigns them", ...(script ? ["the pack has a script: names, logos and look-alike art get the G5 review"] : [])] };
   const errors = [...validator, ...(script?.issues ?? []), ...licences, ...(render.issues ?? []), ...(perf.issues ?? [])].filter((i) => i.severity === "error");

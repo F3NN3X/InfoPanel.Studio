@@ -2,13 +2,13 @@
 // The Linux e2e checks CI runs, on a Linux machine of your own over ssh, so a Linux-only failure shows before a push.
 //   npm run verify:linux                 the e2e and one-editor suites, as CI's e2e job runs them
 //   npm run verify:linux -- <args>       `playwright test <args>` instead (a spec, --grep, --repeat-each ...)
-// The machine: IPS_LINUX_HOST, or `git config --local ips.linuxHost user@host`. It needs ssh (key login) and Docker.
+// The machine: SIDEGRID_LINUX_HOST, or `git config --local sidegrid.linuxHost user@host`. It needs ssh (key login) and Docker.
 // What happens:
 //   1. The image (tools/linux/Dockerfile: the Playwright image at package.json's version, plus Rust) is built there once
 //      per Playwright version.
 //   2. The checkout's files (tracked and untracked, not ignored; uncommitted changes included) go there, and files deleted
 //      here are removed there (tools/linux/prune.mjs). node_modules, the Rust target and the cargo cache stay between runs.
-//   3. In the container: npm ci when package-lock.json changed, the build, the app pages, ips-server, then the specs, on
+//   3. In the container: npm ci when package-lock.json changed, the build, the app pages, sidegrid-server, then the specs, on
 //      PW_WORKERS workers (default 8: at 16 the save specs pass their 5 s waits only on a quiet machine).
 //   4. The Playwright report comes back to .cache/linux/playwright.
 // Exit code: the specs' (or the step that failed). Node built-ins only.
@@ -33,16 +33,16 @@ export function innerScript(args) {
     '[ -f "$stamp" ] || { npm ci --no-audit --no-fund --loglevel=error; touch "$stamp"; }',
     "npm run --silent build > .cache/linux-build.log 2>&1 || { tail -40 .cache/linux-build.log; exit 1; }",
     "npm run --silent desktop:settings > /dev/null",
-    "(cd src-tauri && cargo build -q -p ips-server)",
+    "(cd src-tauri && cargo build -q -p sidegrid-server)",
     "set +e",
     specs,
   ].join("\n");
 }
 
 function hostOf() {
-  if (process.env.IPS_LINUX_HOST) return process.env.IPS_LINUX_HOST;
+  if (process.env.SIDEGRID_LINUX_HOST) return process.env.SIDEGRID_LINUX_HOST;
   try {
-    return execFileSync("git", ["config", "--get", "ips.linuxHost"], { cwd: ROOT, encoding: "utf8" }).trim();
+    return execFileSync("git", ["config", "--get", "sidegrid.linuxHost"], { cwd: ROOT, encoding: "utf8" }).trim();
   } catch {
     return "";
   }
@@ -72,13 +72,13 @@ function pipe(producer, host, command, cwd) {
 async function main() {
   const host = hostOf();
   if (!host) {
-    console.error("verify:linux: no Linux machine set. Set IPS_LINUX_HOST, or run: git config --local ips.linuxHost user@host");
+    console.error("verify:linux: no Linux machine set. Set SIDEGRID_LINUX_HOST, or run: git config --local sidegrid.linuxHost user@host");
     process.exit(2);
   }
   const args = process.argv.slice(2);
   const pw = JSON.parse(fs.readFileSync(path.join(ROOT, "node_modules/@playwright/test/package.json"), "utf8")).version;
-  const image = `ips-linux:pw${pw}`;
-  const dir = `ips-linux/${path.basename(ROOT)}`;
+  const image = `sidegrid-linux:pw${pw}`;
+  const dir = `sidegrid-linux/${path.basename(ROOT)}`;
   const t0 = Date.now();
   const step = (name) => console.log(`verify:linux: ${name} (${Math.round((Date.now() - t0) / 1000)} s)`);
 

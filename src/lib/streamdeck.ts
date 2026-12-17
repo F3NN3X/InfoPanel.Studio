@@ -1,5 +1,5 @@
 /**
- * The Stream Deck control the Elgato Stream Deck widget and Settings › Connections use (ips-server's streamdeck module):
+ * The Stream Deck control the Elgato Stream Deck widget and Settings › Connections use (sidegrid-server's streamdeck module):
  * the server holds one virtual deck per widget in the Stream Deck app. Kiosks and the studio read the state over one
  * shared EventSource (`/events/streamdeck`) and write with `POST /api/streamdeck/act`; neither is config, so none of it
  * enters the undo history.

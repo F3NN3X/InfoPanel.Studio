@@ -46,7 +46,7 @@ async function bodyOf(req: NotesRequest): Promise<string | undefined> {
 
 /**
  * Why a request may not write; allowed: `undefined`. A POST with the header, from this dev server's page, as JSON. The server's
- * writer holds the same page-only rule (ips-server qa_notes.rs `page_only`): a page sends `Sec-Fetch-Site: same-origin` and its
+ * writer holds the same page-only rule (sidegrid-server qa_notes.rs `page_only`): a page sends `Sec-Fetch-Site: same-origin` and its
  * Origin, a plain HTTP client neither, so an agent's shell can't mark a note fixed past the owner.
  */
 function refused(req: NotesRequest): [number, string] | undefined {

@@ -195,7 +195,7 @@ export default defineConfig(({ mode }) => ({
   server: {
     port: 5173,
     // The config store and image proxy live in the dashboard server
-    // (ips-server, `npm start`); forward them so dev and the built pages
+    // (sidegrid-server, `npm start`); forward them so dev and the built pages
     // share one config. DASHBOARD_PORT points it at a server on another port
     // (the server's own PORT), so dev can run beside an installed app on 3922.
     proxy: Object.fromEntries(

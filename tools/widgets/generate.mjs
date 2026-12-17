@@ -130,7 +130,7 @@ export function manifestOf(meta) {
   };
 }
 
-/** The server's role table: which widget's setting is a place or a host, from the metas (ips-server weather.rs, ping.rs). */
+/** The server's role table: which widget's setting is a place or a host, from the metas (sidegrid-server weather.rs, ping.rs). */
 function rolesRust(metas) {
   const rows = metas.flatMap((m) => Object.entries(m.roles ?? {}).map(([key, role]) => `    (${JSON.stringify(m.id)}, ${JSON.stringify(key)}, ${JSON.stringify(role)}),`));
   return [
@@ -208,10 +208,10 @@ export async function generate() {
   );
 
   // Each folder's widget.json (widget packages, Phase 2): the widget described in the package format (docs/package-format.md),
-  // checked by ips-package as a bundled package (crates/ips-package/tests/fixtures.rs). The component stays the folder's widget.ts.
+  // checked by sidegrid-package as a bundled package (crates/sidegrid-package/tests/fixtures.rs). The component stays the folder's widget.ts.
   for (const f of folders) out.set(`${WIDGETS}/${f.folder}/widget.json`, `${JSON.stringify(manifestOf(f.meta), null, 2)}\n`);
 
-  out.set("src-tauri/crates/ips-server/src/widget_roles.generated.rs", rolesRust(placed.map((f) => f.meta)));
+  out.set("src-tauri/crates/sidegrid-server/src/widget_roles.generated.rs", rolesRust(placed.map((f) => f.meta)));
 
   // A folder's presets.ts fills its README's Presets section.
   for (const f of folders.filter((x) => x.list)) out.set(f.readme, withPresets(read(f.readme), presetsBlock(f.list)));

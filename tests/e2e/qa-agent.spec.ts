@@ -6,7 +6,7 @@ import { expect, test as base } from "./fixtures";
 import { png } from "./qa-png";
 
 // Widget QA v2's the agent channel on a built page (`?qa`, src/qa/page/use-agent.ts): the app server's inbox, the page's relay and the
-// proposals (ips-server qa_channel.rs), driven here as an agent session drives them, over MCP (`POST /mcp`, qa_mcp.rs). Each test
+// proposals (sidegrid-server qa_channel.rs), driven here as an agent session drives them, over MCP (`POST /mcp`, qa_mcp.rs). Each test
 // has its own scratch server and data folder (DASHBOARD_DATA_DIR), never the real folder or ~/.agent.
 
 const test = base.extend<{ qa: Scratch }>({

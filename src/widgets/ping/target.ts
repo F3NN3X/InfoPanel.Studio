@@ -1,4 +1,4 @@
-// Which readings a Ping widget reads: the server (`ips-server ping.rs`, `target_id`) publishes a target under its host and port
+// Which readings a Ping widget reads: the server (`sidegrid-server ping.rs`, `target_id`) publishes a target under its host and port
 // as lowercase words and hyphens, so both ends spell the key the same way.
 
 /** The port the server tries when none is set. */

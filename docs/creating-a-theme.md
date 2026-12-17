@@ -210,7 +210,7 @@ Run these in order. Each one catches what the one before can't.
 | Step | Command (from the theme repo unless noted) | What it catches |
 | --- | --- | --- |
 | Folder tests | `npm test` | every theme's folder: ids, files, asset sizes, the byte-exact rule |
-| Themely's check | `npm run check` or `node scripts/check.mjs themes/<name>` | `ips-package check` (envelope, permissions), the pack validator the import runs, the script's analysis and perf run, licences and credits |
+| Themely's check | `npm run check` or `node scripts/check.mjs themes/<name>` | `sidegrid-package check` (envelope, permissions), the pack validator the import runs, the script's analysis and perf run, licences and credits |
 | The validator alone | `node tools/validate-pack.mjs <folder>` (in Studio) | each problem with its rule |
 | Rendered | `node tools/packs/themely-check.mjs <folder> --render` (in Studio) | wears the pack at 1x1, 2x2, 4x2 and 4x4, kiosk shots at every Effects level |
 | Widget QA | open `/?qa&look=<theme id>` on a debug server, then Check all | every widget at every size under your theme: overflow and the theme check, per frame |
@@ -233,7 +233,7 @@ them, and the Flags chip shows only the flags. In the browser console, `window._
 ### The theme audit
 
 `tools/qa/theme-audit.mjs`, in Studio, reads every widget under every Look with the page's own checks and groups what it finds.
-It needs `npm run build` and the debug server (`cargo build -p ips-server` in `src-tauri`, or `SERVER_CMD=<path>`):
+It needs `npm run build` and the debug server (`cargo build -p sidegrid-server` in `src-tauri`, or `SERVER_CMD=<path>`):
 
 ```
 node tools/qa/theme-audit.mjs --themes ../infopanel-themes --looks theme.f3nn3x.<name> --jobs 8 --out .cache/audit-<name>

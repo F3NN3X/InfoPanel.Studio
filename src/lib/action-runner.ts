@@ -1,5 +1,5 @@
 /**
- * The action runner's client (pinned layer P7, decision 4; ips-server's actions.rs): a touch action's command goes to
+ * The action runner's client (pinned layer P7, decision 4; sidegrid-server's actions.rs): a touch action's command goes to
  * `POST /api/actions/run`, which runs it only while the runner is on (ACTION_RUNNER, Settings > Actions), from this PC unless
  * remote editing is on, and only once the command is approved word for word on this PC. Test mode, or a dry run, checks all
  * of that and starts nothing. Loaded with the first command a kiosk runs, and by the studio's editors; the commands a profile

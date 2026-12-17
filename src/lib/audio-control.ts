@@ -1,5 +1,5 @@
 /**
- * The audio control the Stream Mixer and the audio buttons use (ips-server's audio module): this PC's Windows audio
+ * The audio control the Stream Mixer and the audio buttons use (sidegrid-server's audio module): this PC's Windows audio
  * and Elgato Wave Link (its channels, mixes and devices; the live meters come on `/events/wavelink-meters`, read by
  * `wavelink.ts`). Kiosks and the studio read the state over one shared EventSource (`/events/audio`) and write
  * with `POST /api/audio/act`; neither is config, so none of it enters the undo history.

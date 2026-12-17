@@ -153,8 +153,8 @@ A Dashledge plugin ports with its logic intact; the view is rewritten, since not
 
 ```
 node tools/packages/sign.mjs <folder> --key <you>.key       # your publisher signature: package.minisig
-ips-package check <folder> --json                            # what Themely will see
-ips-package pack <folder> --out <you>-<name>-<version>.zip   # the file to submit
+sidegrid-package check <folder> --json                            # what Themely will see
+sidegrid-package pack <folder> --out <you>-<name>-<version>.zip   # the file to submit
 ```
 
 Then submit the ZIP on Themely (Author settings › Packages) or with `POST /api/v1/submissions`. An update raises `version`; one

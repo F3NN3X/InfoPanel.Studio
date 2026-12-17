@@ -45,7 +45,7 @@ pub fn studio_target(s: &Settings, port: u16) -> StudioTarget {
 }
 
 /// The kind of studio that takes a setup request for `target`: the app's own window, or a page in a browser (an Edge
-/// app is one). The server hands the request only to a studio of this kind (ips-server control_setup.rs).
+/// app is one). The server hands the request only to a studio of this kind (sidegrid-server control_setup.rs).
 pub fn setup_kind(target: &StudioTarget) -> &'static str {
     match target {
         StudioTarget::Window => "native",

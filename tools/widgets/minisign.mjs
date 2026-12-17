@@ -1,5 +1,5 @@
 // minisign keys and signatures for widget packages (Phase 6a), with Node's own crypto: Ed25519, BLAKE2b-512 and scrypt. The server
-// verifies with the `minisign-verify` crate (src-tauri/crates/ips-server/src/widget_sign.rs); this side only signs, for publishers
+// verifies with the `minisign-verify` crate (src-tauri/crates/sidegrid-server/src/widget_sign.rs); this side only signs, for publishers
 // and tests. What is signed is `canonicalBytes(manifest)`: FORMAT.md §17, the same bytes as the server's `canonical`
 // (tests/fixtures/widgets/canonical-vector.json pins both).
 import crypto from "node:crypto";

@@ -1,7 +1,7 @@
 // Hourly Weather's catalog entry: pure data, so the registry and the generator read it without the component.
 import type { WidgetMeta } from "../core/types";
 
-/** The dashboard server's weather by place (`ips-server weather.rs`): `weather.place.<id>.<field>`. */
+/** The dashboard server's weather by place (`sidegrid-server weather.rs`): `weather.place.<id>.<field>`. */
 export const P = "weather.place.";
 
 export const meta: WidgetMeta = {

@@ -4,7 +4,7 @@
 // does, puts each widget (and the app's surfaces) on the stage in turn and reads `window.__qa2.adoption()` once its frames are checked:
 // per frame the colours that are not the Look's, the text outside the pack's fonts and pack decoration on the rail's items
 // (src/qa/engine/adoption.ts). `--round-trip <look>` then, on each stage, wears that Look and comes back (`window.__qa2.roundTrip`)
-// and lists what stayed against the fresh load. Needs `npm run build` and the debug ips-server unless `--url` is given.
+// and lists what stayed against the fresh load. Needs `npm run build` and the debug sidegrid-server unless `--url` is given.
 //   node tools/qa/adoption.mjs --look theme.f3nn3x.cyberspec/crimson     the report under an installed theme package's variant
 //   node tools/qa/adoption.mjs --look tui,hud --spans 2x2,4x2            several Looks, other spans
 //   --module a,b   only those widgets (the surfaces are drawn without it)   --data live   the server's own data

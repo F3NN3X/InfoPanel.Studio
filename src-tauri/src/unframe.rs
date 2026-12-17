@@ -9,7 +9,7 @@
 // unframed too. Frames are known by their parents (`Page.getFrameTree`, then `Page.frameAttached` and
 // `Page.frameDetached`); a frame whose parent is not the window's main frame, or not known, is left alone, as are the
 // window's own page and anything from the app's server or local pages. A browser on another device can't do this; the
-// widget asks the server instead (ips-server's frame_check.rs).
+// widget asks the server instead (sidegrid-server's frame_check.rs).
 //
 // The trade-off: a site's own defence against being framed (clickjacking) is switched off for the pages a user puts
 // in a Web Page widget, inside this app's window only. A frame inside that page (an ad, or a page framing another

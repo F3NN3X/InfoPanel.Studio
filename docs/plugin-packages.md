@@ -14,7 +14,7 @@ The model follows [Dashledge](https://github.com/dgruhin-hrizn/dashledge/blob/ma
 
 Decided 2026-11-30:
 
-1. **One format for widgets and themes** (`widget.json`, `theme.json`) with one validator, the `ips-package` crate. The app's server and Themely's ingest both run it.
+1. **One format for widgets and themes** (`widget.json`, `theme.json`) with one validator, the `sidegrid-package` crate. The app's server and Themely's ingest both run it.
 2. **Built-in widgets and themes become packages in format, but stay in-process** as the trusted *bundled* tier. Their components keep rendering exactly as today, so themes and kiosk performance don't change.
 3. **Third-party widget code never runs in the page and never in an iframe.**
    - An iframe costs a full document, a style engine and a copy of the theme per placement, per page. A spike in Chromium (WebView2's engine) measured 44 ms to mount 8 widgets as frames, against 4 ms in-process, plus about 1 MB per frame.
@@ -46,11 +46,11 @@ Decided 2026-11-30:
 
 ## Rules
 
-1. **No per-kind code in the host.** When the app needs to know something about a widget or a theme, add a manifest field, validate it in `ips-package`, and read it. Don't add another hand-kept list of ids.
-2. **One validator.** Every manifest, archive and grant rule lives in `ips-package`, with a test, and in [package-format.md](package-format.md). The TypeScript side reads what the server returns. Content checks that are TypeScript today, such as a recipe's blocks or a pack's CSS, contrast and render check, stay there until they're ported.
+1. **No per-kind code in the host.** When the app needs to know something about a widget or a theme, add a manifest field, validate it in `sidegrid-package`, and read it. Don't add another hand-kept list of ids.
+2. **One validator.** Every manifest, archive and grant rule lives in `sidegrid-package`, with a test, and in [package-format.md](package-format.md). The TypeScript side reads what the server returns. Content checks that are TypeScript today, such as a recipe's blocks or a pack's CSS, contrast and render check, stay there until they're ported.
 3. **Third-party code stays in the guest.** Nothing a package ships runs in the page. Its output (UI trees, markup, CSS, canvas commands, event payloads) is checked against a schema with caps before it's rendered.
 4. **A capability is a permission.** A new one needs:
-   - a name in the manifest's permission list (`ips-package` `manifest.rs`);
+   - a name in the manifest's permission list (`sidegrid-package` `manifest.rs`);
    - its grant;
    - an install-sheet line;
    - a gate where the SDK call is handled;
@@ -68,7 +68,7 @@ The work runs in phases; the full plan is kept outside the repository.
 | Phase | Scope | State |
 | --- | --- | --- |
 | 0 | This document and the [format](package-format.md) | Done |
-| 1 | `ips-package` crate and CLI, the JavaScript signer, signed fixtures | Done |
+| 1 | `sidegrid-package` crate and CLI, the JavaScript signer, signed fixtures | Done |
 | 2 | Built-in widgets described by `widget.json`; the per-kind lists removed | In: every folder widget has a generated `widget.json`, checked as a bundled package; `SENSORLESS` is each widget's own `meta.sensorless` (see [below](#phase-2-built-in-widgets-as-packages)). Left: `claimedPrefixes` (it covers retired plugins no widget owns) |
 | 3 | Built-in and user themes in the `theme.json` envelope; one trust evaluation | In: theme packages are worn as themes (see [below](#phase-3-theme-packages)); the 13 built-in packs carried `theme.json` until they were removed from the app; they are theme packages now, `theme.f3nn3x.<name>` in F3NN3X/infopanel-themes. Packs imported on the Theme page keep `/api/packs` and its trust; merging the two trust paths on the server is still to do |
 | 4a | Prototype gate: a scripted widget measured against a built-in at 8, 24 and 48 placements | Passed (below) |
@@ -121,7 +121,7 @@ The 4a harness has no canvas node or theme switch yet; both come with Phase 4.
 
 - **Place it:** install a package (`POST /api/packages` with a ZIP or files), or load a folder unpacked (`POST /api/packages/unpacked`). Then place its id, `plugin.<publisher>.<name>`, on a screen.
 - **Edit it live:** an unpacked folder is served in place, and its placements reload about 2 s after a save.
-- **What it reads:** the server checks a package with `ips-package` on every list and file read. The widget sees only the readings its `reads` name.
+- **What it reads:** the server checks a package with `sidegrid-package` on every list and file read. The widget sees only the readings its `reads` name.
 - **The author API:** `widget.define({ init, update, view, on, every, tick })` and `h()`, with `widget.act`, `widget.command` and `widget.offer`. The full API is in `widgets/example/infopanel.d.ts` (a connector's in `widgets/example/connector.d.ts`), and `widgets/example` shows most of it.
 - **What it can draw:**
   - text, box, grid, metric, ring, bar, spark, stat, icon;
@@ -134,22 +134,22 @@ The 4a harness has no canvas node or theme switch yet; both come with Phase 4.
 
 **Benchmark on Windows.** Build the bench with `VITE_WIDGET_BENCH=1 npx vite build --outDir dist-bench`. `tools/bench/widgets.mjs` reads CPU and memory from `/proc`, so on Windows drive the page by hand or from Playwright:
 - `?widget-bench&mode=builtin|scripted&n=48&hz=1` compares CPU Monitor with the scripted CPU widget.
-- `?widget-bench&mode=package&n=48&pkg=plugin.example.gpu-temps`, served by ips-server with the example loaded unpacked, runs the full package path.
+- `?widget-bench&mode=package&n=48&pkg=plugin.example.gpu-temps`, served by sidegrid-server with the example loaded unpacked, runs the full package path.
 - `window.__bench.switchPage()` times a page switch. `window.__bench.guestMs()` gives the guest's time per batch.
 
 ## Phase 7: the marketplace in the app
 
-**The server** (`crates/ips-server/src/marketplace.rs`, routes under `/api/marketplace`):
+**The server** (`crates/sidegrid-server/src/marketplace.rs`, routes under `/api/marketplace`):
 - **The catalog:** fetched from themely.dev through the guarded client (its host only, no redirects, capped bodies) and verified
-  with `ips-package` against Themely's signing keys, a sequence no lower than the highest seen, and its expiry. A signature from
+  with `sidegrid-package` against Themely's signing keys, a sequence no lower than the highest seen, and its expiry. A signature from
   another rebuild behind the CDN is fetched again by `X-Catalog-Sequence`; otherwise the last good catalog stays. Listings of a
   kind the app doesn't install (Rust Panel plugins) are skipped.
-- **Themely's keys** (`crates/ips-server/src/themely_keys.rs`): the app pins only Themely's root (`ROOT_KEYS`), which signs the
+- **Themely's keys** (`crates/sidegrid-server/src/themely_keys.rs`): the app pins only Themely's root (`ROOT_KEYS`), which signs the
   key list (`keys.json`). The list is fetched at start, every six hours and once when a signature names an unknown key, verified
   over its exact bytes, kept in `DATA_DIR/themely-keys.json` (+ `.minisig`), and its keys minus `revoked` sign the catalog, the
   revoke list and the statements. `FALLBACK_KEYS` (`ACE656E8D1ADA8FA`) stands in only until a list has been accepted.
 - **Installs and updates:** one path (`install_version`) for the studio's Install and Update and for automatic updates. It checks
-  `minAppVersion`, the ZIP's SHA-256 against the catalog, the grants `ips-package` computes against the listed ones, and Themely's
+  `minAppVersion`, the ZIP's SHA-256 against the catalog, the grants `sidegrid-package` computes against the listed ones, and Themely's
   statement (stored beside the package as `themely.json`), which must make it Verified or Checked.
 - **Automatic updates:** on unless turned off (`POST /api/marketplace/settings`), a couple of minutes after start and every six
   hours, for packages installed from the marketplace. An update that adds no grant installs; one that adds a grant waits for the
@@ -210,7 +210,7 @@ read it, from this computer only) and a link to Themely's Author settings › Pa
 Of the contract's "Changes needed" list ([themely-contract.md](themely-contract.md), Themely's
 mirrored document), items 1 to 5 are done in the app; item 6 (theme content checks on Themely's server) is Themely's. Packs imported
 on the Theme page keep their own signature scheme (`pack_trust.rs`, the `pack.minisig` domain) so packs signed for it still
-verify; theme packages use `ips-package`'s, and the studio shows both in the same badges.
+verify; theme packages use `sidegrid-package`'s, and the studio shows both in the same badges.
 
 ## Phase 3: theme packages
 
@@ -271,7 +271,7 @@ verify; theme packages use `ips-package`'s, and the studio shows both in the sam
   package that waits, with Put back… for each copy that could run, behind a sheet like the install sheet, and Remove… for all of them,
   which asks first. A stored widget that waits has a row there with Remove… only, and an import that its kept copies refuse says so.
   Packs have the header only.
-- **Install from file…** sends the ZIP to `POST /api/packages?check=1` first: the server checks it with `ips-package` and answers
+- **Install from file…** sends the ZIP to `POST /api/packages?check=1` first: the server checks it with `sidegrid-package` and answers
   with what it is, who signed it, its grants and what is installed under that id now, writing nothing. The install sheet lists the
   grants (only the new ones when it replaces an installed version) and installs on Install.
 - **Manifest settings in the inspector:** a package's `settings` become rows of its placements' Content tab, under Options
@@ -289,7 +289,7 @@ verify; theme packages use `ips-package`'s, and the studio shows both in the sam
 
 ## Phase 5: connections and API keys
 
-- **The server** (`crates/ips-server/src/connections.rs`): `/api/connections` saves a package's connections (address, username,
+- **The server** (`crates/sidegrid-server/src/connections.rs`): `/api/connections` saves a package's connections (address, username,
   type, a CA certificate to trust, or whether to accept the server's own certificate); the credential is sealed by `vault.rs`
   (Windows DPAPI for this account; elsewhere an owner-only file) in `connections-secrets.json` and never returned.
   `/api/sources/<package>` fetches the manifest's `data` routes on a connection, each at most every `every` seconds, adding the
@@ -300,7 +300,7 @@ verify; theme packages use `ips-package`'s, and the studio shows both in the sam
   sends an action with its `{name}` placeholders filled from plain values. Requests go only to the connection's origin, never
   follow redirects, time out after 15 s and are capped at 8 MiB; an answer that echoes the credential has it blanked. A saved CA
   certificate is the only one the connection trusts for `https`.
-- **Connectors** (`crates/ips-server/src/connector.rs`, `connector_prelude.js`): a package's server-side JavaScript in QuickJS
+- **Connectors** (`crates/sidegrid-server/src/connector.rs`, `connector_prelude.js`): a package's server-side JavaScript in QuickJS
   (`rquickjs`), for what data routes can't do. One long-lived instance runs per package and set of connections, on a thread of
   its own (32 MiB, 512 KiB stack, 2 s on every call into it), from the first read until two minutes after the last; one that
   stopped starts again no sooner than 30 s after it last started. The prelude gives it web-shaped `fetch` (async, at most 8 in flight),
@@ -330,14 +330,14 @@ verify; theme packages use `ips-package`'s, and the studio shows both in the sam
 
 - **`widget.json` per folder.** `tools/widgets/generate.mjs` writes `src/widgets/<folder>/widget.json` from the folder's `meta.ts`
   (id, title, description, category, tags, sizes, `reads`, `view.component: "widget.ts"`); `npm run widgets:gen` refreshes it
-  and `tests/widgets/generated.test.ts` fails when it is stale. `ips-package`'s tests check each as a bundled package with its
+  and `tests/widgets/generated.test.ts` fails when it is stale. `sidegrid-package`'s tests check each as a bundled package with its
   `widget.ts`. A partial key prefix in `meta.prefixes` (Steam's `…Profile.game_`) is written as its namespace, the format's form;
   the app's reads still come from `meta.ts`.
 - **No `SENSORLESS` list.** A widget that draws without sensor keys says so in its own `meta.ts` (`sensorless: true`);
   `templateModule` reads it, and `SENSORLESS` is filled from the metas as their modules are made.
 - **Server roles.** A widget whose setting the server reads says so in its `meta.ts` (`roles: { places: "place" }`,
   `roles: { host: "host" }`); the generator writes those settings, with `role` and the `weather` or `ping` permission, into its
-  `widget.json`, and the server's table (`crates/ips-server/src/widget_roles.generated.rs`), which `weather.rs` and `ping.rs` read
+  `widget.json`, and the server's table (`crates/sidegrid-server/src/widget_roles.generated.rs`), which `weather.rs` and `ping.rs` read
   instead of naming `HourlyWeather` and `Ping`.
 - **Left as it is.** The rest of the settings schema, the inspector and the presets stay in `widget.ts` (the format's `settings`
   can't say all of it yet). `claimedPrefixes` stays: it keeps retired plugins' keys out of "Other sensors", and no widget owns them.

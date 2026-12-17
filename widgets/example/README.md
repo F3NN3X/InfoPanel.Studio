@@ -15,7 +15,7 @@ design behind it is [docs/plugin-packages.md](../../docs/plugin-packages.md).
 
 **Try it:**
 1. Copy this folder and give `widget.json` your own `id`: `plugin.<your name>.<widget>`.
-2. Check it: `ips-package check <folder>` (build it with `cargo build -p ips-package` in `src-tauri/`).
+2. Check it: `sidegrid-package check <folder>` (build it with `cargo build -p sidegrid-package` in `src-tauri/`).
 3. Load it unpacked with `POST /api/packages/unpacked { "path": "<folder>" }`. It's served from the folder, and placements reload
    when you save.
 4. Place `plugin.<your name>.<widget>` on a screen.

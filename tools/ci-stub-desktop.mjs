@@ -6,7 +6,7 @@
 // writes under target/ itself. The agent stub is a copy of the debug ips-agent.exe (never an empty file: tauri-build copies
 // resources/ips-agent.exe over target/debug/ips-agent.exe, which the agent's own forwarder tests run, so an empty one there
 // fails them with "os error 193"). A zero-byte resource counts as missing. When there is neither a usable resource nor a
-// usable debug binary in the cargo target, the command builds just that (`cargo build -p ips-agent --locked`, in the target
+// usable debug binary in the cargo target, the command builds just that (`cargo build -p sidegrid-agent --locked`, in the target
 // it resolved: CARGO_TARGET_DIR, else cargo's own answer, else src-tauri/target), so a desktop-only verify, or the verify
 // lane's separate target, no longer depends on an earlier check having built the agent. The library function builds nothing
 // unless it is handed a `build`; without a usable binary it stops and says so.
@@ -55,7 +55,7 @@ export function resolveTarget({ root = ROOT, env = process.env, metadata = cargo
   return reported ? path.resolve(reported) : path.join(tauri, "target");
 }
 
-/** `cargo build -p ips-agent --locked` into `target`: the whole of what the stub may build. */
+/** `cargo build -p sidegrid-agent --locked` into `target`: the whole of what the stub may build. */
 function cargoBuild({ cwd, target, args }) {
   const [bin, full] = cargoCommand(args);
   return spawnSync(bin, full, { cwd, env: { ...process.env, CARGO_TARGET_DIR: target }, stdio: "inherit" });
@@ -75,10 +75,10 @@ export function stubDesktop(root = ROOT, target = path.join(root, "src-tauri", "
     const dir = typeof target === "function" ? target() : target;
     const built = path.join(dir, "debug", "ips-agent.exe");
     if (!usable(built) && build) {
-      const result = build({ cwd: path.join(root, "src-tauri"), target: dir, args: ["build", "-p", "ips-agent", "--locked"] });
-      if (result?.status !== 0) throw new Error(`cargo build -p ips-agent --locked failed (${result?.error ? result.error.message : `exit ${result?.status ?? "none"}`}), so there is no agent to stub from`);
+      const result = build({ cwd: path.join(root, "src-tauri"), target: dir, args: ["build", "-p", "sidegrid-agent", "--locked"] });
+      if (result?.status !== 0) throw new Error(`cargo build -p sidegrid-agent --locked failed (${result?.error ? result.error.message : `exit ${result?.status ?? "none"}`}), so there is no agent to stub from`);
     }
-    if (!usable(built)) throw new Error("no built ips-agent.exe to stub from: run `cargo build -p ips-agent` in src-tauri first");
+    if (!usable(built)) throw new Error("no built ips-agent.exe to stub from: run `cargo build -p sidegrid-agent` in src-tauri first");
     fs.mkdirSync(resources, { recursive: true });
     fs.copyFileSync(built, agent);
     made.push(path.relative(root, agent));

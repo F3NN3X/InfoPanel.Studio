@@ -3,8 +3,8 @@
 
 # The graph is the Windows build, the only one that ships (release.yml builds the NSIS installer). Tauri's Linux stack
 # (GTK3, zbus 5) carries unmaintained crates nothing here can replace (zvariant, zbus_names, zvariant_derive,
-# proc-macro-error), and none of them is compiled into the app. The cost: a Linux-only dependency of ips-server or
-# ips-agent is not audited.
+# proc-macro-error), and none of them is compiled into the app. The cost: a Linux-only dependency of sidegrid-server or
+# sidegrid-agent is not audited.
 [graph]
 targets = ["x86_64-pc-windows-msvc"]
 

@@ -83,7 +83,7 @@ export type NotesFile = Record<string, WidgetNotes>;
 export const NOTES_ENDPOINT = "/__qa/notes";
 /** Where the notes live, from the repo's root. The dev server writes this file and no other. */
 export const NOTES_PATH = "src/qa/data/notes.json";
-/** The app server's notes (ips-server `qa_notes.rs`, `<data dir>/qa-notes.json`): GET the file, POST an edit. Debug mode only. */
+/** The app server's notes (sidegrid-server `qa_notes.rs`, `<data dir>/qa-notes.json`): GET the file, POST an edit. Debug mode only. */
 export const QA_NOTES_ENDPOINT = "/api/qa/notes";
 /** The header a write must carry: a cross-site page cannot send it without a preflight, which the endpoint never answers. */
 export const NOTES_HEADER = "X-QA-Notes";
@@ -160,7 +160,7 @@ export function noteOf(text: string, status: NoteStatus, at?: string, extras: No
 export type NoteEdit = { module: string; key: string; note: Note | null } | { clear: "fixed" } | { edits: NoteEdit[] };
 
 /**
- * The rules here are ported to ips-server (`qa_notes.rs`) for the app's store; tests/fixtures/qa/notes-rules.json holds the cases both
+ * The rules here are ported to sidegrid-server (`qa_notes.rs`) for the app's store; tests/fixtures/qa/notes-rules.json holds the cases both
  * are tested against, so a change to a rule is a change to that file first.
  */
 

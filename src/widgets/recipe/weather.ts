@@ -1,4 +1,4 @@
-// Weather by place on the page (Phase 5c): a Repeat item's fields from the server's readings (`weather.place.<id>.*`, ips-server
+// Weather by place on the page (Phase 5c): a Repeat item's fields from the server's readings (`weather.place.<id>.*`, sidegrid-server
 // weather.rs) or from the recipe's sample items, in the units and hours the placement asks for. A place's id is its coordinates
 // rounded to 0.01 degree, worked out exactly as the server does (`place_id`), so the page reads the keys the server writes.
 import { get, num } from "../core/data";

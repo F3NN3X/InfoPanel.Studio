@@ -33,7 +33,7 @@ export const readLooksOf = (f: Frame) => {
 };
 export const pageNames = (plan: Plan | undefined) => plan?.screen?.profile.pages.map((p) => p.name) ?? [];
 /**
- * How long a relayed command may take in all, strictly under the server's 20 s (ips-server qa_channel.rs `WAIT`), so the page answers
+ * How long a relayed command may take in all, strictly under the server's 20 s (sidegrid-server qa_channel.rs `WAIT`), so the page answers
  * before the server gives up; of it, how long it waits for the Panel and the Look. A capture (`qa_shot`, a proof) has its own, longer
  * budget (`CAPTURE_WAIT`): the page keeps to its command's `expiresAt` (src/qa/capture/shots.ts `captureBudget`).
  */

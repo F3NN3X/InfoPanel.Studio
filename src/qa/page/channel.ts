@@ -4,7 +4,7 @@ import { isQaWindow } from "@/qa/capture/host";
 import type { Proof } from "@/qa/capture/proof";
 
 /**
- * The page's side of the app's the agent channel (ips-server qa_channel.rs): the inbox, the proposals, and the event stream that carries
+ * The page's side of the app's the agent channel (sidegrid-server qa_channel.rs): the inbox, the proposals, and the event stream that carries
  * The agent's commands, the activity feed and the proposals as they change. Every request carries the notes' header (`X-QA-Notes: 1`), so
  * the stream is read with `fetch`, not an EventSource, which cannot send one. Under `npm run dev` Vite forwards `/api` to the app's server
  * on 3922 (vite.config.ts), so the channel is there when that server runs in debug mode; otherwise the page offers Copy only.
@@ -90,7 +90,7 @@ export const settleProposal = (id: string, action: "confirm" | "reject"): Promis
 export const postResult = (id: string, outcome: { ok: true; result: unknown } | { ok: false; error: string }): Promise<void> =>
   ask("results", { method: "POST", body: JSON.stringify({ id, ...outcome }) });
 
-/** The largest result the server takes (ips-server qa_channel.rs `RESULT_MAX_BYTES`). */
+/** The largest result the server takes (sidegrid-server qa_channel.rs `RESULT_MAX_BYTES`). */
 export const RESULT_MAX_BYTES = 2 * 1024 * 1024;
 
 /**
@@ -149,7 +149,7 @@ export function openChannel(on: (e: ChannelEvent) => void, onState: (open: boole
   const run = async () => {
     abort = new AbortController();
     try {
-      // the desktop app's Widget QA window says so: a capture goes to it first (ips-server qa_channel.rs)
+      // the desktop app's Widget QA window says so: a capture goes to it first (sidegrid-server qa_channel.rs)
       const res = await get(`${BASE}/events${isQaWindow() ? "?role=window" : ""}`, { headers: HEADERS, cache: "no-store", signal: abort.signal });
       if (!res.ok || !res.body) throw new Error(`the server answered ${res.status}`);
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();

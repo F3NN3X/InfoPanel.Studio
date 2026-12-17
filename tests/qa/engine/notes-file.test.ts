@@ -122,7 +122,7 @@ describe("where a note was seen (at)", () => {
   });
 });
 
-// tests/fixtures/qa/notes-rules.json is the rules' one source of truth: ips-server's qa_notes.rs is tested against the same cases
+// tests/fixtures/qa/notes-rules.json is the rules' one source of truth: sidegrid-server's qa_notes.rs is tested against the same cases
 describe("the shared rules (notes-rules.json)", () => {
   it("checks each edit to the letter", () => {
     for (const c of rules.edits) expect(editProblem(c.edit) ?? null, JSON.stringify(c.edit).slice(0, 80)).toBe(c.problem);

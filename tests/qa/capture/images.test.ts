@@ -8,7 +8,7 @@ import { type ImagesRequest, type ImagesResponse, imagesHandler, qaImages } from
 import { exportImages, fitImage, importImages, putFitted, putImage } from "@/qa/capture/images";
 import caps from "../../fixtures/qa/image-caps.json";
 
-// Widget QA's images (4.4, 4.6): the caps the app server holds too (ips-server qa_images.rs, the same fixture), the page's store client,
+// Widget QA's images (4.4, 4.6): the caps the app server holds too (sidegrid-server qa_images.rs, the same fixture), the page's store client,
 // and the dev server's writer, which keeps them in the repo's git-ignored folder and takes a write from the page only.
 
 /** A PNG chunk: length, type, data, and a CRC the checks do not read. */

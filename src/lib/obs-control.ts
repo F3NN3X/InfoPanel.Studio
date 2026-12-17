@@ -1,5 +1,5 @@
 /**
- * The OBS control the Stream Control tile and the OBS buttons use (ips-server's obs_control.rs): `POST /api/obs/act`
+ * The OBS control the Stream Control tile and the OBS buttons use (sidegrid-server's obs_control.rs): `POST /api/obs/act`
  * switches the scene, toggles the mic's mute and saves the replay. The state they read is the extras' `obs`
  * (`src/lib/extras.ts`). Going live or stopping (`stream`) is a touch action only, refused unless the server's
  * OBS_STREAM_CONTROL switch is on (Settings > Actions, pinned layer P7) and asked for with a hold.

@@ -1,4 +1,4 @@
-// What Weather draws, from the source a zone uses: the dashboard server's weather by place (`weather.place.<id>.`, ips-server
+// What Weather draws, from the source a zone uses: the dashboard server's weather by place (`weather.place.<id>.`, sidegrid-server
 // weather.rs) once the zone names a place, else the InfoPanel Yr/OpenWeatherMap plugin's keys a zone saved before places existed.
 // One shape for both, so the views do not know which source answered. The plugin's path stays for old zones and is what the frozen
 // v8 renders were made of; a zone with a place never reads the plugin, even when both report.

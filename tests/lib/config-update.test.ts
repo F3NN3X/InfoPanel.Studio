@@ -15,8 +15,8 @@ describe("updateFrom", () => {
     expect(updateFrom({ version: 3 })).toBeUndefined();
     expect(updateFrom(null)).toBeUndefined();
   });
-  it("is the version the desktop app checks (ips-server's CONFIG_VERSION)", () => {
-    const rust = readFileSync("src-tauri/crates/ips-server/src/lib.rs", "utf8").match(/pub const CONFIG_VERSION: u32 = (\d+);/);
+  it("is the version the desktop app checks (sidegrid-server's CONFIG_VERSION)", () => {
+    const rust = readFileSync("src-tauri/crates/sidegrid-server/src/lib.rs", "utf8").match(/pub const CONFIG_VERSION: u32 = (\d+);/);
     expect(Number(rust?.[1])).toBe(CONFIG_VERSION);
   });
 });

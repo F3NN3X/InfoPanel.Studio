@@ -1,6 +1,6 @@
 # Package format
 
-A **package** is how a widget or a theme travels: a folder, or a ZIP of one, with a manifest at its top. One format serves both kinds, built-in or third-party, installed from a file or from Themely. This document is the contract. The `ips-package` crate (`src-tauri/crates/ips-package`) implements it, and is the only validator: the app's server and Themely's checks run the same code, so they can't disagree.
+A **package** is how a widget or a theme travels: a folder, or a ZIP of one, with a manifest at its top. One format serves both kinds, built-in or third-party, installed from a file or from Themely. This document is the contract. The `sidegrid-package` crate (`src-tauri/crates/sidegrid-package`) implements it, and is the only validator: the app's server and Themely's checks run the same code, so they can't disagree.
 
 Status: format 1. The app reads it: widget packages run as scripted widgets (Phase 4), theme packages are worn as themes (Phase 3), and both install from a file, from Themely or from a folder under test ([plugin-packages.md](plugin-packages.md)). The app ships no theme packs of its own: the 13 it once had are theme packages now (`theme.f3nn3x.<name>`, in F3NN3X/infopanel-themes). Recipes (`manifest.json`, kind `recipe`), code widgets (kind `code`) and theme packs imported on the Theme page (`pack.json` without `theme.json`) keep their current formats, and stay readable.
 
@@ -352,7 +352,7 @@ computer; reads are open to the LAN's kiosks, as the package's files are.
 | `look` | yes | The Look (`src/looks/look.schema.json`): tokens, variants and layouts |
 | `pack` | no | The pack (`src/looks/pack.schema.json`): CSS, stage, frame, ornaments, motion, fonts and script. Without it, the theme is a plain Look. |
 
-The pack's own files (`pack.css`, `assets/*`) are named inside `pack.json` and checked by the pack rules (`src/looks/pack-validate.ts`: CSS scope, contrast, font licences, SVG safety, the render check). Those content checks stay in TypeScript for now. `ips-package` checks the envelope, the archive and the grants, and that each one the pack needs is asked for:
+The pack's own files (`pack.css`, `assets/*`) are named inside `pack.json` and checked by the pack rules (`src/looks/pack-validate.ts`: CSS scope, contrast, font licences, SVG safety, the render check). Those content checks stay in TypeScript for now. `sidegrid-package` checks the envelope, the archive and the grants, and that each one the pack needs is asked for:
 
 | Permission | Needed when `pack.json` has |
 | --- | --- |
@@ -409,7 +409,7 @@ A **grant** is one thing a package may do, written as a string. The grant set is
   "files": [{ "path": "assets/icon.svg", "size": 913, "sha256": "…" }, { "path": "widget.js", "size": 4096, "sha256": "…" }] }
 ```
 
-`files` lists every file except `package.minisig` and `themely.json`, in byte order of their paths. **Canonical JSON** (`ips_package::sign::canonical_json`, unchanged from today's `widget_sign.rs`):
+`files` lists every file except `package.minisig` and `themely.json`, in byte order of their paths. **Canonical JSON** (`sidegrid_package::sign::canonical_json`, unchanged from today's `widget_sign.rs`):
 - object keys sorted, ASCII only;
 - no whitespace;
 - strings escaped as `JSON.stringify` does;
@@ -503,7 +503,7 @@ The HTTP API (listing details, downloads, sign-in, submissions) is Themely's to 
 
 ## Tools
 
-- **`ips-package`**, the crate's command line (`cargo build -p ips-package`, run from `src-tauri/`):
+- **`sidegrid-package`**, the crate's command line (`cargo build -p sidegrid-package`, run from `src-tauri/`):
   - `check <zip|folder> [--json]`: exit status 0 when the package passes, 1 when it's refused, with each problem on its own line. `--json` prints the report Themely stores, on success and on refusal alike: `tool`, `checksVersion` (it rises whenever a rule changes what passes, and Themely records it in the statement), `passed`, `issues` (`{severity, rule: "archive" | "manifest", file? | field?, message}`), and when it passed `kind`, `id`, `title`, `version`, `minAppVersion`, `grants`, `grantsHash`, `manifestSha256`, `files`, `bytes`, `signatures` (`publisher` key id, `countersigned`) and `manifest`.
   - `pack <folder> --out <zip>`: checks the folder, then writes the deterministic ZIP. It prints the id, version, `sha256`, `size`, `grants`, `grantsHash` and `manifestSha256`, which is what a catalog listing needs.
   - `manifest`: prints the signed manifest's bytes.
@@ -519,4 +519,4 @@ The HTTP API (listing details, downloads, sign-in, submissions) is Themely's to 
 
 ## Changes to this format
 
-The format is changed only in `ips-package` and this document, together, with a test. When a change makes the checker accept packages that older apps refuse, ship the app first, then update Themely's checker. Fields are added, never repurposed. A new field comes with the `minAppVersion` that reads it.
+The format is changed only in `sidegrid-package` and this document, together, with a test. When a change makes the checker accept packages that older apps refuse, ship the app first, then update Themely's checker. Fields are added, never repurposed. A new field comes with the `minAppVersion` that reads it.

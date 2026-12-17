@@ -162,7 +162,7 @@ mod tests {
 
     #[test]
     fn an_edit_that_would_not_apply_writes_nothing() {
-        let dir = std::env::temp_dir().join(format!("ips-touch-edit-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("sidegrid-touch-edit-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let path = dir.join("touch.json");
 

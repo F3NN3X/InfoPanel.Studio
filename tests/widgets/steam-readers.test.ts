@@ -4,9 +4,9 @@ import { moduleReads, modules } from "@/modules";
 import type { ModuleSettings, SensorMap } from "@/modules/types";
 import { renderModule } from "@/widgets/test-render";
 
-/** One of the server's lists of the widgets that keep its Steam poller running (ips-server steam/mod.rs `READERS`, `ISLAND_READERS`). */
+/** One of the server's lists of the widgets that keep its Steam poller running (sidegrid-server steam/mod.rs `READERS`, `ISLAND_READERS`). */
 const serverList = (name: string): string[] => {
-  const rust = readFileSync("src-tauri/crates/ips-server/src/steam/mod.rs", "utf8");
+  const rust = readFileSync("src-tauri/crates/sidegrid-server/src/steam/mod.rs", "utf8");
   const list = rust.match(new RegExp(String.raw`pub const ${name}: &\[&str\] =\s*&\[([^\]]*)\]`))?.[1] ?? "";
   return [...list.matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
 };

@@ -12,7 +12,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
 
 /**
- * A Vite dev server on this checkout: the QA page with no build and no ips-server (so no Rust toolchain), the source as it is now.
+ * A Vite dev server on this checkout: the QA page with no build and no sidegrid-server (so no Rust toolchain), the source as it is now.
  * The page draws from its fixtures and demo streams as on a scratch server; what needs the server (widget packages, recipes, the
  * notes file's writes, `data=live`) is not there: its routes answer 404 here instead of going through the dev proxy to a server on
  * this machine (the app on 127.0.0.1:3922 is the person's own, with their data). Started through Vite's API, in this process: the

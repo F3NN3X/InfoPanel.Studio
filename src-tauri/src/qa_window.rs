@@ -1,7 +1,7 @@
 // Widget QA's hidden capture engine: the owner's Widget QA is a page in their browser (`openQa`, src/lib/desktop.ts), never a window of
 // the app. This window is never shown or focused: it exists so the agent's QA tools can take a frame's picture on Windows, where a hidden
 // Tauri window keeps drawing at full rate and captures natively (the v3 investigation's spike), and run commands when no tab is open.
-// The server opens it hidden when a call finds no page open and wakes it before each command (ips-server qa_channel.rs `QaHost`).
+// The server opens it hidden when a call finds no page open and wakes it before each command (sidegrid-server qa_channel.rs `QaHost`).
 // Hidden and unused for `IDLE`, its webview is suspended (webview2.rs, its own state, never the studio's), and the next command
 // resumes it. Its page tells the relay it is the window (src/qa/page/channel.ts) and captures through `qa_capture`: CDP
 // `Page.captureScreenshot` clipped to the frame, `CapturePreview` cropped to it when that fails, each within `CAPTURE_TIMEOUT`, since a
@@ -100,10 +100,10 @@ pub fn watch_idle(app: &AppHandle) {
     });
 }
 
-/// The server's side of the window (ips-server qa_channel.rs `QaHost`).
+/// The server's side of the window (sidegrid-server qa_channel.rs `QaHost`).
 pub struct Host(pub AppHandle);
 
-impl ips_server::qa_channel::QaHost for Host {
+impl sidegrid_server::qa_channel::QaHost for Host {
     fn open(&self) {
         // one build at a time: two calls that both find no window would build two
         if OPENING.swap(true, Ordering::SeqCst) {
@@ -205,7 +205,8 @@ async fn capture(window: &WebviewWindow, rect: Rect) -> Result<Capture, String> 
             let viewport = tokio::time::timeout(CAPTURE_TIMEOUT, native::preview(window)).await.map_err(|_| timed_out())??;
             let px = |v: f64| (v * rect.dpr).round().max(0.0) as u32;
             let (x, y, w, h) = (px(rect.x), px(rect.y), px(rect.width), px(rect.height));
-            let png = ips_server::qa_images::crop_png(&viewport, x, y, w, h).ok_or("the window's capture did not crop to the frame")?;
+            let png =
+                sidegrid_server::qa_images::crop_png(&viewport, x, y, w, h).ok_or("the window's capture did not crop to the frame")?;
             use base64::Engine;
             Ok(Capture { png: base64::engine::general_purpose::STANDARD.encode(png), path: "native-preview" })
         }

@@ -104,7 +104,7 @@ mod tests {
 
     #[test]
     fn only_paths_inside_the_roots_are_revealable() {
-        let base = std::env::temp_dir().join(format!("ips-reveal-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("sidegrid-reveal-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let root = base.join("logs");
         let other = base.join("other");

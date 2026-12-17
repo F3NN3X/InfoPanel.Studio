@@ -9,7 +9,7 @@ import { expect, saveConfig, settled, test, watchErrors } from "./fixtures";
 // - The prompt window, built by `npm run desktop:settings`, served as the app serves it, with the app's IPC stood in for:
 //   everything the tool would get shows exactly, Deny is a tap, Allow a full hold, and each answer names the request that
 //   was on screen. The answer's way into the server and back to the hook is covered over a real socket by
-//   crates/ips-server/tests/routes_approvals.rs and ips-agent's forwarder tests.
+//   crates/sidegrid-server/tests/routes_approvals.rs and sidegrid-agent's forwarder tests.
 // - The kiosk, on a real server with AGENT_APPROVALS=claude and a hook waiting: its card says where to answer and offers
 //   nothing, and code on its page can't read or answer the request over HTTP, with the old header or without.
 
@@ -18,7 +18,7 @@ const ORIGIN = "http://tauri.localhost";
 const W = 1024;
 const H = 600;
 
-/** What the tool would get, as ips-server's `request_text` sends it: a second line and a run of spaces a one-line box would hide. */
+/** What the tool would get, as sidegrid-server's `request_text` sends it: a second line and a run of spaces a one-line box would hide. */
 const TEXT = `echo harmless\nrm -rf ~/work      # ${"and a long tail ".repeat(12)}\n\ndescription: List the files`;
 const r = (id: string, text: string) => ({ id, agent: "claude", session: "abc", project: "Sidegrid", tool: "Bash", text, left: 25_000 });
 
@@ -120,7 +120,7 @@ test("the kiosk can't read or answer a request: its card says where to answer", 
     await page.setViewportSize({ width: W, height: H });
     await page.goto(`${scratch.base}/?kiosk=1&profile=desk`);
     await settled(page, "[data-page-grid] > *");
-    // a hook waiting, as `ips-agent permission claude` posts it
+    // a hook waiting, as `sidegrid-agent permission claude` posts it
     const body = { hook_event_name: "PermissionRequest", session_id: "one", cwd: "E:\\work\\Sidegrid", tool_name: "Bash", tool_input: { command: "npm run build" } };
     const headers = { "Content-Type": "application/json", "X-Agent-Event": "1", "X-Agent-Nonce": "0123456789abcdef0123456789abcdef" };
     const held = fetch(`${scratch.base}/api/agents/permission?agent=claude`, { method: "POST", headers, body: JSON.stringify(body) }).catch(() => null);

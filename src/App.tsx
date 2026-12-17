@@ -461,7 +461,7 @@ export default function App({ fixture }: AppProps = {}) {
             : import("@/lib/obs-control").then((m) => m.obsAct(body)),
         media: (key) => import("@/lib/media-control").then((m) => m.mediaKey(key)),
         picker: switchable ? () => setPickerOpen(true) : undefined,
-        // the action runner (ips-server's actions.rs): off by default, approved commands only, this PC unless remote editing is on
+        // the action runner (sidegrid-server's actions.rs): off by default, approved commands only, this PC unless remote editing is on
         run: (command) => import("@/lib/action-runner").then((m) => m.runCommand(command).then((r) => setActionNote(m.resultNote(r)))),
         confirm: (action, go) => setConfirming({ action, go }),
         },

@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { listenOnGoodPort, startServer } from "./harness.mjs";
 
-// The alert engine through the server, (ips-server): it reads a fake Data API for the rules'
+// The alert engine through the server, (sidegrid-server): it reads a fake Data API for the rules'
 // sensors, fires and clears alerts into the control state, switches pages, keeps the history, and answers the alert action.
 
 const control = { "Content-Type": "application/json", "X-Dashboard-Control": "1" };
@@ -66,7 +66,7 @@ describe("alerts through the server", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
   async function setup(rules) {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), "ips-alerts-"));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidegrid-alerts-"));
     api = await fakeDataApi();
     fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify(configWith(api, rules)));
     server = await start(dir);
@@ -158,7 +158,7 @@ describe("alerts.json across restarts", () => {
   });
 
   it("reads a history file, closing open entries, and keeps writing it compact", async () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), "ips-alerts-rt-"));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidegrid-alerts-rt-"));
     fs.writeFileSync(path.join(dir, "alerts.json"), JSON.stringify({ history: [{ id: "a-1", ruleId: "r", name: "N", severity: "info", text: "t", startedAt: 5 }, { id: "a-2", endedAt: 9, extra: [1, { z: 2 }] }, { nope: 1 }] }));
     server = await start(dir);
     const history = await (await fetch(`${server.base}/api/alerts/history`)).json();

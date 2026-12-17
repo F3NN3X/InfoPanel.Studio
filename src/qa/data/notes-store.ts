@@ -3,7 +3,7 @@ import { startNotes } from "./notes";
 
 /**
  * Where the `?qa` page keeps notes. Dev (`npm run dev`): the repo's `notes.json`, through the Vite writer (`notes-dev.ts`). App (a build
- * the app's server serves in debug mode): `<data dir>/qa-notes.json`, through ips-server (`qa_notes.rs`), so an author with no repo keeps
+ * the app's server serves in debug mode): `<data dir>/qa-notes.json`, through sidegrid-server (`qa_notes.rs`), so an author with no repo keeps
  * notes too. Read-only: a build with neither (another server, an old app), which shows the built notes and copies an edit's JSON.
  * Loading: a build until the app's server answers; it shows no notes and takes no edit, so the built ones never flash and go.
  */

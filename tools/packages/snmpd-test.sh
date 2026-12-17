@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A real SNMP agent for the ignored `snmp_live` test (src-tauri/crates/ips-server/src/snmp/tests.rs): net-snmp's snmpd in a
+# A real SNMP agent for the ignored `snmp_live` test (src-tauri/crates/sidegrid-server/src/snmp/tests.rs): net-snmp's snmpd in a
 # container (podman, or docker), on 127.0.0.1:16161/udp only, with a v2c community and one SNMPv3 user per security setup:
 # noAuthNoPriv, MD5, SHA-1/DES, SHA-224/AES-192, SHA-256/AES-128, SHA-512/AES-256 and MD5/AES-128. Nothing is installed on the
 # machine itself. It writes the credentials and the agent's own answers to a file the test reads, and prints the command to run.
@@ -8,7 +8,7 @@
 #   tools/packages/snmpd-test.sh --remove   stop it and remove its image
 set -euo pipefail
 
-NAME=ips-snmpd-test
+NAME=sidegrid-snmpd-test
 PORT=16161
 RUN=$(command -v podman || command -v docker)
 DIR=${XDG_RUNTIME_DIR:-/tmp}/$NAME
@@ -26,7 +26,7 @@ COMMUNITY=lab-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')
 USERS="u-none:-:-:-:- u-md5:MD5:md5-passphrase:-:- u-sha:SHA-1:sha1-passphrase:DES:des-passphrase u-sha224:SHA-224:sha224-passphrase:AES-192:aes192-passphrase u-sha256:SHA-256:sha256-passphrase:AES-128:aes128-passphrase u-sha512:SHA-512:sha512-passphrase:AES-256:aes256-passphrase u-md5aes:MD5:md5aes-passphrase:AES-128:aesmd5-passphrase"
 {
   echo "agentAddress udp:0.0.0.0:1161"
-  echo "sysName ips-snmpd-test"
+  echo "sysName sidegrid-snmpd-test"
   echo "rocommunity $COMMUNITY default"
   for u in $USERS; do
     IFS=: read -r name auth apass priv ppass <<<"$u"
@@ -52,8 +52,8 @@ sleep 2
 IFDESCR=$("$RUN" exec "$NAME" snmpwalk -v2c -c "$COMMUNITY" -Oqv 127.0.0.1:1161 1.3.6.1.2.1.2.2.1.2 | tr -d '"' | paste -sd, -)
 {
   echo "COMMUNITY=$COMMUNITY"
-  echo "SYSNAME=ips-snmpd-test"
+  echo "SYSNAME=sidegrid-snmpd-test"
   echo "IFDESCR=$IFDESCR"
   echo "USERS=$USERS"
 } >"$DIR/live.env"
-echo "IPS_SNMP_TEST_HOST=127.0.0.1:$PORT IPS_SNMP_TEST_ENV=$DIR/live.env cargo test --manifest-path src-tauri/Cargo.toml -p ips-server --lib snmp_live -- --ignored --nocapture"
+echo "SIDEGRID_SNMP_TEST_HOST=127.0.0.1:$PORT SIDEGRID_SNMP_TEST_ENV=$DIR/live.env cargo test --manifest-path src-tauri/Cargo.toml -p sidegrid-server --lib snmp_live -- --ignored --nocapture"

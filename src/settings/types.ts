@@ -280,7 +280,7 @@ export interface Touchscreen {
   ready: boolean;
 }
 
-/** A widget publisher key (`widget_keys`, ips-server widget_keys.rs `KeyView`): `id` is what Remove key names. */
+/** A widget publisher key (`widget_keys`, sidegrid-server widget_keys.rs `KeyView`): `id` is what Remove key names. */
 export interface WidgetKey {
   id: string;
   kind: "owner" | "themely" | "user";

@@ -1,4 +1,4 @@
-// Hourly Weather's reading of the server's weather by place (`weather.place.<id>.`, `ips-server weather.rs`): the place a
+// Hourly Weather's reading of the server's weather by place (`weather.place.<id>.`, `sidegrid-server weather.rs`): the place a
 // `places` setting holds, and the hours the server sent for it. Pure.
 import { get, num } from "../core/data";
 import type { Data } from "../core/types";

@@ -50,7 +50,7 @@ describe("the sample packs, read as packs in the bundle", () => {
 
   // the server refuses at import what the validator refuses (Phase 4): the two sets of caps never drift apart
   it("the size caps are the server's, constant for constant", () => {
-    const rust = readFileSync("src-tauri/crates/ips-server/src/packs.rs", "utf8");
+    const rust = readFileSync("src-tauri/crates/sidegrid-server/src/packs.rs", "utf8");
     const rs = (name: string) => Number(new RegExp(`pub const ${name}: [a-z0-9]+ = ([0-9_]+);`).exec(rust)?.[1].replaceAll("_", ""));
     expect({ PACK_CEILING_BYTES, FILE_MAX_BYTES, FILE_COUNT_MAX }).toEqual({ PACK_CEILING_BYTES: rs("PACK_CEILING_BYTES"), FILE_MAX_BYTES: rs("FILE_MAX_BYTES"), FILE_COUNT_MAX: rs("FILE_COUNT_MAX") });
   });

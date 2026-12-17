@@ -2,7 +2,7 @@
  * Runs a touch action (decision 10, `TouchAction` in pinned.ts) on the kiosk: a page, the page lock, a guarded route (audio,
  * OBS, the media keys of P6), which refuse a write from another machine as they do for the widgets, the profile picker (P4,
  * where the screen has one), or a command through P7's action runner, which is off by default and runs approved commands
- * only (ips-server's actions.rs). A command marked `confirm`, and OBS's go live, ask for a hold first (`needsConfirm`): a
+ * only (sidegrid-server's actions.rs). A command marked `confirm`, and OBS's go live, ask for a hold first (`needsConfirm`): a
  * hold gesture is that hold, any other gesture opens the screen's hold-to-confirm card.
  */
 import type { AudioAction } from "./audio-control";

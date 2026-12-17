@@ -8,7 +8,7 @@ import { DEV_IMAGES_ENDPOINT, FOLDER_MAX_BYTES, folderProblem, hashesIn, IMAGE_M
 import { type Peered, peerRefused } from "./dev-peer.ts";
 
 /**
- * The dev server's image store: Widget QA's images under `npm run dev`, as the app server keeps them in its data folder (ips-server
+ * The dev server's image store: Widget QA's images under `npm run dev`, as the app server keeps them in its data folder (sidegrid-server
  * qa_images.rs), with the same caps (caps.ts) and the same rule that a write comes from the page. Node only, loaded by vite.config.ts and
  * never by the app (`apply: "serve"`). It writes `<hash>.png` files in `IMAGES_DIR`, which Git ignores, and no other file. Past its folder
  * cap it removes the oldest images the notes file does not name first, as the server does (it knows no proposals: those live in the

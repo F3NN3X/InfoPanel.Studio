@@ -1,5 +1,5 @@
 // The packages a change was cut short for (a crash in the middle of an update or an uninstall): the store kept every copy and uses none of
-// them until the user says which (ips-server's set_aside.rs). One row per package in the Installed section, with Put back for each copy
+// them until the user says which (sidegrid-server's set_aside.rs). One row per package in the Installed section, with Put back for each copy
 // that could run, after the same sheet an install shows, and Remove for all of them, which asks first. A stored widget (widgets.rs) whose
 // copies wait has a row too, with Remove only: the Widgets page doesn't list it, and an import of another signer is refused over it.
 import { useEffect, useState } from "react";

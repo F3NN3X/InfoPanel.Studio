@@ -1,5 +1,5 @@
 /**
- * The live chat the Stream Chat widget reads (ips-server's twitch module): one shared EventSource on `/events/chat`
+ * The live chat the Stream Chat widget reads (sidegrid-server's twitch module): one shared EventSource on `/events/chat`
  * (latest wins, as the audio stream), and `POST /api/chat/send` to write. Neither is config, so none of it enters the
  * undo history.
  */

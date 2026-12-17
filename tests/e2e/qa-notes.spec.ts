@@ -6,7 +6,7 @@ import { expect, test as base } from "./fixtures";
 import { expandGroups } from "./qa-list";
 
 // Widget QA v2's notes on a built page (`?qa`, src/qa/data/notes-store.ts): the app server keeps them in its data folder
-// (ips-server qa_notes.rs, `<data dir>/qa-notes.json`), here a scratch one per test (DASHBOARD_DATA_DIR), never the real folder or the
+// (sidegrid-server qa_notes.rs, `<data dir>/qa-notes.json`), here a scratch one per test (DASHBOARD_DATA_DIR), never the real folder or the
 // repo's notes.json. A note written on a Screen zone carries where it was seen, outlives a reload, shows on the widget's Sizes, moves
 // the list's dot, is listed by All widgets, exports, and deletes; Clear fixed asks first; an import merges in; and a build whose
 // server keeps no notes shows the built ones read-only. Weather's MyDefault zone checks clean, so its dot shows the note.

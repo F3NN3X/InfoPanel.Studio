@@ -48,7 +48,7 @@ export const heldFor = (prev: Arrival | undefined, d: Data, now: number): { arri
 };
 
 /**
- * What Windows reports as playing (the server's `media.*`, ips-server media_session.rs), or undefined when it reports nothing
+ * What Windows reports as playing (the server's `media.*`, sidegrid-server media_session.rs), or undefined when it reports nothing
  * worth showing: no session, or one with no title that is not playing (a closed or stopped player must not hide a plugin's track).
  * The server sends the position as of when it sent it; while the track plays, `sinceArrival` (ms the page has held that reading,
  * by its own clock, so a kiosk whose clock is off shows the right time) is added.

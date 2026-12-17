@@ -1,7 +1,7 @@
 // Device Batteries's catalog entry: pure data, so the registry and the generator read it without the component.
 import type { WidgetMeta } from "../core/types";
 
-/** The server-owned device prefix (`ips-server devices.rs`): `battery.<id>.<field>`, plus `battery.status`. */
+/** The server-owned device prefix (`sidegrid-server devices.rs`): `battery.<id>.<field>`, plus `battery.status`. */
 export const P = "battery.";
 
 export const meta: WidgetMeta = {

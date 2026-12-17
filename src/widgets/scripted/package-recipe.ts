@@ -1,5 +1,5 @@
 // A recipe package (Phase 6: recipes as packages): a widget package whose `view.recipe` names a recipe.json, the declarative tier, drawn
-// by the recipe renderer instead of a script. The package store checked the envelope and the trust (ips-package); the recipe's content
+// by the recipe renderer instead of a script. The package store checked the envelope and the trust (sidegrid-package); the recipe's content
 // is checked here with the recipe rules (`checkPackage`, validate.ts), under the legacy manifest those rules expect, made from the
 // recipe itself: its id becomes `recipe:<publisher>-<name>` so no package can take a stored recipe's id, its files are hashed as they
 // are now. Its pictures are served from the package store.

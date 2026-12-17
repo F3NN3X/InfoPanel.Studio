@@ -346,7 +346,7 @@ describe("a config that names a pack this build does not have", () => {
   });
 
   it("userLookIds keeps as many ids as the server stores packs, and the two numbers agree", () => {
-    const rust = readFileSync("src-tauri/crates/ips-server/src/packs.rs", "utf8");
+    const rust = readFileSync("src-tauri/crates/sidegrid-server/src/packs.rs", "utf8");
     expect(Number(/pub const PACKS_MAX: usize = (\d+);/.exec(rust)?.[1])).toBe(USER_PACKS_MAX);
     const config = { list: Array.from({ length: USER_PACKS_MAX + 3 }, (_, k) => ({ lookId: `mine-${k}` })) };
     expect(userLookIds(config)).toHaveLength(USER_PACKS_MAX);

@@ -14,7 +14,7 @@ describe("the dev server's environment (npm run dev:server)", () => {
   });
 
   it("is a debug build, which takes the Vite dev page's origin; npm start stays a release build", () => {
-    expect(cargoArgs(true)).toEqual(["run", "-p", "ips-server"]);
-    expect(cargoArgs(false)).toEqual(["run", "--release", "-p", "ips-server"]);
+    expect(cargoArgs(true)).toEqual(["run", "-p", "sidegrid-server"]);
+    expect(cargoArgs(false)).toEqual(["run", "--release", "-p", "sidegrid-server"]);
   });
 });

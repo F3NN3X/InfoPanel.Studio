@@ -12,7 +12,7 @@ interface TauriWindow {
   __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } };
 }
 
-/** Where a tab of the app asks for a picture taken in the app's Widget QA window (ips-server qa_channel.rs `capture_in_window`). */
+/** Where a tab of the app asks for a picture taken in the app's Widget QA window (sidegrid-server qa_channel.rs `capture_in_window`). */
 export const CAPTURE_ENDPOINT = "/api/qa/capture";
 
 let windowCaptures = false;

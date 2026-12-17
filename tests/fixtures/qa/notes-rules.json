@@ -15,7 +15,7 @@
       "problem": "the notes would be 1048577 bytes, over 1048576"
     }
   ],
-  "about": "The notes file's rules as cases, the one source of truth for both checkers: src/qa/engine/notes-file.ts (tests/qa/engine/notes-file.test.ts) and ips-server's qa_notes.rs (its unit tests). A problem is the checker's exact text; null: none.",
+  "about": "The notes file's rules as cases, the one source of truth for both checkers: src/qa/engine/notes-file.ts (tests/qa/engine/notes-file.test.ts) and sidegrid-server's qa_notes.rs (its unit tests). A problem is the checker's exact text; null: none.",
   "edits": [
     {
       "edit": {

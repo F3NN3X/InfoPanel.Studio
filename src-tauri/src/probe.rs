@@ -80,7 +80,7 @@ pub fn listener_pid(port: u16) -> Option<u32> {
 #[derive(Debug, Clone, Serialize)]
 pub struct ProcessInfo {
     pub pid: u32,
-    /// The image name, e.g. `ips-server.exe`.
+    /// The image name, e.g. `sidegrid-server.exe`.
     pub name: String,
     /// The full executable path when Windows lets us read it.
     pub exe: Option<String>,
@@ -114,15 +114,15 @@ pub fn process_info(pid: u32) -> Option<ProcessInfo> {
     })
 }
 
-/// ips-server run on its own (`cargo run -p ips-server` from a checkout): a dashboard server by its image name.
-pub fn is_ips_server(info: &ProcessInfo) -> bool {
-    info.name.eq_ignore_ascii_case("ips-server.exe") || info.name == "ips-server"
+/// sidegrid-server run on its own (`cargo run -p sidegrid-server` from a checkout): a dashboard server by its image name.
+pub fn is_sidegrid_server(info: &ProcessInfo) -> bool {
+    info.name.eq_ignore_ascii_case("sidegrid-server.exe") || info.name == "sidegrid-server"
 }
 
-/// Only an ips-server owned by the current user may be adopted as the session's server. The app never stops one
+/// Only a sidegrid-server owned by the current user may be adopted as the session's server. The app never stops one
 /// for the user: it is a developer's from-source run.
 pub fn may_adopt(info: &ProcessInfo) -> bool {
-    is_ips_server(info) && info.same_user
+    is_sidegrid_server(info) && info.same_user
 }
 
 #[cfg(test)]
@@ -179,13 +179,13 @@ Active Connections
     }
 
     #[test]
-    fn only_an_ips_server_of_the_same_user_is_adoptable() {
+    fn only_a_sidegrid_server_of_the_same_user_is_adoptable() {
         let info = |name: &str, same_user: bool| ProcessInfo { pid: 1, name: name.into(), exe: None, same_user };
         assert!(!may_adopt(&info("node.exe", true)), "a Node server is just another app");
         assert!(!may_adopt(&info("InfoPanel.exe", true)));
-        assert!(may_adopt(&info("ips-server.exe", true)));
-        assert!(may_adopt(&info("IPS-SERVER.EXE", true)));
-        assert!(!may_adopt(&info("ips-server.exe", false)));
+        assert!(may_adopt(&info("sidegrid-server.exe", true)));
+        assert!(may_adopt(&info("SIDEGRID-SERVER.EXE", true)));
+        assert!(!may_adopt(&info("sidegrid-server.exe", false)));
         assert!(!may_adopt(&info("ips-agent.exe", true)));
     }
 

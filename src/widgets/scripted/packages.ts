@@ -1,5 +1,5 @@
-// The installed and unpacked packages, as the server lists them (`GET /api/packages`, ips-server's packages.rs), and a widget
-// package's sources. The server has checked each package with ips-package and worked out its trust on this very read; nothing
+// The installed and unpacked packages, as the server lists them (`GET /api/packages`, sidegrid-server's packages.rs), and a widget
+// package's sources. The server has checked each package with sidegrid-package and worked out its trust on this very read; nothing
 // here decides either.
 //
 // An unpacked folder is the author's edit-and-look loop: while a placement of one is on screen the list is read again every
@@ -74,7 +74,7 @@ export interface SetupField {
   hint?: string;
 }
 
-/** A manifest setting (docs/package-format.md, Settings; ips-package `manifest.rs` checks each field). */
+/** A manifest setting (docs/package-format.md, Settings; sidegrid-package `manifest.rs` checks each field). */
 export interface PackageSetting {
   id: string;
   label?: string;

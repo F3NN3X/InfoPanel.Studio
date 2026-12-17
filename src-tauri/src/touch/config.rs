@@ -373,7 +373,7 @@ mod tests {
 
     #[test]
     fn the_starter_file_is_written_once_and_reads_back_as_the_defaults() {
-        let dir = std::env::temp_dir().join(format!("ips-touch-config-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("sidegrid-touch-config-{}", std::process::id()));
         let path = dir.join("touch.json");
         let _ = std::fs::remove_dir_all(&dir);
         for _ in 0..2 {

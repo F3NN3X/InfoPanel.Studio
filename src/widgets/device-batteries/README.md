@@ -16,7 +16,7 @@ past five).
 
 ## Data it needs
 
-The dashboard server's own source, `battery.<id>.*` (`ips-server devices.rs`, streamed on `/events/devices`): per device
+The dashboard server's own source, `battery.<id>.*` (`sidegrid-server devices.rs`, streamed on `/events/devices`): per device
 its `name`, `percent` (a number, absent until it reports a level), `charging`, `kind`, `via`, `low`, `connected`,
 `asleep`, `detail`, `source` and `updated`, plus the source's `battery.status` line. Nothing to install: turn on
 **Device batteries** in Connections › Peripherals (Settings), and pick the poll interval and low threshold there. A

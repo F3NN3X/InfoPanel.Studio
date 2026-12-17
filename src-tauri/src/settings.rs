@@ -100,11 +100,11 @@ pub struct Settings {
     pub allowed_hosts: Vec<String>,
     /// Let other devices on the network change the studio's data; off keeps writes to this computer.
     pub allow_remote_edit: bool,
-    /// Touch actions may run the commands approved in Settings > Actions (ips-server's actions.rs); off by default.
+    /// Touch actions may run the commands approved in Settings > Actions (sidegrid-server's actions.rs); off by default.
     pub action_runner: bool,
     /// OBS's go live and stop as a touch action (owner Q3); off by default.
     pub obs_stream_control: bool,
-    /// The coding agents whose permission requests the local kiosk may answer (ips-server's approvals.rs); none by default.
+    /// The coding agents whose permission requests the local kiosk may answer (sidegrid-server's approvals.rs); none by default.
     pub agent_approvals: Vec<String>,
     /// Restart the server after a crash (3 tries a minute).
     pub auto_restart: bool,
@@ -151,7 +151,7 @@ pub struct AgentSettings {
 pub struct AgentInstall {
     pub version: String,
     pub url: String,
-    /// The ips-agent the hooks run.
+    /// The sidegrid-agent the hooks run.
     pub agent: String,
 }
 
@@ -889,7 +889,7 @@ mod tests {
 
     #[test]
     fn save_and_load_round_trip() {
-        let dir = std::env::temp_dir().join(format!("ips-settings-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("sidegrid-settings-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let s = Settings { port: 3942, listen: Listen::Lan, start_at_login: false, zoom: 125, ..Settings::default() };
         save(&dir, &s).unwrap();
@@ -1013,7 +1013,7 @@ mod tests {
     }
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("ips-settings-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("sidegrid-settings-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir

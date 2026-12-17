@@ -27,7 +27,7 @@ const config = {
   activeProfile: "desk",
   profiles: [
     screen("desk", "Desk", W),
-    screen("coding", "Coding", W, { autoSwitch: { exe: ["ips-e2e-never.exe"] } }),
+    screen("coding", "Coding", W, { autoSwitch: { exe: ["sidegrid-e2e-never.exe"] } }),
     screen("bar", "Bar", 1920),
   ],
 };
@@ -54,7 +54,7 @@ test("holding the profile chip opens the picker, which switches, locks and resum
   // beside the rail, 12 px off it and the top; the 1920 bar is another size and is not listed
   const box = (await picker.boundingBox())!;
   expect([Math.round(box.x), Math.round(box.y), Math.round(box.width)]).toEqual([84 + 12, 12, 520]);
-  await expect(picker.locator("li button")).toHaveText([/^DeskDefault · 1 pageCurrent/, /^CodingAuto: ips-e2e-never\.exe/]);
+  await expect(picker.locator("li button")).toHaveText([/^DeskDefault · 1 pageCurrent/, /^CodingAuto: sidegrid-e2e-never\.exe/]);
   await expect(picker.locator("li button[aria-current='true']")).toBeFocused();
 
   // a pick moves the kiosk through the override

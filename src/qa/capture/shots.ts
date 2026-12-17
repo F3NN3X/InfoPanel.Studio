@@ -4,7 +4,7 @@ import type { Capture } from "./index";
 
 /**
  * `qa_shot`'s images (4.6): the frames asked for, or the flagged ones of what the page shows, each captured (`captureFrame`) and sent to
- * the server as base64, which scales them down to fit the MCP result together and returns them as image content (ips-server qa_mcp.rs
+ * the server as base64, which scales them down to fit the MCP result together and returns them as image content (sidegrid-server qa_mcp.rs
  * `shot_result`). A frame with no image says why. A call has a time budget (its command's `expiresAt`): the frames taken by then are
  * returned, and each left over says so, rather than the call timing out with none.
  */
@@ -36,7 +36,7 @@ export function captureBudget(until: number | undefined, now: () => number = Dat
 
 /** The frames shot when none are asked for. */
 export const SHOT_DEFAULT = 4;
-/** The most base64 one result carries, well under what the relay takes (ips-server qa_channel.rs `RESULT_MAX_BYTES`). */
+/** The most base64 one result carries, well under what the relay takes (sidegrid-server qa_channel.rs `RESULT_MAX_BYTES`). */
 export const SHOTS_MAX_BYTES = 900 * 1024;
 
 /** The frames to shoot: those asked for (`frames`, as drawn), else the flagged ones shown, else the first shown; at most `SHOT_DEFAULT` unasked. */

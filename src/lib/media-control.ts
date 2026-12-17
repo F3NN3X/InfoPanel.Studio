@@ -1,5 +1,5 @@
 /**
- * The media keys a touch action presses (ips-server's media.rs, pinned layer P6): `POST /api/media/act` presses play/pause,
+ * The media keys a touch action presses (sidegrid-server's media.rs, pinned layer P6): `POST /api/media/act` presses play/pause,
  * next or previous on the PC, as a keyboard's media keys do, so the player Windows sends them to answers. Guarded like the
  * audio and OBS writes (another machine only with remote editing on).
  */

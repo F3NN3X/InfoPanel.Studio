@@ -1,7 +1,7 @@
 // Ping's catalog entry: pure data, so the registry and the generator read it without the component.
 import type { WidgetMeta } from "../core/types";
 
-/** The dashboard server's own source (`ips-server ping.rs`): `ping.<host>-<port>.<field>`. */
+/** The dashboard server's own source (`sidegrid-server ping.rs`): `ping.<host>-<port>.<field>`. */
 export const P = "ping.";
 
 export const meta: WidgetMeta = {

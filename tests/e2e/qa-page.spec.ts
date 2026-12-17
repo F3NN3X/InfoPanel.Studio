@@ -8,7 +8,7 @@ import { expandGroups } from "./qa-list";
 
 // Widget QA v2 (`?qa`, src/qa/page): the context bar, the widget list, the three canvases, the findings and `window.__qa2`, on fixture
 // data and a pinned Panel. MyDefault's own Panel (1920x550, 12x12, gap and padding 4) has cells of 155.67x41.5 px. The page is served in
-// debug mode only (ips-server's gate), so this runs on its own scratch server with DASHBOARD_DEBUG=1.
+// debug mode only (sidegrid-server's gate), so this runs on its own scratch server with DASHBOARD_DEBUG=1.
 
 const MY_DEFAULT = "1920x550/12x12/4,4";
 // the spans the first Sizes list was pinned on; the page now picks sizes from the panel (the planner's tests cover that rule)

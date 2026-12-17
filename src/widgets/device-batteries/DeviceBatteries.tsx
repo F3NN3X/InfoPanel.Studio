@@ -1,6 +1,6 @@
 // Device Batteries: the wireless devices the server polls (mice, keyboards, headsets, controllers, phones) with their
 // charge. Reads the Data API keys `battery.<id>.{name,percent,charging,kind,via,low,connected,asleep,detail,…}` — the
-// server's own source (ips-server devices.rs); `battery.status` is the source's line, not a device.
+// server's own source (sidegrid-server devices.rs); `battery.status` is the source's line, not a device.
 import type { ModuleSettings } from "@/modules/types";
 import { Bar, Chip, Empty, Icon, Num, Ring, STATUS_INK, Widget, fitGrid, fmt, roomy, shell, slideX, type Box, type ShellProps } from "../kit";
 import { BatteryGlyph } from "./battery-glyph";

@@ -4,7 +4,7 @@ import type { ConfigBaseline } from "@/lib/dashboard-server";
 import type { DashboardConfig } from "@/lib/layout";
 import { type SettingsPatch, withSettingsPatch } from "@/lib/settings-patch";
 
-// Saves whose answer never came (R8), against the rules ips-server's config.rs decides a save by. After every refusal the
+// Saves whose answer never came (R8), against the rules sidegrid-server's config.rs decides a save by. After every refusal the
 // stored file is checked: nothing newer than this window's own work is ever written over.
 
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
