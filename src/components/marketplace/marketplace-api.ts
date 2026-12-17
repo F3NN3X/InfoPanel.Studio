@@ -1,4 +1,4 @@
-// The studio's side of the Themely marketplace (ips-server's marketplace.rs, docs/themely-contract.md): the catalog as the server
+// The studio's side of the Themely marketplace (sidegrid-server's marketplace.rs, docs/themely-contract.md): the catalog as the server
 // verified it, installs and updates, the device sign-in for paid packages, and the local package folders a developer tests
 // (`/api/packages/unpacked`). The server checks and decides everything; this module only asks and types the answers.
 import { packagesUnread, pendingPackages, refreshPackages, type PackageInfo } from "@/widgets/scripted/packages";

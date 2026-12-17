@@ -17,10 +17,10 @@ describe("the CI desktop stub", () => {
   afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
   it("refuses to stub an empty agent: tauri-build would copy it over the built one", () => {
-    expect(() => stubDesktop(root)).toThrow(/cargo build -p ips-agent/);
+    expect(() => stubDesktop(root)).toThrow(/cargo build -p sidegrid-agent/);
     fs.mkdirSync(path.join(root, "src-tauri", "target", "debug"), { recursive: true });
     fs.writeFileSync(path.join(root, "src-tauri", "target", "debug", "ips-agent.exe"), "");
-    expect(() => stubDesktop(root)).toThrow(/cargo build -p ips-agent/);
+    expect(() => stubDesktop(root)).toThrow(/cargo build -p sidegrid-agent/);
     expect(fs.existsSync(path.join(resources(), "ips-agent.exe"))).toBe(false);
   });
 
@@ -72,7 +72,7 @@ describe("the desktop stub's agent prerequisite", () => {
   const agentPath = () => path.join(root, "src-tauri", "resources", "ips-agent.exe");
   const builtPath = (target) => path.join(target, "debug", "ips-agent.exe");
   const coldTarget = () => path.join(root, "lane-target");
-  /** A fake `cargo build -p ips-agent`: records the call and writes the binary into the target it was given. */
+  /** A fake `cargo build -p sidegrid-agent`: records the call and writes the binary into the target it was given. */
   const fakeBuild = (bytes = "MZ-built", status = 0) => {
     const calls = [];
     const build = (call) => {
@@ -95,7 +95,7 @@ describe("the desktop stub's agent prerequisite", () => {
     const { build, calls } = fakeBuild();
     expect(stubDesktop(root, target, { build })).toEqual([path.join("src-tauri", "resources", "ips-agent.exe")]);
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toMatchObject({ args: ["build", "-p", "ips-agent", "--locked"], cwd: path.join(root, "src-tauri"), target });
+    expect(calls[0]).toMatchObject({ args: ["build", "-p", "sidegrid-agent", "--locked"], cwd: path.join(root, "src-tauri"), target });
     expect(fs.readFileSync(agentPath(), "utf8")).toBe("MZ-built");
     expect(fs.existsSync(path.join(root, "src-tauri", "target"))).toBe(false);
   });
@@ -133,7 +133,7 @@ describe("the desktop stub's agent prerequisite", () => {
   it("keeps the refusal when the build leaves a missing or empty binary, and creates nothing", () => {
     for (const bytes of [null, ""]) {
       const { build, calls } = fakeBuild(bytes);
-      expect(() => stubDesktop(root, coldTarget(), { build })).toThrow(/cargo build -p ips-agent/);
+      expect(() => stubDesktop(root, coldTarget(), { build })).toThrow(/cargo build -p sidegrid-agent/);
       expect(calls).toHaveLength(1);
       expect(fs.existsSync(agentPath())).toBe(false);
     }
@@ -141,12 +141,12 @@ describe("the desktop stub's agent prerequisite", () => {
 
   it("fails with the build's own status when the build fails, and creates nothing", () => {
     const { build } = fakeBuild(null, 101);
-    expect(() => stubDesktop(root, coldTarget(), { build })).toThrow(/ips-agent.*failed.*101/);
+    expect(() => stubDesktop(root, coldTarget(), { build })).toThrow(/sidegrid-agent.*failed.*101/);
     expect(fs.existsSync(agentPath())).toBe(false);
   });
 
   it("without a build it still refuses a missing or empty binary (the library default)", () => {
-    expect(() => stubDesktop(root, coldTarget())).toThrow(/cargo build -p ips-agent/);
+    expect(() => stubDesktop(root, coldTarget())).toThrow(/cargo build -p sidegrid-agent/);
   });
 
   it("negative control: a stub that never builds fails the cold case the real one passes", () => {
@@ -194,13 +194,13 @@ describe("the stub inside the verify lane", () => {
     const spawn = (cmd) => {
       order.push(cmd);
       if (cmd === "stub-desktop") {
-        const { build } = { build: (call) => (order.push("cargo build -p ips-agent"), fs.mkdirSync(path.join(call.target, "debug"), { recursive: true }), fs.writeFileSync(path.join(call.target, "debug", "ips-agent.exe"), "MZ"), { status: 0 }) };
+        const { build } = { build: (call) => (order.push("cargo build -p sidegrid-agent"), fs.mkdirSync(path.join(call.target, "debug"), { recursive: true }), fs.writeFileSync(path.join(call.target, "debug", "ips-agent.exe"), "MZ"), { status: 0 }) };
         stubDesktop(root, target(), { build });
       }
       return { status: 0 };
     };
     const results = runLane(laneSpec([{ id: "stub-desktop", cmd: "stub-desktop", cwd: root }, { id: "cargo-app", cmd: "cargo-app", cwd: root, needs: ["stub-desktop"] }]), spawn);
-    expect(order).toEqual(["stub-desktop", "cargo build -p ips-agent", "cargo-app"]);
+    expect(order).toEqual(["stub-desktop", "cargo build -p sidegrid-agent", "cargo-app"]);
     expect(results.map((r) => r.status)).toEqual(["passed", "passed"]);
     expect(fs.existsSync(path.join(target(), "debug", "ips-agent.exe"))).toBe(true);
   });
@@ -261,7 +261,7 @@ fs.writeFileSync(path.join(dir, "ips-agent.exe"), "MZ-from-fake-cargo");
     expect(first.status).toBe(0);
     expect(first.stdout).toContain("Stubbed");
     expect(calls()).toHaveLength(1);
-    expect(calls()[0].args).toEqual(["build", "-p", "ips-agent", "--locked"]);
+    expect(calls()[0].args).toEqual(["build", "-p", "sidegrid-agent", "--locked"]);
     expect(fs.realpathSync(calls()[0].cwd)).toBe(fs.realpathSync(path.join(root, "src-tauri")));
     expect(calls()[0].target).toBe(path.join(root, "lane-target"));
     expect(fs.readFileSync(resource(), "utf8")).toBe("MZ-from-fake-cargo");
@@ -274,7 +274,7 @@ fs.writeFileSync(path.join(dir, "ips-agent.exe"), "MZ-from-fake-cargo");
   it("fails with the build's reason, creating nothing, when cargo fails", () => {
     const result = run({ FAKE_CARGO_FAIL: "101" });
     expect(result.status).toBe(1);
-    expect(result.stderr).toMatch(/ips-agent.*failed.*101/);
+    expect(result.stderr).toMatch(/sidegrid-agent.*failed.*101/);
     expect(fs.existsSync(resource())).toBe(false);
   });
 

@@ -1,4 +1,4 @@
-// The server's word on a pack's script (the contract with the trust layer, `crates/ips-server`): `GET /api/packs/<id>/trust` says
+// The server's word on a pack's script (the contract with the trust layer, `crates/sidegrid-server`): `GET /api/packs/<id>/trust` says
 // what the pack is and whether its script runs, `PUT /api/packs/<id>/script-consent` records the user's answer for an unverified
 // pack (bound to its manifest hash, so an update asks again), `GET /api/packs/<id>/fx.js?sha256=<scriptSha256>` serves the script only
 // while it runs and only by that hash, and `GET /api/pack-scripts` is the switch every kiosk obeys (`on: false`: no script anywhere).

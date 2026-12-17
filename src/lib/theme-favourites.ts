@@ -1,6 +1,6 @@
 // The theme favourites: a studio preference (never per screen, never in config.json), a short list of theme ids: Look
 // ids, imported-pack ids and saved-theme ids. The server keeps it (studio.themeFavourites in /api/studio-prefs,
-// ips-server's studio_prefs.rs); localStorage holds this browser's copy.
+// sidegrid-server's studio_prefs.rs); localStorage holds this browser's copy.
 
 export const THEME_FAVOURITES_KEY = "studio.themeFavourites";
 /** The most themes a list holds (the server refuses more). */

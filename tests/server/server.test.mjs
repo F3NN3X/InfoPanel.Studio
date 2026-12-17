@@ -10,7 +10,7 @@ const root = repoRoot;
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
 
-// Starts the server (ips-server, tests/server/harness.mjs) with the given env. It never touches the real data folder.
+// Starts the server (sidegrid-server, tests/server/harness.mjs) with the given env. It never touches the real data folder.
 // The server reads the user's home (os.homedir: USERPROFILE on Windows, HOME elsewhere) and %LOCALAPPDATA%\InfoPanel;
 // both point inside the test's own folder, so a test never scans real files.
 function isolatedHome(dataDir) {

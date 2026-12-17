@@ -3,17 +3,17 @@ import type { DashboardConfig } from "@/lib/layout";
 import { editsText, type SettingsPatch, withSettingsPatch } from "@/lib/settings-patch";
 
 /**
- * Endpoints of the dashboard's own server (ips-server), which serves this
+ * Endpoints of the dashboard's own server (sidegrid-server), which serves this
  * page — so they are same-origin paths. `npm run dev` proxies them to the
  * running server (vite.config.ts). Sensor data comes from InfoPanel's
  * Data API instead (see lib/data-api).
  */
 export const CONFIG_URL = "/api/config";
 export const CONFIG_EVENTS_URL = "/events/config";
-/** The Settings window's instant writes (ips-server's config_settings.rs). */
+/** The Settings window's instant writes (sidegrid-server's config_settings.rs). */
 export const CONFIG_SETTINGS_URL = "/api/config/settings";
 export const IMAGE_PROXY_URL = "/api/image-proxy";
-/** Whether a page lets this dashboard frame it (ips-server's frame_check.rs). */
+/** Whether a page lets this dashboard frame it (sidegrid-server's frame_check.rs). */
 export const FRAME_CHECK_URL = "/api/frame-check";
 
 export type FrameCheck = "allowed" | "refused" | "unknown";
@@ -294,7 +294,7 @@ async function rejected(res: Response): Promise<ConfigRejectedError> {
   return new ConfigRejectedError(res.status, text.slice(0, 200));
 }
 
-/** The server refused a save because it takes edits from its own computer only (ALLOW_REMOTE_EDIT, ips-server's request_guard.rs). */
+/** The server refused a save because it takes edits from its own computer only (ALLOW_REMOTE_EDIT, sidegrid-server's request_guard.rs). */
 export function isRemoteEditRefusal(err: unknown): boolean {
   return err instanceof ConfigRejectedError && err.status === 403 && err.message.includes("other devices");
 }

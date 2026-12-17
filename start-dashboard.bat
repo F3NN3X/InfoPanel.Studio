@@ -1,6 +1,6 @@
 @echo off
-rem Starts the Sidegrid server (ips-server) on http://127.0.0.1:3922.
-rem Runs src-tauri\target\release\ips-server.exe when it is built, else `cargo run --release -p ips-server`
+rem Starts the Sidegrid server (sidegrid-server) on http://127.0.0.1:3922.
+rem Runs src-tauri\target\release\sidegrid-server.exe when it is built, else `cargo run --release -p sidegrid-server`
 rem (Rust stable needed). Installs dependencies and builds dist\ on first run.
 rem   start-dashboard.bat rebuild   rebuild dist\ before starting
 rem   set PORT / HOST beforehand to change where it listens
@@ -27,8 +27,8 @@ call npm run build || goto :failed
 
 :start
 if not defined DASHBOARD_DIST set "DASHBOARD_DIST=%~dp0dist"
-if exist src-tauri\target\release\ips-server.exe (
-  src-tauri\target\release\ips-server.exe
+if exist src-tauri\target\release\sidegrid-server.exe (
+  src-tauri\target\release\sidegrid-server.exe
 ) else (
   where cargo >nul 2>nul || (
     echo Rust was not found on PATH. Install it from https://rustup.rs/ and try again.
@@ -36,7 +36,7 @@ if exist src-tauri\target\release\ips-server.exe (
     exit /b 1
   )
   pushd src-tauri
-  cargo run --release -p ips-server
+  cargo run --release -p sidegrid-server
   popd
 )
 if errorlevel 1 goto :failed

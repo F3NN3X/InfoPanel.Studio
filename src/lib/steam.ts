@@ -1,5 +1,5 @@
 /**
- * Steam from the studio (ips-server's steam module): the source's state (`GET /api/steam`), the Steam client's accounts on this
+ * Steam from the studio (sidegrid-server's steam module): the source's state (`GET /api/steam`), the Steam client's accounts on this
  * PC (`GET /api/steam/accounts`), a pasted account resolved to a SteamID64 (`POST /api/steam/resolve`) and "Sign in through
  * Steam" (`POST /api/steam/signin` answers with Steam's OpenID page; Steam sends the browser back to the server, which keeps the
  * account). The Web API key is saved with the integrations (`steam.key`) and never comes back: the studio sees `hasKey`.

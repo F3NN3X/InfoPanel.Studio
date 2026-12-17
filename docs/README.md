@@ -22,7 +22,7 @@ using the app is inside the app itself (the Help view).
 - [Widget and theme packages](plugin-packages.md) - widgets and themes as packages: the decisions (no iframes, a QuickJS guest, Themely as
   marketplace and signer), the tiers, the rules and the phases.
 - [Package format](package-format.md) - the format widget and theme packages share: `widget.json`, `theme.json`, archive
-  rules, grants, signatures and the Themely catalog, with the `ips-package` checker.
+  rules, grants, signatures and the Themely catalog, with the `sidegrid-package` checker.
 - [Writing widgets](../widgets/README.md) - the walkthrough: a first widget in ten minutes, choosing a tier (recipe, script,
   sources, connector), reading your own server, designing for panels, packaging and publishing.
 - [Publishing a package on Themely](publishing-packages.md) - for authors: a publisher name and key, testing a package folder

@@ -1,7 +1,7 @@
 /**
  * The profile picker's model (pinned layer P4, decision 7): the profiles of the panel's size, each with its auto-switch
  * rule, the one shown and the one whose rule names the program in front. The switching itself is the server's
- * (ips-server `control_auto.rs`), which compares program names as `exeKey` does here.
+ * (sidegrid-server `control_auto.rs`), which compares program names as `exeKey` does here.
  */
 import type { MonitorProfile } from "./layout";
 

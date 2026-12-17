@@ -1,7 +1,7 @@
 // The agent prompt window (pinned layer P8, security review 1 and 3): where a coding agent's permission request is read and
 // answered. Approving a tool call runs code, so the answer never goes over HTTP: any process on this PC can reach the
 // server's loopback port, the agent asking included, and so can every page and code widget the server serves. Instead the
-// in-process server's requests (ips-server's approvals.rs) are read and answered here, by IPC from one window:
+// in-process server's requests (sidegrid-server's approvals.rs) are read and answered here, by IPC from one window:
 //
 // - the window is the app's own local page (app/agent-prompt.html), built with `windows::local_overlay`, which lets it
 //   navigate to local pages only, so no server page or widget ever runs in it;
@@ -15,9 +15,9 @@
 
 use crate::state::{lock, AppState};
 use crate::windows;
-use ips_server::approvals::{self, Approvals, Behavior};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use sidegrid_server::approvals::{self, Approvals, Behavior};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
@@ -68,7 +68,7 @@ fn approvals_of(app: &AppHandle) -> Option<Approvals> {
 
 /// The requests waiting now, as the prompt page reads them.
 fn payload(approvals: Option<&Approvals>) -> Value {
-    let now = ips_server::config::now_ms();
+    let now = sidegrid_server::config::now_ms();
     let requests: Vec<Value> = approvals.map(|a| a.requests().iter().map(|r| r.to_json(now)).collect()).unwrap_or_default();
     json!({ "wait": approvals::WAIT.as_millis() as u64, "requests": requests })
 }
@@ -154,7 +154,7 @@ pub fn agent_answer(window: WebviewWindow, app: AppHandle, id: String, behavior:
     prompt_only(&window)?;
     let behavior = Behavior::parse(&behavior).ok_or("The answer is allow or deny.")?;
     let Some(approvals) = approvals_of(&app) else { return Ok(false) };
-    let answered = approvals.answer(&id, behavior, "prompt", ips_server::config::now_ms());
+    let answered = approvals.answer(&id, behavior, "prompt", sidegrid_server::config::now_ms());
     log::info!("agent prompt: {} {id} ({})", behavior.as_str(), if answered { "taken" } else { "no longer waiting" });
     Ok(answered)
 }

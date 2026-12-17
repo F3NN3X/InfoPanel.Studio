@@ -1,5 +1,5 @@
 /**
- * YouTube sign-in from the studio (ips-server's youtube module): `POST /api/youtube/signin` answers with the Google address
+ * YouTube sign-in from the studio (sidegrid-server's youtube module): `POST /api/youtube/signin` answers with the Google address
  * to open in the browser (the user's own Google client; Google sends the browser back to the server), `POST
  * /api/youtube/signout` cancels it or signs out. The status they change arrives in the extras (`useExtras().youtube`); no
  * token or client secret ever reaches the browser.

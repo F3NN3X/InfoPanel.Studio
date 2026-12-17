@@ -40,7 +40,7 @@ export const E2E_REPEATS = 3;
  */
 export const gateWorkers = (cores) => Math.max(1, Math.min(Math.max(4, Math.floor(cores / 4)), Math.floor(cores / 2)));
 const UNIT = ["tests/**/*.test.{ts,tsx,mjs}"];
-// tests/server needs the ips-server binary (npm run test:server); it is not repeated here.
+// tests/server needs the sidegrid-server binary (npm run test:server); it is not repeated here.
 const UNIT_EXCLUDE = ["tests/server/**"];
 const PROJECTS = { e2e: ["tests/e2e/*.spec.ts"], "one-editor": ["tests/visual/one-editor/*.spec.ts"] };
 

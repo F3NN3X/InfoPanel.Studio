@@ -5,7 +5,7 @@ import type { DashboardConfig, MonitorProfile } from "./layout";
 import { openEvents } from "@/lib/event-mux";
 
 /**
- * The control channel — runtime state the server holds (ips-server's control.rs):
+ * The control channel — runtime state the server holds (sidegrid-server's control.rs):
  * the page each profile shows, a profile override, page auto-rotation, the alert mute, the
  * kiosk's reload, dim and island controls, and the kiosks connected right now.
  * Kiosks and the studio read it over one SSE stream and write it with POSTs;

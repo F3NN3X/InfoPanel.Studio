@@ -10,7 +10,7 @@ import { AGENT_FULL_NAMES, requestTitle, secondsLeft, type AgentRequest, type Be
  * asks in its terminal. Nothing answers by itself: Deny is a tap, Allow a 0.6 s hold, and the keyboard has both (Tab to them;
  * Enter or Space for Deny, held for Allow).
  *
- * What it shows is what would run, exactly: every field of the tool's input (ips-server's `request_text`), newlines and runs
+ * What it shows is what would run, exactly: every field of the tool's input (sidegrid-server's `request_text`), newlines and runs
  * of spaces kept, lines never wrapped or cut, in a box that scrolls both ways. Each request gets its own card, keyed by its
  * id, so an answer can only ever go to the request that was on screen: a new one remounts the buttons and drops a hold in
  * progress.

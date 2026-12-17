@@ -377,7 +377,7 @@ fn fail(app: &AppHandle, generation: u64, code: ErrorCode, message: String) {
     });
 }
 
-/// Starts ips-server in the app; false when the bind failed (the status says why, with its error codes) or the
+/// Starts sidegrid-server in the app; false when the bind failed (the status says why, with its error codes) or the
 /// start was superseded. Its start and bind failure go to server.log.
 fn start_native(app: &AppHandle, generation: u64, s: &Settings, debug: bool) -> bool {
     let st = app.state::<AppState>();
@@ -388,7 +388,7 @@ fn start_native(app: &AppHandle, generation: u64, s: &Settings, debug: bool) -> 
         }
     };
     write(&format!("[{}] --- starting the in-app server on {}:{} ---", server_log::timestamp(), s.host(), s.port));
-    let qa_host = qa_window::supported().then(|| Arc::new(qa_window::Host(app.clone())) as Arc<dyn ips_server::qa_channel::QaHost>);
+    let qa_host = qa_window::supported().then(|| Arc::new(qa_window::Host(app.clone())) as Arc<dyn sidegrid_server::qa_channel::QaHost>);
     let server = match native::start(cfg.clone(), None, qa_host) {
         Err(e) => {
             write(&e.to_string());
@@ -536,7 +536,7 @@ fn watch(app: &AppHandle, generation: u64) {
 }
 
 /// Uses a dashboard server the app did not start, until the next restart. Re-checks the listener
-/// first: only an ips-server owned by the current user is adopted.
+/// first: only a sidegrid-server owned by the current user is adopted.
 pub fn use_foreign(app: &AppHandle) -> Result<(), String> {
     let st = app.state::<AppState>();
     let port = st.settings().port;
@@ -546,7 +546,7 @@ pub fn use_foreign(app: &AppHandle) -> Result<(), String> {
         return Err("That is the app's own server.".into());
     }
     if !probe::may_adopt(&info) {
-        let why = if probe::is_ips_server(&info) { "running as another user" } else { "which is not an ips-server" };
+        let why = if probe::is_sidegrid_server(&info) { "running as another user" } else { "which is not a sidegrid-server" };
         return Err(format!("Port {port} is held by {} (PID {pid}), {why}; it was not used.", info.name));
     }
     let generation = lock(&st.server).generation;
@@ -645,7 +645,7 @@ fn add_studio_capability(app: &AppHandle, origin: &str) {
     }
 }
 
-/// Rewrites the agent hooks for the current port, ips-agent path and app version.
+/// Rewrites the agent hooks for the current port, sidegrid-agent path and app version.
 pub fn refresh_agents(app: &AppHandle) {
     let st = app.state::<AppState>();
     let s = st.settings();

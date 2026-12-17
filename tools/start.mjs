@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// npm start: runs the dashboard server (ips-server) from source on http://127.0.0.1:3922. Builds dist/ with Vite first
-// when it is missing, then `cargo run --release -p ips-server` from src-tauri. PORT, HOST and the other server
+// npm start: runs the dashboard server (sidegrid-server) from source on http://127.0.0.1:3922. Builds dist/ with Vite first
+// when it is missing, then `cargo run --release -p sidegrid-server` from src-tauri. PORT, HOST and the other server
 // settings in the environment go through; DASHBOARD_DIST defaults to the repo's dist/.
 // --dev (npm run dev:server): the server `npm run dev` forwards to, in debug mode, with Widget QA's notes and images where the
 // dev page keeps them in the repo, as a debug build, which takes the dev page's origin (tools/qa/dev-server.mjs).

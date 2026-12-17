@@ -11,7 +11,7 @@ const { light } = manifest.profiles;
 const packsOf = async (base: string) => (await (await fetch(`${base}/api/packs`)).json()) as { id: string }[];
 
 test("a valid pack is imported, worn and drawn from the route with no request past this origin; a hostile one is refused", async ({ page, scratch }) => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ips-user-pack-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sidegrid-user-pack-"));
   try {
     const { errors } = watchErrors(page);
     // what the screen asks for in Classic, for the comparison below

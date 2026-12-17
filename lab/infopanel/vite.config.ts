@@ -11,7 +11,7 @@ import { fontProxy } from "./font-proxy-plugin.ts";
 import { gaugeLibrary } from "./gauge-library-plugin.ts";
 import { infopanelData } from "./local-data-plugin.ts";
 
-// `npm run lab:build` builds the page as dist/lab/, which ips-server serves at /lab/ in debug mode only. The dev-server
+// `npm run lab:build` builds the page as dist/lab/, which sidegrid-server serves at /lab/ in debug mode only. The dev-server
 // plugins below (corpus, installed profiles, gauge library, asset store, font proxy) are dev-only: the built page works
 // on the files the user opens.
 export default defineConfig(({ command }) => ({

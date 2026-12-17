@@ -1,6 +1,6 @@
 /**
  * The server's extras: what the dashboard server learns from OBS and the calendar links
- * (ips-server's extras.rs). Kiosks read only this state; the OBS password and the calendar URLs stay on
+ * (sidegrid-server's extras.rs). Kiosks read only this state; the OBS password and the calendar URLs stay on
  * the server (`/api/integrations`). One shared EventSource, opened on the first subscriber.
  */
 
@@ -105,9 +105,9 @@ export interface Extras {
   calendar: CalendarState;
   /** The coding agents' sessions, plan use and token history (`src/lib/agents.ts`). */
   agents: Agents;
-  /** The Twitch sign-in, chat connection and viewers (ips-server's twitch module); absent from an older server. */
+  /** The Twitch sign-in, chat connection and viewers (sidegrid-server's twitch module); absent from an older server. */
   twitch?: TwitchState;
-  /** The YouTube sign-in, live state, viewers and quota (ips-server's youtube module); absent from an older server. */
+  /** The YouTube sign-in, live state, viewers and quota (sidegrid-server's youtube module); absent from an older server. */
   youtube?: YoutubeState;
 }
 

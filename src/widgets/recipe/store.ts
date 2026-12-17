@@ -1,4 +1,4 @@
-// User widgets on the server (`/api/widgets`, src-tauri/crates/ips-server/src/widgets.rs): DATA_DIR/widgets/<key>/, one folder
+// User widgets on the server (`/api/widgets`, src-tauri/crates/sidegrid-server/src/widgets.rs): DATA_DIR/widgets/<key>/, one folder
 // per package, `<key>` the id with its namespace's colon as a dot (`recipe:cpu-card` is `recipe.cpu-card`, safe in a route and a
 // folder name). Read here, checked by the validator every time (the bytes on disk are never trusted), and cached per id. The
 // kiosk reaches this only through the recipe chunk; the studio through the Add panel's list and the import. A loaded recipe gives

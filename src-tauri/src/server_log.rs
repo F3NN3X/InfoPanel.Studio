@@ -135,7 +135,7 @@ mod tests {
 
     #[test]
     fn log_rotates_and_tails() {
-        let dir = std::env::temp_dir().join(format!("ips-log-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("sidegrid-log-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let mut log = RotatingLog::new(&dir, "server", 40, 3);
         for i in 0..20 {

@@ -1,4 +1,4 @@
-// A pack's trust as the server works it out (pack signatures: src-tauri/crates/ips-server/src/pack_trust.rs), and what the studio
+// A pack's trust as the server works it out (pack signatures: src-tauri/crates/sidegrid-server/src/pack_trust.rs), and what the studio
 // shows for it. The server is the only judge: it hashes the pack's files on every read and checks the publisher's signature and
 // Themely's countersignature against keys this app holds. Nothing here decides anything; it reads the answer and words it.
 // "Verified" means Themely ran its checks and a person reviewed these exact files. It never means safe: a pack's script is

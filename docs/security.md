@@ -45,7 +45,7 @@ security model, what was fixed, what was decided, and what is deferred.
 
 ## Server
 
-- **Security headers** (`crates/ips-server/src/security_headers.rs`):
+- **Security headers** (`crates/sidegrid-server/src/security_headers.rs`):
   - HTML: a CSP with `script-src 'self'` (no inline script; the build emits none), `object-src 'none'`,
     `base-uri 'none'`, `connect-src` allowing http/ws (the Data API may be on another port or host, and Tauri IPC is
     `http://ipc.localhost`), `frame-src` http/https (Web Page widget), `style-src 'unsafe-inline'` (React style props).
@@ -53,7 +53,7 @@ security model, what was fixed, what was decided, and what is deferred.
     framed by other sites; kiosk pages stay embeddable (e.g. a Home Assistant panel).
   - `X-Content-Type-Options: nosniff` everywhere; `Referrer-Policy: strict-origin-when-cross-origin` on HTML
     (YouTube embeds refuse to play without a referrer) and `no-referrer` elsewhere.
-- **Widget QA** (debug mode only; `crates/ips-server/src/qa_notes.rs`, `qa_channel.rs`, `qa_images.rs`, `qa_mcp.rs`): `/mcp`, the
+- **Widget QA** (debug mode only; `crates/sidegrid-server/src/qa_notes.rs`, `qa_channel.rs`, `qa_images.rs`, `qa_mcp.rs`): `/mcp`, the
   notes, the Claude channel and the images routes answer a loopback peer with a loopback `Host` only, and an `Origin`, when there is
   one, must be a loopback `http` origin on the server's own port or, in a debug build only, the Vite dev server's (5173, which proxies
   `/api` to it; a release build refuses it, as 5173 is any other project's Vite): a page of another local server is refused (403), as is any remote origin (the MCP spec's DNS-rebinding rule). Cross-site
@@ -69,29 +69,29 @@ security model, what was fixed, what was decided, and what is deferred.
   origin only, and only `/?qa…` of it (any other page opens in the browser). Its runtime capability grants `qa_capture` alone, to that
   window's label; the command also refuses any other window, any page of it but `/?qa…` and debug mode off, and checks the rect
   (inside the window, at most 4096 x 4096 device px, no capture beyond the viewport). The window is not zoomed. No page can show or focus it: the studio window has no command for it.
-- **Remote edits** (`remoteEditRefusal` in `crates/ips-server/src/request_guard.rs`): `POST /api/config`, `PATCH
+- **Remote edits** (`remoteEditRefusal` in `crates/sidegrid-server/src/request_guard.rs`): `POST /api/config`, `PATCH
   /api/config/settings`, `PUT /api/integrations` from non-loopback peers need `ALLOW_REMOTE_EDIT=1`. Assets, library
   and canvases already needed `ALLOW_REMOTE_UPLOAD=1`. Agent posts, stats, installed-profile routes and the studio
   preferences (`GET`/`PUT /api/studio-prefs`, whose write also takes the config write headers) are loopback-only.
-- **Image proxy** (`crates/ips-server/src/proxy.rs`): images only, SVG refused, `nosniff`, manual redirects with a hop limit, and
-  since beta.10 it connects through the calendar's guarded lookup (`crates/ips-server/src/calendar.rs`, with `blockLan`), so
+- **Image proxy** (`crates/sidegrid-server/src/proxy.rs`): images only, SVG refused, `nosniff`, manual redirects with a hop limit, and
+  since beta.10 it connects through the calendar's guarded lookup (`crates/sidegrid-server/src/calendar.rs`, with `blockLan`), so
   private, link-local, loopback and metadata addresses are refused on the first URL and every redirect, including IP
   literals and IPv4-mapped IPv6. It sends `user-agent: Sidegrid`.
 - **Calendar and font proxies**: connect-time address pinning and size caps; the font proxy is pinned to Font
   Squirrel and its https font hosts.
-- **Weather by place** (`crates/ips-server/src/weather.rs`): the server, never a page, asks Open-Meteo for the places
+- **Weather by place** (`crates/sidegrid-server/src/weather.rs`): the server, never a page, asks Open-Meteo for the places
   recipe widgets show, through the guarded client pinned to `api.open-meteo.com` and `geocoding-api.open-meteo.com` (an
   exact host list, then the address guard with `blockLan`). Only places stored placements reference are fetched, at most
   every 15 minutes, under one cap of 300 provider calls an hour; place search (`GET /api/weather/places`) is this machine's
   unless `ALLOW_REMOTE_EDIT=1`, 20 a minute. No key, no account, nothing about the user but the place.
   `WEATHER=off` turns it off.
-- **Ping** (`crates/ips-server/src/ping.rs`): the server connects to the host and port that stored Ping widgets name in
+- **Ping** (`crates/sidegrid-server/src/ping.rs`): the server connects to the host and port that stored Ping widgets name in
   their own settings, and to nothing else: no request carries a host (`/events/ping` only streams readings), so no page can make
   the server try one and nothing is scanned. A host must be a plain name or an address (no scheme, path, port or credentials in
   it). A probe is a TCP connect that is closed at once, sending and reading nothing, so it carries no data either way; an address
   on this computer or the LAN is allowed because the person typed it. At most 8 hosts, each once per 2 to 60 seconds (5 by
   default), 240 probes a minute in all, 2 seconds to answer. `PING=off` turns it off.
-- **Widget packages** (`crates/ips-server/src/widgets.rs`): recipe and code widgets a user imports are stored under
+- **Widget packages** (`crates/sidegrid-server/src/widgets.rs`): recipe and code widgets a user imports are stored under
   `DATA_DIR/widgets/`, one folder per package, and served and nothing more: a key and a file name are matched against strict
   patterns before a path is built, a file must stay inside its folder (links are never followed), and a folder whose files are
   not exactly the manifest's, byte for byte, is not a package. Limits: 512 KB a package, 256 KB a file, 32 files, 64 packages.
@@ -99,14 +99,14 @@ security model, what was fixed, what was decided, and what is deferred.
   switches) need the `X-Dashboard-Widget: 1` header and come from this computer unless `ALLOW_REMOTE_UPLOAD=1`.
   `USER_WIDGETS=off` turns the whole store off. A recipe holds no code; the studio's validator checks it on import and the
   kiosk checks it again on every load. A code widget needs a signature (below).
-- **The program in front** (`crates/ips-server/src/foreground.rs`, profile auto-switch): on Windows the server reads the
+- **The program in front** (`crates/sidegrid-server/src/foreground.rs`, profile auto-switch): on Windows the server reads the
   foreground window's program once a second (`GetForegroundWindow`, then `QueryFullProcessImageNameW` with limited query
   rights), only while a profile has `autoSwitch` rules, and never its own windows. It keeps the file name only, never the
   path or the window title, and publishes it in the control state (`front`, read by every kiosk the server serves) only
   while a rule exists. No route accepts it from outside; `POST /api/control/auto` (pause, resume or lock) is a control
   write with its usual guards.
 - **Uploads**: per-type limits, magic-byte checks, a quota, two in flight; SVG assets are served with a sandbox CSP.
-- **SVG sanitising** (`crates/ips-server/src/svg_sanitize.rs`): every SVG the asset store keeps is sanitised before it is
+- **SVG sanitising** (`crates/sidegrid-server/src/svg_sanitize.rs`): every SVG the asset store keeps is sanitised before it is
   stored, so a copy that leaves the server (a profile file's images, a Library export) carries nothing that runs or reaches
   out when it is opened elsewhere. Dropped with everything inside them: `script`, `foreignObject`, `iframe`, `object`,
   `embed`, `audio`, `video`, `canvas`, `handler`, `listener`, any element in another namespace (a prefix, or an `xmlns` other
@@ -123,7 +123,7 @@ security model, what was fixed, what was decided, and what is deferred.
   declaration go. What can't be read is refused (415), never stored as it came. A clean file comes back byte for byte, so its
   id never changes. It is still drawn only through `<img>` and served under the sandbox CSP: sanitising is the second line.
   User packs keep their stricter allow-list (`src/looks/pack-safety.ts`), which refuses an unsafe SVG rather than cleaning it.
-- **User pack CSS** (`src/looks/user-css.ts`, `crates/ips-server/src/packs.rs`): read by an allow-list grammar on every load,
+- **User pack CSS** (`src/looks/user-css.ts`, `crates/sidegrid-server/src/packs.rs`): read by an allow-list grammar on every load,
   checked by a render check at import and signed by the server only after it. It paints the documented `data-part` slots
   and never moves, sizes or hides a real element: shapes (`clip-path` of `inset()`/`polygon()`, gradient and pack-file masks,
   radii, `border-image`), a border style and colour with no width, `--pack-*` lengths held to the cap of every property that
@@ -229,7 +229,7 @@ security model, what was fixed, what was decided, and what is deferred.
     It starts only when the motion rules allow it (not at Effects Off, in lite mode, under reduced motion) on a visible page,
     and any change of these ends the worker. An unverified pack's script runs only after the user allowed it in the studio,
     asked once per pack; the kiosk never asks. Modified and revoked packs never run one.
-- **App icons** (`POST /api/assets/app-icon`, `crates/ips-server/src/app_icon.rs`): a rail item's icon read from a
+- **App icons** (`POST /api/assets/app-icon`, `crates/sidegrid-server/src/app_icon.rs`): a rail item's icon read from a
   program's `.exe` and stored as a PNG asset. The studio names the program by its file name only (`Chat.exe`: letters,
   digits and a few punctuation marks, no separator, drive or `%`); the server looks for it among the programs running now,
   the App Paths Windows keeps for installed programs, and the PATH folders, and reads only a file on a local drive, so a
@@ -238,13 +238,13 @@ security model, what was fixed, what was decided, and what is deferred.
   whatever `ALLOW_REMOTE_UPLOAD` says, since it tells which programs are installed; it needs `X-Dashboard-Asset: 1` and
   JSON, and a cross-site request is refused before it (the request guard). A program's icon is read once per run, then
   answered from a cache. Off Windows the route answers 501.
-- **Media keys and touch actions** (`POST /api/media/act`, `crates/ips-server/src/media.rs`): a widget's or rail item's
+- **Media keys and touch actions** (`POST /api/media/act`, `crates/sidegrid-server/src/media.rs`): a widget's or rail item's
   touch action may press play/pause, next or previous on the PC (`SendInput` of the three media keys; no other key can be
   named, and nothing is read back). Like the audio and OBS writes it needs `X-Dashboard-Control: 1` and JSON, a cross-site
   request is refused first, and another machine is refused unless `ALLOW_REMOTE_EDIT=1`. Touch actions run only routes
   that already exist with these guards (pages and the page lock through the control channel, audio, OBS scenes and mic,
   media keys), and the two below, each behind its own switch. Off Windows the route answers 503.
-- **Running a command** (`POST /api/actions/run`, `crates/ips-server/src/actions.rs`): a key or a touch action `{ "op": "run",
+- **Running a command** (`POST /api/actions/run`, `crates/sidegrid-server/src/actions.rs`): a key or a touch action `{ "op": "run",
   "command": "…" }` asks the server to start a program on this PC. Every layer has to agree before anything starts, checked in
   this order:
   - the runner is off unless `ACTION_RUNNER=on` (the desktop app sets it from **Settings › Actions › Run commands from the
@@ -274,13 +274,13 @@ security model, what was fixed, what was decided, and what is deferred.
   streaming in OBS. It answers 403 unless `OBS_STREAM_CONTROL=on` (**Settings › Actions › Go live and stop in OBS from the
   panel**), and otherwise has the guards of the other OBS writes. The kiosk always asks for a hold first. The Stream Deck
   plugin and its widget are unchanged and offer neither.
-- **Agent approvals from the panel** (`crates/ips-server/src/approvals.rs`, `hook_auth.rs` and `key_file.rs`, the hook in
-  `crates/ips-agent`, the prompt window in `src-tauri/src/agent_prompt.rs` and `src/agent-prompt/`): allowing a Claude Code
+- **Agent approvals from the panel** (`crates/sidegrid-server/src/approvals.rs`, `hook_auth.rs` and `key_file.rs`, the hook in
+  `crates/sidegrid-agent`, the prompt window in `src-tauri/src/agent_prompt.rs` and `src/agent-prompt/`): allowing a Claude Code
   or Codex tool call from the panel approves running code on this PC, so:
   - it is off unless the agent is named in `AGENT_APPROVALS` (`claude`, `codex`; the desktop app sets it from
     **Settings › Coding agents › Answer … from the panel**, one switch per agent), read at start only. While an agent is off
     its requests are only recorded as the "waiting" state the kiosks already show, and answered at once with no decision;
-  - the `PermissionRequest` hook (`ips-agent permission <agent>`, the only hook that runs in the foreground, with a 30 s
+  - the `PermissionRequest` hook (`sidegrid-agent permission <agent>`, the only hook that runs in the foreground, with a 30 s
     timeout and `onFailure: continue`) posts the request from this machine with the agent header and a fresh nonce
     (`POST /api/agents/permission`, loopback-only like every agent post) and waits up to 25 s. It prints a decision only for
     an explicit allow or deny that carries the server's signature (below), in the documented
@@ -339,7 +339,7 @@ of your wireless devices on this PC — mice, keyboards, headsets, controllers, 
   local setting. `DEVICE_BATTERIES=off` (or `0`) is a hard override that forces the source off
   regardless of the switch.
 - **Read-only device I/O.** The poll core (the ported batterymon-proto drivers, in
-  `crates/ips-battery`) opens HID collections and sends only the vendors' documented read-only
+  `crates/sidegrid-battery`) opens HID collections and sends only the vendors' documented read-only
   battery queries; unknown devices are never written to. It needs no admin rights and installs no
   driver. A device that misbehaves can be hidden per device in Settings: it is then still opened
   by the poll but contributes no readings (a "never open at all" block-list is not exposed; the
@@ -359,18 +359,18 @@ of your wireless devices on this PC — mice, keyboards, headsets, controllers, 
 ## Widget publisher keys
 
 Code widgets (`ext:<publisher>.<id>`) are taken only with a publisher signature: minisign (Ed25519, pre-hashed) over a
-canonical form of the package's manifest, which lists every file's SHA-256 (`crates/ips-server/src/widget_sign.rs`). The
+canonical form of the package's manifest, which lists every file's SHA-256 (`crates/sidegrid-server/src/widget_sign.rs`). The
 server checks it on import and on every read; a package that does not verify is not stored, or not served. This is not the
 pack signature (`pack_sign.rs`), a local check only the server can make.
 
-- **Trusted keys** (`crates/ips-server/src/widget_keys.rs`): the owner's key, built into the app; Themely's, a slot that
+- **Trusted keys** (`crates/sidegrid-server/src/widget_keys.rs`): the owner's key, built into the app; Themely's, a slot that
   stays off until Themely signs packages; and keys the user adds in the desktop app's **Settings › Widget publishers**. A
   user key is added only there, through the app's own commands (the Settings window's capability, the same gate as every
   Settings write); never from an import or install prompt, and never over HTTP (`/api/widget-keys` is read-only).
 - **Publishers**: a key signs code widgets only for its publisher names. The owner's key holds `infopanel` and
   `infopanel-studio`, Themely's `themely`; a user key holds the names given when it is added, none reserved and none
   another key holds. An import never replaces a signed package unless the same key signed it.
-- **Revoke list** (`crates/ips-server/src/widget-keys-revoked.json`): ships with app updates only, never fetched. A key on it
+- **Revoke list** (`crates/sidegrid-server/src/widget-keys-revoked.json`): ships with app updates only, never fetched. A key on it
   (matched by its key bytes as well as its id) refuses everything it signed.
 - **Off switch**: `USER_CODE_WIDGETS=off` hides and refuses every code widget that is not built in (`USER_WIDGETS=off`
   every user widget). The Widgets page's "Third-party code widgets" and "Turn this widget off" are the server's too
@@ -398,13 +398,13 @@ minisign -G -p infopanel-widgets.pub -s infopanel-widgets.key
 ```
 
 Keep `infopanel-widgets.key` and its password offline (never in the repo, CI or an agent session). Put the second line of
-`infopanel-widgets.pub` into `OWNER_KEY` in `crates/ips-server/src/widget_keys.rs` (`Some("RW...")`), and sign a package
+`infopanel-widgets.pub` into `OWNER_KEY` in `crates/sidegrid-server/src/widget_keys.rs` (`Some("RW...")`), and sign a package
 with `node tools/widgets/sign.mjs <package-folder> --key infopanel-widgets.key --password-env MINISIGN_PASSWORD`.
 
 ## Pack signatures
 
 A theme pack may carry its publisher's signature and Themely's countersignature
-(`crates/ips-server/src/pack_trust.rs`). They say who made a pack's files and whether someone reviewed exactly those files;
+(`crates/sidegrid-server/src/pack_trust.rs`). They say who made a pack's files and whether someone reviewed exactly those files;
 they never make a pack safe. A pack's script is contained by the pack-script sandbox, whatever its signature says. This is
 not the local `pack.sig` (`pack_sign.rs`), which only marks that the studio's render check passed on this machine and is
 never shown as verified.
@@ -445,7 +445,7 @@ never shown as verified.
   for a signed pack or by manifest hash for any; a key on it refuses the packs it signed. Themely's `revoked.json` adds to it:
   signed by one of Themely's signing keys, with a `version` that only rises (an older list is refused as a rollback) and an
   `expires` date (an expired list is refused, so a frozen copy cannot be replayed). The server fetches it once a day through
-  the guarded, host-pinned client (as the weather source), sending only the request (`crates/ips-server/src/pack_revocation.rs`).
+  the guarded, host-pinned client (as the weather source), sending only the request (`crates/sidegrid-server/src/pack_revocation.rs`).
   `PACK_REVOCATION=off` turns the fetch off. While the fetch is on and no list has been confirmed for 30 days, every pack's script
   stops; their declarative parts are not affected.
 - **Scripts.** `GET /api/packs/<id>/trust` says whether a pack's script runs (`scriptRuns`): it has one, `PACK_SCRIPTS` is not
@@ -458,10 +458,10 @@ never shown as verified.
 
 ## Themely marketplace
 
-Widget and theme packages from Themely (`crates/ips-server/src/marketplace.rs`, [plugin-packages.md](plugin-packages.md#phase-7-the-marketplace-in-the-app)).
+Widget and theme packages from Themely (`crates/sidegrid-server/src/marketplace.rs`, [plugin-packages.md](plugin-packages.md#phase-7-the-marketplace-in-the-app)).
 
 - **Network:** only themely.dev, through the guarded client: no redirects (a 3xx is an error), no proxy, private addresses
-  blocked, every body capped, 30 s per request. A debug build can point at a test registry (`IPS_REGISTRY`, `IPS_REGISTRY_KEY`),
+  blocked, every body capped, 30 s per request. A debug build can point at a test registry (`SIDEGRID_REGISTRY`, `SIDEGRID_REGISTRY_KEY`),
   kept in its own record and sign-in file; a release build ignores both.
 - **Themely's keys:** the app pins only Themely's root key (`CE574864C4FFE2D0`, `themely_keys.rs` `ROOT_KEYS`). The root signs
   nothing but the list of Themely's signing keys (`/api/v1/keys.json`), and the signing keys sign the catalog, the revoke list and
@@ -563,7 +563,7 @@ Widget and theme packages from Themely (`crates/ips-server/src/marketplace.rs`, 
 - **Theme packages:** checked with the pack rules (CSS scope, contrast, font licences, SVG safety) on every read, as an imported
   pack is, and worn under their package id, so none can take the place of the app's own Classic look or a skin. Their effect scripts run in the pack-script
   sandbox, and only for a package Themely reviewed or checked, or the user's own folder, while pack scripts are on.
-- **A developer's folder:** loaded in place and checked by `ips-package` on every read; an unsigned folder runs (it is the
+- **A developer's folder:** loaded in place and checked by `sidegrid-package` on every read; an unsigned folder runs (it is the
   user's own), a signed one whose files changed doesn't. The folder picker is a Tauri command granted to the studio window only.
 
 ## Review findings (2026-10-22) and what happened

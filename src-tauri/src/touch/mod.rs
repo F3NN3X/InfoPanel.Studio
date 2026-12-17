@@ -13,8 +13,8 @@ mod testing;
 
 use crate::state::lock;
 use config::{Issue, Level, TouchConfig};
-use ips_server::touch_hub::{Keep, TouchHub};
 use serde::Serialize;
+use sidegrid_server::touch_hub::{Keep, TouchHub};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -461,7 +461,7 @@ mod tests {
     /// A virtual panel end to end: touch.json → device thread → hub, then off sends Stopped.
     #[test]
     fn a_virtual_panel_streams_to_the_hub_until_touch_is_off() {
-        let dir = std::env::temp_dir().join(format!("ips-touch-engine-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("sidegrid-touch-engine-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         // No real panel: a USB device is never opened in a test.

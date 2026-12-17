@@ -31,11 +31,11 @@ const claimedPrefixes = [
   "plugins.bluetooth-battery-plugin.",
   "plugins.InfoPanel.Notifications.",
   "plugins.InfoPanel.TextFile.",
-  // The dashboard server's own Device batteries source (ips-server devices.rs), as weather's is.
+  // The dashboard server's own Device batteries source (sidegrid-server devices.rs), as weather's is.
   "battery.",
-  // And Ping's (ips-server ping.rs).
+  // And Ping's (sidegrid-server ping.rs).
   "ping.",
-  // And Steam's (ips-server steam/), the SteamAPI plugin's readings under the server's own namespace.
+  // And Steam's (sidegrid-server steam/), the SteamAPI plugin's readings under the server's own namespace.
   "steam.",
 ];
 

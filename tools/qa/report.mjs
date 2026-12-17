@@ -3,7 +3,7 @@
 // summary; clean frames are counted, not listed. Each widget asked for is put on the stage in turn and read once its frames are checked
 // (`set`, `ready`, `frames`, `findings`), then each of its views alone (`views`, `view:<id>`), on a scratch server (DASHBOARD_DEBUG=1, fixture data, the overflow runner's clock and image
 // rule), or `--url` for a page already served. Report first; shoot only what it flags (--shots). Needs `npm run build` and the debug
-// ips-server unless `--url` or `--vite` is given. `node tools/qa/report.mjs --help` lists the flags.
+// sidegrid-server unless `--url` or `--vite` is given. `node tools/qa/report.mjs --help` lists the flags.
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
@@ -45,7 +45,7 @@ page flags (the URL of ?qa, src/qa/page/api.ts):
   --screen my-default|<template id>  --page 2   the Screen canvas: a layout's page, zones as the kiosk draws them, on --panel, or
                         --size 1024x600 --cells 16x12 --spacing 8,16 (the active screen's Panel where none is given)
   --url http://…        a page already served (a Vite dev server, the app's debug server) instead of a scratch one
-  --vite                start a Vite dev server on this checkout instead: no build and no ips-server (no Rust); what needs the
+  --vite                start a Vite dev server on this checkout instead: no build and no sidegrid-server (no Rust); what needs the
                         server (widget packages, recipes, data live) is not there
   gone with the old page (refused): --fx, --script, --theme (page palettes), --q, --ws, --wdata; and its layouts rows and
                         galleries
@@ -198,7 +198,7 @@ let qa;
 try {
   qa = await startQa({ url: args.url, vite: args.vite });
 } catch (e) {
-  console.error(`report: the QA page's server did not start: ${e.message}${args.vite || args.url ? "" : "\n(a scratch server needs `npm run build` and the debug ips-server; --vite starts a Vite dev server instead)"}`);
+  console.error(`report: the QA page's server did not start: ${e.message}${args.vite || args.url ? "" : "\n(a scratch server needs `npm run build` and the debug sidegrid-server; --vite starts a Vite dev server instead)"}`);
   process.exit(2);
 }
 const browser = await chromium.launch({ headless: true });

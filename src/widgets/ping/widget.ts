@@ -1,5 +1,5 @@
 // Ping: the round-trip time to a host. What the registry needs; the component is its own chunk.
-// It reads the dashboard server's own `ping.` readings (`ips-server ping.rs`), which probe only the hosts saved in Ping widgets.
+// It reads the dashboard server's own `ping.` readings (`sidegrid-server ping.rs`), which probe only the hosts saved in Ping widgets.
 import type { ModuleSettings } from "@/modules/types";
 import { CARD, defineWidget } from "../define";
 import { numberOf, numberSetting, stringOf, textSetting } from "../shared/settings-kit";

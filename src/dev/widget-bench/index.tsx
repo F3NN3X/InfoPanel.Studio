@@ -5,7 +5,7 @@
 //   ?widget-bench&mode=builtin|builtin-bars|scripted|package&n=24&hz=1&pkg=plugin.example.gpu-temps
 //
 // `package` places an installed or unpacked package by its id, through the same resolve path a screen takes (recipe/resolve.ts):
-// served by ips-server, which lists and serves the package (packages.rs).
+// served by sidegrid-server, which lists and serves the package (packages.rs).
 //
 // `builtin` is CpuMonitor with its threads off (what the scripted CPU widget draws), `builtin-bars` its default.
 import { useEffect, useState } from "react";

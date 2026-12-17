@@ -253,18 +253,18 @@ pub fn run() {
             apply_log_level(st.debug());
             // A first launch (no dashboard config yet) opens a setup session: the studio's first-run setup may start
             // InfoPanel and set its switches until it ends.
-            let config = st.paths.data_dir.clone().unwrap_or_else(ips_server::env::default_data_dir).join("config.json");
+            let config = st.paths.data_dir.clone().unwrap_or_else(sidegrid_server::env::default_data_dir).join("config.json");
             if !config.exists() {
                 st.setup.store(true, std::sync::atomic::Ordering::SeqCst);
             }
             // A config an older version saved opens the studio, even on a hidden launch: it asks to update the screens
             // (keeping a backup first), which only the studio can do.
-            let outdated = std::fs::read_to_string(&config).is_ok_and(|text| ips_server::config_guard::needs_update(&text));
+            let outdated = std::fs::read_to_string(&config).is_ok_and(|text| sidegrid_server::config_guard::needs_update(&text));
             if outdated {
                 log::info!("the saved config is older than this version; opening the studio to update it");
             }
             let open_window = open_window || outdated;
-            let touch = touch::Touch::new(&st.paths.config_dir, ips_server::touch_hub::HUB.clone());
+            let touch = touch::Touch::new(&st.paths.config_dir, sidegrid_server::touch_hub::HUB.clone());
             app.manage(st);
             app.manage(touch);
             app.manage(touch::screens::Busy::default());

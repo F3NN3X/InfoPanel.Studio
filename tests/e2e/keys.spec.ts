@@ -7,9 +7,9 @@ import { expect, saveConfig, settled, test, watchErrors } from "./fixtures";
 
 const W = 1024;
 const H = 600;
-const NOTES = "ips-e2e-no-such-program.exe notes.txt";
-const LOCK = "ips-e2e-no-such-program.exe /lock";
-const CALC = "ips-e2e-no-such-program.exe /calc";
+const NOTES = "sidegrid-e2e-no-such-program.exe notes.txt";
+const LOCK = "sidegrid-e2e-no-such-program.exe /lock";
+const CALC = "sidegrid-e2e-no-such-program.exe /calc";
 const keys = [
   { id: "notes", name: "Notes", icon: { from: "set", name: "file-text" }, touch: { tap: { op: "run", command: NOTES } } },
   { id: "lock", name: "Lock PC", icon: { from: "set", name: "lock" }, touch: { doubleTap: { op: "run", command: LOCK, confirm: true } } },

@@ -1,6 +1,6 @@
 # Sidegrid (desktop app)
 
-A Tauri 2 app that runs the dashboard server itself (`ips-server`, inside the app's process) and opens the
+A Tauri 2 app that runs the dashboard server itself (`sidegrid-server`, inside the app's process) and opens the
 studio in its own window. The kiosk page InfoPanel shows keeps working while the app sits in the tray.
 
 ## Build
@@ -109,7 +109,7 @@ does not make updater artifacts and needs no key.
 ## Another server on the port
 
 If another program holds the chosen port, the app leaves it alone. When it answers `/api/health` as a dashboard
-server, the start screen says another Sidegrid server is running; if that server is an `ips-server` of
+server, the start screen says another Sidegrid server is running; if that server is an `sidegrid-server` of
 your own user (for example from `start-dashboard.bat` or `npm start`), it offers "use it for this session".
 Anything else is just another program on the port: the start
 screen says the port is in use and offers the next free one. Close `start-dashboard.bat` yourself, and remove it

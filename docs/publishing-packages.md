@@ -120,7 +120,7 @@ your connector for the exact API, and see [package-format.md](package-format.md#
 Then test it in the app, with nothing installed or uploaded:
 
 1. Open **Marketplace › Developer** in the studio.
-2. **Choose folder…** (or paste the folder's path and **Load**). The app runs the same check Themely runs (`ips-package`) and
+2. **Choose folder…** (or paste the folder's path and **Load**). The app runs the same check Themely runs (`sidegrid-package`) and
    lists any problem under the folder.
 3. **Add to screen** for a widget; a theme is on the **Theme** page under **Yours** (Local folder (testing)): apply it. Then edit
    the files: each save shows on screen within a few seconds.
@@ -134,13 +134,13 @@ lists none): an edit since then answers 409, so read the list again.
 
 ## 3. Sign, check and pack
 
-From the InfoPanel.Studio checkout. Build the checker once with `cargo build -p ips-package` in `src-tauri`; it's then at
-`src-tauri/target/debug/ips-package`.
+From the InfoPanel.Studio checkout. Build the checker once with `cargo build -p sidegrid-package` in `src-tauri`; it's then at
+`src-tauri/target/debug/sidegrid-package`.
 
 ```
 node tools/packages/sign.mjs <folder> --key <publisher>.key [--password-env MINISIGN_PASSWORD]   # writes package.minisig
-ips-package check <folder> --json                                                               # what Themely will see
-ips-package pack <folder> --out <publisher>-<name>-<version>.zip
+sidegrid-package check <folder> --json                                                               # what Themely will see
+sidegrid-package pack <folder> --out <publisher>-<name>-<version>.zip
 ```
 
 `check --json` reports `passed`, any `issues`, the `id`, `version`, `grants` (what the install sheet will list) and
@@ -160,7 +160,7 @@ curl -H "Authorization: Bearer $THEMELY_TOKEN" -F file=@<publisher>-<name>-<vers
 ```
 
 The answer is `202` with the submission and a `statusUrl`. Poll that with the same header to follow it. Themely runs the same
-`ips-package check`, verifies `package.minisig` against your registered keys and, for a theme, runs its content check and a
+`sidegrid-package check`, verifies `package.minisig` against your registered keys and, for a theme, runs its content check and a
 virus scan in the background.
 
 Keep the token out of shell history (`read -rs THEMELY_TOKEN && export THEMELY_TOKEN`), and revoke it when you're done testing.
@@ -195,7 +195,7 @@ network.
 | `namespace_denied` | The id's publisher isn't yours | Use your claimed publisher name in the id |
 | `bad_signature` | `package.minisig` doesn't verify with a registered key | Add and prove the key first; sign after the last change |
 | `version_rejected` | The version isn't higher than every one on record | Raise `version`, then sign and pack again |
-| `invalid_package` / `id_mismatch` | The checker refused it | Run `ips-package check --json` and fix what it lists |
+| `invalid_package` / `id_mismatch` | The checker refused it | Run `sidegrid-package check --json` and fix what it lists |
 | `too_large` | Over 8 MiB | Shrink the assets |
 | `rate_limited` | 20 submissions an hour per user | Wait (`Retry-After`) |
 

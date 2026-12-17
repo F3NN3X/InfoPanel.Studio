@@ -2,7 +2,7 @@
 // verify's cargo lane: the checks marked `"lane": "cargo"` in tests/feature-map.json run one after another in this
 // process while tools/verify.mjs runs the rest beside them. They share nothing with the browser checks but the CPU, so
 // on a dev machine the Rust tests no longer wait for e2e. Its own CARGO_TARGET_DIR keeps cargo from relinking the
-// debug ips-server the e2e scratch servers are running (Windows refuses to replace a running exe), and it takes a
+// debug sidegrid-server the e2e scratch servers are running (Windows refuses to replace a running exe), and it takes a
 // quarter of the cores. Never in CI: a 4 vCPU runner has no room for both.
 //   node tools/verify/lane.mjs <spec.json>   spec: { steps: [{ id, cmd, cwd, notRunExit, needs }], log, out, keepGoing, token, expected }
 // Output goes to `log` (and the worker's own stderr to `log`.stderr); the results go to `out` as an envelope

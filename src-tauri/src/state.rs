@@ -100,7 +100,7 @@ pub fn kiosk_url(origin: &str) -> String {
 
 pub struct Server {
     pub status: Status,
-    /// ips-server running in the app's process.
+    /// sidegrid-server running in the app's process.
     pub native: Option<crate::native::Native>,
     /// Bumped by every start and stop; a monitor or start flow of an older generation gives up.
     pub generation: u64,
@@ -271,7 +271,7 @@ mod tests {
     use super::*;
 
     fn scratch_paths(name: &str) -> Paths {
-        let root = std::env::temp_dir().join(format!("ips-state-{name}-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("sidegrid-state-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         Paths {

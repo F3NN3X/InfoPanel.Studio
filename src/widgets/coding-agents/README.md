@@ -13,7 +13,7 @@ it is doing. A card never answers a permission request: a waiting one says to an
 ## Data it needs
 
 No sensor keys: the server's agent data (`agents` in the integrations extras, `src/lib/agents.ts`), fed by the Claude
-Code and Codex hooks (`ips-agent`), the Claude statusline, the Codex session files and the transcripts. Connect them once
+Code and Codex hooks (`sidegrid-agent`), the Claude statusline, the Codex session files and the transcripts. Connect them once
 by turning on Settings › Coding agents.
 
 ## Options

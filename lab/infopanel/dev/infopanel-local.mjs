@@ -1,5 +1,5 @@
 // InfoPanel's installed profiles, read-only, for the import lab (the app's own server has the same in Rust,
-// src-tauri/crates/ips-server/src/infopanel_local.rs).
+// src-tauri/crates/sidegrid-server/src/infopanel_local.rs).
 //
 // InfoPanel keeps its data in %LOCALAPPDATA%\InfoPanel (INFOPANEL_DATA_DIR
 // overrides it): `profiles.xml` lists the profiles, `profiles/<guid>.xml`

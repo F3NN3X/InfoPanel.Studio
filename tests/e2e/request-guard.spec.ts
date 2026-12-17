@@ -2,7 +2,7 @@ import http from "node:http";
 import os from "node:os";
 import { expect, test } from "./fixtures";
 
-// ips-server's request_guard.rs at the HTTP level.
+// sidegrid-server's request_guard.rs at the HTTP level.
 // fetch can't set Host, so these requests go through node:http.
 
 interface Answer {
@@ -117,7 +117,7 @@ const lanAddress = Object.values(os.networkInterfaces())
   .flat()
   .find((i) => i && i.family === "IPv4" && !i.internal)?.address;
 
-// Listening beyond loopback makes Windows Firewall prompt for every new ips-server path (each worktree builds its own),
+// Listening beyond loopback makes Windows Firewall prompt for every new sidegrid-server path (each worktree builds its own),
 // so on a dev machine this runs only when asked (VERIFY_LAN=1). CI always runs it.
 const lanRun = !!process.env.CI || process.env.VERIFY_LAN === "1";
 

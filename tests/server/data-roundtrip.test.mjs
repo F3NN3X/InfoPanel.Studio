@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { startServer } from "./harness.mjs";
 
-// The data folder across restarts of ips-server: what one run writes the next reads, and what it writes back is the
+// The data folder across restarts of sidegrid-server: what one run writes the next reads, and what it writes back is the
 // same bytes (the files keep the formats of the Node server it replaced, which Sidegrid's older installs read).
 
 const start = (dataDir) => startServer({ DASHBOARD_DATA_DIR: dataDir, DASHBOARD_DIST: path.join(dataDir, "no-dist") });
@@ -30,7 +30,7 @@ describe("data folder across restarts", () => {
   afterEach(() => root && fs.rmSync(root, { recursive: true, force: true }));
 
   it("reads what the other wrote and writes the same bytes", async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), "ips-roundtrip-"));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "sidegrid-roundtrip-"));
     const shared = path.join(root, "shared");
     const config = '{ "version": 11, "z": 1.0, "2": [1e21, 0.1, -0],\n  "profiles": [ { "id": "desk", "performance": { "maxFps": 30 } } ] }';
     const controls = [["profile", { profile: "desk" }], ["rotate", { profile: "desk", state: "on" }], ["kiosk", { action: "dim", profile: "desk", level: 0.4 }], ["kiosk", { action: "island", profile: "desk", state: "off" }]];
@@ -82,7 +82,7 @@ describe("media across restarts", () => {
   }
 
   it("reads what the other wrote and writes files the other reads back unchanged", async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), "ips-media-"));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "sidegrid-media-"));
     const one = await start(root);
     const first = await save(one.base, "one");
     await one.stop();
@@ -122,7 +122,7 @@ describe("integrations across restarts", () => {
   const publicOf = async (base) => (await fetch(`${base}/api/integrations`)).json();
 
   it("reads the pretty file the other wrote and writes the same bytes for the same patch", async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), "ips-integrations-"));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "sidegrid-integrations-"));
     const first = { obs: { host: "obs-pc", port: 4456, password: "pässword" }, calendar: { links: [{ url: "webcal://a.example/private/x.ics", label: "A" }, { url: "HTTPS://B.example:8443/b c.ics" }] } };
     const one = await start(root);
     expect((await put(one.base, first)).status).toBe(200);
@@ -171,7 +171,7 @@ describe("alerts across restarts", () => {
   }
 
   it("reads the history the other wrote, closes the entries left open, and writes a file the other reads back", async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), "ips-alerts-"));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "sidegrid-alerts-"));
     fs.writeFileSync(path.join(root, "config.json"), JSON.stringify({ profiles: [{ id: "desk", pages: [{ id: "main" }] }], alerts: { enabled: true, rules: [rule] } }));
     const one = await start(root);
     expect((await testAlert(one.base)).status).toBe(200);

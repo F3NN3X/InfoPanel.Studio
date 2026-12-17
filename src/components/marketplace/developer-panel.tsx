@@ -1,5 +1,5 @@
 // Test a local package: a package folder on this computer, loaded in place (`POST /api/packages/unpacked`, packages.rs). The server
-// runs the same check Themely runs (ips-package) on every read, so a widget on screen picks up each saved edit within a couple of
+// runs the same check Themely runs (sidegrid-package) on every read, so a widget on screen picks up each saved edit within a couple of
 // seconds (`watchUnpacked`), and a folder that stops passing shows its problems here. Nothing is copied or installed.
 import { useEffect, useState } from "react";
 import { Download, FolderOpen, Plus, RefreshCw, X } from "lucide-react";
@@ -17,9 +17,9 @@ import { grantText, isWideGrant, localTrust } from "./marketplace-model";
 import { unreadText, usePackageList } from "./use-package-list";
 
 const COMMANDS = [
-  ["Check it as Themely will", "ips-package check <folder> --json"],
+  ["Check it as Themely will", "sidegrid-package check <folder> --json"],
   ["Sign it with your publisher key", "node tools/packages/sign.mjs <folder> --key <you>.key"],
-  ["Pack it for submitting", "ips-package pack <folder> --out <name>-<version>.zip"],
+  ["Pack it for submitting", "sidegrid-package pack <folder> --out <name>-<version>.zip"],
 ] as const;
 
 interface DeveloperPanelProps {

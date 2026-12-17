@@ -2221,12 +2221,12 @@ version = "1.4.0-beta.8"
 dependencies = [
  "base64 0.23.1",
  "if-addrs",
- "ips-agent",
- "ips-server",
  "log",
  "semver",
  "serde",
  "serde_json",
+ "sidegrid-agent",
+ "sidegrid-server",
  "socket2",
  "sysinfo",
  "tauri",
@@ -2281,91 +2281,6 @@ name = "ipnet"
 version = "2.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "791930b43c0d5973160d90a8f3894509f2b273430f5c5c73b668636d0287c5c0"
-
-[[package]]
-name = "ips-agent"
-version = "1.4.0-beta.8"
-dependencies = [
- "base64 0.23.1",
- "blake2",
- "getrandom 0.4.4",
- "libc",
- "serde_json",
- "socket2",
- "tempfile",
- "windows-sys 0.101.0",
-]
-
-[[package]]
-name = "ips-battery"
-version = "0.1.0"
-dependencies = [
- "windows-sys 0.101.0",
-]
-
-[[package]]
-name = "ips-package"
-version = "1.4.0-beta.8"
-dependencies = [
- "base64 0.23.1",
- "crc32fast",
- "flate2",
- "jiff 1.1.1",
- "minisign-verify",
- "semver",
- "serde_json",
- "sha2",
- "tempfile",
- "zip",
-]
-
-[[package]]
-name = "ips-server"
-version = "1.4.0-beta.8"
-dependencies = [
- "aes",
- "axum",
- "base64 0.23.1",
- "blake2",
- "crypto_box",
- "des",
- "futures-util",
- "getrandom 0.4.4",
- "http-body",
- "hyper",
- "ips-battery",
- "ips-package",
- "jiff 1.1.1",
- "libc",
- "log",
- "lz4_flex",
- "md-5",
- "minisign-verify",
- "png",
- "prost",
- "reqwest",
- "rquickjs",
- "rustls",
- "serde",
- "serde_json",
- "sha1",
- "sha2",
- "socket2",
- "sqlx",
- "sysinfo",
- "tempfile",
- "tokio",
- "tokio-rustls",
- "tokio-tungstenite",
- "tower-http 0.7.1",
- "url",
- "uuid",
- "windows 0.101.0",
- "windows-core 0.101.0",
- "windows-future 0.101.0",
- "windows-sys 0.101.0",
- "zeroize",
-]
 
 [[package]]
 name = "is-docker"
@@ -4247,6 +4162,91 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "sidegrid-agent"
+version = "1.4.0-beta.8"
+dependencies = [
+ "base64 0.23.1",
+ "blake2",
+ "getrandom 0.4.4",
+ "libc",
+ "serde_json",
+ "socket2",
+ "tempfile",
+ "windows-sys 0.101.0",
+]
+
+[[package]]
+name = "sidegrid-battery"
+version = "0.1.0"
+dependencies = [
+ "windows-sys 0.101.0",
+]
+
+[[package]]
+name = "sidegrid-package"
+version = "1.4.0-beta.8"
+dependencies = [
+ "base64 0.23.1",
+ "crc32fast",
+ "flate2",
+ "jiff 1.1.1",
+ "minisign-verify",
+ "semver",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "zip",
+]
+
+[[package]]
+name = "sidegrid-server"
+version = "1.4.0-beta.8"
+dependencies = [
+ "aes",
+ "axum",
+ "base64 0.23.1",
+ "blake2",
+ "crypto_box",
+ "des",
+ "futures-util",
+ "getrandom 0.4.4",
+ "http-body",
+ "hyper",
+ "jiff 1.1.1",
+ "libc",
+ "log",
+ "lz4_flex",
+ "md-5",
+ "minisign-verify",
+ "png",
+ "prost",
+ "reqwest",
+ "rquickjs",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "sidegrid-battery",
+ "sidegrid-package",
+ "socket2",
+ "sqlx",
+ "sysinfo",
+ "tempfile",
+ "tokio",
+ "tokio-rustls",
+ "tokio-tungstenite",
+ "tower-http 0.7.1",
+ "url",
+ "uuid",
+ "windows 0.101.0",
+ "windows-core 0.101.0",
+ "windows-future 0.101.0",
+ "windows-sys 0.101.0",
+ "zeroize",
+]
 
 [[package]]
 name = "signal-hook-registry"

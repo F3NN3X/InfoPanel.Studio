@@ -3,7 +3,7 @@ import { CONFIG_VERSION } from "./layout";
 /**
  * Updating a saved config to this build's version, once, after an app update. Loading migrates a config in memory
  * only; until a save writes it back, the file on disk keeps the old version. A config with screens below
- * `CONFIG_VERSION` makes the desktop app open the studio (ips-server's `config_guard::needs_update`), which asks the
+ * `CONFIG_VERSION` makes the desktop app open the studio (sidegrid-server's `config_guard::needs_update`), which asks the
  * user and saves the migrated copy; the server keeps the old file as a backup before it writes
  * (`config.backup-before-v<N>.json`) and answers with its path.
  */

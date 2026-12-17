@@ -10,7 +10,7 @@
 //   node tools/packs/sign.mjs --generate <name>
 //     a new key pair, the secret key NOT encrypted: for tests and trying it out (a real key is made with `minisign -G`).
 // The app shows a pack signed by a key the user added in Settings › Widget publishers as "Signed by <name>, not reviewed", and one
-// Themely countersigned as "Verified by Themely". The server is the only judge (src-tauri/crates/ips-server/src/pack_trust.rs).
+// Themely countersigned as "Verified by Themely". The server is the only judge (src-tauri/crates/sidegrid-server/src/pack_trust.rs).
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

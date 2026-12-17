@@ -1,4 +1,4 @@
-// The API a Sidegrid connector sees (the app's server runs it in QuickJS: crates/ips-server/src/connector.rs and its
+// The API a Sidegrid connector sees (the app's server runs it in QuickJS: crates/sidegrid-server/src/connector.rs and its
 // prelude). Web shapes where the web has one; `connector` for the rest. No files, processes, modules or network but this.
 
 interface ConnectorResponse {

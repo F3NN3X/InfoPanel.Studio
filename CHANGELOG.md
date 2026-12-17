@@ -13,6 +13,9 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
   separate app your sensors can come from, and you still don't need an account.
 - **The `INFOPANEL_STUDIO_` environment variables start with `SIDEGRID_` now.** For contributors. The old ones are no longer read, so a
   script that sets `INFOPANEL_STUDIO_CONFIG_DIR` for a test run has to set `SIDEGRID_CONFIG_DIR`, or the run uses your own settings.
+- **The Rust crates are `sidegrid-server`, `sidegrid-agent`, `sidegrid-package` and `sidegrid-battery`.** For contributors: `cargo -p`
+  takes the new names, the checker is `sidegrid-package`, and the `IPS_` variables start with `SIDEGRID_`. The helper the agents'
+  hooks run is still `ips-agent.exe`.
 
 ### Fixed
 

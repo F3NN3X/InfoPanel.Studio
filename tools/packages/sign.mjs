@@ -1,5 +1,5 @@
 // Package signatures in JavaScript (docs/package-format.md, Signatures): a second, independent maker of the bytes the
-// `ips-package` crate checks, for publishers, for Themely's signer and for the crate's test fixtures. It signs only; the app
+// `sidegrid-package` crate checks, for publishers, for Themely's signer and for the crate's test fixtures. It signs only; the app
 // verifies with its own Rust verifier, and tests/fixtures/packages pins that both sides agree.
 //
 //   node tools/packages/sign.mjs <package-folder> --key <secret.key> [--password-env VAR]        writes package.minisig
@@ -8,7 +8,7 @@
 //   node tools/packages/sign.mjs --catalog <catalog.json> --key <themely.key>                  writes catalog.json.minisig
 //   node tools/packages/sign.mjs --generate <name>                                              a throwaway key pair, for tests
 //
-// The grants hash is the checker's word, not this tool's: take it from `ips-package check --json` (`grantsHash`).
+// The grants hash is the checker's word, not this tool's: take it from `sidegrid-package check --json` (`grantsHash`).
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -24,7 +24,7 @@ export const COUNTERSIG = "themely.json";
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const byPath = (a, b) => (Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
 
-/** Every file of a package folder by path, dot files and folders left out (as `ips-package` reads a folder). */
+/** Every file of a package folder by path, dot files and folders left out (as `sidegrid-package` reads a folder). */
 export function packageFiles(dir, prefix = "") {
   const out = [];
   for (const name of readdirSync(dir)) {
@@ -130,7 +130,7 @@ function main(args) {
   const files = packageFiles(dir);
   if (args.includes("--countersign")) {
     const grantsHash = flag("--grants-hash");
-    if (!/^[0-9a-f]{64}$/.test(grantsHash ?? "")) throw new Error("give the grants hash from `ips-package check --json` with --grants-hash");
+    if (!/^[0-9a-f]{64}$/.test(grantsHash ?? "")) throw new Error("give the grants hash from `sidegrid-package check --json` with --grants-hash");
     const doc = countersign(files, key, flag("--publisher-key") ?? null, {
       grantsHash,
       reviewLevel: flag("--review") ?? "reviewed",

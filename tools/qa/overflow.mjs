@@ -3,7 +3,7 @@
 // 110 px cells and a gap of 8 (`QA_PANEL`), puts each widget on the stage at 1x1, 2x2, 4x2 and 4x4 (`window.__qa2.set`, then `ready`),
 // reads the probe's findings (`window.__qa2.findings`, src/qa/engine/probe.ts) and records, per widget and span, the card and body
 // rects, the descendant count, the text and the issues. Two runs diff (diffRuns): a new issue, or any other change at a span that is
-// not roomy (4x4 is), fails. Needs `npm run build` and the debug ips-server first (the `overflow` check does both).
+// not roomy (4x4 is), fails. Needs `npm run build` and the debug sidegrid-server first (the `overflow` check does both).
 //   node tools/qa/overflow.mjs                          run and print the issue count, exit 0
 //   node tools/qa/overflow.mjs --save <file>            also write the run to <file> (how a baseline is refreshed)
 //   node tools/qa/overflow.mjs --baseline <file>        diff against <file>; exit 1 on a failing change

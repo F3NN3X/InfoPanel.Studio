@@ -7,7 +7,7 @@ export const meta: WidgetMeta = {
   category: "Info",
   icon: "partly_cloudy_day",
   prefixes: ["plugins.yr-weather-plugin.", "plugins.weather-plugin.", "weather.place."],
-  /** The server fetches the place a Weather zone names (ips-server `referenced_places`). */
+  /** The server fetches the place a Weather zone names (sidegrid-server `referenced_places`). */
   roles: { places: "place" },
   defaultSize: [3, 2],
   minSize: [1, 1],

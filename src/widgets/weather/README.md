@@ -13,7 +13,7 @@ tint itself from the condition, draw an animated background and send the conditi
 ## Data it needs
 
 The **Place** option names the place whose weather the widget shows: the dashboard server's weather by place,
-`weather.place.<id>.*` (`ips-server weather.rs`, streamed on `/events/weather`): `temp`, `feels`, `humidity`, `wind`,
+`weather.place.<id>.*` (`sidegrid-server weather.rs`, streamed on `/events/weather`): `temp`, `feels`, `humidity`, `wind`,
 `wind_deg`, `gust`, `pressure`, `clouds`, `precip`, `condition`, `is_day`, `provider`, `high`, `low`, the
 `daily.<n>.{high,low,precip,condition}` rows and `status` / `age` / `updated`. The server fetches the first place of the
 widget's list from Open-Meteo or MET Norway, as the place chooses, every 15 minutes at most; the page never calls the

@@ -1,5 +1,5 @@
 // Place search and place lists for Weather by place (Phase 5c): the studio asks the dashboard server (`GET /api/weather/places`,
-// ips-server weather.rs), which asks Open-Meteo's geocoding; the studio never calls the provider itself, and a place goes nowhere
+// sidegrid-server weather.rs), which asks Open-Meteo's geocoding; the studio never calls the provider itself, and a place goes nowhere
 // else. "Use this PC's location first" puts a place the person picked once at the top of a list (marked `here`), never one found by
 // IP; the pick is kept in this browser so the next list that turns it on does not ask again.
 import type { Place, PlaceProvider } from "@/widgets/recipe/types";

@@ -1,4 +1,4 @@
-// Where a Steam widget reads from: the dashboard server's own Steam readings (`steam.`, ips-server steam/) while it holds some,
+// Where a Steam widget reads from: the dashboard server's own Steam readings (`steam.`, sidegrid-server steam/) while it holds some,
 // the InfoPanel SteamAPI plugin's (`plugins.InfoPanel.SteamAPI.`) otherwise, so a setup with the plugin keeps working. The server
 // keeps the plugin's entry names (`SteamAPI-Profile.player-name`), so one entry reads either way. One source for all of a
 // widget's keys, never key by key: a reading the server leaves out (a private friends list, achievements being read again for

@@ -38,7 +38,7 @@ test.describe("a CyberSpec-style user pack", () => {
   test.setTimeout(240_000);
   let tmp: string;
   test.beforeEach(() => {
-    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ips-cyberspec-"));
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sidegrid-cyberspec-"));
   });
   test.afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 

@@ -70,9 +70,9 @@ pub struct Local {
     pub setup: bool,
 }
 
-/// INFOPANEL_DATA_DIR, else `%LOCALAPPDATA%\InfoPanel` (ips-server's `infopanel_dir`).
+/// INFOPANEL_DATA_DIR, else `%LOCALAPPDATA%\InfoPanel` (sidegrid-server's `infopanel_dir`).
 pub fn data_dir() -> PathBuf {
-    ips_server::env::infopanel_dir()
+    sidegrid_server::env::infopanel_dir()
 }
 
 fn env_exe() -> Option<PathBuf> {
@@ -107,7 +107,7 @@ fn profiles(dir: &Path) -> Vec<ProfileFile> {
     let Ok(bytes) = std::fs::read(dir.join("profiles.xml")) else {
         return Vec::new();
     };
-    ips_server::infopanel_local::profiles_from_xml(&String::from_utf8_lossy(&bytes))
+    sidegrid_server::infopanel_local::profiles_from_xml(&String::from_utf8_lossy(&bytes))
         .into_iter()
         .map(|p| {
             let file = format!("{}.xml", p.guid);
@@ -311,7 +311,7 @@ mod tests {
     }
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("ips-infopanel-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("sidegrid-infopanel-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir

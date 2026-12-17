@@ -98,7 +98,7 @@ test.describe("a pack's script and the server's trust", () => {
   test.setTimeout(90_000);
 
   test("an unverified pack asks once in the studio: Allow runs it in the kiosk, and the answer is the server's", async ({ page, scratch }) => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ips-script-trust-"));
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sidegrid-script-trust-"));
     try {
       await importAndWear(page, scratch.base, scripted(tmp, "mine"));
       expect(await trust(scratch.base, "mine")).toMatchObject({ state: "unverified", hasScript: true, consent: "none", scriptRuns: false });
@@ -134,7 +134,7 @@ test.describe("a pack's script and the server's trust", () => {
   });
 
   test("Don't allow keeps the script off, in the kiosk too, and the studio does not ask again", async ({ page, scratch }) => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ips-script-trust-"));
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sidegrid-script-trust-"));
     try {
       await importAndWear(page, scratch.base, scripted(tmp, "mine"));
       await openCanvas(page);
@@ -157,7 +157,7 @@ test.describe("a pack's script and the server's trust", () => {
 
   test("a pack whose bytes change after signing is refused and its script never runs; PACK_SCRIPTS=off stops a verified one", async ({ page }) => {
     // Themely's pack key is a debug build's test key from the environment; the publisher's key signs, Themely's countersigns
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ips-script-trust-"));
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sidegrid-script-trust-"));
     const themely = keyPair(tmp, "themely");
     const publisher = keyPair(tmp, "publisher");
     const on = await startScratch({ env: { PACK_THEMELY_TEST_KEY: themely.line } });

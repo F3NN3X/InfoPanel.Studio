@@ -4,7 +4,7 @@
 // tests/fixtures/perf/fixture.json the e2e specs read. Output is deterministic: the ids are fixed, the
 // asset file is named by content, and the canvas carries a fixed import time.
 //   node tools/perf/make-fixture.mjs
-// Starts ips-server (tools/perf/server-command.mjs) on a temp DASHBOARD_DATA_DIR; never touches the real data folder.
+// Starts sidegrid-server (tools/perf/server-command.mjs) on a temp DASHBOARD_DATA_DIR; never touches the real data folder.
 
 import { spawn } from "node:child_process";
 import fs from "node:fs";

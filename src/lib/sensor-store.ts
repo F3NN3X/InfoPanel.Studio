@@ -58,7 +58,7 @@ const REDISCOVER_MS = 30_000;
 /** Namespaces "every sensor" opens before `/api/sensors` lists the rest. */
 const BASE_NAMESPACES = ["plugins.", "libre.", "system."];
 
-/** The namespaces the dashboard server serves itself (Weather by place, Device batteries, Ping, Now playing, Steam; ips-server weather.rs/devices.rs/ping.rs/media_session.rs/steam/): its own origin and stream, never folded. */
+/** The namespaces the dashboard server serves itself (Weather by place, Device batteries, Ping, Now playing, Steam; sidegrid-server weather.rs/devices.rs/ping.rs/media_session.rs/steam/): its own origin and stream, never folded. */
 const SERVER_NS = ["weather.", "battery.", "ping.", "media.", "steam."];
 /** The server-owned namespace a key or prefix sits in (`weather.`, `battery.`, `ping.`, `media.`, `steam.`), or undefined for the Data API's. */
 export const serverNamespaceOf = (key: string): string | undefined => SERVER_NS.find((ns) => key.startsWith(ns));

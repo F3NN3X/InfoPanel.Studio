@@ -53,7 +53,7 @@ test.describe("a pack with its own stylesheet", () => {
   test.setTimeout(240_000);
   let tmp: string;
   test.beforeEach(() => {
-    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ips-user-css-"));
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sidegrid-user-css-"));
   });
   test.afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
@@ -63,7 +63,7 @@ test.describe("a pack with its own stylesheet", () => {
     await section.locator("[data-pack-folder]").setInputFiles(makePack(tmp, "mine", (dir) => fs.writeFileSync(path.join(dir, "pack.css"), GOOD)));
     await expect(section.locator("[data-pack-report]")).toContainText("Imported Mine", { timeout: 120_000 });
     await page.route("**/api/packs/mine/sign", (route) => route.fulfill({ status: 409, body: "refused here on purpose" }));
-    const next = fs.mkdtempSync(path.join(os.tmpdir(), "ips-user-css-next-"));
+    const next = fs.mkdtempSync(path.join(os.tmpdir(), "sidegrid-user-css-next-"));
     try {
       const other = GOOD.replace("#6b1d00", "#1d006b");
       await section.locator("[data-pack-folder]").setInputFiles(makePack(next, "mine", (dir) => fs.writeFileSync(path.join(dir, "pack.css"), other)));
@@ -175,7 +175,7 @@ test.describe("a pack with its own stylesheet", () => {
 });
 
 test("CSS put straight into the folder is not a pack, and a pack beside it is untouched", async ({ scratch }) => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ips-user-css-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sidegrid-user-css-"));
   try {
     const packs = path.join(scratch.dataDir, "packs");
     fs.mkdirSync(packs, { recursive: true });
@@ -193,7 +193,7 @@ test("CSS put straight into the folder is not a pack, and a pack beside it is un
 });
 
 test("the render check's page opens for its frame alone: a page that asks for it gets what Widget QA gives with debug off", async ({ page, scratch }) => {
-  // the old page's addresses redirect to ?qa on the client, so the server gives them the same gate (ips-server `is_qa`)
+  // the old page's addresses redirect to ?qa on the client, so the server gives them the same gate (sidegrid-server `is_qa`)
   for (const url of ["/?pack-check=1", "/?qa&pack-check=1", "/?qa", "/?widget-qa&pack-check=1", "/?widget-qa", "/widget-qa?pack-check=1"]) {
     const res = await page.goto(`${scratch.base}${url}`);
     expect(res?.status(), url).toBe(404);

@@ -78,7 +78,7 @@ test("Browse has one filter row: the kind filter and a Style dropdown, All style
 });
 
 test("⋯ › Import a pack works from Customise, and shows the report there", async ({ page, scratch }) => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ips-theme-panel-pack-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sidegrid-theme-panel-pack-"));
   try {
     await openTheme(page, scratch.base);
     await expect(page.getByRole("region", { name: "Import a pack" })).toHaveCount(0);

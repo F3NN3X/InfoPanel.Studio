@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { followed, oneOf, wholeIn } from "@/widgets/recipe/follow";
 import { creditOf, inUnits, liveItem, placeId, placePrefix, placeState } from "@/widgets/recipe/weather";
 
-// Weather by place on the page: the place id the server writes its keys under (the same cases as ips-server's weather_tests.rs),
+// Weather by place on the page: the place id the server writes its keys under (the same cases as sidegrid-server's weather_tests.rs),
 // an item from the server's readings in the units and hours asked for, and a setting that follows an option.
 
 describe("placeId", () => {

@@ -1,10 +1,10 @@
-// ips-server inside the app: its config from the settings and paths, served on Tauri's runtime until a graceful stop.
+// sidegrid-server inside the app: its config from the settings and paths, served on Tauri's runtime until a graceful stop.
 
 use crate::paths::{self, Paths};
 use crate::settings::Settings;
 use crate::state::ErrorCode;
-use ips_server::qa_channel::QaHost;
-use ips_server::{env, request_guard, ServerConfig, StartError, Stopping};
+use sidegrid_server::qa_channel::QaHost;
+use sidegrid_server::{env, request_guard, ServerConfig, StartError, Stopping};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, RecvTimeoutError, TryRecvError};
 use std::sync::Arc;
@@ -14,12 +14,12 @@ use tokio::sync::oneshot;
 /// How long a stop waits for open requests before the server is dropped.
 pub const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// The server's data folder: SIDEGRID_DATA_DIR as the app passes it, else ips-server's default.
+/// The server's data folder: SIDEGRID_DATA_DIR as the app passes it, else sidegrid-server's default.
 pub fn server_data_dir(paths: &Paths) -> PathBuf {
     paths.data_dir.as_ref().map_or_else(env::default_data_dir, |dir| env::resolve(&paths::display(dir)))
 }
 
-/// The settings as ips-server's config, with the app's version for GET /api/health.
+/// The settings as sidegrid-server's config, with the app's version for GET /api/health.
 pub fn server_config(s: &Settings, paths: &Paths, debug: bool, version: &str) -> ServerConfig {
     ServerConfig {
         host: s.host().into(),
@@ -54,11 +54,11 @@ pub fn start_line(cfg: &ServerConfig, port: u16) -> String {
     format!("Sidegrid on http://{}:{port} (config: {})", cfg.host, cfg.config_file().display())
 }
 
-/// A running ips-server. Dropping it stops the server too, without waiting.
+/// A running sidegrid-server. Dropping it stops the server too, without waiting.
 pub struct Native {
     pub port: u16,
     /// The agents' permission requests, read and answered by the prompt window (agent_prompt.rs).
-    pub approvals: ips_server::approvals::Approvals,
+    pub approvals: sidegrid_server::approvals::Approvals,
     stop: Option<oneshot::Sender<()>>,
     /// How far a stop has come, for the log when it passes its limit.
     stopping: Stopping,
@@ -76,8 +76,8 @@ pub fn start(cfg: ServerConfig, home: Option<PathBuf>, qa_host: Option<Arc<dyn Q
     let (stop, stopped) = oneshot::channel::<()>();
     let task = tauri::async_runtime::spawn(async move {
         let bound = match home {
-            Some(home) => ips_server::bind_with_home(cfg, home).await,
-            None => ips_server::bind(cfg).await,
+            Some(home) => sidegrid_server::bind_with_home(cfg, home).await,
+            None => sidegrid_server::bind(cfg).await,
         };
         let bound = match bound {
             Ok(bound) => bound,
@@ -140,7 +140,7 @@ mod tests {
     use crate::settings::Listen;
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("ips-native-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("sidegrid-native-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir

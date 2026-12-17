@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Hook latency: how long `ips-agent hook claude` takes from spawn to exit, 50 runs against a local test server. Prints p50, p95 and the extremes. Measures, never gates.
+// Hook latency: how long `sidegrid-agent hook claude` takes from spawn to exit, 50 runs against a local test server. Prints p50, p95 and the extremes. Measures, never gates.
 //   node tools/perf/agent-latency.mjs [--runs=50] [--agent=<ips-agent.exe>]
-// --agent defaults to src-tauri/target/release/ips-agent.exe (cargo build --release -p ips-agent).
+// --agent defaults to src-tauri/target/release/ips-agent.exe (cargo build --release -p sidegrid-agent).
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -37,7 +37,7 @@ async function measure(label, command, args) {
 }
 
 if (!fs.existsSync(AGENT)) {
-  console.error(`${AGENT} is missing: run cargo build --release -p ips-agent in src-tauri`);
+  console.error(`${AGENT} is missing: run cargo build --release -p sidegrid-agent in src-tauri`);
   process.exit(1);
 }
 let posts = 0;
@@ -51,7 +51,7 @@ const server = http.createServer((req, res) => {
 await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
 const url = `--url=http://127.0.0.1:${server.address().port}`;
 try {
-  await measure("ips-agent", AGENT, ["hook", "claude", url]);
+  await measure("sidegrid-agent", AGENT, ["hook", "claude", url]);
   console.log(`posts received: ${posts} (expected ${RUNS + 1})`);
 } finally {
   server.close();

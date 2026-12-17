@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Fills src-tauri/resources/ for the desktop app (Sidegrid):
 //
-//   app/dist/       the built studio and kiosk, which the app's own server (ips-server) serves
-//   ips-agent.exe   the release build of src-tauri/crates/ips-agent (the agents' hook command)
+//   app/dist/       the built studio and kiosk, which the app's own server (sidegrid-server) serves
+//   ips-agent.exe   the release build of src-tauri/crates/sidegrid-agent (the agents' hook command)
 //
 // The studio comes from .cache/desktop/dist (`npm run desktop:web`), never the repo's dist/,
 // which a running dashboard server may be serving. Node built-ins only.
@@ -18,7 +18,7 @@ const OUT = path.join(ROOT, "src-tauri", "resources");
 /** The release ips-agent.exe, built (cargo is incremental) into the workspace's target folder. */
 function buildAgent() {
   const manifest = path.join(ROOT, "src-tauri", "Cargo.toml");
-  execFileSync("cargo", ["build", "--release", "-p", "ips-agent", "--manifest-path", manifest], { stdio: "inherit" });
+  execFileSync("cargo", ["build", "--release", "-p", "sidegrid-agent", "--manifest-path", manifest], { stdio: "inherit" });
   return path.join(ROOT, "src-tauri", "target", "release", "ips-agent.exe");
 }
 

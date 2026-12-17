@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import { serverCommand } from "../../tools/perf/server-command.mjs";
 
-// Shared by the HTTP suite: start ips-server on a port the OS picks (PORT=0, read back from its start line) and stop it
+// Shared by the HTTP suite: start sidegrid-server on a port the OS picks (PORT=0, read back from its start line) and stop it
 // by waiting for the process to exit, so a data folder is never removed under a server that still holds it.
 
 const START_LINE = /Sidegrid on http:\/\/[^:]+:(\d+)/;

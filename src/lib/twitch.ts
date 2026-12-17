@@ -1,5 +1,5 @@
 /**
- * Twitch sign-in from the studio (ips-server's twitch module): `POST /api/twitch/signin` starts the device-code flow and
+ * Twitch sign-in from the studio (sidegrid-server's twitch module): `POST /api/twitch/signin` starts the device-code flow and
  * answers with the code to approve on twitch.tv; `POST /api/twitch/signout` cancels it or signs out. The status they
  * change arrives in the extras (`useExtras().twitch`); no token ever reaches the browser.
  */

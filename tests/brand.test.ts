@@ -15,9 +15,9 @@ const tracked = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).sp
 
 /** Where the earlier name is still in code, how often, and why it waits. Only ever gets shorter. */
 const LEFT: Record<string, [count: number, why: string]> = {
-  "src-tauri/crates/ips-server/src/streamdeck/client.rs": [1, "the name the Stream Deck app paired with"],
-  "src-tauri/crates/ips-server/src/streamdeck/proto.rs": [2, "the captured bytes of that hello"],
-  "src-tauri/crates/ips-server/src/streamdeck/session.rs": [1, "says which name the Stream Deck app lists"],
+  "src-tauri/crates/sidegrid-server/src/streamdeck/client.rs": [1, "the name the Stream Deck app paired with"],
+  "src-tauri/crates/sidegrid-server/src/streamdeck/proto.rs": [2, "the captured bytes of that hello"],
+  "src-tauri/crates/sidegrid-server/src/streamdeck/session.rs": [1, "says which name the Stream Deck app lists"],
   "src-tauri/src/agents.rs": [2, "an install path with a space in it"],
   "src/help/articles/connections.md": [1, "says which name the Stream Deck app lists"],
   "src/help/articles/problems.md": [1, "says which name Windows Firewall lists"],

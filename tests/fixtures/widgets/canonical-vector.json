@@ -1,5 +1,5 @@
 {
-  "about": "FORMAT.md §17: a manifest, its canonical bytes as UTF-8 text, and their SHA-256. Checked by ips-server's widget_sign.rs and tests/tools/widgets/minisign.test.mjs.",
+  "about": "FORMAT.md §17: a manifest, its canonical bytes as UTF-8 text, and their SHA-256. Checked by sidegrid-server's widget_sign.rs and tests/tools/widgets/minisign.test.mjs.",
   "manifest": {
     "signature": {
       "minisign": "dropped"

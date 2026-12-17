@@ -2,7 +2,7 @@
 // list of issues out, each naming the rule it breaks. An `error` refuses the package. It runs where a recipe is imported (the
 // studio, before the server is asked to store it) and again every time one is loaded to be drawn (the kiosk's lazy recipe chunk),
 // so a file changed on disk is refused there too. The server does what it does for packs: path safety, the caps and the file
-// hashes of the manifest (src-tauri/crates/ips-server/src/widgets.rs); this is the only reader of a recipe's meaning.
+// hashes of the manifest (src-tauri/crates/sidegrid-server/src/widgets.rs); this is the only reader of a recipe's meaning.
 import { rasterMatches, INJECTION, jsonShapeIssues } from "@/looks/pack-safety";
 import { schemaErrors } from "@/looks/schema-check";
 import { STANDARD_KEYS } from "@/modules/standard-settings";
@@ -193,7 +193,7 @@ function blockTypes(block: unknown, at = "$.root", out: [string, string][] = [])
 type Add = (rule: string, file: string, message: string, severity?: RecipeIssue["severity"]) => void;
 
 // A recipe may carry a publisher signature (`{ minisign }`, FORMAT.md §17). Its shape is the schema's; whether it verifies is the
-// server's word (ips-server widget_sign.rs, on import and on every read): a package it does not verify is never served.
+// server's word (sidegrid-server widget_sign.rs, on import and on every read): a package it does not verify is never served.
 function manifestRules(m: Manifest, r: Recipe, files: readonly PackageFile[], add: Add): void {
   if (m.kind !== "recipe") add("kind", "manifest.json", `kind ${m.kind}: a code widget is not a recipe (code widgets load from Phase 6b)`);
   if (m.id !== r.id) add("id", "manifest.json", `the manifest's id ${m.id} is not the recipe's ${r.id}`);

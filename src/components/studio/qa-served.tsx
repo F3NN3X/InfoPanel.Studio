@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import type { StatusServer } from "./status-bar";
 
 /**
- * Whether the server serves Widget QA (`?qa`): a debug tool, served in debug mode only (ips-server's gate). The desktop app knows the
+ * Whether the server serves Widget QA (`?qa`): a debug tool, served in debug mode only (sidegrid-server's gate). The desktop app knows the
  * running server's mode, as Settings › Diagnostics reads it; a browser reads it from `/api/health` (`qa`).
  */
 export function useQaProbe(server: StatusServer): boolean {

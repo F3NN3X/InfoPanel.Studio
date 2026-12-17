@@ -147,5 +147,5 @@ export function latestRead<T>(ask: (signal: AbortSignal) => Promise<T>, none: T,
   };
 }
 
-/** The ids a store's list names as waiting for the user: a change to them was cut short and their copies were kept (ips-server's store_folder.rs). */
+/** The ids a store's list names as waiting for the user: a change to them was cut short and their copies were kept (sidegrid-server's store_folder.rs). */
 export const pendingIds = (res: Response): string[] => (res.headers.get("X-Recovery-Pending") ?? "").split(",").flatMap((id) => id.trim() || []);

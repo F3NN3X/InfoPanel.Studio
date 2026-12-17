@@ -1,5 +1,5 @@
 /**
- * Widget QA's image caps and checks, the same as the app server's (ips-server qa_images.rs; both hold
+ * Widget QA's image caps and checks, the same as the app server's (sidegrid-server qa_images.rs; both hold
  * tests/fixtures/qa/image-caps.json): an image is a PNG, at most `EDGE_MAX` px on its long edge and `IMAGE_MAX_BYTES`; a note holds at
  * most `REFERENCES_MAX` reference images; the folder warns past `FOLDER_WARN_BYTES` and refuses a new image past `FOLDER_MAX_BYTES`.
  * Pure, so the page and the dev server's writer (images-dev.ts, Node) share it. An image over a cap is scaled down by the page before it is

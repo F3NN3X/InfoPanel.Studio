@@ -4,7 +4,7 @@
 //   node tools/theming/screen-shots.mjs --config <file.json> --themes <theme folder>,… [--plugins <infopanel-plugins checkout>]
 //                                       [--pages 1,7] [--out dir] [--label name] [--dist dist]
 // 1. The scratch server (tools/perf/scratch.mjs): this checkout's web build (--dist, default dist/; run `npm run build` first), the debug
-//    ips-server, the fake Data API for the sensors. Nothing of yours is touched.
+//    sidegrid-server, the fake Data API for the sensors. Nothing of yours is touched.
 // 2. Each scripted widget the screen places (`plugin.<publisher>.<name>`) installed unpacked from --plugins (plugins/<name>), with a
 //    connection to a stand-in that answers from that checkout's recordings (tests/<name>/, as its scripts/render.mjs does). Without
 //    --plugins, those zones draw their "not installed" state.

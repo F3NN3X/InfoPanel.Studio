@@ -75,7 +75,7 @@ interface Run {
 }
 
 async function browserStudio({ target, name, edgeRunning }: Run) {
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "ips-edge-"));
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "sidegrid-edge-"));
   const edge = edgeExe();
   const env: Record<string, string> = { SIDEGRID_BROWSER_PROFILE: profile, ...(target === "defaultBrowser" ? { SIDEGRID_BROWSER_EXE: edge } : {}) };
   const app = await prepareApp({ openStudioIn: target, openStudioOnLaunch: true }, env);
