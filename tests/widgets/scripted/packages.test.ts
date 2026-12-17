@@ -1,13 +1,14 @@
 // The package list as every part of the app shares it (scripted/packages.ts): only the newest read counts, whatever order the answers
 // come in. Each test gets the module afresh and answers the requests itself, so the order is the test's.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { bodyReads } from "../../setup/body-reads";
 
 type Store = typeof import("@/widgets/scripted/packages");
 type Ask = { good: (ids: string[], pending?: string) => Promise<void>; fail: () => Promise<void>; drop: () => Promise<void> };
 
 const entry = (id: string) => ({ id, kind: "widget", origin: "import", manifestSha256: `${id}-1`, trust: { state: "verified" } });
 /** Every answer that has come is dealt with. */
-const settled = () => new Promise<void>((r) => setTimeout(r, 0));
+const { settled } = bodyReads();
 
 let store: Store;
 let asked: Ask[];

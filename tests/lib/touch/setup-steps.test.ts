@@ -27,7 +27,10 @@ describe("the guided setup's steps", () => {
 });
 
 describe("a touch step asked for in the Studio", () => {
-  afterEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
 
   it("is taken once, while fresh", () => {
     leaveTouchIntent({ action: "setup", display: "hall" }, 1000);
@@ -42,10 +45,12 @@ describe("a touch step asked for in the Studio", () => {
     expect(takeTouchIntent()).toBeNull();
     localStorage.setItem("infopanel.touch-intent", JSON.stringify({ at: Date.now() }));
     expect(takeTouchIntent()).toBeNull();
-    const spy = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+    // replaced whole: a spy on happy-dom's Storage.prototype misses a method already used, and outlives its restore
+    const getItem = vi.fn(() => {
       throw new Error("denied");
     });
+    vi.stubGlobal("localStorage", { getItem });
     expect(takeTouchIntent()).toBeNull();
-    spy.mockRestore();
+    expect(getItem).toHaveBeenCalled();
   });
 });

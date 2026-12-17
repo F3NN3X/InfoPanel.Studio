@@ -14,7 +14,9 @@ import { innerIdOf, isPackageThemeId, packageThemes, readPackageTheme, refusedPa
 import { userLookIds } from "@/looks/sample-cards";
 import { userPackIssues } from "@/looks/user-packs";
 import { refreshPackages, type PackageInfo } from "@/widgets/scripted/packages";
+import { bodyReads } from "../setup/body-reads";
 
+const { advance, settled } = bodyReads();
 const ID = "theme.example.midnight";
 const DIR = join(__dirname, "../../themes/example");
 
@@ -159,6 +161,7 @@ describe("a theme package a page names while the store can't be read", () => {
     serve([]);
     await refreshPackages();
     await registerPackageThemes();
+    await settled();
     late.mockClear();
     stop = onLateLooks(late);
   });
@@ -175,11 +178,11 @@ describe("a theme package a page names while the store can't be read", () => {
     down();
     await refreshPackages();
     expect(await registerPackageThemes([ID])).toEqual([]);
-    await vi.advanceTimersByTimeAsync(60_000);
+    await advance(60_000);
     expect(vi.mocked(fetch).mock.calls.length, "bounded: not one request after another").toBeLessThan(15);
     expect([isLookId(ID), late.mock.calls.length]).toEqual([false, 0]);
     serve([info()]);
-    await vi.advanceTimersByTimeAsync(30_000);
+    await advance(30_000);
     await vi.waitFor(() => expect(late).toHaveBeenCalledTimes(1));
     expect(isLookId(ID)).toBe(true);
     expect(vi.getTimerCount(), "and the list is left alone").toBe(0);
@@ -211,12 +214,12 @@ describe("a theme package a page names while the store can't be read", () => {
     expect(refusedPackageThemes().map((r) => r.problems)).toEqual([["its files could not be read from the package store"]]);
 
     // and then once after each later good read of the list, until it can be
-    await vi.advanceTimersByTimeAsync(60_000);
+    await advance(60_000);
     expect(looks.mock.calls.length, "bounded: not one request after another").toBeLessThan(14);
     expect(coloursUnknown(WORN), "its colors aren't known meanwhile").toBe(true);
     late.mockClear();
     serve([info()]);
-    await vi.advanceTimersByTimeAsync(15_000);
+    await advance(15_000);
     await vi.waitFor(() => expect(isLookId(ID)).toBe(true));
     expect([late.mock.calls.length, refusedPackageThemes()]).toEqual([1, []]);
     expect(vi.getTimerCount(), "and the list is left alone").toBe(0);
@@ -232,7 +235,7 @@ describe("a theme package a page names while the store can't be read", () => {
     void refreshPackages();
     const done = registerPackageThemes([ID]);
     expect(coloursUnknown(WORN), "until it has answered, its colors aren't known").toBe(true);
-    await vi.advanceTimersByTimeAsync(45_000);
+    await advance(45_000);
     expect(isLookId(ID)).toBe(true);
     expect(await done).toEqual([ID]);
     expect(vi.mocked(fetch).mock.calls.filter(([url]) => url === "/api/packages")).toHaveLength(1);
@@ -244,7 +247,7 @@ describe("a theme package a page names while the store can't be read", () => {
     await registerPackageThemes([ID]);
     expect(coloursUnknown(WORN)).toBe(true);
     serve([]);
-    await vi.advanceTimersByTimeAsync(30_000);
+    await advance(30_000);
     expect([isLookId(ID), coloursUnknown(WORN), late.mock.calls.length, vi.getTimerCount()]).toEqual([false, false, 1, 0]);
   });
 
@@ -262,12 +265,12 @@ describe("a theme package a page names while the store can't be read", () => {
     expect(coloursUnknown(WORN)).toBe(true);
     const told = late.mock.calls.length;
     vi.mocked(fetch).mockClear();
-    await vi.advanceTimersByTimeAsync(600_000);
+    await advance(600_000);
     expect(vi.mocked(fetch).mock.calls.length, "it may wait for weeks: one read every 30 s").toBe(20);
     expect([coloursUnknown(WORN), isWaitingLook(ID), isWaitingLook("theme.example.other"), late.mock.calls.length]).toEqual([true, true, false, told]);
 
     serve([info()]);
-    await vi.advanceTimersByTimeAsync(30_000);
+    await advance(30_000);
     await vi.waitFor(() => expect(isLookId(ID)).toBe(true));
     expect([late.mock.calls.length, isWaitingLook(ID), vi.getTimerCount()]).toEqual([told + 1, false, 0]);
   });

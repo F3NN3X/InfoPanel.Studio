@@ -186,16 +186,14 @@ describe("Recently used", () => {
   });
 
   it("is empty when storage throws", async () => {
-    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+    // replaced whole: happy-dom's storage keeps a spied method after the spy is restored, and the next test gets it
+    const denied = () => {
       throw new Error("denied");
-    });
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("denied");
-    });
+    };
+    vi.stubGlobal("localStorage", { getItem: denied, setItem: denied });
     const calls = await open();
     expect(screen.queryByRole("radiogroup", { name: "Recently used" })).toBeNull();
     fireEvent.click(createButton());
     expect(calls.screen).toHaveBeenCalledTimes(1);
-    vi.restoreAllMocks();
   });
 });

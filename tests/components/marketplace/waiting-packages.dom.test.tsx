@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
 // The packages a change was cut short for, in the Installed section: what is said, Put back after the sheet, and Remove.
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InstalledPanel } from "@/components/marketplace/installed-panel";
 import { refreshPackages } from "@/widgets/scripted/packages";
+import { bodyReads } from "../../setup/body-reads";
+
+// the section reads on after a test has seen enough
+bodyReads(act);
 
 const ID = "plugin.me.clock";
 const SHA = "a".repeat(64);

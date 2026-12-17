@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bundleAssets, profileAssetIds, readBundled, restoreAssets, type BundledAsset } from "@/lib/profile-assets";
+import { bodyReads } from "../setup/body-reads";
+
+const { advance, onClock } = bodyReads();
 
 const id = (c: string, ext = "png") => `${c.repeat(64)}.${ext}`;
 const A = id("a");
@@ -130,7 +133,7 @@ describe("bundleAssets", () => {
       it("gives up after one wait, however many images there are, and keeps those it has read", async () => {
         const asked = server((id) => many.indexOf(id) >= 10);
         const read = bundleAssets(many, 1_000_000);
-        await vi.advanceTimersByTimeAsync(15_000);
+        await advance(15_000);
         const { assets, ...rest } = await read;
         expect(assets.map((a) => a.id)).toEqual(many.slice(0, 10));
         expect(rest).toEqual({ left: 0, unread: 118, gone: 0 });
@@ -139,16 +142,17 @@ describe("bundleAssets", () => {
 
       it("waits for an image that has started to arrive, however slowly", async () => {
         const asked = server(() => false, (signal) => {
+          let ended = false;
           const body = new ReadableStream({
             start: (c) => {
-              const done = setTimeout(() => (c.enqueue(new Uint8Array(30)), c.close()), 40_000);
+              const done = setTimeout(() => (c.enqueue(new Uint8Array(30)), c.close(), (ended = true)), 40_000);
               signal?.addEventListener("abort", () => (clearTimeout(done), c.error(signal.reason)));
             },
           });
-          return new Response(body);
+          return onClock(new Response(body), () => ended);
         });
         const read = bundleAssets(many.slice(0, 8), 1_000_000);
-        await vi.advanceTimersByTimeAsync(80_000);
+        await advance(80_000);
         const { assets, ...rest } = await read;
         expect(assets).toHaveLength(8);
         expect(rest).toEqual({ left: 0, unread: 0, gone: 0 });

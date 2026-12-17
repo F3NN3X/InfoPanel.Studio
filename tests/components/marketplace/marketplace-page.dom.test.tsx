@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MarketplacePage from "@/components/marketplace/marketplace-page";
 import type { StudioBridge } from "@/components/library/library-actions";
 import { ToastProvider } from "@/components/ui/toast-provider";
+import { bodyReads } from "../../setup/body-reads";
+
+const { settled } = bodyReads(act);
 
 const LISTING = {
   id: "plugin.alice.gpu",
@@ -72,6 +75,8 @@ async function runCheck(opts: Parameters<typeof server>[2], packages: unknown[] 
   page();
   await screen.findByRole("heading", { name: "GPU temperatures" });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Check for updates" })));
+  // its buttons are off until the check has ended
+  await settled();
   return calls;
 }
 const toastText = () => screen.getAllByRole("status").map((n) => n.textContent).join(" | ");

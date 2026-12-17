@@ -15,8 +15,11 @@ beforeEach(async () => {
   T = await import("@/lib/ticker");
   T.tickerStats();
 });
+// the files after this one share the worker's modules: they get a loop of their own, not one these cases still subscribe to
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.resetModules();
 });
 
 describe("the loop", () => {

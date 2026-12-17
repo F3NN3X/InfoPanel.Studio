@@ -15,7 +15,10 @@ import { checkImport, describeIssue, filesOfInput, filesOfZip, sourceOf, without
 import { readFileSync } from "node:fs";
 import { lookUses, USER_PACKS_MAX, withoutLookId } from "@/looks/user-pack-config";
 import { cardOf, fontCss, forgetUserPack, listUserPacks, readUserPackList, registerUserPacks, USER_PACK_ID } from "@/looks/user-packs";
+import { bodyReads } from "../setup/body-reads";
 import { readPackDir } from "../../tools/validate-pack.mjs";
+
+const { advance } = bodyReads();
 
 // biome-ignore lint/suspicious/noExplicitAny: fixtures edit parsed JSON of any shape.
 type Json = any;
@@ -202,11 +205,11 @@ describe("a pack a page names while the server can't read it", () => {
     const asked = vi.fn(down);
     vi.stubGlobal("fetch", asked);
     expect(await registerUserPacks(["mine"])).toEqual([]);
-    await vi.advanceTimersByTimeAsync(60_000);
+    await advance(60_000);
     expect(asked.mock.calls.length, "bounded: not one request after another").toBeLessThan(30);
     expect([isLookId("mine"), late.mock.calls.length]).toEqual([false, 0]);
     serve({ mine: folder("mine") });
-    await vi.advanceTimersByTimeAsync(30_000);
+    await advance(30_000);
     await vi.waitFor(() => expect(late).toHaveBeenCalledTimes(1));
     expect(isLookId("mine")).toBe(true);
     expect(lookLayers.mine).toBeDefined();
@@ -232,11 +235,11 @@ describe("a pack a page names while the server can't read it", () => {
     expect(await registerUserPacks(["mine"])).toEqual([]);
     expect(looks).toHaveBeenCalledTimes(3);
     // and then once after each later good read of the list, until it can be
-    await vi.advanceTimersByTimeAsync(60_000);
+    await advance(60_000);
     expect(looks.mock.calls.length, "bounded: not one request after another").toBeLessThan(14);
     expect(coloursUnknown(WORN), "its colors aren't known meanwhile").toBe(true);
     fails = 0;
-    await vi.advanceTimersByTimeAsync(15_000);
+    await advance(15_000);
     await vi.waitFor(() => expect(isLookId("mine")).toBe(true));
     expect(vi.getTimerCount(), "and the list is left alone").toBe(0);
   });
@@ -259,11 +262,11 @@ describe("a pack a page names while the server can't read it", () => {
     expect(await registerUserPacks(["mine"])).toEqual([]);
     expect(coloursUnknown(WORN)).toBe(true);
     asked.mockClear();
-    await vi.advanceTimersByTimeAsync(600_000);
+    await advance(600_000);
     expect(asked.mock.calls.length, "it may wait for weeks: one read every 30 s").toBe(20);
     expect([coloursUnknown(WORN), isWaitingLook("mine")]).toEqual([true, true]);
     serve({ mine: folder("mine") });
-    await vi.advanceTimersByTimeAsync(30_000);
+    await advance(30_000);
     await vi.waitFor(() => expect(isLookId("mine")).toBe(true));
     expect(vi.getTimerCount()).toBe(0);
 
@@ -277,7 +280,7 @@ describe("a pack a page names while the server can't read it", () => {
     late.mockClear();
     const stop = onLateLooks(late);
     serve({});
-    await vi.advanceTimersByTimeAsync(30_000);
+    await advance(30_000);
     await vi.waitFor(() => expect(coloursUnknown(WORN)).toBe(false));
     expect([late.mock.calls.length, vi.getTimerCount()]).toEqual([1, 0]);
     stop();
@@ -290,7 +293,7 @@ describe("a pack a page names while the server can't read it", () => {
     forgetUserPack("mine");
     expect(vi.getTimerCount()).toBe(0);
     serve({ mine: folder("mine") });
-    await vi.advanceTimersByTimeAsync(60_000);
+    await advance(60_000);
     expect(isLookId("mine")).toBe(false);
   });
 });

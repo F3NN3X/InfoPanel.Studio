@@ -326,6 +326,7 @@ describe("Gauges page", () => {
       expect(add.disabled).toBe(false);
       await user.click(add);
       await user.click(within(within(details).getByRole("group", { name: "Canvas zones" })).getByRole("button", { name: "Rig" }));
+      await waitFor(() => expect(b.setConfig).toHaveBeenCalled());
       await act(async () => {});
       expect(b.setConfig).toHaveBeenCalledTimes(1);
       const next = (b.setConfig as ReturnType<typeof vi.fn>).mock.calls[0][0](b.config) as DashboardConfig;

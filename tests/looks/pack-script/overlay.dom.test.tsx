@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Pack } from "@/looks/pack";
@@ -8,6 +8,9 @@ import PackScriptOverlay, { paletteOf } from "@/looks/pack-script/overlay";
 import type { PackTrust } from "@/looks/pack-script/trust";
 
 import { samplePackSource } from "../../fixtures/packs/sample";
+import { bodyReads } from "../../setup/body-reads";
+
+const { settled } = bodyReads(act);
 
 // The consent states in the studio and the kiosk, against a fake of the trust routes. happy-dom has no OffscreenCanvas, so no
 // script starts here (the browser spec runs one): these check who is asked, what is stored, and that nothing runs without the server's word.
@@ -86,7 +89,7 @@ describe("the pack-script overlay", () => {
     const seen = server(trust as PackTrust);
     render(<PackScriptOverlay pack={PACK} studio={studio} />);
     await waitFor(() => expect(seen.some((r) => r.url.endsWith("/trust"))).toBe(true));
-    await new Promise((r) => setTimeout(r, 20));
+    await settled();
     expect(screen.queryByTestId("script-consent")).toBeNull();
     expect(seen.some((r) => r.url.includes("/fx.js"))).toBe(trust.scriptRuns);
   });
@@ -95,7 +98,7 @@ describe("the pack-script overlay", () => {
     const off = server(UNVERIFIED, false);
     render(<PackScriptOverlay pack={PACK} studio />);
     await waitFor(() => expect(off.some((r) => r.url.endsWith("/trust"))).toBe(true));
-    await new Promise((r) => setTimeout(r, 20));
+    await settled();
     expect(screen.queryByTestId("script-consent")).toBeNull();
     expect(off.some((r) => r.url.includes("/fx.js"))).toBe(false);
     cleanup();

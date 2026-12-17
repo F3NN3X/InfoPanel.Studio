@@ -1,13 +1,16 @@
 // @vitest-environment happy-dom
 // The uploaded files popover's clean up: the list it shows can be minutes old when the delete is confirmed, so every file is
 // checked again then, by this browser (its unsaved edits and drafts) and by the server (everything saved).
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MediaLibrary } from "@/components/studio/media-library";
 import { clearDraft, newDraftKey, writeDraft } from "@/lib/config-drafts";
 import type { EditorOpen } from "@/lib/gauge-studio/open";
 import { closeSession, keepCopy, openSession } from "@/lib/gauge-studio/session";
 import type { DashboardConfig } from "@/lib/layout";
+import { bodyReads } from "../../setup/body-reads";
+
+const { settled } = bodyReads(act);
 
 const id = (c: string) => `${c.repeat(64)}.png`;
 const asset = (c: string) => ({ id: id(c), url: `/api/assets/${id(c)}`, type: "image/png", kind: "image", size: 10, mtime: 1 });
@@ -81,6 +84,7 @@ describe("cleaning up the uploaded files", () => {
     used.add("a");
     confirm();
     expect((await screen.findByRole("status")).textContent).toBe("Deleted 2 files. Kept 1 that is in use now.");
+    await settled();
     expect(held).toEqual(["a"]);
     expect(deletes).toEqual(["a b c if unused"]);
     expect(screen.getByText("in use")).toBeTruthy();
@@ -125,6 +129,7 @@ describe("cleaning up the uploaded files", () => {
     });
     confirm();
     expect((await screen.findByRole("alert")).textContent).toMatch(/unsaved drafts/);
+    await settled();
     expect(deletes).toEqual([]);
     // the files still show; none is offered as unused
     expect(screen.getAllByTitle("Use this image")).toHaveLength(3);
@@ -160,6 +165,7 @@ describe("cleaning up the uploaded files", () => {
     render(<MediaLibrary kind="image" value={undefined} onPick={() => {}} />);
     fireEvent.click(screen.getByTitle("Uploaded files"));
     expect((await screen.findByRole("alert")).textContent).toMatch(/server can't read everything/);
+    await settled();
     expect(await screen.findByText("0 unused (images and videos)")).toBeTruthy();
     expect(screen.getAllByTitle("Use this image")).toHaveLength(3);
   });

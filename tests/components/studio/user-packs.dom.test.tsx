@@ -8,6 +8,9 @@ import { useImportedPacks } from "@/components/studio/use-imported-packs";
 import { UserPacks, type PackImporterHandle } from "@/components/studio/user-packs";
 import { forgetUserPack } from "@/looks/user-packs";
 import { readPackDir } from "../../../tools/validate-pack.mjs";
+import { bodyReads } from "../../setup/body-reads";
+
+const { settled } = bodyReads(act);
 
 // biome-ignore lint/suspicious/noExplicitAny: fixtures edit parsed JSON of any shape.
 type Json = any;
@@ -75,7 +78,7 @@ const pick = async (label: string, list: File[]) => {
   const input = screen.getByLabelText(label) as HTMLInputElement;
   Object.defineProperty(input, "files", { value: list, configurable: true });
   await act(async () => void fireEvent.change(input));
-  await act(async () => {});
+  await settled();
 };
 
 describe("importing a pack", () => {
@@ -118,16 +121,17 @@ describe("the pack-script switch", () => {
       return new Response(JSON.stringify({ on, env, fetching: false, stale: false }));
     });
     mount();
-    await act(async () => {});
+    await settled();
     const toggle = screen.getByRole("switch", { name: "Pack effect scripts" });
     expect(toggle.getAttribute("aria-checked")).toBe("true");
     await act(async () => void fireEvent.click(toggle));
+    await settled();
     expect(puts).toEqual(['1 {"on":false}']);
     expect(screen.getByRole("switch", { name: "Pack effect scripts" }).getAttribute("aria-checked")).toBe("false");
     cleanup();
     env = false;
     mount();
-    await act(async () => {});
+    await settled();
     expect((screen.getByRole("switch", { name: "Pack effect scripts" }) as HTMLButtonElement).disabled).toBe(true);
     expect(document.querySelector("[data-pack-scripts]")?.textContent).toContain("PACK_SCRIPTS=off");
   });

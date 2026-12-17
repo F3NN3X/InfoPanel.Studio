@@ -4,6 +4,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { InstalledPanel } from "@/components/marketplace/installed-panel";
 import { QaServedContext } from "@/components/studio/qa-served";
 import { refreshPackages } from "@/widgets/scripted/packages";
+import { bodyReads } from "../../setup/body-reads";
+
+// the section reads on after a test has seen enough
+const { settled } = bodyReads(act);
 
 const THEME = { id: "theme.alice.night", kind: "theme", title: "Night", version: "1.0.0", origin: "import", grants: ["permission:fonts"], trust: { state: "verified", signer: "themely", reason: null }, manifest: {} };
 const LOCAL = { id: "plugin.me.test", kind: "widget", title: "Test", version: "0.1.0", origin: "unpacked", grants: [], trust: { state: "unverified", signer: null, reason: null }, manifest: { title: "Test", size: { default: [2, 2], min: [1, 1] }, view: { script: "widget.js" } } };
@@ -89,6 +93,8 @@ describe("the Installed section", () => {
     let down = false;
     vi.stubGlobal("fetch", vi.fn(async (url: string) => (url !== "/api/packages" ? Response.json([]) : down ? Response.json({ error: "can't be read", code: "store_unreadable" }, { status: 503 }) : Response.json(list))));
     render(<InstalledPanel onAdd={vi.fn()} toast={vi.fn()} />);
+    // the list it starts with may be the one of the test before
+    await settled();
     expect(await screen.findByText("Night")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     down = true;

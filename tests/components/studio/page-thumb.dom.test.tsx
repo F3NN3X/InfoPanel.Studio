@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
 // The Edit page tabs' hover thumbnail: after a short rest on hover or keyboard focus, gone on leave, blur or Escape.
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PageTabs } from "@/components/studio/page-tabs";
 import "@/components/studio/page-thumb-card";
 import { THUMB_DELAY_MS, thumbAt } from "@/components/studio/page-thumb";
 import type { MonitorProfile, Placement } from "@/lib/layout";
+import { bodyReads } from "../../setup/body-reads";
+
+const { until } = bodyReads(act);
 
 const zone = { id: "z1", module: "clock", colStart: 1, rowStart: 1, colSpan: 2, rowSpan: 1, visible: true } as Placement;
 const profile = {
@@ -49,7 +52,15 @@ const wait = async () => {
 };
 
 describe("page tab thumbnails", () => {
-  beforeEach(() => vi.useFakeTimers());
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    // the first one drawn loads its module: from then on one is there as soon as its delay is over, or it doesn't come
+    render(tabs(profile));
+    fireEvent.pointerEnter(screen.getByRole("tab", { name: /Extra/ }));
+    await wait();
+    await until(() => screen.queryByTestId("page-thumb") !== null);
+    cleanup();
+  });
   afterEach(() => vi.useRealTimers());
 
   it("shows after a rest on hover and goes on leave", async () => {
