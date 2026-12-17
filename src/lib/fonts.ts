@@ -1,8 +1,8 @@
 /**
  * The font catalog: every font the dashboard page and the widgets' Font
  * option can use. The first five are the original system-stack choices
- * (their ids are stored in saved configs and must not change); the rest are
- * Google Fonts, loaded on demand by `ensureFont` and always backed by a
+ * (their ids are stored in saved configs and must not change); Geist and Geist
+ * Mono come with the app (src/fonts.css); the rest are Google Fonts, loaded on demand by `ensureFont` and always backed by a
  * system fallback so a kiosk without internet still renders.
  */
 
@@ -31,7 +31,7 @@ export const FONT_CATALOG = [
   { id: "serif", label: "Serif", stack: "ui-serif, Georgia, 'Times New Roman', serif" },
   { id: "mono", label: "Mono", stack: MONO },
   { id: "inter", label: "Inter", stack: `'Inter', ${SANS}`, google: "Inter:wght@400..800" },
-  { id: "geist", label: "Geist", stack: `'Geist', ${SANS}`, google: "Geist:wght@400..800" },
+  { id: "geist", label: "Geist", stack: `'Geist', ${SANS}` },
   { id: "roboto", label: "Roboto", stack: `'Roboto', ${SANS}`, google: "Roboto:wght@400..800" },
   { id: "manrope", label: "Manrope", stack: `'Manrope', ${SANS}`, google: "Manrope:wght@400..800" },
   { id: "outfit", label: "Outfit", stack: `'Outfit', ${SANS}`, google: "Outfit:wght@400..800" },
@@ -59,7 +59,7 @@ export const FONT_CATALOG = [
   },
   { id: "fira-code", label: "Fira Code", stack: `'Fira Code', ${MONO}`, google: "Fira Code:wght@400..700" },
   // The widget skins' families (`src/widgets/core/skins/*`).
-  { id: "geist-mono", label: "Geist Mono", stack: `'Geist Mono', ${MONO}`, google: "Geist Mono:wght@400..800" },
+  { id: "geist-mono", label: "Geist Mono", stack: `'Geist Mono', ${MONO}` },
   {
     id: "ibm-plex-mono",
     label: "IBM Plex Mono",

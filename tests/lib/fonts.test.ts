@@ -37,4 +37,10 @@ describe("ensureFont", () => {
     expect(links[0].href).toContain("family=Inter");
   });
 
+  it("asks nobody for the faces that come with the app", () => {
+    const { doc, links } = fakeDocument();
+    ensureFont("geist", doc);
+    ensureFont("geist-mono", doc);
+    expect(links).toEqual([]);
+  });
 });
