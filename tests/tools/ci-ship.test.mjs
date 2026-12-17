@@ -102,9 +102,10 @@ describe("ship status and arguments", () => {
     expect(statusDescription(record())).toBe("verify passed here on the whole branch: 2 checks in 25 s");
   });
 
-  it("reads --title, --body-file and --no-merge, and refuses anything else", () => {
-    expect(parseArgs(["--title", "feat: x", "--body-file", "b.md", "--no-merge"])).toEqual({ title: "feat: x", bodyFile: "b.md", merge: false });
-    expect(parseArgs([])).toEqual({ title: null, bodyFile: null, merge: true });
+  it("reads --title, --body-file, --no-merge and --local-ci, and refuses anything else", () => {
+    expect(parseArgs(["--title", "feat: x", "--body-file", "b.md", "--no-merge"])).toEqual({ title: "feat: x", bodyFile: "b.md", merge: false, localCi: false });
+    expect(parseArgs([])).toEqual({ title: null, bodyFile: null, merge: true, localCi: false });
+    expect(parseArgs(["--local-ci"]).localCi).toBe(true);
     expect(() => parseArgs(["--title"])).toThrow("incomplete");
     expect(() => parseArgs(["--force"])).toThrow("unknown");
   });

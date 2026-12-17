@@ -1,12 +1,16 @@
 #!/usr/bin/env node
-// Ships the current branch: `verify --base origin/main` here with the browser checks (the whole branch: its features'
-// checks, the smoke e2e specs and the changed ones; every check when the branch touched tooling), then push, open (or
-// reuse) the PR, post the `local-verify` commit status that the main ruleset requires, wait for the PR's own CI, and squash
-// merge once its `ci-ok` is green. It used to merge at once: 45 of 90 PRs merged before their CI had finished, and five of them
+// Ships the current branch: push, open (or reuse) the PR so that its CI starts, and beside that CI run `verify --base origin/main`
+// here with the browser checks (the whole branch: its features' checks, the smoke e2e specs and the changed ones; every check
+// when the branch touched tooling). Then post the `local-verify` commit status that the main ruleset requires, wait for the
+// PR's own CI, and squash merge once its `ci-ok` is green. It used to merge at once: 45 of 90 PRs merged before their CI had finished, and five of them
 // with a failing one (a time zone only CI has, a check this PC skips), which then failed the nightly for days (#425).
-//   npm run ship [-- --title "<subject>"] [--body-file <path>] [--no-merge]
+//   npm run ship [-- --title "<subject>"] [--body-file <path>] [--no-merge] [--local-ci]
+// `--local-ci` (GitHub slow or down) runs CI's Linux jobs here in Docker beside the verify (tools/ci/local-ci.mjs) and merges on them
+// instead of waiting. They get a status of their own, `local-linux`, so it stays visible which machine ran them; a CI run that has
+// failed by then still stops the merge.
 // The status attests HEAD, so the tree must be committed and clean: an uncommitted change would merge unverified.
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gh } from "./ci/gh.mjs";
@@ -15,6 +19,7 @@ import { BRANCH_BASES, freshness, readRecord, validateRecord } from "./verify/re
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const CONTEXT = "local-verify";
+export const LINUX_CONTEXT = "local-linux";
 
 /**
  * Whether a verify record lets this tree ship: a passing run of exactly this HEAD and tree over the whole branch (its
@@ -40,12 +45,13 @@ export function statusDescription(record) {
   return `verify passed here on the whole branch: ${passed} checks in ${seconds} s`.slice(0, 140);
 }
 
-/** `--title <t>`, `--body-file <p>` and `--no-merge`; anything else is a usage error. */
+/** `--title <t>`, `--body-file <p>`, `--no-merge` and `--local-ci`; anything else is a usage error. */
 export function parseArgs(argv) {
-  const options = { title: null, bodyFile: null, merge: true };
+  const options = { title: null, bodyFile: null, merge: true, localCi: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--no-merge") options.merge = false;
+    else if (arg === "--local-ci") options.localCi = true;
     else if ((arg === "--title" || arg === "--body-file") && argv[i + 1]) options[arg === "--title" ? "title" : "bodyFile"] = argv[++i];
     else throw new Error(`unknown or incomplete argument: ${arg}`);
   }
@@ -91,31 +97,78 @@ export function mergeSteps({ pr, sha, repo, branch, worktree }) {
 
 const run = (cmd, args) => execFileSync(cmd, args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
 
-function ship(options) {
+/** `tools/ci/local-ci.mjs`, started now with its lines in `log`; `done` resolves with its exit code, `stop` ends it and its containers. */
+function startLocalCi(log) {
+  fs.mkdirSync(path.dirname(log), { recursive: true });
+  const script = path.join(ROOT, "tools", "ci", "local-ci.mjs");
+  const out = fs.openSync(log, "w");
+  const child = spawn(process.execPath, [script], { cwd: ROOT, stdio: ["ignore", out, out] });
+  const done = new Promise((resolve) => {
+    child.on("error", () => resolve(1));
+    child.on("close", (code) => resolve(code ?? 1));
+  });
+  const stop = () => {
+    child.kill();
+    spawnSync(process.execPath, [script, "--stop"], { cwd: ROOT, stdio: "ignore" });
+  };
+  return { done, stop };
+}
+
+/** The PR of the pushed branch, opened when there is none. */
+function pullRequest(options) {
+  const number = () => spawnSync("gh", ["pr", "view", "--json", "number", "-q", ".number"], { cwd: ROOT, encoding: "utf8" }).stdout.trim();
+  const open = number();
+  if (open) return open;
+  const how = options.title ? ["--title", options.title, ...(options.bodyFile ? ["--body-file", options.bodyFile] : ["--body", ""])] : ["--fill"];
+  run("gh", ["pr", "create", "--base", "main", ...how]);
+  return run("gh", ["pr", "view", "--json", "number", "-q", ".number"]);
+}
+
+async function ship(options) {
   const branch = run("git", ["branch", "--show-current"]);
   if (!branch || branch === "main") throw new Error("ship runs on a feature branch, not main");
   if (run("git", ["status", "--porcelain"])) throw new Error("commit or remove your changes first: the status attests HEAD");
 
-  const verify = spawnSync(process.execPath, [path.join(ROOT, "tools", "verify.mjs"), "--base", BRANCH_BASES[0]], { cwd: ROOT, stdio: "inherit", env: { ...process.env, VERIFY_BROWSER: "1" } });
-  if (verify.status !== 0) return verify.status ?? 1;
-  const record = readRecord(ROOT);
-  const gate = gateFor(record, { head: head(ROOT), tree: treeHash(ROOT) });
-  if (!gate.ok) throw new Error(`not shipping: ${gate.reason}`);
-
-  run("git", ["push", "-u", "origin", "HEAD"]);
-  let pr = spawnSync("gh", ["pr", "view", "--json", "number", "-q", ".number"], { cwd: ROOT, encoding: "utf8" }).stdout.trim();
-  if (!pr) {
-    const how = options.title ? ["--title", options.title, ...(options.bodyFile ? ["--body-file", options.bodyFile] : ["--body", ""])] : ["--fill"];
-    run("gh", ["pr", "create", "--base", "main", ...how]);
-    pr = run("gh", ["pr", "view", "--json", "number", "-q", ".number"]);
-  }
+  // First the PR: its CI takes as long as the verify, so the two run side by side. The pre-push hook (.githooks) would verify before the
+  // push what is verified below; nothing is merged before that.
+  run("git", ["push", "--no-verify", "-u", "origin", "HEAD"]);
+  const pr = pullRequest(options);
   const repo = run("gh", ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]);
-  run("gh", ["api", "-X", "POST", `repos/${repo}/statuses/${record.head}`, "-f", "state=success", "-f", `context=${CONTEXT}`, "-f", `description=${statusDescription(record)}`]);
-  console.error(`ship: #${pr} has ${CONTEXT} on ${record.head.slice(0, 8)}`);
+  const sha = head(ROOT);
+  const ciRuns = () => gh(`repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${sha}&event=pull_request&per_page=30`).workflow_runs;
+  const refuseFailed = () => {
+    const ci = ciState(ciRuns());
+    if (ci.state === "failed") throw new Error(`CI failed, so nothing was merged: ${ci.url}`);
+  };
+  refuseFailed();
+  console.error(`ship: #${pr} is open; its CI and the verify here run side by side`);
+
+  const log = path.join(ROOT, ".cache", "local-ci.log");
+  const linux = options.localCi ? startLocalCi(log) : null;
+  const verify = spawnSync(process.execPath, [path.join(ROOT, "tools", "verify.mjs"), "--base", BRANCH_BASES[0]], { cwd: ROOT, stdio: "inherit", env: { ...process.env, VERIFY_BROWSER: "1" } });
+  const record = readRecord(ROOT);
+  const gate = verify.status === 0 ? gateFor(record, { head: head(ROOT), tree: treeHash(ROOT) }) : { ok: false, reason: "verify did not pass" };
+  // the status and the merge below are for the commit that was pushed
+  if (gate.ok && record.head !== sha) Object.assign(gate, { ok: false, reason: "HEAD moved while verify ran" });
+  if (!gate.ok) {
+    linux?.stop();
+    console.error(`ship: not shipping: ${gate.reason}. #${pr} stays open.`);
+    return verify.status || 1;
+  }
+
+  const post = (context, description) => run("gh", ["api", "-X", "POST", `repos/${repo}/statuses/${sha}`, "-f", "state=success", "-f", `context=${context}`, "-f", `description=${description}`]);
+  if (linux) {
+    console.error(`ship: waiting for the Linux jobs here: ${log}`);
+    if ((await linux.done) !== 0) throw new Error(`the Linux jobs here failed, so nothing was merged: ${log}`);
+    post(LINUX_CONTEXT, "CI's Linux jobs passed here in Docker (tools/ci/local-ci.mjs)");
+  }
+  post(CONTEXT, statusDescription(record));
+  console.error(`ship: #${pr} has ${CONTEXT} on ${sha.slice(0, 8)}`);
   if (options.merge) {
-    waitForCi(() => gh(`repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${record.head}&event=pull_request&per_page=30`).workflow_runs);
+    if (linux) refuseFailed();
+    else waitForCi(ciRuns);
     const worktree = run("git", ["rev-parse", "--absolute-git-dir"]) !== run("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
-    for (const step of mergeSteps({ pr, sha: record.head, repo, branch, worktree })) run("gh", step);
+    for (const step of mergeSteps({ pr, sha, repo, branch, worktree })) run("gh", step);
     console.error(`ship: #${pr} merged`);
   }
   return 0;
@@ -123,7 +176,7 @@ function ship(options) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    process.exitCode = ship(parseArgs(process.argv.slice(2)));
+    process.exitCode = await ship(parseArgs(process.argv.slice(2)));
   } catch (error) {
     console.error(`ship: ${error.message}`);
     process.exitCode = 1;
