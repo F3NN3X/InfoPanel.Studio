@@ -15,8 +15,12 @@ import { fileURLToPath } from "node:url";
 import { sh } from "../remote-linux.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-export const PARTS = 3;
 export const CORES = 4;
+/** The three parts that hold the jobs besides the browser tests; a part past them runs browser tests alone. */
+export const MIN_PARTS = 3;
+export const MAX_PARTS = 6;
+/** What a part may take, above what one was seen to use (1 to 3 GB). */
+export const PART_GIB = 4;
 const nameOf = (part) => `sidegrid-ci-${part}`;
 /** A container that has said nothing by then never started (`docker run` can hang before it creates one). */
 const START_MS = 3 * 60_000;
@@ -45,10 +49,18 @@ export function ciOutputs(scope = ["--base", "origin/main"]) {
 }
 
 /**
+ * How many parts Docker has room for: four cores and four GB each, on half the cores, so the local verify beside it keeps the other
+ * half. Three at least, which ask for twelve cores (`main` refuses fewer), six at most.
+ */
+export function partsFor({ cores, memGiB }) {
+  return Math.max(MIN_PARTS, Math.min(MAX_PARTS, Math.floor(cores / 2 / CORES), Math.floor(memGiB / PART_GIB)));
+}
+
+/**
  * The commands of each part, as `{ name, run, cwd? }`: ci.yml's jobs under the same switches (tests/tools/ci-local.test.mjs holds the
  * commands to the workflow's). The browser tests are split over the parts as CI splits them; the other jobs are spread by what they take.
  */
-export function partsOf(out) {
+export function partsOf(out, count = MIN_PARTS) {
   const crates = "-p sidegrid-server -p sidegrid-agent -p sidegrid-package";
   const parts = [
     [out.unit && { name: "unit", run: "npm test" }],
@@ -67,8 +79,9 @@ export function partsOf(out) {
       out.lab && { name: "lab", run: "npm run lab:test" },
       out.flake_unit && { name: "flake-unit", run: `COMMANDS=${sh(out.flake_unit_cmds)} node tools/ci/run-commands.mjs` },
     ],
+    ...Array.from({ length: count - MIN_PARTS }, () => []),
   ];
-  return parts.map((jobs, i) => [...jobs.filter(Boolean), ...(out.e2e ? [{ name: "browser", run: `COMMANDS=${sh(out.e2e_cmds)} SHARD=${i + 1}/${PARTS} node tools/ci/run-commands.mjs` }] : [])]);
+  return parts.map((jobs, i) => [...jobs.filter(Boolean), ...(out.e2e ? [{ name: "browser", run: `COMMANDS=${sh(out.e2e_cmds)} SHARD=${i + 1}/${count} node tools/ci/run-commands.mjs` }] : [])]);
 }
 
 /** The script one part runs in its container: a clean checkout of `sha`, the builds under the jobs, then every job, also after one failed. */
@@ -97,13 +110,13 @@ export function partScript({ sha, base, jobs }) {
 }
 
 /** The cores of each part (`0-3`, `4-7`, ...), from the top of the PC's so that the local verify beside it keeps the rest. */
-export function coresOf(part, available) {
-  const first = Math.max(0, available - PARTS * CORES) + (part - 1) * CORES;
+export function coresOf(part, available, count = MIN_PARTS) {
+  const first = Math.max(0, available - count * CORES) + (part - 1) * CORES;
   return `${first}-${first + CORES - 1}`;
 }
 
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28, ...opts }).trim();
-const stop = () => spawnSync("docker", ["rm", "-f", ...Array.from({ length: PARTS }, (_, i) => nameOf(i + 1))], { stdio: "ignore" });
+const stop = () => spawnSync("docker", ["rm", "-f", ...Array.from({ length: MAX_PARTS }, (_, i) => nameOf(i + 1))], { stdio: "ignore" });
 
 /** Builds the image once per Playwright version and Dockerfile; returns its tag. */
 function image() {
@@ -149,15 +162,16 @@ async function main() {
   if (process.argv.includes("--stop")) return void stop();
   if (run("git", ["status", "--porcelain"])) throw new Error("commit or remove your changes first: the run is of HEAD");
   if (spawnSync("docker", ["info"], { stdio: "ignore" }).status !== 0) throw Object.assign(new Error("Docker isn't running"), { exit: 2 });
-  const cores = Number(run("docker", ["info", "--format", "{{.NCPU}}"]));
-  if (cores < PARTS * CORES) throw Object.assign(new Error(`Docker has ${cores} cores; the ${PARTS} parts need ${PARTS * CORES}`), { exit: 2 });
+  const cores = Math.min(Number(run("docker", ["info", "--format", "{{.NCPU}}"])), os.availableParallelism());
+  if (cores < MIN_PARTS * CORES) throw Object.assign(new Error(`Docker has ${cores} cores; the ${MIN_PARTS} parts need ${MIN_PARTS * CORES}`), { exit: 2 });
+  const count = partsFor({ cores, memGiB: Number(run("docker", ["info", "--format", "{{.MemTotal}}"])) / 2 ** 30 });
 
   const from = Date.now();
   const sha = run("git", ["rev-parse", "HEAD"]);
   const base = run("git", ["rev-parse", "origin/main"]);
   const outputs = ciOutputs();
-  const parts = partsOf(outputs);
-  console.log(`local-ci: ${parts.flat().length} jobs, ${outputs.e2e ? "browser tests included" : "no browser tests (the change can't reach them)"}`);
+  const parts = partsOf(outputs, count);
+  console.log(`local-ci: ${parts.flat().length} jobs in ${count} parts, ${outputs.e2e ? "browser tests included" : "no browser tests (the change can't reach them)"}`);
   const tag = image();
 
   const dir = path.join(ROOT, ".cache/local-ci");
@@ -173,7 +187,7 @@ async function main() {
       const output = path.join(dir, `${part}`);
       fs.mkdirSync(output, { recursive: true });
       fs.writeFileSync(path.join(input, `part-${part}.sh`), partScript({ sha, base, jobs }));
-      return runPart({ part, tag, input, output, cores: coresOf(part, Math.min(cores, os.availableParallelism())) });
+      return runPart({ part, tag, input, output, cores: coresOf(part, cores, count) });
     })
   );
   const failed = codes.some((code) => code !== 0);
