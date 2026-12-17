@@ -6,6 +6,8 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ## [Unreleased]
 
+## [1.4.0-beta.8] - 2026-12-17
+
 ### Fixed
 
 - **Uploaded files shows the files there are now.** Opened again while an earlier list was still loading, or when the list couldn't be
