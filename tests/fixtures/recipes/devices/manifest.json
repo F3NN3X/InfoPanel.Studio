@@ -3,13 +3,13 @@
   "kind": "recipe",
   "id": "recipe:devices",
   "version": "1.0.0",
-  "author": "InfoPanel Studio",
+  "author": "Sidegrid",
   "name": "Devices",
   "files": [
     {
       "path": "recipe.json",
-      "bytes": 3762,
-      "sha256": "0712f4735e4b3a84cac589670322f2df36f11bc1319a8ba0a97180b53c2e33b5"
+      "bytes": 3754,
+      "sha256": "763b6e29a3847e71c14b9a2663bb8550f76044785320af5651b60e00bcca585f"
     }
   ]
 }

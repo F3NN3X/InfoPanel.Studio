@@ -18,9 +18,9 @@ import { pathToFileURL } from "node:url";
 import { canonicalJson, fingerprint, generateKeyPair, readSecretKey, signBytes } from "../widgets/minisign.mjs";
 
 /** What the signed bytes start with (`pack_trust::DOMAIN`, `STATEMENT_DOMAIN`, `pack_revocation::DOMAIN`). */
-export const DOMAIN = "infopanel-studio theme pack 1\n";
-export const STATEMENT_DOMAIN = "infopanel-studio pack review 1\n";
-export const REVOCATIONS_DOMAIN = "infopanel-studio pack revocations 1\n";
+export const DOMAIN = "sidegrid theme pack 1\n";
+export const STATEMENT_DOMAIN = "sidegrid pack review 1\n";
+export const REVOCATIONS_DOMAIN = "sidegrid pack revocations 1\n";
 export const PUBLISHER_SIG = "pack.minisig";
 export const COUNTERSIG = "themely.json";
 /** The files outside the manifest: the two signatures and the app's local render-check mark. */

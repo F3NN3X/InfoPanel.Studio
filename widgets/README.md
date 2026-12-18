@@ -5,7 +5,7 @@ For the whole path (built-in or package, layout, colour rules, the checks and th
 
 Widget packages are how anyone adds a widget to Sidegrid: a folder with a `widget.json`, installed from a file, from
 Themely's Marketplace, or tested straight from your disk. This is the walkthrough; the reference is
-[docs/package-format.md](../docs/package-format.md), the SDK is `example/infopanel.d.ts` (a connector's is
+[docs/package-format.md](../docs/package-format.md), the SDK is `example/sidegrid.d.ts` (a connector's is
 `example/connector.d.ts`), and publishing is
 [docs/publishing-packages.md](../docs/publishing-packages.md).
 
@@ -20,7 +20,7 @@ Themely's Marketplace, or tested straight from your disk. This is the walkthroug
    widget's **Data** tab, under **Console**, with how long each step takes.
 
 ```js
-/// <reference path="./infopanel.d.ts" />
+/// <reference path="./sidegrid.d.ts" />
 widget.define({
   init: function (settings) { return { temp: null }; },
   update: function (state, data) { return { temp: Number(data["libre.gpu.0.temp"]) }; },

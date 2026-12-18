@@ -5,7 +5,7 @@
   "description": "A test package: asks its connector for a place in its first update, and shows the answer, its zoom and its box.",
   "version": "1.0.0",
   "minAppVersion": "1.4.0",
-  "author": "InfoPanel Studio",
+  "author": "Sidegrid",
   "license": "MIT",
   "category": "Info",
   "tags": ["test"],

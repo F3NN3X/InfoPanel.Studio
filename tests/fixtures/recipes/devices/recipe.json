@@ -3,7 +3,7 @@
   "id": "recipe:devices",
   "name": "Devices",
   "version": "1.0.0",
-  "author": "InfoPanel Studio",
+  "author": "Sidegrid",
   "description": "A Repeat over drives, a grid of a Repeat over cores and a Repeat over fans (builder Phase F).",
   "category": "Hardware",
   "icon": "memory",

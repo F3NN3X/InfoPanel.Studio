@@ -3,7 +3,7 @@
   "kind": "recipe",
   "id": "recipe:gpu-card",
   "version": "1.0.0",
-  "author": "InfoPanel Studio",
+  "author": "Sidegrid",
   "name": "GPU card",
   "files": [
     {
@@ -13,8 +13,8 @@
     },
     {
       "path": "recipe.json",
-      "bytes": 4718,
-      "sha256": "a8023fcd030b3c72562e4247eab9e3e02caf134c7eed7757f3efca399aa91b4c"
+      "bytes": 4710,
+      "sha256": "e65c3d4985135d5ccee7cd1dd9c9cda1134688fab07a86e5c6f566f5dd0bc827"
     }
   ]
 }

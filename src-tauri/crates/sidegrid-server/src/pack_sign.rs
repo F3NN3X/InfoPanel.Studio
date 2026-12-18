@@ -18,7 +18,7 @@ use sha2::{Digest, Sha256};
 pub const KEY_FILE: &str = "pack-signing.key";
 const KEY_BYTES: usize = 32;
 /// Parts this use of the key from any other.
-const DOMAIN: &[u8] = b"ips-pack-signature-v1\0";
+const DOMAIN: &[u8] = b"sidegrid-pack-signature-v1\0";
 
 type Key = [u8; KEY_BYTES];
 

@@ -1,4 +1,4 @@
-/// <reference path="./infopanel.d.ts" />
+/// <reference path="./sidegrid.d.ts" />
 // An example of a widget that reads your own server (docs/publishing-packages.md): the app's server asks Proxmox's
 // /api2/json/nodes with the connection's API token every 10 s, and this script gets only the answer, as ctx.sources.nodes.
 

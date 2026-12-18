@@ -1,10 +1,10 @@
 // Sidegrid scripted widgets: the API a package's `widget.js` sees (docs/plugin-packages.md). Reference it from your
-// script (`/// <reference path="./infopanel.d.ts" />`) for editor help, or write TypeScript and compile it to one ES5-or-later
+// script (`/// <reference path="./sidegrid.d.ts" />`) for editor help, or write TypeScript and compile it to one ES5-or-later
 // JavaScript file. The app runs JavaScript only, in a sandbox with no DOM, network or storage: everything below is all there is.
 //
 // tests/widgets/scripted/sdk-types.test.ts keeps this file's node and prop names in step with what the app accepts.
 
-declare namespace InfoPanel {
+declare namespace Sidegrid {
   type Tone = "ok" | "warn" | "crit";
   type SizeClass = "xs" | "sm" | "md" | "lg";
   type SettingValue = string | number | boolean | string[];
@@ -150,7 +150,7 @@ declare namespace InfoPanel {
 }
 
 declare const widget: {
-  define<S>(definition: InfoPanel.Definition<S>): void;
+  define<S>(definition: Sidegrid.Definition<S>): void;
   /**
    * Asks the app's server to send one of the manifest's `actions` on the placement's connection, its `{name}` placeholders filled
    * from `params` (1-128 of letters, digits and `. _ : -`). Call it from a handler, `update` or `tick`; at most 8 a step. The data
@@ -171,6 +171,6 @@ declare const widget: {
    */
   offer(setting: string, options: { value: string; label: string }[]): void;
 };
-declare function h<K extends keyof InfoPanel.Props>(type: K, props?: InfoPanel.Props[K] | null, ...children: InfoPanel.Child[]): InfoPanel.Node;
+declare function h<K extends keyof Sidegrid.Props>(type: K, props?: Sidegrid.Props[K] | null, ...children: Sidegrid.Child[]): Sidegrid.Node;
 declare const ui: { h: typeof h; Fragment: "fragment" };
 declare const console: { log(...a: unknown[]): void; info(...a: unknown[]): void; warn(...a: unknown[]): void; error(...a: unknown[]): void };

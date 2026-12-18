@@ -49,7 +49,7 @@ impl Kind {
 }
 
 /// Publishers no one else may use (widget_keys.rs reserves the same names for the app's owner and Themely).
-pub const RESERVED_PUBLISHERS: [&str; 3] = ["infopanel", "infopanel-studio", "themely"];
+pub const RESERVED_PUBLISHERS: [&str; 3] = ["infopanel", "sidegrid", "themely"];
 
 pub const WIDGET_PERMISSIONS: [&str; 13] =
     ["storage", "images", "keyboard", "island", "alerts", "media-keys", "weather", "ping", "devices", "audio", "stream", "media", "snmp"];

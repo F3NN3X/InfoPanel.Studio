@@ -22,14 +22,13 @@ The installer is NSIS, per user (no admin) and unsigned, so SmartScreen warns on
 
 ## Names still to change
 
-The app was called InfoPanel Studio until 1.4.0-beta.8. What people read says Sidegrid (Sidegrid Studio for the editor). These keep the
-earlier name for now, because an installed copy, a saved file or another program depends on them. Each changes in a later update that
-also reads what the earlier one left:
+The app was called InfoPanel Studio until 1.4.0-beta.8. What people read says Sidegrid (Sidegrid Studio for the editor). Still to change:
+the repository and the two update feeds, which installed copies have compiled in.
 
-- **Updates:** the repository and the two update feeds, which installed copies have compiled in.
-- **Packages:** the signing domains, the `infopanel` and `infopanel-studio` publishers, the `infopanel-studio/widget-sdk` module and the
-  `author` in existing package manifests.
-- **What other programs see:** the Themely client id.
+Packages are signed over `sidegrid …` domains (`sidegrid package 1`, `sidegrid catalog 1`, `sidegrid theme pack 1` and the rest), the
+owner's publishers are `infopanel` (the data source's name, kept from being taken) and `sidegrid`, widgets import
+`sidegrid/widget-sdk`, and Themely knows the app by the client id `sidegrid`. A package signed over the earlier `infopanel-studio …`
+domains no longer verifies: it is signed again.
 
 Backups (`sidegrid-config.json`), profile files (`sidegrid-profile`), what the browser stores, the health route's app id and the
 name the Stream Deck app pairs with already say Sidegrid. Backups, profile files and stored values an earlier version wrote still

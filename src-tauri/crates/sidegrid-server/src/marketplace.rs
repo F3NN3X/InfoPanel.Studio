@@ -64,7 +64,7 @@ use crate::App;
 pub const BASE: &str = "https://themely.dev/api/v1/";
 pub const HOSTS: [&str; 1] = ["themely.dev"];
 /// The app's name at Themely's device sign-in.
-const CLIENT_ID: &str = "infopanel-studio";
+const CLIENT_ID: &str = "sidegrid";
 
 const CATALOG_MAX: usize = 4 * 1024 * 1024;
 /// How much of a damaged record is looked through (`salvage`): the pulls are those of catalogs, so a record is no longer than one.

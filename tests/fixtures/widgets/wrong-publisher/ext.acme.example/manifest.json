@@ -15,6 +15,6 @@
     }
   ],
   "signature": {
-    "minisign": "untrusted comment: signature from minisign secret key 345BEEA66DE248DB\nRUTbSOJtpu5bNALO4oam0pFb1YK8Ck1bv7ZFaJrPQuJ2PZbFTZ2b6ebT1ZoD3wmanI59H6M1ukLgJ+5peXt2gt7lcCtHs8YR4Qw=\ntrusted comment: ext:acme.example 1.0.0\nXXg/kfpLbsI3BKeJIdVBNw8ax6sq0dvvQB7hmVfN+cmeR2ao9+4KQJNFjl24n/M5WCpgRcLHxuuxNmwdrvzGAA==\n"
+    "minisign": "untrusted comment: signature from minisign secret key 345BEEA66DE248DB\nRUTbSOJtpu5bNBmQ4lFPJciEq5YT18YZ3KdEJ8AUfRBBylGwlEeG1w+DjxkT2ovjf3E32gx37oD0v3SfXBtDbemq1jB1QpkIrw8=\ntrusted comment: ext:acme.example 1.0.0\nG6Iu7mgf2cdieYxUldw3BZ0whMfpppFQ37bVX7VUULccr0UOxh2jZVjbQyqQMvTf/M/dT54Um0I/1KO0SDk8Cg==\n"
   }
 }

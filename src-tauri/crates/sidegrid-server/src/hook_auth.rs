@@ -18,7 +18,7 @@ use crate::key_file::{self, Refused};
 pub use crate::key_file::{key_file, Key, KEY_BYTES, KEY_FILE};
 
 /// Parts this use of a key from any other.
-const DOMAIN: &[u8] = b"ips-agent-permission-v1\0";
+const DOMAIN: &[u8] = b"sidegrid-agent-permission-v1\0";
 
 /// A nonce as the hook sends it: 32 lowercase hex characters (16 random bytes).
 pub fn valid_nonce(nonce: &str) -> bool {
@@ -65,7 +65,7 @@ mod tests {
         let n = "0123456789abcdef0123456789abcdef";
         let allow = sign(&key, n, "r1", "allow");
         // pinned: sidegrid-agent's hook_auth.rs `checks_the_same_signature_the_server_makes` asserts the same value
-        assert_eq!(allow, "36058a4188146a2c22ae478e7b4451e8c3842080a363813a237487012382ff7b");
+        assert_eq!(allow, "4438c6c2d952510140b13ca1a041ec891d4bafb6a1ae0d9e0071e75924c8b8c3");
         for other in [
             sign(&key, n, "r1", "deny"),
             sign(&key, n, "r2", "allow"),

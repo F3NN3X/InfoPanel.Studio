@@ -40,7 +40,7 @@ pub const OWNER_KEY: Option<&str> = Some("RWQNvf0oF867rh5+3s7LrmeEzEJFN7eU5Fnvvx
 pub const THEMELY_KEY: Option<&str> = None;
 pub const THEMELY_ENABLED: bool = false;
 /// The publisher names the owner's key and Themely's sign for; reserved, so no user key may hold them.
-pub const OWNER_PUBLISHERS: [&str; 2] = ["infopanel", "infopanel-studio"];
+pub const OWNER_PUBLISHERS: [&str; 2] = ["infopanel", "sidegrid"];
 pub const THEMELY_PUBLISHERS: [&str; 1] = ["themely"];
 /// A user key holds 1 to this many publisher names.
 pub const PUBLISHERS_MAX: usize = 8;

@@ -73,7 +73,7 @@ describe("sign-all", () => {
     pkg("odd", { kind: "code", id: "ext:infopanel.odd", publisher: "acme", entry: "widget.js" });
     pkg("bare", { kind: "code", id: "not-ext", publisher: "x", entry: "widget.js" });
     pkg("recipe", { kind: "recipe", id: "recipe:r" }, { "recipe.json": "{}" });
-    const rows = signAll({ roots: [root], key, publicText: pair.publicText, publishers: ["infopanel", "infopanel-studio"] });
+    const rows = signAll({ roots: [root], key, publicText: pair.publicText, publishers: ["infopanel", "sidegrid"] });
     expect(states(rows)).toEqual({ "ext:acme.a": "refused", "ext:infopanel.a": "signed", "ext:infopanel.odd": "refused", "not-ext": "refused", "recipe:r": "signed" });
     expect(JSON.parse(readFileSync(join(theirs, "manifest.json"), "utf8")).signature, "a refused package is not written").toBeUndefined();
   });

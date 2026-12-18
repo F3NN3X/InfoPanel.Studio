@@ -5,7 +5,7 @@
 import crypto from "node:crypto";
 
 /** What the signed bytes start with (`widget_sign::DOMAIN`). */
-export const DOMAIN = "infopanel-studio widget package 1\n";
+export const DOMAIN = "sidegrid widget package 1\n";
 
 /** The canonical JSON of a manifest value: keys sorted (ASCII only), no whitespace, whole non-negative numbers (`widget_sign::canonical_json`; theme packs sign it too, tools/packs/sign.mjs). */
 export function canonicalJson(value) {

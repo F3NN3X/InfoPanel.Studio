@@ -17,7 +17,7 @@ no code, no key and no trust.
 1. **Start from `widgets/example`.** Copy it, set `widget.json`'s `id` to `plugin.<your publisher>.<name>`, its `title`, `version`
    and `minAppVersion`, and `size` from your definition's `defaultSize` and `minSize`.
 2. **Reads become a grant.** Your definition's `reads` go in `widget.json`'s `reads` (sensor key prefixes). The guest gets only those
-   readings; there is no `fetch`, DOM or storage beyond what the SDK gives it (`widgets/example/infopanel.d.ts`).
+   readings; there is no `fetch`, DOM or storage beyond what the SDK gives it (`widgets/example/sidegrid.d.ts`).
 3. **Settings become manifest settings.** Each of your settings becomes an entry of `settings` (`text`, `number`, `toggle`,
    `choice`, `multi`, `color`, `sensor`); the studio's inspector shows them under Options.
 4. **The component becomes a view.** Instead of a React component, `widget.define({ init, update, view, on, every })` returns a UI
@@ -68,8 +68,8 @@ export default function widget(sdk) {
 Studio checks what your function returns before it registers anything: a wrong shape, or a function that throws, draws "Widget
 not available" with the reason. If `render` throws while it draws, only your widget's zone shows the error.
 
-The types are a download: the Widgets page's **Widget SDK types (.d.ts)** link, `infopanel-widget-sdk.d.ts`. Import from
-`infopanel-studio/widget-sdk`; your editor needs `@types/react` for the React types it names.
+The types are a download: the Widgets page's **Widget SDK types (.d.ts)** link, `sidegrid-widget-sdk.d.ts`. Import from
+`sidegrid/widget-sdk`; your editor needs `@types/react` for the React types it names.
 
 ## Building
 
@@ -107,7 +107,7 @@ A code widget must be signed with a minisign key (Ed25519). The signature covers
 
 A key signs only for the publisher names it holds. When a user trusts your key they give it your publisher names (Settings ›
 Widget publishers), and from then on that key signs `ext:<those names>.*` and nothing else. So pick your publisher name once and
-keep it. The names `infopanel` and `infopanel-studio` are the owner's and `themely` is Themely's: no other key can hold them.
+keep it. The names `infopanel` and `sidegrid` are the owner's and `themely` is Themely's: no other key can hold them.
 
 An installed signed package is replaced only by a package signed with the same key; anything else is refused until the old one
 is removed.

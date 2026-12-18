@@ -18,11 +18,11 @@ use crate::archive::Files;
 use crate::manifest::Kind;
 
 /// What a publisher's signature over a package starts with.
-pub const PACKAGE_DOMAIN: &[u8] = b"infopanel-studio package 1\n";
+pub const PACKAGE_DOMAIN: &[u8] = b"sidegrid package 1\n";
 /// What Themely's countersigned statement over a package starts with.
-pub const REVIEW_DOMAIN: &[u8] = b"infopanel-studio package review 1\n";
+pub const REVIEW_DOMAIN: &[u8] = b"sidegrid package review 1\n";
 /// What Themely's signature over its catalog starts with.
-pub const CATALOG_DOMAIN: &[u8] = b"infopanel-studio catalog 1\n";
+pub const CATALOG_DOMAIN: &[u8] = b"sidegrid catalog 1\n";
 
 /// The publisher's signature and Themely's countersignature: files of the package, outside what they sign.
 pub const PUBLISHER_SIG: &str = "package.minisig";
@@ -292,8 +292,7 @@ mod tests {
         let vector: Value = serde_json::from_str(&std::fs::read_to_string(fixtures().join("canonical-vector.json")).unwrap()).unwrap();
         let mut manifest = vector["manifest"].as_object().unwrap().clone();
         manifest.remove("signature");
-        let bytes =
-            [b"infopanel-studio widget package 1\n".as_slice(), canonical_json(&Value::Object(manifest)).unwrap().as_bytes()].concat();
+        let bytes = [b"sidegrid widget package 1\n".as_slice(), canonical_json(&Value::Object(manifest)).unwrap().as_bytes()].concat();
         assert_eq!(String::from_utf8(bytes.clone()).unwrap(), vector["canonical"].as_str().unwrap());
         assert_eq!(sha256_hex(&bytes), vector["sha256"].as_str().unwrap());
     }

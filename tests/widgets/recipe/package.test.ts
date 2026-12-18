@@ -24,7 +24,7 @@ describe("widget packages", () => {
     const files = await packageOf(fixtureRecipe("gpu-card"), fixtureImages("gpu-card"));
     expect(files.map((f) => f.path)).toEqual(["manifest.json", "recipe.json", "images/logo.png"]);
     const manifest = JSON.parse(new TextDecoder().decode(files[0].bytes));
-    expect(manifest).toMatchObject({ format: 1, kind: "recipe", id: "recipe:gpu-card", version: "1.0.0", author: "InfoPanel Studio" });
+    expect(manifest).toMatchObject({ format: 1, kind: "recipe", id: "recipe:gpu-card", version: "1.0.0", author: "Sidegrid" });
     expect(manifest.files.map((f: { path: string }) => f.path)).toEqual(["images/logo.png", "recipe.json"]);
     expect(manifest.signature).toBeUndefined();
   });

@@ -11,7 +11,7 @@ describe("widget SDK types", () => {
   it("name the SDK entry and declare the bundle's contract (Phase 6b: its own types, not the app's internals)", () => {
     const paths = listedSources(text).map((s) => s.path);
     expect(paths).toContain("src/widgets/sdk.ts");
-    expect(text).toContain('declare module "infopanel-studio/widget-sdk"');
+    expect(text).toContain('declare module "sidegrid/widget-sdk"');
     for (const name of ["defineWidget", "WidgetBundle", "WidgetSdk", "CodeWidgetDefinition", "CodeWidgetProps"]) expect(text).toContain(name);
     expect(paths.filter((p) => p !== "src/widgets/sdk.ts"), "the SDK names no internal module").toEqual([]);
   });
@@ -45,7 +45,7 @@ describe("the SDK types tool", () => {
     const { compileErrors } = await import("../../../tools/widgets/sdk-types.mjs");
     expect(compileErrors(text)).toEqual([]);
     expect(compileErrors(text.replaceAll("defineWidget", "defineWidgetX")).join("\n")).toMatch(/use\.ts\(\d+,\d+\): error TS\d+: .*defineWidget/);
-    expect(compileErrors(`${text}\ndeclare module "infopanel-studio/x" { const a: number; export const b: typeof a & "s" = 1; }\n`).join("\n")).toMatch(/sdk\.d\.ts\(\d+,\d+\): error TS\d+/);
+    expect(compileErrors(`${text}\ndeclare module "sidegrid/x" { const a: number; export const b: typeof a & "s" = 1; }\n`).join("\n")).toMatch(/sdk\.d\.ts\(\d+,\d+\): error TS\d+/);
     expect(compileErrors(`${text}\n}}}\n`).length).toBeGreaterThan(0);
   }, 120_000);
 });
