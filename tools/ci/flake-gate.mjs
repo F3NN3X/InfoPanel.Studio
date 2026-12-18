@@ -25,7 +25,7 @@ const LEGACY_PROVEN_FILE = path.join(ROOT, ".cache", "verify", "flake-proven.jso
 /** The proven record for the clone `root` belongs to: in its git common dir, shared by its worktrees. */
 export function provenFile(root, gitCommonDir = () => execFileSync("git", ["rev-parse", "--git-common-dir"], { cwd: root, encoding: "utf8" }).trim()) {
   try {
-    return path.join(path.resolve(root, gitCommonDir()), "infopanel-flake-proven.json");
+    return path.join(path.resolve(root, gitCommonDir()), "sidegrid-flake-proven.json");
   } catch {
     return LEGACY_PROVEN_FILE;
   }

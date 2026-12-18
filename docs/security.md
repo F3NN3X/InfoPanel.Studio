@@ -224,7 +224,7 @@ security model, what was fixed, what was decided, and what is deferred.
     says so (`GET /api/packs/<id>/trust` `scriptRuns` with its `scriptSha256`), and the script comes by that hash from
     `GET /api/packs/<id>/fx.js?sha256=<hash>` as `text/javascript` (in a secure context the client checks the hash itself too);
     the client reads any other answer as "no script". The app bundles no pack script: the built-in packs were removed (they are
-    theme packages now, in F3NN3X/infopanel-themes), so every script comes from a pack the user imported or a theme package, and
+    theme packages now, in F3NN3X/sidegrid-themes), so every script comes from a pack the user imported or a theme package, and
     is fetched and trusted as above.
     It starts only when the motion rules allow it (not at Effects Off, in lite mode, under reduced motion) on a visible page,
     and any change of these ends the worker. An unverified pack's script runs only after the user allowed it in the studio,

@@ -2,7 +2,7 @@
 
 This walkthrough builds a theme pack the way the **Cyberspec** pack was built, from a design kit to a signed pack with an
 effect script. Cyberspec was built into the app until the built-in packs were removed; it is now a theme package,
-`theme.f3nn3x.cyberspec`, in the [F3NN3X/infopanel-themes](https://github.com/F3NN3X/infopanel-themes/blob/main/themes/cyberspec) repository, folder `themes/cyberspec` (`theme.json`,
+`theme.f3nn3x.cyberspec`, in the [F3NN3X/sidegrid-themes](https://github.com/F3NN3X/sidegrid-themes/blob/main/themes/cyberspec) repository, folder `themes/cyberspec` (`theme.json`,
 `look.json`, `pack.json`, `pack.css`, `OFL.txt`, `assets/`): read its files beside this page, or install it from the Marketplace
 or with **Import a pack**. As a package it names things its own way: the pack and look id `f3nn3x-cyberspec`, the variant
 `look-f3nn3x-cyberspec` and the font families `pack-f3nn3x-cyberspec`, `pack-f3nn3x-cyberspec-mono` and
@@ -40,7 +40,7 @@ system published under the **MIT licence**. Before taking anything from a kit, r
 
 - **Licence.** MIT lets you reuse the kit's design tokens and ideas if you keep its copyright and licence notice. The pack
   credits the kit in its `description`, and the notice is in the themes repository's
-  [`licences/cyberspec-MIT.txt`](https://github.com/F3NN3X/infopanel-themes/blob/main/licences/cyberspec-MIT.txt), which also says what was taken (colours, the cut-corner
+  [`licences/cyberspec-MIT.txt`](https://github.com/F3NN3X/sidegrid-themes/blob/main/licences/cyberspec-MIT.txt), which also says what was taken (colours, the cut-corner
   panel, type, micro-print, the CRT treatment) and what was not (no component or stylesheet is copied: the widgets draw
   themselves; the kit's recorded sounds, which its notices exclude, are not used). A pack you share carries the same notice in
   its folder, for example as `README.md`.
@@ -362,7 +362,7 @@ subset the validator reads:
   (the same file with its animation cut out), so declare the layer `animated` or the pack is refused; `pack.css` may not use
   an animated SVG, because there the app could not hold it still.
 
-Cyberspec's [`radar.svg`](https://github.com/F3NN3X/infopanel-themes/blob/main/themes/cyberspec/assets/radar.svg) is the kit's radar: three rings and a cross hair in
+Cyberspec's [`radar.svg`](https://github.com/F3NN3X/sidegrid-themes/blob/main/themes/cyberspec/assets/radar.svg) is the kit's radar: three rings and a cross hair in
 the bottom-right corner with a wedge that turns once every 12 s, and three stepped circuit traces whose dashes stream along
 them every 4 to 6 s, all in the kit's cyan at 8 to 35 % strength. Moving, it costs 40 to 70 ms of main-thread work a second on
 the 20-card page, which takes Cyberspec over the line its defaults keep to (section 8), so the pack offers it **off**: the
@@ -614,7 +614,7 @@ fx.onFrame((t) => {
 });
 ```
 
-Cyberspec's [`fx.js`](https://github.com/F3NN3X/infopanel-themes/blob/main/themes/cyberspec/assets/fx.js) uses the richer drawing and the card events:
+Cyberspec's [`fx.js`](https://github.com/F3NN3X/sidegrid-themes/blob/main/themes/cyberspec/assets/fx.js) uses the richer drawing and the card events:
 
 - **The arrival.** A card's `arrived` event scans it in: a band fading in behind a bright 1 px edge wipes down it once in
   560 ms, clipped to the card, while four corner brackets trace in round it over 420 ms (staggered 45 ms a card), hold, and

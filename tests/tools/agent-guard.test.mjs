@@ -36,7 +36,7 @@ describe("decideGuard", () => {
 
   it("lets a scratch data folder and other InfoPanel paths through", () => {
     expect(decideGuard(bash("DASHBOARD_DATA_DIR=.cache/scratch npm start")).code).toBe(0);
-    expect(decideGuard(bash("ls E:/GitHub/MyRepos/InfoPanel.Studio/tests/fixtures/perf/data")).code).toBe(0);
+    expect(decideGuard(bash("ls E:/GitHub/MyRepos/sidegrid/tests/fixtures/perf/data")).code).toBe(0);
   });
 
   it("keeps a subagent out of ~/.claude and ~/.codex, but not this repo's .claude folder", () => {

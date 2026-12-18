@@ -4,15 +4,14 @@
 //   node tools/updater-manifest.mjs --version=1.2.0 --sig=<installer>.sig --notes=notes.md --out=latest.json
 //
 // The installer's signature (made by `tauri build` with the updater key) is read from the .sig
-// file. The installer is published as built, Sidegrid_<version>_x64-setup.exe (until 1.4.0-beta.8 the
-// built name had a space, which GitHub turns into a dot, and the workflow copied it to InfoPanel-Studio_...).
+// file. The installer is published as built, Sidegrid_<version>_x64-setup.exe.
 // Node built-ins only.
 
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const RELEASES = "https://github.com/F3NN3X/InfoPanel.Studio/releases/download";
+export const RELEASES = "https://github.com/F3NN3X/sidegrid/releases/download";
 
 /** The installer's release asset name and download URL for a version. */
 export function installerAsset(version) {

@@ -983,7 +983,7 @@ mod tests {
 
     #[test]
     fn only_web_links_open() {
-        assert!(external_url("https://github.com/F3NN3X/InfoPanel.Studio/issues").is_ok());
+        assert!(external_url("https://github.com/F3NN3X/sidegrid/issues").is_ok());
         assert!(external_url("http://127.0.0.1:3922/?kiosk=1").is_ok());
         for bad in ["file:///C:/Windows/notepad.exe", "javascript:alert(1)", "ms-settings:", "nope"] {
             assert!(external_url(bad).is_err(), "{bad}");

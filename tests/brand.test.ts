@@ -1,6 +1,6 @@
 // The app is Sidegrid and its editor Sidegrid Studio; it was InfoPanel Studio until 1.4.0-beta.8. InfoPanel itself is a separate app, one of
 // the data sources. These hold the three apart: what people read has the new name, what other programs and saved files depend on still
-// has the old one until its own change (docs/desktop/README.md, "Names still to change"), and the data source is never renamed.
+// has the old one only where it finds what an older version left (docs/desktop/README.md, "Names"), and the data source is never renamed.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
@@ -24,7 +24,7 @@ const LEFT: Record<string, [count: number, why: string]> = {
 const uses = (file: string) => read(file).split("InfoPanel Studio").length - 1;
 
 describe("the name people read", () => {
-  it("is Sidegrid in the app's code, but for the names still to change", () => {
+  it("is Sidegrid in the app's code, but where it says what the app was called", () => {
     const files = tracked.filter((f) => /^(src|src-tauri\/(src|pages|crates\/[^/]+\/src))\/.*\.(tsx?|rs|html|js|md|json)$/.test(f) || /^[^/]+\.html$/.test(f));
     expect(files.length).toBeGreaterThan(500);
     const found = Object.fromEntries(files.map((f) => [f, uses(f)] as const).filter(([, n]) => n > 0));
@@ -84,11 +84,6 @@ describe("the names not changed here", () => {
     expect(read("src/components/studio/first-run/steps.tsx")).toContain("InfoPanel or Rust Panel reads HWiNFO");
   });
 
-  it("are what installed copies find their updates by, until the repository moves", () => {
-    const conf = JSON.parse(read("src-tauri/tauri.conf.json"));
-    expect(conf.plugins.updater.endpoints).toEqual(["https://github.com/F3NN3X/InfoPanel.Studio/releases/latest/download/latest.json"]);
-  });
-
   it("are what Sidegrid finds an InfoPanel Studio install by, to take its place", () => {
     expect(read("src-tauri/src/paths.rs")).toContain('OLD_IDENTIFIER: &str = "dev.f3nn3x.infopanel-studio"');
     expect(read("src-tauri/windows/hooks.nsh")).toContain('!define OLD_EXE "infopanel-studio.exe"');
@@ -102,6 +97,12 @@ describe("How Windows knows it", () => {
     expect(read("src-tauri/Cargo.toml")).toMatch(/^\[package\]\r?\nname = "sidegrid"$/m);
     expect(read("src-tauri/crates/sidegrid-server/src/env.rs")).toContain('APP_ID: &str = "dev.themely.sidegrid"');
     expect(JSON.parse(read("package.json")).name).toBe("sidegrid");
+  });
+
+  it("finds its updates in Sidegrid's repository", () => {
+    const conf = JSON.parse(read("src-tauri/tauri.conf.json"));
+    expect(conf.plugins.updater.endpoints).toEqual(["https://github.com/F3NN3X/sidegrid/releases/latest/download/latest.json"]);
+    expect(read("src-tauri/src/updater.rs")).toContain('"https://github.com/F3NN3X/sidegrid/releases/download/updater-beta/latest.json"');
   });
 });
 

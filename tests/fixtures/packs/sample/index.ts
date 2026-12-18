@@ -1,5 +1,5 @@
 // The sample packs: copies of the 13 theme packs the app used to ship (src/looks/packs, removed when they became theme packages
-// in F3NN3X/infopanel-themes). Test data only, never in the app: a test that needs a whole pack registers these in the bundle
+// in F3NN3X/sidegrid-themes). Test data only, never in the app: a test that needs a whole pack registers these in the bundle
 // (`registerPack`, pack-load.ts) under their old ids, so they load, validate and draw as a pack in the bundle does.
 import type { Pack } from "@/looks/pack";
 import { registerPack, unregisterPack } from "@/looks/pack-load";

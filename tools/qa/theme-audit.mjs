@@ -6,7 +6,7 @@
 // --plugins, the widget packages of a plugins checkout: installed only; a plugin is checked under themes by the plugins repository's
 // scripts/render.mjs); then per Look (the built-in ones, each installed package and each of its variants) a report. The frames are drawn
 // on 110 px cells with a gap of 8 (`QA_PANEL`). Needs `npm run build` and the debug sidegrid-server.
-//   node tools/qa/theme-audit.mjs --themes ../infopanel-themes [--plugins ../infopanel-plugins] [--looks a,b] [--no-variants]
+//   node tools/qa/theme-audit.mjs --themes ../sidegrid-themes [--plugins ../sidegrid-plugins] [--looks a,b] [--no-variants]
 //                                 [--spans 2x2,4x2] [--module a,b] [--jobs 8] [--out .cache/theme-audit] [--resume]
 // The page palettes went with the old page (?qa wears Looks, not page palettes); an old --no-palettes is still taken and changes nothing.
 // --resume keeps every run whose report <out> already holds (a run cut short, e.g. by a timeout, goes on where it stopped); the

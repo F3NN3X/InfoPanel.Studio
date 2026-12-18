@@ -8,6 +8,8 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 
 ### Changed
 
+- **Sidegrid's repository is F3NN3X/sidegrid.** It was F3NN3X/InfoPanel.Studio; GitHub sends the old address there, so an installed
+  copy still finds its updates. The widget and theme package repositories are F3NN3X/sidegrid-plugins and F3NN3X/sidegrid-themes.
 - **InfoPanel Studio is now Sidegrid, by Themely.** The app, the tray, Help and Settings have the new name and icon, and the editor is
   Sidegrid Studio. InfoPanel is still the separate app your sensors can come from, and you still don't need an account.
 - **Windows knows it as Sidegrid too.** It installs to `%LOCALAPPDATA%\Sidegrid` as `sidegrid.exe`, from

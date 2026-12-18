@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The 13 built-in theme packs no longer ship: they are theme packages (`theme.f3nn3x.<name>`, F3NN3X/infopanel-themes). A
+// The 13 built-in theme packs no longer ship: they are theme packages (`theme.f3nn3x.<name>`, F3NN3X/sidegrid-themes). A
 // config saved while one was worn still names it (`lookId: "field-kit"`, its card `look-field-kit`, a v16 snapshot of
 // `builtin:look-term`). It must read with no error and draw Classic, keeping the id as stored, as for any Look id this build
 // does not know: a user pack of that name, if one is installed, is what it finds.

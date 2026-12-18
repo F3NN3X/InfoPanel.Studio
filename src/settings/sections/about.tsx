@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Group, HeroCard, useFlag } from "../ui";
 import { HistoryGroup } from "./history-card";
 
-const ISSUES_URL = "https://github.com/F3NN3X/InfoPanel.Studio/issues/new";
+const ISSUES_URL = "https://github.com/F3NN3X/sidegrid/issues/new";
 const WEBSITE_URL = "https://sidegrid.themely.dev";
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

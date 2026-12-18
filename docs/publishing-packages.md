@@ -13,7 +13,7 @@ The steps, in order:
 5. [Ship updates](#6-updates) and know [what can go wrong](#7-when-something-is-refused).
 
 You need a Themely account with author rights, Node.js, and for the checker a Rust toolchain (`cargo`), all from an
-InfoPanel.Studio checkout (Sidegrid's repository).
+sidegrid checkout (Sidegrid's repository).
 
 ## 1. A publisher name and key
 
@@ -134,7 +134,7 @@ lists none): an edit since then answers 409, so read the list again.
 
 ## 3. Sign, check and pack
 
-From the InfoPanel.Studio checkout. Build the checker once with `cargo build -p sidegrid-package` in `src-tauri`; it's then at
+From the sidegrid checkout. Build the checker once with `cargo build -p sidegrid-package` in `src-tauri`; it's then at
 `src-tauri/target/debug/sidegrid-package`.
 
 ```

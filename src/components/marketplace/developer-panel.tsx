@@ -251,7 +251,7 @@ export function DeveloperPanel({ onAdd, toast }: DeveloperPanelProps) {
 
       <section className="space-y-2">
         <h3 className="text-body font-medium text-ui-1">Before you publish</h3>
-        <p className="text-caption text-ui-3">From Sidegrid's repository (InfoPanel.Studio on GitHub), with your publisher key from Themely's Author settings › Packages:</p>
+        <p className="text-caption text-ui-3">From Sidegrid's repository (F3NN3X/sidegrid on GitHub), with your publisher key from Themely's Author settings › Packages:</p>
         <dl className="space-y-1.5">
           {COMMANDS.map(([what, cmd]) => (
             <div key={cmd} className="flex flex-wrap items-baseline gap-x-3">
