@@ -17,7 +17,7 @@
         {
           "version": "1.0.0",
           "minAppVersion": "1.5.0",
-          "sha256": "7dd1c09c2ad9fc46ba8d5625bddfb2df2c655c18b3ca00eff0c15b923775295f",
+          "sha256": "f850218b0f8fc8ad982b4aa5b34c0daadd4335da3942401cb4d00f2ba62ef9a9",
           "size": 2795,
           "grants": [
             "permission:storage",

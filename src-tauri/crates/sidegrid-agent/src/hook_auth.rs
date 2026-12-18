@@ -16,7 +16,7 @@ pub mod key_file;
 pub use key_file::{Key, KEY_BYTES, KEY_FILE};
 
 /// The same as the server's: parts this use of a key from any other.
-const DOMAIN: &[u8] = b"ips-agent-permission-v1\0";
+const DOMAIN: &[u8] = b"sidegrid-agent-permission-v1\0";
 
 /// A fresh nonce: 16 random bytes as 32 lowercase hex characters, or None if the OS gives no randomness.
 pub fn nonce() -> Option<String> {
@@ -121,5 +121,5 @@ mod tests {
         assert_eq!(load(&file), Some([9u8; KEY_BYTES]));
     }
 
-    const PINNED: &str = "36058a4188146a2c22ae478e7b4451e8c3842080a363813a237487012382ff7b";
+    const PINNED: &str = "4438c6c2d952510140b13ca1a041ec891d4bafb6a1ae0d9e0071e75924c8b8c3";
 }

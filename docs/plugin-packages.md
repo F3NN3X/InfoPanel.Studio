@@ -72,7 +72,7 @@ The work runs in phases; the full plan is kept outside the repository.
 | 2 | Built-in widgets described by `widget.json`; the per-kind lists removed | In: every folder widget has a generated `widget.json`, checked as a bundled package; `SENSORLESS` is each widget's own `meta.sensorless` (see [below](#phase-2-built-in-widgets-as-packages)). Left: `claimedPrefixes` (it covers retired plugins no widget owns) |
 | 3 | Built-in and user themes in the `theme.json` envelope; one trust evaluation | In: theme packages are worn as themes (see [below](#phase-3-theme-packages)); the 13 built-in packs carried `theme.json` until they were removed from the app; they are theme packages now, `theme.f3nn3x.<name>` in F3NN3X/infopanel-themes. Packs imported on the Theme page keep `/api/packs` and its trust; merging the two trust paths on the server is still to do |
 | 4a | Prototype gate: a scripted widget measured against a built-in at 8, 24 and 48 placements | Passed (below) |
-| 4 | The scripted widget runtime, the package store (`/api/packages`), `plugin.*` placements, the example package and `infopanel.d.ts` | Done; the studio's console panel moves to Phase 6 |
+| 4 | The scripted widget runtime, the package store (`/api/packages`), `plugin.*` placements, the example package and `sidegrid.d.ts` | Done; the studio's console panel moves to Phase 6 |
 | 5 | Declarative HTTP data, connections and credentials, connectors | In: connections and credentials (key, header, headers, query, basic, sign-in, another app's sign-in file), a saved CA certificate per connection, the `data` routes, `actions`, pictures, long-lived connectors with commands that answer, streams and media, dynamic settings and up to 20 connections per placement (see [below](#phase-5-connections-and-api-keys)) |
 | 6 | Install sheet, updates, origins, `ext:` deprecation, recipes as packages; in the studio: Load unpacked, the widget's console and budget, manifest settings in the inspector, packages in the Add panel | In: the install sheet for files (`POST /api/packages?check=1`) and for Themely, updates, origin badges (Marketplace › Installed), `ext:` deprecation (a notice on the Widgets page, a conversion guide in [code-widgets.md](code-widgets.md)), Load unpacked, manifest settings in the inspector, packages in the Add panel. Also in: recipes as packages (`view.recipe`) and the Console section (a package widget's console, faults and budget on its Data tab) |
 | 7 | Themely marketplace: catalog, installs, auto-updates, pulled versions, submissions | In (see [below](#phase-7-the-marketplace-in-the-app)). Themely's current key is pinned for testing and is to be rotated before release. Submissions are made on Themely |
@@ -122,7 +122,7 @@ The 4a harness has no canvas node or theme switch yet; both come with Phase 4.
 - **Place it:** install a package (`POST /api/packages` with a ZIP or files), or load a folder unpacked (`POST /api/packages/unpacked`). Then place its id, `plugin.<publisher>.<name>`, on a screen.
 - **Edit it live:** an unpacked folder is served in place, and its placements reload about 2 s after a save.
 - **What it reads:** the server checks a package with `sidegrid-package` on every list and file read. The widget sees only the readings its `reads` name.
-- **The author API:** `widget.define({ init, update, view, on, every, tick })` and `h()`, with `widget.act`, `widget.command` and `widget.offer`. The full API is in `widgets/example/infopanel.d.ts` (a connector's in `widgets/example/connector.d.ts`), and `widgets/example` shows most of it.
+- **The author API:** `widget.define({ init, update, view, on, every, tick })` and `h()`, with `widget.act`, `widget.command` and `widget.offer`. The full API is in `widgets/example/sidegrid.d.ts` (a connector's in `widgets/example/connector.d.ts`), and `widgets/example` shows most of it.
 - **What it can draw:**
   - text, box, grid, metric, ring, bar, spark, stat, icon;
   - package images, and pictures from the connection or a connector host (`source:`);
@@ -185,7 +185,7 @@ The 4a harness has no canvas node or theme switch yet; both come with Phase 4.
     again. Later pulls reach them all the same. A pull that only the damaged file names is dropped: a current catalog names every one. It
     is kept when the sequence can't be read there, since nothing tells then that the catalog isn't an older one.
 - **Sign-in for paid packages:** RFC 8628's device flow (`/api/marketplace/account`, `…/signin`, `…/poll`), `client_id`
-  `infopanel-studio`, `download` scope only. The token is kept in an owner-only file in the user's folder
+  `sidegrid`, `download` scope only. The token is kept in an owner-only file in the user's folder
   (`themely-signin.json`, next to `agent-hook.key`) and sent only with downloads, to Themely's host.
 - **Display data:** `GET /api/marketplace/details?id=` proxies Themely's unsigned `GET /packages/{id}` (text, and links on
   Themely's host only). Each listing's downloads, rating, price and release date are kept for an hour and sent with the
@@ -320,7 +320,7 @@ verify; theme packages use `sidegrid-package`'s, and the studio shows both in th
   once. A `websocket` stream isn't relayed: the connector reads it.
 - **Dynamic settings**: a `choice` or `multi` marked `"dynamic": true` takes its options from `widget.offer`
   (`package-settings.ts`), and `update` runs when settings change.
-- **The guest** gets the answers as `ctx.sources` and asks for actions with `widget.act` (infopanel.d.ts); the host forwards them
+- **The guest** gets the answers as `ctx.sources` and asks for actions with `widget.act` (sidegrid.d.ts); the host forwards them
   and `PackageWidget` polls at the fastest route's pace, and again after an action.
 - **The studio**: the Content tab's **Connection** section (`src/components/marketplace/connection-section.tsx`) picks or makes a
   connection in the package's `setup` texts; the key field is write-only. The placement stores the connection's id

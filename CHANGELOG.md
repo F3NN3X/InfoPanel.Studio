@@ -19,6 +19,10 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
   Sidegrid again if you use it from another device, and pin it again.
 - **The coding agents' hooks run `sidegrid-agent.exe`.** Sidegrid rewrites the hooks the earlier helper, `ips-agent.exe`, left, once its
   server runs. Codex asks you to approve the new hooks with `/hooks`.
+- **Packages are signed as Sidegrid's.** Packages, theme packs, Themely's reviews, the catalog and the revoke lists are signed over
+  `sidegrid …` domains now, so a package signed for InfoPanel Studio has to be signed again. The owner's publishers are `infopanel` and
+  `sidegrid`, a code widget imports `sidegrid/widget-sdk`, its editor types are `sidegrid.d.ts` (namespace `Sidegrid`), and Themely's
+  sign-in knows the app as `sidegrid`. For publishers: the widget key is `SIDEGRID_WIDGET_KEY` or `~/sidegrid-widgets.key`.
 - **The `INFOPANEL_STUDIO_` environment variables start with `SIDEGRID_` now.** For contributors. The old ones are no longer read, so a
   script that sets `INFOPANEL_STUDIO_CONFIG_DIR` for a test run has to set `SIDEGRID_CONFIG_DIR`, or the run uses your own settings.
 - **The Rust crates are `sidegrid-server`, `sidegrid-agent`, `sidegrid-package` and `sidegrid-battery`.** For contributors: `cargo -p`

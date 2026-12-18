@@ -1025,7 +1025,7 @@ async fn publisher_keys_are_read_over_http_and_never_written() {
         (Some("Mine"), Some("user"), Some("FD89B8C08B250DF6"))
     );
     assert_eq!(after[2]["publishers"], json!(["test"]));
-    assert_eq!(before[0]["publishers"], json!(["infopanel", "infopanel-studio"]), "the owner's publisher names are fixed");
+    assert_eq!(before[0]["publishers"], json!(["infopanel", "sidegrid"]), "the owner's publisher names are fixed");
     s.keys().remove("FD89B8C08B250DF6").unwrap();
     assert_eq!(keys().await, before);
     s.stop().await;

@@ -24,7 +24,7 @@ describe("canonical bytes", () => {
 
   it("drop the signature, sort keys and refuse what has no canonical form", () => {
     expect(canonicalBytes({ b: 1, a: ["x", { d: true, c: null }], signature: { minisign: "s" } }).toString()).toBe(
-      'infopanel-studio widget package 1\n{"a":["x",{"c":null,"d":true}],"b":1}'
+      'sidegrid widget package 1\n{"a":["x",{"c":null,"d":true}],"b":1}'
     );
     for (const bad of [{ a: 1.5 }, { a: -1 }, { é: 1 }, [1], null]) expect(() => canonicalBytes(bad)).toThrow();
   });

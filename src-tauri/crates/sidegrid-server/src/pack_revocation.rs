@@ -27,7 +27,7 @@ use crate::themely_keys::ThemelyKeys;
 use crate::widget_sign::{self, Key};
 
 /// What the signed list's bytes start with.
-pub const DOMAIN: &[u8] = b"infopanel-studio pack revocations 1\n";
+pub const DOMAIN: &[u8] = b"sidegrid pack revocations 1\n";
 /// Where Themely publishes the list, and the only host the fetch may reach.
 pub const URL: Option<&str> = Some("https://themely.dev/api/v1/revoked.json");
 pub const HOSTS: [&str; 1] = ["themely.dev"];

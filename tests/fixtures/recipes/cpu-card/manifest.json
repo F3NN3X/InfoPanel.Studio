@@ -3,13 +3,13 @@
   "kind": "recipe",
   "id": "recipe:cpu-card",
   "version": "1.0.0",
-  "author": "InfoPanel Studio",
+  "author": "Sidegrid",
   "name": "CPU card",
   "files": [
     {
       "path": "recipe.json",
-      "bytes": 5937,
-      "sha256": "9ac82148792de0f59535e4c327c4292b6684371454afd955f7f79dca315cf196"
+      "bytes": 5929,
+      "sha256": "6b2c94b8149d3423d7bdebc0c26b52d8bf979ccbc99d358a1702770aeea4fd9c"
     }
   ]
 }

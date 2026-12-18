@@ -196,7 +196,7 @@ Good habits:
 
 ## 7. Develop it in the app
 
-1. Clone infopanel-themes next to Sidegrid's checkout, `InfoPanel.Studio` (or set `INFOPANEL_STUDIO` to the Studio checkout), and run `npm ci` in
+1. Clone infopanel-themes next to Sidegrid's checkout, `InfoPanel.Studio` (or set `SIDEGRID_DIR` to the Studio checkout), and run `npm ci` in
    Studio.
 2. In the app, open **Marketplace › Developer › Choose folder…** and pick `themes/<name>`. It shows on the **Theme** page under
    **Yours** as **Local folder (testing)**. Apply it. Each saved edit shows within a few seconds.

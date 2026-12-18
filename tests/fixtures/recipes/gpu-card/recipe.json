@@ -3,7 +3,7 @@
   "id": "recipe:gpu-card",
   "name": "GPU card",
   "version": "1.0.0",
-  "author": "InfoPanel Studio",
+  "author": "Sidegrid",
   "description": "The CPU card duplicated for the graphics card: its load as a gauge, temperature, clock and power, and its board power as a bar.",
   "icon": "developer_board",
   "category": "Hardware",

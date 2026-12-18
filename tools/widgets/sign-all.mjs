@@ -6,7 +6,7 @@
 //   - `--publisher` (repeatable) names the publishers this key signs for: a code widget of another publisher is refused instead
 //     of signed, since the app would refuse it anyway. Without it every publisher is signed.
 //   - `--check` signs nothing: it reports what needs signing and exits 1 when anything does. It needs only the public key.
-// The key is `--key`, else $INFOPANEL_WIDGET_KEY, else ~/infopanel-widgets.key; the public key is `--pub`, else the key's path
+// The key is `--key`, else $SIDEGRID_WIDGET_KEY, else ~/sidegrid-widgets.key; the public key is `--pub`, else the key's path
 // with `.pub`. An encrypted key's password is $MINISIGN_PASSWORD, else asked once in the terminal (never an argument).
 // Exit: 0 all signed or up to date, 1 something refused or (with --check) needs signing, 2 usage or key error.
 import { createHash } from "node:crypto";
@@ -158,7 +158,7 @@ async function main(args) {
     console.error("usage: node tools/widgets/sign-all.mjs <folder>... [--key <secret.key>] [--pub <public.pub>] [--publisher <name>]... [--force] [--check]");
     return 2;
   }
-  const keyFile = opts.key ?? process.env.INFOPANEL_WIDGET_KEY ?? join(homedir(), "infopanel-widgets.key");
+  const keyFile = opts.key ?? process.env.SIDEGRID_WIDGET_KEY ?? join(homedir(), "sidegrid-widgets.key");
   const pubFile = opts.pub ?? keyFile.replace(/\.key$/, "") + ".pub";
   let key;
   let publicText;

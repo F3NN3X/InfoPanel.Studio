@@ -39,7 +39,7 @@ export type Node =
 
 export type Child = Node | string;
 
-/** Every node a tree may hold (infopanel.d.ts's `Props` names the same; tests/widgets/scripted/sdk-types.test.ts holds them together). */
+/** Every node a tree may hold (sidegrid.d.ts's `Props` names the same; tests/widgets/scripted/sdk-types.test.ts holds them together). */
 export const NODE_TYPES = ["text", "box", "grid", "metric", "ring", "bar", "spark", "stat", "icon", "image", "video", "html", "canvas", "button", "toggle", "slider", "select", "input", "fragment"] as const;
 
 /** The shell's own readout in a small box (the kit's `Compact`): what a built-in widget shows there too. */

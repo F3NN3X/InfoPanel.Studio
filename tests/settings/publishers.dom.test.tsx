@@ -33,7 +33,7 @@ const settings = {
 const stopped = { state: "stopped", owned: false, host: "127.0.0.1", port: 3922, origin: "http://127.0.0.1:3922", appVersion: "1.2.0", debug: false } as unknown as Status;
 
 const BUILT_IN: WidgetKey[] = [
-  { id: "owner", kind: "owner", name: "Sidegrid", fingerprint: null, publishers: ["infopanel", "infopanel-studio"], state: "not-set-up" },
+  { id: "owner", kind: "owner", name: "Sidegrid", fingerprint: null, publishers: ["infopanel", "sidegrid"], state: "not-set-up" },
   { id: "themely", kind: "themely", name: "Themely", fingerprint: null, publishers: ["themely"], state: "not-available" },
 ];
 const KEY = "untrusted comment: minisign public key FD89B8C08B250DF6\nRWT2DSWLwLiJ/R3yCSMOm1bMXAq1Zu42G02bJDSXnlkLVehd0UfIXLrs";

@@ -195,7 +195,7 @@ export function WidgetsBrowse(p: WidgetsBrowseProps) {
           <Toggle label="Third-party code widgets" checked={p.thirdParty} onChange={p.onThirdParty} disabled={p.thirdPartyLocked} />
         </span>
         {/* The SDK's types for code widget authors (Phase 6a, written by tools/widgets/sdk-types.mjs into public/). */}
-        <a href={`${import.meta.env.BASE_URL}widget-sdk/infopanel-widget-sdk.d.ts`} download className="text-caption text-ui-2 underline hover:text-ui-1">
+        <a href={`${import.meta.env.BASE_URL}widget-sdk/sidegrid-widget-sdk.d.ts`} download className="text-caption text-ui-2 underline hover:text-ui-1">
           Widget SDK types (.d.ts)
         </a>
       </div>

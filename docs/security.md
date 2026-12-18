@@ -303,7 +303,7 @@ security model, what was fixed, what was decided, and what is deferred.
   - an answer is signed for the hook: keyed BLAKE2b-256 (as `pack_sign.rs` uses) over the hook's nonce, the request's id and
     the decision, with a 32-byte key the server makes on first use. The key lives in this user's own folder, never the data
     folder: `SIDEGRID_CONFIG_DIR` when set (test runs), else `%LOCALAPPDATA%\dev.themely.sidegrid` on Windows
-    and `$XDG_CONFIG_HOME/infopanel-studio` (or `~/.config/infopanel-studio`) elsewhere. It is created owner-only (mode 0600;
+    and `$XDG_CONFIG_HOME/sidegrid` (or `~/.config/sidegrid`) elsewhere. It is created owner-only (mode 0600;
     on Windows a protected DACL for this user and SYSTEM, nothing inherited, owned by this user), and both the server and the
     hook check that on every read: a key owned by someone else or open to another user or group is refused. The server then
     makes a fresh one; the hook takes no answer;
@@ -368,7 +368,7 @@ pack signature (`pack_sign.rs`), a local check only the server can make.
   user key is added only there, through the app's own commands (the Settings window's capability, the same gate as every
   Settings write); never from an import or install prompt, and never over HTTP (`/api/widget-keys` is read-only).
 - **Publishers**: a key signs code widgets only for its publisher names. The owner's key holds `infopanel` and
-  `infopanel-studio`, Themely's `themely`; a user key holds the names given when it is added, none reserved and none
+  `sidegrid`, Themely's `themely`; a user key holds the names given when it is added, none reserved and none
   another key holds. An import never replaces a signed package unless the same key signed it.
 - **Revoke list** (`crates/sidegrid-server/src/widget-keys-revoked.json`): ships with app updates only, never fetched. A key on it
   (matched by its key bytes as well as its id) refuses everything it signed.
@@ -394,12 +394,12 @@ public key is built into the app and its secret half lives only on the owner's m
 shows "Not set up" and trusts nothing. To make a new one (to replace it), on the owner's machine, outside the repo:
 
 ```
-minisign -G -p infopanel-widgets.pub -s infopanel-widgets.key
+minisign -G -p sidegrid-widgets.pub -s sidegrid-widgets.key
 ```
 
-Keep `infopanel-widgets.key` and its password offline (never in the repo, CI or an agent session). Put the second line of
-`infopanel-widgets.pub` into `OWNER_KEY` in `crates/sidegrid-server/src/widget_keys.rs` (`Some("RW...")`), and sign a package
-with `node tools/widgets/sign.mjs <package-folder> --key infopanel-widgets.key --password-env MINISIGN_PASSWORD`.
+Keep `sidegrid-widgets.key` and its password offline (never in the repo, CI or an agent session). Put the second line of
+`sidegrid-widgets.pub` into `OWNER_KEY` in `crates/sidegrid-server/src/widget_keys.rs` (`Some("RW...")`), and sign a package
+with `node tools/widgets/sign.mjs <package-folder> --key sidegrid-widgets.key --password-env MINISIGN_PASSWORD`.
 
 ## Pack signatures
 

@@ -3,14 +3,14 @@
     "kind": "widget",
     "packageId": "plugin.test.gpu-temps",
     "version": "1.0.0",
-    "manifestSha256": "c0dd8ee104d5f2486b25f90c1a982aab9bed58d17f80cf7bf9a4119f515ea959",
+    "manifestSha256": "dd7017f0656f2b4b124182ea15ecd1b730a25d3d5a469c0bb6e95ad3e0bb86f3",
     "grantsHash": "e9cd5707c2df7508bbe62a36a67aa0cd7b20206368f9aa8a5c654cb1a5d7af27",
-    "publisherKeyId": "7D196CB2925DECD1",
+    "publisherKeyId": "6FE7EF3F01ACA32F",
     "checksVersion": 1,
     "reviewLevel": "reviewed",
     "sourceHash": "0000000000000000000000000000000000000000000000000000000000000000",
     "issuedAt": "2026-12-01T12:00:00Z"
   },
-  "publisherKey": "RWTR7F2SsmwZfdacUouKLcH/aLfMprdFweEy3J5K2SOuZEq1MuvPIkt+",
-  "minisign": "untrusted comment: signature from minisign secret key 8E489AE2C941FF0D\nRUQN/0HJ4ppIjoa1Lb6H+AfOIifW4SGUOrOIMlr1emFFjjGDC3UGNp7JJcZ7X5DH7MRSl5X5sjYZ4G2+3LVnwZfdsjsTUVEqrAs=\ntrusted comment: plugin.test.gpu-temps 1.0.0 reviewed\nduuTXJpQC30XwurBbkR/5LIul4yZmo6LZxvKWDvi45VHxWPKNYV9KVgaz2Cl80460i4ug890OgQb6t6nhhRUDw==\n"
+  "publisherKey": "RWQvo6wBP+/nbx/glhuumiK+xZADYcCuWPao38Vrmnwf5ngQz6V/vAQT",
+  "minisign": "untrusted comment: signature from minisign secret key 92F32796ACCEC7E2\nRUTix86slifzkk/cSqud3RAFWvBUWmB2cdmRNFPto1azfk124ZGxLki8WMOIZqh1d/dPF0UKapezYTZL9Jqolc3v7KwA0/7BxQQ=\ntrusted comment: plugin.test.gpu-temps 1.0.0 reviewed\nRyOtKzCAb4ykKBRzoRd9zH8SuCe34dmHrYySR5Y8o/vcMsZw6YrS1Pkz152j6JFbayXdMXZdxajzGCP3QWq4Dg==\n"
 }

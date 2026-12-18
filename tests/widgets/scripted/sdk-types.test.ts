@@ -9,10 +9,10 @@ import snapshot from "@/widgets/__fixtures__/snapshot.json";
 // The author's side: the declarations name what the app accepts, and the example package runs in the real guest and draws a
 // tree the schema takes whole.
 
-const DTS = readFileSync("widgets/example/infopanel.d.ts", "utf8");
+const DTS = readFileSync("widgets/example/sidegrid.d.ts", "utf8");
 const SOURCE = readFileSync("widgets/example/widget.js", "utf8");
 
-describe("infopanel.d.ts", () => {
+describe("sidegrid.d.ts", () => {
   it("names exactly the nodes the schema accepts", () => {
     const props = DTS.slice(DTS.indexOf("interface Props"), DTS.indexOf("interface Definition"));
     const names = [...props.matchAll(/^ {4}([a-z]+): /gm)].map((m) => m[1]);

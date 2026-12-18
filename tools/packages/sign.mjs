@@ -15,9 +15,9 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { canonicalJson, fingerprint, generateKeyPair, readSecretKey, signBytes } from "../widgets/minisign.mjs";
 
-export const PACKAGE_DOMAIN = "infopanel-studio package 1\n";
-export const REVIEW_DOMAIN = "infopanel-studio package review 1\n";
-export const CATALOG_DOMAIN = "infopanel-studio catalog 1\n";
+export const PACKAGE_DOMAIN = "sidegrid package 1\n";
+export const REVIEW_DOMAIN = "sidegrid package review 1\n";
+export const CATALOG_DOMAIN = "sidegrid catalog 1\n";
 export const PUBLISHER_SIG = "package.minisig";
 export const COUNTERSIG = "themely.json";
 

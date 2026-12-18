@@ -1,6 +1,6 @@
 // The widget SDK (Phase 6b): what a code widget's bundle is built against. Narrow on purpose: its own prop types, not the app's
 // internal ones (`TemplateOptions`, the registry's), so the published .d.ts stays small and an internal change does not break a
-// published widget. tools/widgets/sdk-types.mjs reads this file and writes public/widget-sdk/infopanel-widget-sdk.d.ts, the file the
+// published widget. tools/widgets/sdk-types.mjs reads this file and writes public/widget-sdk/sidegrid-widget-sdk.d.ts, the file the
 // Widgets page links to (Gate 0 answer 6: a downloadable .d.ts now, an npm package later).
 //
 // The contract (FORMAT.md §18): `widget.js` is an ES module whose default export is a function `(sdk: WidgetSdk) =>

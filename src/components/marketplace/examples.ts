@@ -17,7 +17,7 @@ export interface Example {
 }
 
 export const EXAMPLES: readonly Example[] = [
-  { id: "widget", title: "Widget", blurb: "A GPU temperatures widget: a ring, a trend, a unit setting and a canvas, with infopanel.d.ts.", folder: "/widgets/example/", file: "example-widget.zip" },
+  { id: "widget", title: "Widget", blurb: "A GPU temperatures widget: a ring, a trend, a unit setting and a canvas, with sidegrid.d.ts.", folder: "/widgets/example/", file: "example-widget.zip" },
   { id: "proxmox", title: "Reads a server", blurb: "Proxmox nodes over an API token: sources, a data route and a Connection form.", folder: "/widgets/proxmox-nodes/", file: "example-proxmox-nodes.zip" },
   { id: "theme", title: "Theme", blurb: "Midnight: a Look, a pack with its own font and a page layer, in theme.json.", folder: "/themes/example/", file: "example-theme.zip" },
 ];

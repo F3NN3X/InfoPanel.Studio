@@ -5,7 +5,7 @@
   "description": "The example package: a GPU's temperatures with a trend, a unit switch, a gauge on a canvas and a bit of markup.",
   "version": "1.0.0",
   "minAppVersion": "1.5.0",
-  "author": "InfoPanel Studio",
+  "author": "Sidegrid",
   "license": "MIT",
   "icon": "assets/icon.svg",
   "category": "System",

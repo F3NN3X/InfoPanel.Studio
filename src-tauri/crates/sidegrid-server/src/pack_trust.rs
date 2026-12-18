@@ -24,9 +24,9 @@ use crate::widget_sign::{self, Key};
 use crate::widgets::sha256_hex;
 
 /// What a publisher's signed bytes start with, so a signature over a pack is never read as one over anything else.
-pub const DOMAIN: &[u8] = b"infopanel-studio theme pack 1\n";
+pub const DOMAIN: &[u8] = b"sidegrid theme pack 1\n";
 /// What Themely's countersigned statement starts with.
-pub const STATEMENT_DOMAIN: &[u8] = b"infopanel-studio pack review 1\n";
+pub const STATEMENT_DOMAIN: &[u8] = b"sidegrid pack review 1\n";
 /// The publisher's signature and Themely's countersignature: files of a pack folder, outside the manifest.
 pub const PUBLISHER_SIG: &str = "pack.minisig";
 pub const COUNTERSIG: &str = "themely.json";

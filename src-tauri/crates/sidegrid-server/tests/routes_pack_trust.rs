@@ -393,7 +393,7 @@ fn revocation_file(keys: Value, packs: Value) -> String {
         }
         sorted(&list).to_string()
     };
-    let sig = themely().sign(&[b"infopanel-studio pack revocations 1\n".as_slice(), canonical.as_bytes()].concat());
+    let sig = themely().sign(&[b"sidegrid pack revocations 1\n".as_slice(), canonical.as_bytes()].concat());
     json!({ "doc": json!({ "list": list, "minisign": sig }).to_string(), "checked": 0 }).to_string()
 }
 

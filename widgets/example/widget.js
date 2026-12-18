@@ -1,6 +1,6 @@
 // The example package (widgets/example): a scripted widget. It runs in the app's sandbox (a QuickJS guest), sees only the readings
-// its manifest's `reads` name, and draws with the app's own kit, so every theme applies to it. See infopanel.d.ts for the API.
-/// <reference path="./infopanel.d.ts" />
+// its manifest's `reads` name, and draws with the app's own kit, so every theme applies to it. See sidegrid.d.ts for the API.
+/// <reference path="./sidegrid.d.ts" />
 
 var HISTORY = 60;
 

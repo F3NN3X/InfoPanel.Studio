@@ -45,7 +45,7 @@ A ZIP holds the folder's contents at its root, or inside one top folder. The man
 | `tags` | no | Up to 8 tags of `[a-z0-9-]{1,24}` |
 | `permissions` | no | Capabilities the package asks for, from its kind's list below. Each one is a [grant](#grants). |
 
-**Reserved publishers.** `infopanel`, `infopanel-studio` and `themely` belong to the app's owner and to Themely. Only a package signed by the owner's or Themely's key may use them. Themely refuses listings that use them from anyone else.
+**Reserved publishers.** `infopanel`, `sidegrid` and `themely` belong to the app's owner and to Themely. Only a package signed by the owner's or Themely's key may use them. Themely refuses listings that use them from anyone else.
 
 **Unknown fields are refused** at every level, so a typo can never silently change what a package may do. A field this format adds later needs a `minAppVersion` of at least the release that reads it.
 
@@ -262,7 +262,7 @@ after the connector stops.
 
 ### What the view adds
 
-The view (`view.script`) is the scripted widget's guest; its full API is in `widgets/example/infopanel.d.ts`. What these fields
+The view (`view.script`) is the scripted widget's guest; its full API is in `widgets/example/sidegrid.d.ts`. What these fields
 connect to:
 - `widget.command(name, args, reply?)` sends a connector command; its answer comes to the handler `on[reply]` as `event.data`, or
   `event.error` when it failed. With `widget.act`, at most 8 a step (the 9th throws); args are JSON of at most 16 KiB.
@@ -383,7 +383,7 @@ A **grant** is one thing a package may do, written as a string. The grant set is
 ## Archive rules
 
 - Whole package: at most 8 MiB, 256 files, 4 MiB per file. The app may set a lower cap per kind.
-- Allowed extensions: `json`, `js`, `ts`, `css`, `svg`, `png`, `jpg`, `webp`, `gif`, `woff2`, `txt`, `md`, `minisig`, plus `LICENSE`/`LICENCE`/`COPYING` with no extension. Nothing else. A `.ts` file (TypeScript sources and declarations, such as `infopanel.d.ts` and `connector.d.ts`) is kept for authors and never served.
+- Allowed extensions: `json`, `js`, `ts`, `css`, `svg`, `png`, `jpg`, `webp`, `gif`, `woff2`, `txt`, `md`, `minisig`, plus `LICENSE`/`LICENCE`/`COPYING` with no extension. Nothing else. A `.ts` file (TypeScript sources and declarations, such as `sidegrid.d.ts` and `connector.d.ts`) is kept for authors and never served.
 - Paths:
   - relative, with `/` separators;
   - each segment is 1–64 characters of `[A-Za-z0-9._-]`, not `.` or `..`, and doesn't start with `.`;
@@ -417,8 +417,8 @@ A **grant** is one thing a package may do, written as a string. The grant set is
 
 `tests/fixtures/widgets/canonical-vector.json` is the test vector both sides must reproduce.
 
-- **The publisher's signature** (`package.minisig`) is minisign's prehashed `ED` signature over `b"infopanel-studio package 1\n"` followed by the canonical manifest. The legacy `Ed` algorithm is refused.
-- **Themely's countersignature** (`themely.json`) is `{"statement", "publisherKey"?, "minisign"}`. `minisign` is Themely's `ED` signature over `b"infopanel-studio package review 1\n"` followed by the canonical statement. The statement is:
+- **The publisher's signature** (`package.minisig`) is minisign's prehashed `ED` signature over `b"sidegrid package 1\n"` followed by the canonical manifest. The legacy `Ed` algorithm is refused.
+- **Themely's countersignature** (`themely.json`) is `{"statement", "publisherKey"?, "minisign"}`. `minisign` is Themely's `ED` signature over `b"sidegrid package review 1\n"` followed by the canonical statement. The statement is:
 
 ```json
 { "kind": "widget", "packageId": "plugin.alice.gpu-temps", "version": "1.0.0",
@@ -444,11 +444,11 @@ A **grant** is one thing a package may do, written as a string. The grant set is
 
 Modified and Revoked packages are refused, with the reason.
 
-The theme packs' current scheme (`pack.minisig` and `themely.json` with the `infopanel-studio theme pack 1` and `pack review 1` domains, in `pack_trust.rs`) and the code widgets' signature inside `manifest.json` (`widget package 1`) stay readable for packages that use them.
+The theme packs' current scheme (`pack.minisig` and `themely.json` with the `sidegrid theme pack 1` and `pack review 1` domains, in `pack_trust.rs`) and the code widgets' signature inside `manifest.json` (`widget package 1`) stay readable for packages that use them.
 
 ## The Themely catalog
 
-Themely publishes `catalog.json` and its signature `catalog.json.minisig`. The signature is Themely's `ED` signature over `b"infopanel-studio catalog 1\n"` followed by the file's exact bytes.
+Themely publishes `catalog.json` and its signature `catalog.json.minisig`. The signature is Themely's `ED` signature over `b"sidegrid catalog 1\n"` followed by the file's exact bytes.
 
 ```json
 {

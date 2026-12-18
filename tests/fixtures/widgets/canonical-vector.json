@@ -25,6 +25,6 @@
       }
     ]
   },
-  "canonical": "infopanel-studio widget package 1\n{\"author\":\"Ünïcode\\tTab\\\\Back/slash \\u0001   \",\"entry\":\"widget.js\",\"files\":[{\"bytes\":1234,\"path\":\"widget.js\",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\"},{\"bytes\":0,\"path\":\"images/logo.png\",\"sha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"}],\"format\":1,\"id\":\"ext:acme.cpu-card\",\"kind\":\"code\",\"name\":\"Café \\\"card\\\" ✓ 🌡\",\"publisher\":\"acme\",\"version\":\"1.2.3-beta.1\"}",
-  "sha256": "c423f439d0560cdaf99f51ae845e0feb5e9e2e9b1bc9fcade51e8993fc53bec3"
+  "canonical": "sidegrid widget package 1\n{\"author\":\"Ünïcode\\tTab\\\\Back/slash \\u0001   \",\"entry\":\"widget.js\",\"files\":[{\"bytes\":1234,\"path\":\"widget.js\",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\"},{\"bytes\":0,\"path\":\"images/logo.png\",\"sha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"}],\"format\":1,\"id\":\"ext:acme.cpu-card\",\"kind\":\"code\",\"name\":\"Café \\\"card\\\" ✓ 🌡\",\"publisher\":\"acme\",\"version\":\"1.2.3-beta.1\"}",
+  "sha256": "14aa640bf5cf4d1509513b7ad58a9a1e1af25db2f18f35a5b93944048bf63092"
 }

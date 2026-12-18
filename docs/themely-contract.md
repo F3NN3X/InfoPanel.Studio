@@ -1,17 +1,17 @@
-<!-- Mirrored from themely.dev's repository, _docs/contracts/infopanel-package-api.md at 8450f0b5 (PR #174). Themely owns this
+<!-- Mirrored from themely.dev's repository, _docs/contracts/infopanel-package-api.md at b79439b2 (feat/sidegrid-client). Themely owns this
      document: change it there, then copy it here. The package format it refers to is this repository's docs/package-format.md. -->
 
-# Themely ↔ InfoPanel Studio: the package API contract
+# Themely ↔ Sidegrid: the package API contract
 
-**Contract 1.** This document is the HTTP contract between themely.dev and InfoPanel Studio for
+**Contract 1.** This document is the HTTP contract between themely.dev and Sidegrid for
 widget and theme packages. Since 2026-12-06 it also covers Rust Panel native plugins (kind
 `plugin`) and the root-signed key list; see
 [Rust Panel plugins](#rust-panel-plugins) and [Keys and rotation](#keys-and-rotation). It is
-mirrored to InfoPanel Studio as `docs/themely-contract.md`, so it stands alone. The two sides own
+mirrored to Sidegrid as `docs/themely-contract.md`, so it stands alone. The two sides own
 different things:
 
-- **InfoPanel Studio owns the package format** (`docs/package-format.md`, implemented by the
-  `ips-package` crate): manifests, archive rules, grants, the signed manifest, the statement and
+- **Sidegrid owns the package format** (`docs/package-format.md`, implemented by the
+  `sidegrid-package` crate): manifests, archive rules, grants, the signed manifest, the statement and
   the catalog schema. When this document repeats any of that, the format document wins.
 - **Themely owns the HTTP API**: the endpoints, auth, JSON shapes, error codes, sequence and expiry
   rules, and keys.
@@ -32,7 +32,7 @@ is a package id or a version is URL-encoded.
 - [Submissions](#submissions)
 - [Errors](#errors)
 - [Rate limits](#rate-limits)
-- [Changes needed in InfoPanel Studio](#changes-needed-in-infopanel-studio)
+- [Changes needed in Sidegrid](#changes-needed-in-sidegrid)
 - [Changing this contract](#changing-this-contract)
 
 ## Trust model
@@ -54,7 +54,7 @@ The app installs only bytes it verified itself. No endpoint redirects a download
 
 Every signature is minisign's pre-hashed `ED` algorithm: Ed25519 over the BLAKE2b-512 of the
 message. The global signature covers the signature and the trusted comment. The legacy `Ed`
-algorithm is never used. **Canonical JSON** is `ips_package::sign::canonical_json`:
+algorithm is never used. **Canonical JSON** is `sidegrid_package::sign::canonical_json`:
 - object keys sorted (ASCII only);
 - no whitespace;
 - strings escaped as `JSON.stringify` does;
@@ -62,10 +62,10 @@ algorithm is never used. **Canonical JSON** is `ips_package::sign::canonical_jso
 
 | What | Signed bytes | Trusted comment |
 | --- | --- | --- |
-| `catalog.json` | `"infopanel-studio catalog 1\n"` + **the file's exact bytes** | `catalog <sequence>` |
-| `themely.json`'s `statement` | `"infopanel-studio package review 1\n"` + canonical JSON of the statement | `<packageId> <version> <reviewLevel>` |
-| `revoked.json`'s `list` | `"infopanel-studio pack revocations 1\n"` + canonical JSON of the list | `revocations <sequence>` |
-| A publisher's `package.minisig` (not Themely's) | `"infopanel-studio package 1\n"` + canonical signed manifest | the publisher's choice |
+| `catalog.json` | `"sidegrid catalog 1\n"` + **the file's exact bytes** | `catalog <sequence>` |
+| `themely.json`'s `statement` | `"sidegrid package review 1\n"` + canonical JSON of the statement | `<packageId> <version> <reviewLevel>` |
+| `revoked.json`'s `list` | `"sidegrid pack revocations 1\n"` + canonical JSON of the list | `revocations <sequence>` |
+| A publisher's `package.minisig` (not Themely's) | `"sidegrid package 1\n"` + canonical signed manifest | the publisher's choice |
 | `keys.json` (signed by the **root**, not a signing key) | `"themely signing keys 1\n"` + **the file's exact bytes** | `signing keys <sequence>` |
 | A Rust Panel plugin's `themely.json` statement | `"rust-panel plugin review 1\n"` + canonical JSON of the statement | `<packageId> <version> <reviewLevel>` |
 | A Rust Panel publisher's `package.minisig` | `"rust-panel plugin 1\n"` + canonical signed manifest | the publisher's choice |
@@ -104,7 +104,7 @@ Trusted comments are informational. Verify the bytes, never the comment.
 - Themely countersigns only packages in the new format (`widget.json` / `theme.json`), never legacy
   `pack.json` packs.
 
-**Test vectors.** Themely's tests reproduce and verify InfoPanel Studio's fixtures:
+**Test vectors.** Themely's tests reproduce and verify Sidegrid's fixtures:
 - `tests/fixtures/widgets/canonical-vector.json`;
 - `tests/fixtures/packages/canonical-vector.json`;
 - `tests/fixtures/packages/{verified,checked}/themely.json`;
@@ -177,12 +177,12 @@ GET /keys/{sequence}.json.minisig
   `.minisig` at start and every six hours, verifies them, caches them in
   `%LOCALAPPDATA%\RustPanel\keys.json` + `.minisig`, and trusts the listed keys minus `revoked`. A
   rotation then needs no release; a client picks up the new key within six hours.
-- **Pinning signing keys (InfoPanel Studio today).** The client pins signing-key lines
-  (`ips-server/src/marketplace.rs`, `THEMELY_KEYS`, which holds `ACE656E8D1ADA8FA`) and ignores
+- **Pinning signing keys (Sidegrid today).** The client pins signing-key lines
+  (`sidegrid-server/src/marketplace.rs`, `THEMELY_KEYS`, which holds `ACE656E8D1ADA8FA`) and ignores
   `keys.json`. **Every rotation then needs an app release first**, and a managed rotation makes the
-  new key active at once, so its public line cannot be pinned in advance. InfoPanel Studio has to
+  new key active at once, so its public line cannot be pinned in advance. Sidegrid has to
   adopt the key list (pin the root) before Themely rotates. See
-  [Changes needed in InfoPanel Studio](#changes-needed-in-infopanel-studio).
+  [Changes needed in Sidegrid](#changes-needed-in-sidegrid).
 
 ### Rotation and revocation (Themely's side)
 
@@ -209,7 +209,7 @@ GET /catalog/{sequence}.json
 GET /catalog/{sequence}.json.minisig
 ```
 
-The shape is InfoPanel Studio's catalog schema 1:
+The shape is Sidegrid's catalog schema 1:
 
 ```json
 {
@@ -264,16 +264,16 @@ The shape is InfoPanel Studio's catalog schema 1:
 - **Unknown fields.** Within schema 1, the app ignores fields it doesn't know, so Themely may add
   display fields. A field the app must act on needs schema 2.
 - **No catalog yet.** `503 unavailable` while signing isn't set up.
-- **Plugins.** The catalog is InfoPanel Studio's and never lists a Rust Panel plugin (kind
-  `plugin`), published or pulled (since 0.62.1). InfoPanel Studio's parser
-  (`ips-package/src/catalog.rs`) refused the whole catalog when one listing's kind was not `widget`
+- **Plugins.** The catalog is Sidegrid's and never lists a Rust Panel plugin (kind
+  `plugin`), published or pulled (since 0.62.1). Sidegrid's parser
+  (`sidegrid-package/src/catalog.rs`) refused the whole catalog when one listing's kind was not `widget`
   or `theme`, and installed copies keep that parser, so Themely keeps plugins out regardless of what
   newer app releases accept. A plugin is reached by version through `/packages/{id}/{version}.zip`
   and its `themely.json`; a pulled plugin version is still named in the revoke list.
 
 ## The revoke list
 
-`GET /revoked.json` serves InfoPanel Studio's legacy revoke-list format (`pack_revocation.rs`).
+`GET /revoked.json` serves Sidegrid's legacy revoke-list format (`pack_revocation.rs`).
 It is signed with each catalog snapshot:
 
 ```json
@@ -363,7 +363,7 @@ when it is used up the answer is `429 rate_limited`.
 
 `{ "results": [{ "id", "kind", "title", "shortDescription", "author" }] }`, at most 50 results,
 matched on title or id. It is display data. Without `kind` it also returns Rust Panel plugins;
-InfoPanel Studio does not call it, and a client that does should pass `kind`.
+Sidegrid does not call it, and a client that does should pass `kind`.
 
 ## Auth: tokens and the device sign-in
 
@@ -379,22 +379,22 @@ InfoPanel Studio does not call it, and a client that does should pass `kind`.
 
 | `client_id` | Scope | Token |
 | --- | --- | --- |
-| `infopanel-studio` | `download` (the default) | `thm_app_…`, a year |
+| `sidegrid` | `download` (the default) | `thm_app_…`, a year |
 | `rust-panel` | `publish` | `thm_pub_…` |
 
 An unknown `client_id` gets `401 invalid_client`, whatever scope it asks for (before 0.62.1 it
 got `400 invalid_scope`). A known client that asks for another client's scope gets
 `400 invalid_scope`. The approval page names the app and what its token can do. The example below
-is InfoPanel Studio's:
+is Sidegrid's:
 
 ```
-POST /device/code            form or JSON: client_id=infopanel-studio[&scope=download]
+POST /device/code            form or JSON: client_id=sidegrid[&scope=download]
 → 200 { "device_code", "user_code": "BCDF-2345", "verification_uri": "https://themely.dev/device",
         "verification_uri_complete": "https://themely.dev/device?code=BCDF-2345",
         "expires_in": 600, "interval": 5 }
 
 POST /device/token           grant_type=urn:ietf:params:oauth:grant-type:device_code
-                             &device_code=…&client_id=infopanel-studio
+                             &device_code=…&client_id=sidegrid
 → 200 { "access_token": "thm_app_…", "token_type": "Bearer", "scope": "download", "expires_in": 31536000 }
 → 400 { "error": "authorization_pending" | "slow_down" | "access_denied" | "expired_token"
                  | "invalid_grant" | "unsupported_grant_type", "error_description" }
@@ -436,11 +436,11 @@ POST /submissions            Authorization: Bearer thm_pub_…
 The pipeline:
 1. **Limits.** The archive is at most 8 MiB. The request must carry a `Content-Length`, and the
    body is read under a cap whatever the header says.
-2. **Checks.** Themely runs `ips-package check`, the same binary and rules as the app. An archive
+2. **Checks.** Themely runs `sidegrid-package check`, the same binary and rules as the app. An archive
    that carries a `plugin.toml` is a Rust Panel plugin and is checked by Themely's own plugin
    checker instead (see [Rust Panel plugins](#rust-panel-plugins)).
-3. **Refusals.** `ips-package check` refuses the reserved publishers (`infopanel`,
-   `infopanel-studio`, `themely`) itself: the app's bundled packages are never distributed
+3. **Refusals.** `sidegrid-package check` refuses the reserved publishers (`infopanel`,
+   `sidegrid`, `themely`) itself: the app's bundled packages are never distributed
    through Themely. Themely also refuses the submission when:
    - the id's publisher isn't the author's publisher name;
    - the id belongs to another author's product;
@@ -462,12 +462,12 @@ The pipeline:
   ```json
   { "submission": { "id", "productId", "packageId", "version", "status": "pending",
                     "reviewLevel": null, "reviewNote": null,
-                    "check": { "status": "passed" | "pending", "report": { "package": <ips-package report> } },
+                    "check": { "status": "passed" | "pending", "report": { "package": <sidegrid-package report> } },
                     "scan": { "status": "pending" }, "pulled": null, "created": true, "sha256": "…" },
     "statusUrl": "https://themely.dev/api/v1/submissions/<id>" }
   ```
 
-- A refusal answers with an error and, when the checker ran, `"report": <ips-package check --json>`:
+- A refusal answers with an error and, when the checker ran, `"report": <sidegrid-package check --json>`:
 
   | Status | Codes |
   | --- | --- |
@@ -554,24 +554,24 @@ Limits are counted per hashed client network unless noted. A `429` carries `Retr
 A CDN in front absorbs most catalog traffic. The app should fetch the catalog with
 `If-None-Match`.
 
-## Changes needed in InfoPanel Studio
+## Changes needed in Sidegrid
 
-Themely implements the format exactly as `docs/package-format.md` and `ips-package` define it. No
+Themely implements the format exactly as `docs/package-format.md` and `sidegrid-package` define it. No
 format change was needed. What the app still needs to do:
 
-1. **Follow the root-signed key list instead of pinning signing keys.** InfoPanel Studio pins
-   `ACE656E8D1ADA8FA` directly today (`ips-server/src/marketplace.rs`, `THEMELY_KEYS`). Pin the root
+1. **Follow the root-signed key list instead of pinning signing keys.** Sidegrid pins
+   `ACE656E8D1ADA8FA` directly today (`sidegrid-server/src/marketplace.rs`, `THEMELY_KEYS`). Pin the root
    (`RWTQ4v/EZEhXzvqxQJpQ3577pEygaMwe69yRvcNEwodKMd+gP9nJYfXf`, id `CE574864C4FFE2D0`), verify
    `keys.json` over `"themely signing keys 1\n"` + its bytes, keep the highest `sequence` seen, and
    trust its keys minus `revoked`. Until this ships, Themely cannot rotate ACE without breaking the
-   marketplace for every installed InfoPanel Studio.
+   marketplace for every installed Sidegrid.
 2. **Skip listings of an unknown kind in the catalog.** Themely never lists plugins (since 0.62.1),
-   but `ips-package`'s catalog parser still refuses the whole catalog when one listing's kind is not
+   but `sidegrid-package`'s catalog parser still refuses the whole catalog when one listing's kind is not
    `widget` or `theme`. Skipping an unknown kind within schema 1 keeps a future kind from breaking
    the app.
 3. **Turn on the revoke-list fetch.** `pack_revocation::URL` already points at
    `https://themely.dev/api/v1/revoked.json`. It stays off until the key is pinned.
-4. **Device sign-in.** Use `client_id=infopanel-studio`, keep only the `download` token, and send it
+4. **Device sign-in.** Use `client_id=sidegrid`, keep only the `download` token, and send it
    only to `themely.dev`.
 5. **Downloads.** Treat a 3xx from `/packages/{id}/{version}.zip` as an error (Themely never sends
    one). Check the ZIP's SHA-256 against the catalog, not against `X-Package-SHA256`.
@@ -587,5 +587,5 @@ format change was needed. What the app still needs to do:
   Clients ignore what they don't know.
 - **Breaking changes.** Anything that breaks a client gets a new path (`/api/v2`), and `/api/v1`
   stays until the app versions that use it are gone.
-- **Format changes** (manifests, grants, signing bytes, catalog schema) start in InfoPanel Studio's
+- **Format changes** (manifests, grants, signing bytes, catalog schema) start in Sidegrid's
   `docs/package-format.md`. They reach Themely only after the app that reads them has shipped.

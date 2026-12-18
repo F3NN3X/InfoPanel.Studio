@@ -3,7 +3,7 @@
   "id": "recipe:weather-places",
   "name": "Weather · places",
   "version": "1.0.0",
-  "author": "InfoPanel Studio",
+  "author": "Sidegrid",
   "description": "The weather in several places: now, today's high and low, and the next hours, from Weather by place.",
   "icon": "partly_cloudy_day",
   "category": "Info",

@@ -2,7 +2,7 @@
 // ../ext.test.example/widget.js and signed with a TEST-ONLY key. A bundle carries no React: the app hands it its own (`sdk.React`),
 // so JSX is compiled to `h`, taken from the SDK.
 
-/** @param {import("infopanel-studio/widget-sdk").WidgetSdk} sdk */
+/** @param {import("sidegrid/widget-sdk").WidgetSdk} sdk */
 export default function widget(sdk) {
   // biome-ignore lint/correctness/noUnusedVariables: the JSX factory esbuild compiles to (build.mjs `jsxFactory`)
   const h = sdk.React.createElement;

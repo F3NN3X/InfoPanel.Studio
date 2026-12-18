@@ -50,7 +50,7 @@ export interface Box {
   zoom?: number;
 }
 
-/** A placement's settings as the guest gets them: scalars, and a `multi` setting's list (infopanel.d.ts `SettingValue`). */
+/** A placement's settings as the guest gets them: scalars, and a `multi` setting's list (sidegrid.d.ts `SettingValue`). */
 export type Settings = Record<string, string | number | boolean | string[]>;
 
 /**

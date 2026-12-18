@@ -16,7 +16,7 @@ use minisign_verify::Signature;
 use serde_json::Value;
 
 /// What the signed bytes start with, so a signature over a package can never be read as one over anything else.
-pub const DOMAIN: &[u8] = b"infopanel-studio widget package 1\n";
+pub const DOMAIN: &[u8] = b"sidegrid widget package 1\n";
 
 // The canonical form, minisign keys and key ids live in the package format's crate (sidegrid-package `sign`), shared with the new
 // widget and theme packages and Themely's checks; this module keeps the code widgets' own signature in `manifest.json`.

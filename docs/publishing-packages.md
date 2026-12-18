@@ -45,7 +45,7 @@ themely.dev, open **Author settings › Packages**:
 
 ## 2. Build and test it locally
 
-Start from `widgets/example` (a GPU temperatures widget that shows most of the API, with `infopanel.d.ts` and
+Start from `widgets/example` (a GPU temperatures widget that shows most of the API, with `sidegrid.d.ts` and
 `connector.d.ts` for your editor). Copy it and set `widget.json`'s `id` to `plugin.<publisher>.<name>`, its `title`,
 `description`, `version` and `minAppVersion`. Keep `minAppVersion` at or below the app you test with: Sidegrid compares it as semver, so a beta
 such as `1.4.0-beta.3` is older than `1.4.0` and won't install a package that needs `1.4.0`.
