@@ -11,8 +11,8 @@ and the Windows SDK, Node 24 (the test tools accept 22 from 22.12, 24, and 26 or
 | Command | What it does |
 |---|---|
 | `npm run desktop:web` | Type-checks and builds the studio into `.cache/desktop/dist` (never `dist/`, which a running dashboard server may be serving) |
-| `npm run desktop:prepare` | Builds the release `ips-agent.exe` and fills `src-tauri/resources/` with it and the built studio |
-| `npm run desktop:build` | All of the above, then `tauri build`: `src-tauri/target/release/bundle/nsis/InfoPanel Studio_<version>_x64-setup.exe` |
+| `npm run desktop:prepare` | Builds the release `sidegrid-agent.exe` and fills `src-tauri/resources/` with it and the built studio |
+| `npm run desktop:build` | All of the above, then `tauri build`: `src-tauri/target/release/bundle/nsis/Sidegrid_<version>_x64-setup.exe` |
 | `npm run desktop:dev` | The same, then `tauri dev` |
 
 Checks for the Rust side, run in `src-tauri/`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
@@ -26,10 +26,7 @@ The app was called InfoPanel Studio until 1.4.0-beta.8. What people read says Si
 earlier name for now, because an installed copy, a saved file or another program depends on them. Each changes in a later update that
 also reads what the earlier one left:
 
-- **Windows and updates:** `productName` (the installer, the Start menu entry, the uninstall entry, the install folder, the start at
-  login entry and the exe's file description, which the firewall and Task Manager show), `infopanel-studio.exe`, the identifier `dev.f3nn3x.infopanel-studio`, the
-  installer's file name, the repository and the two update feeds.
-- **On disk:** the folders below.
+- **Updates:** the repository and the two update feeds, which installed copies have compiled in.
 - **Packages:** the signing domains, the `infopanel` and `infopanel-studio` publishers, the `infopanel-studio/widget-sdk` module and the
   `author` in existing package manifests.
 - **What other programs see:** the Themely client id.
@@ -37,6 +34,14 @@ also reads what the earlier one left:
 Backups (`sidegrid-config.json`), profile files (`sidegrid-profile`), what the browser stores, the health route's app id and the
 name the Stream Deck app pairs with already say Sidegrid. Backups, profile files and stored values an earlier version wrote still
 open, and the Stream Deck app asks once more to trust the app under its new name.
+
+Windows knows the app as Sidegrid, by Themely: `sidegrid.exe` in `%LOCALAPPDATA%\Sidegrid`, the identifier `dev.themely.sidegrid`,
+`sidegrid-agent.exe` for the agents' hooks, and an installer named `Sidegrid_<version>_x64-setup.exe`. Installing it over InfoPanel
+Studio takes the old install away (`src-tauri/windows/hooks.nsh`): its files, its uninstall entry, its startup entry, and its Start
+menu and desktop shortcuts, which Sidegrid's replace. The first start then copies the old settings, logs, WebView2 profile (without
+the browser's caches) and dashboard folder to the new places, checks the copies and switches to them; the next start deletes the old
+folders (`src-tauri/src/paths.rs` `moves`, `sidegrid-server/src/folder_move.rs`). A copy that fails stops the start with a message,
+and the next start tries again. The agents' hooks are rewritten for the new helper once the server runs.
 
 `tests/brand.test.ts` fails when the earlier name shows up anywhere else in the app's text: `src/`, the HTML pages and the Rust code,
 comments left out. [themely-contract.md](../themely-contract.md) is a mirror of Themely's document and changes there first.
@@ -47,13 +52,13 @@ InfoPanel without "Studio" is the data source, a separate app, and keeps its nam
 
 | What | Where |
 |---|---|
-| App settings | `%APPDATA%\dev.f3nn3x.infopanel-studio\settings.json` |
+| App settings | `%APPDATA%\dev.themely.sidegrid\settings.json` |
 | Copies of a settings file the app couldn't use | `settings-recovery\` beside `settings.json` |
-| Logs (`app.log`, `server.log`, `metrics.csv`) | `%LOCALAPPDATA%\dev.f3nn3x.infopanel-studio\logs\` |
-| Dashboard config, assets, alerts | `%LOCALAPPDATA%\InfoPanel\Dashboard\` (the same folder the server has always used) |
+| Logs (`app.log`, `server.log`, `metrics.csv`) | `%LOCALAPPDATA%\dev.themely.sidegrid\logs\` |
+| Dashboard config, assets, alerts | `%LOCALAPPDATA%\dev.themely.sidegrid\Dashboard\` (`%LOCALAPPDATA%\InfoPanel\Dashboard\` until 1.4.0-beta.8) |
 | Installed packages, unpacked folders, the marketplace record | `packages\`, `packages-unpacked.json` and `marketplace.json` in the dashboard folder above |
-| The Themely sign-in (owner-only) | `%LOCALAPPDATA%\dev.f3nn3x.infopanel-studio\themely-signin.json`, beside `agent-hook.key` |
-| Bundled files | `<install dir>\app\dist\` (the built web app), `<install dir>\ips-agent.exe` |
+| The Themely sign-in (owner-only) | `%LOCALAPPDATA%\dev.themely.sidegrid\themely-signin.json`, beside `agent-hook.key` |
+| Bundled files | `<install dir>\app\dist\` (the built web app), `<install dir>\sidegrid-agent.exe` |
 
 ## Settings
 
@@ -89,7 +94,7 @@ leaves start at login as it is; if no copy could be made, fix or remove the file
   Restart and update. A found update also shows in the tray as `Update to vX.Y.Z…`. Installing happens only on Restart and update (the download is kept in memory for the session). It stops the app's
   server, runs the installer and relaunches the app.
 - **Coding agents:** off by default. Connect coding agents writes the Claude Code and Codex hooks (backing up
-  `~/.claude/settings.json` and `~/.codex/hooks.json`), pointing at the app's `ips-agent.exe` and the current
+  `~/.claude/settings.json` and `~/.codex/hooks.json`), pointing at the app's `sidegrid-agent.exe` and the current
   port. They are rewritten after a port change or an app update, and removed when you turn it off or
   uninstall the app.
 - **Connections, Dashboard, Studio, Actions, Touch and Widget publishers:** where the data sources and integrations are

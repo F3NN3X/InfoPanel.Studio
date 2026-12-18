@@ -12,7 +12,7 @@ import { type PreparedScratch, prepareScratch } from "../../tools/perf/scratch.m
 // The app is single-instance by identifier: an installed Sidegrid that is running would take the launch, so
 // the specs refuse to start while one runs.
 
-export const EXE = path.resolve(process.env.DESKTOP_EXE ?? "src-tauri/target/debug/infopanel-studio.exe");
+export const EXE = path.resolve(process.env.DESKTOP_EXE ?? "src-tauri/target/debug/sidegrid.exe");
 
 /** A port nothing listens on right now. */
 export function freePort(): Promise<number> {

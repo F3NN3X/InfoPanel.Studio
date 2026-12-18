@@ -100,7 +100,7 @@ export function syncFeed({ version, file, keepPath, gh = realGh, sleep = sleepSy
   if (first.listing.missingRelease) {
     const r = gh([
       "release", "create", RELEASE, "--prerelease", "--target", process.env.GITHUB_SHA ?? "HEAD", "--title", "Beta update feed",
-      "--notes", "Holds the beta channel's update feed (latest.json) for InfoPanel Studio's updater. Not a release to install: the installers are on the version releases.",
+      "--notes", "Holds the beta channel's update feed (latest.json) for Sidegrid's updater. Not a release to install: the installers are on the version releases.",
     ]);
     if (r.status !== 0) return fail(`could not create the ${RELEASE} release: ${r.stderr.trim()}`);
   }

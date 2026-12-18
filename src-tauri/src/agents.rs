@@ -1,5 +1,5 @@
 // The optional Claude Code / Codex hooks, installed and removed in-process by sidegrid-agent's
-// installer (a port of tools/agent-install.mjs). They run the bundled ips-agent.exe.
+// installer (a port of tools/agent-install.mjs). They run the bundled sidegrid-agent.exe.
 
 use crate::paths::{self, Paths};
 use crate::settings::{AgentInstall, Settings};
@@ -235,12 +235,12 @@ mod tests {
         dir
     }
 
-    /// An install folder holding a stand-in ips-agent.exe, and a settings struct for port 3942.
+    /// An install folder holding a stand-in sidegrid-agent.exe, and a settings struct for port 3942.
     fn fixture(name: &str) -> (PathBuf, Paths, Settings) {
         let root = temp(name);
         let resources = root.join("res");
         std::fs::create_dir_all(&resources).unwrap();
-        std::fs::write(resources.join("ips-agent.exe"), "x").unwrap();
+        std::fs::write(resources.join("sidegrid-agent.exe"), "x").unwrap();
         let paths = Paths { config_dir: root.join("config"), log_dir: root.join("logs"), resource_dir: resources, data_dir: None };
         std::fs::create_dir_all(&paths.config_dir).unwrap();
         let settings = Settings { port: 3942, ..Settings::default() };
@@ -266,9 +266,9 @@ mod tests {
     #[test]
     fn the_agent_path_uses_forward_slashes() {
         let paths =
-            Paths { config_dir: "c".into(), log_dir: "l".into(), resource_dir: PathBuf::from(r"C:\Apps\InfoPanel Studio"), data_dir: None };
+            Paths { config_dir: "c".into(), log_dir: "l".into(), resource_dir: PathBuf::from(r"C:\My Apps\Sidegrid"), data_dir: None };
         let path = agent_path(&paths);
-        assert!(!path.contains('\\') && path.ends_with("InfoPanel Studio/ips-agent.exe"));
+        assert!(!path.contains('\\') && path.ends_with("My Apps/Sidegrid/sidegrid-agent.exe"));
     }
 
     #[test]
@@ -295,7 +295,7 @@ mod tests {
         }))
         .unwrap();
         s.agents = old;
-        assert!(needs_reinstall(&s, "1.0.0", "C:/app/ips-agent.exe"));
+        assert!(needs_reinstall(&s, "1.0.0", "C:/app/sidegrid-agent.exe"));
     }
 
     #[test]
@@ -406,7 +406,7 @@ mod tests {
         std::fs::remove_file(paths.agent_exe()).unwrap();
         let missing = apply(&paths, &s, &home, true);
         assert!(!missing.ok);
-        assert!(missing.steps.last().unwrap().error.as_deref().unwrap().contains("ips-agent.exe is missing"));
+        assert!(missing.steps.last().unwrap().error.as_deref().unwrap().contains("sidegrid-agent.exe is missing"));
         let _ = std::fs::remove_dir_all(root);
     }
 

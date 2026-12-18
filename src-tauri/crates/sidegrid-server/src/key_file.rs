@@ -2,8 +2,8 @@
 // same file (its hook_auth.rs, `#[path]`), so the server and the hook agree on the place and the check.
 //
 // - It lives in the user's own folder, whatever DASHBOARD_DATA_DIR says (a data folder can be set anywhere, even shared):
-//   SIDEGRID_CONFIG_DIR when set (test runs), else `%LOCALAPPDATA%\dev.f3nn3x.infopanel-studio` on Windows and
-//   `$XDG_CONFIG_HOME/infopanel-studio` (or `~/.config/infopanel-studio`) elsewhere. Not the roaming profile.
+//   SIDEGRID_CONFIG_DIR when set (test runs), else `%LOCALAPPDATA%\dev.themely.sidegrid` on Windows and
+//   `$XDG_CONFIG_HOME/sidegrid` (or `~/.config/sidegrid`) elsewhere. Not the roaming profile.
 // - It is made owner-only: mode 0600 on Unix; on Windows an explicit, protected DACL (no inherited entries) that grants the
 //   current user and SYSTEM only, with the user as owner.
 // - It is read only when it still is: on Unix owned by this user with mode 0600; on Windows owned by this user with no entry
@@ -15,8 +15,8 @@ use std::path::{Path, PathBuf};
 pub const KEY_FILE: &str = "agent-hook.key";
 pub const KEY_BYTES: usize = 32;
 /// The app's folder name under LOCALAPPDATA (the desktop app's identifier, src-tauri/tauri.conf.json).
-const WINDOWS_DIR: &str = "dev.f3nn3x.infopanel-studio";
-const UNIX_DIR: &str = "infopanel-studio";
+const WINDOWS_DIR: &str = "dev.themely.sidegrid";
+const UNIX_DIR: &str = "sidegrid";
 
 pub type Key = [u8; KEY_BYTES];
 

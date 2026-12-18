@@ -19,49 +19,49 @@ describe("the CI desktop stub", () => {
   it("refuses to stub an empty agent: tauri-build would copy it over the built one", () => {
     expect(() => stubDesktop(root)).toThrow(/cargo build -p sidegrid-agent/);
     fs.mkdirSync(path.join(root, "src-tauri", "target", "debug"), { recursive: true });
-    fs.writeFileSync(path.join(root, "src-tauri", "target", "debug", "ips-agent.exe"), "");
+    fs.writeFileSync(path.join(root, "src-tauri", "target", "debug", "sidegrid-agent.exe"), "");
     expect(() => stubDesktop(root)).toThrow(/cargo build -p sidegrid-agent/);
-    expect(fs.existsSync(path.join(resources(), "ips-agent.exe"))).toBe(false);
+    expect(fs.existsSync(path.join(resources(), "sidegrid-agent.exe"))).toBe(false);
   });
 
   it("copies the built debug agent in and creates the app folder tauri-build wants", () => {
     const built = path.join(root, "src-tauri", "target", "debug");
     fs.mkdirSync(built, { recursive: true });
-    fs.writeFileSync(path.join(built, "ips-agent.exe"), "MZ-real");
-    expect(stubDesktop(root)).toEqual([path.join("src-tauri", "resources", "ips-agent.exe")]);
+    fs.writeFileSync(path.join(built, "sidegrid-agent.exe"), "MZ-real");
+    expect(stubDesktop(root)).toEqual([path.join("src-tauri", "resources", "sidegrid-agent.exe")]);
     expect(fs.statSync(path.join(resources(), "app")).isDirectory()).toBe(true);
-    expect(fs.readFileSync(path.join(resources(), "ips-agent.exe"), "utf8")).toBe("MZ-real");
-    expect(fs.readFileSync(path.join(built, "ips-agent.exe"), "utf8")).toBe("MZ-real");
+    expect(fs.readFileSync(path.join(resources(), "sidegrid-agent.exe"), "utf8")).toBe("MZ-real");
+    expect(fs.readFileSync(path.join(built, "sidegrid-agent.exe"), "utf8")).toBe("MZ-real");
   });
 
   it("stubs from the root it is given even when CARGO_TARGET_DIR points elsewhere", () => {
     const built = path.join(root, "src-tauri", "target", "debug");
     fs.mkdirSync(built, { recursive: true });
-    fs.writeFileSync(path.join(built, "ips-agent.exe"), "MZ-scratch");
+    fs.writeFileSync(path.join(built, "sidegrid-agent.exe"), "MZ-scratch");
     const saved = process.env.CARGO_TARGET_DIR;
     process.env.CARGO_TARGET_DIR = path.join(root, "elsewhere");
     try {
-      expect(stubDesktop(root)).toEqual([path.join("src-tauri", "resources", "ips-agent.exe")]);
+      expect(stubDesktop(root)).toEqual([path.join("src-tauri", "resources", "sidegrid-agent.exe")]);
     } finally {
       if (saved === undefined) delete process.env.CARGO_TARGET_DIR;
       else process.env.CARGO_TARGET_DIR = saved;
     }
-    expect(fs.readFileSync(path.join(resources(), "ips-agent.exe"), "utf8")).toBe("MZ-scratch");
+    expect(fs.readFileSync(path.join(resources(), "sidegrid-agent.exe"), "utf8")).toBe("MZ-scratch");
   });
 
   it("copies from the target dir it is passed", () => {
     const target = path.join(root, "lane-target");
     fs.mkdirSync(path.join(target, "debug"), { recursive: true });
-    fs.writeFileSync(path.join(target, "debug", "ips-agent.exe"), "MZ-lane");
-    expect(stubDesktop(root, target)).toEqual([path.join("src-tauri", "resources", "ips-agent.exe")]);
-    expect(fs.readFileSync(path.join(resources(), "ips-agent.exe"), "utf8")).toBe("MZ-lane");
+    fs.writeFileSync(path.join(target, "debug", "sidegrid-agent.exe"), "MZ-lane");
+    expect(stubDesktop(root, target)).toEqual([path.join("src-tauri", "resources", "sidegrid-agent.exe")]);
+    expect(fs.readFileSync(path.join(resources(), "sidegrid-agent.exe"), "utf8")).toBe("MZ-lane");
   });
 
   it("never overwrites what is there", () => {
     fs.mkdirSync(path.join(resources(), "app"), { recursive: true });
-    fs.writeFileSync(path.join(resources(), "ips-agent.exe"), "real");
+    fs.writeFileSync(path.join(resources(), "sidegrid-agent.exe"), "real");
     expect(stubDesktop(root)).toEqual([]);
-    expect(fs.readFileSync(path.join(resources(), "ips-agent.exe"), "utf8")).toBe("real");
+    expect(fs.readFileSync(path.join(resources(), "sidegrid-agent.exe"), "utf8")).toBe("real");
   });
 });
 
@@ -69,8 +69,8 @@ describe("the CI desktop stub", () => {
 // lane's own). The stub builds only the locked agent when no usable resource or binary exists, in the target it resolved.
 describe("the desktop stub's agent prerequisite", () => {
   let root;
-  const agentPath = () => path.join(root, "src-tauri", "resources", "ips-agent.exe");
-  const builtPath = (target) => path.join(target, "debug", "ips-agent.exe");
+  const agentPath = () => path.join(root, "src-tauri", "resources", "sidegrid-agent.exe");
+  const builtPath = (target) => path.join(target, "debug", "sidegrid-agent.exe");
   const coldTarget = () => path.join(root, "lane-target");
   /** A fake `cargo build -p sidegrid-agent`: records the call and writes the binary into the target it was given. */
   const fakeBuild = (bytes = "MZ-built", status = 0) => {
@@ -93,7 +93,7 @@ describe("the desktop stub's agent prerequisite", () => {
   it("builds only the locked agent in the target it was given when neither a resource nor a binary exists", () => {
     const target = coldTarget();
     const { build, calls } = fakeBuild();
-    expect(stubDesktop(root, target, { build })).toEqual([path.join("src-tauri", "resources", "ips-agent.exe")]);
+    expect(stubDesktop(root, target, { build })).toEqual([path.join("src-tauri", "resources", "sidegrid-agent.exe")]);
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({ args: ["build", "-p", "sidegrid-agent", "--locked"], cwd: path.join(root, "src-tauri"), target });
     expect(fs.readFileSync(agentPath(), "utf8")).toBe("MZ-built");
@@ -126,7 +126,7 @@ describe("the desktop stub's agent prerequisite", () => {
     fs.mkdirSync(path.dirname(agentPath()), { recursive: true });
     fs.writeFileSync(agentPath(), "");
     const { build } = fakeBuild("MZ-fresh");
-    expect(stubDesktop(root, coldTarget(), { build })).toEqual([path.join("src-tauri", "resources", "ips-agent.exe")]);
+    expect(stubDesktop(root, coldTarget(), { build })).toEqual([path.join("src-tauri", "resources", "sidegrid-agent.exe")]);
     expect(fs.readFileSync(agentPath(), "utf8")).toBe("MZ-fresh");
   });
 
@@ -194,7 +194,7 @@ describe("the stub inside the verify lane", () => {
     const spawn = (cmd) => {
       order.push(cmd);
       if (cmd === "stub-desktop") {
-        const { build } = { build: (call) => (order.push("cargo build -p sidegrid-agent"), fs.mkdirSync(path.join(call.target, "debug"), { recursive: true }), fs.writeFileSync(path.join(call.target, "debug", "ips-agent.exe"), "MZ"), { status: 0 }) };
+        const { build } = { build: (call) => (order.push("cargo build -p sidegrid-agent"), fs.mkdirSync(path.join(call.target, "debug"), { recursive: true }), fs.writeFileSync(path.join(call.target, "debug", "sidegrid-agent.exe"), "MZ"), { status: 0 }) };
         stubDesktop(root, target(), { build });
       }
       return { status: 0 };
@@ -202,7 +202,7 @@ describe("the stub inside the verify lane", () => {
     const results = runLane(laneSpec([{ id: "stub-desktop", cmd: "stub-desktop", cwd: root }, { id: "cargo-app", cmd: "cargo-app", cwd: root, needs: ["stub-desktop"] }]), spawn);
     expect(order).toEqual(["stub-desktop", "cargo build -p sidegrid-agent", "cargo-app"]);
     expect(results.map((r) => r.status)).toEqual(["passed", "passed"]);
-    expect(fs.existsSync(path.join(target(), "debug", "ips-agent.exe"))).toBe(true);
+    expect(fs.existsSync(path.join(target(), "debug", "sidegrid-agent.exe"))).toBe(true);
   });
 
   it("does not run the app when the agent build fails, even when keeping going, and the run still fails", () => {
@@ -243,7 +243,7 @@ fs.appendFileSync(path.join(process.env.FAKE_CARGO_ROOT, "calls.jsonl"), JSON.st
 if (process.env.FAKE_CARGO_FAIL) process.exit(Number(process.env.FAKE_CARGO_FAIL));
 const dir = path.join(process.env.CARGO_TARGET_DIR, "debug");
 fs.mkdirSync(dir, { recursive: true });
-fs.writeFileSync(path.join(dir, "ips-agent.exe"), "MZ-from-fake-cargo");
+fs.writeFileSync(path.join(dir, "sidegrid-agent.exe"), "MZ-from-fake-cargo");
 `,
     );
   });
@@ -254,7 +254,7 @@ fs.writeFileSync(path.join(dir, "ips-agent.exe"), "MZ-from-fake-cargo");
       encoding: "utf8",
       env: { ...process.env, SIDEGRID_CARGO: path.join(root, "fake-cargo.mjs"), FAKE_CARGO_ROOT: root, CARGO_TARGET_DIR: path.join(root, "lane-target"), ...env },
     });
-  const resource = () => path.join(root, "src-tauri", "resources", "ips-agent.exe");
+  const resource = () => path.join(root, "src-tauri", "resources", "sidegrid-agent.exe");
 
   it("builds the locked agent in the lane's target from src-tauri, stubs it, and builds nothing the second time", () => {
     const first = run();
@@ -280,7 +280,7 @@ fs.writeFileSync(path.join(dir, "ips-agent.exe"), "MZ-from-fake-cargo");
 
   it("builds nothing when a warm binary is already in the target", () => {
     fs.mkdirSync(path.join(root, "lane-target", "debug"), { recursive: true });
-    fs.writeFileSync(path.join(root, "lane-target", "debug", "ips-agent.exe"), "MZ-warm");
+    fs.writeFileSync(path.join(root, "lane-target", "debug", "sidegrid-agent.exe"), "MZ-warm");
     expect(run().status).toBe(0);
     expect(calls()).toHaveLength(0);
     expect(fs.readFileSync(resource(), "utf8")).toBe("MZ-warm");

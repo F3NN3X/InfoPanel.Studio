@@ -199,7 +199,7 @@ fn run_case(case: &Case) -> (Outcome, Vec<Recorded>) {
     // A down server is port 9, below the ephemeral range: a port bound to 0 and released could be handed straight to a
     // test running alongside, whose server would then record this case's requests.
     let url = if case.down { DEAD.to_owned() } else { server.url() };
-    let outcome = run(Command::new(env!("CARGO_BIN_EXE_ips-agent")), case, &url);
+    let outcome = run(Command::new(env!("CARGO_BIN_EXE_sidegrid-agent")), case, &url);
     (outcome, server.requests())
 }
 
@@ -346,15 +346,15 @@ fn remove_hooks_takes_ours_out_of_the_home_it_is_given() {
     let opts = sidegrid_agent::install::Options {
         apply: true,
         remove: false,
-        agent: "C:/app/ips-agent.exe",
+        agent: "C:/app/sidegrid-agent.exe",
         url: None,
         key: None,
         home: home.path(),
     };
     sidegrid_agent::install::run(&opts);
-    assert!(std::fs::read_to_string(&file).unwrap().contains("ips-agent.exe"));
+    assert!(std::fs::read_to_string(&file).unwrap().contains("sidegrid-agent.exe"));
 
-    let status = Command::new(env!("CARGO_BIN_EXE_ips-agent"))
+    let status = Command::new(env!("CARGO_BIN_EXE_sidegrid-agent"))
         .arg("remove-hooks")
         .env("USERPROFILE", home.path())
         .env("HOME", home.path())

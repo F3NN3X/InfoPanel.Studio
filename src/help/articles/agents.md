@@ -24,7 +24,7 @@ Show what Claude Code and Codex are doing, live on your dashboard.
 | Claude Code | `~/.claude/settings.json` | Adds hooks, and wraps your statusline so it still prints as before |
 | Codex | `~/.codex/hooks.json` | Adds hooks |
 
-Each file is backed up before it is edited, and **Open backups** shows them. The hooks run `ips-agent.exe`, a small helper installed with Sidegrid, so you don't need Node installed. It takes about 6 ms per event. The permission hook waits for its answer, so it can answer from the panel; while that is off it returns at once and the agent asks in its terminal as before. Hooks written by an older version are moved over when the app starts. Turning the setting off removes what was added.
+Each file is backed up before it is edited, and **Open backups** shows them. The hooks run `sidegrid-agent.exe`, a small helper installed with Sidegrid, so you don't need Node installed. It takes about 6 ms per event. The permission hook waits for its answer, so it can answer from the panel; while that is off it returns at once and the agent asks in its terminal as before. Hooks written by an older version are moved over when the app starts. Turning the setting off removes what was added.
 
 ## Answer from the panel
 

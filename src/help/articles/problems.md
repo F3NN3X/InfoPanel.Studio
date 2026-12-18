@@ -12,7 +12,7 @@ Quick fixes for the things that go wrong most.
 
 1. Check the status pill in Settings: the server must be running.
 2. Compare the port in the kiosk URL in InfoPanel with Settings › Server.
-3. If you chose Local network and InfoPanel is on another device, allow Sidegrid through Windows Firewall, where it is still listed as **InfoPanel Studio**.
+3. If you chose Local network and InfoPanel is on another device, allow Sidegrid through Windows Firewall.
 
 ## The server won't start (port in use)
 

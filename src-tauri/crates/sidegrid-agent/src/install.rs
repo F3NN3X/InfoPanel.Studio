@@ -1,5 +1,5 @@
 // Connects Claude Code and Codex to the dashboard: the hook installer, with
-// `ips-agent.exe` as the hook command. Claude Code gets a hook per lifecycle event and its statusline
+// `sidegrid-agent.exe` as the hook command. Claude Code gets a hook per lifecycle event and its statusline
 // wrapped (~/.claude/settings.json); Codex gets the same hooks (~/.codex/hooks.json).
 //
 // Hooks written for the old forwarder (a command running `agent-status.mjs`) are recognised and
@@ -11,8 +11,10 @@ use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-/// Marks the current hooks: any command that runs the helper, still `ips-agent.exe` (it moves with the installer).
-pub const MARK: &str = "ips-agent";
+/// Marks the current hooks: any command that runs the helper, `sidegrid-agent.exe`.
+pub const MARK: &str = "sidegrid-agent";
+/// The helper's name before Sidegrid, `ips-agent.exe`: its hooks are ours too, and replaced at the next install.
+pub const OLD_MARK: &str = "ips-agent";
 /// Marks the old Node hooks.
 pub const LEGACY_MARK: &str = "agent-status.mjs";
 
@@ -49,8 +51,12 @@ fn command_of(hook: &Value) -> Option<&str> {
     hook.get("command").and_then(Value::as_str)
 }
 
+fn runs_helper(command: &str) -> bool {
+    command.contains(MARK) || command.contains(OLD_MARK)
+}
+
 fn is_current(hook: &Value) -> bool {
-    command_of(hook).is_some_and(|c| c.contains(MARK))
+    command_of(hook).is_some_and(runs_helper)
 }
 
 fn is_legacy(hook: &Value) -> bool {
@@ -140,7 +146,7 @@ fn with_hooks(hooks: Option<&Value>, events: &[&str], hook: impl Fn(&str) -> Obj
 
 /// The command a wrapped statusline ran before (None when it is not ours, empty when it wrapped none).
 pub fn unwrap_statusline(command: &str) -> Option<String> {
-    if !command.contains(MARK) && !command.contains(LEGACY_MARK) {
+    if !runs_helper(command) && !command.contains(LEGACY_MARK) {
         return None;
     }
     let found = command.match_indices("--wrap=").find_map(|(i, _)| {
@@ -191,7 +197,7 @@ fn install_claude_keyed(settings: &Object, forward: &str, suffix: &str, key: &st
     let wrapped = |original: &str| format!("{forward} statusline --wrap={}{suffix}", wrap::encode(original));
     let status_line = match line.and_then(|l| l.get("command")).and_then(Value::as_str) {
         None => json!({ "type": "command", "command": plain }),
-        Some(c) if c.contains(MARK) => line.cloned().unwrap_or_default(),
+        Some(c) if runs_helper(c) => line.cloned().unwrap_or_default(),
         // The old forwarder's statusline: keep what it wrapped, point it at the new one.
         Some(c) if c.contains(LEGACY_MARK) => {
             let original = unwrap_statusline(c).unwrap_or_default();
@@ -454,7 +460,7 @@ mod tests {
     use super::*;
     use std::fs;
 
-    const FWD: &str = "\"E:/app/ips-agent.exe\"";
+    const FWD: &str = "\"E:/app/sidegrid-agent.exe\"";
     const OLD_FWD: &str = "\"C:/n/node.exe\" \"E:/app/tools/agent-status.mjs\"";
 
     fn obj(v: Value) -> Object {
@@ -645,10 +651,25 @@ mod tests {
     }
 
     #[test]
+    fn replaces_the_hooks_of_the_helper_from_before_sidegrid() {
+        let old_exe = "\"C:/Users/me/AppData/Local/InfoPanel Studio/ips-agent.exe\"";
+        let claude = install_claude(&obj(json!({ "model": "opus", "statusLine": { "type": "command", "command": "mine" } })), old_exe, "");
+        let codex = install_codex(&obj(json!({})), old_exe, "");
+        let (claude, codex) = (remove_claude(&claude), remove_codex(&codex));
+        assert!(!serde_json::to_string(&claude).unwrap().contains("ips-agent"), "{claude:?}");
+        assert!(!serde_json::to_string(&codex).unwrap().contains("ips-agent"), "{codex:?}");
+        assert_eq!(claude["statusLine"]["command"], "mine", "the statusline it wrapped is given back");
+        let next = serde_json::to_string(&install_claude(&claude, FWD, "")).unwrap();
+        assert!(!next.contains("ips-agent") && next.contains("sidegrid-agent.exe"));
+    }
+
+    #[test]
     fn unwraps_only_our_statuslines() {
         assert_eq!(unwrap_statusline("mine --wrap=YQ"), None);
-        assert_eq!(unwrap_statusline("\"ips-agent.exe\" statusline").as_deref(), Some(""));
-        assert_eq!(unwrap_statusline("\"ips-agent.exe\" statusline --wrap= --wrap=YQ").as_deref(), Some("a"));
+        assert_eq!(unwrap_statusline("\"sidegrid-agent.exe\" statusline").as_deref(), Some(""));
+        assert_eq!(unwrap_statusline("\"sidegrid-agent.exe\" statusline --wrap= --wrap=YQ").as_deref(), Some("a"));
+        // The helper's name before Sidegrid.
+        assert_eq!(unwrap_statusline("\"C:/Apps/InfoPanel Studio/ips-agent.exe\" statusline --wrap=YQ").as_deref(), Some("a"));
     }
 
     #[test]
@@ -659,7 +680,7 @@ mod tests {
     }
 
     fn opts<'a>(home: &'a Path, apply: bool, remove: bool) -> Options<'a> {
-        Options { apply, remove, agent: "C:/app/ips-agent.exe", url: Some("http://127.0.0.1:3999"), key: None, home }
+        Options { apply, remove, agent: "C:/app/sidegrid-agent.exe", url: Some("http://127.0.0.1:3999"), key: None, home }
     }
 
     fn summary(out: &[Outcome]) -> Vec<(&'static str, &'static str)> {
@@ -688,7 +709,10 @@ mod tests {
         assert!(text.ends_with("}\n"));
         assert!(!file.with_file_name("settings.json.dashboard.tmp").exists());
         let saved: Value = serde_json::from_str(&text).unwrap();
-        assert_eq!(saved["hooks"]["Stop"][0]["hooks"][0]["command"], "\"C:/app/ips-agent.exe\" hook claude --url=http://127.0.0.1:3999");
+        assert_eq!(
+            saved["hooks"]["Stop"][0]["hooks"][0]["command"],
+            "\"C:/app/sidegrid-agent.exe\" hook claude --url=http://127.0.0.1:3999"
+        );
 
         // Again: nothing to do, no new backup.
         let again = run(&opts(home.path(), true, false));
@@ -739,7 +763,7 @@ mod tests {
         let out = run(&opts(home.path(), true, false));
         assert_eq!(out[0].status, Status::Installed);
         let text = fs::read_to_string(&file).unwrap();
-        assert!(!text.contains(LEGACY_MARK) && text.contains("ips-agent.exe"));
+        assert!(!text.contains(LEGACY_MARK) && text.contains("sidegrid-agent.exe"));
         let json = to_json(true, &out);
         assert_eq!(json["apply"], true);
         let mut keys: Vec<&str> = json["results"][0].as_object().unwrap().keys().map(String::as_str).collect();

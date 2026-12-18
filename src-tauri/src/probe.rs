@@ -193,7 +193,7 @@ Active Connections
         assert!(may_adopt(&info("sidegrid-server.exe", true)));
         assert!(may_adopt(&info("SIDEGRID-SERVER.EXE", true)));
         assert!(!may_adopt(&info("sidegrid-server.exe", false)));
-        assert!(!may_adopt(&info("ips-agent.exe", true)));
+        assert!(!may_adopt(&info("sidegrid-agent.exe", true)));
     }
 
     #[test]

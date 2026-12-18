@@ -33,6 +33,7 @@ pub mod devices;
 pub mod env;
 pub mod events_mux;
 pub mod extras;
+pub mod folder_move;
 pub mod font_proxy;
 pub mod foreground;
 pub mod frame_check;

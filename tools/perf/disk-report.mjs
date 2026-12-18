@@ -2,7 +2,7 @@
 // Disk footprint of the desktop app: the newest installer, an installed folder broken down by node/, app/ and the
 // exe, and src-tauri/resources/ (what desktop:prepare bundles; the only part CI has). Read-only.
 //   node tools/perf/disk-report.mjs [--installed <dir>]
-// --installed defaults to %LOCALAPPDATA%\InfoPanel Studio when it exists. Writes .cache/perf/<label>/disk.json.
+// --installed defaults to %LOCALAPPDATA%\Sidegrid when it exists. Writes .cache/perf/<label>/disk.json.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,7 +38,7 @@ function newestInstaller() {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const i = process.argv.indexOf("--installed");
-  const fallback = process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "InfoPanel Studio") : "";
+  const fallback = process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "Sidegrid") : "";
   const installedDir = i > 0 ? process.argv[i + 1] : fallback;
   const result = {
     installer: newestInstaller(),

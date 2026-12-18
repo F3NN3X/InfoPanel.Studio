@@ -2194,7 +2194,7 @@ project folder's name and the plan percentages; prompts, paths and session ids s
 the PC. In the desktop app, turn on **Settings › Coding agents**: the app backs up
 `~/.claude/settings.json` and `~/.codex/hooks.json`, then adds its hooks with a dated backup of
 each file. Your own hooks stay; your statusline keeps printing, wrapped by the forwarder
-(`ips-agent.exe`). In Codex, run `/hooks` and approve the new hooks. Turning the setting off,
+(`sidegrid-agent.exe`). In Codex, run `/hooks` and approve the new hooks. Turning the setting off,
 or uninstalling the app, takes them out again. The hooks post to
 `http://127.0.0.1:3922` (set `DASHBOARD_URL` for another port) and never slow an agent
 down: with the dashboard closed they give up after a second.
@@ -2226,7 +2226,7 @@ In the **Sidegrid** desktop app (see [desktop/README.md](desktop/README.md)) the
 
 - The top bar is the window's title bar. Drag it by its empty space, double-click it to maximize, and use the minimize, maximize and close buttons at its right end. Close hides the app to the tray; the server keeps running, so the kiosk page keeps updating.
 - **Settings**, at the foot of the sidebar, opens the Settings window (in the desktop app and in a browser alike; the App pages are the app's own): app zoom, start at login, open the studio on launch, close to tray, where the server listens (this computer or the local network; the port; extra allowed host names), updates, the **Coding agents** toggle, debug mode, logs and the changelog.
-- **Coding agents:** turning the toggle on writes the Claude Code and Codex hooks for you (with backups), using the app's `ips-agent.exe` and the current port. Turning it off, or uninstalling the app, removes them. In Codex, still run `/hooks` once to approve them.
+- **Coding agents:** turning the toggle on writes the Claude Code and Codex hooks for you (with backups), using the app's `sidegrid-agent.exe` and the current port. Turning it off, or uninstalling the app, removes them. In Codex, still run `/hooks` once to approve them.
 - **Export & back up…** and the Import door use the system Save and Open dialogs. Import merges as before and is one undo step.
 - Pending edits are saved before the window hides or the app quits.
 
