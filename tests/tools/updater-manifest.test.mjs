@@ -12,13 +12,13 @@ describe("updater manifest", () => {
   it("names the installer without spaces and points the url at the tag", () => {
     expect(installerAsset("1.2.0")).toEqual({
       name: "Sidegrid_1.2.0_x64-setup.exe",
-      url: "https://github.com/F3NN3X/InfoPanel.Studio/releases/download/v1.2.0/Sidegrid_1.2.0_x64-setup.exe",
+      url: "https://github.com/F3NN3X/sidegrid/releases/download/v1.2.0/Sidegrid_1.2.0_x64-setup.exe",
     });
   });
 
   it("points a beta at its own prerelease tag", () => {
     expect(installerAsset("1.3.0-beta.1").url).toBe(
-      "https://github.com/F3NN3X/InfoPanel.Studio/releases/download/v1.3.0-beta.1/Sidegrid_1.3.0-beta.1_x64-setup.exe",
+      "https://github.com/F3NN3X/sidegrid/releases/download/v1.3.0-beta.1/Sidegrid_1.3.0-beta.1_x64-setup.exe",
     );
   });
 

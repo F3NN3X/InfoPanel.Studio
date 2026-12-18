@@ -1,7 +1,7 @@
 # Dashledge audit: what to adopt, what to keep
 
 Compared on 2026-11-30: Dashledge v0.20.0 (`0041108`), its official plugins (`cbe7823`) and registry (`fe20466`), from the
-reference the owner gathered, against InfoPanel Studio's widget and theme packages as of `bc683b08`
+reference the owner gathered, against Sidegrid's widget and theme packages as of `bc683b08`
 ([plugin-packages.md](plugin-packages.md)). Dashledge is the model our design follows, with one deliberate difference: its
 views run in sandboxed iframes, ours in a QuickJS guest whose output our own components draw.
 
@@ -34,7 +34,7 @@ views run in sandboxed iframes, ours in a QuickJS guest whose output our own com
 - **Trust**: a signed catalog with Themely's countersignature and review levels, publisher signatures on every package, pulled
   versions and a revoke list. Dashledge signs its catalog and checks each ZIP's SHA-256; it has no publisher signatures.
 - **Secrets**: DPAPI for the Windows account. Dashledge's is AES-256-GCM with the key in the macOS Keychain: equivalent.
-- **One validator** for both kinds, built-ins included (`ips-package`); Dashledge's is the same idea.
+- **One validator** for both kinds, built-ins included (`sidegrid-package`); Dashledge's is the same idea.
 - **Grants and updates**: the same model (an update that adds a grant waits).
 
 ## Not portable as they are

@@ -286,7 +286,7 @@ async fn asks_with_an_identifying_user_agent_and_the_cut_coordinates() {
     w.poll_once(0).await;
     let head = f.weatherapi_heads().remove(0).to_lowercase();
     assert!(head.starts_with("get /weatherapi/locationforecast/2.0/complete?lat=59.9100&lon=10.7500 "), "{head}");
-    assert!(head.contains("user-agent: sidegrid/") && head.contains("https://github.com/f3nn3x/infopanel.studio"), "{head}");
+    assert!(head.contains("user-agent: sidegrid/") && head.contains("https://github.com/f3nn3x/sidegrid"), "{head}");
     assert!(!head.contains("if-modified-since"), "nothing to be unmodified from yet");
     let r = w.readings();
     assert_eq!(r[&key(&met_oslo(), "temp")]["value"], 2.0);

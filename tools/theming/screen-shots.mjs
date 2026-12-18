@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Screenshots of a whole screen under theme packages: every page of a stored screen (a config or screen file), drawn by the kiosk on a
 // scratch server, once per theme. For the theming checks (docs/theming.md): the before and after of a change to how Looks apply.
-//   node tools/theming/screen-shots.mjs --config <file.json> --themes <theme folder>,… [--plugins <infopanel-plugins checkout>]
+//   node tools/theming/screen-shots.mjs --config <file.json> --themes <theme folder>,… [--plugins <sidegrid-plugins checkout>]
 //                                       [--pages 1,7] [--out dir] [--label name] [--dist dist]
 // 1. The scratch server (tools/perf/scratch.mjs): this checkout's web build (--dist, default dist/; run `npm run build` first), the debug
 //    sidegrid-server, the fake Data API for the sensors. Nothing of yours is touched.
@@ -40,7 +40,7 @@ function args(argv) {
   return o;
 }
 
-/** A stand-in for one plugin's server, answering from its recordings (the same rules as infopanel-plugins' scripts/render.mjs). */
+/** A stand-in for one plugin's server, answering from its recordings (the same rules as sidegrid-plugins' scripts/render.mjs). */
 async function standIn(recordings) {
   const routesFile = path.join(recordings, "routes.json");
   const routes = existsSync(routesFile) ? JSON.parse(readFileSync(routesFile, "utf8")) : {};

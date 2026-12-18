@@ -90,7 +90,7 @@ The step-by-step paths are [Creating a widget](creating-a-widget.md) and [Creati
 
 ## Rules for scripted plugins
 
-Scripted widgets render in the same document as the card (the worker only builds the tree), so the contract reaches them by plain CSS inheritance; their `view.css` is scoped to the widget and sits in the `scripted` layer, under the app and the pack. The same rules apply, and `npm run check:colours` in infopanel-plugins enforces them (see its AGENTS.md). A plugin's own exceptions — weather icons, a logo plate — carry a `theme-ok` comment saying why.
+Scripted widgets render in the same document as the card (the worker only builds the tree), so the contract reaches them by plain CSS inheritance; their `view.css` is scoped to the widget and sits in the `scripted` layer, under the app and the pack. The same rules apply, and `npm run check:colours` in sidegrid-plugins enforces them (see its AGENTS.md). A plugin's own exceptions — weather icons, a logo plate — carry a `theme-ok` comment saying why.
 
 ## The checks
 

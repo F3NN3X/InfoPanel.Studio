@@ -20,10 +20,11 @@ Checks for the Rust side, run in `src-tauri/`: `cargo fmt --check`, `cargo clipp
 
 The installer is NSIS, per user (no admin) and unsigned, so SmartScreen warns on first run.
 
-## Names still to change
+## Names
 
-The app was called InfoPanel Studio until 1.4.0-beta.8. What people read says Sidegrid (Sidegrid Studio for the editor). Still to change:
-the repository and the two update feeds, which installed copies have compiled in.
+The app was called InfoPanel Studio until 1.4.0-beta.8. What people read says Sidegrid (Sidegrid Studio for the editor). The
+repository is F3NN3X/sidegrid (InfoPanel.Studio before; GitHub sends the old address and both update feeds there), and the package
+repositories are F3NN3X/sidegrid-plugins and F3NN3X/sidegrid-themes.
 
 Packages are signed over `sidegrid …` domains (`sidegrid package 1`, `sidegrid catalog 1`, `sidegrid theme pack 1` and the rest), the
 owner's publishers are `infopanel` (the data source's name, kept from being taken) and `sidegrid`, widgets import

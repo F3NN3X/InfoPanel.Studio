@@ -11,15 +11,15 @@ them:
 - [Package format › theme.json](package-format.md#themejson): the manifest.
 - [Publishing on Themely](publishing-packages.md): keys, signing and submitting.
 
-Every theme lives in the [F3NN3X/infopanel-themes](https://github.com/F3NN3X/infopanel-themes) repository, one folder each
+Every theme lives in the [F3NN3X/sidegrid-themes](https://github.com/F3NN3X/sidegrid-themes) repository, one folder each
 under `themes/`. The app ships no theme packs of its own.
 
 ## 1. What a theme is, and which kind you need
 
 | You want | Make | Where |
 | --- | --- | --- |
-| Different colours for the app and its cards, nothing more | a **theme package** with a `look.json` and no `pack.json` | infopanel-themes |
-| Your own fonts, card paint, page art, frames, effects or motion | a **theme package** with `look.json`, `pack.json` and usually `pack.css` | infopanel-themes |
+| Different colours for the app and its cards, nothing more | a **theme package** with a `look.json` and no `pack.json` | sidegrid-themes |
+| Your own fonts, card paint, page art, frames, effects or motion | a **theme package** with `look.json`, `pack.json` and usually `pack.css` | sidegrid-themes |
 | A new page palette in the Theme page's list (Zinc, Paper, Ocean…) | a preset in `THEME_PRESETS`, `src/lib/theme.ts` | the app (a code change) |
 | A new built-in skin (Ink, HUD, Synth…) | a skin in `src/widgets/core/skins/` | the app (a code change, rarely the right answer) |
 
@@ -66,7 +66,7 @@ It can only do that from colours it can read. The theme must:
 ## 3. Start a new theme
 
 1. **Copy a theme close to yours.** Copy `themes/example` from this repository (navy glass, one font, a page gradient), or the
-   folder of a published theme in infopanel-themes. Copy it into infopanel-themes as `themes/<name>/`.
+   folder of a published theme in sidegrid-themes. Copy it into sidegrid-themes as `themes/<name>/`.
 2. **Give it its own names.** Every name must be the theme's own, so it can sit beside every other theme:
 
    | Where | Field | Value |
@@ -89,7 +89,7 @@ It can only do that from colours it can read. The theme must:
      assets/      woff2 fonts, images (svg, png, webp, avif, jpg, gif), at most one effect script (.js)
    ```
 
-   The app refuses a pack folder with any other file (a README, say). In infopanel-themes, where each image came from goes in
+   The app refuses a pack folder with any other file (a README, say). In sidegrid-themes, where each image came from goes in
    `credits/<name>.json`, and a third-party kit's licence in `licences/`, both outside the theme's folder.
 4. **List every asset.** Each file in `assets/` is listed in `pack.json`'s `assets` with its exact size in bytes. An unlisted
    file, or a size that doesn't match, is refused. The themes repository checks files out byte for byte (`.gitattributes`:
@@ -196,7 +196,7 @@ Good habits:
 
 ## 7. Develop it in the app
 
-1. Clone infopanel-themes next to Sidegrid's checkout, `InfoPanel.Studio` (or set `SIDEGRID_DIR` to the Studio checkout), and run `npm ci` in
+1. Clone sidegrid-themes next to Sidegrid's checkout, `sidegrid` (or set `SIDEGRID_DIR` to the Studio checkout), and run `npm ci` in
    Studio.
 2. In the app, open **Marketplace › Developer › Choose folder…** and pick `themes/<name>`. It shows on the **Theme** page under
    **Yours** as **Local folder (testing)**. Apply it. Each saved edit shows within a few seconds.
@@ -236,7 +236,7 @@ them, and the Flags chip shows only the flags. In the browser console, `window._
 It needs `npm run build` and the debug server (`cargo build -p sidegrid-server` in `src-tauri`, or `SERVER_CMD=<path>`):
 
 ```
-node tools/qa/theme-audit.mjs --themes ../infopanel-themes --looks theme.f3nn3x.<name> --jobs 8 --out .cache/audit-<name>
+node tools/qa/theme-audit.mjs --themes ../sidegrid-themes --looks theme.f3nn3x.<name> --jobs 8 --out .cache/audit-<name>
 ```
 
 - `--looks` limits it to your theme. Its variants are included unless you pass `--no-variants`.
@@ -244,7 +244,7 @@ node tools/qa/theme-audit.mjs --themes ../infopanel-themes --looks theme.f3nn3x.
   at its own size. Layouts and the app's page palettes are not read: the audit reads widgets, not saved screens.
 - The audit reads the built-in widgets. The QA page doesn't draw widget packages (`--plugins` installs them on the scratch server,
   but draws nothing more), so check the plugins under your theme with the plugins repository's render tool:
-  `node scripts/render.mjs <plugin> --theme ../infopanel-themes/themes/<name>`. It fails a run whose card isn't the theme's or
+  `node scripts/render.mjs <plugin> --theme ../sidegrid-themes/themes/<name>`. It fails a run whose card isn't the theme's or
   whose text doesn't read on it.
 - `<out>/summary.txt` lists each finding by widget and kind across runs, worst first. `<out>/<look>.json` is the full report for
   each run.
@@ -275,7 +275,7 @@ the theme. [Creating a widget](creating-a-widget.md) has the rules widgets follo
 3. Pack it: `node scripts/pack.mjs themes/<name>` (in the theme repo) checks it and writes the ZIP into `dist/`.
 4. Submit it on Themely. Review, updates and refusals are in [publishing-packages.md](publishing-packages.md).
 
-Nothing in infopanel-themes is published until its owner says so.
+Nothing in sidegrid-themes is published until its owner says so.
 
 ## A checklist before you call it done
 

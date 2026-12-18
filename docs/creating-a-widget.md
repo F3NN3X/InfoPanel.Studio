@@ -8,7 +8,7 @@ references rather than repeating them:
   [The widget shell](module-catalog.md#the-widget-shell): the built-in widgets' registry and shell.
 - [Writing widgets](../widgets/README.md): the walkthrough for widget packages, tiers, connectors and panel design.
 - [Package format](package-format.md): `widget.json`, grants, signatures.
-- The widget packages repository's `AGENTS.md` ([F3NN3X/infopanel-plugins](https://github.com/F3NN3X/infopanel-plugins)): the
+- The widget packages repository's `AGENTS.md` ([F3NN3X/sidegrid-plugins](https://github.com/F3NN3X/sidegrid-plugins)): the
   rules for its scripted widget packages and what the app has taught us.
 
 ## 1. Built-in or package?
@@ -16,7 +16,7 @@ references rather than repeating them:
 | The widget | Make it | Where |
 | --- | --- | --- |
 | Reads this PC's sensors (InfoPanel, HWiNFO, LibreHardwareMonitor) or the app's own data, and every user should have it | a **built-in widget** (React, in this repository) | `src/widgets/<kebab-id>/` |
-| Shows a service or server of yours (Proxmox, a NAS, a media server, an API) | a **widget package** with a script and `sources` or a connector | infopanel-plugins, `plugins/<name>/` |
+| Shows a service or server of yours (Proxmox, a NAS, a media server, an API) | a **widget package** with a script and `sources` or a connector | sidegrid-plugins, `plugins/<name>/` |
 | A layout of the app's own blocks over existing data, no code | a **recipe** package (built on the Widgets page and exported) | a package |
 
 When in doubt, make a package. It ships and updates on its own, runs in a sandbox, and can't break the app. A built-in widget
@@ -215,7 +215,7 @@ Classic is the reference Look: the InfoPanel export converts a widget as Classic
 | The generator | `npm run widgets:gen -- --check` | a stale registry, catalog or README block |
 | Verify | `npm run verify` (`VERIFY_BROWSER=1` for the browser checks) | lint, types, the tests the feature map names, e2e, the overflow QA |
 | Widget QA | `/?qa&w=<Id>` on `npm run dev` or a debug server; `npm run qa:widget -- <Id>` from the terminal | every size: overflow, empty states and the theme check per frame ([widget-qa.md](widget-qa.md)) |
-| The theme audit | `node tools/qa/theme-audit.mjs --themes ../infopanel-themes --module <Id> --jobs 8` | the widget under every Look and variant |
+| The theme audit | `node tools/qa/theme-audit.mjs --themes ../sidegrid-themes --module <Id> --jobs 8` | the widget under every Look and variant |
 | The kiosk | the widget in a real zone | the real panel |
 
 In happy-dom, `light-dark()` and relative colours are dropped and `getComputedStyle` isn't a browser's. Test the string you set,
@@ -238,12 +238,12 @@ deliberate. Fix each one at its cause and add a test for the symptom.
 
 The walkthrough is [widgets/README.md](../widgets/README.md) and the reference [package-format.md](package-format.md). In short:
 
-1. Copy `plugins/weather-example` (in infopanel-plugins) or `widgets/example` (here). Set `id` to `plugin.<you>.<name>`.
+1. Copy `plugins/weather-example` (in sidegrid-plugins) or `widgets/example` (here). Set `id` to `plugin.<you>.<name>`.
 2. Load it: **Marketplace › Developer › Choose folder…**. Edits follow within seconds; `console.log` shows on its Data tab.
 3. The view returns a tree of the app's own nodes (`metric`, `ring`, `bar`, `spark`, `stat`, `text`, `grid`, `box`, `html`,
    `canvas`, …), so every theme applies. `widget.css` is scoped to the widget.
 4. **Colours:** read only the `--w-*` tokens, with no fallback. A literal says why on its line with `theme-ok`.
-   `npm run check:colours` in infopanel-plugins enforces it.
+   `npm run check:colours` in sidegrid-plugins enforces it.
 5. **Sizes:** use `ctx.size`, `ctx.w`/`ctx.h` and `@container` queries; return `{ title, compact, body }` so a 1x1 shows the one
    reading that matters.
 6. **Test:** `npm test` (recorded replies through the connector harness), `npm run check` (what Themely runs),

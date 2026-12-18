@@ -1,6 +1,6 @@
 # Sidegrid by Themely
 
-[![Latest release](https://img.shields.io/github/v/release/F3NN3X/InfoPanel.Studio?include_prereleases&label=release)](https://github.com/F3NN3X/InfoPanel.Studio/releases)
+[![Latest release](https://img.shields.io/github/v/release/F3NN3X/sidegrid?include_prereleases&label=release)](https://github.com/F3NN3X/sidegrid/releases)
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078d4)
 
 Build a control panel for your second screen: a live dashboard for a small panel, a second monitor or any browser on your network.
@@ -29,7 +29,7 @@ Help is built into the app, under Help on the rail.
 
 ## Install
 
-1. Download `Sidegrid_<version>_x64-setup.exe` from the [latest release](https://github.com/F3NN3X/InfoPanel.Studio/releases) and run it.
+1. Download `Sidegrid_<version>_x64-setup.exe` from the [latest release](https://github.com/F3NN3X/sidegrid/releases) and run it.
 2. It installs for your user only, so it needs no admin rights. The installer is unsigned, so Windows SmartScreen warns on the first run.
 3. Start it from the Start menu. Installed over InfoPanel Studio, it takes its place and keeps your screens and settings. The first time it opens with no saved dashboard, a short setup walks you through connecting the Data API and making a first screen.
 
@@ -69,13 +69,13 @@ Sidegrid is in beta. Expect rough edges, and expect screens you make today to ch
 - Turning on coding agents edits hook entries in `~/.claude/settings.json` and `~/.codex/hooks.json`. Codex asks you to approve the hooks once with `/hooks`.
 - Installing an update restarts the app and the server, so the display is blank for about 10 seconds.
 
-Known problems and fixes are in the Help article Common problems. Report bugs and ideas as [GitHub issues](https://github.com/F3NN3X/InfoPanel.Studio/issues).
+Known problems and fixes are in the Help article Common problems. Report bugs and ideas as [GitHub issues](https://github.com/F3NN3X/sidegrid/issues).
 
 ## Links
 
 - [Website](https://sidegrid.themely.dev) and the [Themely marketplace](https://themely.dev)
-- [Releases](https://github.com/F3NN3X/InfoPanel.Studio/releases) and the [changelog](CHANGELOG.md)
-- [Issues](https://github.com/F3NN3X/InfoPanel.Studio/issues)
+- [Releases](https://github.com/F3NN3X/sidegrid/releases) and the [changelog](CHANGELOG.md)
+- [Issues](https://github.com/F3NN3X/sidegrid/issues)
 - Help is inside the app. [docs/](docs/README.md) has the customization guide (including the Widgets page and builder), a walkthrough of building a theme pack, the widget catalog, how to write a code widget and the security model.
 
 ## For developers

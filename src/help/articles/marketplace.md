@@ -56,7 +56,7 @@ If Themely takes a version back, because it broke something or did something it 
 
 **Start from an example** downloads a package to change: a **Widget** (a script with a ring, a trend and settings), one that
 **Reads a server** (Proxmox, over an API token) and a **Theme**. Unpack it, change its id to your publisher name, and load the
-folder below. The walkthrough for authors is `widgets/README.md` in Sidegrid's repository, InfoPanel.Studio on GitHub.
+folder below. The walkthrough for authors is `widgets/README.md` in Sidegrid's repository, F3NN3X/sidegrid on GitHub.
 
 ## Developer: test a local package
 

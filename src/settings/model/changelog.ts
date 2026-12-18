@@ -69,7 +69,7 @@ export function parseChangelog(source: string): Release[] {
 export const RELEASES_SHOWN = 10;
 
 /** Where every release, old and new, is listed. */
-export const RELEASES_URL = "https://github.com/F3NN3X/InfoPanel.Studio/releases";
+export const RELEASES_URL = "https://github.com/F3NN3X/sidegrid/releases";
 
 /**
  * The newest `limit` released versions. Unreleased stays when it has notes: it is not a release, so it does not use up

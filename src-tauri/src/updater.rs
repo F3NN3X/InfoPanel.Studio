@@ -18,8 +18,8 @@ pub const STATE_EVENT: &str = "update-state";
 /// Progress events go out at most this often (about 10 a second).
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
 
-const STABLE_FEED: &str = "https://github.com/F3NN3X/InfoPanel.Studio/releases/latest/download/latest.json";
-const BETA_FEED: &str = "https://github.com/F3NN3X/InfoPanel.Studio/releases/download/updater-beta/latest.json";
+const STABLE_FEED: &str = "https://github.com/F3NN3X/sidegrid/releases/latest/download/latest.json";
+const BETA_FEED: &str = "https://github.com/F3NN3X/sidegrid/releases/download/updater-beta/latest.json";
 
 /// The update feed of a release channel.
 pub fn feed(channel: Channel) -> &'static str {

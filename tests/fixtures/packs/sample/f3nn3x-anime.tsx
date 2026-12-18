@@ -1,4 +1,4 @@
-// Anime (F3NN3X/infopanel-themes themes/anime, a light pack): test data for the theming checks (docs/theming.md); not in SAMPLE_PACK_IDS.
+// Anime (F3NN3X/sidegrid-themes themes/anime, a light pack): test data for the theming checks (docs/theming.md); not in SAMPLE_PACK_IDS.
 import type { Look } from "@/looks/look";
 import { builtPack, packFiles, type PackMeta } from "@/looks/pack-assets";
 import look from "./f3nn3x-anime/look.json";

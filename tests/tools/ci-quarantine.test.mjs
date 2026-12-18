@@ -62,8 +62,8 @@ describe("new-test gate", () => {
 describe("flake gate proven record", () => {
   it("lives in the git common dir, so a worktree shares the main tree's record", () => {
     const main = path.resolve("/repo");
-    expect(provenFile("/worktrees/wq1", () => path.join(main, ".git"))).toBe(path.join(main, ".git", "infopanel-flake-proven.json"));
-    expect(provenFile(main, () => ".git")).toBe(path.join(main, ".git", "infopanel-flake-proven.json"));
+    expect(provenFile("/worktrees/wq1", () => path.join(main, ".git"))).toBe(path.join(main, ".git", "sidegrid-flake-proven.json"));
+    expect(provenFile(main, () => ".git")).toBe(path.join(main, ".git", "sidegrid-flake-proven.json"));
   });
 
   it("falls back to the tree's own .cache file outside git", () => {
