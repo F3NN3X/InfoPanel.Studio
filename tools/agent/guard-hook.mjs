@@ -12,6 +12,9 @@ const USER_AGENT_DIRS = /(~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%|\$
 const FULL_VERIFY = /\bverify:full\b|tools[\\/]verify\.mjs\b[^\n|;&]*\s--full\b/;
 const BROWSER_VERIFY = /\bVERIFY_BROWSER\s*=\s*["']?1\b/;
 
+// The owner's go-ahead for one command on the live data folder, written into that command (`SIDEGRID_GUARD_OWNER=1 …` or
+// `$env:SIDEGRID_GUARD_OWNER = 1; …`): the hook can't see an environment the command sets, only its text. The controller's alone.
+const OWNER = /\bSIDEGRID_GUARD_OWNER\s*=\s*['"]?1\b/;
 export const LIVE_DATA_MESSAGE =
   "Blocked: this touches the live data folder (%LOCALAPPDATA%\\InfoPanel\\Dashboard). Use a scratch copy (DASHBOARD_DATA_DIR, SIDEGRID_CONFIG_DIR).";
 export const USER_AGENT_DIRS_MESSAGE = "Blocked: a subagent leaves ~/.claude and ~/.codex alone. Use a scratch copy, or report back to the controller.";
@@ -26,7 +29,7 @@ export const BROWSER_VERIFY_MESSAGE =
 export function decideGuard(input) {
   if (!SHELLS.has(input?.tool_name)) return { code: 0 };
   const command = String(input.tool_input?.command ?? "");
-  if (LIVE_DATA.test(command)) return { code: 2, message: LIVE_DATA_MESSAGE };
+  if (LIVE_DATA.test(command) && !(OWNER.test(command) && !input.agent_id)) return { code: 2, message: LIVE_DATA_MESSAGE };
   if (!input.agent_id) return { code: 0 };
   if (USER_AGENT_DIRS.test(command)) return { code: 2, message: USER_AGENT_DIRS_MESSAGE };
   if (FULL_VERIFY.test(command)) return { code: 2, message: FULL_VERIFY_MESSAGE };
