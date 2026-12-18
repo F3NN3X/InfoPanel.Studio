@@ -101,9 +101,9 @@ jobs:
         run: |
           version=$(node -p "require('./package.json').version")
           mkdir release
-          cp "src-tauri/target/release/bundle/nsis/InfoPanel Studio_${version}_x64-setup.exe" "release/InfoPanel-Studio_${version}_x64-setup.exe"
-          cp "src-tauri/target/release/bundle/nsis/InfoPanel Studio_${version}_x64-setup.exe.sig" "release/InfoPanel-Studio_${version}_x64-setup.exe.sig"
-          node tools/updater-manifest.mjs --version="$version" --sig="release/InfoPanel-Studio_${version}_x64-setup.exe.sig" --notes=notes.md --out=release/latest.json
+          cp "src-tauri/target/release/bundle/nsis/Sidegrid_${version}_x64-setup.exe" "release/Sidegrid_${version}_x64-setup.exe"
+          cp "src-tauri/target/release/bundle/nsis/Sidegrid_${version}_x64-setup.exe.sig" "release/Sidegrid_${version}_x64-setup.exe.sig"
+          node tools/updater-manifest.mjs --version="$version" --sig="release/Sidegrid_${version}_x64-setup.exe.sig" --notes=notes.md --out=release/latest.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
@@ -167,7 +167,7 @@ jobs:
           case "$GITHUB_REF_NAME" in *-beta.*) prerelease=(--prerelease) ;; esac
           gh release create "$GITHUB_REF_NAME" \
             release/*-setup.exe release/*-setup.exe.sig release/latest.json \
-            --title "InfoPanel Studio $GITHUB_REF_NAME" \
+            --title "Sidegrid $GITHUB_REF_NAME" \
             --notes-file notes.md "${prerelease[@]}"
 
   # The one job that writes shared state, the updater-beta feed, so the only one with a concurrency group: feed writes

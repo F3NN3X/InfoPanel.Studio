@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Hook latency: how long `sidegrid-agent hook claude` takes from spawn to exit, 50 runs against a local test server. Prints p50, p95 and the extremes. Measures, never gates.
-//   node tools/perf/agent-latency.mjs [--runs=50] [--agent=<ips-agent.exe>]
-// --agent defaults to src-tauri/target/release/ips-agent.exe (cargo build --release -p sidegrid-agent).
+//   node tools/perf/agent-latency.mjs [--runs=50] [--agent=<sidegrid-agent.exe>]
+// --agent defaults to src-tauri/target/release/sidegrid-agent.exe (cargo build --release -p sidegrid-agent).
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const RUNS = Number(arg("runs") ?? 50);
-const AGENT = arg("agent") ?? path.join(ROOT, "src-tauri", "target", "release", "ips-agent.exe");
+const AGENT = arg("agent") ?? path.join(ROOT, "src-tauri", "target", "release", "sidegrid-agent.exe");
 const BODY = JSON.stringify({ hook_event_name: "PostToolUse", session_id: "latency", cwd: "E:/x", tool_name: "Edit" });
 
 /** Wall time in ms for one run to exit. */

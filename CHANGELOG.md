@@ -9,13 +9,20 @@ version as its notes, so move **Unreleased** under a new `## [X.Y.Z] - YYYY-MM-D
 ### Changed
 
 - **InfoPanel Studio is now Sidegrid, by Themely.** The app, the tray, Help and Settings have the new name and icon, and the editor is
-  Sidegrid Studio. The installer, the Start menu entry and the folders on your PC keep the earlier name for now. InfoPanel is still the
-  separate app your sensors can come from, and you still don't need an account.
+  Sidegrid Studio. InfoPanel is still the separate app your sensors can come from, and you still don't need an account.
+- **Windows knows it as Sidegrid too.** It installs to `%LOCALAPPDATA%\Sidegrid` as `sidegrid.exe`, from
+  `Sidegrid_<version>_x64-setup.exe`, and Installed apps lists it by Themely. Installing it, or updating, takes InfoPanel Studio's place:
+  its install folder, uninstall entry and startup entry go, and its Start menu and desktop shortcuts become Sidegrid's. The first start
+  copies your settings, screens, logs and Studio's browser data (without its caches) to Sidegrid's folders, checks the copies, and uses
+  them; the next start deletes the old folders. Your dashboards are now in `%LOCALAPPDATA%\dev.themely.sidegrid\Dashboard`. If the copy
+  fails, Sidegrid says so and doesn't start, and the next start tries again. Windows Firewall and a taskbar pin see a new program: allow
+  Sidegrid again if you use it from another device, and pin it again.
+- **The coding agents' hooks run `sidegrid-agent.exe`.** Sidegrid rewrites the hooks the earlier helper, `ips-agent.exe`, left, once its
+  server runs. Codex asks you to approve the new hooks with `/hooks`.
 - **The `INFOPANEL_STUDIO_` environment variables start with `SIDEGRID_` now.** For contributors. The old ones are no longer read, so a
   script that sets `INFOPANEL_STUDIO_CONFIG_DIR` for a test run has to set `SIDEGRID_CONFIG_DIR`, or the run uses your own settings.
 - **The Rust crates are `sidegrid-server`, `sidegrid-agent`, `sidegrid-package` and `sidegrid-battery`.** For contributors: `cargo -p`
-  takes the new names, the checker is `sidegrid-package`, and the `IPS_` variables start with `SIDEGRID_`. The helper the agents'
-  hooks run is still `ips-agent.exe`.
+  takes the new names, the checker is `sidegrid-package`, and the `IPS_` variables start with `SIDEGRID_`.
 - **Backups and screen files say Sidegrid.** Save backup writes `sidegrid-config.json`, and a saved screen file is a
   `sidegrid-profile`. Backups and screen files an earlier version saved still open, and what Studio kept in your browser (unsaved edits,
   the Gauges view, Widget QA's runs and zoom) moves to its new name the first time you open it. Going back to an earlier version

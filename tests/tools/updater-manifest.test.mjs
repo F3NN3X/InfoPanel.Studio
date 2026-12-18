@@ -11,14 +11,14 @@ const TOOL = path.join(repoRoot, "tools", "updater-manifest.mjs");
 describe("updater manifest", () => {
   it("names the installer without spaces and points the url at the tag", () => {
     expect(installerAsset("1.2.0")).toEqual({
-      name: "InfoPanel-Studio_1.2.0_x64-setup.exe",
-      url: "https://github.com/F3NN3X/InfoPanel.Studio/releases/download/v1.2.0/InfoPanel-Studio_1.2.0_x64-setup.exe",
+      name: "Sidegrid_1.2.0_x64-setup.exe",
+      url: "https://github.com/F3NN3X/InfoPanel.Studio/releases/download/v1.2.0/Sidegrid_1.2.0_x64-setup.exe",
     });
   });
 
   it("points a beta at its own prerelease tag", () => {
     expect(installerAsset("1.3.0-beta.1").url).toBe(
-      "https://github.com/F3NN3X/InfoPanel.Studio/releases/download/v1.3.0-beta.1/InfoPanel-Studio_1.3.0-beta.1_x64-setup.exe",
+      "https://github.com/F3NN3X/InfoPanel.Studio/releases/download/v1.3.0-beta.1/Sidegrid_1.3.0-beta.1_x64-setup.exe",
     );
   });
 
@@ -43,7 +43,7 @@ describe("updater manifest", () => {
       expect(json.version).toBe("1.2.0");
       expect(json.notes).toBe("### Added\n- a thing");
       expect(json.platforms["windows-x86_64"].signature).toBe("SIGNATURE");
-      expect(json.platforms["windows-x86_64"].url).toContain("/v1.2.0/InfoPanel-Studio_1.2.0_x64-setup.exe");
+      expect(json.platforms["windows-x86_64"].url).toContain("/v1.2.0/Sidegrid_1.2.0_x64-setup.exe");
       expect(Number.isNaN(Date.parse(json.pub_date))).toBe(false);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });

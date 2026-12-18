@@ -3,15 +3,15 @@
 // those jobs (CI's `rust`, and verify's `stub-desktop`) skip the web build, the Node download and the release agent build
 // that `npm run desktop:prepare` does for a real installer. tauri-build checks that every bundle resource exists; nothing the
 // tests run reads their contents. Creates what is missing, never overwrites (a developer's real resources stay) and never
-// writes under target/ itself. The agent stub is a copy of the debug ips-agent.exe (never an empty file: tauri-build copies
-// resources/ips-agent.exe over target/debug/ips-agent.exe, which the agent's own forwarder tests run, so an empty one there
+// writes under target/ itself. The agent stub is a copy of the debug sidegrid-agent.exe (never an empty file: tauri-build copies
+// resources/sidegrid-agent.exe over target/debug/sidegrid-agent.exe, which the agent's own forwarder tests run, so an empty one there
 // fails them with "os error 193"). A zero-byte resource counts as missing. When there is neither a usable resource nor a
 // usable debug binary in the cargo target, the command builds just that (`cargo build -p sidegrid-agent --locked`, in the target
 // it resolved: CARGO_TARGET_DIR, else cargo's own answer, else src-tauri/target), so a desktop-only verify, or the verify
 // lane's separate target, no longer depends on an earlier check having built the agent. The library function builds nothing
 // unless it is handed a `build`; without a usable binary it stops and says so.
 //   frontendDist  src-tauri/pages        tracked
-//   resources     src-tauri/resources/ips-agent.exe and src-tauri/resources/app/
+//   resources     src-tauri/resources/sidegrid-agent.exe and src-tauri/resources/app/
 //   resources     ../CHANGELOG.md       tracked
 // Node built-ins only.
 import { spawnSync } from "node:child_process";
@@ -69,16 +69,16 @@ function cargoBuild({ cwd, target, args }) {
 export function stubDesktop(root = ROOT, target = path.join(root, "src-tauri", "target"), { build } = {}) {
   const resources = path.join(root, "src-tauri", "resources");
   const made = [];
-  const agent = path.join(resources, "ips-agent.exe");
+  const agent = path.join(resources, "sidegrid-agent.exe");
   const app = path.join(resources, "app");
   if (!usable(agent)) {
     const dir = typeof target === "function" ? target() : target;
-    const built = path.join(dir, "debug", "ips-agent.exe");
+    const built = path.join(dir, "debug", "sidegrid-agent.exe");
     if (!usable(built) && build) {
       const result = build({ cwd: path.join(root, "src-tauri"), target: dir, args: ["build", "-p", "sidegrid-agent", "--locked"] });
       if (result?.status !== 0) throw new Error(`cargo build -p sidegrid-agent --locked failed (${result?.error ? result.error.message : `exit ${result?.status ?? "none"}`}), so there is no agent to stub from`);
     }
-    if (!usable(built)) throw new Error("no built ips-agent.exe to stub from: run `cargo build -p sidegrid-agent` in src-tauri first");
+    if (!usable(built)) throw new Error("no built sidegrid-agent.exe to stub from: run `cargo build -p sidegrid-agent` in src-tauri first");
     fs.mkdirSync(resources, { recursive: true });
     fs.copyFileSync(built, agent);
     made.push(path.relative(root, agent));

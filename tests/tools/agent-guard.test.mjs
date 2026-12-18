@@ -24,6 +24,16 @@ describe("decideGuard", () => {
     expect(decideGuard({ tool_name: "PowerShell", tool_input: { command: String.raw`rm $env:LOCALAPPDATA\InfoPanel\Dashboard\x` } }).code).toBe(2);
   });
 
+  it("lets the controller through on the owner's go-ahead in the command, never a subagent", () => {
+    const live = "ls C:/Users/me/AppData/Local/InfoPanel/Dashboard";
+    const backup = String.raw`$env:SIDEGRID_GUARD_OWNER = 1; robocopy $env:LOCALAPPDATA\InfoPanel\Dashboard E:\backup /E`;
+    expect(decideGuard({ tool_name: "PowerShell", tool_input: { command: backup } })).toEqual({ code: 0 });
+    expect(decideGuard(bash(`SIDEGRID_GUARD_OWNER=1 ${live}`))).toEqual({ code: 0 });
+    expect(decideGuard(sub(`SIDEGRID_GUARD_OWNER=1 ${live}`))).toEqual({ code: 2, message: LIVE_DATA_MESSAGE });
+    expect(decideGuard(bash(`SIDEGRID_GUARD_OWNER=0 ${live}`)).code).toBe(2);
+    expect(decideGuard(bash(`SIDEGRID_GUARD_OWNER=12 ${live}`)).code).toBe(2);
+  });
+
   it("lets a scratch data folder and other InfoPanel paths through", () => {
     expect(decideGuard(bash("DASHBOARD_DATA_DIR=.cache/scratch npm start")).code).toBe(0);
     expect(decideGuard(bash("ls E:/GitHub/MyRepos/InfoPanel.Studio/tests/fixtures/perf/data")).code).toBe(0);

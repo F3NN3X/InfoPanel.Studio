@@ -302,7 +302,7 @@ security model, what was fixed, what was decided, and what is deferred.
     Agents cards never answer: they say to answer in the prompt or the terminal;
   - an answer is signed for the hook: keyed BLAKE2b-256 (as `pack_sign.rs` uses) over the hook's nonce, the request's id and
     the decision, with a 32-byte key the server makes on first use. The key lives in this user's own folder, never the data
-    folder: `SIDEGRID_CONFIG_DIR` when set (test runs), else `%LOCALAPPDATA%\dev.f3nn3x.infopanel-studio` on Windows
+    folder: `SIDEGRID_CONFIG_DIR` when set (test runs), else `%LOCALAPPDATA%\dev.themely.sidegrid` on Windows
     and `$XDG_CONFIG_HOME/infopanel-studio` (or `~/.config/infopanel-studio`) elsewhere. It is created owner-only (mode 0600;
     on Windows a protected DACL for this user and SYSTEM, nothing inherited, owned by this user), and both the server and the
     hook check that on every read: a key owned by someone else or open to another user or group is refused. The server then

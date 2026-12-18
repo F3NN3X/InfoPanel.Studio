@@ -15,9 +15,9 @@ const tracked = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).sp
 
 /** Where the earlier name is still in code, how often, and why it waits. Only ever gets shorter. */
 const LEFT: Record<string, [count: number, why: string]> = {
-  "src-tauri/src/agents.rs": [2, "an install path with a space in it"],
+  "src-tauri/crates/sidegrid-agent/src/install.rs": [2, "tests with the hooks an InfoPanel Studio install left"],
+  "src-tauri/src/lib.rs": [2, "says it couldn't move InfoPanel Studio's folders"],
   "src/help/articles/connections.md": [1, "says the Stream Deck app asks again, once, after the name"],
-  "src/help/articles/problems.md": [1, "says which name Windows Firewall lists"],
   "src/help/articles/welcome.md": [1, "says what the app was called"],
 };
 
@@ -84,11 +84,23 @@ describe("the names not changed here", () => {
     expect(read("src/components/studio/first-run/steps.tsx")).toContain("InfoPanel or Rust Panel reads HWiNFO");
   });
 
-  it("are what an installed copy, its updates and its files are found by, until the update that moves them", () => {
+  it("are what installed copies find their updates by, until the repository moves", () => {
     const conf = JSON.parse(read("src-tauri/tauri.conf.json"));
-    expect(conf).toMatchObject({ productName: "InfoPanel Studio", identifier: "dev.f3nn3x.infopanel-studio" });
     expect(conf.plugins.updater.endpoints).toEqual(["https://github.com/F3NN3X/InfoPanel.Studio/releases/latest/download/latest.json"]);
-    expect(read("src-tauri/src/paths.rs")).toContain('IDENTIFIER: &str = "dev.f3nn3x.infopanel-studio"');
+  });
+
+  it("are what Sidegrid finds an InfoPanel Studio install by, to take its place", () => {
+    expect(read("src-tauri/src/paths.rs")).toContain('OLD_IDENTIFIER: &str = "dev.f3nn3x.infopanel-studio"');
+    expect(read("src-tauri/windows/hooks.nsh")).toContain('!define OLD_EXE "infopanel-studio.exe"');
+  });
+});
+
+describe("How Windows knows it", () => {
+  it("is Sidegrid, by Themely", () => {
+    const conf = JSON.parse(read("src-tauri/tauri.conf.json"));
+    expect(conf).toMatchObject({ productName: "Sidegrid", identifier: "dev.themely.sidegrid", bundle: { publisher: "Themely" } });
+    expect(read("src-tauri/Cargo.toml")).toMatch(/^\[package\]\r?\nname = "sidegrid"$/m);
+    expect(read("src-tauri/crates/sidegrid-server/src/env.rs")).toContain('APP_ID: &str = "dev.themely.sidegrid"');
     expect(JSON.parse(read("package.json")).name).toBe("sidegrid");
   });
 });

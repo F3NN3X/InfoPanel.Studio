@@ -45,12 +45,26 @@ pub fn parse_port(value: Option<&str>) -> Result<u16, String> {
     ))
 }
 
-/// The default data folder: `<LOCALAPPDATA or $HOME/.local/share>/InfoPanel/Dashboard`.
+/// The desktop app's identifier (src-tauri/tauri.conf.json), which names its folder under LOCALAPPDATA.
+pub const APP_ID: &str = "dev.themely.sidegrid";
+
+fn home_share() -> PathBuf {
+    Path::new(&non_empty("HOME").unwrap_or_else(|| ".".into())).join(".local").join("share")
+}
+
+/// The default data folder: `%LOCALAPPDATA%\dev.themely.sidegrid\Dashboard`, beside the app's other local data, or
+/// `$HOME/.local/share/sidegrid/Dashboard` where there is no LOCALAPPDATA.
 pub fn default_data_dir() -> PathBuf {
-    let local = non_empty("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| Path::new(&non_empty("HOME").unwrap_or_else(|| ".".into())).join(".local").join("share"));
-    local.join("InfoPanel").join("Dashboard")
+    match non_empty("LOCALAPPDATA") {
+        Some(local) => PathBuf::from(local).join(APP_ID).join("Dashboard"),
+        None => home_share().join("sidegrid").join("Dashboard"),
+    }
+}
+
+/// Where versions before Sidegrid kept the data folder, `<LOCALAPPDATA or $HOME/.local/share>/InfoPanel/Dashboard`
+/// (folder_move takes it to `default_data_dir`).
+pub fn old_data_dir() -> PathBuf {
+    non_empty("LOCALAPPDATA").map_or_else(home_share, PathBuf::from).join("InfoPanel").join("Dashboard")
 }
 
 /// INFOPANEL_DATA_DIR as it is, else `<LOCALAPPDATA>/InfoPanel` (relative when LOCALAPPDATA is unset).

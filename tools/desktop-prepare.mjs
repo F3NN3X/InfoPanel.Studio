@@ -2,7 +2,7 @@
 // Fills src-tauri/resources/ for the desktop app (Sidegrid):
 //
 //   app/dist/       the built studio and kiosk, which the app's own server (sidegrid-server) serves
-//   ips-agent.exe   the release build of src-tauri/crates/sidegrid-agent (the agents' hook command)
+//   sidegrid-agent.exe   the release build of src-tauri/crates/sidegrid-agent (the agents' hook command)
 //
 // The studio comes from .cache/desktop/dist (`npm run desktop:web`), never the repo's dist/,
 // which a running dashboard server may be serving. Node built-ins only.
@@ -15,11 +15,11 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(ROOT, "src-tauri", "resources");
 
-/** The release ips-agent.exe, built (cargo is incremental) into the workspace's target folder. */
+/** The release sidegrid-agent.exe, built (cargo is incremental) into the workspace's target folder. */
 function buildAgent() {
   const manifest = path.join(ROOT, "src-tauri", "Cargo.toml");
   execFileSync("cargo", ["build", "--release", "-p", "sidegrid-agent", "--manifest-path", manifest], { stdio: "inherit" });
-  return path.join(ROOT, "src-tauri", "target", "release", "ips-agent.exe");
+  return path.join(ROOT, "src-tauri", "target", "release", "sidegrid-agent.exe");
 }
 
 /** Copy a tree; Vite's build manifest (`.vite/`, for tools/perf/bundle-report.mjs) stays behind. */
@@ -34,7 +34,7 @@ function main() {
   const agent = buildAgent();
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(OUT, { recursive: true });
-  fs.copyFileSync(agent, path.join(OUT, "ips-agent.exe"));
+  fs.copyFileSync(agent, path.join(OUT, "sidegrid-agent.exe"));
   copy(web, path.join(OUT, "app", "dist"));
   console.log(`Prepared ${path.relative(ROOT, OUT)}`);
 }
